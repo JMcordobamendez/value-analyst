@@ -587,7 +587,8 @@ that nothing stands only because the analyst wrote it.
 ### Qualitative research (skill)
 
 Josemi (2026-10-21): the filings alone are not enough for moats,
-competition and management; the skill researches on the web too.
+competition and management; the skill researches on the web too, and
+**generously**: the qualitative part is not to be skimped on.
 
 - **What the filings give** (always read first): business description,
   risk factors, management report, segment notes, auditor's report,
@@ -608,13 +609,53 @@ competition and management; the skill researches on the web too.
     is labelled "según la empresa");
   - **C** independent: reputable press, trade press, industry reports,
     academic work;
-  - excluded: forums, social media, anonymous blogs, AI-generated
-    summaries, content farms, anything whose author or date cannot be
-    established.
+  - **D** voice of customers and employees: Google reviews, Trustpilot,
+    app-store reviews, Amazon reviews, Reddit and specialist forums,
+    Glassdoor-type employee reviews. Used as **opinion evidence, never as
+    fact**: the skill reads a broad sample (many reviews, spread over
+    time, several sites), reports the pattern (what is praised, what is
+    criticised, how it changes over time) and judges whether the
+    criticisms are reasonable (a real product or service flaw, or noise:
+    delivery mishaps, one-off anger, off-topic), and watches for signs of
+    fake or brigaded reviews (bursts, identical wording). Each pattern
+    cites a few stored examples and the sample size;
+  - excluded: AI-generated summaries, content farms, and anything
+    presenting itself as fact whose author or date cannot be established.
 - **Evidence rule for judgements:** a moat source rated present, a
   management assessment, or a Fisher point answered needs either an A
-  source or two independent sources from B/C, one of them C. Otherwise it
+  source or two independent sources from B/C, one of them C. D can
+  support or contradict (e.g. whether customers see the product as
+  better, whether they would switch) but never stands alone. Otherwise it
   is "no lo sé" or carries "evidencia débil".
+- **Management and ownership (mandatory research).** For the CEO, the CFO,
+  the chair and any controlling shareholder:
+  - **track record:** career, earlier companies and how they fared under
+    them, tenure, how they reached the post;
+  - **what they have said:** interviews, podcasts, conference talks,
+    shareholder letters and earnings calls over several years; promises
+    set against later results (does what they said in year N show up in
+    the figures of N+2…N+5?);
+  - **long-term vision and commitment:** horizon of their stated goals,
+    capital allocation consistent with it, willingness to take short-term
+    pain, time devoted to the company (other boards, side ventures);
+  - **skin in the game and pay:** shares held (official registers and
+    remuneration report), insider purchases and sales, pay against
+    results and against peers, how incentives are measured;
+  - **owner type:** founder-led, family-controlled (which generation, how
+    the family governs, history of conflicts or succession), state,
+    financial investor or dispersed; related-party transactions and
+    dual-class shares;
+  - **virtue in the Stoic sense**, each as judgement with evidence and
+    "no lo sé" when there is not enough: *wisdom* (sound judgement,
+    admits and learns from mistakes), *justice* (fairness to
+    shareholders, employees, customers and suppliers; no self-dealing),
+    *courage* (unpopular long-term decisions, telling bad news plainly),
+    *temperance* (moderate pay and perks, no empire-building acquisitions
+    or vanity projects). Red flags searched explicitly: sanctions, fraud
+    or governance scandals, litigation, aggressive accounting at earlier
+    companies, abrupt departures.
+  Video or audio interviews are quoted only from a stored transcript
+  (published or captions); without one they are context, not evidence.
 - **Snapshots.** Every web page or document cited is fetched and stored
   (normalised text, URL, fetch date, publication date when stated, tier)
   in the run, so check-note can verify the quote exists in it, and the
@@ -738,7 +779,11 @@ footnote).
 6. **Fosos (Dorsey):** the five sources with evidence; conclusion,
    confidence and threats.
 7. **Calidad (Buffett, Munger, Fisher):** management and capital
-   allocation with data; Fisher's 15 points with evidence or "no lo sé".
+   allocation with data; **Dirección y propiedad** (track record, what they
+   said against what they did, vision, skin in the game and pay, owner
+   type, Stoic virtues, red flags); **Voz del cliente y del empleado** (the
+   D-tier patterns and whether the criticisms are reasonable); Fisher's 15
+   points with evidence or "no lo sé".
 8. **Competencia:** competitors and why; comparison table from the engine
    (with each company's coverage and period end); positioning analysis.
 9. **Señales de alerta contables:** profit not turning into cash, SBC
@@ -820,7 +865,9 @@ analyse companies already fetched.
   negative end, an IFRS 16 company's "EBIT without leases".
 - **Qualitative research, seen to reject:** a quote attributed to a
   snapshot that does not contain it; a moat rated present on a single B
-  source; a citation to an excluded source type.
+  source; a citation to an excluded source type; a D-tier review pattern
+  stated as fact or standing alone behind a moat; a management promise
+  quoted without the later result it is set against.
 - **Interrogation, seen to reject:** a note seeded with an invented moat
   claim, a quote cut so that it reverses its meaning, and a figure from
   the wrong year that check-note cannot catch (a typed claim written as a
