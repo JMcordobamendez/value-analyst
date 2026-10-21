@@ -1052,6 +1052,26 @@ def test_a_failed_fetch_never_deletes_what_another_fetch_wrote_meanwhile(
     assert tree(tmp_path) == ["sec:other", "sec:other/acc-1", "sec:other/acc-1/other.htm"]
 
 
+def test_a_failed_fetch_keeps_a_foreign_file_written_in_a_folder_it_made(
+        capsys, env, tmp_path, monkeypatch):
+    import valor.pipeline as pipeline
+
+    real = pipeline.store_document
+    docs = tmp_path / "data" / "documents"
+
+    def with_a_neighbour(*args, **kwargs):
+        done = real(*args, **kwargs)
+        (Path(done.raw_path).parent / "theirs.htm").write_text("theirs")  # beside our own files
+        return done
+
+    monkeypatch.setattr(pipeline, "store_document", with_a_neighbour)
+    late_failure(monkeypatch)
+    code, _ = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1
+    left = [p for p in docs.rglob("*") if p.is_file()]
+    assert left and all(p.name == "theirs.htm" and p.read_text() == "theirs" for p in left)
+
+
 def test_an_interrupted_fetch_cleans_up_too(capsys, env, tmp_path, monkeypatch):
     def interrupt(self, company_id, gaps):
         raise KeyboardInterrupt
