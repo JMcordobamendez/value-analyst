@@ -5647,13 +5647,77 @@ def test_effects_count_figures_and_say_why_when_there_are_none(env):
     label = new(s, chart, key="Revenue from sales")
     gone = new(s, chart, key="acme:Gone")
     gone = remove_override(s, gone.id)
-    facts = [fact(used.id), fact(used.id), fact(None), fact(gone.id, removed=True)]
+    facts = [fact(used.id), fact(used.id), fact(None)]
     fx = override_effects([used, unused, label, gone], facts)
     assert fx[used.id] == {"figures": 2, "effect": "applied", "why": None}
     assert fx[unused.id]["effect"] == "no_effect" and fx[unused.id]["figures"] == 0
     assert "spelling" in fx[unused.id]["why"]
     assert fx[label.id]["effect"] == "inactive" and "plan 6" in fx[label.id]["why"]
     assert fx[gone.id]["effect"] == "removed" and fx[gone.id]["figures"] == 0
+
+
+@pytest.mark.parametrize("frm,to", [
+    ("2022-01-01", "2024-01-01"),  # overlaps the end
+    ("2017-01-01", "2019-09-30"),  # overlaps the start (touching day)
+    ("2020-01-01", "2021-01-01"),  # contained
+    ("2015-01-01", "2030-01-01"),  # containing
+])
+def test_an_overlapping_active_override_of_the_same_key_is_rejected(env, frm, to):
+    s, chart = env
+    first = new(s, chart)
+    with pytest.raises(OverrideError, match=f"overlaps override {first.id}"):
+        new(s, chart, from_period=frm, to_period=to)
+
+
+def test_adjacent_ranges_and_removed_overrides_do_not_block(env):
+    s, chart = env
+    first = new(s, chart)
+    assert new(s, chart, from_period="2023-10-01", to_period="2025-09-30").active
+    assert new(s, chart, from_period="2010-01-01", to_period="2019-09-29").active
+    remove_override(s, first.id)
+    assert new(s, chart, from_period="2020-01-01", to_period="2021-01-01").active
+
+
+def test_the_duplicate_message_names_the_existing_override(env):
+    s, chart = env
+    first = new(s, chart)
+    with pytest.raises(OverrideError, match=f"override {first.id}"):
+        new(s, chart)
+
+
+def test_an_unknown_company_is_not_reported_as_a_duplicate(env):
+    s, chart = env
+    with pytest.raises(OverrideError, match="unknown company"):
+        new(s, chart, company_id="sec:999")
+
+
+def test_the_key_is_stripped_and_an_empty_key_is_rejected(env):
+    s, chart = env
+    o = new(s, chart, key=" acme:Y ")
+    assert (o.key, o.key_kind) == ("acme:Y", "concept")
+    with pytest.raises(OverrideError, match="key"):
+        new(s, chart, key="   ")
+
+
+def test_covers_is_inclusive_at_both_ends_and_a_one_day_range_is_accepted(env):
+    s, chart = env
+    o = new(s, chart)
+    assert o.covers(date(2019, 9, 30)) and o.covers(date(2023, 9, 30))
+    assert not o.covers(date(2019, 9, 29)) and not o.covers(date(2023, 10, 1))
+    one = new(s, chart, key="acme:One", from_period="2021-09-30", to_period="2021-09-30")
+    assert one.covers(date(2021, 9, 30))
+
+
+def test_the_reason_is_stored_stripped(env):
+    s, chart = env
+    assert new(s, chart, reason="  because  ").reason == "because"
+
+
+def test_a_removed_label_override_reports_removed_not_inactive(env):
+    s, chart = env
+    o = remove_override(s, new(s, chart, key="Revenue from sales").id)
+    assert override_effects([o], [])[o.id]["effect"] == "removed"
+    assert "revert" in override_effects([o], [])[o.id]["why"]
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -5733,6 +5797,9 @@ def add_override(
     now: datetime | None = None,
 ) -> Override:
     """Store a new override. It applies from the next ``fetch`` of the company."""
+    key = key.strip()
+    if not key:
+        raise OverrideError("a key (the concept or printed label) is required")
     if line_item not in chart.ids():
         raise OverrideError(f"unknown chart line: {line_item}")
     try:
@@ -5748,6 +5815,18 @@ def add_override(
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     try:
         with store.transaction() as db:
+            clash = db.execute(
+                """SELECT id, from_period, to_period FROM override WHERE company_id = ? AND key = ?
+                   AND removed_at IS NULL AND from_period <= ? AND to_period >= ? ORDER BY id""",
+                (company_id, key, end.isoformat(), start.isoformat()),
+            ).fetchone()
+            if clash is not None:
+                span = f"{clash['from_period']} to {clash['to_period']}"
+                if (clash["from_period"], clash["to_period"]) == (start.isoformat(),
+                                                                 end.isoformat()):
+                    raise OverrideError(f"an active override with this company, key and periods "
+                                        f"already exists: override {clash['id']}")
+                raise OverrideError(f"overlaps override {clash['id']} ({span}): remove it first")
             cur = db.execute(
                 """INSERT INTO override (company_id, key_kind, key, line_item, sign, from_period,
                        to_period, reason, semantic, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
@@ -5755,8 +5834,10 @@ def add_override(
                  end.isoformat(), reason.strip(), int(semantic), stamp),
             )
     except sqlite3.IntegrityError as exc:
-        raise OverrideError("an active override with this company, key and periods already "
-                            "exists") from exc
+        if "UNIQUE" in str(exc):
+            raise OverrideError("an active override with this company, key and periods already "
+                                "exists") from exc
+        raise OverrideError(f"unknown company {company_id!r} (or invalid override): {exc}") from exc
     assert cur.lastrowid is not None
     return get_override(store, cur.lastrowid)
 
@@ -5775,7 +5856,10 @@ def remove_override(store: Store, override_id: int, *, now: datetime | None = No
         raise OverrideError(f"override {override_id} was already removed")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     with store.transaction() as db:
-        db.execute("UPDATE override SET removed_at = ? WHERE id = ?", (stamp, override_id))
+        cur = db.execute("UPDATE override SET removed_at = ? WHERE id = ? AND removed_at IS NULL",
+                         (stamp, override_id))
+    if cur.rowcount != 1:
+        raise OverrideError(f"override {override_id} was already removed")
     return get_override(store, override_id)
 
 
@@ -5803,13 +5887,14 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
     a printed-label key that only PDF figures use): "applied" is never claimed without a figure.
     """
     used = Counter(f.detail["override_id"] for f in facts
-                   if f.detail and "override_id" in f.detail and not f.detail.get("removed"))
+                   if f.detail and "override_id" in f.detail)
     out: dict[int, dict[str, Any]] = {}
     for o in overrides:
         figures = used.get(o.id, 0)
         if not o.active:
             out[o.id] = {"figures": 0, "effect": "removed",
-                         "why": "undone: its figures are back to missing:no_mapping"}
+                         "why": "undone: its figures revert to the mapped value, or to "
+                                "missing:no_mapping if no mapped concept is reported"}
         elif o.key_kind == "label":
             out[o.id] = {"figures": 0, "effect": "inactive",
                          "why": "a printed-label key maps PDF figures (plan 6); it changes nothing "
@@ -5831,7 +5916,7 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
 .venv/bin/ruff check .
 ```
 
-Esperado: `12 passed` y `All checks passed!`.
+Esperado: `23 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

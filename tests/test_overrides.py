@@ -126,10 +126,74 @@ def test_effects_count_figures_and_say_why_when_there_are_none(env):
     label = new(s, chart, key="Revenue from sales")
     gone = new(s, chart, key="acme:Gone")
     gone = remove_override(s, gone.id)
-    facts = [fact(used.id), fact(used.id), fact(None), fact(gone.id, removed=True)]
+    facts = [fact(used.id), fact(used.id), fact(None)]
     fx = override_effects([used, unused, label, gone], facts)
     assert fx[used.id] == {"figures": 2, "effect": "applied", "why": None}
     assert fx[unused.id]["effect"] == "no_effect" and fx[unused.id]["figures"] == 0
     assert "spelling" in fx[unused.id]["why"]
     assert fx[label.id]["effect"] == "inactive" and "plan 6" in fx[label.id]["why"]
     assert fx[gone.id]["effect"] == "removed" and fx[gone.id]["figures"] == 0
+
+
+@pytest.mark.parametrize("frm,to", [
+    ("2022-01-01", "2024-01-01"),  # overlaps the end
+    ("2017-01-01", "2019-09-30"),  # overlaps the start (touching day)
+    ("2020-01-01", "2021-01-01"),  # contained
+    ("2015-01-01", "2030-01-01"),  # containing
+])
+def test_an_overlapping_active_override_of_the_same_key_is_rejected(env, frm, to):
+    s, chart = env
+    first = new(s, chart)
+    with pytest.raises(OverrideError, match=f"overlaps override {first.id}"):
+        new(s, chart, from_period=frm, to_period=to)
+
+
+def test_adjacent_ranges_and_removed_overrides_do_not_block(env):
+    s, chart = env
+    first = new(s, chart)
+    assert new(s, chart, from_period="2023-10-01", to_period="2025-09-30").active
+    assert new(s, chart, from_period="2010-01-01", to_period="2019-09-29").active
+    remove_override(s, first.id)
+    assert new(s, chart, from_period="2020-01-01", to_period="2021-01-01").active
+
+
+def test_the_duplicate_message_names_the_existing_override(env):
+    s, chart = env
+    first = new(s, chart)
+    with pytest.raises(OverrideError, match=f"override {first.id}"):
+        new(s, chart)
+
+
+def test_an_unknown_company_is_not_reported_as_a_duplicate(env):
+    s, chart = env
+    with pytest.raises(OverrideError, match="unknown company"):
+        new(s, chart, company_id="sec:999")
+
+
+def test_the_key_is_stripped_and_an_empty_key_is_rejected(env):
+    s, chart = env
+    o = new(s, chart, key=" acme:Y ")
+    assert (o.key, o.key_kind) == ("acme:Y", "concept")
+    with pytest.raises(OverrideError, match="key"):
+        new(s, chart, key="   ")
+
+
+def test_covers_is_inclusive_at_both_ends_and_a_one_day_range_is_accepted(env):
+    s, chart = env
+    o = new(s, chart)
+    assert o.covers(date(2019, 9, 30)) and o.covers(date(2023, 9, 30))
+    assert not o.covers(date(2019, 9, 29)) and not o.covers(date(2023, 10, 1))
+    one = new(s, chart, key="acme:One", from_period="2021-09-30", to_period="2021-09-30")
+    assert one.covers(date(2021, 9, 30))
+
+
+def test_the_reason_is_stored_stripped(env):
+    s, chart = env
+    assert new(s, chart, reason="  because  ").reason == "because"
+
+
+def test_a_removed_label_override_reports_removed_not_inactive(env):
+    s, chart = env
+    o = remove_override(s, new(s, chart, key="Revenue from sales").id)
+    assert override_effects([o], [])[o.id]["effect"] == "removed"
+    assert "revert" in override_effects([o], [])[o.id]["why"]

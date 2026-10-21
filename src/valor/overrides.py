@@ -62,6 +62,9 @@ def add_override(
     now: datetime | None = None,
 ) -> Override:
     """Store a new override. It applies from the next ``fetch`` of the company."""
+    key = key.strip()
+    if not key:
+        raise OverrideError("a key (the concept or printed label) is required")
     if line_item not in chart.ids():
         raise OverrideError(f"unknown chart line: {line_item}")
     try:
@@ -77,6 +80,18 @@ def add_override(
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     try:
         with store.transaction() as db:
+            clash = db.execute(
+                """SELECT id, from_period, to_period FROM override WHERE company_id = ? AND key = ?
+                   AND removed_at IS NULL AND from_period <= ? AND to_period >= ? ORDER BY id""",
+                (company_id, key, end.isoformat(), start.isoformat()),
+            ).fetchone()
+            if clash is not None:
+                span = f"{clash['from_period']} to {clash['to_period']}"
+                if (clash["from_period"], clash["to_period"]) == (start.isoformat(),
+                                                                 end.isoformat()):
+                    raise OverrideError(f"an active override with this company, key and periods "
+                                        f"already exists: override {clash['id']}")
+                raise OverrideError(f"overlaps override {clash['id']} ({span}): remove it first")
             cur = db.execute(
                 """INSERT INTO override (company_id, key_kind, key, line_item, sign, from_period,
                        to_period, reason, semantic, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
@@ -84,8 +99,10 @@ def add_override(
                  end.isoformat(), reason.strip(), int(semantic), stamp),
             )
     except sqlite3.IntegrityError as exc:
-        raise OverrideError("an active override with this company, key and periods already "
-                            "exists") from exc
+        if "UNIQUE" in str(exc):
+            raise OverrideError("an active override with this company, key and periods already "
+                                "exists") from exc
+        raise OverrideError(f"unknown company {company_id!r} (or invalid override): {exc}") from exc
     assert cur.lastrowid is not None
     return get_override(store, cur.lastrowid)
 
@@ -104,7 +121,10 @@ def remove_override(store: Store, override_id: int, *, now: datetime | None = No
         raise OverrideError(f"override {override_id} was already removed")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     with store.transaction() as db:
-        db.execute("UPDATE override SET removed_at = ? WHERE id = ?", (stamp, override_id))
+        cur = db.execute("UPDATE override SET removed_at = ? WHERE id = ? AND removed_at IS NULL",
+                         (stamp, override_id))
+    if cur.rowcount != 1:
+        raise OverrideError(f"override {override_id} was already removed")
     return get_override(store, override_id)
 
 
@@ -132,13 +152,14 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
     a printed-label key that only PDF figures use): "applied" is never claimed without a figure.
     """
     used = Counter(f.detail["override_id"] for f in facts
-                   if f.detail and "override_id" in f.detail and not f.detail.get("removed"))
+                   if f.detail and "override_id" in f.detail)
     out: dict[int, dict[str, Any]] = {}
     for o in overrides:
         figures = used.get(o.id, 0)
         if not o.active:
             out[o.id] = {"figures": 0, "effect": "removed",
-                         "why": "undone: its figures are back to missing:no_mapping"}
+                         "why": "undone: its figures revert to the mapped value, or to "
+                                "missing:no_mapping if no mapped concept is reported"}
         elif o.key_kind == "label":
             out[o.id] = {"figures": 0, "effect": "inactive",
                          "why": "a printed-label key maps PDF figures (plan 6); it changes nothing "
