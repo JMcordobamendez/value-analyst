@@ -493,8 +493,16 @@ whenever one exists.
   revenue is analysed for that quarter, and the latest full interim
   statements (usually H1) are used for the rest. Each figure says which
   report and period it comes from.
+- **Cumulative reports.** Interim reports are often cumulative: a Q3
+  report covers the first 9 months (a 10-Q for Q3 tags both the quarter
+  and the 9 months; a European Q3 report or "9M" statement usually shows
+  only the 9 months). The year-to-date figure is taken as reported; the
+  standalone quarter is the reported one, or derived by the engine as
+  9M − 6M only when both come on the same basis (flagged as derived),
+  otherwise `missing`.
 - **What is shown:** the quarter (or half) against the same period of the
-  previous year, and year-to-date against prior year-to-date: revenue,
+  previous year, and year-to-date (3, 6 or 9 months) against prior
+  year-to-date: revenue,
   margins, EBIT, net profit, cash from operations, capex, FCF before
   maintenance split (interim maintenance capex is not estimated), net
   financial debt and liquidity at the interim balance-sheet date, and
