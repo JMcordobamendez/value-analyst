@@ -5,7 +5,7 @@ import pytest
 
 import valor.store as store_module
 from valor.model import Fact, Flag, Source, Status
-from valor.store import Company, Store, StoreError
+from valor.store import Company, QuoteRow, Store, StoreError
 
 
 @pytest.fixture
@@ -79,24 +79,24 @@ def test_the_same_figure_from_the_same_document_twice_is_refused_even_without_a_
 
 def test_a_new_database_records_its_schema_version(tmp_path):
     s = Store(tmp_path / "v.sqlite")
-    assert s.schema_version == len(store_module.MIGRATIONS) == 1
+    assert s.schema_version == len(store_module.MIGRATIONS) == 2
     s.close()
 
 
 def test_a_database_from_an_earlier_version_is_upgraded_and_keeps_its_data(tmp_path, monkeypatch):
     path = tmp_path / "old.sqlite"
-    first = Store(path)  # version 1, as an earlier plan would have left it
+    first = Store(path)  # the current version; a later plan will add the next migration
     first.upsert_company(Company("sec:1", "Old Co", ticker="OLD", cik="1"))
     first.close()
     later = "ALTER TABLE gap ADD COLUMN note TEXT;\nCREATE TABLE quarantine (id INTEGER PRIMARY KEY);"
     monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS, later])
     upgraded = Store(path)
-    assert upgraded.schema_version == 2
+    assert upgraded.schema_version == 3
     assert upgraded.company("OLD").name == "Old Co"
     upgraded.conn.execute("SELECT note FROM gap")  # the new column and table exist
     upgraded.conn.execute("SELECT id FROM quarantine")
     upgraded.close()
-    assert Store(path).schema_version == 2  # and a second open does not migrate again
+    assert Store(path).schema_version == 3  # and a second open does not migrate again
 
 
 def test_a_database_written_by_a_newer_program_is_not_opened(tmp_path):
@@ -178,9 +178,9 @@ def test_a_failing_migration_rolls_back_and_releases_the_file(tmp_path, monkeypa
     with pytest.raises(sqlite3.Error):
         Store(path)
     good = "CREATE TABLE fine (id INTEGER PRIMARY KEY);"
-    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:1], good])
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:-1], good])
     reopened = Store(path)  # needs to write: not "database is locked"
-    assert reopened.schema_version == 2
+    assert reopened.schema_version == 3
     with pytest.raises(sqlite3.OperationalError):
         reopened.conn.execute("SELECT id FROM half")  # the half-applied table is gone
     reopened.close()
@@ -321,3 +321,41 @@ def test_a_sqlite_error_that_is_not_a_lock_is_raised_unchanged(tmp_path):
     with pytest.raises(sqlite3.OperationalError, match="no such table"):
         store.upsert_company(Company("sec:1", "One"))  # not "another valor command is writing"
     store.close()
+
+
+def test_a_database_left_at_version_1_by_plan_1_is_upgraded_with_the_quote_and_fx_tables(
+        tmp_path):
+    path = tmp_path / "plan1.sqlite"
+    raw = sqlite3.connect(path)
+    raw.executescript(store_module.SCHEMA_V1 + "PRAGMA user_version = 1;")
+    raw.execute("INSERT INTO company (company_id, name, ticker) VALUES ('sec:1', 'Old', 'OLD')")
+    raw.commit()
+    raw.close()
+    upgraded = Store(path)
+    assert upgraded.schema_version == 2 and upgraded.company("OLD").name == "Old"
+    upgraded.conn.execute("SELECT price FROM quote")
+    upgraded.conn.execute("SELECT rate FROM fx_rate")
+    upgraded.close()
+
+
+def test_a_quote_round_trips_with_its_decimals_and_the_latest_one_wins(store):
+    cid = "sec:0000320193"
+    older = QuoteRow(cid, "2026-10-20T10:00:00+00:00", "agreed", Decimal("150.25"), "USD",
+                     "2026-10-19", detail={"sources": {"alphavantage": {"price": "150.25"}}})
+    newer = QuoteRow(cid, "2026-10-21T10:00:00+00:00", "single_source",
+                     detail={"errors": {"alphavantage": "HTTP 429"}})
+    store.add_quote(older)
+    assert store.latest_quote(cid) == older
+    assert isinstance(store.latest_quote(cid).price, Decimal)
+    store.add_quote(newer)
+    assert store.latest_quote(cid) == newer  # a failure is the latest quote: no silent fallback
+    assert store.latest_quote(cid).price is None
+    assert store.latest_quote("sec:nobody") is None
+
+
+def test_an_adr_ratio_round_trips_as_a_decimal(store):
+    cid = "sec:0000320193"
+    row = QuoteRow(cid, "2026-10-21T10:00:00+00:00", "manual", Decimal("30"), "USD",
+                   "2026-10-20", Decimal("3"))
+    store.add_quote(row)
+    assert store.latest_quote(cid).adr_ratio == Decimal("3")

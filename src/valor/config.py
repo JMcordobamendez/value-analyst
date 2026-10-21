@@ -6,7 +6,7 @@ import os
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -19,6 +19,8 @@ class Config:
     data_dir: Path
     sec_user_agent: str | None = None
     offline: bool = False
+    # The Alpha Vantage key (decision 0001). A secret: out of ``repr`` so no log or traceback shows it.
+    alpha_vantage_key: str | None = field(default=None, repr=False)
 
     @property
     def cache_dir(self) -> Path:
@@ -38,7 +40,8 @@ def default_config_file() -> Path:
 
 
 def load_config(env: Mapping[str, str] | None = None, config_file: Path | None = None) -> Config:
-    """Environment wins over the config file. Keys: sec_user_agent, data_dir, offline."""
+    """Environment wins over the config file. Keys: sec_user_agent, data_dir, offline,
+    alpha_vantage_key (environment: ``VALOR_ALPHAVANTAGE_KEY``)."""
     env = os.environ if env is None else env
     file_values: dict[str, object] = {}
     path = config_file if config_file is not None else default_config_file()
@@ -51,7 +54,9 @@ def load_config(env: Mapping[str, str] | None = None, config_file: Path | None =
     data_dir = env.get("VALOR_DATA_DIR") or file_values.get("data_dir")
     user_agent = env.get("VALOR_SEC_USER_AGENT") or file_values.get("sec_user_agent")
     offline = _parse_offline(env.get("VALOR_OFFLINE"), file_values.get("offline"))
+    key = env.get("VALOR_ALPHAVANTAGE_KEY") or file_values.get("alpha_vantage_key")
     return Config(
+        alpha_vantage_key=str(key) if key else None,
         data_dir=Path(str(data_dir)).expanduser() if data_dir
         else Path.home() / ".local" / "share" / "valor",
         sec_user_agent=str(user_agent) if user_agent else None,
