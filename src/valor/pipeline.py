@@ -119,6 +119,17 @@ def fetch_sec(
         raise
 
 
+def gate_unchecked_note(entries: list[dict[str, Any]]) -> str:
+    """The figures whose minorities gate could not be looked up. An interim figure names its
+    period (start..end and months): a quarter and the year to date end on the same day."""
+    def one(g: dict[str, Any]) -> str:
+        if not g.get("interim"):
+            return f"{g['line_item']} {g['fiscal_year']}"
+        months = f", {g['months']} months" if g.get("months") else ""
+        return f"{g['line_item']} {g.get('period_start')}..{g['period_end']} (interim{months})"
+    return ", ".join(one(g) for g in entries)
+
+
 def _said(exc: Exception, fetcher: CachedFetcher) -> str:
     """An error's text as it may be stored and printed: no contact address in it."""
     return redact(str(exc), [fetcher.user_agent])
@@ -224,15 +235,14 @@ def _store_run(
                        "gates": list(f.detail["gate_unchecked"])}
                       for f in facts if f.detail.get("gate_unchecked")]
     gate_unchecked += [{"line_item": f.line_item, "fiscal_year": f.fiscal_year,
-                        "period_end": f.period_end, "interim": True,
+                        "period_start": f.period_start, "period_end": f.period_end,
+                        "months": f.detail.get("months"), "interim": True,
                         "gates": list(f.detail["gate_unchecked"])}
                        for f in result.interim if f.detail.get("gate_unchecked")]
     if gate_unchecked:
         notes.append("minorities gate not checked (no balance sheet at that date to look in; the "
                      "figure is kept, but it may be the parent's share): "
-                     + ", ".join(f"{g['line_item']} {g['period_end']} (interim)" if g.get("interim")
-                                 else f"{g['line_item']} {g['fiscal_year']}"
-                                 for g in gate_unchecked))
+                     + gate_unchecked_note(gate_unchecked))
     if refusal is not None:
         skipped = sum(v.startswith("source_unavailable:not requested") for v in scan.values())
         notes.append(f"the source refused a document request ({refusal}); {skipped} further "

@@ -117,6 +117,16 @@ def test_cash_flow_net_change_includes_fx_as_the_mapping_says():
     assert outcome(check_integrity(off, CHART, MAPPING)[1], "cf_net_change") == FAIL
 
 
+def test_a_filer_with_no_fx_line_is_checked_without_it():
+    """Apple has no effect-of-exchange-rates line: its absence is a zero, not an unchecked year."""
+    cf = statement(2021, net_change_cash=13 * M, cfo=30 * M, cfi=-10 * M, cff=-7 * M) + [
+        untagged("fx_effect", 2021)]
+    assert outcome(check_integrity(cf, CHART, MAPPING)[1], "cf_net_change") == PASS
+    off = statement(2021, net_change_cash=14 * M, cfo=30 * M, cfi=-10 * M, cff=-7 * M) + [
+        untagged("fx_effect", 2021)]
+    assert outcome(check_integrity(off, CHART, MAPPING)[1], "cf_net_change") == FAIL
+
+
 def test_cash_roll_uses_the_previous_year_and_is_not_checked_for_the_first_year():
     facts = (statement(2020, cash_cf=100 * M)
              + statement(2021, cash_cf=114 * M, net_change_cash=14 * M))

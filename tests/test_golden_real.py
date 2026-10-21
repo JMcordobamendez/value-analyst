@@ -46,10 +46,10 @@ def test_apple_five_years_match_the_filings(capsys, tmp_path):
     assert_table(lines, {"eps_diluted": APPLE_EPS}, millions=False)
     assert_no_conflict_and_no_inconsistency(lines, set(YEARS))
     assert report["currency"] == "USD" and report["share_count_check"] == "ok"
-    # Identities that really ran and held (cf_net_change cannot run: Apple has no FX line).
+    # Identities that really ran and held (Apple has no FX line: cf_net_change takes it as zero).
     assert_identities_passed(gaps_of(capsys, tmp_path, "AAPL"), {
         "bs_balance": YEARS, "bs_liabilities_equity_no_minorities": YEARS,
-        "is_gross_profit": YEARS, "cf_cash_roll": YEARS})
+        "is_gross_profit": YEARS, "cf_cash_roll": YEARS, "cf_net_change": YEARS})
 
 
 def test_apple_net_profit_is_net_income_because_it_tags_no_minorities(capsys, tmp_path):

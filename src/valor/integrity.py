@@ -98,7 +98,8 @@ def identities(mapping: Mapping) -> list[Identity]:
                  ((1, "gross_profit", 0), (-1, "revenue", 0), (1, "cost_of_sales", 0)),
                  alternative_parts=("revenue", "cost_of_sales")),
         Identity("cf_net_change", "cf", "net change in cash = CFO + CFI + CFF (+ FX effect)",
-                 tuple([(1, "net_change_cash", 0)] + [(-s, line, o) for s, line, o in cash_flow])),
+                 tuple([(1, "net_change_cash", 0)] + [(-s, line, o) for s, line, o in cash_flow]),
+                 optional=("fx_effect",)),  # a filer with no FX line has none: zero, not unchecked
         Identity("cf_cash_roll", "cf", "closing cash = opening cash + net change in cash",
                  tuple(roll), anchor="net_change_cash"),
     ]

@@ -40,6 +40,20 @@ EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100
 
 
+# The ``error`` field of the JSON line is one vocabulary: snake_case codes, never a class name (a
+# renamed class must not break the contract of the skill that reads it). First match wins.
+ERROR_CODES: dict[type[BaseException], str] = {
+    ConfigError: "config", OverrideError: "override", UnsupportedQuery: "unsupported_query",
+    FetchError: "fetch", NormaliseError: "normalise", StoreError: "store", ChartError: "chart",
+    sqlite3.Error: "database", OSError: "io",
+}
+INTERNAL = "internal"
+
+
+def error_code(exc: BaseException) -> str:
+    return next((code for cls, code in ERROR_CODES.items() if isinstance(exc, cls)), INTERNAL)
+
+
 class CliError(Exception):
     def __init__(self, code: str, message: str, exit_code: int = EXIT_ERROR, **extra: Any):
         super().__init__(message)
@@ -247,7 +261,8 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
         company = ctx.store.company(removed.company_id)
         ref = company.ticker or company.company_id if company else removed.company_id
         _emit({**_override_row(removed),
-               "next": f"removed; its figures go back to missing:no_mapping after `valor fetch {ref}`"})
+               "next": f"removed; after `valor fetch {ref}` its figures revert to the mapped value, "
+                       "or to missing:no_mapping if no mapped concept is reported"})
         return
     if len(rest) != 3 or not (args.from_period and args.to_period and args.reason):
         raise CliError("usage", "usage: valor override <company> <concept|label> <line_item> "
@@ -282,7 +297,9 @@ def _override_row(o: Override, effect: dict[str, Any] | None = None) -> dict[str
 def cmd_status(ctx: Context, args: argparse.Namespace) -> None:
     rows = []
     for c in ctx.store.companies():
-        years = sorted({f.fiscal_year for f in ctx.store.facts(c.company_id)})
+        # only the years some filing reports: `fetch --years 12` pads a short history with empty ones
+        years = sorted({f.fiscal_year for f in ctx.store.facts(c.company_id)
+                        if f.reason != NO_FILING_FOR_YEAR})
         rows.append({"company_id": c.company_id, "name": c.name, "ticker": c.ticker,
                      "currency": c.currency, "fiscal_years": years, "fetched_on": c.fetched_on})
     _emit({"companies": rows})
@@ -371,13 +388,12 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets)
     except NoAnnualReports as exc:
         return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets)
-    except (ConfigError, OverrideError, UnsupportedQuery, FetchError, NormaliseError, StoreError,
-            ChartError, sqlite3.Error, OSError) as exc:
-        return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
+    except tuple(ERROR_CODES) as exc:
+        return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
         if _is_on(environ.get("VALOR_DEBUG")):  # the usual JSON line, and the traceback beside it
             print(redact(traceback.format_exc(), secrets), file=sys.stderr)
-        return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
+        return _fail(INTERNAL, str(exc), EXIT_ERROR, secrets)
     return EXIT_OK
 
 

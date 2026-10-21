@@ -140,6 +140,9 @@ def test_removing_an_override_puts_its_figures_back_to_missing_no_mapping(capsys
 
     code, gone = run(capsys, env, "override", "remove", str(created["id"]))
     assert code == 0 and gone["removed_at"] is not None
+    # what `next` promises is what happens: the mapped value, or no_mapping if nothing maps it
+    assert "revert to the mapped value, or to missing:no_mapping if no mapped concept is reported" \
+        in gone["next"]
     ebit = ebit_2021(capsys, env)
     assert (ebit["status"], ebit["reason"], ebit["value"]) == ("missing", "no_mapping", None)
     _, gaps = run(capsys, env, "gaps", "ACME")
@@ -147,7 +150,7 @@ def test_removing_an_override_puts_its_figures_back_to_missing_no_mapping(capsys
     assert gaps["overrides"][0]["removed_at"] is not None  # kept on record, marked
 
     code, err = run(capsys, env, "override", "remove", str(created["id"]))
-    assert code == 1 and err["error"] == "OverrideError" and "already removed" in err["message"]
+    assert code == 1 and err["error"] == "override" and "already removed" in err["message"]
     code, err = run(capsys, env, "override", "remove", "x")
     assert code == 1 and err["error"] == "usage"
 
@@ -190,7 +193,7 @@ def test_unfetched_company_and_offline_miss_are_clean_errors(capsys, env):
     code, err = run(capsys, env, "accounts", "ACME")
     assert code == 1 and err["error"] == "not_fetched"
     code, err = run(capsys, env, "find", "ES0148396007")
-    assert code == 1 and err["error"] == "UnsupportedQuery"
+    assert code == 1 and err["error"] == "unsupported_query"
 
 
 def test_status_lists_fetched_companies(capsys, env):
@@ -198,6 +201,13 @@ def test_status_lists_fetched_companies(capsys, env):
     _, status = run(capsys, env, "status")
     [c] = status["companies"]
     assert (c["ticker"], c["fiscal_years"]) == ("ACME", [2019, 2020, 2021])
+
+
+def test_status_does_not_list_years_the_company_has_no_filing_for(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "12")  # far more than the three years it has
+    _, status = run(capsys, env, "status")
+    [c] = status["companies"]
+    assert c["fiscal_years"] == [2019, 2020, 2021]
 
 
 def test_a_second_fetch_replaces_the_figures_instead_of_doubling_them(capsys, env):
@@ -276,7 +286,7 @@ def test_a_truncated_cache_entry_is_a_clean_error_that_names_the_entry_to_delete
         capsys, env, tmp_path, url):
     truncate(tmp_path / "data" / "cache", url)
     code, err = run(capsys, env, "fetch", "ACME")
-    assert code == 1 and err["error"] == "FetchError"
+    assert code == 1 and err["error"] == "fetch"
     assert url in err["message"] and "cache entry" in err["message"]
     assert run(capsys, env, "status")[1]["companies"] == []  # nothing half-stored
 
@@ -289,7 +299,7 @@ def test_a_payload_of_the_wrong_shape_is_a_clean_error_too(capsys, tmp_path):
                    b'"2021-09-30"}]}}}}}')
     env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
     code, err = run(capsys, env, "fetch", "ACME")
-    assert code == 1 and err["error"] == "FetchError" and "unusable" in err["message"]
+    assert code == 1 and err["error"] == "fetch" and "unusable" in err["message"]
 
 
 def test_facts_without_any_monetary_amount_are_a_clean_error(capsys, tmp_path):
@@ -302,7 +312,7 @@ def test_facts_without_any_monetary_amount_are_a_clean_error(capsys, tmp_path):
              facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
     env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
     code, err = run(capsys, env, "fetch", "ACME")
-    assert code == 1 and err["error"] == "NormaliseError" and "currency" in err["message"]
+    assert code == 1 and err["error"] == "normalise" and "currency" in err["message"]
     assert run(capsys, env, "status")[1]["companies"] == []  # a failed first fetch leaves no trace
 
 
@@ -312,7 +322,7 @@ def test_a_database_from_a_newer_program_is_a_clean_error(capsys, env, tmp_path)
     raw.execute("PRAGMA user_version = 99")
     raw.close()
     code, err = run(capsys, env, "status")
-    assert code == 1 and err["error"] == "StoreError" and "newer valor" in err["message"]
+    assert code == 1 and err["error"] == "store" and "newer valor" in err["message"]
 
 
 def test_a_split_after_the_last_annual_report_shows_in_the_run_and_the_per_share_lines(
@@ -436,7 +446,7 @@ def test_a_bad_date_is_an_override_error_not_a_traceback(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     code, err = run(capsys, env, "override", "ACME", "acme:X", "ebit", "--from", "2019-13-01",
                     "--to", "2021-12-31", "--reason", "x")
-    assert code == 1 and err["error"] == "OverrideError" and "must be dates" in err["message"]
+    assert code == 1 and err["error"] == "override" and "must be dates" in err["message"]
 
 
 def test_values_a_figure_did_not_use_are_listed_in_gaps(capsys, tmp_path):
@@ -481,7 +491,7 @@ def test_a_dotted_ticker_works_in_every_command_after_the_fetch(capsys, env_brk,
 def test_an_override_on_an_unknown_chart_line_is_an_override_error_not_a_traceback(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     code, err = run(capsys, env, "override", "ACME", "acme:X", "no_such_line", *ARGS)
-    assert code == 1 and err["error"] == "OverrideError" and "unknown chart line" in err["message"]
+    assert code == 1 and err["error"] == "override" and "unknown chart line" in err["message"]
 
 
 def reseed_document(tmp_path, year, body):
@@ -619,6 +629,19 @@ def test_a_profit_whose_minorities_gate_was_not_checked_is_marked_and_listed(cap
         {"line_item": "net_profit", "fiscal_year": 2021, "gates": ["us-gaap:MinorityInterest"]}]
 
 
+def test_the_gate_note_names_the_interim_period_not_just_its_end():
+    from valor.pipeline import gate_unchecked_note
+    note = gate_unchecked_note([
+        {"line_item": "net_profit", "fiscal_year": 2025, "period_start": "2024-12-29",
+         "period_end": "2025-03-29", "months": 3, "interim": True, "gates": ["g"]},
+        {"line_item": "net_profit", "fiscal_year": 2025, "period_start": "2024-09-29",
+         "period_end": "2025-03-29", "months": 6, "interim": True, "gates": ["g"]},
+        {"line_item": "net_profit", "fiscal_year": 2021, "gates": ["g"]}])
+    assert "net_profit 2024-12-29..2025-03-29 (interim, 3 months)" in note
+    assert "net_profit 2024-09-29..2025-03-29 (interim, 6 months)" in note
+    assert note.endswith("net_profit 2021")
+
+
 def test_a_fault_in_the_interim_figures_is_a_clean_error_and_stores_nothing(
         capsys, env, monkeypatch):
     from valor.interim import InterimFault
@@ -628,7 +651,7 @@ def test_a_fault_in_the_interim_figures_is_a_clean_error_and_stores_nothing(
 
     monkeypatch.setattr("valor.normalise.interim_figures", boom)
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert code == 1 and err["error"] == "NormaliseError"
+    assert code == 1 and err["error"] == "normalise"
     assert "interim" in err["message"] and "a selection without a chosen value" in err["message"]
     assert "fault of the program" in err["message"]
     assert run(capsys, env, "status")[1]["companies"] == []
@@ -730,7 +753,7 @@ def test_a_transport_error_that_echoes_the_user_agent_is_redacted_in_the_output(
     with_transport(monkeypatch, leaky)
     code, err = run(capsys, online_env(tmp_path), "fetch", "ACME")
     text = json.dumps(err)
-    assert code == 1 and err["error"] == "FetchError" and "<redacted>" in err["message"]
+    assert code == 1 and err["error"] == "fetch" and "<redacted>" in err["message"]
     assert "quux" not in text.lower() and "corp.example" not in text and "Zed" not in text
 
 
@@ -761,7 +784,7 @@ def test_a_user_agent_with_a_control_character_is_a_config_error_that_does_not_e
         capsys, tmp_path):
     env = online_env(tmp_path, ua="Zed\x00 Quux zed.quux@corp.example")
     code, err = run(capsys, env, "fetch", "ACME")
-    assert code == 1 and err["error"] == "ConfigError" and "control character" in err["message"]
+    assert code == 1 and err["error"] == "config" and "control character" in err["message"]
     assert "quux" not in json.dumps(err).lower()
 
 
@@ -796,21 +819,29 @@ def test_a_data_dir_that_is_a_file_is_a_clean_error(capsys, tmp_path):
     (tmp_path / "afile").write_text("x")
     code, err = run(capsys, {"VALOR_DATA_DIR": str(tmp_path / "afile"), "VALOR_OFFLINE": "1"},
                     "status")
-    assert code == 1 and err["error"] in ("FileExistsError", "NotADirectoryError")
+    assert code == 1 and err["error"] == "io"
 
 
 def test_a_documents_folder_that_cannot_be_written_is_a_clean_error_and_leaves_nothing(
         capsys, env, tmp_path):
     (tmp_path / "data" / "documents").write_text("in the way")
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert code == 1 and err["error"].endswith("Error")
+    assert code == 1 and err["error"] == "io"
     assert run(capsys, env, "status")[1]["companies"] == []
 
 
 def test_a_database_that_is_not_one_is_a_clean_error(capsys, env, tmp_path):
     (tmp_path / "data" / "valor.sqlite").write_bytes(b"this is not a database" * 100)
     code, err = run(capsys, env, "status")
-    assert code == 1 and err["error"] == "DatabaseError"
+    assert code == 1 and err["error"] == "database"
+
+
+def test_every_error_code_is_snake_case_and_names_a_kind_of_error_not_a_class():
+    from valor.cli import ERROR_CODES
+    code = re.compile(r"^[a-z]+(_[a-z]+)*$")
+    assert ERROR_CODES and all(code.match(c) for c in ERROR_CODES.values())
+    assert all(code.match(c) for c in ("usage", "ambiguous", "not_found", "not_fetched",
+                                       "out_of_scope", "no_annual_reports", "internal"))
 
 
 def test_a_corrupt_stored_detail_is_a_clean_error(capsys, env, tmp_path):
@@ -821,7 +852,7 @@ def test_a_corrupt_stored_detail_is_a_clean_error(capsys, env, tmp_path):
     raw.commit()
     raw.close()
     code, err = run(capsys, env, "gaps", "ACME")
-    assert code == 1 and err["error"] == "JSONDecodeError"
+    assert code == 1 and err["error"] == "internal"
 
 
 def test_an_unexpected_exception_is_one_redacted_json_line_unless_debugging(
@@ -831,7 +862,7 @@ def test_an_unexpected_exception_is_one_redacted_json_line_unless_debugging(
 
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code, err = run(capsys, env, "status")
-    assert (code, err["error"]) == (1, "RuntimeError") and err["message"] == "boom for <redacted>"
+    assert (code, err["error"]) == (1, "internal") and err["message"] == "boom for <redacted>"
 
 
 @pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
@@ -842,7 +873,7 @@ def test_debugging_prints_a_redacted_traceback_and_still_exits_1(capsys, env, mo
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code = main(["status"], env={**env, "VALOR_DEBUG": value})
     out, err = capsys.readouterr()
-    assert code == 1 and json.loads(out)["error"] == "RuntimeError"
+    assert code == 1 and json.loads(out)["error"] == "internal"
     assert "Traceback" in err and "RuntimeError: boom for <redacted>" in err
     assert "host.example" not in err and "a.person" not in err
 
@@ -855,7 +886,7 @@ def test_debugging_is_off_unless_the_value_says_yes(capsys, env, monkeypatch, va
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code = main(["status"], env={**env, "VALOR_DEBUG": value})
     out, err = capsys.readouterr()
-    assert code == 1 and json.loads(out)["error"] == "RuntimeError" and "Traceback" not in err
+    assert code == 1 and json.loads(out)["error"] == "internal" and "Traceback" not in err
 
 
 def test_an_ambiguous_stored_ticker_is_listed_with_exit_code_2(capsys, env, tmp_path):
@@ -875,7 +906,7 @@ def test_the_cli_reads_its_config_only_from_the_isolated_home(capsys, env, tmp_p
     cfg.mkdir(parents=True)
     (cfg / "config.toml").write_text("this is [not toml")
     code, err = run(capsys, {}, "status")
-    assert code == 1 and err["error"] == "ConfigError"
+    assert code == 1 and err["error"] == "config"
 
 
 def test_redact_leaves_our_own_text_alone_and_only_hides_plausible_secrets():
@@ -893,7 +924,7 @@ def test_the_missing_user_agent_message_keeps_its_example(capsys, tmp_path):
     seed_acme(tmp_path / "data" / "cache")
     env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "0"}
     code, err = run(capsys, env, "fetch", "ACME")
-    assert code == 1 and err["error"] == "ConfigError"
+    assert code == 1 and err["error"] == "config"
     assert '"Jane Doe' in err["message"] and "<redacted>" not in err["message"]
 
 
@@ -907,7 +938,7 @@ def test_a_second_writer_gets_a_clear_message_and_exit_1(capsys, env, tmp_path, 
     holder.execute("BEGIN IMMEDIATE")  # another valor command is in the middle of a write
     before = tree(tmp_path)
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert code == 1 and err["error"] == "StoreError"
+    assert code == 1 and err["error"] == "store"
     assert "another valor command is writing; try again" in err["message"]
     code, err = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
     assert code == 1 and "another valor command is writing" in err["message"]
@@ -983,7 +1014,7 @@ def test_a_failed_fetch_of_a_new_company_leaves_no_row_and_no_file(
         capsys, env, tmp_path, monkeypatch):
     late_failure(monkeypatch)  # after the documents, the figures and the company are written
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert code == 1 and err["error"] == "RuntimeError"
+    assert code == 1 and err["error"] == "internal"
     rows, files = snapshot(tmp_path)
     assert all(not r for r in rows.values()) and files == {}
 
@@ -1138,11 +1169,11 @@ def test_an_interim_profit_whose_gate_was_not_checked_is_in_the_notes_and_in_gap
     from factories import acme_rows
     env = seed_acme_facts(tmp_path, acme_rows() + [quarter("NetIncomeLoss", 4)])
     _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert any("net_profit 2021-12-31 (interim)" in n and "not checked" in n for n in rep["notes"])
+    assert any("net_profit 2021-10-01..2021-12-31 (interim, 3 months)" in n and "not checked" in n for n in rep["notes"])
     _, gaps = run(capsys, env, "gaps", "ACME")
     assert gaps["gate_unchecked"] == [{
-        "line_item": "net_profit", "fiscal_year": 2022, "period_end": "2021-12-31",
-        "interim": True, "gates": ["us-gaap:MinorityInterest"]}]
+        "line_item": "net_profit", "fiscal_year": 2022, "period_start": "2021-10-01",
+        "period_end": "2021-12-31", "months": 3, "interim": True, "gates": ["us-gaap:MinorityInterest"]}]
 
 
 def test_an_override_that_only_changes_interim_figures_is_applied_in_the_run_and_in_gaps(
@@ -1305,7 +1336,7 @@ def test_find_lists_the_scope_of_up_to_three_matches_and_only_names_beyond(capsy
 
 def test_a_run_online_without_a_user_agent_is_a_config_error(capsys, tmp_path):
     code, err = run(capsys, {"VALOR_DATA_DIR": str(tmp_path / "data")}, "find", "acme")
-    assert code == 1 and err["error"] == "ConfigError"
+    assert code == 1 and err["error"] == "config"
 
 
 def test_a_window_year_no_filing_can_be_matched_to_is_noted_not_dropped(capsys, tmp_path):
@@ -1335,7 +1366,7 @@ def test_an_input_error_inside_normalising_is_not_called_a_fault_of_the_program(
 
     monkeypatch.setattr("valor.normalise.interim_figures", boom)
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert code == 1 and err["error"] == "NormaliseError"
+    assert code == 1 and err["error"] == "normalise"
     assert "out of range" in err["message"] and "fault of the program" not in err["message"]
 
 
@@ -1356,7 +1387,7 @@ def test_a_foreign_file_inside_the_folder_this_fetch_made_survives_and_the_real_
     monkeypatch.setattr(pipeline, "store_document", with_a_guest)
     late_failure(monkeypatch)
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert code == 1 and err["error"] == "RuntimeError"  # not the OSError of the rmdir
+    assert code == 1 and err["error"] == "internal"  # not the OSError of the rmdir
     assert sorted(p.name for p in docs.rglob("*") if p.is_file()) == ["guest.txt"]  # only theirs
     assert next(docs.iterdir()).joinpath("guest.txt").read_text() == "theirs"
 
@@ -1436,5 +1467,5 @@ def test_debugging_also_prints_the_usual_json_error_line_on_stdout(capsys, env, 
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code = main(["status"], env={**env, "VALOR_DEBUG": "1"})
     out, err = capsys.readouterr()
-    assert code == 1 and json.loads(out) == {"error": "RuntimeError", "message": "boom for <redacted>"}
+    assert code == 1 and json.loads(out) == {"error": "internal", "message": "boom for <redacted>"}
     assert "Traceback" in err and "host.example" not in err

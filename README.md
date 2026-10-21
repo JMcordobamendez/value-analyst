@@ -22,22 +22,26 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor status
 
 JSON on stdout. Exit codes: 0 ok, 1 error, 2 ambiguous company, 3 out of scope. `--years` takes
-1 to 100. `VALOR_DEBUG=1` also prints a redacted traceback on stderr (the JSON line stays on
-stdout). A second command that writes while another one is writing gets "another valor command is
-writing; try again in a moment" (exit 1): run it again.
+1 to 100. `VALOR_DEBUG=1` also prints a redacted traceback on stderr for an unexpected failure
+(a bug; the expected errors print only their JSON line, and the JSON line stays on stdout). A
+second command that writes while another one is writing gets "another valor command is writing;
+try again in a moment" (exit 1): run it again.
 
 Marks, as printed beside each figure (`--table` prints a legend of the ones it used):
-`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `E` estimate,
+`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `E` estimate
+(reserved for later plans: nothing in plan 1 sets it),
 `J` judgement (an override, or a judged mapping), `R` restated by a later filing, `G` minorities
 gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not in the latest
-filing that presents this year (it may be included in another line: `valor gaps` names that
-filing), `—` no value (the reason is in `valor gaps`).
+filing that presents this year (the line may now be included in another line of that filing, so a
+column that adds it to the rest can count it twice; the value is kept as the older filing printed
+it, and `valor gaps` names the filing), `—` no value (the reason is in `valor gaps`).
 
 An override is applied by the skill with no approval step: it is active from the next `fetch`, it
 outranks the standard mapping, every figure that uses it carries J, the `fetch` report and `valor
 gaps` say how many figures each one changed (or why none: a typo in the concept, a range with no
 report), `valor gaps` lists each with its justification and `semantic` flag, and `valor override
-remove <id>` undoes it (its figures go back to `missing:no_mapping`).
+remove <id>` undoes it (its figures revert to the mapped value, or to `missing:no_mapping` if no
+mapped concept is reported).
 `fetch` also keeps the figures of 10-Q reports filed after the last annual report, flagged
 `interim`, apart from the ten years; nothing is derived or annualised from them yet.
 
