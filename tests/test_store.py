@@ -313,3 +313,11 @@ def test_readers_are_not_blocked_by_an_open_atomic(tmp_path):
     assert reader.company("ONE").name == "Changed"
     writer.close()
     reader.close()
+
+
+def test_a_sqlite_error_that_is_not_a_lock_is_raised_unchanged(tmp_path):
+    store = Store(tmp_path / "v.sqlite")
+    store.conn.execute("DROP TABLE company")
+    with pytest.raises(sqlite3.OperationalError, match="no such table"):
+        store.upsert_company(Company("sec:1", "One"))  # not "another valor command is writing"
+    store.close()

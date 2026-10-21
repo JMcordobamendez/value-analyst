@@ -367,9 +367,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             ChartError, sqlite3.Error, OSError) as exc:
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
-        if _is_on(environ.get("VALOR_DEBUG")):
+        if _is_on(environ.get("VALOR_DEBUG")):  # the usual JSON line, and the traceback beside it
             print(redact(traceback.format_exc(), secrets), file=sys.stderr)
-            return EXIT_ERROR
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     return EXIT_OK
 

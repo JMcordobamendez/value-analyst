@@ -137,7 +137,7 @@ class CachedFetcher:
         try:
             status, body = self._transport(url, headers)
         except FetchError as exc:  # a library may echo the header it refused: never the contact
-            raise FetchError(redact(str(exc), [self.user_agent])) from exc
+            raise type(exc)(redact(str(exc), [self.user_agent])) from exc  # the class stays
         if status in (403, 429):
             raise SourceRefused(f"{url}: HTTP {status}; the source refused the request (check "
                                 "VALOR_SEC_USER_AGENT, and do not retry in a loop)")

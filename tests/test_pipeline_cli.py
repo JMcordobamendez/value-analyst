@@ -841,7 +841,7 @@ def test_debugging_prints_a_redacted_traceback_and_still_exits_1(capsys, env, mo
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code = main(["status"], env={**env, "VALOR_DEBUG": value})
     out, err = capsys.readouterr()
-    assert code == 1 and out == ""
+    assert code == 1 and json.loads(out)["error"] == "RuntimeError"
     assert "Traceback" in err and "RuntimeError: boom for <redacted>" in err
     assert "host.example" not in err and "a.person" not in err
 
@@ -1307,3 +1307,104 @@ def test_an_input_error_inside_normalising_is_not_called_a_fault_of_the_program(
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
     assert code == 1 and err["error"] == "NormaliseError"
     assert "out of range" in err["message"] and "fault of the program" not in err["message"]
+
+
+# ---- fix round 3: small gaps the second re-review found ------------------------------------
+
+def test_a_foreign_file_inside_the_folder_this_fetch_made_survives_and_the_real_error_is_said(
+        capsys, env, tmp_path, monkeypatch):
+    import valor.pipeline as pipeline
+
+    real = pipeline.store_document
+    docs = tmp_path / "data" / "documents"
+
+    def with_a_guest(*args, **kwargs):
+        done = real(*args, **kwargs)
+        (next(docs.iterdir()) / "guest.txt").write_text("theirs")  # in the company folder
+        return done
+
+    monkeypatch.setattr(pipeline, "store_document", with_a_guest)
+    late_failure(monkeypatch)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "RuntimeError"  # not the OSError of the rmdir
+    assert sorted(p.name for p in docs.rglob("*") if p.is_file()) == ["guest.txt"]  # only theirs
+    assert next(docs.iterdir()).joinpath("guest.txt").read_text() == "theirs"
+
+
+@pytest.mark.parametrize("exc_name, prefix", [
+    ("DocumentTooDeep", "unscannable:too_deep:"),
+    ("DocumentTooLarge", "unscannable:too_large:"),
+    ("ValueError", "unscannable:ValueError:"),
+])
+def test_a_scan_refusal_that_carries_an_email_is_redacted_in_the_run_and_the_store(
+        capsys, env, tmp_path, monkeypatch, exc_name, prefix):
+    import sqlite3
+
+    import valor.documents as documents
+
+    cls = ValueError if exc_name == "ValueError" else getattr(documents, exc_name)
+
+    def refuse(*args, **kwargs):
+        raise cls("the parser wrote to leaky.person@host.example")
+
+    monkeypatch.setattr("valor.pipeline.store_document", refuse)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0
+    assert all(v.startswith(prefix) and "<redacted>" in v for v in rep["extension_scan"].values())
+    raw = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    stored = raw.execute("SELECT detail FROM company").fetchone()[0]
+    raw.close()
+    for text in (json.dumps(rep), stored):
+        assert "leaky" not in text and "host.example" not in text
+
+
+def test_a_table_without_any_mark_has_no_legend_and_no_trailing_blank_line():
+    import valor.cli as cli
+    out = cli._table({"company": "Acme", "currency": "USD", "fetched_on": "2026-10-21",
+                      "share_count_check": "ok", "fiscal_years": [2021], "lines": []})
+    assert "Marks:" not in out and not out.endswith("\n")
+    assert out.splitlines()[-1].startswith(" ")  # the header of the years is the last line
+
+
+def test_a_user_agent_without_an_address_sign_is_still_hidden_in_errors_and_the_traceback(
+        capsys, env, monkeypatch):
+    secret = "Zedquuxcorp"  # 8+ characters, no "@": only the explicit secrets list can hide it
+
+    def boom(ctx, args):
+        raise RuntimeError(f"the library echoed {secret} back")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    for debug in ("", "1"):
+        e = {**env, "VALOR_SEC_USER_AGENT": secret, "VALOR_DEBUG": debug}
+        code = main(["status"], env=e)
+        out, err = capsys.readouterr()
+        assert code == 1 and secret not in out and secret not in err
+        assert "<redacted>" in (err if debug else out)
+
+
+def test_a_user_agent_set_only_in_the_config_file_is_hidden_too(capsys, env, monkeypatch):
+    secret = "Fileonlyname"  # 8+ characters, no "@"
+    cfg = Path.home() / ".config" / "valor"
+    assert "pytest" in str(cfg)
+    cfg.mkdir(parents=True)
+    (cfg / "config.toml").write_text(f'sec_user_agent = "{secret}"\n')
+
+    def boom(ctx, args):
+        raise RuntimeError(f"echo {secret}")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    for debug in ("", "1"):
+        code = main(["status"], env={**env, "VALOR_DEBUG": debug})
+        out, err = capsys.readouterr()
+        assert code == 1 and secret not in out and secret not in err
+
+
+def test_debugging_also_prints_the_usual_json_error_line_on_stdout(capsys, env, monkeypatch):
+    def boom(ctx, args):
+        raise RuntimeError("boom for a.person@host.example")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code = main(["status"], env={**env, "VALOR_DEBUG": "1"})
+    out, err = capsys.readouterr()
+    assert code == 1 and json.loads(out) == {"error": "RuntimeError", "message": "boom for <redacted>"}
+    assert "Traceback" in err and "host.example" not in err

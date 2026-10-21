@@ -89,7 +89,7 @@ def require_user_agent(config: Config) -> str:
         raise ConfigError(
             "SEC needs a descriptive User-Agent with an ASCII contact address. Set "
             "VALOR_SEC_USER_AGENT (or sec_user_agent in ~/.config/valor/config.toml), "
-            'as your name and your e-mail address on one line, e.g. "Jane Doe" followed by her '
+            'as your name and your e-mail address on one line, e.g. "Jane Doe" followed by the '
             "address. It is never stored in the repo."
         )
     return ua

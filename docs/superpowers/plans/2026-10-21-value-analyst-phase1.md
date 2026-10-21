@@ -2097,6 +2097,13 @@ def test_readers_are_not_blocked_by_an_open_atomic(tmp_path):
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
+
+def test_a_sqlite_error_that_is_not_a_lock_is_raised_unchanged(tmp_path):
+    store = Store(tmp_path / "v.sqlite")
+    store.conn.execute("DROP TABLE company")
+    with pytest.raises(sqlite3.OperationalError, match="no such table"):
+        store.upsert_company(Company("sec:1", "One"))  # not "another valor command is writing"
+    store.close()
 ```bash
 .venv/bin/python -m pytest tests/test_store.py -q
 ```
@@ -2510,7 +2517,7 @@ def _fact(row: sqlite3.Row) -> Fact:
 .venv/bin/ruff check .
 ```
 
-Esperado: `29 passed` y `All checks passed!`.
+Esperado: `30 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -2645,6 +2652,14 @@ def test_the_user_agent_comes_from_the_file_alone_or_from_the_environment_alone(
 
 Fichero `tests/test_http.py`:
 
+
+def test_the_user_agent_hint_is_neutral_and_survives_redaction():
+    from valor.redact import redact
+    with pytest.raises(ConfigError) as caught:
+        require_user_agent(load_config({}, Path("/nonexistent/c.toml")))
+    text = str(caught.value)
+    assert " her " not in text and '"Jane Doe"' in text
+    assert redact(text, [None]) == text
 ```python
 from datetime import date, timedelta
 
@@ -2914,6 +2929,15 @@ def test_the_real_transport_strips_the_user_agent_from_httpx_errors(monkeypatch)
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
+
+def test_a_refusal_raised_by_the_transport_stays_a_source_refused(tmp_path):
+    def refusing(url, headers):
+        raise SourceRefused(f"{url}: refused for {headers['User-Agent']}")
+
+    f = make(tmp_path, refusing, date(2026, 10, 21))
+    with pytest.raises(SourceRefused) as info:  # the pipeline stops on the class, not the text
+        f.get("https://x/a")
+    assert "jane@example.com" not in str(info.value) and "<redacted>" in str(info.value)
 ```bash
 .venv/bin/python -m pytest tests/test_config.py tests/test_http.py -q
 ```
@@ -3016,7 +3040,7 @@ def require_user_agent(config: Config) -> str:
         raise ConfigError(
             "SEC needs a descriptive User-Agent with an ASCII contact address. Set "
             "VALOR_SEC_USER_AGENT (or sec_user_agent in ~/.config/valor/config.toml), "
-            'as your name and your e-mail address on one line, e.g. "Jane Doe" followed by her '
+            'as your name and your e-mail address on one line, e.g. "Jane Doe" followed by the '
             "address. It is never stored in the repo."
         )
     return ua
@@ -3192,7 +3216,7 @@ class CachedFetcher:
         try:
             status, body = self._transport(url, headers)
         except FetchError as exc:  # a library may echo the header it refused: never the contact
-            raise FetchError(redact(str(exc), [self.user_agent])) from exc
+            raise type(exc)(redact(str(exc), [self.user_agent])) from exc  # the class stays
         if status in (403, 429):
             raise SourceRefused(f"{url}: HTTP {status}; the source refused the request (check "
                                 "VALOR_SEC_USER_AGENT, and do not retry in a loop)")
@@ -3232,7 +3256,7 @@ def seed_cache(cache_dir: Path, url: str, body: bytes, fetched_on: str) -> None:
 .venv/bin/ruff check .
 ```
 
-Esperado: `60 passed` y `All checks passed!`.
+Esperado: `62 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -12195,7 +12219,7 @@ def test_debugging_prints_a_redacted_traceback_and_still_exits_1(capsys, env, mo
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code = main(["status"], env={**env, "VALOR_DEBUG": value})
     out, err = capsys.readouterr()
-    assert code == 1 and out == ""
+    assert code == 1 and json.loads(out)["error"] == "RuntimeError"
     assert "Traceback" in err and "RuntimeError: boom for <redacted>" in err
     assert "host.example" not in err and "a.person" not in err
 
@@ -12665,6 +12689,106 @@ def test_an_input_error_inside_normalising_is_not_called_a_fault_of_the_program(
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
+
+# ---- fix round 3: small gaps the second re-review found ------------------------------------
+
+def test_a_foreign_file_inside_the_folder_this_fetch_made_survives_and_the_real_error_is_said(
+        capsys, env, tmp_path, monkeypatch):
+    import valor.pipeline as pipeline
+
+    real = pipeline.store_document
+    docs = tmp_path / "data" / "documents"
+
+    def with_a_guest(*args, **kwargs):
+        done = real(*args, **kwargs)
+        (next(docs.iterdir()) / "guest.txt").write_text("theirs")  # in the company folder
+        return done
+
+    monkeypatch.setattr(pipeline, "store_document", with_a_guest)
+    late_failure(monkeypatch)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "RuntimeError"  # not the OSError of the rmdir
+    assert sorted(p.name for p in docs.rglob("*") if p.is_file()) == ["guest.txt"]  # only theirs
+    assert next(docs.iterdir()).joinpath("guest.txt").read_text() == "theirs"
+
+
+@pytest.mark.parametrize("exc_name, prefix", [
+    ("DocumentTooDeep", "unscannable:too_deep:"),
+    ("DocumentTooLarge", "unscannable:too_large:"),
+    ("ValueError", "unscannable:ValueError:"),
+])
+def test_a_scan_refusal_that_carries_an_email_is_redacted_in_the_run_and_the_store(
+        capsys, env, tmp_path, monkeypatch, exc_name, prefix):
+    import sqlite3
+
+    import valor.documents as documents
+
+    cls = ValueError if exc_name == "ValueError" else getattr(documents, exc_name)
+
+    def refuse(*args, **kwargs):
+        raise cls("the parser wrote to leaky.person@host.example")
+
+    monkeypatch.setattr("valor.pipeline.store_document", refuse)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0
+    assert all(v.startswith(prefix) and "<redacted>" in v for v in rep["extension_scan"].values())
+    raw = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    stored = raw.execute("SELECT detail FROM company").fetchone()[0]
+    raw.close()
+    for text in (json.dumps(rep), stored):
+        assert "leaky" not in text and "host.example" not in text
+
+
+def test_a_table_without_any_mark_has_no_legend_and_no_trailing_blank_line():
+    import valor.cli as cli
+    out = cli._table({"company": "Acme", "currency": "USD", "fetched_on": "2026-10-21",
+                      "share_count_check": "ok", "fiscal_years": [2021], "lines": []})
+    assert "Marks:" not in out and not out.endswith("\n")
+    assert out.splitlines()[-1].startswith(" ")  # the header of the years is the last line
+
+
+def test_a_user_agent_without_an_address_sign_is_still_hidden_in_errors_and_the_traceback(
+        capsys, env, monkeypatch):
+    secret = "Zedquuxcorp"  # 8+ characters, no "@": only the explicit secrets list can hide it
+
+    def boom(ctx, args):
+        raise RuntimeError(f"the library echoed {secret} back")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    for debug in ("", "1"):
+        e = {**env, "VALOR_SEC_USER_AGENT": secret, "VALOR_DEBUG": debug}
+        code = main(["status"], env=e)
+        out, err = capsys.readouterr()
+        assert code == 1 and secret not in out and secret not in err
+        assert "<redacted>" in (err if debug else out)
+
+
+def test_a_user_agent_set_only_in_the_config_file_is_hidden_too(capsys, env, monkeypatch):
+    secret = "Fileonlyname"  # 8+ characters, no "@"
+    cfg = Path.home() / ".config" / "valor"
+    assert "pytest" in str(cfg)
+    cfg.mkdir(parents=True)
+    (cfg / "config.toml").write_text(f'sec_user_agent = "{secret}"\n')
+
+    def boom(ctx, args):
+        raise RuntimeError(f"echo {secret}")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    for debug in ("", "1"):
+        code = main(["status"], env={**env, "VALOR_DEBUG": debug})
+        out, err = capsys.readouterr()
+        assert code == 1 and secret not in out and secret not in err
+
+
+def test_debugging_also_prints_the_usual_json_error_line_on_stdout(capsys, env, monkeypatch):
+    def boom(ctx, args):
+        raise RuntimeError("boom for a.person@host.example")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code = main(["status"], env={**env, "VALOR_DEBUG": "1"})
+    out, err = capsys.readouterr()
+    assert code == 1 and json.loads(out) == {"error": "RuntimeError", "message": "boom for <redacted>"}
+    assert "Traceback" in err and "host.example" not in err
 ```bash
 .venv/bin/python -m pytest tests/test_pipeline_cli.py -q
 ```
@@ -13427,9 +13551,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             ChartError, sqlite3.Error, OSError) as exc:
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
-        if _is_on(environ.get("VALOR_DEBUG")):
+        if _is_on(environ.get("VALOR_DEBUG")):  # the usual JSON line, and the traceback beside it
             print(redact(traceback.format_exc(), secrets), file=sys.stderr)
-            return EXIT_ERROR
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     return EXIT_OK
 
@@ -13445,7 +13568,7 @@ if __name__ == "__main__":
 .venv/bin/ruff check .
 ```
 
-Esperado: `139 passed` y `All checks passed!`.
+Esperado: `147 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

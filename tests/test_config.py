@@ -103,3 +103,12 @@ def test_the_user_agent_comes_from_the_file_alone_or_from_the_environment_alone(
                        tmp_path / "none.toml").sec_user_agent == "FromEnv env@corp.example"
     both = load_config({"VALOR_SEC_USER_AGENT": "FromEnv env@corp.example"}, f)
     assert both.sec_user_agent == "FromEnv env@corp.example"  # the environment wins
+
+
+def test_the_user_agent_hint_is_neutral_and_survives_redaction():
+    from valor.redact import redact
+    with pytest.raises(ConfigError) as caught:
+        require_user_agent(load_config({}, Path("/nonexistent/c.toml")))
+    text = str(caught.value)
+    assert " her " not in text and '"Jane Doe"' in text
+    assert redact(text, [None]) == text

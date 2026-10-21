@@ -262,3 +262,13 @@ def test_the_real_transport_strips_the_user_agent_from_httpx_errors(monkeypatch)
     with pytest.raises(FetchError) as caught:
         _httpx_transport("https://x/a", {"User-Agent": "Jane jane@example.com"})
     assert "jane" not in str(caught.value).lower()
+
+
+def test_a_refusal_raised_by_the_transport_stays_a_source_refused(tmp_path):
+    def refusing(url, headers):
+        raise SourceRefused(f"{url}: refused for {headers['User-Agent']}")
+
+    f = make(tmp_path, refusing, date(2026, 10, 21))
+    with pytest.raises(SourceRefused) as info:  # the pipeline stops on the class, not the text
+        f.get("https://x/a")
+    assert "jane@example.com" not in str(info.value) and "<redacted>" in str(info.value)
