@@ -97,6 +97,9 @@ def _filings(block: dict[str, list[Any]]) -> list[Filing]:
         if len(block[column]) != len(block["accessionNumber"]):
             raise ValueError(f"column {column} and accessionNumber differ in length")
     out = []
+    for column in ("accessionNumber", "form", "primaryDocument"):
+        if not all(isinstance(v, str) for v in block[column]):
+            raise TypeError(f"column {column} holds a value that is not text")
     for i, accession in enumerate(block["accessionNumber"]):
         out.append(Filing(
             accession=accession, form=block["form"][i], filed=date.fromisoformat(block["filingDate"][i]),
@@ -120,7 +123,7 @@ class SecClient:
                 ArithmeticError) as exc:
             entry = self.fetcher.cache_dir / f"{cache_key(url)}.body"
             what = f"{url}: the response is unusable ({type(exc).__name__}: {exc}); cache entry "
-            if self.fetcher.offline:  # a frozen fixture is never destroyed
+            if self.fetcher.offline:  # nothing is deleted here: this is only the advice
                 raise FetchError(f"{what}{entry} (fetched {got.fetched_on}) is a frozen entry "
                                  "and is unusable") from exc
             raise FetchError(f"{what}{entry} (fetched {got.fetched_on}): delete it and retry"
@@ -181,6 +184,8 @@ class SecClient:
 def _index_tickers(body: bytes) -> dict[str, dict[str, Any]]:
     by_cik: dict[str, dict[str, Any]] = {}
     for row in json.loads(body).values():
+        if not isinstance(row["ticker"], str) or not isinstance(row["title"], str):
+            raise TypeError("a ticker or a company title is not text")
         entry = by_cik.setdefault(pad_cik(row["cik_str"]), {"name": row["title"], "tickers": []})
         entry["tickers"].append(row["ticker"])
     return by_cik
@@ -203,7 +208,10 @@ def _parse_submissions(body: bytes) -> tuple[dict[str, Any], list[Filing], list[
     pages = [f["name"] for f in files]
     if not all(isinstance(n, str) for n in pages):
         raise TypeError("an archive page name is not text")
-    head = {"name": name, "tickers": tuple(tickers), "sic": data.get("sic") or None,
+    sic = data.get("sic") or None
+    if sic is not None and not (isinstance(sic, str) and sic.isascii() and sic.isdecimal()):
+        raise TypeError(f"the SIC code {sic!r} is not a numeric string")
+    head = {"name": name, "tickers": tuple(tickers), "sic": sic,
             "sic_description": data.get("sicDescription") or None}
     return head, _filings(data["filings"]["recent"]), pages
 

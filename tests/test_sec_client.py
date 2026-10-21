@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from valor.http import CachedFetcher, FetchError, seed_cache
+from valor.http import CachedFetcher, FetchError, cache_key, seed_cache
 from valor.sec.client import (
     ANNUAL_FORMS,
     URL_FACTS,
@@ -352,3 +352,100 @@ def test_a_superscript_digit_is_not_a_cik_and_does_not_crash(client):
 def test_a_lowercase_isin_is_refused_too(client):
     with pytest.raises(UnsupportedQuery, match="ISIN"):
         client.candidates("es0148396007")
+
+
+# ---- round 2: leaf types, exact paths, column lengths, small edges ----
+
+def _sub_obj(**over):
+    return json.loads(_sub_json(**over))
+
+
+def _with_recent(**cols):
+    base = {"accessionNumber": ["a-1"], "filingDate": ["2023-11-01"], "reportDate": ["2023-09-30"],
+            "form": ["10-K"], "primaryDocument": ["a.htm"]}
+    base.update(cols)
+    body = _sub_obj()
+    body["filings"]["recent"] = base
+    return json.dumps(body).encode()
+
+
+@pytest.mark.parametrize("body", [
+    b'{"1": {"cik_str": 1, "ticker": null, "title": "A"}}',
+    b'{"1": {"cik_str": 1, "ticker": 5, "title": "A"}}',
+    b'{"1": {"cik_str": 1, "ticker": "A", "title": null}}',
+    b'{"1": {"cik_str": 1, "ticker": "A", "title": 7}}'])
+def test_ticker_table_leaves_must_be_text(tmp_path, body):
+    seed_cache(tmp_path, URL_TICKERS, body, DAY)
+    with pytest.raises(FetchError, match="cache entry"):
+        _client(tmp_path).candidates("acme")
+
+
+@pytest.mark.parametrize("body", [
+    _with_recent(accessionNumber=[None]), _with_recent(accessionNumber=[5]),
+    _with_recent(form=[None]), _with_recent(form=[10]),
+    _with_recent(primaryDocument=[None]), _with_recent(primaryDocument=[3]),
+    _sub_json(sic=3571), _sub_json(sic="abc"), _sub_json(sic=["3571"]),
+    _sub_json(files=[{"name": None}]), _sub_json(files={}), _sub_json(files=""),
+    _sub_json(tickers="ACME")])
+def test_submissions_leaves_must_have_the_right_type(tmp_path, body):
+    seed_cache(tmp_path, URL_SUBMISSIONS.format(cik=CIK), body, DAY)
+    with pytest.raises(FetchError, match="cache entry"):
+        _client(tmp_path).submissions("999999")
+
+
+@pytest.mark.parametrize("column", ["filingDate", "reportDate", "form", "primaryDocument"])
+def test_a_column_of_another_length_is_a_fetch_error(tmp_path, column):
+    cols = {"filingDate": ["2023-11-01"] * 2, "reportDate": ["2023-09-30"] * 2,
+            "form": ["10-K"] * 2, "primaryDocument": ["a.htm"] * 2}
+    cols = {column: cols[column]}
+    seed_cache(tmp_path, URL_SUBMISSIONS.format(cik=CIK), _with_recent(**cols), DAY)
+    with pytest.raises(FetchError, match="differ in length"):
+        _client(tmp_path).submissions("999999")
+
+
+def _fact(**over):
+    row = {"end": "2023-09-30", "val": 1, "accn": "a", "fy": 2023, "fp": "FY", "form": "10-K",
+           "filed": "2023-11-01"}
+    row.update(over)
+    return json.dumps({"entityName": "X", "facts": {"us-gaap": {"A": {"units": {
+        "USD": [row]}}}}}).encode()
+
+
+@pytest.mark.parametrize("body", [
+    _fact(accn=None), _fact(accn=5), _fact(form=None), _fact(form=10), _fact(val="abc"),
+    json.dumps({"entityName": None, "facts": {}}).encode(),
+    json.dumps({"entityName": 5, "facts": {}}).encode()])
+def test_companyfacts_leaves_must_have_the_right_type(tmp_path, body):
+    seed_cache(tmp_path, URL_FACTS.format(cik=CIK), body, DAY)
+    with pytest.raises(FetchError, match="cache entry"):
+        _client(tmp_path).companyfacts("999999")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_unusable_message_carries_the_exact_cache_body_path(tmp_path, kind):
+    url, call = KINDS[kind]
+    seed_cache(tmp_path, url, b'{"a": ', DAY)
+    with pytest.raises(FetchError) as info:
+        call(_client(tmp_path))
+    assert str(tmp_path / f"{cache_key(url)}.body") in str(info.value)
+
+
+def test_the_archive_page_message_carries_the_exact_cache_body_path(tmp_path):
+    seed_cache(tmp_path, URL_SUBMISSIONS.format(cik=CIK), _sub_json(files=[{"name": PAGE1}]), DAY)
+    url = URL_SUBMISSIONS_PAGE.format(name=PAGE1)
+    seed_cache(tmp_path, url, b'{"a": ', DAY)
+    [why] = _client(tmp_path).submissions("999999").unavailable
+    assert str(tmp_path / f"{cache_key(url)}.body") in why
+
+
+def test_an_arabic_indic_digit_is_not_a_cik(tmp_path):
+    seed_tickers(tmp_path, [(3, "THREE", "Three Co")])
+    assert _client(tmp_path).candidates("\u0663") == []
+
+
+def test_submissions_keep_the_registrants_tickers_and_sic_description(tmp_path):
+    seed_sec(tmp_path, cik=999999, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(999999, "Acme Corp", []), filings=FILINGS,
+             extra_tickers=("ACMEB",))
+    sub = _client(tmp_path).submissions("999999")
+    assert sub.tickers == ("ACME", "ACMEB") and sub.sic_description == "synthetic"

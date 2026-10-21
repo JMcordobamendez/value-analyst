@@ -27,6 +27,9 @@ class RawFact:
 def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
     """Return (entity name, facts) for the standard taxonomies in the payload."""
     data = json.loads(body, parse_float=Decimal)
+    entity = data.get("entityName", "")
+    if not isinstance(entity, str):
+        raise TypeError("the entity name is not text")
     facts: list[RawFact] = []
     for taxonomy, concepts in data.get("facts", {}).items():
         if taxonomy not in TAXONOMIES:
@@ -34,6 +37,8 @@ def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
         for name, spec in concepts.items():
             for unit, rows in spec.get("units", {}).items():
                 for r in rows:
+                    if not isinstance(r["accn"], str) or not isinstance(r["form"], str):
+                        raise TypeError("a fact's accession or form is not text")
                     facts.append(RawFact(
                         concept=f"{taxonomy}:{name}", unit=unit,
                         start=date.fromisoformat(r["start"]) if r.get("start") else None,
@@ -42,4 +47,4 @@ def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
                         filed=date.fromisoformat(r["filed"]),
                         fy=r.get("fy"), fp=r.get("fp"),
                     ))
-    return data.get("entityName", ""), facts
+    return entity, facts
