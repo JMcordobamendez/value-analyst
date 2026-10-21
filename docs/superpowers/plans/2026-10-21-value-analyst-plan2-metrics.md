@@ -10,13 +10,15 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-21-value-analyst-design.md` (commit `83bd1b9`). **Base:** el Plan 1 tal como está en el commit `c6c2d20`. Este plan no edita el Plan 1; donde su texto queda desfasado lo dice la sección «Lo que el Plan 1 debe corregir».
 
-**Cómo se ha comprobado este plan.** Cada tarea se ejecutó **tal como está escrita**, una detrás de otra, sobre el código que deja el Plan 1 reconstruido a partir de su propio texto: los ficheros se escriben o se sustituyen con el texto del plan, los pasos rojos fallan por el motivo que dicen, los verdes pasan, los recuentos de la suite son los de cada paso (314, 318, 332, 387, 408, 440, 471, 494, 517, 548, 593, 615, 627, 646, 652, 666, 677, 696, 706 y **710 pruebas** al final), `ruff` está limpio y las **133 mutaciones** de `tools/mutations.toml` salen todas `KILLED`. La reproducción completa, de la base a la tarea 20, se hizo de una sola vez al terminar de escribir el plan. Los números de las pruebas doradas se calcularon a mano desde las cifras impresas de los informes, no desde el motor.
+> **Antes de ejecutar este plan hay que revalidarlo contra el Plan 1 terminado.** Se escribió sobre el Plan 1 reconstruido a partir de su texto (commit `c6c2d20`), que mientras tanto se ha implementado y revisado. Hay que volver a comprobar, tarea por tarea: los **recuentos de la suite** de cada paso `Esperado:` (todos están desfasados, y más tras esta revisión, que partió las Tasks 4 y 10 y añadió pruebas); las **anclas** de los pasos «sustituye … por …» y de `tools/mutations.toml` (el código real manda, no este texto); `config.py` (el plan ya usa `_parse_offline`, como el código real, pero hay que volver a mirarlo); `integrity.py`, `cli.py`, `pipeline.py` y `marks.py` (que no existe todavía en el Plan 1 y lo crea la Task 6); y las **celdas doradas** que dependen de lo que el Plan 1 realmente produce: las marcas (en particular la nueva `R`, que cambia la marca de toda cifra reexpresada de Apple y de las métricas que la usan), `shadowed`, `history` y la cobertura de intereses de Apple en 2025 (Task 15, paso 4b).
+
+**Cómo se ha comprobado este plan.** La primera redacción se ejecutó **tal como estaba escrita**, tarea por tarea, sobre el código que deja el Plan 1 reconstruido a partir de su propio texto, con los recuentos de suite que figuran en cada paso (314 a 710 pruebas) y `ruff` limpio. **La revisión de 2026-10-21 cambió después, sin reejecutarlas, estas tareas:** la 4 (ahora 4A, 4B y 4C: cierre de la última sesión completada, confirmación contra una fuente independiente, sin la llamada `SPLITS`), la 5 (corte tras una negativa de la fuente), la 6 (año desplazado por colisión de etiquetas y marca `R`), la 9 y la 17 (desviación típica muestral y el ROE de Micron con el beneficio atribuible), la 10 (ahora 10A y 10B), la 14 (aviso de ASC 606, `restatements`, `metrics_stability`), la 15 (totales de intereses como candidatos J), la 19 (recuento de tablas) y la 20 (README y comprobación final de las mutaciones). Los recuentos de la suite y el total de **149 mutaciones** de `tools/mutations.toml` salen de sumar las entradas del texto; no se han vuelto a demostrar. Los números de las pruebas doradas se calcularon a mano desde las cifras impresas de los informes, no desde el motor.
 
 ## Prerrequisitos (los pone una persona, no el plan)
 
 1. **Plan 1 ejecutado y fusionado**, con las decisiones `0001` (cotizaciones) y `0002` (filings.xbrl.org) escritas. Este plan **no** necesita el resultado de los otros dos spikes.
 2. **User-Agent de la SEC** como en el Plan 1 (`sec_user_agent` en `~/.config/valor/config.toml` o `VALOR_SEC_USER_AGENT`), y **red** en las tareas 2, 16, 17, 18 y 19: capturar los datos congelados de Walmart y Micron (`tools/capture_golden.py`) y releer cada cifra dorada en su informe (`tools/verify_golden_sources.py`). Las pruebas **nunca** usan la red; solo las dos herramientas.
-3. **Clave gratuita de Alpha Vantage** (`VALOR_ALPHAVANTAGE_KEY` o `alphavantage_key` en `~/.config/valor/config.toml`): **no hace falta para ejecutar el plan** (las pruebas usan respuestas congeladas, y `tools/capture_quotes.py` funciona con la clave de demostración, que solo vale para IBM). Sí hace falta para tener cotizaciones en vivo, y **Josemi no ha confirmado todavía** que acepta lo que eso implica (véase la decisión 1: una sola fuente, y su precio solo vale una vez confirmado a mano). Sin clave, `valor quote` lo dice y las métricas con precio salen `missing:price(quote_not_stored)` con su motivo.
+3. **Clave gratuita de Alpha Vantage** (`VALOR_ALPHAVANTAGE_KEY` o `alpha_vantage_key` en `~/.config/valor/config.toml`): **no hace falta para ejecutar el plan** (las pruebas usan respuestas congeladas, y `tools/capture_quotes.py` funciona con la clave de demostración, que solo vale para IBM). Sí hace falta para tener cotizaciones en vivo. **Josemi decidió el 2026-10-21 aceptar una sola fuente (Alpha Vantage) con confirmación a mano, siempre que la cotización sea correcta** (cierre de la última sesión completada con su fecha, confirmado contra una fuente independiente como Google Finance o su bróker, sin eco de la cifra de Alpha Vantage), sin vínculo de ninguna fuente con un asesor, un banco o un bróker suyo, y para uso personal: véase la decisión 1. Sin clave, `valor quote` lo dice y las métricas con precio salen `missing:price(quote_not_stored)` con su motivo. Quien ponga la clave no la imprime ni la pega en el chat.
 
 ## Global Constraints
 
@@ -24,32 +26,32 @@ Todas las tareas las cumplen implícitamente; las del Plan 1 siguen vigentes (pr
 
 - **Las lecturas no tocan la red.** `metrics`, `graham`, `latest`, `compare` y `report-tables` solo leen el almacén. Los datos de mercado entran por dos órdenes de escritura, `valor quote` y `valor fx`; el modo `offline` (`VALOR_OFFLINE=1`) no pide cotizaciones (guarda una fila `unavailable` con el motivo `offline`).
 - **Una cifra sale o es un hueco con su motivo, nunca un cero silencioso.** Una métrica con una entrada nula es nula y nombra la entrada que falta; un denominador ≤ 0 da `not_meaningful`; la marca de una métrica es la más débil de sus entradas. Un cero asumido (línea que el emisor no etiqueta y la spec manda tratar como 0) lleva la nota `assumed_zero:<línea>@<año>` y la marca J cuando afecta a una cifra de cabecera.
-- **Marcas:** `✓` oficial, `✓!` oficial pero su estado falla una identidad, `J` juicio, `E` estimación (solo el capex de mantenimiento y lo que se calcula con él), `B` media que cruza un cambio de base contable, `Q` dato de mercado (cotización, tipo de cambio, o algo calculado con ellos), `—` sin valor. La Q es la cadena `"market"` dentro de las banderas de una cifra calculada, **no** un valor nuevo de `Flag`.
+- **Marcas:** `✓` oficial, `✓!` oficial pero su estado falla una identidad, `J` juicio, `E` estimación (solo el capex de mantenimiento y lo que se calcula con él), `B` media que cruza un cambio de base contable, `R` cifra reexpresada (la corrige el último informe; el valor original va en la tabla `restatements`), `Q` dato de mercado (cotización, tipo de cambio, o algo calculado con ellos), `—` sin valor. La Q es la cadena `"market"` dentro de las banderas de una cifra calculada, **no** un valor nuevo de `Flag`.
 - **Una cifra derivada nunca cuenta como identidad superada**, ni en la serie anual (`derive` se ejecuta después de `check_integrity`) ni en un periodo intermedio (`latest` deja fuera las derivadas antes de comprobar).
 - **Nada se anualiza.** El trimestre suelto es el declarado o la resta de dos acumulados de la misma base; el LTM es el último ejercicio más el acumulado menos el acumulado anterior, con los tres de la misma base y sin cambio de base contable de por medio; si no, `missing` con el motivo.
 - **Importes en euros:** los flujos al tipo medio del ejercicio (solo si las filas del BCE cubren el periodo), los saldos al de cierre del balance, los de mercado al de la fecha del precio, y **los ratios nunca se convierten**.
 - **Las tablas del informe son deterministas:** dos ejecuciones dan el mismo texto byte a byte, cada tabla va entre `<!-- valor-table:<nombre> -->` y `<!-- /valor-table:<nombre> -->`, los números van en formato español y cada cifra con su marca.
 - **La clave de cotizaciones no sale de la memoria:** no se guarda en caché de disco, ningún error la contiene y la configuración la oculta de `repr`.
-- **El valor de una cifra por acción que se mezcla con un precio** se niega (`per_share_refused:<motivo>`) si el recuento de acciones de la portada no es utilizable (`share_count_check` distinto de `ok`) o si la fuente del precio trae un split posterior al último informe anual.
+- **El valor de una cifra por acción que se mezcla con un precio** se niega (`per_share_refused:<motivo>`) si el recuento de acciones de la portada no es utilizable (`share_count_check` distinto de `ok`) (no hay otra defensa: un split posterior al último documento presentado, o de cociente menor que 1,4, no se ve y se declara en la Task 10).
 - Los hallazgos del dato real son pruebas: cada corrección de este plan nace de una cifra impresa en un informe, y su prueba la nombra.
 
 ## Decisiones fuera de la spec (o que la precisan)
 
 Cada tarea detalla las suyas en su cabecera; estas son las que cambian algo que el lector podría dar por hecho.
 
-1. **Cotizaciones: Alpha Vantage, una sola fuente, y su precio no se usa hasta confirmarlo (Task 4).** La decisión `0001` del Plan 1 excluyó Yahoo y Nasdaq (sus condiciones prohíben el acceso automatizado) y Twelve Data gratuito (solo pruebas): la única fuente permitida es Alpha Vantage con clave gratuita, para EE. UU., Reino Unido y Alemania. La spec pide dos fuentes que coincidan; con una sola, `decide` da cotización nula `single_source`, guarda el precio sin comprobar en `detail.sources` y dice cómo confirmarlo (`valor quote <T> --price P --date D --currency USD`, que queda como precio de Josemi). La regla de dos fuentes (1 % de tolerancia, GBX frente a GBP, ADR, discrepancia) está implementada y probada para cuando exista la segunda. Si Josemi decide aceptar una sola fuente como titular, el cambio es una rama de `decide` y una prueba.
+1. **Cotizaciones: Alpha Vantage, una sola fuente, y su cierre no vale hasta confirmarlo contra otra independiente (Task 4).** La decisión `0001` del Plan 1 excluyó Yahoo y Nasdaq (sus condiciones prohíben el acceso automatizado) y Twelve Data gratuito (solo pruebas): la única fuente permitida es Alpha Vantage con clave gratuita (25 peticiones al día), para EE. UU. en este plan. **Josemi decidió el 2026-10-21 aceptar una sola fuente con confirmación a mano, con estas condiciones, que el código y la documentación recogen:** (a) la cotización tiene que ser **correcta**: el precio es el **cierre de la última sesión completada**, con su fecha, de `TIME_SERIES_DAILY` (clave gratuita, `outputsize=compact`), nunca el `price` de `GLOBAL_QUOTE`, que durante la sesión es un cruce intradía; si el plan gratuito rechaza esa serie, se cae a `previous close` de `GLOBAL_QUOTE` con su fecha y se dice; (b) la confirmación es contra una **fuente independiente** (la ayuda de la orden nombra Google Finance o el bróker), con fecha y moneda, y **no puede ser un eco**: quien confirma teclea el cierre que él lee, el motor lo compara con el de Alpha Vantage (misma fecha y moneda, tolerancia del 1 %) y guarda lo que se tecleó; la ayuda no repite la cifra de Alpha Vantage; (c) ninguna fuente de datos ni de precios tiene vínculo con un asesor, un banco ni un bróker de Josemi, y el uso es personal: no se publica nada de lo que devuelve. **Incertidumbre declarada:** que `TIME_SERIES_DAILY` compacto sea gratuito y el texto de las negativas no se han podido comprobar con una clave gratuita real; el primer `valor quote` con la clave real lo zanja. Con una sola fuente, `decide` da cotización nula `single_source`, guarda el cierre sin comprobar en `detail.sources` y dice cómo confirmarlo (`valor quote <T> --price <cierre leído allí> --date D --currency USD --source <fuente>`, que queda como precio de Josemi). La regla de dos fuentes (1 % de tolerancia, GBX frente a GBP, ADR, discrepancia) está implementada y probada para cuando exista la segunda. La clave vive en `~/.config/valor/config.toml` como `alpha_vantage_key` (nivel superior) o en `VALOR_ALPHAVANTAGE_KEY`; nadie la imprime.
 2. **Solo EE. UU. en este plan:** la moneda de Alpha Vantage no viene en la respuesta (se toma USD para un símbolo de 1 a 5 letras, anotado), y la unidad de Londres (¿peniques o libras?) y el símbolo de las clases (`BRK-B`) necesitan una comprobación en vivo con clave; un ticker fuera de esa forma da `symbol_not_mapped` y se usa `--price`. España, Francia y Países Bajos no tienen fuente: `quote: null`. Plan 5.
 3. **`valor quote` y `valor fx` son órdenes de escritura aparte de `fetch`;** un fallo escribe una fila nula con el motivo y no salta al precio anterior. El «tipo actual» de la cotización es el del BCE de la fecha del precio (hasta 7 días antes), y una media solo existe si las filas cubren el periodo (Tasks 4 y 5).
-4. **`derive.py`: cuatro identidades contables derivadas, después de comprobar la integridad** (deuda corriente = papel comercial + vencimientos corrientes; pasivo total = total pasivo y patrimonio − patrimonio total − patrimonio temporal; beneficio neto = atribuible + minoritarios; beneficio bruto = ingresos − coste de ventas). Nunca sustituyen una cifra etiquetada, se niegan si un componente está en conflicto y quedan en `detail.derived`. Esto acota la decisión 3 del Plan 1 («sin derivaciones») a lo que no es una identidad (Tasks 1 y 16).
+4. **`derive.py`: cuatro identidades contables derivadas, después de comprobar la integridad: tres en la Task 1 (deuda corriente, pasivo total y beneficio neto) y la cuarta (beneficio bruto) en la Task 16, cuando Walmart la pide** (deuda corriente = papel comercial + vencimientos corrientes; pasivo total = total pasivo y patrimonio − patrimonio total − patrimonio temporal; beneficio neto = atribuible + minoritarios; beneficio bruto = ingresos − coste de ventas). Nunca sustituyen una cifra etiquetada, se niegan si un componente está en conflicto y quedan en `detail.derived`. Esto acota la decisión 3 del Plan 1 («sin derivaciones») a lo que no es una identidad (Tasks 1 y 16).
 5. **El plan de cuentas pasa de 84 a 89 líneas y a la versión `2026.3`:** cuatro líneas de deuda a corto plazo (Task 1) y `cash_disposal_group` (Task 16). Todas las líneas se quedan: las de papel `display` son el material de la asignación de capital que lee la skill (Task 20).
-6. **Estado presente de la empresa en `company.detail`** (`cover_count`, `last_annual`, `basis_events`), no en tablas nuevas; un emisor de varias clases tiene `cover_count` no resuelto y la capitalización sale nula; el único cambio de base que se detecta por etiquetas es ASC 842 (ASC 606 queda al Plan 4) (Task 3).
+6. **Estado presente de la empresa en `company.detail`** (`cover_count`, `last_annual`, `basis_events`), no en tablas nuevas; un emisor de varias clases tiene `cover_count` no resuelto y la capitalización sale nula; el único cambio de base que se detecta por etiquetas es ASC 842; ASC 606 queda al Plan 4, pero las tablas cuyos años cruzan 2018 llevan desde ya un aviso visible (Tasks 3 y 14).
 7. **El valor de empresa usa el último balance anual,** no el intermedio (que se muestra en `latest`); el capital temporal (*mezzanine*) suma al EV y al capital invertido como los minoritarios; el EV conservador **no** cuenta las obligaciones por fondos de clientes; el PER se niega si el recuento o un split lo hacen incomparable (Task 10).
 8. **Una media de un ratio deja fuera los años `not_meaningful`** (un ROIC sin sentido por pérdidas), los lista, lleva J y exige al menos tres años; la estabilidad (desviación típica muestral, mínimo, máximo) hace lo mismo. Un hueco real sí anula la serie (Tasks 10 y 17).
 9. **Graham:** los criterios de varios años dan `covered` (nunca un sí a secas) con menos años de los pedidos, para los beneficios igual que para los dividendos; un beneficio ≤ 0 hace fallar el PER; un BPA inicial ≤ 0 deja el crecimiento en `unknown`; el tercio se compara sin redondear (Task 11).
 10. **`latest`:** el último periodo es el de fin más reciente; un trimestre se declara o se deriva como 9M − 6M con la misma base; el LTM exige los tres sumandos de la misma base, que el acumulado siga al último ejercicio y que ningún cambio de base toque la línea; FCF antes de la separación = caja operativa − capex, sin estimar capex de mantenimiento (Task 12).
 11. **`compare`:** cada empresa en **su** último ejercicio (la cabecera dice el cierre y los años de datos); los importes de mercado al tipo de la fecha del precio; una pareja no cubierta se dice con su motivo (Task 13).
-12. **`report-tables`:** formato español (coma decimal, redondeo de empate hacia arriba), una marca junto a cada cifra, `— [n]` con nota al pie del motivo exacto, las líneas sin dato en ningún año se nombran en una nota y no ocupan fila, y las anclas son un contrato con `check-note` (Plan 3) (Task 14).
-13. **Cuatro conceptos que miden algo más ancho o más estrecho pasan a J** (`FiniteLivedIntangibleAssetsNet`, `InterestAndOtherIncome`, `PaymentsToAcquireProductiveAssets` y el segundo candidato del beneficio antes de impuestos), y el capex ancho no se suma al de intangibles: es un hueco dicho (`capex_ppe_includes_intangibles`), no un FCF inflado (Task 15).
+12. **`report-tables`:** formato español (coma decimal, redondeo de empate hacia arriba), una marca junto a cada cifra, `— [n]` con nota al pie del motivo exacto, las líneas sin dato en ningún año se nombran en una nota y no ocupan fila, y las anclas son un contrato con `check-note` (Plan 3); además, la tabla `restatements` (reexpresiones con su valor original), la `metrics_stability` (con la desviación típica muestral dicha) y el aviso de ASC 606 en las tablas que cruzan 2018 (Tasks 14A y 14B).
+13. **Cuatro conceptos que miden algo más ancho o más estrecho pasan a J** (`FiniteLivedIntangibleAssetsNet`, `InterestAndOtherIncome`, `PaymentsToAcquireProductiveAssets` y el segundo candidato del beneficio antes de impuestos), y el capex ancho no se suma al de intangibles: es un hueco dicho (`capex_ppe_includes_intangibles`), no un FCF inflado. Además `InterestExpenseNonoperating` e `InterestAndDebtExpense` entran como candidatos J de los intereses, para que la cobertura de un emisor que solo informa un total salga marcada y no en blanco (Task 15).
 14. **Lo que Walmart y Micron demuestran** (Tasks 16 y 17): la derivación «atribuible + minoritarios» queda como respaldo (Walmart etiqueta `ProfitLoss`); el efectivo de un grupo en venta es una línea (`cash_disposal_group`), opcional en la identidad del flujo de caja; la amortización total y el gasto en acciones tienen candidato de respaldo con J; el inmovilizado que incluye activos de arrendamiento financiero es un candidato J; los arrendamientos que ya están dentro de la deuda no se suman otra vez (`leases_inside_debt`); el capital temporal en varias partes no se suma (la identidad queda `not_checked`, el segundo tramo en `detail.shadowed`).
 15. **Arrendamientos operativos: no se añade ninguna línea.** Su coste ya está en los gastos de explotación de US GAAP y la spec no los ajusta; las variantes «con arrendamientos» (deuda neta, ROIC, rendimiento del FCF) usan los financieros y conviven con las de cabecera. La decisión 18 del Plan 1 dejaba esto a este plan: la prueba de las 89 líneas (Task 20) obliga a cambiar la tabla si alguien añade una.
 16. **Las cifras derivadas de un periodo intermedio conservan la ficha del periodo** (`months`, `cumulative`, `form`, `filing_fp`, `filed`) y **no cuentan como identidad superada** (el 10-Q de Walmart y el de Coca-Cola lo demostraron) (Task 18).
@@ -62,7 +64,7 @@ Cinco entradas que la spec implica, que ninguna tarea de «camino feliz» ejerci
 
 1. **Una cifra derivada no es una comprobación.** Un total que el motor calcula (`Liabilities`, el beneficio bruto de Walmart, el pasivo de Coca-Cola) no puede contar como «identidad superada»: si lo hiciera, el balance aprobaría a sí mismo. En la serie anual, `derive` va después de `check_integrity` (Task 1: `test_fetch_derives_what_the_filer_does_not_tag_after_the_integrity_checks`); en el periodo intermedio, `latest` deja fuera lo derivado antes de comprobar (Task 18: `test_a_derived_figure_does_not_count_as_passing_an_identity` y, sobre los 10-Q reales, `test_a_derived_figure_never_passes_an_identity_of_the_interim_statements`).
 2. **El trimestre y el LTM nunca se inventan.** 9M − 6M solo con la misma base; el LTM solo con los tres sumandos de la misma base, sin cambio de base contable en medio y con el acumulado a continuación del último ejercicio; un primer trimestre no se escala; con un informe derivado la ficha del periodo se conserva (Task 12: `test_the_quarter_is_not_derived_when_the_two_figures_come_on_different_bases`, `test_the_last_twelve_months_are_refused_across_an_accounting_basis_break`, `test_a_first_quarter_is_never_scaled_up_and_is_its_own_year_to_date`; Task 18, a mano sobre Apple y Walmart: `test_apple_quarter_cash_flow_is_the_nine_months_less_the_six_months`, `test_walmart_quarter_cash_flow_is_six_months_less_the_first_quarter`, `test_apple_last_twelve_months_are_the_last_year_plus_the_year_to_date_less_the_prior_one`).
-3. **Un precio de una sola fuente no es el precio, y una cifra por acción no se mezcla con él si el recuento o un split lo estropean.** Una fuente sola da cotización nula (Task 4: `test_one_source_alone_gives_no_price_and_none_is_unavailable`, `test_the_price_confirmed_by_hand_is_the_quote_from_then_on`); el PER se niega con `share_count_check` distinto de `ok` o con un split posterior al último informe anual (Task 10: `test_per_share_ratios_are_refused_when_the_split_check_is_not_ok`, `test_a_split_after_the_last_annual_filing_refuses_the_per_share_ratios`), y Graham lo hereda (Task 11: `test_the_per_is_refused_when_the_share_count_or_a_split_makes_it_incomparable`).
+3. **Un precio de una sola fuente no es el precio hasta que se confirma contra otra independiente, y una cifra por acción no se mezcla con él si el recuento lo estropea.** Una fuente sola da cotización nula (Task 4: `test_one_source_alone_gives_no_price_and_none_is_unavailable`, `test_a_single_source_keeps_the_unchecked_close_but_gives_no_quote`); solo vale como cotización el cierre que la persona lee por su cuenta y que coincide con el de Alpha Vantage (misma fecha y moneda, 1 %), no una copia de la cifra (Task 4: `test_a_close_read_elsewhere_within_one_percent_confirms_and_what_was_typed_is_kept`, `test_a_figure_of_another_day_or_currency_is_not_compared_and_is_the_users_own`, `test_one_source_is_a_null_quote_and_the_hint_does_not_repeat_its_figure`); el precio es el cierre de una sesión completada, nunca el último cruce (Task 4: `test_the_bar_of_a_session_that_is_still_open_is_dropped_and_said`); el PER se niega con `share_count_check` distinto de `ok` (Task 10: `test_per_share_ratios_are_refused_when_the_split_check_is_not_ok`; un split que ese control no ve queda declarado como límite), y Graham lo hereda (Task 11: `test_the_per_is_refused_when_the_share_count_or_a_split_makes_it_incomparable`).
 4. **Un año de pérdidas no hunde la serie.** El ROIC de un año con tasa efectiva fuera de [0, 1] es `not_meaningful`; las medias y la estabilidad lo dejan fuera, lo listan y llevan J, mientras que un hueco real sí las anula (Task 17, con la serie sintética y a mano sobre Micron: `test_a_year_that_means_nothing_is_left_out_of_the_stability_and_listed`, `test_the_loss_year_margins_and_returns_by_hand`, `test_the_stability_of_the_roic_leaves_the_loss_year_out_like_the_averages_do`).
 5. **Lo que no es deuda no entra en la deuda, y lo que ya está dentro no se suma dos veces.** Ni los arrendamientos ni las obligaciones por fondos de clientes son deuda financiera (Task 7: `test_neither_leases_nor_client_fund_obligations_are_financial_debt`; Task 10: `test_the_conservative_ev_takes_all_liabilities_except_the_client_fund_obligations`), y un emisor cuya deuda a largo plazo ya incluye los arrendamientos financieros no los ve sumados otra vez (Task 17: `test_leases_already_inside_the_debt_are_not_added_a_second_time` y, a mano sobre Micron, `test_micron_leases_are_inside_its_debt_and_the_variants_do_not_count_them_twice`).
 
@@ -82,20 +84,20 @@ Todo lo nuevo vive en `src/valor/` salvo las herramientas y las pruebas. Los fic
 |---|---|---|
 | `derive.py` | cuatro identidades derivadas (deuda corriente, pasivo total, beneficio neto y bruto), anotadas, después de la integridad; conservan la ficha del periodo en los intermedios | 1, 16, 18 |
 | `cover.py`, `basis.py` | recuento de acciones de la portada y último informe anual; registro de cambios de base de US GAAP (ASC 842) | 3 |
-| `quote.py`, `tools/capture_quotes.py` | cotización de Alpha Vantage (una fuente), regla de dos fuentes, splits del historial, precio a mano; captura de los datos congelados | 4 |
+| `quote.py`, `tools/capture_quotes.py` | cierre de Alpha Vantage (una fuente), regla de dos fuentes, confirmación a mano contra una fuente independiente; captura de los datos congelados | 4 |
 | `fx.py` | series diarias del BCE, media del periodo, cierre, conversión | 5 |
 | `calc.py` | `Val`, `calc`, `Grid` (cero asumido, media de saldos con aviso de cambio de base, concepto de cada cifra) | 6, 10, 15 |
 | `metrics/blocks.py`, `metrics/returns.py` | deuda financiera, liquidez, deuda neta, arrendamientos, capital empleado e invertido; ROE, ROCE, ROIC, márgenes | 7, 17 |
 | `metrics/capex.py`, `metrics/windows.py` | capex de mantenimiento de Greenwald, FCF y compañeros, FCF normalizado; ventanas y medias | 8, 9, 10, 15, 17 |
 | `metrics/ratios.py`, `metrics/growth.py` | solidez, calidad contable, crecimiento y estabilidad, por acción | 9, 17 |
 | `metrics/market.py`, `analysis.py` | capitalización, valores de empresa, rendimientos; todas las métricas de una empresa | 10 |
-| `metrics/eur.py`, `metrics/graham.py` | conversión a euros; los siete criterios de Graham | 11, 13 |
+| `metrics/eur.py`, `metrics/graham.py` | conversión a euros; los siete criterios de Graham | 11A, 11B, 13 |
 | `latest.py` | último periodo: trimestre, acumulado, LTM, balance e identidades del intermedio | 12, 18 |
 | `compare.py` | tabla de competencia en euros | 13 |
-| `report.py` | tablas del informe en Markdown determinista | 14 |
+| `report.py` | tablas del informe en Markdown determinista | 14A, 14B |
 | `integrity.py`, `store.py`, `config.py`, `pipeline.py`, `cli.py`, `marks.py` | las órdenes nuevas, el esquema v2 (cotización y tipos), la identidad del flujo de caja con el grupo en venta | 1, 4, 5, 10 a 14, 16 |
 | `data/chart.toml`, `data/mapping_us_gaap.toml` | 89 líneas, versión `2026.3`; candidatos nuevos y marcas J | 1, 15, 16, 17, 20 |
-| `tools/mutate.py`, `tools/mutations.toml` | siembra de errores: 133 al final del plan | 6 a 20 |
+| `tools/mutate.py`, `tools/mutations.toml` | siembra de errores: 149 al final del plan | 6 a 20 |
 | `tools/verify_golden_sources.py`, `tests/golden_tables.py` | releen cada cifra dorada en su informe (10-K y 10-Q) | 2, 16 a 19 |
 | `tests/test_golden_*.py`, `tests/test_chart_closure.py` | pruebas sobre dato real congelado (Apple, Coca-Cola, Walmart, Micron) y la tabla de las 89 líneas | 2, 16 a 20 |
 
@@ -103,7 +105,7 @@ Todo lo nuevo vive en `src/valor/` salvo las herramientas y las pruebas. Los fic
 
 ### Task 1: Plan de cuentas 2026.2 y las líneas que el emisor no etiqueta
 
-Las métricas de la spec necesitan la deuda financiera (corto + largo plazo) y el pasivo exigible total. Con los datos reales de Plan 1, ninguno de los dos existe de forma fiable: Apple no etiqueta `DebtCurrent` (su corto plazo son dos filas del balance, papel comercial y la parte corriente de la deuda a plazo) y Coca-Cola ni etiqueta `Liabilities` ni, desde 2024, `LongTermDebtNoncurrent` (el concepto pasó a `LongTermDebtAndCapitalLeaseObligations`). Esta tarea cierra el plan de cuentas con las métricas a la vista (versión `2026.2`) y añade `derive.py`: tres derivaciones que son identidades contables o suma de filas del propio estado, **hechas después de las comprobaciones de integridad** (un total derivado no puede contar como identidad superada) y anotadas en `detail.derived` de cada cifra. El plan de cuentas del Plan 1 trae ya la línea `temporary_equity` (capital temporal o *mezzanine*, por ejemplo participaciones redimibles de minoritarios), que la identidad del balance incluye: el pasivo derivado la resta igual que resta los minoritarios, y si el emisor no la etiqueta no cuenta (no es un hueco: casi nadie la tiene).
+Las métricas de la spec necesitan la deuda financiera (corto + largo plazo) y el pasivo exigible total. Con los datos reales de Plan 1, ninguno de los dos existe de forma fiable: Apple no etiqueta `DebtCurrent` (su corto plazo son dos filas del balance, papel comercial y la parte corriente de la deuda a plazo) y Coca-Cola ni etiqueta `Liabilities` ni, desde 2024, `LongTermDebtNoncurrent` (el concepto pasó a `LongTermDebtAndCapitalLeaseObligations`). Esta tarea cierra el plan de cuentas con las métricas a la vista (versión `2026.2`) y añade `derive.py`: tres derivaciones (la cuarta, el beneficio bruto, llega en la Task 16 con Walmart) que son identidades contables o suma de filas del propio estado, **hechas después de las comprobaciones de integridad** (un total derivado no puede contar como identidad superada) y anotadas en `detail.derived` de cada cifra. El plan de cuentas del Plan 1 trae ya la línea `temporary_equity` (capital temporal o *mezzanine*, por ejemplo participaciones redimibles de minoritarios), que la identidad del balance incluye: el pasivo derivado la resta igual que resta los minoritarios, y si el emisor no la etiqueta no cuenta (no es un hueco: casi nadie la tiene).
 
 Dos precisiones que importan. (1) El papel comercial **es un componente** de «préstamos a corto plazo» (`ShortTermBorrowings`) para quien etiqueta el total (Coca-Cola hasta 2022): se suma solo cuando el total no está etiquetado, o se contaría dos veces. (2) El recambio de concepto de Coca-Cola (`LongTermDebtAndCapitalLeaseObligations`) incluye arrendamientos financieros que el emisor no separa: es un candidato de rango inferior y con la marca de juicio J, no un sinónimo: un informe que etiqueta los dos se queda con el habitual y lista el otro en `detail.shadowed`.
 
@@ -1089,7 +1091,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 3: El estado presente de la empresa: recuento de acciones, último informe anual y cambios de base
 
-Las métricas con cotización necesitan tres datos que `fetch` ya tiene a mano y hoy tira: (1) el **recuento de acciones de la portada** más reciente (10-K o 10-Q), con su fecha, para la capitalización; (2) la **fecha de presentación del último informe anual**, para cruzar los splits del historial de la cotización con lo que el 10-K ya refleja; (3) el **registro de cambios de base contable**, que Plan 1 (decisión 14) dejó vacío: aquí se registra el de US GAAP que se puede detectar de forma fiable, la adopción de ASC 842 (arrendamientos), porque rompe la comparabilidad de las medias de activos y pasivos que la cruzan.
+Las métricas con cotización necesitan tres datos que `fetch` ya tiene a mano y hoy tira: (1) el **recuento de acciones de la portada** más reciente (10-K o 10-Q), con su fecha, para la capitalización; (2) la **fecha de presentación del último informe anual**, para que el LTM compruebe que el acumulado sigue al último ejercicio (Tarea 12); (3) el **registro de cambios de base contable**, que Plan 1 (decisión 14) dejó vacío: aquí se registra el de US GAAP que se puede detectar de forma fiable, la adopción de ASC 842 (arrendamientos), porque rompe la comparabilidad de las medias de activos y pasivos que la cruzan.
 
 Tres decisiones, que van en «Decisiones fuera de la spec» del plan: (a) los datos se guardan en `company.detail` (`cover_count`, `last_annual`, `basis_events`) y no en tablas nuevas: son hechos de la última lectura, se reescriben en cada `fetch`; (b) un emisor con **varias clases de acciones** no tiene recuento utilizable: `companyfacts` no lleva los hechos con dimensión (comprobado con Alphabet: el concepto de la portada no está), y si lo llevara con varios valores en el mismo informe, `cover_count` dice `unresolved_classes` y la capitalización saldrá nula; (c) el evento ASC 842 se registra **solo si hay un año anterior con balance** en los datos (sin año anterior no hay nada que romper) y no se marca en las cifras: la marca vive en las medias que cruzan el cambio (Tarea 6), no en el balance del primer año ni del siguiente, que son comparables entre sí. ASC 606 (ingresos) y otros cambios no se detectan por etiquetas y quedan aplazados al Plan 4 (lectura de las políticas contables por la skill).
 
@@ -1476,418 +1478,40 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ---
 
-### Task 4: Cotización de mercado (Alpha Vantage, una sola fuente), esquema v2 y `valor quote`
+### Task 4A: Esquema v2 (cotizaciones y tipos de cambio) y la clave de Alpha Vantage
 
-La regla de la spec (fuente 4) es que **dos fuentes gratuitas independientes tienen que coincidir** dentro del 1 %; si no, la cotización es nula y Josemi puede dar precio y fecha a mano, que queda marcado como dato suyo. La decisión 0001 de Plan 1 (el *spike* de cotizaciones, ya ejecutado) **excluyó Yahoo y Nasdaq** (sus condiciones prohíben el acceso automatizado) y Twelve Data gratuito (solo para pruebas): la única fuente cuyas condiciones permiten un uso personal automatizado es **Alpha Vantage** con clave gratuita (`VALOR_ALPHAVANTAGE_KEY`, 25 peticiones al día, solo uso personal y sin publicar), y solo para EE. UU., Reino Unido (`.LON`) y Alemania (`.DEX`). Hoy hay, pues, **una sola fuente permitida**, y la regla de la decisión es que una fuente sola da cotización nula con motivo `single_source`. Esta tarea implementa exactamente esa regla y deja la de dos fuentes lista y probada para cuando exista la segunda (los casos de la spec: **dos fuentes que discrepan, GBX frente a GBP, un ADR**), añade la fecha de cada precio, la historia de splits (`function=SPLITS`, la usa la Tarea 10 para negarse a mezclar cifras por acción con un precio de otra base) y el esquema de almacenamiento.
-
-Decisiones, que van en «Decisiones fuera de la spec»: (a) **`valor quote` es una orden de escritura aparte de `fetch`**: las lecturas (`metrics`, `latest`, `graham`, `compare`, `report-tables`) no tocan nunca la red; leen la última fila de `quote`. (b) **Un fallo escribe una fila nula** (`unavailable`, `single_source` o `disagree`, con el motivo y el error de cada fuente): no hay salto silencioso al precio anterior, porque `latest_quote` devuelve siempre la fila más reciente. (c) **Sin caché de disco**: una cotización es de ahora, y la clave viaja en la URL, así que no se escribe en la caché de `CachedFetcher` (que guarda la URL en su `.meta.json`); la petición se hace con `httpx` directamente y **ningún error contiene la URL ni la clave** (solo el tipo de fallo y el código HTTP; además, cada error guardado pasa por una redacción que tacha la clave). (d) **El precio de Alpha Vantage, con una sola fuente, no se usa**: se guarda en `detail.sources` como dato sin comprobar y la orden dice cómo confirmarlo (`valor quote <T> --price P --date D --currency USD`, que queda como precio manual de Josemi). Si Josemi decide aceptar una fuente sola como titular, el cambio es una rama de `decide` y una prueba. (e) **Alpha Vantage no dice la moneda**: para un símbolo de EE. UU. se toma `USD` (anotado en `detail.sources.alphavantage.currency_assumed`); Reino Unido (¿peniques o libras?) y Alemania no se consultan en el Plan 2, que es solo EE. UU.: la unidad de Londres y el símbolo de las clases (`BRK-B`) necesitan una comprobación en vivo con clave y quedan para el Plan 5, así que un ticker que no sea de 1 a 5 letras da `symbol_not_mapped` y se usa `--price`. (f) El *modo sin conexión* (`VALOR_OFFLINE=1`) **no pide cotizaciones**: guarda una fila `unavailable` con el motivo `offline`, para que ninguna prueba toque la red por descuido. (g) Una fuente que no dice la moneda no contradice a la que sí la dice; `GBp`/`GBX`/`GBx` pasan a libras antes de comparar y cualquier otro código que no sean tres mayúsculas se rechaza.
+Primera de las tres partes del trabajo de cotización (4A el almacenamiento y la clave, 4B el módulo `quote`, 4C la orden `valor quote`). Esta parte no toca la red: añade el **esquema v2** del almacén (tablas `quote` y `fx_rate`; la segunda la usa la Tarea 5), la fila `QuoteRow` con sus dos métodos, y la **clave** de Alpha Vantage como configuración. La clave vive en `~/.config/valor/config.toml` como `alpha_vantage_key` (nivel superior) o en la variable `VALOR_ALPHAVANTAGE_KEY` (la variable gana); es un secreto: queda fuera de `repr`, **nadie la imprime ni la lee en voz alta**, y las pruebas usan la cadena `SECRETKEY`. Una fila de `quote` no se actualiza nunca: la cotización vigente es la última fila, también cuando falló (precio nulo), para que no haya salto silencioso al precio anterior.
 
 **Files:**
-- Create: `src/valor/quote.py`, `tools/capture_quotes.py`, `tests/test_quote.py`, `tests/test_quote_cli.py`, `tests/test_quote_real.py`, `tests/golden/quotes/` (lo escribe la herramienta)
-- Modify: `src/valor/config.py`, `src/valor/store.py`, `src/valor/cli.py`, `tests/test_store.py`
-- Test: `tests/test_store.py`, `tests/test_quote.py`, `tests/test_quote_cli.py`, `tests/test_quote_real.py`
+- Create: `tests/test_quote_key.py`
+- Modify: `src/valor/config.py`, `src/valor/store.py`, `tests/test_store.py`
+- Test: `tests/test_store.py`, `tests/test_quote_key.py`
 
 **Interfaces:**
-- Consumes: `Config`, `load_config` (`config.py`); `Store`, `Company`; `_resolve_stored`, `CliError`, `_emit`, `Context` (`cli.py`).
-- Produces: `Config.alphavantage_key` (de `VALOR_ALPHAVANTAGE_KEY` o `alphavantage_key` del fichero de configuración; fuera de `repr`); en `store.py`, `SCHEMA_V2` (tablas `quote` y `fx_rate`; `MIGRATIONS` pasa a dos entradas), `QuoteRow(company_id, fetched_at, status, price, currency, price_date, adr_ratio, detail)`, `Store.add_quote(row)`, `Store.latest_quote(company_id) -> QuoteRow | None`; en `quote.py`, `SourceQuote`, `Decision`, `QuoteError`, `parse_alphavantage_quote`, `parse_alphavantage_splits`, `av_symbol`, `to_major`, `decide(quotes, adr_ratio=None)`, `manual_quote(price, price_date, currency, adr_ratio=None)`, `fetch_quote(ticker, key, *, adr_ratio=None, offline=False, get=None) -> (Decision, dict)`, `http_get(url)`, `now()`, `URL_AV`; la orden `valor quote <empresa> [--price P --date D --currency C] [--adr-ratio R]`. Estados de una cotización: `agreed`, `manual`, `disagree`, `single_source`, `unavailable`. `detail` de una fila: `sources` (lo que dijo cada fuente), `errors`, `splits` (lista de `{"date", "ratio"}` o `null`), `reason`.
+- Consumes: `Config`, `load_config` (`config.py`); `Store`, `Company`.
+- Produces: `Config.alpha_vantage_key`; en `store.py`, `SCHEMA_V2` (`MIGRATIONS` pasa a dos entradas), `QuoteRow(company_id, fetched_at, status, price, currency, price_date, adr_ratio, detail)`, `Store.add_quote(row)`, `Store.latest_quote(company_id) -> QuoteRow | None`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
-Ejecuta:
-
-```bash
-mkdir -p tools
-```
-
-Fichero `tools/capture_quotes.py`:
+Fichero `tests/test_quote_key.py`:
 
 ```python
-"""Capture real quote responses, once, for the shape tests of tests/test_quote_real.py.
-
-    python tools/capture_quotes.py
-
-Needs the network. It uses Alpha Vantage's public ``demo`` key, which answers for IBM only, so no
-personal key is ever involved and nothing secret is written. Writes tests/golden/quotes/* and
-CAPTURED.txt (one line per file: name and capture date). A file already there is kept;
-``--refresh`` captures everything again. The responses change every day; the tests assert only
-what cannot change (shape, IBM's 1999 split), never a price. Recapture only when a source
-changes its format.
-"""
-
-from __future__ import annotations
-
-import sys
-from datetime import date
-from pathlib import Path
-
-import httpx
-
-from valor.quote import URL_AV
-
-OUT = Path(__file__).resolve().parent.parent / "tests" / "golden" / "quotes"
-CAPTURED = OUT / "CAPTURED.txt"
-CASES = {
-    "IBM-alphavantage-quote.json": f"{URL_AV}?function=GLOBAL_QUOTE&symbol=IBM&apikey=demo",
-    "IBM-alphavantage-splits.json": f"{URL_AV}?function=SPLITS&symbol=IBM&apikey=demo",
-}
-
-
-def main(argv: list[str]) -> int:
-    """Capture what is missing; ``--refresh`` captures everything again."""
-    refresh = "--refresh" in argv
-    OUT.mkdir(parents=True, exist_ok=True)
-    stamps = CAPTURED.read_text().splitlines() if CAPTURED.is_file() else []
-    dates = dict(line.split() for line in stamps if line.strip())
-    for name, url in CASES.items():
-        if (OUT / name).is_file() and not refresh:
-            print(f"{name}: kept")
-            continue
-        r = httpx.get(url, timeout=30, follow_redirects=True)
-        if r.status_code != 200:
-            print(f"{name}: HTTP {r.status_code}", file=sys.stderr)
-            return 1
-        (OUT / name).write_bytes(r.content)
-        dates[name] = date.today().isoformat()
-        print(f"{name}: {len(r.content)} bytes")
-    CAPTURED.write_text("".join(f"{name} {day}\n" for name, day in sorted(dates.items())))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
-```
-
-Fichero `tests/test_quote.py`:
-
-```python
-import json
-from datetime import date
-from decimal import Decimal
-from types import SimpleNamespace
-from urllib.parse import parse_qs, urlparse
-
-import httpx
-import pytest
-
 from valor.config import load_config
-from valor.quote import (
-    QuoteError,
-    SourceQuote,
-    av_symbol,
-    decide,
-    fetch_quote,
-    http_get,
-    manual_quote,
-    parse_alphavantage_quote,
-    parse_alphavantage_splits,
-    to_major,
-)
 
-D = date.fromisoformat
 KEY = "SECRETKEY"
-
-
-def av_quote(price="150.25", day="2026-10-20", symbol="X"):
-    block = {"01. symbol": symbol, "02. open": "1", "05. price": price,
-             "06. volume": "1", "07. latest trading day": day}
-    return json.dumps({"Global Quote": block}).encode()
-
-
-def av_splits(*pairs):
-    data = [{"effective_date": day, "split_factor": factor} for day, factor in pairs]
-    return json.dumps({"symbol": "X", "data": data}).encode()
-
-
-def q(source, price, currency="USD", day="2026-10-20"):
-    return SourceQuote(source, Decimal(price), currency, D(day))
-
-
-# ---- the parsers read the shapes Alpha Vantage answers with -----------------------------------
-
-
-def test_the_price_and_the_trading_day_are_read_and_the_currency_is_the_one_assumed():
-    got = parse_alphavantage_quote(av_quote(), "USD")
-    assert (got.source, got.price, got.currency, got.price_date) == (
-        "alphavantage", Decimal("150.25"), "USD", D("2026-10-20"))
-    assert got.detail["currency_assumed"] == "US listing" and got.detail["symbol"] == "X"
-
-
-@pytest.mark.parametrize("body, why", [
-    (b"not json", "not JSON"),
-    (b'{"Global Quote": {}}', "no quote"),
-    (json.dumps({"Information": "Our standard API rate limit is 25 requests per day."}).encode(),
-     "information: Our standard API rate limit"),
-    (json.dumps({"Error Message": "Invalid API call."}).encode(), "error message: Invalid API"),
-    (av_quote(price="0.0000"), "not positive"),
-    (av_quote(price="abc"), "unreadable"),
-    (av_quote(day="20-10-2026"), "unreadable")])
-def test_an_unreadable_or_refused_answer_is_an_error_not_a_price(body, why):
-    with pytest.raises(QuoteError, match=why):
-        parse_alphavantage_quote(body, "USD")
-
-
-def test_the_splits_are_ordered_and_become_ratios():
-    # IBM-style: the factor is the new shares per old share
-    got = parse_alphavantage_splits(av_splits(("2020-08-31", "4.0000"), ("2014-06-09", "7.0000")))
-    assert got == ((D("2014-06-09"), Decimal(7)), (D("2020-08-31"), Decimal(4)))
-    assert parse_alphavantage_splits(av_splits()) == ()
-    assert parse_alphavantage_splits(av_splits(("2021-11-04", "1.0460")))[0][1] == Decimal("1.046")
-
-
-@pytest.mark.parametrize("body", [b"not json", b'{"symbol": "X"}',
-                                  av_splits(("2020-08-31", "0.0000")),
-                                  av_splits(("31/08/2020", "4"))])
-def test_unreadable_splits_are_an_error(body):
-    with pytest.raises(QuoteError, match="alphavantage"):
-        parse_alphavantage_splits(body)
-
-
-@pytest.mark.parametrize("ticker, symbol", [("AAPL", "AAPL"), ("KO", "KO"), ("BRK-B", None),
-                                            ("BRK.B", None), ("TOOLONG", None), ("aapl", None)])
-def test_only_plain_us_tickers_have_a_symbol(ticker, symbol):
-    assert av_symbol(ticker) == symbol
-
-
-# ---- pence, currencies and ADRs --------------------------------------------------------------
-
-
-@pytest.mark.parametrize("code", ["GBp", "GBX", "GBx"])
-def test_pence_become_pounds_before_anything_is_compared(code):
-    got = to_major(q("a", "4853", currency=code))
-    assert (got.price, got.currency) == (Decimal("48.53"), "GBP")
-
-
-def test_pounds_and_a_source_without_currency_are_left_alone():
-    assert to_major(q("a", "48.5", currency="GBP")).price == Decimal("48.5")
-    assert to_major(q("b", "48.5", currency=None)).currency is None
-
-
-def test_a_currency_that_is_not_three_capitals_is_refused():
-    with pytest.raises(QuoteError, match="unrecognised currency"):
-        to_major(q("a", "10", currency="ZAc"))
-
-
-# ---- the decision ----------------------------------------------------------------------------
-
-
-def test_two_sources_within_one_percent_agree_and_the_first_price_is_used():
-    got = decide([q("alphavantage", "100"), q("second", "100.9", currency=None)])
-    assert (got.status, got.price, got.currency, got.price_date) == (
-        "agreed", Decimal("100"), "USD", D("2026-10-20"))
-    assert got.sources == ("alphavantage", "second") and got.reason is None
-
-
-def test_two_sources_that_disagree_give_no_price():
-    got = decide([q("alphavantage", "100"), q("second", "102", currency=None)])
-    assert got.status == "disagree" and got.price is None and got.currency is None
-    assert got.reason == "price_mismatch:alphavantage=100,second=102"
-
-
-def test_the_one_percent_edge_is_inside_and_just_above_it_is_outside():
-    # |a - b| / mean: 100 vs 101 is 0.995 %, 100 vs 101.1 is 1.09 %
-    assert decide([q("a", "100"), q("b", "101")]).status == "agreed"
-    assert decide([q("a", "100"), q("b", "101.1")]).status == "disagree"
-
-
-def test_pence_against_pounds_agree_after_the_conversion():
-    got = decide([q("a", "4853", currency="GBp"), q("b", "48.6", currency="GBP")])
-    assert (got.status, got.price, got.currency) == ("agreed", Decimal("48.53"), "GBP")
-
-
-def test_pence_read_as_pounds_would_have_been_a_disagreement():
-    # the mistake the conversion exists for: 4853 GBP against 48.6 GBP
-    got = decide([q("a", "4853", currency="GBP"), q("b", "48.6", currency="GBP")])
-    assert got.status == "disagree"
-
-
-def test_different_currencies_never_agree_even_with_equal_numbers():
-    got = decide([q("a", "100", currency="USD"), q("b", "100", currency="EUR")])
-    assert got.status == "disagree" and got.reason.startswith("currency_mismatch")
-
-
-def test_prices_of_days_too_far_apart_do_not_agree():
-    near = decide([q("a", "100", day="2026-10-16"), q("b", "100", day="2026-10-19")])
-    far = decide([q("a", "100", day="2026-10-15"), q("b", "100", day="2026-10-19")])
-    assert near.status == "agreed"  # a weekend apart: three days
-    assert far.status == "disagree" and far.reason.startswith("date_mismatch")
-
-
-def test_an_adr_price_is_divided_by_the_number_of_shares_per_ads():
-    got = decide([q("a", "90"), q("b", "90.5", currency=None)], adr_ratio=Decimal(3))
-    assert (got.status, got.price, got.adr_ratio) == ("agreed", Decimal(30), Decimal(3))
-    # and a fractional ratio: one ADS is a third of a share
-    third = decide([q("a", "9"), q("b", "9", currency=None)], adr_ratio=Decimal("0.5"))
-    assert third.price == Decimal(18)
-
-
-@pytest.mark.parametrize("ratio", [Decimal(0), Decimal(-2)])
-def test_an_adr_ratio_that_is_not_positive_is_refused(ratio):
-    with pytest.raises(QuoteError, match="positive"):
-        decide([q("a", "90"), q("b", "90", currency=None)], adr_ratio=ratio)
-
-
-def test_one_source_alone_gives_no_price_and_none_is_unavailable():
-    one = decide([q("alphavantage", "100")])
-    assert (one.status, one.price, one.reason) == (
-        "single_source", None, "single_source:alphavantage")
-    none = decide([])
-    assert (none.status, none.price) == ("unavailable", None)
-
-
-def test_a_manual_price_is_marked_as_josemis_input_and_converts_pence_and_adrs():
-    got = manual_quote(Decimal("4853"), D("2026-10-20"), "GBX", Decimal(1))
-    assert (got.status, got.price, got.currency, got.sources) == (
-        "manual", Decimal("48.53"), "GBP", ("manual",))
-    assert manual_quote(Decimal(90), D("2026-10-20"), "USD", Decimal(3)).price == Decimal(30)
-    with pytest.raises(QuoteError, match="positive"):
-        manual_quote(Decimal(0), D("2026-10-20"), "USD")
-
-
-# ---- the fetch -------------------------------------------------------------------------------
-
-
-class Net:
-    """A fake network: function -> body (or an exception to raise); records the URLs asked."""
-
-    def __init__(self, **answers):
-        self.answers = answers
-        self.urls = []
-
-    def __call__(self, url):
-        self.urls.append(url)
-        answer = self.answers[parse_qs(urlparse(url).query)["function"][0]]
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-
-def fetch(net, ticker="X", **kw):
-    return fetch_quote(ticker, KEY, get=net, **kw)
-
-
-def test_a_single_source_keeps_the_unchecked_price_and_the_splits_but_gives_no_quote():
-    net = Net(GLOBAL_QUOTE=av_quote(), SPLITS=av_splits(("2020-08-31", "4.0000")))
-    decision, detail = fetch(net)
-    assert (decision.status, decision.price, decision.reason) == (
-        "single_source", None, "single_source:alphavantage")
-    assert detail["sources"]["alphavantage"]["price"] == "150.25"
-    assert detail["sources"]["alphavantage"]["price_date"] == "2026-10-20"
-    assert detail["sources"]["alphavantage"]["currency"] == "USD"
-    assert detail["splits"] == [{"date": "2020-08-31", "ratio": "4"}] and detail["errors"] == {}
-    assert len(net.urls) == 2 and all("symbol=X" in u for u in net.urls)
-    assert KEY in net.urls[0] and KEY not in json.dumps(detail)
-
-
-def test_the_key_never_reaches_an_error_even_when_the_source_echoes_it():
-    echo = json.dumps({"Information": f"the key {KEY} is invalid"}).encode()
-    _, detail = fetch(Net(GLOBAL_QUOTE=echo))
-    assert "REDACTED" in detail["errors"]["alphavantage"] and KEY not in json.dumps(detail)
-    _, detail = fetch(Net(GLOBAL_QUOTE=QuoteError(f"network error at ?apikey={KEY}")))
-    assert KEY not in json.dumps(detail)
-
-
-def test_a_refused_quote_is_unavailable_and_spends_no_second_request():
-    limit = json.dumps({"Information": "Our standard API rate limit is 25 requests per day."})
-    net = Net(GLOBAL_QUOTE=limit.encode(), SPLITS=av_splits())
-    decision, detail = fetch(net)
-    assert (decision.status, decision.price) == ("unavailable", None)
-    assert "rate limit" in detail["errors"]["alphavantage"] and detail["splits"] is None
-    assert len(net.urls) == 1
-
-
-def test_a_price_without_the_splits_is_kept_and_the_missing_splits_are_said():
-    net = Net(GLOBAL_QUOTE=av_quote(), SPLITS=QuoteError("HTTP 500"))
-    decision, detail = fetch(net)
-    assert decision.status == "single_source" and "alphavantage" in detail["sources"]
-    assert detail["splits"] is None and detail["errors"] == {"alphavantage_splits": "HTTP 500"}
-
-
-def test_without_a_key_or_offline_or_for_an_unmapped_ticker_nothing_is_asked():
-    net = Net()
-    for kwargs, ticker, why in (({"offline": True}, "X", "offline"), ({}, "BRK-B", "symbol_not_mapped"),
-                                ({}, "BRK.B", "symbol_not_mapped")):
-        decision, detail = fetch_quote(ticker, KEY, get=net, **kwargs)
-        assert (decision.status, decision.price) == ("unavailable", None)
-        assert detail["errors"]["alphavantage"].startswith(why)
-    decision, detail = fetch_quote("X", None, get=net)
-    assert decision.status == "unavailable"
-    assert detail["errors"]["alphavantage"].startswith("no_api_key")
-    assert net.urls == []
-
-
-def test_http_get_reports_the_kind_of_failure_and_never_the_url(monkeypatch):
-    def refuse(url, **kwargs):
-        raise httpx.ConnectError(f"cannot reach {url}")
-
-    monkeypatch.setattr(httpx, "get", refuse)
-    with pytest.raises(QuoteError) as err:
-        http_get(f"https://example.test/query?apikey={KEY}")
-    assert str(err.value) == "network error (ConnectError)"
-    monkeypatch.setattr(httpx, "get", lambda url, **kw: SimpleNamespace(status_code=429, content=b""))
-    with pytest.raises(QuoteError) as err:
-        http_get(f"https://example.test/query?apikey={KEY}")
-    assert str(err.value) == "HTTP 429"
-
-
-# ---- the key is configuration, never code ------------------------------------------------------
 
 
 def test_the_key_comes_from_the_environment_or_the_config_file_and_is_never_shown(tmp_path):
     cfg = load_config({"VALOR_DATA_DIR": str(tmp_path), "VALOR_ALPHAVANTAGE_KEY": KEY},
                       tmp_path / "none.toml")
-    assert cfg.alphavantage_key == KEY and KEY not in repr(cfg)
+    assert cfg.alpha_vantage_key == KEY and KEY not in repr(cfg)
     path = tmp_path / "config.toml"
-    path.write_text('alphavantage_key = "FROMFILE"\n')
-    assert load_config({"VALOR_DATA_DIR": str(tmp_path)}, path).alphavantage_key == "FROMFILE"
+    path.write_text('alpha_vantage_key = "FROMFILE"\n')
+    assert load_config({"VALOR_DATA_DIR": str(tmp_path)}, path).alpha_vantage_key == "FROMFILE"
     assert load_config({"VALOR_DATA_DIR": str(tmp_path), "VALOR_ALPHAVANTAGE_KEY": KEY},
-                       path).alphavantage_key == KEY
+                       path).alpha_vantage_key == KEY
     assert load_config({"VALOR_DATA_DIR": str(tmp_path)}, tmp_path / "none.toml"
-                       ).alphavantage_key is None
-```
-
-Fichero `tests/test_quote_real.py`:
-
-```python
-"""Shape tests on real quote responses, captured once by tools/capture_quotes.py.
-
-They assert what cannot change from one day to the next; the prices themselves are checked on
-hand-built bodies in test_quote.py."""
-
-import os
-from datetime import date
-from decimal import Decimal
-from pathlib import Path
-
-import pytest
-
-from valor.quote import parse_alphavantage_quote, parse_alphavantage_splits
-
-QUOTES = Path(__file__).parent / "golden" / "quotes"
-
-
-def captured(name):
-    path = QUOTES / name
-    if not path.is_file():
-        message = f"no {name}: run `python tools/capture_quotes.py`"
-        if os.environ.get("VALOR_REQUIRE_GOLDEN") == "1":
-            pytest.fail(message)
-        pytest.skip(message)
-    stamps = dict(line.split() for line in (QUOTES / "CAPTURED.txt").read_text().splitlines())
-    return path.read_bytes(), date.fromisoformat(stamps[name])
-
-
-def test_a_real_alphavantage_quote_has_a_positive_price_and_a_recent_trading_day():
-    body, taken = captured("IBM-alphavantage-quote.json")
-    got = parse_alphavantage_quote(body, "USD")
-    assert got.detail["symbol"] == "IBM" and got.price > 0 and got.currency == "USD"
-    assert 0 <= (taken - got.price_date).days <= 6
-
-
-def test_the_real_split_history_of_ibm_has_its_1999_two_for_one_in_ascending_order():
-    body, _ = captured("IBM-alphavantage-splits.json")
-    splits = parse_alphavantage_splits(body)
-    assert (date(1999, 5, 27), Decimal(2)) in splits
-    assert list(splits) == sorted(splits)
+                       ).alpha_vantage_key is None
 ```
 
 En `tests/test_store.py`, sustituye:
@@ -1993,159 +1617,15 @@ por:
 from valor.store import Company, QuoteRow, Store, StoreError
 ```
 
-
-Fichero `tests/test_quote_cli.py`:
-
-```python
-import json
-from datetime import UTC, datetime
-from pathlib import Path
-
-import pytest
-from test_quote import KEY, Net, av_quote, av_splits
-
-import valor.quote as market
-from valor.cli import main
-from valor.store import Store
-
-from factories import seed_acme
-
-
-@pytest.fixture
-def env(tmp_path):
-    seed_acme(tmp_path / "data" / "cache")
-    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
-
-
-@pytest.fixture
-def online(env):
-    """The same data directory, with the network allowed (the fake below) and a key."""
-    return {**env, "VALOR_OFFLINE": "0", "VALOR_ALPHAVANTAGE_KEY": KEY}
-
-
-@pytest.fixture(autouse=True)
-def clock(monkeypatch):
-    ticks = iter(range(1, 100))
-    monkeypatch.setattr(market, "now",
-                        lambda: datetime(2026, 10, 21, 10, 0, next(ticks), tzinfo=UTC))
-
-
-@pytest.fixture(autouse=True)
-def no_network(monkeypatch):
-    def refuse(url):
-        raise AssertionError("a test reached the network")
-
-    monkeypatch.setattr(market, "http_get", refuse)
-
-
-def answer(monkeypatch, **answers):
-    net = Net(**answers)
-    monkeypatch.setattr(market, "http_get", net)
-    return net
-
-
-def run(capsys, env, *argv):
-    code = main(list(argv), env=env)
-    return code, capsys.readouterr().out
-
-
-def run_json(capsys, env, *argv):
-    code, out = run(capsys, env, *argv)
-    return code, json.loads(out)
-
-
-def stored(env):
-    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
-    try:
-        return store.latest_quote("sec:0000999999")
-    finally:
-        store.close()
-
-
-def test_quote_needs_a_fetched_company(capsys, env):
-    code, out = run_json(capsys, env, "quote", "ACME")
-    assert code == 1 and out["error"] == "not_fetched"
-
-
-def test_one_source_is_stored_as_a_null_quote_with_the_unchecked_price_and_how_to_confirm_it(
-        capsys, online, monkeypatch):
-    run(capsys, online, "fetch", "ACME", "--years", "3")
-    answer(monkeypatch, GLOBAL_QUOTE=av_quote(price="12.50"), SPLITS=av_splits())
-    code, text = run(capsys, online, "quote", "ACME")
-    out = json.loads(text)
-    assert code == 0 and out["quote"]["status"] == "single_source" and out["quote"]["price"] is None
-    assert out["quote"]["detail"]["sources"]["alphavantage"]["price"] == "12.5"
-    assert "valor quote ACME --price 12.5 --date 2026-10-20 --currency USD" in out["hint"]
-    row = stored(online)
-    assert row.price is None and row.detail["splits"] == []
-    assert row.fetched_at.startswith("2026-10-21T10:00:01")
-    assert KEY not in text and KEY not in json.dumps(row.detail)
-
-
-def test_the_price_confirmed_by_hand_is_the_quote_from_then_on(capsys, online, monkeypatch):
-    run(capsys, online, "fetch", "ACME", "--years", "3")
-    answer(monkeypatch, GLOBAL_QUOTE=av_quote(price="12.50"), SPLITS=av_splits())
-    run(capsys, online, "quote", "ACME")
-    code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.5", "--date",
-                         "2026-10-20", "--currency", "USD")
-    assert code == 0 and out["quote"]["status"] == "manual"
-    assert str(stored(online).price) == "12.5" and stored(online).detail["given_by"] == "Josemi"
-
-
-def test_a_failed_refresh_does_not_fall_back_to_the_previous_price(capsys, online, monkeypatch):
-    run(capsys, online, "fetch", "ACME", "--years", "3")
-    run(capsys, online, "quote", "ACME", "--price", "12.5", "--date", "2026-10-20",
-        "--currency", "USD")
-    assert stored(online).price is not None
-    limit = json.dumps({"Information": "Our standard API rate limit is 25 requests per day."})
-    answer(monkeypatch, GLOBAL_QUOTE=limit.encode())
-    code, out = run_json(capsys, online, "quote", "ACME")
-    assert code == 0 and out["quote"]["status"] == "unavailable"
-    assert stored(online).price is None and "alphavantage" in stored(online).detail["errors"]
-
-
-def test_offline_and_without_a_key_the_command_asks_nothing_and_says_why(capsys, env, online):
-    run(capsys, env, "fetch", "ACME", "--years", "3")
-    code, out = run_json(capsys, env, "quote", "ACME")  # offline: the autouse guard would fail
-    assert code == 0 and out["quote"]["status"] == "unavailable"
-    assert out["quote"]["detail"]["errors"]["alphavantage"].startswith("offline")
-    keyless = {k: v for k, v in online.items() if k != "VALOR_ALPHAVANTAGE_KEY"}
-    code, out = run_json(capsys, keyless, "quote", "ACME")
-    assert out["quote"]["detail"]["errors"]["alphavantage"].startswith("no_api_key")
-
-
-def test_a_price_given_by_hand_is_stored_as_manual_and_needs_its_date_and_currency(capsys, env):
-    run(capsys, env, "fetch", "ACME", "--years", "3")
-    code, out = run_json(capsys, env, "quote", "ACME", "--price", "4853", "--date", "2026-10-20",
-                         "--currency", "GBp")
-    assert code == 0 and out["quote"]["status"] == "manual"
-    assert (out["quote"]["price"], out["quote"]["currency"]) == ("48.53", "GBP")
-    code, err = run_json(capsys, env, "quote", "ACME", "--price", "10")
-    assert code == 1 and err["error"] == "usage" and "--date" in err["message"]
-    code, err = run_json(capsys, env, "quote", "ACME", "--price", "ten", "--date", "2026-10-20",
-                         "--currency", "USD")
-    assert code == 1 and err["error"] == "usage"
-
-
-def test_an_adr_ratio_divides_the_price_given_by_hand(capsys, env):
-    run(capsys, env, "fetch", "ACME", "--years", "3")
-    code, out = run_json(capsys, env, "quote", "ACME", "--price", "12.5", "--date", "2026-10-20",
-                         "--currency", "USD", "--adr-ratio", "2")
-    assert code == 0 and out["quote"]["price"] == "6.25" and out["quote"]["adr_ratio"] == "2"
-    code, err = run_json(capsys, env, "quote", "ACME", "--adr-ratio", "0")
-    assert code == 1 and err["error"] == "usage" and "positive" in err["message"]
-```
-
 - [ ] **Step 2: Ver fallar**
 
 Ejecuta:
 
 ```bash
-.venv/bin/python -m pytest tests/test_store.py -q
-.venv/bin/python -m pytest tests/test_quote.py tests/test_quote_cli.py tests/test_quote_real.py -q
+.venv/bin/python -m pytest tests/test_store.py tests/test_quote_key.py -q
 ```
 
-Esperado: error de recolección en las dos órdenes: `ImportError: cannot import name 'QuoteRow' from 'valor.store'` en la primera y `ModuleNotFoundError: No module named 'valor.quote'` (tres módulos de prueba) en la segunda.
+Esperado: error de recolección en `tests/test_store.py` (`ImportError: cannot import name 'QuoteRow' from 'valor.store'`) y `AttributeError: 'Config' object has no attribute 'alpha_vantage_key'` en la prueba de la clave.
 
 - [ ] **Step 3: Implementar**
 
@@ -2176,7 +1656,7 @@ por:
     sec_user_agent: str | None = None
     offline: bool = False
     # The Alpha Vantage key (decision 0001). A secret: out of ``repr`` so no log or traceback shows it.
-    alphavantage_key: str | None = field(default=None, repr=False)
+    alpha_vantage_key: str | None = field(default=None, repr=False)
 ```
 
 En `src/valor/config.py`, sustituye:
@@ -2189,23 +1669,23 @@ por:
 
 ```python
     """Environment wins over the config file. Keys: sec_user_agent, data_dir, offline,
-    alphavantage_key (``VALOR_ALPHAVANTAGE_KEY``)."""
+    alpha_vantage_key (environment: ``VALOR_ALPHAVANTAGE_KEY``)."""
 ```
 
 En `src/valor/config.py`, sustituye:
 
 ```python
-    offline = env.get("VALOR_OFFLINE")
+    offline = _parse_offline(env.get("VALOR_OFFLINE"), file_values.get("offline"))
     return Config(
 ```
 
 por:
 
 ```python
-    offline = env.get("VALOR_OFFLINE")
-    key = env.get("VALOR_ALPHAVANTAGE_KEY") or file_values.get("alphavantage_key")
+    offline = _parse_offline(env.get("VALOR_OFFLINE"), file_values.get("offline"))
+    key = env.get("VALOR_ALPHAVANTAGE_KEY") or file_values.get("alpha_vantage_key")
     return Config(
-        alphavantage_key=str(key) if key else None,
+        alpha_vantage_key=str(key) if key else None,
 ```
 
 En `src/valor/store.py`, sustituye:
@@ -2328,17 +1808,610 @@ por:
             json.loads(row["detail"]))
 ```
 
+- [ ] **Step 4: Ver pasar la suite entera y el linter**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check .
+```
+
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+
+- [ ] **Step 5: Commit**
+
+Ejecuta:
+
+```bash
+git add src/valor/config.py src/valor/store.py tests/test_store.py tests/test_quote_key.py
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: schema v2 (quote and FX tables) and the Alpha Vantage key"
+```
+
+---
+
+### Task 4B: El módulo `quote` (Alpha Vantage, cierre de la última sesión completa)
+
+La regla de la spec (fuente 4) es que **dos fuentes gratuitas independientes tienen que coincidir** dentro del 1 %; si no, la cotización es nula y Josemi puede dar precio y fecha a mano, que queda marcado como dato suyo. La decisión 0001 de Plan 1 (el *spike* de cotizaciones, ya ejecutado) **excluyó Yahoo y Nasdaq** (sus condiciones prohíben el acceso automatizado) y Twelve Data gratuito (solo para pruebas): la única fuente cuyas condiciones permiten un uso personal automatizado es **Alpha Vantage** con clave gratuita (`VALOR_ALPHAVANTAGE_KEY` o `alpha_vantage_key` en el fichero de configuración; 25 peticiones al día, solo uso personal y sin publicar), y solo para EE. UU., Reino Unido (`.LON`) y Alemania (`.DEX`). Hoy hay, pues, **una sola fuente permitida**. **Josemi decidió el 2026-10-21 aceptar una sola fuente (Alpha Vantage) con confirmación a mano, con tres condiciones** que este plan convierte en código y en documentación: (1) la cotización tiene que ser **correcta**: por eso el precio de Alpha Vantage no vale hasta que Josemi lo confirma contra una fuente **independiente** (Google Finance o su bróker) y la confirmación no puede ser un eco del mismo número; (2) ninguna fuente de datos ni de precios tiene vínculo con un asesor, un banco ni un bróker de Josemi: el uso es personal; (3) el uso es solo personal y no se publica nada de lo que devuelve. Esta tarea implementa el módulo `quote` y la herramienta de captura (sobre el esquema y la clave de la 4A); la 4C añade la orden `valor quote`. La regla de dos fuentes (1 % de tolerancia, GBX frente a GBP, ADR, discrepancia) sigue implementada y probada para cuando exista la segunda.
+
+Decisiones, que van en «Decisiones fuera de la spec»:
+
+(a) **`valor quote` es una orden de escritura aparte de `fetch`**: las lecturas (`metrics`, `latest`, `graham`, `compare`, `report-tables`) no tocan nunca la red; leen la última fila de `quote`. (b) **Un fallo escribe una fila nula** (`unavailable`, `single_source` o `disagree`, con el motivo y el error de cada fuente): no hay salto silencioso al precio anterior, porque `latest_quote` devuelve siempre la fila más reciente. (c) **Sin caché de disco**: una cotización es de ahora, y la clave viaja en la URL, así que no se escribe en la caché de `CachedFetcher` (que guarda la URL en su `.meta.json`); la petición se hace con `httpx` directamente y **ningún error contiene la URL ni la clave** (solo el tipo de fallo y el código HTTP; además, cada error guardado pasa por una redacción que tacha la clave). La clave vive en `~/.config/valor/config.toml` como `alpha_vantage_key` (nivel superior) o en `VALOR_ALPHAVANTAGE_KEY`, y la persona que ejecuta el plan la pone; **nadie la imprime ni la lee en voz alta**: las pruebas usan la cadena `SECRETKEY`.
+
+(d) **El precio es el cierre de la última sesión completada, con su fecha, de `TIME_SERIES_DAILY`** (clave gratuita, `outputsize=compact`: 100 barras sin ajustar, que es lo que se negoció). **Nunca** el `price` de `GLOBAL_QUOTE`, que durante la sesión es el último cruce, es decir un precio intradía mezclado con las cuentas de un ejercicio cerrado. Alpha Vantage actualiza la barra del día en curso mientras el mercado está abierto, así que la barra de una sesión que aún no ha terminado (hora de Nueva York, antes de las 16:30; los 30 minutos son margen sobre el cierre de las 16:00) **se descarta y se dice** (`dropped_incomplete`), y el cierre que sale es el de la sesión anterior. (e) **Si la clave gratuita no puede pedir esa serie** (Alpha Vantage responde 200 con un `Information` que habla de un *premium endpoint*), la cotización cae a `GLOBAL_QUOTE` pero usando solo su `previous close`, con la fecha de la sesión laborable anterior al «último día de negociación» (el JSON no data el cierre previo: un festivo de por medio lo retrasaría, y la confirmación a mano compara fechas y no da por buena una distinta), y la nota `notes` del detalle lo dice. Un límite de peticiones **no** activa la caída (gastaría otra de las 25 peticiones del día): es `unavailable`. **Incertidumbre declarada:** cuando se escribió este plan no se ha podido probar con una clave gratuita real que `TIME_SERIES_DAILY` con `outputsize=compact` esté en el plan gratuito (la documentación lo da por gratuito y la clave `demo` lo sirve para IBM); que `outputsize=full` y `TIME_SERIES_DAILY_ADJUSTED` sean de pago se cree, no se ha comprobado; y el texto exacto de las negativas está recordado, no capturado. El primer `valor quote` con la clave real lo zanja, y por eso la caída existe.
+
+(f) **Sin la llamada `SPLITS`.** La versión anterior de este plan pedía el historial de splits como segunda petición, para negarse a mezclar cifras por acción con un precio de otra base. `TIME_SERIES_DAILY` no ajustado no trae coeficientes de split (el ajustado se cree de pago), y la segunda petición se gastaba con cada cotización (la cuota es de 25 al día); el plan se queda con la detección que ya tiene el Plan 1 (`share_count_check`, que compara el recuento de la portada con las acciones del informe y salta con cocientes de 1,4 o más) y declara su límite en la Tarea 10: **un split posterior al último documento presentado, o uno de cociente menor que 1,4 (un 5 por 4), no se ve.** (g) **Confirmación a mano contra una fuente independiente** (`confirm_by_hand`): quien confirma teclea el cierre que **lee él** en otra fuente, con su fecha y su moneda y el nombre de esa fuente (`--source`, obligatorio); el motor lo compara con el cierre de Alpha Vantage guardado (misma fecha y misma moneda, tolerancia del 1 %); si coincide, la cotización es la cifra **tecleada** (no la de Alpha Vantage) y la comparación queda en `detail.confirmation`; si difiere, es `disagree` y no hay precio; si Alpha Vantage no tiene cifra comparable (otra fecha, otra moneda, sin clave, sin conexión), es un precio de Josemi sin comprobar, y lo dice. El texto de ayuda de la orden **no repite la cifra de Alpha Vantage** (4C), para que confirmar no sea copiarla.
+
+(h) **Alpha Vantage no dice la moneda**: para un símbolo de EE. UU. se toma `USD` (anotado en `detail.sources.alphavantage.currency_assumed`); Reino Unido (¿peniques o libras?) y Alemania no se consultan en el Plan 2, que es solo EE. UU.: la unidad de Londres y el símbolo de las clases (`BRK-B`) necesitan una comprobación en vivo con clave y quedan para el Plan 5, así que un ticker que no sea de 1 a 5 letras da `symbol_not_mapped` y se usa `--price`. (i) El *modo sin conexión* (`VALOR_OFFLINE=1`) **no pide cotizaciones**: guarda una fila `unavailable` con el motivo `offline`, para que ninguna prueba toque la red por descuido. (j) Una fuente que no dice la moneda no contradice a la que sí la dice; `GBp`/`GBX`/`GBx` pasan a libras antes de comparar y cualquier otro código que no sean tres mayúsculas se rechaza. (k) La hora de Nueva York sale de `zoneinfo` (biblioteca estándar); en un sistema sin base de datos de zonas horarias (Windows) haría falta el paquete `tzdata`, que aquí no se añade porque el plan corre en Linux.
+
+**Files:**
+- Create: `src/valor/quote.py`, `tools/capture_quotes.py`, `tests/test_quote.py`, `tests/test_quote_real.py`, `tests/golden/quotes/` (lo escribe la herramienta)
+- Test: `tests/test_quote.py`, `tests/test_quote_real.py`
+
+**Interfaces:**
+- Consumes: `Config.alpha_vantage_key` (4A, solo lo usa la 4C).
+- Produces: en `quote.py`, `SourceQuote`, `Decision`, `QuoteError`, `PremiumEndpoint`, `session_is_complete(day, at)`, `parse_alphavantage_daily(body, currency, at)`, `parse_alphavantage_previous_close(body, currency)`, `av_symbol`, `to_major`, `decide(quotes, adr_ratio=None)`, `manual_quote(price, price_date, currency, adr_ratio=None)`, `confirm_by_hand(price, price_date, currency, source, seen, adr_ratio=None) -> (Decision, dict)`, `fetch_quote(ticker, key, *, adr_ratio=None, offline=False, get=None, at=None) -> (Decision, dict)`, `http_get(url)`, `now()`, `URL_AV`. Estados de una cotización: `agreed`, `manual`, `disagree`, `single_source`, `unavailable`. `detail` de una fila: `sources` (lo que dijo cada fuente: `price`, `currency`, `price_date`, `price_kind`, `endpoint`), `errors`, `notes`, `reason`, y en las manuales `given_by` y `confirmation`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Ejecuta:
+
+```bash
+mkdir -p tools
+```
+
+Fichero `tools/capture_quotes.py`:
+
+```python
+"""Capture real quote responses, once, for the shape tests of tests/test_quote_real.py.
+
+    python tools/capture_quotes.py
+
+Needs the network. It uses Alpha Vantage's public ``demo`` key, which answers for IBM only, so no
+personal key is ever involved and nothing secret is written. Writes tests/golden/quotes/* and
+CAPTURED.txt (one line per file: name and capture date). A file already there is kept;
+``--refresh`` captures everything again. An answer that is a refusal (``Information``, ``Note``)
+is not written. The responses change every day (and the demo key may serve a frozen sample); the
+tests assert only what cannot change (shape), never a price. Recapture only when a source changes
+its format. A real free key is NOT used here: whether the free tier serves ``TIME_SERIES_DAILY``
+with ``outputsize=compact`` is settled by the first ``valor quote`` with Josemi's key.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import date
+from pathlib import Path
+
+import httpx
+
+from valor.quote import URL_AV
+
+OUT = Path(__file__).resolve().parent.parent / "tests" / "golden" / "quotes"
+CAPTURED = OUT / "CAPTURED.txt"
+CASES = {
+    "IBM-alphavantage-daily.json":
+        f"{URL_AV}?function=TIME_SERIES_DAILY&symbol=IBM&outputsize=compact&apikey=demo",
+    "IBM-alphavantage-quote.json": f"{URL_AV}?function=GLOBAL_QUOTE&symbol=IBM&apikey=demo",
+}
+
+
+def main(argv: list[str]) -> int:
+    """Capture what is missing; ``--refresh`` captures everything again."""
+    refresh = "--refresh" in argv
+    OUT.mkdir(parents=True, exist_ok=True)
+    stamps = CAPTURED.read_text().splitlines() if CAPTURED.is_file() else []
+    dates = dict(line.split() for line in stamps if line.strip())
+    for name, url in CASES.items():
+        if (OUT / name).is_file() and not refresh:
+            print(f"{name}: kept")
+            continue
+        r = httpx.get(url, timeout=30, follow_redirects=True)
+        if r.status_code != 200:
+            print(f"{name}: HTTP {r.status_code}", file=sys.stderr)
+            return 1
+        if b'"Information"' in r.content or b'"Note"' in r.content:
+            print(f"{name}: the source refused the request (not written)", file=sys.stderr)
+            return 1
+        (OUT / name).write_bytes(r.content)
+        dates[name] = date.today().isoformat()
+        print(f"{name}: {len(r.content)} bytes")
+    CAPTURED.write_text("".join(f"{name} {day}\n" for name, day in sorted(dates.items())))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+```
+
+
+Fichero `tests/test_quote.py`:
+
+```python
+import json
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import pytest
+
+from valor.quote import (
+    PremiumEndpoint,
+    QuoteError,
+    SourceQuote,
+    av_symbol,
+    confirm_by_hand,
+    decide,
+    fetch_quote,
+    http_get,
+    manual_quote,
+    parse_alphavantage_daily,
+    parse_alphavantage_previous_close,
+    session_is_complete,
+    to_major,
+)
+
+D = date.fromisoformat
+KEY = "SECRETKEY"
+# 2026-10-21 is a Wednesday, and New York is on summer time (UTC-4) until 1 November.
+AFTER_CLOSE = datetime(2026, 10, 21, 22, 0, tzinfo=UTC)  # 18:00 in New York
+MIDSESSION = datetime(2026, 10, 21, 16, 0, tzinfo=UTC)  # 12:00 in New York
+TWO_DAYS = (("2026-10-19", "148.00"), ("2026-10-20", "150.25"))
+# The wording of the two refusals is recalled from Alpha Vantage's documentation, not captured.
+PREMIUM = json.dumps({"Information": "Thank you for using Alpha Vantage! This is a premium "
+                      "endpoint. You may subscribe to any of the premium plans at "
+                      "https://www.alphavantage.co/premium/ to instantly unlock all premium "
+                      "endpoints"}).encode()
+RATE_LIMIT = json.dumps({"Information": "Thank you for using Alpha Vantage! Our standard API "
+                         "rate limit is 25 requests per day. Please subscribe to any of the "
+                         "premium plans at https://www.alphavantage.co/premium/ to instantly "
+                         "remove all daily rate limits."}).encode()
+
+
+def av_daily(*bars, symbol="X"):
+    """A TIME_SERIES_DAILY answer (compact, raw as-traded): ``bars`` are (day, close) pairs."""
+    series = {day: {"1. open": close, "2. high": close, "3. low": close, "4. close": close,
+                    "5. volume": "1"} for day, close in sorted(bars, reverse=True)}
+    meta = {"1. Information": "Daily Prices (open, high, low, close) and Volumes",
+            "2. Symbol": symbol, "3. Last Refreshed": max(day for day, _ in bars),
+            "4. Output Size": "Compact", "5. Time Zone": "US/Eastern"}
+    return json.dumps({"Meta Data": meta, "Time Series (Daily)": series}).encode()
+
+
+def av_quote(latest="2026-10-20", previous="148.00", price="150.25", symbol="X"):
+    """A GLOBAL_QUOTE answer: its ``price`` can be intraday and is never the quote."""
+    block = {"01. symbol": symbol, "02. open": "1", "05. price": price, "06. volume": "1",
+             "07. latest trading day": latest, "08. previous close": previous}
+    return json.dumps({"Global Quote": block}).encode()
+
+
+def q(source, price, currency="USD", day="2026-10-20"):
+    return SourceQuote(source, Decimal(price), currency, D(day))
+
+
+# ---- the daily series: the close of the last completed session ---------------------------------
+
+
+def test_the_close_of_the_last_completed_session_is_read_with_its_date():
+    got = parse_alphavantage_daily(av_daily(*TWO_DAYS), "USD", AFTER_CLOSE)
+    assert (got.source, got.price, got.currency, got.price_date) == (
+        "alphavantage", Decimal("150.25"), "USD", D("2026-10-20"))
+    assert got.detail["endpoint"] == "TIME_SERIES_DAILY" and got.detail["symbol"] == "X"
+    assert got.detail["price_kind"] == "close of the last completed session"
+    assert got.detail["currency_assumed"] == "US listing" and got.detail["dropped_incomplete"] is None
+
+
+def test_the_bar_of_a_session_that_is_still_open_is_dropped_and_said():
+    bars = (*TWO_DAYS, ("2026-10-21", "151.10"))
+    during = parse_alphavantage_daily(av_daily(*bars), "USD", MIDSESSION)
+    assert (during.price, during.price_date) == (Decimal("150.25"), D("2026-10-20"))
+    assert during.detail["dropped_incomplete"] == "2026-10-21"
+    after = parse_alphavantage_daily(av_daily(*bars), "USD", AFTER_CLOSE)
+    assert (after.price, after.price_date) == (Decimal("151.10"), D("2026-10-21"))
+    assert after.detail["dropped_incomplete"] is None
+
+
+@pytest.mark.parametrize("minute, complete", [(29, False), (30, True)])
+def test_a_session_is_complete_from_half_past_four_in_new_york(minute, complete):
+    at = datetime(2026, 10, 21, 20, minute, tzinfo=UTC)  # 16:29 / 16:30 in New York
+    assert session_is_complete(D("2026-10-21"), at) is complete
+
+
+def test_a_past_day_is_complete_and_a_future_day_is_not():
+    assert session_is_complete(D("2026-10-20"), MIDSESSION) is True
+    assert session_is_complete(D("2026-10-22"), AFTER_CLOSE) is False
+
+
+def test_on_a_weekend_the_friday_bar_is_the_last_completed_one():
+    bars = (("2026-10-22", "1.0"), ("2026-10-23", "2.5"))  # Thursday and Friday
+    saturday = datetime(2026, 10, 24, 12, 0, tzinfo=UTC)
+    got = parse_alphavantage_daily(av_daily(*bars), "USD", saturday)
+    assert (got.price, got.price_date) == (Decimal("2.5"), D("2026-10-23"))
+
+
+@pytest.mark.parametrize("body, why", [
+    (b"not json", "not JSON"),
+    (b'{"Time Series (Daily)": {}}', "no daily series"),
+    (b"{}", "no daily series"),
+    (RATE_LIMIT, "information: .*rate limit"),
+    (json.dumps({"Error Message": "Invalid API call."}).encode(), "error message: Invalid API"),
+    (av_daily(("2026-10-20", "0.0000")), "not positive"),
+    (av_daily(("2026-10-20", "abc")), "unreadable"),
+    (av_daily(("20-10-2026", "10")), "unreadable"),
+    (av_daily(("2026-10-21", "10")), "no completed session")])
+def test_an_unreadable_or_refused_answer_is_an_error_not_a_price(body, why):
+    with pytest.raises(QuoteError, match=why):
+        parse_alphavantage_daily(body, "USD", MIDSESSION)
+
+
+def test_a_premium_refusal_is_told_apart_from_a_rate_limit():
+    with pytest.raises(PremiumEndpoint, match="premium endpoint"):
+        parse_alphavantage_daily(PREMIUM, "USD", AFTER_CLOSE)
+    with pytest.raises(QuoteError, match="rate limit") as err:
+        parse_alphavantage_daily(RATE_LIMIT, "USD", AFTER_CLOSE)
+    assert not isinstance(err.value, PremiumEndpoint)
+
+
+# ---- the fallback: only the previous close of GLOBAL_QUOTE, never its price ---------------------
+
+
+def test_the_fallback_dates_the_previous_close_as_the_weekday_before_the_latest_trading_day():
+    got = parse_alphavantage_previous_close(av_quote(latest="2026-10-20"), "USD")
+    assert (got.price, got.price_date, got.currency) == (Decimal("148.00"), D("2026-10-19"), "USD")
+    assert got.detail["endpoint"] == "GLOBAL_QUOTE" and got.detail["price_kind"] == "previous close"
+    assert "2026-10-20" in got.detail["date_inferred"]
+    monday = parse_alphavantage_previous_close(av_quote(latest="2026-10-19"), "USD")
+    assert monday.price_date == D("2026-10-16")  # the Friday before
+
+
+def test_the_fallback_never_uses_the_price_that_may_be_intraday():
+    got = parse_alphavantage_previous_close(av_quote(price="999"), "USD")
+    assert got.price == Decimal("148.00")
+
+
+@pytest.mark.parametrize("body, why", [
+    (b'{"Global Quote": {}}', "no quote"),
+    (RATE_LIMIT, "information: .*rate limit"),
+    (av_quote(previous="0.0000"), "not positive"),
+    (json.dumps({"Global Quote": {"07. latest trading day": "2026-10-20"}}).encode(), "unreadable")])
+def test_a_fallback_answer_that_cannot_be_read_is_an_error(body, why):
+    with pytest.raises(QuoteError, match=why):
+        parse_alphavantage_previous_close(body, "USD")
+
+
+@pytest.mark.parametrize("ticker, symbol", [("AAPL", "AAPL"), ("KO", "KO"), ("BRK-B", None),
+                                            ("BRK.B", None), ("TOOLONG", None), ("aapl", None)])
+def test_only_plain_us_tickers_have_a_symbol(ticker, symbol):
+    assert av_symbol(ticker) == symbol
+
+
+# ---- pence, currencies and ADRs --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("code", ["GBp", "GBX", "GBx"])
+def test_pence_become_pounds_before_anything_is_compared(code):
+    got = to_major(q("a", "4853", currency=code))
+    assert (got.price, got.currency) == (Decimal("48.53"), "GBP")
+
+
+def test_pounds_and_a_source_without_currency_are_left_alone():
+    assert to_major(q("a", "48.5", currency="GBP")).price == Decimal("48.5")
+    assert to_major(q("b", "48.5", currency=None)).currency is None
+
+
+def test_a_currency_that_is_not_three_capitals_is_refused():
+    with pytest.raises(QuoteError, match="unrecognised currency"):
+        to_major(q("a", "10", currency="ZAc"))
+
+
+# ---- the decision ----------------------------------------------------------------------------
+
+
+def test_two_sources_within_one_percent_agree_and_the_first_price_is_used():
+    got = decide([q("alphavantage", "100"), q("second", "100.9", currency=None)])
+    assert (got.status, got.price, got.currency, got.price_date) == (
+        "agreed", Decimal("100"), "USD", D("2026-10-20"))
+    assert got.sources == ("alphavantage", "second") and got.reason is None
+
+
+def test_two_sources_that_disagree_give_no_price():
+    got = decide([q("alphavantage", "100"), q("second", "102", currency=None)])
+    assert got.status == "disagree" and got.price is None and got.currency is None
+    assert got.reason == "price_mismatch:alphavantage=100,second=102"
+
+
+def test_the_one_percent_edge_is_inside_and_just_above_it_is_outside():
+    # |a - b| / mean: 100 vs 101 is 0.995 %, 100 vs 101.1 is 1.09 %
+    assert decide([q("a", "100"), q("b", "101")]).status == "agreed"
+    assert decide([q("a", "100"), q("b", "101.1")]).status == "disagree"
+
+
+def test_pence_against_pounds_agree_after_the_conversion():
+    got = decide([q("a", "4853", currency="GBp"), q("b", "48.6", currency="GBP")])
+    assert (got.status, got.price, got.currency) == ("agreed", Decimal("48.53"), "GBP")
+
+
+def test_pence_read_as_pounds_would_have_been_a_disagreement():
+    # the mistake the conversion exists for: 4853 GBP against 48.6 GBP
+    got = decide([q("a", "4853", currency="GBP"), q("b", "48.6", currency="GBP")])
+    assert got.status == "disagree"
+
+
+def test_different_currencies_never_agree_even_with_equal_numbers():
+    got = decide([q("a", "100", currency="USD"), q("b", "100", currency="EUR")])
+    assert got.status == "disagree" and got.reason.startswith("currency_mismatch")
+
+
+def test_prices_of_days_too_far_apart_do_not_agree():
+    near = decide([q("a", "100", day="2026-10-16"), q("b", "100", day="2026-10-19")])
+    far = decide([q("a", "100", day="2026-10-15"), q("b", "100", day="2026-10-19")])
+    assert near.status == "agreed"  # a weekend apart: three days
+    assert far.status == "disagree" and far.reason.startswith("date_mismatch")
+
+
+def test_an_adr_price_is_divided_by_the_number_of_shares_per_ads():
+    got = decide([q("a", "90"), q("b", "90.5", currency=None)], adr_ratio=Decimal(3))
+    assert (got.status, got.price, got.adr_ratio) == ("agreed", Decimal(30), Decimal(3))
+    # and a fractional ratio: one ADS is a third of a share
+    third = decide([q("a", "9"), q("b", "9", currency=None)], adr_ratio=Decimal("0.5"))
+    assert third.price == Decimal(18)
+
+
+@pytest.mark.parametrize("ratio", [Decimal(0), Decimal(-2)])
+def test_an_adr_ratio_that_is_not_positive_is_refused(ratio):
+    with pytest.raises(QuoteError, match="positive"):
+        decide([q("a", "90"), q("b", "90", currency=None)], adr_ratio=ratio)
+
+
+def test_one_source_alone_gives_no_price_and_none_is_unavailable():
+    one = decide([q("alphavantage", "100")])
+    assert (one.status, one.price, one.reason) == (
+        "single_source", None, "single_source:alphavantage")
+    none = decide([])
+    assert (none.status, none.price) == ("unavailable", None)
+
+
+def test_a_manual_price_is_marked_as_josemis_input_and_converts_pence_and_adrs():
+    got = manual_quote(Decimal("4853"), D("2026-10-20"), "GBX", Decimal(1))
+    assert (got.status, got.price, got.currency, got.sources) == (
+        "manual", Decimal("48.53"), "GBP", ("manual",))
+    assert manual_quote(Decimal(90), D("2026-10-20"), "USD", Decimal(3)).price == Decimal(30)
+    with pytest.raises(QuoteError, match="positive"):
+        manual_quote(Decimal(0), D("2026-10-20"), "USD")
+
+
+# ---- the confirmation by hand: an independent reading, compared with Alpha Vantage -------------
+
+SEEN = {"price": "150.25", "currency": "USD", "price_date": "2026-10-20"}
+
+
+def confirm(price, *, day="2026-10-20", currency="USD", source="Google Finance", seen=SEEN, adr=None):
+    return confirm_by_hand(Decimal(price), D(day), currency, source, seen, adr)
+
+
+def test_a_close_read_elsewhere_within_one_percent_confirms_and_what_was_typed_is_kept():
+    got, check = confirm("150.80")
+    assert (got.status, got.price, got.currency, got.price_date) == (
+        "manual", Decimal("150.80"), "USD", D("2026-10-20"))
+    assert check["checked_against"] == "alphavantage" and check["read_from"] == "Google Finance"
+    assert (check["typed_price"], check["alphavantage_price"]) == ("150.8", "150.25")
+
+
+def test_the_edge_of_the_tolerance_is_inside_and_just_above_it_is_outside():
+    seen = {**SEEN, "price": "100"}
+    assert confirm("101", seen=seen)[0].status == "manual"  # 0.995 %
+    got, check = confirm("101.1", seen=seen)  # 1.09 %
+    assert (got.status, got.price) == ("disagree", None)
+    assert got.reason == "price_mismatch:alphavantage=100,manual=101.1"
+    assert check["checked_against"] == "alphavantage"
+
+
+@pytest.mark.parametrize("day, currency", [("2026-10-19", "USD"), ("2026-10-21", "USD"),
+                                           ("2026-10-20", "EUR")])
+def test_a_figure_of_another_day_or_currency_is_not_compared_and_is_the_users_own(day, currency):
+    got, check = confirm("12", day=day, currency=currency)  # far from 150.25 on purpose
+    assert (got.status, got.price) == ("manual", Decimal(12))
+    assert check["checked_against"] is None and check["why"].startswith("not_comparable")
+
+
+def test_without_a_stored_alphavantage_figure_the_price_is_the_users_own():
+    got, check = confirm("12", seen=None)
+    assert got.status == "manual"
+    assert check == {"checked_against": None, "read_from": "Google Finance",
+                     "why": "no_alphavantage_figure_stored"}
+
+
+def test_the_source_where_the_price_was_read_must_be_named():
+    for blank in ("", "  ", None):
+        with pytest.raises(QuoteError, match="source"):
+            confirm("150", source=blank)
+
+
+def test_the_comparison_is_made_before_the_adr_ratio_is_applied():
+    got, _ = confirm("90", seen={**SEEN, "price": "90.5"}, adr=Decimal(3))
+    assert (got.status, got.price, got.adr_ratio) == ("manual", Decimal(30), Decimal(3))
+
+
+# ---- the fetch -------------------------------------------------------------------------------
+
+
+class Net:
+    """A fake network: function -> body (or an exception to raise); records the URLs asked."""
+
+    def __init__(self, **answers):
+        self.answers = answers
+        self.urls = []
+
+    def __call__(self, url):
+        self.urls.append(url)
+        answer = self.answers[parse_qs(urlparse(url).query)["function"][0]]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def functions(self):
+        return [parse_qs(urlparse(u).query)["function"][0] for u in self.urls]
+
+
+def fetch(net, ticker="X", **kw):
+    return fetch_quote(ticker, KEY, get=net, at=AFTER_CLOSE, **kw)
+
+
+def test_a_single_source_keeps_the_unchecked_close_but_gives_no_quote():
+    net = Net(TIME_SERIES_DAILY=av_daily(*TWO_DAYS))
+    decision, detail = fetch(net)
+    assert (decision.status, decision.price, decision.reason) == (
+        "single_source", None, "single_source:alphavantage")
+    seen = detail["sources"]["alphavantage"]
+    assert (seen["price"], seen["price_date"], seen["currency"]) == ("150.25", "2026-10-20", "USD")
+    assert seen["price_kind"] == "close of the last completed session"
+    assert detail["errors"] == {} and detail["notes"] == [] and "splits" not in detail
+    assert net.functions() == ["TIME_SERIES_DAILY"] and "symbol=X" in net.urls[0]
+    assert "outputsize=compact" in net.urls[0]
+    assert KEY in net.urls[0] and KEY not in json.dumps(detail)
+
+
+def test_the_key_never_reaches_an_error_even_when_the_source_echoes_it():
+    echo = json.dumps({"Information": f"the key {KEY} is invalid"}).encode()
+    _, detail = fetch(Net(TIME_SERIES_DAILY=echo))
+    assert "REDACTED" in detail["errors"]["alphavantage"] and KEY not in json.dumps(detail)
+    _, detail = fetch(Net(TIME_SERIES_DAILY=QuoteError(f"network error at ?apikey={KEY}")))
+    assert KEY not in json.dumps(detail)
+
+
+def test_a_rate_limit_is_unavailable_and_does_not_try_the_fallback():
+    net = Net(TIME_SERIES_DAILY=RATE_LIMIT, GLOBAL_QUOTE=av_quote())
+    decision, detail = fetch(net)
+    assert (decision.status, decision.price) == ("unavailable", None)
+    assert "rate limit" in detail["errors"]["alphavantage"] and net.functions() == ["TIME_SERIES_DAILY"]
+
+
+def test_a_premium_refusal_falls_back_to_the_previous_close_and_says_so():
+    net = Net(TIME_SERIES_DAILY=PREMIUM, GLOBAL_QUOTE=av_quote(latest="2026-10-20", price="999"))
+    decision, detail = fetch(net)
+    assert (decision.status, decision.price) == ("single_source", None)
+    seen = detail["sources"]["alphavantage"]
+    assert (seen["price"], seen["price_date"], seen["price_kind"]) == ("148", "2026-10-19", "previous close")
+    assert net.functions() == ["TIME_SERIES_DAILY", "GLOBAL_QUOTE"]
+    assert len(detail["notes"]) == 1 and "premium" in detail["notes"][0] and detail["errors"] == {}
+    assert "999" not in json.dumps(detail)
+
+
+def test_when_the_fallback_fails_too_the_quote_is_unavailable_with_both_reasons():
+    net = Net(TIME_SERIES_DAILY=PREMIUM, GLOBAL_QUOTE=QuoteError("HTTP 500"))
+    decision, detail = fetch(net)
+    assert decision.status == "unavailable" and detail["errors"] == {"alphavantage": "HTTP 500"}
+    assert "premium" in detail["notes"][0]
+
+
+def test_without_a_key_or_offline_or_for_an_unmapped_ticker_nothing_is_asked():
+    net = Net()
+    for kwargs, ticker, why in (({"offline": True}, "X", "offline"), ({}, "BRK-B", "symbol_not_mapped"),
+                                ({}, "BRK.B", "symbol_not_mapped")):
+        decision, detail = fetch_quote(ticker, KEY, get=net, **kwargs)
+        assert (decision.status, decision.price) == ("unavailable", None)
+        assert detail["errors"]["alphavantage"].startswith(why)
+    decision, detail = fetch_quote("X", None, get=net)
+    assert decision.status == "unavailable"
+    assert detail["errors"]["alphavantage"].startswith("no_api_key")
+    assert net.urls == []
+
+
+def test_http_get_reports_the_kind_of_failure_and_never_the_url(monkeypatch):
+    def refuse(url, **kwargs):
+        raise httpx.ConnectError(f"cannot reach {url}")
+
+    monkeypatch.setattr(httpx, "get", refuse)
+    with pytest.raises(QuoteError) as err:
+        http_get(f"https://example.test/query?apikey={KEY}")
+    assert str(err.value) == "network error (ConnectError)"
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: SimpleNamespace(status_code=429, content=b""))
+    with pytest.raises(QuoteError) as err:
+        http_get(f"https://example.test/query?apikey={KEY}")
+    assert str(err.value) == "HTTP 429"
+```
+
+Fichero `tests/test_quote_real.py`:
+
+```python
+"""Shape tests on real quote responses, captured once by tools/capture_quotes.py.
+
+They assert what cannot change from one day to the next; the prices themselves are checked on
+hand-built bodies in test_quote.py. The ``demo`` key may serve a frozen sample, so the recency of
+the data is not asserted either."""
+
+import os
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from valor.quote import parse_alphavantage_daily, parse_alphavantage_previous_close
+
+QUOTES = Path(__file__).parent / "golden" / "quotes"
+
+
+def captured(name):
+    path = QUOTES / name
+    if not path.is_file():
+        message = f"no {name}: run `python tools/capture_quotes.py`"
+        if os.environ.get("VALOR_REQUIRE_GOLDEN") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    stamps = dict(line.split() for line in (QUOTES / "CAPTURED.txt").read_text().splitlines())
+    return path.read_bytes(), date.fromisoformat(stamps[name])
+
+
+def test_a_real_daily_series_gives_a_positive_close_of_a_past_session():
+    body, taken = captured("IBM-alphavantage-daily.json")
+    # read as of the day after the capture, so that every bar of the answer is a completed one
+    got = parse_alphavantage_daily(body, "USD", datetime.combine(
+        taken + timedelta(days=1), datetime.min.time(), tzinfo=UTC))
+    assert got.detail["symbol"] == "IBM" and got.price > 0 and got.currency == "USD"
+    assert got.price_date <= taken and got.detail["endpoint"] == "TIME_SERIES_DAILY"
+
+
+def test_a_real_global_quote_has_a_positive_previous_close_and_a_trading_day():
+    body, taken = captured("IBM-alphavantage-quote.json")
+    got = parse_alphavantage_previous_close(body, "USD")
+    assert got.detail["symbol"] == "IBM" and got.price > Decimal(0)
+    assert got.price_date < taken and got.price_date.weekday() < 5
+```
+
+- [ ] **Step 2: Ver fallar**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest tests/test_quote.py tests/test_quote_real.py -q
+```
+
+Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.quote'` (dos módulos de prueba).
+
+- [ ] **Step 3: Implementar**
 
 Fichero `src/valor/quote.py`:
 
 ```python
 """Market quote (docs/decisions/0001-quote-sources.md).
 
+The price is the CLOSE of the last COMPLETED session, with its date, from Alpha Vantage's
+``TIME_SERIES_DAILY`` (free key, ``outputsize=compact``: 100 raw bars). ``GLOBAL_QUOTE``'s
+``price`` can be intraday, so it is never used as the price; only its ``previous close`` is, as a
+fallback when the free key is refused the daily series (a "premium endpoint" answer), and the
+detail says so. Not verified against a real free key when this was written: the first
+``valor quote`` with the real key settles whether the free tier serves the daily series.
+
 The spec's rule is two independent sources that agree within 1 %. Plan 1's decision found that
 the only free source whose terms allow automated personal use is Alpha Vantage (a free key, 25
 requests a day), so today there is one source: its price is kept, unchecked, and no quote is
-"agreed" until a second permitted source exists; Josemi confirms the price by hand (``manual``).
-The two-source rule is complete and tested here so that the second source is one more adapter.
+"agreed" until a second permitted source exists. Josemi accepted that on 2026-10-21 on condition
+that the quote is correct: it only counts once he has read the close of the same day on an
+INDEPENDENT source and typed it (``confirm_by_hand``), never by echoing Alpha Vantage's figure.
+The two-source rule is complete and tested here so that a second source is one more adapter.
 
 A price is per ordinary share in major currency units: pence become pounds, an ADS price is
 divided by the number of shares per ADS. The key travels in the URL, so nothing here ever puts a
@@ -2350,10 +2423,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -2361,6 +2435,8 @@ TOLERANCE = Decimal("0.01")
 MAX_DATE_GAP_DAYS = 3
 URL_AV = "https://www.alphavantage.co/query"
 PENCE = {"GBp": "GBP", "GBX": "GBP", "GBx": "GBP"}
+EXCHANGE_TZ = ZoneInfo("America/New_York")
+SESSION_COMPLETE_FROM = time(16, 30)  # the regular session ends at 16:00 New York time
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _US_SYMBOL = re.compile(r"^[A-Z]{1,5}$")  # BRK-B / BRK.B: no documented symbol, not guessed
 _REFUSALS = ("Information", "Note", "Error Message")  # quota and key problems come as HTTP 200
@@ -2369,6 +2445,10 @@ _PARSE_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError, Ar
 
 class QuoteError(Exception):
     """A source answer that cannot be read, or an input that is not a valid quote."""
+
+
+class PremiumEndpoint(QuoteError):
+    """The free key is refused this endpoint (not a rate limit): the caller may use the fallback."""
 
 
 def now() -> datetime:
@@ -2404,39 +2484,74 @@ def _document(body: bytes, who: str) -> dict[str, Any]:
         raise QuoteError(f"{who}: the answer is not a JSON object")
     for name in _REFUSALS:
         if name in doc:
-            raise QuoteError(f"{who}: {name.lower()}: {str(doc[name])[:160]}")
+            text = str(doc[name])
+            message = f"{who}: {name.lower()}: {text[:160]}"
+            # the rate-limit text also speaks of "premium plans": only an endpoint refusal counts
+            if name == "Information" and "premium endpoint" in text.lower():
+                raise PremiumEndpoint(message)
+            raise QuoteError(message)
     return doc
 
 
-def parse_alphavantage_quote(body: bytes, currency: str) -> SourceQuote:
-    """``GLOBAL_QUOTE``: the last price and its trading day. The source gives no currency: the
-    caller passes the one it assumes (USD for a US listing) and the detail says so."""
+def session_is_complete(day: date, at: datetime) -> bool:
+    """Whether the regular session of ``day`` (a US exchange) has ended at ``at``."""
+    local = at.astimezone(EXCHANGE_TZ)
+    if day < local.date():
+        return True
+    return day == local.date() and local.time() >= SESSION_COMPLETE_FROM
+
+
+def parse_alphavantage_daily(body: bytes, currency: str, at: datetime) -> SourceQuote:
+    """``TIME_SERIES_DAILY``: the close of the last COMPLETED session. Alpha Vantage updates the bar
+    of the current day while the market is open, so a bar whose session has not ended at ``at`` is
+    dropped (and said). The source gives no currency: the caller passes the one it assumes."""
+    doc = _document(body, "alphavantage")
+    series = doc.get("Time Series (Daily)")
+    if not series:
+        raise QuoteError("alphavantage: no daily series for the symbol (empty answer)")
+    try:
+        bars = sorted((date.fromisoformat(day), Decimal(bar["4. close"]))
+                      for day, bar in series.items())
+    except _PARSE_ERRORS as exc:
+        raise QuoteError(f"alphavantage: unreadable answer ({type(exc).__name__})") from exc
+    done = [bar for bar in bars if session_is_complete(bar[0], at)]
+    if not done:
+        raise QuoteError("alphavantage: no completed session in the series")
+    when, close = done[-1]
+    if close <= 0:
+        raise QuoteError("alphavantage: the close is not positive")
+    meta = doc.get("Meta Data")
+    meta = meta if isinstance(meta, dict) else {}
+    return SourceQuote("alphavantage", close, currency, when, {
+        "symbol": meta.get("2. Symbol"), "currency_assumed": "US listing",
+        "endpoint": "TIME_SERIES_DAILY", "price_kind": "close of the last completed session",
+        "time_zone": meta.get("5. Time Zone"),
+        "dropped_incomplete": bars[-1][0].isoformat() if len(done) < len(bars) else None})
+
+
+def parse_alphavantage_previous_close(body: bytes, currency: str) -> SourceQuote:
+    """``GLOBAL_QUOTE`` fallback: its ``previous close``, never its ``price`` (which can be
+    intraday). The answer does not date the previous close: it is the weekday before the latest
+    trading day (a holiday in between would make it earlier), and the detail says it was inferred."""
     doc = _document(body, "alphavantage")
     block = doc.get("Global Quote")
     if not block:
         raise QuoteError("alphavantage: no quote for the symbol (empty answer)")
     try:
-        price = Decimal(block["05. price"])
-        when = date.fromisoformat(block["07. latest trading day"])
+        close = Decimal(block["08. previous close"])
+        latest = date.fromisoformat(block["07. latest trading day"])
     except _PARSE_ERRORS as exc:
         raise QuoteError(f"alphavantage: unreadable answer ({type(exc).__name__})") from exc
-    if price <= 0:
-        raise QuoteError("alphavantage: the price is not positive")
-    return SourceQuote("alphavantage", price, currency, when,
-                       {"symbol": block.get("01. symbol"), "currency_assumed": "US listing"})
-
-
-def parse_alphavantage_splits(body: bytes) -> tuple[tuple[date, Decimal], ...]:
-    """``SPLITS``: (date, new shares per old share), ascending."""
-    doc = _document(body, "alphavantage")
-    try:
-        splits = tuple(sorted((date.fromisoformat(row["effective_date"]),
-                               Decimal(row["split_factor"])) for row in doc["data"]))
-    except _PARSE_ERRORS as exc:
-        raise QuoteError(f"alphavantage: unreadable splits ({type(exc).__name__})") from exc
-    if any(ratio <= 0 for _, ratio in splits):
-        raise QuoteError("alphavantage: a split ratio is not positive")
-    return splits
+    if close <= 0:
+        raise QuoteError("alphavantage: the previous close is not positive")
+    when = latest - timedelta(days=1)
+    while when.weekday() >= 5:
+        when -= timedelta(days=1)
+    return SourceQuote("alphavantage", close, currency, when, {
+        "symbol": block.get("01. symbol"), "currency_assumed": "US listing",
+        "endpoint": "GLOBAL_QUOTE", "price_kind": "previous close",
+        "date_inferred": (f"the weekday before the latest trading day {latest.isoformat()}; "
+                          "a holiday in between would make it earlier")})
 
 
 def av_symbol(ticker: str) -> str | None:
@@ -2502,6 +2617,39 @@ def manual_quote(price: Decimal, price_date: date, currency: str,
                     major.currency, price_date, ("manual",), None, adr_ratio)
 
 
+def confirm_by_hand(price: Decimal, price_date: date, currency: str, source: str | None,
+                    seen: dict[str, Any] | None, adr_ratio: Decimal | None = None
+                    ) -> tuple[Decision, dict[str, Any]]:
+    """Josemi's own reading of the close, from a source other than Alpha Vantage (``source`` names
+    it), compared with what Alpha Vantage said (``seen``: its stored ``price``, ``currency`` and
+    ``price_date``). The quote is always the figure he TYPED, never Alpha Vantage's. Same day and
+    same currency and within 1 %: ``manual``. Same day and currency but further apart:
+    ``disagree``, no price. Anything not comparable (another day or currency, nothing stored):
+    ``manual`` too, but the check says it was not compared, so the price stays his own unchecked
+    reading. The comparison is made before the ADR ratio is applied (both are per ADS)."""
+    if not source or not source.strip():
+        raise QuoteError("name the independent source where you read the price (--source)")
+    manual = manual_quote(price, price_date, currency, adr_ratio)
+    check: dict[str, Any] = {"checked_against": None, "read_from": source.strip()}
+    if seen is None:
+        return manual, {**check, "why": "no_alphavantage_figure_stored"}
+    typed = to_major(SourceQuote("manual", price, currency, price_date))
+    av = to_major(SourceQuote("alphavantage", Decimal(seen["price"]), seen["currency"],
+                              date.fromisoformat(seen["price_date"])))
+    if av.price_date != typed.price_date or av.currency != typed.currency:
+        return manual, {**check, "why": (f"not_comparable:alphavantage={av.price_date} {av.currency},"
+                                         f"typed={typed.price_date} {typed.currency}")}
+    gap = abs(av.price - typed.price) / ((av.price + typed.price) / 2)
+    shown = f"alphavantage={av.price.normalize():f},manual={typed.price.normalize():f}"
+    check = {**check, "checked_against": "alphavantage", "gap": f"{gap:.4f}",
+             "alphavantage_price": f"{av.price.normalize():f}",
+             "typed_price": f"{typed.price.normalize():f}"}
+    if gap > TOLERANCE:
+        return Decision("disagree", None, None, None, ("alphavantage", "manual"),
+                        f"price_mismatch:{shown}"), check
+    return manual, check
+
+
 def http_get(url: str) -> bytes:
     """GET with no cache: a quote must be of now, and the URL holds the key, which a cache file
     would keep. Only the kind of failure and the HTTP status are reported, never the URL."""
@@ -2518,20 +2666,22 @@ def _redact(text: str, key: str | None) -> str:
     return text.replace(key, "REDACTED") if key else text
 
 
-def _url(function: str, symbol: str, key: str) -> str:
-    return f"{URL_AV}?{urlencode({'function': function, 'symbol': symbol, 'apikey': key})}"
+def _url(function: str, symbol: str, key: str, **extra: str) -> str:
+    return f"{URL_AV}?{urlencode({'function': function, 'symbol': symbol, **extra, 'apikey': key})}"
 
 
 def fetch_quote(ticker: str, key: str | None, *, adr_ratio: Decimal | None = None,
-                offline: bool = False, get=None) -> tuple[Decision, dict[str, Any]]:
-    """Ask Alpha Vantage for the price and, if that worked, for the splits (two of the 25
-    requests of the day). The detail keeps what the source said, each error (redacted) and the
-    splits (None when they could not be read). It never raises for a source failure: a failed
-    fetch is a stored null quote."""
+                offline: bool = False, get=None, at: datetime | None = None
+                ) -> tuple[Decision, dict[str, Any]]:
+    """Ask Alpha Vantage for the daily series (one of the 25 requests of the day) and, only if the
+    free key is refused it as a premium endpoint, for ``GLOBAL_QUOTE`` (a second one). The detail
+    keeps what the source said, each error (redacted) and the notes (the fallback is one). It
+    never raises for a source failure: a failed fetch is a stored null quote."""
     get = get or http_get  # resolved here, so a test can replace ``http_get``
+    at = at or now()
     errors: dict[str, str] = {}
+    notes: list[str] = []
     quotes: list[SourceQuote] = []
-    splits: list[dict[str, str]] | None = None
     symbol = av_symbol(ticker)
     if offline:
         errors["alphavantage"] = "offline: no quote is fetched without the network"
@@ -2542,14 +2692,16 @@ def fetch_quote(ticker: str, key: str | None, *, adr_ratio: Decimal | None = Non
                                   "give the price with --price)")
     else:
         try:
-            quote = parse_alphavantage_quote(get(_url("GLOBAL_QUOTE", symbol, key)), "USD")
+            try:
+                quote = parse_alphavantage_daily(
+                    get(_url("TIME_SERIES_DAILY", symbol, key, outputsize="compact")), "USD", at)
+            except PremiumEndpoint as refused:
+                notes.append(_redact(str(refused), key)
+                             + " -> the previous close of GLOBAL_QUOTE is used instead")
+                quote = parse_alphavantage_previous_close(
+                    get(_url("GLOBAL_QUOTE", symbol, key)), "USD")
             to_major(quote)  # a currency we cannot read fails here, as an error of the source
             quotes.append(quote)
-            try:
-                found = parse_alphavantage_splits(get(_url("SPLITS", symbol, key)))
-                splits = [{"date": d.isoformat(), "ratio": f"{r.normalize():f}"} for d, r in found]
-            except QuoteError as exc:
-                errors["alphavantage_splits"] = _redact(str(exc), key)
         except QuoteError as exc:
             errors["alphavantage"] = _redact(str(exc), key)
     decision = decide(quotes, adr_ratio=adr_ratio)
@@ -2557,10 +2709,267 @@ def fetch_quote(ticker: str, key: str | None, *, adr_ratio: Decimal | None = Non
         "sources": {q.source: {"price": f"{q.price.normalize():f}", "currency": q.currency,
                                "price_date": q.price_date.isoformat(), **q.detail}
                     for q in quotes},
-        "errors": errors, "splits": splits, "reason": decision.reason,
+        "errors": errors, "notes": notes, "reason": decision.reason,
     }
     return decision, detail
 ```
+
+Captura las respuestas reales (red, una sola vez; la clave `demo` es pública y solo vale para IBM):
+
+Ejecuta:
+
+```bash
+PYTHONPATH=src .venv/bin/python tools/capture_quotes.py
+```
+
+Esperado: `IBM-alphavantage-daily.json` e `IBM-alphavantage-quote.json`, cada uno con su tamaño en bytes. Si la clave `demo` responde con un `Information` (límite o endpoint no disponible para ella), la herramienta lo dice y no escribe el fichero: `tests/test_quote_real.py` se salta esa prueba (o falla con `VALOR_REQUIRE_GOLDEN=1`); no es un fallo del plan, pero hay que anotarlo.
+
+- [ ] **Step 4: Ver pasar la suite entera y el linter**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check .
+```
+
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+
+- [ ] **Step 5: Commit**
+
+Ejecuta:
+
+```bash
+git add src/valor/quote.py tools/capture_quotes.py tests/test_quote.py tests/test_quote_real.py tests/golden/quotes
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: market quote from Alpha Vantage (last completed close)"
+```
+
+---
+
+### Task 4C: `valor quote` y la confirmación contra una fuente independiente
+
+La orden que usa el módulo de la 4B. Dos formas: sin `--price`, pide a Alpha Vantage el cierre de la última sesión completada y lo guarda **sin comprobar** (una fuente sola no es una cotización: `single_source`, precio nulo); con `--price`, Josemi da **la cifra que ha leído él** en otra fuente (Google Finance o su bróker), con su fecha, su moneda y el nombre de la fuente (`--source`, obligatorio), y la orden la compara con el cierre de Alpha Vantage guardado (`confirm_by_hand`): si coincide a menos del 1 %, esa cifra **tecleada** es la cotización (`manual`); si no, `disagree` y no hay precio. La ayuda que imprime la orden **no repite el número de Alpha Vantage** (lo guarda en `detail.sources`, a la vista de quien lo busque, pero no en el texto que se copia), y dice qué fecha y qué moneda tiene que leer. Los demás casos (otro día, otra moneda, un valor que Alpha Vantage no cubre) guardan el precio como lectura propia de Josemi **sin comprobar** y la salida lo dice. `given_by` sigue siendo `"Josemi"`: quien teclea la cifra es él, aunque la orden la ejecute un agente.
+
+**Files:**
+- Create: `tests/test_quote_cli.py`
+- Modify: `src/valor/cli.py`
+- Test: `tests/test_quote_cli.py`
+
+**Interfaces:**
+- Consumes: `Context`, `CliError`, `_resolve_stored`, `_emit` (`cli.py`); `QuoteRow`, `Store.add_quote`, `Store.latest_quote` (4A y 4B); `fetch_quote`, `confirm_by_hand`, `manual_quote`, `now` (4A y 4B).
+- Produces: la orden `valor quote <empresa> [--price P --date D --currency C --source S] [--adr-ratio R]`; `cmd_quote`, `_decimal_arg` (`cli.py`). Salida: `{"company", "reporting_currency", "quote": <fila>, "hint"?}`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Fichero `tests/test_quote_cli.py`:
+
+```python
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from test_quote import KEY, PREMIUM, Net, av_daily, av_quote
+
+import valor.quote as market
+from valor.cli import main
+from valor.store import Store
+
+from factories import seed_acme
+
+BARS = (("2026-10-19", "12.10"), ("2026-10-20", "12.50"))
+HAND = ("--date", "2026-10-20", "--currency", "USD", "--source", "Google Finance")
+
+
+@pytest.fixture
+def env(tmp_path):
+    seed_acme(tmp_path / "data" / "cache")
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+@pytest.fixture
+def online(env):
+    """The same data directory, with the network allowed (the fake below) and a key."""
+    return {**env, "VALOR_OFFLINE": "0", "VALOR_ALPHAVANTAGE_KEY": KEY}
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    # 06:00 in New York on a Wednesday: both bars of BARS are completed sessions
+    ticks = iter(range(1, 100))
+    monkeypatch.setattr(market, "now",
+                        lambda: datetime(2026, 10, 21, 10, 0, next(ticks), tzinfo=UTC))
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(url):
+        raise AssertionError("a test reached the network")
+
+    monkeypatch.setattr(market, "http_get", refuse)
+
+
+def answer(monkeypatch, **answers):
+    net = Net(**answers)
+    monkeypatch.setattr(market, "http_get", net)
+    return net
+
+
+def run(capsys, env, *argv):
+    code = main(list(argv), env=env)
+    return code, capsys.readouterr().out
+
+
+def run_json(capsys, env, *argv):
+    code, out = run(capsys, env, *argv)
+    return code, json.loads(out)
+
+
+def stored(env):
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    try:
+        return store.latest_quote("sec:0000999999")
+    finally:
+        store.close()
+
+
+def fetched_and_asked(capsys, online, monkeypatch, **answers):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    answer(monkeypatch, **(answers or {"TIME_SERIES_DAILY": av_daily(*BARS)}))
+    return run(capsys, online, "quote", "ACME")
+
+
+def test_quote_needs_a_fetched_company(capsys, env):
+    code, out = run_json(capsys, env, "quote", "ACME")
+    assert code == 1 and out["error"] == "not_fetched"
+
+
+def test_one_source_is_a_null_quote_and_the_hint_does_not_repeat_its_figure(
+        capsys, online, monkeypatch):
+    code, text = fetched_and_asked(capsys, online, monkeypatch)
+    out = json.loads(text)
+    assert code == 0 and out["quote"]["status"] == "single_source" and out["quote"]["price"] is None
+    assert out["quote"]["detail"]["sources"]["alphavantage"]["price"] == "12.5"
+    hint = out["hint"]
+    assert "12.5" not in hint and "12.1" not in hint  # confirming must not be copying
+    assert "<close read there>" in hint and "--date 2026-10-20 --currency USD" in hint
+    assert '--source "Google Finance"' in hint
+    row = stored(online)
+    assert row.price is None and row.fetched_at.startswith("2026-10-21T10:00:01")
+    assert KEY not in text and KEY not in json.dumps(row.detail)
+
+
+def test_the_close_read_on_an_independent_source_is_the_quote_and_what_was_typed_is_stored(
+        capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.52", *HAND)
+    assert code == 0 and out["quote"]["status"] == "manual" and out["quote"]["price"] == "12.52"
+    assert "hint" not in out
+    row = stored(online)
+    assert str(row.price) == "12.52" and row.detail["given_by"] == "Josemi"
+    check = row.detail["confirmation"]
+    assert (check["checked_against"], check["read_from"]) == ("alphavantage", "Google Finance")
+    assert (check["typed_price"], check["alphavantage_price"]) == ("12.52", "12.5")
+    assert row.detail["sources"]["alphavantage"]["price"] == "12.5"  # what Alpha Vantage said stays
+
+
+def test_a_close_that_differs_from_alphavantage_is_not_a_quote_and_can_be_retried(
+        capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    code, out = run_json(capsys, online, "quote", "ACME", "--price", "13.50", *HAND)
+    assert code == 0 and out["quote"]["status"] == "disagree" and out["quote"]["price"] is None
+    assert stored(online).price is None and "intraday" in out["hint"]
+    code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.50", *HAND)
+    assert out["quote"]["status"] == "manual"  # Alpha Vantage's figure was kept for the retry
+
+
+def test_a_figure_of_another_day_is_stored_as_the_users_own_and_not_called_checked(
+        capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)
+    code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.50", "--date", "2026-10-19",
+                         "--currency", "USD", "--source", "Broker")
+    assert code == 0 and out["quote"]["status"] == "manual"
+    assert out["quote"]["detail"]["confirmation"]["checked_against"] is None
+    assert "not checked" in out["hint"] and "not_comparable" in out["hint"]
+
+
+def test_a_premium_refusal_still_gives_a_single_source_and_the_hint_says_which_close(
+        capsys, online, monkeypatch):
+    code, text = fetched_and_asked(capsys, online, monkeypatch, TIME_SERIES_DAILY=PREMIUM,
+                                   GLOBAL_QUOTE=av_quote(latest="2026-10-20", price="999"))
+    out = json.loads(text)
+    seen = out["quote"]["detail"]["sources"]["alphavantage"]
+    assert (seen["price"], seen["price_date"], seen["price_kind"]) == (
+        "148", "2026-10-19", "previous close")
+    assert "previous close" in out["hint"] and "--date 2026-10-19" in out["hint"]
+    assert "148" not in out["hint"] and "999" not in text
+
+
+def test_a_failed_refresh_does_not_fall_back_to_the_previous_price(capsys, online, monkeypatch):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    run(capsys, online, "quote", "ACME", "--price", "12.5", *HAND)
+    assert stored(online).price is not None
+    limit = json.dumps({"Information": "Our standard API rate limit is 25 requests per day."})
+    answer(monkeypatch, TIME_SERIES_DAILY=limit.encode())
+    code, out = run_json(capsys, online, "quote", "ACME")
+    assert code == 0 and out["quote"]["status"] == "unavailable"
+    assert stored(online).price is None and "alphavantage" in stored(online).detail["errors"]
+
+
+def test_offline_and_without_a_key_the_command_asks_nothing_and_says_why(capsys, env, online):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, out = run_json(capsys, env, "quote", "ACME")  # offline: the autouse guard would fail
+    assert code == 0 and out["quote"]["status"] == "unavailable"
+    assert out["quote"]["detail"]["errors"]["alphavantage"].startswith("offline")
+    keyless = {k: v for k, v in online.items() if k != "VALOR_ALPHAVANTAGE_KEY"}
+    code, out = run_json(capsys, keyless, "quote", "ACME")
+    assert out["quote"]["detail"]["errors"]["alphavantage"].startswith("no_api_key")
+
+
+def test_a_price_given_by_hand_with_nothing_to_compare_is_stored_as_unchecked(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, out = run_json(capsys, env, "quote", "ACME", "--price", "4853", "--date", "2026-10-20",
+                         "--currency", "GBp", "--source", "Broker")
+    assert code == 0 and out["quote"]["status"] == "manual"
+    assert (out["quote"]["price"], out["quote"]["currency"]) == ("48.53", "GBP")
+    assert out["quote"]["detail"]["confirmation"]["why"] == "no_alphavantage_figure_stored"
+    assert "not checked" in out["hint"]
+
+
+def test_a_price_given_by_hand_needs_its_date_currency_and_source(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    for args, missing in ((("--price", "10", "--date", "2026-10-20", "--currency", "USD"), "--source"),
+                          (("--price", "10", "--currency", "USD", "--source", "B"), "--date"),
+                          (("--price", "10", "--date", "2026-10-20", "--source", "B"), "--currency")):
+        code, err = run_json(capsys, env, "quote", "ACME", *args)
+        assert code == 1 and err["error"] == "usage"
+        assert err["message"].startswith(f"a price given by hand also needs {missing} (")
+    code, err = run_json(capsys, env, "quote", "ACME", "--price", "ten", *HAND)
+    assert code == 1 and err["error"] == "usage"
+    code, err = run_json(capsys, env, "quote", "ACME", "--price", "10", "--date", "20-10-2026",
+                         "--currency", "USD", "--source", "B")
+    assert code == 1 and err["error"] == "usage" and "YYYY-MM-DD" in err["message"]
+
+
+def test_an_adr_ratio_divides_the_price_given_by_hand(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, out = run_json(capsys, env, "quote", "ACME", "--price", "12.5", "--adr-ratio", "2", *HAND)
+    assert code == 0 and out["quote"]["price"] == "6.25" and out["quote"]["adr_ratio"] == "2"
+    code, err = run_json(capsys, env, "quote", "ACME", "--adr-ratio", "0")
+    assert code == 1 and err["error"] == "usage" and "positive" in err["message"]
+```
+
+- [ ] **Step 2: Ver fallar**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest tests/test_quote_cli.py -q
+```
+
+Esperado: todas las pruebas fallan con `SystemExit: 2` (argparse: `invalid choice: 'quote'`) o con un error de uso, porque la orden aún no existe.
+
+- [ ] **Step 3: Implementar**
 
 En `src/valor/cli.py`, sustituye:
 
@@ -2614,45 +3023,77 @@ def _decimal_arg(text: str, option: str) -> Decimal:
         raise CliError("usage", f"{option} must be a number, not {text!r}") from None
 
 
+def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, Any],
+                check: dict[str, Any]) -> str | None:
+    """What to do next. It never repeats Alpha Vantage's figure: to confirm a price is to read it
+    somewhere else, not to copy it."""
+    seen = detail["sources"].get("alphavantage")
+    if decision.status == "single_source" and seen:
+        hint = (f"one source only, so no quote yet: Alpha Vantage gave the {seen['price_kind']} of "
+                f"{seen['price_date']} ({seen['currency']}); the figure is not repeated here on "
+                "purpose. Read that day's close on an independent source (Google Finance, or your "
+                "broker's screen, with the date and the currency shown) and type what it shows: "
+                f"valor quote {company.ticker} --price <close read there> --date {seen['price_date']} "
+                f"--currency {seen['currency']} --source \"Google Finance\"")
+        return hint + "".join(f" ({note})" for note in detail["notes"])
+    if decision.status == "disagree" and check:
+        gap = Decimal(check["gap"]) * 100
+        return (f"what you typed differs from Alpha Vantage's close of that day by {gap:.1f} %: check "
+                "that you read the close of that day (not today's intraday price) in the same "
+                "currency, then repeat the command; Alpha Vantage's figure stays stored")
+    if decision.status == "manual" and check.get("checked_against") is None:
+        return (f"stored as your own reading, not checked against Alpha Vantage ({check['why']}): "
+                "it is a price of yours, not a confirmed quote")
+    return None
+
+
 def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
-    """Write command: fetch the share price (one permitted source today) or take one given by
-    hand, and store it. The read commands only read the latest stored quote."""
+    """Write command. Without --price: ask Alpha Vantage for the close of the last completed session
+    and store it UNCHECKED (one source is not a quote). With --price: Josemi's own reading of that
+    close on an independent source, compared with the stored Alpha Vantage figure; if they agree it
+    is the quote. The read commands only read the latest stored quote."""
     company = _resolve_stored(ctx, args.company)
     adr = _decimal_arg(args.adr_ratio, "--adr-ratio") if args.adr_ratio is not None else None
+    stamp = market.now()
+    check: dict[str, Any] = {}
     try:
         if args.price is not None:
-            if not (args.date and args.currency):
-                raise CliError("usage", "a price given by hand needs --date and --currency")
+            absent = [o for o, v in (("--date", args.date), ("--currency", args.currency),
+                                     ("--source", args.source)) if not v]
+            if absent:
+                raise CliError("usage", "a price given by hand also needs " + ", ".join(absent)
+                               + " (--source is where you read it)")
             try:
                 when = date.fromisoformat(args.date)
             except ValueError:
                 raise CliError("usage", f"--date must be YYYY-MM-DD, not {args.date!r}") from None
-            decision = market.manual_quote(_decimal_arg(args.price, "--price"), when,
-                                           args.currency, adr)
-            detail: dict[str, Any] = {"reason": None, "errors": {}, "splits": None,
-                                      "sources": {}, "given_by": "Josemi"}
+            previous = ctx.store.latest_quote(company.company_id)
+            sources = dict(previous.detail.get("sources") or {}) if previous else {}
+            decision, check = market.confirm_by_hand(
+                _decimal_arg(args.price, "--price"), when, args.currency, args.source,
+                sources.get("alphavantage"), adr)
+            detail: dict[str, Any] = {"reason": decision.reason, "errors": {}, "notes": [],
+                                      "sources": sources, "given_by": "Josemi",
+                                      "confirmation": check}
         else:
             if not company.ticker:
                 raise CliError("no_ticker", f"{company.name} has no ticker to ask the source")
             decision, detail = market.fetch_quote(
-                company.ticker, ctx.config.alphavantage_key, adr_ratio=adr,
-                offline=ctx.config.offline)
+                company.ticker, ctx.config.alpha_vantage_key, adr_ratio=adr,
+                offline=ctx.config.offline, at=stamp)
     except market.QuoteError as exc:
         raise CliError("usage", str(exc)) from exc
     row = QuoteRow(
-        company.company_id, market.now().isoformat(timespec="seconds"), decision.status,
+        company.company_id, stamp.isoformat(timespec="seconds"), decision.status,
         decision.price, decision.currency,
         decision.price_date.isoformat() if decision.price_date else None, decision.adr_ratio,
         detail)
     ctx.store.add_quote(row)
     out: dict[str, Any] = {"company": company.name, "reporting_currency": company.currency,
                            "quote": asdict(row)}
-    seen = detail["sources"].get("alphavantage")
-    if decision.status == "single_source" and seen:
-        out["hint"] = (f"one source only, so no quote: Alpha Vantage says {seen['price']} "
-                       f"{seen['currency']} on {seen['price_date']}. To use it, confirm it: "
-                       f"valor quote {company.ticker} --price {seen['price']} "
-                       f"--date {seen['price_date']} --currency {seen['currency']}")
+    hint = _quote_hint(company, decision, detail, check)
+    if hint:
+        out["hint"] = hint
     _emit(out)
 
 
@@ -2671,23 +3112,15 @@ por:
     s = sub.add_parser("quote", help="fetch and store the share price (one permitted source "
                                      "today: confirm it with --price)")
     s.add_argument("company")
-    s.add_argument("--price", help="a price given by hand (needs --date and --currency)")
-    s.add_argument("--date", help="the date of the price given by hand, YYYY-MM-DD")
+    s.add_argument("--price", help="the close you read on an independent source "
+                                   "(needs --date, --currency and --source)")
+    s.add_argument("--date", help="the date of that close, YYYY-MM-DD")
     s.add_argument("--currency", help="its currency; GBp/GBX are read as pence")
+    s.add_argument("--source", help="where you read it, e.g. 'Google Finance' or your broker")
     s.add_argument("--adr-ratio", help="ordinary shares per ADS: the price is divided by it")
     s.set_defaults(func=cmd_quote)
     s = sub.add_parser("status", help="which companies and years are already fetched")
 ```
-
-Captura las respuestas reales (red, una sola vez; la clave `demo` es pública y solo vale para IBM):
-
-Ejecuta:
-
-```bash
-PYTHONPATH=src .venv/bin/python tools/capture_quotes.py
-```
-
-Esperado: `IBM-alphavantage-quote.json` e `IBM-alphavantage-splits.json`, cada uno con su tamaño en bytes.
 
 - [ ] **Step 4: Ver pasar la suite entera y el linter**
 
@@ -2698,15 +3131,15 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `387 passed` y `All checks passed!`.
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
 Ejecuta:
 
 ```bash
-git add src/valor/quote.py src/valor/config.py src/valor/store.py src/valor/cli.py tools/capture_quotes.py tests/test_quote.py tests/test_quote_cli.py tests/test_quote_real.py tests/test_store.py tests/golden/quotes
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: market quote (one permitted source), schema v2 and valor quote"
+git add src/valor/cli.py tests/test_quote_cli.py
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: valor quote, confirmed against an independent source"
 ```
 
 ---
@@ -2715,7 +3148,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 La spec (fuente 5) fija los tipos de referencia del BCE: **media anual para los flujos, tipo de cierre para los saldos, tipo actual para la cotización**, y una moneda que el BCE no publica es «no convertible». Esta tarea trae y guarda las series diarias (tabla `fx_rate` del esquema v2) y ofrece los tres cálculos sin tocar la red; la conversión de importes a EUR de la tabla comparativa (Tareas 11 y 13) y la del precio a la moneda de la empresa (Tarea 10) los usan.
 
-Decisiones, que van en «Decisiones fuera de la spec»: (a) `valor fx <moneda>…` es, como `valor quote`, una **orden de escritura**; las lecturas solo leen las filas guardadas. (b) **El «tipo actual» de la cotización es el tipo BCE de la fecha del precio** (el último publicado en esa fecha o antes, hasta 7 días): así el precio y su conversión van con la misma fecha y la cifra no depende del día en que se ejecute la lectura. (c) Una media de periodo solo se calcula si las filas **cubren el periodo**: la primera a menos de 7 días del inicio, la última a menos de 7 días del final y ningún hueco de más de 10 días entre dos; si no, es `fx_coverage` y el número no existe (una media sobre medio año no es la media del año). La media es la de las filas publicadas (días hábiles), igual que la serie anual del propio BCE. (d) `detail=dataonly` en la petición: la serie de 10 años del dólar pesa 157 kB en vez de ~1,2 MB.
+Decisiones, que van en «Decisiones fuera de la spec»: (a) `valor fx <moneda>…` es, como `valor quote`, una **orden de escritura**; las lecturas solo leen las filas guardadas. (b) **El «tipo actual» de la cotización es el tipo BCE de la fecha del precio** (el último publicado en esa fecha o antes, hasta 7 días): así el precio y su conversión van con la misma fecha y la cifra no depende del día en que se ejecute la lectura. (c) Una media de periodo solo se calcula si las filas **cubren el periodo**: la primera a menos de 7 días del inicio, la última a menos de 7 días del final y ningún hueco de más de 10 días entre dos; si no, es `fx_coverage` y el número no existe (una media sobre medio año no es la media del año). La media es la de las filas publicadas (días hábiles), igual que la serie anual del propio BCE. (d) `detail=dataonly` en la petición: la serie de 10 años del dólar pesa 157 kB en vez de ~1,2 MB. (e) **Una negativa de la fuente corta el bucle** (403 o 429, el `SourceRefused` de `http.py` del Plan 1): `fetch_fx` la convierte en `FxRefused` (una `FxError` con motivo `source_refused`), y `valor fx` no sigue pidiendo el resto de divisas a una fuente que acaba de decir que no: las deja como `source_unavailable:skipped…` sin tocar la red, igual que el Plan 1 manda no reintentar en bucle.
 
 **Files:**
 - Create: `src/valor/fx.py`, `tests/test_fx.py`
@@ -2723,8 +3156,8 @@ Decisiones, que van en «Decisiones fuera de la spec»: (a) `valor fx <moneda>�
 - Test: `tests/test_fx.py`, `tests/test_store.py`, `tests/test_quote_real.py`
 
 **Interfaces:**
-- Consumes: `CachedFetcher`, `FetchError` (`http.py`); `Store`, `SCHEMA_V2` (Tarea 4); `_market_fetcher`-equivalente en `cli.py`.
-- Produces: `Store.replace_fx(currency, rows, fetched_on) -> int`, `Store.fx_rates(currency) -> list[tuple[date, Decimal]]`; en `fx.py`, `URL_ECB`, `FxError`, `Rate(value, reason, basis)`, `parse_ecb(body)`, `fetch_fx(fetcher, store, currency, start, fetched_on) -> int`, `FxBook(rates)` con `FxBook.load(store, currencies)`, `closing(currency, on)`, `average(currency, start, end)`, `convert(amount, source, target)`; la orden `valor fx <moneda>… [--from AAAA-MM-DD]`.
+- Consumes: `CachedFetcher`, `FetchError` (`http.py`); `Store`, `SCHEMA_V2` (Tarea 4A); `_market_fetcher`-equivalente en `cli.py`.
+- Produces: `Store.replace_fx(currency, rows, fetched_on) -> int`, `Store.fx_rates(currency) -> list[tuple[date, Decimal]]`; en `fx.py`, `URL_ECB`, `FxError`, `Rate(value, reason, basis)`, `parse_ecb(body)`, `FxRefused`, `fetch_fx(fetcher, store, currency, start, fetched_on) -> int`, `FxBook(rates)` con `FxBook.load(store, currencies)`, `closing(currency, on)`, `average(currency, start, end)`, `convert(amount, source, target)`; la orden `valor fx <moneda>… [--from AAAA-MM-DD]`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -2738,8 +3171,9 @@ from pathlib import Path
 
 import pytest
 
+import valor.fx as fx_module
 from valor.cli import main
-from valor.fx import URL_ECB, FxBook, FxError, Rate, convert, fetch_fx, parse_ecb
+from valor.fx import URL_ECB, FxBook, FxError, FxRefused, Rate, convert, fetch_fx, parse_ecb
 from valor.http import CachedFetcher, seed_cache
 from valor.store import Store
 
@@ -2898,6 +3332,15 @@ def test_a_failing_source_is_said_not_hidden_and_stores_nothing(tmp_path):
     assert store.fx_rates("USD") == []
 
 
+@pytest.mark.parametrize("status", [403, 429])
+def test_a_source_that_refuses_is_a_refusal_not_just_an_unavailable_source(tmp_path, status):
+    url = URL_ECB.format(currency="USD", start="2026-10-01")
+    store = Store(":memory:")
+    with pytest.raises(FxRefused, match="source_refused"):
+        fetch_fx(fetcher(tmp_path, Net({url: (status, b"")})), store, "USD", D("2026-10-01"), "x")
+    assert issubclass(FxRefused, FxError) and store.fx_rates("USD") == []
+
+
 def test_the_euro_is_not_fetched(tmp_path):
     net = Net({})
     assert fetch_fx(fetcher(tmp_path, net), Store(":memory:"), "EUR", D("2026-10-01"), "x") == 0
@@ -2924,6 +3367,23 @@ def test_valor_fx_stores_the_series_and_reports_each_currency(capsys, tmp_path):
     store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
     assert len(store.fx_rates("USD")) == 2
     store.close()
+
+
+def test_valor_fx_stops_asking_after_a_refusal_and_says_which_currencies_were_skipped(
+        capsys, tmp_path, monkeypatch):
+    asked = []
+
+    def refuse(fetcher, store, currency, start, fetched_on):
+        asked.append(currency)
+        raise FxRefused(f"source_refused:{currency}")
+
+    monkeypatch.setattr(fx_module, "fetch_fx", refuse)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, out = run(capsys, env, "fx", "USD", "GBP", "JPY", "--from", "2026-10-01")
+    assert code == 1 and out["error"] == "fx_failed" and asked == ["USD"]
+    assert [c["currency"] for c in out["currencies"]] == ["USD", "GBP", "JPY"]
+    assert out["currencies"][0]["error"] == "source_refused:USD"
+    assert all(c["error"].startswith("source_unavailable:skipped") for c in out["currencies"][1:])
 
 
 def test_valor_fx_reports_the_currency_that_failed_and_exits_with_an_error(capsys, tmp_path):
@@ -3045,7 +3505,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from valor.http import CachedFetcher, FetchError
+from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.store import Store
 
 URL_ECB = ("https://data-api.ecb.europa.eu/service/data/EXR/D.{currency}.EUR.SP00.A"
@@ -3058,6 +3518,10 @@ MAX_GAP_DAYS = 10  # ...and no hole longer than this between two of them (a holi
 
 class FxError(Exception):
     """A series that cannot be fetched or read: the currency is not convertible, or the source failed."""
+
+
+class FxRefused(FxError):
+    """The source refused the request (HTTP 403 or 429): the caller must stop asking, not retry."""
 
 
 @dataclass(frozen=True)
@@ -3088,6 +3552,8 @@ def fetch_fx(fetcher: CachedFetcher, store: Store, currency: str, start: date,
     url = URL_ECB.format(currency=currency, start=start.isoformat())
     try:
         body = fetcher.get(url, max_age_days=0).body
+    except SourceRefused as exc:
+        raise FxRefused(f"source_refused:{exc}") from exc
     except FetchError as exc:
         if "HTTP 404" in str(exc):
             raise FxError(f"not_convertible:{currency} (the ECB does not publish it)") from exc
@@ -3163,13 +3629,18 @@ def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
                  else date.today().replace(year=date.today().year - 11))
     except ValueError:
         raise CliError("usage", f"--from must be YYYY-MM-DD, not {args.start!r}") from None
-    fetcher, results, failed = _ecb_fetcher(ctx), [], False
+    fetcher, results, failed, refused = _ecb_fetcher(ctx), [], False, False
     for currency in dict.fromkeys(c.upper() for c in args.currencies):
+        if refused:  # the source said no: the rest are not asked, and the output says so
+            results.append({"currency": currency, "error": "source_unavailable:skipped after the "
+                                                           "source refused an earlier request"})
+            continue
         try:
             fx.fetch_fx(fetcher, ctx.store, currency, start, date.today().isoformat())
         except fx.FxError as exc:
             results.append({"currency": currency, "error": str(exc)})
             failed = True
+            refused = isinstance(exc, fx.FxRefused)
             continue
         rows = ctx.store.fx_rates(currency)
         results.append({"currency": currency, "rows": len(rows),
@@ -3234,14 +3705,14 @@ from valor.quote import URL_AV
 En `tools/capture_quotes.py`, sustituye:
 
 ```python
-    "IBM-alphavantage-splits.json": f"{URL_AV}?function=SPLITS&symbol=IBM&apikey=demo",
+    "IBM-alphavantage-quote.json": f"{URL_AV}?function=GLOBAL_QUOTE&symbol=IBM&apikey=demo",
 }
 ```
 
 por:
 
 ```python
-    "IBM-alphavantage-splits.json": f"{URL_AV}?function=SPLITS&symbol=IBM&apikey=demo",
+    "IBM-alphavantage-quote.json": f"{URL_AV}?function=GLOBAL_QUOTE&symbol=IBM&apikey=demo",
     "USD-ecb.csv": URL_ECB.format(currency="USD", start="2024-01-01"),
 }
 ```
@@ -3278,11 +3749,11 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ---
 
-### Task 6: El núcleo de las métricas (`Val`, `Grid`) y las marcas B y Q
+### Task 6: El núcleo de las métricas (`Val`, `Grid`) y las marcas B, Q y R
 
 Todas las métricas siguientes se apoyan en tres piezas pequeñas que se escriben una vez y se prueban a fondo aquí: `Val` (un número o un nulo, con su estado, sus banderas, su motivo y las cifras de las que sale), `calc` (la única forma de combinar `Val`: propaga el primer nulo nombrándolo, el estado más débil y la unión de banderas) y `Grid` (las cifras anuales de una empresa, con la regla de cero asumido y la media de saldos que avisa si cruza un cambio de base contable). La spec lo pide así: «una métrica con cualquier entrada `null` es `null` con la entrada que falta nombrada; un denominador ≤ 0 da `not_meaningful` con el motivo; la marca de cada métrica es la más débil de sus entradas».
 
-Tres decisiones, anotadas en «Decisiones fuera de la spec»: (1) la bandera de dato de mercado es la cadena `"market"` dentro de `Val.flags`, **no** un valor nuevo de `Flag` (el conjunto de banderas de `Fact` es el de la spec y una prueba del Plan 1 lo fija); (2) una entrada cuya razón es `no_filing_for_year` convierte la métrica en `missing` con motivo `insufficient_history:<entrada>`, que es como la spec llama a «faltan años» (el motivo de la cifra sigue siendo `no_filing_for_year`); (3) un cero asumido (línea no etiquetada que la spec manda tratar como 0) lleva una nota `assumed_zero:<línea>@<año>` y nunca se confunde con un hueco por conflicto o por falta de informe.
+Cinco decisiones, anotadas en «Decisiones fuera de la spec»: (1) la bandera de dato de mercado es la cadena `"market"` dentro de `Val.flags`, **no** un valor nuevo de `Flag` (el conjunto de banderas de `Fact` es el de la spec y una prueba del Plan 1 lo fija); (2) una entrada cuya razón es `no_filing_for_year` convierte la métrica en `missing` con motivo `insufficient_history:<entrada>`, que es como la spec llama a «faltan años» (el motivo de la cifra sigue siendo `no_filing_for_year`); (3) un cero asumido (línea no etiquetada que la spec manda tratar como 0) lleva una nota `assumed_zero:<línea>@<año>` y nunca se confunde con un hueco por conflicto o por falta de informe; (4) **un año desplazado por una colisión de etiquetas no es una historia corta**: cuando dos ejercicios de una empresa caen en la misma etiqueta de año, el Plan 1 deja el año desplazado como `missing` con la razón `no_filing_for_year` **y** `detail.label_collision` (`normalise.py`), para que no se pierda sin rastro. Aquí ese año **sigue contando como año con informe** en `Grid.years` y su hueco tiene su propio motivo, `label_collision` (que `calc` propaga como `label_collision:<entrada>`), en vez de `insufficient_history`, que en una ventana de diez años haría pasar un agujero en medio por una historia corta al principio; (5) **la marca `R` (reexpresado)**: una cifra que el último informe corrige respecto del original lleva `Flag.RESTATED` desde el Plan 1 y la spec la quiere visible con su valor original; la letra va tras las otras (`✓JR`, `QR`) y se hereda como las demás banderas, de modo que una métrica calculada con una cifra reexpresada lo dice. La lista de las reexpresiones con su valor original sale en la tabla `restatements` de `report-tables` (Task 14).
 
 **Files:**
 - Create: `src/valor/calc.py`, `tools/mutate.py`, `tools/mutations.toml`, `tests/metric_support.py`, `tests/test_calc.py`, `tests/test_marks.py`, `tests/test_mutate.py`
@@ -3290,7 +3761,7 @@ Tres decisiones, anotadas en «Decisiones fuera de la spec»: (1) la bandera de 
 
 **Interfaces:**
 - Consumes: `Fact`, `Flag`, `Status`, `Source`, `NOT_TAGGED`, `NO_FILING_FOR_YEAR`, `INSUFFICIENT_HISTORY` (`model.py`); `company.detail["basis_events"]` (Task 3: `[{"id", "first_fiscal_year", "lines", ...}]`).
-- Produces: `Val` (`name`, `value`, `status`, `reason`, `flags`, `notes`, `inputs`, `detail`; `.mark`, `.as_dict()`), `calc(name, fn, *inputs, flags=(), notes=(), detail=None) -> Val`, `div(numerator, denominator, what)`, `NotMeaningful`, `from_fact`, `missing`, `assumed_zero`, `weakest`, `MARKET`; `Grid(facts, basis_events=())` con `years`, `first_year`, `v(line, year)`, `opt(line, year)`, `tagged(line, year)`, `average(name, year, series, lines)`; `mark_of(value, status, flags)` y las marcas `B` (abarca un cambio de base contable) y `Q` (dato de mercado) en `marks.py`; `tools/mutate.py` (siembra cada fallo de `tools/mutations.toml`, ejecuta las pruebas que deben verlo y exige que mueran; sale con 1 si alguno sobrevive o no se puede aplicar). Cada tarea siguiente añade sus mutaciones a ese fichero.
+- Produces: `Val` (`name`, `value`, `status`, `reason`, `flags`, `notes`, `inputs`, `detail`; `.mark`, `.as_dict()`), `calc(name, fn, *inputs, flags=(), notes=(), detail=None) -> Val`, `div(numerator, denominator, what)`, `NotMeaningful`, `from_fact`, `missing`, `assumed_zero`, `weakest`, `MARKET`, `LABEL_COLLISION`; `Grid(facts, basis_events=())` con `years`, `first_year`, `v(line, year)`, `opt(line, year)`, `tagged(line, year)`, `average(name, year, series, lines)`; `mark_of(value, status, flags)` y las marcas `B` (abarca un cambio de base contable), `Q` (dato de mercado) y `R` (cifra reexpresada) en `marks.py`; `tools/mutate.py` (siembra cada fallo de `tools/mutations.toml`, ejecuta las pruebas que deben verlo y exige que mueran; sale con 1 si alguno sobrevive o no se puede aplicar). Cada tarea siguiente añade sus mutaciones a ese fichero.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -3363,6 +3834,7 @@ import pytest
 from metric_support import C, facts_of, grid
 
 from valor.calc import (
+    LABEL_COLLISION,
     MARKET,
     Grid,
     NotMeaningful,
@@ -3374,7 +3846,7 @@ from valor.calc import (
     missing,
     weakest,
 )
-from valor.model import Flag, Status
+from valor.model import NO_FILING_FOR_YEAR, Fact, Flag, Source, Status
 
 D = Decimal
 
@@ -3411,6 +3883,22 @@ def test_a_year_before_the_first_report_is_a_short_history_not_a_plain_gap():
     assert out.reason == "insufficient_history:total_assets@2019"
     again = calc("outer", lambda x: x, out)  # the root cause travels up untouched
     assert again.reason == "insufficient_history:total_assets@2019"
+
+
+def test_a_year_displaced_by_a_label_collision_is_a_gap_of_its_own_not_a_short_history():
+    facts = facts_of({"total_assets": [100, 110, 120]}, years=[2021, 2022, 2023])
+    note = {"ends": ["2022-12-30", "2022-12-31"], "displaced_by": 2023}
+    facts[1] = Fact("t", "total_assets", 2022, "2022-12-31", Source.SEC_XBRL, Status.MISSING,
+                    reason=NO_FILING_FOR_YEAR, detail={"label_collision": note})
+    g = Grid(facts)
+    assert g.years == [2021, 2022, 2023]  # the displaced year still is a year with a report
+    gap = g.v("total_assets", 2022)
+    assert gap.reason == LABEL_COLLISION and gap.detail["label_collision"] == note
+    out = calc("roce@2023", lambda a, b: a + b, g.v("total_assets", 2023), gap)
+    assert out.reason == "label_collision:total_assets@2022"
+    assert calc("outer", lambda x: x, out).reason == out.reason  # the root cause travels up
+    before_first = grid({"total_assets": [1, 2, 3]}, years=[2020, 2021, 2022], first=2021)
+    assert before_first.v("total_assets", 2020).reason == "no_filing_for_year"  # a true short history
 
 
 def test_a_missing_input_reason_is_not_wrapped_again_by_the_next_metric():
@@ -3530,6 +4018,9 @@ from valor.model import Fact, Flag, Source, Status
     (Status.OFFICIAL, (Flag.ESTIMATE, Flag.JUDGEMENT), "✓EJ"),
     (Status.OFFICIAL, (Flag.BASIS_BREAK,), "✓B"),
     (Status.OFFICIAL, (Flag.JUDGEMENT, Flag.BASIS_BREAK), "✓JB"),
+    (Status.OFFICIAL, (Flag.RESTATED,), "✓R"),
+    (Status.OFFICIAL, (Flag.RESTATED, Flag.JUDGEMENT, Flag.BASIS_BREAK), "✓JBR"),
+    (Status.OFFICIAL, (MARKET, Flag.RESTATED), "QR"),
     (Status.OFFICIAL, (MARKET,), "Q"),
     (Status.OFFICIAL, (MARKET, Flag.JUDGEMENT), "QJ"),
     (Status.OFFICIAL_INCONSISTENT, (MARKET,), "Q!"),
@@ -3643,8 +4134,9 @@ Fichero `src/valor/marks.py`:
 """The marks printed beside every figure.
 
 ✓ official XBRL · ✓! official but its statement fails an identity · Q market data (a price, so
-what depends on it) · then the letters E estimate, J judgement and B spans an accounting-basis
-break, in that order · — no value. The PDF marks (P, P½, P¹) arrive with the PDF path.
+what depends on it) · then the letters E estimate, J judgement, B spans an accounting-basis break
+and R restated (the latest report corrects the figure of the original), in that order · — no
+value. The PDF marks (P, P½, P¹) arrive with the PDF path.
 """
 
 from __future__ import annotations
@@ -3657,7 +4149,8 @@ from valor.model import Fact, Flag, Status
 NO_VALUE = "—"
 MARKET = "market"  # the flag of a figure that depends on a quote (not a ``Flag``: see calc.py)
 
-_LETTERS = ((Flag.ESTIMATE, "E"), (Flag.JUDGEMENT, "J"), (Flag.BASIS_BREAK, "B"))
+_LETTERS = ((Flag.ESTIMATE, "E"), (Flag.JUDGEMENT, "J"), (Flag.BASIS_BREAK, "B"),
+            (Flag.RESTATED, "R"))
 
 
 def mark_of(value: Decimal | None, status: Status, flags: Collection[str]) -> str:
@@ -3698,8 +4191,12 @@ from typing import Any
 from valor.marks import MARKET, mark_of
 from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
 
-__all__ = ["MARKET", "Grid", "NotMeaningful", "Val", "assumed_zero", "calc", "div", "from_fact",
-           "missing", "weakest"]
+__all__ = ["LABEL_COLLISION", "MARKET", "Grid", "NotMeaningful", "Val", "assumed_zero", "calc",
+           "div", "from_fact", "missing", "weakest"]
+
+# The year a label collision displaced (Plan 1 leaves it ``missing``/``no_filing_for_year`` with
+# ``detail.label_collision``): a hole in the middle of the series, not a short history.
+LABEL_COLLISION = "label_collision"
 
 # From the most to the least trusted among the statuses a figure with a value can have.
 STRENGTH = (Status.OFFICIAL, Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE,
@@ -3758,8 +4255,15 @@ class Val:
         return out
 
 
+def _displaced(fact: Fact) -> bool:
+    return fact.reason == NO_FILING_FOR_YEAR and LABEL_COLLISION in (fact.detail or {})
+
+
 def from_fact(fact: Fact, name: str | None = None) -> Val:
     name = name or f"{fact.line_item}@{fact.fiscal_year}"
+    if _displaced(fact):
+        return Val(name, None, fact.status, LABEL_COLLISION, frozenset(fact.flags),
+                   detail={LABEL_COLLISION: fact.detail[LABEL_COLLISION]})
     return Val(name, fact.value, fact.status, fact.reason, frozenset(fact.flags),
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 
@@ -3780,8 +4284,10 @@ def _null_from(name: str, culprit: Val) -> Val:
             return Val(name, None, Status.NOT_MEANINGFUL, reason)
         return Val(name, None, Status.NOT_MEANINGFUL,
                    f"input_not_meaningful:{culprit.name}({reason})")
-    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:")):
+    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:", f"{LABEL_COLLISION}:")):
         return Val(name, None, Status.MISSING, reason)
+    if reason == LABEL_COLLISION:
+        return Val(name, None, Status.MISSING, f"{LABEL_COLLISION}:{culprit.name}")
     if reason == NO_FILING_FOR_YEAR:
         return Val(name, None, Status.MISSING, f"{INSUFFICIENT_HISTORY}:{culprit.name}")
     return Val(name, None, Status.MISSING, f"missing_input:{culprit.name}({reason})")
@@ -3811,7 +4317,8 @@ class Grid:
     def __init__(self, facts: Iterable[Fact], basis_events: Sequence[Mapping[str, Any]] = ()):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
         self._facts = {(f.line_item, f.fiscal_year): f for f in annual}
-        covered = {f.fiscal_year for f in annual if f.reason != NO_FILING_FOR_YEAR}
+        covered = {f.fiscal_year for f in annual
+                   if f.reason != NO_FILING_FOR_YEAR or _displaced(f)}
         self.years: list[int] = sorted(covered)  # the years with a report
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
@@ -3994,8 +4501,8 @@ note = "a class-share ticker is sent to the source with a guessed symbol"
 [[mutation]]
 task = 4
 file = "src/valor/cli.py"
-old = '                offline=ctx.config.offline)'
-new = '                offline=False)'
+old = '                offline=ctx.config.offline, at=stamp)'
+new = '                offline=False, at=stamp)'
 tests = ["tests/test_quote_cli.py"]
 note = "the offline mode reaches the network for a quote"
 
@@ -4022,6 +4529,94 @@ old = '    return amount / source.value * target.value'
 new = '    return amount * source.value / target.value'
 tests = ["tests/test_fx.py"]
 note = "an amount is converted through the euro the wrong way round"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    done = [bar for bar in bars if session_is_complete(bar[0], at)]'
+new = '    done = list(bars)'
+tests = ["tests/test_quote.py"]
+note = "the bar of a session still open is taken as the close"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'SESSION_COMPLETE_FROM = time(16, 30)'
+new = 'SESSION_COMPLETE_FROM = time(16, 0)'
+tests = ["tests/test_quote.py"]
+note = "a session counts as complete at 16:00, before the 30 minutes of margin"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '            except PremiumEndpoint as refused:'
+new = '            except ZeroDivisionError as refused:'
+tests = ["tests/test_quote.py"]
+note = "a premium refusal of the daily series does not fall back to the previous close"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'if name == "Information" and "premium endpoint" in text.lower():'
+new = 'if name == "Information" and "premium" in text.lower():'
+tests = ["tests/test_quote.py"]
+note = "a rate limit is taken for a premium refusal and spends a second request"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    if gap > TOLERANCE:'
+new = '    if gap > 10 * TOLERANCE:'
+tests = ["tests/test_quote.py"]
+note = "a close read elsewhere 7 % away from Alpha Vantage's still confirms the quote"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    if av.price_date != typed.price_date or av.currency != typed.currency:'
+new = '    if False or av.currency != typed.currency:'
+tests = ["tests/test_quote.py"]
+note = "a close of another day is compared as if it were the same figure"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    when = latest - timedelta(days=1)'
+new = '    when = latest'
+tests = ["tests/test_quote.py"]
+note = "the previous close is dated as the latest trading day"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '--price <close read there> --date'
+new = '--price 12.5 --date'
+tests = ["tests/test_quote_cli.py"]
+note = "the hint of valor quote repeats the Alpha Vantage figure to be copied"
+
+[[mutation]]
+task = 5
+file = "src/valor/cli.py"
+old = '            refused = isinstance(exc, fx.FxRefused)'
+new = '            refused = False'
+tests = ["tests/test_fx.py"]
+note = "valor fx keeps asking the source after it refused a request"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '                   if f.reason != NO_FILING_FOR_YEAR or _displaced(f)}'
+new = '                   if f.reason != NO_FILING_FOR_YEAR}'
+tests = ["tests/test_calc.py"]
+note = "a year displaced by a label collision drops out of the years with a report"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '''            (Flag.RESTATED, "R"))'''
+new = '''            )'''
+tests = ["tests/test_marks.py"]
+note = "a restated figure carries no mark"
 
 [[mutation]]
 task = 6
@@ -4107,10 +4702,12 @@ note = "a market figure on an inconsistent statement loses its warning"
 Ejecuta:
 
 ```bash
-.venv/bin/python tools/mutate.py
+.venv/bin/python tools/mutate.py > /tmp/mutaciones.txt; echo "salida=$?"
+grep -c '^KILLED' /tmp/mutaciones.txt
+grep -cE '^(SURVIVED|BROKEN)' /tmp/mutaciones.txt
 ```
 
-Esperado: `KILLED   task 4: a single source gives a price`, `KILLED   task 5: a closing rate from months ago is used as the rate of the day`, `KILLED   task 6: the weakest status becomes the strongest` y `KILLED   task 6: a market figure on an inconsistent statement loses its warning`, sin ninguna línea que empiece por SURVIVED ni por BROKEN.
+Esperado: `salida=0`, luego `32` (las 16 de la Tarea 4, las 4 de la 5 y las 12 de la 6, todas `KILLED`) y luego `0`. La herramienta no imprime un resumen: imprime una línea por mutación y sale con 1 si alguna no muere, de modo que el código de salida y los dos recuentos son la comprobación. Las líneas empiezan por `KILLED   task N:` (tres espacios).
 
 - [ ] **Step 6: Commit**
 
@@ -5255,7 +5852,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 El resto de las métricas anuales de la spec que no dependen del precio: solidez (deuda neta / EBIT con y sin arrendamientos, cobertura de intereses, ratio corriente), conversión de caja y devengos, peso del fondo de comercio, capex y SBC sobre ingresos, el flujo de los fondos de clientes, crecimiento interanual y TCAC a 3, 5 y 10 años, años de caída, desviación típica, mínimo y máximo de la estabilidad, y por acción (variación de acciones, pago a accionistas y DPS/BPA). Las del precio (PER, EV, rendimientos) están en la Tarea 10.
 
-Decisiones fuera de la spec: (1) «EBIT sin arrendamientos» = EBIT − intereses de arrendamiento solo si el emisor etiqueta `lease_interest` (arrendamientos financieros en US GAAP, todos los de IFRS 16); si no lo etiqueta, la cifra es `not_meaningful` con motivo `not_applicable:no_lease_interest` (no es un hueco: el arrendamiento operativo de US GAAP ya está en los gastos de explotación), y lleva E y una nota de aproximación; (2) la desviación típica es la **muestral** (n − 1) y exige al menos 3 valores; un año nulo dentro de la serie la anula, y los años iniciales sin informe la acortan, igual que en las ventanas de la Tarea 8; (3) el pago a accionistas usa los dividendos pagados con la regla del cero asumido (nota), porque un emisor que no paga no suele etiquetar el concepto; (4) del flujo de fondos de clientes solo se calcula la cifra (fondos − obligaciones), no la variante del EV, que depende de las líneas de fondos corrientes y no corrientes de ESEF (Plan 5).
+Decisiones fuera de la spec: (1) «EBIT sin arrendamientos» = EBIT − intereses de arrendamiento solo si el emisor etiqueta `lease_interest` (arrendamientos financieros en US GAAP, todos los de IFRS 16); si no lo etiqueta, la cifra es `not_meaningful` con motivo `not_applicable:no_lease_interest` (no es un hueco: el arrendamiento operativo de US GAAP ya está en los gastos de explotación), y lleva E y una nota de aproximación; (2) la desviación típica es la **muestral** (n − 1), no la poblacional (n): la spec no lo fija, y se elige la muestral porque de 3 a 10 ejercicios son una muestra de la historia de la empresa, no toda ella, y porque con pocos valores divide por menos y da la cifra mayor, que es el lado prudente para una medida de inestabilidad; se escribe en el `README`, en la nota al pie de la tabla `metrics_stability` (Tarea 14) y en el docstring, y una prueba la distingue de la poblacional; exige al menos 3 valores; un año nulo dentro de la serie la anula, y los años iniciales sin informe la acortan, igual que en las ventanas de la Tarea 8; (3) el pago a accionistas usa los dividendos pagados con la regla del cero asumido (nota), porque un emisor que no paga no suele etiquetar el concepto; (4) del flujo de fondos de clientes solo se calcula la cifra (fondos − obligaciones), no la variante del EV, que depende de las líneas de fondos corrientes y no corrientes de ESEF (Plan 5).
 
 Para no repetir la lógica de «quitar los años iniciales sin informe», esta tarea la saca de `mean_over` a una función `trim_history` que usan también el recuento y la estabilidad.
 
@@ -5487,7 +6084,8 @@ def test_the_count_starts_where_the_reports_start():
 
 def test_stability_is_the_sample_standard_deviation_with_the_minimum_and_the_maximum():
     out = stability("revenue_growth", vals([10, 20, 30, 40]))
-    assert q(out["stdev"], 4) == D("12.9099")  # sqrt(500 / 3)
+    assert q(out["stdev"], 4) == D("12.9099")  # sqrt(500 / 3): n - 1 in the denominator
+    assert q(out["stdev"], 4) != D("11.1803")  # sqrt(500 / 4): the population one is not used
     assert (out["min"].value, out["max"].value) == (10, 40)
     assert out["stdev"].detail["years_used"] == [2020, 2021, 2022, 2023]
 
@@ -5882,9 +6480,9 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ---
 
-### Task 10: Capitalización, valor de empresa, rendimientos y `valor metrics`
+### Task 10A: Capitalización y valores de empresa (`metrics/market.py`)
 
-La tarea que junta todo: el precio guardado (Tarea 4), el recuento de acciones de la portada (Tarea 3), las cifras anuales (Tareas 6 a 9) y el cambio del BCE (Tarea 5) dan la capitalización bursátil, los cuatro valores de empresa (EV) y los rendimientos del FCF normalizado, y el comando `valor metrics` las sirve junto con todas las series anuales. Los datos de mercado llevan la marca Q, y todo lo que depende de ellos la hereda.
+Primera de las dos partes de la tarea que junta todo (la 10A es el módulo de mercado, la 10B `analysis.py` y la orden `valor metrics`): el precio guardado (Tarea 4), el recuento de acciones de la portada (Tarea 3), las cifras anuales (Tareas 6 a 9) y el cambio del BCE (Tarea 5) dan la capitalización bursátil, los cuatro valores de empresa (EV) y los rendimientos del FCF normalizado, y el comando `valor metrics` las sirve junto con todas las series anuales. Los datos de mercado llevan la marca Q, y todo lo que depende de ellos la hereda.
 
 Reglas de la spec que se prueban aquí: **EV ajustado** = capitalización + deuda financiera + minoritarios − caja − inversiones muy líquidas; variantes con arrendamientos y con déficit de pensiones menos asociadas; **EV conservador** = capitalización + pasivo exigible total + minoritarios − caja − muy líquidas; la fecha del balance y su desfase en meses desde la fecha de la cotización van junto a cada EV; **rendimiento del FCF** = FCF normalizado / EV ajustado (titular) y, en pareja consistente, FCF normalizado antes de arrendamientos / (EV + arrendamientos), más el del EV conservador sobre el FCF antes de arrendamientos; PER «sobre BPA del ejercicio», EV/EBIT y precio/valor contable; recuento de acciones de más de 6 meses, con aviso; recuento desconocido o con clases sin resolver, capitalización `null`.
 
@@ -5893,18 +6491,18 @@ Decisiones fuera de la spec (anotadas en el plan):
 1. **Capital temporal (*mezzanine*).** Se trata como los minoritarios: suma al EV ajustado y al conservador, y al capital invertido del ROIC (Tarea 7). Es capital aportado que se liquida en efectivo o acciones y no es patrimonio, así que dejarlo fuera abarataría la empresa. No afecta a P/B ni a ROE (usan el patrimonio atribuible).
 2. **EV conservador y fondos de clientes.** Al pasivo exigible total se le **quitan** las obligaciones por fondos de clientes (línea `client_funds_obligations`, si está etiquetada), porque el activo que las respalda tampoco se resta del EV; la spec dice que esas obligaciones no son deuda financiera y que no se restan en ningún EV. La nota `client_funds_obligations_excluded` no hace falta: la línea aparece entre las entradas.
 3. **El EV usa el último balance anual**, no el intermedio. El balance del 10-Q se muestra en `valor latest` (Tarea 12).
-4. **El PER se niega** (`missing`, `per_share_refused:<motivo>`) si `share_count_check` no es `ok` o si la lista de splits de la fuente (`SPLITS` de Alpha Vantage, guardada por `valor quote`) trae uno posterior a la fecha de presentación del último informe anual, o si una cotización que no es manual no trae esa lista (`splits` nulo: no se sabe) (el BPA del informe no lo recoge). Una cotización manual no trae historial de splits: se acepta y la nota lo dice. El valor contable por acción no se calcula; precio/valor contable es capitalización / patrimonio atribuible, que no mezcla cifras por acción.
+4. **El PER se niega** (`missing`, `per_share_refused:<motivo>`) si `share_count_check` no es `ok`: es la comprobación del Plan 1, que compara el recuento de acciones de la portada más reciente con las del último informe anual y salta con un cociente de 1,4 o más, y el BPA del informe no recoge un split posterior al ejercicio. **Límite declarado:** es la única defensa; un split posterior al último documento presentado, o uno de cociente menor que 1,4 (un 5 por 4), no se ve, y el PER saldría mal sin avisar. La versión anterior de este plan añadía el historial de splits de Alpha Vantage (`SPLITS`); se quitó en la Task 4B (decisión f): su serie diaria sin ajustar no trae coeficientes, el endpoint ajustado se cree de pago y la segunda petición gastaba cuota. El valor contable por acción no se calcula; precio/valor contable es capitalización / patrimonio atribuible, que no mezcla cifras por acción.
 5. **Cotización en otra divisa** que la de las cuentas: se convierte con el cambio de cierre del BCE de la fecha del precio (a través del euro); sin cambio válido, el precio es `missing` con el motivo del cambio.
 6. **Medias de ratios.** ROCE y ROIC «promedio» (resumen) son la media de los años con significado: se dejan fuera los años `not_meaningful` (un ROIC sin sentido por pérdidas), se anotan en `years_left_out` y la cifra lleva J; un hueco real (`missing`) sí la anula, y hacen falta al menos 3 años.
 7. **Tasa de coste de capital** 8 %: constante `COST_OF_CAPITAL`, cambiable con `--cost-of-capital`; no se toca `config.py`.
 
 **Files:**
-- Create: `src/valor/metrics/market.py`, `src/valor/analysis.py`, `tests/test_market.py`, `tests/test_analysis.py`, `tests/test_metrics_cli.py`
-- Modify: `src/valor/calc.py` (`Grid.period_end`), `src/valor/metrics/windows.py` (`mean_meaningful`), `src/valor/cli.py`, `tests/test_windows.py`, `tools/mutations.toml`
+- Create: `src/valor/metrics/market.py`, `tests/test_market.py`
+- Modify: `src/valor/calc.py` (`Grid.period_end`), `src/valor/metrics/windows.py` (`mean_meaningful`), `tests/test_windows.py`, `tools/mutations.toml`
 
 **Interfaces:**
-- Consumes: `Company`, `QuoteRow` (`store.py`); `FxBook`, `convert` (`fx.py`); `company.detail` con `cover_count`, `share_count_check`, `last_annual`, `basis_events` (Tarea 3); todo `metrics/*`.
-- Produces: `Grid.period_end(year)`; `mean_meaningful(name, series)`; en `metrics/market.py`: `Market(price, shares, cap, guard, price_date)`, `build_market(company, quote, fx, today)`, `adjusted_ev`, `ev_with_leases`, `ev_pension_associates`, `conservative_ev` (`(g, y, market) -> Val` con `detail.balance_sheet_date` y `detail.lag_months`), `fcf_yield(name, normalised, ev)`, `per`, `ev_ebit`, `price_book`; en `analysis.py`: `analyse(company, facts, quote, fx, *, years=10, today, fcf_window=None, lynch=None, cost_of_capital=COST_OF_CAPITAL) -> dict`, `AnalysisError(code, message)`; `valor metrics <company> [--years N] [--fcf-window N --lynch <categoría>] [--cost-of-capital X]`.
+- Consumes: `Company`, `QuoteRow` (`store.py`, Task 4A); `FxBook`, `convert` (`fx.py`); `company.detail` con `cover_count`, `share_count_check`, `basis_events` (Tarea 3); `metrics/blocks.py`, `metrics/windows.py`.
+- Produces: `Grid.period_end(year)`; `mean_meaningful(name, series)`; en `metrics/market.py`: `Market(price, shares, cap, guard, price_date)`, `build_market(company, quote, fx, today)`, `per_share_guard(company)`, `adjusted_ev`, `ev_with_leases`, `ev_pension_associates`, `conservative_ev` (`(g, y, market) -> Val` con `detail.balance_sheet_date` y `detail.lag_months`), `fcf_yield(name, normalised, ev)`, `per`, `ev_ebit`, `price_book`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -5940,14 +6538,14 @@ TODAY = date(2024, 4, 5)
 def company(*, currency="USD", **detail):
     base = {"cover_count": {"status": "ok", "shares": "100", "as_of": "2023-12-15",
                             "filed": "2024-01-20", "accession": "A-24", "form": "10-K"},
-            "share_count_check": "ok", "last_annual": {"filed": "2024-02-15"}}
+            "share_count_check": "ok"}
     return Company("c", "Acme", currency=currency, detail={**base, **detail})
 
 
 def quote(price="10", *, currency="USD", status="agreed", day="2024-03-31", **detail):
     return QuoteRow("c", "2024-04-01T10:00:00", status, None if price is None else D(price),
                     currency if price is not None else None, day if price is not None else None,
-                    None, {"splits": [], "reason": None, **detail})
+                    None, {"reason": None, **detail})
 
 
 def lines(**extra):
@@ -5983,6 +6581,11 @@ def test_a_missing_or_unchecked_quote_gives_no_price_and_says_why():
 def test_a_price_given_by_hand_is_used_and_says_so():
     m = market(quote=quote(status="manual"))
     assert m.price.value == 10 and "price_given_by_hand" in m.price.notes
+    assert "price_checked_against_alphavantage" not in m.price.notes
+    check = {"checked_against": "alphavantage", "read_from": "Google Finance"}
+    confirmed = market(quote=quote(status="manual", confirmation=check))
+    assert "price_checked_against_alphavantage" in confirmed.price.notes
+    assert confirmed.price.detail["read_from"] == "Google Finance"
 
 
 def test_a_price_in_another_currency_is_converted_at_the_closing_rate_through_the_euro():
@@ -6028,14 +6631,12 @@ def test_per_share_ratios_are_refused_when_the_split_check_is_not_ok():
     assert out.value is None and out.reason == "per_share_refused:share_count_check:jump"
 
 
-def test_a_split_after_the_last_annual_filing_refuses_the_per_share_ratios():
-    after = quote(splits=[{"date": "2024-03-10", "ratio": "2"}])
-    assert market(quote=after).guard == "split_after_last_annual:2024-03-10x2"
-    before = quote(splits=[{"date": "2020-08-31", "ratio": "4"}])
-    assert market(quote=before).guard is None  # the annual report already counts it
-    assert market(quote=quote(status="manual", splits=None)).guard is None
-    unknown = market(quote=quote(splits=None))  # a fetched quote whose split list could not be read
-    assert unknown.guard == "split_history_unavailable"
+def test_the_guard_is_the_share_count_check_alone_and_the_quote_has_no_say_in_it():
+    for status in ("agreed", "manual", "single_source"):
+        assert market(quote=quote(status=status)).guard is None
+    assert market(quote=None).guard is None
+    jump = market(company=company(share_count_check="jump"), quote=quote(status="manual"))
+    assert jump.guard == "share_count_check:jump"  # a hand-given price does not lift it
 
 
 def test_the_adjusted_ev_adds_debt_minorities_and_temporary_equity_and_takes_off_liquid_assets():
@@ -6136,6 +6737,375 @@ def test_a_mean_of_a_ratio_is_still_voided_by_a_real_gap_and_needs_three_years()
     assert mean_meaningful("r", ok[:2]).reason == "insufficient_history:needs_3_meaningful_years"
 ```
 
+- [ ] **Step 2: Ver fallar**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest tests/test_market.py tests/test_windows.py -q -x
+```
+
+Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.metrics.market'`.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/calc.py`, sustituye:
+
+```python
+        self.first_year: int | None = self.years[0] if self.years else None
+        self.events = [dict(e) for e in basis_events]
+```
+
+por:
+
+```python
+        self.first_year: int | None = self.years[0] if self.years else None
+        self.events = [dict(e) for e in basis_events]
+        self._ends: dict[int, str] = {}
+        for f in annual:  # a year displaced by a label collision has no figure, hence no date
+            if f.reason != NO_FILING_FOR_YEAR:
+                self._ends[f.fiscal_year] = max(self._ends.get(f.fiscal_year, f.period_end),
+                                                f.period_end)
+```
+
+En `src/valor/calc.py`, sustituye:
+
+```python
+    def tagged(self, line: str, year: int) -> bool:
+```
+
+por:
+
+```python
+    def period_end(self, year: int) -> str | None:
+        """The balance sheet date of a fiscal year, as the filer's own label gives it."""
+        return self._ends.get(year)
+
+    def tagged(self, line: str, year: int) -> bool:
+```
+
+En `src/valor/metrics/windows.py`, sustituye:
+
+```python
+from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag
+```
+
+por:
+
+```python
+from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag, Status
+```
+
+En `src/valor/metrics/windows.py`, sustituye:
+
+```python
+def normalised(name: str, per_year: Mapping[int, Val], *, judgement: int | None = None
+```
+
+por:
+
+```python
+def mean_meaningful(name: str, series: Sequence[tuple[int, Val]]) -> Val:
+    """Mean of a ratio over the years in which it means something. A year that is
+    ``not_meaningful`` (a ROIC in a loss year) is left out, listed, and the figure gets J; a real
+    gap still voids it, and at least three years are needed."""
+    used = trim_history(series)
+    kept = [(y, v) for y, v in used if v.status != Status.NOT_MEANINGFUL]
+    left_out = [y for y, v in used if v.status == Status.NOT_MEANINGFUL]
+    gap = next((v for _, v in kept if v.value is None), None)
+    if gap is None and len(kept) < 3:
+        return missing(name, f"{INSUFFICIENT_HISTORY}:needs_3_meaningful_years")
+    result = calc(name, lambda *values: sum(values, Decimal(0)) / len(values),
+                  *(v for _, v in kept), flags=[Flag.JUDGEMENT] if left_out else (),
+                  notes=[f"left_out:{y}" for y in left_out])
+    return replace(result, detail={"years_used": [y for y, _ in kept], "years_left_out": left_out})
+
+
+def normalised(name: str, per_year: Mapping[int, Val], *, judgement: int | None = None
+```
+
+Fichero `src/valor/metrics/market.py`:
+
+```python
+"""The price, the share count and what depends on them: market cap, EV, yields, current ratios.
+
+Everything built from the stored quote carries the market flag (mark Q). A figure that cannot be
+computed says why: no stored quote, two sources that disagreed, a share count that is not known,
+or a share count that jumped (a split) and so makes the filing's per-share figures incomparable with
+today's price.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+
+from valor.calc import MARKET, Grid, Val, calc, div, missing
+from valor.fx import FxBook, convert
+from valor.metrics.blocks import financial_debt, leases, liquid
+from valor.model import Flag, Status
+from valor.store import Company, QuoteRow
+
+STALE_SHARE_DAYS = 183  # six months
+MONTH_DAYS = Decimal("30.4375")
+
+
+@dataclass(frozen=True)
+class Market:
+    price: Val  # per ordinary share, in the reporting currency
+    shares: Val
+    cap: Val
+    guard: str | None  # why a per-share figure must not be set against the price
+    price_date: date | None
+
+
+def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
+    if quote is None:
+        return missing("price", "quote_not_stored")
+    if quote.price is None:
+        why = quote.detail.get("reason")
+        return missing("price", f"quote_{quote.status}" + (f":{why}" if why else ""))
+    if company.currency is None or quote.currency is None or quote.price_date is None:
+        return missing("price", "reporting_currency_unknown")
+    when, price, notes = date.fromisoformat(quote.price_date), quote.price, []
+    if quote.currency != company.currency:
+        source, target = fx.closing(quote.currency, when), fx.closing(company.currency, when)
+        converted = convert(price, source, target)
+        if converted is None:
+            return missing("price", source.reason or target.reason or "fx_unavailable")
+        price = converted
+        notes.append(f"converted_{quote.currency}_to_{company.currency}:"
+                     f"{source.basis}|{target.basis}")
+    detail = {"price_date": quote.price_date, "currency": company.currency,
+              "quote_status": quote.status}
+    if quote.status == "manual":
+        notes.append("price_given_by_hand")
+        check = quote.detail.get("confirmation") or {}
+        if check.get("checked_against") == "alphavantage":  # read elsewhere and compared
+            notes.append("price_checked_against_alphavantage")
+            detail["read_from"] = check.get("read_from")
+    return Val("price", price, Status.OFFICIAL, flags=frozenset({MARKET}), notes=tuple(notes),
+               inputs=("quote_price",), detail=detail)
+
+
+def _shares(company: Company, reference: date) -> Val:
+    cover = (company.detail or {}).get("cover_count") or {"status": "not_available"}
+    if cover.get("status") == "unresolved_classes":
+        return missing("shares", "unresolved_share_classes")
+    if cover.get("status") != "ok":
+        return missing("shares", "cover_share_count_not_available")
+    detail = {k: cover[k] for k in ("as_of", "filed", "accession", "form") if k in cover}
+    stale = (reference - date.fromisoformat(cover["as_of"])).days > STALE_SHARE_DAYS
+    return Val("shares", Decimal(cover["shares"]), Status.OFFICIAL,
+               flags=frozenset({Flag.ESTIMATE}) if stale else frozenset(),
+               notes=("stale_share_count",) if stale else (), inputs=("cover_shares",),
+               detail=detail)
+
+
+def per_share_guard(company: Company) -> str | None:
+    """Why the per-share figures of the filings must not be mixed with the price, or None. The only
+    defence is Plan 1's share-count check (a jump of 1.4 or more between the latest cover and the
+    last annual report): a split after the latest filed document, or a ratio under 1.4, is not seen."""
+    check = (company.detail or {}).get("share_count_check")
+    if check != "ok":
+        return f"share_count_check:{check or 'not_recorded'}"
+    return None
+
+
+def build_market(company: Company, quote: QuoteRow | None, fx: FxBook, today: date) -> Market:
+    price = _price(company, quote, fx)
+    when = date.fromisoformat(quote.price_date) if quote and quote.price_date else None
+    shares = _shares(company, when or today)
+    cap = calc("market_cap", lambda p, s: p * s, price, shares)
+    return Market(price, shares, cap, per_share_guard(company), when)
+
+
+def _dated(ev: Val, g: Grid, y: int, when: date | None) -> Val:
+    end = g.period_end(y)
+    detail: dict[str, str | None] = {"balance_sheet_date": end}
+    if end and when:
+        months = (when - date.fromisoformat(end)).days / MONTH_DAYS
+        detail["lag_months"] = format(months.quantize(Decimal("0.1")), "f")
+    return replace(ev, detail=detail)
+
+
+def adjusted_ev(g: Grid, y: int, m: Market) -> Val:
+    """Market cap + financial debt + minorities + temporary equity - cash - liquid investments."""
+    ev = calc(f"adjusted_ev@{y}", lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,
+              m.cap, financial_debt(g, y), g.opt("minorities_bs", y), g.opt("temporary_equity", y),
+              liquid(g, y))
+    return _dated(ev, g, y, m.price_date)
+
+
+def ev_with_leases(g: Grid, y: int, m: Market) -> Val:
+    ev = calc(f"ev_with_leases@{y}", lambda base, lease: base + lease, adjusted_ev(g, y, m),
+              leases(g, y))
+    return _dated(ev, g, y, m.price_date)
+
+
+def ev_pension_associates(g: Grid, y: int, m: Market) -> Val:
+    ev = calc(f"ev_pension_associates@{y}", lambda base, pension, assoc: base + pension - assoc,
+              adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))
+    return _dated(ev, g, y, m.price_date)
+
+
+def conservative_ev(g: Grid, y: int, m: Market) -> Val:
+    """Every liability counts as debt, except the obligations for client funds (the funds that
+    back them are not credited either); minorities and temporary equity are added."""
+    ev = calc(f"conservative_ev@{y}",
+              lambda cap, liabilities, clients, mi, temp, cash: (
+                  cap + liabilities - clients + mi + temp - cash),
+              m.cap, g.v("total_liabilities", y), g.opt("client_funds_obligations", y),
+              g.opt("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))
+    return _dated(ev, g, y, m.price_date)
+
+
+def fcf_yield(name: str, normalised: Val, ev: Val) -> Val:
+    out = calc(name, lambda flow, value: div(flow, value, ev.name.split("@")[0]), normalised, ev)
+    return replace(out, detail={**normalised.detail, **ev.detail})
+
+
+def per(g: Grid, y: int, m: Market) -> Val:
+    """Price over the diluted EPS of fiscal year ``y``; refused when a split may separate them."""
+    if m.guard:
+        return missing(f"per@{y}", f"per_share_refused:{m.guard}")
+    return calc(f"per@{y}", lambda price, eps: div(price, eps, "eps_diluted"), m.price,
+                g.v("eps_diluted", y))
+
+
+def ev_ebit(g: Grid, y: int, ev: Val) -> Val:
+    return calc(f"ev_ebit@{y}", lambda value, ebit: div(value, ebit, "ebit"), ev, g.v("ebit", y))
+
+
+def price_book(g: Grid, y: int, m: Market) -> Val:
+    return calc(f"price_book@{y}", lambda cap, equity: div(cap, equity, "equity_attrib"), m.cap,
+                g.v("equity_attrib", y))
+```
+
+- [ ] **Step 4: Ver pasar la suite entera y el linter**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check .
+```
+
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,'
+new = 'lambda cap, debt, mi, temp, cash: cap + debt + mi - cash,'
+tests = ["tests/test_market.py"]
+note = "the temporary equity is left out of the adjusted EV"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'cap + liabilities - clients + mi + temp - cash),'
+new = 'cap + liabilities + mi + temp - cash),'
+tests = ["tests/test_market.py"]
+note = "the conservative EV counts the client fund obligations as debt"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'lambda base, pension, assoc: base + pension - assoc,'
+new = 'lambda base, pension, assoc: base + pension + assoc,'
+tests = ["tests/test_market.py"]
+note = "the associates are added to the EV instead of subtracted"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '    if check != "ok":'
+new = '    if check not in ("ok", "not_available"):'
+tests = ["tests/test_market.py"]
+note = "an unknown share-count check lets the per-share ratios through"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'STALE_SHARE_DAYS = 183'
+new = 'STALE_SHARE_DAYS = 3000'
+tests = ["tests/test_market.py"]
+note = "an old share count is not flagged"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'converted = convert(price, source, target)'
+new = 'converted = convert(price, target, source)'
+tests = ["tests/test_market.py"]
+note = "the price is converted with the two rates the wrong way round"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'if quote.status == "manual":'
+new = 'if False:'
+tests = ["tests/test_market.py"]
+note = "a hand-given price is not labelled"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/windows.py"
+old = '    kept = [(y, v) for y, v in used if v.status != Status.NOT_MEANINGFUL]'
+new = '    kept = list(used)'
+tests = ["tests/test_windows.py"]
+note = "a year that means nothing voids the average of a ratio"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/windows.py"
+old = 'if gap is None and len(kept) < 3:'
+new = 'if gap is None and len(kept) < 1:'
+tests = ["tests/test_windows.py"]
+note = "an average of a ratio is given from fewer than three years"
+```
+
+Ejecuta:
+
+```bash
+.venv/bin/python tools/mutate.py --task 10
+```
+
+Esperado: `KILLED   task 10: the temporary equity is left out of the adjusted EV` y ninguna línea que empiece por SURVIVED ni por BROKEN.
+
+- [ ] **Step 6: Commit**
+
+Ejecuta:
+
+```bash
+git add src/valor/metrics src/valor/calc.py tests/test_market.py tests/test_windows.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: market cap, enterprise values and the guard on per-share ratios"
+```
+
+---
+
+### Task 10B: Todas las métricas de una empresa (`analysis.py`) y `valor metrics`
+
+Segunda mitad de la tarea 10. Con el módulo de mercado de la 10A, `analyse` junta todas las series anuales de las Tareas 6 a 9 con la capitalización, los cuatro valores de empresa y los rendimientos del FCF normalizado, y `valor metrics` las sirve **solo leyendo el almacén**: las cifras guardadas y la última fila de `quote` (la que dejó `valor quote`, también si falló). Los datos de mercado llevan la marca Q, y todo lo que depende de ellos la hereda. Las decisiones de la tarea (capital temporal, EV conservador, medias de ratios, coste de capital) están en la 10A.
+
+**Files:**
+- Create: `src/valor/analysis.py`, `tests/test_analysis.py`, `tests/test_metrics_cli.py`
+- Modify: `src/valor/cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: todo `metrics/*` y `metrics/market.py` (10A); `Company`, `QuoteRow` (`store.py`); `FxBook` (`fx.py`); `market.now` (Task 4B).
+- Produces: en `analysis.py`: `analyse(company, facts, quote, fx, *, years=10, today, fcf_window=None, lynch=None, cost_of_capital=COST_OF_CAPITAL) -> dict`, `AnalysisError(code, message)`; `valor metrics <company> [--years N] [--fcf-window N --lynch <categoría>] [--cost-of-capital X]`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
 Fichero `tests/test_analysis.py`:
 
 ```python
@@ -6178,7 +7148,7 @@ def facts():
 
 def quote(price="10"):
     return QuoteRow("c", "2024-04-01T10:00:00", "agreed", D(price), "USD", "2024-03-31", None,
-                    {"splits": [], "reason": None})
+                    {"reason": None})
 
 
 def run(**kw):
@@ -6339,245 +7309,12 @@ def test_the_cost_of_capital_is_stated_and_can_be_changed(capsys, env):
 Ejecuta:
 
 ```bash
-.venv/bin/python -m pytest tests/test_market.py tests/test_analysis.py tests/test_metrics_cli.py -q -x
+.venv/bin/python -m pytest tests/test_analysis.py tests/test_metrics_cli.py -q -x
 ```
 
-Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.metrics.market'`.
+Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.analysis'`.
 
 - [ ] **Step 3: Implementar**
-
-En `src/valor/calc.py`, sustituye:
-
-```python
-        self.first_year: int | None = self.years[0] if self.years else None
-        self.events = [dict(e) for e in basis_events]
-```
-
-por:
-
-```python
-        self.first_year: int | None = self.years[0] if self.years else None
-        self.events = [dict(e) for e in basis_events]
-        self._ends = {y: max(f.period_end for f in annual
-                             if f.fiscal_year == y and f.reason != NO_FILING_FOR_YEAR)
-                      for y in covered}
-```
-
-En `src/valor/calc.py`, sustituye:
-
-```python
-    def tagged(self, line: str, year: int) -> bool:
-```
-
-por:
-
-```python
-    def period_end(self, year: int) -> str | None:
-        """The balance sheet date of a fiscal year, as the filer's own label gives it."""
-        return self._ends.get(year)
-
-    def tagged(self, line: str, year: int) -> bool:
-```
-
-En `src/valor/metrics/windows.py`, sustituye:
-
-```python
-from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag
-```
-
-por:
-
-```python
-from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag, Status
-```
-
-En `src/valor/metrics/windows.py`, sustituye:
-
-```python
-def normalised(name: str, per_year: Mapping[int, Val], *, judgement: int | None = None
-```
-
-por:
-
-```python
-def mean_meaningful(name: str, series: Sequence[tuple[int, Val]]) -> Val:
-    """Mean of a ratio over the years in which it means something. A year that is
-    ``not_meaningful`` (a ROIC in a loss year) is left out, listed, and the figure gets J; a real
-    gap still voids it, and at least three years are needed."""
-    used = trim_history(series)
-    kept = [(y, v) for y, v in used if v.status != Status.NOT_MEANINGFUL]
-    left_out = [y for y, v in used if v.status == Status.NOT_MEANINGFUL]
-    gap = next((v for _, v in kept if v.value is None), None)
-    if gap is None and len(kept) < 3:
-        return missing(name, f"{INSUFFICIENT_HISTORY}:needs_3_meaningful_years")
-    result = calc(name, lambda *values: sum(values, Decimal(0)) / len(values),
-                  *(v for _, v in kept), flags=[Flag.JUDGEMENT] if left_out else (),
-                  notes=[f"left_out:{y}" for y in left_out])
-    return replace(result, detail={"years_used": [y for y, _ in kept], "years_left_out": left_out})
-
-
-def normalised(name: str, per_year: Mapping[int, Val], *, judgement: int | None = None
-```
-
-Fichero `src/valor/metrics/market.py`:
-
-```python
-"""The price, the share count and what depends on them: market cap, EV, yields, current ratios.
-
-Everything built from the stored quote carries the market flag (mark Q). A figure that cannot be
-computed says why: no stored quote, two sources that disagreed, a share count that is not known,
-or a split that makes the filing's per-share figures incomparable with today's price.
-"""
-
-from __future__ import annotations
-
-from dataclasses import dataclass, replace
-from datetime import date
-from decimal import Decimal
-
-from valor.calc import MARKET, Grid, Val, calc, div, missing
-from valor.fx import FxBook, convert
-from valor.metrics.blocks import financial_debt, leases, liquid
-from valor.model import Flag, Status
-from valor.store import Company, QuoteRow
-
-STALE_SHARE_DAYS = 183  # six months
-MONTH_DAYS = Decimal("30.4375")
-
-
-@dataclass(frozen=True)
-class Market:
-    price: Val  # per ordinary share, in the reporting currency
-    shares: Val
-    cap: Val
-    guard: str | None  # why a per-share figure must not be set against the price
-    price_date: date | None
-
-
-def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
-    if quote is None:
-        return missing("price", "quote_not_stored")
-    if quote.price is None:
-        why = quote.detail.get("reason")
-        return missing("price", f"quote_{quote.status}" + (f":{why}" if why else ""))
-    if company.currency is None or quote.currency is None or quote.price_date is None:
-        return missing("price", "reporting_currency_unknown")
-    when, price, notes = date.fromisoformat(quote.price_date), quote.price, []
-    if quote.currency != company.currency:
-        source, target = fx.closing(quote.currency, when), fx.closing(company.currency, when)
-        converted = convert(price, source, target)
-        if converted is None:
-            return missing("price", source.reason or target.reason or "fx_unavailable")
-        price = converted
-        notes.append(f"converted_{quote.currency}_to_{company.currency}:"
-                     f"{source.basis}|{target.basis}")
-    if quote.status == "manual":
-        notes.append("price_given_by_hand")
-    detail = {"price_date": quote.price_date, "currency": company.currency,
-              "quote_status": quote.status}
-    return Val("price", price, Status.OFFICIAL, flags=frozenset({MARKET}), notes=tuple(notes),
-               inputs=("quote_price",), detail=detail)
-
-
-def _shares(company: Company, reference: date) -> Val:
-    cover = (company.detail or {}).get("cover_count") or {"status": "not_available"}
-    if cover.get("status") == "unresolved_classes":
-        return missing("shares", "unresolved_share_classes")
-    if cover.get("status") != "ok":
-        return missing("shares", "cover_share_count_not_available")
-    detail = {k: cover[k] for k in ("as_of", "filed", "accession", "form") if k in cover}
-    stale = (reference - date.fromisoformat(cover["as_of"])).days > STALE_SHARE_DAYS
-    return Val("shares", Decimal(cover["shares"]), Status.OFFICIAL,
-               flags=frozenset({Flag.ESTIMATE}) if stale else frozenset(),
-               notes=("stale_share_count",) if stale else (), inputs=("cover_shares",),
-               detail=detail)
-
-
-def per_share_guard(company: Company, quote: QuoteRow | None) -> str | None:
-    """Why the per-share figures of the filings must not be mixed with the price, or None."""
-    detail = company.detail or {}
-    check = detail.get("share_count_check")
-    if check != "ok":
-        return f"share_count_check:{check or 'not_recorded'}"
-    filed = (detail.get("last_annual") or {}).get("filed")
-    splits = quote.detail.get("splits") if quote else None
-    if quote is not None and quote.status != "manual" and splits is None:
-        return "split_history_unavailable"
-    later = [s for s in splits or [] if filed and s["date"] > filed]
-    if later:
-        return f"split_after_last_annual:{later[0]['date']}x{later[0]['ratio']}"
-    return None
-
-
-def build_market(company: Company, quote: QuoteRow | None, fx: FxBook, today: date) -> Market:
-    price = _price(company, quote, fx)
-    when = date.fromisoformat(quote.price_date) if quote and quote.price_date else None
-    shares = _shares(company, when or today)
-    cap = calc("market_cap", lambda p, s: p * s, price, shares)
-    return Market(price, shares, cap, per_share_guard(company, quote), when)
-
-
-def _dated(ev: Val, g: Grid, y: int, when: date | None) -> Val:
-    end = g.period_end(y)
-    detail: dict[str, str | None] = {"balance_sheet_date": end}
-    if end and when:
-        months = (when - date.fromisoformat(end)).days / MONTH_DAYS
-        detail["lag_months"] = format(months.quantize(Decimal("0.1")), "f")
-    return replace(ev, detail=detail)
-
-
-def adjusted_ev(g: Grid, y: int, m: Market) -> Val:
-    """Market cap + financial debt + minorities + temporary equity - cash - liquid investments."""
-    ev = calc(f"adjusted_ev@{y}", lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,
-              m.cap, financial_debt(g, y), g.opt("minorities_bs", y), g.opt("temporary_equity", y),
-              liquid(g, y))
-    return _dated(ev, g, y, m.price_date)
-
-
-def ev_with_leases(g: Grid, y: int, m: Market) -> Val:
-    ev = calc(f"ev_with_leases@{y}", lambda base, lease: base + lease, adjusted_ev(g, y, m),
-              leases(g, y))
-    return _dated(ev, g, y, m.price_date)
-
-
-def ev_pension_associates(g: Grid, y: int, m: Market) -> Val:
-    ev = calc(f"ev_pension_associates@{y}", lambda base, pension, assoc: base + pension - assoc,
-              adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))
-    return _dated(ev, g, y, m.price_date)
-
-
-def conservative_ev(g: Grid, y: int, m: Market) -> Val:
-    """Every liability counts as debt, except the obligations for client funds (the funds that
-    back them are not credited either); minorities and temporary equity are added."""
-    ev = calc(f"conservative_ev@{y}",
-              lambda cap, liabilities, clients, mi, temp, cash: (
-                  cap + liabilities - clients + mi + temp - cash),
-              m.cap, g.v("total_liabilities", y), g.opt("client_funds_obligations", y),
-              g.opt("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))
-    return _dated(ev, g, y, m.price_date)
-
-
-def fcf_yield(name: str, normalised: Val, ev: Val) -> Val:
-    out = calc(name, lambda flow, value: div(flow, value, ev.name.split("@")[0]), normalised, ev)
-    return replace(out, detail={**normalised.detail, **ev.detail})
-
-
-def per(g: Grid, y: int, m: Market) -> Val:
-    """Price over the diluted EPS of fiscal year ``y``; refused when a split may separate them."""
-    if m.guard:
-        return missing(f"per@{y}", f"per_share_refused:{m.guard}")
-    return calc(f"per@{y}", lambda price, eps: div(price, eps, "eps_diluted"), m.price,
-                g.v("eps_diluted", y))
-
-
-def ev_ebit(g: Grid, y: int, ev: Val) -> Val:
-    return calc(f"ev_ebit@{y}", lambda value, ebit: div(value, ebit, "ebit"), ev, g.v("ebit", y))
-
-
-def price_book(g: Grid, y: int, m: Market) -> Val:
-    return calc(f"price_book@{y}", lambda cap, equity: div(cap, equity, "equity_attrib"), m.cap,
-                g.v("equity_attrib", y))
-```
 
 Fichero `src/valor/analysis.py`:
 
@@ -6831,101 +7568,13 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `548 passed` y `All checks passed!`.
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
 En `tools/mutations.toml`, añade al final:
 
 ```toml
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = 'lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,'
-new = 'lambda cap, debt, mi, temp, cash: cap + debt + mi - cash,'
-tests = ["tests/test_market.py"]
-note = "the temporary equity is left out of the adjusted EV"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = 'cap + liabilities - clients + mi + temp - cash),'
-new = 'cap + liabilities + mi + temp - cash),'
-tests = ["tests/test_market.py"]
-note = "the conservative EV counts the client fund obligations as debt"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = 'lambda base, pension, assoc: base + pension - assoc,'
-new = 'lambda base, pension, assoc: base + pension + assoc,'
-tests = ["tests/test_market.py"]
-note = "the associates are added to the EV instead of subtracted"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = '    if check != "ok":'
-new = '    if check not in ("ok", "not_available"):'
-tests = ["tests/test_market.py"]
-note = "an unknown share-count check lets the per-share ratios through"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = 'later = [s for s in splits or [] if filed and s["date"] > filed]'
-new = 'later = []'
-tests = ["tests/test_market.py"]
-note = "the split history of the quote source is ignored"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = '    if quote is not None and quote.status != "manual" and splits is None:'
-new = '    if False:'
-tests = ["tests/test_market.py"]
-note = "a fetched quote with no split list lets the per-share ratios through"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = 'STALE_SHARE_DAYS = 183'
-new = 'STALE_SHARE_DAYS = 3000'
-tests = ["tests/test_market.py"]
-note = "an old share count is not flagged"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = 'converted = convert(price, source, target)'
-new = 'converted = convert(price, target, source)'
-tests = ["tests/test_market.py"]
-note = "the price is converted with the two rates the wrong way round"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/market.py"
-old = 'if quote.status == "manual":'
-new = 'if False:'
-tests = ["tests/test_market.py"]
-note = "a hand-given price is not labelled"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/windows.py"
-old = '    kept = [(y, v) for y, v in used if v.status != Status.NOT_MEANINGFUL]'
-new = '    kept = list(used)'
-tests = ["tests/test_windows.py"]
-note = "a year that means nothing voids the average of a ratio"
-
-[[mutation]]
-task = 10
-file = "src/valor/metrics/windows.py"
-old = 'if gap is None and len(kept) < 3:'
-new = 'if gap is None and len(kept) < 1:'
-tests = ["tests/test_windows.py"]
-note = "an average of a ratio is given from fewer than three years"
 
 [[mutation]]
 task = 10
@@ -6942,42 +7591,34 @@ Ejecuta:
 .venv/bin/python tools/mutate.py --task 10
 ```
 
-Esperado: `KILLED   task 10: the temporary equity is left out of the adjusted EV` y ninguna línea que empiece por SURVIVED ni por BROKEN.
+Esperado: todas las líneas de la tarea 10 (las de la 10A y la de esta) empiezan por `KILLED`, y ninguna por SURVIVED ni por BROKEN.
 
 - [ ] **Step 6: Commit**
 
 Ejecuta:
 
 ```bash
-git add src/valor/metrics src/valor/analysis.py src/valor/calc.py src/valor/cli.py tests/test_market.py tests/test_analysis.py tests/test_metrics_cli.py tests/test_windows.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: market cap, enterprise values, FCF yields and valor metrics"
+git add src/valor/analysis.py src/valor/cli.py tests/test_analysis.py tests/test_metrics_cli.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: valor metrics, every annual metric of a company from stored data"
 ```
 
 ---
 
-### Task 11: Importes en euros y los siete criterios defensivos de Graham
+### Task 11A: Importes en euros (`metrics/eur.py`)
 
-Dos piezas que se necesitan a la vez: la conversión de importes a EUR (flujos al tipo medio del ejercicio, saldos al tipo de cierre del balance, los ratios nunca) y el primer consumidor de ella, el criterio de tamaño de Graham. La Tarea 13 (`compare`) reutiliza la conversión. Los siete criterios de la spec salen de las cifras guardadas, con los años que cubren y el precio guardado (Tarea 4), sin tocar la red.
+La conversión de importes a EUR: flujos al tipo medio del ejercicio, saldos al tipo de cierre del balance, los ratios nunca. La usan Graham (Task 11B) y `compare` (Task 13). El ejercicio de una empresa empieza el día siguiente al balance anterior y el tipo medio solo existe si las filas del BCE cubren todo el periodo.
 
-Reglas de la spec que se prueban aquí: tamaño ≥ 2.000 M EUR (configurable con `--min-revenue-eur`); ratio corriente ≥ 2 y deuda a largo plazo ≤ activo corriente neto; beneficios positivos en cada uno de los últimos 10 años; dividendos ininterrumpidos 20 años (solo «pasa» con 20 años de datos; con menos, «cumple en los N años cubiertos», nunca un sí a secas); crecimiento del BPA de al menos un tercio en 10 años con medias de 3 años en los dos extremos (necesita 12 años; si no, desconocido); PER ≤ 15 sobre la media de 3 años del BPA; precio/valor contable ≤ 1,5 o PER × P/VC ≤ 22,5. Cada criterio es `pass`, `fail` o `unknown` (y `covered` en los de varios años).
+Decisión fuera de la spec (anotada en el plan):
 
-Decisiones fuera de la spec (anotadas en el plan):
-
-1. **`covered` para los criterios de varios años** (beneficios y dividendos): si todos los años que hay cumplen pero son menos de los pedidos (10 y 20), el veredicto es `covered` con los años a la vista; si alguno falla, `fail`; si falta una cifra en medio, `unknown`. La spec lo exige solo para los dividendos; aplicarlo igual a los beneficios evita un «sí» sobre una historia corta. El resumen cuenta como «pasados» solo los `pass`.
-2. **Un importe convertido lleva la marca Q** (depende de un tipo del BCE, dato de mercado) y la nota `fx:<moneda>:<base>` con el tipo usado; en una empresa que ya informa en euros no hay conversión ni marca.
-3. **Deuda a largo plazo = `lt_debt`** (préstamos y bonos no corrientes; los arrendamientos aparte, como en toda la tarea de deuda). Si el emisor no la etiqueta se toma 0 con la marca J y la nota `assumed_zero`, igual que en la deuda financiera.
-4. **Dividendos sin etiquetar = 0 pagados** (nota `assumed_zero`, marca J): un emisor que no paga no etiqueta la línea, y el criterio falla; un pagador cuyo concepto no esté en el mapeo saldría igual como `fail`, por eso la nota va a la vista.
-5. **Beneficio ≤ 0 en el PER o BPA medio ≤ 0 → el criterio falla** (no se cumple «PER ≤ 15» con beneficios nulos), mientras que el ratio sigue siendo `not_meaningful`. En cambio, un BPA inicial ≤ 0 en el crecimiento deja el criterio en `unknown`: un crecimiento desde pérdidas no es medible, y no se sabe si Graham lo aprobaría.
-6. **Comparaciones sin redondeo**: el tercio se comprueba como `suma_final × 3 ≥ suma_inicial × 4` (las medias de 3 años comparten divisor), para que un crecimiento exactamente de un tercio pase.
-7. **P/VC = capitalización / patrimonio atribuible** (la de la Tarea 10, sin cifras por acción); el PER y el PER × P/VC de Graham usan el BPA medio de 3 años y se niegan, como el PER de la Tarea 10, si el recuento de acciones o un split lo hacen incomparable.
+1. **Un importe convertido lleva la marca Q** (depende de un tipo del BCE, dato de mercado) y la nota `fx:<moneda>:<base>` con el tipo usado; en una empresa que ya informa en euros no hay conversión ni marca.
 
 **Files:**
-- Create: `src/valor/metrics/eur.py`, `src/valor/metrics/graham.py`, `tests/test_eur.py`, `tests/test_graham.py`, `tests/test_graham_cli.py`
-- Modify: `src/valor/cli.py`, `tools/mutations.toml`
+- Create: `src/valor/metrics/eur.py`, `tests/test_eur.py`
+- Modify: `tools/mutations.toml`
 
 **Interfaces:**
-- Consumes: `Grid`, `Val`, `calc`, `missing`, `MARKET` (`calc.py`); `FxBook`, `Rate`, `convert` (`fx.py`); `build_market`, `price_book` (`metrics/market.py`); `current_ratio` (`metrics/ratios.py`); `_judged` (`metrics/blocks.py`); `AnalysisError` (`analysis.py`); `_fx_book`, `_resolve_stored`, `_decimal_arg` (`cli.py`).
-- Produces: en `metrics/eur.py`, `EURO`, `fiscal_span(g, year) -> (date, date) | None`, `flow_eur(g, year, val, currency, fx) -> Val`, `balance_eur(g, year, val, currency, fx) -> Val`; en `metrics/graham.py`, `graham(company, facts, quote, fx, *, today, min_revenue_eur=MIN_REVENUE_EUR) -> dict` con `criteria` (siete dicts `{id, label, verdict, why, years, figures, series?, checks?}`), `passed`, `covered`, `failed`, `unknown`, `of`; `valor graham <empresa> [--min-revenue-eur M]`.
+- Consumes: `Grid`, `Val`, `missing`, `MARKET` (`calc.py`); `FxBook`, `Rate` (`fx.py`).
+- Produces: en `metrics/eur.py`, `EURO`, `fiscal_span(g, year) -> (date, date) | None`, `flow_eur(g, year, val, currency, fx) -> Val`, `balance_eur(g, year, val, currency, fx) -> Val`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -7044,6 +7685,172 @@ def test_a_figure_that_is_already_null_stays_as_it_was():
     assert flow_eur(g(), 2023, absent, "USD", alternating()) is absent
 ```
 
+- [ ] **Step 2: Ver fallar**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest tests/test_eur.py -q -x
+```
+
+Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.metrics.eur'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/metrics/eur.py`:
+
+```python
+"""Amounts in euros: flows at the average rate of the fiscal year, balances at the closing rate.
+
+Ratios are never converted (they are the same in any currency). A converted figure depends on an
+ECB rate, which is market data, so it carries the market flag (mark Q) and a note with the rate
+used. A company that already reports in euros is left exactly as it is.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import date, timedelta
+from decimal import Decimal
+
+from valor.calc import MARKET, Grid, Val, missing
+from valor.fx import FxBook, Rate
+
+EURO = Rate(Decimal(1), None, "EUR")
+
+
+def fiscal_span(g: Grid, year: int) -> tuple[date, date] | None:
+    """First and last day of a fiscal year: the day after the previous balance sheet date (or 364
+    days back when there is no previous report) up to the balance sheet date."""
+    end = g.period_end(year)
+    if end is None:
+        return None
+    stop = date.fromisoformat(end)
+    before = g.period_end(year - 1)
+    start = date.fromisoformat(before) + timedelta(days=1) if before else stop - timedelta(days=364)
+    return start, stop
+
+
+def _in_euros(val: Val, currency: str | None, rate_of: Callable[[], Rate | str]) -> Val:
+    if val.value is None:
+        return val
+    if currency is None:
+        return missing(f"{val.name}_eur", "reporting_currency_unknown")
+    if currency == "EUR":
+        return val
+    rate = rate_of()
+    if isinstance(rate, str):  # no dates to ask the rate for
+        return missing(f"{val.name}_eur", rate)
+    if rate.value is None:
+        return missing(f"{val.name}_eur", rate.reason or "fx_unavailable")
+    return replace(val, name=f"{val.name}_eur", value=val.value / rate.value,
+                   flags=val.flags | {MARKET}, notes=(*val.notes, f"fx:{currency}:{rate.basis}"))
+
+
+def flow_eur(g: Grid, year: int, val: Val, currency: str | None, fx: FxBook) -> Val:
+    def rate() -> Rate | str:
+        span = fiscal_span(g, year)
+        return "no_balance_sheet_date" if span is None else fx.average(currency or "", *span)
+
+    return _in_euros(val, currency, rate)
+
+
+def balance_eur(g: Grid, year: int, val: Val, currency: str | None, fx: FxBook) -> Val:
+    def rate() -> Rate | str:
+        end = g.period_end(year)
+        return "no_balance_sheet_date" if end is None else fx.closing(
+            currency or "", date.fromisoformat(end))
+
+    return _in_euros(val, currency, rate)
+```
+
+- [ ] **Step 4: Ver pasar la suite entera y el linter**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check .
+```
+
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'value=val.value / rate.value'
+new = 'value=val.value * rate.value'
+tests = ["tests/test_eur.py"]
+note = "an amount is multiplied by the rate instead of divided"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = '+ timedelta(days=1)'
+new = '+ timedelta(days=0)'
+tests = ["tests/test_eur.py"]
+note = "the fiscal year starts on the previous balance sheet date"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = '    if currency == "EUR":'
+new = '    if False:'
+tests = ["tests/test_eur.py"]
+note = "a euro company is marked as converted"
+```
+
+Ejecuta:
+
+```bash
+.venv/bin/python tools/mutate.py --task 11
+```
+
+Esperado: 3 líneas `KILLED   task 11: …` y ninguna que empiece por SURVIVED ni por BROKEN.
+
+- [ ] **Step 6: Commit**
+
+Ejecuta:
+
+```bash
+git add src/valor/metrics/eur.py tests/test_eur.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: amounts in euros, flows at the average rate and balances at the closing rate"
+```
+
+---
+
+### Task 11B: Los siete criterios defensivos de Graham y `valor graham`
+
+El primer consumidor de la conversión de la 11A: el criterio de tamaño de Graham, y los otros seis. Los siete criterios de la spec salen de las cifras guardadas, con los años que cubren y el precio guardado (Task 4), sin tocar la red.
+
+Reglas de la spec que se prueban aquí: tamaño ≥ 2.000 M EUR (configurable con `--min-revenue-eur`); ratio corriente ≥ 2 y deuda a largo plazo ≤ activo corriente neto; beneficios positivos en cada uno de los últimos 10 años; dividendos ininterrumpidos 20 años (solo «pasa» con 20 años de datos; con menos, «cumple en los N años cubiertos», nunca un sí a secas); crecimiento del BPA de al menos un tercio en 10 años con medias de 3 años en los dos extremos (necesita 12 años; si no, desconocido); PER ≤ 15 sobre la media de 3 años del BPA; precio/valor contable ≤ 1,5 o PER × P/VC ≤ 22,5. Cada criterio es `pass`, `fail` o `unknown` (y `covered` en los de varios años).
+
+Decisiones fuera de la spec (anotadas en el plan):
+
+1. **`covered` para los criterios de varios años** (beneficios y dividendos): si todos los años que hay cumplen pero son menos de los pedidos (10 y 20), el veredicto es `covered` con los años a la vista; si alguno falla, `fail`; si falta una cifra en medio, `unknown`. La spec lo exige solo para los dividendos; aplicarlo igual a los beneficios evita un «sí» sobre una historia corta. El resumen cuenta como «pasados» solo los `pass`.
+2. **Deuda a largo plazo = `lt_debt`** (préstamos y bonos no corrientes; los arrendamientos aparte, como en toda la tarea de deuda). Si el emisor no la etiqueta se toma 0 con la marca J y la nota `assumed_zero`, igual que en la deuda financiera.
+3. **Dividendos sin etiquetar = 0 pagados** (nota `assumed_zero`, marca J): un emisor que no paga no etiqueta la línea, y el criterio falla; un pagador cuyo concepto no esté en el mapeo saldría igual como `fail`, por eso la nota va a la vista.
+4. **Beneficio ≤ 0 en el PER o BPA medio ≤ 0 → el criterio falla** (no se cumple «PER ≤ 15» con beneficios nulos), mientras que el ratio sigue siendo `not_meaningful`. En cambio, un BPA inicial ≤ 0 en el crecimiento deja el criterio en `unknown`: un crecimiento desde pérdidas no es medible, y no se sabe si Graham lo aprobaría.
+5. **Comparaciones sin redondeo**: el tercio se comprueba como `suma_final × 3 ≥ suma_inicial × 4` (las medias de 3 años comparten divisor), para que un crecimiento exactamente de un tercio pase.
+6. **P/VC = capitalización / patrimonio atribuible** (la de la Tarea 10, sin cifras por acción); el PER y el PER × P/VC de Graham usan el BPA medio de 3 años y se niegan, como el PER de la Tarea 10, si el recuento de acciones o un split lo hacen incomparable.
+
+**Files:**
+- Create: `src/valor/metrics/graham.py`, `tests/test_graham.py`, `tests/test_graham_cli.py`
+- Modify: `src/valor/cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `flow_eur`, `balance_eur` (11A); `Grid`, `Val`, `calc`, `missing`, `MARKET` (`calc.py`); `FxBook`, `Rate`, `convert` (`fx.py`); `build_market`, `price_book` (`metrics/market.py`); `current_ratio` (`metrics/ratios.py`); `_judged` (`metrics/blocks.py`); `AnalysisError` (`analysis.py`); `_fx_book`, `_resolve_stored`, `_decimal_arg` (`cli.py`).
+- Produces: en `metrics/graham.py`, `graham(company, facts, quote, fx, *, today, min_revenue_eur=MIN_REVENUE_EUR) -> dict` con `criteria` (siete dicts `{id, label, verdict, why, years, figures, series?, checks?}`), `passed`, `covered`, `failed`, `unknown`, `of`; `valor graham <empresa> [--min-revenue-eur M]`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
 Fichero `tests/test_graham.py`:
 
 ```python
@@ -7099,7 +7906,7 @@ def run(facts=None, *, price="40", currency="USD", check="ok", cover=COVER, fx=N
                               "last_annual": {"filed": "2024-02-15"}})
     quote = None if price is None else QuoteRow(
         "c", "2024-04-01T10:00:00", "manual", D(price), currency, "2024-03-31", None,
-        {"splits": None, "reason": None})
+        {"reason": None})
     out = graham(company, facts or world(), quote, fx or usd_book(), today=TODAY, **kw)
     return {c["id"]: c for c in out["criteria"]}, out
 
@@ -7394,80 +8201,12 @@ def test_the_minimum_must_be_a_number(capsys, env):
 Ejecuta:
 
 ```bash
-.venv/bin/python -m pytest tests/test_eur.py tests/test_graham.py tests/test_graham_cli.py -q -x
+.venv/bin/python -m pytest tests/test_graham.py tests/test_graham_cli.py -q -x
 ```
 
-Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.metrics.eur'`.
+Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.metrics.graham'`.
 
 - [ ] **Step 3: Implementar**
-
-Fichero `src/valor/metrics/eur.py`:
-
-```python
-"""Amounts in euros: flows at the average rate of the fiscal year, balances at the closing rate.
-
-Ratios are never converted (they are the same in any currency). A converted figure depends on an
-ECB rate, which is market data, so it carries the market flag (mark Q) and a note with the rate
-used. A company that already reports in euros is left exactly as it is.
-"""
-
-from __future__ import annotations
-
-from collections.abc import Callable
-from dataclasses import replace
-from datetime import date, timedelta
-from decimal import Decimal
-
-from valor.calc import MARKET, Grid, Val, missing
-from valor.fx import FxBook, Rate
-
-EURO = Rate(Decimal(1), None, "EUR")
-
-
-def fiscal_span(g: Grid, year: int) -> tuple[date, date] | None:
-    """First and last day of a fiscal year: the day after the previous balance sheet date (or 364
-    days back when there is no previous report) up to the balance sheet date."""
-    end = g.period_end(year)
-    if end is None:
-        return None
-    stop = date.fromisoformat(end)
-    before = g.period_end(year - 1)
-    start = date.fromisoformat(before) + timedelta(days=1) if before else stop - timedelta(days=364)
-    return start, stop
-
-
-def _in_euros(val: Val, currency: str | None, rate_of: Callable[[], Rate | str]) -> Val:
-    if val.value is None:
-        return val
-    if currency is None:
-        return missing(f"{val.name}_eur", "reporting_currency_unknown")
-    if currency == "EUR":
-        return val
-    rate = rate_of()
-    if isinstance(rate, str):  # no dates to ask the rate for
-        return missing(f"{val.name}_eur", rate)
-    if rate.value is None:
-        return missing(f"{val.name}_eur", rate.reason or "fx_unavailable")
-    return replace(val, name=f"{val.name}_eur", value=val.value / rate.value,
-                   flags=val.flags | {MARKET}, notes=(*val.notes, f"fx:{currency}:{rate.basis}"))
-
-
-def flow_eur(g: Grid, year: int, val: Val, currency: str | None, fx: FxBook) -> Val:
-    def rate() -> Rate | str:
-        span = fiscal_span(g, year)
-        return "no_balance_sheet_date" if span is None else fx.average(currency or "", *span)
-
-    return _in_euros(val, currency, rate)
-
-
-def balance_eur(g: Grid, year: int, val: Val, currency: str | None, fx: FxBook) -> Val:
-    def rate() -> Rate | str:
-        end = g.period_end(year)
-        return "no_balance_sheet_date" if end is None else fx.closing(
-            currency or "", date.fromisoformat(end))
-
-    return _in_euros(val, currency, rate)
-```
 
 Fichero `src/valor/metrics/graham.py`:
 
@@ -7748,13 +8487,14 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `593 passed` y `All checks passed!`.
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
 En `tools/mutations.toml`, añade al final:
 
 ```toml
+
 [[mutation]]
 task = 11
 file = "src/valor/metrics/graham.py"
@@ -7882,30 +8622,6 @@ old = '    if m.guard:'
 new = '    if False:'
 tests = ["tests/test_graham.py"]
 note = "the PER is computed over an unchecked share count"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/eur.py"
-old = 'value=val.value / rate.value'
-new = 'value=val.value * rate.value'
-tests = ["tests/test_eur.py"]
-note = "an amount is multiplied by the rate instead of divided"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/eur.py"
-old = '+ timedelta(days=1)'
-new = '+ timedelta(days=0)'
-tests = ["tests/test_eur.py"]
-note = "the fiscal year starts on the previous balance sheet date"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/eur.py"
-old = '    if currency == "EUR":'
-new = '    if False:'
-tests = ["tests/test_eur.py"]
-note = "a euro company is marked as converted"
 ```
 
 Ejecuta:
@@ -7914,15 +8630,15 @@ Ejecuta:
 .venv/bin/python tools/mutate.py --task 11
 ```
 
-Esperado: `KILLED   task 11: the size edge is exclusive` y ninguna línea que empiece por SURVIVED ni por BROKEN.
+Esperado: 19 líneas `KILLED   task 11: …` (las 3 de la 11A y estas 16; entre ellas `KILLED   task 11: the size edge is exclusive`) y ninguna que empiece por SURVIVED ni por BROKEN.
 
 - [ ] **Step 6: Commit**
 
 Ejecuta:
 
 ```bash
-git add src/valor/metrics/eur.py src/valor/metrics/graham.py src/valor/cli.py tests/test_eur.py tests/test_graham.py tests/test_graham_cli.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: euro conversion and the seven defensive criteria of Graham"
+git add src/valor/metrics/graham.py src/valor/cli.py tests/test_graham.py tests/test_graham_cli.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: the seven defensive criteria of Graham and valor graham"
 ```
 
 ---
@@ -8033,7 +8749,7 @@ def company(**detail):
 
 def quote(price="10"):
     return QuoteRow("c", "2022-10-21T10:00:00", "manual", D(price), "USD", "2022-10-20", None,
-                    {"splits": None, "reason": None})
+                    {"reason": None})
 
 
 def run(facts=None, *, yearly=None, comp=None, balance=True, price="10"):
@@ -8852,7 +9568,7 @@ def entry(name, currency, scale=1, *, price="10", fx=None, facts=None):
                       detail={"cover_count": COVER, "share_count_check": "ok",
                               "last_annual": {"filed": "2024-02-15"}})
     quote = QuoteRow(name.lower(), "2024-01-15T10:00:00", "manual", D(price), currency,
-                     "2023-12-20", None, {"splits": None, "reason": None})
+                     "2023-12-20", None, {"reason": None})
     return Entry(company, lines(scale) if facts is None else facts, quote,
                  fx or alternating())
 
@@ -9313,9 +10029,9 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ---
 
-### Task 14: `valor report-tables`, las tablas del informe en Markdown determinista
+### Task 14A: `valor report-tables` (1 de 2): el formato y las tablas de cifras
 
-Las tablas que la nota incrusta tal cual: las ocho cifras clave del resumen, la contabilidad a 10 años (resultados, balance, flujo de caja), las métricas a 10 años por grupos, los ratios a precio de hoy, el último periodo (trimestre, acumulado y LTM), los criterios de Graham y la tabla de competencia. `check-note` (Plan 3) exige que las tablas de la nota coincidan **byte a byte** con esta salida, de modo que aquí se fija el formato.
+Primera de las dos partes de `report-tables`. Esta parte escribe `report.py` y las tablas que salen del análisis de una empresa: las ocho cifras clave del resumen, la contabilidad a 10 años (resultados, balance, flujo de caja), las cifras reexpresadas con su valor original, las métricas a 10 años por grupos, la estabilidad y los ratios a precio de hoy. La 14B añade el último periodo, Graham, la competencia, el ensamblado en orden y la orden `valor report-tables`. `check-note` (Plan 3) exige que las tablas de la nota coincidan **byte a byte** con esta salida, de modo que aquí se fija el formato.
 
 Decisiones fuera de la spec (anotadas en el plan):
 
@@ -9323,16 +10039,17 @@ Decisiones fuera de la spec (anotadas en el plan):
 2. **Marca junto a cada cifra** (`15,3 % ✓`, `7,3 % Q`, `1.050,0 ✓!`); una cifra que no está es `— [n]` y el número remite a una nota al pie con el motivo exacto del motor, una por motivo distinto y en orden de aparición.
 3. **Anclas**: cada tabla va entre `<!-- valor-table:<nombre> -->` y `<!-- /valor-table:<nombre> -->`. Son los marcadores que `check-note` y `check-pdf` (Plan 3) buscarán; se fijan aquí para que el Plan 3 los consuma sin reinterpretar.
 4. **Líneas omitidas**: en las tablas de contabilidad una línea sin dato en ningún año no ocupa fila; se nombra en una nota final («Sin dato en ningún año: …»), para no ocultar el hueco. Las etiquetas de las líneas contables son las del gráfico (en inglés, versión 2026.2); traducirlas es un cambio de datos sin efecto en las cifras que se decide en el Plan 4 con la skill.
-5. **Sin último periodo** no se emite tabla: el resultado trae `latest_note` con la línea única que exige la spec. Sin pares no hay tabla de competencia.
-6. **Mismos números que `metrics`**: el comando acepta `--years`, `--fcf-window`, `--lynch` y `--cost-of-capital` como `valor metrics` y `--min-revenue-eur` como `valor graham`, para que el informe pueda reproducir exactamente lo que se consultó.
+5. **Aviso de ASC 606 (la spec manda marcar en las tablas todo promedio o ratio que cruce un cambio de base).** Una tabla cuyos años cruzan la adopción de ASC 606 (2018) lleva una línea fija al pie: `ASC 606 (ingresos de contratos con clientes, 2018): …`. La regla es `min(años) < 2018 <= max(años)`: una ventana que empieza en 2018 ya está entera en la base nueva y no avisa. Los años de una tabla por años son sus columnas; los de una cifra suelta (resumen, ratios a precio de hoy, estabilidad) son los que salen de su rastro (`detail.years_used` y los `@año` de `inputs`); una cifra sin año en el rastro (el precio, la capitalización) no cuenta, porque no es de ningún ejercicio. No llevan el aviso el balance ni el flujo de caja, que no miden ingresos. Es solo el aviso visible: la lectura de las políticas de cada empresa para decir *si* hubo ajuste, y la bandera `basis_break` en las cifras, siguen siendo del Plan 4.
+6. **Tabla `restatements`** (spec: «`restated` con el valor original y la nota citada»): una fila por cifra de la contabilidad con la bandera `restated`, con el año, el valor original, el vigente con su marca (`R`), el informe original y el informe que lo corrige (`detail.original_value`, `original_document`, `restated_in` del Plan 1). Solo existe si hay alguna: sin reexpresiones no se emite tabla, igual que el último periodo sin informe intermedio. Va tras la contabilidad. La *nota citada* del informe que reexpresa es lectura de la skill (Plan 4); aquí se da el informe, no la nota.
+7. **Tabla `metrics_stability`**: desviación típica, mínimo y máximo del crecimiento de ventas, el margen EBIT y el ROIC (lo que `analyse` ya calcula) y, al pie, la línea fija «Desviación típica muestral (n − 1), no poblacional», para que quien lea la tabla sepa cuál es (Task 9, decisión 2).
 
 **Files:**
-- Create: `src/valor/report.py`, `tests/test_report.py`, `tests/test_report_cli.py`
-- Modify: `src/valor/cli.py`, `tools/mutations.toml`
+- Create: `src/valor/report.py`, `tests/test_report.py`
+- Modify: `tools/mutations.toml`
 
 **Interfaces:**
-- Consumes: `analyse` (`analysis.py`), `graham`, `latest`, `compare`, `Entry`, `_accounts`, `_entry`, `_fx_book`, `_resolve_stored`, `_decimal_arg` (`cli.py`).
-- Produces: en `report.py`, `spanish(value, places)`, `figure(cell, kind, notes)`, `table(...)`, `summary_figures`, `accounts_tables`, `metrics_tables`, `market_table`, `latest_tables`, `graham_table`, `compare_table`, `report_tables(analysis, accounts, graham, latest, comparison) -> dict[str, str]`, `TABLE_ORDER`, `METRIC_GROUPS`; `valor report-tables <empresa> [--peers <par>...]` con `order`, `tables`, `markdown` y, si no hay informe intermedio, `latest_note`.
+- Consumes: la forma de las respuestas de `analyse` (`analysis.py`, Task 10B) y de `_accounts` (`cli.py`, Plan 1); esta parte no importa nada de ellos, trabaja sobre sus diccionarios.
+- Produces: en `report.py`, `spanish(value, places)`, `figure(cell, kind, notes)`, `table(...)`, `Notes`, `crosses_asc606`, `cell_years`, `ASC606_NOTE`, `summary_figures`, `accounts_tables`, `restatements_table`, `metrics_tables`, `stability_table`, `market_table`, `TABLE_ORDER` (con los nombres de todas las tablas del informe: los de la 14B figuran en la lista pero se escriben allí), `METRIC_GROUPS`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -9344,16 +10061,16 @@ from decimal import Decimal
 import pytest
 
 from valor.report import (
+    ASC606_NOTE,
     METRIC_GROUPS,
-    TABLE_ORDER,
     accounts_tables,
-    compare_table,
-    graham_table,
-    latest_tables,
+    cell_years,
+    crosses_asc606,
     market_table,
     metrics_tables,
-    report_tables,
+    restatements_table,
     spanish,
+    stability_table,
     summary_figures,
 )
 
@@ -9414,6 +10131,42 @@ def test_the_summary_table_is_exactly_this_markdown():
         "<!-- /valor-table:summary_figures -->"])
 
 
+def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_adoption():
+    analysis = analysis_stub()
+    analysis["fiscal_years"] = [2013, 2023]  # a wide horizon alone does not trigger the note
+    assert "ASC 606" not in summary_figures(analysis)
+    cagr = analysis["series"]["growth"]["revenue_cagr10"]["2023"]
+    cagr["inputs"] = ["revenue@2013", "revenue@2023"]
+    assert summary_figures(analysis).endswith(
+        f"- [1] insufficient_history:eps_cagr10\n{ASC606_LINE}\n<!-- /valor-table:summary_figures -->")
+    cagr["inputs"] = ["revenue@2018", "revenue@2023"]
+    assert "ASC 606" not in summary_figures(analysis)
+
+
+ASC606_LINE = ("- ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
+               "las cifras de ingresos, y las que se calculan con ellas, pueden no ser comparables "
+               "entre antes y después")
+
+
+@pytest.mark.parametrize("years, crosses", [
+    ([2017, 2018], True), ([2013, 2023], True), ([2010], False), ([2018, 2019], False),
+    ([2019, 2023], False), ([], False)])
+def test_a_window_crosses_asc_606_only_if_it_starts_before_2018_and_reaches_it(years, crosses):
+    assert crosses_asc606(years) is crosses  # a window that starts in 2018 is all on the new basis
+
+
+def test_the_note_is_the_fixed_line_the_tables_print():
+    assert "- " + ASC606_NOTE == ASC606_LINE
+
+
+def test_the_years_of_a_figure_come_from_its_window_and_its_inputs():
+    assert cell_years(cell("1")) == set()  # the price, the market cap: no year in the trace
+    assert cell_years(cell("1") | {"inputs": ["revenue@2013", "price", "revenue@2023"]}) == {2013, 2023}
+    assert cell_years(cell("1") | {"detail": {"years_used": [2019, 2020]}}) == {2019, 2020}
+    assert cell_years(cell(None) | {"inputs": ["revenue@2013"]}) == set()  # no figure, no years
+    assert cell_years(None) == set()
+
+
 def accounts_stub():
     def line(item, label, statement, unit, values):
         return {"line_item": item, "label": label, "statement": statement, "unit": unit,
@@ -9450,6 +10203,54 @@ def test_an_accounts_table_has_the_marks_and_a_footnote_for_each_gap():
     assert tables["accounts_bs"].endswith(
         "- Sin dato en ningún año: st_debt\n<!-- /valor-table:accounts_bs -->")
     assert "| Cash from operations | -30,0 ✓ | 40,0 ✓ |" in tables["accounts_cf"]
+    assert "ASC 606" not in tables["accounts_is"]  # 2022-2023 starts after the adoption
+
+
+def test_the_income_statement_of_a_window_that_crosses_2018_says_so_the_other_tables_do_not():
+    stub = accounts_stub()
+    stub["fiscal_years"] = [2017, 2018, 2019]
+    tables = accounts_tables(stub)
+    assert tables["accounts_is"].endswith(f"\n{ASC606_LINE}\n<!-- /valor-table:accounts_is -->")
+    assert "ASC 606" not in tables["accounts_bs"] and "ASC 606" not in tables["accounts_cf"]
+    stub["fiscal_years"] = [2018, 2019]
+    assert "ASC 606" not in accounts_tables(stub)["accounts_is"]
+
+
+def restated_accounts_stub():
+    stub = accounts_stub()
+    revenue, eps = stub["lines"][0]["values"]["2022"], stub["lines"][1]["values"]["2022"]
+    revenue.update(mark="✓R", flags=["restated"], detail={
+        "original_value": "980000000", "original_document": "A2022", "restated_in": "A2023"})
+    eps.update(mark="✓R", flags=["restated"], detail={
+        "original_value": "2.4", "original_document": "A2022", "restated_in": "A2023"})
+    return stub
+
+
+def test_the_restatements_table_gives_the_original_value_and_the_report_that_corrected_it():
+    assert restatements_table(restated_accounts_stub()) == "\n".join([
+        "<!-- valor-table:restatements -->",
+        "**Cifras reexpresadas (millones de USD, salvo por acción)**",
+        "",
+        "| Línea | Año | Original | Vigente | Informe original | Reexpresado en |",
+        "|---|---:|---:|---:|---:|---:|",
+        "| Revenue | 2022 | 980,0 | 1.000,0 ✓R | A2022 | A2023 |",
+        "| Diluted EPS | 2022 | 2,40 | 2,50 ✓R | A2022 | A2023 |",
+        "",
+        "- Original: el valor del primer informe en que aparece; vigente: el del informe más "
+        "reciente, con su marca",
+        "<!-- /valor-table:restatements -->"])
+    assert restatements_table(accounts_stub()) is None  # no restated figure: no table
+
+
+def test_a_restated_figure_with_no_original_on_record_still_has_its_row():
+    stub = restated_accounts_stub()
+    del stub["lines"][0]["values"]["2022"]["detail"]
+    assert "| Revenue | 2022 | — | 1.000,0 ✓R | — | — |" in restatements_table(stub)
+
+
+def test_the_accounts_tables_show_the_r_mark_beside_the_restated_figure():
+    assert "| Revenue | 1.000,0 ✓R | 1.234,5 ✓ |" in accounts_tables(
+        restated_accounts_stub())["accounts_is"]
 
 
 def metrics_stub():
@@ -9472,6 +10273,53 @@ def test_the_metric_tables_format_each_row_by_its_kind():
         "acción)**\n\n| Métrica | 2023 |\n|---|---:|\n")
 
 
+def test_the_metric_tables_of_a_window_that_crosses_2018_carry_the_note():
+    stub = metrics_stub()
+    assert all("ASC 606" not in text for text in metrics_tables(stub).values())
+    stub["fiscal_years"] = [2017, 2018]
+    assert all(text.endswith(f"\n{ASC606_LINE}\n<!-- /valor-table:{name} -->")
+               for name, text in metrics_tables(stub).items())
+
+
+def stability_stub():
+    def row(stdev, low, high):
+        return {"stdev": cell(stdev), "min": cell(low), "max": cell(high)}
+
+    return {"revenue_growth": row("0.0517", "-0.02", "0.18"),
+            "ebit_margin": row("0.0123", "0.2", "0.25"),
+            "roic": {"stdev": cell(None, reason="insufficient_history:needs_3_values"),
+                     "min": cell(None, reason="insufficient_history:needs_3_values"),
+                     "max": cell(None, reason="insufficient_history:needs_3_values")}}
+
+
+def test_the_stability_table_says_the_deviation_is_the_sample_one():
+    analysis = {**analysis_stub(), "stability": stability_stub()}
+    assert stability_table(analysis) == "\n".join([
+        "<!-- valor-table:metrics_stability -->",
+        "**Estabilidad (sobre los años que se muestran)**",
+        "",
+        "| Métrica | Desviación típica | Mínimo | Máximo |",
+        "|---|---:|---:|---:|",
+        "| Crecimiento de ventas | 5,2 % ✓ | -2,0 % ✓ | 18,0 % ✓ |",
+        "| Margen EBIT | 1,2 % ✓ | 20,0 % ✓ | 25,0 % ✓ |",
+        "| ROIC | — [1] | — [1] | — [1] |",
+        "",
+        "- [1] insufficient_history:needs_3_values",
+        "- Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
+        "muestra de la historia de la empresa",
+        "<!-- /valor-table:metrics_stability -->"])
+
+
+def test_the_stability_table_carries_the_asc_606_note_when_its_window_crosses_2018():
+    window = {"inputs": ["ebit_margin@2016", "ebit_margin@2023"]}
+    analysis = {**analysis_stub(), "stability": stability_stub()}
+    for row in analysis["stability"].values():
+        for part in row.values():
+            part.update(window)
+    assert ASC606_LINE in stability_table(analysis)
+    assert ASC606_LINE not in stability_table({**analysis_stub(), "stability": stability_stub()})
+
+
 def test_the_market_table_names_the_year_of_each_ratio():
     analysis = analysis_stub()
     analysis["market"] = {
@@ -9485,6 +10333,517 @@ def test_the_market_table_names_the_year_of_each_ratio():
     assert "| PER (BPA 2023) | 12,5x Q |" in text
     assert "| Precio / valor contable (2023) | — [1] |" in text
     assert "| Rentabilidad FCF sobre VE ajustado (5 años) | 7,3 % Q |" in text
+    assert "ASC 606" not in text  # the price and the market cap have no year in their trace
+
+
+def test_the_market_table_notes_asc_606_when_a_yield_window_spans_the_adoption():
+    analysis = analysis_stub()
+    window = {"years_used": [2017, 2018, 2019, 2020, 2021]}
+    analysis["market"] = {
+        "price": cell("10", "Q"), "market_cap": cell(1_000_000_000, "Q"), "ev": {},
+        "ratios": {"per": cell("12.5", "Q"), "ev_ebit": cell("9.5", "Q"), "price_book": cell("1.2", "Q")},
+        "yields": {"fcf_yield_adjusted_last5": cell("0.0725", "Q") | {"detail": window}}}
+    assert market_table(analysis).endswith(f"\n\n{ASC606_LINE}\n<!-- /valor-table:market -->")
+    window["years_used"] = [2019, 2020, 2021, 2022, 2023]
+    assert "ASC 606" not in market_table(analysis)
+```
+
+- [ ] **Step 2: Ver fallar**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest tests/test_report.py -q -x
+```
+
+Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.report'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/report.py`:
+
+```python
+"""The tables of the report as Markdown, deterministic and in Spanish formatting.
+
+Everything here is a pure function of the engine's own answers (``analyse``, ``graham``,
+``latest``, ``compare`` and the accounts), so the same stored data always gives the same bytes:
+``check-note`` (Plan 3) compares the tables of a note against this output byte for byte. A
+table is wrapped in two HTML comments naming it (the anchors), carries its caption with the
+units, shows a mark beside every figure and a numbered footnote for every figure that is not
+there (``—``), with the reason.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+MILLION = Decimal(1_000_000)
+PERCENT = Decimal("0.01")  # a fraction is shown as a percentage by dividing by it
+NO_VALUE = "—"
+
+# ``restatements``, ``latest_*`` and ``compare`` exist only when there is something to show.
+TABLE_ORDER = (
+    "summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
+    "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
+    "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "graham",
+    "compare")
+
+ASC606_YEAR = 2018
+ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
+               "las cifras de ingresos, y las que se calculan con ellas, pueden no ser comparables "
+               "entre antes y después")
+STDEV_NOTE = ("Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
+              "muestra de la historia de la empresa")
+YEAR_IN_INPUT = re.compile(r"@(\d{4})")
+
+
+def spanish(value: Decimal, places: int) -> str:
+    """1234567.891 with one place is ``1.234.567,9``: decimal comma, dot for thousands, ties up."""
+    rounded = value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    sign = "-" if rounded < 0 else ""
+    text = f"{abs(rounded):,.{places}f}"
+    return sign + text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def crosses_asc606(years: Iterable[int]) -> bool:
+    """True if the years start before ASC 606 (2018) and reach it; a window that starts in 2018
+    is already all on the new basis. Only the visible warning: whether a company adjusted its
+    figures is for the accounting-policy reading (Plan 4)."""
+    found = list(years)
+    return bool(found) and min(found) < ASC606_YEAR <= max(found)
+
+
+def asc606_extra(years: Iterable[int]) -> list[str]:
+    return [ASC606_NOTE] if crosses_asc606(years) else []
+
+
+def cell_years(cell: dict[str, Any] | None) -> set[int]:
+    """The fiscal years a figure draws on: its window (``detail.years_used``) and the ``@year`` of
+    the inputs it was computed from. A figure with no year in its trace (the price, the market
+    cap) or with no value has none."""
+    if cell is None or cell.get("value") is None:
+        return set()
+    years = {int(y) for y in (cell.get("detail") or {}).get("years_used", ())}
+    for text in cell.get("inputs", ()):
+        years.update(int(y) for y in YEAR_IN_INPUT.findall(text))
+    return years
+
+
+# How a figure is shown: (scale applied to the value, decimals, suffix).
+KINDS: dict[str, tuple[Decimal, int, str]] = {
+    "millions": (MILLION, 1, ""), "pct": (PERCENT, 1, " %"), "times": (Decimal(1), 1, "x"),
+    "plain": (Decimal(1), 2, ""), "int": (Decimal(1), 0, "")}
+UNIT_KIND = {"currency": "millions", "per_share": "plain", "shares": "millions"}
+
+
+class Notes:
+    """The numbered footnotes of one table: one per distinct reason, in order of appearance."""
+
+    def __init__(self) -> None:
+        self.items: list[str] = []
+
+    def ref(self, reason: str | None) -> int:
+        text = reason or "no_reason"
+        if text not in self.items:
+            self.items.append(text)
+        return self.items.index(text) + 1
+
+
+def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
+    """One cell: the number in Spanish format and its mark, or ``—`` and a footnote."""
+    if cell is None or cell.get("value") is None:
+        return f"{NO_VALUE} [{notes.ref(cell.get('reason') if cell else 'not_computed')}]"
+    scale, places, suffix = KINDS[kind]
+    return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix} {cell['mark']}"
+
+
+def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequence[str]],
+          notes: Notes, extra: Sequence[str] = ()) -> str:
+    out = [f"<!-- valor-table:{name} -->", f"**{caption}**", "",
+           "| " + " | ".join(header) + " |",
+           "|---|" + "---:|" * (len(header) - 1)]
+    out += ["| " + " | ".join(row) + " |" for row in rows]
+    if notes.items or extra:
+        out.append("")
+        out += [f"- [{i}] {text}" for i, text in enumerate(notes.items, start=1)]
+        out += [f"- {text}" for text in extra]
+    out.append(f"<!-- /valor-table:{name} -->")
+    return "\n".join(out)
+
+
+# ---- the summary figures ---------------------------------------------------------------------
+
+
+def summary_figures(analysis: dict[str, Any]) -> str:
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    series, market, avg = analysis["series"], analysis["market"], analysis["averages"]
+    picks: list[tuple[str, str, dict[str, Any] | None]] = [
+        ("ROCE medio (5 años)", "pct", avg["roce"]["last5"]),
+        ("ROIC medio (5 años)", "pct", avg["roic"]["last5"]),
+        ("Rentabilidad FCF sobre VE ajustado (5 años)", "pct",
+         market["yields"].get("fcf_yield_adjusted_last5")),
+        ("Rentabilidad FCF sobre VE conservador (5 años)", "pct",
+         market["yields"].get("fcf_yield_conservative_last5")),
+        ("Deuda financiera neta / EBIT", "times", series["solidity"]["net_debt_ebit"][last]),
+        ("Cobertura de intereses", "times", series["solidity"]["interest_cover"][last]),
+        ("Ventas, CAGR 10 años", "pct", series["growth"]["revenue_cagr10"][last]),
+        ("BPA diluido, CAGR 10 años", "pct", series["growth"]["eps_diluted_cagr10"][last])]
+    notes = Notes()
+    rows = [[label, figure(cell, kind, notes)] for label, kind, cell in picks]
+    years = set().union(*(cell_years(cell) for _, _, cell in picks))
+    return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
+                 notes, asc606_extra(years))
+
+
+# ---- the accounts and the metrics, line by years ---------------------------------------------
+
+STATEMENTS = (("accounts_is", "is", "Cuenta de resultados"), ("accounts_bs", "bs", "Balance"),
+              ("accounts_cf", "cf", "Flujo de caja"))
+
+
+def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
+    years = [str(y) for y in accounts["fiscal_years"]]
+    unit = f"millones de {accounts['currency']}, salvo por acción"
+    out = {}
+    for name, statement, title in STATEMENTS:
+        notes, rows, omitted = Notes(), [], []
+        for line in accounts["lines"]:
+            if line["statement"] != statement:
+                continue
+            cells = [line["values"].get(y) for y in years]
+            if all(c is None or c["value"] is None for c in cells):
+                omitted.append(line["line_item"])
+                continue
+            kind = UNIT_KIND[line["unit"]]
+            rows.append([line["label"], *(figure(c, kind, notes) for c in cells)])
+        extra = [f"Sin dato en ningún año: {', '.join(omitted)}"] if omitted else []
+        if statement == "is":  # the balance and the cash flow do not measure revenue
+            extra += asc606_extra(int(y) for y in years)
+        out[name] = table(name, f"{title} ({unit})", ["Línea", *years], rows, notes, extra)
+    return out
+
+
+def restatements_table(accounts: dict[str, Any]) -> str | None:
+    """One row per restated figure, with the original value and the two reports; ``None`` if no
+    figure was restated."""
+    rows = []
+    for line in accounts["lines"]:
+        kind = UNIT_KIND[line["unit"]]
+        scale, places, _ = KINDS[kind]
+        for year in sorted(line["values"], key=int):
+            cell = line["values"][year]
+            if "restated" not in (cell.get("flags") or ()) or cell.get("value") is None:
+                continue
+            detail = cell.get("detail") or {}
+            original = detail.get("original_value")
+            rows.append([
+                line["label"], year,
+                NO_VALUE if original is None else spanish(Decimal(str(original)) / scale, places),
+                figure(cell, kind, Notes()), detail.get("original_document") or NO_VALUE,
+                detail.get("restated_in") or NO_VALUE])
+    if not rows:
+        return None
+    extra = ["Original: el valor del primer informe en que aparece; vigente: el del informe más "
+             "reciente, con su marca"]
+    return table("restatements",
+                 f"Cifras reexpresadas (millones de {accounts['currency']}, salvo por acción)",
+                 ["Línea", "Año", "Original", "Vigente", "Informe original", "Reexpresado en"],
+                 rows, Notes(), extra)
+
+
+# (id in the answer of ``analyse``, label, how it is shown)
+METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
+    "metrics_returns": ("Rentabilidad", "returns", [
+        ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
+        ("roic_with_leases", "ROIC con arrendamientos", "pct"), ("tax_rate", "Tasa impositiva", "pct"),
+        ("gross_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct"),
+        ("net_margin", "Margen neto", "pct")]),
+    "metrics_cash": ("Caja", "cash", [
+        ("capex", "Capex", "millions"), ("maintenance_capex", "Capex de mantenimiento", "millions"),
+        ("fcf", "FCF", "millions"), ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
+        ("fcf_simple", "FCF simple", "millions"), ("fcf_minus_sbc", "FCF menos SBC", "millions"),
+        ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
+        ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
+    "metrics_solidity": ("Solidez", "solidity", [
+        ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
+        ("net_debt", "Deuda financiera neta", "millions"), ("leases", "Arrendamientos", "millions"),
+        ("net_debt_ebit", "Deuda neta / EBIT", "times"),
+        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "times"),
+        ("interest_cover", "Cobertura de intereses", "times"),
+        ("current_ratio", "Ratio corriente", "times"),
+        ("goodwill_equity", "Fondo de comercio / patrimonio", "pct"),
+        ("goodwill_assets", "Fondo de comercio / activos", "pct")]),
+    "metrics_growth": ("Crecimiento", "growth", [
+        ("revenue_yoy", "Ventas, variación anual", "pct"), ("ebit_yoy", "EBIT, variación anual", "pct"),
+        ("eps_diluted_yoy", "BPA, variación anual", "pct"), ("fcf_yoy", "FCF, variación anual", "pct"),
+        ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"), ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
+        ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
+        ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
+    "metrics_per_share": ("Por acción", "per_share", [
+        ("eps_diluted", "BPA diluido", "plain"), ("shares_diluted", "Acciones diluidas (M)", "millions"),
+        ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
+        ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
+}
+
+
+def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    years = [str(y) for y in analysis["fiscal_years"]]
+    unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
+    out = {}
+    for name, (title, group, rows_def) in METRIC_GROUPS.items():
+        notes = Notes()
+        rows = [[label, *(figure(analysis["series"][group][key].get(y), kind, notes)
+                          for y in years)] for key, label, kind in rows_def]
+        out[name] = table(name, f"{title} ({unit})", ["Métrica", *years], rows, notes,
+                          asc606_extra(int(y) for y in years))
+    return out
+
+
+STABILITY_ROWS = (("revenue_growth", "Crecimiento de ventas"), ("ebit_margin", "Margen EBIT"),
+                  ("roic", "ROIC"))
+
+
+def stability_table(analysis: dict[str, Any]) -> str:
+    notes, rows, cells = Notes(), [], []
+    for key, label in STABILITY_ROWS:
+        parts = analysis["stability"][key]
+        cells += parts.values()
+        rows.append([label, *(figure(parts[part], "pct", notes) for part in ("stdev", "min", "max"))])
+    years = set().union(*(cell_years(c) for c in cells))
+    return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
+                 ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
+                 [STDEV_NOTE, *asc606_extra(years)])
+
+
+EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
+         "pension_associates": "con pensiones y asociadas", "conservative": "conservador"}
+YIELD_KIND_ES = {"adjusted": "ajustado", "adjusted_with_leases": "ajustado con arrendamientos",
+                 "conservative": "conservador"}
+YIELD_WINDOW_ES = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
+
+
+def _yield_label(key: str) -> str:
+    kind, window = key.removeprefix("fcf_yield_").rsplit("_", 1)
+    return f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]} ({YIELD_WINDOW_ES[window]})"
+
+
+def market_table(analysis: dict[str, Any]) -> str:
+    market, notes = analysis["market"], Notes()
+    last = analysis["latest_balance"]["fiscal_year"]
+    rows = [["Precio", figure(market["price"], "plain", notes)],
+            ["Capitalización (M)", figure(market["market_cap"], "millions", notes)],
+            *[[f"VE {EV_ES[key]} (M)", figure(cell, "millions", notes)]
+              for key, cell in market["ev"].items()],
+            [f"PER (BPA {last})", figure(market["ratios"]["per"], "times", notes)],
+            [f"VE / EBIT ({last})", figure(market["ratios"]["ev_ebit"], "times", notes)],
+            [f"Precio / valor contable ({last})", figure(market["ratios"]["price_book"], "times",
+                                                          notes)],
+            *[[_yield_label(key), figure(cell, "pct", notes)]
+              for key, cell in market["yields"].items()]]
+    cells = [market["price"], market["market_cap"], *market["ev"].values(),
+             *market["ratios"].values(), *market["yields"].values()]
+    years = set().union(*(cell_years(c) for c in cells))
+    return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
+                 rows, notes, asc606_extra(years))
+```
+
+- [ ] **Step 4: Ver pasar la suite entera y el linter**
+
+Ejecuta:
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check .
+```
+
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)'
+new = 'value.quantize(Decimal(1).scaleb(-places))'
+tests = ["tests/test_report.py"]
+note = "a tie is rounded to even"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '.replace("\0", ".")'
+new = '.replace("\0", ",")'
+tests = ["tests/test_report.py"]
+note = "the thousands separator is a comma"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if text not in self.items:'
+new = 'if True:'
+tests = ["tests/test_report.py"]
+note = "the same reason gets one footnote per cell"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix} {cell['mark']}"'''
+new = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix}"'''
+tests = ["tests/test_report.py"]
+note = "the mark is left off the figure"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '"|---|" + "---:|" * (len(header) - 1)'
+new = '"|---|" + "---|" * (len(header) - 1)'
+tests = ["tests/test_report.py"]
+note = "the numeric columns are not right-aligned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if all(c is None or c["value"] is None for c in cells):'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "a line with no figure in any year takes a row"
+```
+
+En `tools/mutations.toml`, añade también:
+
+```toml
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'return bool(found) and min(found) < ASC606_YEAR <= max(found)'
+new = 'return bool(found) and min(found) <= ASC606_YEAR <= max(found)'
+tests = ["tests/test_report.py"]
+note = "a window that starts in 2018 is flagged as crossing it"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if statement == "is":  # the balance and the cash flow do not measure revenue'
+new = 'if True:  # the balance and the cash flow do not measure revenue'
+tests = ["tests/test_report.py"]
+note = "the balance and the cash flow carry the ASC 606 note"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if "restated" not in (cell.get("flags") or ()) or cell.get("value") is None:'
+new = 'if cell.get("value") is None:'
+tests = ["tests/test_report.py"]
+note = "every figure is listed as restated"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '[STDEV_NOTE, *asc606_extra(years)]'
+new = 'asc606_extra(years)'
+tests = ["tests/test_report.py"]
+note = "the stability table does not say which deviation it shows"
+```
+
+Ejecuta:
+
+```bash
+.venv/bin/python tools/mutate.py --task 14
+```
+
+Esperado: diez líneas `KILLED   task 14: …` (la primera, `KILLED   task 14: a tie is rounded to even`) y ninguna que empiece por SURVIVED ni por BROKEN.
+
+- [ ] **Step 6: Commit**
+
+Ejecuta:
+
+```bash
+.venv/bin/python tools/mutate.py --task 14
+```
+
+Esperado: diez líneas `KILLED   task 14: …` (la primera, `KILLED   task 14: a tie is rounded to even`) y ninguna que empiece por SURVIVED ni por BROKEN.
+
+- [ ] **Step 6: Commit**
+
+Ejecuta:
+
+```bash
+git add src/valor/report.py tests/test_report.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: report tables, Spanish formatting, restatements, stability and the ASC 606 note"
+```
+
+---
+
+### Task 14B: `valor report-tables` (2 de 2): último periodo, Graham, competencia y la orden
+
+Segunda parte. Se añaden a `report.py` las tablas del último periodo (trimestre, acumulado y LTM), los criterios de Graham y la competencia, `report_tables` (todas en el orden del informe, con la de reexpresiones tras la contabilidad si existe) y la orden `valor report-tables`, que llama a las mismas funciones que `metrics`, `graham`, `latest` y `compare`.
+
+Decisiones fuera de la spec (anotadas en el plan):
+
+1. **Sin último periodo** no se emite tabla: el resultado trae `latest_note` con la línea única que exige la spec. Sin pares no hay tabla de competencia.
+2. **Mismos números que `metrics`**: el comando acepta `--years`, `--fcf-window`, `--lynch` y `--cost-of-capital` como `valor metrics` y `--min-revenue-eur` como `valor graham`, para que el informe pueda reproducir exactamente lo que se consultó.
+
+**Files:**
+- Create: `tests/test_report_cli.py`
+- Modify: `src/valor/report.py`, `src/valor/cli.py`, `tests/test_report.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `analyse` (`analysis.py`), `graham`, `latest`, `compare`, `Entry`, `_accounts`, `_entry`, `_fx_book`, `_resolve_stored`, `_decimal_arg` (`cli.py`); `Notes`, `figure`, `table`, `cell_years`, `restatements_table`, `TABLE_ORDER` (14A).
+- Produces: en `report.py`, `latest_tables`, `graham_table`, `compare_table`, `report_tables(analysis, accounts, graham, latest, comparison) -> dict[str, str]`; `valor report-tables <empresa> [--peers <par>...]` con `order`, `tables`, `markdown` y, si no hay informe intermedio, `latest_note`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+En `tests/test_report.py`, sustituye:
+
+```python
+from valor.report import (
+    ASC606_NOTE,
+    METRIC_GROUPS,
+    accounts_tables,
+    cell_years,
+    crosses_asc606,
+    market_table,
+    metrics_tables,
+    restatements_table,
+    spanish,
+    stability_table,
+    summary_figures,
+)
+```
+
+por:
+
+```python
+from valor.report import (
+    ASC606_NOTE,
+    METRIC_GROUPS,
+    TABLE_ORDER,
+    accounts_tables,
+    cell_years,
+    compare_table,
+    crosses_asc606,
+    graham_table,
+    latest_tables,
+    market_table,
+    metrics_tables,
+    report_tables,
+    restatements_table,
+    spanish,
+    stability_table,
+    summary_figures,
+)
+```
+
+En `tests/test_report.py`, añade al final:
+
+```python
 
 
 def latest_stub(ytd=True):
@@ -9570,15 +10929,24 @@ def full_analysis():
               "ratios": {"per": cell("12.5", "Q"), "ev_ebit": cell("9.5", "Q"),
                          "price_book": cell("1.2", "Q")},
               "yields": analysis_stub()["market"]["yields"]}
-    return {**analysis_stub(), "series": metrics_stub()["series"], "market": market}
+    return {**analysis_stub(), "series": metrics_stub()["series"], "market": market,
+            "stability": stability_stub()}
 
 
 def test_the_tables_come_in_report_order_and_are_the_same_every_time():
     args = (full_analysis(), accounts_stub(), graham_stub(), latest_stub(), compare_stub())
     first, second = report_tables(*args), report_tables(*args)
     assert first == second
-    assert list(first) == list(TABLE_ORDER)
-    assert list(report_tables(*args[:4], None)) == [n for n in TABLE_ORDER if n != "compare"]
+    assert list(first) == [n for n in TABLE_ORDER if n != "restatements"]  # none is restated here
+    assert list(report_tables(*args[:4], None)) == [
+        n for n in TABLE_ORDER if n not in ("compare", "restatements")]
+
+
+def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
+    args = (full_analysis(), restated_accounts_stub(), graham_stub(), latest_stub(), compare_stub())
+    order = list(report_tables(*args))
+    assert order == list(TABLE_ORDER)
+    assert order[order.index("accounts_cf") + 1] == "restatements"
 ```
 
 Fichero `tests/test_report_cli.py`:
@@ -9633,7 +11001,9 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     code, first = run(capsys, env, "report-tables", "ACME")
     _, second = run(capsys, env, "report-tables", "ACME")
     assert code == 0 and first == second
-    assert first["order"] == [n for n in TABLE_ORDER if n != "compare"]
+    # `restatements` exists only if some figure was restated: it may or may not be there
+    assert [n for n in first["order"] if n != "restatements"] == [
+        n for n in TABLE_ORDER if n not in ("compare", "restatements")]
     assert first["markdown"] == "\n\n".join(first["tables"][n] for n in first["order"])
     text = first["tables"]["accounts_is"]
     assert text.startswith("<!-- valor-table:accounts_is -->\n**Cuenta de resultados (millones de USD")
@@ -9666,212 +11036,22 @@ Ejecuta:
 .venv/bin/python -m pytest tests/test_report.py tests/test_report_cli.py -q -x
 ```
 
-Esperado: error de recolección con `ModuleNotFoundError: No module named 'valor.report'`.
+Esperado: error de recolección con `ImportError: cannot import name 'compare_table' from 'valor.report'`.
 
 - [ ] **Step 3: Implementar**
 
-Fichero `src/valor/report.py`:
+En `src/valor/report.py`, sustituye:
 
 ```python
-"""The tables of the report as Markdown, deterministic and in Spanish formatting.
-
-Everything here is a pure function of the engine's own answers (``analyse``, ``graham``,
-``latest``, ``compare`` and the accounts), so the same stored data always gives the same bytes:
-``check-note`` (Plan 3) compares the tables of a note against this output byte for byte. A
-table is wrapped in two HTML comments naming it (the anchors), carries its caption with the
-units, shows a mark beside every figure and a numbered footnote for every figure that is not
-there (``—``), with the reason.
-"""
-
-from __future__ import annotations
-
-from collections.abc import Iterable, Sequence
-from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
-
-MILLION = Decimal(1_000_000)
-PERCENT = Decimal("0.01")  # a fraction is shown as a percentage by dividing by it
-NO_VALUE = "—"
-
-TABLE_ORDER = (
-    "summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "metrics_returns",
-    "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share", "market",
-    "latest_quarter", "latest_ytd", "latest_ltm", "graham", "compare")
-
-
-def spanish(value: Decimal, places: int) -> str:
-    """1234567.891 with one place is ``1.234.567,9``: decimal comma, dot for thousands, ties up."""
-    rounded = value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
-    sign = "-" if rounded < 0 else ""
-    text = f"{abs(rounded):,.{places}f}"
-    return sign + text.replace(",", "\0").replace(".", ",").replace("\0", ".")
-
-
-# How a figure is shown: (scale applied to the value, decimals, suffix).
-KINDS: dict[str, tuple[Decimal, int, str]] = {
-    "millions": (MILLION, 1, ""), "pct": (PERCENT, 1, " %"), "times": (Decimal(1), 1, "x"),
-    "plain": (Decimal(1), 2, ""), "int": (Decimal(1), 0, "")}
-UNIT_KIND = {"currency": "millions", "per_share": "plain", "shares": "millions"}
-
-
-class Notes:
-    """The numbered footnotes of one table: one per distinct reason, in order of appearance."""
-
-    def __init__(self) -> None:
-        self.items: list[str] = []
-
-    def ref(self, reason: str | None) -> int:
-        text = reason or "no_reason"
-        if text not in self.items:
-            self.items.append(text)
-        return self.items.index(text) + 1
-
-
-def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
-    """One cell: the number in Spanish format and its mark, or ``—`` and a footnote."""
-    if cell is None or cell.get("value") is None:
-        return f"{NO_VALUE} [{notes.ref(cell.get('reason') if cell else 'not_computed')}]"
-    scale, places, suffix = KINDS[kind]
-    return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix} {cell['mark']}"
-
-
-def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequence[str]],
-          notes: Notes, extra: Sequence[str] = ()) -> str:
-    out = [f"<!-- valor-table:{name} -->", f"**{caption}**", "",
-           "| " + " | ".join(header) + " |",
-           "|---|" + "---:|" * (len(header) - 1)]
-    out += ["| " + " | ".join(row) + " |" for row in rows]
-    if notes.items or extra:
-        out.append("")
-        out += [f"- [{i}] {text}" for i, text in enumerate(notes.items, start=1)]
-        out += [f"- {text}" for text in extra]
-    out.append(f"<!-- /valor-table:{name} -->")
-    return "\n".join(out)
-
-
-# ---- the summary figures ---------------------------------------------------------------------
-
-
-def summary_figures(analysis: dict[str, Any]) -> str:
-    last = str(analysis["latest_balance"]["fiscal_year"])
-    series, market, avg = analysis["series"], analysis["market"], analysis["averages"]
-    picks: list[tuple[str, str, dict[str, Any] | None]] = [
-        ("ROCE medio (5 años)", "pct", avg["roce"]["last5"]),
-        ("ROIC medio (5 años)", "pct", avg["roic"]["last5"]),
-        ("Rentabilidad FCF sobre VE ajustado (5 años)", "pct",
-         market["yields"].get("fcf_yield_adjusted_last5")),
-        ("Rentabilidad FCF sobre VE conservador (5 años)", "pct",
-         market["yields"].get("fcf_yield_conservative_last5")),
-        ("Deuda financiera neta / EBIT", "times", series["solidity"]["net_debt_ebit"][last]),
-        ("Cobertura de intereses", "times", series["solidity"]["interest_cover"][last]),
-        ("Ventas, CAGR 10 años", "pct", series["growth"]["revenue_cagr10"][last]),
-        ("BPA diluido, CAGR 10 años", "pct", series["growth"]["eps_diluted_cagr10"][last])]
-    notes = Notes()
-    rows = [[label, figure(cell, kind, notes)] for label, kind, cell in picks]
-    return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
-                 notes)
-
-
-# ---- the accounts and the metrics, line by years ---------------------------------------------
-
-STATEMENTS = (("accounts_is", "is", "Cuenta de resultados"), ("accounts_bs", "bs", "Balance"),
-              ("accounts_cf", "cf", "Flujo de caja"))
-
-
-def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
-    years = [str(y) for y in accounts["fiscal_years"]]
-    unit = f"millones de {accounts['currency']}, salvo por acción"
-    out = {}
-    for name, statement, title in STATEMENTS:
-        notes, rows, omitted = Notes(), [], []
-        for line in accounts["lines"]:
-            if line["statement"] != statement:
-                continue
-            cells = [line["values"].get(y) for y in years]
-            if all(c is None or c["value"] is None for c in cells):
-                omitted.append(line["line_item"])
-                continue
-            kind = UNIT_KIND[line["unit"]]
-            rows.append([line["label"], *(figure(c, kind, notes) for c in cells)])
-        extra = [f"Sin dato en ningún año: {', '.join(omitted)}"] if omitted else []
-        out[name] = table(name, f"{title} ({unit})", ["Línea", *years], rows, notes, extra)
-    return out
-
-
-# (id in the answer of ``analyse``, label, how it is shown)
-METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
-    "metrics_returns": ("Rentabilidad", "returns", [
-        ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
-        ("roic_with_leases", "ROIC con arrendamientos", "pct"), ("tax_rate", "Tasa impositiva", "pct"),
-        ("gross_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct"),
-        ("net_margin", "Margen neto", "pct")]),
-    "metrics_cash": ("Caja", "cash", [
-        ("capex", "Capex", "millions"), ("maintenance_capex", "Capex de mantenimiento", "millions"),
-        ("fcf", "FCF", "millions"), ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
-        ("fcf_simple", "FCF simple", "millions"), ("fcf_minus_sbc", "FCF menos SBC", "millions"),
-        ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
-        ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
-    "metrics_solidity": ("Solidez", "solidity", [
-        ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
-        ("net_debt", "Deuda financiera neta", "millions"), ("leases", "Arrendamientos", "millions"),
-        ("net_debt_ebit", "Deuda neta / EBIT", "times"),
-        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "times"),
-        ("interest_cover", "Cobertura de intereses", "times"),
-        ("current_ratio", "Ratio corriente", "times"),
-        ("goodwill_equity", "Fondo de comercio / patrimonio", "pct"),
-        ("goodwill_assets", "Fondo de comercio / activos", "pct")]),
-    "metrics_growth": ("Crecimiento", "growth", [
-        ("revenue_yoy", "Ventas, variación anual", "pct"), ("ebit_yoy", "EBIT, variación anual", "pct"),
-        ("eps_diluted_yoy", "BPA, variación anual", "pct"), ("fcf_yoy", "FCF, variación anual", "pct"),
-        ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"), ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
-        ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
-        ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
-    "metrics_per_share": ("Por acción", "per_share", [
-        ("eps_diluted", "BPA diluido", "plain"), ("shares_diluted", "Acciones diluidas (M)", "millions"),
-        ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
-        ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
-}
-
-
-def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
-    years = [str(y) for y in analysis["fiscal_years"]]
-    unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
-    out = {}
-    for name, (title, group, rows_def) in METRIC_GROUPS.items():
-        notes = Notes()
-        rows = [[label, *(figure(analysis["series"][group][key].get(y), kind, notes)
-                          for y in years)] for key, label, kind in rows_def]
-        out[name] = table(name, f"{title} ({unit})", ["Métrica", *years], rows, notes)
-    return out
-
-
-EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
-         "pension_associates": "con pensiones y asociadas", "conservative": "conservador"}
-YIELD_KIND_ES = {"adjusted": "ajustado", "adjusted_with_leases": "ajustado con arrendamientos",
-                 "conservative": "conservador"}
-YIELD_WINDOW_ES = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
-
-
-def _yield_label(key: str) -> str:
-    kind, window = key.removeprefix("fcf_yield_").rsplit("_", 1)
-    return f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]} ({YIELD_WINDOW_ES[window]})"
-
-
-def market_table(analysis: dict[str, Any]) -> str:
-    market, notes = analysis["market"], Notes()
-    last = analysis["latest_balance"]["fiscal_year"]
-    rows = [["Precio", figure(market["price"], "plain", notes)],
-            ["Capitalización (M)", figure(market["market_cap"], "millions", notes)],
-            *[[f"VE {EV_ES[key]} (M)", figure(cell, "millions", notes)]
-              for key, cell in market["ev"].items()],
-            [f"PER (BPA {last})", figure(market["ratios"]["per"], "times", notes)],
-            [f"VE / EBIT ({last})", figure(market["ratios"]["ev_ebit"], "times", notes)],
-            [f"Precio / valor contable ({last})", figure(market["ratios"]["price_book"], "times",
-                                                          notes)],
-            *[[_yield_label(key), figure(cell, "pct", notes)]
-              for key, cell in market["yields"].items()]]
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
-                 rows, notes)
+                 rows, notes, asc606_extra(years))
+```
+
+por:
+
+```python
+    return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
+                 rows, notes, asc606_extra(years))
 
 
 # ---- the latest period -----------------------------------------------------------------------
@@ -9962,8 +11142,12 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
+                             "metrics_stability": stability_table(analysis),
                              "market": market_table(analysis), **latest_tables(latest),
                              "graham": graham_table(graham)}
+    restated = restatements_table(accounts)
+    if restated is not None:
+        built["restatements"] = restated
     if comparison is not None:
         built["compare"] = compare_table(comparison)
     return {name: built[name] for name in TABLE_ORDER if name in built}
@@ -10099,60 +11283,29 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `646 passed` y `All checks passed!`.
+Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
 En `tools/mutations.toml`, añade al final:
 
 ```toml
-[[mutation]]
-task = 14
-file = "src/valor/report.py"
-old = 'value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)'
-new = 'value.quantize(Decimal(1).scaleb(-places))'
-tests = ["tests/test_report.py"]
-note = "a tie is rounded to even"
 
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '.replace("\0", ".")'
-new = '.replace("\0", ",")'
+old = 'return {name: built[name] for name in TABLE_ORDER if name in built}'
+new = 'return built'
 tests = ["tests/test_report.py"]
-note = "the thousands separator is a comma"
+note = "the restatements table is not placed after the accounts"
 
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = 'if text not in self.items:'
-new = 'if True:'
+old = 'for skipped in result["not_covered"]]'
+new = 'for skipped in result["not_covered"][:0]]'
 tests = ["tests/test_report.py"]
-note = "the same reason gets one footnote per cell"
-
-[[mutation]]
-task = 14
-file = "src/valor/report.py"
-old = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix} {cell['mark']}"'''
-new = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix}"'''
-tests = ["tests/test_report.py"]
-note = "the mark is left off the figure"
-
-[[mutation]]
-task = 14
-file = "src/valor/report.py"
-old = '"|---|" + "---:|" * (len(header) - 1)'
-new = '"|---|" + "---|" * (len(header) - 1)'
-tests = ["tests/test_report.py"]
-note = "the numeric columns are not right-aligned"
-
-[[mutation]]
-task = 14
-file = "src/valor/report.py"
-old = 'if all(c is None or c["value"] is None for c in cells):'
-new = 'if False:'
-tests = ["tests/test_report.py"]
-note = "a line with no figure in any year takes a row"
+note = "the comparison does not say which companies it could not cover"
 ```
 
 Ejecuta:
@@ -10161,7 +11314,7 @@ Ejecuta:
 .venv/bin/python tools/mutate.py --task 14
 ```
 
-Esperado: `KILLED   task 14: a tie is rounded to even` y ninguna línea que empiece por SURVIVED ni por BROKEN.
+Esperado: doce líneas `KILLED   task 14: …` (las diez de la 14A y estas dos) y ninguna que empiece por SURVIVED ni por BROKEN.
 
 - [ ] **Step 6: Commit**
 
@@ -10169,14 +11322,14 @@ Ejecuta:
 
 ```bash
 git add src/valor/report.py src/valor/cli.py tests/test_report.py tests/test_report_cli.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: valor report-tables, deterministic Spanish Markdown tables"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: valor report-tables, the latest period, Graham and the comparison in the report"
 ```
 
 ---
 
-### Task 15: cuatro conceptos del mapeo US GAAP que miden algo más ancho o más estrecho pasan a llevar la marca J
+### Task 15: los conceptos del mapeo US GAAP que miden algo más ancho o más estrecho pasan a llevar la marca J (cuatro) y los totales de intereses entran como candidatos J
 
-La revisión de la Task 9 del Plan 1 dejó aparcado esto para el Plan 2, que es quien consume las líneas: cuatro candidatos del mapeo `us-gaap` miden una cosa distinta de la línea a la que alimentan y no llevaban `judgement`, de modo que una cifra construida con ellos salía con `✓` limpio. Con las métricas ya a la vista se decide aquí.
+La revisión de la Task 9 del Plan 1 dejó aparcado esto para el Plan 2, que es quien consume las líneas: cuatro candidatos del mapeo `us-gaap` miden una cosa distinta de la línea a la que alimentan y no llevaban `judgement`, de modo que una cifra construida con ellos salía con `✓` limpio. Con las métricas ya a la vista se decide aquí. Se añade además, por la misma vía (candidatos con `judgement = true`), la salida que la spec pide para la cobertura de intereses cuando el emisor solo informa un total de gastos financieros (decisión 5).
 
 | Línea | Candidato | Qué mide frente a la línea | Dónde acaba pesando |
 |---|---|---|---|
@@ -10191,9 +11344,10 @@ Decisiones fuera de la spec (anotadas en el plan):
 2. **El capex ancho no se suma al de intangibles.** `PaymentsToAcquireProductiveAssets` ya incluye los intangibles; si el emisor etiqueta además `PaymentsToAcquireIntangibleAssets`, el capex total contaría los intangibles dos veces. Un candidato con condición (`unless_tagged`) lo resolvería en el mapeo, pero el Plan 1 dejó una sola condición a propósito (la de `net_profit`) y una prueba lo fija; se hace en el cálculo: `total_capex` sale `missing` con `capex_ppe_includes_intangibles` en ese caso, y el FCF y el capex de mantenimiento heredan el hueco con su causa. Es mejor un hueco dicho que un FCF inflado en silencio. La lista de conceptos anchos (`BROAD_CAPEX`) es de US GAAP; el Plan 5 añade la suya para IFRS.
 3. **Para eso la rejilla aprende a decir de qué concepto viene una cifra** (`Grid.concept(line, year)`), sin cambiar nada más de ella.
 4. **Comprobado contra las empresas congeladas** (con el motor de la Tarea 14, antes de este cambio): ninguna de las cuatro empresas doradas usa `InterestAndOtherIncome` ni `PaymentsToAcquireProductiveAssets`; Coca-Cola usa `FiniteLivedIntangibleAssetsNet` en `other_intangibles` (2017–2023) y Micron y Walmart usan el segundo `pretax_profit` (Micron los diez años, Walmart 2017–2019). Las marcas de esas celdas pasan a `✓J`; las tablas doradas de la Tarea 16 y 17 ya nacen con ellas.
+5. **Cobertura de intereses con un total de gastos financieros (spec, «si solo se informa el total de gastos financieros, se usa y se marca»).** La primera versión de este plan aplazaba la cobertura de todo emisor sin `InterestExpense` al Plan 5 con el argumento de que US GAAP no tiene un concepto único. Es cierto, pero la spec no pide un concepto único: pide usar el total y marcarlo. US GAAP tiene dos etiquetas de total que un emisor usa cuando no etiqueta `InterestExpense`: `InterestExpenseNonoperating` (gasto por intereses no operativo, que puede incluir algo más que la deuda) e `InterestAndDebtExpense` (intereses y otros costes de la deuda, como la amortización de los gastos de emisión: más ancho). Entran en `interest_expense_debt` como candidatos de menor rango, **en ese orden** (el primero es el más cercano a «intereses»), tras `InterestExpense` e `InterestExpenseDebt`, con `judgement = true`: la cobertura de un emisor que solo etiquete uno de ellos sale calculada y con `J` (`✓J`) en vez de hueco, porque `calc` ya une las banderas de sus entradas. No cambia ningún valor de quien etiqueta `InterestExpense`. **Sigue aplazado al Plan 5** solo el total de *costes financieros* de IFRS (`other_finance_costs`, que mezcla intereses, diferencias de cambio y otros). Las dos etiquetas las conozco por la taxonomía `us-gaap`, no por una consulta de red; si un emisor real las usa de otra forma, la marca `J` es justo el aviso. El paso 4b comprueba qué empresa dorada las usa.
 
 **Files:**
-- Modify: `src/valor/data/mapping_us_gaap.toml`, `src/valor/calc.py`, `src/valor/metrics/capex.py`, `tests/metric_support.py`, `tests/test_chart.py`, `tests/test_calc.py`, `tests/test_capex.py`, `tests/test_report.py`, `tools/mutations.toml`
+- Modify: `src/valor/data/mapping_us_gaap.toml`, `src/valor/calc.py`, `src/valor/metrics/capex.py`, `tests/metric_support.py`, `tests/test_chart.py`, `tests/test_calc.py`, `tests/test_capex.py`, `tests/test_ratios.py`, `tests/test_report.py`, `tools/mutations.toml`
 
 **Interfaces:**
 - Consumes: `Candidate.judgement` (`chart.py`), `Grid` (`calc.py`), `total_capex` (`metrics/capex.py`).
@@ -10227,6 +11381,43 @@ def test_the_four_concepts_that_measure_something_else_than_their_line_are_judge
                                           "ExtraordinaryItemsNoncontrollingInterest")]:
         first = mapping.for_line(line)[0]
         assert first.concept == f"us-gaap:{usual}" and not first.judgement and first.rank == 0
+```
+
+En `tests/test_chart.py`, añade al final:
+
+```python
+
+
+def test_the_two_totals_of_interest_are_judgement_fallbacks_after_the_plain_concepts():
+    _, mapping = load_us_gaap()
+    got = [(c.concept, c.judgement) for c in mapping.for_line("interest_expense_debt")]
+    assert got == [("us-gaap:InterestExpense", False), ("us-gaap:InterestExpenseDebt", False),
+                   ("us-gaap:InterestExpenseNonoperating", True),
+                   ("us-gaap:InterestAndDebtExpense", True)]
+```
+
+En `tests/test_ratios.py`, sustituye:
+
+```python
+from metric_support import grid, q
+```
+
+por:
+
+```python
+from metric_support import C, grid, q
+```
+
+En `tests/test_ratios.py`, añade al final:
+
+```python
+
+
+def test_an_interest_cover_built_on_a_total_of_finance_costs_is_a_judgement():
+    total = [C(3, flags=(Flag.JUDGEMENT,)), C(4, flags=(Flag.JUDGEMENT,))]
+    out = interest_cover(lines(interest_expense_debt=total), 2023)
+    assert out.value == 25 and out.mark == "✓J"  # 100 / 4, and the mark says it is a total
+    assert interest_cover(lines(), 2023).mark == "✓"  # InterestExpense itself stays plain
 ```
 
 En `tests/test_calc.py`, añade al final:
@@ -10366,6 +11557,24 @@ Esperado: `ImportError` con `CAPEX_DOUBLE_COUNT`.
 En `src/valor/data/mapping_us_gaap.toml`, sustituye:
 
 ```toml
+candidates = [{ concept = "InterestExpense" },
+              { concept = "InterestExpenseDebt" }]
+```
+
+por:
+
+```toml
+# The last two are totals of finance costs, used when the filer tags neither of the first two:
+# a judgement (J), the cover of interest is then computed on a wider figure and says so.
+candidates = [{ concept = "InterestExpense" },
+              { concept = "InterestExpenseDebt" },
+              { concept = "InterestExpenseNonoperating", judgement = true },
+              { concept = "InterestAndDebtExpense", judgement = true }]
+```
+
+En `src/valor/data/mapping_us_gaap.toml`, sustituye:
+
+```toml
 candidates = [{ concept = "InvestmentIncomeInterest" }, { concept = "InterestAndOtherIncome" }]
 ```
 
@@ -10489,6 +11698,16 @@ Ejecuta:
 
 Esperado: `652 passed` y `All checks passed!`.
 
+- [ ] **Step 4b: Ver qué empresa dorada usa los dos totales de intereses**
+
+Los datos congelados son los que ya hay; el cambio de la decisión 5 solo altera una cifra si algún emisor etiqueta uno de los dos totales y no `InterestExpense`. Ejecuta:
+
+```bash
+grep -rlE 'InterestExpenseNonoperating|InterestAndDebtExpense' tests/golden || echo "ninguna"
+```
+
+Esperado: `ninguna`, y no hay nada más que hacer: las celdas doradas no cambian. **Si sale algún fichero** (la cobertura de intereses de Apple en 2025 es el sospechoso, porque su 10-K ya no desglosa los intereses en la cuenta de resultados): mira en el 10-K impreso qué cifra es y a qué concepto corresponde (`SOURCES.md` da la página), comprueba que el motor la lee con `.venv/bin/valor accounts AAPL --years 3` (tras un `fetch` con el dato congelado) (la línea `interest_expense_debt` ya no es hueco y lleva `J`) y, en la Tarea 19, cambia la celda de cobertura de intereses de Apple 2025 de «hueco `not_tagged`» a la cifra a mano con marca `✓J`, y su fila de «Qué prueba» y la nota de resumen. No dejes pasar la suite con una de las dos versiones sin leer cuál de las dos es la verdadera.
+
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
 En `tools/mutations.toml`, añade al final:
@@ -10528,13 +11747,26 @@ tests = ["tests/test_capex.py"]
 note = "any filer with intangibles capex loses its total capex, not only the wide-concept ones"
 ```
 
+En `tools/mutations.toml`, añade también:
+
+```toml
+
+[[mutation]]
+task = 15
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "InterestAndDebtExpense", judgement = true }'
+new = '{ concept = "InterestAndDebtExpense" }'
+tests = ["tests/test_chart.py"]
+note = "a total of interest and debt costs is used without the judgement mark"
+```
+
 Ejecuta:
 
 ```bash
 .venv/bin/python tools/mutate.py --task 15
 ```
 
-Esperado: `KILLED   task 15: the finite-lived intangibles lose their judgement mark` y ninguna línea que empiece por SURVIVED ni por BROKEN.
+Esperado: cinco líneas `KILLED   task 15: …` (la primera, `KILLED   task 15: the finite-lived intangibles lose their judgement mark`) y ninguna línea que empiece por SURVIVED ni por BROKEN.
 
 - [ ] **Step 6: Commit**
 
@@ -11766,6 +12998,13 @@ def t(line: str, year: int) -> Decimal:
     return D(MICRON[line][year])
 
 
+def attributable(year: int) -> Decimal:
+    """Net income attributable to Micron: printed for 2019-2021 (in 2019 and 2020 it is below the
+    total, because of the minority interest in the IMFT joint venture); from 2022 there is none and
+    the printed total is the figure."""
+    return D(MICRON["net_profit_attrib"].get(year, MICRON["net_profit"][year]))
+
+
 def metrics(capsys, tmp_path):
     return run_offline(capsys, tmp_path, "metrics", "MU", "--years", "8", "--fcf-window", "7",
                        "--lynch", "cyclical")
@@ -11829,7 +13068,13 @@ def test_the_loss_year_margins_and_returns_by_hand(capsys, tmp_path):
     assert_near(num(out, "growth", "revenue_yoy", 2023),
                 (revenue - t("revenue", 2022)) / t("revenue", 2022))
     assert_near(num(out, "returns", "roe", 2023),
-                t("net_profit", 2023) / ((t("equity_attrib", 2022) + t("equity_attrib", 2023)) / 2))
+                attributable(2023) / ((t("equity_attrib", 2022) + t("equity_attrib", 2023)) / 2))
+    # 2020 tells the line apart: attributable 2,687 against a total of 2,710 (the ROE is of the
+    # shareholders of Micron, not of the minority interest as well)
+    assert attributable(2020) != t("net_profit", 2020)
+    assert_near(num(out, "returns", "roe", 2020),
+                attributable(2020) / ((t("equity_attrib", 2019) + t("equity_attrib", 2020)) / 2))
+    assert "net_profit_attrib@2020" in cell(out, "returns", "roe", 2020)["inputs"]
     capital = {y: t("total_assets", y) - t("total_current_liabilities", y) for y in (2022, 2023)}
     assert_near(num(out, "returns", "roce", 2023),
                 t("ebit", 2023) / ((capital[2022] + capital[2023]) / 2))
@@ -12997,7 +14242,7 @@ Qué hace falta que sea cierto para que esa tabla sirva, y qué prueba cada cosa
 | Un criterio de varios años sobre una historia corta es «cubierto», **nunca** un sí a secas | beneficios y dividendos de Apple: 9 años de datos, 9 de 10 y 9 de 20 |
 | El crecimiento del BPA a diez años necesita doce años de datos; con menos es «desconocido» | `insufficient_history:needs_12_years_has_9` |
 | Una cifra que el emisor ya no etiqueta sale vacía con su motivo, no como cero | cobertura de intereses de Apple (su 10-K de 2025 ya no desglosa el gasto por intereses): `missing_input:interest_expense_debt@2025(not_tagged)` |
-| El Markdown es determinista y cada tabla va entre su pareja de anclas | `report-tables` dos veces seguidas: idéntico, quince tablas, anclas en orden |
+| El Markdown es determinista y cada tabla va entre su pareja de anclas | `report-tables` dos veces seguidas: idéntico, dieciséis tablas (diecisiete si Apple tiene cifras reexpresadas), anclas en orden |
 
 Decisiones fuera de la spec (anotadas en el plan):
 
@@ -13339,10 +14584,12 @@ def test_graham_on_apple_is_honest_about_a_short_history(capsys, tmp_path):
     assert by_id["price_book"]["verdict"] == "fail"
 
 
-def test_the_report_tables_are_fifteen_anchored_blocks_and_the_same_every_time(capsys, tmp_path):
+def test_the_report_tables_are_sixteen_anchored_blocks_and_the_same_every_time(capsys, tmp_path):
     got, again = world(capsys, tmp_path)["tables"], world(capsys, tmp_path)["tables_again"]
     assert got["markdown"] == again["markdown"]
-    assert len(got["order"]) == 15 and list(got["tables"]) == got["order"]
+    # sixteen, plus `restatements` if Apple has a restated figure (revalidate against the Plan 1 data)
+    assert len(got["order"]) == 16 + ("restatements" in got["order"])
+    assert list(got["tables"]) == got["order"]
     at = -1
     for name in got["order"]:
         opening, closing = f"<!-- valor-table:{name} -->", f"<!-- /valor-table:{name} -->"
@@ -13624,10 +14871,11 @@ ROLES = {
     "cash_disposal_group": ("support", ("cf_cash_roll",)),
 }
 
-# Lines without a US GAAP candidate, and the plan that fills each one.
+# Lines without a US GAAP candidate, and the plan that fills each one. (The US GAAP totals of
+# interest are candidates of ``interest_expense_debt``, not of ``other_finance_costs``.)
 NO_US_CANDIDATE = {
     "amort_other": "plan 5: IFRS mapping",
-    "other_finance_costs": "plan 5: IFRS mapping and the interest-cover fallback",
+    "other_finance_costs": "plan 5: IFRS mapping (total finance costs)",
     "provisions": "plan 5: IFRS mapping",
     "client_funds_obligations": "plan 5: IFRS mapping, proved with Pluxee in plan 7",
 }
@@ -13746,11 +14994,20 @@ por:
     valor compare AAPL KO WMT                           # side by side in euros
     valor report-tables AAPL --peers KO WMT             # every table of the report, in Markdown
 
-A price from `valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`,
-or `alphavantage_key` in `~/.config/valor/config.toml`): it covers US, UK and DE listings, and a
-single source is `single_source` at most, so confirm it with `--price`. Spanish, French and Dutch
-listings have no quote (`quote: null`): market ratios say `missing_input:price`, they are never
-filled in.
+`valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`, or a top-level
+`alpha_vantage_key` in `~/.config/valor/config.toml`; never print it) and covers US tickers of one
+to five letters. The price is the **close of the last completed session** with its date (from the
+daily series, `outputsize=compact`; if the free plan refuses that endpoint, the previous close of
+the quote endpoint, said in the notes), never the intraday price. A single source is `single_source`
+at most and gives no quote: read the close of that date on an **independent** source (Google
+Finance or your broker) and give it with `--price`, `--date`, `--currency` and `--source`; the
+quote is what you typed, if it is within 1 % of Alpha Vantage's close for the same date and
+currency. The help text never prints Alpha Vantage's figure, so that confirming is not copying.
+Whether the free plan serves the daily series has not been confirmed with a real free key: the
+first live `valor quote` settles it. The data is for personal use only and nothing it returns is
+published; none of the sources is tied to an adviser, a bank or a broker. Spanish, French and
+Dutch listings have no quote (`quote: null`): market ratios say `missing_input:price`, they are
+never filled in.
 
 JSON on stdout. Exit codes: 0 ok, 1 error, 2 ambiguous company, 3 out of scope.
 ```
@@ -13797,9 +15054,14 @@ por:
 first part and the balance identity says `not_checked` instead of failing; the variants "with
 leases" (net debt, ROIC, FCF yield) sit beside the plain ones and never replace them; the chart has
 89 lines (`tests/test_chart_closure.py` says who reads each one) and four of them have no US GAAP
-candidate yet (IFRS, plan 5). Known limits of plan 2: the interest cover has no fallback to the
-total finance costs (IFRS, plan 5), and the report tables are in Spanish while the line labels of
-the chart are in English.
+candidate yet (IFRS, plan 5). Known limits of plan 2: the interest cover falls back to the totals
+of interest that US GAAP tags (`InterestExpenseNonoperating`, `InterestAndDebtExpense`, mark J) but
+not yet to the total finance costs of IFRS (plan 5); the per-share ratios are refused when the cover
+share count does not agree with the last annual report (a ratio of 1.4 or more), but a split after
+the last filed document, or a smaller one, is not seen; a table whose years cross 2018 carries a
+note about ASC 606 but the figures are not adjusted (plan 4); the standard deviation of the
+stability table is the sample one (n - 1), because 3 to 10 years are a sample of the company's
+history; the report tables are in Spanish while the line labels of the chart are in English.
 ```
 
 Ejecuta:
@@ -13859,10 +15121,12 @@ Todas las mutaciones del plan (las del Plan 1 y las de este).
 Ejecuta:
 
 ```bash
-.venv/bin/python tools/mutate.py
+.venv/bin/python tools/mutate.py > /tmp/mutaciones.txt; echo "salida=$?"
+grep -c '^KILLED' /tmp/mutaciones.txt
+grep -cE '^(SURVIVED|BROKEN)' /tmp/mutaciones.txt
 ```
 
-Esperado: `KILLED   task 20: the chart goes back to the old version`.
+Esperado: `salida=0`, luego `149` y luego `0`: las 149 mutaciones de `tools/mutations.toml` mueren (la herramienta sale con 1 en cuanto una sobrevive o no se puede aplicar, así que una superviviente en medio no pasa desapercibida). Esa cifra es la de la suma de las entradas por tarea de este plan; si una tarea añade o quita una, se cambia aquí.
 
 - [ ] **Step 6: Commit**
 
@@ -13882,12 +15146,14 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 | Símbolos de Alpha Vantage para Reino Unido y Alemania y comprobación de peniques (GBX) frente a libras | necesita clave y una comprobación en vivo | 5 |
 | Símbolos de clases de acciones (`BRK-B`) y resolución del recuento con varias clases (`cover_count` no resuelto) | depende de la fuente de cada emisor | 5 |
 | Segunda fuente de cotización (la regla de dos fuentes ya está implementada y probada) | no hay una segunda fuente permitida | 5 |
-| Equivalente IFRS de `BROAD_CAPEX` y cobertura de intereses sobre el total de gastos financieros | Apple ya no etiqueta el gasto por intereses; en IFRS el concepto es otro | 5 |
+| Equivalente IFRS de `BROAD_CAPEX` y cobertura de intereses sobre el total de *costes financieros* de IFRS (en US GAAP los dos totales de intereses ya son candidatos J, Task 15) | en IFRS el total mezcla intereses, diferencias de cambio y otros, y el concepto es otro | 5 |
 | Variante del EV con los fondos de clientes corrientes y no corrientes por separado, y su asignación en Pluxee | exige el mapeo ESEF | 5 y 7 |
 | Cobertura de pares en ESEF | depende de la ingesta ESEF | 5 |
 | Decisión `0002` operativa: no fiarse del `period_end` de la API; el cierre es el último fin entre los contextos de duración de 300 días o más | ingesta ESEF | 5 |
 | Informes intermedios de la UE y pares en PDF | formatos fuera de la SEC | 6 |
-| Cambios de base contable que no se ven por etiquetas (ASC 606 y otros) | necesitan lectura de la nota | 4 |
+| Cambios de base contable que no se ven por etiquetas (ASC 606 y otros): el registro por empresa, la bandera `basis_break` en las cifras y la lectura de si hubo ajuste | necesitan lectura de la nota; este plan solo pone el **aviso visible** en las tablas cuyos años cruzan 2018 (Task 14) | 4 |
+| Ficha de la cotización del informe con las condiciones de uso (cierre de sesión completada, fuente independiente de la confirmación con su fecha, sin vínculo con asesor, banco ni bróker, uso personal) | es del informe; los datos ya están en `detail.confirmation` y `detail.sources` (Task 4) | 3 |
+| La nota citada del informe que reexpresa una cifra | lectura de la nota por la skill; aquí se da el informe (`restated_in`) y el valor original (tabla `restatements`, Task 14) | 4 |
 | Traducción al español de las etiquetas del plan de cuentas | presentación del informe | 4 |
 | Anclas de las tablas consumidas por `check-note` | verificación de la nota escrita | 3 |
 | Pluxee de punta a punta | es la empresa española del caso real | 7 |
@@ -13896,12 +15162,14 @@ Cobertura de las promesas de la hoja de ruta del Plan 1 a este plan: `missing:in
 
 ## Autorrevisión
 
-**Cobertura de la spec.** Las métricas de la spec (rentabilidades, flujo de caja, solidez, crecimiento, por acción, mercado) están en las Tasks 7 a 10 y 15; las divisas del BCE en la 5 y en la 11 (conversión); los siete criterios de Graham en la 11; `latest` en la 12 y la 18; `compare` en la 13 y la 19; las tablas del informe en la 14; la cotización en la 4. Quedan diferidos y nombrados en la tabla anterior: la segunda fuente de cotización, los símbolos fuera de EE. UU., la cobertura de intereses sobre el total de gastos financieros y todo lo que es ESEF o PDF.
+**Cobertura de la spec.** Las métricas de la spec (rentabilidades, flujo de caja, solidez, crecimiento, por acción, mercado) están en las Tasks 7 a 10 y 15; las divisas del BCE en la 5 y en la 11 (conversión); los siete criterios de Graham en la 11; `latest` en la 12 y la 18; `compare` en la 13 y la 19; las tablas del informe (con el aviso de ASC 606, las reexpresiones y la estabilidad) en la 14; la cotización en la 4; los totales de intereses de US GAAP como candidatos J en la 15. Quedan diferidos y nombrados en la tabla anterior: la segunda fuente de cotización, los símbolos fuera de EE. UU., la cobertura de intereses sobre el total de costes financieros de IFRS y todo lo que es ESEF o PDF.
 
-**Marcadores.** Revisado con `grep` el fichero entero: no hay `TBD`, `TODO`, `...` como código, «similar a la tarea N» ni «añade el tratamiento de errores adecuado». Cada paso de código lleva el código completo, y cada paso de ejecución lleva el comando exacto con la línea `Esperado:` (recuentos exactos de la suite, no un «pasa»).
+**Marcadores.** Revisado con `grep` el fichero entero: no hay `TBD`, `TODO`, `...` como código, «similar a la tarea N» ni «añade el tratamiento de errores adecuado». Cada paso de código lleva el código completo, y cada paso de ejecución lleva el comando exacto con la línea `Esperado:` (en las tareas cambiadas por la revisión de 2026-10-21 el recuento exacto de la suite se fija en la revalidación, no se escribe a ciegas).
 
 **Consistencia de tipos y nombres.** Las interfaces de cada tarea se rehicieron contra el código que dejan las anteriores al ejecutar el plan de principio a fin: `Val`, `Grid` y `calc` (Task 6), `FxBook`, `Rate` y `convert` (5), `QuoteRow` y el esquema v2 (4), `build_market` y `price_book` (10), `flow_eur` y `balance_eur` (11), `analysis` (10), `latest` (12). Los nombres del Plan 1 se usan tal cual; las dos desviaciones (84 → 89 líneas y las derivaciones de `derive`) están en «Decisiones» y en «Lo que el Plan 1 debe corregir».
 
-**Review Focus.** Las cinco entradas apuntan a pruebas que existen con ese nombre exacto, en la tarea que se indica (comprobado con `grep` sobre este fichero), y todas fallan antes de su implementación y pasan después en la reproducción completa. Además, las 133 mutaciones de `tools/mutations.toml` fallan la suite (`KILLED`) en la reproducción completa.
+**Review Focus.** Las cinco entradas apuntan a pruebas que existen con ese nombre exacto, en la tarea que se indica (comprobado con `grep` sobre este fichero). Que fallan antes de su implementación y pasan después, y que las 149 mutaciones de `tools/mutations.toml` mueren (`KILLED`), se demostró en la primera redacción y hay que repetirlo en la revalidación para las tareas cambiadas (véase la nota del principio).
 
-**Cuestiones abiertas para Josemi.** (1) Si acepta una cotización de una sola fuente (Alpha Vantage) con confirmación a mano, o prefiere buscar una segunda fuente; (2) si tiene o saca una clave gratuita de Alpha Vantage; (3) lo que cuesta fiarse de ella: sin clave, `valor quote` lo dice y los ratios con precio salen como hueco con motivo.
+**Decidido por Josemi el 2026-10-21 y recogido en el plan.** Acepta una sola fuente de cotización (Alpha Vantage) con confirmación a mano, siempre que la cotización sea correcta: cierre de la última sesión completada, con su fecha, confirmado contra una fuente independiente (Google Finance o su bróker) sin copiar la cifra de Alpha Vantage. Ninguna fuente tiene vínculo con un asesor, un banco ni un bróker suyo, y el uso es personal. (Decisión 1, Task 4 y `docs/decisions/0001-quote-sources.md`.)
+
+**Cuestiones abiertas para Josemi.** (1) Si tiene o saca una clave gratuita de Alpha Vantage y la deja en `~/.config/valor/config.toml` como `alpha_vantage_key` (sin pegarla en ningún chat); (2) si `TIME_SERIES_DAILY` con `outputsize=compact` va de verdad en su plan gratuito: el primer `valor quote` real lo dice y, si no, la orden cae sola al cierre previo de `GLOBAL_QUOTE`; (3) lo que cuesta fiarse de la cotización: sin clave, `valor quote` lo dice y los ratios con precio salen como hueco con motivo.
