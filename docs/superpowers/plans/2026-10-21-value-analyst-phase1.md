@@ -1498,6 +1498,19 @@ def test_unit_of_small_round_numbers_keeps_three_significant_digits():
     assert unit_of(Decimal("2.5")) == Decimal("0.1")  # a printed decimal keeps its own exponent
 
 
+def test_zero_contributes_no_unit_to_the_tolerance():
+    assert same_value(Decimal("0"), Decimal("0.4")) is False
+    assert same_value(Decimal("0.4"), Decimal("0")) is False
+    assert same_value(Decimal("0"), Decimal("0.00")) is True
+    assert same_value(Decimal("0"), Decimal("0.004")) is False  # its own unit is 0.001
+
+
+def test_unit_of_caps_large_exponents_at_the_million_and_keeps_tiny_decimals():
+    assert unit_of(Decimal("3E+12")) == Decimal("1E+6")
+    assert unit_of(Decimal("0.0001")) == Decimal("0.0001")
+    assert unit_of(Decimal("1E-7")) == Decimal("1E-7")
+
+
 def test_small_round_values_are_not_the_same_as_a_clearly_different_one():
     assert same_value(Decimal("2.00"), Decimal("2.40")) is False
     assert same_value(Decimal("2"), Decimal("2.4")) is False
@@ -1515,11 +1528,13 @@ def test_unit_of_rejects_non_finite_values(bad):
 Fichero `tests/test_model.py`:
 
 ```python
+import dataclasses
 from decimal import Decimal
 
 import pytest
 
-from valor.model import INSUFFICIENT_HISTORY, Fact, Flag, Source, Status
+from valor import model
+from valor.model import INSUFFICIENT_HISTORY, NULL_STATUSES, Fact, Flag, Source, Status
 
 
 def test_flags_are_the_ones_the_spec_names():
@@ -1540,6 +1555,43 @@ def test_a_metric_without_enough_years_is_missing_with_its_reason_and_no_value()
         _fact(value=Decimal(1), reason=INSUFFICIENT_HISTORY)  # a null status never carries a value
     with pytest.raises(ValueError):
         _fact()  # and always says why
+
+
+@pytest.mark.parametrize(
+    "status", [Status.MISSING, Status.CONFLICT, Status.UNVERIFIED, Status.NOT_MEANINGFUL])
+def test_every_null_status_rejects_a_value_and_needs_a_reason(status):
+    assert status in NULL_STATUSES
+    with pytest.raises(ValueError):
+        _fact(status=status, value=Decimal(1), reason="x")
+    with pytest.raises(ValueError):
+        _fact(status=status)
+    assert _fact(status=status, reason="x").value is None
+
+
+def test_pdf_single_is_not_a_null_status():
+    assert Status.PDF_SINGLE not in NULL_STATUSES
+    assert _fact(status=Status.PDF_SINGLE, value=Decimal(1)).value == Decimal(1)
+    with pytest.raises(ValueError):
+        _fact(status=Status.PDF_SINGLE)
+
+
+def test_an_empty_reason_does_not_count_as_a_reason():
+    with pytest.raises(ValueError):
+        _fact(reason="")
+
+
+def test_fact_is_frozen():
+    f = _fact(reason="x")
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        f.value = Decimal(1)  # type: ignore[misc]
+
+
+def test_reason_constants_have_their_spec_values():
+    assert model.NOT_TAGGED == "not_tagged"
+    assert model.NO_FILING_FOR_YEAR == "no_filing_for_year"
+    assert model.NO_MAPPING == "no_mapping"
+    assert model.SPLIT_ADJUSTMENT_UNKNOWN == "split_adjustment_unknown"
+    assert model.INSUFFICIENT_HISTORY == "insufficient_history"
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -1655,11 +1707,12 @@ from decimal import Decimal
 # Reported statements round to thousands or millions; beyond 1e6 we stop counting zeros
 # because a value like 3,000,000,000,000 is still "rounded to the million" at best.
 _MAX_UNIT_EXPONENT = 6
-# A value is assumed to carry at least this many significant digits, in BOTH directions: 1,000,000
-# is read as rounded to the ten-thousand at most, never to the million, and a short round number
-# is not coarser than its third digit either (2 is 2.00, unit 0.01; 20 is 20.0, unit 0.1; 200 has
-# unit 1). A decimal with a printed exponent (6.16, 2.5) keeps it. Two values that round to the same
-# small figure but differ visibly (2.00 and 2.40) are therefore not "the same".
+# An INTEGER is assumed to carry at least this many significant digits, in BOTH directions:
+# 1,000,000 is read as rounded to the ten-thousand at most, never to the million, and a short round
+# number is not coarser than its third digit either (2 is 2.00, unit 0.01; 20 is 20.0, unit 0.1;
+# 200 has unit 1), so 2 and 2.40 are not "the same". A DECIMAL keeps its printed exponent (6.16 is
+# +-0.005, 2.5 is +-0.05: 2.54 is consistent with 2.5): known limit, since the source JSON drops
+# trailing zeros. A zero has no scale of its own: the other operand's unit decides.
 _MIN_SIGNIFICANT_DIGITS = 3
 
 
@@ -1680,6 +1733,10 @@ def unit_of(value: Decimal) -> Decimal:
 
 def tolerance(a: Decimal, b: Decimal) -> Decimal:
     """Rounding tolerance when comparing two values reported at possibly different scales."""
+    if a == 0 and b != 0:  # a zero has no scale of its own: the other value's unit decides
+        return unit_of(b) / 2
+    if b == 0 and a != 0:
+        return unit_of(a) / 2
     return max(unit_of(a), unit_of(b)) / 2
 
 
@@ -1695,7 +1752,7 @@ def same_value(a: Decimal, b: Decimal) -> bool:
 .venv/bin/ruff check .
 ```
 
-Esperado: `19 passed` y `All checks passed!`.
+Esperado: `21 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -6769,6 +6826,14 @@ def test_no_annual_flow_at_all_is_a_normalise_error_not_a_crash():
         run([inst("Assets", 2021, 500)])
 
 
+def test_a_zero_eps_restated_to_a_loss_is_flagged_restated():
+    raw = BASE + [flow("EarningsPerShareDiluted", 2020, "0.00", unit="USD/shares"),
+                  flow("EarningsPerShareDiluted", 2020, "-0.40", unit="USD/shares", fy=2021,
+                       accn="A2021")]
+    f = pick(run(raw, years=3), "eps_diluted", 2020)
+    assert (f.value, f.flags) == (Decimal("-0.40"), (Flag.RESTATED,))
+
+
 def test_a_zero_outflow_is_zero_not_negative_zero():
     f = pick(run(BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2021, 0)], years=3),
              "capex_ppe", 2021)
@@ -7172,6 +7237,7 @@ def test_the_client_funds_obligation_reaches_the_gaps_and_an_override_maps_it():
 Fichero `tests/test_normalise_splits.py`:
 
 ```python
+from datetime import date
 from decimal import Decimal
 
 from rawfacts import FILED, cover, flow, pick, run
@@ -7245,6 +7311,19 @@ def test_a_restatement_filed_inside_a_split_bracket_does_not_mix_bases_silently(
     assert (Decimal(first["value"]), first["as_printed"]) == (Decimal("1.125"), "4.50")
     assert (middle["value"], middle["as_printed"], middle["basis_unknown"]) == (None, "4.40", True)
     assert last["document"] == "A2021" and "basis_unknown" not in last
+
+
+def test_an_original_filed_inside_a_split_bracket_has_no_basis_and_says_so():
+    # The first report of 2017 is a 10-K/A filed between the filings that bracket the split.
+    without_2017 = [x for x in RAW if x.end != date(2017, 9, 30)]
+    raw = without_2017 + [
+        flow("EarningsPerShareDiluted", 2017, "4.40", unit="USD/shares", accn="AX",
+             form="10-K/A", fy=2019, filed="2020-03-01"),
+        flow("EarningsPerShareDiluted", 2017, "1.05", unit="USD/shares", fy=2021)]
+    f = pick(run(raw, years=6), "eps_diluted", 2017)
+    assert f.value == Decimal("1.05") and Flag.RESTATED in f.flags
+    assert f.detail["original_value"] is None
+    assert (f.detail["original_as_printed"], f.detail["original_basis_unknown"]) == ("4.40", True)
 
 
 def test_each_history_entry_is_rebased_by_the_basis_of_its_own_filing():
@@ -7701,6 +7780,13 @@ def test_interim_facts_in_another_currency_are_dropped_and_counted():
     jpy = flow("Revenues", 2022, 5 * M, unit="JPY", start="2022-04-01", end="2022-06-30", **Q3)
     r = run(BASE + [jpy], years=3)
     assert r.interim == () and r.dropped_other_currency == 1
+
+
+def test_only_the_foreign_interim_facts_are_dropped_not_the_reporting_currency_ones():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    usd = flow("Revenues", 2022, 5 * M, **period, **Q3)
+    jpy = flow("Revenues", 2022, 5 * M, unit="JPY", **period, **Q3)
+    assert run(BASE + [usd, jpy], years=3).dropped_other_currency == 1
 
 
 def test_a_zero_interim_outflow_is_zero_not_negative_zero():
@@ -8419,7 +8505,7 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
 .venv/bin/ruff check .
 ```
 
-Esperado: `136 passed` (112 de los tres ficheros nuevos más los 24 de `tests/test_overrides.py`) y `All checks passed!`.
+Esperado: `139 passed` (115 de los tres ficheros nuevos más los 24 de `tests/test_overrides.py`) y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

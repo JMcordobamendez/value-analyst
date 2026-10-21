@@ -308,6 +308,13 @@ def test_interim_facts_in_another_currency_are_dropped_and_counted():
     assert r.interim == () and r.dropped_other_currency == 1
 
 
+def test_only_the_foreign_interim_facts_are_dropped_not_the_reporting_currency_ones():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    usd = flow("Revenues", 2022, 5 * M, **period, **Q3)
+    jpy = flow("Revenues", 2022, 5 * M, unit="JPY", **period, **Q3)
+    assert run(BASE + [usd, jpy], years=3).dropped_other_currency == 1
+
+
 def test_a_zero_interim_outflow_is_zero_not_negative_zero():
     raw = BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2022, 0,
                        start="2022-04-01", end="2022-06-30", **Q3)]

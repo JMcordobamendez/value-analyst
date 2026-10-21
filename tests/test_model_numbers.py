@@ -55,6 +55,19 @@ def test_unit_of_small_round_numbers_keeps_three_significant_digits():
     assert unit_of(Decimal("2.5")) == Decimal("0.1")  # a printed decimal keeps its own exponent
 
 
+def test_zero_contributes_no_unit_to_the_tolerance():
+    assert same_value(Decimal("0"), Decimal("0.4")) is False
+    assert same_value(Decimal("0.4"), Decimal("0")) is False
+    assert same_value(Decimal("0"), Decimal("0.00")) is True
+    assert same_value(Decimal("0"), Decimal("0.004")) is False  # its own unit is 0.001
+
+
+def test_unit_of_caps_large_exponents_at_the_million_and_keeps_tiny_decimals():
+    assert unit_of(Decimal("3E+12")) == Decimal("1E+6")
+    assert unit_of(Decimal("0.0001")) == Decimal("0.0001")
+    assert unit_of(Decimal("1E-7")) == Decimal("1E-7")
+
+
 def test_small_round_values_are_not_the_same_as_a_clearly_different_one():
     assert same_value(Decimal("2.00"), Decimal("2.40")) is False
     assert same_value(Decimal("2"), Decimal("2.4")) is False

@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from rawfacts import FILED, cover, flow, pick, run
@@ -71,6 +72,19 @@ def test_a_restatement_filed_inside_a_split_bracket_does_not_mix_bases_silently(
     assert (Decimal(first["value"]), first["as_printed"]) == (Decimal("1.125"), "4.50")
     assert (middle["value"], middle["as_printed"], middle["basis_unknown"]) == (None, "4.40", True)
     assert last["document"] == "A2021" and "basis_unknown" not in last
+
+
+def test_an_original_filed_inside_a_split_bracket_has_no_basis_and_says_so():
+    # The first report of 2017 is a 10-K/A filed between the filings that bracket the split.
+    without_2017 = [x for x in RAW if x.end != date(2017, 9, 30)]
+    raw = without_2017 + [
+        flow("EarningsPerShareDiluted", 2017, "4.40", unit="USD/shares", accn="AX",
+             form="10-K/A", fy=2019, filed="2020-03-01"),
+        flow("EarningsPerShareDiluted", 2017, "1.05", unit="USD/shares", fy=2021)]
+    f = pick(run(raw, years=6), "eps_diluted", 2017)
+    assert f.value == Decimal("1.05") and Flag.RESTATED in f.flags
+    assert f.detail["original_value"] is None
+    assert (f.detail["original_as_printed"], f.detail["original_basis_unknown"]) == ("4.40", True)
 
 
 def test_each_history_entry_is_rebased_by_the_basis_of_its_own_filing():

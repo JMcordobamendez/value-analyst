@@ -214,6 +214,14 @@ def test_no_annual_flow_at_all_is_a_normalise_error_not_a_crash():
         run([inst("Assets", 2021, 500)])
 
 
+def test_a_zero_eps_restated_to_a_loss_is_flagged_restated():
+    raw = BASE + [flow("EarningsPerShareDiluted", 2020, "0.00", unit="USD/shares"),
+                  flow("EarningsPerShareDiluted", 2020, "-0.40", unit="USD/shares", fy=2021,
+                       accn="A2021")]
+    f = pick(run(raw, years=3), "eps_diluted", 2020)
+    assert (f.value, f.flags) == (Decimal("-0.40"), (Flag.RESTATED,))
+
+
 def test_a_zero_outflow_is_zero_not_negative_zero():
     f = pick(run(BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2021, 0)], years=3),
              "capex_ppe", 2021)
