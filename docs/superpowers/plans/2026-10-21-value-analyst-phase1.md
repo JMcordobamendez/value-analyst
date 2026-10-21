@@ -4866,6 +4866,26 @@ def test_concepts_reported_by_two_filings_of_the_same_standing_are_both_current(
     sel = select_value([(RFCC, [obs(RFCC.concept, "100000000", "A", "2021-11-01")]),
                         (REV_TIED, [obs(REV.concept, "120000000", "B", "2021-11-01")])])
     assert sel.status == CONFLICT and sel.reason == "conflict:concepts"
+
+
+def test_a_renamed_gate_is_judged_in_the_newest_filing_not_in_any_filing():
+    # FY2020 dividends: the old 10-K tagged PaymentsOfDividends (100); the later 10-K restates the
+    # comparative under PaymentsOfDividendsCommonStock (95) and no longer tags PaymentsOfDividends.
+    # The gate on the new concept is "unless PaymentsOfDividends is tagged".
+    old = Candidate("us-gaap:PaymentsOfDividends", rank=1)
+    new = Candidate("us-gaap:PaymentsOfDividendsCommonStock", rank=0,
+                    unless_tagged=("us-gaap:PaymentsOfDividends",))
+    per_candidate = [(new, [obs(new.concept, "95000000", "N", "2022-11-01")]),
+                     (old, [obs(old.concept, "100000000", "O", "2021-11-01")])]
+    # Judged against ANY filing the gate would fire (tagged in O) and 95 would be dropped.
+    tagged = {("us-gaap:PaymentsOfDividends", "O")}
+    usable, dropped = split_gated(per_candidate, lambda gate, accn: (gate, accn) in tagged)
+    assert dropped == []
+    sel = select_value(usable)
+    assert sel.status == RESTATED and sel.candidate == new
+    assert sel.chosen.value == Decimal("95000000")
+    assert [(h["value"], h["document"]) for h in sel.history] == [
+        ("100000000", "O"), ("95000000", "N")]
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -5143,7 +5163,7 @@ def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, 
 .venv/bin/ruff check .
 ```
 
-Esperado: `29 passed` y `All checks passed!`.
+Esperado: `30 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
