@@ -121,8 +121,9 @@ not missed. Fetch dates are printed in the Ficha.
      would look merely absent.
    - The `fy`/`fp` fields describe the *filing*, not the fact. A fact's
      fiscal year is derived from its period end, and flows must have a
-     duration of about one year (350–380 days); quarterly and multi-year
-     durations are discarded.
+     duration of about one year (350–380 days) for the annual series;
+     multi-year durations are discarded, and interim durations feed only
+     the latest-period analysis (below).
    - The adapter also stores each filing's primary document (10-K/20-F
      HTML) and its normalised text, so qualitative citations can be
      checked (see Note check).
@@ -241,7 +242,7 @@ Every value carries:
 - `status`: `official` | `official_inconsistent` | `pdf_checked` |
   `pdf_checked_partial` | `pdf_single` | `conflict` | `unverified` |
   `missing` | `not_meaningful`;
-- flags: `estimate`, `judgement`, `carve_out`, `restated` (with the original value and
+- flags: `estimate`, `judgement`, `carve_out`, `interim`, `restated` (with the original value and
   the cited restatement note), `basis_break`.
 
 `missing`, `unverified`, `conflict` and `not_meaningful` values have
@@ -478,6 +479,40 @@ Each metric's mark is the weakest of its inputs'.
   competition table absolute amounts are converted to EUR (flows at the
   annual average rate, balances at the closing rate); ratios are never
   converted. Each company's period end is shown in the table header.
+
+### Latest period (when available)
+
+Josemi (2026-10-21): besides the 10 years, analyse the latest quarter
+whenever one exists.
+
+- **Which period.** The most recent interim report after the last annual
+  one: a 10-Q (US, XBRL, quarterly); for the EU/UK, the half-year report
+  (mandatory, through the PDF path unless the issuer tags it in XBRL),
+  or a quarterly report or trading update where the company publishes
+  one. Many European companies publish only revenue for Q1/Q3: then only
+  revenue is analysed for that quarter, and the latest full interim
+  statements (usually H1) are used for the rest. Each figure says which
+  report and period it comes from.
+- **What is shown:** the quarter (or half) against the same period of the
+  previous year, and year-to-date against prior year-to-date: revenue,
+  margins, EBIT, net profit, cash from operations, capex, FCF before
+  maintenance split (interim maintenance capex is not estimated), net
+  financial debt and liquidity at the interim balance-sheet date, and
+  shares outstanding. Changes in guidance or in segment trends found in
+  the interim report are quoted with citations.
+- **LTM** (last twelve months) for flows = last fiscal year + current
+  year-to-date − prior year-to-date, computed by the engine only when
+  all three come on the same basis; otherwise `missing` with the reason.
+  Current-price ratios are shown on the last fiscal year (headline) and
+  on LTM (variant), both labelled.
+- **Never annualise.** A quarter or half is never multiplied up to a
+  year (seasonality: e.g. Pluxee's voucher volumes, retail's Christmas).
+- **Flags.** Interim figures carry `interim` (unaudited, at most a limited
+  review) and are never mixed into the 10-year series or its averages;
+  PDF interim figures go through the same checks, with the prior year's
+  same-period report as check 2 (`pdf_single` until it exists).
+- **No interim available** (or none after the last annual report): the
+  section says so in one line.
 
 ### Graham defensive criteria
 
@@ -746,7 +781,9 @@ with **no table split across pages**.
   on adjusted and on conservative EV, net financial debt / EBIT, interest
   cover, 10-year revenue and EPS CAGR) with marks; Graham criteria passed
   out of seven; moat conclusion and confidence; one line per auditor's
-  contrary thesis; the three most important items of «Lo que no sé»; and
+  contrary thesis; the latest period in two or three lines (its revenue
+  and EBIT change against the prior year, and any guidance change); the
+  three most important items of «Lo que no sé»; and
   the line "Sin precio objetivo ni veredicto: la decisión es tuya". If it
   does not fit in two pages, the summary is shortened, never the font. The
   full report starts on a new page after it.
@@ -809,7 +846,9 @@ footnote).
 3. **Contabilidad a 10 años:** income statement, balance sheet and
    cash-flow tables (line items × years).
 4. **Métricas a 10 años:** profitability, cash, solidity, per share, and the
-   current-price ratios.
+   current-price ratios; then **Último periodo**: the latest quarter or
+   half against the prior year, year-to-date, LTM and what changed (see
+   Latest period).
 5. **Graham:** the criteria table.
 6. **Fosos (Dorsey):** the five sources with evidence; conclusion,
    confidence and threats.
@@ -841,6 +880,7 @@ valor gaps <company>
 valor override <company> <concept|label> <line_item> --from <period> --to <period> --reason "<text>" [--semantic]
 valor override remove <id>
 valor pdf-import <company> <candidates.json>
+valor latest <company>
 valor metrics <company> --years 10 [--fcf-window N --lynch <category>]
 valor graham <company>
 valor compare <company> <peer>...
