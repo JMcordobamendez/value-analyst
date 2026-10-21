@@ -12,6 +12,7 @@ fixture is wrong. This checks the figure against the filing's HTML, not against 
 
 from __future__ import annotations
 
+import argparse
 import sys
 import tempfile
 from pathlib import Path
@@ -39,7 +40,11 @@ a cell marked restated is looked up only two years on, where the latest report p
 """
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    argparse.ArgumentParser(
+        prog="verify_golden_sources",
+        description="Re-read every golden cell in its 10-K and write tests/golden/SOURCES.md "
+                    "(live SEC requests; needs VALOR_SEC_USER_AGENT).").parse_args(argv)
     with tempfile.TemporaryDirectory() as tmp:
         fetcher = CachedFetcher(Path(tmp), user_agent=require_user_agent(load_config()))
         client = SecClient(fetcher)

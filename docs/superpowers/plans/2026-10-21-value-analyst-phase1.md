@@ -13492,7 +13492,7 @@ Si cambias el mapeo y falta un concepto que el recorte ya había dejado fuera po
 
 **Files:**
 - Create: `src/valor/fixtures.py`, `tools/capture_golden.py`, `tools/verify_golden_sources.py`, `tests/golden/AAPL/`, `tests/golden/KO/`, `tests/golden/SOURCES.md` (los tres últimos, generados por las herramientas)
-- Test: `tests/test_fixtures.py`, `tests/golden_support.py` y `tests/golden_tables.py` (apoyo), `tests/test_golden_machinery.py`, `tests/test_golden_sources.py`, `tests/test_golden_real.py`
+- Test: `tests/test_fixtures.py`, `tests/golden_support.py` y `tests/golden_tables.py` (apoyo), `tests/test_golden_machinery.py`, `tests/test_golden_sources.py`, `tests/test_golden_tools.py`, `tests/test_golden_real.py`
 
 **Interfaces:**
 - Consumes: `valor.cli.main` (Task 17), `load_us_gaap` (Task 9), `SecClient`, `document_url`, `URL_*` (Task 10), `scan_inline` (Task 16).
@@ -13982,7 +13982,7 @@ def test_a_row_missing_not_found_or_stale_in_sources_md_fails():
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 ```bash
-.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py -q
+.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py -q
 ```
 
 Esperado: error de recolección, `ModuleNotFoundError: No module named 'valor.fixtures'`.
@@ -14289,6 +14289,7 @@ fixture is wrong. This checks the figure against the filing's HTML, not against 
 
 from __future__ import annotations
 
+import argparse
 import sys
 import tempfile
 from pathlib import Path
@@ -14316,7 +14317,11 @@ a cell marked restated is looked up only two years on, where the latest report p
 """
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    argparse.ArgumentParser(
+        prog="verify_golden_sources",
+        description="Re-read every golden cell in its 10-K and write tests/golden/SOURCES.md "
+                    "(live SEC requests; needs VALOR_SEC_USER_AGENT).").parse_args(argv)
     with tempfile.TemporaryDirectory() as tmp:
         fetcher = CachedFetcher(Path(tmp), user_agent=require_user_agent(load_config()))
         client = SecClient(fetcher)
@@ -14357,14 +14362,53 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
+Fichero `tests/test_golden_tools.py` (las herramientas se pueden sondear sin red: `--help` imprime el uso y no hace nada más):
+
+```python
+"""The golden tools must be safe to probe: --help prints usage and never touches the network."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def run_tool(name, tmp_path, *args):
+    # A fake HOME and no User-Agent: if the tool ran for real it would fail on the missing
+    # User-Agent (and could never reach the network).
+    env = {k: v for k, v in os.environ.items() if not k.startswith("VALOR_")}
+    env["HOME"] = str(tmp_path)
+    return subprocess.run([sys.executable, str(ROOT / "tools" / name), *args], cwd=tmp_path,
+                          env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_verify_golden_sources_help_prints_usage_and_does_nothing_else(tmp_path):
+    done = run_tool("verify_golden_sources.py", tmp_path, "--help")
+    assert done.returncode == 0 and "usage" in done.stdout.lower()
+    assert not (tmp_path / "tests").exists()
+
+
+def test_capture_golden_help_prints_usage(tmp_path):
+    done = run_tool("capture_golden.py", tmp_path, "--help")
+    assert done.returncode == 0 and "usage" in done.stdout.lower()
+
+
+def test_verify_golden_sources_rejects_unknown_arguments(tmp_path):
+    done = run_tool("verify_golden_sources.py", tmp_path, "--bogus")
+    assert done.returncode == 2 and "unrecognized" in done.stderr
+```
+
+
 - [ ] **Step 4: Ejecutar las pruebas del recorte y del arnés**
 
 ```bash
-.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py -q
+.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `9 passed, 3 skipped` (las tres que se saltan son las que leen `SOURCES.md`, que aún no existe) y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
+Esperado: `12 passed, 3 skipped` (las tres que se saltan son las que leen `SOURCES.md`, que aún no existe) y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
 
 - [ ] **Step 5: Capturar los datos reales (requiere el User-Agent de Josemi)**
 
@@ -14417,7 +14461,8 @@ from golden_support import (
 from golden_tables import APPLE, APPLE_EPS, APPLE_RESTATED, COCA_COLA, COCA_COLA_RESTATED
 
 from valor.sec.client import URL_FACTS
-from valor.sec.instance import parse_inline_facts
+from valor.sec.facts import is_standard_concept
+from valor.sec.instance import UnreadFact, scan_inline
 
 YEARS = range(2019, 2024)
 APPLE_DOC = ("https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/"
@@ -14497,10 +14542,15 @@ def test_the_real_inline_document_agrees_with_company_facts_and_exposes_the_exte
     """Plan 1 reads inline XBRL only for company extensions, but it must read a REAL document:
     the synthetic one in the unit tests cannot tell us what Apple's markup looks like."""
     cache = golden_cache("AAPL")
-    found, inline = parse_inline_facts(
+    scan = scan_inline(
         cached_body(cache, APPLE_DOC), accession="0000320193-23-000106", form="10-K",
         filed=date(2023, 11, 3), include_standard=True)
-    assert inline
+    # The strict XML parse accepts the real filing. The one fact left unread is exact: the filing
+    # spells out "three" with ixt-sec:numwordsen, and the spec keeps word formats unread.
+    assert scan.has_inline
+    assert scan.unread == [UnreadFact("aapl:PerformanceObligationsinArrangements", "words_format")]
+    assert not any(is_standard_concept(u.concept) for u in scan.unread)
+    found = scan.facts
     by_concept = {}
     for f in found:
         by_concept.setdefault((f.concept, f.end), set()).add(f.value)
@@ -14552,12 +14602,12 @@ def test_restated_figures_are_restated_with_their_history_not_conflicts(capsys, 
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest tests/test_golden_sources.py tests/test_golden_real.py -v
 ```
 
-Esperado: `14 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Las pruebas dicen, además de las cifras, que las identidades `bs_balance`, `bs_equity_split` y `cf_net_change` **pasaron** en los cinco años (balance, ecuación del patrimonio, beneficio bruto, arrastre de caja y, en Coca-Cola, la variación de caja; la de la variación de caja no corre en Apple, que no etiqueta efecto de divisas, y la prueba lo dice) y no solo que «no fallaron»: una identidad con un dato ausente se omite. Dicen también que las siete celdas de Coca-Cola 2017 y la de Apple 2021 reexpresidas por varios informes salen `restated` con su historia y no `conflict`, que ninguna línea de las dos empresas está en conflicto, que Apple no tiene `restated` falsos por su split, que `net_profit` es lo que imprime cada 10-K con la regla de la decisión 16, que los hechos de 10-Q y la portada siguen en los datos congelados, que el lector de inline XBRL lee el documento real de Apple y coincide con `companyfacts`, y que el 9M − 6M de los 10-Q guardados da el trimestre que Apple imprime. Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
+Esperado: `14 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Las pruebas dicen, además de las cifras, que las identidades `bs_balance`, `bs_equity_split` y `cf_net_change` **pasaron** en los cinco años (balance, ecuación del patrimonio, beneficio bruto, arrastre de caja y, en Coca-Cola, la variación de caja; la de la variación de caja no corre en Apple, que no etiqueta efecto de divisas, y la prueba lo dice) y no solo que «no fallaron»: una identidad con un dato ausente se omite. Dicen también que las siete celdas de Coca-Cola 2017 y la de Apple 2021 reexpresidas por varios informes salen `restated` con su historia y no `conflict`, que ninguna línea de las dos empresas está en conflicto, que Apple no tiene `restated` falsos por su split, que `net_profit` es lo que imprime cada 10-K con la regla de la decisión 16, que los hechos de 10-Q y la portada siguen en los datos congelados, que el lector de inline XBRL lee el documento real de Apple y coincide con `companyfacts` (con un único hecho sin leer, exacto: «three» con `ixt-sec:numwordsen`, porque la especificación deja los formatos de palabra sin leer; nunca uno estándar), y que el 9M − 6M de los 10-Q guardados da el trimestre que Apple imprime. Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add src/valor/fixtures.py tools tests/golden tests/test_fixtures.py tests/golden_support.py tests/golden_tables.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_real.py
+git add src/valor/fixtures.py tools tests/golden tests/test_fixtures.py tests/golden_support.py tests/golden_tables.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py tests/test_golden_real.py
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test: frozen real SEC data for Apple and Coca-Cola, with golden tables and sources"
 ```
 
