@@ -522,3 +522,81 @@ def test_the_nearest_previous_period_is_the_one_used():
     facts = [fact("cash_cf", 2020, 100 * M), fact("cash_cf", 2019, 999 * M, end="2020-09-26"),
              fact("cash_cf", 2021, 114 * M), fact("net_change_cash", 2021, 14 * M)]
     assert outcome(check_integrity(facts, CHART, MAPPING)[1], "cf_cash_roll") == PASS
+
+
+# ---- fix round 2 ---------------------------------------------------------------------------
+
+
+def test_another_value_of_a_line_that_takes_no_parts_does_not_close_a_gap_it_equals():
+    sheet = statement(2021, total_assets=500 * M, total_liabilities_and_equity=500 * M,
+                      total_equity=150 * M)
+    liabilities = Fact("sec:1", "total_liabilities", 2021, "2021-09-30", Source.SEC_XBRL,
+                       Status.OFFICIAL, value=Decimal(310 * M), unit="USD",
+                       detail={"shadowed": [shadow("us-gaap:X", 40 * M)]})  # the gap is 40M
+    results = check_integrity(sheet + [liabilities], CHART, MAPPING)[1]
+    assert outcome(results, "bs_liabilities_equity") == FAIL
+
+
+def test_twelve_other_values_are_tested_and_a_proper_subset_or_a_near_sum_closes_the_gap():
+    twelve = [shadow(f"us-gaap:P{i}", (i + 2) * 100 * M) for i in range(11)]
+    assert balance_outcome(mezzanine(30 * M, *twelve, shadow("us-gaap:Z", 20 * M))) == NOT_CHECKED
+    # a proper subset closes it (the full set, 120M, does not)
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 20 * M),
+                                     shadow("us-gaap:B", 100 * M))) == NOT_CHECKED
+    # within the rounding tolerance, not only exactly (gap 20M, part 22M)
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 22 * M))) == NOT_CHECKED
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 40 * M))) == FAIL
+
+
+def test_a_part_adds_its_own_rounding_unit_to_the_tolerance():
+    # gap 124M against a part of 120M (unit 1M): 4M is over the 3.1M of the sheet itself and
+    # under the 4.1M with the part's unit
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 120 * M)),
+                           liabilities=196) == NOT_CHECKED
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 120 * M)),
+                           liabilities=195) == FAIL
+
+
+def test_another_measure_never_lowers_the_tolerance():
+    # revenue 950M replaced by 1000.5M (a finer unit): the residual 2.5M is within the 3M of the
+    # figures kept, though over 3M - 0.9M
+    revenue = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.OFFICIAL,
+                   period_start="2020-10-01", value=Decimal(950 * M), unit="USD",
+                   detail={"shadowed": [shadow("us-gaap:Revenues", Decimal("1000500000"))]})
+    rest = statement(2021, gross_profit=303 * M, cost_of_sales=700 * M)
+    assert outcome(check_integrity([revenue] + rest, CHART, MAPPING)[1],
+                   "is_gross_profit") == NOT_CHECKED
+
+
+def test_the_previous_period_does_not_depend_on_the_order_of_the_facts():
+    near, far = fact("cash_cf", 2020, 100 * M), fact("cash_cf", 2019, 999 * M, end="2020-09-26")
+    rest = [fact("cash_cf", 2021, 114 * M), fact("net_change_cash", 2021, 14 * M)]
+    for facts in ([near, far, *rest], [far, near, *rest]):
+        assert outcome(check_integrity(facts, CHART, MAPPING)[1], "cf_cash_roll") == PASS
+    # two at the same distance: the earlier period end wins, in either order
+    early, late = (fact("cash_cf", 2019, 100 * M, end="2020-09-27"),
+                   fact("cash_cf", 2018, 200 * M, end="2020-10-03"))
+    for facts in ([early, late, *rest], [late, early, *rest]):
+        assert outcome(check_integrity(facts, CHART, MAPPING)[1], "cf_cash_roll") == PASS
+
+
+def test_a_year_of_untagged_figures_is_checked_not_skipped_as_if_no_filing_reported_it():
+    facts = BALANCED + [untagged(line, 2019) for line in ("total_assets", "total_liabilities")]
+    _, results = check_integrity(facts, CHART, MAPPING)
+    assert outcome(results, "bs_balance", 2019) == NOT_CHECKED
+    assert not [r for r in results if r.identity == SKIPPED_YEARS]
+
+
+def test_too_many_parts_names_only_the_lines_that_overflowed():
+    def message():
+        revenue = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.OFFICIAL,
+                       period_start="2020-10-01", value=Decimal(950 * M), unit="USD",
+                       detail={"shadowed": [shadow(f"us-gaap:R{i}", (i + 2) * 1000 * M)
+                                            for i in range(13)]})
+        rest = statement(2021, gross_profit=303 * M, cost_of_sales=700 * M)
+        return next(r for r in check_integrity([revenue] + rest, CHART, MAPPING)[1]
+                    if r.identity == "is_gross_profit")
+
+    r = message()
+    assert r.outcome == NOT_CHECKED and "too many parts to test" in r.detail
+    assert "revenue" in r.detail and "cost_of_sales" not in r.detail

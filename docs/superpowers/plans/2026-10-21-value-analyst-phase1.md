@@ -8516,14 +8516,14 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 15: Identidades contables
 
-Siete identidades: balance, activo = pasivo + patrimonio (con una variante para quien no etiqueta minoritarios), patrimonio = atribuible + minoritarios, beneficio bruto, variación de caja y su arrastre entre años. Si falla una, **todas las cifras `official` de ese estado y año** pasan a `official_inconsistent` con la lista de identidades que fallaron, y el valor se conserva. Una identidad con un término ausente es `NOT_CHECKED` y se dice en `valor gaps`: nunca se da por buena. La tolerancia es una unidad del último dígito por término sumado (decisión 4). **Review Focus 2**: patrimonio negativo y pérdidas no son una inconsistencia. **Patrimonio temporal (decisión 22):** `temporary_equity` es un término opcional de las dos identidades del balance (sin etiquetar cuenta como 0), y si la identidad falla mientras esa línea se declara en varias partes (`detail.shadowed`), el resultado es `NOT_CHECKED` y nunca `FAIL`: marcar inconsistente un balance por una parte que el modelo no recoge sería un falso positivo. Hay una prueba de un balance que solo cuadra con la mezzanine. "Varias partes" son solo las entradas de `shadowed` con `why = lower_rank` (otro concepto de la misma línea, de rango menor, en el mismo periodo, una vez por concepto y sin ceros): las de `older_filing`, `overridden` o `gate:...` son versiones, rivales de una override o valores que una condición dejó fuera, no partes. El resultado es `NOT_CHECKED` solo si alguna combinación de esas partes cierra la diferencia dentro de la tolerancia (máximo 12 valores; más, `NOT_CHECKED` con «too many parts to test»); si ninguna lo hace es un `FAIL`. Admiten partes solo las líneas que la identidad declara: `temporary_equity` (se **suma**, una unidad más de tolerancia por parte) en las dos identidades del balance, y `revenue` y `cost_of_sales` (otra **medida** que **sustituye**; el caso Walmart) en el beneficio bruto; en cualquier otra línea un valor ajeno nunca tapa un fallo. **Arrastre de caja:** el periodo anterior se empareja por fecha (el que termina el día anterior a aquel en que empieza la variación de caja, con 7 días de margen para los años de 52/53 semanas), no por etiqueta; si no hay ninguno (cambio de cierre fiscal) es `NOT_CHECKED`, nunca `FAIL`; y suma el efecto de cambio de divisa cuando el mapeo dice que la variación no lo incluye. Los años que ningún informe cubre (todas sus cifras `no_filing_for_year`) se saltan y se anotan una vez (`skipped_years`). Los hechos ya marcados `official_inconsistent` son entradas válidas: una segunda pasada da lo mismo. El mensaje de una entrada ausente nombra su año.
+Siete identidades: balance, activo = pasivo + patrimonio (con una variante para quien no etiqueta minoritarios), patrimonio = atribuible + minoritarios, beneficio bruto, variación de caja y su arrastre entre años. Si falla una, **todas las cifras `official` de ese estado y año** pasan a `official_inconsistent` con la lista de identidades que fallaron, y el valor se conserva. Una identidad con un término ausente es `NOT_CHECKED` y se dice en `valor gaps`: nunca se da por buena. La tolerancia es una unidad del último dígito por término sumado (decisión 4). **Review Focus 2**: patrimonio negativo y pérdidas no son una inconsistencia. **Patrimonio temporal (decisión 22):** `temporary_equity` es un término opcional de las dos identidades del balance (sin etiquetar cuenta como 0), y si la identidad falla mientras esa línea se declara en varias partes (`detail.shadowed`), el resultado es `NOT_CHECKED` y no `FAIL` cuando alguna combinación de las otras partes cierra la diferencia: marcar inconsistente un balance por una parte que el modelo no recoge sería un falso positivo. Hay una prueba de un balance que solo cuadra con la mezzanine. "Varias partes" son solo las entradas de `shadowed` con `why = lower_rank` (otro concepto de la misma línea, de rango menor, en el mismo periodo, una vez por concepto y sin ceros): las de `older_filing`, `overridden` o `gate:...` son versiones, rivales de una override o valores que una condición dejó fuera, no partes. El resultado es `NOT_CHECKED` solo si alguna combinación de esas partes cierra la diferencia dentro de la tolerancia (máximo 12 valores; más, `NOT_CHECKED` con «too many parts to test»); si ninguna lo hace es un `FAIL`. Admiten partes solo las líneas que la identidad declara: `temporary_equity` (se **suma**, una unidad más de tolerancia por parte) en las dos identidades del balance, y `revenue` y `cost_of_sales` (otra **medida** que **sustituye**; el caso Walmart) en el beneficio bruto; en cualquier otra línea un valor ajeno nunca tapa un fallo. **Arrastre de caja:** el periodo anterior se empareja por fecha (el que termina el día anterior a aquel en que empieza la variación de caja, con 7 días de margen para los años de 52/53 semanas), no por etiqueta; si no hay ninguno (cambio de cierre fiscal) es `NOT_CHECKED`, nunca `FAIL`; y suma el efecto de cambio de divisa cuando el mapeo dice que la variación no lo incluye. Los años que ningún informe cubre (todas sus cifras `no_filing_for_year`) se saltan y se anotan una vez (`skipped_years`). Los hechos ya marcados `official_inconsistent` son entradas válidas: una segunda pasada da lo mismo. El mensaje de una entrada ausente nombra su año.
 
 **Files:**
 - Create: `src/valor/integrity.py`
 - Test: `tests/test_integrity.py`
 
 **Interfaces:**
-- Consumes: `Fact`, `Status`, `NOT_TAGGED`, `NO_FILING_FOR_YEAR` (Task 6); `unit_of` (Task 6); `Chart`, `Mapping` (Task 9); `LOWER_RANK` (Task 11).
+- Consumes: `Fact`, `Status`, `NOT_TAGGED`, `NO_FILING_FOR_YEAR` (Task 6); `unit_of` (Task 6); `Chart`, `Mapping` (Task 9); `LOWER_RANK` (Task 11); las pruebas usan además `normalise` y `tests/rawfacts.py` (Task 14).
 - Produces: `Identity` (con `skip_if_untagged`, `only_if_untagged`, `optional`, `additive_parts`, `alternative_parts`, `anchor`), `identities(mapping) -> list[Identity]`, `IdentityResult(identity, fiscal_year, outcome, detail)` con `as_dict()`, resultados `PASS`, `FAIL`, `NOT_CHECKED`, `SKIPPED` (identidad `SKIPPED_YEARS`: un año que ningún informe cubre se anota una vez, no una laguna por identidad); `check_integrity(facts, chart, mapping) -> (facts, results)`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
@@ -9055,6 +9055,84 @@ def test_the_nearest_previous_period_is_the_one_used():
     facts = [fact("cash_cf", 2020, 100 * M), fact("cash_cf", 2019, 999 * M, end="2020-09-26"),
              fact("cash_cf", 2021, 114 * M), fact("net_change_cash", 2021, 14 * M)]
     assert outcome(check_integrity(facts, CHART, MAPPING)[1], "cf_cash_roll") == PASS
+
+
+# ---- fix round 2 ---------------------------------------------------------------------------
+
+
+def test_another_value_of_a_line_that_takes_no_parts_does_not_close_a_gap_it_equals():
+    sheet = statement(2021, total_assets=500 * M, total_liabilities_and_equity=500 * M,
+                      total_equity=150 * M)
+    liabilities = Fact("sec:1", "total_liabilities", 2021, "2021-09-30", Source.SEC_XBRL,
+                       Status.OFFICIAL, value=Decimal(310 * M), unit="USD",
+                       detail={"shadowed": [shadow("us-gaap:X", 40 * M)]})  # the gap is 40M
+    results = check_integrity(sheet + [liabilities], CHART, MAPPING)[1]
+    assert outcome(results, "bs_liabilities_equity") == FAIL
+
+
+def test_twelve_other_values_are_tested_and_a_proper_subset_or_a_near_sum_closes_the_gap():
+    twelve = [shadow(f"us-gaap:P{i}", (i + 2) * 100 * M) for i in range(11)]
+    assert balance_outcome(mezzanine(30 * M, *twelve, shadow("us-gaap:Z", 20 * M))) == NOT_CHECKED
+    # a proper subset closes it (the full set, 120M, does not)
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 20 * M),
+                                     shadow("us-gaap:B", 100 * M))) == NOT_CHECKED
+    # within the rounding tolerance, not only exactly (gap 20M, part 22M)
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 22 * M))) == NOT_CHECKED
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 40 * M))) == FAIL
+
+
+def test_a_part_adds_its_own_rounding_unit_to_the_tolerance():
+    # gap 124M against a part of 120M (unit 1M): 4M is over the 3.1M of the sheet itself and
+    # under the 4.1M with the part's unit
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 120 * M)),
+                           liabilities=196) == NOT_CHECKED
+    assert balance_outcome(mezzanine(30 * M, shadow("us-gaap:A", 120 * M)),
+                           liabilities=195) == FAIL
+
+
+def test_another_measure_never_lowers_the_tolerance():
+    # revenue 950M replaced by 1000.5M (a finer unit): the residual 2.5M is within the 3M of the
+    # figures kept, though over 3M - 0.9M
+    revenue = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.OFFICIAL,
+                   period_start="2020-10-01", value=Decimal(950 * M), unit="USD",
+                   detail={"shadowed": [shadow("us-gaap:Revenues", Decimal("1000500000"))]})
+    rest = statement(2021, gross_profit=303 * M, cost_of_sales=700 * M)
+    assert outcome(check_integrity([revenue] + rest, CHART, MAPPING)[1],
+                   "is_gross_profit") == NOT_CHECKED
+
+
+def test_the_previous_period_does_not_depend_on_the_order_of_the_facts():
+    near, far = fact("cash_cf", 2020, 100 * M), fact("cash_cf", 2019, 999 * M, end="2020-09-26")
+    rest = [fact("cash_cf", 2021, 114 * M), fact("net_change_cash", 2021, 14 * M)]
+    for facts in ([near, far, *rest], [far, near, *rest]):
+        assert outcome(check_integrity(facts, CHART, MAPPING)[1], "cf_cash_roll") == PASS
+    # two at the same distance: the earlier period end wins, in either order
+    early, late = (fact("cash_cf", 2019, 100 * M, end="2020-09-27"),
+                   fact("cash_cf", 2018, 200 * M, end="2020-10-03"))
+    for facts in ([early, late, *rest], [late, early, *rest]):
+        assert outcome(check_integrity(facts, CHART, MAPPING)[1], "cf_cash_roll") == PASS
+
+
+def test_a_year_of_untagged_figures_is_checked_not_skipped_as_if_no_filing_reported_it():
+    facts = BALANCED + [untagged(line, 2019) for line in ("total_assets", "total_liabilities")]
+    _, results = check_integrity(facts, CHART, MAPPING)
+    assert outcome(results, "bs_balance", 2019) == NOT_CHECKED
+    assert not [r for r in results if r.identity == SKIPPED_YEARS]
+
+
+def test_too_many_parts_names_only_the_lines_that_overflowed():
+    def message():
+        revenue = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.OFFICIAL,
+                       period_start="2020-10-01", value=Decimal(950 * M), unit="USD",
+                       detail={"shadowed": [shadow(f"us-gaap:R{i}", (i + 2) * 1000 * M)
+                                            for i in range(13)]})
+        rest = statement(2021, gross_profit=303 * M, cost_of_sales=700 * M)
+        return next(r for r in check_integrity([revenue] + rest, CHART, MAPPING)[1]
+                    if r.identity == "is_gross_profit")
+
+    r = message()
+    assert r.outcome == NOT_CHECKED and "too many parts to test" in r.detail
+    assert "revenue" in r.detail and "cost_of_sales" not in r.detail
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -9201,18 +9279,22 @@ def _other_values(fact: Fact) -> list[Decimal]:
 def _closed_by_other_values(
     identity: Identity, terms: list[tuple[int, str, Fact, Decimal]], total: Decimal,
     tolerance: Decimal,
-) -> bool | None:
+) -> tuple[bool | None, list[str]]:
     """Would the identity hold if the figures it takes were not the ones the model kept?
 
     True when some combination of the other reported values of its part-taking lines closes the
     gap; False when none does; None when there are too many to try. A part adds to its term (one
-    more piece, one more unit of rounding); another measure replaces it."""
+    more piece, one more unit of rounding); another measure replaces it. Also returns the lines
+    that reported other values."""
     choices: list[list[tuple[Decimal, Decimal]]] = []  # per line: (change in total, extra unit)
     count = 0
+    with_others: list[str] = []
     for sign, line, fact, value in terms:
         additive, alternative = line in identity.additive_parts, line in identity.alternative_parts
         others = _other_values(fact) if additive or alternative else []
         count += len(others)
+        if others:
+            with_others.append(line)
         if additive:
             choices.append([(sign * sum(subset, Decimal(0)), sum((unit_of(v) for v in subset),
                                                                    Decimal(0)))
@@ -9223,20 +9305,20 @@ def _closed_by_other_values(
                 (sign * (v - value), max(Decimal(0), unit_of(v) - unit_of(value)))
                 for v in others])
     if count > MAX_PARTS:
-        return None
+        return None, with_others
     return any(abs(total + sum(c[0] for c in combo)) <= tolerance + sum(c[1] for c in combo)
-               for combo in product(*choices)) if count else False
+               for combo in product(*choices)) if count else False, with_others
 
 
 def _carried(
-    line: str, year: int, anchor: Fact | None, by_key: dict[tuple[str, int], Fact],
+    line: str, label_year: int, anchor: Fact | None, by_key: dict[tuple[str, int], Fact],
     by_line: dict[str, list[Fact]],
 ) -> tuple[Fact | None, str | None]:
     """The figure of the previous period of a carry-over: the one that ends the day before the
     anchor's period starts, whatever its year label. ``(label figure, why)`` when the figures exist
     but none ends there (a change of fiscal year); ``(fact, None)`` otherwise, the fact being the
-    year-before figure when nothing pairs by date (it is reported as missing or unusable)."""
-    label = by_key.get((line, year - 1))
+    figure of ``label_year`` when nothing pairs by date (it is reported as missing or unusable)."""
+    label = by_key.get((line, label_year))
     if not _usable(anchor) or anchor is None:
         return label, None  # the anchor itself is reported as the missing input
     if anchor.period_start is None:
@@ -9245,7 +9327,7 @@ def _carried(
     near = [(abs(date.fromisoformat(f.period_end) - wanted), f) for f in by_line.get(line, [])
             if _usable(f) and abs(date.fromisoformat(f.period_end) - wanted) <= CARRY_MARGIN]
     if near:
-        return min(near, key=lambda x: x[0])[1], None
+        return min(near, key=lambda x: (x[0], x[1].period_end))[1], None
     if label is not None and _usable(label):
         return label, (f"{line} of the previous period ends {label.period_end}, "
                       f"not the day before {anchor.period_start}: fiscal-year change")
@@ -9282,7 +9364,7 @@ def check_integrity(
                 if off == 0:
                     found.append((sign, line, year, by_key.get((line, year))))
                 else:
-                    prior, why_not = _carried(line, year, anchor, by_key, by_line)
+                    prior, why_not = _carried(line, year + off, anchor, by_key, by_line)
                     found.append((sign, line, year + off, prior))
                     why = why or why_not
             found = [t for t in found if not (t[1] in identity.optional
@@ -9303,16 +9385,16 @@ def check_integrity(
             if abs(total) <= tolerance:
                 results.append(IdentityResult(identity.id, year, PASS, f"difference {total}"))
                 continue
-            closed = _closed_by_other_values(identity, terms, total, tolerance)
-            lines_with_parts = identity.additive_parts + identity.alternative_parts
+            closed, with_others = _closed_by_other_values(identity, terms, total, tolerance)
             if closed is None:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,
-                    f"too many parts to test: off by {total} (tolerance {tolerance})"))
+                    f"too many parts to test ({', '.join(with_others)}): off by {total} "
+                    f"(tolerance {tolerance})"))
             elif closed:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,
-                    f"other values reported for {', '.join(lines_with_parts)} would close the gap "
+                    f"other values reported for {', '.join(with_others)} would close the gap "
                     f"and only one is modelled: off by {total} (tolerance {tolerance})"))
             else:
                 results.append(IdentityResult(
@@ -9340,7 +9422,7 @@ def check_integrity(
 .venv/bin/ruff check .
 ```
 
-Esperado: `39 passed` y `All checks passed!`.
+Esperado: `46 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

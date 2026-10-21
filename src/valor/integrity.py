@@ -129,18 +129,22 @@ def _other_values(fact: Fact) -> list[Decimal]:
 def _closed_by_other_values(
     identity: Identity, terms: list[tuple[int, str, Fact, Decimal]], total: Decimal,
     tolerance: Decimal,
-) -> bool | None:
+) -> tuple[bool | None, list[str]]:
     """Would the identity hold if the figures it takes were not the ones the model kept?
 
     True when some combination of the other reported values of its part-taking lines closes the
     gap; False when none does; None when there are too many to try. A part adds to its term (one
-    more piece, one more unit of rounding); another measure replaces it."""
+    more piece, one more unit of rounding); another measure replaces it. Also returns the lines
+    that reported other values."""
     choices: list[list[tuple[Decimal, Decimal]]] = []  # per line: (change in total, extra unit)
     count = 0
+    with_others: list[str] = []
     for sign, line, fact, value in terms:
         additive, alternative = line in identity.additive_parts, line in identity.alternative_parts
         others = _other_values(fact) if additive or alternative else []
         count += len(others)
+        if others:
+            with_others.append(line)
         if additive:
             choices.append([(sign * sum(subset, Decimal(0)), sum((unit_of(v) for v in subset),
                                                                    Decimal(0)))
@@ -151,20 +155,20 @@ def _closed_by_other_values(
                 (sign * (v - value), max(Decimal(0), unit_of(v) - unit_of(value)))
                 for v in others])
     if count > MAX_PARTS:
-        return None
+        return None, with_others
     return any(abs(total + sum(c[0] for c in combo)) <= tolerance + sum(c[1] for c in combo)
-               for combo in product(*choices)) if count else False
+               for combo in product(*choices)) if count else False, with_others
 
 
 def _carried(
-    line: str, year: int, anchor: Fact | None, by_key: dict[tuple[str, int], Fact],
+    line: str, label_year: int, anchor: Fact | None, by_key: dict[tuple[str, int], Fact],
     by_line: dict[str, list[Fact]],
 ) -> tuple[Fact | None, str | None]:
     """The figure of the previous period of a carry-over: the one that ends the day before the
     anchor's period starts, whatever its year label. ``(label figure, why)`` when the figures exist
     but none ends there (a change of fiscal year); ``(fact, None)`` otherwise, the fact being the
-    year-before figure when nothing pairs by date (it is reported as missing or unusable)."""
-    label = by_key.get((line, year - 1))
+    figure of ``label_year`` when nothing pairs by date (it is reported as missing or unusable)."""
+    label = by_key.get((line, label_year))
     if not _usable(anchor) or anchor is None:
         return label, None  # the anchor itself is reported as the missing input
     if anchor.period_start is None:
@@ -173,7 +177,7 @@ def _carried(
     near = [(abs(date.fromisoformat(f.period_end) - wanted), f) for f in by_line.get(line, [])
             if _usable(f) and abs(date.fromisoformat(f.period_end) - wanted) <= CARRY_MARGIN]
     if near:
-        return min(near, key=lambda x: x[0])[1], None
+        return min(near, key=lambda x: (x[0], x[1].period_end))[1], None
     if label is not None and _usable(label):
         return label, (f"{line} of the previous period ends {label.period_end}, "
                       f"not the day before {anchor.period_start}: fiscal-year change")
@@ -210,7 +214,7 @@ def check_integrity(
                 if off == 0:
                     found.append((sign, line, year, by_key.get((line, year))))
                 else:
-                    prior, why_not = _carried(line, year, anchor, by_key, by_line)
+                    prior, why_not = _carried(line, year + off, anchor, by_key, by_line)
                     found.append((sign, line, year + off, prior))
                     why = why or why_not
             found = [t for t in found if not (t[1] in identity.optional
@@ -231,16 +235,16 @@ def check_integrity(
             if abs(total) <= tolerance:
                 results.append(IdentityResult(identity.id, year, PASS, f"difference {total}"))
                 continue
-            closed = _closed_by_other_values(identity, terms, total, tolerance)
-            lines_with_parts = identity.additive_parts + identity.alternative_parts
+            closed, with_others = _closed_by_other_values(identity, terms, total, tolerance)
             if closed is None:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,
-                    f"too many parts to test: off by {total} (tolerance {tolerance})"))
+                    f"too many parts to test ({', '.join(with_others)}): off by {total} "
+                    f"(tolerance {tolerance})"))
             elif closed:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,
-                    f"other values reported for {', '.join(lines_with_parts)} would close the gap "
+                    f"other values reported for {', '.join(with_others)} would close the gap "
                     f"and only one is modelled: off by {total} (tolerance {tolerance})"))
             else:
                 results.append(IdentityResult(
