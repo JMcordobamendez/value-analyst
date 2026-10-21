@@ -280,3 +280,20 @@ def test_a_chart_without_lines_or_version_raises_chart_error(monkeypatch):
         _chart_of(monkeypatch, 'version = "t"')
     with pytest.raises(ChartError):
         _chart_of(monkeypatch, f'lines = [{GOOD_LINE}]')
+
+
+# ---- fix round 2 -------------------------------------------------------------------------------
+
+def test_a_chart_line_the_mapping_omits_has_no_candidates_and_an_unknown_id_is_an_error(monkeypatch):
+    import tomllib
+
+    import valor.chart as module
+    monkeypatch.setattr(module, "_read", lambda name: tomllib.loads(
+        'version = "t"\ntaxonomy = "us-gaap"\n[line.a]\ncandidates = [{ concept = "X" }]'))
+    chart = Chart("v", (ChartLine("a", "is", "flow", "currency", "A"),
+                        ChartLine("b", "is", "flow", "currency", "B")))
+    m = module.load_mapping("x.toml", chart)
+    assert m.for_line("b") == () and m.default_sign("b") == 1
+    assert [c.concept for c in m.for_line("a")] == ["us-gaap:X"]
+    with pytest.raises(KeyError):
+        m.for_line("zzz")

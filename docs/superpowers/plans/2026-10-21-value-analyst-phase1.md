@@ -2582,6 +2582,7 @@ El plan de cuentas es dato, no código: un fichero TOML versionado, con 84 líne
 **Interfaces:**
 - Consumes: nada.
 - Produces: `ChartLine(id, statement, kind, unit, label, liquid, client_funds)`, `Chart(version, lines)` con `line(id)` e `ids()` (rechaza una línea a la vez `liquid` y `client_funds`), `Candidate(concept, sign, judgement, unless_tagged, rank)` (`rank` más bajo = preferido; una override lleva `-1`), `Mapping(version, taxonomy, options, candidates)` con `for_line(id)` y `default_sign(id)`, `load_chart()`, `load_mapping(name, chart)` (el rango es el orden de escritura; `tied = true` da el rango del candidato anterior), `load_us_gaap()`, `ChartError`. Estados `is`/`bs`/`cf`; tipos `flow`/`instant`; unidades `currency`/`shares`/`per_share`.
+- Nota: `load_mapping` rellena con ninguna candidata las líneas del plan de cuentas que el fichero omite, así que `for_line(id)` devuelve `()` para cualquier línea del plan y lanza `KeyError` solo para un id que no está en él.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -3071,7 +3072,7 @@ candidates = [{ concept = "IncomeLossFromDiscontinuedOperationsNetOfTax" }, { co
 [line.net_profit]
 candidates = [
   { concept = "ProfitLoss" },
-  { concept = "NetIncomeLoss", unless_tagged = ["MinorityInterest", "NetIncomeLossAttributableToNoncontrollingInterest"] },
+  { concept = "NetIncomeLoss", unless_tagged = ["MinorityInterest", "NetIncomeLossAttributableToNoncontrollingInterest", "NetIncomeLossAttributableToRedeemableNoncontrollingInterest", "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest"] },
 ]
 [line.minorities_pl]
 candidates = [{ concept = "NetIncomeLossAttributableToNoncontrollingInterest" }]
@@ -3082,9 +3083,9 @@ candidates = [{ concept = "EarningsPerShareBasic" }, { concept = "EarningsPerSha
 [line.eps_diluted]
 candidates = [{ concept = "EarningsPerShareDiluted" }, { concept = "EarningsPerShareBasicAndDiluted" }]
 [line.shares_basic]
-candidates = [{ concept = "WeightedAverageNumberOfSharesOutstandingBasic" }, { concept = "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted" }]
+candidates = [{ concept = "WeightedAverageNumberOfSharesOutstandingBasic" }, { concept = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted" }]
 [line.shares_diluted]
-candidates = [{ concept = "WeightedAverageNumberOfDilutedSharesOutstanding" }, { concept = "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted" }]
+candidates = [{ concept = "WeightedAverageNumberOfDilutedSharesOutstanding" }, { concept = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted" }]
 [line.dps]
 candidates = [{ concept = "CommonStockDividendsPerShareDeclared" }]
 

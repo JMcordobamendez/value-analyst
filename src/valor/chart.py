@@ -181,6 +181,8 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
                              "line; rank them instead")
         candidates[line_id] = tuple(built)
     options = {k: v for k, v in data.items() if k not in ("line", "version", "taxonomy")}
+    for line_id in chart.ids():
+        candidates.setdefault(line_id, ())  # a line the file omits has no candidates
     return Mapping(version, taxonomy, options, candidates)
 
 
