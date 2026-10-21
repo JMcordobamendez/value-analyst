@@ -12,6 +12,7 @@ from typing import Any
 from valor.chart import Candidate, Chart, ChartLine, Mapping
 from valor.interim import (
     CURRENCY_UNIT,
+    balance_anchor_concepts,
     count_other_currency,
     instant_gate_concepts,
     interim_figures,
@@ -155,8 +156,9 @@ def normalise(
             window[label] = _shift_year(latest_end, label - latest_label)
 
     instant_gates = instant_gate_concepts(chart, mapping)
-    balance_ends = frozenset(end for (_, end), fs in index.items()
-                             if any(f.start is None for f in fs))
+    anchors = balance_anchor_concepts(mapping)
+    balance_ends = frozenset(end for (concept, end), fs in index.items()
+                             if concept in anchors and any(f.start is None for f in fs))
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
     cover_check, cover_jump = _cover_check(raw)
 
@@ -328,27 +330,33 @@ def _figure(
             raise NormaliseError(f"{line.id} {end}: a restatement without an original")
         filed_of = {o.accession: o.filed for _, obs in usable for o in obs}
 
-        def on_basis(printed: Decimal, filed: date) -> Decimal:
-            """A printed per-share/share figure on the basis of ``value`` (never guessed)."""
+        def on_basis(printed: Decimal, filed: date) -> Decimal | None:
+            """A printed per-share/share figure on the basis of ``value``; None when its filing
+            sits in a split's bracket (the basis is unknown, never guessed)."""
             if not (per_unit and splits):
                 return printed
             factor, unknown = basis_factor(filed, splits)
-            if unknown or factor == 1:
-                return printed
-            return rebase(printed, factor, shares=line.unit == "shares")
+            if unknown:
+                return None
+            return printed if factor == 1 else rebase(printed, factor, shares=line.unit == "shares")
 
         original = on_basis(selection.original.value, selection.original.filed)
         history = []
         for h in selection.history:
             rebased = on_basis(Decimal(h["value"]), filed_of.get(h["document"], chosen.filed))
-            entry = {**h, "value": str(rebased)}
-            if rebased != Decimal(h["value"]):
+            entry = {**h, "value": None if rebased is None else str(rebased)}
+            if rebased is None:
+                entry.update(as_printed=h["value"], basis_unknown=True)
+            elif rebased != Decimal(h["value"]):
                 entry["as_printed"] = h["value"]
             history.append(entry)
-        detail.update(original_value=str(original),
+        detail.update(original_value=None if original is None else str(original),
                       original_document=selection.original.accession,
                       restated_in=chosen.accession, history=history)
-        if original != selection.original.value:
+        if original is None:
+            detail.update(original_as_printed=str(selection.original.value),
+                          original_basis_unknown=True)
+        elif original != selection.original.value:
             detail["original_as_printed"] = str(selection.original.value)
         if same_value(selection.original.value, chosen.value):  # as printed: a split is no return
             detail["reverted"] = True  # A, then B, then A again: restated twice, back to the start

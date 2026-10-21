@@ -313,3 +313,27 @@ def test_a_zero_interim_outflow_is_zero_not_negative_zero():
                        start="2022-04-01", end="2022-06-30", **Q3)]
     [f] = [f for f in run(raw, years=3).interim if f.line_item == "capex_ppe"]
     assert str(f.value) == "0"
+
+
+def test_a_10q_with_a_balance_sheet_and_no_minorities_says_the_gate_was_looked_for():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("NetIncomeLoss", 2022, 7 * M, **period, **Q3),
+                  inst("Assets", 2022, 600 * M, end="2022-06-30", **Q3)]
+    [profit] = [f for f in run(raw, years=3).interim if f.line_item == "net_profit"]
+    assert profit.status == Status.OFFICIAL
+    assert "us-gaap:MinorityInterest" in profit.detail["none_tagged"]
+    assert "gate_unchecked" not in profit.detail
+
+
+def test_an_equity_statement_instant_does_not_make_a_10q_balance_sheet():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("NetIncomeLoss", 2022, 7 * M, **period, **Q3),
+                  inst("StockholdersEquity", 2022, 600 * M, end="2022-06-30", **Q3)]
+    [profit] = [f for f in run(raw, years=3).interim if f.line_item == "net_profit"]
+    assert profit.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+
+
+def test_an_extension_concept_in_a_foreign_currency_is_not_counted_as_dropped():
+    ext = flow("Thing", 2022, 5 * M, unit="JPY", prefix="acme", start="2022-04-01",
+               end="2022-06-30", **Q3)
+    assert run(BASE + [ext], years=3).dropped_other_currency == 0

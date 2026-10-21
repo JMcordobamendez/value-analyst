@@ -60,6 +60,32 @@ def test_a_genuine_restatement_across_a_split_compares_values_on_one_basis():
     assert [h["as_printed"] for h in f.detail["history"]] == ["4.50", "4.40"]
 
 
+def test_a_restatement_filed_inside_a_split_bracket_does_not_mix_bases_silently():
+    # A 10-K/A filed between the two filings that bracket the split: its basis is unknown.
+    raw = RAW + [flow("EarningsPerShareDiluted", 2017, "4.40", unit="USD/shares", accn="AX",
+                      form="10-K/A", fy=2019, filed="2020-03-01"),
+                 flow("EarningsPerShareDiluted", 2017, "1.05", unit="USD/shares", fy=2021)]
+    f = pick(run(raw, years=6), "eps_diluted", 2017)
+    assert f.value == Decimal("1.05")
+    [first, middle, last] = f.detail["history"]
+    assert (Decimal(first["value"]), first["as_printed"]) == (Decimal("1.125"), "4.50")
+    assert (middle["value"], middle["as_printed"], middle["basis_unknown"]) == (None, "4.40", True)
+    assert last["document"] == "A2021" and "basis_unknown" not in last
+
+
+def test_each_history_entry_is_rebased_by_the_basis_of_its_own_filing():
+    # Two 2-for-1 splits: the same year's EPS printed in 2017 (4.44), 2019 (2.02) and 2021 (1.26).
+    raw = (revenue_and_shares(2017, {2017: (100 * M, "4.44")})
+           + revenue_and_shares(2018, {2017: (200 * M, "2.28")})
+           + revenue_and_shares(2019, {2017: (200 * M, "2.02")})
+           + revenue_and_shares(2020, {2017: (400 * M, "1.13")})
+           + revenue_and_shares(2021, {2017: (400 * M, "1.26")}))
+    f = pick(run(raw, years=5), "eps_diluted", 2017)
+    by_doc = {h["document"]: Decimal(h["value"]) for h in f.detail["history"]}
+    assert by_doc["A2017"] == Decimal("1.11") and by_doc["A2019"] == Decimal("1.01")
+    assert by_doc["A2021"] == Decimal("1.26")
+
+
 def test_a_period_only_in_pre_split_filings_is_adjusted_by_the_engine_and_says_so():
     r = run(RAW, years=5)
     shares, eps = pick(r, "shares_diluted", 2017), pick(r, "eps_diluted", 2017)

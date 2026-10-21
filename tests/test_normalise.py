@@ -315,6 +315,39 @@ def test_the_balance_of_minorities_is_found_in_a_filing_that_is_not_the_newest()
         assert f.detail["shadowed"][0]["why"] == "gate:us-gaap:MinorityInterest"
 
 
+def _one_10k_with_three_years_of_profit(*extra):
+    ni = [flow("NetIncomeLoss", y, 39, fy=2021) for y in (2019, 2020, 2021)]
+    minorities = [inst("MinorityInterest", y, 1, fy=2021) for y in (2020, 2021)]  # no 2019 balance
+    return pick(run(BASE + ni + minorities + list(extra), years=3), "net_profit", 2019)
+
+
+def test_a_year_without_a_balance_sheet_is_official_but_says_the_gate_was_not_checked():
+    # Pinned behaviour (ruling): most filers have no minorities, so the figure is kept, with the
+    # unchecked gate in the detail (the rendering of a visible mark is the report's job).
+    f = _one_10k_with_three_years_of_profit()
+    assert (f.status, f.value) == (Status.OFFICIAL, Decimal(39))
+    assert f.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in f.detail["none_tagged"]
+
+
+def test_an_equity_statement_instant_is_not_a_balance_sheet():
+    # StockholdersEquity of the oldest year sits in the statement of equity, which a 10-K carries
+    # for three years while its balance sheet has two: it does not show the balance was looked at.
+    f = _one_10k_with_three_years_of_profit(inst("StockholdersEquity", 2019, 5, fy=2021))
+    assert f.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in f.detail["none_tagged"]
+
+
+def test_the_annual_condition_on_the_share_of_profit_is_judged_against_the_newest_report():
+    # The older 10-K tagged the minorities' share of the 2019 profit; the newest 10-K to report
+    # 2019 no longer does (renamed): judged against ANY report the profit would be lost.
+    raw = BASE + [flow("NetIncomeLoss", 2019, 20, fy=2020),
+                  flow("NetIncomeLossAttributableToNoncontrollingInterest", 2019, 1, fy=2020),
+                  flow("NetIncomeLoss", 2019, 20, fy=2021)]
+    f = pick(run(raw, years=3), "net_profit", 2019)
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(20), "A2021")
+
+
 def test_a_quarterly_minority_figure_inside_a_10k_is_not_the_annual_gate():
     quarter = flow("NetIncomeLossAttributableToNoncontrollingInterest", 2021, 1, start="2021-07-01")
     f = pick(run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000), quarter], years=3),

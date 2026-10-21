@@ -6834,6 +6834,39 @@ def test_the_balance_of_minorities_is_found_in_a_filing_that_is_not_the_newest()
         assert f.detail["shadowed"][0]["why"] == "gate:us-gaap:MinorityInterest"
 
 
+def _one_10k_with_three_years_of_profit(*extra):
+    ni = [flow("NetIncomeLoss", y, 39, fy=2021) for y in (2019, 2020, 2021)]
+    minorities = [inst("MinorityInterest", y, 1, fy=2021) for y in (2020, 2021)]  # no 2019 balance
+    return pick(run(BASE + ni + minorities + list(extra), years=3), "net_profit", 2019)
+
+
+def test_a_year_without_a_balance_sheet_is_official_but_says_the_gate_was_not_checked():
+    # Pinned behaviour (ruling): most filers have no minorities, so the figure is kept, with the
+    # unchecked gate in the detail (the rendering of a visible mark is the report's job).
+    f = _one_10k_with_three_years_of_profit()
+    assert (f.status, f.value) == (Status.OFFICIAL, Decimal(39))
+    assert f.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in f.detail["none_tagged"]
+
+
+def test_an_equity_statement_instant_is_not_a_balance_sheet():
+    # StockholdersEquity of the oldest year sits in the statement of equity, which a 10-K carries
+    # for three years while its balance sheet has two: it does not show the balance was looked at.
+    f = _one_10k_with_three_years_of_profit(inst("StockholdersEquity", 2019, 5, fy=2021))
+    assert f.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in f.detail["none_tagged"]
+
+
+def test_the_annual_condition_on_the_share_of_profit_is_judged_against_the_newest_report():
+    # The older 10-K tagged the minorities' share of the 2019 profit; the newest 10-K to report
+    # 2019 no longer does (renamed): judged against ANY report the profit would be lost.
+    raw = BASE + [flow("NetIncomeLoss", 2019, 20, fy=2020),
+                  flow("NetIncomeLossAttributableToNoncontrollingInterest", 2019, 1, fy=2020),
+                  flow("NetIncomeLoss", 2019, 20, fy=2021)]
+    f = pick(run(raw, years=3), "net_profit", 2019)
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(20), "A2021")
+
+
 def test_a_quarterly_minority_figure_inside_a_10k_is_not_the_annual_gate():
     quarter = flow("NetIncomeLossAttributableToNoncontrollingInterest", 2021, 1, start="2021-07-01")
     f = pick(run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000), quarter], years=3),
@@ -7163,6 +7196,32 @@ def test_a_genuine_restatement_across_a_split_compares_values_on_one_basis():
     assert (f.detail["as_printed"], f.detail["original_as_printed"]) == ("4.40", "4.50")
     assert [Decimal(h["value"]) for h in f.detail["history"]] == [Decimal("1.125"), Decimal("1.10")]
     assert [h["as_printed"] for h in f.detail["history"]] == ["4.50", "4.40"]
+
+
+def test_a_restatement_filed_inside_a_split_bracket_does_not_mix_bases_silently():
+    # A 10-K/A filed between the two filings that bracket the split: its basis is unknown.
+    raw = RAW + [flow("EarningsPerShareDiluted", 2017, "4.40", unit="USD/shares", accn="AX",
+                      form="10-K/A", fy=2019, filed="2020-03-01"),
+                 flow("EarningsPerShareDiluted", 2017, "1.05", unit="USD/shares", fy=2021)]
+    f = pick(run(raw, years=6), "eps_diluted", 2017)
+    assert f.value == Decimal("1.05")
+    [first, middle, last] = f.detail["history"]
+    assert (Decimal(first["value"]), first["as_printed"]) == (Decimal("1.125"), "4.50")
+    assert (middle["value"], middle["as_printed"], middle["basis_unknown"]) == (None, "4.40", True)
+    assert last["document"] == "A2021" and "basis_unknown" not in last
+
+
+def test_each_history_entry_is_rebased_by_the_basis_of_its_own_filing():
+    # Two 2-for-1 splits: the same year's EPS printed in 2017 (4.44), 2019 (2.02) and 2021 (1.26).
+    raw = (revenue_and_shares(2017, {2017: (100 * M, "4.44")})
+           + revenue_and_shares(2018, {2017: (200 * M, "2.28")})
+           + revenue_and_shares(2019, {2017: (200 * M, "2.02")})
+           + revenue_and_shares(2020, {2017: (400 * M, "1.13")})
+           + revenue_and_shares(2021, {2017: (400 * M, "1.26")}))
+    f = pick(run(raw, years=5), "eps_diluted", 2017)
+    by_doc = {h["document"]: Decimal(h["value"]) for h in f.detail["history"]}
+    assert by_doc["A2017"] == Decimal("1.11") and by_doc["A2019"] == Decimal("1.01")
+    assert by_doc["A2021"] == Decimal("1.26")
 
 
 def test_a_period_only_in_pre_split_filings_is_adjusted_by_the_engine_and_says_so():
@@ -7613,6 +7672,30 @@ def test_a_zero_interim_outflow_is_zero_not_negative_zero():
                        start="2022-04-01", end="2022-06-30", **Q3)]
     [f] = [f for f in run(raw, years=3).interim if f.line_item == "capex_ppe"]
     assert str(f.value) == "0"
+
+
+def test_a_10q_with_a_balance_sheet_and_no_minorities_says_the_gate_was_looked_for():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("NetIncomeLoss", 2022, 7 * M, **period, **Q3),
+                  inst("Assets", 2022, 600 * M, end="2022-06-30", **Q3)]
+    [profit] = [f for f in run(raw, years=3).interim if f.line_item == "net_profit"]
+    assert profit.status == Status.OFFICIAL
+    assert "us-gaap:MinorityInterest" in profit.detail["none_tagged"]
+    assert "gate_unchecked" not in profit.detail
+
+
+def test_an_equity_statement_instant_does_not_make_a_10q_balance_sheet():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("NetIncomeLoss", 2022, 7 * M, **period, **Q3),
+                  inst("StockholdersEquity", 2022, 600 * M, end="2022-06-30", **Q3)]
+    [profit] = [f for f in run(raw, years=3).interim if f.line_item == "net_profit"]
+    assert profit.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+
+
+def test_an_extension_concept_in_a_foreign_currency_is_not_counted_as_dropped():
+    ext = flow("Thing", 2022, 5 * M, unit="JPY", prefix="acme", start="2022-04-01",
+               end="2022-06-30", **Q3)
+    assert run(BASE + [ext], years=3).dropped_other_currency == 0
 ```
 
 Fichero `tests/test_overrides.py` (añadir después de `test_effects_count_figures_and_say_why_when_there_are_none`):
@@ -7655,6 +7738,7 @@ from typing import Any
 from valor.chart import Candidate, Chart, ChartLine, Mapping
 from valor.interim import (
     CURRENCY_UNIT,
+    balance_anchor_concepts,
     count_other_currency,
     instant_gate_concepts,
     interim_figures,
@@ -7798,8 +7882,9 @@ def normalise(
             window[label] = _shift_year(latest_end, label - latest_label)
 
     instant_gates = instant_gate_concepts(chart, mapping)
-    balance_ends = frozenset(end for (_, end), fs in index.items()
-                             if any(f.start is None for f in fs))
+    anchors = balance_anchor_concepts(mapping)
+    balance_ends = frozenset(end for (concept, end), fs in index.items()
+                             if concept in anchors and any(f.start is None for f in fs))
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
     cover_check, cover_jump = _cover_check(raw)
 
@@ -7971,27 +8056,33 @@ def _figure(
             raise NormaliseError(f"{line.id} {end}: a restatement without an original")
         filed_of = {o.accession: o.filed for _, obs in usable for o in obs}
 
-        def on_basis(printed: Decimal, filed: date) -> Decimal:
-            """A printed per-share/share figure on the basis of ``value`` (never guessed)."""
+        def on_basis(printed: Decimal, filed: date) -> Decimal | None:
+            """A printed per-share/share figure on the basis of ``value``; None when its filing
+            sits in a split's bracket (the basis is unknown, never guessed)."""
             if not (per_unit and splits):
                 return printed
             factor, unknown = basis_factor(filed, splits)
-            if unknown or factor == 1:
-                return printed
-            return rebase(printed, factor, shares=line.unit == "shares")
+            if unknown:
+                return None
+            return printed if factor == 1 else rebase(printed, factor, shares=line.unit == "shares")
 
         original = on_basis(selection.original.value, selection.original.filed)
         history = []
         for h in selection.history:
             rebased = on_basis(Decimal(h["value"]), filed_of.get(h["document"], chosen.filed))
-            entry = {**h, "value": str(rebased)}
-            if rebased != Decimal(h["value"]):
+            entry = {**h, "value": None if rebased is None else str(rebased)}
+            if rebased is None:
+                entry.update(as_printed=h["value"], basis_unknown=True)
+            elif rebased != Decimal(h["value"]):
                 entry["as_printed"] = h["value"]
             history.append(entry)
-        detail.update(original_value=str(original),
+        detail.update(original_value=None if original is None else str(original),
                       original_document=selection.original.accession,
                       restated_in=chosen.accession, history=history)
-        if original != selection.original.value:
+        if original is None:
+            detail.update(original_as_printed=str(selection.original.value),
+                          original_basis_unknown=True)
+        elif original != selection.original.value:
             detail["original_as_printed"] = str(selection.original.value)
         if same_value(selection.original.value, chosen.value):  # as printed: a split is no return
             detail["reverted"] = True  # A, then B, then A again: restated twice, back to the start
@@ -8060,6 +8151,7 @@ from valor.sec.facts import RawFact
 from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
 from valor.splits import CoverJump
 
+BALANCE_ANCHOR = "total_assets"
 CURRENCY_UNIT = re.compile(r"^[A-Z]{3}$")
 ANNUAL_FILING_FORMS = ("10-K", "10-K405", "10-KT", "20-F", "40-F")
 INTERIM_FORMS = ("10-Q", "10-QT")
@@ -8087,6 +8179,13 @@ def instant_gate_concepts(chart: Chart, mapping: Mapping) -> frozenset[str]:
                      for c in mapping.for_line(line.id))
 
 
+def balance_anchor_concepts(mapping: Mapping) -> frozenset[str]:
+    """Concepts of the balance sheet's anchor line (total assets): an instant of one of them shows
+    a balance sheet exists for that date. Any other instant could come from the statement of
+    equity, which covers more dates than the balance sheet does."""
+    return frozenset(c.concept for c in mapping.for_line(BALANCE_ANCHOR))
+
+
 def months_of(start: date, end: date) -> int:
     return round((end - start).days / 30.44)
 
@@ -8105,7 +8204,9 @@ def interim_figures(
     for f in in_scope:
         index[(f.concept, f.start, f.end)].append(f)
     instant_gates = instant_gate_concepts(chart, mapping)
-    balance_ends = frozenset(end for _, start, end in index if start is None)
+    anchors = balance_anchor_concepts(mapping)
+    balance_ends = frozenset(end for concept, start, end in index
+                             if start is None and concept in anchors)
     periods = {(start, end) for _, start, end in index}
 
     active = [o for o in overrides if o.active and o.key_kind == "concept"]
@@ -8282,7 +8383,7 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
 .venv/bin/ruff check .
 ```
 
-Esperado: `128 passed` (104 de los tres ficheros nuevos más los 24 de `tests/test_overrides.py`) y `All checks passed!`.
+Esperado: `136 passed` (112 de los tres ficheros nuevos más los 24 de `tests/test_overrides.py`) y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

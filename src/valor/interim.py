@@ -25,6 +25,7 @@ from valor.sec.facts import RawFact
 from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
 from valor.splits import CoverJump
 
+BALANCE_ANCHOR = "total_assets"
 CURRENCY_UNIT = re.compile(r"^[A-Z]{3}$")
 ANNUAL_FILING_FORMS = ("10-K", "10-K405", "10-KT", "20-F", "40-F")
 INTERIM_FORMS = ("10-Q", "10-QT")
@@ -52,6 +53,13 @@ def instant_gate_concepts(chart: Chart, mapping: Mapping) -> frozenset[str]:
                      for c in mapping.for_line(line.id))
 
 
+def balance_anchor_concepts(mapping: Mapping) -> frozenset[str]:
+    """Concepts of the balance sheet's anchor line (total assets): an instant of one of them shows
+    a balance sheet exists for that date. Any other instant could come from the statement of
+    equity, which covers more dates than the balance sheet does."""
+    return frozenset(c.concept for c in mapping.for_line(BALANCE_ANCHOR))
+
+
 def months_of(start: date, end: date) -> int:
     return round((end - start).days / 30.44)
 
@@ -70,7 +78,9 @@ def interim_figures(
     for f in in_scope:
         index[(f.concept, f.start, f.end)].append(f)
     instant_gates = instant_gate_concepts(chart, mapping)
-    balance_ends = frozenset(end for _, start, end in index if start is None)
+    anchors = balance_anchor_concepts(mapping)
+    balance_ends = frozenset(end for concept, start, end in index
+                             if start is None and concept in anchors)
     periods = {(start, end) for _, start, end in index}
 
     active = [o for o in overrides if o.active and o.key_kind == "concept"]
