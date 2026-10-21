@@ -1,0 +1,471 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from rawfacts import FILED, MAPPING, flow, inst, pick, run
+
+from valor.model import Flag, Status
+from valor.normalise import NormaliseError, extension_gaps
+from valor.overrides import Override
+
+D = date.fromisoformat
+
+BASE = [
+    flow("Revenues", 2019, 100_000_000), flow("Revenues", 2020, 110_000_000),
+    flow("Revenues", 2021, 120_000_000),
+    # the comparatives, each carrying the FILING's fy (the trap)
+    flow("Revenues", 2020, 110_000_000, fy=2021), flow("Revenues", 2019, 100_000_000, fy=2020),
+]
+
+
+def test_each_period_gets_its_own_fiscal_year_and_the_latest_filing_provenance():
+    r = run(BASE, years=3)
+    assert [pick(r, "revenue", y).value for y in (2019, 2020, 2021)] == [
+        Decimal(100_000_000), Decimal(110_000_000), Decimal(120_000_000)]
+    f = pick(r, "revenue", 2020)
+    assert (f.status, f.concept, f.document) == (Status.OFFICIAL, "us-gaap:Revenues", "A2021")
+    assert (f.period_start, f.period_end, f.currency, f.unit) == (
+        "2019-10-01", "2020-09-30", "USD", "USD")
+    assert pick(r, "revenue", 2021).flags == ()
+
+
+def test_outflows_are_stored_negative_using_the_mapping_sign():
+    raw = BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2021, 7_000_000),
+                  flow("NetCashProvidedByUsedInOperatingActivities", 2021, 30_000_000)]
+    r = run(raw, years=3)
+    assert pick(r, "capex_ppe", 2021).value == Decimal(-7_000_000)
+    assert pick(r, "cfo", 2021).value == Decimal(30_000_000)
+
+
+def test_missing_reasons_distinguish_not_tagged_from_no_filing():
+    r = run(BASE, years=5)
+    assert pick(r, "gross_profit", 2021).reason == "not_tagged"
+    older = pick(r, "revenue", 2017)
+    assert (older.status, older.reason, older.value) == (
+        Status.MISSING, "no_filing_for_year", None)
+    assert older.period_end == "2017-09-30"  # shifted from the latest known period end
+    assert pick(r, "revenue", 2018).reason == "no_filing_for_year"  # comparative-only year? no:
+    # 2018 has no own filing and no data in this synthetic company either
+
+
+def test_comparative_only_year_is_available_but_flagged_as_derived():
+    raw = BASE + [flow("Revenues", 2018, 90_000_000, fy=2019, filed=FILED[2019], accn="A2019")]
+    f = pick(run(raw, years=4), "revenue", 2018)
+    assert f.value == Decimal(90_000_000)
+    assert f.detail["fiscal_year_derived"] is True
+
+
+def test_quarterly_and_multi_year_flows_are_ignored():
+    raw = [flow("Revenues", 2021, 60_000_000, start="2021-04-01"),  # six months
+           flow("Revenues", 2021, 300_000_000, start="2018-10-01"),  # three years
+           flow("NetCashProvidedByUsedInInvestingActivities", 2021, 1)]
+    assert pick(run(raw, years=1), "revenue", 2021).status == Status.MISSING
+
+
+def test_instants_only_count_at_annual_period_ends():
+    raw = BASE + [inst("Assets", 2021, 500_000_000),
+                  inst("Assets", 2021, 999, end="2021-06-30", form="10-Q", accn="Q3")]
+    r = run(raw, years=3)
+    assert pick(r, "total_assets", 2021).value == Decimal(500_000_000)
+
+
+RFCC = "RevenueFromContractWithCustomerExcludingAssessedTax"
+
+
+def test_a_higher_ranked_revenue_concept_wins_and_the_wider_one_is_listed_not_a_conflict():
+    # Walmart: Revenues (with membership income) 120 beside the contract revenue 118.
+    raw = BASE + [flow(RFCC, 2021, 118_000_000)]
+    f = pick(run(raw, years=3), "revenue", 2021)
+    assert (f.status, f.value, f.concept) == (
+        Status.OFFICIAL, Decimal(118_000_000), f"us-gaap:{RFCC}")
+    assert f.detail["shadowed"] == [{"concept": "us-gaap:Revenues", "value": "120000000",
+                                     "document": "A2021", "why": "lower_rank"}]
+
+
+def test_the_walmart_shape_holds_in_a_january_year_end_and_across_years():
+    # Revenues in every year; the contract revenue only from fiscal 2022: each year takes the best
+    # concept it has, and the years before the change are not conflicts.
+    f23 = dict(accn="R23", fy=2023, filed="2024-03-20")
+    f22 = dict(accn="R22", fy=2022, filed="2023-03-22")
+    raw = [flow("Revenues", 0, 900, start="2023-02-05", end="2024-02-03", **f23),
+           flow("Revenues", 0, 800, start="2022-01-30", end="2023-02-04", **f23),
+           flow("Revenues", 0, 800, start="2022-01-30", end="2023-02-04", **f22),
+           flow(RFCC, 0, 880, start="2023-02-05", end="2024-02-03", **f23),
+           flow(RFCC, 0, 785, start="2022-01-30", end="2023-02-04", **f23),
+           flow(RFCC, 0, 785, start="2022-01-30", end="2023-02-04", **f22),
+           inst("Assets", 0, 5_000, end="2024-02-03", **f23)]
+    r = run(raw, years=2)
+    assert [(f.fiscal_year, f.value, f.status) for f in r.facts if f.line_item == "revenue"] == [
+        (2022, Decimal(785), Status.OFFICIAL), (2023, Decimal(880), Status.OFFICIAL)]
+    assert pick(r, "revenue", 2023).detail["shadowed"][0]["value"] == "900"
+
+
+def test_two_concepts_of_equal_rank_with_different_values_still_conflict():
+    # Lease obligations: the two tags are synonyms (tied), so two values are a real conflict.
+    raw = BASE + [inst("CapitalLeaseObligationsCurrent", 2021, 10),
+                  inst("FinanceLeaseLiabilityCurrent", 2021, 12)]
+    f = pick(run(raw, years=3), "lease_current", 2021)
+    assert (f.status, f.value, f.reason) == (Status.CONFLICT, None, "conflict:concepts")
+    assert {a["concept"] for a in f.detail["alternatives"]} == {
+        "us-gaap:CapitalLeaseObligationsCurrent", "us-gaap:FinanceLeaseLiabilityCurrent"}
+
+
+def test_restated_period_uses_the_later_filing_and_keeps_the_original():
+    raw = BASE + [flow("Revenues", 2019, 95_000_000, fy=2021, accn="A2021")]
+    f = pick(run(raw, years=3), "revenue", 2019)
+    assert f.value == Decimal(95_000_000) and f.document == "A2021"
+    assert f.flags == (Flag.RESTATED,)
+    assert f.detail == {"original_value": "100000000", "original_document": "A2019",
+                        "restated_in": "A2021",
+                        "history": [{"concept": "us-gaap:Revenues", "value": "100000000",
+                                     "document": "A2019"},
+                                    {"concept": "us-gaap:Revenues", "value": "95000000",
+                                     "document": "A2021"}]}
+
+
+def test_successive_restatements_stay_restated_and_keep_the_whole_chain():
+    # Coca-Cola 2017: each annual report corrected the figure again.
+    raw = BASE + [flow("Revenues", 2019, 95_000_000, fy=2020, accn="A2020"),
+                  flow("Revenues", 2019, 90_000_000, fy=2021, accn="A2021")]
+    f = pick(run(raw, years=3), "revenue", 2019)
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(90_000_000), "A2021")
+    assert f.flags == (Flag.RESTATED,)
+    assert [(h["value"], h["document"]) for h in f.detail["history"]] == [
+        ("100000000", "A2019"), ("95000000", "A2020"), ("90000000", "A2021")]
+    assert f.detail["original_value"] == "100000000"
+
+
+def test_two_original_filings_of_the_same_day_that_disagree_are_a_conflict():
+    raw = BASE + [flow("Revenues", 2021, 118_000_000, accn="B2021")]  # same day as A2021
+    f = pick(run(raw, years=3), "revenue", 2021)
+    assert f.status == Status.CONFLICT and f.reason == "conflict:filings:us-gaap:Revenues"
+
+
+def test_a_10k_a_supersedes_the_original_filed_the_same_day():
+    raw = BASE + [flow("Revenues", 2021, 118_000_000, accn="A2021/A", form="10-K/A")]
+    f = pick(run(raw, years=3), "revenue", 2021)
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(118_000_000), "A2021/A")
+    assert f.flags == (Flag.RESTATED,) and f.detail["original_document"] == "A2021"
+
+
+def test_a_concept_renamed_in_the_newest_filing_is_a_restatement_not_a_conflict():
+    # FY2019: the 2019 10-K said Revenues 100; the 2021 10-K re-tagged it with the contract
+    # concept at 98. The old concept is history of the new one.
+    raw = BASE + [flow(RFCC, 2019, 98_000_000, fy=2021, accn="A2021")]
+    f = pick(run(raw, years=3), "revenue", 2019)
+    assert (f.status, f.value, f.concept) == (Status.OFFICIAL, Decimal(98_000_000),
+                                              f"us-gaap:{RFCC}")
+    assert f.flags == (Flag.RESTATED,)
+    assert [h["concept"] for h in f.detail["history"]] == [
+        "us-gaap:Revenues", f"us-gaap:{RFCC}"]
+
+
+def test_per_share_and_share_units_follow_the_reporting_currency():
+    raw = BASE + [flow("EarningsPerShareDiluted", 2021, "6.13", unit="USD/shares"),
+                  flow("WeightedAverageNumberOfDilutedSharesOutstanding", 2021, 15_812_547_000,
+                       unit="shares")]
+    r = run(raw, years=3)
+    eps = pick(r, "eps_diluted", 2021)
+    assert (eps.value, eps.unit, eps.currency) == (Decimal("6.13"), "USD/shares", "USD")
+    sh = pick(r, "shares_diluted", 2021)
+    assert (sh.unit, sh.currency) == ("shares", None)
+
+
+def test_facts_in_a_foreign_currency_are_dropped_and_counted():
+    raw = BASE + [flow("Revenues", 2021, 1, unit="JPY", accn="A2021")]
+    r = run(raw, years=3)
+    assert r.currency == "USD" and r.dropped_other_currency == 1
+    assert pick(r, "revenue", 2021).value == Decimal(120_000_000)
+
+
+def test_no_monetary_facts_is_an_error():
+    with pytest.raises(NormaliseError):
+        run([flow("WeightedAverageNumberOfDilutedSharesOutstanding", 2021, 5, unit="shares")])
+
+
+def test_a_broad_concept_used_as_highly_liquid_carries_the_judgement_flag():
+    raw = BASE + [inst("MarketableSecuritiesCurrent", 2021, 40_000_000)]
+    f = pick(run(raw, years=3), "marketable_current", 2021)
+    assert f.flags == (Flag.JUDGEMENT,)
+
+
+def test_a_10q_repeating_a_year_end_balance_changes_neither_value_nor_provenance():
+    # The 10-Q for the first quarter of FY2022 shows the 30 Sep 2021 balance sheet again, here
+    # reclassified. Only annual reports define the figures of a year.
+    raw = BASE + [inst("Assets", 2021, 500_000_000),
+                  inst("Assets", 2021, 777, form="10-Q", accn="Q1-22", fy=2022,
+                       filed="2022-02-01")]
+    f = pick(run(raw, years=3), "total_assets", 2021)
+    assert (f.value, f.document, f.flags) == (Decimal(500_000_000), "A2021", ())
+    assert "original_value" not in f.detail
+
+
+def test_a_january_year_end_is_labelled_with_the_issuers_fy_not_the_calendar_year():
+    # Retailer: fiscal 2023 ends 3 Feb 2024 and its 10-K says fy=2023; the comparative column
+    # (4 Feb 2023) sits inside that 10-K stamped fy=2023 too, and is itself fiscal 2022.
+    f23 = dict(accn="R23", fy=2023, filed="2024-03-20")
+    f22 = dict(accn="R22", fy=2022, filed="2023-03-22")
+    raw = [flow("Revenues", 0, 900, start="2023-02-05", end="2024-02-03", **f23),
+           flow("Revenues", 0, 800, start="2022-01-30", end="2023-02-04", **f23),
+           flow("Revenues", 0, 800, start="2022-01-30", end="2023-02-04", **f22),
+           flow("Revenues", 0, 700, start="2021-01-31", end="2022-01-29", **f22),
+           inst("Assets", 0, 5_000, end="2024-02-03", **f23)]
+    r = run(raw, years=3)
+    assert [(f.fiscal_year, f.period_end, f.value) for f in r.facts if f.line_item == "revenue"] == [
+        (2021, "2022-01-29", Decimal(700)), (2022, "2023-02-04", Decimal(800)),
+        (2023, "2024-02-03", Decimal(900))]
+    assert pick(r, "total_assets", 2023).value == Decimal(5_000)
+
+
+def test_a_value_that_returns_to_the_original_is_flagged_as_reverted():
+    raw = BASE + [flow("Revenues", 2019, 95_000_000, fy=2020, accn="A2020"),
+                  flow("Revenues", 2019, 100_000_000, fy=2021, accn="A2021")]
+    f = pick(run(raw, years=3), "revenue", 2019)
+    assert f.flags == (Flag.RESTATED,) and f.detail["reverted"] is True
+    assert len(f.detail["history"]) == 2
+
+
+# ---- net profit: one concept, two meanings -------------------------------------------------
+
+def _minority_tags():
+    """The gate of the mapping's profit candidate (what the figure must report as absent)."""
+    [gated] = [c for c in MAPPING.for_line("net_profit") if c.unless_tagged]
+    return list(gated.unless_tagged)
+
+
+MINORITY_TAGS = _minority_tags()
+
+
+def test_net_profit_is_net_income_for_a_filer_that_tags_no_minorities():
+    # Apple-like: NetIncomeLoss only. It is the profit, and also the parent's share.
+    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000)], years=3)
+    profit, attrib = pick(r, "net_profit", 2021), pick(r, "net_profit_attrib", 2021)
+    assert (profit.status, profit.value) == (Status.OFFICIAL, Decimal(20_000_000))
+    assert (profit.concept, profit.detail["none_tagged"]) == ("us-gaap:NetIncomeLoss",
+                                                              MINORITY_TAGS)
+    assert attrib.value == profit.value and "none_tagged" not in attrib.detail
+
+
+def test_a_filer_with_minorities_keeps_profit_and_the_parents_share_apart():
+    # Coca-Cola-like: ProfitLoss 22, NetIncomeLoss 20, minorities 2. No conflict, no mixing.
+    raw = BASE + [flow("ProfitLoss", 2021, 22_000_000), flow("NetIncomeLoss", 2021, 20_000_000),
+                  flow("NetIncomeLossAttributableToNoncontrollingInterest", 2021, 2_000_000)]
+    r = run(raw, years=3)
+    profit = pick(r, "net_profit", 2021)
+    assert (profit.status, profit.value, profit.concept) == (
+        Status.OFFICIAL, Decimal(22_000_000), "us-gaap:ProfitLoss")
+    assert pick(r, "net_profit_attrib", 2021).value == Decimal(20_000_000)
+    assert pick(r, "minorities_pl", 2021).value == Decimal(2_000_000)
+
+
+def test_net_income_never_stands_in_for_profit_when_minorities_exist_but_profit_loss_is_absent():
+    raw = BASE + [flow("NetIncomeLoss", 2021, 20_000_000), inst("MinorityInterest", 2021, 5_000)]
+    r = run(raw, years=3)
+    profit = pick(r, "net_profit", 2021)
+    assert (profit.status, profit.reason) == (Status.MISSING, "not_tagged")
+    assert pick(r, "net_profit_attrib", 2021).value == Decimal(20_000_000)
+
+
+# ---- overrides ---------------------------------------------------------------------------
+
+
+def override(status, key="acme:SubscriptionRevenue", line="gross_profit",
+             start="2020-01-01", end="2021-12-31", oid=7, sign=1, semantic=False):
+    """status: "active", or "removed" (kept in the table, marked)."""
+    return Override(oid, "sec:1", "concept", key, line, D(start), D(end), "because",
+                    "2026-10-21T10:00:00", semantic, sign,
+                    "2026-10-21T11:00:00" if status == "removed" else None)
+
+
+EXT = flow("SubscriptionRevenue", 2021, 33_000_000, prefix="acme")
+
+
+def test_a_removed_override_puts_its_figure_back_to_missing_no_mapping():
+    f = pick(run(BASE + [EXT], overrides=[override("removed")], years=3), "gross_profit", 2021)
+    assert (f.status, f.reason, f.value) == (Status.MISSING, "no_mapping", None)
+    assert f.detail == {"override_id": 7, "removed": True, "concept": "acme:SubscriptionRevenue"}
+
+
+def test_active_override_supplies_the_value_flagged_as_judgement():
+    f = pick(run(BASE + [EXT], overrides=[override("active")], years=3), "gross_profit", 2021)
+    assert f.value == Decimal(33_000_000) and f.status == Status.OFFICIAL
+    assert f.flags == (Flag.JUDGEMENT,) and f.concept == "acme:SubscriptionRevenue"
+    assert f.detail == {"override_id": 7, "override_semantic": False}
+
+
+def test_a_semantic_override_says_so_on_every_figure_it_feeds():
+    o = override("active", semantic=True)
+    f = pick(run(BASE + [EXT], overrides=[o], years=3), "gross_profit", 2021)
+    assert f.detail["override_semantic"] is True and f.flags == (Flag.JUDGEMENT,)
+
+
+def test_an_override_can_carry_the_sign_of_an_outflow():
+    raw = BASE + [flow("OutflowTaggedPositive", 2021, 8_000_000, prefix="acme")]
+    o = override("active", key="acme:OutflowTaggedPositive", line="capex_ppe", sign=-1)
+    f = pick(run(raw, overrides=[o], years=3), "capex_ppe", 2021)
+    assert f.value == Decimal(-8_000_000) and f.flags == (Flag.JUDGEMENT,)
+
+
+def test_override_outside_its_periods_does_nothing():
+    o = override("active", start="2019-01-01", end="2020-12-31")
+    f = pick(run(BASE + [EXT], overrides=[o], years=3), "gross_profit", 2021)
+    assert f.status == Status.MISSING and f.reason == "not_tagged"
+
+
+def test_an_override_outranks_a_standard_concept_and_always_carries_the_judgement_mark():
+    raw = BASE + [flow("GrossProfit", 2021, 31_000_000), EXT]
+    f = pick(run(raw, overrides=[override("active")], years=3), "gross_profit", 2021)
+    assert (f.status, f.value, f.concept) == (
+        Status.OFFICIAL, Decimal(33_000_000), "acme:SubscriptionRevenue")
+    assert f.flags == (Flag.JUDGEMENT,)
+    assert f.detail["shadowed"] == [{"concept": "us-gaap:GrossProfit", "value": "31000000",
+                                     "document": "A2021", "why": "overridden"}]
+
+
+def test_an_override_agreeing_with_a_standard_concept_is_still_a_judgement():
+    raw = BASE + [flow("GrossProfit", 2021, 33_000_000), EXT]
+    f = pick(run(raw, overrides=[override("active")], years=3), "gross_profit", 2021)
+    assert f.concept == "acme:SubscriptionRevenue" and f.flags == (Flag.JUDGEMENT,)
+
+
+def test_an_override_on_a_concept_the_mapping_already_lists_replaces_that_candidate():
+    # The mapped candidate with a sign of its own is overridden with the opposite sign.
+    raw = BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2021, 7_000_000)]
+    o = override("active", key="us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+                 line="capex_ppe", sign=1)
+    f = pick(run(raw, overrides=[o], years=3), "capex_ppe", 2021)
+    assert f.value == Decimal(7_000_000) and f.flags == (Flag.JUDGEMENT,)
+    # replaced, not added beside: the mapped candidate (same concept, other sign) is not "shadowed"
+    assert f.detail == {"override_id": 7, "override_semantic": False}
+
+
+def test_an_override_resolves_a_line_that_was_in_conflict():
+    raw = BASE + [inst("CapitalLeaseObligationsCurrent", 2021, 10),
+                  inst("FinanceLeaseLiabilityCurrent", 2021, 12)]
+    assert pick(run(raw, years=3), "lease_current", 2021).status == Status.CONFLICT
+    o = override("active", key="us-gaap:FinanceLeaseLiabilityCurrent",
+                 line="lease_current")
+    f = pick(run(raw, overrides=[o], years=3), "lease_current", 2021)
+    assert (f.status, f.value, f.flags) == (Status.OFFICIAL, Decimal(12), (Flag.JUDGEMENT,))
+
+
+# ---- a gate that skips a value says so -----------------------------------------------------
+
+
+def test_a_value_left_out_by_a_condition_is_listed_in_the_shadowed_trace():
+    # NetIncomeLoss is not the profit when minorities are tagged and ProfitLoss is absent.
+    raw = BASE + [flow("NetIncomeLoss", 2021, 20_000_000), inst("MinorityInterest", 2021, 5_000)]
+    f = pick(run(raw, years=3), "net_profit", 2021)
+    assert f.status == Status.MISSING and f.detail["shadowed"] == [
+        {"concept": "us-gaap:NetIncomeLoss", "value": "20000000", "document": "A2021",
+         "why": "gate:us-gaap:MinorityInterest"}]
+
+
+def test_a_value_left_out_by_a_condition_is_also_traced_on_a_figure_that_has_a_value():
+    # Coca-Cola-like: ProfitLoss is the profit; NetIncomeLoss (the parent's share) is left out by
+    # the gate, and the trace says so instead of silently dropping the number.
+    raw = BASE + [flow("ProfitLoss", 2021, 22_000_000), flow("NetIncomeLoss", 2021, 20_000_000),
+                  inst("MinorityInterest", 2021, 5_000)]
+    f = pick(run(raw, years=3), "net_profit", 2021)
+    assert (f.status, f.value) == (Status.OFFICIAL, Decimal(22_000_000))
+    assert f.detail["shadowed"] == [
+        {"concept": "us-gaap:NetIncomeLoss", "value": "20000000", "document": "A2021",
+         "why": "gate:us-gaap:MinorityInterest"}]
+
+
+# ---- two overrides on one line -------------------------------------------------------------
+
+
+def test_two_overrides_that_collide_on_one_line_are_a_conflict_that_names_both():
+    raw = BASE + [EXT, flow("OtherSubscriptions", 2021, 35_000_000, prefix="acme")]
+    first = override("active", oid=7)
+    second = override("active", key="acme:OtherSubscriptions", oid=8)
+    f = pick(run(raw, overrides=[first, second], years=3), "gross_profit", 2021)
+    assert (f.status, f.reason) == (Status.CONFLICT, "conflict:concepts")
+    assert f.detail["override_ids"] == [7, 8]
+
+
+def test_a_conflict_between_standard_concepts_names_no_override():
+    raw = BASE + [inst("CapitalLeaseObligationsCurrent", 2021, 10),
+                  inst("FinanceLeaseLiabilityCurrent", 2021, 12)]
+    f = pick(run(raw, years=3), "lease_current", 2021)
+    assert "override_ids" not in f.detail
+
+
+# ---- two period ends with one label ------------------------------------------------------
+
+
+def test_two_own_period_ends_with_the_same_label_are_recorded_not_dropped_silently():
+    # The issuer mis-set fy: both annual reports say 2021.
+    raw = [flow("Revenues", 2020, 110_000_000, fy=2021, accn="X2020", filed=FILED[2020]),
+           flow("Revenues", 2021, 120_000_000, fy=2021, accn="X2021")]
+    r = run(raw, years=2)
+    assert r.label_collisions == {2021: (D("2020-09-30"), D("2021-09-30"))}
+    f = pick(r, "revenue", 2021)
+    assert f.value == Decimal(120_000_000)  # the latest end stands in for the label
+    assert f.detail["label_collision"] == {"ends": ["2020-09-30", "2021-09-30"],
+                                           "used": "2021-09-30"}
+
+
+def test_no_label_collision_is_reported_for_a_normal_company():
+    r = run(BASE, years=3)
+    assert r.label_collisions == {}
+    assert "label_collision" not in pick(r, "revenue", 2021).detail
+
+
+# ---- mezzanine equity ----------------------------------------------------------------------
+
+
+def test_temporary_equity_is_mapped_total_first_and_the_other_parts_are_listed():
+    raw = BASE + [inst("TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
+                       2021, 300),
+                  inst("RedeemableNoncontrollingInterestEquityCarryingAmount", 2021, 120)]
+    f = pick(run(raw, years=3), "temporary_equity", 2021)
+    assert f.value == Decimal(300) and f.status == Status.OFFICIAL
+    assert [(s["concept"].split(":")[1], s["why"]) for s in f.detail["shadowed"]] == [
+        ("RedeemableNoncontrollingInterestEquityCarryingAmount", "lower_rank")]
+
+
+# ---- extension gaps ----------------------------------------------------------------------
+
+
+def test_extension_concepts_are_gaps_until_an_override_targets_them():
+    raw = BASE + [EXT, flow("OtherExt", 2021, 5, prefix="acme", start="2021-04-01")]
+    gaps = extension_gaps(raw)
+    assert [(g["concept"], g["period_end"], g["reason"]) for g in gaps] == [
+        ("acme:SubscriptionRevenue", "2021-09-30", "no_mapping")]
+    assert extension_gaps(raw, [override("active")]) == []
+    assert len(extension_gaps(raw, [override("removed")])) == 1  # undone: a gap again
+
+
+def test_restricted_cash_and_client_funds_stay_out_of_cash():
+    # Funds held for clients dwarf the company's own cash; netting them would invent liquidity.
+    raw = BASE + [inst("CashAndCashEquivalentsAtCarryingValue", 2021, 100_000_000),
+                  inst("RestrictedCashAndCashEquivalentsAtCarryingValue", 2021, 40_000_000),
+                  inst("FundsHeldForClients", 2021, 5_000_000_000),
+                  inst("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", 2021,
+                       5_140_000_000)]
+    r = run(raw, years=3)
+    assert pick(r, "cash", 2021).value == Decimal(100_000_000)
+    assert pick(r, "restricted_cash", 2021).value == Decimal(40_000_000)
+    assert pick(r, "client_funds_assets", 2021).value == Decimal(5_000_000_000)
+    assert pick(r, "cash_cf", 2021).value == Decimal(5_140_000_000)  # the cash-flow total
+    for line in ("liquid_investments", "marketable_current"):
+        assert pick(r, line, 2021).status == Status.MISSING
+
+
+def test_the_client_funds_obligation_reaches_the_gaps_and_an_override_maps_it():
+    from dataclasses import replace
+
+    from rawfacts import CHART, MAPPING
+
+    from valor.normalise import normalise
+    ext = replace(inst("ClientFundsObligations", 2021, 5_000_000_000),
+                  concept="acme:ClientFundsObligations")
+    assert [g["concept"] for g in extension_gaps(BASE + [ext])] == ["acme:ClientFundsObligations"]
+    override = Override(1, "sec:1", "concept", "acme:ClientFundsObligations",
+                        "client_funds_obligations", D("2020-10-01"), D("2021-09-30"),
+                        "tagged by the company as the obligations to clients", "2026-10-21")
+    r = normalise("sec:1", BASE + [ext], CHART, MAPPING, overrides=[override], years=3)
+    f = pick(r, "client_funds_obligations", 2021)
+    assert (f.value, f.flags) == (Decimal(5_000_000_000), (Flag.JUDGEMENT,))

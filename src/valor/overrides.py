@@ -21,6 +21,7 @@ from typing import Any
 
 from valor.chart import Chart
 from valor.model import Fact
+from valor.select import Selection
 from valor.store import Store
 
 
@@ -145,14 +146,34 @@ def _override(row: sqlite3.Row) -> Override:
     return Override(**d)
 
 
+def conflict_detail(selection: Selection, active: Iterable[Override]) -> dict[str, Any]:
+    """The detail of a figure left in conflict. When the conflicting concepts include the key of
+    active overrides (two overrides of different keys on one line), their ids are listed in
+    ``override_ids`` so that ``override_effects`` can say they did change the figure."""
+    detail: dict[str, Any] = {"alternatives": selection.alternatives}
+    concepts = {a["concept"] for a in selection.alternatives}
+    ids = sorted(o.id for o in active if o.key in concepts)
+    if ids:
+        detail["override_ids"] = ids
+    return detail
+
+
 def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> dict[int, dict[str, Any]]:
     """What each override did to the stored figures: how many carry it, or why none does.
 
     An override that changes nothing must say so (a typo in the concept, a range with no report,
     a printed-label key that only PDF figures use): "applied" is never claimed without a figure.
+    A figure left in ``conflict:concepts`` by two colliding overrides lists both in
+    ``detail.override_ids`` and counts for each: they did change it.
     """
-    used = Counter(f.detail["override_id"] for f in facts
-                   if f.detail and "override_id" in f.detail)
+    used: Counter[int] = Counter()
+    for f in facts:
+        if not f.detail:
+            continue
+        if "override_id" in f.detail:
+            used[f.detail["override_id"]] += 1
+        for oid in f.detail.get("override_ids", ()):  # figures in conflict between overrides
+            used[oid] += 1
     out: dict[int, dict[str, Any]] = {}
     for o in overrides:
         figures = used.get(o.id, 0)

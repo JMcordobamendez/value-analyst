@@ -135,6 +135,16 @@ def test_effects_count_figures_and_say_why_when_there_are_none(env):
     assert fx[gone.id]["effect"] == "removed" and fx[gone.id]["figures"] == 0
 
 
+def test_a_collision_conflict_that_lists_the_override_counts_as_a_figure_it_affected(env):
+    s, chart = env
+    first, second = new(s, chart), new(s, chart, key="acme:Other")
+    collided = Fact("sec:1", "gross_profit", 2021, "2021-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                    reason="conflict:concepts", detail={"override_ids": [first.id, second.id]})
+    fx = override_effects([first, second], [collided])
+    assert fx[first.id] == {"figures": 1, "effect": "applied", "why": None}
+    assert fx[second.id]["figures"] == 1
+
+
 @pytest.mark.parametrize("frm,to", [
     ("2022-01-01", "2024-01-01"),  # overlaps the end
     ("2017-01-01", "2019-09-30"),  # overlaps the start (touching day)
