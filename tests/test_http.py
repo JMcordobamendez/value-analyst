@@ -102,3 +102,56 @@ def test_a_refusal_points_at_the_user_agent_and_is_not_cached(tmp_path, status):
     with pytest.raises(FetchError):
         f.get("https://x/a")
     assert len(net.calls) == 2  # nothing cached, nothing hidden
+
+
+def test_default_min_interval_is_the_sec_courtesy_gap(tmp_path):
+    sleeps, clock = [], [0.0]
+    f = CachedFetcher(tmp_path, transport=FakeNet(), today=lambda: date(2026, 10, 21),
+                      sleep=sleeps.append, monotonic=lambda: clock[0])
+    f.get("https://x/1")
+    f.get("https://x/2")
+    assert sleeps == [pytest.approx(0.11)]
+
+
+def test_unreadable_meta_is_a_miss_online_and_heals(tmp_path):
+    net = FakeNet()
+    f = make(tmp_path, net, date(2026, 10, 21))
+    f.get("https://x/a")
+    (meta,) = tmp_path.glob("*.meta.json")
+    meta.write_text('{"fetched_on": ')
+    assert f.get("https://x/a").from_cache is False
+    assert f.get("https://x/a").from_cache is True
+    assert len(net.calls) == 2
+
+
+@pytest.mark.parametrize("junk", ['{"fetched_on": ', "", '{"fetched_on": "not-a-date"}'])
+def test_unreadable_meta_offline_is_a_fetch_error_naming_the_path(tmp_path, junk):
+    seed_cache(tmp_path, "https://x/a", b"{}", "2020-01-01")
+    (meta,) = tmp_path.glob("*.meta.json")
+    meta.write_text(junk)
+    f = make(tmp_path, FakeNet(), date(2026, 10, 21), offline=True)
+    with pytest.raises(OfflineMiss, match=meta.name):
+        f.get("https://x/a")
+
+
+def test_writes_leave_no_temp_files(tmp_path):
+    make(tmp_path, FakeNet(), date(2026, 10, 21)).get("https://x/a")
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".body", ".json"]
+
+
+def test_an_empty_body_is_rejected_and_not_cached(tmp_path):
+    net = FakeNet(body=b"")
+    f = make(tmp_path, net, date(2026, 10, 21))
+    with pytest.raises(FetchError, match="empty"):
+        f.get("https://x/a")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_unparseable_json_evicts_the_entry_and_names_it(tmp_path):
+    net = FakeNet(body=b'{"a": ')
+    f = make(tmp_path, net, date(2026, 10, 21))
+    with pytest.raises(FetchError, match=r"\.body"):
+        f.get_json("https://x/a")
+    assert list(tmp_path.iterdir()) == []
+    net.body = b'{"a": 1}'
+    assert f.get_json("https://x/a") == {"a": 1}

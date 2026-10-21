@@ -28,3 +28,39 @@ def test_user_agent_must_carry_a_contact(tmp_path):
         require_user_agent(load_config({"VALOR_SEC_USER_AGENT": "no-contact"}, tmp_path / "x"))
     ok = load_config({"VALOR_SEC_USER_AGENT": "Jane jane@example.com"}, tmp_path / "x")
     assert require_user_agent(ok) == "Jane jane@example.com"
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("1", True), ("true", True), ("YES", True), ("On", True),
+    ("0", False), ("false", False), ("No", False), ("OFF", False),
+])
+def test_offline_env_accepts_an_explicit_set(tmp_path, raw, expected):
+    assert load_config({"VALOR_OFFLINE": raw}, tmp_path / "x.toml").offline is expected
+
+
+@pytest.mark.parametrize("raw", ["", "maybe", "2"])
+def test_offline_env_rejects_anything_else(tmp_path, raw):
+    with pytest.raises(ConfigError, match="VALOR_OFFLINE"):
+        load_config({"VALOR_OFFLINE": raw}, tmp_path / "x.toml")
+
+
+def test_offline_in_file_must_be_a_real_boolean(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text('offline = "false"\n')
+    with pytest.raises(ConfigError, match="offline"):
+        load_config({}, f)
+    f.write_text("offline = true\n")
+    assert load_config({}, f).offline is True
+
+
+def test_malformed_toml_is_a_config_error(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text("sec_user_agent = \n")
+    with pytest.raises(ConfigError, match="c.toml"):
+        load_config({}, f)
+
+
+@pytest.mark.parametrize("ua", ["José jose@example.com", "@", "Jane @", "Jane jane@"])
+def test_user_agent_must_be_ascii_with_a_real_address(tmp_path, ua):
+    with pytest.raises(ConfigError):
+        require_user_agent(load_config({"VALOR_SEC_USER_AGENT": ua}, tmp_path / "x"))

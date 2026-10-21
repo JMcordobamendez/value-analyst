@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -76,14 +77,26 @@ class CachedFetcher:
         key = cache_key(url)
         return self.cache_dir / f"{key}.body", self.cache_dir / f"{key}.meta.json"
 
+    def _read_entry(self, body_path: Path, meta_path: Path) -> date | None:
+        """The entry's fetch date, or None if there is no usable entry."""
+        try:
+            fetched_on = date.fromisoformat(json.loads(meta_path.read_text())["fetched_on"])
+            if not body_path.is_file():
+                return None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return fetched_on
+
     def get(self, url: str, *, max_age_days: int | None = 7) -> Fetched:
         body_path, meta_path = self._paths(url)
-        if body_path.is_file() and meta_path.is_file():
-            fetched_on = date.fromisoformat(json.loads(meta_path.read_text())["fetched_on"])
+        fetched_on = self._read_entry(body_path, meta_path)
+        if fetched_on is not None:
             fresh = max_age_days is None or (self._today() - fetched_on).days <= max_age_days
             if self.offline or fresh:
                 return Fetched(url, body_path.read_bytes(), fetched_on, True)
         if self.offline:
+            if meta_path.exists() or body_path.exists():
+                raise OfflineMiss(f"{url}: unreadable cache entry {meta_path}; delete it")
             raise OfflineMiss(url)
         return self._download(url, body_path, meta_path)
 
@@ -92,8 +105,11 @@ class CachedFetcher:
         try:
             return json.loads(got.body)
         except ValueError as exc:  # truncated download, or an HTML page where JSON was expected
-            raise FetchError(f"{url}: the body is not valid JSON ({exc}); delete the cache entry "
-                             f"(fetched {got.fetched_on}) and retry") from exc
+            body_path, meta_path = self._paths(url)
+            for path in (meta_path, body_path):
+                path.unlink(missing_ok=True)
+            raise FetchError(f"{url}: the body is not valid JSON ({exc}); removed the cache "
+                             f"entry {body_path} (fetched {got.fetched_on}), retry") from exc
 
     def _download(self, url: str, body_path: Path, meta_path: Path) -> Fetched:
         headers = {"Accept-Encoding": "gzip, deflate"}
@@ -110,17 +126,28 @@ class CachedFetcher:
                              "VALOR_SEC_USER_AGENT, and do not retry in a loop)")
         if status != 200:
             raise FetchError(f"{url}: HTTP {status}")
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        body_path.write_bytes(body)
+        if not body:
+            raise FetchError(f"{url}: HTTP 200 with an empty body; not cached")
         fetched_on = self._today()
-        meta_path.write_text(json.dumps({"url": url, "fetched_on": fetched_on.isoformat()}))
+        _write_entry(self.cache_dir, url, body, fetched_on.isoformat())
         return Fetched(url, body, fetched_on, False)
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def _write_entry(cache_dir: Path, url: str, body: bytes, fetched_on: str) -> None:
+    """Body first, meta last: an entry only exists once its meta is in place."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    key = cache_key(url)
+    _atomic_write(cache_dir / f"{key}.body", body)
+    _atomic_write(cache_dir / f"{key}.meta.json",
+                  json.dumps({"url": url, "fetched_on": fetched_on}).encode("utf-8"))
 
 
 def seed_cache(cache_dir: Path, url: str, body: bytes, fetched_on: str) -> None:
     """Write one entry of a frozen cache (used to build fixtures)."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    key = cache_key(url)
-    (cache_dir / f"{key}.body").write_bytes(body)
-    (cache_dir / f"{key}.meta.json").write_text(
-        json.dumps({"url": url, "fetched_on": fetched_on}))
+    _write_entry(cache_dir, url, body, fetched_on)
