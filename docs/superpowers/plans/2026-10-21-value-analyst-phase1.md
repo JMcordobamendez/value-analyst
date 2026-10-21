@@ -61,7 +61,7 @@ Todas las tareas las cumplen implícitamente; los valores salen de la spec.
 
 24. **Walmart, ejecutado en vivo el 2026-10-21 y sin congelar** (diez años, `fetch` + `accounts` + `gaps` con el código de este plan; la revisión anterior pidió esta lista y no existía). Walmart etiqueta `Revenues` y `RevenueFromContract…` con importes distintos en todos los años (FY2017: 481.317 frente a 485.873 millones), y con la regla anterior (dos conceptos con valores distintos son un conflicto) los ingresos de los diez años habrían sido `conflict`; ahora salen `official` con `RevenueFromContract…` y `Revenues` listado en `shadowed`. Lo que queda es esto, declarado y no corregido: (a) `lease_current` y `lease_noncurrent` de FY2019 son `conflict:concepts` **de verdad**: el mismo informe etiqueta `FinanceLeaseLiabilityCurrent` = 0 y `CapitalLeaseObligationsCurrent` = 729 millones, dos sinónimos del mismo rango con valores distintos; la salida los lista y una override elige uno. (b) `cf_cash_roll` falla en FY2021 y FY2022 por 1.848 millones, con **todas las cifras del flujo de caja de esos dos años** en `official_inconsistent` por la decisión 6: el cierre de FY2021 (17.788) más la variación de FY2022 (−4.802) no da el cierre de FY2022 (14.834) y ningún concepto etiquetado explica la diferencia (la causa probable, no comprobada, es efectivo clasificado como mantenido para la venta); es una limitación del plan de cuentas, no del selector, y el Plan 2 decide si hace falta una línea para ese efectivo. (c) Walmart no etiqueta `Liabilities`, así que `bs_liabilities_equity` queda `not_checked` (`missing input: total_liabilities`) hasta las reglas de suma del Plan 2. (d) `net_profit` queda `missing` con `NetIncomeLoss` en `shadowed` cuando hay minoritarios y no hay `ProfitLoss`, como pide la decisión 16. Ninguna de las cuatro se ha congelado en una tabla dorada: el motor las dice, que es lo que se exige.
 
-25. **Marca N: una línea que el último informe que presenta el año ya no da (revisión final de la rama).** Cada cifra oficial de un 10-K más viejo conserva su valor y su estado, pero lleva el indicador `not_in_latest_presentation` (marca **N**, `detail = {latest_presentation: acceso, filed: fecha}`) cuando el 10-K o 10-K/A más reciente que *presenta* ese estado para ese periodo no da ningún concepto de la línea: la línea puede haber pasado a otra (Apple 2017: el fondo de comercio y los intangibles entraron en «otros activos no corrientes» en el 10-K de 2018, y una columna que suma ambos cuenta 8.015 M dos veces). Nunca se descarta, suma ni reparte; `valor gaps` los lista (`not_in_latest_presentation`). **«Presenta» se mide con el ancla del estado, no con cualquier línea:** balance = `total_assets` en esa fecha, cuenta de resultados = `net_profit` en el periodo anual, flujos = `cfo` (por los candidatos del plan de cuentas, nunca por un concepto fijo). Sin ancla en ningún informe no se marca nada (el motor no puede saberlo). **Por qué no «cualquier línea del estado»** (la primera regla, medida y rechazada): un 10-K repite el efectivo y el patrimonio de apertura de años que no presenta (el estado de flujos arranca del efectivo, el de patrimonio del patrimonio), y con esa regla Apple salía con 241 de 488 cifras marcadas y Coca-Cola con 221 de 502 (casi todo el 2017-2023 de balance y flujos: 91 y 147 de Apple); con el ancla salen **13 y 7**. Las cifras intermedias quedan fuera (un 10-Q no presenta un año fiscal). La letra es N y no P porque P es de «verificado con PDF» en la spec. Además, `cf_net_change` toma un `fx_effect` sin etiquetar como cero (el flujo de caja de Apple cuadra los nueve años) y el campo `error` del JSON es siempre un código en `snake_case` (`config`, `fetch`, `store`, `override`, `normalise`, `database`, `io`, `unsupported_query`, `chart`, `internal`), nunca el nombre de una clase.
+25. **Marca N: una línea que el último informe que presenta el año ya no da (revisión final de la rama).** Cada cifra oficial de un 10-K más viejo conserva su valor y su estado, pero lleva el indicador `not_in_latest_presentation` (marca **N**, `detail = {latest_presentation: acceso, filed: fecha}`) cuando el 10-K o 10-K/A más reciente que *presenta* ese estado para ese periodo no da ningún concepto de la línea: la línea puede haber pasado a otra (Apple 2017: el fondo de comercio y los intangibles entraron en «otros activos no corrientes» en el 10-K de 2018, y una columna que suma ambos cuenta 8.015 M dos veces). Nunca se descarta, suma ni reparte; `valor gaps` los lista (`not_in_latest_presentation`). **«Presenta» se mide con el ancla del estado, no con cualquier línea:** balance = `total_assets` en esa fecha, cuenta de resultados = `net_profit` en el periodo anual, flujos = `cfo` (por los candidatos del plan de cuentas, nunca por un concepto fijo). Sin ancla en ningún informe no se marca nada (el motor no puede saberlo). **Por qué no «cualquier línea del estado»** (la primera regla, medida y rechazada): un 10-K repite el efectivo y el patrimonio de apertura de años que no presenta (el estado de flujos arranca del efectivo, el de patrimonio del patrimonio), y con esa regla Apple salía con 241 de 488 cifras marcadas y Coca-Cola con 221 de 502 (casi todo el 2017-2023 de balance y flujos: 91 y 147 de Apple); con el ancla salen **13 y 7**. Las cifras intermedias quedan fuera (un 10-Q no presenta un año fiscal). La letra es N y no P porque P es de «verificado con PDF» en la spec. Además, `cf_net_change` toma un `fx_effect` sin etiquetar como cero **solo si** el informe no etiqueta, para ese periodo, ningún efecto de cambio (cualquier `us-gaap:EffectOfExchangeRate…` sin mapear, o una extensión con `ExchangeRate` y `Cash` en el nombre); si lo hay, la identidad es `not_checked` y nombra el concepto, nunca un fallo (el flujo de caja de Apple cuadra los nueve años; Coca-Cola no cambia) y el campo `error` del JSON es siempre un código en `snake_case` (`config`, `fetch`, `store`, `override`, `normalise`, `database`, `io`, `unsupported_query`, `chart`, `internal`), nunca el nombre de una clase.
 
 ## Review Focus
 
@@ -8058,6 +8058,26 @@ def test_where_no_filing_reports_the_anchor_nothing_is_marked():
     raw = [f for f in _two_presentations() if "NetIncomeLoss" not in f.concept]
     r = run(raw, years=2)
     assert all(Flag.NOT_IN_LATEST_PRESENTATION not in f.flags for f in r.facts)
+
+
+def _cf_with(extra):
+    return [flow("NetCashProvidedByUsedInOperatingActivities", 2021, 30_000_000), *extra]
+
+
+def test_an_exchange_rate_effect_under_an_unmapped_concept_is_traced_on_the_missing_line():
+    for concept, prefix in (("EffectOfExchangeRateOnCashHeld", "us-gaap"),
+                            ("EffectOfExchangeRateOnCashAndRestrictedCash", "us-gaap"),
+                            ("ForeignExchangeRateImpactOnCash", "acme")):
+        f = pick(run(_cf_with([flow(concept, 2021, 7, prefix=prefix)]), years=1), "fx_effect", 2021)
+        assert f.status == Status.MISSING and f.reason == "not_tagged"
+        assert f.detail["unmapped_fx_concepts"] == [f"{prefix}:{concept}"], concept
+
+
+def test_a_mapped_fx_effect_or_none_at_all_leaves_no_trace():
+    mapped = flow("EffectOfExchangeRateOnCashAndCashEquivalents", 2021, 7)
+    assert pick(run(_cf_with([mapped]), years=1), "fx_effect", 2021).value == Decimal(7)
+    f = pick(run(_cf_with([flow("Revenues", 2021, 5)]), years=1), "fx_effect", 2021)
+    assert f.status == Status.MISSING and "unmapped_fx_concepts" not in f.detail
 ```
 
 Fichero `tests/test_normalise_splits.py`:
@@ -9056,6 +9076,7 @@ def normalise(
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
     cover_check, cover_jump = _cover_check(raw)
 
+    fx_unmapped = _unmapped_fx_effects(annual, labels, mapping)
     newest = _newest_presentations(index, chart, mapping, unit_for, window.values())
     filed_of = {f.accession: f.filed for f in annual}
 
@@ -9074,6 +9095,9 @@ def normalise(
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
                 cover_jump, cover_check, instant_gates, balance_ends,
             )
+            if line.id == "fx_effect" and fact.status == Status.MISSING and fx_unmapped.get(end):
+                fact = replace(fact, detail={**fact.detail,
+                                             "unmapped_fx_concepts": fx_unmapped[end]})
             fact = _flag_withdrawn(
                 fact, line, end, unit, index, mapping, newest, filed_of,
                 [o for o in active if o.line_item == line.id and o.covers(end)])
@@ -9091,6 +9115,26 @@ def normalise(
         overrides=overrides_list, cover_jump=cover_jump, cover_check=cover_check, source=source)
     return NormaliseResult(facts, currency, labels, dropped, splits, cover_check, cover_jump,
                            tuple(interim), collisions, tie)
+
+
+def _unmapped_fx_effects(annual: list[RawFact], labels: YearLabels,
+                         mapping: Mapping) -> dict[date, list[str]]:
+    """period end -> exchange-rate-effect concepts an annual filing tags that no line maps: any
+    us-gaap ``EffectOfExchangeRate...``, or an extension whose name has ``ExchangeRate`` and
+    ``Cash``. A filer that tags none has no such effect (zero); one that tags such a concept under
+    a name nobody maps has an effect the net-change identity cannot see."""
+    mapped = {c.concept for c in mapping.for_line("fx_effect")}
+    found: dict[date, set[str]] = defaultdict(set)
+    for f in annual:
+        if f.end not in labels.annual_ends or f.concept in mapped or f.start is None:
+            continue
+        if not is_annual_duration(f.start, f.end):
+            continue
+        prefix, _, local = f.concept.partition(":")
+        if (prefix == "us-gaap" and local.startswith("EffectOfExchangeRate")) or (
+                not is_standard_concept(f.concept) and "ExchangeRate" in local and "Cash" in local):
+            found[f.end].add(f.concept)
+    return {end: sorted(names) for end, names in found.items()}
 
 
 # The line whose presence in a filing means "this filing presents that statement for the period".
@@ -9943,6 +9987,19 @@ def test_a_filer_with_no_fx_line_is_checked_without_it():
     assert outcome(check_integrity(off, CHART, MAPPING)[1], "cf_net_change") == FAIL
 
 
+def test_an_exchange_rate_effect_tagged_but_not_mapped_is_not_checked_never_a_failure():
+    """The net change is off by the FX effect the filer tagged under a concept nobody maps: that
+    is not an inconsistency of the statement, and nothing may be marked official_inconsistent."""
+    fx = Fact("sec:1", "fx_effect", 2021, "2021-09-30", Source.SEC_XBRL, Status.MISSING,
+              reason="not_tagged", period_start="2020-10-01",
+              detail={"unmapped_fx_concepts": ["acme:EffectOfExchangeRateOnCashHeld"]})
+    cf = statement(2021, net_change_cash=14 * M, cfo=30 * M, cfi=-10 * M, cff=-7 * M) + [fx]
+    facts, results = check_integrity(cf, CHART, MAPPING)
+    [r] = [r for r in results if r.identity == "cf_net_change"]
+    assert r.outcome == NOT_CHECKED and "acme:EffectOfExchangeRateOnCashHeld" in r.detail
+    assert all(f.status == Status.OFFICIAL for f in facts if f.value is not None)
+
+
 def test_cash_roll_uses_the_previous_year_and_is_not_checked_for_the_first_year():
     facts = (statement(2020, cash_cf=100 * M)
              + statement(2021, cash_cf=114 * M, net_change_cash=14 * M))
@@ -10683,6 +10740,14 @@ def check_integrity(
                     prior, why_not = _carried(line, year + off, anchor, by_key, by_line)
                     found.append((sign, line, year + off, prior))
                     why = why or why_not
+            hidden = sorted({c for _, line, _, f in found if line in identity.optional
+                             and f is not None and _untagged(f)
+                             for c in f.detail.get("unmapped_fx_concepts", ())})
+            if hidden:  # a part the filer tagged under a concept nobody maps: not a zero
+                results.append(IdentityResult(
+                    identity.id, year, NOT_CHECKED,
+                    "an exchange-rate effect is tagged but not mapped: " + ", ".join(hidden)))
+                continue
             found = [t for t in found if not (t[1] in identity.optional
                                               and (t[3] is None or _untagged(t[3])))]
             unusable = sorted({(line, label) for _, line, label, f in found if not _usable(f)})
@@ -16829,7 +16894,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 19: Aceptación de la fase y mutaciones
 
-Cierre. Comprueba la fase entera de una vez y deja constancia de que las pruebas matan cosas, que es lo único que demuestra que vigilan algo (una puerta que nunca ha visto fallar no vale). Las mutaciones de la tabla no son una muestra cómoda: las cuatro primeras son las del plan original, las siguientes salieron de una revisión independiente que encontró, mutando el código, ocho que sobrevivían a la suite (las pruebas de entonces no mordían), y las últimas dieciséis cubren lo que añadió la segunda revisión (rangos de candidatos, historia de reexpresiones, enmiendas, la mezzanine, la línea base de la portada, los límites de los intermedios, los tickers, el efecto de las overrides y el valor de `SOURCES.md`); aquí cada una ha sido vista fallar sobre el código de este plan. Al cerrar se añadieron las filas 40 a 47 (lectura de números del inline XBRL, deshacer de un `fetch` fallido, redacción del User-Agent, candado de escritura, marca R, exponente impreso de los decimales, identidades omitidas); la 42 sobrevivió a la suite (ninguna prueba ponía un fichero ajeno en la carpeta del documento, la que contiene los ficheros del propio `fetch`; `test_a_foreign_file_inside_the_folder_this_fetch_made_survives...` ya lo ponía en la carpeta de la compañía) y se cerró con `test_a_failed_fetch_keeps_a_foreign_file_written_in_a_folder_it_made`.
+Cierre. Comprueba la fase entera de una vez y deja constancia de que las pruebas matan cosas, que es lo único que demuestra que vigilan algo (una puerta que nunca ha visto fallar no vale). Las mutaciones de la tabla no son una muestra cómoda: las cuatro primeras son las del plan original, las siguientes salieron de una revisión independiente que encontró, mutando el código, ocho que sobrevivían a la suite (las pruebas de entonces no mordían), y las últimas dieciséis cubren lo que añadió la segunda revisión (rangos de candidatos, historia de reexpresiones, enmiendas, la mezzanine, la línea base de la portada, los límites de los intermedios, los tickers, el efecto de las overrides y el valor de `SOURCES.md`); aquí cada una ha sido vista fallar sobre el código de este plan. Al cerrar se añadieron las filas 40 a 47 y, tras la revisión final, las 48 a 52 (marca N y regla prudente del efecto de cambio; todas las filas 1 a 39 se repitieron entonces sin `-x`) (lectura de números del inline XBRL, deshacer de un `fetch` fallido, redacción del User-Agent, candado de escritura, marca R, exponente impreso de los decimales, identidades omitidas); la 42 sobrevivió a la suite (ninguna prueba ponía un fichero ajeno en la carpeta del documento, la que contiene los ficheros del propio `fetch`; `test_a_foreign_file_inside_the_folder_this_fetch_made_survives...` ya lo ponía en la carpeta de la compañía) y se cerró con `test_a_failed_fetch_keeps_a_foreign_file_written_in_a_folder_it_made`.
 
 **Files:**
 - Create: `README.md`
@@ -16902,6 +16967,11 @@ Para cada fila: borrar los `__pycache__` (un cambio que deja el fichero del mism
 | 45 | `src/valor/marks.py` | `suffix += "R"` -> `pass` (la marca R no se añade nunca) | `test_golden_real::test_restated_figures_are_restated_with_their_history_not_conflicts` (la marca R de las celdas reexpresadas reales de Apple y Coca-Cola), `test_pipeline_cli::test_a_mark_shows_every_caveat_a_figure_carries[restated]` | `test_pipeline_cli::test_a_mark_shows_every_caveat_a_figure_carries[restated]` |
 | 46 | `src/valor/numbers.py` | en `unit_of`: `return Decimal(1).scaleb(exponent)` -> `return Decimal(1)` (el exponente impreso de un decimal se ignora: 2.00 y 2.40 pasan por iguales) | `test_model_numbers::test_unit_of_integers_and_decimals` | `test_model_numbers::test_unit_of_integers_and_decimals` |
 | 47 | `src/valor/pipeline.py` | `if r.outcome not in (PASS, SKIPPED)]` -> `(PASS,)]` (una identidad omitida se cuenta como no superada) | `test_pipeline_cli::test_a_year_no_filing_reports_is_not_an_identity_failure_in_gaps` | `test_pipeline_cli::test_a_year_no_filing_reports_is_not_an_identity_failure_in_gaps` |
+| 48 | `src/valor/normalise.py` | en `_flag_withdrawn`: `if latest is None or own is None or own >= latest:` -> `if True:` (la marca N no se produce nunca) | `test_normalise::test_a_line_the_newer_filing_of_the_same_year_no_longer_reports_carries_n`, `test_golden_real::test_lines_a_later_filing_folded_into_another_line_carry_the_n_mark` | `test_normalise::test_a_line_the_newer_filing_of_the_same_year_no_longer_reports_carries_n` |
+| 49 | `src/valor/normalise.py` | `ANCHOR_LINES`: `"cf": "cfo"` -> `"cf": "cash_cf"` (el efectivo de apertura de un 10-K posterior vuelve a contar como «presentar» el año) | `test_normalise::test_a_later_filing_that_only_repeats_opening_balances_does_not_present_the_old_year` | `test_normalise::test_a_later_filing_that_only_repeats_opening_balances_does_not_present_the_old_year` |
+| 50 | `src/valor/normalise.py` | `_unmapped_fx_effects` devuelve `{}` al empezar (un efecto de cambio etiquetado con un concepto sin mapear no deja rastro en la línea) | `test_normalise::test_an_exchange_rate_effect_under_an_unmapped_concept_is_traced_on_the_missing_line` | `test_normalise::test_an_exchange_rate_effect_under_an_unmapped_concept_is_traced_on_the_missing_line` |
+| 51 | `src/valor/integrity.py` | `if hidden:` -> `if False:` (con un efecto de cambio sin mapear la identidad se comprueba como si fuera cero) | `test_integrity::test_an_exchange_rate_effect_tagged_but_not_mapped_is_not_checked_never_a_failure` | `test_integrity::test_an_exchange_rate_effect_tagged_but_not_mapped_is_not_checked_never_a_failure` |
+| 52 | `src/valor/integrity.py` | `optional=("fx_effect",)` -> `optional=()` (un emisor sin línea de efecto de cambio, como Apple, deja `cf_net_change` sin comprobar) | `test_integrity::test_a_filer_with_no_fx_line_is_checked_without_it`, `test_golden_real::test_apple_five_years_match_the_filings` | `test_integrity::test_a_filer_with_no_fx_line_is_checked_without_it` |
 
 - [ ] **Step 3: Escribir el README**
 
