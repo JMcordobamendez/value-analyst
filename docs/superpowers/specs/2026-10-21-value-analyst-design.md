@@ -139,6 +139,9 @@ not missed. Fetch dates are printed in the Ficha.
      (e.g. CNMV) for the report, explicitly.
    - ESEF notes are only block-tagged, so lines that live only in notes are
      not numerically available even in ESEF years; the plan lists which.
+   - Only the consolidated report is used; where an issuer also files a
+     parent-only ESEF report, it is ignored (the filing's entity and
+     report type say which).
    - The report package's XHTML is stored with its normalised text, for
      citation checks.
    - ESEF requires each extension to be anchored to a wider/narrower IFRS
@@ -294,8 +297,24 @@ candidates. **Each candidate carries:** value as printed, printed row
 label, page, column (current or comparative), year, scale (units,
 thousands, millions), currency and sign convention as stated on the page.
 
+**Finding the statements** (Josemi, 2026-10-21). The skill locates the
+statements through the report's table of contents, not by scanning: the
+index names where the consolidated income statement, balance sheet, cash
+flow statement and notes start. Printed page numbers are mapped to PDF
+page numbers by checking the printed number on the target page (reports
+often have an offset from covers and front matter). **Only consolidated
+(group) statements are used.** Many reports also contain the parent
+company's own statements (Spanish individual accounts, a Swiss holding's
+statutory accounts after the group's, German HGB single-entity
+statements); those are never read as the group's.
+
 The engine then:
 
+0b. **Consolidated check.** The cited page's heading must carry a
+   consolidated marker from a per-language list (consolidated, consolidado,
+   consolidé, Konzern, consolidato, group…), and no parent-only marker
+   (individual, société mère, Einzelabschluss, statutory, holding
+   company…). Otherwise `pdf_check_failed:not_consolidated`.
 0. **Text lookup.** Extracts the page's text layer (`pdftotext -layout`, an
    independent reading from Claude's) and requires the printed value to
    occur **on the same text row as the printed row label and in the cited
@@ -938,6 +957,9 @@ analyse companies already fetched.
   - Overrides: every figure using one carries J; a removed override puts
     its figures back to `missing:no_mapping`; each override appears as an
     interrogation question.
+  - PDF: a candidate read from the parent company's statements in a
+    report that has both → `not_consolidated`; a TOC page number with a
+    front-matter offset mapped to the right PDF page.
   - Note check: an invented number; a right number in the wrong year; a
     right value referenced to the wrong line; a transposed digit; a quote
     not in the cited page or section; an uncited number; "2.050 M€" passed
