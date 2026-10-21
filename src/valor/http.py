@@ -1,0 +1,170 @@
+"""Disk-cached HTTP fetcher. Frozen fixtures are simply a pre-filled cache read offline."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+import httpx
+
+from valor.redact import redact
+
+Transport = Callable[[str, dict[str, str]], tuple[int, bytes]]
+
+
+class FetchError(Exception):
+    """The source answered with an error or could not be reached."""
+
+
+class SourceRefused(FetchError):
+    """The source refused the request (HTTP 403/429): callers must stop, not hammer on."""
+
+
+class OfflineMiss(FetchError):
+    """Offline mode and the URL is not in the cache."""
+
+
+@dataclass(frozen=True)
+class Fetched:
+    url: str
+    body: bytes
+    fetched_on: date
+    from_cache: bool
+
+
+def cache_key(url: str) -> str:
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:40]
+
+
+def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
+    try:
+        r = httpx.get(url, headers=headers, timeout=60.0, follow_redirects=True)
+    except httpx.HTTPError as exc:
+        raise FetchError(redact(f"{url}: {exc}", [headers.get("User-Agent")])) from exc
+    return r.status_code, r.content
+
+
+class CachedFetcher:
+    """GET with an on-disk cache that remembers the fetch date.
+
+    ``max_age_days=None`` means the entry never goes stale (immutable filings).
+    Offline mode never touches the network: a miss raises ``OfflineMiss``.
+    """
+
+    def __init__(
+        self,
+        cache_dir: Path,
+        *,
+        user_agent: str | None = None,
+        offline: bool = False,
+        min_interval: float = 0.11,  # SEC allows 10 requests per second
+        transport: Transport = _httpx_transport,
+        today: Callable[[], date] = date.today,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+    ):
+        self.cache_dir = Path(cache_dir)
+        self.user_agent = user_agent
+        self.offline = offline
+        self.min_interval = min_interval
+        self._transport = transport
+        self._today = today
+        self._sleep = sleep
+        self._monotonic = monotonic
+        self._last_call: float | None = None
+
+    def _paths(self, url: str) -> tuple[Path, Path]:
+        key = cache_key(url)
+        return self.cache_dir / f"{key}.body", self.cache_dir / f"{key}.meta.json"
+
+    def _read_entry(self, body_path: Path, meta_path: Path) -> date | None:
+        """The entry's fetch date, or None if there is no usable entry."""
+        try:
+            fetched_on = date.fromisoformat(json.loads(meta_path.read_text())["fetched_on"])
+            if not body_path.is_file():
+                return None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return fetched_on
+
+    def get(self, url: str, *, max_age_days: int | None = 7) -> Fetched:
+        body_path, meta_path = self._paths(url)
+        fetched_on = self._read_entry(body_path, meta_path)
+        if fetched_on is not None:
+            fresh = max_age_days is None or (self._today() - fetched_on).days <= max_age_days
+            if self.offline or fresh:
+                return Fetched(url, body_path.read_bytes(), fetched_on, True)
+        if self.offline:
+            if meta_path.exists() or body_path.exists():
+                raise OfflineMiss(f"{url}: unreadable cache entry {meta_path}; delete it")
+            raise OfflineMiss(url)
+        return self._download(url, body_path, meta_path)
+
+    def get_json(self, url: str, *, max_age_days: int | None = 7) -> object:
+        got = self.get(url, max_age_days=max_age_days)
+        try:
+            return json.loads(got.body)
+        except ValueError as exc:  # truncated download, or an HTML page where JSON was expected
+            body_path, meta_path = self._paths(url)
+            if self.offline:  # a frozen fixture is never destroyed
+                action = "left in place (offline)"
+            else:
+                try:
+                    for path in (meta_path, body_path):
+                        path.unlink(missing_ok=True)
+                    action = "evicted"
+                except OSError as rm_exc:
+                    action = (f"could not be removed ({type(rm_exc).__name__}: {rm_exc}); "
+                              "delete it by hand")
+            raise FetchError(f"{url}: the body is not valid JSON ({exc}); cache entry "
+                             f"{body_path} {action} (fetched {got.fetched_on})") from exc
+
+    def _download(self, url: str, body_path: Path, meta_path: Path) -> Fetched:
+        headers = {"Accept-Encoding": "gzip, deflate"}
+        if self.user_agent:
+            headers["User-Agent"] = self.user_agent
+        if self._last_call is not None:
+            wait = self.min_interval - (self._monotonic() - self._last_call)
+            if wait > 0:
+                self._sleep(wait)
+        self._last_call = self._monotonic()
+        try:
+            status, body = self._transport(url, headers)
+        except FetchError as exc:  # a library may echo the header it refused: never the contact
+            raise type(exc)(redact(str(exc), [self.user_agent])) from exc  # the class stays
+        if status in (403, 429):
+            raise SourceRefused(f"{url}: HTTP {status}; the source refused the request (check "
+                                "VALOR_SEC_USER_AGENT, and do not retry in a loop)")
+        if status != 200:
+            raise FetchError(f"{url}: HTTP {status}")
+        if not body:
+            raise FetchError(f"{url}: HTTP 200 with an empty body; not cached")
+        fetched_on = self._today()
+        _write_entry(self.cache_dir, url, body, fetched_on.isoformat())
+        return Fetched(url, body, fetched_on, False)
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def _write_entry(cache_dir: Path, url: str, body: bytes, fetched_on: str) -> None:
+    """Body first, meta last: an entry only exists once its meta is in place."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    key = cache_key(url)
+    _atomic_write(cache_dir / f"{key}.body", body)
+    _atomic_write(cache_dir / f"{key}.meta.json",
+                  json.dumps({"url": url, "fetched_on": fetched_on}).encode("utf-8"))
+
+
+def seed_cache(cache_dir: Path, url: str, body: bytes, fetched_on: str) -> None:
+    """Write one entry of a frozen cache (used to build fixtures)."""
+    _write_entry(cache_dir, url, body, fetched_on)

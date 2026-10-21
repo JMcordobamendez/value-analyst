@@ -1,0 +1,195 @@
+"""Golden tests on real, frozen SEC data (captured once with tools/capture_golden.py).
+
+The expected tables (tests/golden_tables.py) were written from each company's published 10-K
+statements and are re-checked against the filings by tools/verify_golden_sources.py, never taken
+from the engine's output. If a test fails, the first suspect is the mapping or the engine; change
+a number only after re-reading it in the filing itself.
+"""
+
+import json
+from datetime import date
+from decimal import Decimal
+
+from golden_support import (
+    assert_identities_passed,
+    assert_no_conflict_and_no_inconsistency,
+    assert_restated,
+    assert_table,
+    cached_body,
+    fetch_and_read,
+    gaps_of,
+    golden_cache,
+    stored_facts,
+)
+from golden_tables import (
+    APPLE,
+    APPLE_EPS,
+    APPLE_RESTATED,
+    COCA_COLA,
+    COCA_COLA_CHAINS,
+    COCA_COLA_RESTATED,
+)
+
+from valor.http import CachedFetcher
+from valor.sec.client import URL_FACTS, SecClient
+from valor.sec.facts import is_standard_concept
+from valor.sec.instance import UnreadFact, scan_inline
+
+YEARS = range(2019, 2024)
+APPLE_DOC = ("https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/"
+             "aapl-20230930.htm")
+
+
+def test_apple_five_years_match_the_filings(capsys, tmp_path):
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    assert_table(lines, APPLE)
+    assert_table(lines, {"eps_diluted": APPLE_EPS}, millions=False)
+    assert_no_conflict_and_no_inconsistency(lines, set(YEARS))
+    assert report["currency"] == "USD" and report["share_count_check"] == "ok"
+    # Identities that really ran and held (Apple has no FX line: cf_net_change takes it as zero).
+    assert_identities_passed(gaps_of(capsys, tmp_path, "AAPL"), {
+        "bs_balance": YEARS, "bs_liabilities_equity_no_minorities": YEARS,
+        "is_gross_profit": YEARS, "cf_cash_roll": YEARS, "cf_net_change": YEARS})
+
+
+def test_apple_net_profit_is_net_income_because_it_tags_no_minorities(capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    facts = {(f.line_item, f.fiscal_year): f for f in stored_facts(tmp_path, "sec:0000320193")}
+    profit, attrib = facts[("net_profit", 2023)], facts[("net_profit_attrib", 2023)]
+    assert profit.concept == "us-gaap:NetIncomeLoss" == attrib.concept
+    assert profit.value == attrib.value == Decimal(96995) * 10**6
+    assert profit.detail["none_tagged"]  # the gate that let NetIncomeLoss stand in is on record
+
+
+def test_apple_four_for_one_split_is_found_and_nothing_is_wrongly_flagged_restated(
+        capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    eps = {f.fiscal_year: f for f in stored_facts(tmp_path, "sec:0000320193")
+           if f.line_item == "eps_diluted"}
+    assert eps[2019].value == Decimal("2.97")
+    assert "restated" not in {str(x) for x in eps[2019].flags}
+
+
+def test_coca_cola_matches_the_filings_and_checks_the_minorities_identity(capsys, tmp_path):
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    assert_table(lines, COCA_COLA)
+    assert_no_conflict_and_no_inconsistency(lines, set(YEARS))
+    # bs_equity_split is the minorities identity: it must have held, not merely not failed.
+    assert_identities_passed(gaps_of(capsys, tmp_path, "KO"), {
+        "bs_balance": YEARS, "bs_equity_split": YEARS, "cf_net_change": YEARS,
+        "cf_cash_roll": YEARS, "is_gross_profit": YEARS})
+
+
+def test_coca_cola_net_profit_includes_minorities_and_the_attributable_line_does_not(
+        capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    facts = {(f.line_item, f.fiscal_year): f for f in stored_facts(tmp_path, "sec:0000021344")}
+    profit, attrib = facts[("net_profit", 2023)], facts[("net_profit_attrib", 2023)]
+    assert profit.concept == "us-gaap:ProfitLoss" and attrib.concept == "us-gaap:NetIncomeLoss"
+    assert (profit.value, attrib.value) == (Decimal(10703) * 10**6, Decimal(10714) * 10**6)
+
+
+def test_the_frozen_company_facts_keep_the_quarterly_rows_and_the_cover_share_count():
+    body = cached_body(golden_cache("AAPL"), URL_FACTS.format(cik="0000320193"))
+    facts = json.loads(body)["facts"]
+    forms = {r["form"] for u in facts["us-gaap"]["Assets"]["units"].values() for r in u}
+    assert "10-Q" in forms and "10-K" in forms
+    assert "EntityCommonStockSharesOutstanding" in facts["dei"]
+
+
+def test_the_real_inline_document_agrees_with_company_facts_and_exposes_the_extensions(
+        capsys, tmp_path):
+    """Plan 1 reads inline XBRL only for company extensions, but it must read a REAL document:
+    the synthetic one in the unit tests cannot tell us what Apple's markup looks like."""
+    cache = golden_cache("AAPL")
+    scan = scan_inline(
+        cached_body(cache, APPLE_DOC), accession="0000320193-23-000106", form="10-K",
+        filed=date(2023, 11, 3), include_standard=True)
+    # The extract we keep reads without errors (capture_golden already parsed the whole filing
+    # strictly before trimming it, or froze nothing). The one fact left unread is exact: the filing
+    # spells out "three" with ixt-sec:numwordsen, and the spec keeps word formats unread.
+    assert scan.has_inline
+    assert scan.unread == [UnreadFact("aapl:PerformanceObligationsinArrangements", "words_format")]
+    assert not any(is_standard_concept(u.concept) for u in scan.unread)
+    found = scan.facts
+    by_concept = {}
+    for f in found:
+        by_concept.setdefault((f.concept, f.end), set()).add(f.value)
+    year_end = date(2023, 9, 30)
+    assert by_concept[("us-gaap:NetIncomeLoss", year_end)] == {Decimal(96995) * 10**6}
+    assert by_concept[("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                       year_end)] == {Decimal(383285) * 10**6}
+    # companyfacts says the same about the same concepts
+    report, _, lines = fetch_and_read(capsys, tmp_path, cache, "AAPL")
+    assert Decimal(lines["revenue"]["2023"]["value"]) == Decimal(383285) * 10**6
+    assert report["extension_scan"]["0000320193-23-000106"] == "ok"
+    # and the company's own concepts reach `valor gaps` as unmapped extensions
+    concepts = {g["concept"] for g in gaps_of(capsys, tmp_path, "AAPL")["unmapped_extensions"]}
+    assert any(c.startswith("aapl:") for c in concepts), concepts
+
+
+def test_apples_interim_reports_are_kept_apart_and_support_the_derived_quarter(capsys, tmp_path):
+    """The 10-Qs after the last 10-K are stored as `interim`, outside the 10-year series, and a
+    9-month figure minus the 6-month one equals the quarter Apple reports: the later `latest`
+    command can derive a standalone quarter from what is stored, without fetching again."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    assert report["interim"]["figures"] > 0
+    assert accounts["fiscal_years"][-1] == int(report["interim"]["fiscal_year"]) - 1  # no 10-Q year
+    revenue = {(f.period_start, f.period_end): f
+               for f in stored_facts(tmp_path, "sec:0000320193", interim=True)
+               if f.line_item == "revenue" and f.fiscal_year == report["interim"]["fiscal_year"]}
+    latest = max(end for _, end in revenue)
+    nine = next(f for (s, e), f in revenue.items() if e == latest and f.detail["months"] == 9)
+    quarter = next(f for (s, e), f in revenue.items() if e == latest and f.detail["months"] == 3)
+    six = next(f for (s, e), f in revenue.items() if s == nine.period_start and
+               f.detail["months"] == 6)
+    assert nine.value - six.value == quarter.value
+
+
+def test_restated_figures_are_restated_with_their_history_not_conflicts(capsys, tmp_path):
+    """Coca-Cola's 2017 and Apple's 2021 other investing were corrected by more than one later
+    report: each is the latest value, flagged restated, with the chain kept."""
+    _, _, ko = fetch_and_read(capsys, tmp_path / "ko", golden_cache("KO"), "KO")
+    assert_restated(ko, COCA_COLA_RESTATED, COCA_COLA_CHAINS, year=2017)
+    _, _, aapl = fetch_and_read(capsys, tmp_path / "aapl", golden_cache("AAPL"), "AAPL")
+    assert_restated(aapl, APPLE_RESTATED)
+    assert [h["value"] for h in aapl["other_investing"]["2021"]["detail"]["history"]] == [
+        "-608000000", "-352000000", "-385000000"]
+
+
+def test_the_frozen_coca_cola_window_reaches_back_to_the_fy2017_annual_report():
+    """The window is the `recent` block plus the archive pages the capture froze: without the page
+    the FY2017 10-K (filed 2018-02-23) would be missing and `fetch` would say so."""
+    client = SecClient(CachedFetcher(golden_cache("KO"), offline=True))
+    sub = client.submissions("21344")
+    assert sub.unavailable == ()
+    assert "0000021344-18-000008" in {f.accession for f in sub.annual_filings()}
+
+
+# Cells whose line the newest filing that presents their year no longer reports (rule N): the
+# value is what the older filing printed, and a column that adds it to the rest may count it twice.
+APPLE_NOT_RE_PRESENTED = {("goodwill", 2017): "0000320193-18-000145",
+                          ("other_intangibles", 2017): "0000320193-18-000145",
+                          ("acquisitions", 2021): "0000320193-23-000106",
+                          ("acquisitions", 2022): "0000320193-24-000123"}
+COCA_COLA_NOT_RE_PRESENTED = {("discontinued_ops", 2017): "0000021344-20-000006",
+                              ("discontinued_ops", 2018): "0000021344-21-000008"}
+
+
+def test_lines_a_later_filing_folded_into_another_line_carry_the_n_mark(capsys, tmp_path):
+    for ticker, expected in (("AAPL", APPLE_NOT_RE_PRESENTED), ("KO", COCA_COLA_NOT_RE_PRESENTED)):
+        _, accounts, lines = fetch_and_read(capsys, tmp_path / ticker, golden_cache(ticker), ticker)
+        for (line, year), accession in expected.items():
+            cell = lines[line][str(year)]
+            assert cell["status"] == "official" and "N" in cell["mark"], (ticker, line, year, cell)
+            assert cell["detail"]["latest_presentation"] == accession, (ticker, line, year, cell)
+        last = str(accounts["fiscal_years"][-1])  # nothing is newer than the latest year
+        assert [(name, y) for name, by_year in lines.items() for y, c in by_year.items()
+                if y == last and "N" in c["mark"]] == []
+        listed = {(g["line_item"], g["fiscal_year"]): g
+                  for g in gaps_of(capsys, tmp_path / ticker, ticker)["not_in_latest_presentation"]}
+        for (line, year), accession in expected.items():
+            assert listed[(line, year)]["latest_presentation"] == accession
+            assert listed[(line, year)]["document"] == lines[line][str(year)]["document"]
+        counted = sum("N" in c["mark"] for by_year in lines.values() for c in by_year.values())
+        assert 0 < counted < 30 and counted == len(listed), (ticker, counted)  # a few cells, never a column

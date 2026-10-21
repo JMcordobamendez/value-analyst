@@ -263,7 +263,7 @@ Every value carries:
   `pdf_checked_partial` | `pdf_single` | `conflict` | `unverified` |
   `missing` | `not_meaningful`;
 - flags: `estimate`, `judgement`, `carve_out`, `interim`, `restated` (with the original value and
-  the cited restatement note), `basis_break`.
+  the cited restatement note), `basis_break`, `not_in_latest_presentation` (mark N).
 
 `missing`, `unverified`, `conflict` and `not_meaningful` values have
 `value: null` and a `reason` (`no_mapping`, `no_filing_for_year`,
@@ -395,7 +395,7 @@ it rather than relaxing a check.
 ### Metric definitions
 
 Computed per fiscal year for 10 years. Averages and growth need earlier
-years, so `fetch --years 10` gets 12 fiscal years where they exist. A
+years, so `fetch` gets 12 fiscal years by default (`--years 12`) where they exist. A
 metric with any `null` input is `null` with the missing input named. A
 denominator ≤ 0 gives `not_meaningful` with the reason, never a number.
 Each metric's mark is the weakest of its inputs'.
@@ -877,9 +877,16 @@ the engine's JSON and the check result beside it (same name, `.json` and
 statement fails an identity · **P** PDF checked · **P½** PDF checked
 without the ESEF overlap (Swiss) · **P¹** PDF checked without report N+1
 (`pdf_single`) · **E** estimate · **J** depends on a
-judgement (override, Lynch window) · **Q** market data · **—** not
+judgement (override, Lynch window) · **R** restated by a later filing ·
+**G** the minorities gate of a profit could not be checked for the year
+(no balance sheet to look in; the figure may be the parent's share) ·
+**S** the per-share basis of a restatement is unknown (it sits between the
+filings of a split) · **N** the line is not re-reported by the latest filing that presents
+the year (rule N: that filing reports the statement's anchor, total assets, net
+profit or cash from operations, but not this line, so it may now sit inside
+another line; the value is kept as the older filing printed it) · **Q** market data · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
-footnote).
+footnote). `valor accounts --table` ends with a legend of the marks it shows.
 
 0. **Resumen:** the summary of at most two pages (see PDF report).
 1. **Ficha:** company, ticker, ISIN, LEI/CIK, sector code, accounting
