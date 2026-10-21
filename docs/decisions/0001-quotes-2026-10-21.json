@@ -1,0 +1,142 @@
+[
+  {
+    "market": "US",
+    "ticker": "AAPL",
+    "sources": {
+      "yahoo": {
+        "price": "339.5",
+        "currency": "USD",
+        "as_of": "2026-10-20T20:00:01+00:00"
+      },
+      "nasdaq": {
+        "price": "339.50",
+        "currency": null,
+        "as_of": "Closed at Oct 20, 2026 4:00 PM ET"
+      }
+    },
+    "decision": {
+      "status": "agreed",
+      "price": "339.5",
+      "sources": [
+        "yahoo",
+        "nasdaq"
+      ],
+      "dissent": []
+    }
+  },
+  {
+    "market": "US",
+    "ticker": "KO",
+    "sources": {
+      "yahoo": {
+        "price": "93.49",
+        "currency": "USD",
+        "as_of": "2026-10-20T20:00:02+00:00"
+      },
+      "nasdaq": {
+        "price": "93.49",
+        "currency": null,
+        "as_of": "Closed at Oct 20, 2026 4:00 PM ET"
+      }
+    },
+    "decision": {
+      "status": "agreed",
+      "price": "93.49",
+      "sources": [
+        "yahoo",
+        "nasdaq"
+      ],
+      "dissent": []
+    }
+  },
+  {
+    "market": "ES",
+    "ticker": "ITX",
+    "sources": {
+      "yahoo": {
+        "price": "56.4",
+        "currency": "EUR",
+        "as_of": "2026-10-21T11:16:53+00:00"
+      }
+    },
+    "decision": {
+      "status": "single_source",
+      "price": null,
+      "sources": [
+        "yahoo"
+      ]
+    }
+  },
+  {
+    "market": "DE",
+    "ticker": "SAP",
+    "sources": {
+      "yahoo": {
+        "price": "204.7",
+        "currency": "EUR",
+        "as_of": "2026-10-21T11:16:38+00:00"
+      }
+    },
+    "decision": {
+      "status": "single_source",
+      "price": null,
+      "sources": [
+        "yahoo"
+      ]
+    }
+  },
+  {
+    "market": "NL",
+    "ticker": "ASML",
+    "sources": {
+      "yahoo": {
+        "price": "1477.4",
+        "currency": "EUR",
+        "as_of": "2026-10-21T11:16:53+00:00"
+      }
+    },
+    "decision": {
+      "status": "single_source",
+      "price": null,
+      "sources": [
+        "yahoo"
+      ]
+    }
+  },
+  {
+    "market": "FR",
+    "ticker": "MC",
+    "sources": {
+      "yahoo": {
+        "price": "388.9",
+        "currency": "EUR",
+        "as_of": "2026-10-21T11:16:41+00:00"
+      }
+    },
+    "decision": {
+      "status": "single_source",
+      "price": null,
+      "sources": [
+        "yahoo"
+      ]
+    }
+  },
+  {
+    "market": "UK",
+    "ticker": "ULVR",
+    "sources": {
+      "yahoo": {
+        "price": "4852.0",
+        "currency": "GBp",
+        "as_of": "2026-10-21T11:16:53+00:00"
+      }
+    },
+    "decision": {
+      "status": "single_source",
+      "price": null,
+      "sources": [
+        "yahoo"
+      ]
+    }
+  }
+]
