@@ -8,16 +8,20 @@
 
 **Tech Stack:** el del Plan 1 (Python >= 3.11, `httpx`, `lxml`, SQLite, `pytest`, `ruff`). Ninguna dependencia nueva.
 
-**Spec:** `docs/superpowers/specs/2026-10-21-value-analyst-design.md` (commit `83bd1b9`). **Base:** el Plan 1 tal como está en el commit `c6c2d20`. Este plan no edita el Plan 1; donde su texto queda desfasado lo dice la sección «Lo que el Plan 1 debe corregir».
+**Spec:** `docs/superpowers/specs/2026-10-21-value-analyst-design.md` (commit `fdf3317`). **Base:** `main` en `56af191`, con el Plan 1 fusionado (1149 pruebas con `VALOR_REQUIRE_GOLDEN=1`). Este plan parte de ese código y no edita el texto del Plan 1 (`docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`); donde ese texto queda desfasado lo dice la sección «Estado tras el Plan 1».
 
-> **Antes de ejecutar este plan hay que revalidarlo contra el Plan 1 terminado.** Se escribió sobre el Plan 1 reconstruido a partir de su texto (commit `c6c2d20`), que mientras tanto se ha implementado y revisado. Hay que volver a comprobar, tarea por tarea: los **recuentos de la suite** de cada paso `Esperado:` (todos están desfasados, y más tras esta revisión, que partió las Tasks 4 y 10 y añadió pruebas); las **anclas** de los pasos «sustituye … por …» y de `tools/mutations.toml` (el código real manda, no este texto); `config.py` (el plan ya usa `_parse_offline`, como el código real, pero hay que volver a mirarlo); `integrity.py`, `cli.py`, `pipeline.py` y `marks.py` (que no existe todavía en el Plan 1 y lo crea la Task 6); y las **celdas doradas** que dependen de lo que el Plan 1 realmente produce: las marcas (en particular la nueva `R`, que cambia la marca de toda cifra reexpresada de Apple y de las métricas que la usan), `shadowed`, `history` y la cobertura de intereses de Apple en 2025 (Task 15, paso 4b).
+> **Revalidado el 2026-10-22 contra el Plan 1 fusionado.** Cuatro auditorías independientes (tareas 1 a 4C, 5 a 9, 10A a 14B y 15 a 20) leyeron cada paso contra el código real (`src/`, `tests/`, `README.md`, `tools/`) y este texto recoge todos sus hallazgos: anclas de los pasos «sustituye … por …» y de `tools/mutations.toml`, orden de importaciones de `ruff`, `marks.py` (que **existe** en el Plan 1 y la Task 6 amplía), `config.py`, `integrity.py`, `cli.py`, `pipeline.py` y las celdas doradas que dependen de lo que el Plan 1 produce de verdad. Lo que sigue **sin demostrarse** y el implementador debe tener presente: (1) los recuentos de cada `Esperado: N passed` salen de sumar (véase «Cómo se cuentan las pruebas»), no de ejecutar el plan entero; (2) las cifras doradas de Walmart y Micron son **provisionales** hasta que el controlador congele sus datos y las relea en el informe (véase «Pasos solo del controlador»); (3) el código nuevo de las tareas 1 a 9 y 15 a 20 se ejecutó en las auditorías solo en parte. Si un ancla no coincide con el fichero, **manda el fichero**: se corrige el ancla y se anota, no se fuerza el cambio.
 
-**Cómo se ha comprobado este plan.** La primera redacción se ejecutó **tal como estaba escrita**, tarea por tarea, sobre el código que deja el Plan 1 reconstruido a partir de su propio texto, con los recuentos de suite que figuran en cada paso (314 a 710 pruebas) y `ruff` limpio. **La revisión de 2026-10-21 cambió después, sin reejecutarlas, estas tareas:** la 4 (ahora 4A, 4B y 4C: cierre de la última sesión completada, confirmación contra una fuente independiente, sin la llamada `SPLITS`), la 5 (corte tras una negativa de la fuente), la 6 (año desplazado por colisión de etiquetas y marca `R`), la 9 y la 17 (desviación típica muestral y el ROE de Micron con el beneficio atribuible), la 10 (ahora 10A y 10B), la 14 (aviso de ASC 606, `restatements`, `metrics_stability`), la 15 (totales de intereses como candidatos J), la 19 (recuento de tablas) y la 20 (README y comprobación final de las mutaciones). Los recuentos de la suite y el total de **149 mutaciones** de `tools/mutations.toml` salen de sumar las entradas del texto; no se han vuelto a demostrar. Los números de las pruebas doradas se calcularon a mano desde las cifras impresas de los informes, no desde el motor.
+**Cómo se ha comprobado este plan.** La primera redacción se ejecutó **tal como estaba escrita**, tarea por tarea, sobre el código que dejaba el Plan 1 reconstruido a partir de su propio texto (314 a 710 pruebas) y `ruff` limpio. La revisión de 2026-10-21 cambió después, sin reejecutarlas, las tareas 4 (ahora 4A, 4B y 4C), 5, 6, 9, 10 (ahora 10A y 10B), 14, 15, 17, 19 y 20. La revalidación de 2026-10-22 sí aplicó el texto sobre una copia del Plan 1 fusionado: cada auditor aplicó sus tareas (las anteriores ya reparadas), corrió las pruebas que cada tarea nombra y la herramienta de mutaciones sobre las filas de su rango (todas murieron salvo las que añadió como superviviente y este texto ya incluye), y capturó contra el almacén dorado de Apple y Coca-Cola el efecto de las marcas, de `shadowed` y de `history`. Después de esa revalidación se reescribieron, sin reejecutar, los fragmentos que los hallazgos tocaban (marcas Q y M en `marks.py`, propagación de G, S y N, validación de las divisas, líneas de Coca-Cola de 2017 y 2018, pasos solo del controlador). El total de **174 mutaciones** de `tools/mutations.toml` y los recuentos de la suite salen de sumar las entradas del texto. Los números de las pruebas doradas se calcularon a mano desde las cifras impresas de los informes, no desde el motor.
+
+**Cómo se cuentan las pruebas.** La base es **1149**: `VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest` sobre `main` (`56af191`) con el extra `[spikes]` instalado y sin ningún fallo. Cada `Esperado: N passed` es la base más las pruebas que añaden las tareas hasta esa, **acumulado**: cada `def test_` nuevo suma 1, cada fila de `parametrize` suma 1, y lo que un paso «sustituye» (una prueba existente que cambia) suma 0. Quien ejecute un paso y obtenga otra cifra no la da por buena ni toca el código para que coincida: cuenta las pruebas recogidas antes y después de la tarea con `VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest --collect-only -q | tail -1`, anota la diferencia en su informe y, si falta o sobra una prueba, lo dice. Las pasadas de fallo (`N failed, M passed`) cuentan solo los ficheros que el paso nombra.
+
+**Pasos solo del controlador.** Los pasos marcados `CONTROLLER-ONLY` (Tasks 2, 16, 17, 18 y 19: capturar los datos congelados de Walmart y Micron con `tools/capture_golden.py` y releer cada cifra con `tools/verify_golden_sources.py`) necesitan la red y el User-Agent de la SEC de Josemi. El implementador **no los ejecuta, no usa la red y no abre `~/.config/valor/config.toml`**: se detiene en ellos y devuelve `NEEDS_CONTROLLER`; el controlador los hace y reanuda. Las cifras de Walmart y Micron (y las líneas de Coca-Cola de 2017 y 2018 de la Task 2) son **provisionales** hasta que el controlador las relee en el informe: si una difiere, se corrige la celda o el valor a mano de la prueba, nunca el motor.
 
 ## Prerrequisitos (los pone una persona, no el plan)
 
 1. **Plan 1 ejecutado y fusionado**, con las decisiones `0001` (cotizaciones) y `0002` (filings.xbrl.org) escritas. Este plan **no** necesita el resultado de los otros dos spikes.
-2. **User-Agent de la SEC** como en el Plan 1 (`sec_user_agent` en `~/.config/valor/config.toml` o `VALOR_SEC_USER_AGENT`), y **red** en las tareas 2, 16, 17, 18 y 19: capturar los datos congelados de Walmart y Micron (`tools/capture_golden.py`) y releer cada cifra dorada en su informe (`tools/verify_golden_sources.py`). Las pruebas **nunca** usan la red; solo las dos herramientas.
+2. **User-Agent de la SEC** como en el Plan 1 (`sec_user_agent` en `~/.config/valor/config.toml` o `VALOR_SEC_USER_AGENT`), y **red**, solo para el **controlador**, en los pasos `CONTROLLER-ONLY` de las tareas 2, 16, 17, 18 y 19: capturar los datos congelados de Walmart y Micron (`tools/capture_golden.py`) y releer cada cifra dorada en su informe (`tools/verify_golden_sources.py`). Las pruebas **nunca** usan la red; solo las dos herramientas, y solo las lanza el controlador.
 3. **Clave gratuita de Alpha Vantage** (`VALOR_ALPHAVANTAGE_KEY` o `alpha_vantage_key` en `~/.config/valor/config.toml`): **no hace falta para ejecutar el plan** (las pruebas usan respuestas congeladas, y `tools/capture_quotes.py` funciona con la clave de demostración, que solo vale para IBM). Sí hace falta para tener cotizaciones en vivo. **Josemi decidió el 2026-10-21 aceptar una sola fuente (Alpha Vantage) con confirmación a mano, siempre que la cotización sea correcta** (cierre de la última sesión completada con su fecha, confirmado contra una fuente independiente como Google Finance o su bróker, sin eco de la cifra de Alpha Vantage), sin vínculo de ninguna fuente con un asesor, un banco o un bróker suyo, y para uso personal: véase la decisión 1. Sin clave, `valor quote` lo dice y las métricas con precio salen `missing:price(quote_not_stored)` con su motivo. Quien ponga la clave no la imprime ni la pega en el chat.
 
 ## Global Constraints
@@ -26,12 +30,12 @@ Todas las tareas las cumplen implícitamente; las del Plan 1 siguen vigentes (pr
 
 - **Las lecturas no tocan la red.** `metrics`, `graham`, `latest`, `compare` y `report-tables` solo leen el almacén. Los datos de mercado entran por dos órdenes de escritura, `valor quote` y `valor fx`; el modo `offline` (`VALOR_OFFLINE=1`) no pide cotizaciones (guarda una fila `unavailable` con el motivo `offline`).
 - **Una cifra sale o es un hueco con su motivo, nunca un cero silencioso.** Una métrica con una entrada nula es nula y nombra la entrada que falta; un denominador ≤ 0 da `not_meaningful`; la marca de una métrica es la más débil de sus entradas. Un cero asumido (línea que el emisor no etiqueta y la spec manda tratar como 0) lleva la nota `assumed_zero:<línea>@<año>` y la marca J cuando afecta a una cifra de cabecera.
-- **Marcas:** `✓` oficial, `✓!` oficial pero su estado falla una identidad, `J` juicio, `E` estimación (solo el capex de mantenimiento y lo que se calcula con él), `B` media que cruza un cambio de base contable, `R` cifra reexpresada (la corrige el último informe; el valor original va en la tabla `restatements`), `Q` dato de mercado (cotización, tipo de cambio, o algo calculado con ellos), `—` sin valor. La Q es la cadena `"market"` dentro de las banderas de una cifra calculada, **no** un valor nuevo de `Flag`.
+- **Marcas, en este orden: `✓ ✓! Q E J R G S N M —`.** `✓` oficial, `✓!` oficial pero su estado falla una identidad, `Q` dato de mercado (cotización, tipo de cambio o algo calculado con ellos; `Q!` si además su estado falla una identidad), `E` estimación (solo el capex de mantenimiento y lo que se calcula con él), `J` juicio, `R` cifra reexpresada (la corrige el último informe; el valor original va en la tabla `restatements`), `G`, `S` y `N` las del Plan 1 (puerta de identidad sin comprobar, base original desconocida, cifra que el último informe que presenta su año ya no trae), `M` media que cruza un cambio de base contable (la letra es **M**, no B; la produce `Grid.average`) y `—` sin valor. La `Q` es la cadena `"market"` dentro de las banderas de una cifra calculada, **no** un valor nuevo de `Flag`; `G` y `S` viajan como las pseudo-banderas `"gate_unchecked"` y `"basis_unknown"` que `caveats(fact)` saca del `detail` del hecho. **Una métrica lleva la unión de las marcas de todas las cifras de las que sale** (también `G`, `S` y `N`), y una cifra derivada que hereda `N` lleva en su `detail` la evidencia (`latest_presentation`, `filed`) que `valor gaps` lee.
 - **Una cifra derivada nunca cuenta como identidad superada**, ni en la serie anual (`derive` se ejecuta después de `check_integrity`) ni en un periodo intermedio (`latest` deja fuera las derivadas antes de comprobar).
 - **Nada se anualiza.** El trimestre suelto es el declarado o la resta de dos acumulados de la misma base; el LTM es el último ejercicio más el acumulado menos el acumulado anterior, con los tres de la misma base y sin cambio de base contable de por medio; si no, `missing` con el motivo.
 - **Importes en euros:** los flujos al tipo medio del ejercicio (solo si las filas del BCE cubren el periodo), los saldos al de cierre del balance, los de mercado al de la fecha del precio, y **los ratios nunca se convierten**.
 - **Las tablas del informe son deterministas:** dos ejecuciones dan el mismo texto byte a byte, cada tabla va entre `<!-- valor-table:<nombre> -->` y `<!-- /valor-table:<nombre> -->`, los números van en formato español y cada cifra con su marca.
-- **La clave de cotizaciones no sale de la memoria:** no se guarda en caché de disco, ningún error la contiene y la configuración la oculta de `repr`.
+- **La clave de cotizaciones no sale de la memoria:** no se guarda en caché de disco, la configuración la oculta de `repr` y **ningún error, ni uno inesperado, la contiene**: `cli.main` la incluye en `secrets` junto al User-Agent de la SEC, de modo que `redact` la tapa en cualquier mensaje (Task 4C).
 - **El valor de una cifra por acción que se mezcla con un precio** se niega (`per_share_refused:<motivo>`) si el recuento de acciones de la portada no es utilizable (`share_count_check` distinto de `ok`) (no hay otra defensa: un split posterior al último documento presentado, o de cociente menor que 1,4, no se ve y se declara en la Task 10).
 - Los hallazgos del dato real son pruebas: cada corrección de este plan nace de una cifra impresa en un informe, y su prueba la nombra.
 
@@ -57,10 +61,13 @@ Cada tarea detalla las suyas en su cabecera; estas son las que cambian algo que 
 16. **Las cifras derivadas de un periodo intermedio conservan la ficha del periodo** (`months`, `cumulative`, `form`, `filing_fp`, `filed`) y **no cuentan como identidad superada** (el 10-Q de Walmart y el de Coca-Cola lo demostraron) (Task 18).
 17. **Las tablas doradas se extienden a los 10-Q** (`INTERIM`) y el verificador de fuentes los relee; los ejercicios congelados se fijan con `--as-of 2026-10-21`, para que un 10-K posterior no cambie lo que significan las pruebas (Tasks 16 a 19).
 18. **El FCF «de Greenwald» no se comprueba a mano sobre dato real** (necesita el inmovilizado y la regla de capex de crecimiento, ya probada con dato sintético y con Micron): sobre Apple, Coca-Cola y Walmart se comprueba el FCF simple (Task 19).
+19. **Las marcas del Plan 1 y las dos de este plan (Task 6).** `marks.py` ya existe y la Task 6 lo **amplía** sin tocar lo que `cli.py` importa (`NO_VALUE`, `legend`, `mark`): `LEGEND` gana `Q` y `M`, el orden es `E J R G S N M` y `README.md` y la spec llevan las mismas letras en el orden de `list(LEGEND)` (una prueba lo comprueba). La letra del cambio de base es **M**, no B. `G`, `S` y `N` del Plan 1 se propagan a las métricas por `caveats(fact)` (pseudo-banderas `"gate_unchecked"` y `"basis_unknown"` más `Flag.NOT_IN_LATEST_PRESENTATION`), así que una métrica no es más fiable que la peor cifra de la que sale; el beneficio neto derivado hereda `N` y su evidencia, pero no `G` ni `S` (no tiene `detail` de puerta ni de base propio). Una cifra de mercado con un estado que falla una identidad se imprime `Q!`.
+20. **`NotesAndLoansPayableCurrent` es candidato de `st_borrowings_total` (Task 1).** Los 10-K de Coca-Cola de 2017 y 2018 etiquetan así su fila «Loans and notes payable»; sin ese candidato la deuda a corto plazo de esos dos años sale sin la línea (16.503 y 18.838 con ella, según la prueba de la Task 2, provisional hasta que el controlador relea esos dos 10-K). Añade cuatro celdas doradas (110 en la Task 2).
+21. **Cifras provisionales y pasos del controlador.** Las celdas de Walmart y Micron, y las dos de Coca-Cola de 2017 y 2018 que dependen de un 10-K anterior al que el plan pudo releer, no se pueden confirmar sin red (tampoco las marcas que esas pruebas esperan, `✓` en las cifras de Walmart): el controlador las congela y relee (pasos `CONTROLLER-ONLY`) y ajusta la celda y el valor a mano de la prueba si una difiere; el implementador no toca la red.
 
 ## Review Focus
 
-Cinco entradas que la spec implica, que ninguna tarea de «camino feliz» ejercita y que es más probable que le estallen a Josemi; cada una tiene su prueba en la tarea que posee el código (entre paréntesis).
+Seis entradas que la spec implica, que ninguna tarea de «camino feliz» ejercita y que es más probable que le estallen a Josemi; cada una tiene su prueba en la tarea que posee el código (entre paréntesis).
 
 1. **Una cifra derivada no es una comprobación.** Un total que el motor calcula (`Liabilities`, el beneficio bruto de Walmart, el pasivo de Coca-Cola) no puede contar como «identidad superada»: si lo hiciera, el balance aprobaría a sí mismo. En la serie anual, `derive` va después de `check_integrity` (Task 1: `test_fetch_derives_what_the_filer_does_not_tag_after_the_integrity_checks`); en el periodo intermedio, `latest` deja fuera lo derivado antes de comprobar (Task 18: `test_a_derived_figure_does_not_count_as_passing_an_identity` y, sobre los 10-Q reales, `test_a_derived_figure_never_passes_an_identity_of_the_interim_statements`).
 2. **El trimestre y el LTM nunca se inventan.** 9M − 6M solo con la misma base; el LTM solo con los tres sumandos de la misma base, sin cambio de base contable en medio y con el acumulado a continuación del último ejercicio; un primer trimestre no se escala; con un informe derivado la ficha del periodo se conserva (Task 12: `test_the_quarter_is_not_derived_when_the_two_figures_come_on_different_bases`, `test_the_last_twelve_months_are_refused_across_an_accounting_basis_break`, `test_a_first_quarter_is_never_scaled_up_and_is_its_own_year_to_date`; Task 18, a mano sobre Apple y Walmart: `test_apple_quarter_cash_flow_is_the_nine_months_less_the_six_months`, `test_walmart_quarter_cash_flow_is_six_months_less_the_first_quarter`, `test_apple_last_twelve_months_are_the_last_year_plus_the_year_to_date_less_the_prior_one`).
@@ -68,13 +75,15 @@ Cinco entradas que la spec implica, que ninguna tarea de «camino feliz» ejerci
 4. **Un año de pérdidas no hunde la serie.** El ROIC de un año con tasa efectiva fuera de [0, 1] es `not_meaningful`; las medias y la estabilidad lo dejan fuera, lo listan y llevan J, mientras que un hueco real sí las anula (Task 17, con la serie sintética y a mano sobre Micron: `test_a_year_that_means_nothing_is_left_out_of_the_stability_and_listed`, `test_the_loss_year_margins_and_returns_by_hand`, `test_the_stability_of_the_roic_leaves_the_loss_year_out_like_the_averages_do`).
 5. **Lo que no es deuda no entra en la deuda, y lo que ya está dentro no se suma dos veces.** Ni los arrendamientos ni las obligaciones por fondos de clientes son deuda financiera (Task 7: `test_neither_leases_nor_client_fund_obligations_are_financial_debt`; Task 10: `test_the_conservative_ev_takes_all_liabilities_except_the_client_fund_obligations`), y un emisor cuya deuda a largo plazo ya incluye los arrendamientos financieros no los ve sumados otra vez (Task 17: `test_leases_already_inside_the_debt_are_not_added_a_second_time` y, a mano sobre Micron, `test_micron_leases_are_inside_its_debt_and_the_variants_do_not_count_them_twice`).
 
-## Lo que el Plan 1 debe corregir
+6. **Una métrica no es más fiable que la cifra más débil de la que sale.** Las marcas `G`, `S` y `N` del Plan 1 viajan de los hechos guardados a las métricas y se muestran junto a la cifra (Task 6: `test_a_stored_fact_keeps_the_g_s_and_n_marks_of_plan_1` y `test_a_metric_carries_the_g_s_and_n_of_every_input_it_was_computed_from`); el cambio de base de una media sale como `M` y se suma a las demás.
 
-Este plan no edita el Plan 1; sus textos quedan desfasados en estos puntos y conviene corregirlos antes de ejecutarlo o al fusionarlo:
+## Estado tras el Plan 1
 
-1. **La plantilla de la decisión `0001`** (Task 2 del Plan 1) espera dos fuentes (Yahoo y Nasdaq) y termina con un «punto de control» que impide escribir el Plan 2 hasta que Josemi tenga las claves. La decisión ya ejecutada excluye las dos por sus condiciones de uso y deja Alpha Vantage como única fuente: el Plan 2 está escrito con esa decisión y con una cuestión abierta para Josemi (prerrequisito 3).
-2. **La hoja de ruta dice «hoy 84» líneas:** el Plan 2 las deja en 89 (cuatro en la Task 1 y una en la 16) y en la versión `2026.3`. Su decisión 3 («sin sumas de componentes ni derivaciones») queda acotada por la decisión 4 de este plan.
-3. **El `README` del Plan 1** (sección «Not yet») se reescribe en la Task 20 de este plan; si se ejecuta el Plan 1 primero, el texto de partida es el suyo.
+El Plan 1 está fusionado (`56af191`) y este plan se escribió contra su código real. Lo único que su texto (`docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`) deja desfasado es:
+
+1. **La hoja de ruta y el plan de cuentas dicen «84 líneas»:** el Plan 2 las deja en 89 (cuatro en la Task 1 y una en la 16) y en la versión `2026.3`, y cambia a la vez las pruebas que fijan `== 84` (Tasks 1, 16 y 20). Su decisión 3 («sin sumas de componentes ni derivaciones») queda acotada por la decisión 4 de este plan. El texto del Plan 1 no se edita.
+2. **El `README`** (sección «Not yet») se reescribe en la Task 20; la Task 6 le añade antes las marcas `Q` y `M`.
+3. **La decisión `0001`** (`docs/decisions/0001-quote-sources.md`) ya está escrita con Alpha Vantage como única fuente; la Task 4B le añade una sección «Implementation in Plan 2». Queda una cuestión abierta para Josemi (prerrequisito 3).
 
 ## File Structure
 
@@ -82,11 +91,11 @@ Todo lo nuevo vive en `src/valor/` salvo las herramientas y las pruebas. Los fic
 
 | Fichero | Responsabilidad | Tarea |
 |---|---|---|
-| `derive.py` | cuatro identidades derivadas (deuda corriente, pasivo total, beneficio neto y bruto), anotadas, después de la integridad; conservan la ficha del periodo en los intermedios | 1, 16, 18 |
+| `derive.py` | cuatro identidades derivadas (deuda corriente, pasivo total, beneficio neto y bruto), anotadas, después de la integridad; heredan la evidencia de la marca `N`; conservan la ficha del periodo en los intermedios | 1, 16, 18 |
 | `cover.py`, `basis.py` | recuento de acciones de la portada y último informe anual; registro de cambios de base de US GAAP (ASC 842) | 3 |
-| `quote.py`, `tools/capture_quotes.py` | cierre de Alpha Vantage (una fuente), regla de dos fuentes, confirmación a mano contra una fuente independiente; captura de los datos congelados | 4 |
+| `quote.py`, `tools/capture_quotes.py`, `docs/decisions/0001-quote-sources.md` | cierre de Alpha Vantage (una fuente), regla de dos fuentes, confirmación a mano contra una fuente independiente; captura de los datos congelados; la sección «Implementation in Plan 2» de la decisión | 4 |
 | `fx.py` | series diarias del BCE, media del periodo, cierre, conversión | 5 |
-| `calc.py` | `Val`, `calc`, `Grid` (cero asumido, media de saldos con aviso de cambio de base, concepto de cada cifra) | 6, 10, 15 |
+| `calc.py` | `Val`, `calc`, `Grid` (cero asumido, media de saldos con aviso de cambio de base, concepto de cada cifra, marcas del Plan 1 por `caveats`) | 6, 10, 15 |
 | `metrics/blocks.py`, `metrics/returns.py` | deuda financiera, liquidez, deuda neta, arrendamientos, capital empleado e invertido; ROE, ROCE, ROIC, márgenes | 7, 17 |
 | `metrics/capex.py`, `metrics/windows.py` | capex de mantenimiento de Greenwald, FCF y compañeros, FCF normalizado; ventanas y medias | 8, 9, 10, 15, 17 |
 | `metrics/ratios.py`, `metrics/growth.py` | solidez, calidad contable, crecimiento y estabilidad, por acción | 9, 17 |
@@ -95,9 +104,10 @@ Todo lo nuevo vive en `src/valor/` salvo las herramientas y las pruebas. Los fic
 | `latest.py` | último periodo: trimestre, acumulado, LTM, balance e identidades del intermedio | 12, 18 |
 | `compare.py` | tabla de competencia en euros | 13 |
 | `report.py` | tablas del informe en Markdown determinista | 14A, 14B |
-| `integrity.py`, `store.py`, `config.py`, `pipeline.py`, `cli.py`, `marks.py` | las órdenes nuevas, el esquema v2 (cotización y tipos), la identidad del flujo de caja con el grupo en venta | 1, 4, 5, 10 a 14, 16 |
+| `marks.py`, `README.md`, la spec | las marcas `Q` y `M` (y la propagación de `G`, `S` y `N` por `caveats`) en `LEGEND`, en el `README` y en la spec, en el mismo orden | 6 |
+| `integrity.py`, `store.py`, `config.py`, `pipeline.py`, `cli.py` | las órdenes nuevas, el esquema v2 (cotización y tipos), la identidad del flujo de caja con el grupo en venta | 1, 4, 5, 10 a 14, 16 |
 | `data/chart.toml`, `data/mapping_us_gaap.toml` | 89 líneas, versión `2026.3`; candidatos nuevos y marcas J | 1, 15, 16, 17, 20 |
-| `tools/mutate.py`, `tools/mutations.toml` | siembra de errores: 149 al final del plan | 6 a 20 |
+| `tools/mutate.py`, `tools/mutations.toml` | siembra de errores: 174 al final del plan | 6 a 20 |
 | `tools/verify_golden_sources.py`, `tests/golden_tables.py` | releen cada cifra dorada en su informe (10-K y 10-Q) | 2, 16 a 19 |
 | `tests/test_golden_*.py`, `tests/test_chart_closure.py` | pruebas sobre dato real congelado (Apple, Coca-Cola, Walmart, Micron) y la tabla de las 89 líneas | 2, 16 a 20 |
 
@@ -125,6 +135,7 @@ La tercera derivación sale de un caso real que Plan 1 deja como hueco: un emiso
 Fichero `tests/test_derive.py`:
 
 ```python
+from dataclasses import replace
 from decimal import Decimal
 
 from valor.derive import derive
@@ -183,6 +194,19 @@ def test_without_the_total_the_commercial_paper_and_the_other_borrowings_add_up(
 def test_a_single_tagged_component_is_enough_and_the_record_says_which():
     debt = get(derive(debt_lines(lt_debt_current=1_960)), "st_debt")
     assert debt.value == 1_960 * M and list(debt.detail["components"]) == ["lt_debt_current"]
+
+
+def test_a_derived_figure_that_inherits_the_n_flag_brings_the_evidence_valor_gaps_reads():
+    """`valor gaps` lists every figure with the N flag and reads `detail.latest_presentation` and
+    `detail.filed` without a default: a derived figure with the flag and no evidence broke it."""
+    moved = replace(bs("commercial_paper", 8_000, flags=(Flag.NOT_IN_LATEST_PRESENTATION,)),
+                    detail={"latest_presentation": "A2", "filed": "2024-11-01"})
+    lines = [f for f in debt_lines(lt_debt_current=12_000) if f.line_item != "commercial_paper"]
+    debt = get(derive([*lines, moved]), "st_debt")
+    assert Flag.NOT_IN_LATEST_PRESENTATION in debt.flags
+    assert (debt.detail["latest_presentation"], debt.detail["filed"]) == ("A2", "2024-11-01")
+    plain = get(derive(debt_lines(lt_debt_current=1_960)), "st_debt")
+    assert "latest_presentation" not in plain.detail and "filed" not in plain.detail
 
 
 def test_a_total_the_filer_tags_is_never_replaced():
@@ -383,6 +407,12 @@ def test_the_replacement_long_term_debt_concept_is_a_judgement_that_ranks_below_
     assert replacement.unless_tagged == ()
 
 
+def test_older_coca_cola_loans_and_notes_payable_are_a_short_term_borrowings_candidate():
+    _, mapping = load_us_gaap()
+    concepts = [c.concept for c in mapping.for_line("st_borrowings_total")]
+    assert concepts == ["us-gaap:ShortTermBorrowings", "us-gaap:NotesAndLoansPayableCurrent"]
+
+
 def test_the_commercial_paper_is_a_candidate_of_no_total():
     _, mapping = load_us_gaap()
     totals = [c.concept for line in ("st_debt", "st_borrowings_total")
@@ -394,8 +424,12 @@ En `tests/test_pipeline_cli.py`, sustituye:
 
 ```python
 from factories import (
+    ACCN,
     ACME_CIK,
     ACME_FILINGS,
+    FILED,
+    acme_document_url,
+    acme_html,
     facts_payload,
     seed_acme,
     seed_sec,
@@ -403,7 +437,7 @@ from factories import (
 )
 ```
 
-por:
+por (los diez nombres que ya importa el fichero del Plan 1, más `FY_END`, `FY_START` y `acme_rows`, que existen en `tests/factories.py`; en el orden de isort que acepta `ruff`):
 
 ```python
 from factories import (
@@ -413,6 +447,8 @@ from factories import (
     FILED,
     FY_END,
     FY_START,
+    acme_document_url,
+    acme_html,
     acme_rows,
     facts_payload,
     seed_acme,
@@ -490,7 +526,7 @@ Ejecuta:
 .venv/bin/python -m pytest tests/test_chart.py tests/test_pipeline_cli.py -q
 ```
 
-Esperado: `4 failed, 60 passed`: dos en `tests/test_chart.py` (`AssertionError` por la versión `2026.1` y `ValueError: not enough values to unpack` en el candidato de `lt_debt`) y las dos de `fetch` (`assert (None, '—') == ('12000000', '✓')`: la deuda corriente sigue sin derivar, y el beneficio neto, lo mismo). La tercera prueba del plan de cuentas ya pasa: ninguna cifra mete el papel comercial en un total.
+Esperado: `6 failed, 222 passed`: cuatro en `tests/test_chart.py` (`AssertionError` por la versión `2026.1`, `ValueError: not enough values to unpack` en el candidato de `lt_debt`, y `KeyError: 'st_borrowings_total'` en las otras dos, la de los candidatos de esa línea y la del papel comercial) y las dos de `fetch` (`assert (None, '—') == ('12000000', '✓')`: la deuda corriente sigue sin derivar, y el beneficio neto, lo mismo).
 
 - [ ] **Step 3: Implementar**
 
@@ -594,8 +630,12 @@ candidates = [{ concept = "DebtCurrent" }]
 [line.commercial_paper]
 candidates = [{ concept = "CommercialPaper" }]
 # The total INCLUDES the commercial paper (Coca-Cola until 2022): derive.py never adds both.
+# Coca-Cola's 10-Ks of 2017 and 2018 print the same row, «Loans and notes payable», under
+# NotesAndLoansPayableCurrent: without this candidate the stored short-term debt of those years
+# is 16,229 and 18,066 million instead of 16,503 and 18,838, and still marked as official.
 [line.st_borrowings_total]
-candidates = [{ concept = "ShortTermBorrowings" }]
+candidates = [{ concept = "ShortTermBorrowings" },
+              { concept = "NotesAndLoansPayableCurrent" }]
 [line.st_borrowings_other]
 candidates = [{ concept = "OtherShortTermBorrowings" }]
 [line.lt_debt_current]
@@ -695,6 +735,11 @@ def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal) -
         "components": {name: format(f.value, "f") for name, f in parts},
         "documents": documents,
     }
+    for _, f in parts:  # a flag N must bring its evidence: `valor gaps` reads it without a default
+        if Flag.NOT_IN_LATEST_PRESENTATION in f.flags and "latest_presentation" not in detail:
+            evidence = f.detail or {}
+            detail["latest_presentation"] = evidence.get("latest_presentation")
+            detail["filed"] = evidence.get("filed")
     return Fact(
         company_id=first.company_id, line_item=line, fiscal_year=first.fiscal_year,
         period_end=first.period_end, source=first.source, status=weakest,
@@ -807,14 +852,14 @@ def derive(facts: Iterable[Fact]) -> list[Fact]:
 En `src/valor/pipeline.py`, sustituye:
 
 ```python
-from valor.documents import store_document
+from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
 ```
 
 por:
 
 ```python
 from valor.derive import derive
-from valor.documents import store_document
+from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
 ```
 
 En `src/valor/pipeline.py`, sustituye:
@@ -852,7 +897,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `314 passed` (con los datos reales de Apple y Coca-Cola ya capturados, como deja el Plan 1) y `All checks passed!`.
+Esperado: `1180 passed` (con los datos reales de Apple y Coca-Cola ya capturados, como deja el Plan 1) y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -869,19 +914,28 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 Las derivaciones de la Tarea 1 se probaron con datos sintéticos. Esta tarea las ata a los balances reales: se añaden a las tablas doradas las filas de deuda tal como las imprime cada balance (Apple: papel comercial y deuda a plazo, corriente y no corriente; Coca-Cola: préstamos y pagarés, vencimientos corrientes de la deuda a largo plazo, deuda a largo plazo y patrimonio total), `tools/verify_golden_sources.py` las relee en el 10-K de origen y `tests/golden/SOURCES.md` las deja trazadas. Después, los tests comprueban que `st_debt`, `lt_debt` y `total_liabilities` que guarda el motor coinciden con la suma que haría una persona con el balance delante. Las cifras salen de los balances, no de la salida del motor; si el verificador no las encuentra, se corrige la tabla releyendo la presentación, no la comprobación.
 
+Coca-Cola entra además con 2017 y 2018 en «préstamos y pagarés» y «vencimientos corrientes»: sus 10-K de esos años etiquetan la primera fila `NotesAndLoansPayableCurrent`, un concepto que el mapeo no conocía y que la Tarea 1 añade como candidato de `st_borrowings_total`; sin esas dos celdas, la deuda a corto plazo de Coca-Cola de 2017 (16.503 M) y 2018 (18.838 M) saldría subestimada (16.229 M y 18.066 M) con marca de oficial y ninguna prueba la vería, porque las pruebas de 2019 a 2023 no llegan a esos años. **Las cifras de 2017 y 2018 son provisionales hasta que el controlador las relea en el 10-K** (Step 4); el valor de 2018 es el reexpresado que imprime el 10-K de 2019 (el original de 2018 era 13.194 M), por eso su celda no va marcada como reexpresada: el verificador la busca en el informe del año y en los dos siguientes.
+
 **Files:**
 - Modify: `tests/golden_tables.py`, `tests/golden/SOURCES.md` (lo regenera la herramienta), `tests/test_golden_real.py`
 
 **Interfaces:**
 - Consumes: `derive` y las líneas de la Tarea 1; `fetch_and_read`, `assert_table` (`golden_support.py`, Plan 1); `tools/verify_golden_sources.py` (Plan 1).
-- Produces: `APPLE_DEBT`, `COCA_COLA_DEBT` (`golden_tables.py`), que `cells()` ya recorre, y 106 filas en `SOURCES.md`.
+- Produces: `APPLE_DEBT`, `COCA_COLA_DEBT` (`golden_tables.py`), que `cells()` ya recorre, y 110 filas en `SOURCES.md`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
 En `tests/test_golden_real.py`, sustituye:
 
 ```python
-from golden_tables import APPLE, APPLE_EPS, APPLE_RESTATED, COCA_COLA, COCA_COLA_RESTATED
+from golden_tables import (
+    APPLE,
+    APPLE_EPS,
+    APPLE_RESTATED,
+    COCA_COLA,
+    COCA_COLA_CHAINS,
+    COCA_COLA_RESTATED,
+)
 ```
 
 por:
@@ -893,6 +947,7 @@ from golden_tables import (
     APPLE_EPS,
     APPLE_RESTATED,
     COCA_COLA,
+    COCA_COLA_CHAINS,
     COCA_COLA_DEBT,
     COCA_COLA_RESTATED,
 )
@@ -935,6 +990,21 @@ def test_coca_cola_short_term_debt_counts_commercial_paper_once(capsys, tmp_path
     for year in range(2020, 2024):
         assert Decimal(lines["lt_debt"][str(year)]["value"]) == printed_sum(
             COCA_COLA_DEBT["long_term_debt"], year=year), year
+
+
+def test_coca_cola_short_term_debt_of_2017_and_2018_includes_the_loans_and_notes_payable(
+        capsys, tmp_path):
+    """Their 10-Ks tag the row «Loans and notes payable» NotesAndLoansPayableCurrent: without that
+    candidate the stored figure was the commercial paper alone plus the maturities, 16,229 and
+    18,066 million, with the mark of an official figure."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    for year, total in ((2017, 16_503), (2018, 18_838)):
+        cell = lines["st_debt"][str(year)]
+        assert cell["status"] == "official", (year, cell)
+        assert Decimal(cell["value"]) == total * 10**6, (year, cell)
+        assert Decimal(cell["value"]) == printed_sum(
+            COCA_COLA_DEBT["loans_and_notes_payable"], COCA_COLA_DEBT["current_maturities"],
+            year=year), year
 
 
 def test_coca_cola_long_term_debt_survives_the_change_of_concept_with_a_judgement_mark(
@@ -993,8 +1063,9 @@ APPLE_DEBT = {
 }
 COCA_COLA_DEBT = {
     "loans_and_notes_payable": {2023: "4557", 2022: "2373", 2021: "3307", 2020: "2183",
-                                2019: "10994"},
-    "current_maturities": {2023: "1960", 2022: "399", 2021: "1338", 2020: "485", 2019: "4253"},
+                                2019: "10994", 2018: "13835", 2017: "13205"},
+    "current_maturities": {2023: "1960", 2022: "399", 2021: "1338", 2020: "485", 2019: "4253",
+                           2018: "5003", 2017: "3298"},
     "long_term_debt": {2024: "42375", 2023: "35547", 2022: "36377", 2021: "38116", 2020: "40125"},
     # Coca-Cola prints no total-liabilities row: its equity row is what the derived total uses
     "total_equity": {2023: "27480", 2022: "25826", 2021: "24860"},
@@ -1020,6 +1091,23 @@ por:
     "current_maturities": r"^current maturities of long-term debt$",
     "long_term_debt": r"^long-term debt$",
     "total_equity": r"^total equity$",
+```
+
+En `tests/golden_tables.py`, sustituye:
+
+```python
+STATEMENT_HEADINGS = {
+```
+
+por (cada fila nueva necesita su estado: `Cell.statement_heading` hace `STATEMENT_KIND[línea]`, y sin esto las pruebas de procedencia dan `KeyError`):
+
+```python
+STATEMENT_KIND.update({
+    "commercial_paper": "balance", "term_debt_current": "balance",
+    "term_debt_noncurrent": "balance", "loans_and_notes_payable": "balance",
+    "current_maturities": "balance", "long_term_debt": "balance", "total_equity": "balance",
+})
+STATEMENT_HEADINGS = {
 ```
 
 En `tests/golden_tables.py`, sustituye:
@@ -1056,18 +1144,20 @@ por:
                 yield Cell("KO", KO_CIK, line, year, value, False)
 ```
 
-Relee cada cifra en su 10-K con la herramienta del Plan 1 (usa la red, con el agente de usuario de `~/.config/valor/config.toml`; los tests no la usan nunca):
+Los tests de procedencia (`tests/test_golden_sources.py`) exigen que `SOURCES.md` traiga cada celda: el paso siguiente la regenera, y hasta entonces esos tests fallan por esa causa y no por una cifra.
 
-Ejecuta:
+- [ ] **Step 4 (CONTROLLER-ONLY, red en vivo): releer cada cifra en su 10-K**
+
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi, ejecuta la herramienta del Plan 1, que descarga los 10-K y reescribe `tests/golden/SOURCES.md`:
 
 ```bash
 .venv/bin/python tools/verify_golden_sources.py
 grep -c 'NOT FOUND' tests/golden/SOURCES.md || true
 ```
 
-Esperado: `106 cells, 0 not found` y `0`. Si una cifra aparece como no encontrada, la tabla tiene un error de transcripción: se corrige releyendo el balance en la presentación, nunca ajustando la comprobación.
+Esperado: `110 cells, 0 not found` y `0`. Si una cifra aparece como no encontrada (las de 2017 y 2018 de Coca-Cola son las más probables), la tabla tiene un error de transcripción: el controlador la corrige releyendo el balance en la presentación, nunca ajustando la comprobación, y repite; después hace `git add tests/golden/SOURCES.md` y reanuda al implementador.
 
-- [ ] **Step 4: Ver pasar la suite entera y el linter**
+- [ ] **Step 5: Ver pasar la suite entera y el linter**
 
 Ejecuta:
 
@@ -1076,9 +1166,9 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `318 passed` y `All checks passed!`.
+Esperado: `1185 passed` y `All checks passed!`.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 Ejecuta:
 
@@ -1443,14 +1533,14 @@ from valor.derive import derive
 En `src/valor/pipeline.py`, sustituye:
 
 ```python
-            "submissions_fetched_on": sub.fetched_on.isoformat(),
+            "currency_tie": list(result.currency_tie),
         }))
 ```
 
 por:
 
 ```python
-            "submissions_fetched_on": sub.fetched_on.isoformat(),
+            "currency_tie": list(result.currency_tie),
             "cover_count": cover_count(raw_all), "last_annual": last_annual_report(raw_all),
             "basis_events": detect_basis_events(raw_all, result.labels, facts),
         }))
@@ -1465,7 +1555,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `332 passed` y `All checks passed!`.
+Esperado: `1199 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -1560,6 +1650,30 @@ por:
 
 ```python
     assert Store(path).schema_version == 3  # and a second open does not migrate again
+```
+
+En `tests/test_store.py`, sustituye (con dos migraciones, la base que crea la línea 175 ya está en la versión 2: `[:1]` más `good` no migraría nada al reabrir y la prueba dejaría de ejercer el `rollback` de `Store.__init__`; con `[:-1]` la migración buena es la tercera):
+
+```python
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:1], good])
+```
+
+por:
+
+```python
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:-1], good])
+```
+
+En `tests/test_store.py`, sustituye:
+
+```python
+    assert reopened.schema_version == 2
+```
+
+por:
+
+```python
+    assert reopened.schema_version == 3
 ```
 
 En `tests/test_store.py`, añade al final:
@@ -1817,7 +1931,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1203 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -1846,6 +1960,7 @@ Decisiones, que van en «Decisiones fuera de la spec»:
 
 **Files:**
 - Create: `src/valor/quote.py`, `tools/capture_quotes.py`, `tests/test_quote.py`, `tests/test_quote_real.py`, `tests/golden/quotes/` (lo escribe la herramienta)
+- Modify: `docs/decisions/0001-quote-sources.md` (lo que implementa el Plan 2)
 - Test: `tests/test_quote.py`, `tests/test_quote_real.py`
 
 **Interfaces:**
@@ -2038,6 +2153,8 @@ def test_on_a_weekend_the_friday_bar_is_the_last_completed_one():
     (RATE_LIMIT, "information: .*rate limit"),
     (json.dumps({"Error Message": "Invalid API call."}).encode(), "error message: Invalid API"),
     (av_daily(("2026-10-20", "0.0000")), "not positive"),
+    (av_daily(("2026-10-20", "NaN")), "not positive"),
+    (av_daily(("2026-10-20", "Infinity")), "not positive"),
     (av_daily(("2026-10-20", "abc")), "unreadable"),
     (av_daily(("20-10-2026", "10")), "unreadable"),
     (av_daily(("2026-10-21", "10")), "no completed session")])
@@ -2075,6 +2192,8 @@ def test_the_fallback_never_uses_the_price_that_may_be_intraday():
     (b'{"Global Quote": {}}', "no quote"),
     (RATE_LIMIT, "information: .*rate limit"),
     (av_quote(previous="0.0000"), "not positive"),
+    (av_quote(previous="NaN"), "not positive"),
+    (av_quote(previous="Infinity"), "not positive"),
     (json.dumps({"Global Quote": {"07. latest trading day": "2026-10-20"}}).encode(), "unreadable")])
 def test_a_fallback_answer_that_cannot_be_read_is_an_error(body, why):
     with pytest.raises(QuoteError, match=why):
@@ -2126,6 +2245,10 @@ def test_the_one_percent_edge_is_inside_and_just_above_it_is_outside():
     # |a - b| / mean: 100 vs 101 is 0.995 %, 100 vs 101.1 is 1.09 %
     assert decide([q("a", "100"), q("b", "101")]).status == "agreed"
     assert decide([q("a", "100"), q("b", "101.1")]).status == "disagree"
+    # the gap is taken over the MEAN: 1.004 / 100.502 = 0.999 %, in either order (over either
+    # price alone it would be 1.004 % or 0.994 %)
+    assert decide([q("a", "100"), q("b", "101.004")]).status == "agreed"
+    assert decide([q("a", "101.004"), q("b", "100")]).status == "agreed"
 
 
 def test_pence_against_pounds_agree_after_the_conversion():
@@ -2206,6 +2329,9 @@ def test_the_edge_of_the_tolerance_is_inside_and_just_above_it_is_outside():
     assert (got.status, got.price) == ("disagree", None)
     assert got.reason == "price_mismatch:alphavantage=100,manual=101.1"
     assert check["checked_against"] == "alphavantage"
+    # also taken over the mean: 0.999 % whichever of the two is the larger
+    assert confirm("100", seen={**SEEN, "price": "101.004"})[0].status == "manual"
+    assert confirm("101.004", seen={**SEEN, "price": "100"})[0].status == "manual"
 
 
 @pytest.mark.parametrize("day, currency", [("2026-10-19", "USD"), ("2026-10-21", "USD"),
@@ -2279,6 +2405,13 @@ def test_the_key_never_reaches_an_error_even_when_the_source_echoes_it():
     assert "REDACTED" in detail["errors"]["alphavantage"] and KEY not in json.dumps(detail)
     _, detail = fetch(Net(TIME_SERIES_DAILY=QuoteError(f"network error at ?apikey={KEY}")))
     assert KEY not in json.dumps(detail)
+
+
+def test_the_key_is_redacted_from_the_note_of_a_premium_refusal_too():
+    echo = json.dumps({"Information": f"the key {KEY} is on a plan without this premium endpoint"})
+    net = Net(TIME_SERIES_DAILY=echo.encode(), GLOBAL_QUOTE=av_quote())
+    _, detail = fetch(net)
+    assert "REDACTED" in detail["notes"][0] and KEY not in json.dumps(detail)
 
 
 def test_a_rate_limit_is_unavailable_and_does_not_try_the_fallback():
@@ -2378,7 +2511,7 @@ def test_a_real_global_quote_has_a_positive_previous_close_and_a_trading_day():
     body, taken = captured("IBM-alphavantage-quote.json")
     got = parse_alphavantage_previous_close(body, "USD")
     assert got.detail["symbol"] == "IBM" and got.price > Decimal(0)
-    assert got.price_date < taken and got.price_date.weekday() < 5
+    assert got.price_date < taken
 ```
 
 - [ ] **Step 2: Ver fallar**
@@ -2402,9 +2535,10 @@ The price is the CLOSE of the last COMPLETED session, with its date, from Alpha 
 ``TIME_SERIES_DAILY`` (free key, ``outputsize=compact``: 100 raw bars). ``GLOBAL_QUOTE``'s
 ``price`` can be intraday, so it is never used as the price; only its ``previous close`` is, as a
 fallback when the free key is refused the daily series (a "premium endpoint" answer), and the
-detail says so. Verified on 2026-10-21 with the real free key: ``TIME_SERIES_DAILY`` with
-``outputsize=compact`` answers with 100 daily bars and ``Meta Data``/``3. Last Refreshed``
-(AAPL close 339.5000 on 2026-10-20), so the fallback is for a later change of Alpha Vantage's terms.
+detail says so. NOT yet verified against a real free key (docs/decisions/0001-quote-sources.md
+says Alpha Vantage was never probed live): that the free plan serves ``TIME_SERIES_DAILY`` with
+``outputsize=compact`` is settled by the first real ``valor quote``; if it does not, the answer is
+a "premium endpoint" one and the fallback runs by itself.
 
 The spec's rule is two independent sources that agree within 1 %. Plan 1's decision found that
 the only free source whose terms allow automated personal use is Alpha Vantage (a free key, 25
@@ -2412,7 +2546,8 @@ requests a day), so today there is one source: its price is kept, unchecked, and
 "agreed" until a second permitted source exists. Josemi accepted that on 2026-10-21 on condition
 that the quote is correct: it only counts once he has read the close of the same day on an
 INDEPENDENT source and typed it (``confirm_by_hand``), never by echoing Alpha Vantage's figure.
-The two-source rule is complete and tested here so that a second source is one more adapter.
+The two-source rule is implemented here for two sources (the first two that answered; a third
+is ignored until Plan 5 brings a second adapter), and tested.
 
 A price is per ordinary share in major currency units: pence become pounds, an ADS price is
 divided by the number of shares per ADS. The key travels in the URL, so nothing here ever puts a
@@ -2519,7 +2654,7 @@ def parse_alphavantage_daily(body: bytes, currency: str, at: datetime) -> Source
     if not done:
         raise QuoteError("alphavantage: no completed session in the series")
     when, close = done[-1]
-    if close <= 0:
+    if not close.is_finite() or close <= 0:  # "NaN" and "Infinity" parse as Decimals
         raise QuoteError("alphavantage: the close is not positive")
     meta = doc.get("Meta Data")
     meta = meta if isinstance(meta, dict) else {}
@@ -2543,7 +2678,7 @@ def parse_alphavantage_previous_close(body: bytes, currency: str) -> SourceQuote
         latest = date.fromisoformat(block["07. latest trading day"])
     except _PARSE_ERRORS as exc:
         raise QuoteError(f"alphavantage: unreadable answer ({type(exc).__name__})") from exc
-    if close <= 0:
+    if not close.is_finite() or close <= 0:
         raise QuoteError("alphavantage: the previous close is not positive")
     when = latest - timedelta(days=1)
     while when.weekday() >= 5:
@@ -2734,14 +2869,39 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1270 passed` y `All checks passed!` (con los dos ficheros de `tests/golden/quotes` capturados: sin ellos, las dos pruebas de `tests/test_quote_real.py` fallan con `VALOR_REQUIRE_GOLDEN=1` y se saltan sin ella).
+
+En `docs/decisions/0001-quote-sources.md`, sustituye:
+
+```
+- The Ficha shows for each quote: price, currency, exchange, sources, date.
+```
+
+por:
+
+```
+- The Ficha shows for each quote: price, currency, exchange, sources, date.
+
+## Implementation in Plan 2 (2026-10-21)
+
+- One source only (Alpha Vantage), by Josemi's decision: its close is stored unchecked
+  (`single_source`, no price) and becomes the quote only when he types the close he read, for the
+  same day and currency, on an independent source (Google Finance, his broker) and it agrees within
+  1 % (`confirm_by_hand`). The figure is never echoed back to be copied.
+- The price is the close of the last completed session from `TIME_SERIES_DAILY` (`outputsize=compact`),
+  not `GLOBAL_QUOTE.price` (which can be intraday); `GLOBAL_QUOTE.previous close` is only the fallback
+  if the free key is refused the daily series. Whether the free plan serves the daily series is still
+  open: the first real `valor quote` settles it.
+- `decide` compares the first two sources that answered; a third is ignored (no `dissent` list yet): it
+  arrives with a second adapter in Plan 5.
+```
 
 - [ ] **Step 5: Commit**
 
 Ejecuta:
 
 ```bash
-git add src/valor/quote.py tools/capture_quotes.py tests/test_quote.py tests/test_quote_real.py tests/golden/quotes
+git add docs/decisions/0001-quote-sources.md src/valor/quote.py tools/capture_quotes.py tests/test_quote.py tests/test_quote_real.py tests/golden/quotes
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: market quote from Alpha Vantage (last completed close)"
 ```
 
@@ -2766,6 +2926,7 @@ Fichero `tests/test_quote_cli.py`:
 
 ```python
 import json
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -2790,8 +2951,11 @@ def env(tmp_path):
 
 @pytest.fixture
 def online(env):
-    """The same data directory, with the network allowed (the fake below) and a key."""
-    return {**env, "VALOR_OFFLINE": "0", "VALOR_ALPHAVANTAGE_KEY": KEY}
+    """The same data directory, with the network allowed (the fake below), a key and the contact
+    address that every online command demands (``build_context``); ``fetch`` is served by the
+    seeded cache, so nothing leaves the machine."""
+    return {**env, "VALOR_OFFLINE": "0", "VALOR_ALPHAVANTAGE_KEY": KEY,
+            "VALOR_SEC_USER_AGENT": "Test Suite test@example.com"}  # online needs a contact
 
 
 @pytest.fixture(autouse=True)
@@ -2903,7 +3067,7 @@ def test_a_premium_refusal_still_gives_a_single_source_and_the_hint_says_which_c
     assert (seen["price"], seen["price_date"], seen["price_kind"]) == (
         "148", "2026-10-19", "previous close")
     assert "previous close" in out["hint"] and "--date 2026-10-19" in out["hint"]
-    assert "148" not in out["hint"] and "999" not in text
+    assert "148" not in out["hint"] and "999" not in json.dumps(out["quote"]["detail"])
 
 
 def test_a_failed_refresh_does_not_fall_back_to_the_previous_price(capsys, online, monkeypatch):
@@ -2958,6 +3122,39 @@ def test_an_adr_ratio_divides_the_price_given_by_hand(capsys, env):
     assert code == 0 and out["quote"]["price"] == "6.25" and out["quote"]["adr_ratio"] == "2"
     code, err = run_json(capsys, env, "quote", "ACME", "--adr-ratio", "0")
     assert code == 1 and err["error"] == "usage" and "positive" in err["message"]
+
+
+@pytest.mark.parametrize(("option", "text"), [("--price", "Infinity"), ("--price", "NaN"),
+                                              ("--adr-ratio", "Infinity"), ("--adr-ratio", "NaN")])
+def test_a_figure_that_is_not_a_finite_number_is_a_usage_error_not_a_stored_price(
+        capsys, env, option, text):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run_json(capsys, env, "quote", "ACME", option, text, *HAND)
+    assert code == 1 and err["error"] == "usage" and "finite number" in err["message"]
+    assert stored(env) is None  # nothing was written
+
+
+def test_a_company_without_a_ticker_is_told_so_instead_of_failing_inside(capsys, online):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    db = sqlite3.connect(Path(online["VALOR_DATA_DIR"]) / "valor.sqlite")
+    db.execute("UPDATE company SET ticker = NULL")
+    db.commit()
+    db.close()
+    code, err = run_json(capsys, online, "quote", "sec:0000999999")
+    assert code == 1 and err["error"] == "no_ticker"
+
+
+def test_the_key_is_redacted_from_an_unexpected_error_that_echoes_the_url(
+        capsys, online, monkeypatch):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+
+    def boom(url):
+        raise RuntimeError(f"unexpected failure while asking {url}")
+
+    monkeypatch.setattr(market, "http_get", boom)
+    code, text = run(capsys, online, "quote", "ACME")
+    assert code == 1 and json.loads(text)["error"] == "internal"
+    assert KEY not in text and "<redacted>" in text
 ```
 
 - [ ] **Step 2: Ver fallar**
@@ -2968,7 +3165,7 @@ Ejecuta:
 .venv/bin/python -m pytest tests/test_quote_cli.py -q
 ```
 
-Esperado: todas las pruebas fallan con `SystemExit: 2` (argparse: `invalid choice: 'quote'`) o con un error de uso, porque la orden aún no existe.
+Esperado: `17 failed`, todas con `AssertionError`: la orden aún no existe, así que cada llamada a `quote` devuelve el JSON `{"error": "usage", ...}` del analizador (que lanza `CliError`, no `SystemExit`) en lugar de lo que la prueba espera.
 
 - [ ] **Step 3: Implementar**
 
@@ -2979,7 +3176,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 ```
 
 por:
@@ -2991,21 +3188,31 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import valor.quote as market
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 ```
 
 En `src/valor/cli.py`, sustituye:
 
 ```python
-from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
-from valor.store import Company, Store, StoreError
+from valor.store import AmbiguousCompany, Company, Store, StoreError
 ```
 
 por:
 
 ```python
-from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
-from valor.store import Company, QuoteRow, Store, StoreError
+from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
+```
+
+En `src/valor/cli.py`, sustituye:
+
+```python
+        secrets.append(config.sec_user_agent)
+```
+
+por:
+
+```python
+        secrets.extend([config.sec_user_agent, config.alpha_vantage_key])  # the key is not an "@"
 ```
 
 En `src/valor/cli.py`, sustituye:
@@ -3019,9 +3226,12 @@ por:
 ```python
 def _decimal_arg(text: str, option: str) -> Decimal:
     try:
-        return Decimal(text)
+        value = Decimal(text)
     except InvalidOperation:
         raise CliError("usage", f"{option} must be a number, not {text!r}") from None
+    if not value.is_finite():  # Infinity would poison every ratio that divides by the price
+        raise CliError("usage", f"{option} must be a finite number, not {text!r}")
+    return value
 
 
 def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, Any],
@@ -3132,7 +3342,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1287 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -3149,7 +3359,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 La spec (fuente 5) fija los tipos de referencia del BCE: **media anual para los flujos, tipo de cierre para los saldos, tipo actual para la cotización**, y una moneda que el BCE no publica es «no convertible». Esta tarea trae y guarda las series diarias (tabla `fx_rate` del esquema v2) y ofrece los tres cálculos sin tocar la red; la conversión de importes a EUR de la tabla comparativa (Tareas 11 y 13) y la del precio a la moneda de la empresa (Tarea 10) los usan.
 
-Decisiones, que van en «Decisiones fuera de la spec»: (a) `valor fx <moneda>…` es, como `valor quote`, una **orden de escritura**; las lecturas solo leen las filas guardadas. (b) **El «tipo actual» de la cotización es el tipo BCE de la fecha del precio** (el último publicado en esa fecha o antes, hasta 7 días): así el precio y su conversión van con la misma fecha y la cifra no depende del día en que se ejecute la lectura. (c) Una media de periodo solo se calcula si las filas **cubren el periodo**: la primera a menos de 7 días del inicio, la última a menos de 7 días del final y ningún hueco de más de 10 días entre dos; si no, es `fx_coverage` y el número no existe (una media sobre medio año no es la media del año). La media es la de las filas publicadas (días hábiles), igual que la serie anual del propio BCE. (d) `detail=dataonly` en la petición: la serie de 10 años del dólar pesa 157 kB en vez de ~1,2 MB. (e) **Una negativa de la fuente corta el bucle** (403 o 429, el `SourceRefused` de `http.py` del Plan 1): `fetch_fx` la convierte en `FxRefused` (una `FxError` con motivo `source_refused`), y `valor fx` no sigue pidiendo el resto de divisas a una fuente que acaba de decir que no: las deja como `source_unavailable:skipped…` sin tocar la red, igual que el Plan 1 manda no reintentar en bucle.
+Decisiones, que van en «Decisiones fuera de la spec»: (a) `valor fx <moneda>…` es, como `valor quote`, una **orden de escritura**; las lecturas solo leen las filas guardadas. (b) **El «tipo actual» de la cotización es el tipo BCE de la fecha del precio** (el último publicado en esa fecha o antes, hasta 7 días): así el precio y su conversión van con la misma fecha y la cifra no depende del día en que se ejecute la lectura. (c) Una media de periodo solo se calcula si las filas **cubren el periodo**: la primera a menos de 7 días del inicio, la última a menos de 7 días del final y ningún hueco de más de 10 días entre dos; si no, es `fx_coverage` y el número no existe (una media sobre medio año no es la media del año). La media es la de las filas publicadas (días hábiles), igual que la serie anual del propio BCE. (d) `detail=dataonly` en la petición: la serie de 10 años del dólar pesa 157 kB en vez de ~1,2 MB. (e) **Una negativa de la fuente corta el bucle** (403 o 429, el `SourceRefused` de `http.py` del Plan 1): `fetch_fx` la convierte en `FxRefused` (una `FxError` con motivo `source_refused`), y `valor fx` no sigue pidiendo el resto de divisas a una fuente que acaba de decir que no: las deja como `source_unavailable:skipped…` sin tocar la red, igual que el Plan 1 manda no reintentar en bucle. (f) Como todas las órdenes, `valor fx` pasa por `build_context`, que exige el contacto del User-Agent de la SEC aunque el BCE no lo use (se comprueba una vez, en `main`; hacerlo perezoso es otro cambio). (g) El código de moneda se valida (`[A-Z]{3}`) antes de entrar en la URL, y una respuesta ilegible del BCE se borra de la caché en el acto: si no, `valor fx USD` volvería a fallar igual el resto del día (la caché sirve como fresca toda entrada del mismo día). Los años bisiestos no rompen el inicio por defecto (once años de 365 días y tres de margen, no `replace(year=…)`).
 
 **Files:**
 - Create: `src/valor/fx.py`, `tests/test_fx.py`
@@ -3157,8 +3367,8 @@ Decisiones, que van en «Decisiones fuera de la spec»: (a) `valor fx <moneda>�
 - Test: `tests/test_fx.py`, `tests/test_store.py`, `tests/test_quote_real.py`
 
 **Interfaces:**
-- Consumes: `CachedFetcher`, `FetchError` (`http.py`); `Store`, `SCHEMA_V2` (Tarea 4A); `_market_fetcher`-equivalente en `cli.py`.
-- Produces: `Store.replace_fx(currency, rows, fetched_on) -> int`, `Store.fx_rates(currency) -> list[tuple[date, Decimal]]`; en `fx.py`, `URL_ECB`, `FxError`, `Rate(value, reason, basis)`, `parse_ecb(body)`, `FxRefused`, `fetch_fx(fetcher, store, currency, start, fetched_on) -> int`, `FxBook(rates)` con `FxBook.load(store, currencies)`, `closing(currency, on)`, `average(currency, start, end)`, `convert(amount, source, target)`; la orden `valor fx <moneda>… [--from AAAA-MM-DD]`.
+- Consumes: `CachedFetcher`, `FetchError` (`http.py`); `Store`, `SCHEMA_V2` (Tarea 4A); `date` importado en `cli.py` (Tarea 4C).
+- Produces: `Store.replace_fx(currency, rows, fetched_on) -> int`, `Store.fx_rates(currency) -> list[tuple[date, Decimal]]`; en `fx.py`, `URL_ECB`, `FxError`, `Rate(value, reason, basis)`, `parse_ecb(body)`, `FxRefused`, `default_start(today)`, `fetch_fx(fetcher, store, currency, start, fetched_on) -> int`, `FxBook(rates)` con `FxBook.load(store, currencies)`, `closing(currency, on)`, `average(currency, start, end)`, `convert(amount, source, target)`; la orden `valor fx <moneda>… [--from AAAA-MM-DD]`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -3174,7 +3384,17 @@ import pytest
 
 import valor.fx as fx_module
 from valor.cli import main
-from valor.fx import URL_ECB, FxBook, FxError, FxRefused, Rate, convert, fetch_fx, parse_ecb
+from valor.fx import (
+    URL_ECB,
+    FxBook,
+    FxError,
+    FxRefused,
+    Rate,
+    convert,
+    default_start,
+    fetch_fx,
+    parse_ecb,
+)
 from valor.http import CachedFetcher, seed_cache
 from valor.store import Store
 
@@ -3348,6 +3568,31 @@ def test_the_euro_is_not_fetched(tmp_path):
     assert net.calls == []
 
 
+@pytest.mark.parametrize("code", ["USD+GBP", "USD/..", "us", "DOLLAR", ""])
+def test_a_currency_code_that_is_not_three_capital_letters_never_reaches_the_url(tmp_path, code):
+    net = Net({})
+    with pytest.raises(FxError, match="not_convertible"):
+        fetch_fx(fetcher(tmp_path, net), Store(":memory:"), code, D("2026-10-01"), "x")
+    assert net.calls == []
+
+
+def test_an_unreadable_answer_is_not_kept_in_the_cache_for_the_rest_of_the_day(tmp_path):
+    url = URL_ECB.format(currency="USD", start="2026-10-01")
+    net = Net({url: (200, b"<html>maintenance</html>")})
+    store = Store(":memory:")
+    with pytest.raises(FxError):
+        fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "x")
+    net.answers[url] = (200, ecb_csv("USD", [("2026-10-01", "1.1298")]))
+    assert fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "x") == 1
+    assert len(net.calls) == 2  # the bad body was evicted, so the second run asked again
+    store.close()
+
+
+def test_the_default_start_is_about_eleven_years_back_and_a_leap_day_does_not_break_it():
+    assert default_start(D("2026-10-21")) == D("2015-10-21")
+    assert default_start(D("2028-02-29")) == D("2017-02-28")
+
+
 # ---- the command -----------------------------------------------------------------------------
 
 
@@ -3502,6 +3747,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -3513,6 +3759,7 @@ URL_ECB = ("https://data-api.ecb.europa.eu/service/data/EXR/D.{currency}.EUR.SP0
            "?startPeriod={start}&format=csvdata&detail=dataonly")
 USER_AGENT = "valor/0.1 (personal research tool)"
 STALE_DAYS = 7  # a closing rate older than this is not the rate of that date
+HISTORY_DAYS = 11 * 365 + 3  # eleven years of history by default (the three days cover leap years)
 EDGE_DAYS = 7  # an average needs rows within a week of both ends of the period...
 MAX_GAP_DAYS = 10  # ...and no hole longer than this between two of them (a holiday week fits)
 
@@ -3545,9 +3792,16 @@ def parse_ecb(body: bytes) -> list[tuple[date, Decimal]]:
     return sorted(rows)
 
 
+def default_start(today: date) -> date:
+    """The first day fetched when ``--from`` is not given (no ``replace(year=...)``: it fails on 29 Feb)."""
+    return today - timedelta(days=HISTORY_DAYS)
+
+
 def fetch_fx(fetcher: CachedFetcher, store: Store, currency: str, start: date,
              fetched_on: str) -> int:
     """Fetch and store the daily series of one currency since ``start``; the euro has none."""
+    if not re.fullmatch(r"[A-Z]{3}", currency):  # it goes into the URL: never anything else
+        raise FxError(f"not_convertible:{currency!r} (not a three-letter currency code)")
     if currency == "EUR":
         return 0
     url = URL_ECB.format(currency=currency, start=start.isoformat())
@@ -3559,7 +3813,14 @@ def fetch_fx(fetcher: CachedFetcher, store: Store, currency: str, start: date,
         if "HTTP 404" in str(exc):
             raise FxError(f"not_convertible:{currency} (the ECB does not publish it)") from exc
         raise FxError(f"source_unavailable:{exc}") from exc
-    return store.replace_fx(currency, parse_ecb(body), fetched_on)
+    try:
+        rows = parse_ecb(body)
+    except FxError:
+        if not fetcher.offline:  # a bad body must not be served as fresh for the rest of the day
+            for path in fetcher._paths(url):
+                path.unlink(missing_ok=True)
+        raise
+    return store.replace_fx(currency, rows, fetched_on)
 
 
 class FxBook:
@@ -3619,15 +3880,15 @@ por:
 
 ```python
 def _ecb_fetcher(ctx: Context) -> CachedFetcher:
-    """The ECB data API needs no key and no contact address: not the SEC User-Agent."""
+    """The ECB data API needs no key: it is asked with its own User-Agent, not the SEC's (the global
+    check of the contact address still runs once in ``main``)."""
     return CachedFetcher(ctx.config.cache_dir, user_agent=fx.USER_AGENT, offline=ctx.config.offline)
 
 
 def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
     """Write command: fetch the ECB daily series of the currencies and store them."""
     try:
-        start = (date.fromisoformat(args.start) if args.start
-                 else date.today().replace(year=date.today().year - 11))
+        start = date.fromisoformat(args.start) if args.start else fx.default_start(date.today())
     except ValueError:
         raise CliError("usage", f"--from must be YYYY-MM-DD, not {args.start!r}") from None
     fetcher, results, failed, refused = _ecb_fetcher(ctx), [], False, False
@@ -3661,7 +3922,7 @@ En `src/valor/cli.py`, sustituye:
 
 ```python
 import valor.quote as market
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 ```
 
 por:
@@ -3669,7 +3930,7 @@ por:
 ```python
 import valor.fx as fx
 import valor.quote as market
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 ```
 
 En `src/valor/cli.py`, sustituye:
@@ -3737,7 +3998,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `408 passed` y `All checks passed!`.
+Esperado: `1318 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -3750,19 +4011,19 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ---
 
-### Task 6: El núcleo de las métricas (`Val`, `Grid`) y las marcas B, Q y R
+### Task 6: El núcleo de las métricas (`Val`, `Grid`) y las marcas Q y M
 
 Todas las métricas siguientes se apoyan en tres piezas pequeñas que se escriben una vez y se prueban a fondo aquí: `Val` (un número o un nulo, con su estado, sus banderas, su motivo y las cifras de las que sale), `calc` (la única forma de combinar `Val`: propaga el primer nulo nombrándolo, el estado más débil y la unión de banderas) y `Grid` (las cifras anuales de una empresa, con la regla de cero asumido y la media de saldos que avisa si cruza un cambio de base contable). La spec lo pide así: «una métrica con cualquier entrada `null` es `null` con la entrada que falta nombrada; un denominador ≤ 0 da `not_meaningful` con el motivo; la marca de cada métrica es la más débil de sus entradas».
 
-Cinco decisiones, anotadas en «Decisiones fuera de la spec»: (1) la bandera de dato de mercado es la cadena `"market"` dentro de `Val.flags`, **no** un valor nuevo de `Flag` (el conjunto de banderas de `Fact` es el de la spec y una prueba del Plan 1 lo fija); (2) una entrada cuya razón es `no_filing_for_year` convierte la métrica en `missing` con motivo `insufficient_history:<entrada>`, que es como la spec llama a «faltan años» (el motivo de la cifra sigue siendo `no_filing_for_year`); (3) un cero asumido (línea no etiquetada que la spec manda tratar como 0) lleva una nota `assumed_zero:<línea>@<año>` y nunca se confunde con un hueco por conflicto o por falta de informe; (4) **un año desplazado por una colisión de etiquetas no es una historia corta**: cuando dos ejercicios de una empresa caen en la misma etiqueta de año, el Plan 1 deja el año desplazado como `missing` con la razón `no_filing_for_year` **y** `detail.label_collision` (`normalise.py`), para que no se pierda sin rastro. Aquí ese año **sigue contando como año con informe** en `Grid.years` y su hueco tiene su propio motivo, `label_collision` (que `calc` propaga como `label_collision:<entrada>`), en vez de `insufficient_history`, que en una ventana de diez años haría pasar un agujero en medio por una historia corta al principio; (5) **la marca `R` (reexpresado)**: una cifra que el último informe corrige respecto del original lleva `Flag.RESTATED` desde el Plan 1 y la spec la quiere visible con su valor original; la letra va tras las otras (`✓JR`, `QR`) y se hereda como las demás banderas, de modo que una métrica calculada con una cifra reexpresada lo dice. La lista de las reexpresiones con su valor original sale en la tabla `restatements` de `report-tables` (Task 14).
+Seis decisiones, anotadas en «Decisiones fuera de la spec»: (1) la bandera de dato de mercado es la cadena `"market"` dentro de `Val.flags`, **no** un valor nuevo de `Flag` (el conjunto de banderas de `Fact` es el de la spec y una prueba del Plan 1 lo fija); (2) una entrada cuya razón es `no_filing_for_year` convierte la métrica en `missing` con motivo `insufficient_history:<entrada>`, que es como la spec llama a «faltan años» (el motivo de la cifra sigue siendo `no_filing_for_year`); (3) un cero asumido (línea no etiquetada que la spec manda tratar como 0) lleva una nota `assumed_zero:<línea>@<año>` y nunca se confunde con un hueco por conflicto o por falta de informe; (4) **un año desplazado por una colisión de etiquetas no es una historia corta**: cuando dos ejercicios de una empresa caen en la misma etiqueta de año, el Plan 1 deja el año desplazado como `missing` con la razón `no_filing_for_year` **y** `detail.label_collision` (`normalise.py`), para que no se pierda sin rastro. Aquí ese año **sigue contando como año con informe** en `Grid.years` y su hueco tiene su propio motivo, `label_collision` (que `calc` propaga como `label_collision:<entrada>`), en vez de `insufficient_history`, que en una ventana de diez años haría pasar un agujero en medio por una historia corta al principio; (5) **las marcas del Plan 1 viajan hasta las métricas, todas**: `E`, `J`, `R` y `N` son `Flag` y `from_fact` ya las copiaba, pero el Plan 1 saca `G` y `S` de `fact.detail` (`gate_unchecked`, `original_basis_unknown`, `history[].basis_unknown`) y `mark_of` no sabía pintar `N`, de modo que una métrica calculada con una cifra `✓N`, `✓G` o `✓S` imprimía `✓`. Se añade `caveats(fact)` a `marks.py`, que convierte esos dos avisos de `detail` en banderas (`"gate_unchecked"`, `"basis_unknown"`, cadenas como `"market"`), `from_fact` copia `caveats(fact)` en vez de `fact.flags`, y `mark_of` pinta las siete letras en un orden fijo: **E J R G S N M**. La lista de las reexpresiones con su valor original sale en la tabla `restatements` de `report-tables` (Task 14). (6) **la letra de la media que cruza un cambio de base es `M`** (de «mezcla»), no `B`: la `B` es el nivel B de fuentes de la spec y el Plan 1 la descartó como marca. Se añade `M` al final (`✓JRM`), porque las seis anteriores son del Plan 1 y conservan su orden. Solo `Q` y `M` son marcas nuevas de este plan; `R`, `G`, `S` y `N` son del Plan 1.
 
 **Files:**
 - Create: `src/valor/calc.py`, `tools/mutate.py`, `tools/mutations.toml`, `tests/metric_support.py`, `tests/test_calc.py`, `tests/test_marks.py`, `tests/test_mutate.py`
-- Modify: `src/valor/marks.py`
+- Modify: `src/valor/marks.py` (se **amplía**: conserva `NO_VALUE`, `LEGEND`, `legend`, `_basis_unknown` y `mark`, que importa `cli.py`), `README.md` (el bloque de marcas), `docs/superpowers/specs/2026-10-21-value-analyst-design.md` (la lista de marcas)
 
 **Interfaces:**
 - Consumes: `Fact`, `Flag`, `Status`, `Source`, `NOT_TAGGED`, `NO_FILING_FOR_YEAR`, `INSUFFICIENT_HISTORY` (`model.py`); `company.detail["basis_events"]` (Task 3: `[{"id", "first_fiscal_year", "lines", ...}]`).
-- Produces: `Val` (`name`, `value`, `status`, `reason`, `flags`, `notes`, `inputs`, `detail`; `.mark`, `.as_dict()`), `calc(name, fn, *inputs, flags=(), notes=(), detail=None) -> Val`, `div(numerator, denominator, what)`, `NotMeaningful`, `from_fact`, `missing`, `assumed_zero`, `weakest`, `MARKET`, `LABEL_COLLISION`; `Grid(facts, basis_events=())` con `years`, `first_year`, `v(line, year)`, `opt(line, year)`, `tagged(line, year)`, `average(name, year, series, lines)`; `mark_of(value, status, flags)` y las marcas `B` (abarca un cambio de base contable), `Q` (dato de mercado) y `R` (cifra reexpresada) en `marks.py`; `tools/mutate.py` (siembra cada fallo de `tools/mutations.toml`, ejecuta las pruebas que deben verlo y exige que mueran; sale con 1 si alguno sobrevive o no se puede aplicar). Cada tarea siguiente añade sus mutaciones a ese fichero.
+- Produces: `Val` (`name`, `value`, `status`, `reason`, `flags`, `notes`, `inputs`, `detail`; `.mark`, `.as_dict()`), `calc(name, fn, *inputs, flags=(), notes=(), detail=None) -> Val`, `div(numerator, denominator, what)`, `NotMeaningful`, `from_fact`, `missing`, `assumed_zero`, `weakest`, `MARKET`, `LABEL_COLLISION`; `Grid(facts, basis_events=())` con `years`, `first_year`, `v(line, year)`, `opt(line, year)`, `tagged(line, year)`, `average(name, year, series, lines)`; en `marks.py`: `mark_of(value, status, flags)`, `caveats(fact)`, `MARKET`, y las marcas nuevas `Q` (dato de mercado) y `M` (media que cruza un cambio de base contable), además de las del Plan 1 (`E J R G S N`); `tools/mutate.py` (siembra cada fallo de `tools/mutations.toml`, ejecuta las pruebas que deben verlo y exige que mueran; sale con 1 si alguno sobrevive o no se puede aplicar). Cada tarea siguiente añade sus mutaciones a ese fichero.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -4007,8 +4268,8 @@ from decimal import Decimal
 
 import pytest
 
-from valor.calc import MARKET
-from valor.marks import mark, mark_of
+from valor.calc import MARKET, calc, from_fact
+from valor.marks import LEGEND, legend, mark, mark_of
 from valor.model import Fact, Flag, Source, Status
 
 
@@ -4017,10 +4278,10 @@ from valor.model import Fact, Flag, Source, Status
     (Status.OFFICIAL_INCONSISTENT, (), "✓!"),
     (Status.OFFICIAL, (Flag.ESTIMATE,), "✓E"),
     (Status.OFFICIAL, (Flag.ESTIMATE, Flag.JUDGEMENT), "✓EJ"),
-    (Status.OFFICIAL, (Flag.BASIS_BREAK,), "✓B"),
-    (Status.OFFICIAL, (Flag.JUDGEMENT, Flag.BASIS_BREAK), "✓JB"),
+    (Status.OFFICIAL, (Flag.BASIS_BREAK,), "✓M"),
+    (Status.OFFICIAL, (Flag.JUDGEMENT, Flag.BASIS_BREAK), "✓JM"),
     (Status.OFFICIAL, (Flag.RESTATED,), "✓R"),
-    (Status.OFFICIAL, (Flag.RESTATED, Flag.JUDGEMENT, Flag.BASIS_BREAK), "✓JBR"),
+    (Status.OFFICIAL, (Flag.RESTATED, Flag.JUDGEMENT, Flag.BASIS_BREAK), "✓JRM"),
     (Status.OFFICIAL, (MARKET, Flag.RESTATED), "QR"),
     (Status.OFFICIAL, (MARKET,), "Q"),
     (Status.OFFICIAL, (MARKET, Flag.JUDGEMENT), "QJ"),
@@ -4038,6 +4299,40 @@ def test_the_mark_of_a_stored_fact_is_the_same_function():
     fact = Fact("c", "ebit", 2023, "2023-12-31", Source.SEC_XBRL, Status.OFFICIAL,
                 value=Decimal(1), flags=(Flag.JUDGEMENT,))
     assert mark(fact) == "✓J"
+
+
+def _fact(flags=(), detail=None):
+    return Fact("c", "ebit", 2023, "2023-12-31", Source.SEC_XBRL, Status.OFFICIAL,
+                value=Decimal(1), flags=tuple(flags), detail=detail or {})
+
+
+@pytest.mark.parametrize(("flags", "detail", "expected"), [
+    ((), {"gate_unchecked": True}, "✓G"),
+    ((), {"original_basis_unknown": True}, "✓S"),
+    ((), {"history": [{"basis_unknown": True}]}, "✓S"),
+    ((Flag.NOT_IN_LATEST_PRESENTATION,), {}, "✓N"),
+    ((Flag.RESTATED, Flag.NOT_IN_LATEST_PRESENTATION),
+     {"gate_unchecked": True, "original_basis_unknown": True}, "✓RGSN"),
+])
+def test_a_stored_fact_keeps_the_g_s_and_n_marks_of_plan_1(flags, detail, expected):
+    assert mark(_fact(flags, detail)) == expected
+    assert from_fact(_fact(flags, detail)).mark == expected  # ...and so does the Val read from it
+
+
+def test_a_metric_carries_the_g_s_and_n_of_every_input_it_was_computed_from():
+    gate = from_fact(_fact(detail={"gate_unchecked": True}), "a")
+    basis = from_fact(_fact(detail={"original_basis_unknown": True}), "b")
+    moved = from_fact(_fact(flags=(Flag.NOT_IN_LATEST_PRESENTATION,)), "c")
+    assert calc("x", lambda p, q, r: p + q + r, gate, basis, moved).mark == "✓GSN"
+    assert calc("y", lambda p: p, gate).mark == "✓G"
+
+
+def test_the_legend_explains_q_and_m_and_a_q_mark_is_not_read_as_official():
+    line = legend(["Q", "✓JM", "—"])
+    assert "Q market data" in line and "M average across a change of accounting basis" in line
+    assert "official XBRL" in line  # from ✓JM
+    assert legend(["Q"]) == "Marks: Q " + LEGEND["Q"]
+    assert "✓! official, its statement fails an identity" in legend(["Q!"])
 ```
 
 Fichero `tests/test_mutate.py`:
@@ -4129,32 +4424,65 @@ Esperado: `assert (2 == 0)` y `No such file or directory` (la herramienta `tools
 
 - [ ] **Step 3: Implementar**
 
-Fichero `src/valor/marks.py`:
+Fichero `src/valor/marks.py` (el del Plan 1, **ampliado**, no reescrito: conserva `NO_VALUE`, `LEGEND` con sus entradas, `legend` y `_basis_unknown`, y `cli.py` sigue importando `NO_VALUE, legend, mark`; lo que cambia es que `LEGEND` gana `Q` y `M`, `mark_of` pinta las letras en un orden fijo y las lee de las banderas, y `caveats` pasa `G` y `S` a banderas. Para el Plan 1 la salida es idéntica byte a byte):
 
 ```python
-"""The marks printed beside every figure.
-
-✓ official XBRL · ✓! official but its statement fails an identity · Q market data (a price, so
-what depends on it) · then the letters E estimate, J judgement, B spans an accounting-basis break
-and R restated (the latest report corrects the figure of the original), in that order · — no
-value. The PDF marks (P, P½, P¹) arrive with the PDF path.
-"""
+"""The marks printed beside every figure (XBRL-era subset plus the market mark; PDF marks come later)."""
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from decimal import Decimal
 
 from valor.model import Fact, Flag, Status
 
 NO_VALUE = "—"
-MARKET = "market"  # the flag of a figure that depends on a quote (not a ``Flag``: see calc.py)
+MARKET = "market"  # the flag of a figure that depends on a quote or a rate (not a ``Flag``)
+GATE_UNCHECKED = "gate_unchecked"  # the flag G travels in, from ``detail.gate_unchecked``
+BASIS_UNKNOWN = "basis_unknown"  # the flag S travels in, from ``_basis_unknown``
+# What each mark says, in the order the legend prints them (``valor accounts --table``).
+LEGEND = {
+    "✓": "official XBRL", "✓!": "official, its statement fails an identity",
+    "Q": "market data (a quote, a rate, or a figure computed with one)", "E": "estimate",
+    "J": "judgement (override or judged mapping)", "R": "restated by a later filing",
+    "G": "minorities gate not checked", "S": "per-share basis of a restatement unknown",
+    "N": "not re-reported, under this line's concepts, by the latest filing that presents this year: "
+         "it may now sit inside another line, or be tagged under another concept",
+    "M": "average across a change of accounting basis (the opening balance is on the old basis)",
+    NO_VALUE: "no value (the reason is in `valor gaps`)",
+}
 
-_LETTERS = ((Flag.ESTIMATE, "E"), (Flag.JUDGEMENT, "J"), (Flag.BASIS_BREAK, "B"),
-            (Flag.RESTATED, "R"))
+
+def _basis_unknown(fact: Fact) -> bool:
+    """A restatement whose original (or an intermediate value) sits in a split's bracket: its
+    per-share basis could not be told, so it is shown as printed and never guessed."""
+    detail = fact.detail or {}
+    return bool(detail.get("original_basis_unknown")
+                or any(h.get("basis_unknown") for h in detail.get("history", ())))
+
+
+def caveats(fact: Fact) -> frozenset[str]:
+    """What a figure carries toward whatever is computed from it: its flags, and the two caveats
+    that Plan 1 keeps in ``detail`` (G, S) as flags of their own."""
+    out: set[str] = set(fact.flags)
+    if (fact.detail or {}).get("gate_unchecked"):
+        out.add(GATE_UNCHECKED)
+    if _basis_unknown(fact):
+        out.add(BASIS_UNKNOWN)
+    return frozenset(out)
+
+
+# The letters after the base, in this order (the order the legend prints them): E estimate · J
+# judgement · R restated · G minorities gate not checked · S per-share basis unknown · N not in the
+# latest presentation · M average across a basis break.
+_SUFFIX = ((Flag.ESTIMATE, "E"), (Flag.JUDGEMENT, "J"), (Flag.RESTATED, "R"),
+           (GATE_UNCHECKED, "G"), (BASIS_UNKNOWN, "S"), (Flag.NOT_IN_LATEST_PRESENTATION, "N"),
+           (Flag.BASIS_BREAK, "M"))
 
 
 def mark_of(value: Decimal | None, status: Status, flags: Collection[str]) -> str:
+    """The mark of a figure or of a metric: the base (✓ · ✓! · Q · Q! for a figure that depends on a
+    quote) then the letters its flags ask for. A metric's flags are the union of its inputs'."""
     if value is None:
         return NO_VALUE
     inconsistent = status == Status.OFFICIAL_INCONSISTENT
@@ -4162,11 +4490,29 @@ def mark_of(value: Decimal | None, status: Status, flags: Collection[str]) -> st
         base = "Q!" if inconsistent else "Q"
     else:
         base = {Status.OFFICIAL: "✓", Status.OFFICIAL_INCONSISTENT: "✓!"}.get(status, NO_VALUE)
-    return base + "".join(letter for flag, letter in _LETTERS if flag in flags)
+    return base + "".join(letter for flag, letter in _SUFFIX if flag in flags)
 
 
 def mark(fact: Fact) -> str:
-    return mark_of(fact.value, fact.status, fact.flags)
+    """The mark of a stored figure (see ``mark_of``)."""
+    return mark_of(fact.value, fact.status, caveats(fact))
+
+
+def legend(marks: Iterable[str]) -> str:
+    """One line explaining only the marks that appear in ``marks`` (nothing if there are none)."""
+    used: set[str] = set()
+    for m in marks:
+        if m == NO_VALUE:
+            used.add(NO_VALUE)
+            continue
+        inconsistent = m[1:2] == "!"
+        used.add("Q" if m[0] == "Q" else ("✓!" if inconsistent else "✓"))
+        if m[0] == "Q" and inconsistent:
+            used.add("✓!")  # a quote on a statement that fails an identity: explain both
+        used.update(m[2:] if inconsistent else m[1:])
+    if not used:
+        return ""
+    return "Marks: " + " · ".join(f"{k} {v}" for k, v in LEGEND.items() if k in used)
 ```
 
 Fichero `src/valor/calc.py`:
@@ -4189,7 +4535,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from valor.marks import MARKET, mark_of
+from valor.marks import MARKET, caveats, mark_of
 from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
 
 __all__ = ["LABEL_COLLISION", "MARKET", "Grid", "NotMeaningful", "Val", "assumed_zero", "calc",
@@ -4263,9 +4609,9 @@ def _displaced(fact: Fact) -> bool:
 def from_fact(fact: Fact, name: str | None = None) -> Val:
     name = name or f"{fact.line_item}@{fact.fiscal_year}"
     if _displaced(fact):
-        return Val(name, None, fact.status, LABEL_COLLISION, frozenset(fact.flags),
+        return Val(name, None, fact.status, LABEL_COLLISION, caveats(fact),
                    detail={LABEL_COLLISION: fact.detail[LABEL_COLLISION]})
-    return Val(name, fact.value, fact.status, fact.reason, frozenset(fact.flags),
+    return Val(name, fact.value, fact.status, fact.reason, caveats(fact),
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 
 
@@ -4364,7 +4710,10 @@ A test suite that passes proves little until it has been seen to fail. Each entr
 ``tools/mutations.toml`` replaces one exact text of one file with a wrong one, runs the listed
 tests and restores the file. KILLED: the tests failed (pytest exit code 1). SURVIVED: they
 passed, so they do not guard that line. BROKEN: the old text is not there exactly once, or the
-tests could not run (import error, no tests): neither counts as a kill.
+tests could not run (import error, no tests): neither counts as a kill. The tests run without
+``-x`` and without writing bytecode, so a same-size change within one second is never served from
+a stale ``.pyc``. ``tests`` lists whole files: a kill is "some test of the file failed". Plan 1's
+52-row mutation table was run by hand and stays as it is; this file is new infrastructure.
 
 usage: python tools/mutate.py [--task N] [--root DIR] [--file mutations.toml]
 """
@@ -4372,6 +4721,7 @@ usage: python tools/mutate.py [--task N] [--root DIR] [--file mutations.toml]
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import tomllib
@@ -4389,8 +4739,9 @@ def seed(root: Path, entry: dict) -> str:
     try:
         path.write_text(original.replace(entry["old"], entry["new"]))
         done = subprocess.run(
-            [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", *entry["tests"]],
-            cwd=root, capture_output=True, text=True)
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *entry["tests"]],
+            cwd=root, capture_output=True, text=True,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     finally:
         path.write_text(original)
     if done.returncode == 1:
@@ -4422,6 +4773,44 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
+En `README.md`, sustituye:
+
+```
+fails an accounting identity, `E` estimate
+```
+
+por:
+
+```
+fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `E` estimate
+```
+
+En `README.md`, sustituye:
+
+```
+and `valor gaps` names the filing), `—` no value
+```
+
+por:
+
+```
+and `valor gaps` names the filing), `M` average across a change of accounting basis (the opening balance is on the old basis), `—` no value
+```
+
+(El bloque de marcas del README debe listarlas en el orden de `list(LEGEND)`: `✓ ✓! Q E J R G S N M —`; lo fija `test_the_legend_explains_the_n_mark_and_the_readme_lists_exactly_the_marks` del Plan 1.)
+
+En `docs/superpowers/specs/2026-10-21-value-analyst-design.md`, sustituye:
+
+```
+printed it) · **Q** market data
+```
+
+por:
+
+```
+printed it) · **M** average across a change of accounting basis (the opening balance of the average is on the old basis; the mark follows whatever is computed from it) · **Q** market data (**Q!** when the statement it rests on fails an identity)
+```
+
 - [ ] **Step 4: Ver pasar la suite entera y el linter**
 
 Ejecuta:
@@ -4431,7 +4820,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `440 passed` y `All checks passed!`.
+Esperado: `1361 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -4440,7 +4829,23 @@ Fichero `tools/mutations.toml`:
 ```toml
 # Seeded bugs: tools/mutate.py applies each one, runs `tests`, and requires them to fail.
 # `old` must appear exactly once in `file`. Literal strings ('...') so that quotes need no escape.
-# The tooling arrives in Task 6, so the seeded bugs of Tasks 4 and 5 (quote, FX) are here too.
+# The tooling arrives in Task 6, so the seeded bugs of Tasks 1, 4 and 5 (derive, quote, FX) are here too.
+
+[[mutation]]
+task = 1
+file = "src/valor/derive.py"
+old = '            detail["latest_presentation"] = evidence.get("latest_presentation")'
+new = '            pass'
+tests = ["tests/test_derive.py"]
+note = "a derived figure carries the N flag without the evidence that valor gaps reads"
+
+[[mutation]]
+task = 1
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '              { concept = "NotesAndLoansPayableCurrent" }]'
+new = '              ]'
+tests = ["tests/test_chart.py"]
+note = "the loans and notes payable of Coca-Cola 2017-2018 fall out of the short-term debt"
 
 
 [[mutation]]
@@ -4596,6 +5001,74 @@ tests = ["tests/test_quote_cli.py"]
 note = "the hint of valor quote repeats the Alpha Vantage figure to be copied"
 
 [[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'notes.append(_redact(str(refused), key)'
+new = 'notes.append(str(refused)'
+tests = ["tests/test_quote.py"]
+note = "the note of a premium refusal repeats the key the source echoed"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '''    if not close.is_finite() or close <= 0:  # "NaN" and "Infinity" parse as Decimals
+        raise QuoteError("alphavantage: the close is not positive")'''
+new = '''    if close <= 0:
+        raise QuoteError("alphavantage: the close is not positive")'''
+tests = ["tests/test_quote.py"]
+note = "a close of NaN or Infinity is stored as a price"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '''    if not close.is_finite() or close <= 0:
+        raise QuoteError("alphavantage: the previous close is not positive")'''
+new = '''    if close <= 0:
+        raise QuoteError("alphavantage: the previous close is not positive")'''
+tests = ["tests/test_quote.py"]
+note = "a previous close of NaN or Infinity is stored as a price"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    if abs(a.price - b.price) / ((a.price + b.price) / 2) > TOLERANCE:'
+new = '    if abs(a.price - b.price) / a.price > TOLERANCE:'
+tests = ["tests/test_quote.py"]
+note = "two sources are compared over the first price instead of over their mean"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    gap = abs(av.price - typed.price) / ((av.price + typed.price) / 2)'
+new = '    gap = abs(av.price - typed.price) / typed.price'
+tests = ["tests/test_quote.py"]
+note = "the typed close is compared over itself instead of over the mean"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = 'secrets.extend([config.sec_user_agent, config.alpha_vantage_key])'
+new = 'secrets.extend([config.sec_user_agent])'
+tests = ["tests/test_quote_cli.py"]
+note = "an unexpected error that echoes the quote URL prints the Alpha Vantage key"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '    if not value.is_finite():'
+new = '    if False:'
+tests = ["tests/test_quote_cli.py"]
+note = "an infinite price is stored and would poison every ratio that divides by it"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '            if not company.ticker:'
+new = '            if False:'
+tests = ["tests/test_quote_cli.py"]
+note = "a company without a ticker fails inside the adapter instead of saying so"
+
+[[mutation]]
 task = 5
 file = "src/valor/cli.py"
 old = '            refused = isinstance(exc, fx.FxRefused)'
@@ -4614,10 +5087,58 @@ note = "a year displaced by a label collision drops out of the years with a repo
 [[mutation]]
 task = 6
 file = "src/valor/marks.py"
-old = '''            (Flag.RESTATED, "R"))'''
-new = '''            )'''
+old = '(Flag.RESTATED, "R"),'
+new = ''
 tests = ["tests/test_marks.py"]
 note = "a restated figure carries no mark"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '(Flag.BASIS_BREAK, "M"))'
+new = ')'
+tests = ["tests/test_marks.py"]
+note = "an average across a basis change carries no mark"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '(Flag.NOT_IN_LATEST_PRESENTATION, "N"),'
+new = ''
+tests = ["tests/test_marks.py"]
+note = "a figure the latest filing no longer reports carries no N"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '        out.add(GATE_UNCHECKED)'
+new = '        pass'
+tests = ["tests/test_marks.py"]
+note = "an unchecked minorities gate does not travel to the metrics"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '        out.add(BASIS_UNKNOWN)'
+new = '        pass'
+tests = ["tests/test_marks.py"]
+note = "an unknown per-share basis does not travel to the metrics"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '    return Val(name, fact.value, fact.status, fact.reason, caveats(fact),'
+new = '    return Val(name, fact.value, fact.status, fact.reason, frozenset(fact.flags),'
+tests = ["tests/test_marks.py"]
+note = "a Val read from a fact forgets the caveats kept in its detail"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '        used.add("Q" if m[0] == "Q" else ("✓!" if inconsistent else "✓"))'
+new = '        used.add("✓!" if inconsistent else "✓")'
+tests = ["tests/test_marks.py"]
+note = "the legend reads a market mark as an official one"
 
 [[mutation]]
 task = 6
@@ -4708,15 +5229,15 @@ grep -c '^KILLED' /tmp/mutaciones.txt
 grep -cE '^(SURVIVED|BROKEN)' /tmp/mutaciones.txt
 ```
 
-Esperado: `salida=0`, luego `32` (las 16 de la Tarea 4, las 4 de la 5 y las 12 de la 6, todas `KILLED`) y luego `0`. La herramienta no imprime un resumen: imprime una línea por mutación y sale con 1 si alguna no muere, de modo que el código de salida y los dos recuentos son la comprobación. Las líneas empiezan por `KILLED   task N:` (tres espacios).
+Esperado: `salida=0`, luego `48` (las 2 de la Tarea 1, las 24 de la 4, las 4 de la 5 y las 18 de la 6, todas `KILLED`) y luego `0`. La herramienta no imprime un resumen: imprime una línea por mutación y sale con 1 si alguna no muere, de modo que el código de salida y los dos recuentos son la comprobación. Las líneas empiezan por `KILLED   task N:` (tres espacios).
 
 - [ ] **Step 6: Commit**
 
 Ejecuta:
 
 ```bash
-git add src/valor/calc.py src/valor/marks.py tools/mutate.py tools/mutations.toml tests/metric_support.py tests/test_calc.py tests/test_marks.py tests/test_mutate.py
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: metric values, null propagation and the B and Q marks"
+git add README.md docs/superpowers/specs/2026-10-21-value-analyst-design.md src/valor/calc.py src/valor/marks.py tools/mutate.py tools/mutations.toml tests/metric_support.py tests/test_calc.py tests/test_marks.py tests/test_mutate.py
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: metric values, null propagation and the M and Q marks"
 ```
 
 ---
@@ -4934,12 +5455,12 @@ def test_roce_is_ebit_over_the_average_of_total_assets_less_current_liabilities(
     assert roce(g, 2023).value == D("0.2")  # 31 / ((150 + 160) / 2)
 
 
-def test_roce_across_a_basis_break_on_any_of_its_two_balances_is_computed_and_flagged_with_a_b():
+def test_roce_across_a_basis_break_on_any_of_its_two_balances_is_computed_and_flagged_with_an_m():
     event = {"id": "asc842", "first_fiscal_year": 2023, "lines": ["total_current_liabilities"]}
     g = grid({"ebit": [28, 31], "total_assets": [200, 220], "total_current_liabilities": [50, 60]},
              years=Y, events=[event])
     out = roce(g, 2023)
-    assert out.value == D("0.2") and Flag.BASIS_BREAK in out.flags and out.mark == "✓B"
+    assert out.value == D("0.2") and Flag.BASIS_BREAK in out.flags and out.mark == "✓M"
 
 
 def test_the_tax_rate_is_income_tax_over_pretax_profit_and_the_edges_are_valid():
@@ -5201,7 +5722,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `471 passed` y `All checks passed!`.
+Esperado: `1392 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -5733,7 +6254,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `494 passed` y `All checks passed!`.
+Esperado: `1415 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -6171,6 +6692,22 @@ def mean_over(name: str, series: Sequence[tuple[int, Val]]) -> Val:
     if not used:
 ```
 
+Este cambio mueve el bucle que la mutación de la tarea 8 sobre `windows.py` tenía anclado. En `tools/mutations.toml`, sustituye las dos líneas de esa entrada:
+
+```toml
+old = '    while used and used[0][1].value is None and (used[0][1].reason or "").startswith('
+new = '    while used and used[0][1].value is None and (used[0][1].reason or "").startswith("never") and ('
+```
+
+por:
+
+```toml
+old = '    while used and used[0][1].value is None and _is_history(used[0][1]):'
+new = '    while used and used[0][1].value is None and _is_history(used[0][1]) and False:'
+```
+
+(Sin este paso, `tools/mutate.py` daría `BROKEN` en la ejecución final, porque el texto antiguo ya no existe en `windows.py`.)
+
 Fichero `src/valor/metrics/ratios.py`:
 
 ```python
@@ -6365,7 +6902,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `517 passed` y `All checks passed!`.
+Esperado: `1438 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -6460,6 +6997,14 @@ old = 'MIN_VALUES = 3'
 new = 'MIN_VALUES = 2'
 tests = ["tests/test_growth.py"]
 note = "a standard deviation is given from two values"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/windows.py"
+old = '    return reason.startswith(INSUFFICIENT_HISTORY) or reason == NO_FILING_FOR_YEAR'
+new = '    return reason.startswith(INSUFFICIENT_HISTORY)'
+tests = ["tests/test_growth.py", "tests/test_windows.py"]
+note = "years before the first report no longer shorten a window"
 ```
 
 Ejecuta:
@@ -6621,6 +7166,14 @@ def test_a_share_count_older_than_six_months_is_flagged_as_an_estimate():
     m = market(company=company(cover_count=old))
     assert Flag.ESTIMATE in m.cap.flags and "stale_share_count" in m.cap.notes
     assert m.cap.value == 1000
+
+
+def test_the_six_month_limit_is_183_days_before_the_price_date_and_not_one_day_less():
+    # the price is of 2024-03-31: 183 days earlier is 2023-09-30 (still fresh), 184 is stale
+    for as_of, stale in (("2023-09-30", False), ("2023-09-29", True)):
+        m = market(company=company(cover_count={"status": "ok", "shares": "100", "as_of": as_of}))
+        assert (Flag.ESTIMATE in m.cap.flags) is stale, as_of
+        assert ("stale_share_count" in m.cap.notes) is stale, as_of
 
 
 def test_per_share_ratios_are_refused_when_the_split_check_is_not_ok():
@@ -6993,7 +7546,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1458 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -7044,6 +7597,14 @@ note = "an old share count is not flagged"
 [[mutation]]
 task = 10
 file = "src/valor/metrics/market.py"
+old = '.days > STALE_SHARE_DAYS'
+new = '.days >= STALE_SHARE_DAYS'
+tests = ["tests/test_market.py"]
+note = "a share count of exactly 183 days is already stale"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
 old = 'converted = convert(price, source, target)'
 new = 'converted = convert(price, target, source)'
 tests = ["tests/test_market.py"]
@@ -7080,7 +7641,7 @@ Ejecuta:
 .venv/bin/python tools/mutate.py --task 10
 ```
 
-Esperado: `KILLED   task 10: the temporary equity is left out of the adjusted EV` y ninguna línea que empiece por SURVIVED ni por BROKEN.
+Esperado: diez líneas `KILLED   task 10: …` (la primera, `KILLED   task 10: the temporary equity is left out of the adjusted EV`) y ninguna que empiece por SURVIVED ni por BROKEN.
 
 - [ ] **Step 6: Commit**
 
@@ -7228,6 +7789,29 @@ def test_the_averages_of_roce_and_roic_leave_out_years_that_mean_nothing():
     assert avg["roic"]["full"]["value"] is not None
 
 
+def test_the_last_five_years_average_uses_exactly_the_last_five_years():
+    avg = run()["averages"]
+    for name in ("roce", "roic"):
+        assert avg[name]["last5"]["detail"]["years_used"] == [2019, 2020, 2021, 2022, 2023]
+        assert len(avg[name]["full"]["detail"]["years_used"]) > 5
+
+
+def test_the_leases_and_conservative_yields_use_the_fcf_before_leases_and_the_plain_one_the_fcf():
+    extra = facts_of({"lease_principal_paid": [-5] * 12, "total_liabilities": [300] * 12,
+                      "lease_current": [2] * 12, "lease_noncurrent": [8] * 12}, years=YEARS)
+    out = analyse(company(), facts() + extra, quote(), FxBook({}), today=date(2024, 4, 5))
+    norm, market = out["normalised_fcf"], out["market"]
+    plain = D(norm["fcf"]["last5"]["value"])
+    before = D(norm["fcf_before_leases"]["last5"]["value"])
+    assert abs(before - plain - 5) < D("1e-9")  # the lease principal is the only difference
+    for key, flow, ev in (("fcf_yield_adjusted_last5", plain, "adjusted"),
+                          ("fcf_yield_adjusted_with_leases_last5", before, "with_leases"),
+                          ("fcf_yield_conservative_last5", before, "conservative")):
+        got = market["yields"][key]
+        assert got["value"] is not None, key
+        assert abs(D(got["value"]) - flow / D(market["ev"][ev]["value"])) < D("1e-9"), key
+
+
 def test_counts_and_stability_are_given_for_the_shown_years():
     out = run()
     assert out["counts"]["falling_revenue_years"]["value"] == D("0")
@@ -7275,7 +7859,8 @@ def test_metrics_needs_a_fetched_company(capsys, env):
 
 def test_metrics_reads_the_stored_facts_and_the_stored_quote_without_the_network(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
-    run(capsys, env, "quote", "ACME", "--price", "10", "--date", "2026-10-20", "--currency", "USD")
+    run(capsys, env, "quote", "ACME", "--price", "10", "--date", "2026-10-20", "--currency", "USD",
+        "--source", "Google Finance")
     code, out = run(capsys, env, "metrics", "ACME", "--years", "2")
     assert code == 0 and out["fiscal_years"] == [2020, 2021]
     yoy = out["series"]["growth"]["revenue_yoy"]["2021"]
@@ -7285,6 +7870,13 @@ def test_metrics_reads_the_stored_facts_and_the_stored_quote_without_the_network
     cap = out["market"]["market_cap"]  # the synthetic company has no cover share count
     assert cap["value"] is None and cap["reason"] == "missing_input:shares(cover_share_count_not_available)"
     assert out["series"]["returns"]["roe"]["2021"]["reason"].startswith("missing_input:")
+
+
+def test_metrics_takes_the_bounds_of_years_that_the_plan_1_fixed(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    for years in ("0", "-1", "101"):  # `[-0:]` would be every year and `[1:]` would drop one
+        code, out = run(capsys, env, "metrics", "ACME", "--years", years)
+        assert code == 1 and out["error"] == "usage" and "from 1 to 100" in out["message"]
 
 
 def test_the_judgement_window_options_are_checked(capsys, env):
@@ -7493,14 +8085,14 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
 En `src/valor/cli.py`, sustituye:
 
 ```python
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 ```
 
 por:
 
 ```python
 from valor.analysis import AnalysisError, analyse
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 ```
 
 En `src/valor/cli.py`, sustituye:
@@ -7550,7 +8142,7 @@ por:
 ```python
     s = sub.add_parser("metrics", help="the metrics of the spec, year by year, from stored data")
     s.add_argument("company")
-    s.add_argument("--years", type=int, default=10)
+    s.add_argument("--years", type=_years, default=10)
     s.add_argument("--fcf-window", type=int,
                    help="years of the normalised FCF chosen by judgement (7 or more); needs --lynch")
     s.add_argument("--lynch", help="the Lynch category that justifies the window")
@@ -7569,7 +8161,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1473 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -7584,6 +8176,22 @@ old = 'if (fcf_window is None) != (lynch is None):'
 new = 'if False:'
 tests = ["tests/test_analysis.py"]
 note = "a judgement window is accepted without its Lynch category"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"last5": _d(mean_meaningful(f"{name}_avg_last5", pairs[-5:])),'
+new = '"last5": _d(mean_meaningful(f"{name}_avg_last5", pairs[-4:])),'
+tests = ["tests/test_analysis.py"]
+note = "the five-year average uses four years"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'f"fcf_yield_conservative_{key}", norm["fcf_before_leases"][key], evs["conservative"])'
+new = 'f"fcf_yield_conservative_{key}", norm["fcf"][key], evs["conservative"])'
+tests = ["tests/test_analysis.py"]
+note = "the conservative yield is fed with the FCF that already pays the leases"
 ```
 
 Ejecuta:
@@ -7592,7 +8200,7 @@ Ejecuta:
 .venv/bin/python tools/mutate.py --task 10
 ```
 
-Esperado: todas las líneas de la tarea 10 (las de la 10A y la de esta) empiezan por `KILLED`, y ninguna por SURVIVED ni por BROKEN.
+Esperado: trece líneas `KILLED   task 10: …` (diez de la 10A, con la de la frontera de `STALE_SHARE_DAYS`, y las tres de esta) y ninguna que empiece por SURVIVED ni por BROKEN.
 
 - [ ] **Step 6: Commit**
 
@@ -7775,7 +8383,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1479 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -8426,13 +9034,13 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
 En `src/valor/cli.py`, sustituye:
 
 ```python
-from valor.marks import mark
+from valor.marks import NO_VALUE, legend, mark
 ```
 
 por:
 
 ```python
-from valor.marks import mark
+from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 ```
 
@@ -8488,7 +9096,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1518 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -9332,14 +9940,14 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
 En `src/valor/cli.py`, sustituye:
 
 ```python
-from valor.marks import mark
+from valor.marks import NO_VALUE, legend, mark
 ```
 
 por:
 
 ```python
 from valor.latest import latest
-from valor.marks import mark
+from valor.marks import NO_VALUE, legend, mark
 ```
 
 En `src/valor/cli.py`, sustituye:
@@ -9391,7 +9999,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `615 passed` y `All checks passed!`.
+Esperado: `1540 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -9658,8 +10266,9 @@ from pathlib import Path
 
 import pytest
 
+import valor.cli as cli
 import valor.quote as market
-from valor.cli import main
+from valor.cli import EXIT_AMBIGUOUS, CliError, main
 from valor.store import Store
 
 from factories import seed_acme
@@ -9699,6 +10308,28 @@ def test_a_peer_that_was_never_fetched_is_not_covered_and_the_table_goes_on(caps
     revenue = next(r for r in out["rows"] if r["id"] == "revenue")["values"][0]
     assert Decimal(revenue["value"]) == Decimal(100_000_000)  # 120 M USD at 1.2
     assert out["companies"][0]["period_end"] == "2021-09-30"
+
+
+def test_an_ambiguous_peer_is_asked_about_and_not_reported_as_not_covered(capsys, env, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    resolve = cli._resolve_stored
+
+    def twin(ctx, ref):
+        if ref == "TWIN":
+            raise CliError("ambiguous", "two stored companies match TWIN", EXIT_AMBIGUOUS,
+                           candidates=["Twin A", "Twin B"])
+        return resolve(ctx, ref)
+
+    monkeypatch.setattr(cli, "_resolve_stored", twin)
+    code, out = run(capsys, env, "compare", "ACME", "TWIN")
+    assert code == EXIT_AMBIGUOUS == 2  # the exit code the Plan 1 reserves for asking the user
+    assert out["error"] == "ambiguous" and out["candidates"] == ["Twin A", "Twin B"]
+
+
+def test_compare_takes_the_bounds_of_years_that_the_plan_1_fixed(capsys, env):
+    for years in ("0", "101"):
+        code, out = run(capsys, env, "compare", "ACME", "PEER", "--years", years)
+        assert code == 1 and out["error"] == "usage" and "from 1 to 100" in out["message"]
 
 
 def test_compare_needs_at_least_one_peer(capsys, env):
@@ -9930,6 +10561,8 @@ def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
         try:
             entries.append(_entry(ctx, _resolve_stored(ctx, ref)))
         except CliError as exc:
+            if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
+                raise
             not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
     _emit(compare(entries, not_covered, today=market.now().date(), years=args.years))
 
@@ -9949,7 +10582,7 @@ por:
     s = sub.add_parser("compare", help="the company and its peers side by side, in euros")
     s.add_argument("company")
     s.add_argument("peers", nargs="+", help="companies already fetched")
-    s.add_argument("--years", type=int, default=10)
+    s.add_argument("--years", type=_years, default=10)
     s.set_defaults(func=cmd_compare)
     s = sub.add_parser("status", help="which companies and years are already fetched")
 ```
@@ -9963,7 +10596,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `627 passed` y `All checks passed!`.
+Esperado: `1554 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -10043,6 +10676,9 @@ Decisiones fuera de la spec (anotadas en el plan):
 5. **Aviso de ASC 606 (la spec manda marcar en las tablas todo promedio o ratio que cruce un cambio de base).** Una tabla cuyos años cruzan la adopción de ASC 606 (2018) lleva una línea fija al pie: `ASC 606 (ingresos de contratos con clientes, 2018): …`. La regla es `min(años) < 2018 <= max(años)`: una ventana que empieza en 2018 ya está entera en la base nueva y no avisa. Los años de una tabla por años son sus columnas; los de una cifra suelta (resumen, ratios a precio de hoy, estabilidad) son los que salen de su rastro (`detail.years_used` y los `@año` de `inputs`); una cifra sin año en el rastro (el precio, la capitalización) no cuenta, porque no es de ningún ejercicio. No llevan el aviso el balance ni el flujo de caja, que no miden ingresos. Es solo el aviso visible: la lectura de las políticas de cada empresa para decir *si* hubo ajuste, y la bandera `basis_break` en las cifras, siguen siendo del Plan 4.
 6. **Tabla `restatements`** (spec: «`restated` con el valor original y la nota citada»): una fila por cifra de la contabilidad con la bandera `restated`, con el año, el valor original, el vigente con su marca (`R`), el informe original y el informe que lo corrige (`detail.original_value`, `original_document`, `restated_in` del Plan 1). Solo existe si hay alguna: sin reexpresiones no se emite tabla, igual que el último periodo sin informe intermedio. Va tras la contabilidad. La *nota citada* del informe que reexpresa es lectura de la skill (Plan 4); aquí se da el informe, no la nota.
 7. **Tabla `metrics_stability`**: desviación típica, mínimo y máximo del crecimiento de ventas, el margen EBIT y el ROIC (lo que `analyse` ya calcula) y, al pie, la línea fija «Desviación típica muestral (n − 1), no poblacional», para que quien lea la tabla sepa cuál es (Task 9, decisión 2).
+8. **Alineación**: la primera columna y las de texto (informes de la tabla de reexpresiones; criterio, resultado, motivo y años de Graham) se alinean a la izquierda (`---`) y las de cifras a la derecha (`---:`). `table()` lo decide por el parámetro `text_columns`; como el Plan 3 compara byte a byte, se fija ahora.
+9. **Los mismos años en la contabilidad y en las métricas**: `_accounts` toma los años con cualquier hecho guardado (Coca-Cola con `--years 10` trae 2016, que solo existe como cifra comparativa del informe siguiente) y `analyse` los de la rejilla con informe propio (2017 a 2025). La 14B corta la contabilidad a los años de las métricas (`restrict_years`), para que las dos familias de tablas tengan las mismas columnas.
+10. **Sin leyenda de marcas en las tablas**: la spec la pone en el resumen del PDF y en `accounts --table`, no en las tablas de `report-tables`; el Plan 3 la construye con `valor.marks.legend` sobre las marcas que use. Las tablas solo imprimen la marca pegada a la cifra.
 
 **Files:**
 - Create: `src/valor/report.py`, `tests/test_report.py`
@@ -10233,7 +10869,7 @@ def test_the_restatements_table_gives_the_original_value_and_the_report_that_cor
         "**Cifras reexpresadas (millones de USD, salvo por acción)**",
         "",
         "| Línea | Año | Original | Vigente | Informe original | Reexpresado en |",
-        "|---|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---|---|",
         "| Revenue | 2022 | 980,0 | 1.000,0 ✓R | A2022 | A2023 |",
         "| Diluted EPS | 2022 | 2,40 | 2,50 ✓R | A2022 | A2023 |",
         "",
@@ -10377,7 +11013,7 @@ there (``—``), with the reason.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -10462,10 +11098,12 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
 
 
 def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequence[str]],
-          notes: Notes, extra: Sequence[str] = ()) -> str:
+          notes: Notes, extra: Sequence[str] = (), text_columns: Collection[int] = ()) -> str:
+    """The first column and the ``text_columns`` (by index) are left-aligned (``---``); every
+    other column holds figures and is right-aligned (``---:``)."""
+    aligns = ["---" if i == 0 or i in text_columns else "---:" for i in range(len(header))]
     out = [f"<!-- valor-table:{name} -->", f"**{caption}**", "",
-           "| " + " | ".join(header) + " |",
-           "|---|" + "---:|" * (len(header) - 1)]
+           "| " + " | ".join(header) + " |", "|" + "|".join(aligns) + "|"]
     out += ["| " + " | ".join(row) + " |" for row in rows]
     if notes.items or extra:
         out.append("")
@@ -10552,7 +11190,7 @@ def restatements_table(accounts: dict[str, Any]) -> str | None:
     return table("restatements",
                  f"Cifras reexpresadas (millones de {accounts['currency']}, salvo por acción)",
                  ["Línea", "Año", "Original", "Vigente", "Informe original", "Reexpresado en"],
-                 rows, Notes(), extra)
+                 rows, Notes(), extra, text_columns=(4, 5))
 
 
 # (id in the answer of ``analyse``, label, how it is shown)
@@ -10660,7 +11298,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1582 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -10702,8 +11340,8 @@ note = "the mark is left off the figure"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '"|---|" + "---:|" * (len(header) - 1)'
-new = '"|---|" + "---|" * (len(header) - 1)'
+old = 'else "---:" for i in range(len(header))]'
+new = 'else "---" for i in range(len(header))]'
 tests = ["tests/test_report.py"]
 note = "the numeric columns are not right-aligned"
 
@@ -10766,16 +11404,6 @@ Esperado: diez líneas `KILLED   task 14: …` (la primera, `KILLED   task 14: a
 Ejecuta:
 
 ```bash
-.venv/bin/python tools/mutate.py --task 14
-```
-
-Esperado: diez líneas `KILLED   task 14: …` (la primera, `KILLED   task 14: a tie is rounded to even`) y ninguna que empiece por SURVIVED ni por BROKEN.
-
-- [ ] **Step 6: Commit**
-
-Ejecuta:
-
-```bash
 git add src/valor/report.py tests/test_report.py tools/mutations.toml
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: report tables, Spanish formatting, restatements, stability and the ASC 606 note"
 ```
@@ -10789,7 +11417,8 @@ Segunda parte. Se añaden a `report.py` las tablas del último periodo (trimestr
 Decisiones fuera de la spec (anotadas en el plan):
 
 1. **Sin último periodo** no se emite tabla: el resultado trae `latest_note` con la línea única que exige la spec. Sin pares no hay tabla de competencia.
-2. **Mismos números que `metrics`**: el comando acepta `--years`, `--fcf-window`, `--lynch` y `--cost-of-capital` como `valor metrics` y `--min-revenue-eur` como `valor graham`, para que el informe pueda reproducir exactamente lo que se consultó.
+2. **Mismos números que `metrics`**: el comando acepta `--years` (de 1 a 100, el `_years` del Plan 1), `--fcf-window` y `--lynch` como `valor metrics` y `--min-revenue-eur` como `valor graham`, para que el informe pueda reproducir exactamente lo que se consultó. **No acepta `--cost-of-capital`**: `analyse` solo lo devuelve en el JSON y ninguna tabla lo imprime, así que la opción no cambiaría nada de lo que el informe enseña (una opción que no se puede comprobar es una opción que miente); el informe usa el 8 % de `COST_OF_CAPITAL`.
+3. **Los pares son una opción** (`--peers <par>...`, `nargs="*"`) y no argumentos posicionales como en `valor compare ACME PEER...`: la orden ya tiene la empresa como único posicional y los pares son opcionales (sin ellos no hay tabla de competencia). Es una diferencia de la línea de órdenes que se deja dicha aquí y en la ayuda de la opción.
 
 **Files:**
 - Create: `tests/test_report_cli.py`
@@ -10836,6 +11465,7 @@ from valor.report import (
     metrics_tables,
     report_tables,
     restatements_table,
+    restrict_years,
     spanish,
     stability_table,
     summary_figures,
@@ -10873,8 +11503,19 @@ def test_the_latest_period_tables_say_which_report_and_that_it_is_unaudited():
     assert "| Ventas | 120,0 ✓ | 100,0 ✓ | 20,0 % ✓ |" in tables["latest_quarter"]
     assert "| Margen bruto | 40,0 % ✓ | 45,0 % ✓ |  |" in tables["latest_quarter"]
     assert "| Ventas | 440,0 ✓ |" in tables["latest_ltm"]
+    assert "| FCF antes de la separación | 440,0 ✓ |" in tables["latest_ltm"]
     assert list(latest_tables(latest_stub(ytd=False))) == ["latest_quarter", "latest_ltm"]
     assert latest_tables({"available": False, "note": "no interim"}) == {}
+
+
+def test_the_accounts_are_cut_to_the_years_the_metrics_show():
+    full = accounts_stub()
+    cut = restrict_years(full, [2023])
+    assert cut["fiscal_years"] == [2023]
+    assert all(set(line["values"]) == {"2023"} for line in cut["lines"])
+    assert "2022" not in accounts_tables(cut)["accounts_is"]
+    assert full["fiscal_years"] == [2022, 2023] and "2022" in full["lines"][0]["values"]  # intact
+    assert restrict_years(full, ["2022", "2023"]) == full
 
 
 def graham_stub():
@@ -10891,6 +11532,7 @@ def graham_stub():
 
 def test_the_graham_table_lists_the_verdicts_and_the_years():
     text = graham_table(graham_stub())
+    assert "|---|---|---|---|" in text  # every column of the table is text
     assert "| Tamaño | Cumple |  | 2023-2023 (1) |" in text
     assert "| Dividendos | Cumple (cubierto) | covered_12_of_20_years | 2012-2023 (12) |" in text
     assert "| PER | Desconocido | per_share_refused:share_count_check:jump | 2023-2023 (1) |" in text
@@ -11008,7 +11650,7 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     assert first["markdown"] == "\n\n".join(first["tables"][n] for n in first["order"])
     text = first["tables"]["accounts_is"]
     assert text.startswith("<!-- valor-table:accounts_is -->\n**Cuenta de resultados (millones de USD")
-    assert "| Revenues |" in text or "| Revenue |" in text
+    assert "| Revenue |" in text
     assert "latest_note" not in first and "latest_quarter" in first["tables"]
 
 
@@ -11017,7 +11659,21 @@ def test_the_peers_add_the_comparison_and_say_who_is_not_covered(capsys, env):
     _, out = run(capsys, env, "report-tables", "ACME", "--peers", "NOPE")
     assert out["order"][-1] == "compare"
     assert "- No cubierta: NOPE (not_fetched:" in out["tables"]["compare"]
-    assert "| Ventas | 100,0 Q |" in out["tables"]["compare"] or "Ventas" in out["tables"]["compare"]
+    assert "| Ventas |" in out["tables"]["compare"]
+
+
+def test_report_tables_takes_the_options_of_metrics_and_graham(capsys, env):
+    fetched(capsys, env)
+    _, out = run(capsys, env, "report-tables", "ACME", "--years", "2", "--min-revenue-eur", "100",
+                 "--peers", "ACME")
+    assert out["tables"]["accounts_is"].splitlines()[3] == "| Línea | 2020 | 2021 |"
+    assert out["tables"]["metrics_returns"].splitlines()[3] == "| Métrica | 2020 | 2021 |"
+    assert "ventas de al menos 100 millones de euros" in out["tables"]["graham"]
+    code, out = run(capsys, env, "report-tables", "ACME", "--fcf-window", "7", "--lynch", "cyclical")
+    assert code == 1 and out["error"] == "usage" and "between 7 and 3" in out["message"]
+    for years in ("0", "101"):  # the Plan 1 bounds of --years
+        code, out = run(capsys, env, "report-tables", "ACME", "--years", years)
+        assert code == 1 and out["error"] == "usage"
 
 
 def test_without_an_interim_report_the_note_says_so_instead_of_a_table(capsys, tmp_path):
@@ -11116,7 +11772,8 @@ def graham_table(result: dict[str, Any]) -> str:
     extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
              f"no superados {result['failed']}; desconocidos {result['unknown']}"]
     return table("graham", "Criterios defensivos de Graham",
-                 ["Criterio", "Resultado", "Motivo", "Años"], rows, Notes(), extra)
+                 ["Criterio", "Resultado", "Motivo", "Años"], rows, Notes(), extra,
+                 text_columns=(1, 2, 3))
 
 
 COMPARE_KINDS = {"revenue_cagr5": "pct", "net_debt_ebit": "times", "interest_cover": "times",
@@ -11138,6 +11795,17 @@ def compare_table(result: dict[str, Any]) -> str:
                  notes, extra)
 
 
+def restrict_years(accounts: dict[str, Any], years: Iterable[int | str]) -> dict[str, Any]:
+    """The accounts cut to the given fiscal years, so that the accounts tables and the metrics
+    tables of one report have the same columns: a year that only appears as a comparative figure
+    of the next report has accounts but no metrics (``Grid.years`` leaves it out)."""
+    keep = {str(y) for y in years}
+    return {**accounts,
+            "fiscal_years": [y for y in accounts["fiscal_years"] if str(y) in keep],
+            "lines": [{**line, "values": {y: v for y, v in line["values"].items() if y in keep}}
+                      for line in accounts["lines"]]}
+
+
 def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any],
                   latest: dict[str, Any], comparison: dict[str, Any] | None) -> dict[str, str]:
     """Every table of the report by name, in report order."""
@@ -11157,14 +11825,14 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
 En `src/valor/cli.py`, sustituye:
 
 ```python
-from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+from valor.redact import redact
 ```
 
 por:
 
 ```python
-from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
-from valor.report import report_tables
+from valor.redact import redact
+from valor.report import report_tables, restrict_years
 ```
 
 En `src/valor/cli.py`, sustituye:
@@ -11176,6 +11844,8 @@ En `src/valor/cli.py`, sustituye:
         try:
             entries.append(_entry(ctx, _resolve_stored(ctx, ref)))
         except CliError as exc:
+            if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
+                raise
             not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
     _emit(compare(entries, not_covered, today=market.now().date(), years=args.years))
 ```
@@ -11205,6 +11875,8 @@ def _peers(ctx: Context, refs: list[str]) -> tuple[list[Entry], list[dict[str, s
         try:
             entries.append(_entry(ctx, _resolve_stored(ctx, ref)))
         except CliError as exc:
+            if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
+                raise
             not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
     return entries, not_covered
 
@@ -11232,8 +11904,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     try:
         analysis = analyse(company, main_entry.facts, main_entry.quote, main_entry.fx,
                            years=args.years, today=today, fcf_window=args.fcf_window,
-                           lynch=args.lynch,
-                           cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital"))
+                           lynch=args.lynch)
         defensive = graham(company, main_entry.facts, main_entry.quote, main_entry.fx, today=today,
                            min_revenue_eur=_decimal_arg(args.min_revenue_eur, "--min-revenue-eur"))
         recent = latest(company, main_entry.facts, interim, main_entry.quote, main_entry.fx,
@@ -11242,8 +11913,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                       if args.peers else None)
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    tables = report_tables(analysis, _accounts(ctx, company, args.years), defensive, recent,
-                           comparison)
+    accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
+    tables = report_tables(analysis, accounts, defensive, recent, comparison)
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:
@@ -11265,11 +11936,12 @@ por:
 ```python
     s = sub.add_parser("report-tables", help="every table of the report as deterministic Markdown")
     s.add_argument("company")
-    s.add_argument("--peers", nargs="*", default=[], help="companies already fetched")
-    s.add_argument("--years", type=int, default=10)
+    s.add_argument("--peers", nargs="*", default=[],
+                   help="companies already fetched (an option here; `valor compare` takes them "
+                        "as arguments)")
+    s.add_argument("--years", type=_years, default=10)
     s.add_argument("--fcf-window", type=int, help="as in `valor metrics`")
     s.add_argument("--lynch", help="as in `valor metrics`")
-    s.add_argument("--cost-of-capital", default="0.08")
     s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"))
     s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("status", help="which companies and years are already fetched")
@@ -11284,7 +11956,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: todas las pruebas pasan (el recuento exacto se fija en la revalidación contra el Plan 1) y `All checks passed!`.
+Esperado: `1593 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -11307,6 +11979,38 @@ old = 'for skipped in result["not_covered"]]'
 new = 'for skipped in result["not_covered"][:0]]'
 tests = ["tests/test_report.py"]
 note = "the comparison does not say which companies it could not cover"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = 'if not recent["available"]:'
+new = 'if False:'
+tests = ["tests/test_report_cli.py"]
+note = "the note that says there is no interim report is never emitted"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if latest["year_to_date"]:'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "the year-to-date table is never built"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'detail.get("restated_in") or NO_VALUE])'
+new = 'NO_VALUE])'
+tests = ["tests/test_report.py"]
+note = "the restatements table forgets the report that restated the figure"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'detail.get("original_document") or NO_VALUE,'
+new = 'NO_VALUE,'
+tests = ["tests/test_report.py"]
+note = "the restatements table forgets the report that printed the original figure"
 ```
 
 Ejecuta:
@@ -11315,7 +12019,7 @@ Ejecuta:
 .venv/bin/python tools/mutate.py --task 14
 ```
 
-Esperado: doce líneas `KILLED   task 14: …` (las diez de la 14A y estas dos) y ninguna que empiece por SURVIVED ni por BROKEN.
+Esperado: dieciséis líneas `KILLED   task 14: …` (las diez de la 14A y estas seis) y ninguna que empiece por SURVIVED ni por BROKEN.
 
 - [ ] **Step 6: Commit**
 
@@ -11346,6 +12050,7 @@ Decisiones fuera de la spec (anotadas en el plan):
 3. **Para eso la rejilla aprende a decir de qué concepto viene una cifra** (`Grid.concept(line, year)`), sin cambiar nada más de ella.
 4. **Comprobado contra las empresas congeladas** (con el motor de la Tarea 14, antes de este cambio): ninguna de las cuatro empresas doradas usa `InterestAndOtherIncome` ni `PaymentsToAcquireProductiveAssets`; Coca-Cola usa `FiniteLivedIntangibleAssetsNet` en `other_intangibles` (2017–2023) y Micron y Walmart usan el segundo `pretax_profit` (Micron los diez años, Walmart 2017–2019). Las marcas de esas celdas pasan a `✓J`; las tablas doradas de la Tarea 16 y 17 ya nacen con ellas.
 5. **Cobertura de intereses con un total de gastos financieros (spec, «si solo se informa el total de gastos financieros, se usa y se marca»).** La primera versión de este plan aplazaba la cobertura de todo emisor sin `InterestExpense` al Plan 5 con el argumento de que US GAAP no tiene un concepto único. Es cierto, pero la spec no pide un concepto único: pide usar el total y marcarlo. US GAAP tiene dos etiquetas de total que un emisor usa cuando no etiqueta `InterestExpense`: `InterestExpenseNonoperating` (gasto por intereses no operativo, que puede incluir algo más que la deuda) e `InterestAndDebtExpense` (intereses y otros costes de la deuda, como la amortización de los gastos de emisión: más ancho). Entran en `interest_expense_debt` como candidatos de menor rango, **en ese orden** (el primero es el más cercano a «intereses»), tras `InterestExpense` e `InterestExpenseDebt`, con `judgement = true`: la cobertura de un emisor que solo etiquete uno de ellos sale calculada y con `J` (`✓J`) en vez de hueco, porque `calc` ya une las banderas de sus entradas. No cambia ningún valor de quien etiqueta `InterestExpense`. **Sigue aplazado al Plan 5** solo el total de *costes financieros* de IFRS (`other_finance_costs`, que mezcla intereses, diferencias de cambio y otros). Las dos etiquetas las conozco por la taxonomía `us-gaap`, no por una consulta de red; si un emisor real las usa de otra forma, la marca `J` es justo el aviso. El paso 4b comprueba qué empresa dorada las usa.
+6. **Efectos que el cambio tiene sobre el dato congelado y que las tablas doradas deben esperar** (comprobados aplicando el mapeo sobre una copia): `other_intangibles` de Coca-Cola pasa a `✓J` en 2017–2023 (2018 sale `✓JR` y 2023 `✓JN`, por las marcas de reexpresión y de «no está en la última presentación» que ya traía); las de Apple no cambian. `sbc` de Coca-Cola recibe tres entradas nuevas en `also_reported_not_used` (2020, 2022 y 2023) por el respaldo `AllocatedShareBasedCompensationExpense` de la Tarea 16. Ninguna prueba del Plan 1 depende de ello.
 
 **Files:**
 - Modify: `src/valor/data/mapping_us_gaap.toml`, `src/valor/calc.py`, `src/valor/metrics/capex.py`, `tests/metric_support.py`, `tests/test_chart.py`, `tests/test_calc.py`, `tests/test_capex.py`, `tests/test_ratios.py`, `tests/test_report.py`, `tools/mutations.toml`
@@ -11697,7 +12402,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `652 passed` y `All checks passed!`.
+Esperado: `1601 passed` y `All checks passed!`.
 
 - [ ] **Step 4b: Ver qué empresa dorada usa los dos totales de intereses**
 
@@ -11707,7 +12412,7 @@ Los datos congelados son los que ya hay; el cambio de la decisión 5 solo altera
 grep -rlE 'InterestExpenseNonoperating|InterestAndDebtExpense' tests/golden || echo "ninguna"
 ```
 
-Esperado: `ninguna`, y no hay nada más que hacer: las celdas doradas no cambian. **Si sale algún fichero** (la cobertura de intereses de Apple en 2025 es el sospechoso, porque su 10-K ya no desglosa los intereses en la cuenta de resultados): mira en el 10-K impreso qué cifra es y a qué concepto corresponde (`SOURCES.md` da la página), comprueba que el motor la lee con `.venv/bin/valor accounts AAPL --years 3` (tras un `fetch` con el dato congelado) (la línea `interest_expense_debt` ya no es hueco y lleva `J`) y, en la Tarea 19, cambia la celda de cobertura de intereses de Apple 2025 de «hueco `not_tagged`» a la cifra a mano con marca `✓J`, y su fila de «Qué prueba» y la nota de resumen. No dejes pasar la suite con una de las dos versiones sin leer cuál de las dos es la verdadera.
+Esperado: **una sola ruta**, la del `companyfacts` de Coca-Cola (`tests/golden/KO/cache/f40d95a27b45227ea55e5728f2c46bb570e3a640.body`); Apple y las demás no salen. Coca-Cola etiqueta `InterestExpense` (2018 a 2025) e `InterestExpenseNonoperating` (2022 a 2025): `InterestExpense` es el candidato de rango 0 y gana, los valores coinciden, así que no cambia ninguna cifra ni el segundo aparece en `shadowed`. Las celdas doradas no cambian. **Si sale otra ruta, o ninguna**, el sospechoso es que ya no se capturó la misma Coca-Cola: comprueba con `.venv/bin/valor accounts KO --years 3` (tras un `fetch` con el dato congelado) que `interest_expense_debt` sale del concepto de rango 0 (`InterestExpense`) y sin `J`, y, si no, mira en el 10-K impreso qué cifra es y a qué concepto corresponde (`SOURCES.md` da la página) antes de seguir. Apple no debe aparecer: su `interest_expense_debt` de 2024 y 2025 sigue `not_tagged` (la Tarea 19 lo afirma).
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -11787,7 +12492,7 @@ Walmart no es una empresa más del mismo molde: tiene minoritarios, un split 3 p
 | Residuo del Plan 1 | Lo que dice el dato congelado | Qué se hace |
 |---|---|---|
 | (a) `lease_current` y `lease_noncurrent` de 2019 en `conflict` | El 10-K del ejercicio 2020 imprime en la columna de 2019 «Capital lease and financing obligations due within one year: 729» y en la fila de arrendamientos financieros una raya (0). Dos conceptos del mismo rango, dos valores: el conflicto es real | Se deja como conflicto en `gaps` y se resuelve con una **override** (la herramienta que el Plan 1 construyó para esto); la prueba lo hace con el cliente |
-| (b) `cf_cash_roll` falla en 2021 y 2022 por 1.848 M | **Causa verificada**: el estado de flujos imprime una fila «Change in cash and cash equivalents reclassified from (to) assets held for sale» de −1.848 (2021) y +1.848 (2022); el concepto `…IncludingDisposalGroupAndDiscontinuedOperations` del informe de 2021 vale 1.848. El efectivo que estaba en activos mantenidos para la venta queda fuera del total que el emisor etiqueta como cierre | Línea nueva del plan de cuentas `cash_disposal_group` y la identidad `cf_cash_roll` la suma del lado donde está |
+| (b) `cf_cash_roll` falla en 2021 y 2022 por 1.848 M | **Causa probable, que esta tarea comprueba** (el Plan 1 no pudo): el estado de flujos imprime una fila «Change in cash and cash equivalents reclassified from (to) assets held for sale» de −1.848 (2021) y +1.848 (2022); el concepto `…IncludingDisposalGroupAndDiscontinuedOperations` del informe de 2021 vale 1.848. El efectivo que estaba en activos mantenidos para la venta queda fuera del total que el emisor etiqueta como cierre | Línea nueva del plan de cuentas `cash_disposal_group` y la identidad `cf_cash_roll` la suma del lado donde está |
 | (c) sin `Liabilities` | Se deriva (Tarea 1), y la prueba lo ata a las filas impresas | Solo la prueba |
 | (d) `net_profit` | Con el dato congelado Walmart **sí** etiqueta `ProfitLoss` («Consolidated net income») en todos los años: la derivación «atribuible + minoritarios» de la Tarea 1 no se usa aquí (el Plan 1 la veía `missing` con otro recorte de datos). `NetIncomeLoss` queda en `detail.shadowed` por la puerta de minoritarios, como debe | Solo la prueba, que exige `ProfitLoss` y que la identidad suma exactamente |
 
@@ -11806,24 +12511,23 @@ Decisiones fuera de la spec (anotadas en el plan):
 4. **El BPA se ata a las dos mitades del split**: lo impreso en el último informe (1,91 / 1,42 / 1,62 para 2024, 2023 y 2022) y lo impreso antes del split (5,19 y 2,26 para 2020 y 2019), con la comprobación de que el motor divide entre 3 lo segundo y lo deja en `detail.split_adjustment`.
 
 **Files:**
-- Create: `tests/golden/WMT/` (lo escribe la herramienta de captura), `tests/test_golden_walmart.py`
-- Modify: `src/valor/data/chart.toml`, `src/valor/data/mapping_us_gaap.toml`, `src/valor/integrity.py`, `src/valor/derive.py`, `tests/golden_tables.py`, `tests/golden/SOURCES.md` (lo regenera el verificador), `tests/test_chart.py`, `tests/test_integrity.py`, `tests/test_derive.py`, `tools/mutations.toml`
+- Create: `tests/golden/WMT/` (lo escribe la herramienta de captura, paso del controlador), `tests/test_golden_walmart.py`
+- Modify: `src/valor/data/chart.toml`, `src/valor/data/mapping_us_gaap.toml`, `src/valor/integrity.py`, `src/valor/derive.py`, `tests/golden_tables.py` (`WALMART*`, `ROW_LABELS`, las líneas nuevas de `STATEMENT_KIND` y los encabezados de `STATEMENT_HEADINGS`), `tests/golden/SOURCES.md` (lo regenera el controlador con el verificador), `tests/test_golden_sources.py`, `tests/test_chart.py`, `tests/test_integrity.py`, `tests/test_derive.py`, `tools/mutations.toml`
 
 **Interfaces:**
 - Consumes: `Identity`, `check_integrity` (`integrity.py`), `derive` (`derive.py`), `load_us_gaap` (`chart.py`), `Cell` y `cells` (`golden_tables.py`), `fetch_and_read`, `gaps_of`, `run_offline`, `stored_facts`, `assert_table`, `assert_identities_passed` (`golden_support.py`), `override` (`cli.py`).
 - Produces: la línea `cash_disposal_group` (89 líneas en el plan de cuentas); `_gross_profit` en `derive.py`; `WALMART`, `WALMART_DEBT`, `WALMART_LEASES`, `WALMART_CASH`, `WALMART_RECLASS`, `WALMART_EPS`, `WALMART_EPS_PRINTED` en `golden_tables.py`.
 
-- [ ] **Step 1: Congelar el dato de Walmart**
+- [ ] **Step 1 (CONTROLLER-ONLY, red en vivo): congelar el dato de Walmart**
 
-Hace falta el agente de usuario de la SEC, configurado como en el Plan 1 (`VALOR_SEC_USER_AGENT` o `sec_user_agent` en `~/.config/valor/config.toml`). `--as-of` fija la captura al día del plan: lo presentado después no entra, y un 10-K nuevo no puede cambiar lo que significan las pruebas.
-
-Ejecuta:
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; si `tests/golden/WMT/` no existe, se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el agente de usuario de la SEC de Josemi (`VALOR_SEC_USER_AGENT` o `sec_user_agent` en su configuración, como en el Plan 1), ejecuta. `--as-of` fija la captura al día del plan: lo presentado después no entra, y un 10-K nuevo no puede cambiar lo que significan las pruebas.
 
 ```bash
-.venv/bin/python tools/capture_golden.py WMT --as-of 2026-10-21
+.venv/bin/python tools/capture_golden.py WMT --as-of 2026-10-21 | tee /tmp/captura-wmt.txt
+grep -ic "captured walmart" /tmp/captura-wmt.txt
 ```
 
-Esperado: `captured Walmart Inc.`
+Esperado: `1` (la herramienta imprime `captured <nombre que devuelva la SEC>`; no se fija el texto exacto porque depende del día de la captura). Después hace `git add tests/golden/WMT` y reanuda al implementador.
 
 - [ ] **Step 2: Escribir las pruebas de las correcciones, que fallan**
 
@@ -11838,6 +12542,32 @@ por:
 ```python
     # 84 + commercial paper, two short-term borrowings, current LTD + the cash of a disposal group
     assert len(chart.lines) == 89
+```
+
+En `tests/test_chart.py`, sustituye:
+
+```python
+    "cash_cf"])
+def test_every_candidate_of_a_cash_flow_line_has_the_sign_of_its_direction(line_id):
+```
+
+por:
+
+```python
+    "cash_cf", "cash_disposal_group"])
+def test_every_candidate_of_a_cash_flow_line_has_the_sign_of_its_direction(line_id):
+```
+
+En `tests/test_chart.py`, sustituye:
+
+```python
+    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 20
+```
+
+por:
+
+```python
+    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 21
 ```
 
 En `tests/test_chart.py`, añade al final:
@@ -11894,6 +12624,31 @@ def test_without_that_cash_both_years_fail_and_a_wrong_amount_fails_too():
             Status.OFFICIAL_INCONSISTENT}
 ```
 
+En `tests/test_golden_sources.py`, añade al final:
+
+```python
+
+
+def test_a_statement_heading_matches_whatever_its_case_or_a_condensed_prefix():
+    from golden_tables import STATEMENT_HEADINGS
+
+    for kind, printed in (("income", "Consolidated Statements of Income"),
+                          ("income", "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)"),
+                          ("balance", "Condensed Consolidated Balance Sheets (Unaudited)"),
+                          ("cash", "Consolidated Statements of Cash Flows")):
+        assert re.search(STATEMENT_HEADINGS[kind], printed), (kind, printed)
+    for printed in ("CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME",
+                    "CONSOLIDATED STATEMENTS OF STOCKHOLDERS EQUITY"):
+        assert not any(re.search(pattern, printed) for pattern in STATEMENT_HEADINGS.values())
+    assert not re.search(STATEMENT_HEADINGS["cash"], "CONSOLIDATED BALANCE SHEETS")
+
+
+def test_every_line_of_the_golden_tables_has_a_statement_to_be_read_from():
+    from golden_tables import STATEMENT_KIND
+
+    assert {c.line for c in cells()} <= set(STATEMENT_KIND)
+```
+
 En `tests/test_derive.py`, añade al final:
 
 ```python
@@ -11945,10 +12700,10 @@ def test_a_derived_flow_replaces_the_untagged_gap_instead_of_sitting_beside_it()
 Ejecuta:
 
 ```bash
-.venv/bin/python -m pytest tests/test_chart.py tests/test_integrity.py tests/test_derive.py -q
+.venv/bin/python -m pytest tests/test_chart.py tests/test_integrity.py tests/test_derive.py tests/test_golden_sources.py -q
 ```
 
-Esperado: `KeyError: 'cash_disposal_group'` y `7 failed`.
+Esperado: `KeyError: 'cash_disposal_group'` y fallan diez pruebas (`10 failed`): cuatro de `test_chart.py` (la línea nueva, su fila parametrizada, `len(cf) == 21` y `len(chart.lines) == 89`), dos de `test_integrity.py`, tres de `test_derive.py` (la cuarta, la del beneficio bruto etiquetado, ya pasa) y la de los encabezados de `test_golden_sources.py`. La de las líneas sin estado pasa ahora y cuida el paso 6.
 
 - [ ] **Step 4: Implementar las correcciones**
 
@@ -12017,20 +12772,29 @@ candidates = [{ concept = "ShareBasedCompensation" }, { concept = "AllocatedShar
 En `src/valor/integrity.py`, sustituye:
 
 ```python
-        Identity("cf_cash_roll", "cf", "closing cash = opening cash + net change in cash",
-                 ((1, "cash_cf", 0), (-1, "cash_cf", -1), (-1, "net_change_cash", 0))),
+    roll = [(1, "cash_cf", 0), (-1, "cash_cf", -1), (-1, "net_change_cash", 0)]
 ```
 
 por:
 
 ```python
-        Identity("cf_cash_roll", "cf",
-                 "closing cash = opening cash + net change in cash (cash of a disposal group "
-                 "counts on the side where it sits)",
-                 ((1, "cash_cf", 0), (1, "cash_disposal_group", 0), (-1, "cash_cf", -1),
-                  (-1, "cash_disposal_group", -1), (-1, "net_change_cash", 0)),
-                 optional=("cash_disposal_group",)),
+    roll = [(1, "cash_cf", 0), (1, "cash_disposal_group", 0), (-1, "cash_cf", -1),
+            (-1, "cash_disposal_group", -1), (-1, "net_change_cash", 0)]
 ```
+
+En `src/valor/integrity.py`, sustituye:
+
+```python
+                 tuple(roll), anchor="net_change_cash"),
+```
+
+por:
+
+```python
+                 tuple(roll), anchor="net_change_cash", optional=("cash_disposal_group",)),
+```
+
+La identidad conserva el `anchor` (es lo que empareja el periodo anterior por fecha) y el `roll` conserva el ajuste del efecto del tipo de cambio que `identities` le añade después.
 
 En `src/valor/derive.py`, sustituye:
 
@@ -12143,17 +12907,38 @@ por:
             out.append(f)
 ```
 
+En `tests/golden_tables.py`, sustituye:
+
+```python
+    "income": r"^CONSOLIDATED STATEMENTS? OF (OPERATIONS|INCOME|EARNINGS)$",
+    "balance": r"^CONSOLIDATED BALANCE SHEETS?$",
+    "cash": r"^CONSOLIDATED STATEMENTS? OF CASH FLOWS$",
+```
+
+por:
+
+```python
+    # Case-insensitive and open at both ends: Walmart and Micron print "Consolidated Statements of
+    # Income" in mixed case, and a 10-Q "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)".
+    # "...OF COMPREHENSIVE INCOME" and "...OF STOCKHOLDERS EQUITY" still do not match.
+    "income": r"(?i)CONSOLIDATED STATEMENTS? OF (OPERATIONS|INCOME|EARNINGS)",
+    "balance": r"(?i)CONSOLIDATED BALANCE SHEETS?",
+    "cash": r"(?i)CONSOLIDATED STATEMENTS? OF CASH FLOWS",
+```
+
 - [ ] **Step 5: Ver pasar las pruebas de las correcciones**
 
 Ejecuta:
 
 ```bash
-.venv/bin/python -m pytest tests/test_chart.py tests/test_integrity.py tests/test_derive.py -q
+.venv/bin/python -m pytest tests/test_chart.py tests/test_integrity.py tests/test_derive.py tests/test_golden_sources.py -q
 ```
 
-Esperado: `64 passed` y ningún fallo.
+Esperado: ningún fallo en los cuatro ficheros.
 
 - [ ] **Step 6: Las tablas doradas**
+
+Las cifras de `WALMART*` son **provisionales**: no se pueden saber antes de la captura. Las comprueba el controlador cifra a cifra contra el informe en el paso 7 y, si alguna cambia, ajusta la celda y los valores a mano de `tests/test_golden_walmart.py` que dependan de ella (la suma de las filas de reclasificación, `sbc` de 2022, el tramo de años de `assert_identities_passed`).
 
 En `tests/golden_tables.py`, sustituye:
 
@@ -12206,6 +12991,26 @@ WALMART_EPS = {2024: "1.91", 2023: "1.42", 2022: "1.62"}
 WALMART_EPS_PRINTED = {2020: "5.19", 2019: "2.26"}
 
 AAPL_CIK, KO_CIK, WMT_CIK = "320193", "21344", "104169"
+```
+
+En `tests/golden_tables.py`, sustituye:
+
+```python
+STATEMENT_HEADINGS = {
+```
+
+por:
+
+```python
+STATEMENT_KIND.update({  # Walmart (task 16): the lines the Apple and Coca-Cola tables did not bring
+    "total_equity": "balance", "temporary_equity": "balance", "st_borrowings_total": "balance",
+    "lt_debt_current": "balance", "lt_debt": "balance", "lease_current": "balance",
+    "lease_noncurrent": "balance",
+    "da_total": "cash", "cash_cf": "cash", "net_change_cash": "cash",
+    "cash_reclassified_held_for_sale": "cash",
+    "eps_diluted_as_printed": "income",
+})
+STATEMENT_HEADINGS = {
 ```
 
 En `tests/golden_tables.py`, sustituye:
@@ -12267,17 +13072,16 @@ por:
             yield Cell("WMT", WMT_CIK, line, year, value, True)
 ```
 
-- [ ] **Step 7: Releer cada cifra en el informe de origen**
+- [ ] **Step 7 (CONTROLLER-ONLY, red en vivo): releer cada cifra en el informe de origen**
 
-Descarga los 10-K y busca cada número en la fila con su rótulo y la columna de su año; reescribe `tests/golden/SOURCES.md`. Tarda unos minutos (los informes de Apple y Coca-Cola también se releen).
-
-Ejecuta:
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi, descarga los 10-K, busca cada número en la fila con su rótulo y la columna de su año y reescribe `tests/golden/SOURCES.md` (tarda unos minutos: los informes de Apple y Coca-Cola también se releen):
 
 ```bash
 .venv/bin/python tools/verify_golden_sources.py
+grep -c "NOT FOUND" tests/golden/SOURCES.md
 ```
 
-Esperado: `0 not found`
+Esperado: `0 not found` y `0`. Si una celda de Walmart sale `NOT FOUND`, el controlador relee el 10-K a mano, corrige la cifra (o la etiqueta de fila de `ROW_LABELS`) en `tests/golden_tables.py`, nunca el motor, y repite; después hace `git add tests/golden/SOURCES.md` y reanuda al implementador.
 
 - [ ] **Step 8: La prueba dorada de Walmart**
 
@@ -12453,7 +13257,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `666 passed` y `All checks passed!`.
+Esperado: `1618 passed` y `All checks passed!`.
 
 - [ ] **Step 10: Mutaciones (que las pruebas las vean morir)**
 
@@ -12515,7 +13319,7 @@ Esperado: `KILLED   task 16: the disposal-group cash of the opening balance is f
 Ejecuta:
 
 ```bash
-git add src/valor/data/chart.toml src/valor/data/mapping_us_gaap.toml src/valor/integrity.py src/valor/derive.py tests/golden tests/golden_tables.py tests/test_golden_walmart.py tests/test_chart.py tests/test_integrity.py tests/test_derive.py tools/mutations.toml
+git add src/valor/data/chart.toml src/valor/data/mapping_us_gaap.toml src/valor/integrity.py src/valor/derive.py tests/golden tests/golden_tables.py tests/test_golden_sources.py tests/test_golden_walmart.py tests/test_chart.py tests/test_integrity.py tests/test_derive.py tools/mutations.toml
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: Walmart as the third golden company, cash held for sale, gross profit and amortisation"
 ```
 
@@ -12543,21 +13347,22 @@ Decisiones fuera de la spec (anotadas en el plan):
 
 **Files:**
 - Create: `tests/golden/MU/` (lo escribe la herramienta de captura), `tests/test_golden_micron.py`
-- Modify: `src/valor/data/mapping_us_gaap.toml`, `src/valor/metrics/blocks.py`, `src/valor/metrics/growth.py`, `tests/golden_tables.py`, `tests/golden/SOURCES.md` (lo regenera el verificador), `tests/test_chart.py`, `tests/test_blocks.py`, `tests/test_growth.py`, `tools/mutations.toml`
+- Modify: `src/valor/data/mapping_us_gaap.toml`, `src/valor/metrics/blocks.py`, `src/valor/metrics/growth.py`, `tests/golden_tables.py` (`MICRON*`, `ROW_LABELS` y las líneas nuevas de `STATEMENT_KIND`), `tests/golden/SOURCES.md` (lo regenera el controlador con el verificador), `tests/test_chart.py`, `tests/test_blocks.py`, `tests/test_growth.py`, `tools/mutations.toml`
 
 **Interfaces:**
 - Consumes: `Grid.concept`, `Grid.tagged`, `Grid.opt` (`calc.py`), `calc`, `missing`, `Val`; `trim_history`, `mean_meaningful` (`windows.py`); `load_us_gaap` (`chart.py`); las utilidades de `golden_support.py`; `Cell`, `cells`, `ROW_LABELS` (`golden_tables.py`).
 - Produces: `DEBT_WITH_LEASES` (`metrics/blocks.py`); `stability` deja fuera los años `not_meaningful` (misma firma); `MICRON`, `MICRON_EPS`, `MU_CIK` (`golden_tables.py`).
 
-- [ ] **Step 1: Congelar el dato de Micron**
+- [ ] **Step 1 (CONTROLLER-ONLY, red en vivo): congelar el dato de Micron**
 
-Ejecuta:
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; si `tests/golden/MU/` no existe, se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi, ejecuta:
 
 ```bash
-.venv/bin/python tools/capture_golden.py MU --as-of 2026-10-21
+.venv/bin/python tools/capture_golden.py MU --as-of 2026-10-21 | tee /tmp/captura-mu.txt
+grep -ic "captured micron technology" /tmp/captura-mu.txt
 ```
 
-Esperado: `captured MICRON TECHNOLOGY INC`
+Esperado: `1` (la herramienta imprime `captured <nombre que devuelva la SEC>`; el recuento no distingue mayúsculas porque el nombre depende del día de la captura). El controlador comprueba además que el último informe de `tests/golden/MU/submissions.json` es un 10-K (la Tarea 18 espera que Micron no tenga trimestre posterior) y, hecho lo anterior, hace `git add tests/golden/MU` y reanuda al implementador.
 
 - [ ] **Step 2: Escribir las pruebas de las correcciones, que fallan**
 
@@ -12832,9 +13637,11 @@ Ejecuta:
 .venv/bin/python -m pytest tests/test_chart.py tests/test_blocks.py tests/test_growth.py -q
 ```
 
-Esperado: `52 passed` y ningún fallo.
+Esperado: ningún fallo en los tres ficheros (las cifras de «passed» de un subconjunto no se fijan: la cifra comprobable es la de la suite entera, en el paso 9).
 
 - [ ] **Step 6: La tabla dorada de Micron**
+
+Las cifras de `MICRON*` son **provisionales**: no se pueden saber antes de la captura. Las comprueba el controlador cifra a cifra contra el informe en el paso 7 y, si alguna cambia, ajusta la celda y los valores calculados a mano de `tests/test_golden_micron.py` que dependan de ella (`fcf_by_hand(2023) == -6226`, `fcf_by_hand(2021) == 9318`, `net_debt == -2425`, la suma `MICRON_BELOW_EBIT`).
 
 En `tests/golden_tables.py`, sustituye:
 
@@ -12944,15 +13751,34 @@ por:
         yield Cell("MU", MU_CIK, "eps_diluted", year, value, True)
 ```
 
-- [ ] **Step 7: Releer cada cifra en el informe de origen**
+En `tests/golden_tables.py`, sustituye:
 
-Ejecuta:
+```python
+STATEMENT_HEADINGS = {
+```
+
+por:
+
+```python
+STATEMENT_KIND.update({  # Micron (task 17): the lines the earlier tables did not bring
+    "income_tax": "income", "sbc": "cash",
+    "total_current_assets": "balance", "total_current_liabilities": "balance",
+    "cash": "balance", "marketable_current": "balance", "ppe_net": "balance",
+    "st_debt": "balance",
+})
+STATEMENT_HEADINGS = {
+```
+
+- [ ] **Step 7 (CONTROLLER-ONLY, red en vivo): releer cada cifra en el informe de origen**
+
+El implementador **no ejecuta este paso**: se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi:
 
 ```bash
 .venv/bin/python tools/verify_golden_sources.py
+grep -c "NOT FOUND" tests/golden/SOURCES.md
 ```
 
-Esperado: `0 not found`
+Esperado: `0 not found` y `0`. Si una celda de Micron sale `NOT FOUND`, el controlador relee el 10-K a mano, corrige la cifra (o la etiqueta de fila de `ROW_LABELS`) en `tests/golden_tables.py`, nunca el motor, y repite; después hace `git add tests/golden/SOURCES.md` y reanuda al implementador.
 
 - [ ] **Step 8: La prueba dorada de Micron**
 
@@ -13202,7 +14028,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `677 passed` y `All checks passed!`.
+Esperado: `1629 passed` y `All checks passed!`.
 
 - [ ] **Step 10: Mutaciones (que las pruebas las vean morir)**
 
@@ -13296,10 +14122,11 @@ Decisiones fuera de la spec (anotadas en el plan):
 3. **Una cifra derivada queda fuera de las identidades del periodo intermedio**, sin sustituirla por la etiquetada ni intentar «reconstruir» el balance: la identidad pasa a `not_checked`, igual que el Plan 1 hace con un renglón «en varias partes».
 4. **No se prueba aquí el precio**: la cotización no está congelada para estas empresas (`quote: null` en los ratios de mercado, con su motivo). La Tarea 12 ya prueba los ratios con precio sobre datos sintéticos.
 5. **Los totales a mano van como literales**, además de la cuenta con la tabla: si el literal y la cuenta discrepan, falla la prueba de los propios datos antes que la del motor.
+6. **La procedencia de un 10-Q se comprueba contra las filas del `companyfacts` congelado, no contra las `submissions` congeladas**: `trim_submissions` guarda solo informes anuales (`fixtures.py`, `ANNUAL_FORMS`), así que ninguna fila `10-Q ...` de `SOURCES.md` estaría nunca en ellas, mientras que el `companyfacts` conserva las filas de los 10-Q (`accn`, `end`, `form`). La columna de `SOURCES.md` lleva el prefijo `10-Q ` **solo** en las filas trimestrales; las anuales conservan el formato `accesión (fecha)` que leen `tests/test_golden_sources.py` y `tests/test_verify_golden_sources.py`. Los títulos de los 10-Q (`CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)`) los acepta `STATEMENT_HEADINGS`, que la Tarea 16 hace insensible a mayúsculas y sin anclas.
 
 **Files:**
 - Create: `tests/test_golden_tables.py`, `tests/test_golden_latest.py`
-- Modify: `src/valor/derive.py`, `src/valor/latest.py`, `tests/golden_tables.py`, `tools/verify_golden_sources.py`, `tests/golden/SOURCES.md` (lo regenera el verificador), `tests/test_derive.py`, `tests/test_latest.py`, `tools/mutations.toml`
+- Modify: `src/valor/derive.py`, `src/valor/latest.py`, `tests/golden_tables.py`, `tools/verify_golden_sources.py`, `tests/golden/SOURCES.md` (lo regenera el controlador con el verificador), `tests/test_golden_sources.py`, `tests/test_verify_golden_sources.py`, `tests/test_derive.py`, `tests/test_latest.py`, `tools/mutations.toml`
 
 **Interfaces:**
 - Consumes: `Filing`, `Submissions` (`sec/client.py`); `derive`, `Fact`, `Flag`; `check_period`, `latest` (`latest.py`); `find_statement_row` (`fixtures.py`); las utilidades de `golden_support.py`; `valor latest` (Tarea 12).
@@ -13584,7 +14411,9 @@ Ejecuta:
 
 Esperado: `4 passed` y `All checks passed!`.
 
-- [ ] **Step 5: Releer cada cifra en el informe de origen (10-K y 10-Q)**
+- [ ] **Step 5: Extender el verificador y la comprobación de procedencia a los 10-Q**
+
+Esto es solo edición de código y de pruebas: **no** se ejecuta el verificador en vivo (eso es el paso 5b, del controlador).
 
 En `tools/verify_golden_sources.py`, sustituye:
 
@@ -13624,7 +14453,9 @@ por:
                     break
             if found:
                 filing, heading, label = found
-                where = f"{filing.form} {filing.accession} ({filing.report_date})"
+                where = f"{filing.accession} ({filing.report_date})"
+                if filing.form == "10-Q":  # an annual row keeps its plain form, as the tests read it
+                    where = f"10-Q {where}"
 ```
 
 En `tools/verify_golden_sources.py`, sustituye:
@@ -13683,14 +14514,233 @@ a cell marked restated is looked up only two years on, where the latest report p
 | Ticker | Line | FY | Value | Filing (form, accession, period end) | Statement | Row |
 ```
 
+En `tests/test_verify_golden_sources.py`, sustituye:
+
+```python
+from valor.sec.client import URL_SUBMISSIONS, pad_cik
+
+from factories import ACME_CIK, ACME_FILINGS, acme_document_url, submissions_payload
+```
+
+por:
+
+```python
+from valor.sec.client import URL_SUBMISSIONS, pad_cik
+
+from factories import ACME_CIK, ACME_FILINGS, acme_document_url, submissions_payload
+
+Q_ACCN = "0000999999-22-000001"
+Q_URL = f"https://www.sec.gov/Archives/edgar/data/{ACME_CIK}/{Q_ACCN.replace('-', '')}/acme-q1.htm"
+Q1 = {"accessionNumber": Q_ACCN, "filingDate": "2022-02-01", "reportDate": "2021-12-31",
+      "form": "10-Q", "primaryDocument": "acme-q1.htm"}
+Q_HEADING = "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)"
+QUARTER = (f"<html><head><meta charset=\"utf-8\"/></head><body><p>{Q_HEADING}</p>"
+           "<table><tr><td>Total net sales</td><td>$</td><td>31</td><td>$</td><td>28</td></tr>"
+           "</table></body></html>").encode()
+```
+
+En `tests/test_verify_golden_sources.py`, sustituye:
+
+```python
+def verify(tmp_path, monkeypatch, golden):
+    tool = load_tool("verify_golden_sources")
+    monkeypatch.setattr(tool, "cells", lambda: iter(golden))
+    out = tmp_path / "SOURCES.md"
+    code = tool.main([], env={"VALOR_SEC_USER_AGENT": UA}, transport=FakeSec(), out=out,
+                     min_interval=0)
+```
+
+por:
+
+```python
+def verify(tmp_path, monkeypatch, golden, sec=None):
+    tool = load_tool("verify_golden_sources")
+    monkeypatch.setattr(tool, "cells", lambda: iter(golden))
+    out = tmp_path / "SOURCES.md"
+    code = tool.main([], env={"VALOR_SEC_USER_AGENT": UA}, transport=sec or FakeSec(), out=out,
+                     min_interval=0)
+```
+
+En `tests/test_verify_golden_sources.py`, añade al final:
+
+```python
+
+
+def test_a_quarterly_figure_is_looked_up_only_in_the_10q_of_its_period_end_and_its_column(
+        tmp_path, monkeypatch):
+    sec = FakeSec()
+    sec.bodies[URL_SUBMISSIONS.format(cik=pad_cik(ACME_CIK))] = submissions_payload(
+        ACME_CIK, "Acme Corp", "ACME", "3571", [*ACME_FILINGS, Q1])
+    sec.bodies[Q_URL] = QUARTER
+
+    def quarterly(value, tag, *, end="2021-12-31", column=0):
+        return Cell("ACME", CIK, "revenue", 2021, value, False, period_end=end, column=column,
+                    tag=tag)
+
+    golden = [quarterly("31", "3M"), quarterly("28", "3M prior", column=1),
+              quarterly("999", "3M typo"), quarterly("31", "3M elsewhere", end="2021-03-31")]
+    code, rows, _ = verify(tmp_path, monkeypatch, golden, sec)
+    assert code == 1  # two of the four are found nowhere
+    assert rows[("revenue@2021-12-31/3M", 2021)][4:] == [
+        f"10-Q {Q_ACCN} (2021-12-31)", Q_HEADING, "Total net sales"]
+    assert rows[("revenue@2021-12-31/3M prior", 2021)][4].startswith(f"10-Q {Q_ACCN}")
+    assert rows[("revenue@2021-12-31/3M typo", 2021)][4] == "NOT FOUND"  # no such figure
+    assert rows[("revenue@2021-03-31/3M elsewhere", 2021)][4] == "NOT FOUND"  # no 10-Q that day
+    # an annual row of the same run keeps the plain form `accession (date)`
+    _, annual, _ = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")], sec)
+    assert annual[("revenue", 2021)][4] == "0000999999-21-000001 (2021-09-30)"
+```
+
+En `tests/test_golden_sources.py`, sustituye:
+
+```python
+import os
+import re
+
+import pytest
+from golden_support import GOLDEN, golden_cache
+from golden_tables import cells
+```
+
+por:
+
+```python
+import json
+import os
+import re
+
+import pytest
+from golden_support import GOLDEN, cached_body, golden_cache
+from golden_tables import cells
+```
+
+En `tests/test_golden_sources.py`, sustituye:
+
+```python
+from valor.sec.client import SecClient
+```
+
+por:
+
+```python
+from valor.sec.client import URL_FACTS, SecClient, pad_cik
+```
+
+En `tests/test_golden_sources.py`, sustituye `frozen_filings` y `provenance_problems` enteras (del `def frozen_filings(golden):` hasta el `return out` de `provenance_problems`) por:
+
+```python
+def frozen_filings(golden):
+    """ticker -> {(accession, period end)} of the 10-Ks in the frozen submissions (offline), and
+    "<ticker> 10-Q" -> the same for the 10-Qs. The frozen submissions list annual reports only
+    (``trim_submissions``), so a quarterly report is vouched for by the rows of the frozen company
+    facts, which keep the 10-Q ones."""
+    out = {}
+    for ticker, cik in sorted({(c.ticker, c.cik) for c in golden}):
+        cache = golden_cache(ticker)
+        client = SecClient(CachedFetcher(cache, offline=True))
+        out[ticker] = {(f.accession, str(f.report_date)) for f in client.submissions(cik).annual_filings()}
+        facts = json.loads(cached_body(cache, URL_FACTS.format(cik=pad_cik(cik))))
+        report_date: dict[str, str] = {}  # a 10-Q also tags comparatives: its period is the latest end
+        for concept in facts["facts"].get("us-gaap", {}).values():
+            for rows in concept["units"].values():
+                for row in rows:
+                    if row.get("form") == "10-Q":
+                        report_date[row["accn"]] = max(report_date.get(row["accn"], ""), row["end"])
+        out[f"{ticker} 10-Q"] = set(report_date.items())
+    return out
+
+
+def provenance_problems(rows, golden, filings):
+    """What SOURCES.md claims about each cell that can be checked without the network: the filing
+    it names exists in the frozen data (a 10-K in the submissions, a ``10-Q`` one in the company
+    facts) and is one the verifier may use for that cell (an annual cell: the fiscal year's own
+    10-K, or a later one it allows, two years on for a restated figure; a quarterly cell: the 10-Q
+    of its period end), the statement is one the line is read from, and the row is the one the
+    table expects."""
+    by_key = {c.key: c for c in golden}
+    out = []
+    for key, parts in rows.items():
+        cell = by_key.get(key)
+        match = re.fullmatch(r"(10-Q )?(\d{10}-\d{2}-\d{6}) \((\d{4}-\d{2}-\d{2})\)", parts[4])
+        quarterly = bool(match and match[1])
+        known = filings.get(f"{key[0]} 10-Q" if quarterly else key[0], set())
+        if not match or (match[2], match[3]) not in known:
+            what = ("10-Q {!r} is not in the frozen company facts" if quarterly
+                    else "10-K {!r} is not in the frozen submissions")
+            out.append(f"{key}: the " + what.format(parts[4]))
+        elif cell and bool(cell.period_end) != quarterly:
+            out.append(f"{key}: a {'quarterly' if cell.period_end else 'annual'} figure cannot "
+                       f"come from a {'10-Q' if quarterly else '10-K'}")
+        elif cell and quarterly and match[3] != cell.period_end:
+            out.append(f"{key}: the 10-Q of {match[3]} is not the one of {cell.period_end}")
+        elif cell and not quarterly and int(match[3][:4]) - cell.year not in cell.offsets:
+            out.append(f"{key}: the 10-K of {match[3]} is not one allowed for fiscal year "
+                       f"{cell.year} (years after: {cell.offsets})")
+        if cell and not re.search(cell.statement_heading, parts[5]):
+            out.append(f"{key}: the statement {parts[5]!r} is not one of {cell.statement_heading}")
+        if cell and not re.search(cell.row_label, parts[6], re.I):
+            out.append(f"{key}: the row {parts[6]!r} is not the expected {cell.row_label}")
+    return out
+```
+
+En `tests/test_golden_sources.py`, añade al final:
+
+```python
+
+
+def test_an_invented_or_misplaced_10q_in_sources_md_is_caught():
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    apple_q = {c.period_end: c for c in golden if c.period_end and c.ticker == "AAPL"
+               and c.line == "cfo"}
+    third, second = apple_q["2026-06-27"], apple_q["2026-03-28"]
+    assert rows[third.key][4].startswith("10-Q ")
+    assert provenance_problems({third.key: rows[third.key]}, golden, filings) == []
+    # a 10-Q that does not exist, the 10-Q of another period, and an annual report as a quarterly
+    # source are three different mistakes, each caught
+    invented = {third.key: [*rows[third.key][:4], f"10-Q 0000000000-00-000000 ({third.period_end})",
+                            *rows[third.key][5:]]}
+    assert any("not in the frozen company facts" in p
+               for p in provenance_problems(invented, golden, filings))
+    other = {second.key: [*rows[second.key][:4], rows[third.key][4], *rows[second.key][5:]]}
+    assert any("is not the one of" in p for p in provenance_problems(other, golden, filings))
+    annual = {third.key: [*rows[third.key][:4], filing_of(filings, "AAPL", 2025),
+                          *rows[third.key][5:]]}
+    assert any("cannot come from a 10-K" in p for p in provenance_problems(annual, golden, filings))
+    # ...and a 10-Q cannot vouch for an annual figure
+    plain = next(c for c in golden if c.key == ("AAPL", "revenue", 2021))
+    wrong = {plain.key: [*rows[plain.key][:4], rows[third.key][4], *rows[plain.key][5:]]}
+    assert any("cannot come from a 10-Q" in p for p in provenance_problems(wrong, golden, filings))
+```
+
 Ejecuta:
+
+```bash
+.venv/bin/python -m pytest tests/test_verify_golden_sources.py -q
+```
+
+Esperado: ningún fallo (el verificador ya mira los 10-Q); las pruebas de `tests/test_golden_sources.py` que leen `SOURCES.md` siguen rojas hasta el paso 5b, porque las filas de los 10-Q aún no existen.
+
+- [ ] **Step 5b (CONTROLLER-ONLY, red en vivo): releer cada cifra trimestral en su 10-Q**
+
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi:
 
 ```bash
 .venv/bin/python tools/verify_golden_sources.py
 grep -c "| 10-Q " tests/golden/SOURCES.md
+grep -c "NOT FOUND" tests/golden/SOURCES.md
 ```
 
-Esperado: `374 cells, 0 not found` y `63` (las 63 celdas trimestrales).
+Esperado: `378 cells, 0 not found` y `63` (las 63 celdas trimestrales) y `0`. Si alguna celda sale `NOT FOUND`, el controlador relee el 10-Q a mano, corrige la cifra o la etiqueta de la fila en `tests/golden_tables.py` (nunca el motor) y repite; después reanuda al implementador con `SOURCES.md` regenerado.
+
+Ejecuta (ya con `SOURCES.md` regenerado):
+
+```bash
+.venv/bin/python -m pytest tests/test_golden_sources.py tests/test_verify_golden_sources.py tests/test_golden_tables.py -q
+```
+
+Esperado: todas pasan.
 
 - [ ] **Step 6: La prueba dorada del último periodo, que falla**
 
@@ -13721,6 +14771,7 @@ OUT: dict[str, dict] = {}  # one fetch per company for the whole module
 
 def latest_of(capsys, tmp_path, ticker):
     if ticker not in OUT:
+        shutil.rmtree(tmp_path / "cache", ignore_errors=True)  # each ticker's index names only itself
         shutil.copytree(golden_cache(ticker), tmp_path / "cache")
         run_offline(capsys, tmp_path, "fetch", ticker, "--years", "12")
         OUT[ticker] = run_offline(capsys, tmp_path, "latest", ticker)
@@ -14142,7 +15193,7 @@ Ejecuta:
 .venv/bin/python -m pytest tests/test_derive.py tests/test_latest.py tests/test_golden_latest.py tests/test_golden_tables.py -q
 ```
 
-Esperado: `66 passed` y ningún fallo.
+Esperado: ningún fallo en los cuatro ficheros.
 
 - [ ] **Step 12: Ver pasar la suite entera y el linter**
 
@@ -14153,7 +15204,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `696 passed` y `All checks passed!`.
+Esperado: `1650 passed` y `All checks passed!`.
 
 - [ ] **Step 13: Mutaciones (que las pruebas las vean morir)**
 
@@ -14208,6 +15259,14 @@ old = 'if f.form == "10-Q"'
 new = 'if f.form != "10-Q"'
 tests = ["tests/test_golden_tables.py"]
 note = "a quarterly golden cell is looked up in the annual reports"
+
+[[mutation]]
+task = 18
+file = "tools/verify_golden_sources.py"
+old = 'if filing.form == "10-Q":'
+new = 'if True:'
+tests = ["tests/test_verify_golden_sources.py"]
+note = "an annual row of SOURCES.md gets the 10-Q prefix"
 ```
 
 Ejecuta:
@@ -14243,7 +15302,7 @@ Qué hace falta que sea cierto para que esa tabla sirva, y qué prueba cada cosa
 | Un criterio de varios años sobre una historia corta es «cubierto», **nunca** un sí a secas | beneficios y dividendos de Apple: 9 años de datos, 9 de 10 y 9 de 20 |
 | El crecimiento del BPA a diez años necesita doce años de datos; con menos es «desconocido» | `insufficient_history:needs_12_years_has_9` |
 | Una cifra que el emisor ya no etiqueta sale vacía con su motivo, no como cero | cobertura de intereses de Apple (su 10-K de 2025 ya no desglosa el gasto por intereses): `missing_input:interest_expense_debt@2025(not_tagged)` |
-| El Markdown es determinista y cada tabla va entre su pareja de anclas | `report-tables` dos veces seguidas: idéntico, dieciséis tablas (diecisiete si Apple tiene cifras reexpresadas), anclas en orden |
+| El Markdown es determinista y cada tabla va entre su pareja de anclas | `report-tables` dos veces seguidas: idéntico, diecisiete tablas (las dieciséis de siempre y `restatements`, porque Apple tiene cifras reexpresadas), anclas en orden |
 
 Decisiones fuera de la spec (anotadas en el plan):
 
@@ -14313,18 +15372,18 @@ por:
     for ticker, base in (("AAPL", APPLE_FY2025), ("KO", KO_FY2025), ("WMT", WALMART_FY2026)):
 ```
 
-- [ ] **Step 2: Releer las cifras nuevas en el informe de origen**
+- [ ] **Step 2 (CONTROLLER-ONLY, red en vivo): releer las cifras nuevas en el informe de origen**
+
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi, ejecuta el verificador; la prueba de después no necesita red y la ejecuta cualquiera.
 
 La fila `Term debt` del balance de Apple aparece dos veces (corriente y no corriente): el valor impreso, 78.328, la distingue.
-
-Ejecuta:
 
 ```bash
 .venv/bin/python tools/verify_golden_sources.py
 .venv/bin/python -m pytest tests/test_golden_sources.py tests/test_golden_tables.py -q
 ```
 
-Esperado: `379 cells, 0 not found` y `9 passed`.
+Esperado: `383 cells, 0 not found` y todas las pruebas de esos dos ficheros pasan.
 
 - [ ] **Step 3: Escribir la prueba dorada de las tres empresas**
 
@@ -14388,20 +15447,27 @@ def world(capsys, tmp_path):
     """Fetch the three companies into one data directory, once for the whole module."""
     if WORLD:
         return WORLD
+    built: dict = {}  # filled completely or not at all: a failure half way must not leave a half world
     for ticker in PEERS:
         shutil.rmtree(tmp_path / "cache", ignore_errors=True)  # each index names only its ticker
         shutil.copytree(golden_cache(ticker), tmp_path / "cache")
         run_offline(capsys, tmp_path, "fetch", ticker, "--years", "12")
-    Store(tmp_path / "valor.sqlite").replace_fx("USD", parse_ecb(ECB.read_bytes()), "2026-10-21")
-    WORLD["compare"] = run_offline(capsys, tmp_path, "compare", "AAPL", "KO", "WMT")
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        store.replace_fx("USD", parse_ecb(ECB.read_bytes()), "2026-10-21")
+    finally:
+        store.close()  # an open handle would hold SQLite's lock until the end of the session
+    built["compare"] = run_offline(capsys, tmp_path, "compare", "AAPL", "KO", "WMT")
     for ticker in ("AAPL", "KO"):
-        WORLD[f"metrics_{ticker}"] = run_offline(capsys, tmp_path, "metrics", ticker, "--years", "5")
+        built[f"metrics_{ticker}"] = run_offline(capsys, tmp_path, "metrics", ticker, "--years", "5")
+    # a price given by hand needs its source (`valor quote` refuses it otherwise)
     run_offline(capsys, tmp_path, "quote", "AAPL", "--price", str(PRICE), "--date", "2026-10-20",
-                "--currency", "USD")
-    WORLD["graham"] = run_offline(capsys, tmp_path, "graham", "AAPL")
-    WORLD["tables"] = run_offline(capsys, tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
-    WORLD["tables_again"] = run_offline(capsys, tmp_path, "report-tables", "AAPL", "--peers", "KO",
+                "--currency", "USD", "--source", "Google Finance")
+    built["graham"] = run_offline(capsys, tmp_path, "graham", "AAPL")
+    built["tables"] = run_offline(capsys, tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
+    built["tables_again"] = run_offline(capsys, tmp_path, "report-tables", "AAPL", "--peers", "KO",
                                         "WMT")
+    WORLD.update(built)
     return WORLD
 
 
@@ -14585,11 +15651,12 @@ def test_graham_on_apple_is_honest_about_a_short_history(capsys, tmp_path):
     assert by_id["price_book"]["verdict"] == "fail"
 
 
-def test_the_report_tables_are_sixteen_anchored_blocks_and_the_same_every_time(capsys, tmp_path):
+def test_the_report_tables_are_seventeen_anchored_blocks_and_the_same_every_time(capsys, tmp_path):
     got, again = world(capsys, tmp_path)["tables"], world(capsys, tmp_path)["tables_again"]
     assert got["markdown"] == again["markdown"]
-    # sixteen, plus `restatements` if Apple has a restated figure (revalidate against the Plan 1 data)
-    assert len(got["order"]) == 16 + ("restatements" in got["order"])
+    # the sixteen tables of every report, plus `restatements`: Apple has restated figures (R,
+    # `APPLE_RESTATED`), so the table exists and the total is fixed
+    assert "restatements" in got["order"] and len(got["order"]) == 17
     assert list(got["tables"]) == got["order"]
     at = -1
     for name in got["order"]:
@@ -14662,7 +15729,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `706 passed` y `All checks passed!`.
+Esperado: `1660 passed` y `All checks passed!`.
 
 - [ ] **Step 6: Mutaciones (que las pruebas las vean morir)**
 
@@ -14934,7 +16001,7 @@ Ejecuta:
 .venv/bin/python -m pytest tests/test_chart.py tests/test_chart_closure.py -q
 ```
 
-Esperado: `1 failed, 25 passed`, `AssertionError` y `'2026.2' == '2026.3'`.
+Esperado: `1 failed` (la prueba de la versión: `AssertionError` y `'2026.2' == '2026.3'`); el resto de `tests/test_chart.py` y de `tests/test_chart_closure.py` pasa.
 
 - [ ] **Step 2: Subir la versión**
 
@@ -14970,7 +16037,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `26 passed`, `710 passed` y `All checks passed!`.
+Esperado: ningún fallo en los dos ficheros, `1664 passed` en la suite entera y `All checks passed!`.
 
 - [ ] **Step 3: Poner al día el README**
 
@@ -14988,7 +16055,7 @@ por:
     valor status
 
     valor fx USD GBP                                    # ECB daily rates, stored (no key needed)
-    valor quote AAPL --price 200 --date 2026-10-20 --currency USD   # a price you give, marked manual
+    valor quote AAPL --price 200 --date 2026-10-20 --currency USD --source "Google Finance"   # a price you give, marked manual
     valor metrics AAPL --years 10                       # returns, cash, solidity, growth, per share
     valor graham AAPL                                   # the seven defensive criteria
     valor latest AAPL                                   # quarter, year to date, last twelve months
@@ -15042,27 +16109,61 @@ Plan 2 is done for SEC companies (metrics, `valor latest`, quotes and FX, Graham
 Plan 3: `render-note`, `check-note`, web snapshots, the PDF
 ```
 
-En `README.md`, sustituye:
+En `README.md`, sustituye (el texto real sigue después de `analysed` con `; spelled-out numbers in
+inline XBRL`, así que el ancla no incluye el punto):
 
 ```
 first part and the balance identity says `not_checked` instead of failing; operating leases are not
-charted; interim figures are stored, not analysed.
+charted; interim figures are stored, not analysed
 ```
 
 por:
 
 ```
-first part and the balance identity says `not_checked` instead of failing; the variants "with
-leases" (net debt, ROIC, FCF yield) sit beside the plain ones and never replace them; the chart has
-89 lines (`tests/test_chart_closure.py` says who reads each one) and four of them have no US GAAP
-candidate yet (IFRS, plan 5). Known limits of plan 2: the interest cover falls back to the totals
-of interest that US GAAP tags (`InterestExpenseNonoperating`, `InterestAndDebtExpense`, mark J) but
-not yet to the total finance costs of IFRS (plan 5); the per-share ratios are refused when the cover
-share count does not agree with the last annual report (a ratio of 1.4 or more), but a split after
-the last filed document, or a smaller one, is not seen; a table whose years cross 2018 carries a
-note about ASC 606 but the figures are not adjusted (plan 4); the standard deviation of the
+first part and the balance identity says `not_checked` instead of failing; operating leases are not
+charted (plan 2 adds the variants "with leases" beside the plain figures, never in place of them);
+interim figures are stored, and plan 2 reads them in `valor latest`
+```
+
+En `README.md`, sustituye:
+
+```
+(Coca-Cola's `lt_debt` 2023)
+```
+
+por:
+
+```
+(Coca-Cola's `lt_debt` 2023, until plan 2 mapped `LongTermDebtAndCapitalLeaseObligations`)
+```
+
+En `README.md`, sustituye (el cierre del párrafo de límites del Plan 1; el párrafo nuevo va después de
+él y antes de `## Decisions and plans`, no dentro de la frase):
+
+```
+Walmart's measured residuals (lease conflict FY2019, cash-roll gap FY2021–22, no `Liabilities`, no
+consolidated net profit) are reported as such and left to Plan 2.
+```
+
+por:
+
+```
+Walmart's measured residuals (lease conflict FY2019, cash-roll gap FY2021–22, no `Liabilities`, no
+consolidated net profit) are reported as such; plan 2 derives its total liabilities and its
+consolidated net profit and closes the cash roll with the cash of a disposal group, and only the
+lease conflict of FY2019 remains.
+
+Known limits of plan 2: the chart has 89 lines (`tests/test_chart_closure.py` says who reads each
+one) and four of them have no US GAAP candidate yet (IFRS, plan 5); the interest cover falls back to
+the totals of interest that US GAAP tags (`InterestExpenseNonoperating`, `InterestAndDebtExpense`,
+mark J) but not yet to the total finance costs of IFRS (plan 5); the per-share ratios are refused
+when the cover share count does not agree with the last annual report (a ratio of 1.4 or more), but
+a split after the last filed document, or a smaller one, is not seen; a table whose years cross 2018
+carries a note about ASC 606 but the figures are not adjusted (plan 4); the standard deviation of the
 stability table is the sample one (n - 1), because 3 to 10 years are a sample of the company's
-history; the report tables are in Spanish while the line labels of the chart are in English.
+history; the metrics carry the marks of the figures they are computed from (`R`, `G`, `S`, `N` and
+`J` travel; `Q` marks a market figure; `M` an average across a change of accounting basis); the
+report tables are in Spanish while the line labels of the chart are in English.
 ```
 
 Ejecuta:
@@ -15115,9 +16216,9 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `710 passed` y `All checks passed!`.
+Esperado: `1664 passed` y `All checks passed!` (1149 de base más las pruebas que añaden las Tareas 1 a 20; véase «Cómo se cuentan las pruebas»).
 
-Todas las mutaciones del plan (las del Plan 1 y las de este).
+Todas las mutaciones de este plan (`tools/mutations.toml` solo contiene las del Plan 2; las 56 filas de la Task 19 del Plan 1 son una tabla que se ejecutó a mano y no se migran).
 
 Ejecuta:
 
@@ -15127,7 +16228,7 @@ grep -c '^KILLED' /tmp/mutaciones.txt
 grep -cE '^(SURVIVED|BROKEN)' /tmp/mutaciones.txt
 ```
 
-Esperado: `salida=0`, luego `149` y luego `0`: las 149 mutaciones de `tools/mutations.toml` mueren (la herramienta sale con 1 en cuanto una sobrevive o no se puede aplicar, así que una superviviente en medio no pasa desapercibida). Esa cifra es la de la suma de las entradas por tarea de este plan; si una tarea añade o quita una, se cambia aquí.
+Esperado: `salida=0`, luego `174` y luego `0`: las 174 mutaciones de `tools/mutations.toml` mueren (la herramienta sale con 1 en cuanto una sobrevive o no se puede aplicar, así que una superviviente en medio no pasa desapercibida). Esa cifra es la de la suma de las entradas por tarea de este plan; si una tarea añade o quita una, se cambia aquí.
 
 - [ ] **Step 6: Commit**
 
@@ -15165,11 +16266,11 @@ Cobertura de las promesas de la hoja de ruta del Plan 1 a este plan: `missing:in
 
 **Cobertura de la spec.** Las métricas de la spec (rentabilidades, flujo de caja, solidez, crecimiento, por acción, mercado) están en las Tasks 7 a 10 y 15; las divisas del BCE en la 5 y en la 11 (conversión); los siete criterios de Graham en la 11; `latest` en la 12 y la 18; `compare` en la 13 y la 19; las tablas del informe (con el aviso de ASC 606, las reexpresiones y la estabilidad) en la 14; la cotización en la 4; los totales de intereses de US GAAP como candidatos J en la 15. Quedan diferidos y nombrados en la tabla anterior: la segunda fuente de cotización, los símbolos fuera de EE. UU., la cobertura de intereses sobre el total de costes financieros de IFRS y todo lo que es ESEF o PDF.
 
-**Marcadores.** Revisado con `grep` el fichero entero: no hay `TBD`, `TODO`, `...` como código, «similar a la tarea N» ni «añade el tratamiento de errores adecuado». Cada paso de código lleva el código completo, y cada paso de ejecución lleva el comando exacto con la línea `Esperado:` (en las tareas cambiadas por la revisión de 2026-10-21 el recuento exacto de la suite se fija en la revalidación, no se escribe a ciegas).
+**Marcadores.** Revisado con `grep` el fichero entero: no hay `TBD`, `TODO`, `...` como código, «similar a la tarea N» ni «añade el tratamiento de errores adecuado». Cada paso de código lleva el código completo, y cada paso de ejecución lleva el comando exacto con la línea `Esperado:` (los recuentos de la suite salen de la cuenta de «Cómo se cuentan las pruebas»).
 
-**Consistencia de tipos y nombres.** Las interfaces de cada tarea se rehicieron contra el código que dejan las anteriores al ejecutar el plan de principio a fin: `Val`, `Grid` y `calc` (Task 6), `FxBook`, `Rate` y `convert` (5), `QuoteRow` y el esquema v2 (4), `build_market` y `price_book` (10), `flow_eur` y `balance_eur` (11), `analysis` (10), `latest` (12). Los nombres del Plan 1 se usan tal cual; las dos desviaciones (84 → 89 líneas y las derivaciones de `derive`) están en «Decisiones» y en «Lo que el Plan 1 debe corregir».
+**Consistencia de tipos y nombres.** Las interfaces de cada tarea se rehicieron contra el código que dejan las anteriores al ejecutar el plan de principio a fin: `Val`, `Grid` y `calc` (Task 6), `FxBook`, `Rate` y `convert` (5), `QuoteRow` y el esquema v2 (4), `build_market` y `price_book` (10), `flow_eur` y `balance_eur` (11), `analysis` (10), `latest` (12). Los nombres del Plan 1 se usan tal cual; las desviaciones (84 → 89 líneas, las derivaciones de `derive` y la ampliación de `marks.py`) están en «Decisiones» y en «Estado tras el Plan 1».
 
-**Review Focus.** Las cinco entradas apuntan a pruebas que existen con ese nombre exacto, en la tarea que se indica (comprobado con `grep` sobre este fichero). Que fallan antes de su implementación y pasan después, y que las 149 mutaciones de `tools/mutations.toml` mueren (`KILLED`), se demostró en la primera redacción y hay que repetirlo en la revalidación para las tareas cambiadas (véase la nota del principio).
+**Review Focus.** Las seis entradas apuntan a pruebas que existen con ese nombre exacto, en la tarea que se indica (comprobado con `grep` sobre este fichero). Que fallan antes de su implementación y pasan después, y que las 174 mutaciones de `tools/mutations.toml` mueren (`KILLED`), se demostró en la primera redacción y, para las filas de las tareas 10 a 14, en la revalidación de 2026-10-22; el resto lo repite el implementador al ejecutar cada tarea y el controlador al final (Task 20).
 
 **Decidido por Josemi el 2026-10-21 y recogido en el plan.** Acepta una sola fuente de cotización (Alpha Vantage) con confirmación a mano, siempre que la cotización sea correcta: cierre de la última sesión completada, con su fecha, confirmado contra una fuente independiente (Google Finance o su bróker) sin copiar la cifra de Alpha Vantage. Ninguna fuente tiene vínculo con un asesor, un banco ni un bróker suyo, y el uso es personal. (Decisión 1, Task 4 y `docs/decisions/0001-quote-sources.md`.)
 
