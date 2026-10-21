@@ -750,6 +750,12 @@ with **no table split across pages**.
 
 ### Report template
 
+**Length.** Josemi (2026-10-21): the report has no length limit and must
+not be kept short. Only the summary is bound to one page. Every other
+section is as long as the evidence warrants: depth, sources and the
+reasoning behind each judgement come before brevity. What is cut is
+padding and repetition, never evidence, counter-arguments or gaps.
+
 One Markdown note per company and date in the vault, at
 `Inversión/Análisis/<Company> (<TICKER>) <YYYY-MM-DD>.md`, in Spanish, with
 the engine's JSON and the check result beside it (same name, `.json` and
