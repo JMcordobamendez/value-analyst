@@ -1,17 +1,24 @@
+import json
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
-from valor.http import CachedFetcher
+from valor.http import CachedFetcher, FetchError, seed_cache
 from valor.sec.client import (
+    ANNUAL_FORMS,
+    URL_FACTS,
+    URL_SUBMISSIONS,
     URL_SUBMISSIONS_PAGE,
+    URL_TICKERS,
+    Filing,
     SecClient,
     UnsupportedQuery,
     document_url,
     is_financial_sic,
     pad_cik,
 )
-from valor.sec.facts import parse_companyfacts
+from valor.sec.facts import RawFact, parse_companyfacts
 
 from factories import facts_payload, seed_sec, seed_tickers
 
@@ -155,3 +162,193 @@ def test_a_refusal_on_an_archive_page_stops_the_pagination(tmp_path):
     assert len(sub.unavailable) == 3
     assert all(u.startswith("source_unavailable:") for u in sub.unavailable)
     assert [any(p in u for u in sub.unavailable) for p in pages] == [True] * 3
+
+
+# ---- round 1: wrong shapes, unreadable content, field mapping, pagination, small edges ----
+
+CIK = "0000999999"
+PAGE1, PAGE2, PAGE3 = (f"CIK0000999999-submissions-00{i}.json" for i in (1, 2, 3))
+DAY = "2026-10-21"
+WRONG_ANY = [b"[]", b"null", b'"x"', b"42"]
+
+
+def _client(tmp_path):
+    return SecClient(CachedFetcher(tmp_path, offline=True))
+
+
+def _sub_json(**over):
+    body = {"cik": "999999", "name": "Acme Corp", "tickers": ["ACME"], "sic": "3571",
+            "sicDescription": "x", "filings": {"recent": {
+                "accessionNumber": [], "filingDate": [], "reportDate": [], "form": [],
+                "primaryDocument": []}, "files": []}}
+    for key, value in over.items():
+        if key == "files":
+            body["filings"]["files"] = value
+        elif value is ...:
+            del body[key]
+        else:
+            body[key] = value
+    return json.dumps(body).encode()
+
+
+@pytest.mark.parametrize("body", WRONG_ANY + [b'{"a": 1}', b'{"1": []}', b'{"1": {"cik_str": 1}}'])
+def test_a_wrongly_shaped_ticker_table_is_a_fetch_error(tmp_path, body):
+    seed_cache(tmp_path, URL_TICKERS, body, DAY)
+    with pytest.raises(FetchError, match="cache entry"):
+        _client(tmp_path).candidates("acme")
+
+
+@pytest.mark.parametrize("body", WRONG_ANY + [
+    _sub_json(name=...), _sub_json(name=None), _sub_json(files=None), _sub_json(files=[{}]),
+    _sub_json(files=["x"]), _sub_json(tickers=None), _sub_json(tickers=[1]),
+    b'{"name": "A", "filings": []}', b'{"name": "A", "filings": {"recent": []}}'])
+def test_wrongly_shaped_submissions_are_a_fetch_error(tmp_path, body):
+    seed_cache(tmp_path, URL_SUBMISSIONS.format(cik=CIK), body, DAY)
+    with pytest.raises(FetchError, match="cache entry"):
+        _client(tmp_path).submissions("999999")
+
+
+@pytest.mark.parametrize("body", WRONG_ANY + [b'{"accessionNumber": []}'])
+def test_a_wrongly_shaped_archive_page_is_reported_not_raised(tmp_path, body):
+    seed_cache(tmp_path, URL_SUBMISSIONS.format(cik=CIK), _sub_json(files=[{"name": PAGE1}]), DAY)
+    seed_cache(tmp_path, URL_SUBMISSIONS_PAGE.format(name=PAGE1), body, DAY)
+    sub = _client(tmp_path).submissions("999999")
+    [why] = sub.unavailable
+    assert why.startswith("source_unavailable:") and PAGE1 in why
+
+
+@pytest.mark.parametrize("body", WRONG_ANY + [
+    b'{"facts": []}', b'{"facts": null}', b'{"facts": {"us-gaap": []}}',
+    b'{"facts": {"us-gaap": {"A": []}}}', b'{"facts": {"us-gaap": {"A": {"units": []}}}}',
+    b'{"facts": {"us-gaap": {"A": {"units": {"USD": [{}]}}}}}',
+    b'{"facts": {"us-gaap": {"A": {"units": {"USD": [1]}}}}}'])
+def test_wrongly_shaped_companyfacts_are_a_fetch_error(tmp_path, body):
+    seed_cache(tmp_path, URL_FACTS.format(cik=CIK), body, DAY)
+    with pytest.raises(FetchError, match="cache entry"):
+        _client(tmp_path).companyfacts("999999")
+
+
+KINDS = {
+    "tickers": (URL_TICKERS, lambda c: c.candidates("acme")),
+    "submissions": (URL_SUBMISSIONS.format(cik=CIK), lambda c: c.submissions("999999")),
+    "facts": (URL_FACTS.format(cik=CIK), lambda c: c.companyfacts("999999")),
+}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_truncated_body_names_the_url_and_the_frozen_entry_offline(tmp_path, kind):
+    url, call = KINDS[kind]
+    seed_cache(tmp_path, url, b'{"a": ', DAY)
+    with pytest.raises(FetchError) as info:
+        call(_client(tmp_path))
+    message = str(info.value)
+    assert url in message and "cache entry" in message and str(tmp_path) in message
+    assert "frozen" in message and "retry" not in message
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_truncated_body_online_advises_deleting_the_entry(tmp_path, kind):
+    url, call = KINDS[kind]
+    seed_cache(tmp_path, url, b'{"a": ', DAY)
+    fetcher = CachedFetcher(tmp_path, today=lambda: date(2026, 10, 21))
+    with pytest.raises(FetchError) as info:
+        call(SecClient(fetcher))
+    message = str(info.value)
+    assert url in message and "cache entry" in message and str(tmp_path) in message
+    assert "delete" in message and "retry" in message and "frozen" not in message
+
+
+def test_a_truncated_archive_page_is_reported_with_its_cache_entry(tmp_path):
+    seed_cache(tmp_path, URL_SUBMISSIONS.format(cik=CIK), _sub_json(files=[{"name": PAGE1}]), DAY)
+    seed_cache(tmp_path, URL_SUBMISSIONS_PAGE.format(name=PAGE1), b'{"a": ', DAY)
+    [why] = _client(tmp_path).submissions("999999").unavailable
+    assert PAGE1 in why and "cache entry" in why
+
+
+def test_decimal_values_keep_their_exact_text():
+    body = (b'{"entityName":"X","facts":{"us-gaap":{"A":{"units":{"USD":[{"end":"2023-09-30",'
+            b'"val":0.07,"accn":"a","fy":2023,"fp":"FY","form":"10-K","filed":"2023-11-01"}]}}}}}')
+    [fact] = parse_companyfacts(body)[1]
+    assert str(fact.value) == "0.07"
+
+
+def test_every_raw_fact_field_is_mapped_and_fy_is_the_reports_not_the_end_year():
+    body = json.dumps({"entityName": "X", "facts": {
+        "ifrs-full": {"Revenue": {"units": {"EUR": [
+            {"start": "2021-01-01", "end": "2021-12-31", "val": 5, "accn": "0001-22-000001",
+             "fy": 2022, "fp": "FY", "form": "20-F", "filed": "2022-03-01"}]}}},
+        "dei": {"EntityPublicFloat": {"units": {"shares": [
+            {"end": "2021-06-30", "val": 7, "accn": "0001-22-000002", "fy": 2022, "fp": "Q2",
+             "form": "10-Q", "filed": "2022-02-02"}]}}}}}).encode()
+    name, facts = parse_companyfacts(body)
+    assert name == "X"
+    assert facts == [
+        RawFact("ifrs-full:Revenue", "EUR", date(2021, 1, 1), date(2021, 12, 31), Decimal(5),
+                "0001-22-000001", "20-F", date(2022, 3, 1), 2022, "FY"),
+        RawFact("dei:EntityPublicFloat", "shares", None, date(2021, 6, 30), Decimal(7),
+                "0001-22-000002", "10-Q", date(2022, 2, 2), 2022, "Q2")]
+
+
+def test_fetched_on_is_the_cache_entry_date_not_today(tmp_path):
+    seed_sec(tmp_path, cik=999999, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(999999, "Acme Corp", []), filings=FILINGS, day="2026-09-15")
+    assert _client(tmp_path).submissions("999999").fetched_on == date(2026, 9, 15)
+
+
+def test_an_unreadable_archive_page_does_not_hide_the_next_one(tmp_path):
+    seed_sec(tmp_path, cik=999999, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(999999, "Acme Corp", []), filings=FILINGS,
+             archive={PAGE1: None, PAGE2: ARCHIVED})
+    sub = _client(tmp_path).submissions("999999")
+    assert [f.report_date.year for f in sub.annual_filings()] == [2015, 2023]
+    [why] = sub.unavailable
+    assert PAGE1 in why
+
+
+def test_a_refusal_on_the_second_page_keeps_the_first_and_does_not_request_the_third(tmp_path):
+    seed_sec(tmp_path, cik=999999, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(999999, "Acme Corp", []), filings=FILINGS,
+             archive={PAGE1: ARCHIVED, PAGE2: None, PAGE3: None})
+    calls = []
+
+    def transport(url, headers):
+        calls.append(url)
+        return 429, b""
+
+    fetcher = CachedFetcher(tmp_path, transport=transport, today=lambda: date(2026, 10, 21),
+                            sleep=lambda s: None)
+    sub = SecClient(fetcher).submissions("999999")
+    assert calls == [URL_SUBMISSIONS_PAGE.format(name=PAGE2)]
+    assert [f.report_date.year for f in sub.annual_filings()] == [2015, 2023]
+    assert len(sub.unavailable) == 2
+    assert PAGE2 in sub.unavailable[0] and PAGE3 in sub.unavailable[1]
+
+
+@pytest.mark.parametrize("sic", ["6000", "6512", "6799", 6000, 6799])
+def test_financial_sic_inside_the_block(sic):
+    assert is_financial_sic(sic)
+
+
+@pytest.mark.parametrize("sic", ["5999", "6800", 6800])
+def test_financial_sic_outside_the_block(sic):
+    assert not is_financial_sic(sic)
+
+
+def test_the_annual_forms_are_exactly_these():
+    assert ANNUAL_FORMS == ("10-K", "10-K405", "10-KT", "20-F", "40-F")
+
+
+@pytest.mark.parametrize("form,annual", [
+    ("10-K", True), ("10-K405", True), ("10-KT", True), ("20-F", True), ("40-F", True),
+    ("10-K/A", False), ("10-Q", False), ("8-K", False), ("20-F/A", False)])
+def test_which_forms_are_annual_reports(form, annual):
+    assert Filing("a", form, date(2023, 1, 1), None, "d.htm").is_annual is annual
+
+
+def test_a_superscript_digit_is_not_a_cik_and_does_not_crash(client):
+    assert client.candidates("\u00b2") == []
+
+
+def test_a_lowercase_isin_is_refused_too(client):
+    with pytest.raises(UnsupportedQuery, match="ISIN"):
+        client.candidates("es0148396007")

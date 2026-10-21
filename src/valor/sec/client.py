@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, TypeVar
 
-from valor.http import CachedFetcher, Fetched, FetchError, SourceRefused
+from valor.http import CachedFetcher, Fetched, FetchError, SourceRefused, cache_key
 from valor.sec.facts import RawFact, parse_companyfacts
 from valor.tickers import ticker_key
 
@@ -93,6 +93,9 @@ def _date(value: str | None) -> date | None:
 
 
 def _filings(block: dict[str, list[Any]]) -> list[Filing]:
+    for column in ("form", "filingDate", "reportDate", "primaryDocument"):
+        if len(block[column]) != len(block["accessionNumber"]):
+            raise ValueError(f"column {column} and accessionNumber differ in length")
     out = []
     for i, accession in enumerate(block["accessionNumber"]):
         out.append(Filing(
@@ -109,14 +112,19 @@ class SecClient:
 
     def _load(self, url: str, parse: Callable[[bytes], T]) -> tuple[T, Fetched]:
         """Fetch through the cache and parse. A truncated or oddly shaped body is a FetchError
-        that says which cache entry to delete, never a traceback."""
+        that names the cache entry, never a traceback."""
         got = self.fetcher.get(url)
         try:
             return parse(got.body), got
-        except (ValueError, KeyError, IndexError, TypeError, ArithmeticError) as exc:
-            raise FetchError(
-                f"{url}: the response is unusable ({type(exc).__name__}: {exc}); delete its cache "
-                f"entry (fetched {got.fetched_on}) and retry") from exc
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError,
+                ArithmeticError) as exc:
+            entry = self.fetcher.cache_dir / f"{cache_key(url)}.body"
+            what = f"{url}: the response is unusable ({type(exc).__name__}: {exc}); cache entry "
+            if self.fetcher.offline:  # a frozen fixture is never destroyed
+                raise FetchError(f"{what}{entry} (fetched {got.fetched_on}) is a frozen entry "
+                                 "and is unusable") from exc
+            raise FetchError(f"{what}{entry} (fetched {got.fetched_on}): delete it and retry"
+                             ) from exc
 
     def candidates(self, query: str) -> list[CompanyMatch]:
         """Resolve a ticker, a CIK or a name. More than one result means ambiguity: never pick."""
@@ -125,7 +133,7 @@ class SecClient:
             raise UnsupportedQuery("ISIN lookup is not available yet; use a ticker or a name")
         by_cik, _ = self._load(URL_TICKERS, _index_tickers)
         chosen: list[str] = []
-        if q.isdigit():
+        if q.isdecimal() and q.isascii():
             chosen = [c for c in by_cik if int(c) == int(q)]
         if not chosen:
             wanted = ticker_key(q)
@@ -140,17 +148,17 @@ class SecClient:
 
     def submissions(self, cik: str) -> Submissions:
         cik = pad_cik(cik)
-        (data, filings), first = self._load(URL_SUBMISSIONS.format(cik=cik), _parse_submissions)
+        (head, filings, pages), first = self._load(URL_SUBMISSIONS.format(cik=cik),
+                                                   _parse_submissions)
         unavailable = []
-        pages = data["filings"].get("files", [])
         for i, extra in enumerate(pages):
-            url = URL_SUBMISSIONS_PAGE.format(name=extra["name"])
+            url = URL_SUBMISSIONS_PAGE.format(name=extra)
             try:
                 page, _ = self._load(url, _parse_page)
             except SourceRefused as exc:  # the source said stop: do not request the rest
                 unavailable.append(f"source_unavailable:{exc}")
                 unavailable.extend(
-                    f"source_unavailable:{URL_SUBMISSIONS_PAGE.format(name=rest['name'])}: "
+                    f"source_unavailable:{URL_SUBMISSIONS_PAGE.format(name=rest)}: "
                     "not requested after the source refused an earlier page"
                     for rest in pages[i + 1:])
                 break
@@ -159,8 +167,8 @@ class SecClient:
                 continue
             filings.extend(page)
         return Submissions(
-            cik=cik, name=data["name"], tickers=tuple(data.get("tickers", [])),
-            sic=data.get("sic") or None, sic_description=data.get("sicDescription") or None,
+            cik=cik, name=head["name"], tickers=head["tickers"], sic=head["sic"],
+            sic_description=head["sic_description"],
             filings=tuple(filings), fetched_on=first.fetched_on, unavailable=tuple(unavailable),
         )
 
@@ -178,9 +186,26 @@ def _index_tickers(body: bytes) -> dict[str, dict[str, Any]]:
     return by_cik
 
 
-def _parse_submissions(body: bytes) -> tuple[dict[str, Any], list[Filing]]:
+def _parse_submissions(body: bytes) -> tuple[dict[str, Any], list[Filing], list[str]]:
+    """Validate the whole payload here: (header fields, recent filings, archive page names)."""
     data = json.loads(body)
-    return data, _filings(data["filings"]["recent"])
+    if not isinstance(data, dict):
+        raise TypeError(f"expected a JSON object, got {type(data).__name__}")
+    name = data["name"]
+    tickers = data.get("tickers", [])
+    files = data["filings"].get("files", [])
+    if not isinstance(name, str):
+        raise TypeError("the registrant name is not text")
+    if not isinstance(tickers, list) or not all(isinstance(t, str) for t in tickers):
+        raise TypeError("the tickers are not a list of text")
+    if not isinstance(files, list):
+        raise TypeError("the archive page list is not a list")
+    pages = [f["name"] for f in files]
+    if not all(isinstance(n, str) for n in pages):
+        raise TypeError("an archive page name is not text")
+    head = {"name": name, "tickers": tuple(tickers), "sic": data.get("sic") or None,
+            "sic_description": data.get("sicDescription") or None}
+    return head, _filings(data["filings"]["recent"]), pages
 
 
 def _parse_page(body: bytes) -> list[Filing]:

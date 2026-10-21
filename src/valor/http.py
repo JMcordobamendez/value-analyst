@@ -135,7 +135,7 @@ class CachedFetcher:
         status, body = self._transport(url, headers)
         if status in (403, 429):
             raise SourceRefused(f"{url}: HTTP {status}; the source refused the request (check "
-                             "VALOR_SEC_USER_AGENT, and do not retry in a loop)")
+                                "VALOR_SEC_USER_AGENT, and do not retry in a loop)")
         if status != 200:
             raise FetchError(f"{url}: HTTP {status}")
         if not body:
