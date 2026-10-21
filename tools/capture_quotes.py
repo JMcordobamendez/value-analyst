@@ -24,9 +24,11 @@ from valor.quote import URL_AV
 
 OUT = Path(__file__).resolve().parent.parent / "tests" / "golden" / "quotes"
 CAPTURED = OUT / "CAPTURED.txt"
+# The demo key answers only the exact example URLs of Alpha Vantage's documentation: with
+# ``outputsize=compact`` spelled out it refuses (``Information``), without it it serves the same
+# compact series (checked 2026-10-22). ``valor quote`` still sends ``outputsize=compact``.
 CASES = {
-    "IBM-alphavantage-daily.json":
-        f"{URL_AV}?function=TIME_SERIES_DAILY&symbol=IBM&outputsize=compact&apikey=demo",
+    "IBM-alphavantage-daily.json": f"{URL_AV}?function=TIME_SERIES_DAILY&symbol=IBM&apikey=demo",
     "IBM-alphavantage-quote.json": f"{URL_AV}?function=GLOBAL_QUOTE&symbol=IBM&apikey=demo",
 }
 
