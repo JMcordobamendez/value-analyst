@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
+import valor.quote as quote_module
 from valor.quote import (
     PremiumEndpoint,
     QuoteError,
@@ -133,7 +134,7 @@ def test_the_fallback_dates_the_previous_close_as_the_weekday_before_the_latest_
     got = parse_alphavantage_previous_close(av_quote(latest="2026-10-20"), "USD")
     assert (got.price, got.price_date, got.currency) == (Decimal("148.00"), D("2026-10-19"), "USD")
     assert got.detail["endpoint"] == "GLOBAL_QUOTE" and got.detail["price_kind"] == "previous close"
-    assert "2026-10-20" in got.detail["date_inferred"]
+    assert got.detail["date_inferred"] is True and "2026-10-20" in got.detail["date_inference"]
     monday = parse_alphavantage_previous_close(av_quote(latest="2026-10-19"), "USD")
     assert monday.price_date == D("2026-10-16")  # the Friday before
 
@@ -350,7 +351,8 @@ def test_a_single_source_keeps_the_unchecked_close_but_gives_no_quote():
     assert seen["price_kind"] == "close of the last completed session"
     assert detail["errors"] == {} and detail["notes"] == [] and "splits" not in detail
     assert net.functions() == ["TIME_SERIES_DAILY"] and "symbol=X" in net.urls[0]
-    assert "outputsize=compact" in net.urls[0]
+    assert "outputsize" not in net.urls[0]  # compact is the documented default; the demo key
+    # refuses it spelled out, so production, the documentation example and the fixture agree
     assert KEY in net.urls[0] and KEY not in json.dumps(detail)
 
 
@@ -419,3 +421,223 @@ def test_http_get_reports_the_kind_of_failure_and_never_the_url(monkeypatch):
     with pytest.raises(QuoteError) as err:
         http_get(f"https://example.test/query?apikey={KEY}")
     assert str(err.value) == "HTTP 429"
+
+
+# ---- fix round 1 (review of Task 4B) -----------------------------------------------------------
+
+WINTER_OPEN = datetime(2026, 12, 15, 16, 0, tzinfo=UTC)  # 11:00 in New York (EST, UTC-5)
+
+
+def raw_daily(value, day="2026-10-20"):
+    """A daily answer whose only close is ``value`` as JSON would carry it (any type)."""
+    bar = {"4. close": value}
+    return json.dumps({"Meta Data": {"2. Symbol": "X"}, "Time Series (Daily)": {day: bar}}).encode()
+
+
+# I-1: the exact 1 % edge is inside
+def test_the_exact_one_percent_gap_is_inside_in_decide_and_in_the_confirmation():
+    assert decide([q("a", "199"), q("b", "201")]).status == "agreed"  # |2| / 200 = 0.01
+    assert decide([q("a", "201"), q("b", "199")]).status == "agreed"
+    got, check = confirm("201", seen={**SEEN, "price": "199"})
+    assert got.status == "manual" and check["checked_against"].startswith("alphavantage")
+
+
+# I-2: the open-session drop, end to end through fetch_quote
+def test_fetch_drops_the_bar_of_a_session_still_open_and_says_so():
+    bars = (*TWO_DAYS, ("2026-10-21", "151.10"))
+    decision, detail = fetch_quote("X", KEY, get=Net(TIME_SERIES_DAILY=av_daily(*bars)), at=MIDSESSION)
+    seen = detail["sources"]["alphavantage"]
+    assert decision.status == "single_source"
+    assert (seen["price"], seen["price_date"]) == ("150.25", "2026-10-20")
+    assert seen["dropped_incomplete"] == "2026-10-21"
+
+
+def test_fetch_without_an_explicit_clock_uses_the_module_clock(monkeypatch):
+    monkeypatch.setattr(quote_module, "now", lambda: MIDSESSION)
+    bars = (*TWO_DAYS, ("2026-10-21", "151.10"))
+    _, detail = fetch_quote("X", KEY, get=Net(TIME_SERIES_DAILY=av_daily(*bars)))
+    assert detail["sources"]["alphavantage"]["price_date"] == "2026-10-20"
+    assert detail["sources"]["alphavantage"]["dropped_incomplete"] == "2026-10-21"
+
+
+# I-3: winter time (EST)
+@pytest.mark.parametrize("minute, complete", [(29, False), (30, True)])
+def test_in_winter_a_session_is_complete_from_half_past_four_est(minute, complete):
+    at = datetime(2026, 12, 15, 21, minute, tzinfo=UTC)  # 16:29 / 16:30 in New York (UTC-5)
+    assert session_is_complete(D("2026-12-15"), at) is complete
+
+
+def test_in_winter_a_bar_of_the_morning_is_dropped():
+    bars = (("2026-12-14", "10"), ("2026-12-15", "11"))
+    got = parse_alphavantage_daily(av_daily(*bars), "USD", WINTER_OPEN)
+    assert got.price_date == D("2026-12-14") and got.detail["dropped_incomplete"] == "2026-12-15"
+
+
+# M-1: non-finite typed figures
+@pytest.mark.parametrize("bad", ["Infinity", "-Infinity", "NaN"])
+def test_a_non_finite_typed_price_or_ratio_is_a_quote_error(bad):
+    with pytest.raises(QuoteError, match="positive"):
+        manual_quote(Decimal(bad), D("2026-10-20"), "USD")
+    with pytest.raises(QuoteError, match="positive"):
+        confirm(bad)
+    with pytest.raises(QuoteError, match="positive"):
+        manual_quote(Decimal(10), D("2026-10-20"), "USD", Decimal(bad))
+    with pytest.raises(QuoteError, match="positive"):
+        decide([q("a", "10"), q("b", "10")], adr_ratio=Decimal(bad))
+
+
+# M-2: strict reading of prices; malformed JSON is an error, never a made-up price
+@pytest.mark.parametrize("value", [True, [0, [1, 5], 0], "1_5", 0.1, 5, None, "1E+999999", " ",
+                                   "0x10", {"a": 1}])
+def test_a_close_that_is_not_a_plain_decimal_string_is_unreadable(value):
+    with pytest.raises(QuoteError, match="unreadable"):
+        parse_alphavantage_daily(raw_daily(value), "USD", AFTER_CLOSE)
+
+
+def test_a_negative_close_is_not_positive_and_a_padded_one_is_read():
+    with pytest.raises(QuoteError, match="not positive"):
+        parse_alphavantage_daily(raw_daily("-3.5"), "USD", AFTER_CLOSE)
+    assert parse_alphavantage_daily(raw_daily(" 12.50 "), "USD", AFTER_CLOSE).price == Decimal("12.50")
+
+
+@pytest.mark.parametrize("value", [True, [1], "1_5", 0.1, "1E+9"])
+def test_a_previous_close_that_is_not_a_plain_decimal_string_is_unreadable(value):
+    block = {"07. latest trading day": "2026-10-20", "08. previous close": value}
+    with pytest.raises(QuoteError, match="unreadable"):
+        parse_alphavantage_previous_close(json.dumps({"Global Quote": block}).encode(), "USD")
+
+
+def test_a_very_deep_body_is_an_error_and_a_stored_null_quote_not_a_crash():
+    deep = b"[" * 200_000 + b"]" * 200_000
+    with pytest.raises(QuoteError):
+        parse_alphavantage_daily(deep, "USD", AFTER_CLOSE)
+    decision, detail = fetch(Net(TIME_SERIES_DAILY=deep))
+    assert decision.status == "unavailable" and "alphavantage" in detail["errors"]
+
+
+# M-3: the key is redacted BEFORE the text is cut
+def test_a_key_straddling_the_cut_does_not_leak_its_prefix():
+    for start in (140, 150, 155, 190, 199):
+        echo = json.dumps({"Information": "x" * start + KEY + " tail"}).encode()
+        _, detail = fetch(Net(TIME_SERIES_DAILY=echo))
+        stored = json.dumps(detail)
+        assert "SECR" not in stored and "KEY" not in stored.replace("REDACTED", "")
+
+
+def test_a_key_straddling_the_cut_does_not_leak_from_a_premium_note_either():
+    text = "x" * 150 + KEY + " premium endpoint"
+    net = Net(TIME_SERIES_DAILY=json.dumps({"Information": text}).encode(), GLOBAL_QUOTE=av_quote())
+    _, detail = fetch(net)
+    assert "SECR" not in json.dumps(detail)
+
+
+# M-4: no trailing newline passes as a symbol or a currency
+def test_a_trailing_newline_is_not_a_symbol_or_a_currency():
+    assert av_symbol("AAPL\n") is None
+    with pytest.raises(QuoteError, match="unrecognised currency"):
+        to_major(q("a", "10", currency="USD\n"))
+
+
+# M-5: a bad ADR ratio costs no request
+def test_a_bad_adr_ratio_is_refused_before_any_request():
+    net = Net()
+    with pytest.raises(QuoteError, match="positive"):
+        fetch_quote("X", KEY, adr_ratio=Decimal(0), get=net, at=AFTER_CLOSE)
+    assert net.urls == []
+
+
+# M-6: the remaining gaps
+def test_a_note_refusal_is_named_as_such():
+    body = json.dumps({"Note": "Thank you for using Alpha Vantage! call frequency"}).encode()
+    with pytest.raises(QuoteError, match="note: Thank you"):
+        parse_alphavantage_daily(body, "USD", AFTER_CLOSE)
+
+
+@pytest.mark.parametrize("body", [b"[]", b"null", b"1", b'"text"'])
+def test_an_answer_that_is_not_a_json_object_is_an_error(body):
+    with pytest.raises(QuoteError, match="not a JSON object"):
+        parse_alphavantage_daily(body, "USD", AFTER_CLOSE)
+    with pytest.raises(QuoteError, match="not a JSON object"):
+        parse_alphavantage_previous_close(body, "USD")
+
+
+def test_the_fallback_row_says_us_dollars():
+    net = Net(TIME_SERIES_DAILY=PREMIUM, GLOBAL_QUOTE=av_quote())
+    _, detail = fetch(net)
+    assert detail["sources"]["alphavantage"]["currency"] == "USD"
+
+
+def test_a_ticker_of_six_letters_has_no_symbol():
+    assert av_symbol("ABCDE") == "ABCDE" and av_symbol("ABCDEF") is None
+
+
+# M-7: the symbol that comes back must be the one asked for
+def test_an_answer_for_another_symbol_is_an_error_not_a_quote():
+    decision, detail = fetch(Net(TIME_SERIES_DAILY=av_daily(*TWO_DAYS, symbol="OTHER")), ticker="X")
+    assert decision.status == "unavailable" and "symbol" in detail["errors"]["alphavantage"]
+    assert detail["sources"] == {}
+    net = Net(TIME_SERIES_DAILY=PREMIUM, GLOBAL_QUOTE=av_quote(symbol="OTHER"))
+    decision, detail = fetch(net, ticker="X")
+    assert decision.status == "unavailable" and "symbol" in detail["errors"]["alphavantage"]
+
+
+# M-8
+def test_a_naive_clock_is_refused_not_read_as_local_time():
+    naive = datetime(2026, 10, 21, 20, 30)
+    with pytest.raises(QuoteError, match="timezone"):
+        session_is_complete(D("2026-10-21"), naive)
+    net = Net()
+    with pytest.raises(QuoteError, match="timezone"):
+        fetch_quote("X", KEY, get=net, at=naive)
+    assert net.urls == []
+
+
+def test_the_stored_gap_keeps_enough_digits_to_tell_a_disagreement_from_the_edge():
+    got, check = confirm("101.0051", seen={**SEEN, "price": "100"})  # 1.00005 %
+    assert got.status == "disagree" and float(check["gap"]) > 0.01
+
+
+# Obs-3: the fallback date is inferred, and a confirmation says so
+def test_a_confirmation_against_an_inferred_date_records_that_fact():
+    seen = {**SEEN, "price_date": "2026-10-19", "date_inferred": True}
+    got, check = confirm("150.30", day="2026-10-19", seen=seen)
+    assert got.status == "manual" and got.price == Decimal("150.30")
+    assert check["date_inferred"] is True and "inferred" in check["checked_against"]
+    other, check = confirm("150.30", day="2026-10-18", seen=seen)
+    assert check["checked_against"] is None and check["date_inferred"] is True
+
+
+def test_a_stored_fallback_row_carries_date_inferred_for_the_confirmation():
+    _, detail = fetch(Net(TIME_SERIES_DAILY=PREMIUM, GLOBAL_QUOTE=av_quote()))
+    seen = detail["sources"]["alphavantage"]
+    assert seen["date_inferred"] is True
+    _, check = confirm_by_hand(Decimal("148.1"), D("2026-10-19"), "USD", "Google Finance", seen)
+    assert check["date_inferred"] is True
+
+
+def test_a_series_row_is_not_marked_as_inferred():
+    _, detail = fetch(Net(TIME_SERIES_DAILY=av_daily(*TWO_DAYS)))
+    assert "date_inferred" not in detail["sources"]["alphavantage"]
+    _, check = confirm("150.3")
+    assert "date_inferred" not in check
+
+
+def _capture_tool():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "tools" / "capture_quotes.py"
+    spec = importlib.util.spec_from_file_location("capture_quotes", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("body", [b'{"Information": "x"}', b'{"Note": "x"}', b'{"Error Message": "x"}',
+                                  b"not json", b"[]"])
+def test_the_capture_tool_refuses_what_is_not_a_clean_json_object(body):
+    assert _capture_tool().is_refusal(body) is True
+
+
+def test_the_capture_tool_keeps_a_normal_answer():
+    assert _capture_tool().is_refusal(av_daily(*TWO_DAYS)) is False

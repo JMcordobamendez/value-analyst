@@ -1,13 +1,13 @@
 """Market quote (docs/decisions/0001-quote-sources.md).
 
 The price is the CLOSE of the last COMPLETED session, with its date, from Alpha Vantage's
-``TIME_SERIES_DAILY`` (free key, ``outputsize=compact``: 100 raw bars). ``GLOBAL_QUOTE``'s
-``price`` can be intraday, so it is never used as the price; only its ``previous close`` is, as a
-fallback when the free key is refused the daily series (a "premium endpoint" answer), and the
-detail says so. NOT yet verified against a real free key (docs/decisions/0001-quote-sources.md
-says Alpha Vantage was never probed live): that the free plan serves ``TIME_SERIES_DAILY`` with
-``outputsize=compact`` is settled by the first real ``valor quote``; if it does not, the answer is
-a "premium endpoint" one and the fallback runs by itself.
+``TIME_SERIES_DAILY`` (free key; no ``outputsize`` is sent, the documented default is compact:
+100 raw bars). ``GLOBAL_QUOTE``'s ``price`` can be intraday, so it is never used as the price; only
+its ``previous close`` is, as a fallback when the free key is refused the daily series (a "premium
+endpoint" answer), and the detail says so. NOT yet verified against a real free key
+(docs/decisions/0001-quote-sources.md says Alpha Vantage was never probed live): that the free plan
+serves ``TIME_SERIES_DAILY`` is settled by the first real ``valor quote``; if it does not, the
+answer is a "premium endpoint" one and the fallback runs by itself.
 
 The spec's rule is two independent sources that agree within 1 %. Plan 1's decision found that
 the only free source whose terms allow automated personal use is Alpha Vantage (a free key, 25
@@ -42,8 +42,11 @@ URL_AV = "https://www.alphavantage.co/query"
 PENCE = {"GBp": "GBP", "GBX": "GBP", "GBx": "GBP"}
 EXCHANGE_TZ = ZoneInfo("America/New_York")
 SESSION_COMPLETE_FROM = time(16, 30)  # the regular session ends at 16:00 New York time
-_CURRENCY = re.compile(r"^[A-Z]{3}$")
-_US_SYMBOL = re.compile(r"^[A-Z]{1,5}$")  # BRK-B / BRK.B: no documented symbol, not guessed
+_CURRENCY = re.compile(r"[A-Z]{3}")
+_US_SYMBOL = re.compile(r"[A-Z]{1,5}")  # BRK-B / BRK.B: no documented symbol, not guessed
+_PLAIN_NUMBER = re.compile(r"[+-]?\d+(\.\d+)?")  # what Alpha Vantage prints: no exponent, no "_"
+_NOT_FINITE = re.compile(r"[+-]?(nan|inf|infinity)", re.IGNORECASE)
+MAX_STORED_TEXT = 200
 _REFUSALS = ("Information", "Note", "Error Message")  # quota and key problems come as HTTP 200
 _PARSE_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError, ArithmeticError)
 
@@ -83,14 +86,14 @@ class Decision:
 def _document(body: bytes, who: str) -> dict[str, Any]:
     try:
         doc = json.loads(body)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # RecursionError: a body nested too deep to read
         raise QuoteError(f"{who}: the answer is not JSON") from exc
     if not isinstance(doc, dict):
         raise QuoteError(f"{who}: the answer is not a JSON object")
     for name in _REFUSALS:
         if name in doc:
             text = str(doc[name])
-            message = f"{who}: {name.lower()}: {text[:160]}"
+            message = f"{who}: {name.lower()}: {text}"  # cut only after the key is redacted
             # the rate-limit text also speaks of "premium plans": only an endpoint refusal counts
             if name == "Information" and "premium endpoint" in text.lower():
                 raise PremiumEndpoint(message)
@@ -98,35 +101,58 @@ def _document(body: bytes, who: str) -> dict[str, Any]:
     return doc
 
 
+def _price(raw: Any, what: str) -> Decimal:
+    """A price as the source prints it: a plain decimal string. A JSON number, a bool, a list, an
+    exponent or an underscore is not read (Decimal would turn some of them into a made-up price)."""
+    text = raw.strip() if isinstance(raw, str) else None
+    if text is not None and _NOT_FINITE.fullmatch(text):
+        raise QuoteError(f"alphavantage: the {what} is not positive")
+    if text is None or not _PLAIN_NUMBER.fullmatch(text):
+        raise QuoteError("alphavantage: unreadable answer (the price is not a plain decimal)")
+    value = Decimal(text)
+    if value <= 0:
+        raise QuoteError(f"alphavantage: the {what} is not positive")
+    return value
+
+
 def session_is_complete(day: date, at: datetime) -> bool:
     """Whether the regular session of ``day`` (a US exchange) has ended at ``at``."""
+    if at.tzinfo is None:
+        raise QuoteError("the clock must carry a timezone (a naive time is not read as local time)")
     local = at.astimezone(EXCHANGE_TZ)
     if day < local.date():
         return True
     return day == local.date() and local.time() >= SESSION_COMPLETE_FROM
 
 
-def parse_alphavantage_daily(body: bytes, currency: str, at: datetime) -> SourceQuote:
+def _check_symbol(returned: Any, asked: str | None) -> None:
+    if asked is not None and returned != asked:
+        raise QuoteError(f"alphavantage: the answer is for another symbol ({returned!r}, asked {asked!r})")
+
+
+def parse_alphavantage_daily(body: bytes, currency: str, at: datetime,
+                             symbol: str | None = None) -> SourceQuote:
     """``TIME_SERIES_DAILY``: the close of the last COMPLETED session. Alpha Vantage updates the bar
     of the current day while the market is open, so a bar whose session has not ended at ``at`` is
-    dropped (and said). The source gives no currency: the caller passes the one it assumes."""
+    dropped (and said). The source gives no currency: the caller passes the one it assumes. With
+    ``symbol``, an answer for another symbol is refused."""
     doc = _document(body, "alphavantage")
     series = doc.get("Time Series (Daily)")
     if not series:
         raise QuoteError("alphavantage: no daily series for the symbol (empty answer)")
     try:
-        bars = sorted((date.fromisoformat(day), Decimal(bar["4. close"]))
-                      for day, bar in series.items())
+        bars = sorted(((date.fromisoformat(day), bar["4. close"]) for day, bar in series.items()),
+                      key=lambda bar: bar[0])
     except _PARSE_ERRORS as exc:
         raise QuoteError(f"alphavantage: unreadable answer ({type(exc).__name__})") from exc
     done = [bar for bar in bars if session_is_complete(bar[0], at)]
     if not done:
         raise QuoteError("alphavantage: no completed session in the series")
-    when, close = done[-1]
-    if not close.is_finite() or close <= 0:  # "NaN" and "Infinity" parse as Decimals
-        raise QuoteError("alphavantage: the close is not positive")
+    when, raw_close = done[-1]
+    close = _price(raw_close, "close")
     meta = doc.get("Meta Data")
     meta = meta if isinstance(meta, dict) else {}
+    _check_symbol(meta.get("2. Symbol"), symbol)
     return SourceQuote("alphavantage", close, currency, when, {
         "symbol": meta.get("2. Symbol"), "currency_assumed": "US listing",
         "endpoint": "TIME_SERIES_DAILY", "price_kind": "close of the last completed session",
@@ -134,7 +160,8 @@ def parse_alphavantage_daily(body: bytes, currency: str, at: datetime) -> Source
         "dropped_incomplete": bars[-1][0].isoformat() if len(done) < len(bars) else None})
 
 
-def parse_alphavantage_previous_close(body: bytes, currency: str) -> SourceQuote:
+def parse_alphavantage_previous_close(body: bytes, currency: str,
+                                      symbol: str | None = None) -> SourceQuote:
     """``GLOBAL_QUOTE`` fallback: its ``previous close``, never its ``price`` (which can be
     intraday). The answer does not date the previous close: it is the weekday before the latest
     trading day (a holiday in between would make it earlier), and the detail says it was inferred."""
@@ -143,25 +170,26 @@ def parse_alphavantage_previous_close(body: bytes, currency: str) -> SourceQuote
     if not block:
         raise QuoteError("alphavantage: no quote for the symbol (empty answer)")
     try:
-        close = Decimal(block["08. previous close"])
+        raw_close = block["08. previous close"]
         latest = date.fromisoformat(block["07. latest trading day"])
     except _PARSE_ERRORS as exc:
         raise QuoteError(f"alphavantage: unreadable answer ({type(exc).__name__})") from exc
-    if not close.is_finite() or close <= 0:
-        raise QuoteError("alphavantage: the previous close is not positive")
+    close = _price(raw_close, "previous close")
+    _check_symbol(block.get("01. symbol"), symbol)
     when = latest - timedelta(days=1)
     while when.weekday() >= 5:
         when -= timedelta(days=1)
     return SourceQuote("alphavantage", close, currency, when, {
         "symbol": block.get("01. symbol"), "currency_assumed": "US listing",
         "endpoint": "GLOBAL_QUOTE", "price_kind": "previous close",
-        "date_inferred": (f"the weekday before the latest trading day {latest.isoformat()}; "
-                          "a holiday in between would make it earlier")})
+        "date_inferred": True,
+        "date_inference": (f"the weekday before the latest trading day {latest.isoformat()}; "
+                           "a holiday in between would make it earlier")})
 
 
 def av_symbol(ticker: str) -> str | None:
     """The symbol for a plain US ticker; None where the documentation gives no mapping."""
-    return ticker if _US_SYMBOL.match(ticker) else None
+    return ticker if _US_SYMBOL.fullmatch(ticker) else None
 
 
 def to_major(q: SourceQuote) -> SourceQuote:
@@ -171,13 +199,13 @@ def to_major(q: SourceQuote) -> SourceQuote:
     if q.currency in PENCE:
         return replace(q, price=q.price / 100, currency=PENCE[q.currency],
                        detail={**q.detail, "minor_unit": q.currency})
-    if not _CURRENCY.match(q.currency):
+    if not _CURRENCY.fullmatch(q.currency):
         raise QuoteError(f"{q.source}: unrecognised currency {q.currency!r}")
     return q
 
 
 def _check_ratio(adr_ratio: Decimal | None) -> None:
-    if adr_ratio is not None and adr_ratio <= 0:
+    if adr_ratio is not None and (not adr_ratio.is_finite() or adr_ratio <= 0):
         raise QuoteError("the number of shares per ADS must be positive")
 
 
@@ -215,7 +243,7 @@ def manual_quote(price: Decimal, price_date: date, currency: str,
                  adr_ratio: Decimal | None = None) -> Decision:
     """A price Josemi gave: stored as his input, never mixed up with a checked one."""
     _check_ratio(adr_ratio)
-    if price <= 0:
+    if not price.is_finite() or price <= 0:
         raise QuoteError("the price must be positive")
     major = to_major(SourceQuote("manual", price, currency, price_date))
     return Decision("manual", major.price / adr_ratio if adr_ratio else major.price,
@@ -231,11 +259,17 @@ def confirm_by_hand(price: Decimal, price_date: date, currency: str, source: str
     same currency and within 1 %: ``manual``. Same day and currency but further apart:
     ``disagree``, no price. Anything not comparable (another day or currency, nothing stored):
     ``manual`` too, but the check says it was not compared, so the price stays his own unchecked
-    reading. The comparison is made before the ADR ratio is applied (both are per ADS)."""
+    reading. When the stored date was inferred (the ``GLOBAL_QUOTE`` fallback), the check says so
+    and never presents it as a plain same-date comparison. The comparison is made before the ADR
+    ratio is applied (both are per ADS). A malformed ``seen`` (not ``None``) raises: a corrupt
+    stored row fails loudly."""
     if not source or not source.strip():
         raise QuoteError("name the independent source where you read the price (--source)")
     manual = manual_quote(price, price_date, currency, adr_ratio)
     check: dict[str, Any] = {"checked_against": None, "read_from": source.strip()}
+    inferred = bool(seen and seen.get("date_inferred") is True)
+    if inferred:
+        check["date_inferred"] = True
     if seen is None:
         return manual, {**check, "why": "no_alphavantage_figure_stored"}
     typed = to_major(SourceQuote("manual", price, currency, price_date))
@@ -246,7 +280,9 @@ def confirm_by_hand(price: Decimal, price_date: date, currency: str, source: str
                                          f"typed={typed.price_date} {typed.currency}")}
     gap = abs(av.price - typed.price) / ((av.price + typed.price) / 2)
     shown = f"alphavantage={av.price.normalize():f},manual={typed.price.normalize():f}"
-    check = {**check, "checked_against": "alphavantage", "gap": f"{gap:.4f}",
+    named = "alphavantage (date inferred: the weekday before its latest trading day)" if inferred \
+        else "alphavantage"
+    check = {**check, "checked_against": named, "gap": f"{gap:.6f}",
              "alphavantage_price": f"{av.price.normalize():f}",
              "typed_price": f"{typed.price.normalize():f}"}
     if gap > TOLERANCE:
@@ -282,8 +318,11 @@ def fetch_quote(ticker: str, key: str | None, *, adr_ratio: Decimal | None = Non
     free key is refused it as a premium endpoint, for ``GLOBAL_QUOTE`` (a second one). The detail
     keeps what the source said, each error (redacted) and the notes (the fallback is one). It
     never raises for a source failure: a failed fetch is a stored null quote."""
+    _check_ratio(adr_ratio)  # before any request: one of the 25 of the day
     get = get or http_get  # resolved here, so a test can replace ``http_get``
     at = at or now()
+    if at.tzinfo is None:
+        raise QuoteError("the clock must carry a timezone (a naive time is not read as local time)")
     errors: dict[str, str] = {}
     notes: list[str] = []
     quotes: list[SourceQuote] = []
@@ -299,16 +338,16 @@ def fetch_quote(ticker: str, key: str | None, *, adr_ratio: Decimal | None = Non
         try:
             try:
                 quote = parse_alphavantage_daily(
-                    get(_url("TIME_SERIES_DAILY", symbol, key, outputsize="compact")), "USD", at)
+                    get(_url("TIME_SERIES_DAILY", symbol, key)), "USD", at, symbol)
             except PremiumEndpoint as refused:
-                notes.append(_redact(str(refused), key)
+                notes.append(_redact(str(refused), key)[:MAX_STORED_TEXT]
                              + " -> the previous close of GLOBAL_QUOTE is used instead")
                 quote = parse_alphavantage_previous_close(
-                    get(_url("GLOBAL_QUOTE", symbol, key)), "USD")
-            to_major(quote)  # a currency we cannot read fails here, as an error of the source
+                    get(_url("GLOBAL_QUOTE", symbol, key)), "USD", symbol)
+            to_major(quote)  # cannot fail while the currency is the constant USD; a guard for when it is not
             quotes.append(quote)
         except QuoteError as exc:
-            errors["alphavantage"] = _redact(str(exc), key)
+            errors["alphavantage"] = _redact(str(exc), key)[:MAX_STORED_TEXT]
     decision = decide(quotes, adr_ratio=adr_ratio)
     detail = {
         "sources": {q.source: {"price": f"{q.price.normalize():f}", "currency": q.currency,

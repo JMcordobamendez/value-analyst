@@ -100,3 +100,13 @@ agree) but is listed as `dissent`, and the Ficha says so.
   open: the first real `valor quote` settles it.
 - `decide` compares the first two sources that answered; a third is ignored (no `dissent` list yet): it
   arrives with a second adapter in Plan 5.
+- `valor quote` sends no `outputsize` on `TIME_SERIES_DAILY` (compact is the documented default). On
+  2026-10-22 the public `demo` key refused the request with `outputsize=compact` spelled out, answering
+  with the "The **demo** API key is for demo purposes only…" text, and served the same compact series
+  without it; so production, the documentation example and the golden fixture are one request. This says
+  nothing about the free tier: whether a real free key is served the daily series is still settled only by
+  the first live `valor quote` with Josemi's key (if refused as a premium endpoint, the `GLOBAL_QUOTE`
+  fallback runs).
+- On that fallback the date is inferred (the weekday before the latest trading day): the stored row has
+  `date_inferred: true`, and a hand confirmation against it records the fact in `detail.confirmation`
+  (`date_inferred`, and `checked_against` says so); it is never presented as a plain same-date comparison.
