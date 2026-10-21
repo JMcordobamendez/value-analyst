@@ -1169,7 +1169,8 @@ def test_an_interim_profit_whose_gate_was_not_checked_is_in_the_notes_and_in_gap
     from factories import acme_rows
     env = seed_acme_facts(tmp_path, acme_rows() + [quarter("NetIncomeLoss", 4)])
     _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
-    assert any("net_profit 2021-10-01..2021-12-31 (interim, 3 months)" in n and "not checked" in n for n in rep["notes"])
+    assert any("net_profit 2021-10-01..2021-12-31 (interim, 3 months)" in n
+               and "not checked" in n for n in rep["notes"])
     _, gaps = run(capsys, env, "gaps", "ACME")
     assert gaps["gate_unchecked"] == [{
         "line_item": "net_profit", "fiscal_year": 2022, "period_start": "2021-10-01",

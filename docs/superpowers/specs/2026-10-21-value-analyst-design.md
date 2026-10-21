@@ -395,7 +395,7 @@ it rather than relaxing a check.
 ### Metric definitions
 
 Computed per fiscal year for 10 years. Averages and growth need earlier
-years, so `fetch --years 10` gets 12 fiscal years where they exist. A
+years, so `fetch` gets 12 fiscal years by default (`--years 12`) where they exist. A
 metric with any `null` input is `null` with the missing input named. A
 denominator ≤ 0 gives `not_meaningful` with the reason, never a number.
 Each metric's mark is the weakest of its inputs'.
