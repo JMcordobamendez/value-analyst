@@ -5935,7 +5935,7 @@ Un split no se ve en una lista externa, se ve en los propios informes: el recuen
 
 **Interfaces:**
 - Consumes: `Obs` (Task 11).
-- Produces: `SplitEvent(ratio, after, before)`, `nearest_ratio(value, tolerance=0.01)`, `share_count_jumps(observations) -> list[(ratio, earlier_filed, later_filed)]`, `detect_splits(jumps) -> list[SplitEvent]`, `basis_factor(filed, events) -> (factor, adjustment_unknown)`, `explained_by_split(original, latest, *, per_share, events) -> bool`; `COVER_CONCEPT`, `COVER_JUMP`, `CoverJump(...)` con `as_detail()` y `cover_count_jump(baseline, later) -> CoverJump | None`.
+- Produces: `SplitEvent(ratio, after, before)`, `nearest_ratio(value, tolerance=0.01)`, `share_count_jumps(observations) -> list[(ratio, earlier_filed, later_filed)]`, `detect_splits(jumps) -> list[SplitEvent]`, `basis_factor(filed, events) -> (Fraction factor, adjustment_unknown)`, `rebase(value, factor, *, shares) -> Decimal`, `explained_by_split(original, latest, *, per_share, events, original_filed, latest_filed) -> bool`; `COVER_CONCEPT`, `COVER_JUMP`, `CoverJump(...)` con `as_detail()` y `cover_count_jump(baseline, later) -> CoverJump | None`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -5944,6 +5944,7 @@ Fichero `tests/test_splits.py`:
 ```python
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 
 from valor.select import Obs
 from valor.splits import (
@@ -5954,6 +5955,7 @@ from valor.splits import (
     detect_splits,
     explained_by_split,
     nearest_ratio,
+    rebase,
     share_count_jumps,
 )
 
@@ -5993,7 +5995,7 @@ def test_jumps_of_several_periods_merge_into_one_event_with_the_tightest_bracket
     jumps = [(Decimal(4), D("2018-11-05"), D("2020-10-30")),
              (Decimal(4), D("2019-10-31"), D("2020-10-30")),
              (Decimal(4), D("2019-10-31"), D("2021-10-29"))]
-    assert detect_splits(jumps) == [SplitEvent(Decimal(4), D("2019-10-31"), D("2020-10-30"))]
+    assert detect_splits(jumps) == [SplitEvent(Fraction(4), D("2019-10-31"), D("2020-10-30"))]
 
 
 def test_two_splits_with_the_same_ratio_stay_separate():
@@ -6003,22 +6005,137 @@ def test_two_splits_with_the_same_ratio_stay_separate():
 
 
 def test_basis_factor_old_new_and_unplaceable_filings():
-    events = [SplitEvent(Decimal(4), D("2019-10-31"), D("2020-10-30"))]
+    events = [SplitEvent(Fraction(4), D("2019-10-31"), D("2020-10-30"))]
     assert basis_factor(D("2019-10-31"), events) == (Decimal(4), False)  # old basis
     assert basis_factor(D("2019-01-01"), events) == (Decimal(4), False)
     assert basis_factor(D("2020-10-30"), events) == (Decimal(1), False)  # new basis
     assert basis_factor(D("2020-03-01"), events) == (Decimal(1), True)  # in between: unknown
-    two = events + [SplitEvent(Decimal(7), D("2013-06-01"), D("2014-10-01"))]
+    two = events + [SplitEvent(Fraction(7), D("2013-06-01"), D("2014-10-01"))]
     assert basis_factor(D("2013-01-01"), two) == (Decimal(28), False)
 
 
 def test_explained_by_split_for_share_counts_and_rounded_per_share_values():
-    events = [SplitEvent(Decimal(4), D("2019-10-31"), D("2020-10-30"))]
-    assert explained_by_split(Decimal("4648913"), Decimal("18595652"), per_share=False,
-                              events=events)
-    assert explained_by_split(Decimal("11.89"), Decimal("2.97"), per_share=True, events=events)
-    assert not explained_by_split(Decimal("3.00"), Decimal("2.97"), per_share=True, events=events)
-    assert not explained_by_split(Decimal("5"), Decimal("5"), per_share=False, events=events)
+    events = [SplitEvent(Fraction(4), D("2019-10-31"), D("2020-10-30"))]
+    span = {"original_filed": D("2019-10-31"), "latest_filed": D("2020-10-30"), "events": events}
+    assert explained_by_split(Decimal("4648913"), Decimal("18595652"), per_share=False, **span)
+    assert explained_by_split(Decimal("11.89"), Decimal("2.97"), per_share=True, **span)
+    assert not explained_by_split(Decimal("3.00"), Decimal("2.97"), per_share=True, **span)
+    assert not explained_by_split(Decimal("5"), Decimal("5"), per_share=False, **span)
+
+
+def test_an_old_split_does_not_explain_a_later_restatement():
+    events = [SplitEvent(Fraction("1.5"), D("2010-01-01"), D("2011-01-01"))]
+    # EPS restated by exactly 1.5 in 2022, long after the split: a genuine restatement
+    assert not explained_by_split(Decimal("3.00"), Decimal("2.00"), per_share=True, events=events,
+                                  original_filed=D("2021-02-01"), latest_filed=D("2022-02-01"))
+    assert explained_by_split(Decimal("3.00"), Decimal("2.00"), per_share=True, events=events,
+                              original_filed=D("2010-01-01"),
+                              latest_filed=D("2011-06-01"))
+    # a filing inside the bracket is not on either basis: not explained
+    assert not explained_by_split(Decimal("3.00"), Decimal("2.00"), per_share=True, events=events,
+                                  original_filed=D("2010-06-01"), latest_filed=D("2011-06-01"))
+
+
+def test_explained_by_split_needs_the_combined_ratio_of_every_split_straddled():
+    events = [SplitEvent(Fraction(7), D("2013-06-01"), D("2014-10-01")),
+              SplitEvent(Fraction(4), D("2019-10-31"), D("2020-10-30"))]
+    span = {"per_share": False, "events": events, "original_filed": D("2013-01-01"),
+            "latest_filed": D("2021-01-01")}
+    assert explained_by_split(Decimal("100"), Decimal("2800"), **span)  # 7 x 4
+    assert not explained_by_split(Decimal("100"), Decimal("700"), **span)  # only one of them
+    one = {"per_share": False, "events": events, "original_filed": D("2015-01-01"),
+           "latest_filed": D("2021-01-01")}
+    assert explained_by_split(Decimal("100"), Decimal("400"), **one)  # 7:1 is behind both
+    assert not explained_by_split(Decimal("100"), Decimal("2800"), **one)
+
+
+def test_explained_by_split_with_zero_values_or_an_ambiguous_event_is_false():
+    events = [SplitEvent(Fraction(4), D("2019-10-31"), D("2020-10-30"))]
+    span = {"events": events, "original_filed": D("2019-01-01"), "latest_filed": D("2021-01-01")}
+    assert not explained_by_split(Decimal(0), Decimal("4"), per_share=False, **span)
+    assert not explained_by_split(Decimal("4"), Decimal(0), per_share=True, **span)
+    unknown = [SplitEvent(Fraction(1), D("2018-01-01"), D("2020-01-01"), ambiguous=True)]
+    assert not explained_by_split(Decimal("1"), Decimal("1"), per_share=False, events=unknown,
+                                  original_filed=D("2017-01-01"), latest_filed=D("2021-01-01"))
+
+
+def test_conflicting_events_of_different_ratios_make_the_span_unknown():
+    for jumps in ([(Decimal(2), D("2019-01-01"), D("2020-01-01")),
+                   (Decimal(4), D("2019-01-01"), D("2020-01-01"))],
+                  [(Decimal(3), D("2018-11-05"), D("2020-10-30")),
+                   (Decimal("1.5"), D("2018-11-05"), D("2019-10-31")),
+                   (Decimal(2), D("2019-10-31"), D("2020-10-30"))]):
+        events = detect_splits(jumps)
+        assert len(events) == 1 and events[0].ambiguous
+        first, last = events[0].after, events[0].before
+        assert basis_factor(first - (last - first), events)[1] is True  # before the span too
+        assert basis_factor(first, events)[1] is True
+        assert basis_factor(last, events) == (1, False)  # after it, the new basis is certain
+
+
+def test_apple_has_two_separate_splits_and_composes_them():
+    events = detect_splits([(Decimal(4), D("2019-10-31"), D("2020-10-30")),
+                            (Decimal(7), D("2013-10-30"), D("2014-10-27"))])
+    assert [e.ratio for e in events] == [7, 4] and not any(e.ambiguous for e in events)
+    assert basis_factor(D("2013-01-01"), events) == (28, False)
+    assert basis_factor(D("2015-01-01"), events) == (4, False)
+    assert basis_factor(D("2021-01-01"), events) == (1, False)
+
+
+def test_adjacent_intervals_of_the_same_ratio_stay_two_events():
+    events = detect_splits([(Decimal(2), D("2018-01-01"), D("2019-01-01")),
+                            (Decimal(2), D("2019-01-01"), D("2020-01-01"))])
+    assert len(events) == 2
+    assert len(detect_splits([(Decimal(2), D("2018-01-01"), D("2019-01-01")),
+                              (Decimal(3), D("2019-01-01"), D("2020-01-01"))])) == 2
+
+
+def test_detect_splits_does_not_depend_on_input_order():
+    jumps = [(Decimal(4), D("2019-10-31"), D("2021-10-29")),
+             (Decimal(4), D("2019-10-31"), D("2020-10-30")),
+             (Decimal(7), D("2013-06-01"), D("2014-10-01")),
+             (Decimal(4), D("2018-11-05"), D("2020-10-30"))]
+    assert detect_splits(jumps) == detect_splits(list(reversed(jumps)))
+
+
+def test_ratios_are_exact_so_a_split_and_its_reverse_cancel():
+    events = [SplitEvent(Fraction(3), D("2010-01-01"), D("2011-01-01")),
+              SplitEvent(Fraction(1, 3), D("2015-01-01"), D("2016-01-01"))]
+    factor, unknown = basis_factor(D("2009-01-01"), events)
+    assert factor == 1 and not unknown
+    assert rebase(Decimal("1.00"), factor, shares=False) == Decimal("1.00")
+    reverse = [SplitEvent(Fraction(1, 7), D("2010-01-01"), D("2011-01-01"))]
+    factor, _ = basis_factor(D("2009-01-01"), reverse)
+    assert rebase(Decimal("1.00"), factor, shares=False) == Decimal("7.00")
+    assert rebase(Decimal("700"), factor, shares=True) == Decimal("100")
+    four = basis_factor(D("2009-01-01"), [SplitEvent(Fraction(4), D("2010-01-01"), D("2011-01-01"))])[0]
+    assert rebase(Decimal("100"), four, shares=True) == Decimal("400")
+    assert rebase(Decimal("2.00"), four, shares=False) == Decimal("0.50")
+
+
+def test_nearest_ratio_knows_the_larger_round_ratios_and_their_inverses():
+    for r in (12, 15, 25, 30, 50, 100):
+        assert nearest_ratio(Decimal(r)) == r
+        assert nearest_ratio(Decimal(1) / r) == Fraction(1, r)
+    assert nearest_ratio(Decimal("50.2")) == 50
+
+
+def test_share_count_jumps_ignore_a_filing_date_with_conflicting_values():
+    early, late = obs("100", "A", "2020-01-01"), obs("400", "Z", "2021-01-01")
+    a, b = obs("100", "A2", "2020-06-01"), obs("999", "B2", "2020-06-01")
+    assert share_count_jumps([early, a, b, late]) == share_count_jumps([early, b, a, late])
+    # the ambiguous day is skipped: the two clean filings are compared directly
+    assert share_count_jumps([early, a, b, late]) == [(4, D("2020-01-01"), D("2021-01-01"))]
+    # a day whose filings agree is fine
+    assert share_count_jumps([early, obs("400", "L1", "2021-01-01"), late]) == [
+        (4, D("2020-01-01"), D("2021-01-01"))]
+
+
+def test_share_count_jumps_accept_unordered_input():
+    jumps = share_count_jumps([obs("18595652000", "A20", "2020-10-30"),
+                               obs("4648913000", "A18", "2018-11-05"),
+                               obs("4648913000", "A19", "2019-10-31")])
+    assert jumps == [(Decimal(4), D("2019-10-31"), D("2020-10-30"))]
 
 
 def test_cover_jump_flags_a_split_after_the_last_annual_report():
@@ -6042,6 +6159,30 @@ def test_cover_jump_stops_at_ordinary_buybacks_issuance_and_five_for_four():
     # counts filed before the baseline, or on the same day, are not "later"
     assert cover_count_jump(baseline, [cover("4000", "Q", "2024-02-01")]) is None
     assert cover_count_jump(cover("0", "K", "2024-02-01"), [cover("4000", "Q", "2024-05-01")]) is None
+
+
+def test_cover_jump_uses_the_latest_by_date_even_if_it_is_lower_than_an_earlier_count():
+    baseline = cover("1000", "K", "2024-02-01")
+    later = [cover("4000", "Q2", "2024-05-01"), cover("1000", "Q3", "2024-08-01")]
+    assert cover_count_jump(baseline, later) is None  # the latest count is back at the baseline
+    assert cover_count_jump(baseline, list(reversed(later))) is None
+
+
+def test_cover_jump_ignores_counts_of_zero_or_below():
+    baseline = cover("1000", "K", "2024-02-01")
+    assert cover_count_jump(baseline, [cover("0", "Q", "2024-05-01")]) is None
+    assert cover_count_jump(baseline, [cover("-4000", "Q", "2024-05-01")]) is None
+    jump = cover_count_jump(baseline, [cover("4000", "Q1", "2024-05-01"), cover("0", "Q2", "2024-08-01")])
+    assert jump is not None and jump.latest.accession == "Q1"
+
+
+def test_cover_jump_boundary_is_inclusive_at_one_point_four():
+    baseline = cover("1000", "K", "2024-02-01")
+    assert cover_count_jump(baseline, [cover("1400", "Q", "2024-05-01")]) is not None
+    assert cover_count_jump(baseline, [cover("1399", "Q", "2024-05-01")]) is None
+    big = cover("1400", "K", "2024-02-01")
+    assert cover_count_jump(big, [cover("1000", "Q", "2024-05-01")]) is not None  # 1/1.4
+    assert cover_count_jump(big, [cover("1001", "Q", "2024-05-01")]) is None
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -6071,11 +6212,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 
+from valor.numbers import same_value
 from valor.select import Obs
 
-_BASE = [Decimal(x) for x in ("1.5", "2", "2.5", "3", "4", "5", "6", "7", "8", "10", "20")]
+_BASE = [Fraction(x) for x in ("3/2", "2", "5/2", "3", "4", "5", "6", "7", "8", "10", "12", "15",
+                               "20", "25", "30", "50", "100")]
 SPLIT_RATIOS = sorted(_BASE + [1 / r for r in _BASE])
 SHARE_TOLERANCE = Decimal("0.01")  # share counts are exact integers
 PER_SHARE_TOLERANCE = Decimal("0.03")  # per-share figures carry two-decimal rounding
@@ -6088,37 +6232,55 @@ COVER_CONCEPT = "dei:EntityCommonStockSharesOutstanding"
 COVER_JUMP = Decimal("1.4")  # 3-for-2 (1.5) and anything bigger is caught; 5-for-4 is not
 
 
+def _decimal(ratio: Fraction) -> Decimal:
+    return Decimal(ratio.numerator) / Decimal(ratio.denominator)
+
+
 @dataclass(frozen=True)
 class SplitEvent:
-    ratio: Decimal  # new shares per old share: 4 for a 4-for-1 split, 0.1 for 1-for-10 reverse
+    ratio: Fraction  # new shares per old share: 4 for a 4-for-1 split, 1/10 for 1-for-10 reverse
     after: date  # a filing known to be on the old basis
     before: date  # a filing known to be on the new basis
+    # Several different ratios fit the same stretch of filings (a 3-for-1 that is also 1.5 then 2):
+    # which one happened is not known, so everything up to ``before`` is unplaceable.
+    ambiguous: bool = False
 
 
-def nearest_ratio(value: Decimal, tolerance: Decimal = SHARE_TOLERANCE) -> Decimal | None:
+def nearest_ratio(value: Decimal, tolerance: Decimal = SHARE_TOLERANCE) -> Fraction | None:
     for candidate in SPLIT_RATIOS:
-        if abs(value / candidate - 1) <= tolerance:
+        if abs(value / _decimal(candidate) - 1) <= tolerance:
             return candidate
     return None
 
 
-def share_count_jumps(observations: list[Obs]) -> list[tuple[Decimal, date, date]]:
-    """(ratio, earlier filing, later filing) wherever consecutive filings jump by a split ratio."""
-    ordered = sorted(observations, key=lambda o: (o.filed, o.accession))
+def share_count_jumps(observations: list[Obs]) -> list[tuple[Fraction, date, date]]:
+    """(ratio, earlier filing, later filing) wherever consecutive filings jump by a split ratio.
+
+    A filing date on which the filings disagree about the count is skipped: which of them is
+    "the" count of that day would otherwise be decided by accession order.
+    """
+    by_day: dict[date, list[Decimal]] = {}
+    for o in observations:
+        by_day.setdefault(o.filed, []).append(o.value)
+    days = sorted((d, v[0]) for d, v in by_day.items() if all(same_value(v[0], x) for x in v))
     jumps = []
-    for a, b in zip(ordered, ordered[1:], strict=False):
-        if a.filed == b.filed or a.value == 0 or b.value == 0:
+    for (earlier, a), (later, b) in zip(days, days[1:], strict=False):
+        if a == 0 or b == 0:
             continue
-        ratio = nearest_ratio(b.value / a.value)
+        ratio = nearest_ratio(b / a)
         if ratio is not None:
-            jumps.append((ratio, a.filed, b.filed))
+            jumps.append((ratio, earlier, later))
     return jumps
 
 
-def detect_splits(jumps: list[tuple[Decimal, date, date]]) -> list[SplitEvent]:
-    """Merge the jumps seen on many periods and lines into one event per split."""
+def detect_splits(jumps: list[tuple[Fraction, date, date]]) -> list[SplitEvent]:
+    """Merge the jumps seen on many periods and lines into one event per split.
+
+    Events of different ratios whose brackets overlap cannot both be right: the whole stretch they
+    cover becomes one ambiguous event instead of being compounded or having one picked.
+    """
     events: list[SplitEvent] = []
-    for ratio in sorted({j[0] for j in jumps}):
+    for ratio in sorted({Fraction(j[0]) for j in jumps}):
         current: tuple[date, date] | None = None
         for _, a, b in sorted((j for j in jumps if j[0] == ratio), key=lambda j: (j[1], j[2])):
             if current is not None and max(current[0], a) < min(current[1], b):
@@ -6129,28 +6291,64 @@ def detect_splits(jumps: list[tuple[Decimal, date, date]]) -> list[SplitEvent]:
             current = (a, b)
         if current is not None:
             events.append(SplitEvent(ratio, *current))
-    return sorted(events, key=lambda e: e.after)
+    return _resolve_conflicts(events)
 
 
-def basis_factor(filed: date, events: list[SplitEvent]) -> tuple[Decimal, bool]:
+def _resolve_conflicts(events: list[SplitEvent]) -> list[SplitEvent]:
+    groups: list[list[SplitEvent]] = []
+    for event in sorted(events, key=lambda e: (e.after, e.before, e.ratio)):
+        touching = [g for g in groups if any(
+            e.ratio != event.ratio and event.after < e.before and e.after < event.before for e in g)]
+        merged = [event]
+        for g in touching:
+            groups.remove(g)
+            merged.extend(g)
+        groups.append(merged)
+    resolved = [g[0] if len(g) == 1 else SplitEvent(
+        Fraction(1), min(e.after for e in g), max(e.before for e in g), ambiguous=True)
+        for g in groups]
+    return sorted(resolved, key=lambda e: (e.after, e.before, e.ratio))
+
+
+def basis_factor(filed: date, events: list[SplitEvent]) -> tuple[Fraction, bool]:
     """(factor to bring a figure to the latest basis, adjustment_unknown)."""
-    factor, unknown = Decimal(1), False
+    factor, unknown = Fraction(1), False
     for event in events:
-        if filed <= event.after:
+        if event.ambiguous:
+            unknown = unknown or filed < event.before
+        elif filed <= event.after:
             factor *= event.ratio
         elif filed < event.before:
             unknown = True
     return factor, unknown
 
 
+def rebase(value: Decimal, factor: Fraction, *, shares: bool) -> Decimal:
+    """A share count is multiplied by the factor, a per-share figure divided by it (exactly)."""
+    if shares:
+        return value * factor.numerator / factor.denominator
+    return value * factor.denominator / factor.numerator
+
+
 def explained_by_split(original: Decimal, latest: Decimal, *, per_share: bool,
-                       events: list[SplitEvent]) -> bool:
-    """True when a later filing differs from the earlier one by exactly a known split."""
+                       events: list[SplitEvent], original_filed: date,
+                       latest_filed: date) -> bool:
+    """True when a later filing differs from the earlier one by exactly the splits between them.
+
+    Only splits whose bracket lies between the two filings count: an old split cannot explain a
+    restatement made years later, and the combined ratio of all of them is what must match.
+    """
     if original == 0 or latest == 0:
         return False
+    between = [e for e in events if original_filed <= e.after and latest_filed >= e.before]
+    if not between or any(e.ambiguous for e in between):
+        return False
+    combined = Fraction(1)
+    for e in between:
+        combined *= e.ratio
     ratio = original / latest if per_share else latest / original
     tolerance = PER_SHARE_TOLERANCE if per_share else SHARE_TOLERANCE
-    return any(abs(ratio / e.ratio - 1) <= tolerance for e in events)
+    return abs(ratio / _decimal(combined) - 1) <= tolerance
 
 
 @dataclass(frozen=True)
@@ -6186,7 +6384,7 @@ def cover_count_jump(baseline: Obs, later: list[Obs]) -> CoverJump | None:
 .venv/bin/ruff check .
 ```
 
-Esperado: `9 passed` y `All checks passed!`.
+Esperado: `23 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -7066,6 +7264,7 @@ from valor.splits import (
     cover_count_jump,
     detect_splits,
     explained_by_split,
+    rebase,
     share_count_jumps,
 )
 
@@ -7283,7 +7482,7 @@ def _figure(
         if unknown:  # between the filings that bracket a split: never guess the basis
             return Fact(**base, status=Status.MISSING, reason=SPLIT_ADJUSTMENT_UNKNOWN)
         if factor != 1:
-            value = value * factor if line.unit == "shares" else value / factor
+            value = rebase(value, factor, shares=line.unit == "shares")
             detail["split_adjustment"] = {"factor": str(factor), "from_value": str(chosen.value),
                                           "latest_filing": chosen.accession}
     if selection.status == RESTATED:
@@ -7295,7 +7494,8 @@ def _figure(
             detail["reverted"] = True  # A, then B, then A again: restated twice, back to the start
         if per_unit and explained_by_split(
                 selection.original.value, chosen.value, per_share=line.unit == "per_share",
-                events=splits):
+                events=splits, original_filed=selection.original.filed,
+                latest_filed=chosen.filed):
             detail["split_restated"] = True  # the later filing only re-based a split
         else:
             flags.append(Flag.RESTATED)
