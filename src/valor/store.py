@@ -393,7 +393,7 @@ class Store:
     def add_quote(self, q: QuoteRow) -> None:
         with self.transaction() as db:
             db.execute(
-                """INSERT OR REPLACE INTO quote (company_id, fetched_at, status, price, currency,
+                """INSERT INTO quote (company_id, fetched_at, status, price, currency,
                        price_date, adr_ratio, detail) VALUES (?,?,?,?,?,?,?,?)""",
                 (q.company_id, q.fetched_at, q.status,
                  None if q.price is None else format(q.price, "f"), q.currency, q.price_date,

@@ -332,10 +332,14 @@ def test_a_database_left_at_version_1_by_plan_1_is_upgraded_with_the_quote_and_f
     raw.commit()
     raw.close()
     upgraded = Store(path)
-    assert upgraded.schema_version == 2 and upgraded.company("OLD").name == "Old"
+    assert upgraded.schema_version == len(store_module.MIGRATIONS)
+    assert upgraded.company("OLD").name == "Old"
     upgraded.conn.execute("SELECT price FROM quote")
     upgraded.conn.execute("SELECT rate FROM fx_rate")
     upgraded.close()
+    again = Store(path)
+    assert again.schema_version == len(store_module.MIGRATIONS)
+    again.close()
 
 
 def test_a_quote_round_trips_with_its_decimals_and_the_latest_one_wins(store):
@@ -359,3 +363,20 @@ def test_an_adr_ratio_round_trips_as_a_decimal(store):
                    "2026-10-20", Decimal("3"))
     store.add_quote(row)
     assert store.latest_quote(cid).adr_ratio == Decimal("3")
+
+
+def test_a_price_with_more_than_fifteen_significant_digits_round_trips_exactly(store):
+    cid = "sec:0000320193"
+    price = Decimal("1234567890.123456789012")
+    assert Decimal(float(price)) != price  # a float would corrupt it
+    store.add_quote(QuoteRow(cid, "2026-10-21T10:00:00+00:00", "manual", price, "USD"))
+    assert store.latest_quote(cid).price == price
+
+
+def test_a_quote_is_never_replaced_a_collision_raises(store):
+    cid = "sec:0000320193"
+    row = QuoteRow(cid, "2026-10-21T10:00:00+00:00", "manual", Decimal("1"), "USD")
+    store.add_quote(row)
+    with pytest.raises(sqlite3.IntegrityError):
+        store.add_quote(QuoteRow(cid, row.fetched_at, "manual", Decimal("2"), "USD"))
+    assert store.latest_quote(cid).price == Decimal("1")

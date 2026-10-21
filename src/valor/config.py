@@ -54,9 +54,12 @@ def load_config(env: Mapping[str, str] | None = None, config_file: Path | None =
     data_dir = env.get("VALOR_DATA_DIR") or file_values.get("data_dir")
     user_agent = env.get("VALOR_SEC_USER_AGENT") or file_values.get("sec_user_agent")
     offline = _parse_offline(env.get("VALOR_OFFLINE"), file_values.get("offline"))
-    key = env.get("VALOR_ALPHAVANTAGE_KEY") or file_values.get("alpha_vantage_key")
+    file_key = file_values.get("alpha_vantage_key")
+    if file_key is not None and not isinstance(file_key, str):
+        raise ConfigError("alpha_vantage_key in the config file must be a TOML string")
+    key = (env.get("VALOR_ALPHAVANTAGE_KEY") or "").strip() or (file_key or "").strip()
     return Config(
-        alpha_vantage_key=str(key) if key else None,
+        alpha_vantage_key=key or None,
         data_dir=Path(str(data_dir)).expanduser() if data_dir
         else Path.home() / ".local" / "share" / "valor",
         sec_user_agent=str(user_agent) if user_agent else None,

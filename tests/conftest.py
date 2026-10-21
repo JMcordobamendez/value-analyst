@@ -8,5 +8,6 @@ def _isolated_home(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
-    for name in ("VALOR_SEC_USER_AGENT", "VALOR_DATA_DIR", "VALOR_OFFLINE"):
+    for name in ("VALOR_SEC_USER_AGENT", "VALOR_DATA_DIR", "VALOR_OFFLINE",
+                 "VALOR_ALPHAVANTAGE_KEY"):
         monkeypatch.delenv(name, raising=False)
