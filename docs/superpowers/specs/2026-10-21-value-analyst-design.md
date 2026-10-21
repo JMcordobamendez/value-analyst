@@ -496,19 +496,16 @@ Workflow:
    a cyclical, the FCF window.
 5. Get metrics, Graham criteria and the competitors' metrics; get every
    table as Markdown from `valor report-tables`.
-6. Write the qualitative sections from the filings themselves (business
-   description, risk factors, segment notes, management report, auditor's
-   report). Every quote carries a citation `[cita: <document>, <locator>]`,
-   where the locator is `p. <N>` for a PDF and the section for HTML/XHTML
-   documents (`Item 1A`, or the heading text). Every engine figure in prose
-   is written as a reference, `{{valor:<line_or_metric>:<FY>}}` (or
-   `{{valor:<metric>}}` for current-price ratios), never as a typed number;
-   `valor render-note` replaces each reference with the engine value and
-   its mark. A trend claim without a number ("márgenes en mejora") must
-   point to a table row or carry the judgement mark.
-   External sources (market share, industry size) are allowed only for
-   context, each with its URL, and every number from them is marked
-   `[externa, no verificada: <URL>]`.
+6. Write the qualitative sections from the filings **and from web
+   research** (see Qualitative research below). Every quote carries a
+   citation `[cita: <document>, <locator>]`, where the locator is `p. <N>`
+   for a PDF, the section for HTML/XHTML filings (`Item 1A`, or the heading
+   text), and the stored snapshot id for a web source. Every engine figure
+   in prose is written as a reference, `{{valor:<line_or_metric>:<FY>}}`
+   (or `{{valor:<metric>}}` for current-price ratios), never as a typed
+   number; `valor render-note` replaces each reference with the engine
+   value and its mark. A trend claim without a number ("márgenes en
+   mejora") must point to a table row or carry the judgement mark.
 7. Assemble the note: engine tables pasted unchanged, prose around them;
    render the references with `valor render-note`.
 8. **Note check:** run `valor check-note <note.md> <run.json>` on the
@@ -529,7 +526,8 @@ that nothing stands only because the analyst wrote it.
   as in `expert-witness`), each blind to the others and to the analyst's
   reasoning. Each gets a copy of the run in a scratch directory (the note,
   `run.json`, `check.json` and the stored documents' text) and the
-  read-only `valor` commands. They never get vault access (the vault holds
+  read-only `valor` commands, plus web search and fetch (see Qualitative
+  research). They never get vault access (the vault holds
   live credentials).
 - **Stance: devil's advocate** (Josemi, 2026-10-21). Each auditor's brief
   is to argue against the note, not to review it neutrally: assume every
@@ -586,6 +584,53 @@ that nothing stands only because the analyst wrote it.
 - **Then** `render-note` and `check-note` run again on the corrected note.
 - **Hermes (phase 2)** gets its own version in its own spec.
 
+### Qualitative research (skill)
+
+Josemi (2026-10-21): the filings alone are not enough for moats,
+competition and management; the skill researches on the web too.
+
+- **What the filings give** (always read first): business description,
+  risk factors, management report, segment notes, auditor's report,
+  remuneration report, and the competitors' own filings (often the best
+  evidence about a rival's position).
+- **What the web adds:** earnings-call transcripts and investor
+  presentations; regulators and competition authorities (CNMC, European
+  Commission, FTC/DOJ decisions, patent offices); industry bodies and
+  official statistics; reputable press and trade press; customer and
+  supplier evidence (price changes, contract wins and losses, switching,
+  churn); management track record (past roles, earlier promises against
+  results, insider transactions from official registers); litigation.
+- **Source tiers**, shown with every citation:
+  - **A** official: filings, regulators, courts, official registers and
+    statistics;
+  - **B** company, not audited: transcripts, presentations, press
+    releases (it is the company speaking; a moat claim resting only on B
+    is labelled "según la empresa");
+  - **C** independent: reputable press, trade press, industry reports,
+    academic work;
+  - excluded: forums, social media, anonymous blogs, AI-generated
+    summaries, content farms, anything whose author or date cannot be
+    established.
+- **Evidence rule for judgements:** a moat source rated present, a
+  management assessment, or a Fisher point answered needs either an A
+  source or two independent sources from B/C, one of them C. Otherwise it
+  is "no lo sé" or carries "evidencia débil".
+- **Snapshots.** Every web page or document cited is fetched and stored
+  (normalised text, URL, fetch date, publication date when stated, tier)
+  in the run, so check-note can verify the quote exists in it, and the
+  auditors and Josemi can reread it. A source not storable (paywall,
+  dynamic page) cannot be quoted, only linked as context.
+- **Recency:** every web source shows its date; anything older than 3
+  years supporting a current claim is flagged.
+- **Numbers from the web** (market share, industry size, prices) never
+  enter the engine's tables; in prose they are
+  `[externa, no verificada: <URL>]` with their tier.
+- **The auditors search too:** their devil's-advocate brief includes
+  looking for contrary evidence on the web under the same tiers and
+  snapshot rule, so a contrary thesis is argued from sources, not
+  imagination.
+- **Hermes (phase 2)** has web search; its use is for its own spec.
+
 ### Note check (engine)
 
 `valor check-note` extracts every numeric token from the note, normalises
@@ -600,7 +645,8 @@ classifies each one:
    number for the wrong line or year fails; a number in prose without such
    an anchor falls to rule 6;
 3. inside a quotation with a `[cita: …]`: the quoted string must occur in
-   the cited document's stored text within the cited page or section;
+   the cited document's or web snapshot's stored text within the cited
+   page or section;
 4. marked `[externa, no verificada: …]`: allowed and counted;
 5. dates, page numbers and the template's fixed numbers: allowed by
    pattern; a year is only a bare four-digit integer between 1990 and 2100
@@ -772,6 +818,9 @@ analyse companies already fetched.
   propagation, denominators ≤ 0, tax rate outside [0, 1], the
   maintenance-capex floor above capex, falling revenue, CAGR with a
   negative end, an IFRS 16 company's "EBIT without leases".
+- **Qualitative research, seen to reject:** a quote attributed to a
+  snapshot that does not contain it; a moat rated present on a single B
+  source; a citation to an excluded source type.
 - **Interrogation, seen to reject:** a note seeded with an invented moat
   claim, a quote cut so that it reverses its meaning, and a figure from
   the wrong year that check-note cannot catch (a typed claim written as a
