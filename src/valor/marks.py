@@ -12,7 +12,8 @@ LEGEND = {
     "✓": "official XBRL", "✓!": "official, its statement fails an identity", "E": "estimate",
     "J": "judgement (override or judged mapping)", "R": "restated by a later filing",
     "G": "minorities gate not checked", "S": "per-share basis of a restatement unknown",
-    "N": "not in the latest filing that presents this year (it may be included in another line)",
+    "N": "not re-reported, under this line's concepts, by the latest filing that presents this year: "
+         "it may now sit inside another line, or be tagged under another concept",
     NO_VALUE: "no value (the reason is in `valor gaps`)",
 }
 

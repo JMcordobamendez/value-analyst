@@ -973,7 +973,9 @@ def test_a_document_error_that_carries_an_email_is_redacted_in_the_run_and_in_ga
 
 def test_the_legend_explains_the_n_mark_and_the_readme_lists_exactly_the_marks():
     from valor.marks import LEGEND, legend
-    assert "N not in the latest filing that presents this year" in legend(["✓N"])
+    line = legend(["✓N"])
+    assert "N not re-reported, under this line's concepts, by the latest filing that presents" in line
+    assert "inside another line, or be tagged under another concept" in line
     readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
     block = readme.split("Marks, as printed beside each figure", 1)[1].split("\n\n", 1)[0]
     listed = re.findall(r"`([^`]+)`", block.split("used):", 1)[1])

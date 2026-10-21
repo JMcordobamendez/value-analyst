@@ -881,7 +881,7 @@ judgement (override, Lynch window) · **R** restated by a later filing ·
 **G** the minorities gate of a profit could not be checked for the year
 (no balance sheet to look in; the figure may be the parent's share) ·
 **S** the per-share basis of a restatement is unknown (it sits between the
-filings of a split) · **N** the line is not in the latest filing that presents
+filings of a split) · **N** the line is not re-reported by the latest filing that presents
 the year (rule N: that filing reports the statement's anchor, total assets, net
 profit or cash from operations, but not this line, so it may now sit inside
 another line; the value is kept as the older filing printed it) · **Q** market data · **—** not

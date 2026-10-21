@@ -42,6 +42,9 @@ class Identity:
     # Lines that most filers do not have (temporary equity): untagged counts as zero, not as a
     # missing input.
     optional: tuple[str, ...] = ()
+    # Optional lines whose absence is ASSUMED to be zero on weak evidence (no concept of that kind
+    # was recognised): the identity may pass on that assumption but can never fail on it.
+    assumed_zero: tuple[str, ...] = ()
     # Lines the filer may report in more parts than the model keeps (``additive_parts``: the
     # mezzanine, of which only the first part is modelled) or on another measure
     # (``alternative_parts``: revenue and cost, where a lower-ranked concept is a different
@@ -99,7 +102,8 @@ def identities(mapping: Mapping) -> list[Identity]:
                  alternative_parts=("revenue", "cost_of_sales")),
         Identity("cf_net_change", "cf", "net change in cash = CFO + CFI + CFF (+ FX effect)",
                  tuple([(1, "net_change_cash", 0)] + [(-s, line, o) for s, line, o in cash_flow]),
-                 optional=("fx_effect",)),  # a filer with no FX line has none: zero, not unchecked
+                 # a filer with no FX line has none: zero (it can pass on it, never fail), not unchecked
+                 optional=("fx_effect",), assumed_zero=("fx_effect",)),
         Identity("cf_cash_roll", "cf", "closing cash = opening cash + net change in cash",
                  tuple(roll), anchor="net_change_cash"),
     ]
@@ -236,6 +240,8 @@ def check_integrity(
                     identity.id, year, NOT_CHECKED,
                     "an exchange-rate effect is tagged but not mapped: " + ", ".join(hidden)))
                 continue
+            assumed = [line for _, line, _, f in found if line in identity.assumed_zero
+                       and (f is None or _untagged(f))]
             found = [t for t in found if not (t[1] in identity.optional
                                               and (t[3] is None or _untagged(t[3])))]
             unusable = sorted({(line, label) for _, line, label, f in found if not _usable(f)})
@@ -265,6 +271,12 @@ def check_integrity(
                     identity.id, year, NOT_CHECKED,
                     f"other values reported for {', '.join(with_others)} would close the gap "
                     f"and only one is modelled: off by {total} (tolerance {tolerance})"))
+            elif assumed:  # never accuse the statement of what an assumed zero cannot support
+                results.append(IdentityResult(
+                    identity.id, year, NOT_CHECKED,
+                    f"{', '.join(assumed)} is not tagged and was assumed zero; with it zero the "
+                    f"identity is off by {total} (tolerance {tolerance}), which could be "
+                    "an effect tagged under a name nobody maps"))
             else:
                 results.append(IdentityResult(
                     identity.id, year, FAIL,

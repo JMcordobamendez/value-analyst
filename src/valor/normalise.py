@@ -161,7 +161,7 @@ def normalise(
     cover_check, cover_jump = _cover_check(raw)
 
     fx_unmapped = _unmapped_fx_effects(annual, labels, mapping)
-    newest = _newest_presentations(index, chart, mapping, unit_for, window.values())
+    newest = _newest_presentations(annual, chart, mapping, unit_for)
     filed_of = {f.accession: f.filed for f in annual}
 
     overrides_list = list(overrides)
@@ -182,9 +182,7 @@ def normalise(
             if line.id == "fx_effect" and fact.status == Status.MISSING and fx_unmapped.get(end):
                 fact = replace(fact, detail={**fact.detail,
                                              "unmapped_fx_concepts": fx_unmapped[end]})
-            fact = _flag_withdrawn(
-                fact, line, end, unit, index, mapping, newest, filed_of,
-                [o for o in active if o.line_item == line.id and o.covers(end)])
+            fact = _flag_withdrawn(fact, line, end, unit, index, mapping, newest, filed_of)
             if label in collisions:
                 note = {"ends": [e.isoformat() for e in collisions[label]], "used": end.isoformat()}
                 fact = replace(fact, detail={**fact.detail, "label_collision": note})
@@ -227,28 +225,37 @@ def _unmapped_fx_effects(annual: list[RawFact], labels: YearLabels,
 ANCHOR_LINES = {"bs": "total_assets", "is": "net_profit", "cf": "cfo"}
 
 
+# How many of its most recent dates a filing presents for a statement: the balance sheet shows two
+# balance dates, the income statement and the cash flow three years. The anchor tagged for an older
+# date (assets by segment in a note, say) presents nothing.
+PRESENTED_DATES = {"bs": 2, "is": 3, "cf": 3}
+
+
 def _newest_presentations(
-    index: dict[tuple[str, date], list[RawFact]], chart: Chart, mapping: Mapping,
-    unit_for: dict[str, str], ends: Iterable[date],
+    annual: Iterable[RawFact], chart: Chart, mapping: Mapping, unit_for: dict[str, str],
 ) -> dict[tuple[str, date], tuple[date, str]]:
     """(statement, period end) -> (filed, accession) of the newest annual filing (10-K or 10-K/A)
-    that reports the ANCHOR of that statement for that period (``ANCHOR_LINES``, found through the
-    chart's own candidate concepts). Where no filing reports the anchor there is no entry: the
-    engine cannot tell which filing presents the period, and says nothing.
+    that PRESENTS that statement for that period: it reports the statement's ANCHOR
+    (``ANCHOR_LINES``, found through the chart's own candidate concepts) for it, and the period is
+    among the most recent ones that filing reports the anchor for (``PRESENTED_DATES``). Where no
+    filing does there is no entry: the engine cannot tell, and says nothing.
 
     Annual figures only: the interim figures are out of scope of rule N (a 10-Q is not a
     presentation of a fiscal year, and they are never part of the 10-year series).
     """
+    annual = list(annual)
     newest: dict[tuple[str, date], tuple[date, str]] = {}
     for statement, anchor in ANCHOR_LINES.items():
         line = chart.line(anchor)
-        for end in ends:
-            for cand in mapping.for_line(anchor):
-                for f in index.get((cand.concept, end), []):
-                    if _matches(f, line, unit_for[line.unit]):
-                        key = (statement, end)
-                        newest[key] = max(newest.get(key, (f.filed, f.accession)),
-                                          (f.filed, f.accession))
+        concepts = {c.concept for c in mapping.for_line(anchor)}
+        ends: dict[tuple[date, str], set[date]] = defaultdict(set)  # (filed, accession) -> dates
+        for f in annual:
+            if f.concept in concepts and _matches(f, line, unit_for[line.unit]):
+                ends[(f.filed, f.accession)].add(f.end)
+        for filing, dates in ends.items():
+            for end in sorted(dates, reverse=True)[:PRESENTED_DATES[statement]]:
+                key = (statement, end)
+                newest[key] = max(newest.get(key, filing), filing)
     return newest
 
 
@@ -256,7 +263,6 @@ def _flag_withdrawn(
     fact: Fact, line: ChartLine, end: date, unit: str,
     index: dict[tuple[str, date], list[RawFact]], mapping: Mapping,
     newest: dict[tuple[str, date], tuple[date, str]], filed_of: dict[str, date],
-    active: list[Override],
 ) -> Fact:
     """Rule N. An official figure from an older filing, when the newest annual filing that presents
     the same statement for the same period no longer reports ANY concept of the line, keeps its
@@ -269,7 +275,9 @@ def _flag_withdrawn(
     own = (filed_of[fact.document], fact.document) if fact.document in filed_of else None
     if latest is None or own is None or own >= latest:
         return fact  # it IS (or is as new as) the newest presentation of its year
-    concepts = {o.key for o in active} | {c.concept for c in mapping.for_line(line.id)}
+    # Every candidate of the line, not only the figure's own concept. An override's concept needs no
+    # entry: a newer filing that reports it would itself have been the figure's source.
+    concepts = {c.concept for c in mapping.for_line(line.id)}
     if any(f.accession == latest[1] and _matches(f, line, unit)
            for concept in concepts for f in index.get((concept, end), [])):
         return fact

@@ -31,10 +31,10 @@ Marks, as printed beside each figure (`--table` prints a legend of the ones it u
 `✓` official XBRL, `✓!` official but its statement fails an accounting identity, `E` estimate
 (reserved for later plans: nothing in plan 1 sets it),
 `J` judgement (an override, or a judged mapping), `R` restated by a later filing, `G` minorities
-gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not in the latest
-filing that presents this year (the line may now be included in another line of that filing, so a
-column that adds it to the rest can count it twice; the value is kept as the older filing printed
-it, and `valor gaps` names the filing), `—` no value (the reason is in `valor gaps`).
+gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not re-reported
+by the latest filing that presents this year (the line may now be included in another line of that
+filing, so a column that adds it to the rest can count it twice, or be tagged under another
+concept; the value is kept as the older filing printed it, and `valor gaps` names the filing), `—` no value (the reason is in `valor gaps`).
 
 An override is applied by the skill with no approval step: it is active from the next `fetch`, it
 outranks the standard mapping, every figure that uses it carries J, the `fetch` report and `valor
@@ -65,7 +65,11 @@ source precedence, non-SEC financial detection. Plan 6: PDF import (including ca
 EU interim reports. Plan 7: the read-only MCP server, Pluxee as the final test, the blind comparison.
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 
-Known limits of plan 1: the split check on cover pages does not see multi-class issuers (GOOGL: two
+Known limits of plan 1: the `N` mark also appears when a filer only changes the concept of a line
+and keeps the same value (Coca-Cola's `lt_debt` 2023), and it misses a reclassification when the
+newer filing still tags the absorbed concept in a note (the company data do not say which statement
+a fact belongs to); a filing presents a year only within its own primary window (two balance dates,
+three annual periods), so an anchor tagged in a note for an older date does not count; the split check on cover pages does not see multi-class issuers (GOOGL: two
 different counts on one cover is `not_available`) or splits below 3-for-2, and a large buyback or
 acquisition can look like a split (the per-share lines then say so instead of guessing); where a
 filer reports a wider measure beside the one chosen (Walmart's `Revenues`) the other value is listed

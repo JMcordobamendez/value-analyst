@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from rawfacts import FILED, MAPPING, flow, inst, pick, run
+from rawfacts import CHART, FILED, MAPPING, flow, inst, pick, run
 
 from valor.marks import mark
 from valor.model import Flag, Status
@@ -743,3 +743,82 @@ def test_a_mapped_fx_effect_or_none_at_all_leaves_no_trace():
     assert pick(run(_cf_with([mapped]), years=1), "fx_effect", 2021).value == Decimal(7)
     f = pick(run(_cf_with([flow("Revenues", 2021, 5)]), years=1), "fx_effect", 2021)
     assert f.status == Status.MISSING and "unmapped_fx_concepts" not in f.detail
+
+
+def test_an_fx_effect_under_an_unrecognised_extension_name_is_never_a_failure_of_the_statement():
+    """Net change 14 = CFO 30 + CFI -10 + CFF -7 + an effect of 1 that the filer tagged as
+    acme:EffectOfForeignCurrencyOnCash: no ExchangeRate and no Cash in the name, so nothing
+    recognises it, the effect is assumed zero, and the sheet looks off by one. Not an accusation."""
+    from valor.integrity import NOT_CHECKED, check_integrity
+    raw = [flow("NetCashProvidedByUsedInOperatingActivities", 2021, 30_000_000),
+           flow("NetCashProvidedByUsedInInvestingActivities", 2021, -10_000_000),
+           flow("NetCashProvidedByUsedInFinancingActivities", 2021, -7_000_000),
+           flow("CashAndCashEquivalentsPeriodIncreaseDecrease", 2021, 14_000_000),
+           flow("EffectOfForeignCurrencyOnCash", 2021, 1_000_000, prefix="acme")]
+    facts, results = check_integrity(run(raw, years=1).facts, CHART, MAPPING)
+    [r] = [r for r in results if r.identity == "cf_net_change"]
+    assert r.outcome == NOT_CHECKED and "assumed zero" in r.detail
+    assert all(f.status != Status.OFFICIAL_INCONSISTENT for f in facts)
+
+
+def _three_balance_sheets(*, note_dates=()):
+    """Three 10-Ks, each with its own balance sheet (this year and last): the FY2021 one may also
+    tag total assets at an older date in a note (assets by segment), which presents nothing."""
+    raw = []
+    for fy in (2019, 2020, 2021):
+        raw.append(flow("NetIncomeLoss", fy, 10_000_000))
+        for year in (fy, fy - 1):
+            if fy == 2019 and year != 2019:
+                continue
+            raw += [inst("Assets", year, 9_000_000, fy=fy), inst("Goodwill", year, 2_000_000, fy=fy)]
+    raw += [inst("Assets", year, 9_000_000, fy=2021) for year in note_dates]
+    return raw
+
+
+def test_an_anchor_tagged_in_a_note_for_an_old_date_does_not_make_a_filing_present_that_year():
+    plain = pick(run(_three_balance_sheets(), years=3), "goodwill", 2019)
+    noted = pick(run(_three_balance_sheets(note_dates=(2019,)), years=3), "goodwill", 2019)
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in plain.flags
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in noted.flags  # a note is not a balance sheet
+
+
+# ---- rule N: the branches nothing else pins ------------------------------------------------
+
+def _presenting(accn_fy, *extra, years=(2020,)):
+    """A filing (the FY ``accn_fy`` 10-K) that presents the income statement of ``years``."""
+    return [flow("NetIncomeLoss", y, 9_000_000, fy=accn_fy) for y in years] + list(extra)
+
+
+def test_another_candidate_of_the_line_in_the_newer_filing_is_still_the_line():
+    """A2020 gives ProfitLoss. A2021 gives NetIncomeLoss with a noncontrolling-interest profit, so
+    the gate leaves NetIncomeLoss out of net_profit and the figure stays A2020's. A2021 still
+    reports a candidate of the line, so the line is not withdrawn (only the figure's own concept
+    is not the test)."""
+    raw = [flow("ProfitLoss", 2020, 9_000_000), flow("ProfitLoss", 2021, 10_000_000),
+           flow("NetIncomeLoss", 2020, 8_000_000, fy=2021),
+           flow("NetIncomeLossAttributableToNoncontrollingInterest", 2020, 1_000_000, fy=2021),
+           flow("NetIncomeLoss", 2021, 9_000_000)]
+    f = pick(run(raw, years=2), "net_profit", 2020)
+    assert (f.document, f.concept) == ("A2020", "us-gaap:ProfitLoss")
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in f.flags
+
+
+def test_a_figure_from_a_filing_newer_than_the_last_presentation_is_never_marked():
+    """A2021 reports revenue for 2020 (an opening comparative) but not the net profit: the last
+    filing that PRESENTS 2020 is A2020, which has no revenue. The figure is newer than that."""
+    raw = ([flow("NetIncomeLoss", 2020, 9_000_000), flow("NetIncomeLoss", 2021, 9_000_000)]
+           + [flow("Revenues", 2020, 110_000_000, fy=2021)])
+    f = pick(run(raw, years=2), "revenue", 2020)
+    assert f.document == "A2021"
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in f.flags
+
+
+def test_an_overridden_extension_concept_the_newer_filing_still_gives_is_the_line():
+    ext = "SubscriptionRevenue"
+    raw = (_presenting(2020, flow(ext, 2020, 7_000_000, prefix="acme"))
+           + _presenting(2021, flow(ext, 2020, 7_000_000, prefix="acme", fy=2021),
+                         years=(2020, 2021)))
+    o = override("active", end="2021-12-31")
+    f = pick(run(raw, overrides=[o], years=2), "gross_profit", 2020)
+    assert f.concept == "acme:SubscriptionRevenue"
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in f.flags

@@ -122,9 +122,14 @@ def test_a_filer_with_no_fx_line_is_checked_without_it():
     cf = statement(2021, net_change_cash=13 * M, cfo=30 * M, cfi=-10 * M, cff=-7 * M) + [
         untagged("fx_effect", 2021)]
     assert outcome(check_integrity(cf, CHART, MAPPING)[1], "cf_net_change") == PASS
+    # but a zero that was only ASSUMED can make the identity pass, never fail it: an effect the
+    # filer tagged under a name nobody recognised would be accused of an inconsistency
     off = statement(2021, net_change_cash=14 * M, cfo=30 * M, cfi=-10 * M, cff=-7 * M) + [
         untagged("fx_effect", 2021)]
-    assert outcome(check_integrity(off, CHART, MAPPING)[1], "cf_net_change") == FAIL
+    facts, results = check_integrity(off, CHART, MAPPING)
+    [r] = [r for r in results if r.identity == "cf_net_change"]
+    assert r.outcome == NOT_CHECKED and "assumed zero" in r.detail
+    assert all(f.status == Status.OFFICIAL for f in facts if f.value is not None)
 
 
 def test_an_exchange_rate_effect_tagged_but_not_mapped_is_not_checked_never_a_failure():
