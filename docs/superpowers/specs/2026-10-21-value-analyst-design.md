@@ -528,6 +528,15 @@ that nothing stands only because the analyst wrote it.
   `run.json`, `check.json` and the stored documents' text) and the
   read-only `valor` commands. They never get vault access (the vault holds
   live credentials).
+- **Stance: devil's advocate** (Josemi, 2026-10-21). Each auditor's brief
+  is to argue against the note, not to review it neutrally: assume every
+  figure may be wrong and every conclusion may be the convenient one, and
+  build the strongest contrary case. If the note sees a wide moat, the
+  auditor argues it is narrow or none; if it sees a stalwart, a cyclical
+  at its peak; if it calls the balance sheet solid, where the hidden
+  obligations are. Each auditor must also state, in two or three
+  sentences, the overall contrary thesis it would defend, which goes
+  into section 10 beside the answers.
 - **Questions.** Each auditor returns at most 10 questions, each anchored
   to one sentence, figure or table cell of the note and typed:
   - *dato*: where does this figure come from, and is it the right line,
