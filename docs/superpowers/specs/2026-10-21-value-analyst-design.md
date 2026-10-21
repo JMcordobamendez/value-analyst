@@ -241,7 +241,7 @@ Every value carries:
 - `status`: `official` | `official_inconsistent` | `pdf_checked` |
   `pdf_checked_partial` | `pdf_single` | `conflict` | `unverified` |
   `missing` | `not_meaningful`;
-- flags: `estimate`, `judgement`, `restated` (with the original value and
+- flags: `estimate`, `judgement`, `carve_out`, `restated` (with the original value and
   the cited restatement note), `basis_break`.
 
 `missing`, `unverified`, `conflict` and `not_meaningful` values have
@@ -338,6 +338,15 @@ is not available) cannot have check 2: passing 0, 1 and 4 it is
 imported and check 2 passes. Hermes (phase 2) never imports
 PDFs; it uses what is already checked.
 
+**Short histories** (spin-offs, recent listings): the report covers the
+years that exist, says how many, and never pads. Years before the listing
+can come from the combined (carve-out) financial statements in the
+listing prospectus, through the PDF path, flagged `carve_out` and shown
+with their own mark note; the first standalone report's comparative is
+their check 2. Metrics needing more years than exist (10-year CAGR, the
+Graham criteria on 10 or 20 years) are `missing:insufficient_history`,
+never computed on fewer years without saying so.
+
 **Expected effort:** reaching 10 years for an EU company means reading 4–6
 annual reports (plus one or two more for averages, see below), and 12 for a
 Swiss one. Many years may honestly end as `unverified`; the report shows
@@ -361,6 +370,14 @@ Each metric's mark is the weakest of its inputs'.
   and the report says "tratada como 0". A broad label (e.g. "marketable
   securities" without detail) used as highly liquid gets the judgement
   flag.
+- **Restricted cash and client funds** (cash and investments held for
+  clients, e.g. prepaid vouchers and cards not yet spent at Pluxee or
+  Edenred, payroll funds at ADP) are **not** cash or highly liquid
+  investments: they are separate chart lines, never subtracted in any EV
+  or net debt, and the matching liabilities (vouchers in circulation,
+  client fund obligations) are not financial debt. The Ficha shows both
+  amounts. A variant that nets the float (funds − obligations) is shown,
+  labelled, never as the headline.
 - **Net financial debt** = financial debt − cash − highly liquid
   investments (the same netting as the EV). A negative value is shown as
   net cash.
@@ -898,8 +915,14 @@ analyse companies already fetched.
   a summary one line too long for two pages, a 10-year table too wide for
   portrait, and a PDF rendered from a note whose hash differs from
   `check.json`; `check-pdf` must reject each, and the fixed versions pass.
-- **The skill:** one real end-to-end analysis of a US and an EU company,
-  reviewed with `expert-witness`, with `check-note` passing.
+- **The skill:** one real end-to-end analysis of a US company and, as the
+  final test chosen by Josemi, **Pluxee** (Euronext Paris, spun off from
+  Sodexo in February 2024, fiscal year ending 31 August, French ESEF),
+  with as many years as exist, including the carve-out years from the
+  listing prospectus where they pass the checks. It exercises the short
+  history rule, the August year-end, client funds kept out of cash and
+  the EV, and must not be excluded as a financial company. Both reviewed
+  with `expert-witness`, with `check-note` and `check-pdf` passing.
 
 ## Repository
 
