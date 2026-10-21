@@ -52,15 +52,17 @@ def build_year_labels(facts: list[RawFact]) -> YearLabels:
         if f.form in ANNUAL_FORMS and f.fy is not None:  # originals only, not amendments
             by_accession.setdefault(f.accession, []).append(f)
 
-    own: dict[date, tuple[date, int]] = {}  # end -> (filed, label); earliest filing wins
+    # end -> (filed, accession, label); the earliest filing wins, the accession breaks a tie
+    own: dict[date, tuple[date, str, int]] = {}
     for facts_of_filing in by_accession.values():
         flows = [f for f in facts_of_filing if is_annual_duration(f.start, f.end)]
         if not flows:
             continue
         end = max(f.end for f in flows)
         filed = min(f.filed for f in facts_of_filing)
+        accession = facts_of_filing[0].accession
         label = facts_of_filing[0].fy
         assert label is not None
-        if end not in own or filed < own[end][0]:
-            own[end] = (filed, label)
-    return YearLabels({e: v[1] for e, v in own.items()}, annual_ends)
+        if end not in own or (filed, accession) < own[end][:2]:
+            own[end] = (filed, accession, label)
+    return YearLabels({e: v[2] for e, v in own.items()}, annual_ends)

@@ -4580,6 +4580,7 @@ Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **i
 Fichero `tests/test_periods.py`:
 
 ```python
+from dataclasses import replace
 from datetime import date, timedelta
 
 from valor.periods import (
@@ -4660,6 +4661,50 @@ def test_amendments_are_annual_forms_but_do_not_define_labels():
 
 def test_without_any_annual_filing_labels_fall_back_to_the_period_end_year():
     assert build_year_labels([]).label(D("2020-09-30")) == (2020, True)
+
+
+def test_annual_ends_ignore_annual_length_10q_facts_and_instants_after_the_period_end():
+    facts = FACTS + [
+        flow("Revenues", "2020-07-01", "2021-06-30", 1, "Q3", 2021, "2021-08-01", form="10-Q"),
+        inst("Assets", "2021-10-25", 1, "A21", 2021, "2021-11-01"),  # cover-page date
+    ]
+    ends = build_year_labels(facts).annual_ends
+    assert D("2021-06-30") not in ends and D("2021-10-25") not in ends
+    assert D("2021-09-30") in ends
+
+
+def test_facts_outside_the_standard_taxonomies_define_nothing():
+    odd = flow("Revenues", "2021-10-01", "2022-09-30", 1, "A22", 2022, "2022-11-01")
+    odd = replace(odd, concept="acme:Revenues")
+    labels = build_year_labels(FACTS + [odd])
+    assert D("2022-09-30") not in labels.annual_ends
+    assert labels.label(D("2022-09-30")) == (2022, True)
+
+
+def test_an_amendment_alone_never_defines_a_label():
+    only_amended = [flow("Revenues", "2021-10-01", "2022-09-30", 2, "A22A", 2099, "2022-12-01",
+                         form="10-K/A")]
+    labels = build_year_labels(FACTS + only_amended)
+    assert labels.label(D("2022-09-30")) == (2023 - 1, True)  # derived from 2021, not fy=2099
+
+
+def test_january_year_end_derived_label_follows_the_filers_year_not_the_calendar_year():
+    retail = [
+        flow("Revenues", "2020-02-02", "2021-01-30", 1, "R20", 2020, "2021-03-20"),
+        flow("Revenues", "2019-02-03", "2020-02-01", 1, "R20", 2020, "2021-03-20"),  # comparative
+        flow("Revenues", "2021-01-31", "2022-01-29", 1, "R21", 2021, "2022-03-20"),
+    ]
+    labels = build_year_labels(retail)
+    assert labels.label(D("2021-01-30")) == (2020, False)  # end.year would say 2021
+    assert labels.label(D("2020-02-01")) == (2019, True)  # 52/53-week years: still one year back
+    assert labels.label(D("2022-01-29")) == (2021, False)
+
+
+def test_two_originals_for_the_same_period_filed_the_same_day_label_deterministically():
+    a = flow("Revenues", "2019-10-01", "2020-09-30", 1, "A-1", 2020, "2020-11-01")
+    b = flow("Revenues", "2019-10-01", "2020-09-30", 1, "A-2", 2021, "2020-11-01")
+    assert build_year_labels([a, b]).label(D("2020-09-30")) == (2020, False)
+    assert build_year_labels([b, a]).label(D("2020-09-30")) == (2020, False)
 ```
 
 Fichero `tests/test_select.py`:
@@ -4672,6 +4717,7 @@ from valor.chart import Candidate
 from valor.select import (
     CONFLICT,
     OK,
+    OVERRIDDEN,
     RESTATED,
     Obs,
     resolve_filings,
@@ -4886,6 +4932,104 @@ def test_a_renamed_gate_is_judged_in_the_newest_filing_not_in_any_filing():
     assert sel.chosen.value == Decimal("95000000")
     assert [(h["value"], h["document"]) for h in sel.history] == [
         ("100000000", "O"), ("95000000", "N")]
+
+
+def _both_orders(pairs):
+    return select_value(pairs), select_value(list(reversed(pairs)))
+
+
+def test_a_sibling_measure_beside_the_abandoned_concept_is_not_history():
+    # Revenues (rank 1) and SalesRevenueGoodsNet (rank 4) were both tagged in the old 10-Ks with
+    # their own values; the new 10-K only tags the preferred concept. The narrower measure was
+    # never an earlier version of the figure: listed, not folded into a fake restatement.
+    new = Candidate("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", rank=0)
+    mid = Candidate("us-gaap:Revenues", rank=1)
+    narrow = Candidate("us-gaap:SalesRevenueGoodsNet", rank=4)
+    pairs = [(new, [obs(new.concept, "1000000000", "K18", "2019-02-15")]),
+             (mid, [obs(mid.concept, "1000000000", "K16", "2017-02-15"),
+                    obs(mid.concept, "1000000000", "K17", "2018-02-15")]),
+             (narrow, [obs(narrow.concept, "800000000", "K16", "2017-02-15"),
+                       obs(narrow.concept, "800000000", "K17", "2018-02-15")])]
+    for sel in _both_orders(pairs):
+        assert sel.status == OK and sel.candidate == new and sel.history == []
+        assert [(s["concept"], s["why"]) for s in sel.shadowed] == [(narrow.concept, "older_filing")]
+
+
+def test_of_two_abandoned_concepts_in_one_old_filing_only_the_best_ranked_is_history():
+    new = Candidate("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", rank=0)
+    mid = Candidate("us-gaap:Revenues", rank=1)
+    narrow = Candidate("us-gaap:SalesRevenueGoodsNet", rank=4)
+    pairs = [(new, [obs(new.concept, "900000000", "K18", "2019-02-15")]),
+             (mid, [obs(mid.concept, "1000000000", "K17", "2018-02-15")]),
+             (narrow, [obs(narrow.concept, "800000000", "K17", "2018-02-15")])]
+    for sel in _both_orders(pairs):
+        assert sel.status == RESTATED and sel.original.value == Decimal("1000000000")
+        assert [(h["concept"], h["document"]) for h in sel.history] == [
+            (mid.concept, "K17"), (new.concept, "K18")]
+        assert [(s["concept"], s["why"]) for s in sel.shadowed] == [(narrow.concept, "older_filing")]
+
+
+def test_tied_concepts_pool_their_reports_whatever_the_input_order():
+    fin = Candidate("us-gaap:FinanceLeaseLiabilityCurrent", rank=0)
+    cap = Candidate("us-gaap:CapitalLeaseObligationsCurrent", rank=0)
+    pairs = [(fin, [obs(fin.concept, "5000000", "B", "2021-11-01")]),
+             (cap, [obs(cap.concept, "4000000", "A", "2020-11-01"),
+                    obs(cap.concept, "5000000", "B", "2021-11-01")])]
+    first, second = _both_orders(pairs)
+    for sel in (first, second):
+        assert sel.status == RESTATED and sel.chosen.value == Decimal("5000000")
+        assert sel.original.value == Decimal("4000000")
+    assert first == second
+
+
+def test_an_override_stays_in_force_when_a_newer_filing_reports_another_concept():
+    override = Candidate("acme:SubscriptionRevenue", judgement=True, rank=-1)
+    gross = Candidate("us-gaap:GrossProfit", rank=0)
+    pairs = [(gross, [obs(gross.concept, "31000000", "A21", "2021-11-01")]),
+             (override, [obs(override.concept, "33000000", "A20", "2020-11-01")])]
+    for sel in _both_orders(pairs):
+        assert sel.status == OK and sel.candidate == override and sel.candidate.judgement
+        assert sel.chosen.value == Decimal("33000000") and sel.history == []
+        assert sel.shadowed == [{"concept": gross.concept, "value": "31000000",
+                                 "document": "A21", "why": OVERRIDDEN}]
+
+
+def test_the_gate_is_judged_in_the_newest_filing_overall_not_the_candidates_own():
+    income = Candidate("us-gaap:NetIncomeLoss", rank=1, unless_tagged=("us-gaap:MinorityInterest",))
+    other = Candidate("us-gaap:ProfitLoss", rank=0)
+    pairs = [(income, [obs(income.concept, "20000000", "A", "2020-11-01")]),
+             (other, [obs(other.concept, "25000000", "B", "2021-11-01")])]
+    usable, dropped = split_gated(pairs, lambda gate, accn: accn == "B")
+    assert dropped == [{"concept": income.concept, "value": "20000000", "document": "A",
+                        "why": "gate:us-gaap:MinorityInterest"}]
+    assert [c.concept for c, o in usable if o] == [other.concept]
+
+
+def test_the_gate_trace_reports_the_newest_value_the_condition_dropped():
+    income = Candidate("us-gaap:NetIncomeLoss", rank=1, unless_tagged=("us-gaap:MinorityInterest",))
+    pairs = [(income, [obs(income.concept, "20000000", "A", "2020-11-01"),
+                       obs(income.concept, "21000000", "B", "2021-11-01")])]
+    _, dropped = split_gated(pairs, lambda gate, accn: True)
+    assert [(d["value"], d["document"]) for d in dropped] == [("21000000", "B")]
+
+
+def test_a_later_amendment_supersedes_even_when_its_accession_sorts_lower():
+    r = resolve_filings([obs("c", "100000000", "Z", "2021-11-01"),
+                         obs("c", "90000000", "A", "2021-11-01", amendment=True)])
+    assert r.status == RESTATED and r.latest.accession == "A" and r.original.accession == "Z"
+
+
+def test_tied_concepts_within_rounding_of_each_other_do_not_conflict():
+    sel = select_value([(RFCC, [obs(RFCC.concept, "365817400000", "A", "2021-11-01")]),
+                        (REV_TIED, [obs(REV.concept, "365817000000", "A", "2021-11-01")])])
+    assert sel.status == OK
+
+
+def test_an_abandoned_concept_with_the_same_value_beside_the_chosen_one_is_not_listed():
+    sel = select_value([(RFCC, [obs(RFCC.concept, "100000000", "A", "2020-11-01"),
+                                obs(RFCC.concept, "100000000", "B", "2021-11-01")]),
+                        (REV, [obs(REV.concept, "100000000", "A", "2020-11-01")])])
+    assert sel.status == OK and sel.shadowed == [] and sel.history == []
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -4955,18 +5099,20 @@ def build_year_labels(facts: list[RawFact]) -> YearLabels:
         if f.form in ANNUAL_FORMS and f.fy is not None:  # originals only, not amendments
             by_accession.setdefault(f.accession, []).append(f)
 
-    own: dict[date, tuple[date, int]] = {}  # end -> (filed, label); earliest filing wins
+    # end -> (filed, accession, label); the earliest filing wins, the accession breaks a tie
+    own: dict[date, tuple[date, str, int]] = {}
     for facts_of_filing in by_accession.values():
         flows = [f for f in facts_of_filing if is_annual_duration(f.start, f.end)]
         if not flows:
             continue
         end = max(f.end for f in flows)
         filed = min(f.filed for f in facts_of_filing)
+        accession = facts_of_filing[0].accession
         label = facts_of_filing[0].fy
         assert label is not None
-        if end not in own or filed < own[end][0]:
-            own[end] = (filed, label)
-    return YearLabels({e: v[1] for e, v in own.items()}, annual_ends)
+        if end not in own or (filed, accession) < own[end][:2]:
+            own[end] = (filed, accession, label)
+    return YearLabels({e: v[2] for e, v in own.items()}, annual_ends)
 ```
 
 Fichero `src/valor/select.py`:
@@ -4994,7 +5140,7 @@ from valor.chart import Candidate
 from valor.numbers import same_value
 
 OK, RESTATED, CONFLICT = "ok", "restated", "conflict"
-LOWER_RANK, OLDER_FILING = "lower_rank", "older_filing"
+LOWER_RANK, OLDER_FILING, OVERRIDDEN = "lower_rank", "older_filing", "overridden"
 
 
 @dataclass(frozen=True)
@@ -5043,8 +5189,8 @@ def _clusters(ordered: list[Obs]) -> list[Obs]:
     return firsts
 
 
-def _when(obs: Obs) -> tuple[date, bool, str]:
-    return obs.filed, obs.amendment, obs.accession
+def _when(obs: Obs) -> tuple[date, bool, str, str]:
+    return obs.filed, obs.amendment, obs.accession, obs.concept
 
 
 def _standing(obs: Obs) -> tuple[date, bool]:
@@ -5102,44 +5248,72 @@ def _entry(obs: Obs, why: str) -> dict[str, str]:
 def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection | None:
     """Pick among ranked candidate concepts. None when nothing is reported.
 
-    Of the concepts the newest filing reports, the highest rank wins; equal ranks with different
-    values are a conflict. A concept whose last report is in an OLDER filing was superseded (a
-    concept change between years): its reports are history, folded into the restatement check of
-    the chosen one, never a rival, unless the same filing also reported the chosen concept (then
-    it was a different measure all along and is listed as shadowed).
+    An override (rank < 0) is always in force when its concept is reported for the period in ANY
+    filing: whatever the newest filing says under other concepts is listed as ``overridden``.
+    Otherwise, of the concepts the newest filing reports, the highest rank wins; equal ranks with
+    different values are a conflict, equal ranks that agree pool their reports into one chain.
+    A concept whose last report is in an OLDER filing was superseded (a concept change between
+    years): in each old filing only its best-ranked concepts are history of the chosen one, folded
+    into its restatement check; the others (a different measure reported beside it) are listed as
+    ``older_filing``. So is anything an old filing reported beside the chosen concept.
     """
     resolved = [(c, resolve_filings(obs), obs) for c, obs in per_candidate if obs]
     if not resolved:
         return None
-    newest = max(_standing(r.latest) for _, r, _ in resolved)
-    current = [(c, r, o) for c, r, o in resolved if _standing(r.latest) == newest]
-    older = [(c, r, o) for c, r, o in resolved if _standing(r.latest) != newest]
-    best = min(c.rank for c, _, _ in current)
-    top = [(c, r, o) for c, r, o in current if c.rank == best]
+    overrides = [x for x in resolved if x[0].rank < 0]
+    if overrides:
+        best = min(c.rank for c, _, _ in overrides)
+        top = [x for x in overrides if x[0].rank == best]
+        rivals = [x for x in resolved if not any(x is t for t in top)]
+        older: list[tuple[Candidate, Resolved, list[Obs]]] = []
+        rival_why = OVERRIDDEN
+    else:
+        newest = max(_standing(r.latest) for _, r, _ in resolved)
+        current = [x for x in resolved if _standing(x[1].latest) == newest]
+        older = [x for x in resolved if _standing(x[1].latest) != newest]
+        best = min(c.rank for c, _, _ in current)
+        top = [x for x in current if x[0].rank == best]
+        rivals = [x for x in current if x[0].rank > best]
+        rival_why = LOWER_RANK
+    top.sort(key=lambda x: x[0].concept)  # the outcome must not depend on the input order
     for cand, res, _ in top:
         if res.status == CONFLICT:
             return Selection(CONFLICT, reason=f"conflict:filings:{cand.concept}",
                              alternatives=_history(res))
-    chosen_cand, chosen_res, chosen_obs = top[0]
-    if any(not same_value(chosen_res.latest.value, res.latest.value) for _, res, _ in top[1:]):
+    if any(not same_value(top[0][1].latest.value, res.latest.value) for _, res, _ in top[1:]):
         return Selection(CONFLICT, reason="conflict:concepts",
                          alternatives=_alternatives([(c, r) for c, r, _ in top]))
 
-    shadowed = [_entry(r.latest, LOWER_RANK) for c, r, _ in current
-                if c.rank > best and not same_value(r.latest.value, chosen_res.latest.value)]
-    own = {o.accession for o in chosen_obs}
+    own = {o.accession for _, _, obs in top for o in obs}
+    listed: dict[int, list[Obs]] = {}  # abandoned concept -> reports kept out of the history
+    by_filing: dict[str, list[tuple[int, Candidate, Obs]]] = {}
+    for i, (c, _, obs) in enumerate(older):
+        for o in obs:
+            if o.accession in own:  # reported beside the chosen concept: a different measure
+                listed.setdefault(i, []).append(o)
+            else:
+                by_filing.setdefault(o.accession, []).append((i, c, o))
     superseded: list[Obs] = []
-    for _, res, obs in older:
-        folded = [o for o in obs if o.accession not in own]
-        superseded.extend(folded)
-        if len(folded) < len(obs) and not same_value(res.latest.value, chosen_res.latest.value):
-            shadowed.append(_entry(res.latest, OLDER_FILING))  # reported beside the chosen one
-    final = chosen_res
-    if superseded:  # fold the superseded concepts' reports into the history of the chosen one
-        final = resolve_filings(chosen_obs + superseded)
-        if final.status == CONFLICT:
-            return Selection(CONFLICT, reason=f"conflict:filings:{chosen_cand.concept}",
-                             alternatives=_history(final))
+    for entries in by_filing.values():  # per old filing, only its best-ranked concepts are history
+        best_there = min(c.rank for _, c, _ in entries)
+        for i, c, o in entries:
+            if c.rank == best_there:
+                superseded.append(o)
+            else:
+                listed.setdefault(i, []).append(o)
+
+    final = resolve_filings([o for _, _, obs in top for o in obs] + superseded)
+    if final.status == CONFLICT:  # only reachable when tied reports agree pairwise but not all
+        return Selection(CONFLICT, reason=f"conflict:filings:{top[0][0].concept}",
+                         alternatives=_history(final))
+    chosen_cand = next((c for c, _, _ in top if c.concept == final.latest.concept), top[0][0])
+    shadowed = [_entry(r.latest, rival_why) for _, r, _ in rivals
+                if not same_value(r.latest.value, final.latest.value)]
+    for obs in listed.values():
+        newest_listed = max(obs, key=_when)
+        if not same_value(newest_listed.value, final.latest.value):
+            shadowed.append(_entry(newest_listed, OLDER_FILING))
+    shadowed.sort(key=lambda e: (e["concept"], e["document"]))
     return Selection(final.status, chosen=final.latest, original=final.original,
                      candidate=chosen_cand, shadowed=shadowed,
                      history=_history(final) if final.status == RESTATED else [])
@@ -5153,7 +5327,7 @@ def _history(res: Resolved) -> list[dict[str, str]]:
 
 def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, str]]:
     return [{"concept": c.concept, "value": str(r.latest.value), "document": r.latest.accession}
-            for c, r in resolved]
+            for c, r in sorted(resolved, key=lambda x: x[0].concept)]
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
@@ -5163,7 +5337,7 @@ def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, 
 .venv/bin/ruff check .
 ```
 
-Esperado: `30 passed` y `All checks passed!`.
+Esperado: `44 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

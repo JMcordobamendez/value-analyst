@@ -5,6 +5,7 @@ from valor.chart import Candidate
 from valor.select import (
     CONFLICT,
     OK,
+    OVERRIDDEN,
     RESTATED,
     Obs,
     resolve_filings,
@@ -219,3 +220,101 @@ def test_a_renamed_gate_is_judged_in_the_newest_filing_not_in_any_filing():
     assert sel.chosen.value == Decimal("95000000")
     assert [(h["value"], h["document"]) for h in sel.history] == [
         ("100000000", "O"), ("95000000", "N")]
+
+
+def _both_orders(pairs):
+    return select_value(pairs), select_value(list(reversed(pairs)))
+
+
+def test_a_sibling_measure_beside_the_abandoned_concept_is_not_history():
+    # Revenues (rank 1) and SalesRevenueGoodsNet (rank 4) were both tagged in the old 10-Ks with
+    # their own values; the new 10-K only tags the preferred concept. The narrower measure was
+    # never an earlier version of the figure: listed, not folded into a fake restatement.
+    new = Candidate("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", rank=0)
+    mid = Candidate("us-gaap:Revenues", rank=1)
+    narrow = Candidate("us-gaap:SalesRevenueGoodsNet", rank=4)
+    pairs = [(new, [obs(new.concept, "1000000000", "K18", "2019-02-15")]),
+             (mid, [obs(mid.concept, "1000000000", "K16", "2017-02-15"),
+                    obs(mid.concept, "1000000000", "K17", "2018-02-15")]),
+             (narrow, [obs(narrow.concept, "800000000", "K16", "2017-02-15"),
+                       obs(narrow.concept, "800000000", "K17", "2018-02-15")])]
+    for sel in _both_orders(pairs):
+        assert sel.status == OK and sel.candidate == new and sel.history == []
+        assert [(s["concept"], s["why"]) for s in sel.shadowed] == [(narrow.concept, "older_filing")]
+
+
+def test_of_two_abandoned_concepts_in_one_old_filing_only_the_best_ranked_is_history():
+    new = Candidate("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", rank=0)
+    mid = Candidate("us-gaap:Revenues", rank=1)
+    narrow = Candidate("us-gaap:SalesRevenueGoodsNet", rank=4)
+    pairs = [(new, [obs(new.concept, "900000000", "K18", "2019-02-15")]),
+             (mid, [obs(mid.concept, "1000000000", "K17", "2018-02-15")]),
+             (narrow, [obs(narrow.concept, "800000000", "K17", "2018-02-15")])]
+    for sel in _both_orders(pairs):
+        assert sel.status == RESTATED and sel.original.value == Decimal("1000000000")
+        assert [(h["concept"], h["document"]) for h in sel.history] == [
+            (mid.concept, "K17"), (new.concept, "K18")]
+        assert [(s["concept"], s["why"]) for s in sel.shadowed] == [(narrow.concept, "older_filing")]
+
+
+def test_tied_concepts_pool_their_reports_whatever_the_input_order():
+    fin = Candidate("us-gaap:FinanceLeaseLiabilityCurrent", rank=0)
+    cap = Candidate("us-gaap:CapitalLeaseObligationsCurrent", rank=0)
+    pairs = [(fin, [obs(fin.concept, "5000000", "B", "2021-11-01")]),
+             (cap, [obs(cap.concept, "4000000", "A", "2020-11-01"),
+                    obs(cap.concept, "5000000", "B", "2021-11-01")])]
+    first, second = _both_orders(pairs)
+    for sel in (first, second):
+        assert sel.status == RESTATED and sel.chosen.value == Decimal("5000000")
+        assert sel.original.value == Decimal("4000000")
+    assert first == second
+
+
+def test_an_override_stays_in_force_when_a_newer_filing_reports_another_concept():
+    override = Candidate("acme:SubscriptionRevenue", judgement=True, rank=-1)
+    gross = Candidate("us-gaap:GrossProfit", rank=0)
+    pairs = [(gross, [obs(gross.concept, "31000000", "A21", "2021-11-01")]),
+             (override, [obs(override.concept, "33000000", "A20", "2020-11-01")])]
+    for sel in _both_orders(pairs):
+        assert sel.status == OK and sel.candidate == override and sel.candidate.judgement
+        assert sel.chosen.value == Decimal("33000000") and sel.history == []
+        assert sel.shadowed == [{"concept": gross.concept, "value": "31000000",
+                                 "document": "A21", "why": OVERRIDDEN}]
+
+
+def test_the_gate_is_judged_in_the_newest_filing_overall_not_the_candidates_own():
+    income = Candidate("us-gaap:NetIncomeLoss", rank=1, unless_tagged=("us-gaap:MinorityInterest",))
+    other = Candidate("us-gaap:ProfitLoss", rank=0)
+    pairs = [(income, [obs(income.concept, "20000000", "A", "2020-11-01")]),
+             (other, [obs(other.concept, "25000000", "B", "2021-11-01")])]
+    usable, dropped = split_gated(pairs, lambda gate, accn: accn == "B")
+    assert dropped == [{"concept": income.concept, "value": "20000000", "document": "A",
+                        "why": "gate:us-gaap:MinorityInterest"}]
+    assert [c.concept for c, o in usable if o] == [other.concept]
+
+
+def test_the_gate_trace_reports_the_newest_value_the_condition_dropped():
+    income = Candidate("us-gaap:NetIncomeLoss", rank=1, unless_tagged=("us-gaap:MinorityInterest",))
+    pairs = [(income, [obs(income.concept, "20000000", "A", "2020-11-01"),
+                       obs(income.concept, "21000000", "B", "2021-11-01")])]
+    _, dropped = split_gated(pairs, lambda gate, accn: True)
+    assert [(d["value"], d["document"]) for d in dropped] == [("21000000", "B")]
+
+
+def test_a_later_amendment_supersedes_even_when_its_accession_sorts_lower():
+    r = resolve_filings([obs("c", "100000000", "Z", "2021-11-01"),
+                         obs("c", "90000000", "A", "2021-11-01", amendment=True)])
+    assert r.status == RESTATED and r.latest.accession == "A" and r.original.accession == "Z"
+
+
+def test_tied_concepts_within_rounding_of_each_other_do_not_conflict():
+    sel = select_value([(RFCC, [obs(RFCC.concept, "365817400000", "A", "2021-11-01")]),
+                        (REV_TIED, [obs(REV.concept, "365817000000", "A", "2021-11-01")])])
+    assert sel.status == OK
+
+
+def test_an_abandoned_concept_with_the_same_value_beside_the_chosen_one_is_not_listed():
+    sel = select_value([(RFCC, [obs(RFCC.concept, "100000000", "A", "2020-11-01"),
+                                obs(RFCC.concept, "100000000", "B", "2021-11-01")]),
+                        (REV, [obs(REV.concept, "100000000", "A", "2020-11-01")])])
+    assert sel.status == OK and sel.shadowed == [] and sel.history == []

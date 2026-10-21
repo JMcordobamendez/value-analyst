@@ -20,7 +20,7 @@ from valor.chart import Candidate
 from valor.numbers import same_value
 
 OK, RESTATED, CONFLICT = "ok", "restated", "conflict"
-LOWER_RANK, OLDER_FILING = "lower_rank", "older_filing"
+LOWER_RANK, OLDER_FILING, OVERRIDDEN = "lower_rank", "older_filing", "overridden"
 
 
 @dataclass(frozen=True)
@@ -69,8 +69,8 @@ def _clusters(ordered: list[Obs]) -> list[Obs]:
     return firsts
 
 
-def _when(obs: Obs) -> tuple[date, bool, str]:
-    return obs.filed, obs.amendment, obs.accession
+def _when(obs: Obs) -> tuple[date, bool, str, str]:
+    return obs.filed, obs.amendment, obs.accession, obs.concept
 
 
 def _standing(obs: Obs) -> tuple[date, bool]:
@@ -128,44 +128,72 @@ def _entry(obs: Obs, why: str) -> dict[str, str]:
 def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection | None:
     """Pick among ranked candidate concepts. None when nothing is reported.
 
-    Of the concepts the newest filing reports, the highest rank wins; equal ranks with different
-    values are a conflict. A concept whose last report is in an OLDER filing was superseded (a
-    concept change between years): its reports are history, folded into the restatement check of
-    the chosen one, never a rival, unless the same filing also reported the chosen concept (then
-    it was a different measure all along and is listed as shadowed).
+    An override (rank < 0) is always in force when its concept is reported for the period in ANY
+    filing: whatever the newest filing says under other concepts is listed as ``overridden``.
+    Otherwise, of the concepts the newest filing reports, the highest rank wins; equal ranks with
+    different values are a conflict, equal ranks that agree pool their reports into one chain.
+    A concept whose last report is in an OLDER filing was superseded (a concept change between
+    years): in each old filing only its best-ranked concepts are history of the chosen one, folded
+    into its restatement check; the others (a different measure reported beside it) are listed as
+    ``older_filing``. So is anything an old filing reported beside the chosen concept.
     """
     resolved = [(c, resolve_filings(obs), obs) for c, obs in per_candidate if obs]
     if not resolved:
         return None
-    newest = max(_standing(r.latest) for _, r, _ in resolved)
-    current = [(c, r, o) for c, r, o in resolved if _standing(r.latest) == newest]
-    older = [(c, r, o) for c, r, o in resolved if _standing(r.latest) != newest]
-    best = min(c.rank for c, _, _ in current)
-    top = [(c, r, o) for c, r, o in current if c.rank == best]
+    overrides = [x for x in resolved if x[0].rank < 0]
+    if overrides:
+        best = min(c.rank for c, _, _ in overrides)
+        top = [x for x in overrides if x[0].rank == best]
+        rivals = [x for x in resolved if not any(x is t for t in top)]
+        older: list[tuple[Candidate, Resolved, list[Obs]]] = []
+        rival_why = OVERRIDDEN
+    else:
+        newest = max(_standing(r.latest) for _, r, _ in resolved)
+        current = [x for x in resolved if _standing(x[1].latest) == newest]
+        older = [x for x in resolved if _standing(x[1].latest) != newest]
+        best = min(c.rank for c, _, _ in current)
+        top = [x for x in current if x[0].rank == best]
+        rivals = [x for x in current if x[0].rank > best]
+        rival_why = LOWER_RANK
+    top.sort(key=lambda x: x[0].concept)  # the outcome must not depend on the input order
     for cand, res, _ in top:
         if res.status == CONFLICT:
             return Selection(CONFLICT, reason=f"conflict:filings:{cand.concept}",
                              alternatives=_history(res))
-    chosen_cand, chosen_res, chosen_obs = top[0]
-    if any(not same_value(chosen_res.latest.value, res.latest.value) for _, res, _ in top[1:]):
+    if any(not same_value(top[0][1].latest.value, res.latest.value) for _, res, _ in top[1:]):
         return Selection(CONFLICT, reason="conflict:concepts",
                          alternatives=_alternatives([(c, r) for c, r, _ in top]))
 
-    shadowed = [_entry(r.latest, LOWER_RANK) for c, r, _ in current
-                if c.rank > best and not same_value(r.latest.value, chosen_res.latest.value)]
-    own = {o.accession for o in chosen_obs}
+    own = {o.accession for _, _, obs in top for o in obs}
+    listed: dict[int, list[Obs]] = {}  # abandoned concept -> reports kept out of the history
+    by_filing: dict[str, list[tuple[int, Candidate, Obs]]] = {}
+    for i, (c, _, obs) in enumerate(older):
+        for o in obs:
+            if o.accession in own:  # reported beside the chosen concept: a different measure
+                listed.setdefault(i, []).append(o)
+            else:
+                by_filing.setdefault(o.accession, []).append((i, c, o))
     superseded: list[Obs] = []
-    for _, res, obs in older:
-        folded = [o for o in obs if o.accession not in own]
-        superseded.extend(folded)
-        if len(folded) < len(obs) and not same_value(res.latest.value, chosen_res.latest.value):
-            shadowed.append(_entry(res.latest, OLDER_FILING))  # reported beside the chosen one
-    final = chosen_res
-    if superseded:  # fold the superseded concepts' reports into the history of the chosen one
-        final = resolve_filings(chosen_obs + superseded)
-        if final.status == CONFLICT:
-            return Selection(CONFLICT, reason=f"conflict:filings:{chosen_cand.concept}",
-                             alternatives=_history(final))
+    for entries in by_filing.values():  # per old filing, only its best-ranked concepts are history
+        best_there = min(c.rank for _, c, _ in entries)
+        for i, c, o in entries:
+            if c.rank == best_there:
+                superseded.append(o)
+            else:
+                listed.setdefault(i, []).append(o)
+
+    final = resolve_filings([o for _, _, obs in top for o in obs] + superseded)
+    if final.status == CONFLICT:  # only reachable when tied reports agree pairwise but not all
+        return Selection(CONFLICT, reason=f"conflict:filings:{top[0][0].concept}",
+                         alternatives=_history(final))
+    chosen_cand = next((c for c, _, _ in top if c.concept == final.latest.concept), top[0][0])
+    shadowed = [_entry(r.latest, rival_why) for _, r, _ in rivals
+                if not same_value(r.latest.value, final.latest.value)]
+    for obs in listed.values():
+        newest_listed = max(obs, key=_when)
+        if not same_value(newest_listed.value, final.latest.value):
+            shadowed.append(_entry(newest_listed, OLDER_FILING))
+    shadowed.sort(key=lambda e: (e["concept"], e["document"]))
     return Selection(final.status, chosen=final.latest, original=final.original,
                      candidate=chosen_cand, shadowed=shadowed,
                      history=_history(final) if final.status == RESTATED else [])
@@ -179,4 +207,4 @@ def _history(res: Resolved) -> list[dict[str, str]]:
 
 def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, str]]:
     return [{"concept": c.concept, "value": str(r.latest.value), "document": r.latest.accession}
-            for c, r in resolved]
+            for c, r in sorted(resolved, key=lambda x: x[0].concept)]
