@@ -10912,6 +10912,8 @@ Es la primera tarea en la que algo se puede **usar**. Pruebas de punta a punta s
 
 **Review Focus 3, 4, 5 y 6**: un registrante sin informe anual da `no_annual_reports` sin guardar nada; una entrada de caché truncada (`tickers`, `submissions` o `companyfacts`), una carga con otra forma, unos hechos sin ningún importe monetario y una base de datos de un programa más nuevo son errores JSON claros —nunca un traceback— y no dejan nada a medias; una página de archivo ilegible es una nota `source_unavailable` y el `fetch` sigue; repetir `fetch` no duplica; y un split posterior al último informe anual aparece en el informe de la ejecución y en las cifras por acción.
 
+**Arrastres de revisiones anteriores** (cada uno con su prueba): una override sobre una línea que no existe da `OverrideError`, no un `KeyError`; un `SourceRefused` detiene las peticiones de documentos y deja el resto como `source_unavailable`; el lector de inline XBRL usa `scan_inline` y un documento ilegible, demasiado grande o demasiado anidado es `unscannable:<motivo>` (nunca `no_inline_xbrl`), con los hechos no leídos nombrados en las notas y en `gaps`; `label_collisions`, `currency_tie` y `gate_unchecked` salen en las notas y en `gaps`; el `ValueError` de las cifras intermedias sale como `NormaliseError`; un `fetch` fallido de una empresa nueva no deja nada (ni su fila); `skipped_years` no es un fallo de identidad; y las marcas `R` (corregida por un informe posterior), `G` (puerta de minoritarios sin comprobar) y `B` (base por acción desconocida) se ven junto a la cifra. `check_integrity` (Task 15) borra ahora la marca `official_inconsistent` de una pasada anterior antes de volver a comprobar.
+
 **Files:**
 - Create: `src/valor/marks.py`, `src/valor/pipeline.py`, `src/valor/cli.py`
 - Test: `tests/test_pipeline_cli.py`
@@ -10932,13 +10934,17 @@ from pathlib import Path
 import pytest
 
 from valor.cli import main
-from valor.http import cache_key
-from valor.model import Flag
+from valor.http import cache_key, seed_cache
+from valor.model import Fact, Flag, Source, Status
 from valor.sec.client import URL_FACTS, URL_SUBMISSIONS, URL_TICKERS
 
 from factories import (
+    ACCN,
     ACME_CIK,
     ACME_FILINGS,
+    FILED,
+    acme_document_url,
+    acme_html,
     facts_payload,
     seed_acme,
     seed_sec,
@@ -11225,6 +11231,7 @@ def test_facts_without_any_monetary_amount_are_a_clean_error(capsys, tmp_path):
     env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
     code, err = run(capsys, env, "fetch", "ACME")
     assert code == 1 and err["error"] == "NormaliseError" and "currency" in err["message"]
+    assert run(capsys, env, "status")[1]["companies"] == []  # a failed first fetch leaves no trace
 
 
 def test_a_database_from_a_newer_program_is_a_clean_error(capsys, env, tmp_path):
@@ -11394,6 +11401,203 @@ def test_a_dotted_ticker_works_in_every_command_after_the_fetch(capsys, env_brk,
     assert code == 0 and created["company_id"] == "sec:0000999999"
     code, again = run(capsys, env_brk, "fetch", spelling, "--years", "3")
     assert code == 0 and again["overrides"][0]["effect"] == "applied"
+
+
+# ---- additions carried from the reviews of tasks 9-16 ---------------------------------------
+
+
+def test_an_override_on_an_unknown_chart_line_is_an_override_error_not_a_traceback(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run(capsys, env, "override", "ACME", "acme:X", "no_such_line", *ARGS)
+    assert code == 1 and err["error"] == "OverrideError" and "unknown chart line" in err["message"]
+
+
+def reseed_document(tmp_path, year, body):
+    seed_cache(tmp_path / "data" / "cache", acme_document_url(year), body, "2026-10-21")
+
+
+def test_a_refusal_stops_the_document_requests_and_records_the_rest_as_unavailable(tmp_path):
+    from datetime import date
+
+    from valor.chart import load_us_gaap
+    from valor.http import CachedFetcher
+    from valor.pipeline import fetch_sec
+    from valor.sec.client import SecClient
+    from valor.store import Store
+
+    cache = tmp_path / "cache"
+    seed_acme(cache)
+    for year in (2019, 2020, 2021):  # the documents are not cached: every one would be requested
+        for suffix in (".body", ".meta.json"):
+            (cache / f"{cache_key(acme_document_url(year))}{suffix}").unlink()
+    calls: list[str] = []
+
+    def refuse(url, headers):
+        calls.append(url)
+        return 403, b""
+
+    fetcher = CachedFetcher(cache, user_agent="Test Agent test@example.com", min_interval=0,
+                            transport=refuse, today=lambda: date(2026, 10, 21))
+    chart, mapping = load_us_gaap()
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        report = fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, mapping,
+                           "0000999999", years=3)
+    finally:
+        store.close()
+    assert len(calls) == 1  # the refusal ended the loop: no further request
+    assert report.documents == 0 and report.facts > 0
+    assert set(report.extension_scan) == set(ACCN.values())
+    assert all(v.startswith("source_unavailable:") for v in report.extension_scan.values())
+    assert sum("not requested" in v for v in report.extension_scan.values()) == 2
+    assert any("refused" in n for n in report.notes)
+
+
+def test_an_inline_document_that_cannot_be_read_is_unscannable_never_no_inline_xbrl(
+        capsys, env, tmp_path):
+    reseed_document(tmp_path, 2021, acme_html(2021)[:-20])  # cut off: not well-formed XML
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and rep["documents"] == 3
+    assert rep["extension_scan"][ACCN[2021]].startswith("unscannable:xml_error")
+    assert rep["extension_scan"][ACCN[2020]] == "ok"
+    assert any("could not be scanned" in n for n in rep["notes"])
+    assert not any("no inline XBRL" in n for n in rep["notes"])
+
+
+def test_a_document_over_the_size_limit_is_unscannable_and_not_stored(
+        capsys, env, monkeypatch):
+    monkeypatch.setattr("valor.documents.MAX_DOCUMENT_BYTES", 100)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and rep["documents"] == 0
+    assert all(v.startswith("unscannable:too_large") for v in rep["extension_scan"].values())
+
+
+def test_a_document_nested_too_deep_is_unscannable(capsys, env, monkeypatch):
+    from valor.documents import DocumentTooDeep
+
+    def too_deep(*args, **kwargs):
+        raise DocumentTooDeep("depth 3000")
+
+    monkeypatch.setattr("valor.pipeline.store_document", too_deep)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0
+    assert all(v == "unscannable:too_deep:depth 3000" for v in rep["extension_scan"].values())
+
+
+def test_inline_facts_that_could_not_be_read_are_named_in_the_run_and_in_gaps(
+        capsys, env, tmp_path):
+    odd = (b'<ix:nonFraction name="acme:Odd" contextRef="NOPE" unitRef="usd">1</ix:nonFraction>'
+           b"</p>")
+    reseed_document(tmp_path, 2021, acme_html(2021).replace(b"</p>", odd))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert any("acme:Odd" in n and "unknown_context" in n for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["unread_inline_facts"] == [
+        {"concept": "acme:Odd", "reason": "unknown_context", "document": ACCN[2021]}]
+
+
+def own_revenue_rows(*extra):
+    return [dict(concept="Revenues", unit="USD", start="2020-10-01", end="2021-09-30", val=5,
+                 accn=ACCN[2021], fy=2021, filed=FILED[2021]), *extra]
+
+
+def seed_rows(tmp_path, rows):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def test_two_period_ends_sharing_a_fiscal_year_label_are_named_in_the_run_and_in_gaps(
+        capsys, tmp_path):
+    from factories import acme_rows
+    rows = [dict(r, fy=2021) if r["accn"] == ACCN[2020] else r for r in acme_rows()]
+    env = seed_rows(tmp_path, rows)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0
+    assert any("2021" in n and "2020-09-30" in n and "2021-09-30" in n and "label" in n
+               for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["label_collisions"] == {"2021": ["2020-09-30", "2021-09-30"]}
+
+
+def test_a_reporting_currency_decided_by_a_tie_is_said(capsys, tmp_path):
+    env = seed_rows(tmp_path, own_revenue_rows(
+        dict(concept="Revenues", unit="EUR", start="2020-10-01", end="2021-09-30", val=5,
+             accn=ACCN[2021], fy=2021, filed=FILED[2021])))
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "1")
+    assert code == 0 and rep["currency"] == "EUR"
+    assert any("tie" in n and "EUR" in n and "USD" in n for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["currency_tie"] == ["EUR", "USD"]
+
+
+def test_a_profit_whose_minorities_gate_was_not_checked_is_marked_and_listed(capsys, tmp_path):
+    env = seed_rows(tmp_path, own_revenue_rows(
+        dict(concept="NetIncomeLoss", unit="USD", start="2020-10-01", end="2021-09-30", val=3,
+             accn=ACCN[2021], fy=2021, filed=FILED[2021])))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "1")
+    assert any("net_profit" in n and "not checked" in n for n in rep["notes"])
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "1")
+    profit = next(line for line in acc["lines"] if line["line_item"] == "net_profit")
+    assert profit["values"]["2021"]["mark"] == "✓G"
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["gate_unchecked"] == [
+        {"line_item": "net_profit", "fiscal_year": 2021, "gates": ["us-gaap:MinorityInterest"]}]
+
+
+def test_a_fault_in_the_interim_figures_is_a_clean_error_and_stores_nothing(
+        capsys, env, monkeypatch):
+    def boom(*args, **kwargs):
+        raise ValueError("balance: a selection without a chosen value")
+
+    monkeypatch.setattr("valor.normalise.interim_figures", boom)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "NormaliseError"
+    assert "interim" in err["message"] and "a selection without a chosen value" in err["message"]
+    assert run(capsys, env, "status")[1]["companies"] == []
+
+
+def test_a_year_no_filing_reports_is_not_an_identity_failure_in_gaps(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "5")  # 2017 and 2018 predate every report
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert all(r["identity"] != "skipped_years" for r in gaps["identities_not_checked_or_failed"])
+    assert "skipped_years" not in gaps["identities_passed"]
+
+
+# ---- marks ---------------------------------------------------------------------------------
+
+
+def fact_with(*, flags=(), detail=None, status=Status.OFFICIAL):
+    return Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, status,
+                value=Decimal(1), flags=flags, detail=detail or {})
+
+
+@pytest.mark.parametrize("fact, expected", [
+    (fact_with(), "✓"),
+    (fact_with(status=Status.OFFICIAL_INCONSISTENT), "✓!"),
+    (fact_with(flags=(Flag.JUDGEMENT,)), "✓J"),
+    (fact_with(flags=(Flag.ESTIMATE, Flag.JUDGEMENT)), "✓EJ"),
+    (fact_with(flags=(Flag.RESTATED,)), "✓R"),
+    (fact_with(detail={"gate_unchecked": ["us-gaap:MinorityInterest"]}), "✓G"),
+    (fact_with(detail={"original_basis_unknown": True}), "✓B"),
+    (fact_with(detail={"history": [{"value": None, "basis_unknown": True}]}), "✓B"),
+    (fact_with(flags=(Flag.JUDGEMENT, Flag.RESTATED),
+               detail={"gate_unchecked": ["x"], "original_basis_unknown": True}), "✓JRGB"),
+    (fact_with(detail={"history": [{"value": "1"}]}), "✓"),
+], ids=["plain", "inconsistent", "judgement", "estimate+judgement", "restated", "gate",
+        "original-basis", "history-basis", "all", "history-without-unknown-basis"])
+def test_a_mark_shows_every_caveat_a_figure_carries(fact, expected):
+    from valor.marks import mark
+    assert mark(fact) == expected
+
+
+def test_a_figure_without_a_value_has_no_mark():
+    from valor.marks import mark
+    missing = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.MISSING,
+                   reason="not_tagged", detail={"gate_unchecked": ["x"]})
+    assert mark(missing) == "—"
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -11418,8 +11622,22 @@ from valor.model import Fact, Flag, Status
 NO_VALUE = "—"
 
 
+def _basis_unknown(fact: Fact) -> bool:
+    """A restatement whose original (or an intermediate value) sits in a split's bracket: its
+    per-share basis could not be told, so it is shown as printed and never guessed."""
+    detail = fact.detail or {}
+    return bool(detail.get("original_basis_unknown")
+                or any(h.get("basis_unknown") for h in detail.get("history", ())))
+
+
 def mark(fact: Fact) -> str:
-    """✓ official XBRL · ✓! official but its statement fails an identity · J judgement · —."""
+    """✓ official XBRL · ✓! official but its statement fails an identity · — no value.
+
+    Letters after it say what the figure carries, in this order: E estimate · J judgement (an
+    override, or a mapping that is itself a judgement) · R restated by a later filing · G a
+    minorities gate that could not be looked up for the year (``detail.gate_unchecked``: most
+    filers have no minorities, so the figure is kept, but it may be the parent's share) · B a
+    restatement whose per-share basis is unknown (``detail.history``)."""
     if fact.value is None:
         return NO_VALUE
     base = {Status.OFFICIAL: "✓", Status.OFFICIAL_INCONSISTENT: "✓!"}.get(fact.status, NO_VALUE)
@@ -11428,6 +11646,12 @@ def mark(fact: Fact) -> str:
         suffix += "E"
     if Flag.JUDGEMENT in fact.flags:
         suffix += "J"
+    if Flag.RESTATED in fact.flags:
+        suffix += "R"
+    if (fact.detail or {}).get("gate_unchecked"):
+        suffix += "G"
+    if _basis_unknown(fact):
+        suffix += "B"
     return base + suffix
 ```
 
@@ -11440,19 +11664,20 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from valor.chart import Chart, Mapping
-from valor.documents import store_document
-from valor.http import CachedFetcher, FetchError
-from valor.integrity import NOT_CHECKED, PASS, check_integrity
+from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
+from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Flag, Source, Status
-from valor.normalise import extension_gaps, normalise
+from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import override_effects, overrides_for
-from valor.periods import build_year_labels
-from valor.sec.client import SecClient, document_url, is_financial_sic
+from valor.periods import YearLabels, build_year_labels
+from valor.sec.client import SecClient, Submissions, document_url, is_financial_sic
 from valor.sec.facts import RawFact
-from valor.sec.instance import parse_inline_facts
+from valor.sec.instance import UnreadFact, UnscannableDocument, scan_inline
 from valor.store import Company, Store
 
 
@@ -11497,6 +11722,10 @@ def _passed(results: list) -> dict[str, list[int]]:
     return {k: sorted(v) for k, v in sorted(passed.items())}
 
 
+def _unread_row(u: UnreadFact, accession: str) -> dict[str, str]:
+    return {"concept": u.concept, "reason": u.reason, "document": accession}
+
+
 def _interim_summary(interim) -> dict[str, Any]:
     """What was kept apart from the annual series: the latest interim balance/period, by months."""
     if not interim:
@@ -11530,15 +11759,43 @@ def fetch_sec(
                               "financial data yet; nothing to analyse")
 
     company_id = f"sec:{sub.cik}"
+    existed = store.company(company_id) is not None
     store.upsert_company(Company(company_id, sub.name, ticker=(sub.tickers or (None,))[0],
                                  cik=sub.cik, sector_code=sub.sic, accounting_standard="us-gaap"))
 
+    try:  # the documents need the company row; a run that fails must not leave it behind
+        return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels, fetched_on,
+                          company_id, years)
+    except BaseException:
+        if not existed:
+            _discard(store, company_id)
+        raise
+
+
+def _discard(store: Store, company_id: str) -> None:
+    with store.transaction() as db:
+        for table in ("fact", "gap", "document"):
+            db.execute(f"DELETE FROM {table} WHERE company_id = ?", (company_id,))
+        db.execute("DELETE FROM company WHERE company_id = ?", (company_id,))
+
+
+def _store_run(
+    store: Store, fetcher: CachedFetcher, docs_dir, chart: Chart, mapping: Mapping,
+    sub: Submissions, raw: list[RawFact], labels: YearLabels, fetched_on: date, company_id: str,
+    years: int,
+) -> FetchReport:
     window_ends = sorted(labels.own, reverse=True)[:years]
     scan: dict[str, str] = {}
     documents = 0
     extensions: list[RawFact] = []
+    unread: list[dict[str, str]] = []
+    refusal: str | None = None
     for filing in sub.annual_filings():
         if filing.report_date not in window_ends:
+            continue
+        if refusal is not None:  # the source said stop: no further request, and it is said
+            scan[filing.accession] = (f"source_unavailable:not requested after the source "
+                                      f"refused an earlier document ({refusal})")
             continue
         url = document_url(sub.cik, filing)
         try:
@@ -11546,18 +11803,40 @@ def fetch_sec(
                            url=url, accession=filing.accession, filed=filing.filed.isoformat())
             documents += 1
             html = fetcher.get(url, max_age_days=None).body
+            scanned = scan_inline(html, accession=filing.accession, form=filing.form,
+                                  filed=filing.filed)
+        except SourceRefused as exc:
+            refusal = str(exc)
+            scan[filing.accession] = f"source_unavailable:{exc}"
+            continue
         except FetchError as exc:  # said in the report; no silent fallback
             scan[filing.accession] = f"source_unavailable:{exc}"
             continue
-        found, inline = parse_inline_facts(html, accession=filing.accession, form=filing.form,
-                                           filed=filing.filed)
-        scan[filing.accession] = "ok" if inline else "no_inline_xbrl"
-        extensions.extend(found)
+        except UnscannableDocument as exc:  # inline XBRL we cannot read completely
+            scan[filing.accession] = f"unscannable:{exc.reason}"
+            continue
+        except DocumentTooDeep as exc:  # before its parent: both are ValueErrors
+            scan[filing.accession] = f"unscannable:too_deep:{exc}"
+            continue
+        except DocumentTooLarge as exc:
+            scan[filing.accession] = f"unscannable:too_large:{exc}"
+            continue
+        except ValueError as exc:  # whatever else html_to_text refuses: never a guess
+            scan[filing.accession] = f"unscannable:{type(exc).__name__}:{exc}"
+            continue
+        scan[filing.accession] = "ok" if scanned.has_inline else "no_inline_xbrl"
+        extensions.extend(scanned.facts)
+        unread.extend(_unread_row(u, filing.accession) for u in scanned.unread)
     raw_all = raw + extensions
 
     overrides = overrides_for(store, company_id, include_removed=True)
-    result = normalise(company_id, raw_all, chart, mapping, overrides=overrides, years=years,
-                       source=Source.SEC_XBRL)
+    try:
+        result = normalise(company_id, raw_all, chart, mapping, overrides=overrides, years=years,
+                           source=Source.SEC_XBRL)
+    except ValueError as exc:  # the interim module cannot import NormaliseError (import cycle)
+        raise NormaliseError(f"inconsistent figures while normalising the annual or the interim "
+                             f"reports ({exc}); this is a fault of the program, not of the data"
+                             ) from exc
     facts, identity_results = check_integrity(result.facts, chart, mapping)
     gaps = extension_gaps(raw_all, overrides)
 
@@ -11571,6 +11850,33 @@ def fetch_sec(
         notes.append(f"{result.dropped_other_currency} facts in a currency other than "
                      f"{result.currency} were left out")
     notes.extend(sub.unavailable)  # archive pages of older filings that could not be read
+    if result.currency_tie:
+        notes.append(f"the reporting currency was a tie between {', '.join(result.currency_tie)}: "
+                     f"{result.currency} (the alphabetically first) was used")
+    for label, ends in sorted(result.label_collisions.items()):
+        notes.append(f"fiscal-year label {label} is shared by the period ends "
+                     f"{', '.join(e.isoformat() for e in ends)}: the latest stands in for it and "
+                     "the others are not shown as years of their own")
+    gate_unchecked = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year,
+                       "gates": list(f.detail["gate_unchecked"])}
+                      for f in facts if f.detail.get("gate_unchecked")]
+    if gate_unchecked:
+        notes.append("minorities gate not checked (the year has no balance sheet to look in; the "
+                     "figure is kept, but it may be the parent's share): "
+                     + ", ".join(f"{g['line_item']} {g['fiscal_year']}" for g in gate_unchecked))
+    if refusal is not None:
+        skipped = sum(v.startswith("source_unavailable:not requested") for v in scan.values())
+        notes.append(f"the source refused a document request ({refusal}); {skipped} further "
+                     "documents were not requested")
+    unscannable = sorted(a for a, v in scan.items() if v.startswith("unscannable:"))
+    if unscannable:
+        notes.append(f"{len(unscannable)} filings could not be scanned for company-extension "
+                     f"lines ({'; '.join(f'{a}: {scan[a]}' for a in unscannable)})")
+    for u in unread[:10]:
+        notes.append(f"inline fact {u['concept']} in {u['document']} could not be read: "
+                     f"{u['reason']}")
+    if len(unread) > 10:
+        notes.append(f"and {len(unread) - 10} more inline facts could not be read (see gaps)")
     if result.cover_check == "jump":
         j = result.cover_jump
         assert j is not None
@@ -11604,9 +11910,14 @@ def fetch_sec(
             "tickers": list(sub.tickers),
             "extension_scan": scan, "dropped_other_currency": result.dropped_other_currency,
             "share_count_check": result.cover_check, "interim": summary,
-            "integrity": [r.as_dict() for r in identity_results if r.outcome != "pass"],
+            "integrity": [r.as_dict() for r in identity_results
+                          if r.outcome not in (PASS, SKIPPED)],
             "integrity_passed": _passed(identity_results),
             "submissions_fetched_on": sub.fetched_on.isoformat(),
+            "unread_inline": unread, "gate_unchecked": gate_unchecked,
+            "label_collisions": {str(k): [e.isoformat() for e in v]
+                                 for k, v in sorted(result.label_collisions.items())},
+            "currency_tie": list(result.currency_tie),
         }))
     store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *result.interim])
     store.replace_gaps(company_id, gaps)
@@ -11832,6 +12143,10 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "identities_not_checked_or_failed": (company.detail or {}).get("integrity", []),
         "identities_passed": (company.detail or {}).get("integrity_passed", {}),
         "extension_scan": (company.detail or {}).get("extension_scan", {}),
+        "unread_inline_facts": (company.detail or {}).get("unread_inline", []),
+        "gate_unchecked": (company.detail or {}).get("gate_unchecked", []),
+        "label_collisions": (company.detail or {}).get("label_collisions", {}),
+        "currency_tie": (company.detail or {}).get("currency_tie", []),
         "overrides": [_override_row(o, effects[o.id]) for o in overrides_for(
             ctx.store, company.company_id, include_removed=True)],
     })
@@ -11853,7 +12168,9 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                        '--from <date> --to <date> --reason "<text>" [--semantic] [--sign 1|-1]; '
                        "or: valor override remove <id>")
     company = _resolve_stored(ctx, rest[0])
-    sign = args.sign if args.sign is not None else ctx.mapping.default_sign(rest[2])
+    # default_sign raises KeyError for a line outside the chart: add_override says it properly
+    sign = args.sign if args.sign is not None else (
+        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)
     created = add_override(ctx.store, ctx.chart, company_id=company.company_id, key=rest[1],
                            line_item=rest[2], from_period=args.from_period,
                            to_period=args.to_period, reason=args.reason, semantic=args.semantic,
@@ -11965,7 +12282,7 @@ if __name__ == "__main__":
 .venv/bin/ruff check .
 ```
 
-Esperado: `43 passed` y `All checks passed!`.
+Esperado: `65 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

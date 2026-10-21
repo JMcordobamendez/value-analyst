@@ -600,3 +600,15 @@ def test_too_many_parts_names_only_the_lines_that_overflowed():
     r = message()
     assert r.outcome == NOT_CHECKED and "too many parts to test" in r.detail
     assert "revenue" in r.detail and "cost_of_sales" not in r.detail
+
+
+def test_rechecking_corrected_inputs_drops_the_mark_a_previous_run_left():
+    bad = statement(2021, total_assets=500 * M, total_liabilities_and_equity=480 * M)
+    marked, _ = check_integrity(bad, CHART, MAPPING)
+    assert {f.status for f in marked} == {Status.OFFICIAL_INCONSISTENT}
+    fixed = [replace(f, value=Decimal(480 * M)) if f.line_item == "total_assets" else f
+             for f in marked]  # the inputs are corrected; the statuses are still the old marks
+    again, results = check_integrity(fixed, CHART, MAPPING)
+    assert outcome(results, "bs_balance") == PASS
+    assert {f.status for f in again} == {Status.OFFICIAL}
+    assert all("failed_identities" not in f.detail for f in again)

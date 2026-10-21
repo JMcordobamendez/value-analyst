@@ -205,6 +205,10 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "identities_not_checked_or_failed": (company.detail or {}).get("integrity", []),
         "identities_passed": (company.detail or {}).get("integrity_passed", {}),
         "extension_scan": (company.detail or {}).get("extension_scan", {}),
+        "unread_inline_facts": (company.detail or {}).get("unread_inline", []),
+        "gate_unchecked": (company.detail or {}).get("gate_unchecked", []),
+        "label_collisions": (company.detail or {}).get("label_collisions", {}),
+        "currency_tie": (company.detail or {}).get("currency_tie", []),
         "overrides": [_override_row(o, effects[o.id]) for o in overrides_for(
             ctx.store, company.company_id, include_removed=True)],
     })
@@ -226,7 +230,9 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                        '--from <date> --to <date> --reason "<text>" [--semantic] [--sign 1|-1]; '
                        "or: valor override remove <id>")
     company = _resolve_stored(ctx, rest[0])
-    sign = args.sign if args.sign is not None else ctx.mapping.default_sign(rest[2])
+    # default_sign raises KeyError for a line outside the chart: add_override says it properly
+    sign = args.sign if args.sign is not None else (
+        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)
     created = add_override(ctx.store, ctx.chart, company_id=company.company_id, key=rest[1],
                            line_item=rest[2], from_period=args.from_period,
                            to_period=args.to_period, reason=args.reason, semantic=args.semantic,

@@ -184,9 +184,19 @@ def _carried(
     return label, None
 
 
+def _unmarked(fact: Fact) -> Fact:
+    """The figure as it was before any identity check: a mark left by an earlier run is dropped,
+    so a re-check of corrected inputs never keeps a stale ``official_inconsistent``."""
+    if fact.status != Status.OFFICIAL_INCONSISTENT:
+        return fact
+    detail = {k: v for k, v in fact.detail.items() if k != "failed_identities"}
+    return replace(fact, status=Status.OFFICIAL, detail=detail)
+
+
 def check_integrity(
     facts: list[Fact], chart: Chart, mapping: Mapping
 ) -> tuple[list[Fact], list[IdentityResult]]:
+    facts = [_unmarked(f) for f in facts]
     by_key = {(f.line_item, f.fiscal_year): f for f in facts}
     by_line: dict[str, list[Fact]] = {}
     for f in facts:

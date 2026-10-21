@@ -5,13 +5,17 @@ from pathlib import Path
 import pytest
 
 from valor.cli import main
-from valor.http import cache_key
-from valor.model import Flag
+from valor.http import cache_key, seed_cache
+from valor.model import Fact, Flag, Source, Status
 from valor.sec.client import URL_FACTS, URL_SUBMISSIONS, URL_TICKERS
 
 from factories import (
+    ACCN,
     ACME_CIK,
     ACME_FILINGS,
+    FILED,
+    acme_document_url,
+    acme_html,
     facts_payload,
     seed_acme,
     seed_sec,
@@ -298,6 +302,7 @@ def test_facts_without_any_monetary_amount_are_a_clean_error(capsys, tmp_path):
     env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
     code, err = run(capsys, env, "fetch", "ACME")
     assert code == 1 and err["error"] == "NormaliseError" and "currency" in err["message"]
+    assert run(capsys, env, "status")[1]["companies"] == []  # a failed first fetch leaves no trace
 
 
 def test_a_database_from_a_newer_program_is_a_clean_error(capsys, env, tmp_path):
@@ -467,3 +472,200 @@ def test_a_dotted_ticker_works_in_every_command_after_the_fetch(capsys, env_brk,
     assert code == 0 and created["company_id"] == "sec:0000999999"
     code, again = run(capsys, env_brk, "fetch", spelling, "--years", "3")
     assert code == 0 and again["overrides"][0]["effect"] == "applied"
+
+
+# ---- additions carried from the reviews of tasks 9-16 ---------------------------------------
+
+
+def test_an_override_on_an_unknown_chart_line_is_an_override_error_not_a_traceback(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run(capsys, env, "override", "ACME", "acme:X", "no_such_line", *ARGS)
+    assert code == 1 and err["error"] == "OverrideError" and "unknown chart line" in err["message"]
+
+
+def reseed_document(tmp_path, year, body):
+    seed_cache(tmp_path / "data" / "cache", acme_document_url(year), body, "2026-10-21")
+
+
+def test_a_refusal_stops_the_document_requests_and_records_the_rest_as_unavailable(tmp_path):
+    from datetime import date
+
+    from valor.chart import load_us_gaap
+    from valor.http import CachedFetcher
+    from valor.pipeline import fetch_sec
+    from valor.sec.client import SecClient
+    from valor.store import Store
+
+    cache = tmp_path / "cache"
+    seed_acme(cache)
+    for year in (2019, 2020, 2021):  # the documents are not cached: every one would be requested
+        for suffix in (".body", ".meta.json"):
+            (cache / f"{cache_key(acme_document_url(year))}{suffix}").unlink()
+    calls: list[str] = []
+
+    def refuse(url, headers):
+        calls.append(url)
+        return 403, b""
+
+    fetcher = CachedFetcher(cache, user_agent="Test Agent test@example.com", min_interval=0,
+                            transport=refuse, today=lambda: date(2026, 10, 21))
+    chart, mapping = load_us_gaap()
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        report = fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, mapping,
+                           "0000999999", years=3)
+    finally:
+        store.close()
+    assert len(calls) == 1  # the refusal ended the loop: no further request
+    assert report.documents == 0 and report.facts > 0
+    assert set(report.extension_scan) == set(ACCN.values())
+    assert all(v.startswith("source_unavailable:") for v in report.extension_scan.values())
+    assert sum("not requested" in v for v in report.extension_scan.values()) == 2
+    assert any("refused" in n for n in report.notes)
+
+
+def test_an_inline_document_that_cannot_be_read_is_unscannable_never_no_inline_xbrl(
+        capsys, env, tmp_path):
+    reseed_document(tmp_path, 2021, acme_html(2021)[:-20])  # cut off: not well-formed XML
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and rep["documents"] == 3
+    assert rep["extension_scan"][ACCN[2021]].startswith("unscannable:xml_error")
+    assert rep["extension_scan"][ACCN[2020]] == "ok"
+    assert any("could not be scanned" in n for n in rep["notes"])
+    assert not any("no inline XBRL" in n for n in rep["notes"])
+
+
+def test_a_document_over_the_size_limit_is_unscannable_and_not_stored(
+        capsys, env, monkeypatch):
+    monkeypatch.setattr("valor.documents.MAX_DOCUMENT_BYTES", 100)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and rep["documents"] == 0
+    assert all(v.startswith("unscannable:too_large") for v in rep["extension_scan"].values())
+
+
+def test_a_document_nested_too_deep_is_unscannable(capsys, env, monkeypatch):
+    from valor.documents import DocumentTooDeep
+
+    def too_deep(*args, **kwargs):
+        raise DocumentTooDeep("depth 3000")
+
+    monkeypatch.setattr("valor.pipeline.store_document", too_deep)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0
+    assert all(v == "unscannable:too_deep:depth 3000" for v in rep["extension_scan"].values())
+
+
+def test_inline_facts_that_could_not_be_read_are_named_in_the_run_and_in_gaps(
+        capsys, env, tmp_path):
+    odd = (b'<ix:nonFraction name="acme:Odd" contextRef="NOPE" unitRef="usd">1</ix:nonFraction>'
+           b"</p>")
+    reseed_document(tmp_path, 2021, acme_html(2021).replace(b"</p>", odd))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert any("acme:Odd" in n and "unknown_context" in n for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["unread_inline_facts"] == [
+        {"concept": "acme:Odd", "reason": "unknown_context", "document": ACCN[2021]}]
+
+
+def own_revenue_rows(*extra):
+    return [dict(concept="Revenues", unit="USD", start="2020-10-01", end="2021-09-30", val=5,
+                 accn=ACCN[2021], fy=2021, filed=FILED[2021]), *extra]
+
+
+def seed_rows(tmp_path, rows):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def test_two_period_ends_sharing_a_fiscal_year_label_are_named_in_the_run_and_in_gaps(
+        capsys, tmp_path):
+    from factories import acme_rows
+    rows = [dict(r, fy=2021) if r["accn"] == ACCN[2020] else r for r in acme_rows()]
+    env = seed_rows(tmp_path, rows)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0
+    assert any("2021" in n and "2020-09-30" in n and "2021-09-30" in n and "label" in n
+               for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["label_collisions"] == {"2021": ["2020-09-30", "2021-09-30"]}
+
+
+def test_a_reporting_currency_decided_by_a_tie_is_said(capsys, tmp_path):
+    env = seed_rows(tmp_path, own_revenue_rows(
+        dict(concept="Revenues", unit="EUR", start="2020-10-01", end="2021-09-30", val=5,
+             accn=ACCN[2021], fy=2021, filed=FILED[2021])))
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "1")
+    assert code == 0 and rep["currency"] == "EUR"
+    assert any("tie" in n and "EUR" in n and "USD" in n for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["currency_tie"] == ["EUR", "USD"]
+
+
+def test_a_profit_whose_minorities_gate_was_not_checked_is_marked_and_listed(capsys, tmp_path):
+    env = seed_rows(tmp_path, own_revenue_rows(
+        dict(concept="NetIncomeLoss", unit="USD", start="2020-10-01", end="2021-09-30", val=3,
+             accn=ACCN[2021], fy=2021, filed=FILED[2021])))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "1")
+    assert any("net_profit" in n and "not checked" in n for n in rep["notes"])
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "1")
+    profit = next(line for line in acc["lines"] if line["line_item"] == "net_profit")
+    assert profit["values"]["2021"]["mark"] == "✓G"
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["gate_unchecked"] == [
+        {"line_item": "net_profit", "fiscal_year": 2021, "gates": ["us-gaap:MinorityInterest"]}]
+
+
+def test_a_fault_in_the_interim_figures_is_a_clean_error_and_stores_nothing(
+        capsys, env, monkeypatch):
+    def boom(*args, **kwargs):
+        raise ValueError("balance: a selection without a chosen value")
+
+    monkeypatch.setattr("valor.normalise.interim_figures", boom)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "NormaliseError"
+    assert "interim" in err["message"] and "a selection without a chosen value" in err["message"]
+    assert run(capsys, env, "status")[1]["companies"] == []
+
+
+def test_a_year_no_filing_reports_is_not_an_identity_failure_in_gaps(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "5")  # 2017 and 2018 predate every report
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert all(r["identity"] != "skipped_years" for r in gaps["identities_not_checked_or_failed"])
+    assert "skipped_years" not in gaps["identities_passed"]
+
+
+# ---- marks ---------------------------------------------------------------------------------
+
+
+def fact_with(*, flags=(), detail=None, status=Status.OFFICIAL):
+    return Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, status,
+                value=Decimal(1), flags=flags, detail=detail or {})
+
+
+@pytest.mark.parametrize("fact, expected", [
+    (fact_with(), "✓"),
+    (fact_with(status=Status.OFFICIAL_INCONSISTENT), "✓!"),
+    (fact_with(flags=(Flag.JUDGEMENT,)), "✓J"),
+    (fact_with(flags=(Flag.ESTIMATE, Flag.JUDGEMENT)), "✓EJ"),
+    (fact_with(flags=(Flag.RESTATED,)), "✓R"),
+    (fact_with(detail={"gate_unchecked": ["us-gaap:MinorityInterest"]}), "✓G"),
+    (fact_with(detail={"original_basis_unknown": True}), "✓B"),
+    (fact_with(detail={"history": [{"value": None, "basis_unknown": True}]}), "✓B"),
+    (fact_with(flags=(Flag.JUDGEMENT, Flag.RESTATED),
+               detail={"gate_unchecked": ["x"], "original_basis_unknown": True}), "✓JRGB"),
+    (fact_with(detail={"history": [{"value": "1"}]}), "✓"),
+], ids=["plain", "inconsistent", "judgement", "estimate+judgement", "restated", "gate",
+        "original-basis", "history-basis", "all", "history-without-unknown-basis"])
+def test_a_mark_shows_every_caveat_a_figure_carries(fact, expected):
+    from valor.marks import mark
+    assert mark(fact) == expected
+
+
+def test_a_figure_without_a_value_has_no_mark():
+    from valor.marks import mark
+    missing = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.MISSING,
+                   reason="not_tagged", detail={"gate_unchecked": ["x"]})
+    assert mark(missing) == "—"
