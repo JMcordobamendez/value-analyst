@@ -375,7 +375,7 @@ def test_digit_grouping_is_validated(fmt, text):
 @pytest.mark.parametrize("fmt, text, want", [
     ("ixt:numcommadot", "1,234,567.5", "1234567.5"), ("ixt:numcommadot", "123", "123"),
     ("ixt:numcommadot", "0.5", "0.5"), ("ixt:numdotdecimal", "1234567.5", "1234567.5"),
-    ("ixt:numcommadecimal", "1.234.567,5", "1234567.5"), ("ixt:numcommadecimal", ",5", "0.5"),
+    ("ixt:numcommadecimal", "1.234.567,5", "1234567.5"), ("ixt:numcommadecimal", "0,5", "0.5"),
     ("ixt:numspacedot", "1 234 567.5", "1234567.5"),
 ])
 def test_well_grouped_numbers_are_read(fmt, text, want):
@@ -383,7 +383,7 @@ def test_well_grouped_numbers_are_read(fmt, text, want):
     assert [f.value for f in scan.facts] == [Decimal(want)]
 
 
-@pytest.mark.parametrize("fmt", ["", "ixt:numdotdecimal", "ixt:numcommadecimal"])
+@pytest.mark.parametrize("fmt", ["", "ixt:numcommadot"])
 def test_interior_whitespace_needs_a_space_grouping_format(fmt):
     attrs = b'unitRef="usd"' + (b' format="' + fmt.encode() + b'"' if fmt else b"")
     for text in (b"1 2 3", "1 234".encode()):
@@ -484,10 +484,8 @@ def test_registry_4_text_outside_the_pattern_is_unread(fmt, text):
     assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
 
 
-@pytest.mark.parametrize("fmt, text", [("ixt:numdotdecimal", "1234,567"),
-                                       ("ixt:numcommadecimal", "1234.567"),
-                                       ("ixt:numdotdecimal", "5."), ("ixt:numcommadot", "1234,567")])
-def test_the_older_v3_names_stay_strict(fmt, text):
+@pytest.mark.parametrize("fmt, text", [("ixt:numdotdecimal", "5."), ("ixt:numcommadot", "1234,567")])
+def test_the_other_older_names_stay_strict(fmt, text):
     assert _unread(_fmt(fmt, text)) == [("acme:X", "bad_number")]
 
 
@@ -532,3 +530,42 @@ def test_a_unit_with_two_measures_is_unread():
                       b"<xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>", 1)
     scan = scan_inline(two, **ARGS)
     assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
+
+
+# ---- round 3b: the ixt v3 patterns (REC 2015-02-26) ----------------------------------------
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:numdotdecimal", "1 234.5", "1234.5"),
+    ("ixt:numdotdecimal", "1\u00a0234.5", "1234.5"),
+    ("ixt:numdotdecimal", "1234567.5", "1234567.5"),  # each separator is optional
+    ("ixt:numdotdecimal", "1234,567", "1234567"),
+    ("ixt:numdotdecimal", "12 345,678.9", "12345678.9"),
+    ("ixt-sec:numdotdecimal", "1,234", "1234"),
+    ("ixt:numcommadecimal", "1 234,5", "1234.5"),
+    ("ixt:numcommadecimal", "1\u00a0234.567,5", "1234567.5"),
+    ("ixt:numcommadecimal", "1234.567", "1234567"),
+    ("ixt:numdotdecimalin", "1,23,456.7", "123456.7"),
+    ("ixt:numdotdecimalin", "12,34,567", "1234567"),
+    ("ixt:numdotdecimalin", "123", "123"),
+    ("ixt:numdotdecimalin", "1 23 456", "123456"),
+    ("ixt:numdotdecimalin", "1234567.5", "1234567.5"),
+    ("ixt:numdotdecimalin", "12.5", "12.5"),
+])
+def test_v3_patterns_accept_optional_comma_space_or_nbsp_separators(fmt, text, want):
+    assert [f.value for f in _fmt(fmt, text).facts] == [Decimal(want)]
+
+
+@pytest.mark.parametrize("fmt, text", [
+    ("ixt:numdotdecimal", "1 23"), ("ixt:numdotdecimal", "1,2345"),
+    ("ixt:numdotdecimal", "12,34.5"), ("ixt:numdotdecimal", ".5"),
+    ("ixt:numdotdecimal", "1.2,3"), ("ixt:numdotdecimal", "1\u202f234"),
+    ("ixt:numdotdecimal", "1  234"), ("ixt:numdotdecimal", "1\n234"),
+    ("ixt:numcommadecimal", "1 23"), ("ixt:numcommadecimal", "1.23,4"),
+    ("ixt:numcommadecimal", "1,2,3"), ("ixt:numcommadecimal", ",5"),
+    ("ixt:numdotdecimalin", "1,2,345"), ("ixt:numdotdecimalin", "1 2"),
+    ("ixt:numdotdecimalin", "1,23,45"), ("ixt:numdotdecimalin", ".5"),
+    ("ixt:numdotdecimalin", "123,456"), ("ixt:numdotdecimalin", "1,234,567"),
+])
+def test_v3_patterns_reject_what_they_do_not_define(fmt, text):
+    scan = _fmt(fmt, text)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]

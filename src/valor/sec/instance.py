@@ -162,10 +162,21 @@ def _shape(group: str | None, decimal: str) -> re.Pattern[str]:
 
 # Registry 4 (the hyphenated names): the lexical pattern is ``[, \u00a0 0-9]*(\.[ \u00a0 0-9]+)?``
 # (``.`` and ``,`` swapped for the comma-decimal one); the value is the text without separators.
-# The older unhyphenated names (ixt v3, ixt-sec) are read strictly through ``_FORMATS``.
+# The unhyphenated ixt v3 names follow their own patterns (``_V3``); the rest go through ``_FORMATS``.
 _LAX = {
     "num-dot-decimal": re.compile("[, \u00a00-9]*(?:\\.[ \u00a00-9]+)?", re.ASCII),
     "num-comma-decimal": re.compile("[. \u00a00-9]*(?:,[ \u00a00-9]+)?", re.ASCII),
+}
+# ixt v3 (REC 2015-02-26): thousands separators are optional per group, groups of three enforced.
+_SEP_DOT, _SEP_COMMA = "[, \u00a0]", "[. \u00a0]"
+_V3 = {
+    "numdotdecimal": (re.compile(
+        rf"[0-9]{{1,3}}(?:{_SEP_DOT}?[0-9]{{3}})*(?:\.[0-9]+)?", re.ASCII), ".", _SEP_DOT),
+    "numcommadecimal": (re.compile(
+        rf"[0-9]{{1,3}}(?:{_SEP_COMMA}?[0-9]{{3}})*(?:,[0-9]+)?", re.ASCII), ",", _SEP_COMMA),
+    "numdotdecimalin": (re.compile(
+        rf"[0-9]{{1,3}}|(?:[0-9]{{1,2}}{_SEP_DOT})?(?:[0-9]{{2}}{_SEP_DOT})*[0-9]{{3}}"
+        r"(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?", re.ASCII), ".", _SEP_DOT),
 }
 _LAX_VALUE = re.compile(r"(?=[0-9]|\.[0-9])[0-9]*(?:\.[0-9]+)?", re.ASCII)
 
@@ -182,21 +193,26 @@ def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
     else:
         if key in _WORD_FORMATS:
             raise _Unread("words_format")
-        if key not in _FORMATS:
+        if key not in _FORMATS and name not in _V3:
             raise _Unread(f"unknown_format:{fmt}")
         if squeezed in _EMPTY:
             raise _Unread("empty_value")
-        group, decimal = _FORMATS[key]
-        if name in _LAX:
+        group, decimal = _FORMATS.get(key, (None, "."))
+        if name in _V3:
+            shape, decimal, seps = _V3[name]
+            if not shape.fullmatch(text):
+                raise _Unread("bad_number")
+            value = Decimal(re.sub(seps, "", text).replace(decimal, "."))
+        elif name in _LAX:
             if not _LAX[name].fullmatch(text):
                 raise _Unread("bad_number")
             digits = re.sub("[, \u00a0]" if decimal == "." else "[. \u00a0]", "", text)
             if not _LAX_VALUE.fullmatch(digits.replace(decimal, ".")):
                 raise _Unread("bad_number")
             value = Decimal(digits.replace(decimal, "."))
-        elif group == " ":  # NBSP, thin space... all count as the separator; other formats have
-            text = re.sub(r"\s+", " ", text)  # none, so interior whitespace fails the shape
-        if name not in _LAX:
+        else:
+            if group == " ":  # NBSP, thin space... all count as the separator; other formats
+                text = re.sub(r"\s+", " ", text)  # have none, so interior whitespace fails
             if not _shape(group, decimal).fullmatch(text):
                 raise _Unread("bad_number")
             value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))

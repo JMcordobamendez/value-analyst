@@ -9470,7 +9470,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 - El analizador XML no expande entidades, no abre la red, no usa `huge_tree` ni `recover`.
 - `scan_inline(...) -> InlineScan(facts, has_inline, unread)`; `parse_inline_facts` es su par `(facts, has_inline)`. Un hecho que no se puede leer se salta y se cuenta en `unread` con concepto y motivo (`empty_value`, `unknown_format`, `words_format`, `bad_number`, `bad_scale`, `bad_context`, `unknown_context`, `unknown_unit`, `unqualified_name`); nunca se inventa un número. Un contexto o una escala rota solo afecta a los hechos que la usan. La escala se aplica exacta.
 - «Estándar» se decide por espacio de nombres; la lista (`STANDARD_PREFIXES`, `STANDARD_NAMESPACE_ROOTS`, `is_standard_concept`) vive en `valor/sec/facts.py` y la usa también `normalise.extension_gaps`.
-- Formatos de número: los del registro 4 (`num-dot-decimal`, `num-comma-decimal`) siguen su patrón léxico (coma/punto, espacio y NBSP son separadores, también en la fracción, sin validar grupos; un texto fuera del patrón no se lee); los nombres antiguos sin guion (`numdotdecimal`...) y `numcommadot`/`numspace*`: lista blanca con agrupación de miles validada (grupos de 3), solo dígitos ASCII, espacio interior solo en los `numspace*`, `zerodash`/`fixedzero` solo con texto vacío, guion o cero (si no, `bad_zero`), `xsi:nil` = `true`/`1` (con contenido: `nil_with_content`). Un documento UTF-16/32 con inline lanza `UnscannableDocument(unsupported_encoding)`; marcas `ix` sin ningún `nonFraction` dan `has_inline` False.
+- Formatos de número: los del registro 4 (`num-dot-decimal`, `num-comma-decimal`) siguen su patrón léxico (coma/punto, espacio y NBSP son separadores, también en la fracción, sin validar grupos; un texto fuera del patrón no se lee); los del registro 3 (`numdotdecimal`, `numcommadecimal`, `numdotdecimalin`) siguen su patrón (separadores coma/punto, espacio o NBSP opcionales por grupo, grupos de tres obligatorios; el indio con su patrón) y `numcommadot`/`numdotcomma`/`numspace*`: lista blanca con agrupación de miles validada (grupos de 3), solo dígitos ASCII, espacio interior solo en los `numspace*`, `zerodash`/`fixedzero` solo con texto vacío, guion o cero (si no, `bad_zero`), `xsi:nil` = `true`/`1` (con contenido: `nil_with_content`). Un documento UTF-16/32 con inline lanza `UnscannableDocument(unsupported_encoding)`; marcas `ix` sin ningún `nonFraction` dan `has_inline` False.
 - Un id de contexto o de unidad repetido, o una unidad con varias medidas, deja sus hechos sin leer (`bad_context`, `bad_unit`).
 - `html_to_text` respeta el BOM UTF-16/32, convierte `\x0b \x0c \x1c-\x1f` en espacio y quita el resto de controles (también los de referencias numéricas), usa `huge_tree` y tiene tope (`DocumentTooLarge`; más de 2048 niveles de anidamiento: `DocumentTooDeep`); `store_document` no escribe nada si falla, y los nombres de carpeta no pueden salir de `docs_dir` ni chocar entre URL.
 
@@ -9860,7 +9860,7 @@ def test_digit_grouping_is_validated(fmt, text):
 @pytest.mark.parametrize("fmt, text, want", [
     ("ixt:numcommadot", "1,234,567.5", "1234567.5"), ("ixt:numcommadot", "123", "123"),
     ("ixt:numcommadot", "0.5", "0.5"), ("ixt:numdotdecimal", "1234567.5", "1234567.5"),
-    ("ixt:numcommadecimal", "1.234.567,5", "1234567.5"), ("ixt:numcommadecimal", ",5", "0.5"),
+    ("ixt:numcommadecimal", "1.234.567,5", "1234567.5"), ("ixt:numcommadecimal", "0,5", "0.5"),
     ("ixt:numspacedot", "1 234 567.5", "1234567.5"),
 ])
 def test_well_grouped_numbers_are_read(fmt, text, want):
@@ -9868,7 +9868,7 @@ def test_well_grouped_numbers_are_read(fmt, text, want):
     assert [f.value for f in scan.facts] == [Decimal(want)]
 
 
-@pytest.mark.parametrize("fmt", ["", "ixt:numdotdecimal", "ixt:numcommadecimal"])
+@pytest.mark.parametrize("fmt", ["", "ixt:numcommadot"])
 def test_interior_whitespace_needs_a_space_grouping_format(fmt):
     attrs = b'unitRef="usd"' + (b' format="' + fmt.encode() + b'"' if fmt else b"")
     for text in (b"1 2 3", "1 234".encode()):
@@ -9969,10 +9969,8 @@ def test_registry_4_text_outside_the_pattern_is_unread(fmt, text):
     assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
 
 
-@pytest.mark.parametrize("fmt, text", [("ixt:numdotdecimal", "1234,567"),
-                                       ("ixt:numcommadecimal", "1234.567"),
-                                       ("ixt:numdotdecimal", "5."), ("ixt:numcommadot", "1234,567")])
-def test_the_older_v3_names_stay_strict(fmt, text):
+@pytest.mark.parametrize("fmt, text", [("ixt:numdotdecimal", "5."), ("ixt:numcommadot", "1234,567")])
+def test_the_other_older_names_stay_strict(fmt, text):
     assert _unread(_fmt(fmt, text)) == [("acme:X", "bad_number")]
 
 
@@ -10017,6 +10015,45 @@ def test_a_unit_with_two_measures_is_unread():
                       b"<xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>", 1)
     scan = scan_inline(two, **ARGS)
     assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
+
+
+# ---- round 3b: the ixt v3 patterns (REC 2015-02-26) ----------------------------------------
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:numdotdecimal", "1 234.5", "1234.5"),
+    ("ixt:numdotdecimal", "1\u00a0234.5", "1234.5"),
+    ("ixt:numdotdecimal", "1234567.5", "1234567.5"),  # each separator is optional
+    ("ixt:numdotdecimal", "1234,567", "1234567"),
+    ("ixt:numdotdecimal", "12 345,678.9", "12345678.9"),
+    ("ixt-sec:numdotdecimal", "1,234", "1234"),
+    ("ixt:numcommadecimal", "1 234,5", "1234.5"),
+    ("ixt:numcommadecimal", "1\u00a0234.567,5", "1234567.5"),
+    ("ixt:numcommadecimal", "1234.567", "1234567"),
+    ("ixt:numdotdecimalin", "1,23,456.7", "123456.7"),
+    ("ixt:numdotdecimalin", "12,34,567", "1234567"),
+    ("ixt:numdotdecimalin", "123", "123"),
+    ("ixt:numdotdecimalin", "1 23 456", "123456"),
+    ("ixt:numdotdecimalin", "1234567.5", "1234567.5"),
+    ("ixt:numdotdecimalin", "12.5", "12.5"),
+])
+def test_v3_patterns_accept_optional_comma_space_or_nbsp_separators(fmt, text, want):
+    assert [f.value for f in _fmt(fmt, text).facts] == [Decimal(want)]
+
+
+@pytest.mark.parametrize("fmt, text", [
+    ("ixt:numdotdecimal", "1 23"), ("ixt:numdotdecimal", "1,2345"),
+    ("ixt:numdotdecimal", "12,34.5"), ("ixt:numdotdecimal", ".5"),
+    ("ixt:numdotdecimal", "1.2,3"), ("ixt:numdotdecimal", "1\u202f234"),
+    ("ixt:numdotdecimal", "1  234"), ("ixt:numdotdecimal", "1\n234"),
+    ("ixt:numcommadecimal", "1 23"), ("ixt:numcommadecimal", "1.23,4"),
+    ("ixt:numcommadecimal", "1,2,3"), ("ixt:numcommadecimal", ",5"),
+    ("ixt:numdotdecimalin", "1,2,345"), ("ixt:numdotdecimalin", "1 2"),
+    ("ixt:numdotdecimalin", "1,23,45"), ("ixt:numdotdecimalin", ".5"),
+    ("ixt:numdotdecimalin", "123,456"), ("ixt:numdotdecimalin", "1,234,567"),
+])
+def test_v3_patterns_reject_what_they_do_not_define(fmt, text):
+    scan = _fmt(fmt, text)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
 ```
 
 Fichero `tests/test_documents.py`:
@@ -10535,10 +10572,21 @@ def _shape(group: str | None, decimal: str) -> re.Pattern[str]:
 
 # Registry 4 (the hyphenated names): the lexical pattern is ``[, \u00a0 0-9]*(\.[ \u00a0 0-9]+)?``
 # (``.`` and ``,`` swapped for the comma-decimal one); the value is the text without separators.
-# The older unhyphenated names (ixt v3, ixt-sec) are read strictly through ``_FORMATS``.
+# The unhyphenated ixt v3 names follow their own patterns (``_V3``); the rest go through ``_FORMATS``.
 _LAX = {
     "num-dot-decimal": re.compile("[, \u00a00-9]*(?:\\.[ \u00a00-9]+)?", re.ASCII),
     "num-comma-decimal": re.compile("[. \u00a00-9]*(?:,[ \u00a00-9]+)?", re.ASCII),
+}
+# ixt v3 (REC 2015-02-26): thousands separators are optional per group, groups of three enforced.
+_SEP_DOT, _SEP_COMMA = "[, \u00a0]", "[. \u00a0]"
+_V3 = {
+    "numdotdecimal": (re.compile(
+        rf"[0-9]{{1,3}}(?:{_SEP_DOT}?[0-9]{{3}})*(?:\.[0-9]+)?", re.ASCII), ".", _SEP_DOT),
+    "numcommadecimal": (re.compile(
+        rf"[0-9]{{1,3}}(?:{_SEP_COMMA}?[0-9]{{3}})*(?:,[0-9]+)?", re.ASCII), ",", _SEP_COMMA),
+    "numdotdecimalin": (re.compile(
+        rf"[0-9]{{1,3}}|(?:[0-9]{{1,2}}{_SEP_DOT})?(?:[0-9]{{2}}{_SEP_DOT})*[0-9]{{3}}"
+        r"(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?", re.ASCII), ".", _SEP_DOT),
 }
 _LAX_VALUE = re.compile(r"(?=[0-9]|\.[0-9])[0-9]*(?:\.[0-9]+)?", re.ASCII)
 
@@ -10555,21 +10603,26 @@ def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
     else:
         if key in _WORD_FORMATS:
             raise _Unread("words_format")
-        if key not in _FORMATS:
+        if key not in _FORMATS and name not in _V3:
             raise _Unread(f"unknown_format:{fmt}")
         if squeezed in _EMPTY:
             raise _Unread("empty_value")
-        group, decimal = _FORMATS[key]
-        if name in _LAX:
+        group, decimal = _FORMATS.get(key, (None, "."))
+        if name in _V3:
+            shape, decimal, seps = _V3[name]
+            if not shape.fullmatch(text):
+                raise _Unread("bad_number")
+            value = Decimal(re.sub(seps, "", text).replace(decimal, "."))
+        elif name in _LAX:
             if not _LAX[name].fullmatch(text):
                 raise _Unread("bad_number")
             digits = re.sub("[, \u00a0]" if decimal == "." else "[. \u00a0]", "", text)
             if not _LAX_VALUE.fullmatch(digits.replace(decimal, ".")):
                 raise _Unread("bad_number")
             value = Decimal(digits.replace(decimal, "."))
-        elif group == " ":  # NBSP, thin space... all count as the separator; other formats have
-            text = re.sub(r"\s+", " ", text)  # none, so interior whitespace fails the shape
-        if name not in _LAX:
+        else:
+            if group == " ":  # NBSP, thin space... all count as the separator; other formats
+                text = re.sub(r"\s+", " ", text)  # have none, so interior whitespace fails
             if not _shape(group, decimal).fullmatch(text):
                 raise _Unread("bad_number")
             value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))
@@ -10844,7 +10897,7 @@ def store_document(
 .venv/bin/ruff check .
 ```
 
-Esperado: `232 passed` y `All checks passed!`.
+Esperado: `262 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
