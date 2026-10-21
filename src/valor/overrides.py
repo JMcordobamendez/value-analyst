@@ -1,0 +1,153 @@
+"""Mapping overrides: a judgement the skill applies itself, kept visible and reversible.
+
+An override says "this concept is that chart line for these periods". It outranks every mapped
+candidate, so it always takes effect when its concept is reported (and the values it outranks are
+listed on the figure). There is no approval gate (Josemi, 2026-10-21): what keeps overrides honest
+is that every figure using one carries the judgement flag, ``valor gaps`` lists them all with their
+justification, their ``semantic`` flag (set when the override changes what a figure means rather
+than its name) and how many figures they changed, the interrogation of plan 4 asks about each of
+them, and ``valor override remove`` undoes one. A removed override is kept, marked, so its figures
+can say ``missing:no_mapping`` instead of silently looking like an untagged line.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+
+from valor.chart import Chart
+from valor.model import Fact
+from valor.store import Store
+
+
+class OverrideError(ValueError):
+    """The override is invalid, a duplicate, or cannot be removed."""
+
+
+@dataclass(frozen=True)
+class Override:
+    id: int
+    company_id: str
+    key_kind: str  # "concept" (XBRL qualified name) or "label" (PDF printed label)
+    key: str
+    line_item: str
+    from_period: date
+    to_period: date
+    reason: str  # the justification, with the evidence (anchor, the filing's own label)
+    created_at: str
+    semantic: bool = False  # changes what the figure means, not just its name
+    sign: int = 1  # -1 for a concept tagged positive that is an outflow (capex, buybacks)
+    removed_at: str | None = None
+
+    @property
+    def active(self) -> bool:
+        return self.removed_at is None
+
+    def covers(self, period_end: date) -> bool:
+        return self.from_period <= period_end <= self.to_period
+
+
+def key_kind_of(key: str) -> str:
+    """A qualified XBRL name has a prefix ("aapl:Foo"); anything else is a printed label."""
+    return "concept" if ":" in key and " " not in key else "label"
+
+
+def add_override(
+    store: Store, chart: Chart, *, company_id: str, key: str, line_item: str,
+    from_period: str, to_period: str, reason: str, semantic: bool = False, sign: int = 1,
+    now: datetime | None = None,
+) -> Override:
+    """Store a new override. It applies from the next ``fetch`` of the company."""
+    if line_item not in chart.ids():
+        raise OverrideError(f"unknown chart line: {line_item}")
+    try:
+        start, end = date.fromisoformat(from_period), date.fromisoformat(to_period)
+    except ValueError as exc:
+        raise OverrideError(f"--from and --to must be dates like 2019-01-01 ({exc})") from exc
+    if start > end:
+        raise OverrideError("from-period is after to-period")
+    if not reason.strip():
+        raise OverrideError("a justification is required")
+    if sign not in (1, -1):
+        raise OverrideError("sign must be 1 or -1")
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    try:
+        with store.transaction() as db:
+            cur = db.execute(
+                """INSERT INTO override (company_id, key_kind, key, line_item, sign, from_period,
+                       to_period, reason, semantic, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (company_id, key_kind_of(key), key, line_item, sign, start.isoformat(),
+                 end.isoformat(), reason.strip(), int(semantic), stamp),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise OverrideError("an active override with this company, key and periods already "
+                            "exists") from exc
+    assert cur.lastrowid is not None
+    return get_override(store, cur.lastrowid)
+
+
+def get_override(store: Store, override_id: int) -> Override:
+    row = store.conn.execute("SELECT * FROM override WHERE id = ?", (override_id,)).fetchone()
+    if row is None:
+        raise OverrideError(f"no override with id {override_id}")
+    return _override(row)
+
+
+def remove_override(store: Store, override_id: int, *, now: datetime | None = None) -> Override:
+    """Undo an override (for instance one the interrogation ruled unsupported)."""
+    current = get_override(store, override_id)
+    if not current.active:
+        raise OverrideError(f"override {override_id} was already removed")
+    stamp = (now or datetime.now()).isoformat(timespec="seconds")
+    with store.transaction() as db:
+        db.execute("UPDATE override SET removed_at = ? WHERE id = ?", (stamp, override_id))
+    return get_override(store, override_id)
+
+
+def overrides_for(store: Store, company_id: str, *, include_removed: bool = False
+                  ) -> list[Override]:
+    sql = "SELECT * FROM override WHERE company_id = ?"
+    if not include_removed:
+        sql += " AND removed_at IS NULL"
+    rows = store.conn.execute(sql + " ORDER BY id", (company_id,)).fetchall()
+    return [_override(r) for r in rows]
+
+
+def _override(row: sqlite3.Row) -> Override:
+    d = dict(row)
+    d["from_period"] = date.fromisoformat(d["from_period"])
+    d["to_period"] = date.fromisoformat(d["to_period"])
+    d["semantic"] = bool(d["semantic"])
+    return Override(**d)
+
+
+def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> dict[int, dict[str, Any]]:
+    """What each override did to the stored figures: how many carry it, or why none does.
+
+    An override that changes nothing must say so (a typo in the concept, a range with no report,
+    a printed-label key that only PDF figures use): "applied" is never claimed without a figure.
+    """
+    used = Counter(f.detail["override_id"] for f in facts
+                   if f.detail and "override_id" in f.detail and not f.detail.get("removed"))
+    out: dict[int, dict[str, Any]] = {}
+    for o in overrides:
+        figures = used.get(o.id, 0)
+        if not o.active:
+            out[o.id] = {"figures": 0, "effect": "removed",
+                         "why": "undone: its figures are back to missing:no_mapping"}
+        elif o.key_kind == "label":
+            out[o.id] = {"figures": 0, "effect": "inactive",
+                         "why": "a printed-label key maps PDF figures (plan 6); it changes nothing "
+                                "in XBRL figures"}
+        elif figures:
+            out[o.id] = {"figures": figures, "effect": "applied", "why": None}
+        else:
+            out[o.id] = {"figures": 0, "effect": "no_effect",
+                         "why": "no figure uses it: the concept is not reported for this line, "
+                                "unit and range of years (check its spelling and --from/--to), or "
+                                "the company has not been fetched since"}
+    return out

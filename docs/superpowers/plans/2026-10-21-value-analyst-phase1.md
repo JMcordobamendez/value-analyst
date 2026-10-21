@@ -5520,15 +5520,18 @@ Fichero `tests/test_overrides.py`:
 
 ```python
 from datetime import date, datetime
+from decimal import Decimal
 
 import pytest
 
 from valor.chart import load_chart
+from valor.model import Fact, Source, Status
 from valor.overrides import (
     OverrideError,
     add_override,
     get_override,
     key_kind_of,
+    override_effects,
     overrides_for,
     remove_override,
 )
@@ -5620,6 +5623,37 @@ def test_key_kind():
     assert key_kind_of("aapl:Foo") == "concept"
     assert key_kind_of("Revenue from sales") == "label"
     assert key_kind_of("Ventas: netas") == "label"
+
+
+def test_a_badly_written_date_is_an_override_error_not_a_traceback(env):
+    s, chart = env
+    with pytest.raises(OverrideError, match="dates like"):
+        new(s, chart, from_period="2019/09/30")
+
+
+def fact(override_id=None, **detail):
+    d = dict(detail)
+    if override_id is not None:
+        d["override_id"] = override_id
+    return Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.OFFICIAL,
+                value=Decimal(1), unit="USD",
+                detail=d)
+
+
+def test_effects_count_figures_and_say_why_when_there_are_none(env):
+    s, chart = env
+    used = new(s, chart)
+    unused = new(s, chart, key="acme:Typo")
+    label = new(s, chart, key="Revenue from sales")
+    gone = new(s, chart, key="acme:Gone")
+    gone = remove_override(s, gone.id)
+    facts = [fact(used.id), fact(used.id), fact(None), fact(gone.id, removed=True)]
+    fx = override_effects([used, unused, label, gone], facts)
+    assert fx[used.id] == {"figures": 2, "effect": "applied", "why": None}
+    assert fx[unused.id]["effect"] == "no_effect" and fx[unused.id]["figures"] == 0
+    assert "spelling" in fx[unused.id]["why"]
+    assert fx[label.id]["effect"] == "inactive" and "plan 6" in fx[label.id]["why"]
+    assert fx[gone.id]["effect"] == "removed" and fx[gone.id]["figures"] == 0
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -5797,7 +5831,7 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
 .venv/bin/ruff check .
 ```
 
-Esperado: `10 passed` y `All checks passed!`.
+Esperado: `12 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
