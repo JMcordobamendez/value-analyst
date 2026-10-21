@@ -2194,16 +2194,19 @@ Aquí vive la regla de los datos congelados: una caché pre-rellenada leída con
 
 **Interfaces:**
 - Consumes: nada.
-- Produces: `Config(data_dir, sec_user_agent, offline)` con `cache_dir`, `db_path`, `docs_dir`; `load_config(env=None, config_file=None)`; `require_user_agent(config) -> str` (exige una arroba); `ConfigError`. `CachedFetcher(cache_dir, *, user_agent, offline, min_interval, transport, today, sleep, monotonic)` con `get(url, *, max_age_days=7) -> Fetched(url, body, fetched_on, from_cache)` y `get_json`; `seed_cache(cache_dir, url, body, fetched_on)`; `cache_key(url)`; `FetchError` y `OfflineMiss(FetchError)`.
+- Produces: `Config(data_dir, sec_user_agent, offline)` con `cache_dir`, `db_path`, `docs_dir`; `load_config(env=None, config_file=None)`; `require_user_agent(config) -> str` (exige una arroba); `ConfigError`. `CachedFetcher(cache_dir, *, user_agent, offline, min_interval, transport, today, sleep, monotonic)` con `get(url, *, max_age_days=7) -> Fetched(url, body, fetched_on, from_cache)` y `get_json`; `seed_cache(cache_dir, url, body, fetched_on)`; `cache_key(url)`; `FetchError`, `OfflineMiss(FetchError)` y `SourceRefused(FetchError)` (el 403 y el 429: quien pagina debe parar).
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
 Fichero `tests/test_config.py`:
 
 ```python
+import os
+from pathlib import Path
+
 import pytest
 
-from valor.config import ConfigError, load_config, require_user_agent
+from valor.config import ConfigError, default_config_file, load_config, require_user_agent
 
 
 def test_environment_wins_over_file(tmp_path):
@@ -2231,6 +2234,52 @@ def test_user_agent_must_carry_a_contact(tmp_path):
         require_user_agent(load_config({"VALOR_SEC_USER_AGENT": "no-contact"}, tmp_path / "x"))
     ok = load_config({"VALOR_SEC_USER_AGENT": "Jane jane@example.com"}, tmp_path / "x")
     assert require_user_agent(ok) == "Jane jane@example.com"
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("1", True), ("true", True), ("YES", True), ("On", True),
+    ("0", False), ("false", False), ("No", False), ("OFF", False),
+])
+def test_offline_env_accepts_an_explicit_set(tmp_path, raw, expected):
+    assert load_config({"VALOR_OFFLINE": raw}, tmp_path / "x.toml").offline is expected
+
+
+@pytest.mark.parametrize("raw", ["", "maybe", "2"])
+def test_offline_env_rejects_anything_else(tmp_path, raw):
+    with pytest.raises(ConfigError, match="VALOR_OFFLINE"):
+        load_config({"VALOR_OFFLINE": raw}, tmp_path / "x.toml")
+
+
+def test_offline_in_file_must_be_a_real_boolean(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text('offline = "false"\n')
+    with pytest.raises(ConfigError, match="offline"):
+        load_config({}, f)
+    f.write_text("offline = true\n")
+    assert load_config({}, f).offline is True
+
+
+def test_malformed_toml_is_a_config_error(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text("sec_user_agent = \n")
+    with pytest.raises(ConfigError, match="c.toml"):
+        load_config({}, f)
+
+
+@pytest.mark.parametrize("ua", ["José jose@example.com", "@", "Jane @", "Jane jane@"])
+def test_user_agent_must_be_ascii_with_a_real_address(tmp_path, ua):
+    with pytest.raises(ConfigError):
+        require_user_agent(load_config({"VALOR_SEC_USER_AGENT": ua}, tmp_path / "x"))
+
+
+def test_default_lookup_never_reaches_the_real_home():
+    pwd = pytest.importorskip("pwd")
+    real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    real_config = real_home / ".config" / "valor" / "config.toml"
+    assert default_config_file() != real_config
+    cfg = load_config({})
+    assert cfg.sec_user_agent is None
+    assert cfg.data_dir != real_home / ".local" / "share" / "valor"
 ```
 
 Fichero `tests/test_http.py`:
@@ -2493,6 +2542,7 @@ Fichero `src/valor/config.py`:
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -2532,25 +2582,47 @@ def load_config(env: Mapping[str, str] | None = None, config_file: Path | None =
     file_values: dict[str, object] = {}
     path = config_file if config_file is not None else default_config_file()
     if path.is_file():
-        file_values = tomllib.loads(path.read_text(encoding="utf-8"))
+        try:
+            file_values = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"{path}: not valid TOML ({exc})") from exc
 
     data_dir = env.get("VALOR_DATA_DIR") or file_values.get("data_dir")
     user_agent = env.get("VALOR_SEC_USER_AGENT") or file_values.get("sec_user_agent")
-    offline = env.get("VALOR_OFFLINE")
+    offline = _parse_offline(env.get("VALOR_OFFLINE"), file_values.get("offline"))
     return Config(
         data_dir=Path(str(data_dir)).expanduser() if data_dir
         else Path.home() / ".local" / "share" / "valor",
         sec_user_agent=str(user_agent) if user_agent else None,
-        offline=(offline == "1") if offline is not None else bool(file_values.get("offline")),
+        offline=offline,
     )
+
+
+_TRUE = {"1", "true", "yes", "on"}
+_FALSE = {"0", "false", "no", "off"}
+
+
+def _parse_offline(env_value: str | None, file_value: object) -> bool:
+    if env_value is not None:
+        word = env_value.strip().lower()
+        if word in _TRUE:
+            return True
+        if word in _FALSE:
+            return False
+        raise ConfigError(f"VALOR_OFFLINE={env_value!r}: use one of 1/true/yes/on or 0/false/no/off")
+    if file_value is None:
+        return False
+    if not isinstance(file_value, bool):
+        raise ConfigError("offline in the config file must be a TOML boolean (true or false)")
+    return file_value
 
 
 def require_user_agent(config: Config) -> str:
     """The SEC requires a descriptive User-Agent with a contact address."""
     ua = config.sec_user_agent
-    if not ua or "@" not in ua:
+    if not ua or not ua.isascii() or not re.search(r"[^@\s]+@[^@\s]+", ua):
         raise ConfigError(
-            "SEC needs a descriptive User-Agent with a contact address. Set "
+            "SEC needs a descriptive User-Agent with an ASCII contact address. Set "
             "VALOR_SEC_USER_AGENT (or sec_user_agent in ~/.config/valor/config.toml), "
             'e.g. "Jane Doe jane@example.com". It is never stored in the repo.'
         )
@@ -3639,7 +3711,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 - Test: `tests/factories.py` (apoyo de pruebas), `tests/test_sec_client.py`
 
 **Interfaces:**
-- Consumes: `CachedFetcher`, `seed_cache`, `FetchError` (Task 8).
+- Consumes: `CachedFetcher`, `Fetched`, `seed_cache`, `cache_key`, `FetchError`, `SourceRefused` (Task 8).
 - Produces: `SecClient(fetcher)` con `candidates(query) -> list[CompanyMatch(cik, name, tickers)]`, `submissions(cik) -> Submissions(cik, name, tickers, sic, sic_description, filings, fetched_on, unavailable)` (con `annual_filings()`; sigue las páginas de archivo y anota las que no se leen), `companyfacts(cik) -> (nombre, hechos, fecha)`; `Filing(accession, form, filed, report_date, primary_document)`; `document_url(cik, filing)`; `is_financial_sic(sic)`; `pad_cik` (y usa `valor.tickers.ticker_key`, de la Task 7); `ANNUAL_FORMS`; `UnsupportedQuery` (un ISIN se rechaza con mensaje claro hasta el Plan 5); `RawFact(concept, unit, start, end, value, accession, form, filed, fy, fp)` y `parse_companyfacts(body) -> (name, list[RawFact])`. En `tests/factories.py`: `seed_acme`, `seed_sec`, `seed_tickers`, `facts_payload`, `submissions_payload`, `acme_rows`, `acme_interim_rows` y los datos de Acme Corp (`seed_acme` acepta otro ticker, tickers extra y un conflicto de arrendamientos de rango igual).
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
@@ -9911,7 +9983,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q
 git status --short
 ```
 
-Esperado: `285 passed`, ningún `skipped`, linter limpio y árbol de trabajo limpio.
+Esperado: todas en verde (`passed`), ningún `skipped`, linter limpio y árbol de trabajo limpio.
 
 - [ ] **Step 2: Ver fallar las mutaciones**
 
@@ -9926,10 +9998,10 @@ Para cada fila: borrar los `__pycache__` (un cambio que deja el fichero del mism
 | 5 | `src/valor/normalise.py` | `annual = [f for f in raw if is_annual_form(f.form)]` -> `annual = list(raw)` | `test_interim::test_interim_balances_are_kept_but_the_year_end_balance_a_10q_repeats_is_not`, `test_normalise::test_a_10q_repeating_a_year_end_balance_changes_neither_value_nor_provenance` |
 | 6 | `src/valor/periods.py` | `label = facts_of_filing[0].fy` -> `label = end.year` | `test_normalise::test_the_walmart_shape_holds_in_a_january_year_end_and_across_years`, `test_normalise::test_a_january_year_end_is_labelled_with_the_issuers_fy_not_the_calendar_year` |
 | 7 | `src/valor/pipeline.py` | `if standards["us-gaap"] == 0:` -> `if False:` | `test_pipeline_cli::test_an_ifrs_registrant_is_out_of_scope_not_an_empty_company` |
-| 8 | `src/valor/sec/client.py` | `for extra in data["filings"].get("files", []):` -> `for extra in []:` | `test_pipeline_cli::test_an_unreadable_archive_page_is_a_note_in_the_run_not_a_failure`, `test_sec_client::test_submissions_follow_the_archive_pages_to_older_annual_reports` |
+| 8 | `src/valor/sec/client.py` | `for i, extra in enumerate(pages):` -> `for i, extra in enumerate([]):` | `test_pipeline_cli::test_an_unreadable_archive_page_is_a_note_in_the_run_not_a_failure`, `test_sec_client::test_submissions_follow_the_archive_pages_to_older_annual_reports` |
 | 9 | `src/valor/periods.py` | `ANNUAL_MIN_DAYS = 350` -> `300` | `test_periods::test_annual_duration_bounds_are_350_to_380_days_inclusive` |
 | 10 | `src/valor/periods.py` | `ANNUAL_MAX_DAYS = 380` -> `400` | `test_periods::test_annual_duration_bounds_are_350_to_380_days_inclusive` |
-| 11 | `src/valor/sec/client.py` | `if q.isdigit():` -> `if False:` | `test_pipeline_cli::test_a_company_can_be_fetched_and_read_by_its_cik`, `test_sec_client::test_a_cik_is_accepted_padded_or_not` |
+| 11 | `src/valor/sec/client.py` | `if q.isdecimal() and q.isascii():` -> `if False:` | `test_pipeline_cli::test_a_company_can_be_fetched_and_read_by_its_cik`, `test_sec_client::test_a_cik_is_accepted_padded_or_not` |
 | 12 | `src/valor/normalise.py` | `Candidate(o.key, o.sign, judgement=True, rank=-1)` -> `Candidate(o.key, 1, judgement=True, rank=-1)` | `test_normalise::test_an_override_can_carry_the_sign_of_an_outflow` |
 | 13 | `src/valor/normalise.py` | `if per_unit and cover_jump:` -> `if False:` | `test_normalise_splits::test_a_split_after_the_last_annual_report_leaves_per_share_lines_unknown`, `test_normalise_splits::test_a_reverse_split_after_the_last_annual_report_is_caught_too` |
 | 14 | `src/valor/interim.py` | `if line.unit in ("shares", "per_share") and cover_jump:` -> `if False:` | `test_interim::test_per_share_interim_figures_are_missing_when_the_cover_count_shows_a_split` |
