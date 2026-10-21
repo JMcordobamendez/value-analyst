@@ -246,3 +246,93 @@ def test_a_quarter_and_the_year_that_ends_on_the_same_day_are_derived_apart():
     assert get(out, "net_profit").value == 8_500 * M
     [q3] = [f for f in out if f.line_item == "net_profit" and Flag.INTERIM in f.flags]
     assert q3.value == 2_100 * M and q3.period_start == "2023-07-02"
+
+
+def test_a_total_equity_in_conflict_refuses_the_liabilities_instead_of_assuming_no_minorities():
+    for broken in (Fact("c", "total_equity", 2023, "2023-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                        reason="conflict:concepts"),
+                   Fact("c", "total_equity", 2023, "2023-09-30", Source.SEC_XBRL, Status.MISSING,
+                        reason="no_mapping")):
+        lines = liabilities_lines(total_liabilities_and_equity=100, equity_attrib=90)
+        lines[2] = broken
+        total = get(derive(lines), "total_liabilities")
+        assert (total.status, total.value) == (Status.MISSING, None)
+        assert total.reason == "component_unusable:total_equity"
+
+
+def test_a_minorities_line_in_conflict_refuses_the_liabilities_when_there_is_no_total_equity():
+    lines = liabilities_lines(total_liabilities_and_equity=100, equity_attrib=90)
+    lines[4] = Fact("c", "minorities_bs", 2023, "2023-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                    reason="conflict:concepts")
+    total = get(derive(lines), "total_liabilities")
+    assert (total.status, total.value) == (Status.MISSING, None)
+    assert total.reason == "component_unusable:minorities_bs"
+
+
+def test_a_temporary_equity_in_conflict_says_why_it_refuses():
+    lines = liabilities_lines(total_liabilities_and_equity=100, total_equity=30)
+    lines[5] = Fact("c", "temporary_equity", 2023, "2023-09-30", Source.SEC_XBRL,
+                    Status.CONFLICT, reason="conflict:concepts")
+    assert get(derive(lines), "total_liabilities").reason == "component_unusable:temporary_equity"
+
+
+def test_a_negative_derived_total_liabilities_is_contradictory_so_it_gets_no_value():
+    total = get(derive(liabilities_lines(total_liabilities_and_equity=100, total_equity=130)),
+                "total_liabilities")
+    assert (total.status, total.value) == (Status.MISSING, None)
+    assert total.reason == "contradiction:negative_total_liabilities"
+
+
+def test_a_borrowings_total_in_conflict_refuses_the_debt_instead_of_adding_the_rest():
+    lines = debt_lines(commercial_paper=8_000, lt_debt_current=12_000)
+    lines[1] = Fact("c", "st_borrowings_total", 2023, "2023-09-30", Source.SEC_XBRL,
+                    Status.CONFLICT, reason="conflict:concepts")
+    debt = get(derive(lines), "st_debt")
+    assert (debt.status, debt.value) == (Status.MISSING, None)
+    assert debt.reason == "component_unusable:st_borrowings_total"
+
+
+def test_a_borrowings_total_below_its_own_commercial_paper_is_contradictory():
+    debt = get(derive(debt_lines(st_borrowings_total=30, commercial_paper=50,
+                                 lt_debt_current=10)), "st_debt")
+    assert (debt.status, debt.value) == (Status.MISSING, None)
+    assert debt.reason == "contradiction:st_borrowings_total_below_commercial_paper"
+
+
+def test_a_component_tagged_in_other_periods_but_absent_here_makes_the_sum_a_judgement():
+    prior = debt_lines(commercial_paper=8_000, lt_debt_current=1_000)
+    prior = [replace(f, period_end="2022-09-30", fiscal_year=2022) for f in prior]
+    now = debt_lines(lt_debt_current=500)
+    debt = get(derive([*prior, *now]), "st_debt")
+    assert debt.value == 500 * M and Flag.JUDGEMENT in debt.flags
+    assert debt.detail["absent"] == ["commercial_paper"]  # the other family was never tagged
+
+
+def test_a_component_the_filer_never_tags_counts_as_zero_without_a_judgement():
+    debt = get(derive(debt_lines(lt_debt_current=500)), "st_debt")
+    assert debt.value == 500 * M and Flag.JUDGEMENT not in debt.flags
+    assert "absent" not in debt.detail
+
+
+def test_a_component_in_the_interim_data_does_not_make_the_annual_sum_a_judgement():
+    quarter = bs("commercial_paper", 9_000, end="2024-03-30", flags=(Flag.INTERIM,))
+    debt = get(derive([*debt_lines(lt_debt_current=500), quarter]), "st_debt")
+    assert Flag.JUDGEMENT not in debt.flags
+
+
+def test_a_derived_figure_of_a_statement_that_fails_an_identity_carries_which_ones():
+    lines = debt_lines(commercial_paper=8_000, lt_debt_current=12_000)
+    lines[3] = replace(lines[3], status=Status.OFFICIAL_INCONSISTENT,
+                       detail={"failed_identities": ["bs_balance"]})
+    lines[4] = replace(lines[4], status=Status.OFFICIAL_INCONSISTENT,
+                       detail={"failed_identities": ["bs_balance"]})
+    debt = get(derive(lines), "st_debt")
+    assert debt.status == Status.OFFICIAL_INCONSISTENT
+    assert debt.detail["failed_identities"] == ["bs_balance"]
+
+
+def test_a_year_before_the_first_filing_is_not_a_tag_so_it_does_not_make_a_judgement():
+    early = [replace(f, period_end="2019-09-30", fiscal_year=2019, reason="no_filing_for_year")
+             for f in debt_lines()]
+    debt = get(derive([*early, *debt_lines(lt_debt_current=500)]), "st_debt")
+    assert debt.value == 500 * M and Flag.JUDGEMENT not in debt.flags

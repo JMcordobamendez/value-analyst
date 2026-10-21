@@ -24,14 +24,13 @@ no total.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
 
 USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)
-_ABSENT = (NOT_TAGGED, NO_FILING_FOR_YEAR)
+_ABSENT = (NOT_TAGGED, NO_FILING_FOR_YEAR)  # a year before the first filing is no tag either
 
 _DEBT_HOW = "sum of the reported short-term debt rows of the balance sheet"
 _LIABILITIES_HOW = ("accounting identity: total liabilities and equity - total equity"
@@ -56,18 +55,27 @@ def _needs(fact: Fact | None) -> bool:
     return fact is None or (fact.status == Status.MISSING and fact.reason == NOT_TAGGED)
 
 
-def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal) -> Fact:
+def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal,
+           absent: tuple[str, ...] = ()) -> Fact:
     first = parts[0][1]
     weakest = (Status.OFFICIAL_INCONSISTENT
                if any(f.status == Status.OFFICIAL_INCONSISTENT for _, f in parts)
                else Status.OFFICIAL)
     flags = tuple(dict.fromkeys(flag for _, f in parts for flag in f.flags))
+    if absent and Flag.JUDGEMENT not in flags:
+        flags = (*flags, Flag.JUDGEMENT)
     documents = sorted({f.document for _, f in parts if f.document})
     detail: dict[str, Any] = {
         "derived": how,
         "components": {name: format(f.value, "f") for name, f in parts},
         "documents": documents,
     }
+    if absent:  # assumed zero although the filer tags it in other periods: say which
+        detail["absent"] = list(absent)
+    failed = list(dict.fromkeys(i for _, f in parts
+                                for i in (f.detail or {}).get("failed_identities", ())))
+    if failed:  # `valor gaps` groups the inconsistent figures by the identities that failed
+        detail["failed_identities"] = failed
     for _, f in parts:  # a flag N must bring its evidence: `valor gaps` reads it without a default
         if Flag.NOT_IN_LATEST_PRESENTATION in f.flags and "latest_presentation" not in detail:
             evidence = f.detail or {}
@@ -87,35 +95,52 @@ def _refused(line: str, template: Fact, why: str) -> Fact:
                 flags=tuple(f for f in template.flags if f == Flag.INTERIM))
 
 
-def _short_term_debt(by_line: dict[str, Fact], template: Fact) -> Fact | None:
+def _short_term_debt(by_line: dict[str, Fact], template: Fact,
+                     tagged_elsewhere: set[str]) -> Fact | None:
     total = by_line.get("st_borrowings_total")
     names = (["st_borrowings_total"] if _state(total) == "ok"
              else ["commercial_paper", "st_borrowings_other"]) + ["lt_debt_current"]
     parts: list[tuple[str, Fact]] = []
+    absent: list[str] = []
     for name in names:
         state = _state(by_line.get(name))
         if state == "unusable":
             return _refused("st_debt", template, f"component_unusable:{name}")
         if state == "ok":
             parts.append((name, by_line[name]))
+        elif name in tagged_elsewhere:  # tagged in other periods, so zero here is a guess
+            absent.append(name)
     if _state(total) == "unusable":
         return _refused("st_debt", template, "component_unusable:st_borrowings_total")
+    paper = by_line.get("commercial_paper")
+    if _state(total) == "ok" and _state(paper) == "ok" and total.value < paper.value:  # type: ignore[union-attr, operator]
+        return _refused("st_debt", template,
+                        "contradiction:st_borrowings_total_below_commercial_paper")
     if not parts:
         return None
-    return _build("st_debt", parts, _DEBT_HOW, sum((f.value for _, f in parts), Decimal(0)))  # type: ignore[misc]
+    return _build("st_debt", parts, _DEBT_HOW, sum((f.value for _, f in parts), Decimal(0)),  # type: ignore[misc]
+                  tuple(absent))
 
 
-def _total_liabilities(by_line: dict[str, Fact]) -> Fact | None:
+def _total_liabilities(by_line: dict[str, Fact], template: Fact) -> Fact | None:
     liabilities_and_equity = by_line.get("total_liabilities_and_equity")
+    if _state(liabilities_and_equity) == "unusable":
+        return _refused("total_liabilities", template,
+                        "component_unusable:total_liabilities_and_equity")
     if _state(liabilities_and_equity) != "ok":
         return None
     equity = by_line.get("total_equity")
+    if _state(equity) == "unusable":  # tagged, so minorities are inside it: never assume none
+        return _refused("total_liabilities", template, "component_unusable:total_equity")
     if _state(equity) == "ok":
         parts = [("total_liabilities_and_equity", liabilities_and_equity), ("total_equity", equity)]
         subtract = equity.value  # type: ignore[union-attr]
     else:
         attributable, minorities = by_line.get("equity_attrib"), by_line.get("minorities_bs")
-        if _state(attributable) != "ok" or _state(minorities) == "unusable":
+        for name, part in (("equity_attrib", attributable), ("minorities_bs", minorities)):
+            if _state(part) == "unusable":
+                return _refused("total_liabilities", template, f"component_unusable:{name}")
+        if _state(attributable) != "ok":
             return None
         parts = [("total_liabilities_and_equity", liabilities_and_equity),
                  ("equity_attrib", attributable)]
@@ -125,12 +150,14 @@ def _total_liabilities(by_line: dict[str, Fact]) -> Fact | None:
             subtract += minorities.value  # type: ignore[union-attr, operator]
     temporary = by_line.get("temporary_equity")  # outside the equity, yet not a liability
     if _state(temporary) == "unusable":
-        return None
+        return _refused("total_liabilities", template, "component_unusable:temporary_equity")
     if _state(temporary) == "ok":
         parts.append(("temporary_equity", temporary))  # type: ignore[arg-type]
         subtract += temporary.value  # type: ignore[union-attr, operator]
-    return _build("total_liabilities", parts, _LIABILITIES_HOW,
-                  liabilities_and_equity.value - subtract)  # type: ignore[union-attr, operator]
+    value = liabilities_and_equity.value - subtract  # type: ignore[union-attr, operator]
+    if value < 0:
+        return _refused("total_liabilities", template, "contradiction:negative_total_liabilities")
+    return _build("total_liabilities", parts, _LIABILITIES_HOW, value)
 
 
 def _net_profit(by_line: dict[str, Fact], template: Fact) -> Fact | None:
@@ -154,19 +181,21 @@ def derive(facts: Iterable[Fact]) -> list[Fact]:
         groups.setdefault((Flag.INTERIM in f.flags, f.period_start, f.period_end), {})[
             f.line_item] = f
 
+    tagged: set[tuple[bool, str]] = {  # lines the filer tags in some period: absent is then a gap
+        (Flag.INTERIM in f.flags, f.line_item) for f in facts if _state(f) != "absent"}
+
     made: dict[tuple[bool, str | None, str, str], Fact] = {}
     for (interim, start, end), by_line in groups.items():
         template = next(iter(by_line.values()))
-        for line, build in (("st_debt", lambda b, t=template: _short_term_debt(b, t)),
-                            ("total_liabilities", _total_liabilities),
+        elsewhere = {line for (was_interim, line) in tagged if was_interim == interim}
+        for line, build in (("st_debt", lambda b, t=template, e=elsewhere: _short_term_debt(b, t, e)),
+                            ("total_liabilities", lambda b, t=template: _total_liabilities(b, t)),
                             ("net_profit", lambda b, t=template: _net_profit(b, t))):
             if not _needs(by_line.get(line)):
                 continue
             derived = build(by_line)
             if derived is None:
                 continue
-            if interim and Flag.INTERIM not in derived.flags:
-                derived = replace(derived, flags=(*derived.flags, Flag.INTERIM))
             made[(interim, start, end, line)] = derived
 
     out: list[Fact] = []

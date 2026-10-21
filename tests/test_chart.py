@@ -348,3 +348,20 @@ def test_the_commercial_paper_is_a_candidate_of_no_total():
     totals = [c.concept for line in ("st_debt", "st_borrowings_total")
               for c in mapping.for_line(line)]
     assert "us-gaap:CommercialPaper" not in totals
+
+
+def test_the_dividends_per_share_fall_back_to_the_paid_figure_when_none_is_declared():
+    _, mapping = load_us_gaap()
+    assert [c.concept for c in mapping.for_line("dps")] == [
+        "us-gaap:CommonStockDividendsPerShareDeclared",
+        "us-gaap:CommonStockDividendsPerShareCashPaid"]
+
+
+def test_the_replacement_current_maturities_concept_is_a_judgement_and_the_other_borrowings_map():
+    _, mapping = load_us_gaap()
+    usual, replacement = mapping.for_line("lt_debt_current")
+    assert usual.concept == "us-gaap:LongTermDebtCurrent" and not usual.judgement
+    assert replacement.concept == "us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"
+    assert replacement.judgement and (usual.rank, replacement.rank) == (0, 1)
+    assert [c.concept for c in mapping.for_line("st_borrowings_other")] == [
+        "us-gaap:OtherShortTermBorrowings"]
