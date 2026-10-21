@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from valor.http import CachedFetcher, FetchError, OfflineMiss, seed_cache
+from valor.http import CachedFetcher, FetchError, OfflineMiss, SourceRefused, seed_cache
 
 
 class FakeNet:
@@ -102,6 +102,21 @@ def test_a_refusal_points_at_the_user_agent_and_is_not_cached(tmp_path, status):
     with pytest.raises(FetchError):
         f.get("https://x/a")
     assert len(net.calls) == 2  # nothing cached, nothing hidden
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_a_refusal_is_a_source_refused_which_is_still_a_fetch_error(tmp_path, status):
+    f = make(tmp_path, FakeNet(status=status), date(2026, 10, 21))
+    with pytest.raises(SourceRefused, match=f"HTTP {status}") as info:
+        f.get("https://x/a")
+    assert isinstance(info.value, FetchError)
+
+
+def test_other_http_errors_are_not_a_refusal(tmp_path):
+    f = make(tmp_path, FakeNet(status=500), date(2026, 10, 21))
+    with pytest.raises(FetchError) as info:
+        f.get("https://x/a")
+    assert not isinstance(info.value, SourceRefused)
 
 
 def test_default_min_interval_is_the_sec_courtesy_gap(tmp_path):

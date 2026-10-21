@@ -20,6 +20,10 @@ class FetchError(Exception):
     """The source answered with an error or could not be reached."""
 
 
+class SourceRefused(FetchError):
+    """The source refused the request (HTTP 403/429): callers must stop, not hammer on."""
+
+
 class OfflineMiss(FetchError):
     """Offline mode and the URL is not in the cache."""
 
@@ -130,7 +134,7 @@ class CachedFetcher:
         self._last_call = self._monotonic()
         status, body = self._transport(url, headers)
         if status in (403, 429):
-            raise FetchError(f"{url}: HTTP {status}; the source refused the request (check "
+            raise SourceRefused(f"{url}: HTTP {status}; the source refused the request (check "
                              "VALOR_SEC_USER_AGENT, and do not retry in a loop)")
         if status != 200:
             raise FetchError(f"{url}: HTTP {status}")

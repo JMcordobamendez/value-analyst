@@ -1,0 +1,45 @@
+"""Parse SEC ``companyfacts`` into flat raw facts. No interpretation happens here."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+TAXONOMIES = ("us-gaap", "ifrs-full", "dei")
+
+
+@dataclass(frozen=True)
+class RawFact:
+    concept: str  # qualified: "us-gaap:Revenues"
+    unit: str  # "USD", "shares", "USD/shares"...
+    start: date | None  # None for instants
+    end: date
+    value: Decimal
+    accession: str
+    form: str
+    filed: date
+    fy: int | None  # describes the FILING, not the fact: never used as the fact's year
+    fp: str | None
+
+
+def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
+    """Return (entity name, facts) for the standard taxonomies in the payload."""
+    data = json.loads(body, parse_float=Decimal)
+    facts: list[RawFact] = []
+    for taxonomy, concepts in data.get("facts", {}).items():
+        if taxonomy not in TAXONOMIES:
+            continue
+        for name, spec in concepts.items():
+            for unit, rows in spec.get("units", {}).items():
+                for r in rows:
+                    facts.append(RawFact(
+                        concept=f"{taxonomy}:{name}", unit=unit,
+                        start=date.fromisoformat(r["start"]) if r.get("start") else None,
+                        end=date.fromisoformat(r["end"]), value=Decimal(r["val"]),
+                        accession=r["accn"], form=r["form"],
+                        filed=date.fromisoformat(r["filed"]),
+                        fy=r.get("fy"), fp=r.get("fp"),
+                    ))
+    return data.get("entityName", ""), facts
