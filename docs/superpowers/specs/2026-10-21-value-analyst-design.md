@@ -537,8 +537,9 @@ that nothing stands only because the analyst wrote it.
   obligations are. Each auditor must also state, in two or three
   sentences, the overall contrary thesis it would defend, which goes
   into section 10 beside the answers.
-- **Questions.** Each auditor returns at most 10 questions, each anchored
-  to one sentence, figure or table cell of the note and typed:
+- **Questions.** Each auditor returns at most 10 questions, at most 2 of
+  them *dato* (the engine already checks figures), each anchored to one
+  sentence, figure or table cell of the note and typed:
   - *dato*: where does this figure come from, and is it the right line,
     year and basis (IFRS 16, restatement, scale)?
   - *cita*: does the quoted passage actually support the claim, and in
@@ -549,21 +550,35 @@ that nothing stands only because the analyst wrote it.
   Duplicate questions across auditors are merged by the analyst, keeping
   every asker.
 - **Answers.** The analyst (the main session, not an auditor) answers each
-  question with one of three outcomes, never with prose alone:
+  question with one of four outcomes, never with prose alone:
   - **sostenida**: backed by a `{{valor:…}}` reference, a `[cita: …]` that
     check-note accepts, or an engine command whose output is saved with
     the answer;
   - **corregida**: the note is changed (figure, wording, mark or
     conclusion), and the change is named;
+  - **disputada**: the evidence is real but the judgement admits two
+    readings (e.g. wide or narrow moat); the claim stays in the note with
+    both positions side by side, and Josemi decides;
   - **no lo sé**: the claim is withdrawn or downgraded to judgement and
-    moves to section 9 «Lo que no sé».
-- **Judging.** Each answer goes back to the auditor who asked, who marks it
-  satisfied or not with a reason. An unsatisfied answer gets one more
-  round (a follow-up question and answer); if it is still unsatisfied the
-  claim is treated as **no lo sé**. No third round.
+    moves to section 9 «Lo que no sé». Reserved for claims without
+    evidence.
+- **Judging, separate from asking.** An adversarial auditor would never be
+  satisfied, and the analyst tends to give way to criticism even when it
+  is right; together they would turn every sound conclusion into «no lo
+  sé». So the auditors only ask. Each answer is judged by a fresh,
+  neutral judge subagent (Sonnet), which sees the question, the answer,
+  the evidence it cites and the run copy, but not the auditor's contrary
+  thesis. The judge decides only whether the cited evidence supports the
+  claim as worded: **respaldada**, **no respaldada** (with the reason) or
+  **disputada** (evidence real, reading open). A *no respaldada* answer
+  gets one more round (the judge's reason goes back to the analyst, who
+  answers again, and the judge rules again); if still *no respaldada*,
+  the claim becomes **no lo sé**. No third round. The judge may not
+  change *disputada* into *no lo sé*.
 - **Record.** The questions, answers, outcomes and verdicts become section
   10 «Interrogatorio» of the note, as a table (question, type, asker,
-  outcome, verdict), and are saved as `<note>.interrogation.json`. That
+  outcome, judge's verdict), with each auditor's contrary thesis and every
+  *disputada* claim's two positions, and are saved as `<note>.interrogation.json`. That
   section is inside the note, so check-note covers its numbers too.
 - **Then** `render-note` and `check-note` run again on the corrected note.
 - **Hermes (phase 2)** gets its own version in its own spec.
@@ -704,7 +719,9 @@ analyse companies already fetched.
   claim, a quote cut so that it reverses its meaning, and a figure from
   the wrong year that check-note cannot catch (a typed claim written as a
   trend with no number). The interrogation must end each of them as
-  corregida or no lo sé.
+  corregida or no lo sé. And the reverse: a sound claim backed by a valid
+  citation, attacked by an auditor, must end respaldada (not downgraded),
+  so the judge is seen to resist pressure too.
 - **The skill:** one real end-to-end analysis of a US and an EU company,
   reviewed with `expert-witness`, with `check-note` passing.
 
