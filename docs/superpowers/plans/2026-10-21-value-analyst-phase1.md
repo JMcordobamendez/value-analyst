@@ -44,7 +44,7 @@ Todas las tareas las cumplen implícitamente; los valores salen de la spec.
 8. **Overrides sin aprobación (spec `337b8ea`), que ganan al mapeo y dicen su efecto.** `valor override <empresa> <concepto|etiqueta> <línea> --from --to --reason "…" [--semantic] [--sign 1|-1]` crea la override activa. (a) `--semantic` guarda un booleano que sale en cada cifra (`detail.override_semantic`) y en `gaps`. (b) El **signo** ya no está fijado a +1: por omisión es el de la primera candidata de la línea (`Mapping.default_sign`: un capex etiquetado en positivo sale negativo), y `--sign` lo fuerza. (c) Dos overrides activas con la misma empresa, clave y periodos se rechazan, y una retirada libera su clave. (d) `remove` es baja lógica; se conserva la fila marcada para que sus cifras digan `missing:no_mapping` (y no «sin etiquetar») y `gaps` siga mostrando la historia. (e) **Una override tiene rango `-1`**: gana a todo candidato del mapeo y sustituye al candidato del mismo concepto, así que da la cifra también cuando la línea estaba en conflicto o el concepto ya figuraba en el mapeo, y **siempre lleva la marca J** (la segunda revisión encontró que una override que coincidía con un concepto estándar no la llevaba y que sobre una línea en conflicto decía «aplicada» sin cambiar nada). Lo que desplaza queda en `detail.shadowed` con `why = overridden`. (f) **Una override que no cambia nada lo dice**: `override_effects` cuenta las cifras con su `override_id` y el informe del `fetch` y `gaps` dan `figures` y `effect` (`applied`, `no_effect` con el motivo, `inactive` para una clave de etiqueta de PDF —solo vale en el Plan 6—, `removed`); `valor override` no promete «se aplicará» si la clave es de etiqueta. Una fecha mal escrita es un `OverrideError`. No hay barrera técnica alguna entre el modelo y la base de datos (comparten usuario Unix): lo que se defiende es la visibilidad y el ataque posterior, que es lo que la spec decidió.
 9. **Inline XBRL solo para la exploración de extensiones.** Los informes sin inline XBRL (antes de 2019–2021) quedan anotados como `no_inline_xbrl`; el rastreo de la instancia XBRL anterior a iXBRL se deja al Plan 5. El parser se prueba, además de con HTML sintético, con **un documento principal real de Apple** (FY2023, recortado a la cabecera y a los hechos), guardado con los datos congelados.
 10. **Solo se usan informes anuales** (`10-K`, `10-K405`, `10-KT`, `20-F`, `40-F`; las enmiendas `/A` cuentan para elegir valores pero no para etiquetar años). Los periodos de transición de `10-KT` no duran 12 meses y por tanto no entran como año (350–380 días, con pruebas en 349/350/380/381 días); el Plan 2 los marcará en las medias. Los hechos de **10-Q** no se usan para la serie anual (un 10-Q repite el balance de cierre del año anterior y acabaría siendo «el informe más reciente» de ese periodo); sí se guardan aparte (decisión 19).
-11. **Reexpresión (es la regla de la spec `83bd1b9`, con precisiones).** Un periodo en varios informes: gana el más reciente. El rango de un informe es (fecha de presentación, si es enmienda): un 10-K/A sustituye al original aunque se presente el mismo día. (a) Valores distintos entre informes sucesivos son `restated` y se conserva **toda la cadena** (`detail.history`: concepto, valor e informe de cada valor distinto, el original el primero, más `original_value`, `original_document` y `restated_in`); A, luego B, luego C **no es un conflicto**, cada informe corrige al anterior (la primera versión de este plan lo trataba como `conflict`: con datos reales, siete líneas de Coca-Cola 2017 y el `other_investing` de Apple 2021 salían en conflicto; ahora son `restated` y hay celdas doradas que lo exigen). Un valor que vuelve al original (A, B, A) sigue siendo `restated`, con `detail.reverted`. (b) Solo es `conflict` que informes **del mismo rango** den valores distintos, y la lista contiene los valores que discrepan, con su informe. (c) Un concepto que el emisor abandonó (`Revenues` → `RevenueFromContract…`) es historia: sus valores entran en la cadena del concepto vigente, con dos límites: en cada informe antiguo solo entran los del concepto de mejor rango de los que ese informe etiquetó (contando los vigentes) y solo si los de ese rango coinciden entre sí, y **nunca** los de un concepto que algún informe reportó a la vez que el elegido (eran dos medidas): ese se lista en `shadowed` con `why = older_filing`. (d) Entre conceptos, véase la decisión 16.
+11. **Reexpresión (es la regla de la spec `83bd1b9`, con precisiones).** Un periodo en varios informes: gana el más reciente. El rango de un informe es (fecha de presentación, si es enmienda): un 10-K/A sustituye al original aunque se presente el mismo día. (a) Valores distintos entre informes sucesivos son `restated` y se conserva **toda la cadena** (`detail.history`: concepto, valor e informe de cada valor distinto, el original el primero, más `original_value`, `original_document` y `restated_in`); A, luego B, luego C **no es un conflicto**, cada informe corrige al anterior (la primera versión de este plan lo trataba como `conflict`: con datos reales, siete líneas de Coca-Cola 2017 y el `other_investing` de Apple 2021 salían en conflicto; ahora son `restated` y hay celdas doradas que lo exigen). Un valor que vuelve al original (A, B, A) sigue siendo `restated`, con `detail.reverted`. (b) Solo es `conflict` que informes **del mismo rango** den valores distintos, y la lista contiene los valores que discrepan, con su informe. (c) Un concepto que el emisor abandonó (`Revenues` → `RevenueFromContract…`) es historia: sus valores entran en la cadena del concepto vigente, con dos límites: en cada informe antiguo solo entran los del concepto de mejor rango de los que ese informe etiquetó (contando los vigentes) y solo si los de ese rango coinciden entre sí, y **nunca** los de un concepto de otro rango que algún informe reportó a la vez que el elegido, ni los de uno del mismo rango que discrepa de él en un informe compartido (eran dos medidas): ese se lista en `shadowed` con `why = older_filing`. (d) Entre conceptos, véase la decisión 16.
 12. **Splits.** Los detecta el motor, no una lista externa. (a) Entre informes anuales consecutivos: un salto de recuento de acciones con ratio redondo delimita el evento (fecha del informe anterior, fecha del posterior); las cifras por acción se ajustan por el factor de base, o salen `missing` con `reason = split_adjustment_unknown` si caen dentro del intervalo. Una diferencia explicada por el split no se marca `restated` (`detail.split_restated`). (b) **Después del último informe anual** no hay segundo informe donde ver el salto: se compara `dei:EntityCommonStockSharesOutstanding` de la portada más reciente con el recuento de **la portada del propio último informe anual** (`COVER_JUMP = 1,4`, es decir, desde 3:2; antes se tomaba la portada más antigua que hubiera, lo que culpaba a un trimestre de un split anterior). Si ese informe no tiene recuento en la portada, o tiene varios distintos (dos clases de acciones), el resultado es `not_available`. Resultado `ok`, `jump` (todas las cifras por acción salen `missing:split_adjustment_unknown`) o `not_available`; queda en `company.detail.share_count_check`, en el informe del `fetch`, en `accounts` y, si no es `ok`, en una nota al pie de `--table`. **Desviación de vocabulario:** la spec dice que un año sin ajuste establecido es `unknown`; `unknown` no es un estado de la spec, así que aquí es `missing` con ese motivo. **Límites declarados (están en el README):** un emisor con varias clases de acciones (GOOGL) da `not_available`, un split inferior a 1,4 (5 por 4) da `ok` y no se ve, y una recompra o una adquisición muy grande puede parecer un split (falso positivo: las cifras por acción lo dicen en vez de adivinar); el Plan 2 lo cruza con el historial de splits de la fuente de cotización y se niega a mezclar cifras por acción con una cotización si `share_count_check` no es `ok`.
 13. **Fallo total de la fuente.** Si `companyfacts` no se puede bajar (o llega truncado o con otra forma), `fetch` falla con un error JSON que nombra la entrada de caché que borrar y no guarda nada. La spec («Errors») dice que los años afectados son `missing` con `source_unavailable` y que la ejecución continúa. **No lo contradice** en lo que la regla protege —un hueco se declara con su causa y nunca se rellena ni se calla—, y se cumple a la letra donde hay algo que continuar: documentos no descargables y páginas de archivo ilegibles quedan como `source_unavailable` por año/anotación y el `fetch` sigue. Lo que sí es una lectura propia: si lo único que falla es `companyfacts`, no hay ningún dato con el que seguir, y escribir «todos los años `missing`» **borraría datos buenos de un `fetch` anterior** (`replace_facts` sustituye); por eso se para con el error. Se lo señalo a Josemi como ambigüedad de la spec.
 14. **Aún no hay registro de cambios de base contable** (`basis_break`: IFRS 16, ASC 842, IFRS 15…). La marca existe en el modelo, pero nada la activa en este plan; la spec pide registrar esos eventos por empresa y año y marcar las medias que los cruzan. Está en la hoja de ruta: eventos US GAAP en el Plan 2 (métricas) e IFRS en el Plan 5, con el año de adopción de la NIIF 16 como prueba (spec, «Testing»).
@@ -4565,7 +4565,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 11: Años fiscales del emisor y elección de valores
 
-Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **informe**, no el hecho: la comparativa de 2020 dentro del 10-K de 2021 trae `fy = 2021`. La etiqueta de un periodo se toma del informe anual cuyo propio periodo es ese (el caso del cierre en enero, que `end.year` etiquetaría un año tarde, lo ejercita la Task 14). (2) Un mismo periodo aparece en varios informes y la elección tiene dos preguntas separadas. **¿Qué informe?** Gana el más reciente; los valores anteriores son la historia de una reexpresión (`restated`, con `history`: la cadena entera, el original el primero). Reexpresiones sucesivas (A, luego B, luego C; Coca-Cola 2017) siguen siendo `restated`: cada informe corrige al anterior. Solo es `conflict` que informes **del mismo rango** (presentados el mismo día y ambos originales, o ambos enmiendas) den valores distintos; un 10-K/A sustituye al original (decisión 11). **¿Qué concepto?** Gana el de mayor rango entre los que reporta el informe más reciente; los de rango menor con otro valor se listan en `shadowed` (`lower_rank`), y solo dos conceptos del **mismo** rango con valores distintos son un `conflict`. Uno que el emisor abandonó es historia del vigente (decisión 11) con dos límites: en cada informe antiguo solo cuenta el concepto de mejor rango de los que ese informe etiquetó (los vigentes de rango mejor cuentan) y solo si los de ese rango coinciden entre sí, y el que algún informe reportó **junto al elegido** es otra medida y nunca es historia (se lista en `shadowed`, `older_filing`); una override (rango -1) rige mientras algún informe reporte su concepto, y lo que otros conceptos dicen distinto se lista con `why = overridden`. Además, una condición `unless_tagged` que descarta un valor deja su rastro (`gate:<concepto>`): ningún valor reportado desaparece en silencio. Los límites de 350 y 380 días se prueban en 349, 350, 380 y 381.
+Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **informe**, no el hecho: la comparativa de 2020 dentro del 10-K de 2021 trae `fy = 2021`. La etiqueta de un periodo se toma del informe anual cuyo propio periodo es ese (el caso del cierre en enero, que `end.year` etiquetaría un año tarde, lo ejercita la Task 14). (2) Un mismo periodo aparece en varios informes y la elección tiene dos preguntas separadas. **¿Qué informe?** Gana el más reciente; los valores anteriores son la historia de una reexpresión (`restated`, con `history`: la cadena entera, el original el primero). Reexpresiones sucesivas (A, luego B, luego C; Coca-Cola 2017) siguen siendo `restated`: cada informe corrige al anterior. Solo es `conflict` que informes **del mismo rango** (presentados el mismo día y ambos originales, o ambos enmiendas) den valores distintos; un 10-K/A sustituye al original (decisión 11). **¿Qué concepto?** Gana el de mayor rango entre los que reporta el informe más reciente; los de rango menor con otro valor se listan en `shadowed` (`lower_rank`), y solo dos conceptos del **mismo** rango con valores distintos son un `conflict`. Uno que el emisor abandonó es historia del vigente (decisión 11) con dos límites: en cada informe antiguo solo cuenta el concepto de mejor rango de los que ese informe etiquetó (los vigentes de rango mejor cuentan) y solo si los de ese rango coinciden entre sí, y el de otro rango que algún informe reportó **junto al elegido** (o uno del mismo rango que discrepa de él en un informe compartido) es otra medida y nunca es historia (se lista en `shadowed`, `older_filing`); una override (rango -1) rige mientras algún informe reporte su concepto, y lo que otros conceptos dicen distinto se lista con `why = overridden`. Además, una condición `unless_tagged` que descarta un valor deja su rastro (`gate:<concepto>`): ningún valor reportado desaparece en silencio. Los límites de 350 y 380 días se prueban en 349, 350, 380 y 381.
 
 **Files:**
 - Create: `src/valor/periods.py`, `src/valor/select.py`
@@ -5134,6 +5134,41 @@ def test_tied_concepts_that_agree_pairwise_but_not_all_together_conflict_across_
     assert first == second and first.status == CONFLICT and first.chosen is None
     assert first.reason == "conflict:concepts"
     assert {alt["concept"] for alt in first.alternatives} == {b.concept, c.concept}
+
+
+def test_a_tied_synonym_that_agrees_where_they_overlap_keeps_its_place_in_the_chain():
+    # CapitalLease K16=4M, K17=5M; FinanceLease (the chosen one) K17=5M, K18=5M. Same rank and
+    # the same value in the filing they share: one figure, restated from 4M to 5M.
+    cap = Candidate("us-gaap:CapitalLeaseObligationsCurrent", rank=0)
+    fin = Candidate("us-gaap:FinanceLeaseLiabilityCurrent", rank=0)
+    pairs = [(fin, [obs(fin.concept, "5000000", "K17", "2018-02-15"),
+                    obs(fin.concept, "5000000", "K18", "2019-02-15")]),
+             (cap, [obs(cap.concept, "4000000", "K16", "2017-02-15"),
+                    obs(cap.concept, "5000000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == RESTATED
+    assert (first.original.value, first.chosen.value) == (Decimal("4000000"), Decimal("5000000"))
+
+
+def test_a_tied_synonym_that_disagrees_in_a_shared_filing_is_listed_not_folded():
+    cap = Candidate("us-gaap:CapitalLeaseObligationsCurrent", rank=0)
+    fin = Candidate("us-gaap:FinanceLeaseLiabilityCurrent", rank=0)
+    pairs = [(fin, [obs(fin.concept, "5000000", "K17", "2018-02-15"),
+                    obs(fin.concept, "5000000", "K18", "2019-02-15")]),
+             (cap, [obs(cap.concept, "4000000", "K16", "2017-02-15"),
+                    obs(cap.concept, "4500000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == OK and first.history == []
+    assert [(s["concept"], s["value"], s["why"]) for s in first.shadowed] == [
+        (cap.concept, "4500000", "older_filing")]
+
+
+def test_alternatives_come_out_sorted_by_concept():
+    z = Candidate("us-gaap:ZTied", rank=0)
+    a = Candidate("us-gaap:ATied", rank=0)
+    sel = select_value([(z, [obs(z.concept, "100000000", "A", "2021-11-01")]),
+                        (a, [obs(a.concept, "120000000", "A", "2021-11-01")])])
+    assert [alt["concept"] for alt in sel.alternatives] == [a.concept, z.concept]
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -5359,8 +5394,11 @@ def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection 
     A concept whose last report is in an OLDER filing was superseded (a concept change between
     years): in each old filing only its best-ranked concepts are history of the chosen one, folded
     into its restatement check; the others (a different measure reported beside it) are listed as
-    ``older_filing``, and so is any concept that some filing reported BESIDE the chosen one (a
-    different measure all along: never history, however old its other reports). The best rank of
+    ``older_filing``, and so is any concept of ANOTHER rank that some filing reported BESIDE the
+    chosen one (a different measure all along: never history, however old its other reports), or
+    a same-rank one that disagrees with it in a filing they share (tied synonyms that agree where
+    they overlap stay in the chain). A concept can therefore be in both ``history`` and
+    ``shadowed`` when the verdict differs between filings. The best rank of
     an old filing counts every other concept it tagged, current rivals included, and concepts of
     that rank that disagree there are listed, not folded.
 
@@ -5402,7 +5440,10 @@ def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection 
     listed: dict[int, list[Obs]] = {}  # abandoned concept -> reports kept out of the history
     by_filing: dict[str, list[tuple[int, Obs]]] = {}
     for i, (c, _, obs) in enumerate(older):
-        if any(o.accession in own for o in obs):  # ever beside the chosen concept: another measure
+        beside = any(o.accession in own for o in obs)
+        clash = any(o.accession == t.accession and not same_value(o.value, t.value)
+                    for o in obs for _, _, t_obs in top for t in t_obs)
+        if (beside and c.rank != best) or clash:  # another measure, not an earlier version
             listed[i] = list(obs)
             continue
         for o in obs:
@@ -5420,10 +5461,7 @@ def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection 
 
     final = resolve_filings([o for _, _, obs in top for o in obs] + superseded)
     if final.status == CONFLICT:  # tied reports that agree pairwise but not all together
-        across = len({o.concept for o in final.values}) > 1
-        return Selection(CONFLICT, alternatives=_history(final),
-                         reason="conflict:concepts" if across
-                         else f"conflict:filings:{top[0][0].concept}")
+        return Selection(CONFLICT, reason="conflict:concepts", alternatives=_history(final))
     chosen_cand = next((c for c, _, _ in top if c.concept == final.latest.concept), top[0][0])
     shadowed = [_entry(r.latest, rival_why) for _, r, _ in rivals
                 if not same_value(r.latest.value, final.latest.value)]
@@ -5445,7 +5483,7 @@ def _history(res: Resolved) -> list[dict[str, str]]:
 
 def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, str]]:
     return [{"concept": c.concept, "value": str(r.latest.value), "document": r.latest.accession}
-            for c, r in resolved]
+            for c, r in sorted(resolved, key=lambda x: x[0].concept)]
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
@@ -5455,7 +5493,7 @@ def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, 
 .venv/bin/ruff check .
 ```
 
-Esperado: `52 passed` y `All checks passed!`.
+Esperado: `55 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

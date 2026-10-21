@@ -412,3 +412,38 @@ def test_tied_concepts_that_agree_pairwise_but_not_all_together_conflict_across_
     assert first == second and first.status == CONFLICT and first.chosen is None
     assert first.reason == "conflict:concepts"
     assert {alt["concept"] for alt in first.alternatives} == {b.concept, c.concept}
+
+
+def test_a_tied_synonym_that_agrees_where_they_overlap_keeps_its_place_in_the_chain():
+    # CapitalLease K16=4M, K17=5M; FinanceLease (the chosen one) K17=5M, K18=5M. Same rank and
+    # the same value in the filing they share: one figure, restated from 4M to 5M.
+    cap = Candidate("us-gaap:CapitalLeaseObligationsCurrent", rank=0)
+    fin = Candidate("us-gaap:FinanceLeaseLiabilityCurrent", rank=0)
+    pairs = [(fin, [obs(fin.concept, "5000000", "K17", "2018-02-15"),
+                    obs(fin.concept, "5000000", "K18", "2019-02-15")]),
+             (cap, [obs(cap.concept, "4000000", "K16", "2017-02-15"),
+                    obs(cap.concept, "5000000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == RESTATED
+    assert (first.original.value, first.chosen.value) == (Decimal("4000000"), Decimal("5000000"))
+
+
+def test_a_tied_synonym_that_disagrees_in_a_shared_filing_is_listed_not_folded():
+    cap = Candidate("us-gaap:CapitalLeaseObligationsCurrent", rank=0)
+    fin = Candidate("us-gaap:FinanceLeaseLiabilityCurrent", rank=0)
+    pairs = [(fin, [obs(fin.concept, "5000000", "K17", "2018-02-15"),
+                    obs(fin.concept, "5000000", "K18", "2019-02-15")]),
+             (cap, [obs(cap.concept, "4000000", "K16", "2017-02-15"),
+                    obs(cap.concept, "4500000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == OK and first.history == []
+    assert [(s["concept"], s["value"], s["why"]) for s in first.shadowed] == [
+        (cap.concept, "4500000", "older_filing")]
+
+
+def test_alternatives_come_out_sorted_by_concept():
+    z = Candidate("us-gaap:ZTied", rank=0)
+    a = Candidate("us-gaap:ATied", rank=0)
+    sel = select_value([(z, [obs(z.concept, "100000000", "A", "2021-11-01")]),
+                        (a, [obs(a.concept, "120000000", "A", "2021-11-01")])])
+    assert [alt["concept"] for alt in sel.alternatives] == [a.concept, z.concept]
