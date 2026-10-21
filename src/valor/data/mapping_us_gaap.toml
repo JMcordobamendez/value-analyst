@@ -77,7 +77,7 @@ candidates = [{ concept = "IncomeLossFromDiscontinuedOperationsNetOfTax" }, { co
 [line.net_profit]
 candidates = [
   { concept = "ProfitLoss" },
-  { concept = "NetIncomeLoss", unless_tagged = ["MinorityInterest", "NetIncomeLossAttributableToNoncontrollingInterest"] },
+  { concept = "NetIncomeLoss", unless_tagged = ["MinorityInterest", "NetIncomeLossAttributableToNoncontrollingInterest", "NetIncomeLossAttributableToRedeemableNoncontrollingInterest", "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest"] },
 ]
 [line.minorities_pl]
 candidates = [{ concept = "NetIncomeLossAttributableToNoncontrollingInterest" }]
@@ -88,9 +88,9 @@ candidates = [{ concept = "EarningsPerShareBasic" }, { concept = "EarningsPerSha
 [line.eps_diluted]
 candidates = [{ concept = "EarningsPerShareDiluted" }, { concept = "EarningsPerShareBasicAndDiluted" }]
 [line.shares_basic]
-candidates = [{ concept = "WeightedAverageNumberOfSharesOutstandingBasic" }, { concept = "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted" }]
+candidates = [{ concept = "WeightedAverageNumberOfSharesOutstandingBasic" }, { concept = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted" }]
 [line.shares_diluted]
-candidates = [{ concept = "WeightedAverageNumberOfDilutedSharesOutstanding" }, { concept = "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted" }]
+candidates = [{ concept = "WeightedAverageNumberOfDilutedSharesOutstanding" }, { concept = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted" }]
 [line.dps]
 candidates = [{ concept = "CommonStockDividendsPerShareDeclared" }]
 
