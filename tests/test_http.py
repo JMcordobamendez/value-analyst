@@ -1,0 +1,104 @@
+from datetime import date, timedelta
+
+import pytest
+
+from valor.http import CachedFetcher, FetchError, OfflineMiss, seed_cache
+
+
+class FakeNet:
+    def __init__(self, status=200, body=b'{"a": 1}'):
+        self.calls = []
+        self.status, self.body = status, body
+
+    def __call__(self, url, headers):
+        self.calls.append((url, headers))
+        return self.status, self.body
+
+
+def make(tmp_path, net, today, **kw):
+    return CachedFetcher(tmp_path, user_agent="Jane jane@example.com", transport=net,
+                         today=lambda: today, sleep=lambda s: None, **kw)
+
+
+def test_download_then_cache_hit(tmp_path):
+    net, day = FakeNet(), date(2026, 10, 21)
+    f = make(tmp_path, net, day)
+    first = f.get("https://x/a")
+    second = f.get("https://x/a")
+    assert (first.from_cache, second.from_cache) == (False, True)
+    assert len(net.calls) == 1
+    assert net.calls[0][1]["User-Agent"] == "Jane jane@example.com"
+    assert f.get_json("https://x/a") == {"a": 1}
+
+
+def test_stale_entry_is_refreshed_after_seven_days(tmp_path):
+    net = FakeNet()
+    make(tmp_path, net, date(2026, 10, 1)).get("https://x/a")
+    later = make(tmp_path, net, date(2026, 10, 9))  # 8 days
+    assert later.get("https://x/a").from_cache is False
+    assert len(net.calls) == 2
+
+
+def test_entry_exactly_seven_days_old_is_still_fresh(tmp_path):
+    net = FakeNet()
+    make(tmp_path, net, date(2026, 10, 1)).get("https://x/a")
+    same = make(tmp_path, net, date(2026, 10, 1) + timedelta(days=7))
+    assert same.get("https://x/a").from_cache is True
+
+
+def test_immutable_entries_never_go_stale(tmp_path):
+    net = FakeNet()
+    make(tmp_path, net, date(2020, 1, 1)).get("https://x/doc", max_age_days=None)
+    assert make(tmp_path, net, date(2026, 1, 1)).get("https://x/doc", max_age_days=None).from_cache
+
+
+def test_offline_never_touches_the_network_and_serves_stale(tmp_path):
+    net = FakeNet()
+    seed_cache(tmp_path, "https://x/a", b"{}", "2020-01-01")
+    f = make(tmp_path, net, date(2026, 10, 21), offline=True)
+    assert f.get("https://x/a").from_cache is True  # stale but offline: frozen fixture
+    with pytest.raises(OfflineMiss):
+        f.get("https://x/missing")
+    assert net.calls == []
+
+
+def test_http_error_is_not_cached_and_raises(tmp_path):
+    net = FakeNet(status=503)
+    f = make(tmp_path, net, date(2026, 10, 21))
+    with pytest.raises(FetchError, match="HTTP 503"):
+        f.get("https://x/a")
+    net.status = 200
+    assert f.get("https://x/a").from_cache is False
+
+
+def test_rate_limit_spaces_network_calls(tmp_path):
+    sleeps, clock = [], [0.0]
+    f = CachedFetcher(tmp_path, transport=FakeNet(), today=lambda: date(2026, 10, 21),
+                      sleep=sleeps.append, monotonic=lambda: clock[0], min_interval=0.1)
+    f.get("https://x/1")
+    clock[0] = 0.03
+    f.get("https://x/2")
+    assert sleeps == [pytest.approx(0.07)]
+
+
+def test_an_offline_miss_is_a_fetch_error(tmp_path):
+    f = make(tmp_path, FakeNet(), date(2026, 10, 21), offline=True)
+    with pytest.raises(FetchError):
+        f.get("https://x/missing")
+
+
+def test_a_truncated_cache_entry_is_a_clear_fetch_error_not_a_traceback(tmp_path):
+    f = make(tmp_path, FakeNet(body=b'{"a": '), date(2026, 10, 21))
+    with pytest.raises(FetchError, match="not valid JSON"):
+        f.get_json("https://x/a")
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_a_refusal_points_at_the_user_agent_and_is_not_cached(tmp_path, status):
+    net = FakeNet(status=status)
+    f = make(tmp_path, net, date(2026, 10, 21))
+    with pytest.raises(FetchError, match="VALOR_SEC_USER_AGENT"):
+        f.get("https://x/a")
+    with pytest.raises(FetchError):
+        f.get("https://x/a")
+    assert len(net.calls) == 2  # nothing cached, nothing hidden
