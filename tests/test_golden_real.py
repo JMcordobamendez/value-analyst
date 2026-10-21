@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from golden_support import (
     assert_identities_passed,
+    assert_no_conflict_and_no_inconsistency,
     assert_restated,
     assert_table,
     cached_body,
@@ -20,7 +21,14 @@ from golden_support import (
     golden_cache,
     stored_facts,
 )
-from golden_tables import APPLE, APPLE_EPS, APPLE_RESTATED, COCA_COLA, COCA_COLA_RESTATED
+from golden_tables import (
+    APPLE,
+    APPLE_EPS,
+    APPLE_RESTATED,
+    COCA_COLA,
+    COCA_COLA_CHAINS,
+    COCA_COLA_RESTATED,
+)
 
 from valor.sec.client import URL_FACTS
 from valor.sec.facts import is_standard_concept
@@ -31,22 +39,11 @@ APPLE_DOC = ("https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/
              "aapl-20230930.htm")
 
 
-def no_inconsistency_and_no_conflict_in_the_tables(lines, tables, years):
-    """An inconsistent year anywhere is a failure, and so is a conflict on ANY line of these two
-    real filers: successive restatements are `restated`, and a wider concept beside the chosen one
-    is listed, so what is left in conflict would be a real disagreement between filings."""
-    inconsistent = [(line, y) for line, by_year in lines.items() for y, cell in by_year.items()
-                    if int(y) in years and cell["status"] == "official_inconsistent"]
-    conflicts = [(line, y) for line, by_year in lines.items() for y, cell in by_year.items()
-                 if cell["status"] == "conflict"]
-    assert inconsistent == [] and conflicts == []
-
-
 def test_apple_five_years_match_the_filings(capsys, tmp_path):
     report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
     assert_table(lines, APPLE)
     assert_table(lines, {"eps_diluted": APPLE_EPS}, millions=False)
-    no_inconsistency_and_no_conflict_in_the_tables(lines, [*APPLE, "eps_diluted"], set(YEARS))
+    assert_no_conflict_and_no_inconsistency(lines, set(YEARS))
     assert report["currency"] == "USD" and report["share_count_check"] == "ok"
     # Identities that really ran and held (cf_net_change cannot run: Apple has no FX line).
     assert_identities_passed(gaps_of(capsys, tmp_path, "AAPL"), {
@@ -75,7 +72,7 @@ def test_apple_four_for_one_split_is_found_and_nothing_is_wrongly_flagged_restat
 def test_coca_cola_matches_the_filings_and_checks_the_minorities_identity(capsys, tmp_path):
     report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
     assert_table(lines, COCA_COLA)
-    no_inconsistency_and_no_conflict_in_the_tables(lines, list(COCA_COLA), set(YEARS))
+    assert_no_conflict_and_no_inconsistency(lines, set(YEARS))
     # bs_equity_split is the minorities identity: it must have held, not merely not failed.
     assert_identities_passed(gaps_of(capsys, tmp_path, "KO"), {
         "bs_balance": YEARS, "bs_equity_split": YEARS, "cf_net_change": YEARS,
@@ -107,7 +104,8 @@ def test_the_real_inline_document_agrees_with_company_facts_and_exposes_the_exte
     scan = scan_inline(
         cached_body(cache, APPLE_DOC), accession="0000320193-23-000106", form="10-K",
         filed=date(2023, 11, 3), include_standard=True)
-    # The strict XML parse accepts the real filing. The one fact left unread is exact: the filing
+    # The extract we keep reads without errors (capture_golden already parsed the whole filing
+    # strictly before trimming it, or froze nothing). The one fact left unread is exact: the filing
     # spells out "three" with ixt-sec:numwordsen, and the spec keeps word formats unread.
     assert scan.has_inline
     assert scan.unread == [UnreadFact("aapl:PerformanceObligationsinArrangements", "words_format")]
@@ -151,7 +149,7 @@ def test_restated_figures_are_restated_with_their_history_not_conflicts(capsys, 
     """Coca-Cola's 2017 and Apple's 2021 other investing were corrected by more than one later
     report: each is the latest value, flagged restated, with the chain kept."""
     _, _, ko = fetch_and_read(capsys, tmp_path / "ko", golden_cache("KO"), "KO")
-    assert_restated(ko, COCA_COLA_RESTATED)
+    assert_restated(ko, COCA_COLA_RESTATED, COCA_COLA_CHAINS, year=2017)
     _, _, aapl = fetch_and_read(capsys, tmp_path / "aapl", golden_cache("AAPL"), "AAPL")
     assert_restated(aapl, APPLE_RESTATED)
     assert [h["value"] for h in aapl["other_investing"]["2021"]["detail"]["history"]] == [

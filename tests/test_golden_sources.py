@@ -1,12 +1,15 @@
 """The golden tables must be traceable to the filings: one SOURCES.md row per cell."""
 
 import os
+import re
 
 import pytest
-from golden_support import GOLDEN
+from golden_support import GOLDEN, golden_cache
 from golden_tables import cells
 
 from valor.fixtures import find_statement_row
+from valor.http import CachedFetcher
+from valor.sec.client import SecClient
 
 SOURCES = GOLDEN / "SOURCES.md"
 
@@ -48,7 +51,7 @@ def sources_rows():
         if os.environ.get("VALOR_REQUIRE_GOLDEN") == "1":
             pytest.fail(message)
         pytest.skip(message)
-    return parse_sources(SOURCES.read_text())
+    return parse_sources(SOURCES.read_text(encoding="utf-8"))
 
 
 def parse_sources(text):
@@ -96,3 +99,47 @@ def test_a_row_missing_not_found_or_stale_in_sources_md_fails():
     found = problems(rows, golden)
     assert len(found) == 3 and any("no row" in p for p in found)
     assert any("not found" in p for p in found) and any("no longer golden" in p for p in found)
+
+
+def frozen_filings(golden):
+    """ticker -> {(accession, period end)} of the 10-Ks in the frozen submissions (offline)."""
+    out = {}
+    for ticker, cik in sorted({(c.ticker, c.cik) for c in golden}):
+        client = SecClient(CachedFetcher(golden_cache(ticker), offline=True))
+        out[ticker] = {(f.accession, str(f.report_date)) for f in client.submissions(cik).annual_filings()}
+    return out
+
+
+def provenance_problems(rows, golden, filings):
+    """What SOURCES.md claims about each cell that can be checked without the network: the 10-K
+    it names exists in the frozen submissions, and the row it names is the row the table expects
+    for that line."""
+    by_key = {c.key: c for c in golden}
+    out = []
+    for key, parts in rows.items():
+        match = re.fullmatch(r"(\d{10}-\d{2}-\d{6}) \((\d{4}-\d{2}-\d{2})\)", parts[4])
+        if not match or (match[1], match[2]) not in filings.get(key[0], set()):
+            out.append(f"{key}: the 10-K {parts[4]!r} is not in the frozen submissions")
+        if key in by_key and not re.search(by_key[key].row_label, parts[6], re.I):
+            out.append(f"{key}: the row {parts[6]!r} is not the expected {by_key[key].row_label}")
+    return out
+
+
+def test_every_sources_row_names_a_10k_that_exists_and_the_row_the_table_expects():
+    golden = list(cells())
+    assert provenance_problems(sources_rows(), golden, frozen_filings(golden)) == []
+
+
+def test_an_invented_filing_or_row_in_sources_md_is_caught():
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    first, second, third = golden[0], golden[1], golden[2]
+    rows[first.key] = [*rows[first.key][:4], "0000000000-00-000000 (2023-09-30)", *rows[first.key][5:]]
+    rows[second.key] = [*rows[second.key][:6], "Some other row"]
+    rows[third.key] = [*rows[third.key][:4], "", *rows[third.key][5:]]
+    found = provenance_problems(rows, golden, filings)
+    assert len(found) == 3
+    assert any("not in the frozen submissions" in p and str(first.key) in p for p in found)
+    assert any("not the expected" in p and str(second.key) in p for p in found)
+    assert any(str(third.key) in p for p in found)

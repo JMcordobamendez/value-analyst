@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -12,6 +13,7 @@ import pytest
 
 from valor.cli import main
 
+ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = Path(__file__).parent / "golden"
 M = Decimal(10**6)
 
@@ -83,15 +85,39 @@ def assert_table(lines, expected: dict[str, dict[int, str]], *, millions: bool =
             assert got == (Decimal(want) * M if millions else Decimal(want)), (line, year, got)
 
 
-def assert_restated(lines, expected: dict[str, dict[int, str]]) -> None:
+def assert_restated(lines, expected: dict[str, dict[int, str]],
+                    chains: dict[str, list[str]] | None = None, *, year: int | None = None) -> None:
     """Figures a later report corrected: the latest value, official, flagged restated, with the
-    history of the earlier values kept (never a conflict, never silently the original)."""
+    whole chain of the earlier values kept (never a conflict, never silently the original).
+    ``chains`` (line -> values in millions, oldest first) pins the chain exactly, for ``year``."""
     for line, by_year in expected.items():
-        for year, want in by_year.items():
-            cell = lines[line][str(year)]
-            assert cell["status"] == "official", (line, year, cell)
-            assert Decimal(cell["value"]) == Decimal(want) * M, (line, year, cell["value"])
-            assert "restated" in cell["flags"], (line, year, cell)
+        for fiscal_year, want in by_year.items():
+            cell = lines[line][str(fiscal_year)]
+            assert cell["status"] == "official", (line, fiscal_year, cell)
+            assert Decimal(cell["value"]) == Decimal(want) * M, (line, fiscal_year, cell["value"])
+            assert "restated" in cell["flags"], (line, fiscal_year, cell)
             history = cell["detail"]["history"]
-            assert len(history) >= 2 and history[-1]["value"] == str(Decimal(want) * M), (
-                line, year, history)
+            assert len(history) >= 3 and history[-1]["value"] == str(Decimal(want) * M), (
+                line, fiscal_year, history)
+            if chains is not None and fiscal_year == year:
+                assert [h["value"] for h in history] == [str(Decimal(v) * M) for v in chains[line]], (
+                    line, fiscal_year, history)
+
+
+def assert_no_conflict_and_no_inconsistency(lines, inconsistency_years) -> None:
+    """A conflict on ANY line is a failure (successive restatements are `restated`, so what is
+    left in conflict would be a real disagreement between filings), and so is an inconsistent
+    year among ``inconsistency_years``."""
+    inconsistent = [(line, y) for line, by_year in lines.items() for y, cell in by_year.items()
+                    if int(y) in inconsistency_years and cell["status"] == "official_inconsistent"]
+    conflicts = [(line, y) for line, by_year in lines.items() for y, cell in by_year.items()
+                 if cell["status"] == "conflict"]
+    assert inconsistent == [] and conflicts == []
+
+
+def load_tool(name: str):
+    """Import ``tools/<name>.py`` (a script, not a package) so its ``main`` can be run in-process."""
+    spec = importlib.util.spec_from_file_location(f"tool_{name}", ROOT / "tools" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module

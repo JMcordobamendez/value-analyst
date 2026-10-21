@@ -15,8 +15,17 @@ from lxml import etree
 from lxml import html as lxml_html
 
 from valor.http import seed_cache
-from valor.sec.client import ANNUAL_FORMS, URL_FACTS, URL_SUBMISSIONS, URL_TICKERS, pad_cik
+from valor.interim import INTERIM_FORMS
+from valor.sec.client import (
+    ANNUAL_FORMS,
+    URL_FACTS,
+    URL_SUBMISSIONS,
+    URL_SUBMISSIONS_PAGE,
+    URL_TICKERS,
+    pad_cik,
+)
 from valor.sec.facts import TAXONOMIES
+from valor.sec.instance import IX_NAMESPACES
 
 
 def trim_companyfacts(body: bytes, *, min_end_year: int, filed_through: str | None = None) -> bytes:
@@ -26,9 +35,10 @@ def trim_companyfacts(body: bytes, *, min_end_year: int, filed_through: str | No
     circular: a concept the mapping lacks would already be gone from the frozen data. So the cut
     is by taxonomy (``us-gaap``, ``ifrs-full``, ``dei``, which carries the cover-page share
     count the split check reads) and by form: every annual-form row whose period ends in
-    ``min_end_year`` or later, and the rows of other forms (10-Q...) filed since the second most
-    recent annual report. Those repeat year-end balances as comparatives and must not change a
-    figure, so a golden test can prove it on real data.
+    ``min_end_year`` or later, and the rows of the quarterly forms (10-Q, 10-QT and their
+    amendments; not 8-K and the like) filed since the second most recent annual report. Those
+    repeat year-end balances as comparatives and must not change a figure, so a golden test can
+    prove it on real data.
 
     ``filed_through`` (an ISO date) drops every row filed after it, so that the frozen data is a
     snapshot as of that day: SEC data keeps growing, and a golden test that depends on "the 10-Qs
@@ -72,7 +82,7 @@ def _annual(row: dict) -> bool:
 def _keep(row: dict, min_end_year: int, cutoff: str) -> bool:
     if _annual(row):
         return int(row["end"][:4]) >= min_end_year
-    return row["filed"] >= cutoff
+    return row["form"].removesuffix("/A") in INTERIM_FORMS and row["filed"] >= cutoff
 
 
 def trim_submissions(body: bytes, *, min_filed_year: int, filed_through: str | None = None
@@ -80,17 +90,46 @@ def trim_submissions(body: bytes, *, min_filed_year: int, filed_through: str | N
     """Keep the identity block and the annual filings filed in ``min_filed_year`` or later (and
     not after ``filed_through``, as in ``trim_companyfacts``).
 
-    The archive pages (``filings.files``) are dropped: the golden window is recent.
+    The archive pages (``filings.files``) that can hold such filings stay listed, and
+    ``wanted_pages`` names them so the capture can freeze them too: the SEC's ``recent`` block
+    only covers the latest ~1000 filings and moves with every new 8-K, so without the pages the
+    window would depend on the day of the capture.
     """
     data = json.loads(body)
-    recent = data["filings"]["recent"]
-    rows = [i for i, form in enumerate(recent["form"])
-            if form in ANNUAL_FORMS and int(recent["filingDate"][i][:4]) >= min_filed_year
-            and _through(recent["filingDate"][i], filed_through)]
-    cols = {k: [v[i] for i in rows] for k, v in recent.items() if isinstance(v, list)}
     keep = {k: data[k] for k in ("cik", "name", "tickers", "sic", "sicDescription") if k in data}
-    return json.dumps({**keep, "filings": {"recent": cols, "files": []}},
+    files = [f for f in data["filings"].get("files", [])
+             if _page_wanted(f, min_filed_year, filed_through)]
+    return json.dumps({**keep, "filings": {
+        "recent": _trim_columns(data["filings"]["recent"], min_filed_year, filed_through),
+        "files": files}}, separators=(",", ":")).encode()
+
+
+def trim_submissions_page(body: bytes, *, min_filed_year: int, filed_through: str | None = None
+                          ) -> bytes:
+    """One archive page of ``submissions``, cut like the ``recent`` block."""
+    return json.dumps(_trim_columns(json.loads(body), min_filed_year, filed_through),
                       separators=(",", ":")).encode()
+
+
+def wanted_pages(body: bytes, *, min_filed_year: int, filed_through: str | None = None
+                 ) -> list[str]:
+    """Names of the archive pages a capture must fetch and freeze."""
+    files = json.loads(body)["filings"].get("files", [])
+    return [f["name"] for f in files if _page_wanted(f, min_filed_year, filed_through)]
+
+
+def _page_wanted(entry: dict, min_filed_year: int, filed_through: str | None) -> bool:
+    last, first = entry.get("filingTo"), entry.get("filingFrom")
+    if last and int(last[:4]) < min_filed_year:
+        return False
+    return not (first and filed_through and first > filed_through)
+
+
+def _trim_columns(block: dict, min_filed_year: int, filed_through: str | None) -> dict:
+    rows = [i for i, form in enumerate(block["form"])
+            if form in ANNUAL_FORMS and int(block["filingDate"][i][:4]) >= min_filed_year
+            and _through(block["filingDate"][i], filed_through)]
+    return {k: [v[i] for i in rows] for k, v in block.items() if isinstance(v, list)}
 
 
 def trim_tickers(body: bytes, cik: int) -> bytes:
@@ -99,35 +138,51 @@ def trim_tickers(body: bytes, cik: int) -> bytes:
     return json.dumps(kept, separators=(",", ":")).encode()
 
 
-_IX = "http://www.xbrl.org/2013/inlineXBRL"
-
-
 def trim_inline_document(html: bytes) -> bytes:
     """Keep only what the inline XBRL parser reads: the ``ix:header`` (contexts and units) and
     every outermost ``ix:nonFraction``, each in its own paragraph. A 1.5 MB annual report comes
     down to a few hundred KB; the narrative is dropped, so this is a parser fixture, not a copy
-    of the report."""
-    root = etree.fromstring(html, etree.XMLParser(recover=True, huge_tree=True))
-    if root is None:
-        raise ValueError("not an XML/XHTML document")
+    of the report.
+
+    The document is parsed as strictly as ``scan_inline`` parses it (no recovery, no entity
+    expansion, no network): a filing the real parser would refuse is an error here, never a
+    repaired extract that hides it (see ``strict_parse``)."""
+    root = strict_parse(html)
     out = etree.Element(root.tag, nsmap=root.nsmap)
     body = etree.SubElement(out, "body")
-    for header in root.iter(f"{{{_IX}}}header"):
-        body.append(copy.deepcopy(header))
-    for node in root.iter(f"{{{_IX}}}nonFraction"):
-        if node.getparent() is not None and node.getparent().tag == node.tag:
-            continue  # a nested fact travels inside its parent
-        item = copy.deepcopy(node)
-        item.tail = None
-        etree.SubElement(body, "p").append(item)
+    found = 0
+    for ns in IX_NAMESPACES:
+        for header in root.iter(f"{{{ns}}}header"):
+            body.append(copy.deepcopy(header))
+        for node in root.iter(f"{{{ns}}}nonFraction"):
+            if node.getparent() is not None and node.getparent().tag == node.tag:
+                continue  # a nested fact travels inside its parent
+            item = copy.deepcopy(node)
+            item.tail = None
+            etree.SubElement(body, "p").append(item)
+            found += 1
+    if not found:
+        raise ValueError("the document has no inline XBRL facts to keep")
     return etree.tostring(out, xml_declaration=True, encoding="utf-8")
 
 
+def strict_parse(html: bytes) -> etree._Element:
+    """The parse ``scan_inline`` does: no recovery, no entity expansion, no network."""
+    try:
+        return etree.fromstring(html, etree.XMLParser(resolve_entities=False, no_network=True))
+    except etree.XMLSyntaxError as exc:
+        raise ValueError(f"xml_error:{exc}"[:300]) from exc
+
+
 def seed_golden(cache_dir: Path, *, cik: int, tickers: bytes, submissions: bytes,
-                facts: bytes, fetched_on: str, documents: dict[str, bytes] | None = None) -> None:
-    """``documents`` maps a filing's URL to its (trimmed) body."""
+                facts: bytes, fetched_on: str, documents: dict[str, bytes] | None = None,
+                pages: dict[str, bytes] | None = None) -> None:
+    """``documents`` maps a filing's URL to its (trimmed) body; ``pages`` maps the name of a
+    ``submissions`` archive page to its (trimmed) body."""
     for url, body in (documents or {}).items():
         seed_cache(cache_dir, url, body, fetched_on)
+    for name, body in (pages or {}).items():
+        seed_cache(cache_dir, URL_SUBMISSIONS_PAGE.format(name=name), body, fetched_on)
     seed_cache(cache_dir, URL_TICKERS, tickers, fetched_on)
     seed_cache(cache_dir, URL_SUBMISSIONS.format(cik=pad_cik(cik)), submissions, fetched_on)
     seed_cache(cache_dir, URL_FACTS.format(cik=pad_cik(cik)), facts, fetched_on)

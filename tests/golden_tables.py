@@ -47,6 +47,20 @@ COCA_COLA_RESTATED = {
     "other_investing": {2017: "-80"},
     "cfi": {2017: "-2312"},
 }
+# The whole chain of each restated Coca-Cola figure, oldest report first (FY2017, FY2018, FY2019
+# 10-K). The LAST value of each chain is the one tied to SOURCES.md (read in the comparative column
+# of the FY2019 10-K); the earlier two come from the SEC company facts frozen in tests/golden/KO
+# (the rows filed 2018-02-23 and 2019-02-21), and other_investing is the sign-flipped
+# PaymentsForProceedsFromOtherInvestingActivities. Intermediate values are not in SOURCES.md.
+COCA_COLA_CHAINS = {
+    "cost_of_sales": ["13256", "13255", "13721"],
+    "gross_profit": ["22154", "22155", "22491"],
+    "sga": ["12496", "12654", "12834"],
+    "ebit": ["7501", "7599", "7755"],
+    "cfo": ["6995", "6930", "7041"],
+    "other_investing": ["-126", "-93", "-80"],
+    "cfi": ["-2385", "-2254", "-2312"],
+}
 # Apple 2021 other investing: -608 in the FY2021 10-K, -352 in the FY2022 one, -385 in FY2023.
 APPLE_RESTATED = {"other_investing": {2021: "-385"}}
 
