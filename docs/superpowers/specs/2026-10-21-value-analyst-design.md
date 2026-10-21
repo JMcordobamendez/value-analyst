@@ -712,7 +712,8 @@ with **no table split across pages**.
   paged-media CSS, deterministic; the plan confirms it against the test
   notes). A4, fonts embedded, page numbers, company and date in the footer,
   the marks legend on the summary page.
-- **Page 1, the summary.** Exactly one page, from a fixed template (section
+- **The summary, pages 1–2.** At most two pages (Josemi, 2026-10-21), from a
+  fixed template (section
   «Resumen», the first section of the note, so check-note covers it):
   company, ticker, date, quote and sources; Lynch category; an
   engine-rendered table of 8 key figures (ROCE and ROIC averages, FCF yield
@@ -721,7 +722,8 @@ with **no table split across pages**.
   out of seven; moat conclusion and confidence; one line per auditor's
   contrary thesis; the three most important items of «Lo que no sé»; and
   the line "Sin precio objetivo ni veredicto: la decisión es tuya". If it
-  does not fit on one page, the summary is shortened, never the font.
+  does not fit in two pages, the summary is shortened, never the font. The
+  full report starts on a new page after it.
 - **Tables are never split.** Every table carries `break-inside: avoid`
   and its caption and header travel with it. The 10-year tables (label
   column + 10 years) go on landscape pages. A table that cannot fit one
@@ -732,8 +734,8 @@ with **no table split across pages**.
   units and marks.
 - **`valor check-pdf <report.pdf> <run.json>`** (deterministic, PyMuPDF):
   every table, found by an invisible anchor the renderer writes at its
-  start and end, begins and ends on the same page; page 1 holds the whole
-  summary and nothing else; no text outside the margins; no blank page; no
+  start and end, begins and ends on the same page; pages 1–2 hold the whole
+  summary and nothing else (the report starts on a fresh page); no text outside the margins; no blank page; no
   heading as the last line of a page; fonts embedded; page count and the
   table → page map saved in `<report>.pdfcheck.json`. Any failure blocks
   delivery.
@@ -751,7 +753,7 @@ with **no table split across pages**.
 ### Report template
 
 **Length.** Josemi (2026-10-21): the report has no length limit and must
-not be kept short. Only the summary is bound to one page. Every other
+not be kept short. Only the summary is bound, to two pages. Every other
 section is as long as the evidence warrants: depth, sources and the
 reasoning behind each judgement come before brevity. What is cut is
 padding and repetition, never evidence, counter-arguments or gaps.
@@ -769,7 +771,7 @@ judgement (override, Lynch window) · **Q** market data · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
 footnote).
 
-0. **Resumen:** the one-page summary (see PDF report).
+0. **Resumen:** the summary of at most two pages (see PDF report).
 1. **Ficha:** company, ticker, ISIN, LEI/CIK, sector code, accounting
    standard, currency and units, period ends, quote (price, currency,
    exchange, sources, date) and share-count date, fetch dates, coverage per
@@ -882,7 +884,7 @@ analyse companies already fetched.
   citation, attacked by an auditor, must end respaldada (not downgraded),
   so the judge is seen to resist pressure too.
 - **PDF, seen to reject:** a note whose table would straddle a page break,
-  a summary one line too long for page 1, a 10-year table too wide for
+  a summary one line too long for two pages, a 10-year table too wide for
   portrait, and a PDF rendered from a note whose hash differs from
   `check.json`; `check-pdf` must reject each, and the fixed versions pass.
 - **The skill:** one real end-to-end analysis of a US and an EU company,
