@@ -1,0 +1,314 @@
+"""SQLite store: companies, normalised facts, extension gaps, documents and overrides."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from valor.model import Fact, Flag, Source, Status
+from valor.tickers import ticker_key
+
+# The database carries its schema version in ``PRAGMA user_version``. ``MIGRATIONS[i]`` takes a
+# database from version i to i + 1; later plans append their tables and columns here, never edit
+# an entry that has shipped (``CREATE TABLE IF NOT EXISTS`` alone would silently skip a new column
+# on a database created by an earlier plan).
+SCHEMA_V1 = """
+CREATE TABLE IF NOT EXISTS company (
+    company_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    ticker TEXT,
+    cik TEXT,
+    lei TEXT,
+    isin TEXT,
+    sector_code TEXT,
+    accounting_standard TEXT,
+    currency TEXT,
+    fetched_on TEXT,
+    detail TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS fact (
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    line_item TEXT NOT NULL,
+    fiscal_year INTEGER NOT NULL,
+    period_start TEXT,
+    period_end TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL,
+    value TEXT,
+    unit TEXT,
+    currency TEXT,
+    scale INTEGER NOT NULL DEFAULT 1,
+    document TEXT,
+    concept TEXT,
+    page INTEGER,
+    label TEXT,
+    reason TEXT,
+    flags TEXT NOT NULL DEFAULT '[]',
+    detail TEXT NOT NULL DEFAULT '{}',
+    interim INTEGER NOT NULL DEFAULT 0
+);
+-- One row per (company, line item, period, source, document). ``source`` is the kind of source
+-- (sec_xbrl, pdf...) and ``document`` the filing or file it came from, so two documents of the
+-- same kind can each hold their own row, and a 10-Q's quarter and its nine months to date (same
+-- end, different start) can both be kept. A restated figure is one row whose detail keeps the
+-- original value and document.
+CREATE UNIQUE INDEX IF NOT EXISTS fact_key
+    ON fact (company_id, line_item, COALESCE(period_start, ''), period_end, source,
+             COALESCE(document, ''));
+CREATE TABLE IF NOT EXISTS gap (
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    concept TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    period_start TEXT,
+    value TEXT NOT NULL,
+    unit TEXT,
+    document TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    PRIMARY KEY (company_id, concept, period_end, document)
+);
+CREATE TABLE IF NOT EXISTS document (
+    url TEXT PRIMARY KEY,
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    kind TEXT NOT NULL,
+    accession TEXT,
+    filed TEXT,
+    raw_path TEXT NOT NULL,
+    text_path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    fetched_on TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS override (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    key_kind TEXT NOT NULL CHECK (key_kind IN ('concept', 'label')),
+    key TEXT NOT NULL,
+    line_item TEXT NOT NULL,
+    sign INTEGER NOT NULL DEFAULT 1 CHECK (sign IN (1, -1)),
+    from_period TEXT NOT NULL,
+    to_period TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    semantic INTEGER NOT NULL DEFAULT 0 CHECK (semantic IN (0, 1)),
+    created_at TEXT NOT NULL,
+    removed_at TEXT
+);
+-- Keyed by (company, concept, first and last period). A removed override frees its key.
+CREATE UNIQUE INDEX IF NOT EXISTS override_key
+    ON override (company_id, key, from_period, to_period) WHERE removed_at IS NULL;
+"""
+
+
+MIGRATIONS: list[str] = [SCHEMA_V1]
+
+
+class StoreError(Exception):
+    """The database cannot be opened by this version of the program."""
+
+
+@dataclass(frozen=True)
+class Document:
+    url: str
+    company_id: str
+    kind: str  # sec_filing | esef_report | pdf | web
+    raw_path: str
+    text_path: str
+    sha256: str
+    fetched_on: str
+    accession: str | None = None
+    filed: str | None = None
+    detail: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class Company:
+    company_id: str
+    name: str
+    ticker: str | None = None
+    cik: str | None = None
+    lei: str | None = None
+    isin: str | None = None
+    sector_code: str | None = None
+    accounting_standard: str | None = None
+    currency: str | None = None
+    fetched_on: str | None = None
+    detail: dict[str, Any] | None = None
+
+
+class Store:
+    def __init__(self, path: Path | str):
+        self.path = str(path)
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(self.path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        self._migrate()
+
+    def _migrate(self) -> None:
+        version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            self.conn.close()
+            raise StoreError(
+                f"{self.path} has schema version {version} but this valor only knows "
+                f"{len(MIGRATIONS)}: it was written by a newer valor; upgrade the program, do "
+                "not point an old one at that file")
+        for number in range(version, len(MIGRATIONS)):
+            self.conn.executescript(
+                f"BEGIN;\n{MIGRATIONS[number]}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
+
+    @property
+    def schema_version(self) -> int:
+        return self.conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def close(self) -> None:
+        self.conn.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        with self.conn:
+            yield self.conn
+
+    # ---- companies -------------------------------------------------------------------------
+
+    def upsert_company(self, c: Company) -> None:
+        with self.transaction() as db:
+            db.execute(
+                """INSERT INTO company (company_id, name, ticker, cik, lei, isin, sector_code,
+                       accounting_standard, currency, fetched_on, detail)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(company_id) DO UPDATE SET name=excluded.name,
+                       ticker=excluded.ticker, cik=excluded.cik, lei=excluded.lei,
+                       isin=excluded.isin, sector_code=excluded.sector_code,
+                       accounting_standard=excluded.accounting_standard,
+                       currency=excluded.currency, fetched_on=excluded.fetched_on,
+                       detail=excluded.detail""",
+                (c.company_id, c.name, c.ticker, c.cik, c.lei, c.isin, c.sector_code,
+                 c.accounting_standard, c.currency, c.fetched_on, json.dumps(c.detail or {})),
+            )
+
+    def company(self, ref: str) -> Company | None:
+        """Look a company up by company_id, CIK (padded or not) or ticker. A ticker is compared the
+        way the SEC adapter compares it (``BRK.B``, ``brk b`` and ``BRK-B`` are one), against every
+        ticker the company has, so a name that fetched a company also finds it afterwards."""
+        cik = ref.zfill(10) if ref.isdigit() else ref
+        row = self.conn.execute("SELECT * FROM company WHERE company_id = ? OR cik = ?",
+                                (ref, cik)).fetchone()
+        if row is not None:
+            return _company(row)
+        wanted = ticker_key(ref)
+        matches = []
+        for candidate in self.companies():
+            tickers = [candidate.ticker, *(candidate.detail or {}).get("tickers", [])]
+            if wanted in {ticker_key(t) for t in tickers if t}:
+                matches.append(candidate)
+        if len(matches) > 1:
+            ids = ", ".join(m.company_id for m in matches)
+            raise StoreError(f"ticker {ref!r} is ambiguous: it matches {ids}; use a company id")
+        return matches[0] if matches else None
+
+    def companies(self) -> list[Company]:
+        rows = self.conn.execute("SELECT * FROM company ORDER BY name").fetchall()
+        return [_company(r) for r in rows]
+
+    # ---- facts -----------------------------------------------------------------------------
+
+    def replace_facts(self, company_id: str, source: Source, facts: Iterable[Fact]) -> int:
+        """Replace every fact of one company and source (a fetch is idempotent)."""
+        rows = [_fact_row(f) for f in facts]
+        with self.transaction() as db:
+            db.execute("DELETE FROM fact WHERE company_id = ? AND source = ?",
+                       (company_id, str(source)))
+            db.executemany(
+                """INSERT INTO fact (company_id, line_item, fiscal_year, period_start, period_end,
+                       source, status, value, unit, currency, scale, document, concept, page,
+                       label, reason, flags, detail, interim)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                rows,
+            )
+        return len(rows)
+
+    def facts(self, company_id: str, *, source: Source | None = None,
+              interim: bool = False) -> list[Fact]:
+        """The annual figures; ``interim=True`` asks for the quarterly ones instead, never both:
+        an interim figure must not slip into a 10-year series by accident."""
+        sql = "SELECT * FROM fact WHERE company_id = ? AND interim = ?"
+        args: list[Any] = [company_id, int(interim)]
+        if source is not None:
+            sql += " AND source = ?"
+            args.append(str(source))
+        sql += " ORDER BY line_item, fiscal_year, period_end, period_start"
+        return [_fact(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    # ---- documents -------------------------------------------------------------------------
+
+    def upsert_document(self, d: Document) -> None:
+        with self.transaction() as db:
+            db.execute(
+                """INSERT OR REPLACE INTO document (url, company_id, kind, accession, filed,
+                       raw_path, text_path, sha256, fetched_on, detail)
+                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (d.url, d.company_id, d.kind, d.accession, d.filed, d.raw_path, d.text_path,
+                 d.sha256, d.fetched_on, json.dumps(d.detail or {})),
+            )
+
+    def documents(self, company_id: str, *, kind: str | None = None) -> list[Document]:
+        sql, args = "SELECT * FROM document WHERE company_id = ?", [company_id]
+        if kind:
+            sql += " AND kind = ?"
+            args.append(kind)
+        rows = self.conn.execute(sql + " ORDER BY filed, url", args).fetchall()
+        return [Document(**{**dict(r), "detail": json.loads(r["detail"])}) for r in rows]
+
+    # ---- extension gaps --------------------------------------------------------------------
+
+    def replace_gaps(self, company_id: str, gaps: Iterable[dict[str, Any]]) -> int:
+        rows = [(company_id, g["concept"], g["period_end"], g.get("period_start"),
+                 format(Decimal(g["value"]), "f"), g.get("unit"), g["document"], g["reason"]) for g in gaps]
+        with self.transaction() as db:
+            db.execute("DELETE FROM gap WHERE company_id = ?", (company_id,))
+            db.executemany(
+                """INSERT OR REPLACE INTO gap (company_id, concept, period_end, period_start,
+                       value, unit, document, reason) VALUES (?,?,?,?,?,?,?,?)""",
+                rows,
+            )
+        return len(rows)
+
+    def gaps(self, company_id: str) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM gap WHERE company_id = ? ORDER BY concept, period_end", (company_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def _company(row: sqlite3.Row) -> Company:
+    d = dict(row)
+    d["detail"] = json.loads(d["detail"])
+    return Company(**d)
+
+
+def _fact_row(f: Fact) -> tuple[Any, ...]:
+    return (
+        f.company_id, f.line_item, f.fiscal_year, f.period_start, f.period_end, str(f.source),
+        str(f.status), None if f.value is None else format(f.value, "f"), f.unit, f.currency, f.scale,
+        f.document, f.concept, f.page, f.label, f.reason,
+        json.dumps([str(x) for x in f.flags]), json.dumps(f.detail, default=str, sort_keys=True),
+        int(Flag.INTERIM in f.flags),
+    )
+
+
+def _fact(row: sqlite3.Row) -> Fact:
+    return Fact(
+        company_id=row["company_id"], line_item=row["line_item"], fiscal_year=row["fiscal_year"],
+        period_start=row["period_start"], period_end=row["period_end"],
+        source=Source(row["source"]), status=Status(row["status"]),
+        value=None if row["value"] is None else Decimal(row["value"]), unit=row["unit"],
+        currency=row["currency"], scale=row["scale"], document=row["document"],
+        concept=row["concept"], page=row["page"], label=row["label"], reason=row["reason"],
+        flags=tuple(Flag(x) for x in json.loads(row["flags"])), detail=json.loads(row["detail"]),
+    )
