@@ -52,8 +52,13 @@ def test_default_sign_is_the_one_of_the_lines_first_candidate():
 
 
 def test_every_chart_line_is_mapped_or_explicitly_empty():
-    chart, mapping = load_us_gaap()
-    assert set(chart.ids()) == set(mapping.candidates)
+    import tomllib
+    from importlib import resources
+
+    chart, _ = load_us_gaap()
+    raw = tomllib.loads(resources.files("valor.data").joinpath("mapping_us_gaap.toml")
+                        .read_text(encoding="utf-8"))
+    assert set(raw["line"]) == set(chart.ids())
 
 
 def test_duplicate_chart_line_is_rejected():
@@ -215,6 +220,17 @@ candidates = [{ concept = "X", sign = -1 }, { concept = "Y" }]
     assert m.default_sign("a") == -1
 
 
+def test_default_sign_is_positive_when_the_first_candidate_is_positive_and_a_later_one_negative(
+        monkeypatch):
+    m = _mapping_of(monkeypatch, """
+version = "t"
+taxonomy = "us-gaap"
+[line.a]
+candidates = [{ concept = "X" }, { concept = "Y", sign = -1 }]
+""")
+    assert m.default_sign("a") == 1
+
+
 MAPPING_HEAD = 'version = "t"\ntaxonomy = "us-gaap"\n'
 
 
@@ -231,6 +247,8 @@ MAPPING_HEAD = 'version = "t"\ntaxonomy = "us-gaap"\n'
     '[line.a]\ncandidates = [{ concept = "X", unless_tagged = [1] }]',    # gate not strings
     '[line.a]\nrank = 3',                                                 # no candidates key
     '[line.a]\ncandidates = "X"',                                         # candidates not a list
+    '[line.a]\ncandidates = [1]',                                        # candidate not a table
+    'line = 3',                                                           # [line] not a table
     'unrelated = 1',                                                      # no [line] table
 ])
 def test_a_malformed_mapping_raises_chart_error(monkeypatch, body):
@@ -268,6 +286,7 @@ def test_a_valid_synthetic_chart_loads(monkeypatch):
     '{ id = "a", statement = "is", kind = "flow", unit = "euros", label = "A" }',
     '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = "A", liquid = "yes" }',
     '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = "A", client_funds = 1 }',
+    '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = 3 }',
     '"a"',
 ])
 def test_a_malformed_chart_line_raises_chart_error(monkeypatch, line):
@@ -278,6 +297,8 @@ def test_a_malformed_chart_line_raises_chart_error(monkeypatch, line):
 def test_a_chart_without_lines_or_version_raises_chart_error(monkeypatch):
     with pytest.raises(ChartError):
         _chart_of(monkeypatch, 'version = "t"')
+    with pytest.raises(ChartError):
+        _chart_of(monkeypatch, 'version = "t"\nlines = 3')
     with pytest.raises(ChartError):
         _chart_of(monkeypatch, f'lines = [{GOOD_LINE}]')
 

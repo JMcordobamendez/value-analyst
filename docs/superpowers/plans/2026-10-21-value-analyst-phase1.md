@@ -2622,8 +2622,8 @@ def test_net_income_is_a_gated_candidate_for_net_profit_and_plain_for_the_parent
     profit_loss, net_income = mapping.for_line("net_profit")
     assert (profit_loss.concept, profit_loss.unless_tagged) == ("us-gaap:ProfitLoss", ())
     assert net_income.concept == "us-gaap:NetIncomeLoss"
-    assert net_income.unless_tagged == ("us-gaap:MinorityInterest",
-                                        "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")
+    assert net_income.unless_tagged[:2] == (
+        "us-gaap:MinorityInterest", "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")
     [attrib] = mapping.for_line("net_profit_attrib")
     assert attrib.concept == "us-gaap:NetIncomeLoss" and attrib.unless_tagged == ()
 
@@ -2643,8 +2643,13 @@ def test_default_sign_is_the_one_of_the_lines_first_candidate():
 
 
 def test_every_chart_line_is_mapped_or_explicitly_empty():
-    chart, mapping = load_us_gaap()
-    assert set(chart.ids()) == set(mapping.candidates)
+    import tomllib
+    from importlib import resources
+
+    chart, _ = load_us_gaap()
+    raw = tomllib.loads(resources.files("valor.data").joinpath("mapping_us_gaap.toml")
+                        .read_text(encoding="utf-8"))
+    assert set(raw["line"]) == set(chart.ids())
 
 
 def test_duplicate_chart_line_is_rejected():
@@ -2690,8 +2695,7 @@ def test_the_only_condition_left_gates_net_income_for_the_profit():
     chart, mapping = load_us_gaap()
     gated = {(line.id, c.concept): c.unless_tagged
              for line in chart.lines for c in mapping.for_line(line.id) if c.unless_tagged}
-    assert gated == {("net_profit", "us-gaap:NetIncomeLoss"): (
-        "us-gaap:MinorityInterest", "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")}
+    assert set(gated) == {("net_profit", "us-gaap:NetIncomeLoss")}
 
 
 def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
@@ -2742,6 +2746,169 @@ candidates = [{ concept = "X" }, { concept = "Y", tied = true }, { concept = "Z"
 """)
     assert [(c.concept, c.rank) for c in m.for_line("a")] == [
         ("us-gaap:X", 0), ("us-gaap:Y", 0), ("us-gaap:Z", 1)]
+
+
+# ---- fix round 1 -------------------------------------------------------------------------------
+
+def test_the_combined_weighted_share_count_is_the_singular_duration_element():
+    _, mapping = load_us_gaap()
+    for line, first in (("shares_basic", "WeightedAverageNumberOfSharesOutstandingBasic"),
+                        ("shares_diluted", "WeightedAverageNumberOfDilutedSharesOutstanding")):
+        assert [c.concept for c in mapping.for_line(line)] == [
+            f"us-gaap:{first}", "us-gaap:WeightedAverageNumberOfShareOutstandingBasicAndDiluted"]
+
+
+CASH_OUTFLOWS = {"capex_ppe", "capex_intangibles", "acquisitions", "other_investing",
+                 "dividends_paid", "buybacks", "debt_repaid", "lease_principal_paid", "interest_paid"}
+
+
+@pytest.mark.parametrize("line_id", [
+    "da_total", "cfo", "sbc", "capex_ppe", "capex_intangibles", "acquisitions", "disposals",
+    "other_investing", "cfi", "dividends_paid", "buybacks", "share_issuance", "debt_issued",
+    "debt_repaid", "lease_principal_paid", "interest_paid", "cff", "fx_effect", "net_change_cash",
+    "cash_cf"])
+def test_every_candidate_of_a_cash_flow_line_has_the_sign_of_its_direction(line_id):
+    _, mapping = load_us_gaap()
+    expected = -1 if line_id in CASH_OUTFLOWS else 1
+    assert mapping.for_line(line_id) and all(c.sign == expected for c in mapping.for_line(line_id))
+
+
+def test_the_cash_flow_lines_are_exactly_the_ones_pinned_above():
+    chart, mapping = load_us_gaap()
+    cf = {x.id for x in chart.lines if x.statement == "cf"}
+    negative = {x.id for x in chart.lines if any(c.sign == -1 for c in mapping.for_line(x.id))}
+    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 20
+
+
+def test_noncurrent_lease_liability_synonyms_are_tied_like_the_current_ones():
+    _, mapping = load_us_gaap()
+    assert [c.rank for c in mapping.for_line("lease_noncurrent")] == [0, 0]
+
+
+def test_net_profit_is_gated_by_every_minority_profit_concept():
+    _, mapping = load_us_gaap()
+    gate = mapping.for_line("net_profit")[1].unless_tagged
+    assert gate == tuple(f"us-gaap:{n}" for n in (
+        "MinorityInterest", "NetIncomeLossAttributableToNoncontrollingInterest",
+        "NetIncomeLossAttributableToRedeemableNoncontrollingInterest",
+        "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest"))
+
+
+def test_for_line_rejects_an_id_the_mapping_does_not_know_but_allows_empty_lines():
+    _, mapping = load_us_gaap()
+    assert mapping.for_line("amort_other") == ()
+    with pytest.raises(KeyError):
+        mapping.for_line("no_such_line")
+
+
+def test_default_sign_is_that_of_the_first_candidate_when_signs_are_mixed(monkeypatch):
+    m = _mapping_of(monkeypatch, """
+version = "t"
+taxonomy = "us-gaap"
+[line.a]
+candidates = [{ concept = "X", sign = -1 }, { concept = "Y" }]
+""")
+    assert m.default_sign("a") == -1
+
+
+def test_default_sign_is_positive_when_the_first_candidate_is_positive_and_a_later_one_negative(
+        monkeypatch):
+    m = _mapping_of(monkeypatch, """
+version = "t"
+taxonomy = "us-gaap"
+[line.a]
+candidates = [{ concept = "X" }, { concept = "Y", sign = -1 }]
+""")
+    assert m.default_sign("a") == 1
+
+
+MAPPING_HEAD = 'version = "t"\ntaxonomy = "us-gaap"\n'
+
+
+@pytest.mark.parametrize("body", [
+    '[line.zzz]\ncandidates = [{ concept = "X" }]',                       # unknown chart line
+    '[line.a]\ncandidates = [{ concept = "X" }, { concept = "X" }]',      # duplicate concept
+    '[line.a]\ncandidates = [{ concept = "X", sign = 2 }]',               # bad sign
+    '[line.a]\ncandidates = [{ concept = "X", sign = true }]',            # bool is not a sign
+    '[line.a]\ncandidates = [{ concept = "X", colour = "red" }]',         # unknown key
+    '[line.a]\ncandidates = [{ sign = 1 }]',                              # no concept
+    '[line.a]\ncandidates = [{ concept = "X", judgement = "yes" }]',      # judgement not bool
+    '[line.a]\ncandidates = [{ concept = "X" }, { concept = "Y", tied = 1 }]',  # tied not bool
+    '[line.a]\ncandidates = [{ concept = "X", unless_tagged = "Y" }]',    # gate not a list
+    '[line.a]\ncandidates = [{ concept = "X", unless_tagged = [1] }]',    # gate not strings
+    '[line.a]\nrank = 3',                                                 # no candidates key
+    '[line.a]\ncandidates = "X"',                                         # candidates not a list
+    '[line.a]\ncandidates = [1]',                                        # candidate not a table
+    'line = 3',                                                           # [line] not a table
+    'unrelated = 1',                                                      # no [line] table
+])
+def test_a_malformed_mapping_raises_chart_error(monkeypatch, body):
+    with pytest.raises(ChartError):
+        _mapping_of(monkeypatch, MAPPING_HEAD + body)
+
+
+def test_a_mapping_without_version_or_taxonomy_raises_chart_error(monkeypatch):
+    with pytest.raises(ChartError):
+        _mapping_of(monkeypatch, 'taxonomy = "us-gaap"\n[line.a]\ncandidates = []')
+    with pytest.raises(ChartError):
+        _mapping_of(monkeypatch, 'version = "t"\n[line.a]\ncandidates = []')
+
+
+def _chart_of(monkeypatch, text):
+    import tomllib
+
+    import valor.chart as module
+    monkeypatch.setattr(module, "_read", lambda name: tomllib.loads(text))
+    return module.load_chart()
+
+
+GOOD_LINE = '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = "A" }'
+
+
+def test_a_valid_synthetic_chart_loads(monkeypatch):
+    chart = _chart_of(monkeypatch, f'version = "t"\nlines = [{GOOD_LINE}]')
+    assert chart.ids() == ["a"]
+
+
+@pytest.mark.parametrize("line", [
+    '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = "A", extra = 1 }',
+    '{ id = "a", statement = "is", kind = "flow", unit = "currency" }',
+    '{ id = "a", statement = "is", kind = "period", unit = "currency", label = "A" }',
+    '{ id = "a", statement = "is", kind = "flow", unit = "euros", label = "A" }',
+    '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = "A", liquid = "yes" }',
+    '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = "A", client_funds = 1 }',
+    '{ id = "a", statement = "is", kind = "flow", unit = "currency", label = 3 }',
+    '"a"',
+])
+def test_a_malformed_chart_line_raises_chart_error(monkeypatch, line):
+    with pytest.raises(ChartError):
+        _chart_of(monkeypatch, f'version = "t"\nlines = [{line}]')
+
+
+def test_a_chart_without_lines_or_version_raises_chart_error(monkeypatch):
+    with pytest.raises(ChartError):
+        _chart_of(monkeypatch, 'version = "t"')
+    with pytest.raises(ChartError):
+        _chart_of(monkeypatch, 'version = "t"\nlines = 3')
+    with pytest.raises(ChartError):
+        _chart_of(monkeypatch, f'lines = [{GOOD_LINE}]')
+
+
+# ---- fix round 2 -------------------------------------------------------------------------------
+
+def test_a_chart_line_the_mapping_omits_has_no_candidates_and_an_unknown_id_is_an_error(monkeypatch):
+    import tomllib
+
+    import valor.chart as module
+    monkeypatch.setattr(module, "_read", lambda name: tomllib.loads(
+        'version = "t"\ntaxonomy = "us-gaap"\n[line.a]\ncandidates = [{ concept = "X" }]'))
+    chart = Chart("v", (ChartLine("a", "is", "flow", "currency", "A"),
+                        ChartLine("b", "is", "flow", "currency", "B")))
+    m = module.load_mapping("x.toml", chart)
+    assert m.for_line("b") == () and m.default_sign("b") == 1
+    assert [c.concept for c in m.for_line("a")] == ["us-gaap:X"]
+    with pytest.raises(KeyError):
+        m.for_line("zzz")
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -2837,7 +3004,8 @@ class Mapping:
     candidates: dict[str, tuple[Candidate, ...]]
 
     def for_line(self, line_id: str) -> tuple[Candidate, ...]:
-        return self.candidates.get(line_id, ())
+        """The ranked candidates of a mapped line (empty for a line declared without any)."""
+        return self.candidates[line_id]
 
     def default_sign(self, line_id: str) -> int:
         """The sign convention of a line: that of its first candidate (-1 for cash payments)."""
@@ -2850,41 +3018,98 @@ def _read(name: str) -> dict[str, Any]:
     return tomllib.loads(text)
 
 
+_LINE_KEYS = {"id", "statement", "kind", "unit", "label", "liquid", "client_funds"}
+_LINE_REQUIRED = ("id", "statement", "kind", "unit", "label")
+_CANDIDATE_KEYS = {"concept", "sign", "judgement", "unless_tagged", "tied"}
+
+
+def _require(data: dict[str, Any], key: str, where: str) -> Any:
+    if key not in data:
+        raise ChartError(f"{where}: missing {key!r}")
+    return data[key]
+
+
+def _chart_line(raw: Any) -> ChartLine:
+    if not isinstance(raw, dict):
+        raise ChartError(f"chart line must be a table, got {raw!r}")
+    unknown = set(raw) - _LINE_KEYS
+    if unknown:
+        raise ChartError(f"chart line {raw.get('id')}: unknown keys {sorted(unknown)}")
+    for key in _LINE_REQUIRED:
+        if not isinstance(_require(raw, key, f"chart line {raw.get('id')}"), str):
+            raise ChartError(f"chart line {raw.get('id')}: {key} must be a string")
+    for key in ("liquid", "client_funds"):
+        if not isinstance(raw.get(key, False), bool):
+            raise ChartError(f"chart line {raw['id']}: {key} must be a boolean")
+    return ChartLine(**raw)
+
+
 def load_chart() -> Chart:
     data = _read("chart.toml")
-    lines = tuple(ChartLine(**raw) for raw in data["lines"])
-    return Chart(version=data["version"], lines=lines)
+    raw_lines = _require(data, "lines", "chart")
+    if not isinstance(raw_lines, list):
+        raise ChartError("chart: lines must be a list")
+    return Chart(version=_require(data, "version", "chart"),
+                 lines=tuple(_chart_line(raw) for raw in raw_lines))
+
+
+def _candidate_flag(raw: dict[str, Any], key: str, concept: str) -> bool:
+    value = raw.get(key, False)
+    if not isinstance(value, bool):
+        raise ChartError(f"{concept}: {key} must be a boolean")
+    return value
 
 
 def load_mapping(name: str, chart: Chart) -> Mapping:
     data = _read(name)
-    taxonomy = data["taxonomy"]
+    taxonomy = _require(data, "taxonomy", name)
+    version = _require(data, "version", name)
+    lines = _require(data, "line", name)
+    if not isinstance(lines, dict):
+        raise ChartError(f"{name}: [line] must be a table")
     candidates: dict[str, tuple[Candidate, ...]] = {}
-    for line_id, spec in data["line"].items():
+    for line_id, spec in lines.items():
         if line_id not in chart.ids():
             raise ChartError(f"mapping {name} targets unknown chart line {line_id}")
+        raw_candidates = spec.get("candidates") if isinstance(spec, dict) else None
+        if not isinstance(raw_candidates, list):
+            raise ChartError(f"{line_id}: candidates must be a list")
         seen: set[str] = set()
         built: list[Candidate] = []
-        for raw in spec["candidates"]:
+        for raw in raw_candidates:
+            if not isinstance(raw, dict):
+                raise ChartError(f"{line_id}: a candidate must be a table, got {raw!r}")
+            unknown = set(raw) - _CANDIDATE_KEYS
+            if unknown:
+                raise ChartError(f"{line_id}: unknown candidate keys {sorted(unknown)}")
+            if not isinstance(raw.get("concept"), str):
+                raise ChartError(f"{line_id}: a candidate needs a string concept")
             concept = f"{taxonomy}:{raw['concept']}"
             if concept in seen:
                 raise ChartError(f"{concept} listed twice for {line_id}")
             seen.add(concept)
             sign = raw.get("sign", 1)
-            if sign not in (1, -1):
+            if isinstance(sign, bool) or sign not in (1, -1):
                 raise ChartError(f"{concept}: sign must be 1 or -1")
-            gate = tuple(f"{taxonomy}:{name}" for name in raw.get("unless_tagged", ()))
-            if raw.get("tied") and not built:
+            judgement = _candidate_flag(raw, "judgement", concept)
+            tied = _candidate_flag(raw, "tied", concept)
+            names = raw.get("unless_tagged", [])
+            if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+                raise ChartError(f"{concept}: unless_tagged must be a list of strings")
+            gate = tuple(f"{taxonomy}:{n}" for n in names)
+            if tied and not built:
                 raise ChartError(f"{concept}: the first candidate of {line_id} cannot be tied")
-            rank = (built[-1].rank if raw.get("tied") else built[-1].rank + 1) if built else 0
-            built.append(Candidate(concept, sign, bool(raw.get("judgement", False)), gate, rank))
+            rank = (built[-1].rank if tied else built[-1].rank + 1) if built else 0
+            built.append(Candidate(concept, sign, judgement, gate, rank))
         gated = {g for c in built for g in c.unless_tagged}
         if gated & seen:
             raise ChartError(f"{line_id}: a candidate is gated by another candidate of the same "
                              "line; rank them instead")
         candidates[line_id] = tuple(built)
     options = {k: v for k, v in data.items() if k not in ("line", "version", "taxonomy")}
-    return Mapping(data["version"], taxonomy, options, candidates)
+    for line_id in chart.ids():
+        candidates.setdefault(line_id, ())  # a line the file omits has no candidates
+    return Mapping(version, taxonomy, options, candidates)
 
 
 def load_us_gaap(chart: Chart | None = None) -> tuple[Chart, Mapping]:
@@ -3224,7 +3449,7 @@ candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEqu
 .venv/bin/ruff check .
 ```
 
-Esperado: `16 passed` y `All checks passed!`.
+Esperado: `70 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
