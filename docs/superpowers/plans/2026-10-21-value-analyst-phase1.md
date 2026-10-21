@@ -6462,7 +6462,7 @@ Es la pieza central. Reglas que las pruebas fijan: etiqueta de año por el infor
 
 **Interfaces:**
 - Consumes: Tasks 6, 9, 11, 12 y 13.
-- Produces: `normalise(company_id, raw, chart, mapping, *, overrides=(), years=12, source=Source.SEC_XBRL) -> NormaliseResult(facts, currency, labels, dropped_other_currency, splits, cover_check, cover_jump, interim, label_collisions)`; `extension_gaps(raw, overrides=()) -> list[dict]` (conceptos de extensión de la empresa sin mapear, para `valor gaps`); `reporting_currency(annual) -> (moneda, descartados)`; `NormaliseError`. En `interim.py`: `is_interim_form`, `is_interim_duration`, `months_of`, `interim_figures(...) -> list[Fact]`. Razones de ausencia: las constantes de `model.py`.
+- Produces: `normalise(company_id, raw, chart, mapping, *, overrides=(), years=12, source=Source.SEC_XBRL) -> NormaliseResult(facts, currency, labels, dropped_other_currency, splits, cover_check, cover_jump, interim, label_collisions, currency_tie)`; `extension_gaps(raw, overrides=()) -> list[dict]` (conceptos de extensión de la empresa sin mapear, para `valor gaps`); `reporting_currency(annual) -> (moneda, descartados)`; `NormaliseError`. En `interim.py`: `is_interim_form`, `is_interim_duration`, `months_of`, `interim_figures(...) -> list[Fact]`. Razones de ausencia: las constantes de `model.py`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -6537,6 +6537,22 @@ BASE = [
 ]
 
 
+def test_an_own_period_end_is_preferred_to_a_later_comparative_only_one_of_the_same_label():
+    # The FY2022 report also shows a column ending 15 Jan 2022: it rounds to fiscal 2021 but is no
+    # report's own period, so it must not stand in for 30 Sep 2021.
+    new = dict(fy=2022, accn="A2022", filed="2022-11-01")
+    odd = flow("Revenues", 0, 7, start="2021-01-16", end="2022-01-15", **new)
+    raw = BASE + [flow("Revenues", 2022, 130_000_000, **new), odd]
+    f = pick(run(raw, years=3), "revenue", 2021)
+    assert (f.period_end, f.value) == ("2021-09-30", Decimal(120_000_000))
+
+
+def test_a_missing_year_before_a_leap_day_end_is_shifted_to_a_real_date():
+    raw = [flow("Revenues", 2023, 5, fy=2023, accn="L", filed="2024-04-01",
+                start="2023-03-01", end="2024-02-29")]
+    assert pick(run(raw, years=2), "revenue", 2022).period_end == "2023-02-28"
+
+
 def test_each_period_gets_its_own_fiscal_year_and_the_latest_filing_provenance():
     r = run(BASE, years=3)
     assert [pick(r, "revenue", y).value for y in (2019, 2020, 2021)] == [
@@ -6563,8 +6579,8 @@ def test_missing_reasons_distinguish_not_tagged_from_no_filing():
     assert (older.status, older.reason, older.value) == (
         Status.MISSING, "no_filing_for_year", None)
     assert older.period_end == "2017-09-30"  # shifted from the latest known period end
-    assert pick(r, "revenue", 2018).reason == "no_filing_for_year"  # comparative-only year? no:
     # 2018 has no own filing and no data in this synthetic company either
+    assert pick(r, "revenue", 2018).reason == "no_filing_for_year"
 
 
 def test_comparative_only_year_is_available_but_flagged_as_derived():
@@ -6661,9 +6677,10 @@ def test_two_original_filings_of_the_same_day_that_disagree_are_a_conflict():
 
 
 def test_a_10k_a_supersedes_the_original_filed_the_same_day():
-    raw = BASE + [flow("Revenues", 2021, 118_000_000, accn="A2021/A", form="10-K/A")]
+    # the amendment's accession sorts BEFORE the original's: only the amendment mark orders it
+    raw = BASE + [flow("Revenues", 2021, 118_000_000, accn="0A2021/A", form="10-K/A")]
     f = pick(run(raw, years=3), "revenue", 2021)
-    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(118_000_000), "A2021/A")
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(118_000_000), "0A2021/A")
     assert f.flags == (Flag.RESTATED,) and f.detail["original_document"] == "A2021"
 
 
@@ -6695,6 +6712,31 @@ def test_facts_in_a_foreign_currency_are_dropped_and_counted():
     r = run(raw, years=3)
     assert r.currency == "USD" and r.dropped_other_currency == 1
     assert pick(r, "revenue", 2021).value == Decimal(120_000_000)
+
+
+def test_only_the_standard_taxonomies_decide_the_reporting_currency():
+    ext = [flow(f"Ext{i}", 2021, 1, unit="JPY", prefix="acme") for i in range(6)]
+    r = run(BASE + ext, years=3)
+    assert (r.currency, r.dropped_other_currency) == ("USD", 0)
+
+
+def test_a_currency_tie_is_decided_alphabetically_and_recorded_whatever_the_input_order():
+    usd, eur = flow("Revenues", 2021, 1), flow("Revenues", 2021, 1, unit="EUR")
+    for raw in ([usd, eur], [eur, usd]):
+        r = run(raw, years=1)
+        assert (r.currency, r.currency_tie) == ("EUR", ("EUR", "USD"))
+    assert run(BASE, years=3).currency_tie == ()
+
+
+def test_no_annual_flow_at_all_is_a_normalise_error_not_a_crash():
+    with pytest.raises(NormaliseError, match="annual"):
+        run([inst("Assets", 2021, 500)])
+
+
+def test_a_zero_outflow_is_zero_not_negative_zero():
+    f = pick(run(BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2021, 0)], years=3),
+             "capex_ppe", 2021)
+    assert str(f.value) == "0"
 
 
 def test_no_monetary_facts_is_an_error():
@@ -6757,12 +6799,46 @@ MINORITY_TAGS = _minority_tags()
 
 def test_net_profit_is_net_income_for_a_filer_that_tags_no_minorities():
     # Apple-like: NetIncomeLoss only. It is the profit, and also the parent's share.
-    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000)], years=3)
+    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000), inst("Assets", 2021, 500_000_000)],
+            years=3)
     profit, attrib = pick(r, "net_profit", 2021), pick(r, "net_profit_attrib", 2021)
     assert (profit.status, profit.value) == (Status.OFFICIAL, Decimal(20_000_000))
     assert (profit.concept, profit.detail["none_tagged"]) == ("us-gaap:NetIncomeLoss",
                                                               MINORITY_TAGS)
     assert attrib.value == profit.value and "none_tagged" not in attrib.detail
+
+
+def test_net_profit_says_the_gate_balance_was_not_looked_for_when_the_year_has_no_balance_sheet():
+    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000)], years=3)
+    profit = pick(r, "net_profit", 2021)
+    assert profit.value == Decimal(20_000_000)
+    assert profit.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in profit.detail["none_tagged"]
+
+
+def test_the_balance_of_minorities_is_found_in_a_filing_that_is_not_the_newest():
+    # A 10-K carries two balance sheets but three income statements: the oldest year's minority
+    # balance is only in the middle report. Judging the gate against the newest filing alone
+    # would take the parent's share for the profit of that year.
+    def ni(year, fy):
+        return flow("NetIncomeLoss", year, 39, fy=fy)
+    raw = BASE + [ni(2019, 2019), ni(2020, 2020), ni(2019, 2020), ni(2021, 2021), ni(2020, 2021),
+                  ni(2019, 2021),
+                  inst("MinorityInterest", 2019, 1, fy=2019), inst("MinorityInterest", 2020, 1, fy=2020),
+                  inst("MinorityInterest", 2019, 1, fy=2020), inst("MinorityInterest", 2021, 1, fy=2021),
+                  inst("MinorityInterest", 2020, 1, fy=2021)]
+    r = run(raw, years=3)
+    for year in (2019, 2020, 2021):
+        f = pick(r, "net_profit", year)
+        assert (f.status, f.reason) == (Status.MISSING, "not_tagged"), year
+        assert f.detail["shadowed"][0]["why"] == "gate:us-gaap:MinorityInterest"
+
+
+def test_a_quarterly_minority_figure_inside_a_10k_is_not_the_annual_gate():
+    quarter = flow("NetIncomeLossAttributableToNoncontrollingInterest", 2021, 1, start="2021-07-01")
+    f = pick(run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000), quarter], years=3),
+             "net_profit", 2021)
+    assert (f.status, f.value) == (Status.OFFICIAL, Decimal(20_000_000))
 
 
 def test_a_filer_with_minorities_keeps_profit_and_the_parents_share_apart():
@@ -6892,6 +6968,17 @@ def test_a_value_left_out_by_a_condition_is_also_traced_on_a_figure_that_has_a_v
          "why": "gate:us-gaap:MinorityInterest"}]
 
 
+def test_a_conflicting_figure_still_lists_the_values_a_condition_left_out():
+    raw = BASE + [flow("ProfitLoss", 2021, 22_000_000), flow("ProfitLoss", 2021, 23_000_000,
+                                                              accn="B2021"),
+                  flow("NetIncomeLoss", 2021, 20_000_000), inst("MinorityInterest", 2021, 5_000)]
+    f = pick(run(raw, years=3), "net_profit", 2021)
+    assert f.status == Status.CONFLICT
+    assert f.detail["shadowed"] == [
+        {"concept": "us-gaap:NetIncomeLoss", "value": "20000000", "document": "A2021",
+         "why": "gate:us-gaap:MinorityInterest"}]
+
+
 # ---- two overrides on one line -------------------------------------------------------------
 
 
@@ -6899,9 +6986,10 @@ def test_two_overrides_that_collide_on_one_line_are_a_conflict_that_names_both()
     raw = BASE + [EXT, flow("OtherSubscriptions", 2021, 35_000_000, prefix="acme")]
     first = override("active", oid=7)
     second = override("active", key="acme:OtherSubscriptions", oid=8)
-    f = pick(run(raw, overrides=[first, second], years=3), "gross_profit", 2021)
+    silent = override("active", key="acme:ReportsNothing", oid=9)  # reports nothing: not a party
+    f = pick(run(raw, overrides=[silent, second, first], years=3), "gross_profit", 2021)
     assert (f.status, f.reason) == (Status.CONFLICT, "conflict:concepts")
-    assert f.detail["override_ids"] == [7, 8]
+    assert f.detail["override_ids"] == [7, 8]  # sorted, whatever the order they were given in
 
 
 def test_a_conflict_between_standard_concepts_names_no_override():
@@ -6924,6 +7012,26 @@ def test_two_own_period_ends_with_the_same_label_are_recorded_not_dropped_silent
     assert f.value == Decimal(120_000_000)  # the latest end stands in for the label
     assert f.detail["label_collision"] == {"ends": ["2020-09-30", "2021-09-30"],
                                            "used": "2021-09-30"}
+
+
+def test_three_own_ends_with_one_label_are_listed_in_date_order():
+    raw = [flow("Revenues", 2019, 1, fy=2021, accn="X1", filed=FILED[2019]),
+           flow("Revenues", 2020, 2, fy=2021, accn="X2", filed=FILED[2020]),
+           flow("Revenues", 2021, 3, fy=2021, accn="X3")]
+    assert run(raw, years=1).label_collisions == {
+        2021: (D("2019-09-30"), D("2020-09-30"), D("2021-09-30"))}
+
+
+def test_the_year_a_label_collision_displaced_carries_the_trace_not_a_bare_missing():
+    # 52/53-week years: the shifted date of the displaced year is not in the data at all.
+    raw = [flow("Revenues", 2020, 110, fy=2021, accn="X2020", filed=FILED[2020],
+                start="2019-10-06", end="2020-10-03"),
+           flow("Revenues", 2021, 120, fy=2021, accn="X2021", start="2020-10-04", end="2021-10-02")]
+    r = run(raw, years=2)
+    f = pick(r, "revenue", 2020)
+    assert (f.status, f.reason) == (Status.MISSING, "no_filing_for_year")
+    assert f.detail["label_collision"]["displaced_by"] == 2021
+    assert f.detail["label_collision"]["ends"] == ["2020-10-03", "2021-10-02"]
 
 
 def test_no_label_collision_is_reported_for_a_normal_company():
@@ -6955,6 +7063,8 @@ def test_extension_concepts_are_gaps_until_an_override_targets_them():
         ("acme:SubscriptionRevenue", "2021-09-30", "no_mapping")]
     assert extension_gaps(raw, [override("active")]) == []
     assert len(extension_gaps(raw, [override("removed")])) == 1  # undone: a gap again
+    elsewhere = override("active", start="2018-01-01", end="2020-12-31")  # not this year
+    assert len(extension_gaps(raw, [elsewhere])) == 1
 
 
 def test_restricted_cash_and_client_funds_stay_out_of_cash():
@@ -7035,9 +7145,24 @@ def test_a_period_re_based_by_a_later_filing_is_not_flagged_restated():
     r = run(RAW, years=5)
     f = pick(r, "shares_diluted", 2018)
     assert f.value == Decimal(1600 * M) and Flag.RESTATED not in f.flags
-    assert f.detail["split_restated"] is True and f.detail["original_value"] == str(400 * M)
+    assert f.detail["split_restated"] is True
+    # the original is on the same basis as the value; the printed figures stay available
+    assert f.detail["original_value"] == str(1600 * M) and f.detail["original_as_printed"] == str(400 * M)
     eps = pick(r, "eps_diluted", 2019)
     assert eps.value == Decimal("1.375") and Flag.RESTATED not in eps.flags
+
+
+def test_a_genuine_restatement_across_a_split_compares_values_on_one_basis():
+    raw = (revenue_and_shares(2018, {2018: (400 * M, "5.00"), 2017: (380 * M, "4.50")})
+           + revenue_and_shares(2019, {2019: (410 * M, "5.50"), 2018: (400 * M, "5.00"),
+                                       2017: (380 * M, "4.40")})
+           + revenue_and_shares(2020, {2020: (1700 * M, "1.60"), 2019: (1640 * M, "1.375")}))
+    f = pick(run(raw, years=5), "eps_diluted", 2017)
+    assert Flag.RESTATED in f.flags
+    assert (f.value, Decimal(f.detail["original_value"])) == (Decimal("1.10"), Decimal("1.125"))
+    assert (f.detail["as_printed"], f.detail["original_as_printed"]) == ("4.40", "4.50")
+    assert [Decimal(h["value"]) for h in f.detail["history"]] == [Decimal("1.125"), Decimal("1.10")]
+    assert [h["as_printed"] for h in f.detail["history"]] == ["4.50", "4.40"]
 
 
 def test_a_period_only_in_pre_split_filings_is_adjusted_by_the_engine_and_says_so():
@@ -7159,6 +7284,15 @@ def test_two_different_cover_counts_in_the_last_report_are_not_a_baseline():
     raw = PLAIN + [cover(60 * M, accn="A2021", filed=FILED[2021]),
                    cover(400 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
     assert run(raw, years=2).cover_check == "not_available"
+
+
+def test_the_cover_check_does_not_depend_on_the_order_of_the_covers_of_one_filing():
+    # Two different counts on the cover of the same later filing (two classes): the larger one
+    # decides, always, whatever order the facts arrive in.
+    later = [cover(400 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022),
+             cover(100 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
+    for order in (later, later[::-1]):
+        assert run(PLAIN + order, years=2).cover_check == "jump"
 ```
 
 Fichero `tests/test_interim.py`:
@@ -7332,7 +7466,8 @@ def test_per_share_interim_figures_are_missing_when_the_cover_count_shows_a_spli
 
 
 def test_the_condition_of_an_interim_figure_is_judged_against_the_newest_10q_reporting_the_period():
-    # The nine months to 30 Jun 2022 sit in the 10-Q of that quarter (which tags minorities) and
+    # The nine months to 30 Jun 2022 sit in the 10-Q of that quarter (which tags the minorities'
+    # share of profit) and
     # again, as the comparative, in the next year's 10-Q (which no longer tags them: renamed).
     # The gate is judged against the newest report, so NetIncomeLoss is the profit; judged against
     # ANY report it would be left out and the profit lost.
@@ -7340,7 +7475,7 @@ def test_the_condition_of_an_interim_figure_is_judged_against_the_newest_10q_rep
     newer = dict(accn="Q3-23", fy=2023, filed="2023-08-01", form="10-Q", fp="Q3")
     raw = BASE + [
         flow("NetIncomeLoss", 2022, 21 * M, **nine, **Q3),
-        inst("MinorityInterest", 2022, 1 * M, end="2022-06-30", **Q3),
+        flow("NetIncomeLossAttributableToNoncontrollingInterest", 2022, 1 * M, **nine, **Q3),
         flow("NetIncomeLoss", 2023, 21 * M, **nine, **newer)]
     [profit] = [f for f in run(raw, years=3).interim
                 if f.line_item == "net_profit" and f.period_end == "2022-06-30"]
@@ -7373,11 +7508,11 @@ def test_an_interim_override_outranks_a_standard_concept_instead_of_tying_with_i
 
 def test_a_10q_a_supersedes_the_10q_it_amends_filed_the_same_day():
     period = dict(start="2022-04-01", end="2022-06-30")
-    amended = dict(Q3, accn="Q3-22/A", form="10-Q/A")
+    amended = dict(Q3, accn="0Q3-22/A", form="10-Q/A")  # sorts before the original's accession
     raw = BASE + [flow("Revenues", 2022, 33 * M, **period, **Q3),
                   flow("Revenues", 2022, 34 * M, **period, **amended)]
     [f] = run(raw, years=3).interim
-    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(34 * M), "Q3-22/A")
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(34 * M), "0Q3-22/A")
     assert f.flags == (Flag.INTERIM, Flag.RESTATED)
 
 
@@ -7406,6 +7541,91 @@ def test_two_interim_overrides_that_collide_name_both():
     [f] = [f for f in r.interim if f.line_item == "gross_profit"]
     assert (f.status, f.reason, f.detail["override_ids"]) == (
         Status.CONFLICT, "conflict:concepts", [3, 4])
+
+
+def test_the_minority_balance_gate_of_a_10q_needs_the_balance_at_that_period_end():
+    # A 10-Q has the balance of its own quarter end, not of the comparative column's: the prior
+    # year's column is judged without it and says the balance was not looked for.
+    raw = BASE + [
+        flow("NetIncomeLoss", 2022, 7 * M, start="2022-04-01", end="2022-06-30", **Q3),
+        flow("NetIncomeLoss", 2022, 6 * M, start="2021-04-01", end="2021-06-30", **Q3),
+        inst("MinorityInterest", 2022, 1 * M, end="2022-06-30", **Q3)]
+    profit = {f.period_end: f for f in run(raw, years=3).interim if f.line_item == "net_profit"}
+    assert profit["2022-06-30"].status == Status.MISSING
+    prior = profit["2021-06-30"]
+    assert (prior.status, prior.value) == (Status.OFFICIAL, Decimal(6 * M))
+    assert prior.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in prior.detail["none_tagged"]
+
+
+def test_the_minority_share_of_profit_gate_also_works_in_a_10q():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("NetIncomeLoss", 2022, 7 * M, **period, **Q3),
+                  flow("NetIncomeLossAttributableToNoncontrollingInterest", 2022, 1 * M, **period,
+                       **Q3)]
+    [profit] = [f for f in run(raw, years=3).interim if f.line_item == "net_profit"]
+    assert profit.status == Status.MISSING
+    assert profit.detail["shadowed"][0]["why"] == (
+        "gate:us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")
+
+
+def test_diluted_share_counts_of_a_10q_are_missing_too_when_the_cover_shows_a_split():
+    raw = BASE + [
+        flow("WeightedAverageNumberOfDilutedSharesOutstanding", 2022, 10_000_000, unit="shares",
+             start="2022-04-01", end="2022-06-30", **Q3),
+        cover(10_000_000, accn="A2021", filed="2021-11-01"),
+        cover(40_000_000, accn="Q3-22", filed="2022-08-01", form="10-Q", fy=2022)]
+    [shares] = [f for f in run(raw, years=3).interim if f.line_item == "shares_diluted"]
+    assert (shares.status, shares.reason) == (Status.MISSING, "split_adjustment_unknown")
+    assert shares.detail["cover_count_jump"]["latest_filing"] == "Q3-22"
+    assert shares.detail["as_printed"] == "10000000"
+
+
+def test_an_interim_per_share_figure_says_when_the_cover_count_could_not_be_checked():
+    raw = BASE + [flow("EarningsPerShareDiluted", 2022, "0.30", unit="USD/shares",
+                       start="2022-04-01", end="2022-06-30", **Q3)]
+    [eps] = [f for f in run(raw, years=3).interim if f.line_item == "eps_diluted"]
+    assert eps.status == Status.OFFICIAL
+    assert eps.detail["split_check"] == "cover_count_not_available"
+
+
+def test_a_10qt_transition_report_is_an_interim_report():
+    raw = BASE + [flow("Revenues", 2022, 5 * M, start="2022-04-01", end="2022-06-30",
+                       **dict(Q3, form="10-QT"))]
+    assert len(run(raw, years=3).interim) == 1
+
+
+def test_the_last_annual_report_may_be_a_10k405_and_an_older_10q_is_then_not_kept():
+    last = flow("Revenues", 2022, 130 * M, form="10-K405", accn="A2022", fy=2022,
+                filed="2022-11-01")
+    q = flow("Revenues", 2022, 5 * M, start="2022-04-01", end="2022-06-30", **Q3)  # filed 2022-08-01
+    assert run(BASE + [last, q], years=3).interim == ()
+
+
+def test_interim_facts_in_another_currency_are_dropped_and_counted():
+    jpy = flow("Revenues", 2022, 5 * M, unit="JPY", start="2022-04-01", end="2022-06-30", **Q3)
+    r = run(BASE + [jpy], years=3)
+    assert r.interim == () and r.dropped_other_currency == 1
+
+
+def test_a_zero_interim_outflow_is_zero_not_negative_zero():
+    raw = BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2022, 0,
+                       start="2022-04-01", end="2022-06-30", **Q3)]
+    [f] = [f for f in run(raw, years=3).interim if f.line_item == "capex_ppe"]
+    assert str(f.value) == "0"
+```
+
+Fichero `tests/test_overrides.py` (añadir después de `test_effects_count_figures_and_say_why_when_there_are_none`):
+
+```python
+def test_a_collision_conflict_that_lists_the_override_counts_as_a_figure_it_affected(env):
+    s, chart = env
+    first, second = new(s, chart), new(s, chart, key="acme:Other")
+    collided = Fact("sec:1", "gross_profit", 2021, "2021-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                    reason="conflict:concepts", detail={"override_ids": [first.id, second.id]})
+    fx = override_effects([first, second], [collided])
+    assert fx[first.id] == {"figures": 1, "effect": "applied", "why": None}
+    assert fx[second.id]["figures"] == 1
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -7425,15 +7645,21 @@ Fichero `src/valor/normalise.py`:
 
 from __future__ import annotations
 
-import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from valor.chart import Candidate, Chart, ChartLine, Mapping
-from valor.interim import interim_figures
+from valor.interim import (
+    CURRENCY_UNIT,
+    count_other_currency,
+    instant_gate_concepts,
+    interim_figures,
+    signed,
+)
 from valor.model import (
     NO_FILING_FOR_YEAR,
     NO_MAPPING,
@@ -7461,7 +7687,6 @@ from valor.splits import (
     share_count_jumps,
 )
 
-_CURRENCY = re.compile(r"^[A-Z]{3}$")
 _STANDARD_PREFIXES = tuple(f"{t}:" for t in TAXONOMIES)
 
 
@@ -7487,6 +7712,9 @@ class NormaliseResult:
     # label -> those ends. The latest end stands in for the label; each of its figures says so in
     # ``detail.label_collision``, so a year is never dropped without a trace.
     label_collisions: dict[int, tuple[date, ...]] = field(default_factory=dict)
+    # Currencies with exactly as many monetary facts as the one chosen (the alphabetically first is
+    # used): empty when the reporting currency was not a tie.
+    currency_tie: tuple[str, ...] = ()
 
 
 def _shift_year(d: date, years: int) -> date:
@@ -7496,13 +7724,27 @@ def _shift_year(d: date, years: int) -> date:
         return d.replace(year=d.year + years, day=28)
 
 
-def reporting_currency(annual: Iterable[RawFact]) -> tuple[str, int]:
+def _currency_counts(annual: Iterable[RawFact]) -> Counter[str]:
     counts = Counter(f.unit for f in annual
-                     if _CURRENCY.match(f.unit) and f.concept.startswith(("us-gaap:", "ifrs-full:")))
+                     if CURRENCY_UNIT.match(f.unit) and f.concept.startswith(("us-gaap:", "ifrs-full:")))
     if not counts:
         raise NormaliseError("no monetary facts: cannot identify the reporting currency")
-    currency = counts.most_common(1)[0][0]
+    return counts
+
+
+def reporting_currency(annual: Iterable[RawFact]) -> tuple[str, int]:
+    """The currency with most facts (a tie goes to the alphabetically first: see
+    ``currency_tie``) and how many facts are in any other."""
+    counts = _currency_counts(annual)
+    currency = min(counts, key=lambda unit: (-counts[unit], unit))
     return currency, sum(n for unit, n in counts.items() if unit != currency)
+
+
+def currency_tie(annual: Iterable[RawFact]) -> tuple[str, ...]:
+    counts = _currency_counts(annual)
+    top = max(counts.values())
+    tied = tuple(sorted(unit for unit, n in counts.items() if n == top))
+    return tied if len(tied) > 1 else ()
 
 
 def _matches(f: RawFact, line: ChartLine, unit: str) -> bool:
@@ -7526,6 +7768,8 @@ def normalise(
     annual = [f for f in raw if is_annual_form(f.form)]
     labels = build_year_labels(raw)
     currency, dropped = reporting_currency(annual)
+    tie = currency_tie(annual)
+    dropped += count_other_currency(raw, labels, currency)
     unit_for = {"currency": currency, "shares": "shares", "per_share": f"{currency}/shares"}
 
     index: dict[tuple[str, date], list[RawFact]] = defaultdict(list)
@@ -7535,8 +7779,10 @@ def normalise(
 
     # fiscal-year label -> period end (own annual filing preferred, else the latest end)
     ends_by_label: dict[int, list[date]] = defaultdict(list)
-    for end in labels.annual_ends:
+    for end in sorted(labels.annual_ends):
         ends_by_label[labels.label(end)[0]].append(end)
+    if not ends_by_label:
+        raise NormaliseError("no annual-duration flow in any annual report: no fiscal year to anchor")
     latest_label = max(ends_by_label)
     latest_end = max(ends_by_label[latest_label])
     window: dict[int, date] = {}
@@ -7551,6 +7797,9 @@ def normalise(
         else:
             window[label] = _shift_year(latest_end, label - latest_label)
 
+    instant_gates = instant_gate_concepts(chart, mapping)
+    balance_ends = frozenset(end for (_, end), fs in index.items()
+                             if any(f.start is None for f in fs))
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
     cover_check, cover_jump = _cover_check(raw)
 
@@ -7567,17 +7816,22 @@ def normalise(
                 company_id, source, line, label, end, unit, currency, labels, index,
                 mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
-                cover_jump, cover_check,
+                cover_jump, cover_check, instant_gates, balance_ends,
             )
             if label in collisions:
                 note = {"ends": [e.isoformat() for e in collisions[label]], "used": end.isoformat()}
                 fact = replace(fact, detail={**fact.detail, "label_collision": note})
+            elif fact.reason == NO_FILING_FOR_YEAR and (label + 1) in collisions:
+                # the year whose end was displaced by a label collision: not simply "no filing"
+                note = {"ends": [e.isoformat() for e in collisions[label + 1]],
+                        "displaced_by": label + 1}
+                fact = replace(fact, detail={**fact.detail, "label_collision": note})
             facts.append(fact)
     interim = interim_figures(
         company_id, raw, chart, mapping, currency=currency, labels=labels, unit_for=unit_for,
-        overrides=overrides_list, cover_jump=cover_jump, source=source)
+        overrides=overrides_list, cover_jump=cover_jump, cover_check=cover_check, source=source)
     return NormaliseResult(facts, currency, labels, dropped, splits, cover_check, cover_jump,
-                           tuple(interim), collisions)
+                           tuple(interim), collisions, tie)
 
 
 def _cover_check(raw: list[RawFact]) -> tuple[str, CoverJump | None]:
@@ -7592,6 +7846,9 @@ def _cover_check(raw: list[RawFact]) -> tuple[str, CoverJump | None]:
     last = max(annual, key=lambda f: (f.filed, f.accession))
     covers = [Obs(f.concept, f.value, f.accession, f.filed, None, f.form.endswith("/A"))
               for f in raw if f.concept == COVER_CONCEPT and f.unit == "shares"]
+    # Several different counts on one later cover (two classes): the larger decides, whatever the
+    # order the facts arrive in.
+    covers.sort(key=lambda o: (o.filed, o.accession, -o.value))
     baseline = {o.value: o for o in covers if o.accession == last.accession}
     if len(baseline) != 1:
         return "not_available", None
@@ -7612,9 +7869,18 @@ def _find_splits(index: dict[tuple[str, date], list[RawFact]], chart: Chart, map
     return detect_splits(jumps)
 
 
-def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date):
-    """Is a gate concept tagged for the period in a given filing?"""
+def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date,
+               instant_gates: frozenset[str]):
+    """Is a gate concept tagged for the period?
+
+    A duration gate (the minorities' share of profit) is judged against the newest filing that
+    reports the period. A balance gate (``MinorityInterest``) against the newest filing that
+    reports that balance at the period end: a 10-K omits the old balance sheets its income
+    statements still cover, so the newest filing of the period would read "untagged" for them.
+    """
     def tagged(gate: str, accession: str) -> bool:
+        if gate in instant_gates:
+            return any(f.start is None for f in index.get((gate, end), []))
         return any(f.accession == accession and (f.start is None or is_annual_duration(f.start, f.end))
                    for f in index.get((gate, end), []))
     return tagged
@@ -7622,7 +7888,7 @@ def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date):
 
 def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate, end: date,
                   line: ChartLine, unit: str) -> list[Obs]:
-    return [Obs(cand.concept, f.value * cand.sign, f.accession, f.filed, f.start,
+    return [Obs(cand.concept, signed(f.value, cand.sign), f.accession, f.filed, f.start,
                 f.form.endswith("/A"))
             for f in index.get((cand.concept, end), []) if _matches(f, line, unit)]
 
@@ -7632,6 +7898,7 @@ def _figure(
     currency: str, labels: YearLabels, index: dict[tuple[str, date], list[RawFact]],
     mapping: Mapping, active: list[Override], removed: list[Override], splits: list[SplitEvent],
     cover_jump: CoverJump | None = None, cover_check: str = "ok",
+    instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
 ) -> Fact:
     override_for = {o.key: o for o in active}
     # An override is the skill's explicit judgement for these periods: it outranks every mapped
@@ -7641,7 +7908,7 @@ def _figure(
         c for c in mapping.for_line(line.id) if c.concept not in override_for]
     usable, left_out = split_gated(
         [(c, _observations(index, c, end, line, unit)) for c in candidates],
-        _tagged_in(index, end))
+        _tagged_in(index, end, instant_gates))
     selection = select_value(usable)
 
     base: dict[str, Any] = dict(
@@ -7657,10 +7924,14 @@ def _figure(
         return Fact(**base, status=Status.MISSING, reason=NOT_TAGGED if own else NO_FILING_FOR_YEAR,
                     detail={"shadowed": left_out} if left_out else {})
     if selection.status == CONFLICT:
+        detail = conflict_detail(selection, active)
+        if left_out:
+            detail["shadowed"] = left_out
         return Fact(**base, status=Status.CONFLICT, reason=selection.reason or "conflict",
-                    detail=conflict_detail(selection, active))
+                    detail=detail)
 
-    assert selection.chosen is not None and selection.candidate is not None
+    if selection.chosen is None or selection.candidate is None:
+        raise NormaliseError(f"{line.id} {end}: a selection without a chosen value")
     chosen, cand = selection.chosen, selection.candidate
     flags: list[Flag] = []
     detail: dict[str, Any] = {}
@@ -7672,7 +7943,11 @@ def _figure(
         detail["override_id"] = override_for[cand.concept].id
         detail["override_semantic"] = override_for[cand.concept].semantic
     if cand.unless_tagged:  # a gated candidate was chosen: say which concepts were absent
-        detail["none_tagged"] = list(cand.unless_tagged)
+        # a balance gate is only "absent" if the year has a balance sheet to look in
+        unchecked = [g for g in cand.unless_tagged if g in instant_gates and end not in balance_ends]
+        detail["none_tagged"] = [g for g in cand.unless_tagged if g not in unchecked]
+        if unchecked:
+            detail["gate_unchecked"] = unchecked
     if selection.shadowed or left_out:  # other reported values that are not this figure
         detail["shadowed"] = [*selection.shadowed, *left_out]
     if per_unit and cover_jump:  # a split (or something as big) after the last annual report
@@ -7689,12 +7964,36 @@ def _figure(
             value = rebase(value, factor, shares=line.unit == "shares")
             detail["split_adjustment"] = {"factor": str(factor), "from_value": str(chosen.value),
                                           "latest_filing": chosen.accession}
+    if value != chosen.value:
+        detail["as_printed"] = str(chosen.value)
     if selection.status == RESTATED:
-        assert selection.original is not None
-        detail.update(original_value=str(selection.original.value),
+        if selection.original is None:
+            raise NormaliseError(f"{line.id} {end}: a restatement without an original")
+        filed_of = {o.accession: o.filed for _, obs in usable for o in obs}
+
+        def on_basis(printed: Decimal, filed: date) -> Decimal:
+            """A printed per-share/share figure on the basis of ``value`` (never guessed)."""
+            if not (per_unit and splits):
+                return printed
+            factor, unknown = basis_factor(filed, splits)
+            if unknown or factor == 1:
+                return printed
+            return rebase(printed, factor, shares=line.unit == "shares")
+
+        original = on_basis(selection.original.value, selection.original.filed)
+        history = []
+        for h in selection.history:
+            rebased = on_basis(Decimal(h["value"]), filed_of.get(h["document"], chosen.filed))
+            entry = {**h, "value": str(rebased)}
+            if rebased != Decimal(h["value"]):
+                entry["as_printed"] = h["value"]
+            history.append(entry)
+        detail.update(original_value=str(original),
                       original_document=selection.original.accession,
-                      restated_in=chosen.accession, history=selection.history)
-        if same_value(selection.original.value, chosen.value):
+                      restated_in=chosen.accession, history=history)
+        if original != selection.original.value:
+            detail["original_as_printed"] = str(selection.original.value)
+        if same_value(selection.original.value, chosen.value):  # as printed: a split is no return
             detail["reverted"] = True  # A, then B, then A again: restated twice, back to the start
         if per_unit and explained_by_split(
                 selection.original.value, chosen.value, per_share=line.unit == "per_share",
@@ -7746,9 +8045,11 @@ subtracted later, and only on one basis.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from valor.chart import Candidate, Chart, ChartLine, Mapping
@@ -7759,6 +8060,8 @@ from valor.sec.facts import RawFact
 from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
 from valor.splits import CoverJump
 
+CURRENCY_UNIT = re.compile(r"^[A-Z]{3}$")
+ANNUAL_FILING_FORMS = ("10-K", "10-K405", "10-KT", "20-F", "40-F")
 INTERIM_FORMS = ("10-Q", "10-QT")
 INTERIM_MIN_DAYS = 55  # a 13-week quarter is 91 days; shorter periods are not reported alone
 INTERIM_MAX_DAYS = 300  # nine months is about 273 days; a full year is 350+
@@ -7772,6 +8075,18 @@ def is_interim_duration(start: date | None, end: date) -> bool:
     return start is not None and INTERIM_MIN_DAYS <= (end - start).days <= INTERIM_MAX_DAYS
 
 
+def signed(value: Decimal, sign: int) -> Decimal:
+    """The value with the line's sign applied; zero stays plain zero (never ``-0``)."""
+    out = value * sign
+    return out if out else Decimal(0)
+
+
+def instant_gate_concepts(chart: Chart, mapping: Mapping) -> frozenset[str]:
+    """Concepts that are balances (instants), judged by the period-end balance, not by a report."""
+    return frozenset(c.concept for line in chart.lines if line.kind == "instant"
+                     for c in mapping.for_line(line.id))
+
+
 def months_of(start: date, end: date) -> int:
     return round((end - start).days / 30.44)
 
@@ -7780,25 +8095,17 @@ def interim_figures(
     company_id: str, raw: list[RawFact], chart: Chart, mapping: Mapping, *, currency: str,
     labels: YearLabels, unit_for: dict[str, str], overrides: Iterable[Override] = (),
     cover_jump: CoverJump | None = None, source: Source = Source.SEC_XBRL,
+    cover_check: str = "ok",
 ) -> list[Fact]:
-    annual_filings = [f.filed for f in raw if f.form in ("10-K", "10-K405", "10-KT", "20-F", "40-F")]
-    if not annual_filings or not labels.own:
+    scope = _scope(raw, labels)
+    if scope is None:
         return []
-    last_filed, last_end = max(annual_filings), max(labels.own)
-    last_label = labels.own[last_end]
-    reports = {f.accession: f for f in raw
-               if is_interim_form(f.form) and f.filed > last_filed}
-    if not reports:
-        return []
-
+    reports, last_end, last_label, in_scope = scope
     index: dict[tuple[str, date | None, date], list[RawFact]] = defaultdict(list)
-    for f in raw:
-        if f.accession not in reports:
-            continue
-        if f.start is None and f.end > last_end:  # a balance at an interim date
-            index[(f.concept, None, f.end)].append(f)
-        elif is_interim_duration(f.start, f.end):
-            index[(f.concept, f.start, f.end)].append(f)
+    for f in in_scope:
+        index[(f.concept, f.start, f.end)].append(f)
+    instant_gates = instant_gate_concepts(chart, mapping)
+    balance_ends = frozenset(end for _, start, end in index if start is None)
     periods = {(start, end) for _, start, end in index}
 
     active = [o for o in overrides if o.active and o.key_kind == "concept"]
@@ -7809,10 +8116,35 @@ def interim_figures(
                 continue
             fact = _figure(company_id, source, line, start, end, currency, unit_for, index,
                            mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
-                           reports, labels, last_end, last_label, cover_jump)
+                           reports, labels, last_end, last_label, cover_jump, cover_check,
+                           instant_gates, balance_ends)
             if fact:
                 facts.append(fact)
     return facts
+
+
+def _scope(raw: list[RawFact], labels: YearLabels):
+    """(10-Q reports after the last annual report, its end, its label, their facts that count)."""
+    annual_filings = [f.filed for f in raw if f.form in ANNUAL_FILING_FORMS]
+    if not annual_filings or not labels.own:
+        return None
+    last_filed, last_end = max(annual_filings), max(labels.own)
+    reports = {f.accession: f for f in raw if is_interim_form(f.form) and f.filed > last_filed}
+    if not reports:
+        return None
+    in_scope = [f for f in raw if f.accession in reports and (
+        (f.start is None and f.end > last_end)  # a balance at an interim date
+        or is_interim_duration(f.start, f.end))]
+    return reports, last_end, labels.own[last_end], in_scope
+
+
+def count_other_currency(raw: list[RawFact], labels: YearLabels, currency: str) -> int:
+    """Interim monetary facts in a currency other than the reporting one: left out, but counted."""
+    scope = _scope(raw, labels)
+    if scope is None:
+        return 0
+    return sum(1 for f in scope[3] if CURRENCY_UNIT.match(f.unit) and f.unit != currency
+               and f.concept.startswith(("us-gaap:", "ifrs-full:")))
 
 
 def _fiscal_year(end: date, labels: YearLabels, last_end: date, last_label: int) -> int:
@@ -7824,12 +8156,14 @@ def _fiscal_year(end: date, labels: YearLabels, last_end: date, last_label: int)
 
 
 def _tagged_in(index: dict[tuple[str, date | None, date], list[RawFact]], start: date | None,
-               end: date):
-    """Is a gate concept tagged for the period in a given 10-Q? A balance (``MinorityInterest``)
-    is an instant while the profit it qualifies is a duration, so both are looked up."""
+               end: date, instant_gates: frozenset[str]):
+    """Is a gate concept tagged for the period? A duration gate is judged against the newest 10-Q
+    reporting the period; a balance gate (``MinorityInterest``) against any 10-Q reporting that
+    balance at the period end (the newest one may only carry its own quarter-end balance)."""
     def tagged(gate: str, accession: str) -> bool:
-        return any(f.accession == accession
-                   for key in ((gate, start, end), (gate, None, end)) for f in index.get(key, []))
+        if gate in instant_gates:
+            return bool(index.get((gate, None, end)))
+        return any(f.accession == accession for f in index.get((gate, start, end), []))
     return tagged
 
 
@@ -7837,18 +8171,19 @@ def _figure(
     company_id: str, source: Source, line: ChartLine, start: date | None, end: date,
     currency: str, unit_for: dict[str, str], index: dict[tuple[str, date | None, date], list[RawFact]],
     mapping: Mapping, overrides: list[Override], reports: dict[str, RawFact], labels: YearLabels,
-    last_end: date, last_label: int, cover_jump: CoverJump | None,
+    last_end: date, last_label: int, cover_jump: CoverJump | None, cover_check: str = "ok",
+    instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
 ) -> Fact | None:
     unit = unit_for[line.unit]
     overridden = {o.key for o in overrides}
     candidates = [Candidate(o.key, o.sign, judgement=True, rank=-1) for o in overrides] + [
         c for c in mapping.for_line(line.id) if c.concept not in overridden]
     per_candidate = [
-        (cand, [Obs(cand.concept, f.value * cand.sign, f.accession, f.filed, f.start,
+        (cand, [Obs(cand.concept, signed(f.value, cand.sign), f.accession, f.filed, f.start,
                     f.form.endswith("/A"))
                 for f in index.get((cand.concept, start, end), []) if f.unit == unit])
         for cand in candidates]
-    usable, left_out = split_gated(per_candidate, _tagged_in(index, start, end))
+    usable, left_out = split_gated(per_candidate, _tagged_in(index, start, end, instant_gates))
     selection = select_value(usable)
     if selection is None and not left_out:  # an interim period the filings report for other lines
         return None
@@ -7870,13 +8205,25 @@ def _figure(
         return Fact(**base, status=Status.CONFLICT, reason=selection.reason or "conflict",
                     flags=(Flag.INTERIM,),
                     detail={**detail, **conflict_detail(selection, overrides)})
-    assert selection.chosen is not None and selection.candidate is not None
+    if selection.chosen is None or selection.candidate is None:
+        raise ValueError(f"{line.id} {end}: a selection without a chosen value")
     chosen = selection.chosen
     report = reports[chosen.accession]
     detail.update(form=report.form, filing_fp=report.fp, filed=chosen.filed.isoformat())
-    if line.unit in ("shares", "per_share") and cover_jump:
+    per_unit = line.unit in ("shares", "per_share")
+    if per_unit and cover_jump:
         return Fact(**base, status=Status.MISSING, reason=SPLIT_ADJUSTMENT_UNKNOWN,
-                    flags=(Flag.INTERIM,), detail=detail)
+                    flags=(Flag.INTERIM,),
+                    detail={**detail, "cover_count_jump": cover_jump.as_detail(),
+                            "as_printed": str(chosen.value)})
+    if per_unit and cover_check == "not_available":
+        detail["split_check"] = "cover_count_not_available"  # a later split cannot be ruled out
+    gate = selection.candidate.unless_tagged
+    if gate:  # a gated candidate was chosen: say which concepts were absent, and which not looked for
+        unchecked = [g for g in gate if g in instant_gates and end not in balance_ends]
+        detail["none_tagged"] = [g for g in gate if g not in unchecked]
+        if unchecked:
+            detail["gate_unchecked"] = unchecked
     flags = [Flag.INTERIM]
     if selection.candidate.judgement:
         flags.append(Flag.JUDGEMENT)
@@ -7885,7 +8232,8 @@ def _figure(
             detail.update(override_id=o.id, override_semantic=o.semantic)
     if selection.status == RESTATED:
         flags.append(Flag.RESTATED)
-        assert selection.original is not None
+        if selection.original is None:
+            raise ValueError(f"{line.id} {end}: a restatement without an original")
         detail.update(original_value=str(selection.original.value),
                       original_document=selection.original.accession, history=selection.history)
     return Fact(
@@ -7894,14 +8242,47 @@ def _figure(
         concept=selection.candidate.concept, flags=tuple(flags), detail=detail)
 ```
 
+Fichero `src/valor/overrides.py` (modificar: añadir `from valor.select import Selection` junto a `from valor.model import Fact`, y sustituir la función `override_effects` desde su `def` hasta la línea `out: dict[int, dict[str, Any]] = {}` (esta queda igual) por esto):
+
+```python
+def conflict_detail(selection: Selection, active: Iterable[Override]) -> dict[str, Any]:
+    """The detail of a figure left in conflict. When the conflicting concepts include the key of
+    active overrides (two overrides of different keys on one line), their ids are listed in
+    ``override_ids`` so that ``override_effects`` can say they did change the figure."""
+    detail: dict[str, Any] = {"alternatives": selection.alternatives}
+    concepts = {a["concept"] for a in selection.alternatives}
+    ids = sorted(o.id for o in active if o.key in concepts)
+    if ids:
+        detail["override_ids"] = ids
+    return detail
+
+
+def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> dict[int, dict[str, Any]]:
+    """What each override did to the stored figures: how many carry it, or why none does.
+
+    An override that changes nothing must say so (a typo in the concept, a range with no report,
+    a printed-label key that only PDF figures use): "applied" is never claimed without a figure.
+    A figure left in ``conflict:concepts`` by two colliding overrides lists both in
+    ``detail.override_ids`` and counts for each: they did change it.
+    """
+    used: Counter[int] = Counter()
+    for f in facts:
+        if not f.detail:
+            continue
+        if "override_id" in f.detail:
+            used[f.detail["override_id"]] += 1
+        for oid in f.detail.get("override_ids", ()):  # figures in conflict between overrides
+            used[oid] += 1
+```
+
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
 
 ```bash
-.venv/bin/python -m pytest tests/test_normalise.py tests/test_normalise_splits.py tests/test_interim.py -q
+.venv/bin/python -m pytest tests/test_overrides.py tests/test_normalise.py tests/test_normalise_splits.py tests/test_interim.py -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `82 passed` y `All checks passed!`.
+Esperado: `128 passed` (104 de los tres ficheros nuevos más los 24 de `tests/test_overrides.py`) y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

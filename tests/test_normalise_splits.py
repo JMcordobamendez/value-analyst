@@ -40,9 +40,24 @@ def test_a_period_re_based_by_a_later_filing_is_not_flagged_restated():
     r = run(RAW, years=5)
     f = pick(r, "shares_diluted", 2018)
     assert f.value == Decimal(1600 * M) and Flag.RESTATED not in f.flags
-    assert f.detail["split_restated"] is True and f.detail["original_value"] == str(400 * M)
+    assert f.detail["split_restated"] is True
+    # the original is on the same basis as the value; the printed figures stay available
+    assert f.detail["original_value"] == str(1600 * M) and f.detail["original_as_printed"] == str(400 * M)
     eps = pick(r, "eps_diluted", 2019)
     assert eps.value == Decimal("1.375") and Flag.RESTATED not in eps.flags
+
+
+def test_a_genuine_restatement_across_a_split_compares_values_on_one_basis():
+    raw = (revenue_and_shares(2018, {2018: (400 * M, "5.00"), 2017: (380 * M, "4.50")})
+           + revenue_and_shares(2019, {2019: (410 * M, "5.50"), 2018: (400 * M, "5.00"),
+                                       2017: (380 * M, "4.40")})
+           + revenue_and_shares(2020, {2020: (1700 * M, "1.60"), 2019: (1640 * M, "1.375")}))
+    f = pick(run(raw, years=5), "eps_diluted", 2017)
+    assert Flag.RESTATED in f.flags
+    assert (f.value, Decimal(f.detail["original_value"])) == (Decimal("1.10"), Decimal("1.125"))
+    assert (f.detail["as_printed"], f.detail["original_as_printed"]) == ("4.40", "4.50")
+    assert [Decimal(h["value"]) for h in f.detail["history"]] == [Decimal("1.125"), Decimal("1.10")]
+    assert [h["as_printed"] for h in f.detail["history"]] == ["4.50", "4.40"]
 
 
 def test_a_period_only_in_pre_split_filings_is_adjusted_by_the_engine_and_says_so():
@@ -164,3 +179,12 @@ def test_two_different_cover_counts_in_the_last_report_are_not_a_baseline():
     raw = PLAIN + [cover(60 * M, accn="A2021", filed=FILED[2021]),
                    cover(400 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
     assert run(raw, years=2).cover_check == "not_available"
+
+
+def test_the_cover_check_does_not_depend_on_the_order_of_the_covers_of_one_filing():
+    # Two different counts on the cover of the same later filing (two classes): the larger one
+    # decides, always, whatever order the facts arrive in.
+    later = [cover(400 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022),
+             cover(100 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
+    for order in (later, later[::-1]):
+        assert run(PLAIN + order, years=2).cover_check == "jump"

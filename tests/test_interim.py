@@ -166,7 +166,8 @@ def test_per_share_interim_figures_are_missing_when_the_cover_count_shows_a_spli
 
 
 def test_the_condition_of_an_interim_figure_is_judged_against_the_newest_10q_reporting_the_period():
-    # The nine months to 30 Jun 2022 sit in the 10-Q of that quarter (which tags minorities) and
+    # The nine months to 30 Jun 2022 sit in the 10-Q of that quarter (which tags the minorities'
+    # share of profit) and
     # again, as the comparative, in the next year's 10-Q (which no longer tags them: renamed).
     # The gate is judged against the newest report, so NetIncomeLoss is the profit; judged against
     # ANY report it would be left out and the profit lost.
@@ -174,7 +175,7 @@ def test_the_condition_of_an_interim_figure_is_judged_against_the_newest_10q_rep
     newer = dict(accn="Q3-23", fy=2023, filed="2023-08-01", form="10-Q", fp="Q3")
     raw = BASE + [
         flow("NetIncomeLoss", 2022, 21 * M, **nine, **Q3),
-        inst("MinorityInterest", 2022, 1 * M, end="2022-06-30", **Q3),
+        flow("NetIncomeLossAttributableToNoncontrollingInterest", 2022, 1 * M, **nine, **Q3),
         flow("NetIncomeLoss", 2023, 21 * M, **nine, **newer)]
     [profit] = [f for f in run(raw, years=3).interim
                 if f.line_item == "net_profit" and f.period_end == "2022-06-30"]
@@ -207,11 +208,11 @@ def test_an_interim_override_outranks_a_standard_concept_instead_of_tying_with_i
 
 def test_a_10q_a_supersedes_the_10q_it_amends_filed_the_same_day():
     period = dict(start="2022-04-01", end="2022-06-30")
-    amended = dict(Q3, accn="Q3-22/A", form="10-Q/A")
+    amended = dict(Q3, accn="0Q3-22/A", form="10-Q/A")  # sorts before the original's accession
     raw = BASE + [flow("Revenues", 2022, 33 * M, **period, **Q3),
                   flow("Revenues", 2022, 34 * M, **period, **amended)]
     [f] = run(raw, years=3).interim
-    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(34 * M), "Q3-22/A")
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(34 * M), "0Q3-22/A")
     assert f.flags == (Flag.INTERIM, Flag.RESTATED)
 
 
@@ -240,3 +241,75 @@ def test_two_interim_overrides_that_collide_name_both():
     [f] = [f for f in r.interim if f.line_item == "gross_profit"]
     assert (f.status, f.reason, f.detail["override_ids"]) == (
         Status.CONFLICT, "conflict:concepts", [3, 4])
+
+
+def test_the_minority_balance_gate_of_a_10q_needs_the_balance_at_that_period_end():
+    # A 10-Q has the balance of its own quarter end, not of the comparative column's: the prior
+    # year's column is judged without it and says the balance was not looked for.
+    raw = BASE + [
+        flow("NetIncomeLoss", 2022, 7 * M, start="2022-04-01", end="2022-06-30", **Q3),
+        flow("NetIncomeLoss", 2022, 6 * M, start="2021-04-01", end="2021-06-30", **Q3),
+        inst("MinorityInterest", 2022, 1 * M, end="2022-06-30", **Q3)]
+    profit = {f.period_end: f for f in run(raw, years=3).interim if f.line_item == "net_profit"}
+    assert profit["2022-06-30"].status == Status.MISSING
+    prior = profit["2021-06-30"]
+    assert (prior.status, prior.value) == (Status.OFFICIAL, Decimal(6 * M))
+    assert prior.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in prior.detail["none_tagged"]
+
+
+def test_the_minority_share_of_profit_gate_also_works_in_a_10q():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("NetIncomeLoss", 2022, 7 * M, **period, **Q3),
+                  flow("NetIncomeLossAttributableToNoncontrollingInterest", 2022, 1 * M, **period,
+                       **Q3)]
+    [profit] = [f for f in run(raw, years=3).interim if f.line_item == "net_profit"]
+    assert profit.status == Status.MISSING
+    assert profit.detail["shadowed"][0]["why"] == (
+        "gate:us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")
+
+
+def test_diluted_share_counts_of_a_10q_are_missing_too_when_the_cover_shows_a_split():
+    raw = BASE + [
+        flow("WeightedAverageNumberOfDilutedSharesOutstanding", 2022, 10_000_000, unit="shares",
+             start="2022-04-01", end="2022-06-30", **Q3),
+        cover(10_000_000, accn="A2021", filed="2021-11-01"),
+        cover(40_000_000, accn="Q3-22", filed="2022-08-01", form="10-Q", fy=2022)]
+    [shares] = [f for f in run(raw, years=3).interim if f.line_item == "shares_diluted"]
+    assert (shares.status, shares.reason) == (Status.MISSING, "split_adjustment_unknown")
+    assert shares.detail["cover_count_jump"]["latest_filing"] == "Q3-22"
+    assert shares.detail["as_printed"] == "10000000"
+
+
+def test_an_interim_per_share_figure_says_when_the_cover_count_could_not_be_checked():
+    raw = BASE + [flow("EarningsPerShareDiluted", 2022, "0.30", unit="USD/shares",
+                       start="2022-04-01", end="2022-06-30", **Q3)]
+    [eps] = [f for f in run(raw, years=3).interim if f.line_item == "eps_diluted"]
+    assert eps.status == Status.OFFICIAL
+    assert eps.detail["split_check"] == "cover_count_not_available"
+
+
+def test_a_10qt_transition_report_is_an_interim_report():
+    raw = BASE + [flow("Revenues", 2022, 5 * M, start="2022-04-01", end="2022-06-30",
+                       **dict(Q3, form="10-QT"))]
+    assert len(run(raw, years=3).interim) == 1
+
+
+def test_the_last_annual_report_may_be_a_10k405_and_an_older_10q_is_then_not_kept():
+    last = flow("Revenues", 2022, 130 * M, form="10-K405", accn="A2022", fy=2022,
+                filed="2022-11-01")
+    q = flow("Revenues", 2022, 5 * M, start="2022-04-01", end="2022-06-30", **Q3)  # filed 2022-08-01
+    assert run(BASE + [last, q], years=3).interim == ()
+
+
+def test_interim_facts_in_another_currency_are_dropped_and_counted():
+    jpy = flow("Revenues", 2022, 5 * M, unit="JPY", start="2022-04-01", end="2022-06-30", **Q3)
+    r = run(BASE + [jpy], years=3)
+    assert r.interim == () and r.dropped_other_currency == 1
+
+
+def test_a_zero_interim_outflow_is_zero_not_negative_zero():
+    raw = BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2022, 0,
+                       start="2022-04-01", end="2022-06-30", **Q3)]
+    [f] = [f for f in run(raw, years=3).interim if f.line_item == "capex_ppe"]
+    assert str(f.value) == "0"

@@ -18,6 +18,22 @@ BASE = [
 ]
 
 
+def test_an_own_period_end_is_preferred_to_a_later_comparative_only_one_of_the_same_label():
+    # The FY2022 report also shows a column ending 15 Jan 2022: it rounds to fiscal 2021 but is no
+    # report's own period, so it must not stand in for 30 Sep 2021.
+    new = dict(fy=2022, accn="A2022", filed="2022-11-01")
+    odd = flow("Revenues", 0, 7, start="2021-01-16", end="2022-01-15", **new)
+    raw = BASE + [flow("Revenues", 2022, 130_000_000, **new), odd]
+    f = pick(run(raw, years=3), "revenue", 2021)
+    assert (f.period_end, f.value) == ("2021-09-30", Decimal(120_000_000))
+
+
+def test_a_missing_year_before_a_leap_day_end_is_shifted_to_a_real_date():
+    raw = [flow("Revenues", 2023, 5, fy=2023, accn="L", filed="2024-04-01",
+                start="2023-03-01", end="2024-02-29")]
+    assert pick(run(raw, years=2), "revenue", 2022).period_end == "2023-02-28"
+
+
 def test_each_period_gets_its_own_fiscal_year_and_the_latest_filing_provenance():
     r = run(BASE, years=3)
     assert [pick(r, "revenue", y).value for y in (2019, 2020, 2021)] == [
@@ -44,8 +60,8 @@ def test_missing_reasons_distinguish_not_tagged_from_no_filing():
     assert (older.status, older.reason, older.value) == (
         Status.MISSING, "no_filing_for_year", None)
     assert older.period_end == "2017-09-30"  # shifted from the latest known period end
-    assert pick(r, "revenue", 2018).reason == "no_filing_for_year"  # comparative-only year? no:
     # 2018 has no own filing and no data in this synthetic company either
+    assert pick(r, "revenue", 2018).reason == "no_filing_for_year"
 
 
 def test_comparative_only_year_is_available_but_flagged_as_derived():
@@ -142,9 +158,10 @@ def test_two_original_filings_of_the_same_day_that_disagree_are_a_conflict():
 
 
 def test_a_10k_a_supersedes_the_original_filed_the_same_day():
-    raw = BASE + [flow("Revenues", 2021, 118_000_000, accn="A2021/A", form="10-K/A")]
+    # the amendment's accession sorts BEFORE the original's: only the amendment mark orders it
+    raw = BASE + [flow("Revenues", 2021, 118_000_000, accn="0A2021/A", form="10-K/A")]
     f = pick(run(raw, years=3), "revenue", 2021)
-    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(118_000_000), "A2021/A")
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(118_000_000), "0A2021/A")
     assert f.flags == (Flag.RESTATED,) and f.detail["original_document"] == "A2021"
 
 
@@ -176,6 +193,31 @@ def test_facts_in_a_foreign_currency_are_dropped_and_counted():
     r = run(raw, years=3)
     assert r.currency == "USD" and r.dropped_other_currency == 1
     assert pick(r, "revenue", 2021).value == Decimal(120_000_000)
+
+
+def test_only_the_standard_taxonomies_decide_the_reporting_currency():
+    ext = [flow(f"Ext{i}", 2021, 1, unit="JPY", prefix="acme") for i in range(6)]
+    r = run(BASE + ext, years=3)
+    assert (r.currency, r.dropped_other_currency) == ("USD", 0)
+
+
+def test_a_currency_tie_is_decided_alphabetically_and_recorded_whatever_the_input_order():
+    usd, eur = flow("Revenues", 2021, 1), flow("Revenues", 2021, 1, unit="EUR")
+    for raw in ([usd, eur], [eur, usd]):
+        r = run(raw, years=1)
+        assert (r.currency, r.currency_tie) == ("EUR", ("EUR", "USD"))
+    assert run(BASE, years=3).currency_tie == ()
+
+
+def test_no_annual_flow_at_all_is_a_normalise_error_not_a_crash():
+    with pytest.raises(NormaliseError, match="annual"):
+        run([inst("Assets", 2021, 500)])
+
+
+def test_a_zero_outflow_is_zero_not_negative_zero():
+    f = pick(run(BASE + [flow("PaymentsToAcquirePropertyPlantAndEquipment", 2021, 0)], years=3),
+             "capex_ppe", 2021)
+    assert str(f.value) == "0"
 
 
 def test_no_monetary_facts_is_an_error():
@@ -238,12 +280,46 @@ MINORITY_TAGS = _minority_tags()
 
 def test_net_profit_is_net_income_for_a_filer_that_tags_no_minorities():
     # Apple-like: NetIncomeLoss only. It is the profit, and also the parent's share.
-    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000)], years=3)
+    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000), inst("Assets", 2021, 500_000_000)],
+            years=3)
     profit, attrib = pick(r, "net_profit", 2021), pick(r, "net_profit_attrib", 2021)
     assert (profit.status, profit.value) == (Status.OFFICIAL, Decimal(20_000_000))
     assert (profit.concept, profit.detail["none_tagged"]) == ("us-gaap:NetIncomeLoss",
                                                               MINORITY_TAGS)
     assert attrib.value == profit.value and "none_tagged" not in attrib.detail
+
+
+def test_net_profit_says_the_gate_balance_was_not_looked_for_when_the_year_has_no_balance_sheet():
+    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000)], years=3)
+    profit = pick(r, "net_profit", 2021)
+    assert profit.value == Decimal(20_000_000)
+    assert profit.detail["gate_unchecked"] == ["us-gaap:MinorityInterest"]
+    assert "us-gaap:MinorityInterest" not in profit.detail["none_tagged"]
+
+
+def test_the_balance_of_minorities_is_found_in_a_filing_that_is_not_the_newest():
+    # A 10-K carries two balance sheets but three income statements: the oldest year's minority
+    # balance is only in the middle report. Judging the gate against the newest filing alone
+    # would take the parent's share for the profit of that year.
+    def ni(year, fy):
+        return flow("NetIncomeLoss", year, 39, fy=fy)
+    raw = BASE + [ni(2019, 2019), ni(2020, 2020), ni(2019, 2020), ni(2021, 2021), ni(2020, 2021),
+                  ni(2019, 2021),
+                  inst("MinorityInterest", 2019, 1, fy=2019), inst("MinorityInterest", 2020, 1, fy=2020),
+                  inst("MinorityInterest", 2019, 1, fy=2020), inst("MinorityInterest", 2021, 1, fy=2021),
+                  inst("MinorityInterest", 2020, 1, fy=2021)]
+    r = run(raw, years=3)
+    for year in (2019, 2020, 2021):
+        f = pick(r, "net_profit", year)
+        assert (f.status, f.reason) == (Status.MISSING, "not_tagged"), year
+        assert f.detail["shadowed"][0]["why"] == "gate:us-gaap:MinorityInterest"
+
+
+def test_a_quarterly_minority_figure_inside_a_10k_is_not_the_annual_gate():
+    quarter = flow("NetIncomeLossAttributableToNoncontrollingInterest", 2021, 1, start="2021-07-01")
+    f = pick(run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000), quarter], years=3),
+             "net_profit", 2021)
+    assert (f.status, f.value) == (Status.OFFICIAL, Decimal(20_000_000))
 
 
 def test_a_filer_with_minorities_keeps_profit_and_the_parents_share_apart():
@@ -373,6 +449,17 @@ def test_a_value_left_out_by_a_condition_is_also_traced_on_a_figure_that_has_a_v
          "why": "gate:us-gaap:MinorityInterest"}]
 
 
+def test_a_conflicting_figure_still_lists_the_values_a_condition_left_out():
+    raw = BASE + [flow("ProfitLoss", 2021, 22_000_000), flow("ProfitLoss", 2021, 23_000_000,
+                                                              accn="B2021"),
+                  flow("NetIncomeLoss", 2021, 20_000_000), inst("MinorityInterest", 2021, 5_000)]
+    f = pick(run(raw, years=3), "net_profit", 2021)
+    assert f.status == Status.CONFLICT
+    assert f.detail["shadowed"] == [
+        {"concept": "us-gaap:NetIncomeLoss", "value": "20000000", "document": "A2021",
+         "why": "gate:us-gaap:MinorityInterest"}]
+
+
 # ---- two overrides on one line -------------------------------------------------------------
 
 
@@ -380,9 +467,10 @@ def test_two_overrides_that_collide_on_one_line_are_a_conflict_that_names_both()
     raw = BASE + [EXT, flow("OtherSubscriptions", 2021, 35_000_000, prefix="acme")]
     first = override("active", oid=7)
     second = override("active", key="acme:OtherSubscriptions", oid=8)
-    f = pick(run(raw, overrides=[first, second], years=3), "gross_profit", 2021)
+    silent = override("active", key="acme:ReportsNothing", oid=9)  # reports nothing: not a party
+    f = pick(run(raw, overrides=[silent, second, first], years=3), "gross_profit", 2021)
     assert (f.status, f.reason) == (Status.CONFLICT, "conflict:concepts")
-    assert f.detail["override_ids"] == [7, 8]
+    assert f.detail["override_ids"] == [7, 8]  # sorted, whatever the order they were given in
 
 
 def test_a_conflict_between_standard_concepts_names_no_override():
@@ -405,6 +493,26 @@ def test_two_own_period_ends_with_the_same_label_are_recorded_not_dropped_silent
     assert f.value == Decimal(120_000_000)  # the latest end stands in for the label
     assert f.detail["label_collision"] == {"ends": ["2020-09-30", "2021-09-30"],
                                            "used": "2021-09-30"}
+
+
+def test_three_own_ends_with_one_label_are_listed_in_date_order():
+    raw = [flow("Revenues", 2019, 1, fy=2021, accn="X1", filed=FILED[2019]),
+           flow("Revenues", 2020, 2, fy=2021, accn="X2", filed=FILED[2020]),
+           flow("Revenues", 2021, 3, fy=2021, accn="X3")]
+    assert run(raw, years=1).label_collisions == {
+        2021: (D("2019-09-30"), D("2020-09-30"), D("2021-09-30"))}
+
+
+def test_the_year_a_label_collision_displaced_carries_the_trace_not_a_bare_missing():
+    # 52/53-week years: the shifted date of the displaced year is not in the data at all.
+    raw = [flow("Revenues", 2020, 110, fy=2021, accn="X2020", filed=FILED[2020],
+                start="2019-10-06", end="2020-10-03"),
+           flow("Revenues", 2021, 120, fy=2021, accn="X2021", start="2020-10-04", end="2021-10-02")]
+    r = run(raw, years=2)
+    f = pick(r, "revenue", 2020)
+    assert (f.status, f.reason) == (Status.MISSING, "no_filing_for_year")
+    assert f.detail["label_collision"]["displaced_by"] == 2021
+    assert f.detail["label_collision"]["ends"] == ["2020-10-03", "2021-10-02"]
 
 
 def test_no_label_collision_is_reported_for_a_normal_company():
@@ -436,6 +544,8 @@ def test_extension_concepts_are_gaps_until_an_override_targets_them():
         ("acme:SubscriptionRevenue", "2021-09-30", "no_mapping")]
     assert extension_gaps(raw, [override("active")]) == []
     assert len(extension_gaps(raw, [override("removed")])) == 1  # undone: a gap again
+    elsewhere = override("active", start="2018-01-01", end="2020-12-31")  # not this year
+    assert len(extension_gaps(raw, [elsewhere])) == 1
 
 
 def test_restricted_cash_and_client_funds_stay_out_of_cash():

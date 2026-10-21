@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
-import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from valor.chart import Candidate, Chart, ChartLine, Mapping
-from valor.interim import interim_figures
+from valor.interim import (
+    CURRENCY_UNIT,
+    count_other_currency,
+    instant_gate_concepts,
+    interim_figures,
+    signed,
+)
 from valor.model import (
     NO_FILING_FOR_YEAR,
     NO_MAPPING,
@@ -38,7 +44,6 @@ from valor.splits import (
     share_count_jumps,
 )
 
-_CURRENCY = re.compile(r"^[A-Z]{3}$")
 _STANDARD_PREFIXES = tuple(f"{t}:" for t in TAXONOMIES)
 
 
@@ -64,6 +69,9 @@ class NormaliseResult:
     # label -> those ends. The latest end stands in for the label; each of its figures says so in
     # ``detail.label_collision``, so a year is never dropped without a trace.
     label_collisions: dict[int, tuple[date, ...]] = field(default_factory=dict)
+    # Currencies with exactly as many monetary facts as the one chosen (the alphabetically first is
+    # used): empty when the reporting currency was not a tie.
+    currency_tie: tuple[str, ...] = ()
 
 
 def _shift_year(d: date, years: int) -> date:
@@ -73,13 +81,27 @@ def _shift_year(d: date, years: int) -> date:
         return d.replace(year=d.year + years, day=28)
 
 
-def reporting_currency(annual: Iterable[RawFact]) -> tuple[str, int]:
+def _currency_counts(annual: Iterable[RawFact]) -> Counter[str]:
     counts = Counter(f.unit for f in annual
-                     if _CURRENCY.match(f.unit) and f.concept.startswith(("us-gaap:", "ifrs-full:")))
+                     if CURRENCY_UNIT.match(f.unit) and f.concept.startswith(("us-gaap:", "ifrs-full:")))
     if not counts:
         raise NormaliseError("no monetary facts: cannot identify the reporting currency")
-    currency = counts.most_common(1)[0][0]
+    return counts
+
+
+def reporting_currency(annual: Iterable[RawFact]) -> tuple[str, int]:
+    """The currency with most facts (a tie goes to the alphabetically first: see
+    ``currency_tie``) and how many facts are in any other."""
+    counts = _currency_counts(annual)
+    currency = min(counts, key=lambda unit: (-counts[unit], unit))
     return currency, sum(n for unit, n in counts.items() if unit != currency)
+
+
+def currency_tie(annual: Iterable[RawFact]) -> tuple[str, ...]:
+    counts = _currency_counts(annual)
+    top = max(counts.values())
+    tied = tuple(sorted(unit for unit, n in counts.items() if n == top))
+    return tied if len(tied) > 1 else ()
 
 
 def _matches(f: RawFact, line: ChartLine, unit: str) -> bool:
@@ -103,6 +125,8 @@ def normalise(
     annual = [f for f in raw if is_annual_form(f.form)]
     labels = build_year_labels(raw)
     currency, dropped = reporting_currency(annual)
+    tie = currency_tie(annual)
+    dropped += count_other_currency(raw, labels, currency)
     unit_for = {"currency": currency, "shares": "shares", "per_share": f"{currency}/shares"}
 
     index: dict[tuple[str, date], list[RawFact]] = defaultdict(list)
@@ -112,8 +136,10 @@ def normalise(
 
     # fiscal-year label -> period end (own annual filing preferred, else the latest end)
     ends_by_label: dict[int, list[date]] = defaultdict(list)
-    for end in labels.annual_ends:
+    for end in sorted(labels.annual_ends):
         ends_by_label[labels.label(end)[0]].append(end)
+    if not ends_by_label:
+        raise NormaliseError("no annual-duration flow in any annual report: no fiscal year to anchor")
     latest_label = max(ends_by_label)
     latest_end = max(ends_by_label[latest_label])
     window: dict[int, date] = {}
@@ -128,6 +154,9 @@ def normalise(
         else:
             window[label] = _shift_year(latest_end, label - latest_label)
 
+    instant_gates = instant_gate_concepts(chart, mapping)
+    balance_ends = frozenset(end for (_, end), fs in index.items()
+                             if any(f.start is None for f in fs))
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
     cover_check, cover_jump = _cover_check(raw)
 
@@ -144,17 +173,22 @@ def normalise(
                 company_id, source, line, label, end, unit, currency, labels, index,
                 mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
-                cover_jump, cover_check,
+                cover_jump, cover_check, instant_gates, balance_ends,
             )
             if label in collisions:
                 note = {"ends": [e.isoformat() for e in collisions[label]], "used": end.isoformat()}
                 fact = replace(fact, detail={**fact.detail, "label_collision": note})
+            elif fact.reason == NO_FILING_FOR_YEAR and (label + 1) in collisions:
+                # the year whose end was displaced by a label collision: not simply "no filing"
+                note = {"ends": [e.isoformat() for e in collisions[label + 1]],
+                        "displaced_by": label + 1}
+                fact = replace(fact, detail={**fact.detail, "label_collision": note})
             facts.append(fact)
     interim = interim_figures(
         company_id, raw, chart, mapping, currency=currency, labels=labels, unit_for=unit_for,
-        overrides=overrides_list, cover_jump=cover_jump, source=source)
+        overrides=overrides_list, cover_jump=cover_jump, cover_check=cover_check, source=source)
     return NormaliseResult(facts, currency, labels, dropped, splits, cover_check, cover_jump,
-                           tuple(interim), collisions)
+                           tuple(interim), collisions, tie)
 
 
 def _cover_check(raw: list[RawFact]) -> tuple[str, CoverJump | None]:
@@ -169,6 +203,9 @@ def _cover_check(raw: list[RawFact]) -> tuple[str, CoverJump | None]:
     last = max(annual, key=lambda f: (f.filed, f.accession))
     covers = [Obs(f.concept, f.value, f.accession, f.filed, None, f.form.endswith("/A"))
               for f in raw if f.concept == COVER_CONCEPT and f.unit == "shares"]
+    # Several different counts on one later cover (two classes): the larger decides, whatever the
+    # order the facts arrive in.
+    covers.sort(key=lambda o: (o.filed, o.accession, -o.value))
     baseline = {o.value: o for o in covers if o.accession == last.accession}
     if len(baseline) != 1:
         return "not_available", None
@@ -189,9 +226,18 @@ def _find_splits(index: dict[tuple[str, date], list[RawFact]], chart: Chart, map
     return detect_splits(jumps)
 
 
-def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date):
-    """Is a gate concept tagged for the period in a given filing?"""
+def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date,
+               instant_gates: frozenset[str]):
+    """Is a gate concept tagged for the period?
+
+    A duration gate (the minorities' share of profit) is judged against the newest filing that
+    reports the period. A balance gate (``MinorityInterest``) against the newest filing that
+    reports that balance at the period end: a 10-K omits the old balance sheets its income
+    statements still cover, so the newest filing of the period would read "untagged" for them.
+    """
     def tagged(gate: str, accession: str) -> bool:
+        if gate in instant_gates:
+            return any(f.start is None for f in index.get((gate, end), []))
         return any(f.accession == accession and (f.start is None or is_annual_duration(f.start, f.end))
                    for f in index.get((gate, end), []))
     return tagged
@@ -199,7 +245,7 @@ def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date):
 
 def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate, end: date,
                   line: ChartLine, unit: str) -> list[Obs]:
-    return [Obs(cand.concept, f.value * cand.sign, f.accession, f.filed, f.start,
+    return [Obs(cand.concept, signed(f.value, cand.sign), f.accession, f.filed, f.start,
                 f.form.endswith("/A"))
             for f in index.get((cand.concept, end), []) if _matches(f, line, unit)]
 
@@ -209,6 +255,7 @@ def _figure(
     currency: str, labels: YearLabels, index: dict[tuple[str, date], list[RawFact]],
     mapping: Mapping, active: list[Override], removed: list[Override], splits: list[SplitEvent],
     cover_jump: CoverJump | None = None, cover_check: str = "ok",
+    instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
 ) -> Fact:
     override_for = {o.key: o for o in active}
     # An override is the skill's explicit judgement for these periods: it outranks every mapped
@@ -218,7 +265,7 @@ def _figure(
         c for c in mapping.for_line(line.id) if c.concept not in override_for]
     usable, left_out = split_gated(
         [(c, _observations(index, c, end, line, unit)) for c in candidates],
-        _tagged_in(index, end))
+        _tagged_in(index, end, instant_gates))
     selection = select_value(usable)
 
     base: dict[str, Any] = dict(
@@ -234,10 +281,14 @@ def _figure(
         return Fact(**base, status=Status.MISSING, reason=NOT_TAGGED if own else NO_FILING_FOR_YEAR,
                     detail={"shadowed": left_out} if left_out else {})
     if selection.status == CONFLICT:
+        detail = conflict_detail(selection, active)
+        if left_out:
+            detail["shadowed"] = left_out
         return Fact(**base, status=Status.CONFLICT, reason=selection.reason or "conflict",
-                    detail=conflict_detail(selection, active))
+                    detail=detail)
 
-    assert selection.chosen is not None and selection.candidate is not None
+    if selection.chosen is None or selection.candidate is None:
+        raise NormaliseError(f"{line.id} {end}: a selection without a chosen value")
     chosen, cand = selection.chosen, selection.candidate
     flags: list[Flag] = []
     detail: dict[str, Any] = {}
@@ -249,7 +300,11 @@ def _figure(
         detail["override_id"] = override_for[cand.concept].id
         detail["override_semantic"] = override_for[cand.concept].semantic
     if cand.unless_tagged:  # a gated candidate was chosen: say which concepts were absent
-        detail["none_tagged"] = list(cand.unless_tagged)
+        # a balance gate is only "absent" if the year has a balance sheet to look in
+        unchecked = [g for g in cand.unless_tagged if g in instant_gates and end not in balance_ends]
+        detail["none_tagged"] = [g for g in cand.unless_tagged if g not in unchecked]
+        if unchecked:
+            detail["gate_unchecked"] = unchecked
     if selection.shadowed or left_out:  # other reported values that are not this figure
         detail["shadowed"] = [*selection.shadowed, *left_out]
     if per_unit and cover_jump:  # a split (or something as big) after the last annual report
@@ -266,12 +321,36 @@ def _figure(
             value = rebase(value, factor, shares=line.unit == "shares")
             detail["split_adjustment"] = {"factor": str(factor), "from_value": str(chosen.value),
                                           "latest_filing": chosen.accession}
+    if value != chosen.value:
+        detail["as_printed"] = str(chosen.value)
     if selection.status == RESTATED:
-        assert selection.original is not None
-        detail.update(original_value=str(selection.original.value),
+        if selection.original is None:
+            raise NormaliseError(f"{line.id} {end}: a restatement without an original")
+        filed_of = {o.accession: o.filed for _, obs in usable for o in obs}
+
+        def on_basis(printed: Decimal, filed: date) -> Decimal:
+            """A printed per-share/share figure on the basis of ``value`` (never guessed)."""
+            if not (per_unit and splits):
+                return printed
+            factor, unknown = basis_factor(filed, splits)
+            if unknown or factor == 1:
+                return printed
+            return rebase(printed, factor, shares=line.unit == "shares")
+
+        original = on_basis(selection.original.value, selection.original.filed)
+        history = []
+        for h in selection.history:
+            rebased = on_basis(Decimal(h["value"]), filed_of.get(h["document"], chosen.filed))
+            entry = {**h, "value": str(rebased)}
+            if rebased != Decimal(h["value"]):
+                entry["as_printed"] = h["value"]
+            history.append(entry)
+        detail.update(original_value=str(original),
                       original_document=selection.original.accession,
-                      restated_in=chosen.accession, history=selection.history)
-        if same_value(selection.original.value, chosen.value):
+                      restated_in=chosen.accession, history=history)
+        if original != selection.original.value:
+            detail["original_as_printed"] = str(selection.original.value)
+        if same_value(selection.original.value, chosen.value):  # as printed: a split is no return
             detail["reverted"] = True  # A, then B, then A again: restated twice, back to the start
         if per_unit and explained_by_split(
                 selection.original.value, chosen.value, per_share=line.unit == "per_share",
