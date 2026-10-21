@@ -512,7 +512,52 @@ Workflow:
 7. Assemble the note: engine tables pasted unchanged, prose around them;
    render the references with `valor render-note`.
 8. **Note check:** run `valor check-note <note.md> <run.json>` on the
-   rendered note. The note is final only when it passes.
+   rendered note.
+9. **Interrogation** (below). The note is final only when check-note passes
+   on the note as it stands after the interrogation.
+
+### Interrogation (skill)
+
+Josemi's request (2026-10-21): once the note passes check-note, auditors
+try to break it, asking questions the analyst must answer one by one, so
+that nothing stands only because the analyst wrote it.
+
+- **Auditors.** Three subagents on different models (Sonnet, Opus, Fable,
+  as in `expert-witness`), each blind to the others and to the analyst's
+  reasoning. Each gets a copy of the run in a scratch directory (the note,
+  `run.json`, `check.json` and the stored documents' text) and the
+  read-only `valor` commands. They never get vault access (the vault holds
+  live credentials).
+- **Questions.** Each auditor returns at most 10 questions, each anchored
+  to one sentence, figure or table cell of the note and typed:
+  - *dato*: where does this figure come from, and is it the right line,
+    year and basis (IFRS 16, restatement, scale)?
+  - *cita*: does the quoted passage actually support the claim, and in
+    context?
+  - *juicio*: what evidence supports this moat, Lynch category, Fisher
+    point or competitor choice, and what figure would contradict it?
+  - *omisión*: a risk, red flag or gap the note does not mention.
+  Duplicate questions across auditors are merged by the analyst, keeping
+  every asker.
+- **Answers.** The analyst (the main session, not an auditor) answers each
+  question with one of three outcomes, never with prose alone:
+  - **sostenida**: backed by a `{{valor:…}}` reference, a `[cita: …]` that
+    check-note accepts, or an engine command whose output is saved with
+    the answer;
+  - **corregida**: the note is changed (figure, wording, mark or
+    conclusion), and the change is named;
+  - **no lo sé**: the claim is withdrawn or downgraded to judgement and
+    moves to section 9 «Lo que no sé».
+- **Judging.** Each answer goes back to the auditor who asked, who marks it
+  satisfied or not with a reason. An unsatisfied answer gets one more
+  round (a follow-up question and answer); if it is still unsatisfied the
+  claim is treated as **no lo sé**. No third round.
+- **Record.** The questions, answers, outcomes and verdicts become section
+  10 «Interrogatorio» of the note, as a table (question, type, asker,
+  outcome, verdict), and are saved as `<note>.interrogation.json`. That
+  section is inside the note, so check-note covers its numbers too.
+- **Then** `render-note` and `check-note` run again on the corrected note.
+- **Hermes (phase 2)** gets its own version in its own spec.
 
 ### Note check (engine)
 
@@ -576,7 +621,8 @@ footnote).
    years, audit qualifications or auditor changes, heavy goodwill (each
    with its engine figure).
 9. **Lo que no sé:** every data gap and every weakly supported judgement,
-   in one place.
+   in one place, including what the interrogation downgraded.
+10. **Interrogatorio:** the questions, answers, outcomes and verdicts.
 
 ## Interfaces
 
@@ -645,6 +691,11 @@ analyse companies already fetched.
   propagation, denominators ≤ 0, tax rate outside [0, 1], the
   maintenance-capex floor above capex, falling revenue, CAGR with a
   negative end, an IFRS 16 company's "EBIT without leases".
+- **Interrogation, seen to reject:** a note seeded with an invented moat
+  claim, a quote cut so that it reverses its meaning, and a figure from
+  the wrong year that check-note cannot catch (a typed claim written as a
+  trend with no number). The interrogation must end each of them as
+  corregida or no lo sé.
 - **The skill:** one real end-to-end analysis of a US and an EU company,
   reviewed with `expert-witness`, with `check-note` passing.
 
