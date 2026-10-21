@@ -87,3 +87,16 @@ agree) but is listed as `dissent`, and the Ficha says so.
   `spikes/quotes_probe.py`, moved into `src/valor/` with their tests. Plan 2 is not written until
   Josemi either provides the keys/second source or accepts `quote: null` for these markets.
 - The Ficha shows for each quote: price, currency, exchange, sources, date.
+
+## Implementation in Plan 2 (2026-10-21)
+
+- One source only (Alpha Vantage), by Josemi's decision: its close is stored unchecked
+  (`single_source`, no price) and becomes the quote only when he types the close he read, for the
+  same day and currency, on an independent source (Google Finance, his broker) and it agrees within
+  1 % (`confirm_by_hand`). The figure is never echoed back to be copied.
+- The price is the close of the last completed session from `TIME_SERIES_DAILY` (`outputsize=compact`),
+  not `GLOBAL_QUOTE.price` (which can be intraday); `GLOBAL_QUOTE.previous close` is only the fallback
+  if the free key is refused the daily series. Whether the free plan serves the daily series is still
+  open: the first real `valor quote` settles it.
+- `decide` compares the first two sources that answered; a third is ignored (no `dissent` list yet): it
+  arrives with a second adapter in Plan 5.

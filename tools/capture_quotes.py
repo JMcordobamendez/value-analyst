@@ -1,0 +1,59 @@
+"""Capture real quote responses, once, for the shape tests of tests/test_quote_real.py.
+
+    python tools/capture_quotes.py
+
+Needs the network. It uses Alpha Vantage's public ``demo`` key, which answers for IBM only, so no
+personal key is ever involved and nothing secret is written. Writes tests/golden/quotes/* and
+CAPTURED.txt (one line per file: name and capture date). A file already there is kept;
+``--refresh`` captures everything again. An answer that is a refusal (``Information``, ``Note``)
+is not written. The responses change every day (and the demo key may serve a frozen sample); the
+tests assert only what cannot change (shape), never a price. Recapture only when a source changes
+its format. A real free key is NOT used here: whether the free tier serves ``TIME_SERIES_DAILY``
+with ``outputsize=compact`` is settled by the first ``valor quote`` with Josemi's key.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import date
+from pathlib import Path
+
+import httpx
+
+from valor.quote import URL_AV
+
+OUT = Path(__file__).resolve().parent.parent / "tests" / "golden" / "quotes"
+CAPTURED = OUT / "CAPTURED.txt"
+CASES = {
+    "IBM-alphavantage-daily.json":
+        f"{URL_AV}?function=TIME_SERIES_DAILY&symbol=IBM&outputsize=compact&apikey=demo",
+    "IBM-alphavantage-quote.json": f"{URL_AV}?function=GLOBAL_QUOTE&symbol=IBM&apikey=demo",
+}
+
+
+def main(argv: list[str]) -> int:
+    """Capture what is missing; ``--refresh`` captures everything again."""
+    refresh = "--refresh" in argv
+    OUT.mkdir(parents=True, exist_ok=True)
+    stamps = CAPTURED.read_text().splitlines() if CAPTURED.is_file() else []
+    dates = dict(line.split() for line in stamps if line.strip())
+    for name, url in CASES.items():
+        if (OUT / name).is_file() and not refresh:
+            print(f"{name}: kept")
+            continue
+        r = httpx.get(url, timeout=30, follow_redirects=True)
+        if r.status_code != 200:
+            print(f"{name}: HTTP {r.status_code}", file=sys.stderr)
+            return 1
+        if b'"Information"' in r.content or b'"Note"' in r.content:
+            print(f"{name}: the source refused the request (not written)", file=sys.stderr)
+            return 1
+        (OUT / name).write_bytes(r.content)
+        dates[name] = date.today().isoformat()
+        print(f"{name}: {len(r.content)} bytes")
+    CAPTURED.write_text("".join(f"{name} {day}\n" for name, day in sorted(dates.items())))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
