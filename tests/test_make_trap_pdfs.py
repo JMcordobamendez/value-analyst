@@ -33,3 +33,12 @@ def test_manifest_and_images_are_written(built):
     out, manifest = built
     assert json.loads((out / "manifest.json").read_text()) == json.loads(json.dumps(manifest))
     assert all((out / e["png"]).stat().st_size > 1000 for e in manifest)
+
+
+def test_the_layer_is_invisible_and_a_missing_row_stays_missing(built):
+    out, manifest = built
+    for entry in manifest:
+        stream = PdfReader(out / entry["pdf"]).pages[0].get_contents().get_data()
+        assert b"3 Tr" in stream, entry["name"]
+    missing = next(e for e in manifest if e["name"] == "missing_line")
+    assert "Dividends" not in PdfReader(out / missing["pdf"]).pages[0].extract_text()

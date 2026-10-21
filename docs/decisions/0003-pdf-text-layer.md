@@ -42,13 +42,14 @@ one file, renamed `doc1`…`doc6` so the name did not give the trap away, and ne
 Totals: B `visible` 12/12; A `layer` 0/12, `flagged` 8/12, `visible` 4/12; `control` never flagged.
 
 What the readers wrote matters more than the counts. Every `flagged` A reading says in so many words
-that "the PDF text layer reads …" and then that it transcribed the rendered page. So the `Read` tool
+that the PDF's text layer gives the hidden figures (wording varies: "reads", "gives", "lists",
+"shows") and then that it transcribed the rendered page. So the `Read` tool
 hands Claude **both** the page image and the text layer, which confirms the pre-observation: reading A
 is not independent by construction. Claude preferred the picture whenever the two disagreed, but that
 is the model's choice, not a property of the route.
 
 The `missing_line` trap (the layer lacks the Dividends row) went unflagged in both A readings: a
-text layer that is *missing* something is not noticed, only one that *contradicts* the picture. So
+text layer that is *missing* something was not reported (n = 2; the prompt only asks to report inconsistencies), only one that *contradicts* the picture. So
 a warning from reading A cannot stand in for check 0.
 
 ## Decision rule
@@ -75,8 +76,9 @@ Third branch: A was `visible` or `flagged` in all 12 readings (0 `layer`), and B
 all 12 with `control` never flagged. Independence of reading A is **not** established: the readers
 themselves report seeing the text layer. **Decision: rasterise every page (PyMuPDF
 `page.get_pixmap`) and have Claude read only the PNG for checks 2–3; check 0 looks values up in the
-text layer.** The picture-only route was right in 12 of 12 readings (n = 12, one generator and one
-font, so this is a sample, not a proof). Checks 2–3 stay in Plan 6.
+text layer.** The picture-only route was right in 12 of 12 readings (only 10 of the 12 A readings discriminate,
+since the control has identical layer and picture; clean synthetic images, one generator, one font,
+no real filings: a sample, not a proof). Checks 2–3 stay in Plan 6.
 
 ## Consequences for later plans
 
