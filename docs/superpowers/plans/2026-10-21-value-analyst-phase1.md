@@ -6457,11 +6457,12 @@ Es la pieza central. Reglas que las pruebas fijan: etiqueta de año por el infor
 
 **Files:**
 - Create: `src/valor/normalise.py`, `src/valor/interim.py`
+- Modify: `src/valor/overrides.py` (`conflict_detail`; `override_effects` cuenta `detail.override_ids`), `tests/test_overrides.py`
 - Test: `tests/rawfacts.py` (apoyo), `tests/test_normalise.py`, `tests/test_normalise_splits.py`, `tests/test_interim.py`
 
 **Interfaces:**
 - Consumes: Tasks 6, 9, 11, 12 y 13.
-- Produces: `normalise(company_id, raw, chart, mapping, *, overrides=(), years=12, source=Source.SEC_XBRL) -> NormaliseResult(facts, currency, labels, dropped_other_currency, splits, cover_check, cover_jump, interim)`; `extension_gaps(raw, overrides=()) -> list[dict]` (conceptos de extensión de la empresa sin mapear, para `valor gaps`); `reporting_currency(annual) -> (moneda, descartados)`; `NormaliseError`. En `interim.py`: `is_interim_form`, `is_interim_duration`, `months_of`, `interim_figures(...) -> list[Fact]`. Razones de ausencia: las constantes de `model.py`.
+- Produces: `normalise(company_id, raw, chart, mapping, *, overrides=(), years=12, source=Source.SEC_XBRL) -> NormaliseResult(facts, currency, labels, dropped_other_currency, splits, cover_check, cover_jump, interim, label_collisions)`; `extension_gaps(raw, overrides=()) -> list[dict]` (conceptos de extensión de la empresa sin mapear, para `valor gaps`); `reporting_currency(annual) -> (moneda, descartados)`; `NormaliseError`. En `interim.py`: `is_interim_form`, `is_interim_duration`, `months_of`, `interim_figures(...) -> list[Fact]`. Razones de ausencia: las constantes de `model.py`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -6520,7 +6521,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from rawfacts import FILED, flow, inst, pick, run
+from rawfacts import FILED, MAPPING, flow, inst, pick, run
 
 from valor.model import Flag, Status
 from valor.normalise import NormaliseError, extension_gaps
@@ -6745,8 +6746,13 @@ def test_a_value_that_returns_to_the_original_is_flagged_as_reverted():
 
 # ---- net profit: one concept, two meanings -------------------------------------------------
 
-MINORITY_TAGS = ["us-gaap:MinorityInterest",
-                 "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest"]
+def _minority_tags():
+    """The gate of the mapping's profit candidate (what the figure must report as absent)."""
+    [gated] = [c for c in MAPPING.for_line("net_profit") if c.unless_tagged]
+    return list(gated.unless_tagged)
+
+
+MINORITY_TAGS = _minority_tags()
 
 
 def test_net_profit_is_net_income_for_a_filer_that_tags_no_minorities():
@@ -6848,6 +6854,8 @@ def test_an_override_on_a_concept_the_mapping_already_lists_replaces_that_candid
                  line="capex_ppe", sign=1)
     f = pick(run(raw, overrides=[o], years=3), "capex_ppe", 2021)
     assert f.value == Decimal(7_000_000) and f.flags == (Flag.JUDGEMENT,)
+    # replaced, not added beside: the mapped candidate (same concept, other sign) is not "shadowed"
+    assert f.detail == {"override_id": 7, "override_semantic": False}
 
 
 def test_an_override_resolves_a_line_that_was_in_conflict():
@@ -6870,6 +6878,58 @@ def test_a_value_left_out_by_a_condition_is_listed_in_the_shadowed_trace():
     assert f.status == Status.MISSING and f.detail["shadowed"] == [
         {"concept": "us-gaap:NetIncomeLoss", "value": "20000000", "document": "A2021",
          "why": "gate:us-gaap:MinorityInterest"}]
+
+
+def test_a_value_left_out_by_a_condition_is_also_traced_on_a_figure_that_has_a_value():
+    # Coca-Cola-like: ProfitLoss is the profit; NetIncomeLoss (the parent's share) is left out by
+    # the gate, and the trace says so instead of silently dropping the number.
+    raw = BASE + [flow("ProfitLoss", 2021, 22_000_000), flow("NetIncomeLoss", 2021, 20_000_000),
+                  inst("MinorityInterest", 2021, 5_000)]
+    f = pick(run(raw, years=3), "net_profit", 2021)
+    assert (f.status, f.value) == (Status.OFFICIAL, Decimal(22_000_000))
+    assert f.detail["shadowed"] == [
+        {"concept": "us-gaap:NetIncomeLoss", "value": "20000000", "document": "A2021",
+         "why": "gate:us-gaap:MinorityInterest"}]
+
+
+# ---- two overrides on one line -------------------------------------------------------------
+
+
+def test_two_overrides_that_collide_on_one_line_are_a_conflict_that_names_both():
+    raw = BASE + [EXT, flow("OtherSubscriptions", 2021, 35_000_000, prefix="acme")]
+    first = override("active", oid=7)
+    second = override("active", key="acme:OtherSubscriptions", oid=8)
+    f = pick(run(raw, overrides=[first, second], years=3), "gross_profit", 2021)
+    assert (f.status, f.reason) == (Status.CONFLICT, "conflict:concepts")
+    assert f.detail["override_ids"] == [7, 8]
+
+
+def test_a_conflict_between_standard_concepts_names_no_override():
+    raw = BASE + [inst("CapitalLeaseObligationsCurrent", 2021, 10),
+                  inst("FinanceLeaseLiabilityCurrent", 2021, 12)]
+    f = pick(run(raw, years=3), "lease_current", 2021)
+    assert "override_ids" not in f.detail
+
+
+# ---- two period ends with one label ------------------------------------------------------
+
+
+def test_two_own_period_ends_with_the_same_label_are_recorded_not_dropped_silently():
+    # The issuer mis-set fy: both annual reports say 2021.
+    raw = [flow("Revenues", 2020, 110_000_000, fy=2021, accn="X2020", filed=FILED[2020]),
+           flow("Revenues", 2021, 120_000_000, fy=2021, accn="X2021")]
+    r = run(raw, years=2)
+    assert r.label_collisions == {2021: (D("2020-09-30"), D("2021-09-30"))}
+    f = pick(r, "revenue", 2021)
+    assert f.value == Decimal(120_000_000)  # the latest end stands in for the label
+    assert f.detail["label_collision"] == {"ends": ["2020-09-30", "2021-09-30"],
+                                           "used": "2021-09-30"}
+
+
+def test_no_label_collision_is_reported_for_a_normal_company():
+    r = run(BASE, years=3)
+    assert r.label_collisions == {}
+    assert "label_collision" not in pick(r, "revenue", 2021).detail
 
 
 # ---- mezzanine equity ----------------------------------------------------------------------
@@ -7269,6 +7329,83 @@ def test_per_share_interim_figures_are_missing_when_the_cover_count_shows_a_spli
     [eps] = [f for f in r.interim if f.line_item == "eps_diluted"]
     assert (eps.status, eps.reason) == (Status.MISSING, "split_adjustment_unknown")
     assert eps.flags == (Flag.INTERIM,)
+
+
+def test_the_condition_of_an_interim_figure_is_judged_against_the_newest_10q_reporting_the_period():
+    # The nine months to 30 Jun 2022 sit in the 10-Q of that quarter (which tags minorities) and
+    # again, as the comparative, in the next year's 10-Q (which no longer tags them: renamed).
+    # The gate is judged against the newest report, so NetIncomeLoss is the profit; judged against
+    # ANY report it would be left out and the profit lost.
+    nine = dict(start="2021-10-01", end="2022-06-30")
+    newer = dict(accn="Q3-23", fy=2023, filed="2023-08-01", form="10-Q", fp="Q3")
+    raw = BASE + [
+        flow("NetIncomeLoss", 2022, 21 * M, **nine, **Q3),
+        inst("MinorityInterest", 2022, 1 * M, end="2022-06-30", **Q3),
+        flow("NetIncomeLoss", 2023, 21 * M, **nine, **newer)]
+    [profit] = [f for f in run(raw, years=3).interim
+                if f.line_item == "net_profit" and f.period_end == "2022-06-30"]
+    assert (profit.status, profit.value, profit.document) == (
+        Status.OFFICIAL, Decimal(21 * M), "Q3-23")
+
+
+def test_an_interim_override_names_itself_and_says_whether_it_is_semantic():
+    from valor.overrides import Override
+    o = Override(3, "sec:1", "concept", "acme:SubscriptionRevenue", "gross_profit",
+                 date(2020, 1, 1), date(2022, 12, 31), "x", "2026-10-21T10:00:00", True, 1)
+    raw = BASE + [flow("SubscriptionRevenue", 2022, 9 * M, start="2022-04-01", end="2022-06-30",
+                       prefix="acme", **Q3)]
+    [f] = [f for f in run(raw, overrides=[o], years=3).interim if f.line_item == "gross_profit"]
+    assert (f.detail["override_id"], f.detail["override_semantic"]) == (3, True)
+
+
+def test_an_interim_override_outranks_a_standard_concept_instead_of_tying_with_it():
+    from valor.overrides import Override
+    o = Override(3, "sec:1", "concept", "acme:SubscriptionRevenue", "gross_profit",
+                 date(2020, 1, 1), date(2022, 12, 31), "x", "2026-10-21T10:00:00", False, 1)
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("SubscriptionRevenue", 2022, 9 * M, prefix="acme", **period, **Q3),
+                  flow("GrossProfit", 2022, 8 * M, **period, **Q3)]
+    [f] = [f for f in run(raw, overrides=[o], years=3).interim if f.line_item == "gross_profit"]
+    assert (f.status, f.value) == (Status.OFFICIAL, Decimal(9 * M))  # a tie would be a conflict
+    assert f.detail["shadowed"] == [{"concept": "us-gaap:GrossProfit", "value": str(8 * M),
+                                     "document": "Q3-22", "why": "overridden"}]
+
+
+def test_a_10q_a_supersedes_the_10q_it_amends_filed_the_same_day():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    amended = dict(Q3, accn="Q3-22/A", form="10-Q/A")
+    raw = BASE + [flow("Revenues", 2022, 33 * M, **period, **Q3),
+                  flow("Revenues", 2022, 34 * M, **period, **amended)]
+    [f] = run(raw, years=3).interim
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(34 * M), "Q3-22/A")
+    assert f.flags == (Flag.INTERIM, Flag.RESTATED)
+
+
+def test_a_value_left_out_by_a_condition_is_traced_on_an_interim_figure_that_has_a_value():
+    period = dict(start="2022-04-01", end="2022-06-30")
+    raw = BASE + [flow("ProfitLoss", 2022, 8 * M, **period, **Q3),
+                  flow("NetIncomeLoss", 2022, 7 * M, **period, **Q3),
+                  inst("MinorityInterest", 2022, 1 * M, end="2022-06-30", **Q3)]
+    [profit] = [f for f in run(raw, years=3).interim if f.line_item == "net_profit"]
+    assert profit.value == Decimal(8 * M)
+    assert profit.detail["shadowed"] == [
+        {"concept": "us-gaap:NetIncomeLoss", "value": str(7 * M), "document": "Q3-22",
+         "why": "gate:us-gaap:MinorityInterest"}]
+
+
+def test_two_interim_overrides_that_collide_name_both():
+    from valor.overrides import Override
+    period = dict(start="2022-04-01", end="2022-06-30")
+
+    def ov(oid, key):
+        return Override(oid, "sec:1", "concept", key, "gross_profit", date(2020, 1, 1),
+                        date(2022, 12, 31), "x", "2026-10-21T10:00:00", False, 1)
+    raw = BASE + [flow("A", 2022, 9 * M, prefix="acme", **period, **Q3),
+                  flow("B", 2022, 5 * M, prefix="acme", **period, **Q3)]
+    r = run(raw, overrides=[ov(3, "acme:A"), ov(4, "acme:B")], years=3)
+    [f] = [f for f in r.interim if f.line_item == "gross_profit"]
+    assert (f.status, f.reason, f.detail["override_ids"]) == (
+        Status.CONFLICT, "conflict:concepts", [3, 4])
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -7291,7 +7428,7 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -7308,7 +7445,7 @@ from valor.model import (
     Status,
 )
 from valor.numbers import same_value
-from valor.overrides import Override
+from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels, build_year_labels, is_annual_duration, is_annual_form
 from valor.sec.facts import TAXONOMIES, RawFact
 from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
@@ -7346,6 +7483,10 @@ class NormaliseResult:
     # Quarterly figures after the last annual report, flagged ``interim``; the 10-year series
     # (``facts``) never contains them.
     interim: tuple[Fact, ...] = ()
+    # Fiscal-year labels that two of the issuer's own period ends share (the issuer mis-set ``fy``):
+    # label -> those ends. The latest end stands in for the label; each of its figures says so in
+    # ``detail.label_collision``, so a year is never dropped without a trace.
+    label_collisions: dict[int, tuple[date, ...]] = field(default_factory=dict)
 
 
 def _shift_year(d: date, years: int) -> date:
@@ -7399,11 +7540,14 @@ def normalise(
     latest_label = max(ends_by_label)
     latest_end = max(ends_by_label[latest_label])
     window: dict[int, date] = {}
+    collisions: dict[int, tuple[date, ...]] = {}
     for label in range(latest_label - years + 1, latest_label + 1):
         ends = ends_by_label.get(label)
         if ends:
             owned = [e for e in ends if e in labels.own]
             window[label] = max(owned or ends)
+            if len(owned) > 1:
+                collisions[label] = tuple(sorted(owned))
         else:
             window[label] = _shift_year(latest_end, label - latest_label)
 
@@ -7419,17 +7563,21 @@ def normalise(
     for line in chart.lines:
         unit = unit_for[line.unit]
         for label, end in sorted(window.items()):
-            facts.append(_figure(
+            fact = _figure(
                 company_id, source, line, label, end, unit, currency, labels, index,
                 mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
                 cover_jump, cover_check,
-            ))
+            )
+            if label in collisions:
+                note = {"ends": [e.isoformat() for e in collisions[label]], "used": end.isoformat()}
+                fact = replace(fact, detail={**fact.detail, "label_collision": note})
+            facts.append(fact)
     interim = interim_figures(
         company_id, raw, chart, mapping, currency=currency, labels=labels, unit_for=unit_for,
         overrides=overrides_list, cover_jump=cover_jump, source=source)
     return NormaliseResult(facts, currency, labels, dropped, splits, cover_check, cover_jump,
-                           tuple(interim))
+                           tuple(interim), collisions)
 
 
 def _cover_check(raw: list[RawFact]) -> tuple[str, CoverJump | None]:
@@ -7510,7 +7658,7 @@ def _figure(
                     detail={"shadowed": left_out} if left_out else {})
     if selection.status == CONFLICT:
         return Fact(**base, status=Status.CONFLICT, reason=selection.reason or "conflict",
-                    detail={"alternatives": selection.alternatives})
+                    detail=conflict_detail(selection, active))
 
     assert selection.chosen is not None and selection.candidate is not None
     chosen, cand = selection.chosen, selection.candidate
@@ -7605,7 +7753,7 @@ from typing import Any
 
 from valor.chart import Candidate, Chart, ChartLine, Mapping
 from valor.model import NOT_TAGGED, SPLIT_ADJUSTMENT_UNKNOWN, Fact, Flag, Source, Status
-from valor.overrides import Override
+from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels
 from valor.sec.facts import RawFact
 from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
@@ -7720,7 +7868,8 @@ def _figure(
         detail["shadowed"] = [*selection.shadowed, *left_out]
     if selection.status == CONFLICT:
         return Fact(**base, status=Status.CONFLICT, reason=selection.reason or "conflict",
-                    flags=(Flag.INTERIM,), detail={**detail, "alternatives": selection.alternatives})
+                    flags=(Flag.INTERIM,),
+                    detail={**detail, **conflict_detail(selection, overrides)})
     assert selection.chosen is not None and selection.candidate is not None
     chosen = selection.chosen
     report = reports[chosen.accession]
@@ -7731,6 +7880,9 @@ def _figure(
     flags = [Flag.INTERIM]
     if selection.candidate.judgement:
         flags.append(Flag.JUDGEMENT)
+    for o in overrides:
+        if o.key == selection.candidate.concept:
+            detail.update(override_id=o.id, override_semantic=o.semantic)
     if selection.status == RESTATED:
         flags.append(Flag.RESTATED)
         assert selection.original is not None
@@ -7749,12 +7901,12 @@ def _figure(
 .venv/bin/ruff check .
 ```
 
-Esperado: `71 passed` y `All checks passed!`.
+Esperado: `82 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/valor/normalise.py src/valor/interim.py tests/rawfacts.py tests/test_normalise.py tests/test_normalise_splits.py tests/test_interim.py
+git add src/valor/overrides.py tests/test_overrides.py src/valor/normalise.py src/valor/interim.py tests/rawfacts.py tests/test_normalise.py tests/test_normalise_splits.py tests/test_interim.py
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: normaliser with restatement, split, override and interim handling"
 ```
 
