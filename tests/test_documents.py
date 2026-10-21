@@ -269,7 +269,7 @@ def test_names_never_end_in_a_dot(tmp_path, accession):
 
 def test_control_characters_do_not_crash_the_extraction():
     out = html_to_text(b"<html><body><p>a\x01b\x0cc\x0b</p><div>d\x7f</div></body></html>")
-    assert out.splitlines() == ["abc", "d"]
+    assert out.splitlines() == ["ab c", "d"]
     assert html_to_text(b"<p>tab\tnew\nline\r</p>").splitlines() == ["tab new", "line"]
 
 
@@ -288,3 +288,47 @@ def test_company_ids_are_sanitised_too(tmp_path, company_id):
     assert folder.parent.parent == tmp_path / "docs"
     assert folder.parent.name not in {".", ".."} and len(folder.parent.name) <= 100
     assert folder.parent.name.split(".")[0].upper() != "CON"
+
+
+# ---- fix round 3 -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("ref", ["&#1;", "&#12;", "&#x1f;", "&#xB;", "&#xFFFE;", "&#xffff;",
+                                 "&#127;", "￾"])
+def test_references_to_control_characters_do_not_crash(ref):
+    out = html_to_text(f"<p>a{ref}b</p><div>c</div>".encode())
+    assert out.splitlines()[-1] == "c" and out.splitlines()[0].startswith("a")
+
+
+@pytest.mark.parametrize("raw", ["\x0b", "\x0c", "\x1c", "\x1f", "&#12;", "&#xB;", "&#31;"])
+def test_line_and_form_separators_become_a_space(raw):
+    assert html_to_text(f"<p>Total{raw}Revenue</p>".encode()).splitlines() == ["Total Revenue"]
+
+
+@pytest.mark.parametrize("raw, want", [("\x00", "ab"), ("\x01", "ab"), ("\x08", "ab"),
+                                       ("\x0e", "ab"), ("\x1b", "ab"), ("\x7f", "ab")])
+def test_other_controls_are_dropped(raw, want):
+    assert html_to_text(f"<p>a{raw}b</p>".encode()) == want + "\n"
+
+
+@pytest.mark.parametrize("codec, bom", [("utf-16-le", b"\xff\xfe"), ("utf-16-be", b"\xfe\xff"),
+                                        ("utf-32-le", b"\xff\xfe\x00\x00"),
+                                        ("utf-32-be", b"\x00\x00\xfe\xff")])
+def test_a_bom_document_is_decoded_not_garbled(codec, bom):
+    raw = bom + "<p>It’s ok — yes</p>".encode(codec)
+    assert html_to_text(raw) == "It's ok - yes\n"
+
+
+def test_any_depth_complaint_from_the_parser_is_too_deep(monkeypatch):
+    import valor.documents as documents
+
+    class Entry:
+        level, message = 0, "Excessive depth in document: 2048"
+
+    class Parser:
+        error_log = [Entry()]
+
+    monkeypatch.setattr(documents.lxml_html, "HTMLParser", lambda **kw: Parser())
+    monkeypatch.setattr(documents.lxml_html, "fromstring",
+                        lambda text, parser: documents.lxml_html.document_fromstring("<p>x</p>"))
+    with pytest.raises(DocumentTooDeep):
+        html_to_text(b"<p>x</p>")

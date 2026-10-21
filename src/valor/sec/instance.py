@@ -23,6 +23,7 @@ from decimal import Decimal, localcontext
 
 from lxml import etree
 
+from valor.documents import bom_codec
 from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
 
 IX_NAMESPACES = ("http://www.xbrl.org/2013/inlineXBRL", "http://www.xbrl.org/2008/inlineXBRL")
@@ -79,19 +80,23 @@ def _measure(el: etree._Element) -> str:
 
 
 def _units(root: etree._Element) -> dict[str, str]:
+    """Unit id -> "USD", "shares", "USD/shares"...; ``_BAD`` for a repeated id or odd shape."""
     units: dict[str, str] = {}
     for unit in root.iter(_q(XBRLI, "unit")):
-        divide = unit.find(_q(XBRLI, "divide"))
-        if divide is not None:
-            num = divide.find(f"{_q(XBRLI, 'unitNumerator')}/{_q(XBRLI, 'measure')}")
-            den = divide.find(f"{_q(XBRLI, 'unitDenominator')}/{_q(XBRLI, 'measure')}")
-            if num is not None and den is not None:
-                units[unit.get("id", "")] = f"{_measure(num)}/{_measure(den)}"
-        else:
-            measure = unit.find(_q(XBRLI, "measure"))
-            if measure is not None:
-                units[unit.get("id", "")] = _measure(measure)
+        uid = unit.get("id", "")
+        shape = _unit_shape(unit)
+        units[uid] = _BAD if uid in units or shape is None else shape
     return units
+
+
+def _unit_shape(unit: etree._Element) -> str | None:
+    measure, divide = _q(XBRLI, "measure"), unit.find(_q(XBRLI, "divide"))
+    if divide is None:
+        found = unit.findall(measure)
+        return _measure(found[0]) if len(found) == 1 else None
+    num = divide.findall(f"{_q(XBRLI, 'unitNumerator')}/{measure}")
+    den = divide.findall(f"{_q(XBRLI, 'unitDenominator')}/{measure}")
+    return f"{_measure(num[0])}/{_measure(den[0])}" if len(num) == len(den) == 1 else None
 
 
 _DIMENSIONAL = "dimensional"
@@ -103,6 +108,9 @@ def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date] | str]
     out: dict[str, tuple[date | None, date] | str] = {}
     for ctx in root.iter(_q(XBRLI, "context")):
         cid = ctx.get("id", "")
+        if cid in out:  # a repeated id: which one a fact means is unknowable
+            out[cid] = _BAD
+            continue
         if (ctx.find(f".//{_q(XBRLI, 'segment')}") is not None
                 or ctx.find(f".//{_q(XBRLI, 'scenario')}") is not None):
             out[cid] = _DIMENSIONAL  # not a line of the consolidated statements
@@ -127,7 +135,7 @@ def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date] | str]
 
 def _scale(text: str | None) -> int:
     text = (text or "0").strip() or "0"
-    if not re.fullmatch(r"-?\d{1,6}", text) or abs(int(text)) > MAX_SCALE:
+    if not re.fullmatch(r"-?[0-9]{1,6}", text) or abs(int(text)) > MAX_SCALE:
         raise _Unread("bad_scale")
     return int(text)
 
@@ -152,8 +160,19 @@ def _shape(group: str | None, decimal: str) -> re.Pattern[str]:
     return _GROUPS[(group, decimal)]
 
 
+# Registry 4 (the hyphenated names): the lexical pattern is ``[, \u00a0 0-9]*(\.[ \u00a0 0-9]+)?``
+# (``.`` and ``,`` swapped for the comma-decimal one); the value is the text without separators.
+# The older unhyphenated names (ixt v3, ixt-sec) are read strictly through ``_FORMATS``.
+_LAX = {
+    "num-dot-decimal": re.compile("[, \u00a00-9]*(?:\\.[ \u00a00-9]+)?", re.ASCII),
+    "num-comma-decimal": re.compile("[. \u00a00-9]*(?:,[ \u00a00-9]+)?", re.ASCII),
+}
+_LAX_VALUE = re.compile(r"(?=[0-9]|\.[0-9])[0-9]*(?:\.[0-9]+)?", re.ASCII)
+
+
 def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
-    key = fmt.split(":")[-1].lower().replace("-", "")
+    name = fmt.split(":")[-1].lower()
+    key = name.replace("-", "")
     text = raw.replace("\u200b", "").strip()
     squeezed = "".join(text.split())
     if key in _ZERO_FORMATS:  # the transform ignores the text; we still refuse a text that is not zero
@@ -168,11 +187,19 @@ def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
         if squeezed in _EMPTY:
             raise _Unread("empty_value")
         group, decimal = _FORMATS[key]
-        if group == " ":  # NBSP, thin space... all count as the separator; other formats have
+        if name in _LAX:
+            if not _LAX[name].fullmatch(text):
+                raise _Unread("bad_number")
+            digits = re.sub("[, \u00a0]" if decimal == "." else "[. \u00a0]", "", text)
+            if not _LAX_VALUE.fullmatch(digits.replace(decimal, ".")):
+                raise _Unread("bad_number")
+            value = Decimal(digits.replace(decimal, "."))
+        elif group == " ":  # NBSP, thin space... all count as the separator; other formats have
             text = re.sub(r"\s+", " ", text)  # none, so interior whitespace fails the shape
-        if not _shape(group, decimal).fullmatch(text):
-            raise _Unread("bad_number")
-        value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))
+        if name not in _LAX:
+            if not _shape(group, decimal).fullmatch(text):
+                raise _Unread("bad_number")
+            value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))
     with localcontext() as ctx:
         ctx.prec = len(value.as_tuple().digits) + MAX_SCALE + 5  # exact: no digit is rounded
         value = value.scaleb(scale)
@@ -187,17 +214,9 @@ def _is_standard(node: etree._Element, name: str) -> bool:
     return ns.startswith(STANDARD_NAMESPACE_ROOTS)
 
 
-_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
-         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
-
-
-def _bom_codec(html: bytes) -> str | None:
-    return next((codec for bom, codec in _BOMS if html.startswith(bom)), None)
-
-
 def looks_like_inline_xbrl(html: bytes) -> bool:
     """True when the document declares the inline XBRL namespace (whatever its prefix)."""
-    codec = _bom_codec(html)
+    codec = bom_codec(html)
     if codec:  # UTF-16/32 with a BOM: the byte search would never match
         html = html.decode(codec, errors="replace").encode()
     return _NS_MARK.search(html) is not None
@@ -216,7 +235,7 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
     """
     if not looks_like_inline_xbrl(html):
         return InlineScan([], False)
-    if codec := _bom_codec(html):  # lxml would need the declaration to match: say so instead
+    if codec := bom_codec(html):  # lxml would need the declaration to match: say so instead
         raise UnscannableDocument(f"unsupported_encoding:{codec}")
     if len(html) > MAX_DOCUMENT_BYTES:
         raise UnscannableDocument(f"too_large:{len(html)} bytes")
@@ -254,6 +273,8 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
             unit = units.get(node.get("unitRef", ""))
             if unit is None:
                 raise _Unread("unknown_unit")
+            if unit == _BAD:
+                raise _Unread("bad_unit")
             value = _number("".join(node.itertext()), node.get("format", ""),
                             _scale(node.get("scale")), node.get("sign") == "-")
         except _Unread as why:

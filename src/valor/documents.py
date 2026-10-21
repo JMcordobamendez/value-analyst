@@ -22,7 +22,12 @@ _BLOCK = frozenset({
     "footer", "header", "address", "nav", "aside", "figure", "figcaption", "form", "fieldset",
 })
 _DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
-_CONTROLS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Not representable in the tree (assigning them raises ValueError): form/line separators read as
+# a space, the other C0 controls, DEL and the U+FFFE/U+FFFF non-characters are dropped.
+_SEPARATORS = re.compile("[\x0b\x0c\x1c-\x1f]")
+_CONTROLS = re.compile("[\x00-\x08\x0e-\x1b\x7f\ufffe\uffff]")
+_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
+         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
     "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
@@ -52,12 +57,25 @@ def normalise_for_match(text: str) -> str:
     return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
 
 
+def bom_codec(raw: bytes) -> str | None:
+    """The codec of a UTF-16/32 byte-order mark, if the document starts with one."""
+    return next((codec for bom, codec in _BOMS if raw.startswith(bom)), None)
+
+
+def _clean(text: str | None) -> str | None:
+    return None if text is None else _CONTROLS.sub("", _SEPARATORS.sub(" ", text))
+
+
 def _decode(raw: bytes) -> str:
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("cp1252", errors="replace")
-    text = _CONTROLS.sub("", text)  # they cannot be put back into the tree (ValueError)
+    codec = bom_codec(raw)
+    if codec:
+        text = raw.decode(codec, errors="replace")
+    else:
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", errors="replace")
+    text = _clean(text) or ""
     return re.sub(r"^\s*<\?xml[^>]*\?>", "", text)  # lxml refuses str input that declares an encoding
 
 
@@ -82,9 +100,12 @@ def html_to_text(raw: bytes) -> str:
     except etree.ParserError:  # comments or a doctype only: no document
         return ""
     for entry in parser.error_log:
-        if entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: the text is incomplete
-            deep = "depth" in entry.message
+        deep = "depth" in entry.message  # whatever the level libxml2 gives it in this version
+        if deep or entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: text incomplete
             raise (DocumentTooDeep if deep else DocumentTooLarge)(entry.message)
+    for el in doc.iter():  # numeric references (&#12;, &#xFFFE;) only appear after parsing
+        if isinstance(el.tag, str):
+            el.text, el.tail = _clean(el.text), _clean(el.tail)
     for bad in [el for el in doc.iter() if isinstance(el.tag, str)
                 and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()

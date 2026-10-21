@@ -143,7 +143,7 @@ name = "value-analyst"
 version = "0.1.0"
 description = "Deterministic engine for value-investing analysis of listed companies"
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.27", "lxml>=5"]
+dependencies = ["httpx>=0.27", "lxml>=6"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "pypdf>=4", "reportlab>=4", "pillow>=10.1"]
@@ -4614,7 +4614,7 @@ STANDARD_PREFIXES = frozenset({
 STANDARD_NAMESPACE_ROOTS = (
     "http://fasb.org/", "http://xbrl.sec.gov/", "http://xbrl.ifrs.org/taxonomy/",
     "http://www.xbrl.org/", "https://fasb.org/", "https://xbrl.sec.gov/",
-    "https://xbrl.ifrs.org/taxonomy/", "https://www.xbrl.org/",
+    "https://xbrl.ifrs.org/taxonomy/",
 )
 
 
@@ -9470,8 +9470,9 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 - El analizador XML no expande entidades, no abre la red, no usa `huge_tree` ni `recover`.
 - `scan_inline(...) -> InlineScan(facts, has_inline, unread)`; `parse_inline_facts` es su par `(facts, has_inline)`. Un hecho que no se puede leer se salta y se cuenta en `unread` con concepto y motivo (`empty_value`, `unknown_format`, `words_format`, `bad_number`, `bad_scale`, `bad_context`, `unknown_context`, `unknown_unit`, `unqualified_name`); nunca se inventa un número. Un contexto o una escala rota solo afecta a los hechos que la usan. La escala se aplica exacta.
 - «Estándar» se decide por espacio de nombres; la lista (`STANDARD_PREFIXES`, `STANDARD_NAMESPACE_ROOTS`, `is_standard_concept`) vive en `valor/sec/facts.py` y la usa también `normalise.extension_gaps`.
-- Formatos de número: lista blanca con agrupación de miles validada (grupos de 3), solo dígitos ASCII, espacio interior solo en los `numspace*`, `zerodash`/`fixedzero` solo con texto vacío, guion o cero (si no, `bad_zero`), `xsi:nil` = `true`/`1` (con contenido: `nil_with_content`). Un documento UTF-16/32 con inline lanza `UnscannableDocument(unsupported_encoding)`; marcas `ix` sin ningún `nonFraction` dan `has_inline` False.
-- `html_to_text` quita los caracteres de control, usa `huge_tree` y tiene tope (`DocumentTooLarge`; más de 2048 niveles de anidamiento: `DocumentTooDeep`); `store_document` no escribe nada si falla, y los nombres de carpeta no pueden salir de `docs_dir` ni chocar entre URL.
+- Formatos de número: los del registro 4 (`num-dot-decimal`, `num-comma-decimal`) siguen su patrón léxico (coma/punto, espacio y NBSP son separadores, también en la fracción, sin validar grupos; un texto fuera del patrón no se lee); los nombres antiguos sin guion (`numdotdecimal`...) y `numcommadot`/`numspace*`: lista blanca con agrupación de miles validada (grupos de 3), solo dígitos ASCII, espacio interior solo en los `numspace*`, `zerodash`/`fixedzero` solo con texto vacío, guion o cero (si no, `bad_zero`), `xsi:nil` = `true`/`1` (con contenido: `nil_with_content`). Un documento UTF-16/32 con inline lanza `UnscannableDocument(unsupported_encoding)`; marcas `ix` sin ningún `nonFraction` dan `has_inline` False.
+- Un id de contexto o de unidad repetido, o una unidad con varias medidas, deja sus hechos sin leer (`bad_context`, `bad_unit`).
+- `html_to_text` respeta el BOM UTF-16/32, convierte `\x0b \x0c \x1c-\x1f` en espacio y quita el resto de controles (también los de referencias numéricas), usa `huge_tree` y tiene tope (`DocumentTooLarge`; más de 2048 niveles de anidamiento: `DocumentTooDeep`); `store_document` no escribe nada si falla, y los nombres de carpeta no pueden salir de `docs_dir` ni chocar entre URL.
 
 **Interfaces:**
 - Consumes: `RawFact` (Task 10); `CachedFetcher` (Task 8); `Store`, `Document` (Task 7).
@@ -9933,6 +9934,89 @@ def test_inline_markup_without_any_numeric_fact_has_no_inline_facts():
 def test_ascii_digits_only_also_in_grouped_formats():
     scan = _one("١٢".encode(), attrs=b'unitRef="usd" format="ixt:numdotdecimal"')
     assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+# ---- fix round 3 -----------------------------------------------------------------------------
+
+def _fmt(fmt, text):
+    return _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:num-dot-decimal", "1,23,4", "1234"),  # registry 4: separators are dropped, not checked
+    ("ixt:num-dot-decimal", "1 234 567.5", "1234567.5"),
+    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:num-dot-decimal", "1234,567", "1234567"),
+    ("ixt:num-dot-decimal", "1.2 3", "1.23"),
+    ("ixt:num-dot-decimal", ".5", "0.5"),
+    ("ixt:num-comma-decimal", "1 234,5", "1234.5"),
+    ("ixt4:num-comma-decimal", "1.23.4", "1234"),
+    ("ixt4:num-comma-decimal", "1 234,5 6", "1234.56"),
+])
+def test_registry_4_formats_drop_their_separators(fmt, text, want):
+    assert [f.value for f in _fmt(fmt, text).facts] == [Decimal(want)]
+
+
+@pytest.mark.parametrize("fmt, text", [
+    ("ixt:num-dot-decimal", "5."), ("ixt:num-dot-decimal", "."), ("ixt:num-dot-decimal", ", ,"),
+    ("ixt:num-dot-decimal", "1.2,3"), ("ixt:num-dot-decimal", "1,5.5.5"),
+    ("ixt:num-dot-decimal", "1 234"), ("ixt:num-dot-decimal", "1\n2"),
+    ("ixt:num-comma-decimal", "5,"), ("ixt:num-comma-decimal", "1,2.3"),
+    ("ixt:num-comma-decimal", "1'234"),
+])
+def test_registry_4_text_outside_the_pattern_is_unread(fmt, text):
+    scan = _fmt(fmt, text)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("fmt, text", [("ixt:numdotdecimal", "1234,567"),
+                                       ("ixt:numcommadecimal", "1234.567"),
+                                       ("ixt:numdotdecimal", "5."), ("ixt:numcommadot", "1234,567")])
+def test_the_older_v3_names_stay_strict(fmt, text):
+    assert _unread(_fmt(fmt, text)) == [("acme:X", "bad_number")]
+
+
+def test_a_zero_width_space_is_not_part_of_a_number():
+    assert [f.value for f in _one("1​234".encode()).facts] == [1234]
+
+
+@pytest.mark.parametrize("text", ["— —", "0 0"])
+def test_zero_text_may_hold_spaces(text):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="ixt:zerodash"')
+    assert [f.value for f in scan.facts] == [0]
+
+
+def test_nil_flag_is_trimmed_and_whitespace_is_not_content():
+    scan = _one(b"\n  ", attrs=b'unitRef="usd" xsi:nil=" true " ' + NIL)
+    assert scan.facts == [] and scan.unread == []
+
+
+@pytest.mark.parametrize("codec, bom", [("utf-16-be", b"\xfe\xff"), ("utf-16-le", b"\xff\xfe"),
+                                        ("utf-32-be", b"\x00\x00\xfe\xff"),
+                                        ("utf-32-le", b"\xff\xfe\x00\x00")])
+def test_every_bom_is_detected(codec, bom):
+    doc = bom + DOC.decode().encode(codec)
+    with pytest.raises(UnscannableDocument, match="encoding"):
+        parse_inline_facts(doc, **ARGS)
+    assert looks_like_inline_xbrl(doc)
+
+
+def test_duplicate_context_and_unit_ids_make_their_facts_unread():
+    dup_ctx = DOC.replace(b'<xbrli:context id="Q4">', b'<xbrli:context id="FY23">')
+    scan = scan_inline(dup_ctx, **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_context") in _unread(scan)
+    assert "acme:SubscriptionRevenue" not in by_name(scan.facts)
+    dup_unit = DOC.replace(b'<xbrli:unit id="eps">', b'<xbrli:unit id="usd">')
+    scan = scan_inline(dup_unit, **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
+
+
+def test_a_unit_with_two_measures_is_unread():
+    two = DOC.replace(b"<xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>",
+                      b"<xbrli:measure>iso4217:USD</xbrli:measure>"
+                      b"<xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>", 1)
+    scan = scan_inline(two, **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
 ```
 
 Fichero `tests/test_documents.py`:
@@ -10209,7 +10293,7 @@ def test_names_never_end_in_a_dot(tmp_path, accession):
 
 def test_control_characters_do_not_crash_the_extraction():
     out = html_to_text(b"<html><body><p>a\x01b\x0cc\x0b</p><div>d\x7f</div></body></html>")
-    assert out.splitlines() == ["abc", "d"]
+    assert out.splitlines() == ["ab c", "d"]
     assert html_to_text(b"<p>tab\tnew\nline\r</p>").splitlines() == ["tab new", "line"]
 
 
@@ -10228,6 +10312,50 @@ def test_company_ids_are_sanitised_too(tmp_path, company_id):
     assert folder.parent.parent == tmp_path / "docs"
     assert folder.parent.name not in {".", ".."} and len(folder.parent.name) <= 100
     assert folder.parent.name.split(".")[0].upper() != "CON"
+
+
+# ---- fix round 3 -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("ref", ["&#1;", "&#12;", "&#x1f;", "&#xB;", "&#xFFFE;", "&#xffff;",
+                                 "&#127;", "￾"])
+def test_references_to_control_characters_do_not_crash(ref):
+    out = html_to_text(f"<p>a{ref}b</p><div>c</div>".encode())
+    assert out.splitlines()[-1] == "c" and out.splitlines()[0].startswith("a")
+
+
+@pytest.mark.parametrize("raw", ["\x0b", "\x0c", "\x1c", "\x1f", "&#12;", "&#xB;", "&#31;"])
+def test_line_and_form_separators_become_a_space(raw):
+    assert html_to_text(f"<p>Total{raw}Revenue</p>".encode()).splitlines() == ["Total Revenue"]
+
+
+@pytest.mark.parametrize("raw, want", [("\x00", "ab"), ("\x01", "ab"), ("\x08", "ab"),
+                                       ("\x0e", "ab"), ("\x1b", "ab"), ("\x7f", "ab")])
+def test_other_controls_are_dropped(raw, want):
+    assert html_to_text(f"<p>a{raw}b</p>".encode()) == want + "\n"
+
+
+@pytest.mark.parametrize("codec, bom", [("utf-16-le", b"\xff\xfe"), ("utf-16-be", b"\xfe\xff"),
+                                        ("utf-32-le", b"\xff\xfe\x00\x00"),
+                                        ("utf-32-be", b"\x00\x00\xfe\xff")])
+def test_a_bom_document_is_decoded_not_garbled(codec, bom):
+    raw = bom + "<p>It’s ok — yes</p>".encode(codec)
+    assert html_to_text(raw) == "It's ok - yes\n"
+
+
+def test_any_depth_complaint_from_the_parser_is_too_deep(monkeypatch):
+    import valor.documents as documents
+
+    class Entry:
+        level, message = 0, "Excessive depth in document: 2048"
+
+    class Parser:
+        error_log = [Entry()]
+
+    monkeypatch.setattr(documents.lxml_html, "HTMLParser", lambda **kw: Parser())
+    monkeypatch.setattr(documents.lxml_html, "fromstring",
+                        lambda text, parser: documents.lxml_html.document_fromstring("<p>x</p>"))
+    with pytest.raises(DocumentTooDeep):
+        html_to_text(b"<p>x</p>")
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -10268,6 +10396,7 @@ from decimal import Decimal, localcontext
 
 from lxml import etree
 
+from valor.documents import bom_codec
 from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
 
 IX_NAMESPACES = ("http://www.xbrl.org/2013/inlineXBRL", "http://www.xbrl.org/2008/inlineXBRL")
@@ -10324,19 +10453,23 @@ def _measure(el: etree._Element) -> str:
 
 
 def _units(root: etree._Element) -> dict[str, str]:
+    """Unit id -> "USD", "shares", "USD/shares"...; ``_BAD`` for a repeated id or odd shape."""
     units: dict[str, str] = {}
     for unit in root.iter(_q(XBRLI, "unit")):
-        divide = unit.find(_q(XBRLI, "divide"))
-        if divide is not None:
-            num = divide.find(f"{_q(XBRLI, 'unitNumerator')}/{_q(XBRLI, 'measure')}")
-            den = divide.find(f"{_q(XBRLI, 'unitDenominator')}/{_q(XBRLI, 'measure')}")
-            if num is not None and den is not None:
-                units[unit.get("id", "")] = f"{_measure(num)}/{_measure(den)}"
-        else:
-            measure = unit.find(_q(XBRLI, "measure"))
-            if measure is not None:
-                units[unit.get("id", "")] = _measure(measure)
+        uid = unit.get("id", "")
+        shape = _unit_shape(unit)
+        units[uid] = _BAD if uid in units or shape is None else shape
     return units
+
+
+def _unit_shape(unit: etree._Element) -> str | None:
+    measure, divide = _q(XBRLI, "measure"), unit.find(_q(XBRLI, "divide"))
+    if divide is None:
+        found = unit.findall(measure)
+        return _measure(found[0]) if len(found) == 1 else None
+    num = divide.findall(f"{_q(XBRLI, 'unitNumerator')}/{measure}")
+    den = divide.findall(f"{_q(XBRLI, 'unitDenominator')}/{measure}")
+    return f"{_measure(num[0])}/{_measure(den[0])}" if len(num) == len(den) == 1 else None
 
 
 _DIMENSIONAL = "dimensional"
@@ -10348,6 +10481,9 @@ def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date] | str]
     out: dict[str, tuple[date | None, date] | str] = {}
     for ctx in root.iter(_q(XBRLI, "context")):
         cid = ctx.get("id", "")
+        if cid in out:  # a repeated id: which one a fact means is unknowable
+            out[cid] = _BAD
+            continue
         if (ctx.find(f".//{_q(XBRLI, 'segment')}") is not None
                 or ctx.find(f".//{_q(XBRLI, 'scenario')}") is not None):
             out[cid] = _DIMENSIONAL  # not a line of the consolidated statements
@@ -10372,7 +10508,7 @@ def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date] | str]
 
 def _scale(text: str | None) -> int:
     text = (text or "0").strip() or "0"
-    if not re.fullmatch(r"-?\d{1,6}", text) or abs(int(text)) > MAX_SCALE:
+    if not re.fullmatch(r"-?[0-9]{1,6}", text) or abs(int(text)) > MAX_SCALE:
         raise _Unread("bad_scale")
     return int(text)
 
@@ -10397,8 +10533,19 @@ def _shape(group: str | None, decimal: str) -> re.Pattern[str]:
     return _GROUPS[(group, decimal)]
 
 
+# Registry 4 (the hyphenated names): the lexical pattern is ``[, \u00a0 0-9]*(\.[ \u00a0 0-9]+)?``
+# (``.`` and ``,`` swapped for the comma-decimal one); the value is the text without separators.
+# The older unhyphenated names (ixt v3, ixt-sec) are read strictly through ``_FORMATS``.
+_LAX = {
+    "num-dot-decimal": re.compile("[, \u00a00-9]*(?:\\.[ \u00a00-9]+)?", re.ASCII),
+    "num-comma-decimal": re.compile("[. \u00a00-9]*(?:,[ \u00a00-9]+)?", re.ASCII),
+}
+_LAX_VALUE = re.compile(r"(?=[0-9]|\.[0-9])[0-9]*(?:\.[0-9]+)?", re.ASCII)
+
+
 def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
-    key = fmt.split(":")[-1].lower().replace("-", "")
+    name = fmt.split(":")[-1].lower()
+    key = name.replace("-", "")
     text = raw.replace("\u200b", "").strip()
     squeezed = "".join(text.split())
     if key in _ZERO_FORMATS:  # the transform ignores the text; we still refuse a text that is not zero
@@ -10413,11 +10560,19 @@ def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
         if squeezed in _EMPTY:
             raise _Unread("empty_value")
         group, decimal = _FORMATS[key]
-        if group == " ":  # NBSP, thin space... all count as the separator; other formats have
+        if name in _LAX:
+            if not _LAX[name].fullmatch(text):
+                raise _Unread("bad_number")
+            digits = re.sub("[, \u00a0]" if decimal == "." else "[. \u00a0]", "", text)
+            if not _LAX_VALUE.fullmatch(digits.replace(decimal, ".")):
+                raise _Unread("bad_number")
+            value = Decimal(digits.replace(decimal, "."))
+        elif group == " ":  # NBSP, thin space... all count as the separator; other formats have
             text = re.sub(r"\s+", " ", text)  # none, so interior whitespace fails the shape
-        if not _shape(group, decimal).fullmatch(text):
-            raise _Unread("bad_number")
-        value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))
+        if name not in _LAX:
+            if not _shape(group, decimal).fullmatch(text):
+                raise _Unread("bad_number")
+            value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))
     with localcontext() as ctx:
         ctx.prec = len(value.as_tuple().digits) + MAX_SCALE + 5  # exact: no digit is rounded
         value = value.scaleb(scale)
@@ -10432,17 +10587,9 @@ def _is_standard(node: etree._Element, name: str) -> bool:
     return ns.startswith(STANDARD_NAMESPACE_ROOTS)
 
 
-_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
-         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
-
-
-def _bom_codec(html: bytes) -> str | None:
-    return next((codec for bom, codec in _BOMS if html.startswith(bom)), None)
-
-
 def looks_like_inline_xbrl(html: bytes) -> bool:
     """True when the document declares the inline XBRL namespace (whatever its prefix)."""
-    codec = _bom_codec(html)
+    codec = bom_codec(html)
     if codec:  # UTF-16/32 with a BOM: the byte search would never match
         html = html.decode(codec, errors="replace").encode()
     return _NS_MARK.search(html) is not None
@@ -10461,7 +10608,7 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
     """
     if not looks_like_inline_xbrl(html):
         return InlineScan([], False)
-    if codec := _bom_codec(html):  # lxml would need the declaration to match: say so instead
+    if codec := bom_codec(html):  # lxml would need the declaration to match: say so instead
         raise UnscannableDocument(f"unsupported_encoding:{codec}")
     if len(html) > MAX_DOCUMENT_BYTES:
         raise UnscannableDocument(f"too_large:{len(html)} bytes")
@@ -10499,6 +10646,8 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
             unit = units.get(node.get("unitRef", ""))
             if unit is None:
                 raise _Unread("unknown_unit")
+            if unit == _BAD:
+                raise _Unread("bad_unit")
             value = _number("".join(node.itertext()), node.get("format", ""),
                             _scale(node.get("scale")), node.get("sign") == "-")
         except _Unread as why:
@@ -10544,7 +10693,12 @@ _BLOCK = frozenset({
     "footer", "header", "address", "nav", "aside", "figure", "figcaption", "form", "fieldset",
 })
 _DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
-_CONTROLS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Not representable in the tree (assigning them raises ValueError): form/line separators read as
+# a space, the other C0 controls, DEL and the U+FFFE/U+FFFF non-characters are dropped.
+_SEPARATORS = re.compile("[\x0b\x0c\x1c-\x1f]")
+_CONTROLS = re.compile("[\x00-\x08\x0e-\x1b\x7f\ufffe\uffff]")
+_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
+         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
     "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
@@ -10574,12 +10728,25 @@ def normalise_for_match(text: str) -> str:
     return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
 
 
+def bom_codec(raw: bytes) -> str | None:
+    """The codec of a UTF-16/32 byte-order mark, if the document starts with one."""
+    return next((codec for bom, codec in _BOMS if raw.startswith(bom)), None)
+
+
+def _clean(text: str | None) -> str | None:
+    return None if text is None else _CONTROLS.sub("", _SEPARATORS.sub(" ", text))
+
+
 def _decode(raw: bytes) -> str:
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("cp1252", errors="replace")
-    text = _CONTROLS.sub("", text)  # they cannot be put back into the tree (ValueError)
+    codec = bom_codec(raw)
+    if codec:
+        text = raw.decode(codec, errors="replace")
+    else:
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", errors="replace")
+    text = _clean(text) or ""
     return re.sub(r"^\s*<\?xml[^>]*\?>", "", text)  # lxml refuses str input that declares an encoding
 
 
@@ -10604,9 +10771,12 @@ def html_to_text(raw: bytes) -> str:
     except etree.ParserError:  # comments or a doctype only: no document
         return ""
     for entry in parser.error_log:
-        if entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: the text is incomplete
-            deep = "depth" in entry.message
+        deep = "depth" in entry.message  # whatever the level libxml2 gives it in this version
+        if deep or entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: text incomplete
             raise (DocumentTooDeep if deep else DocumentTooLarge)(entry.message)
+    for el in doc.iter():  # numeric references (&#12;, &#xFFFE;) only appear after parsing
+        if isinstance(el.tag, str):
+            el.text, el.tail = _clean(el.text), _clean(el.tail)
     for bad in [el for el in doc.iter() if isinstance(el.tag, str)
                 and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()
@@ -10674,7 +10844,7 @@ def store_document(
 .venv/bin/ruff check .
 ```
 
-Esperado: `173 passed` y `All checks passed!`.
+Esperado: `232 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

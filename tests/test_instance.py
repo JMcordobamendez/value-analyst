@@ -449,3 +449,86 @@ def test_inline_markup_without_any_numeric_fact_has_no_inline_facts():
 def test_ascii_digits_only_also_in_grouped_formats():
     scan = _one("١٢".encode(), attrs=b'unitRef="usd" format="ixt:numdotdecimal"')
     assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+# ---- fix round 3 -----------------------------------------------------------------------------
+
+def _fmt(fmt, text):
+    return _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:num-dot-decimal", "1,23,4", "1234"),  # registry 4: separators are dropped, not checked
+    ("ixt:num-dot-decimal", "1 234 567.5", "1234567.5"),
+    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:num-dot-decimal", "1234,567", "1234567"),
+    ("ixt:num-dot-decimal", "1.2 3", "1.23"),
+    ("ixt:num-dot-decimal", ".5", "0.5"),
+    ("ixt:num-comma-decimal", "1 234,5", "1234.5"),
+    ("ixt4:num-comma-decimal", "1.23.4", "1234"),
+    ("ixt4:num-comma-decimal", "1 234,5 6", "1234.56"),
+])
+def test_registry_4_formats_drop_their_separators(fmt, text, want):
+    assert [f.value for f in _fmt(fmt, text).facts] == [Decimal(want)]
+
+
+@pytest.mark.parametrize("fmt, text", [
+    ("ixt:num-dot-decimal", "5."), ("ixt:num-dot-decimal", "."), ("ixt:num-dot-decimal", ", ,"),
+    ("ixt:num-dot-decimal", "1.2,3"), ("ixt:num-dot-decimal", "1,5.5.5"),
+    ("ixt:num-dot-decimal", "1 234"), ("ixt:num-dot-decimal", "1\n2"),
+    ("ixt:num-comma-decimal", "5,"), ("ixt:num-comma-decimal", "1,2.3"),
+    ("ixt:num-comma-decimal", "1'234"),
+])
+def test_registry_4_text_outside_the_pattern_is_unread(fmt, text):
+    scan = _fmt(fmt, text)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("fmt, text", [("ixt:numdotdecimal", "1234,567"),
+                                       ("ixt:numcommadecimal", "1234.567"),
+                                       ("ixt:numdotdecimal", "5."), ("ixt:numcommadot", "1234,567")])
+def test_the_older_v3_names_stay_strict(fmt, text):
+    assert _unread(_fmt(fmt, text)) == [("acme:X", "bad_number")]
+
+
+def test_a_zero_width_space_is_not_part_of_a_number():
+    assert [f.value for f in _one("1​234".encode()).facts] == [1234]
+
+
+@pytest.mark.parametrize("text", ["— —", "0 0"])
+def test_zero_text_may_hold_spaces(text):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="ixt:zerodash"')
+    assert [f.value for f in scan.facts] == [0]
+
+
+def test_nil_flag_is_trimmed_and_whitespace_is_not_content():
+    scan = _one(b"\n  ", attrs=b'unitRef="usd" xsi:nil=" true " ' + NIL)
+    assert scan.facts == [] and scan.unread == []
+
+
+@pytest.mark.parametrize("codec, bom", [("utf-16-be", b"\xfe\xff"), ("utf-16-le", b"\xff\xfe"),
+                                        ("utf-32-be", b"\x00\x00\xfe\xff"),
+                                        ("utf-32-le", b"\xff\xfe\x00\x00")])
+def test_every_bom_is_detected(codec, bom):
+    doc = bom + DOC.decode().encode(codec)
+    with pytest.raises(UnscannableDocument, match="encoding"):
+        parse_inline_facts(doc, **ARGS)
+    assert looks_like_inline_xbrl(doc)
+
+
+def test_duplicate_context_and_unit_ids_make_their_facts_unread():
+    dup_ctx = DOC.replace(b'<xbrli:context id="Q4">', b'<xbrli:context id="FY23">')
+    scan = scan_inline(dup_ctx, **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_context") in _unread(scan)
+    assert "acme:SubscriptionRevenue" not in by_name(scan.facts)
+    dup_unit = DOC.replace(b'<xbrli:unit id="eps">', b'<xbrli:unit id="usd">')
+    scan = scan_inline(dup_unit, **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
+
+
+def test_a_unit_with_two_measures_is_unread():
+    two = DOC.replace(b"<xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>",
+                      b"<xbrli:measure>iso4217:USD</xbrli:measure>"
+                      b"<xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>", 1)
+    scan = scan_inline(two, **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
