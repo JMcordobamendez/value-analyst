@@ -13495,7 +13495,7 @@ Si cambias el mapeo y falta un concepto que el recorte ya había dejado fuera po
 - Test: `tests/test_fixtures.py`, `tests/golden_support.py` y `tests/golden_tables.py` (apoyo), `tests/test_golden_machinery.py`, `tests/test_golden_sources.py`, `tests/test_golden_real.py`
 
 **Interfaces:**
-- Consumes: `valor.cli.main` (Task 17), `load_us_gaap` (Task 9), `SecClient`, `document_url`, `URL_*` (Task 10), `parse_inline_facts` (Task 16).
+- Consumes: `valor.cli.main` (Task 17), `load_us_gaap` (Task 9), `SecClient`, `document_url`, `URL_*` (Task 10), `scan_inline` (Task 16).
 - Produces: `trim_companyfacts(body, *, min_end_year, filed_through=None)`, `trim_submissions(body, *, min_filed_year, filed_through=None)`, `trim_tickers(body, cik)`, `trim_inline_document(html)`, `seed_golden(cache_dir, *, cik, tickers, submissions, facts, fetched_on, documents=None)`, `find_statement_row(document, printed, *, label=None, column=None) -> (estado financiero, fila) | None`; `python tools/capture_golden.py <TICKER> [--document AAAA-MM-DD] [--as-of AAAA-MM-DD]` escribe `tests/golden/<TICKER>/cache/`; `python tools/verify_golden_sources.py` escribe `tests/golden/SOURCES.md`; `golden_tables.APPLE`, `APPLE_EPS`, `COCA_COLA`, `APPLE_RESTATED`, `COCA_COLA_RESTATED`, `cells()`; `golden_support.fetch_and_read(capsys, tmp_path, cache, ticker) -> (report, accounts, lines)`, `assert_table(lines, expected, *, millions=True)`, `assert_restated(lines, expected)` y `assert_identities_passed(gaps, expected)`.
 
 - [ ] **Step 1: Escribir las pruebas del recorte y del arnés, que fallan**
@@ -13507,7 +13507,7 @@ import json
 from datetime import date
 
 from valor.fixtures import trim_companyfacts, trim_inline_document, trim_submissions, trim_tickers
-from valor.sec.instance import parse_inline_facts
+from valor.sec.instance import scan_inline
 
 from factories import (
     ACME_CIK,
@@ -13577,8 +13577,8 @@ def test_trim_inline_document_keeps_the_header_and_the_facts_and_drops_the_narra
     kept = trim_inline_document(full)
     assert b"Risk Factors" not in kept and len(kept) < len(full) * 2  # narrative is gone
     args = dict(accession="a", form="10-K", filed=date(2021, 11, 1))
-    assert parse_inline_facts(kept, **args) == parse_inline_facts(full, **args)
-    [fact] = parse_inline_facts(kept, **args)[0]
+    assert scan_inline(kept, **args) == scan_inline(full, **args)
+    [fact] = scan_inline(kept, **args).facts
     assert fact.concept == "acme:SubscriptionRevenue" and fact.value == 33_000_000
 
 
