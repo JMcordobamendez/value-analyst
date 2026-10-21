@@ -923,6 +923,16 @@ analyse companies already fetched.
   history rule, the August year-end, client funds kept out of cash and
   the EV, and must not be excluded as a financial company. Both reviewed
   with `expert-witness`, with `check-note` and `check-pdf` passing.
+- **Blind comparison with Josemi's own Pluxee analysis.** He analysed
+  Pluxee himself earlier. His analysis is not read by the session, the
+  skill, the auditors or any subagent until the tool's report is final
+  (all checks passed), so it cannot steer the result. Then the two are
+  compared point by point (figures, moat, management, risks,
+  conclusions), and each difference is classed as: tool error; error or
+  outdated data in Josemi's analysis (it is dated; later years exist);
+  different judgement with evidence on both sides; seen by one and missed
+  by the other. Every tool error becomes a new seeded failure in the
+  engine or skill tests.
 
 ## Repository
 
