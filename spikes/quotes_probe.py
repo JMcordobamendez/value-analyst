@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlencode
 
 import httpx
 
@@ -32,6 +34,46 @@ PROBES = {
     "FR": [("MC", "MC.PA")],
     "UK": [("ULVR", "ULVR.L")],
 }
+
+
+# Yahoo suffix -> (Alpha Vantage suffix or None, ISO 10383 MIC for Twelve Data). Alpha Vantage's
+# documentation lists .LON and .DEX (and Canada, India, China...) but no suffix for Madrid, Paris or
+# Amsterdam: None means "no documented mapping", and the probe does not guess one.
+SUFFIXES = {
+    ".L": (".LON", "XLON"),
+    ".DE": (".DEX", "XETR"),
+    ".MC": (None, "XMAD"),
+    ".PA": (None, "XPAR"),
+    ".AS": (None, "XAMS"),
+}
+
+
+class QuotaError(Exception):
+    """The source answered 200 but with a quota/limit message instead of a quote."""
+
+
+def _split(yahoo_symbol: str) -> tuple[str, str]:
+    base, dot, suffix = yahoo_symbol.rpartition(".")
+    return (base, "." + suffix) if dot else (yahoo_symbol, "")
+
+
+def alphavantage_symbol(yahoo_symbol: str) -> str | None:
+    base, suffix = _split(yahoo_symbol)
+    if not suffix:
+        return base
+    av = SUFFIXES.get(suffix, (None, None))[0]
+    return base + av if av else None
+
+
+def twelvedata_params(yahoo_symbol: str) -> dict[str, str]:
+    base, suffix = _split(yahoo_symbol)
+    mic = SUFFIXES.get(suffix, (None, None))[1]
+    return {"symbol": base, "mic_code": mic} if mic else {"symbol": base}
+
+
+def _redact(text: str) -> str:
+    """Never let a credential reach the evidence files."""
+    return re.sub(r"(?i)\b(apikey|api_key|token|key)=[^&\s'\")]+", r"\1=REDACTED", text)
 
 
 @dataclass(frozen=True)
@@ -69,7 +111,11 @@ def parse_nasdaq(body: bytes) -> Quote:
 
 
 def parse_alphavantage(body: bytes) -> Quote:
-    q = json.loads(body)["Global Quote"]
+    doc = json.loads(body)
+    for field in ("Information", "Note"):  # quota / demo-key messages come as HTTP 200
+        if field in doc:
+            raise QuotaError(str(doc[field]))
+    q = doc["Global Quote"]
     return Quote("alphavantage", Decimal(q["05. price"]), None, q["07. latest trading day"])
 
 
@@ -100,7 +146,7 @@ def decide(quotes: list[Quote]) -> dict[str, object]:
                 return {"status": "agreed", "price": str(to_major(a).price),
                         "sources": [a.source, b.source],
                         "dissent": [q.source for q in quotes if q is not a and q is not b
-                                    and not agree(a, q)]}
+                                    and not (agree(a, q) and agree(b, q))]}
     return {"status": "disagree", "price": None, "sources": [q.source for q in quotes]}
 
 
@@ -118,8 +164,14 @@ def collect(ticker: str, yahoo_symbol: str, market: str) -> dict[str, object]:
             q = parser(_get(url))
             sources[name] = {"price": str(q.price), "currency": q.currency, "as_of": q.as_of}
             return q
+        except QuotaError as exc:
+            sources[name] = {"quota": _redact(str(exc))}
+            return None
+        except httpx.HTTPStatusError as exc:  # its message holds the URL, so the key
+            sources[name] = {"error": f"HTTPStatusError: HTTP {exc.response.status_code}"}
+            return None
         except Exception as exc:  # a probe records every failure, it never hides one
-            sources[name] = {"error": f"{type(exc).__name__}: {exc}"}
+            sources[name] = {"error": f"{type(exc).__name__}: {_redact(str(exc))}"}
             return None
 
     quotes = [attempt("yahoo", "https://query1.finance.yahoo.com/v8/finance/chart/"
@@ -128,11 +180,16 @@ def collect(ticker: str, yahoo_symbol: str, market: str) -> dict[str, object]:
         quotes.append(attempt("nasdaq", f"https://api.nasdaq.com/api/quote/{ticker}/info?assetclass=stocks",
                               parse_nasdaq))
     if key := os.environ.get("VALOR_ALPHAVANTAGE_KEY"):
-        quotes.append(attempt("alphavantage", "https://www.alphavantage.co/query?function=GLOBAL_QUOTE"
-                              f"&symbol={yahoo_symbol}&apikey={key}", parse_alphavantage))
+        if av := alphavantage_symbol(yahoo_symbol):
+            quotes.append(attempt("alphavantage", "https://www.alphavantage.co/query?"
+                                  + urlencode({"function": "GLOBAL_QUOTE", "symbol": av, "apikey": key}),
+                                  parse_alphavantage))
+        else:
+            sources["alphavantage"] = {"error": "no documented symbol mapping for this market"}
     if key := os.environ.get("VALOR_TWELVEDATA_KEY"):
-        quotes.append(attempt("twelvedata", f"https://api.twelvedata.com/price?symbol={ticker}"
-                              f"&apikey={key}", parse_twelvedata))
+        quotes.append(attempt("twelvedata", "https://api.twelvedata.com/price?"
+                              + urlencode({**twelvedata_params(yahoo_symbol), "apikey": key}),
+                              parse_twelvedata))
     usable = [q for q in quotes if q is not None]
     return {"market": market, "ticker": ticker, "sources": sources, "decision": decide(usable)}
 

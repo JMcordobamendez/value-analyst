@@ -1,16 +1,22 @@
 import json
 from decimal import Decimal
 
+import httpx
 import pytest
+import quotes_probe
 from quotes_probe import (
+    QuotaError,
     Quote,
     agree,
+    alphavantage_symbol,
+    collect,
     decide,
     parse_alphavantage,
     parse_nasdaq,
     parse_twelvedata,
     parse_yahoo,
     to_major,
+    twelvedata_params,
 )
 
 YAHOO = json.dumps({"chart": {"result": [{"meta": {
@@ -65,3 +71,63 @@ def test_decide_gives_a_price_only_when_two_sources_agree():
     assert decide([a, c, b])["status"] == "agreed"  # the third rescues the pair
     assert decide([a, c, b])["dissent"] == ["c"]  # but the one that disagrees is named
     assert decide([a, b])["dissent"] == []
+
+
+def test_a_missing_currency_is_not_a_currency_mismatch():
+    # the real Nasdaq/Yahoo case: Nasdaq says nothing, Yahoo says USD
+    assert agree(Quote("nasdaq", Decimal("339.50"), None, None),
+                 Quote("yahoo", Decimal("339.5"), "USD", None))
+
+
+def test_tolerance_boundary_is_inclusive_at_exactly_one_percent():
+    q = lambda p: Quote("x", Decimal(p), "USD", None)  # noqa: E731
+    assert agree(q("199"), q("201"))  # |2| / 200 == 1 % exactly
+    assert not agree(q("199"), q("201.01"))
+
+
+def test_nasdaq_off_hours_without_secondary_data_uses_primary():
+    body = json.dumps({"data": {"symbol": "AAPL", "marketStatus": "Closed", "primaryData": {
+        "lastSalePrice": "$337.42", "lastTradeTimestamp": "Oct 21, 2026 4:28 AM ET",
+        "currency": None}, "secondaryData": None}}).encode()
+    assert parse_nasdaq(body).price == Decimal("337.42")
+
+
+def test_dissent_names_a_source_that_agrees_with_only_one_of_the_pair():
+    a, b, c = (Quote("a", Decimal(100), "USD", None), Quote("b", Decimal("100.9"), "USD", None),
+               Quote("c", Decimal("99.5"), "USD", None))  # c is within 1 % of a, not of b
+    assert agree(a, c) and not agree(b, c)
+    assert decide([a, b, c])["dissent"] == ["c"]
+
+
+def test_alphavantage_quota_message_is_a_quota_error_not_a_keyerror():
+    msg = "Thank you for using Alpha Vantage! Our standard API rate limit is 25 requests per day."
+    for field in ("Information", "Note"):
+        with pytest.raises(QuotaError, match="rate limit"):
+            parse_alphavantage(json.dumps({field: msg}).encode())
+
+
+def test_provider_symbols_follow_each_providers_documented_scheme():
+    assert alphavantage_symbol("AAPL") == "AAPL"
+    assert alphavantage_symbol("ULVR.L") == "ULVR.LON"
+    assert alphavantage_symbol("SAP.DE") == "SAP.DEX"
+    for undocumented in ("ITX.MC", "MC.PA", "ASML.AS"):  # no suffix in Alpha Vantage's docs
+        assert alphavantage_symbol(undocumented) is None
+    assert twelvedata_params("AAPL") == {"symbol": "AAPL"}
+    assert twelvedata_params("ITX.MC") == {"symbol": "ITX", "mic_code": "XMAD"}
+    assert twelvedata_params("MC.PA") == {"symbol": "MC", "mic_code": "XPAR"}
+    assert twelvedata_params("ASML.AS") == {"symbol": "ASML", "mic_code": "XAMS"}
+    assert twelvedata_params("SAP.DE") == {"symbol": "SAP", "mic_code": "XETR"}
+    assert twelvedata_params("ULVR.L") == {"symbol": "ULVR", "mic_code": "XLON"}
+
+
+def test_an_http_error_never_leaks_the_api_key_into_the_output(monkeypatch):
+    def fake_get(url):
+        request = httpx.Request("GET", url)
+        httpx.Response(429, request=request).raise_for_status()
+
+    monkeypatch.setattr(quotes_probe, "_get", fake_get)
+    monkeypatch.setenv("VALOR_ALPHAVANTAGE_KEY", "SECRET")
+    monkeypatch.setenv("VALOR_TWELVEDATA_KEY", "SECRET")
+    out = json.dumps(collect("AAPL", "AAPL", "US"))
+    assert "SECRET" not in out
+    assert "429" in out  # the status is kept: that is the useful part
