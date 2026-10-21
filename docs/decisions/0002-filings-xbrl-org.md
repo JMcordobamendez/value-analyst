@@ -93,12 +93,12 @@ the inline-XBRL file is the whole annual report):
 - Which filing wins per period: the highest `-N` number, then the latest `date_added`
   (`latest_per_period`). Checked: no filing has `error_count > 0`, so no re-submission is worse than
   the one it replaces; the rule stands. Two caveats, neither changing the rule: the `-1` of Inditex
-  is a language twin, and Unilever's GB/NL are jurisdiction twins; in both the `ifrs-full` facts are equal. The extension concepts are not: Inditex's 44 `itx:` concepts in `-0` (English) and `-1` (Spanish) share no names, so never match extension concepts across twins.
+  is a language twin, and Unilever's GB/NL are jurisdiction twins; in both the `ifrs-full` facts are numerically equal, though often not textually ("8000000" vs "8000000.0"), so compare as `Decimal`. The extension concepts are not: Inditex's 44 `itx:` concepts in `-0` (English) and `-1` (Spanish) share no names, so never match extension concepts across twins.
 - **The period key must not be the API `period_end` blindly** (Unilever, surprise 1). Plan 5 takes
   the true period end from the facts: **the latest end date among duration contexts of 300 days or
   more** (`fiscal_period_end` in the probe). The 300-day floor drops the 1-day dividend contexts that
   Unilever ends on the API date (2025-02-13, 2026-02-12). Verified live on all 31 filings of the five
-  companies against the date in each `report_url`: **31/31**. The API `period_end` is used only to
+  companies against the fiscal date in each `report_url` file name (for Unilever the folder date is the filing date): **31/31**. A filing with no duration of 300 days or more makes `fiscal_period_end` raise (`max` of an empty list); none of the 31 does, and Plan 5 must report it as missing instead. The API `period_end` is used only to
   order and to find the file. For Unilever `latest_per_period(rows)` is still unique per API date, so
   it works, but the dates it returns are not the fiscal ends.
   Rejected: «the 300-day context with the most plain facts» matches only 27/31, because the
