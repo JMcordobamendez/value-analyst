@@ -515,6 +515,9 @@ Workflow:
    rendered note.
 9. **Interrogation** (below). The note is final only when check-note passes
    on the note as it stands after the interrogation.
+10. **PDF** (below): `valor render-pdf`, then `valor check-pdf`, then a
+    page-by-page visual review. The analysis is delivered only when all
+    three pass.
 
 ### Interrogation (skill)
 
@@ -536,7 +539,7 @@ that nothing stands only because the analyst wrote it.
   at its peak; if it calls the balance sheet solid, where the hidden
   obligations are. Each auditor must also state, in two or three
   sentences, the overall contrary thesis it would defend, which goes
-  into section 10 beside the answers.
+  into section 11 beside the answers.
 - **Questions.** Each auditor returns at most 10 questions, at most 2 of
   them *dato* (the engine already checks figures), each anchored to one
   sentence, figure or table cell of the note and typed:
@@ -560,7 +563,7 @@ that nothing stands only because the analyst wrote it.
     readings (e.g. wide or narrow moat); the claim stays in the note with
     both positions side by side, and Josemi decides;
   - **no lo sé**: the claim is withdrawn or downgraded to judgement and
-    moves to section 9 «Lo que no sé». Reserved for claims without
+    moves to section 10 «Lo que no sé». Reserved for claims without
     evidence.
 - **Judging, separate from asking.** An adversarial auditor would never be
   satisfied, and the analyst tends to give way to criticism even when it
@@ -576,7 +579,7 @@ that nothing stands only because the analyst wrote it.
   the claim becomes **no lo sé**. No third round. The judge may not
   change *disputada* into *no lo sé*.
 - **Record.** The questions, answers, outcomes and verdicts become section
-  10 «Interrogatorio» of the note, as a table (question, type, asker,
+  11 «Interrogatorio» of the note, as a table (question, type, asker,
   outcome, judge's verdict), with each auditor's contrary thesis and every
   *disputada* claim's two positions, and are saved as `<note>.interrogation.json`. That
   section is inside the note, so check-note covers its numbers too.
@@ -607,6 +610,57 @@ classifies each one:
 The check result is saved next to the note. Like the PDF checks, it counts
 only once it has been seen to reject (see Testing).
 
+### PDF report
+
+Josemi's request (2026-10-21): the final deliverable is a PDF whose first
+page is a summary, followed by all the information, visually clean, and
+with **no table split across pages**.
+
+- **Source.** The PDF is generated only from the final note (after the
+  interrogation and the last check-note pass); `check-pdf` verifies that
+  the note's hash is the one recorded in `check.json`, so the PDF cannot
+  carry a number the checks did not see.
+- **Rendering.** `valor render-pdf <note.md> <run.json>` turns the note into
+  HTML with a fixed stylesheet and prints it with WeasyPrint (Python,
+  paged-media CSS, deterministic; the plan confirms it against the test
+  notes). A4, fonts embedded, page numbers, company and date in the footer,
+  the marks legend on the summary page.
+- **Page 1, the summary.** Exactly one page, from a fixed template (section
+  «Resumen», the first section of the note, so check-note covers it):
+  company, ticker, date, quote and sources; Lynch category; an
+  engine-rendered table of 8 key figures (ROCE and ROIC averages, FCF yield
+  on adjusted and on conservative EV, net financial debt / EBIT, interest
+  cover, 10-year revenue and EPS CAGR) with marks; Graham criteria passed
+  out of seven; moat conclusion and confidence; one line per auditor's
+  contrary thesis; the three most important items of «Lo que no sé»; and
+  the line "Sin precio objetivo ni veredicto: la decisión es tuya". If it
+  does not fit on one page, the summary is shortened, never the font.
+- **Tables are never split.** Every table carries `break-inside: avoid`
+  and its caption and header travel with it. The 10-year tables (label
+  column + 10 years) go on landscape pages. A table that cannot fit one
+  page even in landscape is split by the engine, not by pagination, at
+  fixed accounting boundaries (e.g. the balance sheet into assets /
+  liabilities and equity; the cash flow into operating / investing /
+  financing), each part a complete table with its own caption, header,
+  units and marks.
+- **`valor check-pdf <report.pdf> <run.json>`** (deterministic, PyMuPDF):
+  every table, found by an invisible anchor the renderer writes at its
+  start and end, begins and ends on the same page; page 1 holds the whole
+  summary and nothing else; no text outside the margins; no blank page; no
+  heading as the last line of a page; fonts embedded; page count and the
+  table → page map saved in `<report>.pdfcheck.json`. Any failure blocks
+  delivery.
+- **Visual review.** The skill renders every page to PNG and looks at each
+  one (and a contact sheet of all pages), checking what code cannot:
+  legibility, crowded or overlapping columns, awkward white space, marks
+  and footnotes readable. Each defect is fixed in the stylesheet or the
+  table layout (never by editing figures), and the PDF is rendered and
+  checked again. The review's findings and outcome are saved beside the
+  report.
+- **Files.** `<Company> (<TICKER>) <YYYY-MM-DD>.pdf` beside the note in the
+  vault. Hermes (phase 2) relies on `check-pdf` only; its visual review is
+  for its own spec.
+
 ### Report template
 
 One Markdown note per company and date in the vault, at
@@ -622,31 +676,32 @@ judgement (override, Lynch window) · **Q** market data · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
 footnote).
 
-0. **Ficha:** company, ticker, ISIN, LEI/CIK, sector code, accounting
+0. **Resumen:** the one-page summary (see PDF report).
+1. **Ficha:** company, ticker, ISIN, LEI/CIK, sector code, accounting
    standard, currency and units, period ends, quote (price, currency,
    exchange, sources, date) and share-count date, fetch dates, coverage per
    year and status, restatements and basis breaks, concept changes,
    overrides used (with justification and confirmation), the EV
    interpretation and which lines were subtracted.
-1. **Clasificación de Lynch**, justified.
-2. **Contabilidad a 10 años:** income statement, balance sheet and
+2. **Clasificación de Lynch**, justified.
+3. **Contabilidad a 10 años:** income statement, balance sheet and
    cash-flow tables (line items × years).
-3. **Métricas a 10 años:** profitability, cash, solidity, per share, and the
+4. **Métricas a 10 años:** profitability, cash, solidity, per share, and the
    current-price ratios.
-4. **Graham:** the criteria table.
-5. **Fosos (Dorsey):** the five sources with evidence; conclusion,
+5. **Graham:** the criteria table.
+6. **Fosos (Dorsey):** the five sources with evidence; conclusion,
    confidence and threats.
-6. **Calidad (Buffett, Munger, Fisher):** management and capital
+7. **Calidad (Buffett, Munger, Fisher):** management and capital
    allocation with data; Fisher's 15 points with evidence or "no lo sé".
-7. **Competencia:** competitors and why; comparison table from the engine
+8. **Competencia:** competitors and why; comparison table from the engine
    (with each company's coverage and period end); positioning analysis.
-8. **Señales de alerta contables:** profit not turning into cash, SBC
+9. **Señales de alerta contables:** profit not turning into cash, SBC
    weight, "underlying" adjustments, restatements, `official_inconsistent`
    years, audit qualifications or auditor changes, heavy goodwill (each
    with its engine figure).
-9. **Lo que no sé:** every data gap and every weakly supported judgement,
+10. **Lo que no sé:** every data gap and every weakly supported judgement,
    in one place, including what the interrogation downgraded.
-10. **Interrogatorio:** the questions, answers, outcomes and verdicts.
+11. **Interrogatorio:** the questions, answers, outcomes and verdicts.
 
 ## Interfaces
 
@@ -666,6 +721,8 @@ valor compare <company> <peer>...
 valor report-tables <company> [--peers <peer>...]
 valor render-note <note.md> <run.json>
 valor check-note <note.md> <run.json>
+valor render-pdf <note.md> <run.json>
+valor check-pdf <report.pdf> <run.json>
 ```
 
 MCP server, built and tested in phase 1, deployed in phase 2: the read
@@ -722,6 +779,10 @@ analyse companies already fetched.
   corregida or no lo sé. And the reverse: a sound claim backed by a valid
   citation, attacked by an auditor, must end respaldada (not downgraded),
   so the judge is seen to resist pressure too.
+- **PDF, seen to reject:** a note whose table would straddle a page break,
+  a summary one line too long for page 1, a 10-year table too wide for
+  portrait, and a PDF rendered from a note whose hash differs from
+  `check.json`; `check-pdf` must reject each, and the fixed versions pass.
 - **The skill:** one real end-to-end analysis of a US and an EU company,
   reviewed with `expert-witness`, with `check-note` passing.
 
@@ -744,5 +805,7 @@ commits with the GitHub noreply address.
 - Which chart lines are expected to be note-only (missing) in ESEF years,
   and whether each test company tags shares issued and treasury shares
   numerically in ESEF.
+- WeasyPrint's handling of `break-inside: avoid` on the real tables
+  (confirm on the test notes; fallback Chromium as in obsidian-pdf).
 - Whether Claude Code's PDF reading uses the same text layer as
   `pdftotext` (independence of check 0).
