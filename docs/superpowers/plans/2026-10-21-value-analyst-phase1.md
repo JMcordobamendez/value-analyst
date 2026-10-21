@@ -8516,7 +8516,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 15: Identidades contables
 
-Siete identidades: balance, activo = pasivo + patrimonio (con una variante para quien no etiqueta minoritarios), patrimonio = atribuible + minoritarios, beneficio bruto, variación de caja y su arrastre entre años. Si falla una, **todas las cifras `official` de ese estado y año** pasan a `official_inconsistent` con la lista de identidades que fallaron, y el valor se conserva. Una identidad con un término ausente es `NOT_CHECKED` y se dice en `valor gaps`: nunca se da por buena. La tolerancia es una unidad del último dígito por término sumado (decisión 4). **Review Focus 2**: patrimonio negativo y pérdidas no son una inconsistencia. **Patrimonio temporal (decisión 22):** `temporary_equity` es un término opcional de las dos identidades del balance (sin etiquetar cuenta como 0), y si la identidad falla mientras esa línea se declara en varias partes (`detail.shadowed`), el resultado es `NOT_CHECKED` y nunca `FAIL`: marcar inconsistente un balance por una parte que el modelo no recoge sería un falso positivo. Hay una prueba de un balance que solo cuadra con la mezzanine.
+Siete identidades: balance, activo = pasivo + patrimonio (con una variante para quien no etiqueta minoritarios), patrimonio = atribuible + minoritarios, beneficio bruto, variación de caja y su arrastre entre años. Si falla una, **todas las cifras `official` de ese estado y año** pasan a `official_inconsistent` con la lista de identidades que fallaron, y el valor se conserva. Una identidad con un término ausente es `NOT_CHECKED` y se dice en `valor gaps`: nunca se da por buena. La tolerancia es una unidad del último dígito por término sumado (decisión 4). **Review Focus 2**: patrimonio negativo y pérdidas no son una inconsistencia. **Patrimonio temporal (decisión 22):** `temporary_equity` es un término opcional de las dos identidades del balance (sin etiquetar cuenta como 0), y si la identidad falla mientras esa línea se declara en varias partes (`detail.shadowed`), el resultado es `NOT_CHECKED` y nunca `FAIL`: marcar inconsistente un balance por una parte que el modelo no recoge sería un falso positivo. Hay una prueba de un balance que solo cuadra con la mezzanine. "Varias partes" son solo las entradas de `shadowed` con `why = lower_rank` (otro concepto de la misma línea, de rango menor, en el mismo periodo): las de `older_filing`, `overridden` o `gate:...` son versiones, rivales de una override o valores que una condición dejó fuera, no partes, y no impiden marcar un fallo real.
 
 **Files:**
 - Create: `src/valor/integrity.py`
@@ -8536,6 +8536,7 @@ from decimal import Decimal
 from valor.chart import load_us_gaap
 from valor.integrity import FAIL, NOT_CHECKED, PASS, check_integrity
 from valor.model import Fact, Source, Status
+from valor.select import LOWER_RANK, OLDER_FILING, OVERRIDDEN
 
 CHART, MAPPING = load_us_gaap()
 
@@ -8695,10 +8696,32 @@ def test_a_mezzanine_reported_in_several_parts_never_fails_the_sheet_it_cannot_m
               value=Decimal(30 * M), unit="USD",
               detail={"shadowed": [{"concept": "us-gaap:RedeemableNoncontrollingInterest"
                                     "EquityCarryingAmount", "value": "20000000",
-                                    "document": "A", "why": "lower_rank"}]})
+                                    "document": "A", "why": LOWER_RANK}]})
     facts, results = check_integrity(MEZZANINE + [te], CHART, MAPPING)
     assert outcome(results, "bs_liabilities_equity") == NOT_CHECKED
     assert all(f.status == Status.OFFICIAL for f in facts)  # not marked inconsistent
+
+
+def _mezzanine_with(*whys):
+    shadowed = [{"concept": f"us-gaap:Part{i}", "value": "20000000", "document": "A", "why": why}
+                for i, why in enumerate(whys)]
+    return Fact("sec:1", "temporary_equity", 2021, "2021-09-30", Source.SEC_XBRL, Status.OFFICIAL,
+                value=Decimal(30 * M), unit="USD", detail={"shadowed": shadowed})
+
+
+def test_shadowed_values_that_are_not_other_parts_do_not_hide_a_real_failure():
+    # An older filing's concept, an override's rival or a gate trace is a different version or
+    # measure of the same line, not a second part of the mezzanine: the sheet really is off.
+    for why in (OLDER_FILING, OVERRIDDEN, "gate:us-gaap:SomeConcept"):
+        facts, results = check_integrity(MEZZANINE + [_mezzanine_with(why)], CHART, MAPPING)
+        assert outcome(results, "bs_liabilities_equity") == FAIL, why
+        assert any(f.status == Status.OFFICIAL_INCONSISTENT for f in facts), why
+
+
+def test_one_lower_ranked_part_among_other_traces_still_makes_the_check_impossible():
+    te = _mezzanine_with(OLDER_FILING, LOWER_RANK, OVERRIDDEN)
+    _, results = check_integrity(MEZZANINE + [te], CHART, MAPPING)
+    assert outcome(results, "bs_liabilities_equity") == NOT_CHECKED
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -8730,6 +8753,7 @@ from typing import Any
 from valor.chart import Chart, Mapping
 from valor.model import NOT_TAGGED, Fact, Status
 from valor.numbers import unit_of
+from valor.select import LOWER_RANK
 
 PASS, FAIL, NOT_CHECKED = "pass", "fail", "not_checked"
 
@@ -8746,7 +8770,8 @@ class Identity:
     only_if_untagged: tuple[str, ...] = ()  # applicable only when ALL these lines are untagged
     # Lines that most filers do not have (temporary equity): untagged counts as zero, not as a
     # missing input. If the identity then fails while one of them was reported in several parts
-    # (only the first part is modelled), it is not_checked: the sheet may well balance.
+    # (only the first part is modelled; see ``_in_several_parts``), it is not_checked: the sheet
+    # may well balance.
     optional: tuple[str, ...] = ()
 
 
@@ -8798,6 +8823,17 @@ def _usable(fact: Fact | None) -> bool:
     return fact is not None and fact.status == Status.OFFICIAL and fact.value is not None
 
 
+def _in_several_parts(fact: Fact | None) -> bool:
+    """True when the filer reported the line in more parts than the one the model kept.
+
+    ``shadowed`` also carries traces that are not parts: a concept of an older filing, a rival an
+    override outranks, a value a condition left out (``gate:...``). Only a concept ranked below
+    the chosen one, reported for the same period, is another part of the line.
+    """
+    return fact is not None and any(
+        e.get("why") == LOWER_RANK for e in (fact.detail or {}).get("shadowed", ()))
+
+
 def _untagged(fact: Fact | None) -> bool:
     return fact is not None and fact.status == Status.MISSING and fact.reason == NOT_TAGGED
 
@@ -8831,7 +8867,7 @@ def check_integrity(
             if abs(total) <= tolerance:
                 results.append(IdentityResult(identity.id, year, PASS, f"difference {total}"))
             elif parts := [line for _, line, f in terms if line in identity.optional
-                           and f is not None and (f.detail or {}).get("shadowed")]:
+                           and _in_several_parts(f)]:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,
                     f"{', '.join(parts)} is reported in several parts and only one is modelled: "
@@ -8860,7 +8896,7 @@ def check_integrity(
 .venv/bin/ruff check .
 ```
 
-Esperado: `13 passed` y `All checks passed!`.
+Esperado: `15 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
