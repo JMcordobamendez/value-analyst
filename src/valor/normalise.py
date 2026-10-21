@@ -31,7 +31,7 @@ from valor.model import (
 from valor.numbers import same_value
 from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels, build_year_labels, is_annual_duration, is_annual_form
-from valor.sec.facts import TAXONOMIES, RawFact
+from valor.sec.facts import RawFact, is_standard_concept
 from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
 from valor.splits import (
     COVER_CONCEPT,
@@ -44,8 +44,6 @@ from valor.splits import (
     rebase,
     share_count_jumps,
 )
-
-_STANDARD_PREFIXES = tuple(f"{t}:" for t in TAXONOMIES)
 
 
 class NormaliseError(Exception):
@@ -382,7 +380,7 @@ def extension_gaps(raw: list[RawFact], overrides: Iterable[Override] = ()) -> li
     targeted = [o for o in overrides if o.active and o.key_kind == "concept"]
     gaps: dict[tuple[str, date, str], dict[str, Any]] = {}
     for f in raw:
-        if f.concept.startswith(_STANDARD_PREFIXES) or not is_annual_form(f.form):
+        if is_standard_concept(f.concept) or not is_annual_form(f.form):
             continue
         if f.start is not None and not is_annual_duration(f.start, f.end):
             continue

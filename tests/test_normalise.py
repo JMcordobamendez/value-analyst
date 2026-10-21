@@ -620,3 +620,9 @@ def test_the_client_funds_obligation_reaches_the_gaps_and_an_override_maps_it():
     r = normalise("sec:1", BASE + [ext], CHART, MAPPING, overrides=[override], years=3)
     f = pick(r, "client_funds_obligations", 2021)
     assert (f.value, f.flags) == (Decimal(5_000_000_000), (Flag.JUDGEMENT,))
+
+
+def test_standard_taxonomies_other_than_the_big_three_are_not_extension_gaps():
+    raw = [flow("Thing", 2021, "5", taxonomy=t) for t in ("srt", "cyd", "ecd", "dei")]
+    assert extension_gaps(raw) == []
+    assert len(extension_gaps([flow("Thing", 2021, "5", prefix="acme")])) == 1

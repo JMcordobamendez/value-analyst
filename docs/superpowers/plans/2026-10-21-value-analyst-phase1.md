@@ -9439,7 +9439,12 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 - Create: `src/valor/sec/instance.py`, `src/valor/documents.py`
 - Test: `tests/test_instance.py`, `tests/test_documents.py`
 
-**Endurecimiento (entrada no fiable):** el analizador XML no expande entidades ni abre la red y no usa `huge_tree`; un documento de más de `MAX_DOCUMENT_BYTES` se declara no escaneable (`([], False)`); los nombres de carpeta de `store_document` no pueden salir de `docs_dir`; un `SourceRefused` del descargador no se traga.
+**Endurecimiento (entrada no fiable) y «no sé» en vez de adivinar:**
+- `([], False)` solo si el documento no contiene inline XBRL (se decide por el espacio de nombres `ix`, no por el prefijo). Si lo contiene y no se puede leer completo (más de `MAX_DOCUMENT_BYTES`, truncado, fuera de los límites de libxml2, mal formado) se lanza `UnscannableDocument(reason)`; nunca se devuelve una lista parcial como completa (la Task 17 lo registra como `unscannable:<motivo>`).
+- El analizador XML no expande entidades, no abre la red, no usa `huge_tree` ni `recover`.
+- `scan_inline(...) -> InlineScan(facts, has_inline, unread)`; `parse_inline_facts` es su par `(facts, has_inline)`. Un hecho que no se puede leer se salta y se cuenta en `unread` con concepto y motivo (`empty_value`, `unknown_format`, `words_format`, `bad_number`, `bad_scale`, `bad_context`, `unknown_context`, `unknown_unit`, `unqualified_name`); nunca se inventa un número. Un contexto o una escala rota solo afecta a los hechos que la usan. La escala se aplica exacta.
+- «Estándar» se decide por espacio de nombres; la lista (`STANDARD_PREFIXES`, `STANDARD_NAMESPACE_ROOTS`, `is_standard_concept`) vive en `valor/sec/facts.py` y la usa también `normalise.extension_gaps`.
+- `html_to_text` usa `huge_tree` y tiene tope (`DocumentTooLarge`); `store_document` no escribe nada si falla, y los nombres de carpeta no pueden salir de `docs_dir` ni chocar entre URL.
 
 **Interfaces:**
 - Consumes: `RawFact` (Task 10); `CachedFetcher` (Task 8); `Store`, `Document` (Task 7).
@@ -9453,7 +9458,14 @@ Fichero `tests/test_instance.py`:
 from datetime import date
 from decimal import Decimal
 
-from valor.sec.instance import looks_like_inline_xbrl, parse_inline_facts
+import pytest
+
+from valor.sec.instance import (
+    UnscannableDocument,
+    looks_like_inline_xbrl,
+    parse_inline_facts,
+    scan_inline,
+)
 
 DOC = b"""<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"
@@ -9567,22 +9579,247 @@ def test_an_external_entity_is_never_expanded(tmp_path):
     assert 424242 * 10**6 not in names.values()
 
 
-def test_a_document_over_the_size_cap_is_reported_as_unscannable(monkeypatch):
+# ---- documents that cannot be read completely are an error, never a partial list ------------
+
+def test_a_document_over_the_size_cap_is_unscannable_not_inline_free(monkeypatch):
     import valor.sec.instance as instance
 
     monkeypatch.setattr(instance, "MAX_DOCUMENT_BYTES", len(DOC) - 1)
-    assert parse_inline_facts(DOC, **ARGS) == ([], False)
+    with pytest.raises(UnscannableDocument, match="too_large"):
+        parse_inline_facts(DOC, **ARGS)
+    plain = b"<html><body>" + b"x" * len(DOC) + b"</body></html>"
+    assert parse_inline_facts(plain, **ARGS) == ([], False)  # nothing to scan is not an error
+
+
+def _facts_doc(n=10, middle=b""):
+    body = b"".join(
+        b'<p><ix:nonFraction name="acme:F%d" contextRef="FY23" unitRef="usd">%d</ix:nonFraction></p>'
+        % (k, k + 1) + (middle if k == 0 else b"")
+        for k in range(n))
+    head, tail = DOC.split(b"<p>Subscriptions", 1)
+    return head + body + b"</body></html>"
+
+
+def test_the_helper_document_reads_completely():
+    facts, inline = parse_inline_facts(_facts_doc(), **ARGS)
+    assert inline and len(facts) == 10
+
+
+def test_a_truncated_download_is_unscannable_not_a_shorter_list():
+    doc = _facts_doc()
+    for cut in (doc.index(b"acme:F5"), doc.index(b'unitRef="usd">10') + len(b'unitRef="usd">')):
+        with pytest.raises(UnscannableDocument):
+            parse_inline_facts(doc[:cut], **ARGS)
+
+
+def test_a_text_node_over_libxml_limits_is_unscannable():
+    doc = _facts_doc(middle=b"<p>" + b"a" * 11_000_000 + b"</p>")
+    with pytest.raises(UnscannableDocument):
+        parse_inline_facts(doc, **ARGS)
+
+
+def test_an_over_deep_document_is_unscannable():
+    doc = _facts_doc(middle=b"<div>" * 300 + b"</div>" * 300)
+    with pytest.raises(UnscannableDocument):
+        parse_inline_facts(doc, **ARGS)
+
+
+def test_the_reason_is_carried_on_the_exception():
+    with pytest.raises(UnscannableDocument) as err:
+        parse_inline_facts(_facts_doc()[:-30], **ARGS)
+    assert err.value.reason and err.value.reason in str(err.value)
+
+
+# ---- the reader never guesses a number -------------------------------------------------------
+
+def _one(value, *, attrs=b'unitRef="usd"', ctx=b"FY23", name=b"acme:X", inner=None):
+    """A document with one fact; returns the scan."""
+    fact = (b'<ix:nonFraction name="' + name + b'" contextRef="' + ctx + b'" ' + attrs + b">"
+            + (value if inner is None else inner) + b"</ix:nonFraction>")
+    head, _ = DOC.split(b"<p>Subscriptions", 1)
+    return scan_inline(head + b"<p>" + fact + b"</p></body></html>", **ARGS)
+
+
+def _unread(scan):
+    return [(u.concept, u.reason.split(":")[0]) for u in scan.unread]
+
+
+def test_a_nil_fact_has_no_value_and_is_not_an_unread_fact():
+    scan = _one(b"", attrs=b'unitRef="usd" xsi:nil="true" '
+                b'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"')
+    assert scan.facts == [] and scan.unread == []
+
+
+@pytest.mark.parametrize("text", [b"", b"-", "—".encode(), "–".encode(), b"  "])
+def test_an_empty_or_dash_value_without_a_zero_format_is_unread_not_zero(text):
+    scan = _one(text, attrs=b'unitRef="usd" format="ixt:num-dot-decimal"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "empty_value")]
+    assert _unread(_one(text)) == [("acme:X", "empty_value")]  # no format at all either
+
+
+@pytest.mark.parametrize("fmt", ["ixt:zerodash", "ixt:fixed-zero", "ixt4:fixedzero"])
+def test_zero_formats_read_zero(fmt):
+    scan = _one("—".encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert [f.value for f in scan.facts] == [0] and scan.unread == []
+
+
+def test_an_unknown_format_is_unread():
+    scan = _one(b"1.234,5", attrs=b'unitRef="usd" format="ixt:mystery"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "unknown_format")]
+
+
+def test_words_formats_are_unread():
+    scan = _one(b"four", attrs=b'unitRef="usd" format="ixt-sec:numwordsen"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "words_format")]
+
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:numspacecomma", "1 234,5", "1234.5"),
+    ("ixt:numspacedot", "1 234.5", "1234.5"),
+    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:numdotdecimal", "1,234.5", "1234.5"),
+    ("ixt4:num-comma-decimal", "1.234,5", "1234.5"),
+])
+def test_known_number_formats(fmt, text, want):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert [f.value for f in scan.facts] == [Decimal(want)]
+
+
+def test_a_value_without_format_must_be_a_plain_decimal():
+    assert [f.value for f in _one(b"2.5").facts] == [Decimal("2.5")]
+    assert _unread(_one(b"1,5")) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("text", [b"NaN", b"Infinity", b"-Infinity", b"sNaN", b"1_000", b"1e5",
+                                  b"abc"])
+def test_non_finite_and_non_decimal_text_is_unread(text):
+    scan = _one(text)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+def test_scale_is_applied_without_losing_digits():
+    big = b"123456789012345678901234567890"
+    [fact] = _one(big, attrs=b'unitRef="usd" scale="3"').facts
+    assert fact.value == Decimal("123456789012345678901234567890000")
+    [neg] = _one(b"5", attrs=b'unitRef="usd" scale="-2"').facts
+    assert neg.value == Decimal("0.05")
+
+
+@pytest.mark.parametrize("scale", ["abc", "99999999999", "1000000", "1.5", "-1000000", "31"])
+def test_a_bad_scale_makes_only_that_fact_unread(scale):
+    scan = _one(b"5", attrs=b'unitRef="usd" scale="' + scale.encode() + b'"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_scale")]
+
+
+def test_a_bad_scale_does_not_stop_the_other_facts():
+    doc = DOC.replace(b'scale="6" format', b'scale="zz" format')
+    scan = scan_inline(doc, **ARGS)
+    names = {f.concept for f in scan.facts}
+    assert "acme:SubscriptionRevenue" not in names and "acme:OtherLoss" in names
+    assert ("acme:SubscriptionRevenue", "bad_scale") in _unread(scan)
+
+
+def test_a_malformed_context_only_hurts_the_facts_that_use_it():
+    bad = DOC.replace(b"<xbrli:instant>2023-09-30</xbrli:instant>",
+                      b"<xbrli:instant>2023-09-30T00:00:00</xbrli:instant>")
+    scan = scan_inline(bad, **ARGS)
+    names = {f.concept for f in scan.facts}
+    assert "acme:Backlog" not in names and "acme:SubscriptionRevenue" in names
+    assert ("acme:Backlog", "bad_context") in _unread(scan)
+    impossible = DOC.replace(b"2022-10-01", b"2022-02-30")
+    assert ("acme:SubscriptionRevenue", "bad_context") in _unread(scan_inline(impossible, **ARGS))
+
+
+def test_unknown_context_and_unit_are_unread_not_dropped_silently():
+    assert _unread(_one(b"5", ctx=b"NOPE")) == [("acme:X", "unknown_context")]
+    assert _unread(_one(b"5", attrs=b'unitRef="nope"')) == [("acme:X", "unknown_unit")]
+
+
+def test_a_name_without_prefix_is_unread():
+    assert _unread(_one(b"5", name=b"Revenue")) == [("Revenue", "unqualified_name")]
+
+
+def test_facts_skipped_on_purpose_are_not_counted_as_unread():
+    scan = scan_inline(DOC, **ARGS)
+    unread = {u.concept for u in scan.unread}
+    assert "acme:EuropeSales" not in unread and "us-gaap:Revenues" not in unread
+
+
+def test_a_dimension_in_a_scenario_discards_the_fact_like_a_segment():
+    scen = DOC.replace(b"<xbrli:segment>", b"<xbrli:scenario>").replace(
+        b"</xbrli:segment>", b"</xbrli:scenario>")
+    assert "acme:EuropeSales" not in by_name(parse_inline_facts(scen, **ARGS)[0])
+
+
+# ---- namespaces decide, not prefixes -------------------------------------------------------
+
+def test_standard_is_decided_by_namespace_not_by_prefix():
+    renamed = DOC.replace(b'name="us-gaap:Revenues"', b'name="gaap2:Revenues"').replace(
+        b'xmlns:acme=', b'xmlns:gaap2="http://fasb.org/us-gaap/2023" xmlns:acme=')
+    assert "gaap2:Revenues" not in by_name(parse_inline_facts(renamed, **ARGS)[0])
+    assert "gaap2:Revenues" in by_name(parse_inline_facts(renamed, include_standard=True,
+                                                          **ARGS)[0])
+    hijack = DOC.replace(b'name="us-gaap:Revenues"', b'name="acme2:Revenues"').replace(
+        b'xmlns:acme=', b'xmlns:acme2="http://acme.example/us-gaap" xmlns:acme=')
+    assert "acme2:Revenues" in by_name(parse_inline_facts(hijack, **ARGS)[0])
+
+
+@pytest.mark.parametrize("ns", ["http://xbrl.sec.gov/cyd/2023", "http://xbrl.sec.gov/dei/2023",
+                                "http://fasb.org/srt/2023",
+                                "http://xbrl.ifrs.org/taxonomy/2023-03-23/ifrs-full"])
+def test_every_standard_namespace_family_is_skipped(ns):
+    doc = DOC.replace(b'name="us-gaap:Revenues"', b'name="zz:Revenues"').replace(
+        b'xmlns:acme=', b'xmlns:zz="' + ns.encode() + b'" xmlns:acme=')
+    assert "zz:Revenues" not in by_name(parse_inline_facts(doc, **ARGS)[0])
+
+
+def test_inline_detection_is_by_namespace_and_both_versions_are_read():
+    other = DOC.replace(b"ix:", b"inl:").replace(b"xmlns:ix=", b"xmlns:inl=")
+    assert looks_like_inline_xbrl(other)
+    assert "acme:SubscriptionRevenue" in by_name(parse_inline_facts(other, **ARGS)[0])
+    old = DOC.replace(b"2013/inlineXBRL", b"2008/inlineXBRL")
+    assert "acme:SubscriptionRevenue" in by_name(parse_inline_facts(old, **ARGS)[0])
+    assert not looks_like_inline_xbrl(b"<p>an ix:nonFraction mention</p>")
+
+
+def test_pure_and_plain_xbrli_units_follow_companyfacts():
+    doc = DOC.replace(b'unitRef="eps">2.5', b'unitRef="pure">2.5').replace(
+        b"</ix:resources>", b'<xbrli:unit id="pure"><xbrli:measure>xbrli:pure</xbrli:measure>'
+        b"</xbrli:unit></ix:resources>")
+    assert by_name(parse_inline_facts(doc, **ARGS)[0])["acme:Adj"].unit == "pure"
+    custom = DOC.replace(b"iso4217:USD\n   </xbrli:measure></xbrli:unitNumerator>",
+                         b"acme:Widgets\n   </xbrli:measure></xbrli:unitNumerator>")
+    assert by_name(parse_inline_facts(custom, **ARGS)[0])["acme:Adj"].unit == "acme:Widgets/shares"
+
+
+def test_parse_inline_facts_is_the_pair_of_the_scan():
+    scan = scan_inline(DOC, **ARGS)
+    assert parse_inline_facts(DOC, **ARGS) == (scan.facts, scan.has_inline)
+    assert scan.unread == []
+
+
+def test_format_names_are_case_insensitive():
+    scan = _one(b"1.234,5", attrs=b'unitRef="usd" format="ixt:NumCommaDecimal"')
+    assert [f.value for f in scan.facts] == [Decimal("1234.5")]
 ```
 
 Fichero `tests/test_documents.py`:
 
 ```python
+import hashlib
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-from valor.documents import fold_typography, html_to_text, normalise_for_match, store_document
+from valor.documents import (
+    DocumentTooLarge,
+    fold_typography,
+    html_to_text,
+    normalise_for_match,
+    store_document,
+)
 from valor.http import CachedFetcher, SourceRefused, seed_cache
 from valor.store import Company, Store
 
@@ -9655,6 +9892,185 @@ def test_a_refused_fetch_is_not_swallowed(tmp_path):
     with pytest.raises(SourceRefused):
         store_document(store, fetcher, tmp_path / "docs", company_id="sec:1", kind="sec_filing",
                        url="https://www.sec.gov/a.htm", accession="a", filed=None)
+
+
+# ---- text extraction ------------------------------------------------------------------------
+
+def lines_of(html):
+    return html_to_text(html.encode()).splitlines()
+
+
+def test_nested_and_adjacent_blocks_never_glue_their_text():
+    assert lines_of("<div>Heading<div>Body</div></div>") == ["Heading", "Body"]
+    assert lines_of("<ul><li>Item<ul><li>sub</li></ul></li></ul>") == ["Item", "sub"]
+    assert lines_of("<p>one</p>two<p>three</p>") == ["one", "two", "three"]
+
+
+@pytest.mark.parametrize("tag", ["center", "blockquote", "main", "footer", "header", "address",
+                                 "nav", "aside", "figure", "figcaption", "dl", "dt", "dd", "pre",
+                                 "section", "article", "li", "tr", "table", "caption", "h3", "ul"])
+def test_every_block_tag_breaks_the_line(tag):
+    assert lines_of(f"a<{tag}>b</{tag}>c") == ["a", "b", "c"]
+
+
+def test_line_break_and_rule_break_the_line():
+    assert lines_of("a<br>b") == ["a", "b"]
+    assert lines_of("a<hr>b") == ["a", "b"]
+
+
+def test_table_cells_are_separated_and_rows_are_lines():
+    assert lines_of("<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>") == [
+        "a b", "c"]
+
+
+def test_text_after_a_removed_element_is_kept():
+    assert lines_of("<p>a<script>x</script>b</p>") == ["ab"]
+    assert lines_of("<p><ix:header>h</ix:header>tail</p>") == ["tail"]
+    assert lines_of("<div>a<style>p{}</style><b>b</b></div>") == ["ab"]
+
+
+def test_noscript_title_and_display_none_are_dropped():
+    html = ("<html><head><title>Tit</title></head><body><noscript>enable js</noscript>"
+            '<div style="Display: NONE">secret</div><p style="color:red">seen</p></body></html>')
+    assert lines_of(html) == ["seen"]
+
+
+def test_lines_are_trimmed_and_blank_lines_dropped():
+    assert lines_of("<p>  a  </p>\n\n<p>   </p><p>\tb\t</p>") == ["a", "b"]
+
+
+def test_empty_comment_only_and_doctype_only_documents_are_empty():
+    for raw in (b"<!-- x -->", b"<!DOCTYPE html>", b"<?xml version='1.0'?><!-- x -->"):
+        assert html_to_text(raw) == ""
+
+
+def test_old_windows_encoded_documents_are_decoded_as_cp1252():
+    assert lines_of("") == []
+    assert html_to_text(b"<p>caf\xe9 \x93q\x94</p>").splitlines() == ['café "q"']
+
+
+def test_a_huge_text_node_and_deep_nesting_are_kept_not_truncated():
+    big = "<p>start</p><p>" + "a" * 11_000_000 + "</p><p>END MARKER</p>"
+    assert lines_of(big)[-1] == "END MARKER"
+    deep = "<div>" * 400 + "inside" + "</div>" * 400 + "<p>END MARKER</p>"
+    assert lines_of(deep) == ["inside", "END MARKER"]
+
+
+def test_a_document_over_the_cap_is_an_error_not_a_truncation(monkeypatch):
+    import valor.documents as documents
+
+    monkeypatch.setattr(documents, "MAX_DOCUMENT_BYTES", 10)
+    with pytest.raises(DocumentTooLarge):
+        html_to_text(b"<p>12345678901</p>")
+    assert html_to_text(b"<p>1</p>") == "1\n"
+
+
+# ---- typography -----------------------------------------------------------------------------
+
+def test_typography_is_folded_further():
+    assert fold_typography("co­mbine") == "combine"  # soft hyphen
+    assert fold_typography("wait…") == "wait..."
+    assert fold_typography("«q» ‹r›") == "\"q\" 'r'"
+    assert fold_typography("´aʼb‟c") == "'a'b\"c"
+    assert fold_typography("a​b") == "ab"
+    assert fold_typography("a b c d") == "a b c d"
+
+
+def test_composed_and_decomposed_accents_match():
+    assert normalise_for_match("café") == normalise_for_match("café")
+
+
+# ---- stored files ---------------------------------------------------------------------------
+
+def _stored(tmp_path, url=None, accession="0000000001-23-000001", cache_date="2026-10-21",
+            company_id="sec:1", filed=None, body=HTML, fetcher_kw=None):
+    url = url or "https://www.sec.gov/Archives/edgar/data/1/a.htm"
+    cache = tmp_path / "cache"
+    seed_cache(cache, url, body, cache_date)
+    store = Store(":memory:")
+    store.upsert_company(Company(company_id, "Acme"))
+    fetcher = CachedFetcher(cache, today=lambda: date(2026, 10, 21), **(fetcher_kw or {}))
+    return store, store_document(store, fetcher, tmp_path / "docs", company_id=company_id,
+                                 kind="sec_filing", url=url, accession=accession, filed=filed)
+
+
+def test_the_row_carries_accession_hash_and_fetch_date(tmp_path):
+    store, doc = _stored(tmp_path, filed="2023-11-01")
+    [row] = store.documents("sec:1")
+    assert row.accession == "0000000001-23-000001"
+    assert row.sha256 == hashlib.sha256(HTML).hexdigest()
+    assert row.fetched_on == "2026-10-21"
+
+
+def test_filings_never_go_stale_so_an_old_cache_entry_is_not_refetched(tmp_path):
+    def forbidden(url, headers):
+        raise AssertionError("downloaded again")
+
+    _, doc = _stored(tmp_path, cache_date="2020-01-01",
+                     fetcher_kw={"transport": forbidden, "user_agent": "t"})
+    assert doc.fetched_on == "2020-01-01"
+
+
+def test_two_urls_without_an_accession_never_overwrite_each_other(tmp_path):
+    a, b = b"<p>first</p>", b"<p>second</p>"
+    urls = ["https://x.example/one/index.html", "https://x.example/two/index.html"]
+    cache = tmp_path / "cache"
+    for u, body in zip(urls, (a, b), strict=True):
+        seed_cache(cache, u, body, "2026-10-21")
+    store = Store(":memory:")
+    store.upsert_company(Company("sec:1", "Acme"))
+    fetcher = CachedFetcher(cache, offline=True)
+    docs = [store_document(store, fetcher, tmp_path / "docs", company_id="sec:1", kind="web",
+                           url=u, accession=None, filed=None) for u in urls]
+    assert docs[0].raw_path != docs[1].raw_path
+    assert Path(docs[0].raw_path).read_bytes() == a and Path(docs[1].raw_path).read_bytes() == b
+
+
+@pytest.mark.parametrize("accession", ["../../evil", "a/b", "..\\..\\x", "/abs/path", ".", "...",
+                                       "a/../../b", "%2e%2e%2f"])
+def test_separators_can_never_pass_into_a_folder_name(tmp_path, accession):
+    _, doc = _stored(tmp_path, accession=accession)
+    folder = Path(doc.raw_path).parent
+    assert folder.parent == (tmp_path / "docs" / "sec_1")
+    assert "/" not in folder.name and "\\" not in folder.name and folder.name not in {".", ".."}
+
+
+def test_long_names_are_truncated_and_hashed_and_still_distinct(tmp_path):
+    one, two = "x" * 400, "x" * 399 + "y"
+    _, d1 = _stored(tmp_path / "1", accession=one)
+    _, d2 = _stored(tmp_path / "2", accession=two)
+    n1, n2 = Path(d1.raw_path).parent.name, Path(d2.raw_path).parent.name
+    assert len(n1) <= 100 and n1 != n2
+
+
+@pytest.mark.parametrize("reserved", ["CON", "nul", "COM1", "lpt9", "aux.txt", "PRN"])
+def test_windows_reserved_names_are_neutralised(tmp_path, reserved):
+    _, doc = _stored(tmp_path, accession=reserved)
+    assert Path(doc.raw_path).parent.name.split(".")[0].upper() != reserved.split(".")[0].upper()
+
+
+def test_a_url_ending_in_dots_still_gets_a_file_name(tmp_path):
+    _, doc = _stored(tmp_path, url="https://x.example/dir/..")
+    assert Path(doc.raw_path).is_file() and Path(doc.raw_path).name == "document"
+
+
+def test_an_oversized_document_is_an_error_and_writes_nothing(tmp_path, monkeypatch):
+    import valor.documents as documents
+
+    monkeypatch.setattr(documents, "MAX_DOCUMENT_BYTES", 10)
+    with pytest.raises(DocumentTooLarge):
+        _stored(tmp_path)
+    assert not (tmp_path / "docs").exists()
+
+
+def test_a_title_outside_the_head_is_dropped_too():
+    assert lines_of("<title>Tit</title><p>x</p>") == ["x"]
+
+
+@pytest.mark.parametrize("accession", ["trailing.", "dots..", "x. "])
+def test_names_never_end_in_a_dot(tmp_path, accession):
+    _, doc = _stored(tmp_path, accession=accession)
+    assert not Path(doc.raw_path).parent.name.endswith(".")
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -9674,38 +10090,83 @@ Fichero `src/valor/sec/instance.py`:
 
 ``companyfacts`` only carries the standard taxonomies, so a line a company tagged with its own
 concept would look merely absent. This reads the filing's primary document (inline XBRL)
-and returns the numeric, non-dimensional facts that use a company prefix.
+and returns the numeric, non-dimensional facts that use a company namespace.
+
+Three outcomes, never blurred together:
+
+* the document holds no inline XBRL at all: ``([], False)``;
+* it holds inline XBRL that cannot be read completely (too large, truncated, over libxml2's
+  limits, malformed): ``UnscannableDocument`` with the reason - a partial list is never returned
+  as if it were complete;
+* it is read, but some facts could not be: those are listed in ``InlineScan.unread`` with the
+  concept and the reason; the reader never guesses a number.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, localcontext
 
 from lxml import etree
 
-from valor.sec.facts import RawFact
+from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
 
 IX_NAMESPACES = ("http://www.xbrl.org/2013/inlineXBRL", "http://www.xbrl.org/2008/inlineXBRL")
 XBRLI = "http://www.xbrl.org/2003/instance"
-STANDARD_PREFIXES = frozenset({
-    "us-gaap", "ifrs-full", "dei", "srt", "ecd", "invest", "country", "currency", "stpr",
-    "exch", "naics", "sic", "utr",
-})
+ISO4217 = "http://www.xbrl.org/2003/iso4217"
+XSI_NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
+# Memory cost: lxml holds the whole tree, roughly 10-15x the document (about 1.6 GB for a
+# 100 MB document of 700 000 facts, measured), so 200 MB can need 3 GB or more. Real primary
+# documents are a few MB; on a small machine lower this.
 MAX_DOCUMENT_BYTES = 200_000_000
-_ZERO_FORMATS = ("zerodash", "fixed-zero", "fixedzero")
-_COMMA_DECIMAL = ("numcommadecimal", "num-comma-decimal", "numdotcomma")
+MAX_SCALE = 30
+
+_ZERO_FORMATS = frozenset({"zerodash", "fixedzero"})
+_DOT_FORMATS = frozenset({"", "numdotdecimal", "numcommadot", "numspacedot"})
+_COMMA_FORMATS = frozenset({"numcommadecimal", "numdotcomma", "numspacecomma"})
+_WORD_FORMATS = frozenset({"numwordsen"})
+_PLAIN = re.compile(r"\d+(\.\d+)?|\.\d+")
+_NS_MARK = re.compile(b"|".join(re.escape(ns.encode()) for ns in IX_NAMESPACES))
+
+
+class UnscannableDocument(ValueError):
+    """The document has inline XBRL but cannot be read completely; ``reason`` says why."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class UnreadFact:
+    concept: str
+    reason: str  # a short code, optionally ``code:detail``
+
+
+@dataclass(frozen=True)
+class InlineScan:
+    facts: list[RawFact]
+    has_inline: bool
+    unread: list[UnreadFact] = field(default_factory=list)
+
+
+class _Unread(Exception):
+    pass
 
 
 def _q(ns: str, name: str) -> str:
     return f"{{{ns}}}{name}"
 
 
-def _measure(text: str) -> str:
-    text = text.strip()
-    return text.split(":", 1)[1] if text.startswith("iso4217:") else (
-        "shares" if text.endswith("shares") else text)
+def _measure(el: etree._Element) -> str:
+    text = (el.text or "").strip()
+    prefix, _, local = text.rpartition(":")
+    ns = el.nsmap.get(prefix) if prefix else None
+    if ns is None and prefix in ("xbrli", "iso4217"):
+        return local  # the prefix is not declared in the document: trust the conventional one
+    return local if ns in (XBRLI, ISO4217) else text
 
 
 def _units(root: etree._Element) -> dict[str, str]:
@@ -9716,99 +10177,150 @@ def _units(root: etree._Element) -> dict[str, str]:
             num = divide.find(f"{_q(XBRLI, 'unitNumerator')}/{_q(XBRLI, 'measure')}")
             den = divide.find(f"{_q(XBRLI, 'unitDenominator')}/{_q(XBRLI, 'measure')}")
             if num is not None and den is not None:
-                units[unit.get("id", "")] = f"{_measure(num.text or '')}/{_measure(den.text or '')}"
+                units[unit.get("id", "")] = f"{_measure(num)}/{_measure(den)}"
         else:
             measure = unit.find(_q(XBRLI, "measure"))
             if measure is not None:
-                units[unit.get("id", "")] = _measure(measure.text or "")
+                units[unit.get("id", "")] = _measure(measure)
     return units
 
 
-def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date]]:
-    """Non-dimensional contexts only: (start or None, end)."""
-    out: dict[str, tuple[date | None, date]] = {}
+_DIMENSIONAL = "dimensional"
+_BAD = "bad"
+
+
+def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date] | str]:
+    """Context id -> (start or None, end); ``_DIMENSIONAL`` or ``_BAD`` for the unusable ones."""
+    out: dict[str, tuple[date | None, date] | str] = {}
     for ctx in root.iter(_q(XBRLI, "context")):
-        if ctx.find(f".//{_q(XBRLI, 'segment')}") is not None:
-            continue  # a dimensional fact (segment, product...) is not a line of the statements
+        cid = ctx.get("id", "")
+        if (ctx.find(f".//{_q(XBRLI, 'segment')}") is not None
+                or ctx.find(f".//{_q(XBRLI, 'scenario')}") is not None):
+            out[cid] = _DIMENSIONAL  # not a line of the consolidated statements
+            continue
         period = ctx.find(_q(XBRLI, "period"))
-        if period is None:
-            continue
-        instant = period.find(_q(XBRLI, "instant"))
-        if instant is not None and instant.text:
-            out[ctx.get("id", "")] = (None, date.fromisoformat(instant.text.strip()))
-            continue
-        s, e = period.find(_q(XBRLI, "startDate")), period.find(_q(XBRLI, "endDate"))
-        if s is not None and e is not None and s.text and e.text:
-            out[ctx.get("id", "")] = (date.fromisoformat(s.text.strip()),
-                                      date.fromisoformat(e.text.strip()))
+        try:
+            if period is None:
+                raise ValueError("no period")
+            instant = period.find(_q(XBRLI, "instant"))
+            if instant is not None:
+                out[cid] = (None, date.fromisoformat((instant.text or "").strip()))
+                continue
+            s, e = period.find(_q(XBRLI, "startDate")), period.find(_q(XBRLI, "endDate"))
+            if s is None or e is None:
+                raise ValueError("no dates")
+            out[cid] = (date.fromisoformat((s.text or "").strip()),
+                        date.fromisoformat((e.text or "").strip()))
+        except ValueError:
+            out[cid] = _BAD
     return out
 
 
-def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal | None:
-    fmt = fmt.split(":")[-1].lower()
-    text = raw.strip().replace(" ", "").replace(" ", "")
-    if fmt in _ZERO_FORMATS or text in ("-", "—", "–", ""):
+def _scale(text: str | None) -> int:
+    text = (text or "0").strip() or "0"
+    if not re.fullmatch(r"-?\d{1,6}", text) or abs(int(text)) > MAX_SCALE:
+        raise _Unread("bad_scale")
+    return int(text)
+
+
+def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
+    key = fmt.split(":")[-1].lower().replace("-", "")
+    text = "".join(raw.split()).replace("\u200b", "")  # any whitespace (NBSP, thin...) goes
+    if key in _ZERO_FORMATS:
         value = Decimal(0)
     else:
-        if fmt in _COMMA_DECIMAL:
+        if key in _WORD_FORMATS:
+            raise _Unread("words_format")
+        if key not in _DOT_FORMATS and key not in _COMMA_FORMATS:
+            raise _Unread(f"unknown_format:{fmt}")
+        if text in ("", "-", "\u2014", "\u2013"):
+            raise _Unread("empty_value")
+        if key in _COMMA_FORMATS:
             text = text.replace(".", "").replace(",", ".")
-        else:
+        elif key != "":
             text = text.replace(",", "")
-        try:
-            value = Decimal(text)
-        except InvalidOperation:
-            return None
-    value = value.scaleb(scale)
+        if not _PLAIN.fullmatch(text):
+            raise _Unread("bad_number")
+        value = Decimal(text)
+    with localcontext() as ctx:
+        ctx.prec = len(value.as_tuple().digits) + MAX_SCALE + 5  # exact: no digit is rounded
+        value = value.scaleb(scale)
     return -value if negative else value
 
 
-def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date,
-                       include_standard: bool = False) -> tuple[list[RawFact], bool]:
-    """Return (extension facts, document_has_inline_xbrl).
+def _is_standard(node: etree._Element, name: str) -> bool:
+    prefix = name.split(":", 1)[0]
+    ns = node.nsmap.get(prefix)
+    if ns is None:
+        return prefix in STANDARD_PREFIXES
+    return ns.startswith(STANDARD_NAMESPACE_ROOTS)
+
+
+def looks_like_inline_xbrl(html: bytes) -> bool:
+    """True when the document declares the inline XBRL namespace (whatever its prefix)."""
+    return _NS_MARK.search(html) is not None
+
+
+def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
+                include_standard: bool = False) -> InlineScan:
+    """Extension facts of one document, plus what could not be read (see the module doc).
 
     ``include_standard`` also returns the facts of the standard taxonomies: the engine never
     needs them (``companyfacts`` has them) but a test can check this parser's scale, sign and
     number formats against the figures the SEC publishes for the same filing.
     """
+    if not looks_like_inline_xbrl(html):
+        return InlineScan([], False)
     if len(html) > MAX_DOCUMENT_BYTES:
-        return [], False  # too large to scan safely: reported like "no inline XBRL found"
-    # Untrusted input: no entity expansion, no network, no huge_tree (keeps libxml2's limits).
-    parser = etree.XMLParser(recover=True, resolve_entities=False, no_network=True)
+        raise UnscannableDocument(f"too_large:{len(html)} bytes")
+    # Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
+    # and no recovery, so any limit hit or malformation is an error instead of a quiet truncation.
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
     try:
         root = etree.fromstring(html, parser)
-    except etree.XMLSyntaxError:
-        return [], False
-    if root is None:
-        return [], False
+    except etree.XMLSyntaxError as exc:
+        raise UnscannableDocument(f"xml_error:{exc}"[:300]) from exc
     nodes = [n for ns in IX_NAMESPACES for n in root.iter(_q(ns, "nonFraction"))]
     if not nodes:
-        return [], False
+        return InlineScan([], False)
     units, contexts = _units(root), _contexts(root)
     facts: list[RawFact] = []
+    unread: list[UnreadFact] = []
     for node in nodes:
         name = node.get("name", "")
-        prefix = name.split(":", 1)[0]
-        if ":" not in name or (prefix in STANDARD_PREFIXES and not include_standard):
+        try:
+            if ":" not in name:
+                raise _Unread("unqualified_name")
+            if not include_standard and _is_standard(node, name):
+                continue
+            if node.get(XSI_NIL) == "true":
+                continue  # declared valueless: nothing to read, nothing lost
+            ctx = contexts.get(node.get("contextRef", ""))
+            if ctx == _DIMENSIONAL:
+                continue
+            if ctx is None:
+                raise _Unread("unknown_context")
+            if ctx == _BAD:
+                raise _Unread("bad_context")
+            unit = units.get(node.get("unitRef", ""))
+            if unit is None:
+                raise _Unread("unknown_unit")
+            value = _number("".join(node.itertext()), node.get("format", ""),
+                            _scale(node.get("scale")), node.get("sign") == "-")
+        except _Unread as why:
+            unread.append(UnreadFact(name, str(why)))
             continue
-        if node.get("{http://www.w3.org/2001/XMLSchema-instance}nil") == "true":
-            continue
-        ctx, unit = contexts.get(node.get("contextRef", "")), units.get(node.get("unitRef", ""))
-        if ctx is None or unit is None:
-            continue
-        value = _number("".join(node.itertext()), node.get("format", ""),
-                        int(node.get("scale", "0") or 0), node.get("sign") == "-")
-        if value is None:
-            continue
-        facts.append(RawFact(name, unit, ctx[0], ctx[1], value, accession, form, filed, None, None))
-    return facts, True
+        start, end = ctx  # type: ignore[misc]
+        facts.append(RawFact(name, unit, start, end, value, accession, form, filed, None, None))
+    return InlineScan(facts, True, unread)
 
 
-_TAG = re.compile(rb"<ix:nonFraction", re.I)
-
-
-def looks_like_inline_xbrl(html: bytes) -> bool:
-    """Cheap pre-check used to report which years could not be scanned for extensions."""
-    return bool(_TAG.search(html))
+def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date,
+                       include_standard: bool = False) -> tuple[list[RawFact], bool]:
+    """Return (extension facts, document_has_inline_xbrl); see ``scan_inline`` for the rest."""
+    scan = scan_inline(html, accession=accession, form=form, filed=filed,
+                       include_standard=include_standard)
+    return scan.facts, scan.has_inline
 ```
 
 Fichero `src/valor/documents.py`:
@@ -9820,26 +10332,42 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from pathlib import Path
 
+from lxml import etree
 from lxml import html as lxml_html
 
 from valor.http import CachedFetcher
 from valor.store import Document, Store
 
-_BLOCK = {"p", "div", "br", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section",
-          "article", "ul", "ol", "dt", "dd", "caption", "pre"}
+# Memory cost: the parsed tree is roughly 10-15x the document, so the cap can need several GB.
+MAX_DOCUMENT_BYTES = 200_000_000
+MAX_NAME = 100
+_BLOCK = frozenset({
+    "p", "div", "br", "hr", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section",
+    "article", "ul", "ol", "dl", "dt", "dd", "caption", "pre", "center", "blockquote", "main",
+    "footer", "header", "address", "nav", "aside", "figure", "figcaption", "form", "fieldset",
+})
+_DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
+_RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
-    "‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'",
-    "“": '"', "”": '"', "„": '"', "″": '"',
-    "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-", "−": "-",
-    " ": " ", " ": " ", " ": " ", "​": "",
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
+    "\u02bc": "'", "\u2039": "'", "\u203a": "'",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"', "\u00ab": '"',
+    "\u00bb": '"',
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
+    "\u00a0": " ", "\u2009": " ", "\u202f": " ", "\u200b": "", "\u00ad": "", "\u2026": "...",
 })
 
 
+class DocumentTooLarge(ValueError):
+    """The document is over ``MAX_DOCUMENT_BYTES``: failing is better than a truncated text."""
+
+
 def fold_typography(text: str) -> str:
-    """Curly quotes, dashes and non-breaking spaces to plain ASCII equivalents."""
-    return text.translate(_FOLD)
+    """Curly quotes, dashes, ellipsis and odd spaces to plain ASCII; accents composed (NFC)."""
+    return unicodedata.normalize("NFC", text).translate(_FOLD)
 
 
 def normalise_for_match(text: str) -> str:
@@ -9855,13 +10383,27 @@ def _decode(raw: bytes) -> str:
     return re.sub(r"^\s*<\?xml[^>]*\?>", "", text)  # lxml refuses str input that declares an encoding
 
 
+def _hidden(el: etree._Element) -> bool:
+    style = re.sub(r"\s+", "", el.get("style") or "").lower()
+    return "display:none" in style
+
+
 def html_to_text(raw: bytes) -> str:
     """Readable text, one block per line, without scripts, styles or inline-XBRL headers."""
+    if len(raw) > MAX_DOCUMENT_BYTES:
+        raise DocumentTooLarge(f"{len(raw)} bytes")
     text = _decode(raw)
     if not text.strip():
         return ""
-    doc = lxml_html.fromstring(text)
-    for bad in doc.xpath("//script|//style|//head|//*[name()='ix:header']"):
+    try:
+        # huge_tree: otherwise libxml2 silently drops everything after a 10 MB text node or
+        # past 256 nested levels, and a genuine quote from that part would look absent. HTML has
+        # no entity expansion, so this opens no XXE or entity-bomb vector.
+        doc = lxml_html.fromstring(text, parser=lxml_html.HTMLParser(huge_tree=True))
+    except etree.ParserError:  # comments or a doctype only: no document
+        return ""
+    for bad in [el for el in doc.iter() if isinstance(el.tag, str)
+                and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()
         if parent is None:
             continue
@@ -9876,7 +10418,8 @@ def html_to_text(raw: bytes) -> str:
         if not isinstance(el.tag, str):
             continue
         tag = el.tag.lower()
-        if tag in _BLOCK:
+        if tag in _BLOCK:  # a break before and after, so nested blocks never glue their text
+            el.text = "\n" + (el.text or "")
             el.tail = "\n" + (el.tail or "")
         elif tag in ("td", "th"):
             el.tail = " " + (el.tail or "")
@@ -9886,8 +10429,13 @@ def html_to_text(raw: bytes) -> str:
 
 
 def _safe_name(text: str, fallback: str) -> str:
-    """One path component: no separators and never "." / ".." (it cannot leave the folder)."""
-    return re.sub(r"[^A-Za-z0-9._-]+", "_", text).lstrip(".") or fallback
+    """One path component: no separators, never "." / "..", no Windows device name, bounded."""
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", text).lstrip(".").rstrip(".") or fallback
+    if _RESERVED.fullmatch(name):
+        name = f"_{name}"
+    if len(name) > MAX_NAME:
+        name = f"{name[:MAX_NAME - 13]}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+    return name
 
 
 def store_document(
@@ -9896,12 +10444,15 @@ def store_document(
 ) -> Document:
     """Fetch (never stale: filings are immutable), keep the raw bytes and the normalised text."""
     got = fetcher.get(url, max_age_days=None)
-    folder = docs_dir / _safe_name(company_id, "company") / _safe_name(accession or "", "doc")
+    text = html_to_text(got.body)  # may raise before anything is written
+    # Without an accession the URL names the folder, so two documents never share (and overwrite) it.
+    bucket = accession if accession else f"doc-{hashlib.sha256(url.encode()).hexdigest()[:12]}"
+    folder = docs_dir / _safe_name(company_id, "company") / _safe_name(bucket, "doc")
     folder.mkdir(parents=True, exist_ok=True)
     stem = _safe_name(url.rsplit("/", 1)[-1], "document")
     raw_path, text_path = folder / stem, folder / f"{stem}.txt"
     raw_path.write_bytes(got.body)
-    text_path.write_text(html_to_text(got.body), encoding="utf-8")
+    text_path.write_text(text, encoding="utf-8")
     doc = Document(
         url=url, company_id=company_id, kind=kind, raw_path=str(raw_path),
         text_path=str(text_path), sha256=hashlib.sha256(got.body).hexdigest(),
@@ -9918,7 +10469,7 @@ def store_document(
 .venv/bin/ruff check .
 ```
 
-Esperado: `14 passed` y `All checks passed!`.
+Esperado: `124 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

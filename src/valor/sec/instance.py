@@ -2,38 +2,83 @@
 
 ``companyfacts`` only carries the standard taxonomies, so a line a company tagged with its own
 concept would look merely absent. This reads the filing's primary document (inline XBRL)
-and returns the numeric, non-dimensional facts that use a company prefix.
+and returns the numeric, non-dimensional facts that use a company namespace.
+
+Three outcomes, never blurred together:
+
+* the document holds no inline XBRL at all: ``([], False)``;
+* it holds inline XBRL that cannot be read completely (too large, truncated, over libxml2's
+  limits, malformed): ``UnscannableDocument`` with the reason - a partial list is never returned
+  as if it were complete;
+* it is read, but some facts could not be: those are listed in ``InlineScan.unread`` with the
+  concept and the reason; the reader never guesses a number.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, localcontext
 
 from lxml import etree
 
-from valor.sec.facts import RawFact
+from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
 
 IX_NAMESPACES = ("http://www.xbrl.org/2013/inlineXBRL", "http://www.xbrl.org/2008/inlineXBRL")
 XBRLI = "http://www.xbrl.org/2003/instance"
-STANDARD_PREFIXES = frozenset({
-    "us-gaap", "ifrs-full", "dei", "srt", "ecd", "invest", "country", "currency", "stpr",
-    "exch", "naics", "sic", "utr",
-})
+ISO4217 = "http://www.xbrl.org/2003/iso4217"
+XSI_NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
+# Memory cost: lxml holds the whole tree, roughly 10-15x the document (about 1.6 GB for a
+# 100 MB document of 700 000 facts, measured), so 200 MB can need 3 GB or more. Real primary
+# documents are a few MB; on a small machine lower this.
 MAX_DOCUMENT_BYTES = 200_000_000
-_ZERO_FORMATS = ("zerodash", "fixed-zero", "fixedzero")
-_COMMA_DECIMAL = ("numcommadecimal", "num-comma-decimal", "numdotcomma")
+MAX_SCALE = 30
+
+_ZERO_FORMATS = frozenset({"zerodash", "fixedzero"})
+_DOT_FORMATS = frozenset({"", "numdotdecimal", "numcommadot", "numspacedot"})
+_COMMA_FORMATS = frozenset({"numcommadecimal", "numdotcomma", "numspacecomma"})
+_WORD_FORMATS = frozenset({"numwordsen"})
+_PLAIN = re.compile(r"\d+(\.\d+)?|\.\d+")
+_NS_MARK = re.compile(b"|".join(re.escape(ns.encode()) for ns in IX_NAMESPACES))
+
+
+class UnscannableDocument(ValueError):
+    """The document has inline XBRL but cannot be read completely; ``reason`` says why."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class UnreadFact:
+    concept: str
+    reason: str  # a short code, optionally ``code:detail``
+
+
+@dataclass(frozen=True)
+class InlineScan:
+    facts: list[RawFact]
+    has_inline: bool
+    unread: list[UnreadFact] = field(default_factory=list)
+
+
+class _Unread(Exception):
+    pass
 
 
 def _q(ns: str, name: str) -> str:
     return f"{{{ns}}}{name}"
 
 
-def _measure(text: str) -> str:
-    text = text.strip()
-    return text.split(":", 1)[1] if text.startswith("iso4217:") else (
-        "shares" if text.endswith("shares") else text)
+def _measure(el: etree._Element) -> str:
+    text = (el.text or "").strip()
+    prefix, _, local = text.rpartition(":")
+    ns = el.nsmap.get(prefix) if prefix else None
+    if ns is None and prefix in ("xbrli", "iso4217"):
+        return local  # the prefix is not declared in the document: trust the conventional one
+    return local if ns in (XBRLI, ISO4217) else text
 
 
 def _units(root: etree._Element) -> dict[str, str]:
@@ -44,96 +89,147 @@ def _units(root: etree._Element) -> dict[str, str]:
             num = divide.find(f"{_q(XBRLI, 'unitNumerator')}/{_q(XBRLI, 'measure')}")
             den = divide.find(f"{_q(XBRLI, 'unitDenominator')}/{_q(XBRLI, 'measure')}")
             if num is not None and den is not None:
-                units[unit.get("id", "")] = f"{_measure(num.text or '')}/{_measure(den.text or '')}"
+                units[unit.get("id", "")] = f"{_measure(num)}/{_measure(den)}"
         else:
             measure = unit.find(_q(XBRLI, "measure"))
             if measure is not None:
-                units[unit.get("id", "")] = _measure(measure.text or "")
+                units[unit.get("id", "")] = _measure(measure)
     return units
 
 
-def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date]]:
-    """Non-dimensional contexts only: (start or None, end)."""
-    out: dict[str, tuple[date | None, date]] = {}
+_DIMENSIONAL = "dimensional"
+_BAD = "bad"
+
+
+def _contexts(root: etree._Element) -> dict[str, tuple[date | None, date] | str]:
+    """Context id -> (start or None, end); ``_DIMENSIONAL`` or ``_BAD`` for the unusable ones."""
+    out: dict[str, tuple[date | None, date] | str] = {}
     for ctx in root.iter(_q(XBRLI, "context")):
-        if ctx.find(f".//{_q(XBRLI, 'segment')}") is not None:
-            continue  # a dimensional fact (segment, product...) is not a line of the statements
+        cid = ctx.get("id", "")
+        if (ctx.find(f".//{_q(XBRLI, 'segment')}") is not None
+                or ctx.find(f".//{_q(XBRLI, 'scenario')}") is not None):
+            out[cid] = _DIMENSIONAL  # not a line of the consolidated statements
+            continue
         period = ctx.find(_q(XBRLI, "period"))
-        if period is None:
-            continue
-        instant = period.find(_q(XBRLI, "instant"))
-        if instant is not None and instant.text:
-            out[ctx.get("id", "")] = (None, date.fromisoformat(instant.text.strip()))
-            continue
-        s, e = period.find(_q(XBRLI, "startDate")), period.find(_q(XBRLI, "endDate"))
-        if s is not None and e is not None and s.text and e.text:
-            out[ctx.get("id", "")] = (date.fromisoformat(s.text.strip()),
-                                      date.fromisoformat(e.text.strip()))
+        try:
+            if period is None:
+                raise ValueError("no period")
+            instant = period.find(_q(XBRLI, "instant"))
+            if instant is not None:
+                out[cid] = (None, date.fromisoformat((instant.text or "").strip()))
+                continue
+            s, e = period.find(_q(XBRLI, "startDate")), period.find(_q(XBRLI, "endDate"))
+            if s is None or e is None:
+                raise ValueError("no dates")
+            out[cid] = (date.fromisoformat((s.text or "").strip()),
+                        date.fromisoformat((e.text or "").strip()))
+        except ValueError:
+            out[cid] = _BAD
     return out
 
 
-def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal | None:
-    fmt = fmt.split(":")[-1].lower()
-    text = raw.strip().replace(" ", "").replace(" ", "")
-    if fmt in _ZERO_FORMATS or text in ("-", "—", "–", ""):
+def _scale(text: str | None) -> int:
+    text = (text or "0").strip() or "0"
+    if not re.fullmatch(r"-?\d{1,6}", text) or abs(int(text)) > MAX_SCALE:
+        raise _Unread("bad_scale")
+    return int(text)
+
+
+def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
+    key = fmt.split(":")[-1].lower().replace("-", "")
+    text = "".join(raw.split()).replace("\u200b", "")  # any whitespace (NBSP, thin...) goes
+    if key in _ZERO_FORMATS:
         value = Decimal(0)
     else:
-        if fmt in _COMMA_DECIMAL:
+        if key in _WORD_FORMATS:
+            raise _Unread("words_format")
+        if key not in _DOT_FORMATS and key not in _COMMA_FORMATS:
+            raise _Unread(f"unknown_format:{fmt}")
+        if text in ("", "-", "\u2014", "\u2013"):
+            raise _Unread("empty_value")
+        if key in _COMMA_FORMATS:
             text = text.replace(".", "").replace(",", ".")
-        else:
+        elif key != "":
             text = text.replace(",", "")
-        try:
-            value = Decimal(text)
-        except InvalidOperation:
-            return None
-    value = value.scaleb(scale)
+        if not _PLAIN.fullmatch(text):
+            raise _Unread("bad_number")
+        value = Decimal(text)
+    with localcontext() as ctx:
+        ctx.prec = len(value.as_tuple().digits) + MAX_SCALE + 5  # exact: no digit is rounded
+        value = value.scaleb(scale)
     return -value if negative else value
 
 
-def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date,
-                       include_standard: bool = False) -> tuple[list[RawFact], bool]:
-    """Return (extension facts, document_has_inline_xbrl).
+def _is_standard(node: etree._Element, name: str) -> bool:
+    prefix = name.split(":", 1)[0]
+    ns = node.nsmap.get(prefix)
+    if ns is None:
+        return prefix in STANDARD_PREFIXES
+    return ns.startswith(STANDARD_NAMESPACE_ROOTS)
+
+
+def looks_like_inline_xbrl(html: bytes) -> bool:
+    """True when the document declares the inline XBRL namespace (whatever its prefix)."""
+    return _NS_MARK.search(html) is not None
+
+
+def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
+                include_standard: bool = False) -> InlineScan:
+    """Extension facts of one document, plus what could not be read (see the module doc).
 
     ``include_standard`` also returns the facts of the standard taxonomies: the engine never
     needs them (``companyfacts`` has them) but a test can check this parser's scale, sign and
     number formats against the figures the SEC publishes for the same filing.
     """
+    if not looks_like_inline_xbrl(html):
+        return InlineScan([], False)
     if len(html) > MAX_DOCUMENT_BYTES:
-        return [], False  # too large to scan safely: reported like "no inline XBRL found"
-    # Untrusted input: no entity expansion, no network, no huge_tree (keeps libxml2's limits).
-    parser = etree.XMLParser(recover=True, resolve_entities=False, no_network=True)
+        raise UnscannableDocument(f"too_large:{len(html)} bytes")
+    # Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
+    # and no recovery, so any limit hit or malformation is an error instead of a quiet truncation.
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
     try:
         root = etree.fromstring(html, parser)
-    except etree.XMLSyntaxError:
-        return [], False
-    if root is None:
-        return [], False
+    except etree.XMLSyntaxError as exc:
+        raise UnscannableDocument(f"xml_error:{exc}"[:300]) from exc
     nodes = [n for ns in IX_NAMESPACES for n in root.iter(_q(ns, "nonFraction"))]
     if not nodes:
-        return [], False
+        return InlineScan([], False)
     units, contexts = _units(root), _contexts(root)
     facts: list[RawFact] = []
+    unread: list[UnreadFact] = []
     for node in nodes:
         name = node.get("name", "")
-        prefix = name.split(":", 1)[0]
-        if ":" not in name or (prefix in STANDARD_PREFIXES and not include_standard):
+        try:
+            if ":" not in name:
+                raise _Unread("unqualified_name")
+            if not include_standard and _is_standard(node, name):
+                continue
+            if node.get(XSI_NIL) == "true":
+                continue  # declared valueless: nothing to read, nothing lost
+            ctx = contexts.get(node.get("contextRef", ""))
+            if ctx == _DIMENSIONAL:
+                continue
+            if ctx is None:
+                raise _Unread("unknown_context")
+            if ctx == _BAD:
+                raise _Unread("bad_context")
+            unit = units.get(node.get("unitRef", ""))
+            if unit is None:
+                raise _Unread("unknown_unit")
+            value = _number("".join(node.itertext()), node.get("format", ""),
+                            _scale(node.get("scale")), node.get("sign") == "-")
+        except _Unread as why:
+            unread.append(UnreadFact(name, str(why)))
             continue
-        if node.get("{http://www.w3.org/2001/XMLSchema-instance}nil") == "true":
-            continue
-        ctx, unit = contexts.get(node.get("contextRef", "")), units.get(node.get("unitRef", ""))
-        if ctx is None or unit is None:
-            continue
-        value = _number("".join(node.itertext()), node.get("format", ""),
-                        int(node.get("scale", "0") or 0), node.get("sign") == "-")
-        if value is None:
-            continue
-        facts.append(RawFact(name, unit, ctx[0], ctx[1], value, accession, form, filed, None, None))
-    return facts, True
+        start, end = ctx  # type: ignore[misc]
+        facts.append(RawFact(name, unit, start, end, value, accession, form, filed, None, None))
+    return InlineScan(facts, True, unread)
 
 
-_TAG = re.compile(rb"<ix:nonFraction", re.I)
-
-
-def looks_like_inline_xbrl(html: bytes) -> bool:
-    """Cheap pre-check used to report which years could not be scanned for extensions."""
-    return bool(_TAG.search(html))
+def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date,
+                       include_standard: bool = False) -> tuple[list[RawFact], bool]:
+    """Return (extension facts, document_has_inline_xbrl); see ``scan_inline`` for the rest."""
+    scan = scan_inline(html, accession=accession, form=form, filed=filed,
+                       include_standard=include_standard)
+    return scan.facts, scan.has_inline

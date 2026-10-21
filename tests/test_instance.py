@@ -1,7 +1,14 @@
 from datetime import date
 from decimal import Decimal
 
-from valor.sec.instance import looks_like_inline_xbrl, parse_inline_facts
+import pytest
+
+from valor.sec.instance import (
+    UnscannableDocument,
+    looks_like_inline_xbrl,
+    parse_inline_facts,
+    scan_inline,
+)
 
 DOC = b"""<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"
@@ -115,8 +122,226 @@ def test_an_external_entity_is_never_expanded(tmp_path):
     assert 424242 * 10**6 not in names.values()
 
 
-def test_a_document_over_the_size_cap_is_reported_as_unscannable(monkeypatch):
+# ---- documents that cannot be read completely are an error, never a partial list ------------
+
+def test_a_document_over_the_size_cap_is_unscannable_not_inline_free(monkeypatch):
     import valor.sec.instance as instance
 
     monkeypatch.setattr(instance, "MAX_DOCUMENT_BYTES", len(DOC) - 1)
-    assert parse_inline_facts(DOC, **ARGS) == ([], False)
+    with pytest.raises(UnscannableDocument, match="too_large"):
+        parse_inline_facts(DOC, **ARGS)
+    plain = b"<html><body>" + b"x" * len(DOC) + b"</body></html>"
+    assert parse_inline_facts(plain, **ARGS) == ([], False)  # nothing to scan is not an error
+
+
+def _facts_doc(n=10, middle=b""):
+    body = b"".join(
+        b'<p><ix:nonFraction name="acme:F%d" contextRef="FY23" unitRef="usd">%d</ix:nonFraction></p>'
+        % (k, k + 1) + (middle if k == 0 else b"")
+        for k in range(n))
+    head, tail = DOC.split(b"<p>Subscriptions", 1)
+    return head + body + b"</body></html>"
+
+
+def test_the_helper_document_reads_completely():
+    facts, inline = parse_inline_facts(_facts_doc(), **ARGS)
+    assert inline and len(facts) == 10
+
+
+def test_a_truncated_download_is_unscannable_not_a_shorter_list():
+    doc = _facts_doc()
+    for cut in (doc.index(b"acme:F5"), doc.index(b'unitRef="usd">10') + len(b'unitRef="usd">')):
+        with pytest.raises(UnscannableDocument):
+            parse_inline_facts(doc[:cut], **ARGS)
+
+
+def test_a_text_node_over_libxml_limits_is_unscannable():
+    doc = _facts_doc(middle=b"<p>" + b"a" * 11_000_000 + b"</p>")
+    with pytest.raises(UnscannableDocument):
+        parse_inline_facts(doc, **ARGS)
+
+
+def test_an_over_deep_document_is_unscannable():
+    doc = _facts_doc(middle=b"<div>" * 300 + b"</div>" * 300)
+    with pytest.raises(UnscannableDocument):
+        parse_inline_facts(doc, **ARGS)
+
+
+def test_the_reason_is_carried_on_the_exception():
+    with pytest.raises(UnscannableDocument) as err:
+        parse_inline_facts(_facts_doc()[:-30], **ARGS)
+    assert err.value.reason and err.value.reason in str(err.value)
+
+
+# ---- the reader never guesses a number -------------------------------------------------------
+
+def _one(value, *, attrs=b'unitRef="usd"', ctx=b"FY23", name=b"acme:X", inner=None):
+    """A document with one fact; returns the scan."""
+    fact = (b'<ix:nonFraction name="' + name + b'" contextRef="' + ctx + b'" ' + attrs + b">"
+            + (value if inner is None else inner) + b"</ix:nonFraction>")
+    head, _ = DOC.split(b"<p>Subscriptions", 1)
+    return scan_inline(head + b"<p>" + fact + b"</p></body></html>", **ARGS)
+
+
+def _unread(scan):
+    return [(u.concept, u.reason.split(":")[0]) for u in scan.unread]
+
+
+def test_a_nil_fact_has_no_value_and_is_not_an_unread_fact():
+    scan = _one(b"", attrs=b'unitRef="usd" xsi:nil="true" '
+                b'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"')
+    assert scan.facts == [] and scan.unread == []
+
+
+@pytest.mark.parametrize("text", [b"", b"-", "—".encode(), "–".encode(), b"  "])
+def test_an_empty_or_dash_value_without_a_zero_format_is_unread_not_zero(text):
+    scan = _one(text, attrs=b'unitRef="usd" format="ixt:num-dot-decimal"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "empty_value")]
+    assert _unread(_one(text)) == [("acme:X", "empty_value")]  # no format at all either
+
+
+@pytest.mark.parametrize("fmt", ["ixt:zerodash", "ixt:fixed-zero", "ixt4:fixedzero"])
+def test_zero_formats_read_zero(fmt):
+    scan = _one("—".encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert [f.value for f in scan.facts] == [0] and scan.unread == []
+
+
+def test_an_unknown_format_is_unread():
+    scan = _one(b"1.234,5", attrs=b'unitRef="usd" format="ixt:mystery"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "unknown_format")]
+
+
+def test_words_formats_are_unread():
+    scan = _one(b"four", attrs=b'unitRef="usd" format="ixt-sec:numwordsen"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "words_format")]
+
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:numspacecomma", "1 234,5", "1234.5"),
+    ("ixt:numspacedot", "1 234.5", "1234.5"),
+    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:numdotdecimal", "1,234.5", "1234.5"),
+    ("ixt4:num-comma-decimal", "1.234,5", "1234.5"),
+])
+def test_known_number_formats(fmt, text, want):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert [f.value for f in scan.facts] == [Decimal(want)]
+
+
+def test_a_value_without_format_must_be_a_plain_decimal():
+    assert [f.value for f in _one(b"2.5").facts] == [Decimal("2.5")]
+    assert _unread(_one(b"1,5")) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("text", [b"NaN", b"Infinity", b"-Infinity", b"sNaN", b"1_000", b"1e5",
+                                  b"abc"])
+def test_non_finite_and_non_decimal_text_is_unread(text):
+    scan = _one(text)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+def test_scale_is_applied_without_losing_digits():
+    big = b"123456789012345678901234567890"
+    [fact] = _one(big, attrs=b'unitRef="usd" scale="3"').facts
+    assert fact.value == Decimal("123456789012345678901234567890000")
+    [neg] = _one(b"5", attrs=b'unitRef="usd" scale="-2"').facts
+    assert neg.value == Decimal("0.05")
+
+
+@pytest.mark.parametrize("scale", ["abc", "99999999999", "1000000", "1.5", "-1000000", "31"])
+def test_a_bad_scale_makes_only_that_fact_unread(scale):
+    scan = _one(b"5", attrs=b'unitRef="usd" scale="' + scale.encode() + b'"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_scale")]
+
+
+def test_a_bad_scale_does_not_stop_the_other_facts():
+    doc = DOC.replace(b'scale="6" format', b'scale="zz" format')
+    scan = scan_inline(doc, **ARGS)
+    names = {f.concept for f in scan.facts}
+    assert "acme:SubscriptionRevenue" not in names and "acme:OtherLoss" in names
+    assert ("acme:SubscriptionRevenue", "bad_scale") in _unread(scan)
+
+
+def test_a_malformed_context_only_hurts_the_facts_that_use_it():
+    bad = DOC.replace(b"<xbrli:instant>2023-09-30</xbrli:instant>",
+                      b"<xbrli:instant>2023-09-30T00:00:00</xbrli:instant>")
+    scan = scan_inline(bad, **ARGS)
+    names = {f.concept for f in scan.facts}
+    assert "acme:Backlog" not in names and "acme:SubscriptionRevenue" in names
+    assert ("acme:Backlog", "bad_context") in _unread(scan)
+    impossible = DOC.replace(b"2022-10-01", b"2022-02-30")
+    assert ("acme:SubscriptionRevenue", "bad_context") in _unread(scan_inline(impossible, **ARGS))
+
+
+def test_unknown_context_and_unit_are_unread_not_dropped_silently():
+    assert _unread(_one(b"5", ctx=b"NOPE")) == [("acme:X", "unknown_context")]
+    assert _unread(_one(b"5", attrs=b'unitRef="nope"')) == [("acme:X", "unknown_unit")]
+
+
+def test_a_name_without_prefix_is_unread():
+    assert _unread(_one(b"5", name=b"Revenue")) == [("Revenue", "unqualified_name")]
+
+
+def test_facts_skipped_on_purpose_are_not_counted_as_unread():
+    scan = scan_inline(DOC, **ARGS)
+    unread = {u.concept for u in scan.unread}
+    assert "acme:EuropeSales" not in unread and "us-gaap:Revenues" not in unread
+
+
+def test_a_dimension_in_a_scenario_discards_the_fact_like_a_segment():
+    scen = DOC.replace(b"<xbrli:segment>", b"<xbrli:scenario>").replace(
+        b"</xbrli:segment>", b"</xbrli:scenario>")
+    assert "acme:EuropeSales" not in by_name(parse_inline_facts(scen, **ARGS)[0])
+
+
+# ---- namespaces decide, not prefixes -------------------------------------------------------
+
+def test_standard_is_decided_by_namespace_not_by_prefix():
+    renamed = DOC.replace(b'name="us-gaap:Revenues"', b'name="gaap2:Revenues"').replace(
+        b'xmlns:acme=', b'xmlns:gaap2="http://fasb.org/us-gaap/2023" xmlns:acme=')
+    assert "gaap2:Revenues" not in by_name(parse_inline_facts(renamed, **ARGS)[0])
+    assert "gaap2:Revenues" in by_name(parse_inline_facts(renamed, include_standard=True,
+                                                          **ARGS)[0])
+    hijack = DOC.replace(b'name="us-gaap:Revenues"', b'name="acme2:Revenues"').replace(
+        b'xmlns:acme=', b'xmlns:acme2="http://acme.example/us-gaap" xmlns:acme=')
+    assert "acme2:Revenues" in by_name(parse_inline_facts(hijack, **ARGS)[0])
+
+
+@pytest.mark.parametrize("ns", ["http://xbrl.sec.gov/cyd/2023", "http://xbrl.sec.gov/dei/2023",
+                                "http://fasb.org/srt/2023",
+                                "http://xbrl.ifrs.org/taxonomy/2023-03-23/ifrs-full"])
+def test_every_standard_namespace_family_is_skipped(ns):
+    doc = DOC.replace(b'name="us-gaap:Revenues"', b'name="zz:Revenues"').replace(
+        b'xmlns:acme=', b'xmlns:zz="' + ns.encode() + b'" xmlns:acme=')
+    assert "zz:Revenues" not in by_name(parse_inline_facts(doc, **ARGS)[0])
+
+
+def test_inline_detection_is_by_namespace_and_both_versions_are_read():
+    other = DOC.replace(b"ix:", b"inl:").replace(b"xmlns:ix=", b"xmlns:inl=")
+    assert looks_like_inline_xbrl(other)
+    assert "acme:SubscriptionRevenue" in by_name(parse_inline_facts(other, **ARGS)[0])
+    old = DOC.replace(b"2013/inlineXBRL", b"2008/inlineXBRL")
+    assert "acme:SubscriptionRevenue" in by_name(parse_inline_facts(old, **ARGS)[0])
+    assert not looks_like_inline_xbrl(b"<p>an ix:nonFraction mention</p>")
+
+
+def test_pure_and_plain_xbrli_units_follow_companyfacts():
+    doc = DOC.replace(b'unitRef="eps">2.5', b'unitRef="pure">2.5').replace(
+        b"</ix:resources>", b'<xbrli:unit id="pure"><xbrli:measure>xbrli:pure</xbrli:measure>'
+        b"</xbrli:unit></ix:resources>")
+    assert by_name(parse_inline_facts(doc, **ARGS)[0])["acme:Adj"].unit == "pure"
+    custom = DOC.replace(b"iso4217:USD\n   </xbrli:measure></xbrli:unitNumerator>",
+                         b"acme:Widgets\n   </xbrli:measure></xbrli:unitNumerator>")
+    assert by_name(parse_inline_facts(custom, **ARGS)[0])["acme:Adj"].unit == "acme:Widgets/shares"
+
+
+def test_parse_inline_facts_is_the_pair_of_the_scan():
+    scan = scan_inline(DOC, **ARGS)
+    assert parse_inline_facts(DOC, **ARGS) == (scan.facts, scan.has_inline)
+    assert scan.unread == []
+
+
+def test_format_names_are_case_insensitive():
+    scan = _one(b"1.234,5", attrs=b'unitRef="usd" format="ixt:NumCommaDecimal"')
+    assert [f.value for f in scan.facts] == [Decimal("1234.5")]

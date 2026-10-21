@@ -9,6 +9,22 @@ from decimal import Decimal
 
 TAXONOMIES = ("us-gaap", "ifrs-full", "dei")
 
+# The ONE definition of "standard taxonomy" (everything else is a company extension). By prefix
+# for ``companyfacts`` concepts (their prefix is the taxonomy), and by namespace URI for inline
+# XBRL, where a document may bind any prefix to any namespace.
+STANDARD_PREFIXES = frozenset({
+    "us-gaap", "ifrs-full", "dei", "srt", "ecd", "cyd", "invest", "country", "currency", "stpr",
+    "exch", "naics", "sic", "utr",
+})
+STANDARD_NAMESPACE_ROOTS = (
+    "http://fasb.org/", "http://xbrl.sec.gov/", "http://xbrl.ifrs.org/taxonomy/",
+    "http://www.xbrl.org/",
+)
+
+
+def is_standard_concept(concept: str) -> bool:
+    return concept.split(":", 1)[0] in STANDARD_PREFIXES
+
 
 @dataclass(frozen=True)
 class RawFact:

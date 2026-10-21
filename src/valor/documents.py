@@ -4,26 +4,42 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from pathlib import Path
 
+from lxml import etree
 from lxml import html as lxml_html
 
 from valor.http import CachedFetcher
 from valor.store import Document, Store
 
-_BLOCK = {"p", "div", "br", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section",
-          "article", "ul", "ol", "dt", "dd", "caption", "pre"}
+# Memory cost: the parsed tree is roughly 10-15x the document, so the cap can need several GB.
+MAX_DOCUMENT_BYTES = 200_000_000
+MAX_NAME = 100
+_BLOCK = frozenset({
+    "p", "div", "br", "hr", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section",
+    "article", "ul", "ol", "dl", "dt", "dd", "caption", "pre", "center", "blockquote", "main",
+    "footer", "header", "address", "nav", "aside", "figure", "figcaption", "form", "fieldset",
+})
+_DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
+_RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
-    "‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'",
-    "“": '"', "”": '"', "„": '"', "″": '"',
-    "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-", "−": "-",
-    " ": " ", " ": " ", " ": " ", "​": "",
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
+    "\u02bc": "'", "\u2039": "'", "\u203a": "'",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"', "\u00ab": '"',
+    "\u00bb": '"',
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
+    "\u00a0": " ", "\u2009": " ", "\u202f": " ", "\u200b": "", "\u00ad": "", "\u2026": "...",
 })
 
 
+class DocumentTooLarge(ValueError):
+    """The document is over ``MAX_DOCUMENT_BYTES``: failing is better than a truncated text."""
+
+
 def fold_typography(text: str) -> str:
-    """Curly quotes, dashes and non-breaking spaces to plain ASCII equivalents."""
-    return text.translate(_FOLD)
+    """Curly quotes, dashes, ellipsis and odd spaces to plain ASCII; accents composed (NFC)."""
+    return unicodedata.normalize("NFC", text).translate(_FOLD)
 
 
 def normalise_for_match(text: str) -> str:
@@ -39,13 +55,27 @@ def _decode(raw: bytes) -> str:
     return re.sub(r"^\s*<\?xml[^>]*\?>", "", text)  # lxml refuses str input that declares an encoding
 
 
+def _hidden(el: etree._Element) -> bool:
+    style = re.sub(r"\s+", "", el.get("style") or "").lower()
+    return "display:none" in style
+
+
 def html_to_text(raw: bytes) -> str:
     """Readable text, one block per line, without scripts, styles or inline-XBRL headers."""
+    if len(raw) > MAX_DOCUMENT_BYTES:
+        raise DocumentTooLarge(f"{len(raw)} bytes")
     text = _decode(raw)
     if not text.strip():
         return ""
-    doc = lxml_html.fromstring(text)
-    for bad in doc.xpath("//script|//style|//head|//*[name()='ix:header']"):
+    try:
+        # huge_tree: otherwise libxml2 silently drops everything after a 10 MB text node or
+        # past 256 nested levels, and a genuine quote from that part would look absent. HTML has
+        # no entity expansion, so this opens no XXE or entity-bomb vector.
+        doc = lxml_html.fromstring(text, parser=lxml_html.HTMLParser(huge_tree=True))
+    except etree.ParserError:  # comments or a doctype only: no document
+        return ""
+    for bad in [el for el in doc.iter() if isinstance(el.tag, str)
+                and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()
         if parent is None:
             continue
@@ -60,7 +90,8 @@ def html_to_text(raw: bytes) -> str:
         if not isinstance(el.tag, str):
             continue
         tag = el.tag.lower()
-        if tag in _BLOCK:
+        if tag in _BLOCK:  # a break before and after, so nested blocks never glue their text
+            el.text = "\n" + (el.text or "")
             el.tail = "\n" + (el.tail or "")
         elif tag in ("td", "th"):
             el.tail = " " + (el.tail or "")
@@ -70,8 +101,13 @@ def html_to_text(raw: bytes) -> str:
 
 
 def _safe_name(text: str, fallback: str) -> str:
-    """One path component: no separators and never "." / ".." (it cannot leave the folder)."""
-    return re.sub(r"[^A-Za-z0-9._-]+", "_", text).lstrip(".") or fallback
+    """One path component: no separators, never "." / "..", no Windows device name, bounded."""
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", text).lstrip(".").rstrip(".") or fallback
+    if _RESERVED.fullmatch(name):
+        name = f"_{name}"
+    if len(name) > MAX_NAME:
+        name = f"{name[:MAX_NAME - 13]}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+    return name
 
 
 def store_document(
@@ -80,12 +116,15 @@ def store_document(
 ) -> Document:
     """Fetch (never stale: filings are immutable), keep the raw bytes and the normalised text."""
     got = fetcher.get(url, max_age_days=None)
-    folder = docs_dir / _safe_name(company_id, "company") / _safe_name(accession or "", "doc")
+    text = html_to_text(got.body)  # may raise before anything is written
+    # Without an accession the URL names the folder, so two documents never share (and overwrite) it.
+    bucket = accession if accession else f"doc-{hashlib.sha256(url.encode()).hexdigest()[:12]}"
+    folder = docs_dir / _safe_name(company_id, "company") / _safe_name(bucket, "doc")
     folder.mkdir(parents=True, exist_ok=True)
     stem = _safe_name(url.rsplit("/", 1)[-1], "document")
     raw_path, text_path = folder / stem, folder / f"{stem}.txt"
     raw_path.write_bytes(got.body)
-    text_path.write_text(html_to_text(got.body), encoding="utf-8")
+    text_path.write_text(text, encoding="utf-8")
     doc = Document(
         url=url, company_id=company_id, kind=kind, raw_path=str(raw_path),
         text_path=str(text_path), sha256=hashlib.sha256(got.body).hexdigest(),

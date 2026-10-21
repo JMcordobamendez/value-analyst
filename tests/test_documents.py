@@ -1,9 +1,16 @@
+import hashlib
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-from valor.documents import fold_typography, html_to_text, normalise_for_match, store_document
+from valor.documents import (
+    DocumentTooLarge,
+    fold_typography,
+    html_to_text,
+    normalise_for_match,
+    store_document,
+)
 from valor.http import CachedFetcher, SourceRefused, seed_cache
 from valor.store import Company, Store
 
@@ -76,3 +83,182 @@ def test_a_refused_fetch_is_not_swallowed(tmp_path):
     with pytest.raises(SourceRefused):
         store_document(store, fetcher, tmp_path / "docs", company_id="sec:1", kind="sec_filing",
                        url="https://www.sec.gov/a.htm", accession="a", filed=None)
+
+
+# ---- text extraction ------------------------------------------------------------------------
+
+def lines_of(html):
+    return html_to_text(html.encode()).splitlines()
+
+
+def test_nested_and_adjacent_blocks_never_glue_their_text():
+    assert lines_of("<div>Heading<div>Body</div></div>") == ["Heading", "Body"]
+    assert lines_of("<ul><li>Item<ul><li>sub</li></ul></li></ul>") == ["Item", "sub"]
+    assert lines_of("<p>one</p>two<p>three</p>") == ["one", "two", "three"]
+
+
+@pytest.mark.parametrize("tag", ["center", "blockquote", "main", "footer", "header", "address",
+                                 "nav", "aside", "figure", "figcaption", "dl", "dt", "dd", "pre",
+                                 "section", "article", "li", "tr", "table", "caption", "h3", "ul"])
+def test_every_block_tag_breaks_the_line(tag):
+    assert lines_of(f"a<{tag}>b</{tag}>c") == ["a", "b", "c"]
+
+
+def test_line_break_and_rule_break_the_line():
+    assert lines_of("a<br>b") == ["a", "b"]
+    assert lines_of("a<hr>b") == ["a", "b"]
+
+
+def test_table_cells_are_separated_and_rows_are_lines():
+    assert lines_of("<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>") == [
+        "a b", "c"]
+
+
+def test_text_after_a_removed_element_is_kept():
+    assert lines_of("<p>a<script>x</script>b</p>") == ["ab"]
+    assert lines_of("<p><ix:header>h</ix:header>tail</p>") == ["tail"]
+    assert lines_of("<div>a<style>p{}</style><b>b</b></div>") == ["ab"]
+
+
+def test_noscript_title_and_display_none_are_dropped():
+    html = ("<html><head><title>Tit</title></head><body><noscript>enable js</noscript>"
+            '<div style="Display: NONE">secret</div><p style="color:red">seen</p></body></html>')
+    assert lines_of(html) == ["seen"]
+
+
+def test_lines_are_trimmed_and_blank_lines_dropped():
+    assert lines_of("<p>  a  </p>\n\n<p>   </p><p>\tb\t</p>") == ["a", "b"]
+
+
+def test_empty_comment_only_and_doctype_only_documents_are_empty():
+    for raw in (b"<!-- x -->", b"<!DOCTYPE html>", b"<?xml version='1.0'?><!-- x -->"):
+        assert html_to_text(raw) == ""
+
+
+def test_old_windows_encoded_documents_are_decoded_as_cp1252():
+    assert lines_of("") == []
+    assert html_to_text(b"<p>caf\xe9 \x93q\x94</p>").splitlines() == ['café "q"']
+
+
+def test_a_huge_text_node_and_deep_nesting_are_kept_not_truncated():
+    big = "<p>start</p><p>" + "a" * 11_000_000 + "</p><p>END MARKER</p>"
+    assert lines_of(big)[-1] == "END MARKER"
+    deep = "<div>" * 400 + "inside" + "</div>" * 400 + "<p>END MARKER</p>"
+    assert lines_of(deep) == ["inside", "END MARKER"]
+
+
+def test_a_document_over_the_cap_is_an_error_not_a_truncation(monkeypatch):
+    import valor.documents as documents
+
+    monkeypatch.setattr(documents, "MAX_DOCUMENT_BYTES", 10)
+    with pytest.raises(DocumentTooLarge):
+        html_to_text(b"<p>12345678901</p>")
+    assert html_to_text(b"<p>1</p>") == "1\n"
+
+
+# ---- typography -----------------------------------------------------------------------------
+
+def test_typography_is_folded_further():
+    assert fold_typography("co­mbine") == "combine"  # soft hyphen
+    assert fold_typography("wait…") == "wait..."
+    assert fold_typography("«q» ‹r›") == "\"q\" 'r'"
+    assert fold_typography("´aʼb‟c") == "'a'b\"c"
+    assert fold_typography("a​b") == "ab"
+    assert fold_typography("a b c d") == "a b c d"
+
+
+def test_composed_and_decomposed_accents_match():
+    assert normalise_for_match("café") == normalise_for_match("café")
+
+
+# ---- stored files ---------------------------------------------------------------------------
+
+def _stored(tmp_path, url=None, accession="0000000001-23-000001", cache_date="2026-10-21",
+            company_id="sec:1", filed=None, body=HTML, fetcher_kw=None):
+    url = url or "https://www.sec.gov/Archives/edgar/data/1/a.htm"
+    cache = tmp_path / "cache"
+    seed_cache(cache, url, body, cache_date)
+    store = Store(":memory:")
+    store.upsert_company(Company(company_id, "Acme"))
+    fetcher = CachedFetcher(cache, today=lambda: date(2026, 10, 21), **(fetcher_kw or {}))
+    return store, store_document(store, fetcher, tmp_path / "docs", company_id=company_id,
+                                 kind="sec_filing", url=url, accession=accession, filed=filed)
+
+
+def test_the_row_carries_accession_hash_and_fetch_date(tmp_path):
+    store, doc = _stored(tmp_path, filed="2023-11-01")
+    [row] = store.documents("sec:1")
+    assert row.accession == "0000000001-23-000001"
+    assert row.sha256 == hashlib.sha256(HTML).hexdigest()
+    assert row.fetched_on == "2026-10-21"
+
+
+def test_filings_never_go_stale_so_an_old_cache_entry_is_not_refetched(tmp_path):
+    def forbidden(url, headers):
+        raise AssertionError("downloaded again")
+
+    _, doc = _stored(tmp_path, cache_date="2020-01-01",
+                     fetcher_kw={"transport": forbidden, "user_agent": "t"})
+    assert doc.fetched_on == "2020-01-01"
+
+
+def test_two_urls_without_an_accession_never_overwrite_each_other(tmp_path):
+    a, b = b"<p>first</p>", b"<p>second</p>"
+    urls = ["https://x.example/one/index.html", "https://x.example/two/index.html"]
+    cache = tmp_path / "cache"
+    for u, body in zip(urls, (a, b), strict=True):
+        seed_cache(cache, u, body, "2026-10-21")
+    store = Store(":memory:")
+    store.upsert_company(Company("sec:1", "Acme"))
+    fetcher = CachedFetcher(cache, offline=True)
+    docs = [store_document(store, fetcher, tmp_path / "docs", company_id="sec:1", kind="web",
+                           url=u, accession=None, filed=None) for u in urls]
+    assert docs[0].raw_path != docs[1].raw_path
+    assert Path(docs[0].raw_path).read_bytes() == a and Path(docs[1].raw_path).read_bytes() == b
+
+
+@pytest.mark.parametrize("accession", ["../../evil", "a/b", "..\\..\\x", "/abs/path", ".", "...",
+                                       "a/../../b", "%2e%2e%2f"])
+def test_separators_can_never_pass_into_a_folder_name(tmp_path, accession):
+    _, doc = _stored(tmp_path, accession=accession)
+    folder = Path(doc.raw_path).parent
+    assert folder.parent == (tmp_path / "docs" / "sec_1")
+    assert "/" not in folder.name and "\\" not in folder.name and folder.name not in {".", ".."}
+
+
+def test_long_names_are_truncated_and_hashed_and_still_distinct(tmp_path):
+    one, two = "x" * 400, "x" * 399 + "y"
+    _, d1 = _stored(tmp_path / "1", accession=one)
+    _, d2 = _stored(tmp_path / "2", accession=two)
+    n1, n2 = Path(d1.raw_path).parent.name, Path(d2.raw_path).parent.name
+    assert len(n1) <= 100 and n1 != n2
+
+
+@pytest.mark.parametrize("reserved", ["CON", "nul", "COM1", "lpt9", "aux.txt", "PRN"])
+def test_windows_reserved_names_are_neutralised(tmp_path, reserved):
+    _, doc = _stored(tmp_path, accession=reserved)
+    assert Path(doc.raw_path).parent.name.split(".")[0].upper() != reserved.split(".")[0].upper()
+
+
+def test_a_url_ending_in_dots_still_gets_a_file_name(tmp_path):
+    _, doc = _stored(tmp_path, url="https://x.example/dir/..")
+    assert Path(doc.raw_path).is_file() and Path(doc.raw_path).name == "document"
+
+
+def test_an_oversized_document_is_an_error_and_writes_nothing(tmp_path, monkeypatch):
+    import valor.documents as documents
+
+    monkeypatch.setattr(documents, "MAX_DOCUMENT_BYTES", 10)
+    with pytest.raises(DocumentTooLarge):
+        _stored(tmp_path)
+    assert not (tmp_path / "docs").exists()
+
+
+def test_a_title_outside_the_head_is_dropped_too():
+    assert lines_of("<title>Tit</title><p>x</p>") == ["x"]
+
+
+@pytest.mark.parametrize("accession", ["trailing.", "dots..", "x. "])
+def test_names_never_end_in_a_dot(tmp_path, accession):
+    _, doc = _stored(tmp_path, accession=accession)
+    assert not Path(doc.raw_path).parent.name.endswith(".")
