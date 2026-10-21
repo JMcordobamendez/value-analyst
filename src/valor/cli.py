@@ -8,8 +8,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sqlite3
+import sys
+import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -31,13 +32,12 @@ from valor.overrides import (
     remove_override,
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+from valor.redact import redact
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
 from valor.store import AmbiguousCompany, Company, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100
-REDACTED = "<redacted>"
-_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 class CliError(Exception):
@@ -71,15 +71,6 @@ def _json_default(value: object) -> Any:
 
 def _emit(payload: object) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=False, default=_json_default))
-
-
-def redact(text: str, secrets: Sequence[str | None]) -> str:
-    """No error line may carry the SEC User-Agent (it holds a contact address): the configured
-    string, in the spellings a library error may use, and anything that looks like an e-mail."""
-    for secret in sorted({s.strip() for s in secrets if s and s.strip()}, key=len, reverse=True):
-        for form in (secret, repr(secret)[1:-1], secret.encode("unicode_escape").decode()):
-            text = text.replace(form, REDACTED)
-    return _EMAIL.sub(REDACTED, text)
 
 
 # ---- helpers ---------------------------------------------------------------------------------
@@ -185,7 +176,8 @@ def _table(data: dict[str, Any]) -> str:
     if data.get("share_count_check") != "ok":  # the ✓ of a per-share line would overstate it
         out.append(f"Per-share lines: split check {data.get('share_count_check')} (the cover-page "
                    "share count cannot rule out a split after the last annual report)")
-    out.append(legend(marks))
+    if marks:
+        out.append(legend(marks))
     return "\n".join(out)
 
 
@@ -343,6 +335,10 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _is_on(value: str | None) -> bool:
+    return value is not None and value.strip().lower() in ("1", "true", "yes", "on")
+
+
 def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None],
           **extra: Any) -> int:
     _emit({"error": code, "message": redact(message, secrets), **extra})
@@ -371,8 +367,9 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             ChartError, sqlite3.Error, OSError) as exc:
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
-        if environ.get("VALOR_DEBUG"):
-            raise
+        if _is_on(environ.get("VALOR_DEBUG")):
+            print(redact(traceback.format_exc(), secrets), file=sys.stderr)
+            return EXIT_ERROR
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     return EXIT_OK
 

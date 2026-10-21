@@ -50,7 +50,7 @@ def mark(fact: Fact) -> str:
 
 
 def legend(marks: Iterable[str]) -> str:
-    """One line explaining only the marks that appear in ``marks``."""
+    """One line explaining only the marks that appear in ``marks`` (nothing if there are none)."""
     used: set[str] = set()
     for m in marks:
         if m == NO_VALUE:
@@ -59,4 +59,6 @@ def legend(marks: Iterable[str]) -> str:
         base = "✓!" if m.startswith("✓!") else "✓"
         used.add(base)
         used.update(m[len(base):])
+    if not used:
+        return ""
     return "Marks: " + " · ".join(f"{k} {v}" for k, v in LEGEND.items() if k in used)

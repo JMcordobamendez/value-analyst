@@ -149,16 +149,31 @@ class Company:
     detail: dict[str, Any] | None = None
 
 
+BUSY_TIMEOUT = 5.0  # seconds a writer waits for another one before giving up
+
+
+@contextmanager
+def _writing() -> Iterator[None]:
+    """Turn sqlite's bare "database is locked" into a sentence the user can act on."""
+    try:
+        yield
+    except sqlite3.OperationalError as exc:
+        if "locked" in str(exc):
+            raise StoreError("another valor command is writing; try again in a moment") from exc
+        raise
+
+
 class Store:
     def __init__(self, path: Path | str):
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path)
+        self.conn = sqlite3.connect(self.path, timeout=BUSY_TIMEOUT)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self._in_transaction = False
         self._atomic = False
+        self.committed = False
         try:
             self._migrate()
         except BaseException:
@@ -192,9 +207,13 @@ class Store:
         if self._in_transaction or self._atomic:
             raise StoreError("nested transaction: atomic() cannot be entered inside another")
         self._atomic = True
+        self.committed = False
         try:
-            with self.conn:
-                yield self.conn
+            with _writing():
+                self.conn.execute("BEGIN IMMEDIATE")  # the write lock now, not at the first write
+                with self.conn:
+                    yield self.conn
+            self.committed = True
         finally:
             self._atomic = False
 
@@ -207,7 +226,7 @@ class Store:
             raise StoreError("nested transaction: transaction() cannot be entered twice")
         self._in_transaction = True
         try:
-            with self.conn:
+            with _writing(), self.conn:
                 yield self.conn
         finally:
             self._in_transaction = False

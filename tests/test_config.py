@@ -87,8 +87,19 @@ def test_surrounding_whitespace_of_the_user_agent_is_stripped(tmp_path, ua):
 
 
 @pytest.mark.parametrize("ua", ["Quux\x00 quux@corp.example", "Ja\tne quux@corp.example",
-                                "Quux\r\nX-Evil: 1 quux@corp.example", "Quux\x7f quux@corp.example"])
+                                "Quux\r\nX-Evil: 1 quux@corp.example", "Quux\x7f quux@corp.example",
+                                "Quux\x1f quux@corp.example"])
 def test_a_control_character_inside_the_user_agent_is_rejected_without_echoing_it(tmp_path, ua):
     with pytest.raises(ConfigError) as caught:
         require_user_agent(load_config({"VALOR_SEC_USER_AGENT": ua}, tmp_path / "x"))
     assert "quux@corp.example" not in str(caught.value) and "Quux" not in str(caught.value)
+
+
+def test_the_user_agent_comes_from_the_file_alone_or_from_the_environment_alone(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text('sec_user_agent = "FromFile file@corp.example"\n')
+    assert require_user_agent(load_config({}, f)) == "FromFile file@corp.example"
+    assert load_config({"VALOR_SEC_USER_AGENT": "FromEnv env@corp.example"},
+                       tmp_path / "none.toml").sec_user_agent == "FromEnv env@corp.example"
+    both = load_config({"VALOR_SEC_USER_AGENT": "FromEnv env@corp.example"}, f)
+    assert both.sec_user_agent == "FromEnv env@corp.example"  # the environment wins

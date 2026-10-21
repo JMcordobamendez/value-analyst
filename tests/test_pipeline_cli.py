@@ -764,6 +764,15 @@ def test_a_user_agent_with_a_control_character_is_a_config_error_that_does_not_e
     assert "quux" not in json.dumps(err).lower()
 
 
+def test_a_hundred_years_is_allowed_and_each_command_has_its_own_default(capsys, env):
+    from valor.cli import build_parser
+    assert run(capsys, env, "fetch", "ACME", "--years", "100")[0] == 0
+    assert run(capsys, env, "accounts", "ACME", "--years", "100")[0] == 0
+    parser = build_parser()
+    assert parser.parse_args(["fetch", "ACME"]).years == 12
+    assert parser.parse_args(["accounts", "ACME"]).years == 10
+
+
 @pytest.mark.parametrize("years", ["0", "-1", "abc", "101", "2.5"])
 @pytest.mark.parametrize("command", ["fetch", "accounts"])
 def test_years_must_be_a_whole_number_from_one_to_a_hundred(capsys, env, command, years):
@@ -822,8 +831,30 @@ def test_an_unexpected_exception_is_one_redacted_json_line_unless_debugging(
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code, err = run(capsys, env, "status")
     assert (code, err["error"]) == (1, "RuntimeError") and err["message"] == "boom for <redacted>"
-    with pytest.raises(RuntimeError):
-        main(["status"], env={**env, "VALOR_DEBUG": "1"})
+
+
+@pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
+def test_debugging_prints_a_redacted_traceback_and_still_exits_1(capsys, env, monkeypatch, value):
+    def boom(ctx, args):
+        raise RuntimeError("boom for a.person@host.example")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code = main(["status"], env={**env, "VALOR_DEBUG": value})
+    out, err = capsys.readouterr()
+    assert code == 1 and out == ""
+    assert "Traceback" in err and "RuntimeError: boom for <redacted>" in err
+    assert "host.example" not in err and "a.person" not in err
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no", "off", "", "maybe"])
+def test_debugging_is_off_unless_the_value_says_yes(capsys, env, monkeypatch, value):
+    def boom(ctx, args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code = main(["status"], env={**env, "VALOR_DEBUG": value})
+    out, err = capsys.readouterr()
+    assert code == 1 and json.loads(out)["error"] == "RuntimeError" and "Traceback" not in err
 
 
 def test_an_ambiguous_stored_ticker_is_listed_with_exit_code_2(capsys, env, tmp_path):
@@ -839,11 +870,78 @@ def test_an_ambiguous_stored_ticker_is_listed_with_exit_code_2(capsys, env, tmp_
 
 def test_the_cli_reads_its_config_only_from_the_isolated_home(capsys, env, tmp_path):
     cfg = Path.home() / ".config" / "valor"
+    assert "pytest" in str(cfg)  # conftest made HOME a temp dir: check before writing anything
     cfg.mkdir(parents=True)
     (cfg / "config.toml").write_text("this is [not toml")
-    assert tmp_path not in cfg.parents and "pytest" in str(cfg)  # conftest made HOME a temp dir
     code, err = run(capsys, {}, "status")
     assert code == 1 and err["error"] == "ConfigError"
+
+
+def test_redact_leaves_our_own_text_alone_and_only_hides_plausible_secrets():
+    from valor.cli import redact
+    assert redact("SEC needs a User-Agent under ~/.config/valor/config.toml", ["a", "valor"]) == (
+        "SEC needs a User-Agent under ~/.config/valor/config.toml")  # short, no "@": not a secret
+    assert redact("sent by Zed Quux zed@x.io today", ["Zed Quux zed@x.io"]) == "sent by <redacted> today"
+    assert redact("sent by abcdefgh today", ["abcdefgh"]) == "sent by <redacted> today"  # 8 chars
+    assert redact("sent by abcdefg today", ["abcdefg"]) == "sent by abcdefg today"  # 7, no "@"
+    assert redact("sent by a@b today", ["a@b"]) == "sent by <redacted> today"  # has an "@"
+    assert redact("write to someone@host.example", []) == "write to <redacted>"
+
+
+def test_the_missing_user_agent_message_keeps_its_example(capsys, tmp_path):
+    seed_acme(tmp_path / "data" / "cache")
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "0"}
+    code, err = run(capsys, env, "fetch", "ACME")
+    assert code == 1 and err["error"] == "ConfigError"
+    assert '"Jane Doe' in err["message"] and "<redacted>" not in err["message"]
+
+
+def test_a_second_writer_gets_a_clear_message_and_exit_1(capsys, env, tmp_path, monkeypatch):
+    import sqlite3
+
+    import valor.store as store_module
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    monkeypatch.setattr(store_module, "BUSY_TIMEOUT", 0.05)
+    holder = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    holder.execute("BEGIN IMMEDIATE")  # another valor command is in the middle of a write
+    before = tree(tmp_path)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "StoreError"
+    assert "another valor command is writing; try again" in err["message"]
+    code, err = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    assert code == 1 and "another valor command is writing" in err["message"]
+    holder.rollback()
+    holder.close()
+    assert tree(tmp_path) == before
+    assert run(capsys, env, "accounts", "ACME", "--years", "3")[0] == 0  # readers were never blocked
+
+
+def test_a_document_error_that_carries_an_email_is_redacted_in_the_run_and_in_gaps(
+        capsys, tmp_path, monkeypatch):
+    import valor.pipeline as pipeline
+    from valor.http import FetchError
+
+    def leaky(*args, **kwargs):
+        raise FetchError("the server wrote back to leaky.person@host.example")
+
+    monkeypatch.setattr(pipeline, "store_document", leaky)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    seed_acme(tmp_path / "data" / "cache")
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and any(v.startswith("source_unavailable:") for v in rep["extension_scan"].values())
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    for text in (json.dumps(rep), json.dumps(gaps)):
+        assert "leaky" not in text and "host.example" not in text and "<redacted>" in text
+    import sqlite3
+    raw = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    stored = raw.execute("SELECT detail FROM company").fetchone()[0]
+    raw.close()
+    assert "host.example" not in stored
+
+
+def test_the_legend_of_nothing_is_nothing():
+    from valor.marks import legend
+    assert legend([]) == ""
 
 
 # ---- a fetch is all or nothing ---------------------------------------------------------------
@@ -911,6 +1009,81 @@ def test_a_stored_company_keeps_its_old_documents_when_a_later_fetch_fails(
     late_failure(monkeypatch)
     run(capsys, env, "fetch", "ACME", "--years", "3")
     assert snapshot(tmp_path) == before and len(before[1]) == 6
+
+
+def tree(tmp_path):
+    docs = tmp_path / "data" / "documents"
+    return sorted(str(p.relative_to(docs)) for p in docs.rglob("*")) if docs.is_dir() else None
+
+
+def test_a_failed_fetch_of_a_new_company_leaves_no_folder_either(
+        capsys, env, tmp_path, monkeypatch):
+    late_failure(monkeypatch)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert tree(tmp_path) is None  # not even the empty documents/ folder this run created
+
+
+def test_a_failed_fetch_of_a_stored_company_leaves_its_folders_as_they_were(
+        capsys, env, tmp_path, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "1")
+    before = tree(tmp_path)
+    late_failure(monkeypatch)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert tree(tmp_path) == before
+
+
+def test_a_failed_fetch_never_deletes_what_another_fetch_wrote_meanwhile(
+        capsys, env, tmp_path, monkeypatch):
+    import valor.pipeline as pipeline
+
+    real = pipeline.store_document
+    docs = tmp_path / "data" / "documents"
+
+    def with_a_neighbour(*args, **kwargs):
+        done = real(*args, **kwargs)
+        (docs / "sec:other" / "acc-1").mkdir(parents=True, exist_ok=True)  # a concurrent fetch
+        (docs / "sec:other" / "acc-1" / "other.htm").write_text("theirs")
+        return done
+
+    monkeypatch.setattr(pipeline, "store_document", with_a_neighbour)
+    late_failure(monkeypatch)
+    code, _ = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1
+    assert tree(tmp_path) == ["sec:other", "sec:other/acc-1", "sec:other/acc-1/other.htm"]
+
+
+def test_an_interrupted_fetch_cleans_up_too(capsys, env, tmp_path, monkeypatch):
+    def interrupt(self, company_id, gaps):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("valor.store.Store.replace_gaps", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        main(["fetch", "ACME", "--years", "3"], env=env)
+    capsys.readouterr()
+    rows, _ = snapshot(tmp_path)
+    assert all(not r for r in rows.values()) and tree(tmp_path) is None
+
+
+def test_a_fetch_that_committed_keeps_its_files_even_if_interrupted_right_after(
+        capsys, env, tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    import valor.pipeline as pipeline
+
+    original_atomic = pipeline.Store.atomic
+
+    @contextmanager
+    def interrupting_atomic(self):
+        with original_atomic(self):
+            yield
+        raise KeyboardInterrupt  # after the commit, before fetch_sec returns
+
+    monkeypatch.setattr(pipeline.Store, "atomic", interrupting_atomic)
+    with pytest.raises(KeyboardInterrupt):
+        main(["fetch", "ACME", "--years", "3"], env=env)
+    capsys.readouterr()
+    rows, files = snapshot(tmp_path)
+    assert rows["company"] and len(files) == 6
 
 
 # ---- what the run says, end to end ---------------------------------------------------------
@@ -1032,6 +1205,8 @@ def test_a_refusal_note_counts_the_documents_it_did_not_request(tmp_path):
     finally:
         store.close()
     assert any("2 further documents were not requested" in n for n in report.notes)
+    [fetched] = [n for n in report.notes if "could not be fetched" in n]
+    assert fetched.startswith("1 filings could not be fetched")  # the refused one, not the others
 
 
 def test_the_cover_page_and_other_currency_notes_are_in_the_run(capsys, tmp_path):

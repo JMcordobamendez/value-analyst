@@ -344,3 +344,24 @@ def test_an_extension_concept_in_a_foreign_currency_is_not_counted_as_dropped():
     ext = flow("Thing", 2022, 5 * M, unit="JPY", prefix="acme", start="2022-04-01",
                end="2022-06-30", **Q3)
     assert run(BASE + [ext], years=3).dropped_other_currency == 0
+
+
+@pytest.mark.parametrize("breakage, message", [
+    ({"chosen": None}, "a selection without a chosen value"),
+    ({"status": "restated", "original": None}, "a restatement without an original"),
+], ids=["no-chosen-value", "restatement-without-original"])
+def test_a_broken_selection_invariant_raises_the_fault_of_the_program(
+        monkeypatch, breakage, message):
+    import dataclasses
+
+    import valor.interim as interim
+    real = interim.select_value
+
+    def broken(usable):
+        picked = real(usable)
+        return dataclasses.replace(picked, **breakage) if picked is not None else None
+
+    monkeypatch.setattr(interim, "select_value", broken)
+    raw = BASE + [flow("Revenues", 2022, 31 * M, start="2021-10-01", end="2021-12-31", **Q1)]
+    with pytest.raises(interim.InterimFault, match=message):
+        run(raw, years=3)

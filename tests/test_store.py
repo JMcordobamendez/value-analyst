@@ -265,3 +265,51 @@ def test_a_ticker_matching_two_companies_raises_an_error_that_lists_them(store):
         store.company("AAPL")
     assert {c.company_id for c in caught.value.matches} == {"sec:0000320193", "sec:2"}
     assert isinstance(caught.value, StoreError)
+
+
+def test_atomic_cannot_start_inside_a_plain_transaction(store):
+    with pytest.raises(StoreError, match="nested"):
+        with store.transaction():
+            with store.atomic():
+                pass
+    with store.atomic():  # and the flags were released
+        store.upsert_company(Company("sec:3", "Three"))
+
+
+def test_atomic_says_when_it_commits(store):
+    assert store.committed is False
+    with store.atomic():
+        store.upsert_company(Company("sec:3", "Three"))
+        assert store.committed is False
+    assert store.committed is True
+    with pytest.raises(RuntimeError):
+        with store.atomic():
+            raise RuntimeError("no")
+    assert store.committed is False  # a new run starts again from "not committed"
+
+
+def test_a_second_writer_fails_fast_with_a_clear_message(tmp_path, monkeypatch):
+    monkeypatch.setattr(store_module, "BUSY_TIMEOUT", 0.05)
+    path = tmp_path / "v.sqlite"
+    first, second = Store(path), Store(path)
+    with first.atomic():
+        with pytest.raises(StoreError, match="another valor command is writing; try again"):
+            with second.atomic():  # the lock is taken up front, not at the first write
+                pytest.fail("the body must not run")
+        with pytest.raises(StoreError, match="another valor command is writing; try again"):
+            second.upsert_company(Company("sec:9", "Nine"))
+    second.upsert_company(Company("sec:9", "Nine"))  # free again
+    first.close()
+    second.close()
+
+
+def test_readers_are_not_blocked_by_an_open_atomic(tmp_path):
+    path = tmp_path / "v.sqlite"
+    writer, reader = Store(path), Store(path)
+    writer.upsert_company(Company("sec:1", "One", ticker="ONE"))
+    with writer.atomic():
+        writer.upsert_company(Company("sec:1", "Changed", ticker="ONE"))
+        assert reader.company("ONE").name == "One"
+    assert reader.company("ONE").name == "Changed"
+    writer.close()
+    reader.close()

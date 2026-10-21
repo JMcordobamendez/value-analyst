@@ -13,6 +13,8 @@ from pathlib import Path
 
 import httpx
 
+from valor.redact import redact
+
 Transport = Callable[[str, dict[str, str]], tuple[int, bytes]]
 
 
@@ -44,7 +46,7 @@ def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
     try:
         r = httpx.get(url, headers=headers, timeout=60.0, follow_redirects=True)
     except httpx.HTTPError as exc:
-        raise FetchError(f"{url}: {exc}") from exc
+        raise FetchError(redact(f"{url}: {exc}", [headers.get("User-Agent")])) from exc
     return r.status_code, r.content
 
 
@@ -132,7 +134,10 @@ class CachedFetcher:
             if wait > 0:
                 self._sleep(wait)
         self._last_call = self._monotonic()
-        status, body = self._transport(url, headers)
+        try:
+            status, body = self._transport(url, headers)
+        except FetchError as exc:  # a library may echo the header it refused: never the contact
+            raise FetchError(redact(str(exc), [self.user_agent])) from exc
         if status in (403, 429):
             raise SourceRefused(f"{url}: HTTP {status}; the source refused the request (check "
                                 "VALOR_SEC_USER_AGENT, and do not retry in a loop)")

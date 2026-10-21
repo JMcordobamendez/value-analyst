@@ -139,17 +139,25 @@ def _safe_name(text: str, fallback: str) -> str:
 
 def store_document(
     store: Store, fetcher: CachedFetcher, docs_dir: Path, *, company_id: str, kind: str,
-    url: str, accession: str | None, filed: str | None,
+    url: str, accession: str | None, filed: str | None, created: list[Path] | None = None,
 ) -> Document:
-    """Fetch (never stale: filings are immutable), keep the raw bytes and the normalised text."""
+    """Fetch (never stale: filings are immutable), keep the raw bytes and the normalised text.
+
+    ``created`` collects every folder and file this call newly made (not the ones it found), so a
+    caller that has to undo its run removes exactly those and never what someone else wrote."""
     got = fetcher.get(url, max_age_days=None)
     text = html_to_text(got.body)  # may raise before anything is written
     # Without an accession the URL names the folder, so two documents never share (and overwrite) it.
     bucket = accession if accession else f"doc-{hashlib.sha256(url.encode()).hexdigest()[:12]}"
     folder = docs_dir / _safe_name(company_id, "company") / _safe_name(bucket, "doc")
+    if created is not None:
+        missing = [d for d in (folder, *folder.parents) if not d.exists()][::-1]  # outermost first
+        created.extend(d for d in missing if d == docs_dir or docs_dir in d.parents)
     folder.mkdir(parents=True, exist_ok=True)
     stem = _safe_name(url.rsplit("/", 1)[-1], "document")
     raw_path, text_path = folder / stem, folder / f"{stem}.txt"
+    if created is not None:
+        created.extend(f for f in (raw_path, text_path) if not f.exists())
     raw_path.write_bytes(got.body)
     text_path.write_text(text, encoding="utf-8")
     doc = Document(

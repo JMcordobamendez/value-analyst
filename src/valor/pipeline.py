@@ -17,6 +17,7 @@ from valor.model import Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import override_effects, overrides_for
 from valor.periods import YearLabels, build_year_labels
+from valor.redact import redact
 from valor.sec.client import SecClient, Submissions, document_url, is_financial_sic
 from valor.sec.facts import RawFact
 from valor.sec.instance import UnreadFact, UnscannableDocument, scan_inline
@@ -102,8 +103,7 @@ def fetch_sec(
 
     company_id = f"sec:{sub.cik}"
     docs_dir = Path(docs_dir)
-    docs_before = _files_under(docs_dir)
-    docs_dir_existed = docs_dir.exists()
+    created: list[Path] = []  # what this run newly made under docs_dir, in creation order
     try:
         # One transaction for every write: a fetch that fails leaves the store exactly as it was
         # (the old company, figures, gaps and documents, or nothing at all for a new company).
@@ -112,34 +112,31 @@ def fetch_sec(
                 company_id, sub.name, ticker=(sub.tickers or (None,))[0], cik=sub.cik,
                 sector_code=sub.sic, accounting_standard="us-gaap"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels,
-                              fetched_on, company_id, years)
+                              fetched_on, company_id, years, created)
     except BaseException:
-        _remove_new_files(docs_dir, docs_before, docs_dir_existed)
+        if not store.committed:  # a fetch that committed keeps its files, whatever comes after
+            _remove_created(created)
         raise
 
 
-def _files_under(folder: Path) -> set[Path]:
-    return set(folder.rglob("*")) if folder.is_dir() else set()
+def _said(exc: Exception, fetcher: CachedFetcher) -> str:
+    """An error's text as it may be stored and printed: no contact address in it."""
+    return redact(str(exc), [fetcher.user_agent])
 
 
-def _remove_new_files(folder: Path, before: set[Path], folder_existed: bool) -> None:
-    """Delete what this run wrote under the documents folder (files the run found are kept)."""
-    for path in sorted(_files_under(folder) - before, reverse=True):  # children first
+def _remove_created(created: list[Path]) -> None:
+    """Undo the files and folders this run made, newest first (never anything it did not make)."""
+    for path in reversed(created):
         try:
             path.rmdir() if path.is_dir() else path.unlink()
-        except OSError:
-            pass
-    if not folder_existed:
-        try:
-            folder.rmdir()
-        except OSError:
+        except OSError:  # not empty (someone else put something in it) or already gone: leave it
             pass
 
 
 def _store_run(
     store: Store, fetcher: CachedFetcher, docs_dir, chart: Chart, mapping: Mapping,
     sub: Submissions, raw: list[RawFact], labels: YearLabels, fetched_on: date, company_id: str,
-    years: int,
+    years: int, created: list[Path],
 ) -> FetchReport:
     window_ends = sorted(labels.own, reverse=True)[:years]
     scan: dict[str, str] = {}
@@ -160,29 +157,30 @@ def _store_run(
         url = document_url(sub.cik, filing)
         try:
             store_document(store, fetcher, docs_dir, company_id=company_id, kind="sec_filing",
-                           url=url, accession=filing.accession, filed=filing.filed.isoformat())
+                           url=url, accession=filing.accession, filed=filing.filed.isoformat(),
+                           created=created)
             documents += 1
             html = fetcher.get(url, max_age_days=None).body
             scanned = scan_inline(html, accession=filing.accession, form=filing.form,
                                   filed=filing.filed)
         except SourceRefused as exc:
-            refusal = str(exc)
-            scan[filing.accession] = f"source_unavailable:{exc}"
+            refusal = _said(exc, fetcher)
+            scan[filing.accession] = f"source_unavailable:{refusal}"
             continue
         except FetchError as exc:  # said in the report; no silent fallback
-            scan[filing.accession] = f"source_unavailable:{exc}"
+            scan[filing.accession] = f"source_unavailable:{_said(exc, fetcher)}"
             continue
         except UnscannableDocument as exc:  # inline XBRL we cannot read completely
             scan[filing.accession] = f"unscannable:{exc.reason}"
             continue
         except DocumentTooDeep as exc:  # before its parent: both are ValueErrors
-            scan[filing.accession] = f"unscannable:too_deep:{exc}"
+            scan[filing.accession] = f"unscannable:too_deep:{_said(exc, fetcher)}"
             continue
         except DocumentTooLarge as exc:
-            scan[filing.accession] = f"unscannable:too_large:{exc}"
+            scan[filing.accession] = f"unscannable:too_large:{_said(exc, fetcher)}"
             continue
         except ValueError as exc:  # whatever else html_to_text refuses: never a guess
-            scan[filing.accession] = f"unscannable:{type(exc).__name__}:{exc}"
+            scan[filing.accession] = f"unscannable:{type(exc).__name__}:{_said(exc, fetcher)}"
             continue
         scan[filing.accession] = "ok" if scanned.has_inline else "no_inline_xbrl"
         extensions.extend(scanned.facts)

@@ -235,3 +235,30 @@ def test_the_meta_is_written_last_so_a_failure_keeps_the_old_date(tmp_path, monk
     monkeypatch.undo()
     got = make(tmp_path, net, date(2026, 10, 21), offline=True).get("https://x/a")
     assert got.fetched_on == date(2020, 1, 1)  # never a new date over an old body
+
+
+def test_a_transport_error_never_carries_the_user_agent_out_of_the_fetcher(tmp_path):
+    ua = "Jane jane@example.com"
+
+    def leaky(url, headers):
+        raise FetchError(f"{url}: Illegal header value {headers['User-Agent']!r}")
+
+    f = CachedFetcher(tmp_path, user_agent=ua, transport=leaky, sleep=lambda s: None)
+    with pytest.raises(FetchError) as caught:
+        f.get("https://x/a")
+    assert "jane" not in str(caught.value).lower() and "<redacted>" in str(caught.value)
+    assert str(caught.value).startswith("https://x/a: Illegal header value")
+
+
+def test_the_real_transport_strips_the_user_agent_from_httpx_errors(monkeypatch):
+    import httpx
+
+    from valor.http import _httpx_transport
+
+    def bad(url, headers, **kw):
+        raise httpx.LocalProtocolError(f"Illegal header value {headers['User-Agent']!r}")
+
+    monkeypatch.setattr(httpx, "get", bad)
+    with pytest.raises(FetchError) as caught:
+        _httpx_transport("https://x/a", {"User-Agent": "Jane jane@example.com"})
+    assert "jane" not in str(caught.value).lower()

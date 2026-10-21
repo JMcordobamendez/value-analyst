@@ -104,7 +104,7 @@ Todo el código vive en `src/valor/`; cada fichero tiene una responsabilidad.
 | `periods.py`, `select.py`, `splits.py` | años fiscales del emisor; elección de valores (rangos, reexpresiones con su cadena, rastro de lo descartado); splits (entre informes y por la portada) |
 | `overrides.py` | overrides activas o retiradas, con signo y marca `semantic`, y su efecto sobre las cifras |
 | `normalise.py`, `interim.py`, `integrity.py` | de hechos crudos a `Fact`; cifras de 10-Q aparte; identidades contables |
-| `documents.py`, `marks.py`, `pipeline.py`, `cli.py` | documentos con texto normalizado; marcas ✓ ✓! J E; la orquestación; la CLI |
+| `documents.py`, `marks.py`, `pipeline.py`, `cli.py` | documentos con texto normalizado; marcas ✓ ✓! E J R G S; la orquestación; la CLI |
 | `fixtures.py`, `tools/capture_golden.py`, `tools/verify_golden_sources.py`, `tests/golden_tables.py` | recorte y captura de los datos congelados reales; tablas esperadas y su verificación contra los 10-K |
 | `spikes/`, `docs/decisions/` | los cuatro spikes y su decisión escrita |
 
@@ -2045,6 +2045,54 @@ def test_a_ticker_matching_two_companies_raises_an_error_that_lists_them(store):
         store.company("AAPL")
     assert {c.company_id for c in caught.value.matches} == {"sec:0000320193", "sec:2"}
     assert isinstance(caught.value, StoreError)
+
+
+def test_atomic_cannot_start_inside_a_plain_transaction(store):
+    with pytest.raises(StoreError, match="nested"):
+        with store.transaction():
+            with store.atomic():
+                pass
+    with store.atomic():  # and the flags were released
+        store.upsert_company(Company("sec:3", "Three"))
+
+
+def test_atomic_says_when_it_commits(store):
+    assert store.committed is False
+    with store.atomic():
+        store.upsert_company(Company("sec:3", "Three"))
+        assert store.committed is False
+    assert store.committed is True
+    with pytest.raises(RuntimeError):
+        with store.atomic():
+            raise RuntimeError("no")
+    assert store.committed is False  # a new run starts again from "not committed"
+
+
+def test_a_second_writer_fails_fast_with_a_clear_message(tmp_path, monkeypatch):
+    monkeypatch.setattr(store_module, "BUSY_TIMEOUT", 0.05)
+    path = tmp_path / "v.sqlite"
+    first, second = Store(path), Store(path)
+    with first.atomic():
+        with pytest.raises(StoreError, match="another valor command is writing; try again"):
+            with second.atomic():  # the lock is taken up front, not at the first write
+                pytest.fail("the body must not run")
+        with pytest.raises(StoreError, match="another valor command is writing; try again"):
+            second.upsert_company(Company("sec:9", "Nine"))
+    second.upsert_company(Company("sec:9", "Nine"))  # free again
+    first.close()
+    second.close()
+
+
+def test_readers_are_not_blocked_by_an_open_atomic(tmp_path):
+    path = tmp_path / "v.sqlite"
+    writer, reader = Store(path), Store(path)
+    writer.upsert_company(Company("sec:1", "One", ticker="ONE"))
+    with writer.atomic():
+        writer.upsert_company(Company("sec:1", "Changed", ticker="ONE"))
+        assert reader.company("ONE").name == "One"
+    assert reader.company("ONE").name == "Changed"
+    writer.close()
+    reader.close()
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -2226,16 +2274,31 @@ class Company:
     detail: dict[str, Any] | None = None
 
 
+BUSY_TIMEOUT = 5.0  # seconds a writer waits for another one before giving up
+
+
+@contextmanager
+def _writing() -> Iterator[None]:
+    """Turn sqlite's bare "database is locked" into a sentence the user can act on."""
+    try:
+        yield
+    except sqlite3.OperationalError as exc:
+        if "locked" in str(exc):
+            raise StoreError("another valor command is writing; try again in a moment") from exc
+        raise
+
+
 class Store:
     def __init__(self, path: Path | str):
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path)
+        self.conn = sqlite3.connect(self.path, timeout=BUSY_TIMEOUT)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self._in_transaction = False
         self._atomic = False
+        self.committed = False
         try:
             self._migrate()
         except BaseException:
@@ -2269,9 +2332,13 @@ class Store:
         if self._in_transaction or self._atomic:
             raise StoreError("nested transaction: atomic() cannot be entered inside another")
         self._atomic = True
+        self.committed = False
         try:
-            with self.conn:
-                yield self.conn
+            with _writing():
+                self.conn.execute("BEGIN IMMEDIATE")  # the write lock now, not at the first write
+                with self.conn:
+                    yield self.conn
+            self.committed = True
         finally:
             self._atomic = False
 
@@ -2284,7 +2351,7 @@ class Store:
             raise StoreError("nested transaction: transaction() cannot be entered twice")
         self._in_transaction = True
         try:
-            with self.conn:
+            with _writing(), self.conn:
                 yield self.conn
         finally:
             self._in_transaction = False
@@ -2443,7 +2510,7 @@ def _fact(row: sqlite3.Row) -> Fact:
 .venv/bin/ruff check .
 ```
 
-Esperado: `25 passed` y `All checks passed!`.
+Esperado: `29 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -2457,7 +2524,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 Aquí vive la regla de los datos congelados: una caché pre-rellenada leída con `offline=True` nunca toca la red y sirve incluso entradas viejas. Fuera de `offline`, una entrada caduca a los 7 días salvo que se pida `max_age_days=None` (los informes presentados son inmutables). **Review Focus 4**: una entrada truncada da un `FetchError` claro, y un 403/429 nombra `VALOR_SEC_USER_AGENT` y no se guarda. (Que el contenido de `submissions` o de `companyfacts` llegue truncado o con otra forma lo trata la Task 10, con el mismo tipo de error, y lo ejercita de punta a punta la Task 17.)
 
 **Files:**
-- Create: `src/valor/config.py`, `src/valor/http.py`
+- Create: `src/valor/config.py`, `src/valor/http.py`, `src/valor/redact.py`
 - Test: `tests/test_config.py`, `tests/test_http.py`
 
 **Interfaces:**
@@ -2558,11 +2625,22 @@ def test_surrounding_whitespace_of_the_user_agent_is_stripped(tmp_path, ua):
 
 
 @pytest.mark.parametrize("ua", ["Quux\x00 quux@corp.example", "Ja\tne quux@corp.example",
-                                "Quux\r\nX-Evil: 1 quux@corp.example", "Quux\x7f quux@corp.example"])
+                                "Quux\r\nX-Evil: 1 quux@corp.example", "Quux\x7f quux@corp.example",
+                                "Quux\x1f quux@corp.example"])
 def test_a_control_character_inside_the_user_agent_is_rejected_without_echoing_it(tmp_path, ua):
     with pytest.raises(ConfigError) as caught:
         require_user_agent(load_config({"VALOR_SEC_USER_AGENT": ua}, tmp_path / "x"))
     assert "quux@corp.example" not in str(caught.value) and "Quux" not in str(caught.value)
+
+
+def test_the_user_agent_comes_from_the_file_alone_or_from_the_environment_alone(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text('sec_user_agent = "FromFile file@corp.example"\n')
+    assert require_user_agent(load_config({}, f)) == "FromFile file@corp.example"
+    assert load_config({"VALOR_SEC_USER_AGENT": "FromEnv env@corp.example"},
+                       tmp_path / "none.toml").sec_user_agent == "FromEnv env@corp.example"
+    both = load_config({"VALOR_SEC_USER_AGENT": "FromEnv env@corp.example"}, f)
+    assert both.sec_user_agent == "FromEnv env@corp.example"  # the environment wins
 ```
 
 Fichero `tests/test_http.py`:
@@ -2805,6 +2883,33 @@ def test_the_meta_is_written_last_so_a_failure_keeps_the_old_date(tmp_path, monk
     monkeypatch.undo()
     got = make(tmp_path, net, date(2026, 10, 21), offline=True).get("https://x/a")
     assert got.fetched_on == date(2020, 1, 1)  # never a new date over an old body
+
+
+def test_a_transport_error_never_carries_the_user_agent_out_of_the_fetcher(tmp_path):
+    ua = "Jane jane@example.com"
+
+    def leaky(url, headers):
+        raise FetchError(f"{url}: Illegal header value {headers['User-Agent']!r}")
+
+    f = CachedFetcher(tmp_path, user_agent=ua, transport=leaky, sleep=lambda s: None)
+    with pytest.raises(FetchError) as caught:
+        f.get("https://x/a")
+    assert "jane" not in str(caught.value).lower() and "<redacted>" in str(caught.value)
+    assert str(caught.value).startswith("https://x/a: Illegal header value")
+
+
+def test_the_real_transport_strips_the_user_agent_from_httpx_errors(monkeypatch):
+    import httpx
+
+    from valor.http import _httpx_transport
+
+    def bad(url, headers, **kw):
+        raise httpx.LocalProtocolError(f"Illegal header value {headers['User-Agent']!r}")
+
+    monkeypatch.setattr(httpx, "get", bad)
+    with pytest.raises(FetchError) as caught:
+        _httpx_transport("https://x/a", {"User-Agent": "Jane jane@example.com"})
+    assert "jane" not in str(caught.value).lower()
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -2911,9 +3016,38 @@ def require_user_agent(config: Config) -> str:
         raise ConfigError(
             "SEC needs a descriptive User-Agent with an ASCII contact address. Set "
             "VALOR_SEC_USER_AGENT (or sec_user_agent in ~/.config/valor/config.toml), "
-            'e.g. "Jane Doe jane@example.com". It is never stored in the repo.'
+            'as your name and your e-mail address on one line, e.g. "Jane Doe" followed by her '
+            "address. It is never stored in the repo."
         )
     return ua
+```
+
+Fichero `src/valor/redact.py` (el texto de cualquier error pasa por aquí antes de guardarse o imprimirse; lo usan `http.py` y, en la Task 17, `pipeline.py` y `cli.py`):
+
+```python
+"""Keep the SEC User-Agent (it holds a contact address) out of every line the program prints,
+stores or raises."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+REDACTED = "<redacted>"
+_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
+_MIN_SECRET = 8  # shorter strings without an "@" would mangle ordinary words ("a", "valor")
+
+
+def redact(text: str, secrets: Sequence[str | None]) -> str:
+    """Hide the configured secrets in the spellings a library error may use, and anything that
+    looks like an e-mail. A secret is only replaced when it could be a User-Agent that
+    ``require_user_agent`` accepts (an "@", or 8+ characters)."""
+    wanted = {s.strip() for s in secrets if s and s.strip()}
+    for secret in sorted((s for s in wanted if "@" in s or len(s) >= _MIN_SECRET),
+                         key=len, reverse=True):
+        for form in (secret, repr(secret)[1:-1], secret.encode("unicode_escape").decode()):
+            text = text.replace(form, REDACTED)
+    return _EMAIL.sub(REDACTED, text)
 ```
 
 Fichero `src/valor/http.py`:
@@ -2933,6 +3067,8 @@ from datetime import date
 from pathlib import Path
 
 import httpx
+
+from valor.redact import redact
 
 Transport = Callable[[str, dict[str, str]], tuple[int, bytes]]
 
@@ -2965,7 +3101,7 @@ def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
     try:
         r = httpx.get(url, headers=headers, timeout=60.0, follow_redirects=True)
     except httpx.HTTPError as exc:
-        raise FetchError(f"{url}: {exc}") from exc
+        raise FetchError(redact(f"{url}: {exc}", [headers.get("User-Agent")])) from exc
     return r.status_code, r.content
 
 
@@ -3053,7 +3189,10 @@ class CachedFetcher:
             if wait > 0:
                 self._sleep(wait)
         self._last_call = self._monotonic()
-        status, body = self._transport(url, headers)
+        try:
+            status, body = self._transport(url, headers)
+        except FetchError as exc:  # a library may echo the header it refused: never the contact
+            raise FetchError(redact(str(exc), [self.user_agent])) from exc
         if status in (403, 429):
             raise SourceRefused(f"{url}: HTTP {status}; the source refused the request (check "
                                 "VALOR_SEC_USER_AGENT, and do not retry in a loop)")
@@ -3093,7 +3232,7 @@ def seed_cache(cache_dir: Path, url: str, body: bytes, fetched_on: str) -> None:
 .venv/bin/ruff check .
 ```
 
-Esperado: `56 passed` y `All checks passed!`.
+Esperado: `60 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -8040,6 +8179,27 @@ def test_an_extension_concept_in_a_foreign_currency_is_not_counted_as_dropped():
     ext = flow("Thing", 2022, 5 * M, unit="JPY", prefix="acme", start="2022-04-01",
                end="2022-06-30", **Q3)
     assert run(BASE + [ext], years=3).dropped_other_currency == 0
+
+
+@pytest.mark.parametrize("breakage, message", [
+    ({"chosen": None}, "a selection without a chosen value"),
+    ({"status": "restated", "original": None}, "a restatement without an original"),
+], ids=["no-chosen-value", "restatement-without-original"])
+def test_a_broken_selection_invariant_raises_the_fault_of_the_program(
+        monkeypatch, breakage, message):
+    import dataclasses
+
+    import valor.interim as interim
+    real = interim.select_value
+
+    def broken(usable):
+        picked = real(usable)
+        return dataclasses.replace(picked, **breakage) if picked is not None else None
+
+    monkeypatch.setattr(interim, "select_value", broken)
+    raw = BASE + [flow("Revenues", 2022, 31 * M, start="2021-10-01", end="2021-12-31", **Q1)]
+    with pytest.raises(interim.InterimFault, match=message):
+        run(raw, years=3)
 ```
 
 Fichero `tests/test_overrides.py` (añadir después de `test_effects_count_figures_and_say_why_when_there_are_none`):
@@ -8729,7 +8889,7 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
 .venv/bin/ruff check .
 ```
 
-Esperado: `139 passed` (115 de los tres ficheros nuevos más los 24 de `tests/test_overrides.py`) y `All checks passed!`.
+Esperado: `142 passed` (118 de los tres ficheros nuevos más los 24 de `tests/test_overrides.py`) y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -11124,17 +11284,25 @@ def _safe_name(text: str, fallback: str) -> str:
 
 def store_document(
     store: Store, fetcher: CachedFetcher, docs_dir: Path, *, company_id: str, kind: str,
-    url: str, accession: str | None, filed: str | None,
+    url: str, accession: str | None, filed: str | None, created: list[Path] | None = None,
 ) -> Document:
-    """Fetch (never stale: filings are immutable), keep the raw bytes and the normalised text."""
+    """Fetch (never stale: filings are immutable), keep the raw bytes and the normalised text.
+
+    ``created`` collects every folder and file this call newly made (not the ones it found), so a
+    caller that has to undo its run removes exactly those and never what someone else wrote."""
     got = fetcher.get(url, max_age_days=None)
     text = html_to_text(got.body)  # may raise before anything is written
     # Without an accession the URL names the folder, so two documents never share (and overwrite) it.
     bucket = accession if accession else f"doc-{hashlib.sha256(url.encode()).hexdigest()[:12]}"
     folder = docs_dir / _safe_name(company_id, "company") / _safe_name(bucket, "doc")
+    if created is not None:
+        missing = [d for d in (folder, *folder.parents) if not d.exists()][::-1]  # outermost first
+        created.extend(d for d in missing if d == docs_dir or docs_dir in d.parents)
     folder.mkdir(parents=True, exist_ok=True)
     stem = _safe_name(url.rsplit("/", 1)[-1], "document")
     raw_path, text_path = folder / stem, folder / f"{stem}.txt"
+    if created is not None:
+        created.extend(f for f in (raw_path, text_path) if not f.exists())
     raw_path.write_bytes(got.body)
     text_path.write_text(text, encoding="utf-8")
     doc = Document(
@@ -11172,7 +11340,7 @@ Es la primera tarea en la que algo se puede **usar**. Pruebas de punta a punta s
 
 **Files:**
 - Create: `src/valor/marks.py`, `src/valor/pipeline.py`, `src/valor/cli.py`
-- Modify (revisión de la tarea, ya reflejado en las secciones 7, 8, 14, 15 y 16 de este plan): `src/valor/store.py` (`Store.atomic()`, `AmbiguousCompany`), `src/valor/config.py` (el User-Agent se recorta y rechaza caracteres de control sin repetirlos), `src/valor/interim.py` (`InterimFault`), `src/valor/integrity.py` (`_unmarked`), `src/valor/documents.py` y `src/valor/sec/instance.py` (`text_encoding.py`)
+- Modify (revisión de la tarea, ya reflejado en las secciones 7, 8, 14, 15 y 16 de este plan): `src/valor/store.py` (`Store.atomic()` con `BEGIN IMMEDIATE`, `Store.committed`, el mensaje de «otro valor está escribiendo», `AmbiguousCompany`), `src/valor/http.py` y `src/valor/redact.py` (el texto de error de la descarga sale sin el User-Agent), `src/valor/documents.py` (`store_document(..., created=)` anota lo que crea), `src/valor/config.py` (el User-Agent se recorta y rechaza caracteres de control sin repetirlos), `src/valor/interim.py` (`InterimFault`), `src/valor/integrity.py` (`_unmarked`), `src/valor/documents.py` y `src/valor/sec/instance.py` (`text_encoding.py`)
 - Test: `tests/test_pipeline_cli.py`
 
 **Interfaces:**
@@ -11950,6 +12118,15 @@ def test_a_user_agent_with_a_control_character_is_a_config_error_that_does_not_e
     assert "quux" not in json.dumps(err).lower()
 
 
+def test_a_hundred_years_is_allowed_and_each_command_has_its_own_default(capsys, env):
+    from valor.cli import build_parser
+    assert run(capsys, env, "fetch", "ACME", "--years", "100")[0] == 0
+    assert run(capsys, env, "accounts", "ACME", "--years", "100")[0] == 0
+    parser = build_parser()
+    assert parser.parse_args(["fetch", "ACME"]).years == 12
+    assert parser.parse_args(["accounts", "ACME"]).years == 10
+
+
 @pytest.mark.parametrize("years", ["0", "-1", "abc", "101", "2.5"])
 @pytest.mark.parametrize("command", ["fetch", "accounts"])
 def test_years_must_be_a_whole_number_from_one_to_a_hundred(capsys, env, command, years):
@@ -12008,8 +12185,30 @@ def test_an_unexpected_exception_is_one_redacted_json_line_unless_debugging(
     monkeypatch.setattr("valor.cli.cmd_status", boom)
     code, err = run(capsys, env, "status")
     assert (code, err["error"]) == (1, "RuntimeError") and err["message"] == "boom for <redacted>"
-    with pytest.raises(RuntimeError):
-        main(["status"], env={**env, "VALOR_DEBUG": "1"})
+
+
+@pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
+def test_debugging_prints_a_redacted_traceback_and_still_exits_1(capsys, env, monkeypatch, value):
+    def boom(ctx, args):
+        raise RuntimeError("boom for a.person@host.example")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code = main(["status"], env={**env, "VALOR_DEBUG": value})
+    out, err = capsys.readouterr()
+    assert code == 1 and out == ""
+    assert "Traceback" in err and "RuntimeError: boom for <redacted>" in err
+    assert "host.example" not in err and "a.person" not in err
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no", "off", "", "maybe"])
+def test_debugging_is_off_unless_the_value_says_yes(capsys, env, monkeypatch, value):
+    def boom(ctx, args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code = main(["status"], env={**env, "VALOR_DEBUG": value})
+    out, err = capsys.readouterr()
+    assert code == 1 and json.loads(out)["error"] == "RuntimeError" and "Traceback" not in err
 
 
 def test_an_ambiguous_stored_ticker_is_listed_with_exit_code_2(capsys, env, tmp_path):
@@ -12025,11 +12224,78 @@ def test_an_ambiguous_stored_ticker_is_listed_with_exit_code_2(capsys, env, tmp_
 
 def test_the_cli_reads_its_config_only_from_the_isolated_home(capsys, env, tmp_path):
     cfg = Path.home() / ".config" / "valor"
+    assert "pytest" in str(cfg)  # conftest made HOME a temp dir: check before writing anything
     cfg.mkdir(parents=True)
     (cfg / "config.toml").write_text("this is [not toml")
-    assert tmp_path not in cfg.parents and "pytest" in str(cfg)  # conftest made HOME a temp dir
     code, err = run(capsys, {}, "status")
     assert code == 1 and err["error"] == "ConfigError"
+
+
+def test_redact_leaves_our_own_text_alone_and_only_hides_plausible_secrets():
+    from valor.cli import redact
+    assert redact("SEC needs a User-Agent under ~/.config/valor/config.toml", ["a", "valor"]) == (
+        "SEC needs a User-Agent under ~/.config/valor/config.toml")  # short, no "@": not a secret
+    assert redact("sent by Zed Quux zed@x.io today", ["Zed Quux zed@x.io"]) == "sent by <redacted> today"
+    assert redact("sent by abcdefgh today", ["abcdefgh"]) == "sent by <redacted> today"  # 8 chars
+    assert redact("sent by abcdefg today", ["abcdefg"]) == "sent by abcdefg today"  # 7, no "@"
+    assert redact("sent by a@b today", ["a@b"]) == "sent by <redacted> today"  # has an "@"
+    assert redact("write to someone@host.example", []) == "write to <redacted>"
+
+
+def test_the_missing_user_agent_message_keeps_its_example(capsys, tmp_path):
+    seed_acme(tmp_path / "data" / "cache")
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "0"}
+    code, err = run(capsys, env, "fetch", "ACME")
+    assert code == 1 and err["error"] == "ConfigError"
+    assert '"Jane Doe' in err["message"] and "<redacted>" not in err["message"]
+
+
+def test_a_second_writer_gets_a_clear_message_and_exit_1(capsys, env, tmp_path, monkeypatch):
+    import sqlite3
+
+    import valor.store as store_module
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    monkeypatch.setattr(store_module, "BUSY_TIMEOUT", 0.05)
+    holder = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    holder.execute("BEGIN IMMEDIATE")  # another valor command is in the middle of a write
+    before = tree(tmp_path)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "StoreError"
+    assert "another valor command is writing; try again" in err["message"]
+    code, err = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    assert code == 1 and "another valor command is writing" in err["message"]
+    holder.rollback()
+    holder.close()
+    assert tree(tmp_path) == before
+    assert run(capsys, env, "accounts", "ACME", "--years", "3")[0] == 0  # readers were never blocked
+
+
+def test_a_document_error_that_carries_an_email_is_redacted_in_the_run_and_in_gaps(
+        capsys, tmp_path, monkeypatch):
+    import valor.pipeline as pipeline
+    from valor.http import FetchError
+
+    def leaky(*args, **kwargs):
+        raise FetchError("the server wrote back to leaky.person@host.example")
+
+    monkeypatch.setattr(pipeline, "store_document", leaky)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    seed_acme(tmp_path / "data" / "cache")
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and any(v.startswith("source_unavailable:") for v in rep["extension_scan"].values())
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    for text in (json.dumps(rep), json.dumps(gaps)):
+        assert "leaky" not in text and "host.example" not in text and "<redacted>" in text
+    import sqlite3
+    raw = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    stored = raw.execute("SELECT detail FROM company").fetchone()[0]
+    raw.close()
+    assert "host.example" not in stored
+
+
+def test_the_legend_of_nothing_is_nothing():
+    from valor.marks import legend
+    assert legend([]) == ""
 
 
 # ---- a fetch is all or nothing ---------------------------------------------------------------
@@ -12097,6 +12363,81 @@ def test_a_stored_company_keeps_its_old_documents_when_a_later_fetch_fails(
     late_failure(monkeypatch)
     run(capsys, env, "fetch", "ACME", "--years", "3")
     assert snapshot(tmp_path) == before and len(before[1]) == 6
+
+
+def tree(tmp_path):
+    docs = tmp_path / "data" / "documents"
+    return sorted(str(p.relative_to(docs)) for p in docs.rglob("*")) if docs.is_dir() else None
+
+
+def test_a_failed_fetch_of_a_new_company_leaves_no_folder_either(
+        capsys, env, tmp_path, monkeypatch):
+    late_failure(monkeypatch)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert tree(tmp_path) is None  # not even the empty documents/ folder this run created
+
+
+def test_a_failed_fetch_of_a_stored_company_leaves_its_folders_as_they_were(
+        capsys, env, tmp_path, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "1")
+    before = tree(tmp_path)
+    late_failure(monkeypatch)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert tree(tmp_path) == before
+
+
+def test_a_failed_fetch_never_deletes_what_another_fetch_wrote_meanwhile(
+        capsys, env, tmp_path, monkeypatch):
+    import valor.pipeline as pipeline
+
+    real = pipeline.store_document
+    docs = tmp_path / "data" / "documents"
+
+    def with_a_neighbour(*args, **kwargs):
+        done = real(*args, **kwargs)
+        (docs / "sec:other" / "acc-1").mkdir(parents=True, exist_ok=True)  # a concurrent fetch
+        (docs / "sec:other" / "acc-1" / "other.htm").write_text("theirs")
+        return done
+
+    monkeypatch.setattr(pipeline, "store_document", with_a_neighbour)
+    late_failure(monkeypatch)
+    code, _ = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1
+    assert tree(tmp_path) == ["sec:other", "sec:other/acc-1", "sec:other/acc-1/other.htm"]
+
+
+def test_an_interrupted_fetch_cleans_up_too(capsys, env, tmp_path, monkeypatch):
+    def interrupt(self, company_id, gaps):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("valor.store.Store.replace_gaps", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        main(["fetch", "ACME", "--years", "3"], env=env)
+    capsys.readouterr()
+    rows, _ = snapshot(tmp_path)
+    assert all(not r for r in rows.values()) and tree(tmp_path) is None
+
+
+def test_a_fetch_that_committed_keeps_its_files_even_if_interrupted_right_after(
+        capsys, env, tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    import valor.pipeline as pipeline
+
+    original_atomic = pipeline.Store.atomic
+
+    @contextmanager
+    def interrupting_atomic(self):
+        with original_atomic(self):
+            yield
+        raise KeyboardInterrupt  # after the commit, before fetch_sec returns
+
+    monkeypatch.setattr(pipeline.Store, "atomic", interrupting_atomic)
+    with pytest.raises(KeyboardInterrupt):
+        main(["fetch", "ACME", "--years", "3"], env=env)
+    capsys.readouterr()
+    rows, files = snapshot(tmp_path)
+    assert rows["company"] and len(files) == 6
 
 
 # ---- what the run says, end to end ---------------------------------------------------------
@@ -12218,6 +12559,8 @@ def test_a_refusal_note_counts_the_documents_it_did_not_request(tmp_path):
     finally:
         store.close()
     assert any("2 further documents were not requested" in n for n in report.notes)
+    [fetched] = [n for n in report.notes if "could not be fetched" in n]
+    assert fetched.startswith("1 filings could not be fetched")  # the refused one, not the others
 
 
 def test_the_cover_page_and_other_currency_notes_are_in_the_run(capsys, tmp_path):
@@ -12385,7 +12728,7 @@ def mark(fact: Fact) -> str:
 
 
 def legend(marks: Iterable[str]) -> str:
-    """One line explaining only the marks that appear in ``marks``."""
+    """One line explaining only the marks that appear in ``marks`` (nothing if there are none)."""
     used: set[str] = set()
     for m in marks:
         if m == NO_VALUE:
@@ -12394,6 +12737,8 @@ def legend(marks: Iterable[str]) -> str:
         base = "✓!" if m.startswith("✓!") else "✓"
         used.add(base)
         used.update(m[len(base):])
+    if not used:
+        return ""
     return "Marks: " + " · ".join(f"{k} {v}" for k, v in LEGEND.items() if k in used)
 ```
 
@@ -12419,6 +12764,7 @@ from valor.model import Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import override_effects, overrides_for
 from valor.periods import YearLabels, build_year_labels
+from valor.redact import redact
 from valor.sec.client import SecClient, Submissions, document_url, is_financial_sic
 from valor.sec.facts import RawFact
 from valor.sec.instance import UnreadFact, UnscannableDocument, scan_inline
@@ -12504,8 +12850,7 @@ def fetch_sec(
 
     company_id = f"sec:{sub.cik}"
     docs_dir = Path(docs_dir)
-    docs_before = _files_under(docs_dir)
-    docs_dir_existed = docs_dir.exists()
+    created: list[Path] = []  # what this run newly made under docs_dir, in creation order
     try:
         # One transaction for every write: a fetch that fails leaves the store exactly as it was
         # (the old company, figures, gaps and documents, or nothing at all for a new company).
@@ -12514,34 +12859,31 @@ def fetch_sec(
                 company_id, sub.name, ticker=(sub.tickers or (None,))[0], cik=sub.cik,
                 sector_code=sub.sic, accounting_standard="us-gaap"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels,
-                              fetched_on, company_id, years)
+                              fetched_on, company_id, years, created)
     except BaseException:
-        _remove_new_files(docs_dir, docs_before, docs_dir_existed)
+        if not store.committed:  # a fetch that committed keeps its files, whatever comes after
+            _remove_created(created)
         raise
 
 
-def _files_under(folder: Path) -> set[Path]:
-    return set(folder.rglob("*")) if folder.is_dir() else set()
+def _said(exc: Exception, fetcher: CachedFetcher) -> str:
+    """An error's text as it may be stored and printed: no contact address in it."""
+    return redact(str(exc), [fetcher.user_agent])
 
 
-def _remove_new_files(folder: Path, before: set[Path], folder_existed: bool) -> None:
-    """Delete what this run wrote under the documents folder (files the run found are kept)."""
-    for path in sorted(_files_under(folder) - before, reverse=True):  # children first
+def _remove_created(created: list[Path]) -> None:
+    """Undo the files and folders this run made, newest first (never anything it did not make)."""
+    for path in reversed(created):
         try:
             path.rmdir() if path.is_dir() else path.unlink()
-        except OSError:
-            pass
-    if not folder_existed:
-        try:
-            folder.rmdir()
-        except OSError:
+        except OSError:  # not empty (someone else put something in it) or already gone: leave it
             pass
 
 
 def _store_run(
     store: Store, fetcher: CachedFetcher, docs_dir, chart: Chart, mapping: Mapping,
     sub: Submissions, raw: list[RawFact], labels: YearLabels, fetched_on: date, company_id: str,
-    years: int,
+    years: int, created: list[Path],
 ) -> FetchReport:
     window_ends = sorted(labels.own, reverse=True)[:years]
     scan: dict[str, str] = {}
@@ -12562,29 +12904,30 @@ def _store_run(
         url = document_url(sub.cik, filing)
         try:
             store_document(store, fetcher, docs_dir, company_id=company_id, kind="sec_filing",
-                           url=url, accession=filing.accession, filed=filing.filed.isoformat())
+                           url=url, accession=filing.accession, filed=filing.filed.isoformat(),
+                           created=created)
             documents += 1
             html = fetcher.get(url, max_age_days=None).body
             scanned = scan_inline(html, accession=filing.accession, form=filing.form,
                                   filed=filing.filed)
         except SourceRefused as exc:
-            refusal = str(exc)
-            scan[filing.accession] = f"source_unavailable:{exc}"
+            refusal = _said(exc, fetcher)
+            scan[filing.accession] = f"source_unavailable:{refusal}"
             continue
         except FetchError as exc:  # said in the report; no silent fallback
-            scan[filing.accession] = f"source_unavailable:{exc}"
+            scan[filing.accession] = f"source_unavailable:{_said(exc, fetcher)}"
             continue
         except UnscannableDocument as exc:  # inline XBRL we cannot read completely
             scan[filing.accession] = f"unscannable:{exc.reason}"
             continue
         except DocumentTooDeep as exc:  # before its parent: both are ValueErrors
-            scan[filing.accession] = f"unscannable:too_deep:{exc}"
+            scan[filing.accession] = f"unscannable:too_deep:{_said(exc, fetcher)}"
             continue
         except DocumentTooLarge as exc:
-            scan[filing.accession] = f"unscannable:too_large:{exc}"
+            scan[filing.accession] = f"unscannable:too_large:{_said(exc, fetcher)}"
             continue
         except ValueError as exc:  # whatever else html_to_text refuses: never a guess
-            scan[filing.accession] = f"unscannable:{type(exc).__name__}:{exc}"
+            scan[filing.accession] = f"unscannable:{type(exc).__name__}:{_said(exc, fetcher)}"
             continue
         scan[filing.accession] = "ok" if scanned.has_inline else "no_inline_xbrl"
         extensions.extend(scanned.facts)
@@ -12725,8 +13068,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sqlite3
+import sys
+import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -12748,13 +13092,12 @@ from valor.overrides import (
     remove_override,
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+from valor.redact import redact
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
 from valor.store import AmbiguousCompany, Company, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100
-REDACTED = "<redacted>"
-_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 class CliError(Exception):
@@ -12788,15 +13131,6 @@ def _json_default(value: object) -> Any:
 
 def _emit(payload: object) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=False, default=_json_default))
-
-
-def redact(text: str, secrets: Sequence[str | None]) -> str:
-    """No error line may carry the SEC User-Agent (it holds a contact address): the configured
-    string, in the spellings a library error may use, and anything that looks like an e-mail."""
-    for secret in sorted({s.strip() for s in secrets if s and s.strip()}, key=len, reverse=True):
-        for form in (secret, repr(secret)[1:-1], secret.encode("unicode_escape").decode()):
-            text = text.replace(form, REDACTED)
-    return _EMAIL.sub(REDACTED, text)
 
 
 # ---- helpers ---------------------------------------------------------------------------------
@@ -12902,7 +13236,8 @@ def _table(data: dict[str, Any]) -> str:
     if data.get("share_count_check") != "ok":  # the ✓ of a per-share line would overstate it
         out.append(f"Per-share lines: split check {data.get('share_count_check')} (the cover-page "
                    "share count cannot rule out a split after the last annual report)")
-    out.append(legend(marks))
+    if marks:
+        out.append(legend(marks))
     return "\n".join(out)
 
 
@@ -13060,6 +13395,10 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _is_on(value: str | None) -> bool:
+    return value is not None and value.strip().lower() in ("1", "true", "yes", "on")
+
+
 def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None],
           **extra: Any) -> int:
     _emit({"error": code, "message": redact(message, secrets), **extra})
@@ -13088,8 +13427,9 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             ChartError, sqlite3.Error, OSError) as exc:
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
-        if environ.get("VALOR_DEBUG"):
-            raise
+        if _is_on(environ.get("VALOR_DEBUG")):
+            print(redact(traceback.format_exc(), secrets), file=sys.stderr)
+            return EXIT_ERROR
         return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     return EXIT_OK
 
@@ -13105,7 +13445,7 @@ if __name__ == "__main__":
 .venv/bin/ruff check .
 ```
 
-Esperado: `118 passed` y `All checks passed!`.
+Esperado: `139 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
