@@ -172,7 +172,16 @@ def test_eviction_failure_does_not_mask_the_fetch_error(tmp_path, monkeypatch):
         raise PermissionError("read-only cache")
 
     monkeypatch.setattr("pathlib.Path.unlink", deny)
-    with pytest.raises(FetchError, match=r"\.body"):
+    with pytest.raises(FetchError, match=r"\.body") as err:
+        f.get_json("https://x/a")
+    assert "could not be removed" in str(err.value)
+    assert "PermissionError" in str(err.value) and "by hand" in str(err.value)
+    assert "evicted" not in str(err.value)
+
+
+def test_successful_eviction_says_so(tmp_path):
+    f = make(tmp_path, FakeNet(body=b'{"a": '), date(2026, 10, 21))
+    with pytest.raises(FetchError, match="evicted"):
         f.get_json("https://x/a")
 
 

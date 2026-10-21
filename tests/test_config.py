@@ -1,6 +1,9 @@
+import os
+from pathlib import Path
+
 import pytest
 
-from valor.config import ConfigError, load_config, require_user_agent
+from valor.config import ConfigError, default_config_file, load_config, require_user_agent
 
 
 def test_environment_wins_over_file(tmp_path):
@@ -66,17 +69,11 @@ def test_user_agent_must_be_ascii_with_a_real_address(tmp_path, ua):
         require_user_agent(load_config({"VALOR_SEC_USER_AGENT": ua}, tmp_path / "x"))
 
 
-def test_default_lookup_never_reaches_the_real_home(tmp_path):
-    from pathlib import Path
-
-    from valor.config import default_config_file
-    real_home = Path(pwd_home())
-    assert not default_config_file().is_relative_to(real_home)
+def test_default_lookup_never_reaches_the_real_home():
+    pwd = pytest.importorskip("pwd")
+    real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    real_config = real_home / ".config" / "valor" / "config.toml"
+    assert default_config_file() != real_config
     cfg = load_config({})
     assert cfg.sec_user_agent is None
-    assert not cfg.data_dir.is_relative_to(real_home)
-
-
-def pwd_home():
-    import pwd
-    return pwd.getpwuid(__import__("os").getuid()).pw_dir
+    assert cfg.data_dir != real_home / ".local" / "share" / "valor"

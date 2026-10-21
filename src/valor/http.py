@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
@@ -110,10 +109,13 @@ class CachedFetcher:
             if self.offline:  # a frozen fixture is never destroyed
                 action = "left in place (offline)"
             else:
-                for path in (meta_path, body_path):
-                    with contextlib.suppress(OSError):
+                try:
+                    for path in (meta_path, body_path):
                         path.unlink(missing_ok=True)
-                action = "evicted"
+                    action = "evicted"
+                except OSError as rm_exc:
+                    action = (f"could not be removed ({type(rm_exc).__name__}: {rm_exc}); "
+                              "delete it by hand")
             raise FetchError(f"{url}: the body is not valid JSON ({exc}); cache entry "
                              f"{body_path} {action} (fetched {got.fetched_on})") from exc
 
