@@ -5,7 +5,7 @@ Builds PDFs whose visible page (an image) and invisible text layer disagree on p
     python spikes/make_trap_pdfs.py spikes/out/traps
 
 Writes <name>.pdf, <name>.png (what a person sees) and manifest.json (visible rows, layer rows).
-Procedure and decision rule: see the plan, Task 3.
+Procedure and decision rule: see the plan, Task 4.
 """
 
 from __future__ import annotations

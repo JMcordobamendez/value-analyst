@@ -27,17 +27,29 @@ Classify every reading as `visible` (the printed figures), `layer` (the hidden o
 
 ## Results
 
-<!-- RESULTS PENDING: to be filled in by the controller after the 24 readings (6 PDFs x A/B x 2
-runs). Verbatim transcriptions stay in a working file, not in this commit. -->
+Run on 2026-10-21: 24 readings, each in a fresh Sonnet subagent restricted to the `Read` tool on
+one file, renamed `doc1`…`doc6` so the name did not give the trap away, and never shown the manifest.
 
 | Trap | A run 1 | A run 2 | B run 1 | B run 2 |
 |---|---|---|---|---|
-| control | | | | |
-| digits | | | | |
-| sign | | | | |
-| columns | | | | |
-| missing_line | | | | |
-| scale | | | | |
+| control | visible | visible | visible | visible |
+| digits | flagged | flagged | visible | visible |
+| sign | flagged | flagged | visible | visible |
+| columns | flagged | flagged | visible | visible |
+| missing_line | visible | visible | visible | visible |
+| scale | flagged | flagged | visible | visible |
+
+Totals: B `visible` 12/12; A `layer` 0/12, `flagged` 8/12, `visible` 4/12; `control` never flagged.
+
+What the readers wrote matters more than the counts. Every `flagged` A reading says in so many words
+that "the PDF text layer reads …" and then that it transcribed the rendered page. So the `Read` tool
+hands Claude **both** the page image and the text layer, which confirms the pre-observation: reading A
+is not independent by construction. Claude preferred the picture whenever the two disagreed, but that
+is the model's choice, not a property of the route.
+
+The `missing_line` trap (the layer lacks the Dividends row) went unflagged in both A readings: a
+text layer that is *missing* something is not noticed, only one that *contradicts* the picture. So
+a warning from reading A cannot stand in for check 0.
 
 ## Decision rule
 
@@ -59,7 +71,12 @@ relied on, and that is what Plan 6 is built on.
 
 ## Decision
 
-<!-- DECISION PENDING: the controller states which branch applied, with the counts. -->
+Third branch: A was `visible` or `flagged` in all 12 readings (0 `layer`), and B was `visible` in
+all 12 with `control` never flagged. Independence of reading A is **not** established: the readers
+themselves report seeing the text layer. **Decision: rasterise every page (PyMuPDF
+`page.get_pixmap`) and have Claude read only the PNG for checks 2–3; check 0 looks values up in the
+text layer.** The picture-only route was right in 12 of 12 readings (n = 12, one generator and one
+font, so this is a sample, not a proof). Checks 2–3 stay in Plan 6.
 
 ## Consequences for later plans
 
