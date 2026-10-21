@@ -65,10 +65,12 @@ def alphavantage_symbol(yahoo_symbol: str) -> str | None:
     return base + av if av else None
 
 
-def twelvedata_params(yahoo_symbol: str) -> dict[str, str]:
+def twelvedata_params(yahoo_symbol: str) -> dict[str, str] | None:
     base, suffix = _split(yahoo_symbol)
+    if not suffix:
+        return {"symbol": base}
     mic = SUFFIXES.get(suffix, (None, None))[1]
-    return {"symbol": base, "mic_code": mic} if mic else {"symbol": base}
+    return {"symbol": base, "mic_code": mic} if mic else None
 
 
 def _redact(text: str) -> str:
@@ -187,9 +189,11 @@ def collect(ticker: str, yahoo_symbol: str, market: str) -> dict[str, object]:
         else:
             sources["alphavantage"] = {"error": "no documented symbol mapping for this market"}
     if key := os.environ.get("VALOR_TWELVEDATA_KEY"):
-        quotes.append(attempt("twelvedata", "https://api.twelvedata.com/price?"
-                              + urlencode({**twelvedata_params(yahoo_symbol), "apikey": key}),
-                              parse_twelvedata))
+        if td := twelvedata_params(yahoo_symbol):
+            quotes.append(attempt("twelvedata", "https://api.twelvedata.com/price?"
+                                  + urlencode({**td, "apikey": key}), parse_twelvedata))
+        else:
+            sources["twelvedata"] = {"error": "no documented symbol mapping for this market"}
     usable = [q for q in quotes if q is not None]
     return {"market": market, "ticker": ticker, "sources": sources, "decision": decide(usable)}
 

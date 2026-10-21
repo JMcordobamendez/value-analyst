@@ -131,3 +131,30 @@ def test_an_http_error_never_leaks_the_api_key_into_the_output(monkeypatch):
     out = json.dumps(collect("AAPL", "AAPL", "US"))
     assert "SECRET" not in out
     assert "429" in out  # the status is kept: that is the useful part
+
+
+def test_an_unknown_suffix_has_no_twelvedata_mapping_instead_of_a_guess():
+    assert twelvedata_params("NESN.SW") is None
+
+
+def _leak_check(monkeypatch, fake_get):
+    monkeypatch.setattr(quotes_probe, "_get", fake_get)
+    monkeypatch.setenv("VALOR_ALPHAVANTAGE_KEY", "SECRET")
+    monkeypatch.setenv("VALOR_TWELVEDATA_KEY", "SECRET")
+    return json.dumps(collect("AAPL", "AAPL", "US"))
+
+
+def test_a_generic_exception_message_with_the_key_is_redacted(monkeypatch):
+    def fake_get(url):
+        raise RuntimeError(f"connection reset while calling {url}")
+
+    out = _leak_check(monkeypatch, fake_get)
+    assert "SECRET" not in out and "RuntimeError" in out
+
+
+def test_a_quota_message_with_the_key_is_redacted(monkeypatch):
+    def fake_get(url):
+        return json.dumps({"Information": f"limit reached for {url}"}).encode()
+
+    out = _leak_check(monkeypatch, fake_get)
+    assert "SECRET" not in out and "limit reached" in out

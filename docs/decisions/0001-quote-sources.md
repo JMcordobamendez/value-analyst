@@ -50,13 +50,15 @@ disagrees with an agreeing pair does not veto it (the spec asks for two independ
 agree) but is listed as `dissent`, and the Ficha says so.
 
 - Sources adopted per market: **none yet in production.** Technically Yahoo + Nasdaq agree for US
-  and Yahoo answers all six markets, but both sets of terms forbid automated access, and the brief
+  and Yahoo answered for one symbol in each of the six markets on one day (not coverage evidence), but both sets of terms forbid automated access, and the brief
   excludes such sources even when they work. Alpha Vantage with a free key is the only source whose
   terms allow personal automated use; Twelve Data's free tier is test-only. Yahoo and Nasdaq remain
   usable for the spike's measurements only.
 - Markets that stay without a checked quote, and why: **all of them** until a second
-  permitted source exists. With Alpha Vantage alone every market is `single_source`. US, ES, DE, NL,
-  FR and UK all need two permitted sources; nothing keyless qualifies (Stooq is blocked, ECB is FX
+  permitted source exists. Alpha Vantage alone could give at most a `single_source` quote, and only for
+  US, UK (`.LON`) and DE (`.DEX`), subject to a live keyed check that was not done. For ES, FR and NL
+  Alpha Vantage documents no symbol, so there is **no permitted source at all** there (`quote: null`).
+  A checked quote needs two permitted sources; nothing keyless qualifies (Stooq is blocked, ECB is FX
   only).
 - Keys Josemi must obtain: Alpha Vantage free key (`VALOR_ALPHAVANTAGE_KEY`, 25 requests/day;
   covers few symbols per day, so quotes must be cached). A second permitted source is still
@@ -73,7 +75,8 @@ agree) but is listed as `dissent`, and the Ficha says so.
   documentation (checked 2026-10-21) gives `.LON` (London), `.DEX` (XETRA), `.TRT`, `.TRV`, `.BSE`, `.SHH`,
   `.SHZ`; it documents **no suffix for Madrid, Paris or Amsterdam**, so for ES, FR and NL Alpha Vantage
   is not probed (recorded as «no documented symbol mapping»), not guessed. Twelve Data takes the bare
-  symbol plus an ISO 10383 `mic_code` (XMAD, XPAR, XAMS, XETR, XLON); those MICs are standard, but the
+  symbol plus an ISO 10383 `mic_code` (XMAD, XPAR, XAMS, XETR, XLON); a suffix outside that table
+  (e.g. `.SW`) has no mapping and is not queried; those MICs are standard, but the
   Twelve Data coverage of each was not verified.
 - The terms pages were read through `curl` and text search; Yahoo's via WebFetch. Nasdaq's
   legal page was found by following the site link (the `policy/terms-of-use` URL is a 404).
