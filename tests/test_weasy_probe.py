@@ -42,3 +42,16 @@ def test_fonts_are_embedded_and_two_renders_give_the_same_page_map():
     first, second = read(render(body)), read(render(body))
     assert first.fonts_all_embedded
     assert first == second
+
+
+def test_a_pdf_with_non_embedded_fonts_is_reported_as_such():
+    import io
+
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    pdf.setFont("Helvetica", 12)  # one of the 14 standard fonts: referenced, never embedded
+    pdf.drawString(72, 720, "no embedded font here")
+    pdf.save()
+    assert not read(buffer.getvalue()).fonts_all_embedded

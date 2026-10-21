@@ -43,3 +43,12 @@ Observed while the plan was written and confirmed by the run (WeasyPrint under P
   first non-summary anchor is later) + `get_fonts()` + the margins/blank-page/heading checks.
 - The renderer cuts any table longer than a page into sections, each with its own wrapper and
   anchors.
+- `summary_fits` raises `KeyError` when the summary anchor is missing and `ValueError` (min of an
+  empty sequence) when there is no table. `check-pdf` must report a failure in both cases, not raise.
+- The anchors are only visually invisible: they stay in the PDF text layer (searchable and
+  copyable), and an anchor outside a box costs a line strut of about 13.5 pt (a gap of about 21 pt
+  measured before the table). Plan 3 must decide whether the anchors stay in the delivered PDF or are
+  stripped / positioned so they take no space.
+- The page-count thresholds (15/40/80 summary lines -> 2/3/4 pages) depend on DejaVu Sans metrics.
+  On a machine without that font the tests may fail for typographic reasons, so Plan 3 should pin or
+  bundle the font.
