@@ -95,13 +95,16 @@ the inline-XBRL file is the whole annual report):
   the one it replaces; the rule stands. Two caveats, neither changing the rule: the `-1` of Inditex
   is a language twin, and Unilever's GB/NL are jurisdiction twins; in both the `ifrs-full` facts are equal. The extension concepts are not: Inditex's 44 `itx:` concepts in `-0` (English) and `-1` (Spanish) share no names, so never match extension concepts across twins.
 - **The period key must not be the API `period_end` blindly** (Unilever, surprise 1). Plan 5 takes
-  the true period end from the facts (the end of the longest duration context, at least about 300 days, that carries the most plain facts; NOT the latest end, because Unilever files 1-day dividend durations ending on the API date) or from
-  the `report_url` date, and uses `period_end` only to order and to find the file. For Unilever
-  `latest_per_period(rows)` is still unique per API date, so it works, but the dates it returns are
-  not the fiscal ends. Check on Unilever's 2026-02-12 GB filing: plain duration contexts are two of
-  1 day (2025-02-13 and 2026-02-12), 104 of 365 days ending 2023-12-31, 105 of 366 days ending
-  2024-12-31 and 109 of 365 days ending 2025-12-31; the rule picks 2025-12-31, the latest end would
-  have picked the wrong 2026-02-12.
+  the true period end from the facts: **the latest end date among duration contexts of 300 days or
+  more** (`fiscal_period_end` in the probe). The 300-day floor drops the 1-day dividend contexts that
+  Unilever ends on the API date (2025-02-13, 2026-02-12). Verified live on all 31 filings of the five
+  companies against the date in each `report_url`: **31/31**. The API `period_end` is used only to
+  order and to find the file. For Unilever `latest_per_period(rows)` is still unique per API date, so
+  it works, but the dates it returns are not the fiscal ends.
+  Rejected: «the 300-day context with the most plain facts» matches only 27/31, because the
+  comparative year can be better populated: Diageo FY2022 gives 2020-06-30 (109 vs 106 facts),
+  Unilever FY2024 GB and NL give 2023-12-31 (86 vs 85), Unilever FY2021 GB gives 2020-12-31. «The
+  longest context» is also ambiguous (a 366-day leap year beats 365).
 - Repeated identical facts collapse; **repeated facts with different values are a conflict**
   (`conflicting_repeats` was 0 for all five companies).
 - Period ends are converted to inclusive (exclusive end minus one day), as `plain_facts` does.
@@ -119,6 +122,7 @@ the inline-XBRL file is the whole annual report):
 
 - Plan 5 implements the ESEF adapter on `plain_facts`/`latest_per_period` and the label rule above,
   with the period end read from the facts, not from `period_end`.
+- Plan 5 compares `ifrs-full` duplicates across `-0`/`-1` as `Decimal`: they are numerically equal but can differ textually ("1.20" vs "1.2").
 - Plan 5 must treat a null fact value as missing: `plain_facts` does `str(fact["value"])`, which turns null into the string "None", and `Decimal("None")` then raises in `summarise`.
 - Plan 5 must treat a missing `published` date as normal (about two thirds of the filings lack it).
 - Plan 5 must tolerate several filings for one period (language and jurisdiction twins) and assume

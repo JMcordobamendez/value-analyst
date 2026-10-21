@@ -1,7 +1,7 @@
 import json
 from datetime import date
 
-from esef_probe import filing_rows, latest_per_period, plain_facts, summarise
+from esef_probe import filing_rows, fiscal_period_end, latest_per_period, plain_facts, summarise
 
 LEI = "549300TTCXZOGZM2EY83"
 
@@ -91,3 +91,14 @@ def test_the_same_fact_with_different_values_is_counted_as_a_conflict():
         "b": fact("ifrs-full:Assets", "2026-02-01T00:00:00", "2.0")}}).encode()
     s = summarise(body)
     assert s["repeated_keys"] == 1 and s["conflicting_repeats"] == 1
+
+
+def test_fiscal_period_end_is_the_latest_end_of_a_year_long_context_not_the_best_populated():
+    # the comparative year has more facts than the current one; a 1-day dividend context ends later
+    facts = {f"p{i}": fact("ifrs-full:Revenue", "2024-01-01T00:00:00/2025-01-01T00:00:00", "1")
+             for i in range(5)}
+    facts |= {"c": fact("ifrs-full:Revenue", "2025-01-01T00:00:00/2026-01-01T00:00:00", "1"),
+              "d": fact("ul:Dividend", "2026-02-12T00:00:00/2026-02-13T00:00:00", "1"),
+              "i": fact("ifrs-full:Assets", "2026-01-01T00:00:00", "1")}
+    body = json.dumps({"documentInfo": {}, "facts": facts}).encode()
+    assert fiscal_period_end(body) == date(2025, 12, 31)

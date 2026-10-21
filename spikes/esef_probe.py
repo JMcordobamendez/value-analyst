@@ -93,6 +93,17 @@ def plain_facts(body: bytes) -> list[JsonFact]:
     return out
 
 
+def fiscal_period_end(body: bytes) -> date:
+    """The report's fiscal year end: the latest end among duration contexts of 300+ days.
+
+    Not the API `period_end` (Unilever's is a filing date), not the latest end of any duration (1-day
+    dividend contexts end on that date), and not the context with most facts (the comparative year can
+    win).
+    """
+    ends = [f.end for f in plain_facts(body) if f.start and (f.end - f.start).days + 1 >= 300]
+    return max(ends)
+
+
 def summarise(body: bytes) -> dict[str, object]:
     data = json.loads(body)
     facts = list(data["facts"].values())
