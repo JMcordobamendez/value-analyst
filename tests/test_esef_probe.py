@@ -61,3 +61,33 @@ def test_summary_counts_repeats_and_dimensional_facts_and_extensions():
     assert s["extra_dimension_keys"] == {"ifrs-full:ComponentsOfEquityAxis": 1}
     assert s["concept_prefixes"] == {"ifrs-full": 4, "itx": 1}
     assert s["repeated_keys"] == 1 and s["conflicting_repeats"] == 0
+
+
+def test_same_variant_filings_are_ordered_by_the_later_upload():
+    rows = filing_rows(json.dumps({"data": [
+        api_item(0, "2025-01-31", "2025-04-01 10:00:00"),
+        api_item(0, "2025-01-31", "2025-06-01 10:00:00")]}).encode())
+    assert latest_per_period(rows)[date(2025, 1, 31)].date_added == "2025-06-01 10:00:00"
+
+
+def test_error_count_and_json_url_are_carried_through():
+    row = filing_rows(json.dumps({"data": [api_item(0, "2025-01-31", "2025-04-01 10:00:00",
+                                                    errors=3)]}).encode())[0]
+    assert (row.error_count, row.json_url) == (3, "/x/0.json")
+
+
+def test_decimals_are_carried_through_and_inf_means_none():
+    body = json.dumps({"documentInfo": {}, "facts": {
+        "a": fact("ifrs-full:Assets", "2026-02-01T00:00:00", "1"),
+        "b": {"value": "2", "decimals": "INF", "dimensions": {
+            "concept": "ifrs-full:Equity", "entity": "e", "period": "2026-02-01T00:00:00"}}}}).encode()
+    by = {f.concept: f for f in plain_facts(body)}
+    assert by["ifrs-full:Assets"].decimals == -6 and by["ifrs-full:Equity"].decimals is None
+
+
+def test_the_same_fact_with_different_values_is_counted_as_a_conflict():
+    body = json.dumps({"documentInfo": {}, "facts": {
+        "a": fact("ifrs-full:Assets", "2026-02-01T00:00:00", "1.0"),
+        "b": fact("ifrs-full:Assets", "2026-02-01T00:00:00", "2.0")}}).encode()
+    s = summarise(body)
+    assert s["repeated_keys"] == 1 and s["conflicting_repeats"] == 1

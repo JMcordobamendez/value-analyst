@@ -38,8 +38,8 @@ Surprises found by the run (not in the plan):
    uploaded last (NL). They are twins, not resubmissions.
 3. **Inditex's `-0`/`-1` are different language versions, not corrections.** The `-0` files are the
    original English-language uploads (2021–2025, no `published`, 1–2 warnings and 13–17
-   inconsistencies on 2021–2023); the `-1` files are Spanish versions added on 2026-10-19/20 (the
-   day before the run) with a `published` date and zero warnings. Facts are identical (checked for
+   inconsistencies on 2021–2023); the `-1` files are Spanish versions added on 2026-10-20 (the
+   day before the run) with a `published` date and zero warnings. The `ifrs-full` facts are identical (checked for
    2025-01-31: same revenue 38 632 M and assets). `-1` winning is right, but it means the listing of
    a company can change overnight.
 4. **Pluxee has only 2 filings (FY2024, FY2025); Sodexo has 3 (FY2022, FY2024, FY2025), with no
@@ -63,9 +63,9 @@ and `-1` also 0.
 
 `plain_facts` yields `ifrs-full:Revenue` (duration) and `ifrs-full:Assets` (instant) for the last
 two periods of every company, with inclusive ends (e.g. Inditex 2025-02-01..2026-01-31 revenue
-39 864 M EUR; Diageo 2025-07-01..2026-06-30 27 762 M USD; Unilever 2025 52 479 M EUR; Pluxee FY2025
+39 864 M EUR; Diageo 2025-07-01..2026-06-30 27 762 M USD; Unilever FY2025 (2025-01-01..2025-12-31) 50 503 M EUR (FY2024 was 52 479 M); Pluxee FY2025
 1 287 M EUR; Sodexo FY2025 24 074 M EUR). Extension concepts use the company prefix (`itx`, `deo`,
-`ul`, `plx`, `sodexo`); about a third to half of the facts are dimensional and dropped by `plain_facts`.
+`ul`, `plx`, `sodexo`); dimensional facts, dropped by `plain_facts`, are 65% of Inditex's newest file (650 facts, 225 plain), 41% of Diageo's (677/400), 43% of Unilever's (700/402), 49% of Pluxee's (474/244) and 41% of Sodexo's (525/310).
 
 Fiscal-year labelling check (the company's own annual report: cover text of the report in `report_url`;
 the inline-XBRL file is the whole annual report):
@@ -93,12 +93,15 @@ the inline-XBRL file is the whole annual report):
 - Which filing wins per period: the highest `-N` number, then the latest `date_added`
   (`latest_per_period`). Checked: no filing has `error_count > 0`, so no re-submission is worse than
   the one it replaces; the rule stands. Two caveats, neither changing the rule: the `-1` of Inditex
-  is a language twin, and Unilever's GB/NL are jurisdiction twins; in both the facts are equal.
+  is a language twin, and Unilever's GB/NL are jurisdiction twins; in both the `ifrs-full` facts are equal. The extension concepts are not: Inditex's 44 `itx:` concepts in `-0` (English) and `-1` (Spanish) share no names, so never match extension concepts across twins.
 - **The period key must not be the API `period_end` blindly** (Unilever, surprise 1). Plan 5 takes
-  the true period end from the facts (the latest end of the duration facts of the filing) or from
+  the true period end from the facts (the end of the longest duration context, at least about 300 days, that carries the most plain facts; NOT the latest end, because Unilever files 1-day dividend durations ending on the API date) or from
   the `report_url` date, and uses `period_end` only to order and to find the file. For Unilever
   `latest_per_period(rows)` is still unique per API date, so it works, but the dates it returns are
-  not the fiscal ends.
+  not the fiscal ends. Check on Unilever's 2026-02-12 GB filing: plain duration contexts are two of
+  1 day (2025-02-13 and 2026-02-12), 104 of 365 days ending 2023-12-31, 105 of 366 days ending
+  2024-12-31 and 109 of 365 days ending 2025-12-31; the rule picks 2025-12-31, the latest end would
+  have picked the wrong 2026-02-12.
 - Repeated identical facts collapse; **repeated facts with different values are a conflict**
   (`conflicting_repeats` was 0 for all five companies).
 - Period ends are converted to inclusive (exclusive end minus one day), as `plain_facts` does.
@@ -116,6 +119,7 @@ the inline-XBRL file is the whole annual report):
 
 - Plan 5 implements the ESEF adapter on `plain_facts`/`latest_per_period` and the label rule above,
   with the period end read from the facts, not from `period_end`.
+- Plan 5 must treat a null fact value as missing: `plain_facts` does `str(fact["value"])`, which turns null into the string "None", and `Decimal("None")` then raises in `summarise`.
 - Plan 5 must treat a missing `published` date as normal (about two thirds of the filings lack it).
 - Plan 5 must tolerate several filings for one period (language and jurisdiction twins) and assume
   they agree, checking it (`conflicting_repeats`, and revenue/assets equality across twins).
