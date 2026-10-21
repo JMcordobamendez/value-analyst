@@ -244,3 +244,39 @@ def test_seed_golden_writes_the_archive_pages_where_the_client_reads_them(tmp_pa
                 pages={"mid.json": page}, fetched_on="2026-10-21")
     sub = SecClient(CachedFetcher(tmp_path, offline=True)).submissions(str(ACME_CIK))
     assert "old" in {f.accession for f in sub.filings} and sub.unavailable == ()
+
+
+def test_the_capture_and_the_engine_parse_an_inline_document_with_the_same_function():
+    import valor.fixtures as fixtures
+    import valor.sec.instance as instance
+
+    assert fixtures.parse_inline_document is instance.parse_inline_document
+    assert instance.INLINE_PARSER_OPTIONS == {"resolve_entities": False, "no_network": True}
+
+
+def test_the_shared_parse_refuses_what_scan_inline_refuses_and_expands_nothing():
+    from lxml import etree
+
+    from valor.sec.instance import UnscannableDocument, parse_inline_document
+
+    with pytest.raises(UnscannableDocument, match="xml_error"):
+        parse_inline_document(b"<html><p>unclosed</html>")  # no recovery
+    with pytest.raises(UnscannableDocument, match="unsupported_encoding"):
+        parse_inline_document("﻿<html/>".encode("utf-16"))  # BOM the declaration cannot match
+    bomb = b'<?xml version="1.0"?><!DOCTYPE h [<!ENTITY big "AAAA">]><h>&big;</h>'
+    root = parse_inline_document(bomb)
+    assert list(root)[0].tag is etree.Entity and "AAAA" not in "".join(root.itertext())
+
+
+@pytest.mark.parametrize("entry, through, wanted", [
+    ({"filingFrom": "2015-01-01", "filingTo": "2016-12-31"}, None, False),  # ends before the window
+    ({"filingFrom": "2015-01-01", "filingTo": "2017-01-01"}, None, True),   # ends in its first year
+    ({"filingFrom": "2021-06-30", "filingTo": "2021-12-31"}, "2021-06-30", True),   # starts that day
+    ({"filingFrom": "2021-07-01", "filingTo": "2021-12-31"}, "2021-06-30", False),  # the next day
+    ({"filingFrom": "2021-07-01", "filingTo": "2021-12-31"}, None, True),   # no snapshot: all
+    ({}, "2021-06-30", True),                                               # undated: cannot tell
+])
+def test_an_archive_page_is_wanted_by_the_years_it_covers_to_the_day(entry, through, wanted):
+    body = with_pages(submissions_payload(ACME_CIK, "Acme Corp", "ACME", "3571", ACME_FILINGS),
+                      [{"name": "p.json", **entry}])
+    assert (wanted_pages(body, min_filed_year=2017, filed_through=through) == ["p.json"]) is wanted

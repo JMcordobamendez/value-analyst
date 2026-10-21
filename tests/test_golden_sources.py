@@ -112,16 +112,23 @@ def frozen_filings(golden):
 
 def provenance_problems(rows, golden, filings):
     """What SOURCES.md claims about each cell that can be checked without the network: the 10-K
-    it names exists in the frozen submissions, and the row it names is the row the table expects
-    for that line."""
+    it names exists in the frozen submissions and is one the verifier may use for that cell (the
+    fiscal year's own, or a later one it allows: two years on for a restated figure), the
+    statement is one the line is read from, and the row is the one the table expects."""
     by_key = {c.key: c for c in golden}
     out = []
     for key, parts in rows.items():
+        cell = by_key.get(key)
         match = re.fullmatch(r"(\d{10}-\d{2}-\d{6}) \((\d{4}-\d{2}-\d{2})\)", parts[4])
         if not match or (match[1], match[2]) not in filings.get(key[0], set()):
             out.append(f"{key}: the 10-K {parts[4]!r} is not in the frozen submissions")
-        if key in by_key and not re.search(by_key[key].row_label, parts[6], re.I):
-            out.append(f"{key}: the row {parts[6]!r} is not the expected {by_key[key].row_label}")
+        elif cell and int(match[2][:4]) - cell.year not in cell.offsets:
+            out.append(f"{key}: the 10-K of {match[2]} is not one allowed for fiscal year "
+                       f"{cell.year} (years after: {cell.offsets})")
+        if cell and not re.search(cell.statement_heading, parts[5]):
+            out.append(f"{key}: the statement {parts[5]!r} is not one of {cell.statement_heading}")
+        if cell and not re.search(cell.row_label, parts[6], re.I):
+            out.append(f"{key}: the row {parts[6]!r} is not the expected {cell.row_label}")
     return out
 
 
@@ -143,3 +150,29 @@ def test_an_invented_filing_or_row_in_sources_md_is_caught():
     assert any("not in the frozen submissions" in p and str(first.key) in p for p in found)
     assert any("not the expected" in p and str(second.key) in p for p in found)
     assert any(str(third.key) in p for p in found)
+
+
+def test_a_real_10k_of_the_wrong_year_or_an_invented_statement_is_caught():
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    newest, oldest = golden[0], golden[4]  # Apple revenue 2023 and 2019
+    assert (newest.line, oldest.line, newest.ticker) == ("revenue", "revenue", "AAPL")
+    rows[newest.key] = [*rows[newest.key][:4], rows[oldest.key][4], *rows[newest.key][5:]]
+    rows[golden[1].key] = [*rows[golden[1].key][:5], "CONSOLIDATED BALANCE SHEETS",
+                           rows[golden[1].key][6]]
+    found = provenance_problems(rows, golden, filings)
+    assert len(found) == 2
+    assert any("not one allowed" in p and str(newest.key) in p for p in found)
+    assert any("statement" in p and str(golden[1].key) in p for p in found)
+
+
+def test_a_restated_figure_must_come_from_the_report_two_years_on():
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    restated = next(c for c in golden if c.restated and c.ticker == "KO")
+    accession, period = next(f for f in filings["KO"] if f[1].startswith(str(restated.year)))
+    rows[restated.key] = [*rows[restated.key][:4], f"{accession} ({period})",
+                          *rows[restated.key][5:]]
+    assert any("not one allowed" in p for p in provenance_problems(rows, golden, filings))

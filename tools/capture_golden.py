@@ -40,7 +40,6 @@ from pathlib import Path
 from valor.config import ConfigError, load_config, require_user_agent
 from valor.fixtures import (
     seed_golden,
-    strict_parse,
     trim_companyfacts,
     trim_inline_document,
     trim_submissions,
@@ -96,7 +95,8 @@ def main(argv: list[str], *, env: Mapping[str, str] | None = None,
     except ConfigError as exc:
         print(f"capture_golden: {exc}", file=sys.stderr)
         return 1
-    # A throwaway cache directory, so a stale entry can never leak into a fixture.
+    # Everything is computed and checked BEFORE the previous capture is touched: a failed download,
+    # a malformed payload or a refused filing must leave the files already frozen as they were.
     with tempfile.TemporaryDirectory() as tmp:
         fetcher = CachedFetcher(Path(tmp), user_agent=user_agent, transport=transport,
                                 min_interval=min_interval)
@@ -107,6 +107,7 @@ def main(argv: list[str], *, env: Mapping[str, str] | None = None,
                 print(f"{ticker!r} is not one exact SEC ticker", file=sys.stderr)
                 return 1
             company = exact[0]
+            cik = int(company.cik)
             tickers_body = fetcher.get(URL_TICKERS).body
             subs_body = fetcher.get(URL_SUBMISSIONS.format(cik=company.cik)).body
             pages = {name: trim_submissions_page(
@@ -125,27 +126,25 @@ def main(argv: list[str], *, env: Mapping[str, str] | None = None,
                     print(f"no annual report for the period ending {wanted}", file=sys.stderr)
                     return 1
                 url = document_url(sub.cik, filing)
-                full = fetcher.get(url, max_age_days=None).body
-                try:
-                    strict_parse(full)
+                try:  # the strict parse of the whole filing, the one scan_inline does
+                    documents[url] = trim_inline_document(fetcher.get(url, max_age_days=None).body)
                 except ValueError as exc:
-                    print(f"FINDING: the strict XML parse refuses {url}: {exc}\n"
+                    print(f"FINDING: the engine's inline reader refuses {url}: {exc}\n"
                           "nothing was frozen", file=sys.stderr)
                     return 1
-                documents[url] = trim_inline_document(full)
-        except (FetchError, ValueError, KeyError) as exc:
-            print(f"capture_golden: {exc}", file=sys.stderr)
+            tickers = trim_tickers(tickers_body, cik)
+            submissions = trim_submissions(subs_body, min_filed_year=MIN_YEAR,
+                                           filed_through=args.as_of)
+            facts = trim_companyfacts(facts_body, min_end_year=MIN_YEAR, filed_through=args.as_of)
+        except (FetchError, ValueError, KeyError, TypeError) as exc:
+            print(f"capture_golden: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
 
     out = golden_dir / ticker.upper() / "cache"
     if out.exists():
         shutil.rmtree(out)  # seed_golden only writes: an older capture must not survive
-    seed_golden(
-        out, cik=int(company.cik), tickers=trim_tickers(tickers_body, int(company.cik)),
-        submissions=trim_submissions(subs_body, min_filed_year=MIN_YEAR, filed_through=args.as_of),
-        facts=trim_companyfacts(facts_body, min_end_year=MIN_YEAR, filed_through=args.as_of),
-        documents=documents, pages=pages,
-        fetched_on=fetched_on.isoformat())
+    seed_golden(out, cik=cik, tickers=tickers, submissions=submissions, facts=facts,
+                documents=documents, pages=pages, fetched_on=fetched_on.isoformat())
     size = sum(p.stat().st_size for p in out.iterdir())
     (out.parent / "CAPTURED.txt").write_text(
         f"{company.name} (CIK {company.cik}) captured {fetched_on.isoformat()}, {size} bytes, "

@@ -238,6 +238,24 @@ def looks_like_inline_xbrl(html: bytes) -> bool:
     return _NS_MARK.search(html) is not None
 
 
+# Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
+# and no recovery, so any limit hit or malformation is an error instead of a quiet truncation.
+INLINE_PARSER_OPTIONS = {"resolve_entities": False, "no_network": True}
+
+
+def parse_inline_document(html: bytes) -> etree._Element:
+    """The one strict parse of an inline XBRL document: ``scan_inline`` reads with it and the
+    golden capture checks a real filing with it, so a filing refused here is refused there."""
+    if codec := bom_codec(html):  # lxml would need the declaration to match: say so instead
+        raise UnscannableDocument(f"unsupported_encoding:{codec}")
+    if len(html) > MAX_DOCUMENT_BYTES:
+        raise UnscannableDocument(f"too_large:{len(html)} bytes")
+    try:
+        return etree.fromstring(html, etree.XMLParser(**INLINE_PARSER_OPTIONS))
+    except etree.XMLSyntaxError as exc:
+        raise UnscannableDocument(f"xml_error:{exc}"[:300]) from exc
+
+
 def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
                 include_standard: bool = False) -> InlineScan:
     """Extension facts of one document, plus what could not be read (see the module doc).
@@ -251,17 +269,7 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
     """
     if not looks_like_inline_xbrl(html):
         return InlineScan([], False)
-    if codec := bom_codec(html):  # lxml would need the declaration to match: say so instead
-        raise UnscannableDocument(f"unsupported_encoding:{codec}")
-    if len(html) > MAX_DOCUMENT_BYTES:
-        raise UnscannableDocument(f"too_large:{len(html)} bytes")
-    # Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
-    # and no recovery, so any limit hit or malformation is an error instead of a quiet truncation.
-    parser = etree.XMLParser(resolve_entities=False, no_network=True)
-    try:
-        root = etree.fromstring(html, parser)
-    except etree.XMLSyntaxError as exc:
-        raise UnscannableDocument(f"xml_error:{exc}"[:300]) from exc
+    root = parse_inline_document(html)
     nodes = [n for ns in IX_NAMESPACES for n in root.iter(_q(ns, "nonFraction"))]
     if not nodes:
         return InlineScan([], False)

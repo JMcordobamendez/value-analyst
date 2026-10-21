@@ -2093,9 +2093,6 @@ def test_readers_are_not_blocked_by_an_open_atomic(tmp_path):
     assert reader.company("ONE").name == "Changed"
     writer.close()
     reader.close()
-```
-
-- [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 
 def test_a_sqlite_error_that_is_not_a_lock_is_raised_unchanged(tmp_path):
@@ -2104,6 +2101,10 @@ def test_a_sqlite_error_that_is_not_a_lock_is_raised_unchanged(tmp_path):
     with pytest.raises(sqlite3.OperationalError, match="no such table"):
         store.upsert_company(Company("sec:1", "One"))  # not "another valor command is writing"
     store.close()
+```
+
+- [ ] **Step 2: Ejecutarlas y ver que fallan**
+
 ```bash
 .venv/bin/python -m pytest tests/test_store.py -q
 ```
@@ -2648,9 +2649,6 @@ def test_the_user_agent_comes_from_the_file_alone_or_from_the_environment_alone(
                        tmp_path / "none.toml").sec_user_agent == "FromEnv env@corp.example"
     both = load_config({"VALOR_SEC_USER_AGENT": "FromEnv env@corp.example"}, f)
     assert both.sec_user_agent == "FromEnv env@corp.example"  # the environment wins
-```
-
-Fichero `tests/test_http.py`:
 
 
 def test_the_user_agent_hint_is_neutral_and_survives_redaction():
@@ -2660,6 +2658,10 @@ def test_the_user_agent_hint_is_neutral_and_survives_redaction():
     text = str(caught.value)
     assert " her " not in text and '"Jane Doe"' in text
     assert redact(text, [None]) == text
+```
+
+Fichero `tests/test_http.py`:
+
 ```python
 from datetime import date, timedelta
 
@@ -2925,9 +2927,6 @@ def test_the_real_transport_strips_the_user_agent_from_httpx_errors(monkeypatch)
     with pytest.raises(FetchError) as caught:
         _httpx_transport("https://x/a", {"User-Agent": "Jane jane@example.com"})
     assert "jane" not in str(caught.value).lower()
-```
-
-- [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 
 def test_a_refusal_raised_by_the_transport_stays_a_source_refused(tmp_path):
@@ -2938,6 +2937,10 @@ def test_a_refusal_raised_by_the_transport_stays_a_source_refused(tmp_path):
     with pytest.raises(SourceRefused) as info:  # the pipeline stops on the class, not the text
         f.get("https://x/a")
     assert "jane@example.com" not in str(info.value) and "<redacted>" in str(info.value)
+```
+
+- [ ] **Step 2: Ejecutarlas y ver que fallan**
+
 ```bash
 .venv/bin/python -m pytest tests/test_config.py tests/test_http.py -q
 ```
@@ -11077,6 +11080,24 @@ def looks_like_inline_xbrl(html: bytes) -> bool:
     return _NS_MARK.search(html) is not None
 
 
+# Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
+# and no recovery, so any limit hit or malformation is an error instead of a quiet truncation.
+INLINE_PARSER_OPTIONS = {"resolve_entities": False, "no_network": True}
+
+
+def parse_inline_document(html: bytes) -> etree._Element:
+    """The one strict parse of an inline XBRL document: ``scan_inline`` reads with it and the
+    golden capture checks a real filing with it, so a filing refused here is refused there."""
+    if codec := bom_codec(html):  # lxml would need the declaration to match: say so instead
+        raise UnscannableDocument(f"unsupported_encoding:{codec}")
+    if len(html) > MAX_DOCUMENT_BYTES:
+        raise UnscannableDocument(f"too_large:{len(html)} bytes")
+    try:
+        return etree.fromstring(html, etree.XMLParser(**INLINE_PARSER_OPTIONS))
+    except etree.XMLSyntaxError as exc:
+        raise UnscannableDocument(f"xml_error:{exc}"[:300]) from exc
+
+
 def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
                 include_standard: bool = False) -> InlineScan:
     """Extension facts of one document, plus what could not be read (see the module doc).
@@ -11090,17 +11111,7 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
     """
     if not looks_like_inline_xbrl(html):
         return InlineScan([], False)
-    if codec := bom_codec(html):  # lxml would need the declaration to match: say so instead
-        raise UnscannableDocument(f"unsupported_encoding:{codec}")
-    if len(html) > MAX_DOCUMENT_BYTES:
-        raise UnscannableDocument(f"too_large:{len(html)} bytes")
-    # Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
-    # and no recovery, so any limit hit or malformation is an error instead of a quiet truncation.
-    parser = etree.XMLParser(resolve_entities=False, no_network=True)
-    try:
-        root = etree.fromstring(html, parser)
-    except etree.XMLSyntaxError as exc:
-        raise UnscannableDocument(f"xml_error:{exc}"[:300]) from exc
+    root = parse_inline_document(html)
     nodes = [n for ns in IX_NAMESPACES for n in root.iter(_q(ns, "nonFraction"))]
     if not nodes:
         return InlineScan([], False)
@@ -12685,9 +12696,6 @@ def test_an_input_error_inside_normalising_is_not_called_a_fault_of_the_program(
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
     assert code == 1 and err["error"] == "NormaliseError"
     assert "out of range" in err["message"] and "fault of the program" not in err["message"]
-```
-
-- [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 
 # ---- fix round 3: small gaps the second re-review found ------------------------------------
@@ -12789,6 +12797,10 @@ def test_debugging_also_prints_the_usual_json_error_line_on_stdout(capsys, env, 
     out, err = capsys.readouterr()
     assert code == 1 and json.loads(out) == {"error": "RuntimeError", "message": "boom for <redacted>"}
     assert "Traceback" in err and "host.example" not in err
+```
+
+- [ ] **Step 2: Ejecutarlas y ver que fallan**
+
 ```bash
 .venv/bin/python -m pytest tests/test_pipeline_cli.py -q
 ```
@@ -13611,17 +13623,17 @@ Hasta aquí todo se ha probado con empresas sintéticas. Esta tarea ata el motor
 
 **La captura es una instantánea con fecha (`--as-of`).** Los datos de la SEC siguen creciendo: Apple presenta su 10-K de 2026 hacia el 30 de octubre, y desde ese día «los 10-Q posteriores al último 10-K» (que usa una de las pruebas doradas) dejarían de existir en una captura nueva. `--as-of` descarta todo lo presentado después de esa fecha, así que capturar con `--as-of 2026-10-21` da los mismos datos cualquier día (el 2026-10-21, recapturado dos veces, los ficheros salen idénticos). El corte de historia (`MIN_YEAR = 2017`) es fijo por la misma razón.
 
-**La captura no repara lo que el motor rechazaría.** Antes de recortar, `capture_golden` lee el documento entero con el mismo parseo estricto que `scan_inline` (sin recuperación, sin entidades, sin red): si el 10-K real no pasa, se imprime el hallazgo, no se congela nada y sale con 1 (un extracto re-serializado por lxml siempre sería XML bien formado y lo escondería); si pasa, `CAPTURED.txt` lo anota (`strict parse: ok`). Además sigue las páginas de archivo de `submissions` (`filings.files`) hasta `MIN_YEAR` y las congela: la ventana `recent` de la SEC se desplaza con cada 8-K nuevo y, sin las páginas, el contenido de `submissions` dependería del día de la captura. Borra la carpeta de salida antes de sembrar, resuelve las rutas desde la raíz del repositorio (no desde donde se lance), valida `--as-of` y `--document` como `AAAA-MM-DD` (error de uso, código 2), y sin User-Agent da un error limpio y código 1. Las dos herramientas se prueban de punta a punta con una SEC de mentira (`tests/test_capture_golden.py`) y los instrumentos de las pruebas doradas, con datos malos (`tests/test_golden_instruments.py`); `test_golden_sources.py` comprueba además sin red que el 10-K de cada fila existe en los `submissions` congelados y que la fila es la que espera `ROW_LABELS`. Las cadenas de reexpresión de Coca-Cola se fijan enteras (`COCA_COLA_CHAINS`): el último valor está atado a `SOURCES.md`, los intermedios a `companyfacts`.
+**La captura no repara lo que el motor rechazaría.** Antes de recortar, `capture_golden` lee el documento entero con el mismo parseo estricto que `scan_inline` (sin recuperación, sin entidades, sin red): si el 10-K real no pasa, se imprime el hallazgo, no se congela nada y sale con 1 (el parseo es el de `valor.sec.instance.parse_inline_document`, la misma función que usa `scan_inline`) (un extracto re-serializado por lxml siempre sería XML bien formado y lo escondería); si pasa, `CAPTURED.txt` lo anota (`strict parse: ok`). Además sigue las páginas de archivo de `submissions` (`filings.files`) hasta `MIN_YEAR` y las congela: la ventana `recent` de la SEC se desplaza con cada 8-K nuevo y, sin las páginas, el contenido de `submissions` dependería del día de la captura. Calcula y comprueba todo (descargas, páginas, recortes, parseo) antes de borrar la captura anterior, que sobrevive a cualquier fallo; después borra la carpeta de salida y siembra, resuelve las rutas desde la raíz del repositorio (no desde donde se lance), valida `--as-of` y `--document` como `AAAA-MM-DD` (error de uso, código 2), y sin User-Agent da un error limpio y código 1. Las dos herramientas se prueban de punta a punta con una SEC de mentira (`tests/test_capture_golden.py`, `tests/test_verify_golden_sources.py`) y los instrumentos de las pruebas doradas, con datos malos (`tests/test_golden_instruments.py`); `test_golden_sources.py` comprueba además sin red que el 10-K de cada fila existe en los `submissions` congelados y es de un año que la celda admite (el suyo, o dos años después si está reexpresada), que el estado es uno de los de su línea y que la fila es la que espera `ROW_LABELS`. Las cadenas de reexpresión de Coca-Cola se fijan enteras (`COCA_COLA_CHAINS`): el último valor está atado a `SOURCES.md`, los intermedios a `companyfacts`.
 
 Si cambias el mapeo y falta un concepto que el recorte ya había dejado fuera por otra razón, o cambias el formato del recorte, **recaptura** (`capture_golden.py`) y lee el diff de las pruebas doradas.
 
 **Files:**
 - Create: `src/valor/fixtures.py`, `tools/capture_golden.py`, `tools/verify_golden_sources.py`, `tests/golden/AAPL/`, `tests/golden/KO/`, `tests/golden/SOURCES.md` (los tres últimos, generados por las herramientas)
-- Test: `tests/test_fixtures.py`, `tests/golden_support.py` y `tests/golden_tables.py` (apoyo), `tests/test_golden_machinery.py`, `tests/test_golden_sources.py`, `tests/test_golden_tools.py`, `tests/test_capture_golden.py`, `tests/test_golden_instruments.py`, `tests/test_golden_real.py`
+- Test: `tests/test_fixtures.py`, `tests/golden_support.py` y `tests/golden_tables.py` (apoyo), `tests/test_golden_machinery.py`, `tests/test_golden_sources.py`, `tests/test_golden_tools.py`, `tests/test_capture_golden.py`, `tests/test_verify_golden_sources.py`, `tests/test_golden_instruments.py`, `tests/test_golden_real.py`
 
 **Interfaces:**
 - Consumes: `valor.cli.main` (Task 17), `load_us_gaap` (Task 9), `SecClient`, `document_url`, `URL_*` (Task 10), `scan_inline` (Task 16).
-- Produces: `trim_companyfacts(body, *, min_end_year, filed_through=None)`, `trim_submissions(body, *, min_filed_year, filed_through=None)`, `trim_tickers(body, cik)`, `trim_submissions_page(body, *, min_filed_year, filed_through=None)`, `wanted_pages(body, *, min_filed_year, filed_through=None)`, `strict_parse(html)`, `trim_inline_document(html)`, `seed_golden(cache_dir, *, cik, tickers, submissions, facts, fetched_on, documents=None, pages=None)`, `find_statement_row(document, printed, *, label=None, column=None) -> (estado financiero, fila) | None`; `python tools/capture_golden.py <TICKER> [--document AAAA-MM-DD] [--as-of AAAA-MM-DD]` escribe `tests/golden/<TICKER>/cache/`; `python tools/verify_golden_sources.py` escribe `tests/golden/SOURCES.md`; `golden_tables.APPLE`, `APPLE_EPS`, `COCA_COLA`, `APPLE_RESTATED`, `COCA_COLA_RESTATED`, `cells()`; `golden_support.fetch_and_read(capsys, tmp_path, cache, ticker) -> (report, accounts, lines)`, `assert_table(lines, expected, *, millions=True)`, `assert_restated(lines, expected, chains=None, *, year=None)`, `assert_no_conflict_and_no_inconsistency(lines, inconsistency_years)`, `load_tool(name)` y `assert_identities_passed(gaps, expected)`.
+- Produces: `trim_companyfacts(body, *, min_end_year, filed_through=None)`, `trim_submissions(body, *, min_filed_year, filed_through=None)`, `trim_tickers(body, cik)`, `trim_submissions_page(body, *, min_filed_year, filed_through=None)`, `wanted_pages(body, *, min_filed_year, filed_through=None)`, `trim_inline_document(html)`, `seed_golden(cache_dir, *, cik, tickers, submissions, facts, fetched_on, documents=None, pages=None)`, `find_statement_row(document, printed, *, label=None, column=None) -> (estado financiero, fila) | None`; `python tools/capture_golden.py <TICKER> [--document AAAA-MM-DD] [--as-of AAAA-MM-DD]` escribe `tests/golden/<TICKER>/cache/`; `python tools/verify_golden_sources.py` escribe `tests/golden/SOURCES.md`; `golden_tables.APPLE`, `APPLE_EPS`, `COCA_COLA`, `APPLE_RESTATED`, `COCA_COLA_RESTATED`, `cells()`; `golden_support.fetch_and_read(capsys, tmp_path, cache, ticker) -> (report, accounts, lines)`, `assert_table(lines, expected, *, millions=True)`, `assert_restated(lines, expected, chains=None, *, year=None)`, `assert_no_conflict_and_no_inconsistency(lines, inconsistency_years)`, `load_tool(name)` y `assert_identities_passed(gaps, expected)`.
 
 - [ ] **Step 1: Escribir las pruebas del recorte y del arnés, que fallan**
 
@@ -13874,6 +13886,42 @@ def test_seed_golden_writes_the_archive_pages_where_the_client_reads_them(tmp_pa
                 pages={"mid.json": page}, fetched_on="2026-10-21")
     sub = SecClient(CachedFetcher(tmp_path, offline=True)).submissions(str(ACME_CIK))
     assert "old" in {f.accession for f in sub.filings} and sub.unavailable == ()
+
+
+def test_the_capture_and_the_engine_parse_an_inline_document_with_the_same_function():
+    import valor.fixtures as fixtures
+    import valor.sec.instance as instance
+
+    assert fixtures.parse_inline_document is instance.parse_inline_document
+    assert instance.INLINE_PARSER_OPTIONS == {"resolve_entities": False, "no_network": True}
+
+
+def test_the_shared_parse_refuses_what_scan_inline_refuses_and_expands_nothing():
+    from lxml import etree
+
+    from valor.sec.instance import UnscannableDocument, parse_inline_document
+
+    with pytest.raises(UnscannableDocument, match="xml_error"):
+        parse_inline_document(b"<html><p>unclosed</html>")  # no recovery
+    with pytest.raises(UnscannableDocument, match="unsupported_encoding"):
+        parse_inline_document("﻿<html/>".encode("utf-16"))  # BOM the declaration cannot match
+    bomb = b'<?xml version="1.0"?><!DOCTYPE h [<!ENTITY big "AAAA">]><h>&big;</h>'
+    root = parse_inline_document(bomb)
+    assert list(root)[0].tag is etree.Entity and "AAAA" not in "".join(root.itertext())
+
+
+@pytest.mark.parametrize("entry, through, wanted", [
+    ({"filingFrom": "2015-01-01", "filingTo": "2016-12-31"}, None, False),  # ends before the window
+    ({"filingFrom": "2015-01-01", "filingTo": "2017-01-01"}, None, True),   # ends in its first year
+    ({"filingFrom": "2021-06-30", "filingTo": "2021-12-31"}, "2021-06-30", True),   # starts that day
+    ({"filingFrom": "2021-07-01", "filingTo": "2021-12-31"}, "2021-06-30", False),  # the next day
+    ({"filingFrom": "2021-07-01", "filingTo": "2021-12-31"}, None, True),   # no snapshot: all
+    ({}, "2021-06-30", True),                                               # undated: cannot tell
+])
+def test_an_archive_page_is_wanted_by_the_years_it_covers_to_the_day(entry, through, wanted):
+    body = with_pages(submissions_payload(ACME_CIK, "Acme Corp", "ACME", "3571", ACME_FILINGS),
+                      [{"name": "p.json", **entry}])
+    assert (wanted_pages(body, min_filed_year=2017, filed_through=through) == ["p.json"]) is wanted
 ```
 
 Fichero `tests/golden_support.py`:
@@ -14099,6 +14147,20 @@ ROW_LABELS = {
     ("AAPL", "other_investing"): r"^other$",
 }
 
+# The statement each line is read from, and the headings the verifier can find it under.
+STATEMENT_KIND = {
+    "revenue": "income", "cost_of_sales": "income", "gross_profit": "income", "sga": "income",
+    "ebit": "income", "net_profit": "income", "net_profit_attrib": "income",
+    "eps_diluted": "income",
+    "total_assets": "balance", "total_liabilities": "balance", "equity_attrib": "balance",
+    "cfo": "cash", "cfi": "cash", "capex_ppe": "cash", "other_investing": "cash",
+}
+STATEMENT_HEADINGS = {
+    "income": r"^CONSOLIDATED STATEMENTS? OF (OPERATIONS|INCOME|EARNINGS)$",
+    "balance": r"^CONSOLIDATED BALANCE SHEETS?$",
+    "cash": r"^CONSOLIDATED STATEMENTS? OF CASH FLOWS$",
+}
+
 
 class Cell:
     def __init__(self, ticker: str, cik: str, line: str, year: int, value: str, per_share: bool,
@@ -14119,6 +14181,10 @@ class Cell:
     @property
     def row_label(self) -> str:
         return ROW_LABELS.get((self.ticker, self.line)) or ROW_LABELS[self.line]
+
+    @property
+    def statement_heading(self) -> str:
+        return STATEMENT_HEADINGS[STATEMENT_KIND[self.line]]
 
     def printed(self) -> str:
         """The figure as the statement prints it (no sign, thousands separators)."""
@@ -14308,16 +14374,23 @@ def frozen_filings(golden):
 
 def provenance_problems(rows, golden, filings):
     """What SOURCES.md claims about each cell that can be checked without the network: the 10-K
-    it names exists in the frozen submissions, and the row it names is the row the table expects
-    for that line."""
+    it names exists in the frozen submissions and is one the verifier may use for that cell (the
+    fiscal year's own, or a later one it allows: two years on for a restated figure), the
+    statement is one the line is read from, and the row is the one the table expects."""
     by_key = {c.key: c for c in golden}
     out = []
     for key, parts in rows.items():
+        cell = by_key.get(key)
         match = re.fullmatch(r"(\d{10}-\d{2}-\d{6}) \((\d{4}-\d{2}-\d{2})\)", parts[4])
         if not match or (match[1], match[2]) not in filings.get(key[0], set()):
             out.append(f"{key}: the 10-K {parts[4]!r} is not in the frozen submissions")
-        if key in by_key and not re.search(by_key[key].row_label, parts[6], re.I):
-            out.append(f"{key}: the row {parts[6]!r} is not the expected {by_key[key].row_label}")
+        elif cell and int(match[2][:4]) - cell.year not in cell.offsets:
+            out.append(f"{key}: the 10-K of {match[2]} is not one allowed for fiscal year "
+                       f"{cell.year} (years after: {cell.offsets})")
+        if cell and not re.search(cell.statement_heading, parts[5]):
+            out.append(f"{key}: the statement {parts[5]!r} is not one of {cell.statement_heading}")
+        if cell and not re.search(cell.row_label, parts[6], re.I):
+            out.append(f"{key}: the row {parts[6]!r} is not the expected {cell.row_label}")
     return out
 
 
@@ -14339,12 +14412,38 @@ def test_an_invented_filing_or_row_in_sources_md_is_caught():
     assert any("not in the frozen submissions" in p and str(first.key) in p for p in found)
     assert any("not the expected" in p and str(second.key) in p for p in found)
     assert any(str(third.key) in p for p in found)
+
+
+def test_a_real_10k_of_the_wrong_year_or_an_invented_statement_is_caught():
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    newest, oldest = golden[0], golden[4]  # Apple revenue 2023 and 2019
+    assert (newest.line, oldest.line, newest.ticker) == ("revenue", "revenue", "AAPL")
+    rows[newest.key] = [*rows[newest.key][:4], rows[oldest.key][4], *rows[newest.key][5:]]
+    rows[golden[1].key] = [*rows[golden[1].key][:5], "CONSOLIDATED BALANCE SHEETS",
+                           rows[golden[1].key][6]]
+    found = provenance_problems(rows, golden, filings)
+    assert len(found) == 2
+    assert any("not one allowed" in p and str(newest.key) in p for p in found)
+    assert any("statement" in p and str(golden[1].key) in p for p in found)
+
+
+def test_a_restated_figure_must_come_from_the_report_two_years_on():
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    restated = next(c for c in golden if c.restated and c.ticker == "KO")
+    accession, period = next(f for f in filings["KO"] if f[1].startswith(str(restated.year)))
+    rows[restated.key] = [*rows[restated.key][:4], f"{accession} ({period})",
+                          *rows[restated.key][5:]]
+    assert any("not one allowed" in p for p in provenance_problems(rows, golden, filings))
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 ```bash
-.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py tests/test_capture_golden.py tests/test_golden_instruments.py -q
+.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py tests/test_capture_golden.py tests/test_verify_golden_sources.py tests/test_golden_instruments.py -q
 ```
 
 Esperado: error de recolección, `ModuleNotFoundError: No module named 'valor.fixtures'`.
@@ -14381,7 +14480,7 @@ from valor.sec.client import (
     pad_cik,
 )
 from valor.sec.facts import TAXONOMIES
-from valor.sec.instance import IX_NAMESPACES
+from valor.sec.instance import IX_NAMESPACES, parse_inline_document
 
 
 def trim_companyfacts(body: bytes, *, min_end_year: int, filed_through: str | None = None) -> bytes:
@@ -14500,10 +14599,10 @@ def trim_inline_document(html: bytes) -> bytes:
     down to a few hundred KB; the narrative is dropped, so this is a parser fixture, not a copy
     of the report.
 
-    The document is parsed as strictly as ``scan_inline`` parses it (no recovery, no entity
+    The document is parsed by the very function ``scan_inline`` uses (no recovery, no entity
     expansion, no network): a filing the real parser would refuse is an error here, never a
-    repaired extract that hides it (see ``strict_parse``)."""
-    root = strict_parse(html)
+    repaired extract that hides it (see ``parse_inline_document``)."""
+    root = parse_inline_document(html)
     out = etree.Element(root.tag, nsmap=root.nsmap)
     body = etree.SubElement(out, "body")
     found = 0
@@ -14520,14 +14619,6 @@ def trim_inline_document(html: bytes) -> bytes:
     if not found:
         raise ValueError("the document has no inline XBRL facts to keep")
     return etree.tostring(out, xml_declaration=True, encoding="utf-8")
-
-
-def strict_parse(html: bytes) -> etree._Element:
-    """The parse ``scan_inline`` does: no recovery, no entity expansion, no network."""
-    try:
-        return etree.fromstring(html, etree.XMLParser(resolve_entities=False, no_network=True))
-    except etree.XMLSyntaxError as exc:
-        raise ValueError(f"xml_error:{exc}"[:300]) from exc
 
 
 def seed_golden(cache_dir: Path, *, cik: int, tickers: bytes, submissions: bytes,
@@ -14626,7 +14717,6 @@ from pathlib import Path
 from valor.config import ConfigError, load_config, require_user_agent
 from valor.fixtures import (
     seed_golden,
-    strict_parse,
     trim_companyfacts,
     trim_inline_document,
     trim_submissions,
@@ -14682,7 +14772,8 @@ def main(argv: list[str], *, env: Mapping[str, str] | None = None,
     except ConfigError as exc:
         print(f"capture_golden: {exc}", file=sys.stderr)
         return 1
-    # A throwaway cache directory, so a stale entry can never leak into a fixture.
+    # Everything is computed and checked BEFORE the previous capture is touched: a failed download,
+    # a malformed payload or a refused filing must leave the files already frozen as they were.
     with tempfile.TemporaryDirectory() as tmp:
         fetcher = CachedFetcher(Path(tmp), user_agent=user_agent, transport=transport,
                                 min_interval=min_interval)
@@ -14693,6 +14784,7 @@ def main(argv: list[str], *, env: Mapping[str, str] | None = None,
                 print(f"{ticker!r} is not one exact SEC ticker", file=sys.stderr)
                 return 1
             company = exact[0]
+            cik = int(company.cik)
             tickers_body = fetcher.get(URL_TICKERS).body
             subs_body = fetcher.get(URL_SUBMISSIONS.format(cik=company.cik)).body
             pages = {name: trim_submissions_page(
@@ -14711,27 +14803,25 @@ def main(argv: list[str], *, env: Mapping[str, str] | None = None,
                     print(f"no annual report for the period ending {wanted}", file=sys.stderr)
                     return 1
                 url = document_url(sub.cik, filing)
-                full = fetcher.get(url, max_age_days=None).body
-                try:
-                    strict_parse(full)
+                try:  # the strict parse of the whole filing, the one scan_inline does
+                    documents[url] = trim_inline_document(fetcher.get(url, max_age_days=None).body)
                 except ValueError as exc:
-                    print(f"FINDING: the strict XML parse refuses {url}: {exc}\n"
+                    print(f"FINDING: the engine's inline reader refuses {url}: {exc}\n"
                           "nothing was frozen", file=sys.stderr)
                     return 1
-                documents[url] = trim_inline_document(full)
-        except (FetchError, ValueError, KeyError) as exc:
-            print(f"capture_golden: {exc}", file=sys.stderr)
+            tickers = trim_tickers(tickers_body, cik)
+            submissions = trim_submissions(subs_body, min_filed_year=MIN_YEAR,
+                                           filed_through=args.as_of)
+            facts = trim_companyfacts(facts_body, min_end_year=MIN_YEAR, filed_through=args.as_of)
+        except (FetchError, ValueError, KeyError, TypeError) as exc:
+            print(f"capture_golden: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
 
     out = golden_dir / ticker.upper() / "cache"
     if out.exists():
         shutil.rmtree(out)  # seed_golden only writes: an older capture must not survive
-    seed_golden(
-        out, cik=int(company.cik), tickers=trim_tickers(tickers_body, int(company.cik)),
-        submissions=trim_submissions(subs_body, min_filed_year=MIN_YEAR, filed_through=args.as_of),
-        facts=trim_companyfacts(facts_body, min_end_year=MIN_YEAR, filed_through=args.as_of),
-        documents=documents, pages=pages,
-        fetched_on=fetched_on.isoformat())
+    seed_golden(out, cik=cik, tickers=tickers, submissions=submissions, facts=facts,
+                documents=documents, pages=pages, fetched_on=fetched_on.isoformat())
     size = sum(p.stat().st_size for p in out.iterdir())
     (out.parent / "CAPTURED.txt").write_text(
         f"{company.name} (CIK {company.cik}) captured {fetched_on.isoformat()}, {size} bytes, "
@@ -14918,6 +15008,7 @@ from factories import (
 
 UA = "Test Agent test@example.invalid"
 PAGE_MID, PAGE_OLD = "mid.json", "old.json"
+PAGE_EDGE, PAGE_CUT, PAGE_LATE = "edge.json", "cut.json", "late.json"
 
 
 @pytest.fixture
@@ -14933,7 +15024,7 @@ def fake_home(tmp_path, monkeypatch):
 class FakeSec:
     """The SEC of a synthetic company; records every URL asked for."""
 
-    def __init__(self, *, document=None):
+    def __init__(self, *, document=None, replace=None, status=None):
         quarterly = [
             {"accessionNumber": "q1", "filingDate": "2021-02-01", "reportDate": "2020-12-31",
              "form": "10-Q", "primaryDocument": "q1.htm"}]
@@ -14941,9 +15032,22 @@ class FakeSec:
                                               ACME_FILINGS + quarterly))
         subs["filings"]["files"] = [
             {"name": PAGE_OLD, "filingFrom": "2001-01-01", "filingTo": "2016-12-31"},
-            {"name": PAGE_MID, "filingFrom": "2017-01-01", "filingTo": "2018-12-31"}]
-        page = {"accessionNumber": ["x17"], "filingDate": ["2018-02-01"],
-                "reportDate": ["2017-09-30"], "form": ["10-K"], "primaryDocument": ["x17.htm"]}
+            {"name": PAGE_MID, "filingFrom": "2017-01-01", "filingTo": "2018-12-31"},
+            {"name": PAGE_EDGE, "filingFrom": "2015-01-01", "filingTo": "2017-03-31"},
+            {"name": PAGE_CUT, "filingFrom": "2021-06-30", "filingTo": "2021-12-31"},
+            {"name": PAGE_LATE, "filingFrom": "2021-07-01", "filingTo": "2022-12-31"}]
+        # the middle page holds, besides the 10-K to keep, what the cut must drop
+        page = {"accessionNumber": ["x17", "q18", "x16", "x22"],
+                "filingDate": ["2018-02-01", "2018-05-01", "2016-02-01", "2022-02-01"],
+                "reportDate": ["2017-09-30", "2018-03-31", "2015-09-30", "2021-09-30"],
+                "form": ["10-K", "10-Q", "10-K", "10-K"],
+                "primaryDocument": ["x17.htm", "q18.htm", "x16.htm", "x22.htm"]}
+        edge = {"accessionNumber": ["e17"], "filingDate": ["2017-02-01"],
+                "reportDate": ["2016-09-30"], "form": ["10-K"], "primaryDocument": ["e17.htm"]}
+        late = {"accessionNumber": ["l22"], "filingDate": ["2022-02-01"],
+                "reportDate": ["2021-09-30"], "form": ["10-K"], "primaryDocument": ["l22.htm"]}
+        on_cut = {"accessionNumber": ["c21"], "filingDate": ["2021-06-30"],
+                  "reportDate": ["2021-03-31"], "form": ["10-K"], "primaryDocument": ["c21.htm"]}
         rows = acme_rows() + [dict(concept="Assets", unit="USD", end="2018-09-30", val=1,
                                    accn="x", fy=2018, filed="2018-11-01"),
                                    *(dict(concept="Assets", unit="USD", end="2020-12-31", val=1,
@@ -14955,12 +15059,19 @@ class FakeSec:
             URL_TICKERS: tickers_payload([(ACME_CIK, "ACME", "Acme Corp"), (7, "ZZ", "Z")]),
             URL_SUBMISSIONS.format(cik=pad_cik(ACME_CIK)): json.dumps(subs).encode(),
             URL_SUBMISSIONS_PAGE.format(name=PAGE_MID): json.dumps(page).encode(),
+            URL_SUBMISSIONS_PAGE.format(name=PAGE_EDGE): json.dumps(edge).encode(),
+            URL_SUBMISSIONS_PAGE.format(name=PAGE_CUT): json.dumps(on_cut).encode(),
+            URL_SUBMISSIONS_PAGE.format(name=PAGE_LATE): json.dumps(late).encode(),
             URL_FACTS.format(cik=pad_cik(ACME_CIK)): facts_payload(ACME_CIK, "Acme Corp", rows),
             acme_document_url(2020): document or acme_html(2020)}
+        self.bodies.update(replace or {})
+        self.status = status or {}  # url -> HTTP status to answer instead of 200
 
     def __call__(self, url, headers):
         self.urls.append(url)
         self.headers.append(headers)
+        if url in self.status:
+            return self.status[url], b""
         if url in self.bodies:
             return 200, self.bodies[url]
         return 404, b""
@@ -15070,6 +15181,89 @@ def test_verify_without_a_user_agent_is_a_clean_error(tmp_path, capsys):
     assert verify.main([], env={}, out=tmp_path / "SOURCES.md") == 1
     err = capsys.readouterr().err
     assert "User-Agent" in err and "Traceback" not in err and not (tmp_path / "SOURCES.md").exists()
+
+
+SUBS = URL_SUBMISSIONS.format(cik=pad_cik(ACME_CIK))
+
+
+def previous_capture(tmp_path):
+    cache = tmp_path / "golden" / "ACME" / "cache"
+    cache.mkdir(parents=True)
+    (cache / "previous.body").write_bytes(b"previous")
+    (cache.parent / "CAPTURED.txt").write_text("previous\n", encoding="utf-8")
+    return cache
+
+
+def assert_previous_capture_intact(cache):
+    assert (cache / "previous.body").read_bytes() == b"previous"
+    assert (cache.parent / "CAPTURED.txt").read_text(encoding="utf-8") == "previous\n"
+
+
+def test_archive_pages_are_followed_at_the_edges_and_cut_like_the_rest(capture, tmp_path):
+    code, out = run(capture, tmp_path, FakeSec(), "ACME", "--as-of", "2021-06-30")
+    assert code == 0
+    cache = CachedFetcher(out / "ACME" / "cache", offline=True)
+
+    def page(name):
+        return json.loads(cache.get(URL_SUBMISSIONS_PAGE.format(name=name)).body)
+
+    # a page ending in MIN_YEAR and one starting on the snapshot day are frozen...
+    assert page(PAGE_EDGE)["accessionNumber"] == ["e17"]
+    assert page(PAGE_CUT)["accessionNumber"] == ["c21"]
+    # ...one starting the day after is not, nor one that ends before MIN_YEAR
+    for name in (PAGE_LATE, PAGE_OLD):
+        with pytest.raises(OfflineMiss):
+            cache.get(URL_SUBMISSIONS_PAGE.format(name=name))
+    # and the page that is frozen is cut: annual filings of the window and of the snapshot only
+    assert page(PAGE_MID)["accessionNumber"] == ["x17"]
+    listed = json.loads(cache.get(SUBS).body)["filings"]["files"]
+    assert [f["name"] for f in listed] == [PAGE_MID, PAGE_EDGE, PAGE_CUT]
+
+
+def test_capture_with_a_malformed_document_date_is_a_usage_error_before_any_download(
+        capture, tmp_path):
+    sec = FakeSec()
+    with pytest.raises(SystemExit) as exit_:
+        run(capture, tmp_path, sec, "ACME", "--document", "2020-9-30")
+    assert exit_.value.code == 2 and sec.urls == []
+
+
+@pytest.mark.parametrize("failing", [URL_FACTS.format(cik=pad_cik(ACME_CIK)),
+                                     URL_SUBMISSIONS_PAGE.format(name=PAGE_MID), SUBS])
+def test_a_failed_download_is_a_clean_error_and_leaves_the_previous_capture(
+        capture, tmp_path, capsys, failing):
+    cache = previous_capture(tmp_path)
+    code, _ = run(capture, tmp_path, FakeSec(status={failing: 500}), "ACME")
+    err = capsys.readouterr().err
+    assert code == 1 and "HTTP 500" in err and "Traceback" not in err
+    assert_previous_capture_intact(cache)
+
+
+def test_a_malformed_submissions_row_is_a_clean_error_and_leaves_the_previous_capture(
+        capture, tmp_path, capsys):
+    cache = previous_capture(tmp_path)
+    subs = json.loads(FakeSec().bodies[SUBS])
+    del subs["filings"]["recent"]["filingDate"]
+    code, _ = run(capture, tmp_path, FakeSec(replace={SUBS: json.dumps(subs).encode()}), "ACME")
+    assert code == 1 and "Traceback" not in capsys.readouterr().err
+    assert_previous_capture_intact(cache)
+
+
+def test_a_document_without_inline_facts_is_refused_and_leaves_the_previous_capture(
+        capture, tmp_path, capsys):
+    cache = previous_capture(tmp_path)
+    plain = b"<html><body><p>no facts</p></body></html>"
+    code, _ = run(capture, tmp_path, FakeSec(document=plain), "ACME", "--document", "2020-09-30")
+    err = capsys.readouterr().err
+    assert code == 1 and "FINDING" in err and "no inline XBRL facts" in err
+    assert_previous_capture_intact(cache)
+
+
+def test_a_capture_without_a_document_does_not_claim_a_strict_parse(capture, tmp_path):
+    code, out = run(capture, tmp_path, FakeSec(), "ACME")
+    assert code == 0
+    note = (out / "ACME" / "CAPTURED.txt").read_text(encoding="utf-8")
+    assert "strict parse" not in note and "0 document(s)" in note
 ```
 
 
@@ -15165,26 +15359,162 @@ def test_the_conflict_and_inconsistency_check_fails_on_either_and_ignores_other_
     assert_no_conflict_and_no_inconsistency(bad_year, {2019})  # outside the years it bounds
 
 
+def outcome_of_a_missing_fixture():
+    """What golden_cache does for a ticker with no frozen data, as a plain word: a Skipped that
+    escapes would end the test as 'skipped' and the run would still exit 0."""
+    try:
+        golden_cache("NOSUCHTICKER")
+    except pytest.fail.Exception:
+        return "fail"
+    except pytest.skip.Exception:
+        return "skip"
+    return "returned"
+
+
 def test_a_missing_fixture_fails_when_golden_is_required_and_skips_otherwise(monkeypatch):
     monkeypatch.setenv("VALOR_REQUIRE_GOLDEN", "1")
-    with pytest.raises(pytest.fail.Exception, match="no frozen fixture"):
-        golden_cache("NOSUCHTICKER")
+    assert outcome_of_a_missing_fixture() == "fail"
     monkeypatch.delenv("VALOR_REQUIRE_GOLDEN")
-    with pytest.raises(pytest.skip.Exception):
-        golden_cache("NOSUCHTICKER")
+    assert outcome_of_a_missing_fixture() == "skip"
+    monkeypatch.setenv("VALOR_REQUIRE_GOLDEN", "0")  # only "1" turns the gate on
+    assert outcome_of_a_missing_fixture() == "skip"
     assert not (GOLDEN / "NOSUCHTICKER").exists()
 ```
+
+Fichero `tests/test_verify_golden_sources.py` (`verify_golden_sources.py` de punta a punta contra una SEC de mentira, con unas celdas de mentira):
+
+```python
+"""tools/verify_golden_sources.py end to end against a fake SEC (no network, a fake HOME)."""
+
+import pytest
+from golden_support import load_tool
+from golden_tables import Cell
+
+from valor.sec.client import URL_SUBMISSIONS, pad_cik
+
+from factories import ACME_CIK, ACME_FILINGS, acme_document_url, submissions_payload
+
+UA = "Test Agent test@example.invalid"
+CIK = str(ACME_CIK)
+
+OPS = "CONSOLIDATED STATEMENTS OF OPERATIONS"
+CASH = "CONSOLIDATED STATEMENTS OF CASH FLOWS"
+
+
+def filing(columns, capex="(8", eps="1.25"):
+    """A 10-K reduced to its statements: revenue by year (latest first), capex, diluted EPS."""
+    revenue = "".join(f"<td>$</td><td>{v}</td>" for v in columns)
+    return (f"<html><body><p>The company had sales of 120 in the narrative.</p><p>{OPS}</p>"
+            f"<table><tr><td>Total net sales</td>{revenue}</tr>"
+            f"<tr><td>Total cost of sales</td><td>70</td></tr>"
+            f"<tr><td>Diluted</td><td>$</td><td>{eps}</td></tr></table><p>{CASH}</p>"
+            f"<table><tr><td>Payments for acquisition of property, plant and equipment</td>"
+            f"<td>{capex}</td><td>)</td></tr></table></body></html>").encode()
+
+
+class FakeSec:
+    def __init__(self):
+        self.urls = []
+        year = {2019: ("100",), 2020: ("110", "100"), 2021: ("120", "110", "100")}
+        self.bodies = {URL_SUBMISSIONS.format(cik=pad_cik(ACME_CIK)): submissions_payload(
+            ACME_CIK, "Acme Corp", "ACME", "3571", ACME_FILINGS)}
+        for y, columns in year.items():
+            self.bodies[acme_document_url(y)] = filing(columns)
+
+    def __call__(self, url, headers):
+        self.urls.append(url)
+        return (200, self.bodies[url]) if url in self.bodies else (404, b"")
+
+
+def cell(line, year, value, *, restated=False, per_share=False):
+    return Cell("ACME", CIK, line, year, value, per_share, restated)
+
+
+@pytest.fixture(autouse=True)
+def fake_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+
+def verify(tmp_path, monkeypatch, golden):
+    tool = load_tool("verify_golden_sources")
+    monkeypatch.setattr(tool, "cells", lambda: iter(golden))
+    out = tmp_path / "SOURCES.md"
+    code = tool.main([], env={"VALOR_SEC_USER_AGENT": UA}, transport=FakeSec(), out=out,
+                     min_interval=0)
+    rows = {}
+    for line in out.read_text(encoding="utf-8").splitlines():
+        parts = [p.strip() for p in line.strip("|").split("|")]
+        if len(parts) == 7 and parts[2].isdigit():
+            rows[(parts[1], int(parts[2]))] = parts
+    return code, rows, out
+
+
+def test_a_figure_is_found_in_its_own_10k_with_the_statement_and_row_it_sits_in(
+        tmp_path, monkeypatch, capsys):
+    code, rows, out = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")])
+    assert code == 0
+    assert rows[("revenue", 2021)][4:] == [
+        "0000999999-21-000001 (2021-09-30)", OPS, "Total net sales"]
+    assert f"1 cells, 0 not found: {out}" in capsys.readouterr().out
+
+
+def test_the_year_column_is_pinned_so_a_neighbouring_years_figure_is_not_accepted(
+        tmp_path, monkeypatch):
+    # 110 is printed in the FY2021 report, but in the PREVIOUS year's column
+    code, rows, _ = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "110")])
+    assert code == 1 and rows[("revenue", 2021)][4] == "NOT FOUND"
+
+
+def test_the_row_label_is_pinned_so_another_row_with_the_same_number_is_not_accepted(
+        tmp_path, monkeypatch):
+    # 70 is printed, but in "Total cost of sales": a revenue cell must not find it there
+    code, rows, _ = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "70")])
+    assert code == 1 and rows[("revenue", 2021)][4] == "NOT FOUND"
+
+
+def test_a_figure_found_nowhere_is_written_as_not_found_and_the_exit_status_is_1(
+        tmp_path, monkeypatch, capsys):
+    golden = [cell("revenue", 2021, "120"), cell("revenue", 2020, "999")]
+    code, rows, _ = verify(tmp_path, monkeypatch, golden)
+    assert code == 1
+    assert rows[("revenue", 2021)][4] != "NOT FOUND" and rows[("revenue", 2020)][4] == "NOT FOUND"
+    assert "2 cells, 1 not found" in capsys.readouterr().out
+
+
+def test_a_restated_figure_is_looked_up_only_two_years_on_and_the_others_in_their_own_report(
+        tmp_path, monkeypatch):
+    # 100 is printed in the FY2019 report itself and, as a comparative, in the FY2021 one
+    _, own, _ = verify(tmp_path, monkeypatch, [cell("revenue", 2019, "100")])
+    _, restated, _ = verify(tmp_path, monkeypatch, [cell("revenue", 2019, "100", restated=True)])
+    assert own[("revenue", 2019)][4] == "0000999999-19-000001 (2019-09-30)"
+    assert restated[("revenue", 2019)][4] == "0000999999-21-000001 (2021-09-30)"
+
+
+def test_the_printed_figure_has_no_sign_and_a_per_share_figure_keeps_its_decimals(
+        tmp_path, monkeypatch):
+    golden = [cell("capex_ppe", 2021, "-8"), cell("eps_diluted", 2021, "1.25", per_share=True)]
+    code, rows, _ = verify(tmp_path, monkeypatch, golden)
+    assert code == 0
+    assert rows[("capex_ppe", 2021)][5] == CASH and rows[("eps_diluted", 2021)][6] == "Diluted"
+
+
+def test_the_sources_file_is_utf8_and_has_the_header(tmp_path, monkeypatch):
+    _, _, out = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")])
+    text = out.read_text(encoding="utf-8")
+    assert text.startswith("# Golden sources") and "| Ticker | Line | FY |" in text
+```
+
 
 
 
 - [ ] **Step 4: Ejecutar las pruebas del recorte y del arnés**
 
 ```bash
-.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py tests/test_capture_golden.py tests/test_golden_instruments.py -q
+.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py tests/test_capture_golden.py tests/test_verify_golden_sources.py tests/test_golden_instruments.py -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `49 passed, 5 skipped` (las cinco que se saltan son las que leen `SOURCES.md`, que aún no existe) y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
+Esperado: `72 passed, 7 skipped` (las siete que se saltan son las que leen `SOURCES.md`, que aún no existe) y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
 
 - [ ] **Step 5: Capturar los datos reales (requiere el User-Agent de Josemi)**
 
@@ -15244,7 +15574,8 @@ from golden_tables import (
     COCA_COLA_RESTATED,
 )
 
-from valor.sec.client import URL_FACTS
+from valor.http import CachedFetcher
+from valor.sec.client import URL_FACTS, SecClient
 from valor.sec.facts import is_standard_concept
 from valor.sec.instance import UnreadFact, scan_inline
 
@@ -15368,6 +15699,15 @@ def test_restated_figures_are_restated_with_their_history_not_conflicts(capsys, 
     assert_restated(aapl, APPLE_RESTATED)
     assert [h["value"] for h in aapl["other_investing"]["2021"]["detail"]["history"]] == [
         "-608000000", "-352000000", "-385000000"]
+
+
+def test_the_frozen_coca_cola_window_reaches_back_to_the_fy2017_annual_report():
+    """The window is the `recent` block plus the archive pages the capture froze: without the page
+    the FY2017 10-K (filed 2018-02-23) would be missing and `fetch` would say so."""
+    client = SecClient(CachedFetcher(golden_cache("KO"), offline=True))
+    sub = client.submissions("21344")
+    assert sub.unavailable == ()
+    assert "0000021344-18-000008" in {f.accession for f in sub.annual_filings()}
 ```
 
 - [ ] **Step 8: Ejecutarlas exigiendo que existan los datos**
@@ -15376,12 +15716,12 @@ def test_restated_figures_are_restated_with_their_history_not_conflicts(capsys, 
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest tests/test_golden_sources.py tests/test_golden_real.py -v
 ```
 
-Esperado: `16 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Las pruebas dicen, además de las cifras, que las identidades `bs_balance`, `bs_equity_split` y `cf_net_change` **pasaron** en los cinco años (balance, ecuación del patrimonio, beneficio bruto, arrastre de caja y, en Coca-Cola, la variación de caja; la de la variación de caja no corre en Apple, que no etiqueta efecto de divisas, y la prueba lo dice) y no solo que «no fallaron»: una identidad con un dato ausente se omite. Dicen también que las siete celdas de Coca-Cola 2017 y la de Apple 2021 reexpresidas por varios informes salen `restated` con su historia y no `conflict`, que ninguna línea de las dos empresas está en conflicto, que Apple no tiene `restated` falsos por su split, que `net_profit` es lo que imprime cada 10-K con la regla de la decisión 16, que los hechos de 10-Q y la portada siguen en los datos congelados, que el lector de inline XBRL lee el documento real de Apple y coincide con `companyfacts` (con un único hecho sin leer, exacto: «three» con `ixt-sec:numwordsen`, porque la especificación deja los formatos de palabra sin leer; nunca uno estándar), y que el 9M − 6M de los 10-Q guardados da el trimestre que Apple imprime. Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
+Esperado: `19 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Las pruebas dicen, además de las cifras, que las identidades `bs_balance`, `bs_equity_split` y `cf_net_change` **pasaron** en los cinco años (balance, ecuación del patrimonio, beneficio bruto, arrastre de caja y, en Coca-Cola, la variación de caja; la de la variación de caja no corre en Apple, que no etiqueta efecto de divisas, y la prueba lo dice) y no solo que «no fallaron»: una identidad con un dato ausente se omite. Dicen también que las siete celdas de Coca-Cola 2017 y la de Apple 2021 reexpresidas por varios informes salen `restated` con su historia y no `conflict`, que ninguna línea de las dos empresas está en conflicto, que Apple no tiene `restated` falsos por su split, que `net_profit` es lo que imprime cada 10-K con la regla de la decisión 16, que los hechos de 10-Q y la portada siguen en los datos congelados, que el lector de inline XBRL lee el documento real de Apple y coincide con `companyfacts` (con un único hecho sin leer, exacto: «three» con `ixt-sec:numwordsen`, porque la especificación deja los formatos de palabra sin leer; nunca uno estándar), y que el 9M − 6M de los 10-Q guardados da el trimestre que Apple imprime. Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add src/valor/fixtures.py tools tests/golden tests/test_fixtures.py tests/golden_support.py tests/golden_tables.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py tests/test_capture_golden.py tests/test_golden_instruments.py tests/test_golden_real.py
+git add src/valor/fixtures.py tools tests/golden tests/test_fixtures.py tests/golden_support.py tests/golden_tables.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_tools.py tests/test_capture_golden.py tests/test_verify_golden_sources.py tests/test_golden_instruments.py tests/test_golden_real.py
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test: frozen real SEC data for Apple and Coca-Cola, with golden tables and sources"
 ```
 

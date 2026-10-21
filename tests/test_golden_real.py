@@ -30,7 +30,8 @@ from golden_tables import (
     COCA_COLA_RESTATED,
 )
 
-from valor.sec.client import URL_FACTS
+from valor.http import CachedFetcher
+from valor.sec.client import URL_FACTS, SecClient
 from valor.sec.facts import is_standard_concept
 from valor.sec.instance import UnreadFact, scan_inline
 
@@ -154,3 +155,12 @@ def test_restated_figures_are_restated_with_their_history_not_conflicts(capsys, 
     assert_restated(aapl, APPLE_RESTATED)
     assert [h["value"] for h in aapl["other_investing"]["2021"]["detail"]["history"]] == [
         "-608000000", "-352000000", "-385000000"]
+
+
+def test_the_frozen_coca_cola_window_reaches_back_to_the_fy2017_annual_report():
+    """The window is the `recent` block plus the archive pages the capture froze: without the page
+    the FY2017 10-K (filed 2018-02-23) would be missing and `fetch` would say so."""
+    client = SecClient(CachedFetcher(golden_cache("KO"), offline=True))
+    sub = client.submissions("21344")
+    assert sub.unavailable == ()
+    assert "0000021344-18-000008" in {f.accession for f in sub.annual_filings()}

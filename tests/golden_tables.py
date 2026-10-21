@@ -90,6 +90,20 @@ ROW_LABELS = {
     ("AAPL", "other_investing"): r"^other$",
 }
 
+# The statement each line is read from, and the headings the verifier can find it under.
+STATEMENT_KIND = {
+    "revenue": "income", "cost_of_sales": "income", "gross_profit": "income", "sga": "income",
+    "ebit": "income", "net_profit": "income", "net_profit_attrib": "income",
+    "eps_diluted": "income",
+    "total_assets": "balance", "total_liabilities": "balance", "equity_attrib": "balance",
+    "cfo": "cash", "cfi": "cash", "capex_ppe": "cash", "other_investing": "cash",
+}
+STATEMENT_HEADINGS = {
+    "income": r"^CONSOLIDATED STATEMENTS? OF (OPERATIONS|INCOME|EARNINGS)$",
+    "balance": r"^CONSOLIDATED BALANCE SHEETS?$",
+    "cash": r"^CONSOLIDATED STATEMENTS? OF CASH FLOWS$",
+}
+
 
 class Cell:
     def __init__(self, ticker: str, cik: str, line: str, year: int, value: str, per_share: bool,
@@ -110,6 +124,10 @@ class Cell:
     @property
     def row_label(self) -> str:
         return ROW_LABELS.get((self.ticker, self.line)) or ROW_LABELS[self.line]
+
+    @property
+    def statement_heading(self) -> str:
+        return STATEMENT_HEADINGS[STATEMENT_KIND[self.line]]
 
     def printed(self) -> str:
         """The figure as the statement prints it (no sign, thousands separators)."""

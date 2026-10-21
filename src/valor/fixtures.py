@@ -25,7 +25,7 @@ from valor.sec.client import (
     pad_cik,
 )
 from valor.sec.facts import TAXONOMIES
-from valor.sec.instance import IX_NAMESPACES
+from valor.sec.instance import IX_NAMESPACES, parse_inline_document
 
 
 def trim_companyfacts(body: bytes, *, min_end_year: int, filed_through: str | None = None) -> bytes:
@@ -144,10 +144,10 @@ def trim_inline_document(html: bytes) -> bytes:
     down to a few hundred KB; the narrative is dropped, so this is a parser fixture, not a copy
     of the report.
 
-    The document is parsed as strictly as ``scan_inline`` parses it (no recovery, no entity
+    The document is parsed by the very function ``scan_inline`` uses (no recovery, no entity
     expansion, no network): a filing the real parser would refuse is an error here, never a
-    repaired extract that hides it (see ``strict_parse``)."""
-    root = strict_parse(html)
+    repaired extract that hides it (see ``parse_inline_document``)."""
+    root = parse_inline_document(html)
     out = etree.Element(root.tag, nsmap=root.nsmap)
     body = etree.SubElement(out, "body")
     found = 0
@@ -164,14 +164,6 @@ def trim_inline_document(html: bytes) -> bytes:
     if not found:
         raise ValueError("the document has no inline XBRL facts to keep")
     return etree.tostring(out, xml_declaration=True, encoding="utf-8")
-
-
-def strict_parse(html: bytes) -> etree._Element:
-    """The parse ``scan_inline`` does: no recovery, no entity expansion, no network."""
-    try:
-        return etree.fromstring(html, etree.XMLParser(resolve_entities=False, no_network=True))
-    except etree.XMLSyntaxError as exc:
-        raise ValueError(f"xml_error:{exc}"[:300]) from exc
 
 
 def seed_golden(cache_dir: Path, *, cik: int, tickers: bytes, submissions: bytes,

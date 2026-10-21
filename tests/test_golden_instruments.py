@@ -87,11 +87,23 @@ def test_the_conflict_and_inconsistency_check_fails_on_either_and_ignores_other_
     assert_no_conflict_and_no_inconsistency(bad_year, {2019})  # outside the years it bounds
 
 
+def outcome_of_a_missing_fixture():
+    """What golden_cache does for a ticker with no frozen data, as a plain word: a Skipped that
+    escapes would end the test as 'skipped' and the run would still exit 0."""
+    try:
+        golden_cache("NOSUCHTICKER")
+    except pytest.fail.Exception:
+        return "fail"
+    except pytest.skip.Exception:
+        return "skip"
+    return "returned"
+
+
 def test_a_missing_fixture_fails_when_golden_is_required_and_skips_otherwise(monkeypatch):
     monkeypatch.setenv("VALOR_REQUIRE_GOLDEN", "1")
-    with pytest.raises(pytest.fail.Exception, match="no frozen fixture"):
-        golden_cache("NOSUCHTICKER")
+    assert outcome_of_a_missing_fixture() == "fail"
     monkeypatch.delenv("VALOR_REQUIRE_GOLDEN")
-    with pytest.raises(pytest.skip.Exception):
-        golden_cache("NOSUCHTICKER")
+    assert outcome_of_a_missing_fixture() == "skip"
+    monkeypatch.setenv("VALOR_REQUIRE_GOLDEN", "0")  # only "1" turns the gate on
+    assert outcome_of_a_missing_fixture() == "skip"
     assert not (GOLDEN / "NOSUCHTICKER").exists()
