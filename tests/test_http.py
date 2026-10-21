@@ -155,3 +155,59 @@ def test_unparseable_json_evicts_the_entry_and_names_it(tmp_path):
     assert list(tmp_path.iterdir()) == []
     net.body = b'{"a": 1}'
     assert f.get_json("https://x/a") == {"a": 1}
+
+
+def test_offline_json_failure_keeps_the_frozen_entry(tmp_path):
+    seed_cache(tmp_path, "https://x/a", b'{"a": ', "2020-01-01")
+    f = make(tmp_path, FakeNet(), date(2026, 10, 21), offline=True)
+    with pytest.raises(FetchError, match=r"\.body"):
+        f.get_json("https://x/a")
+    assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_eviction_failure_does_not_mask_the_fetch_error(tmp_path, monkeypatch):
+    f = make(tmp_path, FakeNet(body=b'{"a": '), date(2026, 10, 21))
+
+    def deny(self, missing_ok=False):
+        raise PermissionError("read-only cache")
+
+    monkeypatch.setattr("pathlib.Path.unlink", deny)
+    with pytest.raises(FetchError, match=r"\.body"):
+        f.get_json("https://x/a")
+
+
+def _fail_nth_replace(monkeypatch, nth):
+    import os
+    real, count = os.replace, [0]
+
+    def replace(src, dst):
+        count[0] += 1
+        if count[0] == nth:
+            raise OSError("disk full")
+        real(src, dst)
+
+    monkeypatch.setattr("valor.http.os.replace", replace)
+
+
+def test_a_failed_meta_write_leaves_no_readable_entry(tmp_path, monkeypatch):
+    net = FakeNet()
+    f = make(tmp_path, net, date(2026, 10, 21))
+    _fail_nth_replace(monkeypatch, 2)  # body lands, meta does not
+    with pytest.raises(OSError):
+        f.get("https://x/a")
+    monkeypatch.undo()
+    with pytest.raises(OfflineMiss):
+        make(tmp_path, net, date(2026, 10, 21), offline=True).get("https://x/a")
+    assert f.get("https://x/a").from_cache is False
+
+
+def test_the_meta_is_written_last_so_a_failure_keeps_the_old_date(tmp_path, monkeypatch):
+    net = FakeNet(body=b'{"v": 1}')
+    seed_cache(tmp_path, "https://x/a", b'{"v": 0}', "2020-01-01")
+    f = make(tmp_path, net, date(2026, 10, 21))
+    _fail_nth_replace(monkeypatch, 2)
+    with pytest.raises(OSError):
+        f.get("https://x/a")
+    monkeypatch.undo()
+    got = make(tmp_path, net, date(2026, 10, 21), offline=True).get("https://x/a")
+    assert got.fetched_on == date(2020, 1, 1)  # never a new date over an old body

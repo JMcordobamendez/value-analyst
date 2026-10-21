@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -106,10 +107,15 @@ class CachedFetcher:
             return json.loads(got.body)
         except ValueError as exc:  # truncated download, or an HTML page where JSON was expected
             body_path, meta_path = self._paths(url)
-            for path in (meta_path, body_path):
-                path.unlink(missing_ok=True)
-            raise FetchError(f"{url}: the body is not valid JSON ({exc}); removed the cache "
-                             f"entry {body_path} (fetched {got.fetched_on}), retry") from exc
+            if self.offline:  # a frozen fixture is never destroyed
+                action = "left in place (offline)"
+            else:
+                for path in (meta_path, body_path):
+                    with contextlib.suppress(OSError):
+                        path.unlink(missing_ok=True)
+                action = "evicted"
+            raise FetchError(f"{url}: the body is not valid JSON ({exc}); cache entry "
+                             f"{body_path} {action} (fetched {got.fetched_on})") from exc
 
     def _download(self, url: str, body_path: Path, meta_path: Path) -> Fetched:
         headers = {"Accept-Encoding": "gzip, deflate"}
