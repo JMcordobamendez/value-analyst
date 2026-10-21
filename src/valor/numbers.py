@@ -18,7 +18,8 @@ def unit_of(value: Decimal) -> Decimal:
         return Decimal(1)
     normalised = value.normalize()
     exponent = normalised.as_tuple().exponent
-    assert isinstance(exponent, int)
+    if not isinstance(exponent, int):  # NaN / Infinity
+        raise ValueError(f"cannot take the unit of a non-finite value: {value}")
     if exponent < 0:
         return Decimal(1).scaleb(exponent)
     digits = len(normalised.as_tuple().digits) + exponent

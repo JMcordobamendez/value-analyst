@@ -35,3 +35,20 @@ def test_fact_null_statuses_need_reason_and_no_value():
              value=Decimal(1), reason="x")
     with pytest.raises(ValueError):
         Fact("sec:1", "revenue", 2023, "2023-09-30", Source.SEC_XBRL, Status.OFFICIAL)
+
+
+def test_same_value_is_inclusive_at_exactly_the_tolerance():
+    # 1,000,000 has unit 10,000, so the tolerance is 5,000
+    assert same_value(Decimal("1000000"), Decimal("1005000")) is True
+    assert same_value(Decimal("1000000"), Decimal("1005001")) is False
+
+
+def test_unit_of_short_round_numbers_is_one():
+    assert unit_of(Decimal("10")) == Decimal("1")
+    assert unit_of(Decimal("50")) == Decimal("1")
+
+
+@pytest.mark.parametrize("bad", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")])
+def test_unit_of_rejects_non_finite_values(bad):
+    with pytest.raises(ValueError):
+        unit_of(bad)
