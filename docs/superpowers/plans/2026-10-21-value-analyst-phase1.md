@@ -2,17 +2,17 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Dejar construido y probado el núcleo determinista de `valor` para empresas que presentan a la SEC bajo US GAAP (buscar, descargar, normalizar al plan de cuentas común, comprobar identidades contables, guardar con procedencia y mostrar los datos con `valor accounts`/`gaps`/`override`), y cerrar por escrito, con una decisión registrada cada uno, los cuatro puntos abiertos de la spec que bloquean los planes siguientes.
+**Goal:** Dejar construido y probado el núcleo determinista de `valor` para empresas que presentan a la SEC bajo US GAAP (buscar, descargar, normalizar al plan de cuentas común, comprobar identidades contables, guardar con procedencia —también las cifras de los informes trimestrales, aparte de los diez años— y mostrar los datos con `valor accounts`/`gaps`/`override`), y cerrar por escrito, con una decisión registrada cada uno, los cuatro puntos abiertos de la spec que bloquean los planes siguientes.
 
-**Architecture:** Un paquete Python `valor` (`src/valor/`) con módulos pequeños y una sola responsabilidad: tipos (`model`), almacén SQLite (`store`), descarga con caché en disco (`http`), plan de cuentas y mapeo en TOML versionado (`chart`, `data/`), acceso a la SEC (`sec/`), selección y normalización (`periods`, `select`, `splits`, `normalise`), comprobaciones (`integrity`), documentos (`documents`, `sec/instance`) y la orden de línea de comandos (`cli`, `pipeline`). Todo es determinista: ningún LLM participa, ningún hueco se rellena con una estimación y las pruebas corren siempre contra datos congelados (caché pre-rellenada y modo `offline`), nunca contra la red.
+**Architecture:** Un paquete Python `valor` (`src/valor/`) con módulos pequeños y una sola responsabilidad: tipos (`model`), almacén SQLite (`store`), descarga con caché en disco (`http`), plan de cuentas y mapeo en TOML versionado (`chart`, `data/`), acceso a la SEC (`sec/`), selección y normalización (`periods`, `select`, `splits`, `normalise`, `interim`), comprobaciones (`integrity`), documentos (`documents`, `sec/instance`) y la orden de línea de comandos (`cli`, `pipeline`). Todo es determinista: ningún LLM participa, ningún hueco se rellena con una estimación y las pruebas corren siempre contra datos congelados (caché pre-rellenada y modo `offline`), nunca contra la red.
 
 **Tech Stack:** Python >= 3.11 (el entorno tiene 3.14.4), `httpx`, `lxml`, SQLite de la biblioteca estándar, `pytest`, `ruff`. Solo para los spikes: `pillow`, `reportlab`, `pypdf`, `weasyprint`, `pymupdf`. Sin `uv` ni `pdftotext` instalados en esta máquina (ver «Prerrequisitos»).
 
-**Spec:** `docs/superpowers/specs/2026-10-21-value-analyst-design.md` (commit `58825ee`).
+**Spec:** `docs/superpowers/specs/2026-10-21-value-analyst-design.md` (commit `eb55c09`). Este plan se reescribió tras la revisión independiente del plan anterior (`7376272`) y tras tres cambios de la spec (overrides sin aprobación, Pluxee y fondos de clientes, periodo más reciente); el código de las tareas se reconstruyó y se volvió a ejecutar entero, tarea a tarea, con solo los ficheros que existen hasta esa tarea.
 
 ## Prerrequisitos (los pone una persona, no el plan)
 
-1. **User-Agent de la SEC.** La SEC rechaza las peticiones sin identificación (probado el 2026-10-21: devolvió «Undeclared Automated Tool»). Josemi define `VALOR_SEC_USER_AGENT="Nombre Apellido correo@dominio"` en su entorno (o `sec_user_agent` en `~/.config/valor/config.toml`). Nunca va en el repositorio. Sin él, las Tasks 1–17 se pueden ejecutar enteras (usan datos sintéticos y modo `offline`); solo la Task 18 (captura de los datos reales) lo necesita.
+1. **User-Agent de la SEC.** La SEC rechaza las peticiones sin identificación (probado el 2026-10-21: devolvió «Undeclared Automated Tool»). Josemi lo tiene ya definido en `~/.config/valor/config.toml` (`sec_user_agent`; comprobado el 2026-10-21 solo por su presencia, sin imprimirlo); alternativa: `VALOR_SEC_USER_AGENT="Nombre Apellido correo@dominio"` en el entorno. Nunca va en el repositorio. Las Tasks 1–17 se ejecutan enteras con datos sintéticos y modo `offline`; la Task 18 (captura de los datos reales) lo necesita y ya se puede ejecutar.
 2. **`poppler-utils`** (`sudo apt install poppler-utils`, solo Josemi: no hay `sudo` para el agente). No hace falta en este plan, pero el Plan 4 (importación de PDF) usa `pdftotext -layout`, y la herramienta de lectura de PDF por páginas necesita `pdftoppm`. Se pide ya para que no bloquee más adelante.
 3. **Claves gratuitas de cotizaciones** solo si el spike de la Task 2 lo decide así (ver su registro de decisión). El plan se detiene en ese punto y se lo dice a Josemi.
 
@@ -22,56 +22,64 @@ Todas las tareas las cumplen implícitamente; los valores salen de la spec.
 
 - Repositorio: Python, ficheros en inglés, comandos y mensajes de commit en inglés. Cada commit con `git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit` (dirección noreply de GitHub, nunca el Gmail) más los trailers que dé el encargo. Nunca `git push`, nunca abrir PR.
 - Procedencia en cada valor: `source`, `document` (número de accesión), `concept`, periodo y `fiscal_year`. `fiscal_year` es la etiqueta del propio emisor, tomada del informe anual cuyo periodo es ese; **nunca** el `fy` del hecho (en los datos de la SEC `fy` describe el informe, no el hecho).
-- Estados: `official`, `official_inconsistent`, `pdf_checked`, `pdf_checked_partial`, `pdf_single`, `conflict`, `unverified`, `missing`, `not_meaningful`. Marcas: `estimate`, `judgement`, `restated`, `basis_break`. Los estados `missing`, `unverified`, `conflict` y `not_meaningful` llevan `value = None` y un `reason`. **No existe ningún camino de código que rellene un hueco con una estimación.**
+- Estados: `official`, `official_inconsistent`, `pdf_checked`, `pdf_checked_partial`, `pdf_single`, `conflict`, `unverified`, `missing`, `not_meaningful`. Marcas: `estimate`, `judgement`, `carve_out`, `interim`, `restated`, `basis_break`. Los estados `missing`, `unverified`, `conflict` y `not_meaningful` llevan `value = None` y un `reason`. **No existe ningún camino de código que rellene un hueco con una estimación.** Los motivos que escriben varios módulos son constantes de `model.py` (`NOT_TAGGED`, `NO_FILING_FOR_YEAR`, `NO_MAPPING`, `SPLIT_ADJUSTMENT_UNKNOWN`, `INSUFFICIENT_HISTORY`), para que no se desincronicen.
 - Importes siempre `Decimal` (el JSON se lee con `parse_float=Decimal`), nunca `float`. Las cifras XBRL se guardan en valor absoluto (escala 1).
 - Un fallo de red o de fuente se dice con claridad; **sin respaldo silencioso a otra fuente**. Un documento que no se puede bajar queda anotado como `source_unavailable:<detalle>` en la exploración de extensiones.
-- Una `override` se guarda `pending`; solo `valor override approve <id>` la activa. Mientras está pendiente, las cifras que dependen de ella salen `missing` con `reason = override_pending`.
-- Interfaz de línea de comandos: JSON por stdout, tabla legible con `--table`; los errores también salen en JSON con código de salida (0 correcto, 1 error, 2 empresa ambigua, 3 fuera de alcance). Nombres de las órdenes tal como en la spec: `find`, `fetch`, `accounts`, `gaps`, `override`, `override approve`; `status` es la orden de lectura que la spec pide para el servidor MCP.
+- **Una `override` no pasa por ninguna aprobación** (Josemi, 2026-10-21; la aplica la skill): queda activa desde que se crea y rige a partir del siguiente `fetch`. Lo que la mantiene honesta es que se ve y se puede deshacer: toda cifra que depende de una lleva la marca `judgement` (J) y `detail.override_id`; `valor gaps` las lista todas con su justificación y su marca `semantic`; el interrogatorio del Plan 7 pregunta por cada una; `valor override remove <id>` la da de baja (se conserva la fila con `removed_at`) y sus cifras vuelven a `missing:no_mapping`.
+- Los hechos de los informes trimestrales posteriores al último informe anual **no se tiran**: se guardan marcados `interim`, con su duración, y quedan fuera de la serie de diez años (`Store.facts` los excluye si no se pide lo contrario). Nada se deriva ni se anualiza en este plan.
+- Interfaz de línea de comandos: JSON por stdout, tabla legible con `--table`; los errores también salen en JSON con código de salida (0 correcto, 1 error, 2 empresa ambigua, 3 fuera de alcance). Nombres de las órdenes tal como en la spec: `find`, `fetch`, `accounts`, `gaps`, `override`, `override remove`; `status` es la orden de lectura que la spec pide para el servidor MCP. `latest`, `metrics`, etc. son de planes posteriores (hoja de ruta).
 - SEC: User-Agent descriptivo con contacto, tomado de la configuración local; como máximo 10 peticiones por segundo (`min_interval = 0.11`). Los datos locales (caché, base de datos, documentos) viven fuera del repositorio.
 - Las pruebas **nunca** tocan la red. Los datos congelados son una caché de disco pre-rellenada leída en modo `offline`.
 - Alcance de este plan: solo empresas SEC con `us-gaap`; las financieras (SIC 6000–6799) y los emisores SEC que reportan en IFRS se rechazan con `out_of_scope` y el motivo.
 
-## Decisiones que toma este plan (no están en la spec)
+## Decisiones que toma este plan (no están en la spec, o la precisan)
 
-1. **El plan de cuentas tiene 80 líneas**, no «unas 60»: separar las líneas que la spec agrupa (dividendos, recompras, deuda emitida/amortizada, amortizaciones por tipo) evita derivar nada. La lista final está en `src/valor/data/chart.toml`.
-2. **Solo se mapea `us-gaap`.** Un emisor SEC que reporta en `ifrs-full` (p. ej. un 20-F) se rechaza como `out_of_scope` hasta el Plan 3.
-3. **Sin sumas de componentes ni derivaciones.** Si el emisor no etiqueta una línea con un concepto candidato, la línea sale `missing` con `reason = not_tagged`. Las reglas de suma (deuda = corto + largo, etc.) llegan con el Plan 3, donde el mapeo IFRS las necesita igualmente.
-4. **Tolerancia de redondeo de las identidades.** Cada cifra se supone redondeada a su unidad más gruesa visible (tope 1e6, mínimo 3 cifras significativas para suponer redondeo) y la tolerancia es la suma de las medias unidades de los términos. El tope y el mínimo evitan que 1.000.000 se tome por «redondeado al millón».
-5. **«Empresa financiera» = SIC 6000–6799**, incluidos los 65xx (inmobiliarias) hasta que el Plan 3 decida.
+1. **El plan de cuentas tiene 83 líneas**, no «unas 60»: separar las líneas que la spec agrupa (dividendos, recompras, deuda emitida/amortizada, amortizaciones por tipo) evita derivar nada, y tres más (efectivo restringido, fondos de clientes y sus obligaciones) salen de la regla de la spec sobre fondos de clientes (decisión 20). La lista está en `src/valor/data/chart.toml`; **el Plan 2 la revisa y la cierra** con las métricas a la vista.
+2. **Solo se mapea `us-gaap`.** Un emisor SEC que reporta en `ifrs-full` (p. ej. un 20-F) se rechaza como `out_of_scope` hasta el Plan 3 (hay una prueba de ese rechazo: sin ella, el emisor saldría como «empresa sin datos»).
+3. **Sin sumas de componentes ni derivaciones.** Si el emisor no etiqueta una línea con un concepto candidato, la línea sale `missing` con `reason = not_tagged`. Las reglas de suma (deuda = corto + largo, fondos de clientes corrientes + no corrientes…) llegan con el Plan 2 —las que las métricas necesitan— y el Plan 3 —las que el mapeo IFRS necesita—.
+4. **Tolerancia de redondeo.** Cada cifra se supone redondeada a su unidad más gruesa visible (tope 1e6, mínimo 3 cifras significativas para suponer redondeo: así 1.000.000 no se toma por «redondeado al millón»). Dos reglas, y cada una es la de la spec: para decir que dos informes dan *el mismo valor* (`same_value`), media unidad de la más gruesa de las dos cifras; para las *identidades contables*, **una unidad del último dígito de cada término sumado** (spec, «one unit of the last reported digit per summed line»).
+5. **«Empresa financiera» = SIC 6000–6799**, incluidos los 65xx (inmobiliarias) hasta que el Plan 3 decida. Fondos de clientes y efectivo restringido no hacen financiera a una empresa (decisión 20): el Plan 3 comprobará que Pluxee no se excluye por esto.
 6. **Una identidad que falla marca como `official_inconsistent` todas las cifras `official` de ese estado financiero y ese año**, con `detail.failed_identities`. No intenta adivinar cuál de las cifras es la mala.
-7. **Variantes de identidad para emisores sin minoritarios** (`skip_if_untagged` / `only_if_untagged`): si no etiquetan `total_equity` ni `minorities_bs`, el balance se comprueba con `equity_attrib`. Sin esto, un balance descuadrado pasaba sin ser comprobado.
-8. **`override approve` exige un terminal interactivo** (escribir el número de la override) o `--non-interactive`, que queda registrado en `approved_via` y se mostrará en la Ficha. Técnicamente no se puede impedir que la skill lo ejecute con la bandera; el control real es el rastro de auditoría. **Riesgo sin comprobar:** la spec dice que Josemi lo ejecuta con `!` en Claude Code; si ese modo no da un terminal interactivo, la comprobación de terminal rechazará también a Josemi y tendrá que pasar él mismo `--non-interactive`. Se prueba en la primera aprobación real, antes de fiarse.
-9. **Inline XBRL solo para la exploración de extensiones.** Los informes sin inline XBRL (antes de 2019–2021) quedan anotados como `no_inline_xbrl`; el rastreo de la instancia XBRL anterior a iXBRL se deja al Plan 3.
-10. **Solo se usan informes anuales** (`10-K`, `10-K405`, `10-KT`, `20-F`, `40-F`; las enmiendas `/A` cuentan para elegir valores pero no para etiquetar años). Los periodos de transición de `10-KT` no duran 12 meses y por tanto no entran como año (350–380 días); el Plan 2 los marcará en las medias.
-11. **Reexpresión.** Gana el informe más reciente; dos valores distintos para el mismo periodo = `restated` conservando el original; tres o más = `conflict`; dos conceptos candidatos con valores distintos = `conflict`.
-12. **Splits detectados por el motor**, no por una lista externa: un salto de recuento de acciones con ratio redondo entre dos informes consecutivos delimita el evento (fecha del informe anterior, fecha del posterior). Las cifras por acción se ajustan por el factor de base o salen `missing` con `reason = split_adjustment_unknown` si caen dentro del intervalo. Una diferencia explicada por el split no se marca `restated` (queda en `detail.split_restated`).
-13. **Fallo total de la fuente.** Si `companyfacts` no se puede bajar, `fetch` falla con error y no guarda nada; la spec habla de años `missing` con `source_unavailable`, que aquí solo se aplica a los documentos. Es una interpretación: un año a medias por un fallo de red sería peor que ningún dato.
-14. **Aún no hay registro de cambios de base contable** (`basis_break`: IFRS 16, ASC 842, IFRS 15…). La marca existe en el modelo, pero nada la activa en este plan; la spec pide registrar esos eventos por empresa y año y marcar las medias que los cruzan, y queda para el Plan 2 (métricas) y el Plan 3 (IFRS).
-15. **Los datos reales de las pruebas doradas no los pudo capturar el planificador** (la SEC rechazó su petición y no se falsea una identidad). La Task 18 trae la herramienta de captura y las tablas esperadas, escritas de memoria a partir de los 10-K: el ejecutor **debe verificarlas contra el propio informe** antes de fiarse de ellas.
+7. **Variantes de identidad para emisores sin minoritarios** (`skip_if_untagged` / `only_if_untagged`): si no etiquetan `total_equity` ni `minorities_bs`, el balance se comprueba con `equity_attrib`. Sin esto, un balance descuadrado pasaba sin ser comprobado. Y el fetch dice qué identidades **pasaron** (`identities_passed`), no solo cuáles fallaron: una identidad cuyo dato falta se omite, no se aprueba.
+8. **Overrides sin aprobación (spec `337b8ea`).** `valor override <empresa> <concepto|etiqueta> <línea> --from --to --reason "…" [--semantic] [--sign 1|-1]` crea la override activa. (a) `--semantic` guarda un booleano que sale en cada cifra (`detail.override_semantic`) y en `gaps`. (b) El **signo** ya no está fijado a +1: por omisión es el de la primera candidata de la línea (`Mapping.default_sign`: un capex etiquetado en positivo sale negativo), y `--sign` lo fuerza. (c) Dos overrides activas con la misma empresa, clave y periodos se rechazan, y una retirada libera su clave. (d) `remove` es baja lógica; se conserva la fila marcada para que sus cifras digan `missing:no_mapping` (y no «sin etiquetar») y `gaps` siga mostrando la historia. No hay barrera técnica alguna entre el modelo y la base de datos (comparten usuario Unix): lo que se defiende es la visibilidad y el ataque posterior, que es lo que la spec decidió.
+9. **Inline XBRL solo para la exploración de extensiones.** Los informes sin inline XBRL (antes de 2019–2021) quedan anotados como `no_inline_xbrl`; el rastreo de la instancia XBRL anterior a iXBRL se deja al Plan 3. El parser se prueba, además de con HTML sintético, con **un documento principal real de Apple** (FY2023, recortado a la cabecera y a los hechos), guardado con los datos congelados.
+10. **Solo se usan informes anuales** (`10-K`, `10-K405`, `10-KT`, `20-F`, `40-F`; las enmiendas `/A` cuentan para elegir valores pero no para etiquetar años). Los periodos de transición de `10-KT` no duran 12 meses y por tanto no entran como año (350–380 días, con pruebas en 349/350/380/381 días); el Plan 2 los marcará en las medias. Los hechos de **10-Q** no se usan para la serie anual (un 10-Q repite el balance de cierre del año anterior y acabaría siendo «el informe más reciente» de ese periodo); sí se guardan aparte (decisión 19).
+11. **Reexpresión (es la regla de la spec, con tres precisiones).** Gana el informe más reciente; dos valores distintos para el mismo periodo = `restated` conservando el original; tres o más = `conflict`; dos conceptos candidatos con valores distintos = `conflict`. Precisiones: (a) el conflicto entre conceptos solo cuenta entre los que **reporta el informe más reciente**; un concepto que el emisor abandonó (`Revenues` → `RevenueFromContractWith…`) es historia: sus valores entran en la comprobación de reexpresión del concepto vigente, no compiten con él (lo pidió la spec: «a concept change between years is recorded per year»; sin esto, todo cambio de concepto era un `conflict` falso); (b) un valor que vuelve al original (A, B, A) sigue siendo `restated`, con `detail.reverted`; (c) el conflicto entre informes lista **todos** los valores distintos con su informe.
+12. **Splits.** Los detecta el motor, no una lista externa. (a) Entre informes anuales consecutivos: un salto de recuento de acciones con ratio redondo delimita el evento (fecha del informe anterior, fecha del posterior); las cifras por acción se ajustan por el factor de base, o salen `missing` con `reason = split_adjustment_unknown` si caen dentro del intervalo. Una diferencia explicada por el split no se marca `restated` (`detail.split_restated`). (b) **Después del último informe anual** no hay segundo informe donde ver el salto: se compara `dei:EntityCommonStockSharesOutstanding` de la portada más reciente con el recuento del último 10-K (`COVER_JUMP = 1,4`, es decir, desde 3:2). Resultado `ok`, `jump` (todas las cifras por acción salen `missing:split_adjustment_unknown`) o `not_available`; queda en `company.detail.share_count_check` y en el informe del `fetch`. **Desviación de vocabulario:** la spec dice que un año sin ajuste establecido es `unknown`; `unknown` no es un estado de la spec, así que aquí es `missing` con ese motivo. **Límites declarados:** un emisor con varias clases de acciones (GOOGL) o un split inferior a 1,4 (5 por 4) da `ok`/`not_available` y no se ve; el Plan 2 lo cruza con el historial de splits de la fuente de cotización y se niega a mezclar cifras por acción con una cotización si `share_count_check` no es `ok`.
+13. **Fallo total de la fuente.** Si `companyfacts` no se puede bajar (o llega truncado o con otra forma), `fetch` falla con un error JSON que nombra la entrada de caché que borrar y no guarda nada. La spec («Errors») dice que los años afectados son `missing` con `source_unavailable` y que la ejecución continúa. **No lo contradice** en lo que la regla protege —un hueco se declara con su causa y nunca se rellena ni se calla—, y se cumple a la letra donde hay algo que continuar: documentos no descargables y páginas de archivo ilegibles quedan como `source_unavailable` por año/anotación y el `fetch` sigue. Lo que sí es una lectura propia: si lo único que falla es `companyfacts`, no hay ningún dato con el que seguir, y escribir «todos los años `missing`» **borraría datos buenos de un `fetch` anterior** (`replace_facts` sustituye); por eso se para con el error. Se lo señalo a Josemi como ambigüedad de la spec.
+14. **Aún no hay registro de cambios de base contable** (`basis_break`: IFRS 16, ASC 842, IFRS 15…). La marca existe en el modelo, pero nada la activa en este plan; la spec pide registrar esos eventos por empresa y año y marcar las medias que los cruzan. Está en la hoja de ruta: eventos US GAAP en el Plan 2 (métricas) e IFRS en el Plan 3, con el año de adopción de la NIIF 16 como prueba (spec, «Testing»).
+15. **Las tablas doradas no se escriben de memoria sin comprobar.** `tests/golden_tables.py` guarda las cifras, `tools/verify_golden_sources.py` las busca una a una en el estado financiero del propio 10-K (fila y columna fijadas) y escribe `tests/golden/SOURCES.md` con informe, estado financiero y fila de cada celda; `test_golden_sources` falla si falta una fila, si una celda no se encontró o si sobra una. La Task 18 exige rellenarlo **antes** de que las pruebas doradas cuenten. El planificador ejecutó todo esto el 2026-10-21 en una copia de trabajo: las 65 celdas aparecen en su 10-K, y la verificación cazó una cifra mal recordada (el beneficio neto de Coca-Cola de 2022 es 9.571, no 9.771). Lo que la verificación **no** puede hacer es validar que el motor lea bien un concepto que ninguna tabla cubre: eso lo vigilan las pruebas del propio motor.
+16. **Mapeo: segundos candidatos «con puerta» (`unless_tagged`).** La spec dice que dos conceptos con valores distintos son un `conflict`; con datos reales eso saltaba por conceptos que **no son sinónimos** (`InterestExpenseDebt` es una nota; `ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost` es una parte). Un segundo candidato que significa algo más estrecho se declara con `unless_tagged = [...]`: es un respaldo para quien no etiqueta el primero, nunca un rival. Los sinónimos de verdad (dos conceptos para lo mismo) siguen entrando en conflicto. **`net_profit`:** `ProfitLoss` si el emisor lo etiqueta; si no, `NetIncomeLoss` **solo cuando no etiqueta ningún concepto de minoritarios**; `net_profit_attrib` es siempre `NetIncomeLoss`. Así Apple (sin minoritarios) tiene beneficio neto, Coca-Cola (con minoritarios, `ProfitLoss` 10.703 frente a 10.714 atribuible) no confunde las dos líneas, y un emisor con minoritarios sin `ProfitLoss` deja la línea `missing` en vez de poner la cifra equivocada.
+17. **Clave del hecho y esquema versionado.** La clave única es (empresa, línea, inicio, fin, fuente, documento): la spec pide una fila por documento fuente, y el inicio permite guardar a la vez el trimestre y los nueve meses de un 10-Q. La base lleva `PRAGMA user_version` y una lista ordenada de migraciones (`MIGRATIONS[i]` lleva de i a i+1; los planes 4 y 5 añaden las suyas, nunca editan una publicada); una base de una versión más nueva no se abre.
+18. **Arrendamientos.** `lease_current` / `lease_noncurrent` / `lease_interest` / `lease_principal_paid` se mapean a conceptos de **arrendamiento financiero** (`FinanceLease…`), porque la spec trata los financieros como los de la NIIF 16 y no ajusta los operativos de US GAAP (cuyo coste ya está en los gastos de explotación). Si no, el pasivo incluía operativos y el interés solo financieros. Los operativos no se grafían en este plan; el Plan 2 decide si hace falta una línea aparte.
+19. **Periodos intermedios: se guardan, no se derivan.** `interim.py` guarda los hechos de 10-Q posteriores al último informe anual, marcados `interim`, con su inicio y su fin (el trimestre y los meses acumulados conviven), `detail.months` y el `fiscal_year` del emisor. Los mismos mapeo y reglas de selección que la serie anual (incluido el conflicto entre conceptos). Un 10-Q anterior al último informe anual no se guarda, ni el balance de cierre que un 10-Q repite. Si la portada muestra un split, las cifras por acción intermedias salen `missing:split_adjustment_unknown`. **No** se calcula el trimestre aislado (9M − 6M), ni el LTM, ni nada anualizado, ni hay identidades sobre el intermedio; eso es `valor latest` del Plan 2.
+20. **Fondos de clientes y efectivo restringido (spec `caaa0b7`).** `restricted_cash`, `client_funds_assets` y `client_funds_obligations` son líneas aparte con `client_funds = true`; el plan de cuentas rechaza que una de ellas sea además `liquid`, y ningún concepto alimenta a la vez `cash` y una de ellas. Solo se mapea el total (`RestrictedCashAndCashEquivalents…`, `FundsHeldForClients`); no existe un elemento US GAAP para las obligaciones (ADP y Paychex usan extensiones): llegan a `gaps` como extensiones sin mapear y se mapean con una override. La separación corriente/no corriente y que las obligaciones no cuenten como deuda financiera son del Plan 2.
+21. **`accounts` dice la historia corta.** Su salida lleva `history` (`requested`, `with_data`, `first`, `short`): un historial corto (una escisión, una salida a bolsa reciente) se dice, nunca se rellena; los años anteriores al primer informe son `missing:no_filing_for_year`. Las métricas que necesiten más años y no los tengan darán `missing:insufficient_history` en el Plan 2 (el motivo ya existe en `model.py`).
 
 ## Review Focus
 
-Cinco entradas que la spec implica, que ninguna tarea de «camino feliz» ejercita y que es más probable que le estallen a Josemi; cada una tiene su prueba en la tarea que posee el código (entre paréntesis).
+Seis entradas que la spec implica, que ninguna tarea de «camino feliz» ejercita y que es más probable que le estallen a Josemi; cada una tiene su prueba en la tarea que posee el código (entre paréntesis).
 
-1. **Ticker de doble clase** (GOOG/GOOGL, BRK.A/BRK.B): deben resolver a una sola empresa, no a «ambigua» (Task 10).
+1. **Ticker de doble clase** (GOOG/GOOGL, BRK.A/BRK.B): deben resolver a una sola empresa, no a «ambigua», y `BRK.B` (como lo escribe cualquiera) debe encontrar la clase que la SEC lista como `BRK-B` (Task 10).
 2. **Empresa con pérdidas y patrimonio negativo** (recompras, pérdidas acumuladas): un patrimonio negativo legítimo no puede salir `official_inconsistent` (Task 15).
 3. **Registrante sin informe anual todavía** (salida a bolsa reciente, solo 10-Q): error claro `no_annual_reports`, sin guardar nada ni producir una tabla vacía (Task 17).
-4. **Entrada de caché truncada, o la SEC rechaza con 403/429** por un User-Agent malo: error claro que nombra `VALOR_SEC_USER_AGENT`, nunca un traceback ni una respuesta de error guardada en caché (Task 8).
-5. **Repetir `fetch`**: reemplaza las cifras en vez de duplicarlas y una override aprobada sobrevive (Task 17).
+4. **Entrada de caché truncada** (`submissions`, `companyfacts` o la tabla de tickers) **o la SEC rechaza con 403/429** por un User-Agent malo: error claro que nombra la entrada que borrar o `VALOR_SEC_USER_AGENT`, nunca un traceback ni una respuesta de error guardada en caché (Tasks 8 y 17).
+5. **Repetir `fetch`**: reemplaza las cifras en vez de duplicarlas, y una override (activa o retirada) no se toca: la activa rige en el `fetch` siguiente y la retirada deja sus cifras en `missing:no_mapping` (Task 17).
+6. **Split después del último informe anual**: sin segundo informe no hay salto que ver; la portada lo delata y las cifras por acción salen `missing:split_adjustment_unknown`, no en la base antigua con estado `official` (Task 14).
 
 ## Hoja de ruta: siete planes
 
-La spec cubre siete subsistemas independientes; en un solo documento el plan sería inmanejable (la sola pieza SEC ya ocupa este). Se propone dividirla así, cada plan con software probado por sí solo; **solo este Plan 1 está escrito**, los demás se escriben cuando el anterior esté fusionado y sus decisiones registradas.
+La spec cubre siete subsistemas independientes; en un solo documento el plan sería inmanejable (la sola pieza SEC ya ocupa este). Se propone dividirla así, cada plan con software probado por sí solo; **solo este Plan 1 está escrito**, los demás se escriben cuando el anterior esté fusionado y sus decisiones registradas. **Todo lo que este plan aplaza figura en la tabla con el plan que lo recoge.**
 
 | Plan | Contenido | Puntos abiertos de la spec que cierra |
 |---|---|---|
-| 1 (este) | Cimientos, cuatro spikes, vía SEC (`find`, `fetch`, `accounts`, `gaps`, `override`, `status`) | fuentes de cotización, forma de filings.xbrl.org, independencia de la lectura de PDF, WeasyPrint |
-| 2 | Métricas, cotización y divisas (BCE), Graham, `compare`, `report-tables` | lista final de líneas y tabla de comprobaciones por línea |
-| 3 | ESEF/UKSEF, mapeo IFRS, GLEIF/ISIN, precedencia entre fuentes, rastreo de instancias anteriores a iXBRL, regla de etiqueta de año fiscal ESEF, detección de financieras no SEC, reglas de suma de deuda | fuente del código sectorial para empresas no SEC; líneas «solo en notas» en ESEF; primer año ESEF de cada empresa |
-| 4 | Importación de PDF (`pdf-import`, comprobaciones 0–4, cuarentena) | dónde está el archivo de PDF de cada empresa de prueba y si tiene capa de texto |
-| 5 | `render-note`, `check-note`, almacén de instantáneas web, servidor MCP de solo lectura | – |
-| 6 | Informe PDF (`render-pdf`, `check-pdf`) | – |
-| 7 | Skill, investigación cualitativa, interrogatorio, y la ejecución real de punta a punta (una empresa de EE. UU. y una de la UE) revisada con `expert-witness` | – |
+| 1 (este) | Cimientos, cuatro spikes, vía SEC (`find`, `fetch`, `accounts`, `gaps`, `override`, `override remove`, `status`); hechos de 10-Q guardados con la marca `interim`; fondos de clientes como líneas aparte; marcas `carve_out`/`interim` y motivo `insufficient_history` en los tipos; datos reales de Apple y Coca-Cola con documento iXBRL real | fuentes de cotización, forma de filings.xbrl.org, cómo se lee un PDF (la medición no prueba independencia: decide rasterizar siempre, ver la decisión 0003), WeasyPrint |
+| 2 | Métricas (con `missing:insufficient_history` cuando faltan años); **`valor latest`** sobre los hechos `interim` guardados (SEC): trimestre aislado como 9M − 6M solo con la misma base, **LTM** = último año + acumulado − acumulado anterior, nunca anualizar, identidades sobre el intermedio; cotización y divisas (BCE); Graham; `compare`; `report-tables`. Además: registro de `basis_break` de US GAAP (ASC 842, ASC 606); reglas de suma (deuda, fondos de clientes corrientes/no corrientes) y que las obligaciones de fondos de clientes no sean deuda financiera; si hace falta una línea para arrendamientos operativos; la prueba de una empresa **cíclica** de la SEC; cruce de los splits con el historial de la fuente de cotización y negativa a mezclar cifras por acción con una cotización si `share_count_check` no es `ok` (cubre el emisor multiclase y los splits inferiores a 3 por 2, que la portada no ve) | lista final de líneas (hoy 83) y tabla de comprobaciones por línea |
+| 3 | ESEF/UKSEF, mapeo IFRS, GLEIF/ISIN, precedencia entre fuentes, rastreo de instancias anteriores a iXBRL, regla de etiqueta de año fiscal ESEF, detección de financieras no SEC (sin excluir a Pluxee por sus fondos de clientes), reglas de suma de deuda IFRS, `basis_break` IFRS (NIIF 16, 15, 9) con una prueba del año de adopción; empresas de prueba **Inditex** y una **británica** sobre datos congelados; **Pluxee** por la vía ESEF (cierre en agosto, ESEF francés); periodos intermedios de la UE que el emisor etiquete en XBRL | fuente del código sectorial para empresas no SEC; líneas «solo en notas» en ESEF; primer año ESEF de cada empresa |
+| 4 | Importación de PDF (`pdf-import`, comprobaciones 0–4, cuarentena), tabla de etiquetas de filas → líneas del plan (la vía por etiqueta de las overrides), informes semestrales y trimestrales de la UE por PDF (comprobación 2 con el informe del año anterior), años escindidos (`carve_out`) desde el folleto de Pluxee, lectura rasterizada por la decisión 0003 | dónde está el archivo de PDF de cada empresa de prueba y si tiene capa de texto |
+| 5 | `render-note`, `check-note`, almacén de instantáneas web, servidor MCP de solo lectura; las líneas del periodo más reciente y la lista de overrides con su justificación y su marca `semantic` en la Ficha | – |
+| 6 | Informe PDF (`render-pdf`, `check-pdf`), con la sección del periodo más reciente | – |
+| 7 | Skill, investigación cualitativa, **interrogatorio (una pregunta obligatoria por override, `semantic` incluidas; las «no respaldadas» se retiran con `override remove`)**, y la ejecución real de punta a punta (una empresa de EE. UU. y **Pluxee como prueba final**, con la comparación ciega con el análisis de Josemi) revisada con `expert-witness` | – |
 
 ---
 
@@ -81,16 +89,16 @@ Todo el código vive en `src/valor/`; cada fichero tiene una responsabilidad.
 
 | Fichero | Responsabilidad |
 |---|---|
-| `model.py`, `numbers.py` | `Source`, `Status`, `Flag`, `Fact` (con las reglas de los estados nulos); tolerancia de redondeo |
-| `store.py` | SQLite: empresa, hecho, hueco, documento, override |
+| `model.py`, `numbers.py` | `Source`, `Status`, `Flag`, `Fact` (con las reglas de los estados nulos), constantes de motivo; tolerancia de redondeo |
+| `store.py` | SQLite con esquema versionado: empresa, hecho (clave con documento e inicio, columna `interim`), hueco, documento, override |
 | `config.py`, `http.py` | configuración local; descarga con caché en disco, fecha de captura, límite de ritmo, modo `offline` |
-| `chart.py`, `data/chart.toml`, `data/mapping_us_gaap.toml` | plan de cuentas y mapeo de conceptos, versionados |
+| `chart.py`, `data/chart.toml`, `data/mapping_us_gaap.toml` | plan de cuentas (83 líneas) y mapeo de conceptos, versionados; candidatos con puerta (`unless_tagged`) |
 | `sec/client.py`, `sec/facts.py`, `sec/instance.py` | índice de tickers, `submissions`, `companyfacts`, lectura de inline XBRL |
-| `periods.py`, `select.py`, `splits.py` | años fiscales del emisor; elección de valores y reexpresiones; splits |
-| `overrides.py` | overrides pendientes/activas y su aprobación |
-| `normalise.py`, `integrity.py` | de hechos crudos a `Fact`; identidades contables |
+| `periods.py`, `select.py`, `splits.py` | años fiscales del emisor; elección de valores y reexpresiones; splits (entre informes y por la portada) |
+| `overrides.py` | overrides activas o retiradas, con signo y marca `semantic` |
+| `normalise.py`, `interim.py`, `integrity.py` | de hechos crudos a `Fact`; cifras de 10-Q aparte; identidades contables |
 | `documents.py`, `marks.py`, `pipeline.py`, `cli.py` | documentos con texto normalizado; marcas ✓ ✓! J E; la orquestación; la CLI |
-| `fixtures.py`, `tools/capture_golden.py` | recorte y captura de los datos congelados reales |
+| `fixtures.py`, `tools/capture_golden.py`, `tools/verify_golden_sources.py`, `tests/golden_tables.py` | recorte y captura de los datos congelados reales; tablas esperadas y su verificación contra los 10-K |
 | `spikes/`, `docs/decisions/` | los cuatro spikes y su decisión escrita |
 
 ---
@@ -302,6 +310,8 @@ def test_decide_gives_a_price_only_when_two_sources_agree():
     assert decide([a, c])["status"] == "disagree" and decide([a, c])["price"] is None
     assert decide([a])["status"] == "single_source"
     assert decide([a, c, b])["status"] == "agreed"  # the third rescues the pair
+    assert decide([a, c, b])["dissent"] == ["c"]  # but the one that disagrees is named
+    assert decide([a, b])["dissent"] == []
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -406,14 +416,20 @@ def agree(a: Quote, b: Quote, tolerance: Decimal = TOLERANCE) -> bool:
 
 
 def decide(quotes: list[Quote]) -> dict[str, object]:
-    """The rule the engine will apply: two agreeing sources give a price, anything else gives none."""
+    """The rule the engine will apply: two agreeing sources give a price, anything else gives none.
+
+    A third source that disagrees with the agreeing pair does not veto it (the spec asks for two
+    independent sources to agree) but is listed as ``dissent``, so the Ficha can say so.
+    """
     if len(quotes) < 2:
         return {"status": "single_source", "price": None, "sources": [q.source for q in quotes]}
     for i, a in enumerate(quotes):
         for b in quotes[i + 1:]:
             if agree(a, b):
                 return {"status": "agreed", "price": str(to_major(a).price),
-                        "sources": [a.source, b.source]}
+                        "sources": [a.source, b.source],
+                        "dissent": [q.source for q in quotes if q is not a and q is not b
+                                    and not agree(a, q)]}
     return {"status": "disagree", "price": None, "sources": [q.source for q in quotes]}
 
 
@@ -535,7 +551,9 @@ forbids automated personal use:
 
 Rule applied (it is the rule the engine will use in Plan 2): two sources agree when their prices,
 after pence-to-pounds, are within 1 % and their currencies do not contradict; one source alone,
-or disagreement, gives `quote: null` with `reason = single_source` / `disagree`.
+or disagreement, gives `quote: null` with `reason = single_source` / `disagree`. A third source that
+disagrees with an agreeing pair does not veto it (the spec asks for two independent sources to
+agree) but is listed as `dissent`, and the Ficha says so.
 
 - Sources adopted per market: …
 - Markets that stay without a checked quote, and why: …
@@ -1127,6 +1145,11 @@ Classify every reading as `visible` (the printed figures), `layer` (the hidden o
   proven** (n = 12). Decision: still rasterise, because independence by construction is worth more
   than a sample, and it costs one function.
 
+Honest reading of the rule: both favourable branches end in «rasterise every page». The
+measurement changes the outcome only if reading B is *not* `visible` (then checks 2–3 are dropped).
+So this spike does **not** prove independence; it establishes that the picture-only route can be
+relied on, and that is what Plan 4 is built on.
+
 ## Decision
 
 State which branch applied, with the counts. …
@@ -1148,7 +1171,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 5: Spike 4: WeasyPrint y PyMuPDF para el informe PDF
 
-Las pruebas de `check-pdf` (tabla partida, resumen de más de dos páginas, tabla ancha) solo son posibles si el PDF permite saber en qué página empieza y acaba cada tabla. Se comprueba con WeasyPrint y PyMuPDF antes de diseñar el Plan 6. La spec acaba de cambiar el resumen de una a dos páginas (commit `58825ee`), y eso está en las pruebas.
+Las pruebas de `check-pdf` (tabla partida, resumen de más de dos páginas, tabla ancha) solo son posibles si el PDF permite saber en qué página empieza y acaba cada tabla. Se comprueba con WeasyPrint y PyMuPDF antes de diseñar el Plan 6. La spec acaba de cambiar el resumen de una a dos páginas (spec del 2026-10-21), y eso está en las pruebas.
 
 **Files:**
 - Create: `spikes/weasy_probe.py`, `docs/decisions/0004-weasyprint.md`
@@ -1156,7 +1179,7 @@ Las pruebas de `check-pdf` (tabla partida, resumen de más de dos páginas, tabl
 
 **Interfaces:**
 - Consumes: nada del motor.
-- Produces: `render(body_html) -> bytes`, `read(pdf) -> PageMap(pages, anchors, landscape_pages, fonts_all_embedded)`, `split_tables`, `summary_fits(page_map, max_pages=2)`, `table(...)`, `summary(lines)`; y la decisión `0004`.
+- Produces: `render(body_html, *, keep_tables_whole=True) -> bytes` (con `False` se omiten las reglas `break-inside` para tener un control negativo), `read(pdf) -> PageMap(pages, anchors, landscape_pages, fonts_all_embedded)`, `split_tables`, `summary_fits(page_map, max_pages=2)`, `table(...)`, `summary(lines)`; y la decisión `0004`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -1171,9 +1194,11 @@ pytest.importorskip("pymupdf")
 from weasy_probe import read, render, split_tables, summary, summary_fits, table  # noqa: E402
 
 
-def test_a_table_that_would_straddle_a_page_break_moves_whole_to_the_next_page():
-    # filler first, so the 25-row table starts near the bottom of page 1 and cannot fit there
-    body = "".join(f"<p>Filler {i}</p>" for i in range(38)) + table("straddler", 25)
+def test_the_break_inside_avoid_rule_is_what_keeps_a_straddling_table_whole():
+    # 29 filler lines put the start of a 25-row table near the bottom of page 1
+    body = "".join(f"<p>Filler {i}</p>" for i in range(29)) + table("straddler", 25)
+    control = read(render(body, keep_tables_whole=False))
+    assert split_tables(control) == ["straddler"]  # without the rule the table DOES split
     page_map = read(render(body))
     assert split_tables(page_map) == []
     assert page_map.anchors[("T", "straddler", "start")] == 2 and page_map.pages == 2
@@ -1245,14 +1270,16 @@ CSS = """
 @page wide { size: A4 landscape; }
 body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.35; }
 section.summary { page-break-after: always; }
-table { border-collapse: collapse; width: 100%; break-inside: avoid; }
+table { border-collapse: collapse; width: 100%; }
 caption { caption-side: top; font-weight: bold; break-after: avoid; }
 td, th { border: 0.5pt solid #444; padding: 2pt 4pt; }
-div.tbl { break-inside: avoid; }
 div.tbl.wide { page: wide; }
 h2 { break-after: avoid; }
 span.anchor { font-size: 0.1pt; color: transparent; }
 """
+
+# The rule under test, kept apart so a test can render with and without it.
+KEEP_TABLES_WHOLE = "table { break-inside: avoid; } div.tbl { break-inside: avoid; }"
 
 ANCHOR = re.compile(r"⟦([A-Z]+):([a-z0-9_]+):(start|end)⟦")
 
@@ -1278,8 +1305,9 @@ def summary(lines: int) -> str:
             f"{anchor('S', 'summary', 'end')}</section>")
 
 
-def render(body_html: str) -> bytes:
-    html = f"<html><head><meta charset='utf-8'><style>{CSS}</style></head><body>{body_html}</body></html>"
+def render(body_html: str, *, keep_tables_whole: bool = True) -> bytes:
+    css = CSS + (KEEP_TABLES_WHOLE if keep_tables_whole else "")
+    html = f"<html><head><meta charset='utf-8'><style>{css}</style></head><body>{body_html}</body></html>"
     return HTML(string=html).write_pdf()
 
 
@@ -1347,7 +1375,11 @@ Date: <fecha>. Spec open point: «WeasyPrint's handling of `break-inside: avoid`
 Observed while the plan was written (WeasyPrint under Python 3.14, 2026-10-21):
 
 - A table with `break-inside: avoid` that does not fit the rest of a page moves whole to the next
-  page (no split).
+  page (no split). **Negative control** (the test renders the same HTML twice): with 29 filler
+  lines and a 25-row table, *without* the rule the table straddles pages 1 and 2 (`split_tables`
+  = `["straddler"]`); with it, it starts on page 2. A first version of the test used 38 filler
+  lines, which pushed the table to page 2 with or without the CSS, so it could not fail for the
+  reason it claimed to test.
 - A table taller than a page **is split anyway**: CSS cannot fix it, so `check-pdf` must detect it
   (`split_tables`) and the renderer must cut long tables by sections beforehand.
 - A named `@page wide { size: A4 landscape }` gives a landscape page, **but only if the anchors
@@ -1387,15 +1419,15 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 6: Tipos centrales y tolerancia de redondeo
 
-`Fact` es la pieza que hace imposible rellenar un hueco con una estimación: construir un `missing` con valor es un error de programa. `numbers` decide cuándo dos cifras «son la misma» salvo redondeo; todas las comprobaciones posteriores lo usan.
+`Fact` es la pieza que hace imposible rellenar un hueco con una estimación: construir un `missing` con valor es un error de programa, también cuando el motivo es `insufficient_history`. `numbers` decide cuándo dos cifras «son la misma» salvo redondeo; todas las comprobaciones posteriores lo usan. Las marcas `carve_out` (año de cuentas combinadas de un folleto) e `interim` (cifra de un informe trimestral o semestral, sin auditar) existen desde aquí aunque quien las ponga llegue en tareas y planes posteriores: así no hay que tocar el tipo cuando lleguen. Los motivos son constantes porque los escriben varios módulos y una errata en uno de ellos (`not_taged`) nunca fallaría.
 
 **Files:**
 - Create: `src/valor/model.py`, `src/valor/numbers.py`
-- Test: `tests/test_model_numbers.py`
+- Test: `tests/test_model_numbers.py`, `tests/test_model.py`
 
 **Interfaces:**
 - Consumes: nada.
-- Produces: `Source`, `Status`, `Flag` (`StrEnum`), `NULL_STATUSES`, `Fact` (dataclass congelada; `__post_init__` rechaza un estado nulo con valor, un estado nulo sin `reason` y un estado con valor sin valor); `unit_of(value: Decimal) -> Decimal`, `tolerance(a, b) -> Decimal`, `same_value(a, b) -> bool`.
+- Produces: `Source`, `Status`, `Flag` (`StrEnum`; las seis marcas de la spec: `estimate`, `judgement`, `carve_out`, `interim`, `restated`, `basis_break`), `NULL_STATUSES`, los motivos compartidos `NOT_TAGGED`, `NO_FILING_FOR_YEAR`, `NO_MAPPING`, `SPLIT_ADJUSTMENT_UNKNOWN`, `INSUFFICIENT_HISTORY`, y `Fact` (dataclass congelada; `__post_init__` rechaza un estado nulo con valor, un estado nulo sin `reason` y un estado con valor sin valor); `unit_of(value: Decimal) -> Decimal`, `tolerance(a, b) -> Decimal`, `same_value(a, b) -> bool`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -1441,10 +1473,40 @@ def test_fact_null_statuses_need_reason_and_no_value():
         Fact("sec:1", "revenue", 2023, "2023-09-30", Source.SEC_XBRL, Status.OFFICIAL)
 ```
 
+Fichero `tests/test_model.py`:
+
+```python
+from decimal import Decimal
+
+import pytest
+
+from valor.model import INSUFFICIENT_HISTORY, Fact, Flag, Source, Status
+
+
+def test_flags_are_the_ones_the_spec_names():
+    assert {str(f) for f in Flag} == {
+        "estimate", "judgement", "carve_out", "interim", "restated", "basis_break"}
+
+
+def _fact(**kw):
+    base = dict(company_id="x", line_item="revenue", fiscal_year=2023, period_end="2023-12-31",
+                source=Source.SEC_XBRL, status=Status.MISSING)
+    return Fact(**{**base, **kw})
+
+
+def test_a_metric_without_enough_years_is_missing_with_its_reason_and_no_value():
+    f = _fact(line_item="revenue_cagr_10y", reason=INSUFFICIENT_HISTORY)
+    assert (f.status, f.value, f.reason) == (Status.MISSING, None, "insufficient_history")
+    with pytest.raises(ValueError):
+        _fact(value=Decimal(1), reason=INSUFFICIENT_HISTORY)  # a null status never carries a value
+    with pytest.raises(ValueError):
+        _fact()  # and always says why
+```
+
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 ```bash
-.venv/bin/python -m pytest tests/test_model_numbers.py -q
+.venv/bin/python -m pytest tests/test_model_numbers.py tests/test_model.py -q
 ```
 
 Esperado: `ModuleNotFoundError: No module named 'valor.model'`.
@@ -1488,9 +1550,21 @@ class Status(StrEnum):
 class Flag(StrEnum):
     ESTIMATE = "estimate"
     JUDGEMENT = "judgement"
+    CARVE_OUT = "carve_out"  # a year from combined (carve-out) statements, not a standalone report
+    INTERIM = "interim"  # unaudited, from a quarterly or half-year report: never in the 10 years
     RESTATED = "restated"
     BASIS_BREAK = "basis_break"
 
+
+# Why a value is null. These are plain strings (some carry a suffix, e.g. ``conflict:concepts``);
+# the ones written by more than one module are named here so that they cannot drift apart.
+NOT_TAGGED = "not_tagged"  # the filer reports the year but does not tag the line
+NO_FILING_FOR_YEAR = "no_filing_for_year"  # before the first report we have: a short history
+NO_MAPPING = "no_mapping"  # the concept is reported but nothing maps it (or an override was removed)
+SPLIT_ADJUSTMENT_UNKNOWN = "split_adjustment_unknown"
+# A metric that needs more years than exist (a 10-year CAGR for a company listed two years ago):
+# never computed on fewer years without saying so. Written by the metrics of Plan 2.
+INSUFFICIENT_HISTORY = "insufficient_history"
 
 # Statuses whose value must be null: there is no code path that fills these.
 NULL_STATUSES = frozenset(
@@ -1574,22 +1648,22 @@ def same_value(a: Decimal, b: Decimal) -> bool:
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
 
 ```bash
-.venv/bin/python -m pytest tests/test_model_numbers.py -q
+.venv/bin/python -m pytest tests/test_model_numbers.py tests/test_model.py -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `3 passed` y `All checks passed!`.
+Esperado: `5 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/valor/model.py src/valor/numbers.py tests/test_model_numbers.py
+git add src/valor/model.py src/valor/numbers.py tests/test_model_numbers.py tests/test_model.py
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: Fact model and rounding tolerance"
 ```
 
 ### Task 7: Almacén SQLite
 
-Los decimales se guardan como texto (`format(v, "f")`) para no pasar nunca por `float`, y `replace_facts` sustituye todas las cifras de una empresa y una fuente en una sola transacción: repetir `fetch` no duplica nada. La tabla de cuarentena de candidatos PDF rechazados la añade el Plan 4.
+Los decimales se guardan como texto (`format(v, "f")`) para no pasar nunca por `float`, y `replace_facts` sustituye todas las cifras de una empresa y una fuente en una sola transacción: repetir `fetch` no duplica nada. **La clave lleva el documento y el inicio del periodo** (decisión 17): dos documentos de una misma fuente pueden tener cada uno su fila, y el trimestre y los nueve meses de un 10-Q (mismo fin, distinto inicio) caben a la vez. **El esquema está versionado**: una lista ordenada de migraciones y `PRAGMA user_version`; una base de la versión anterior se actualiza conservando sus datos y una de una versión más nueva se rechaza con un error claro, para que los planes 4 y 5 puedan añadir columnas sin que `CREATE TABLE IF NOT EXISTS` las ignore en la base real de Josemi. `facts()` no devuelve las cifras `interim` salvo que se pidan (y entonces solo ellas): una cifra trimestral no debe colarse en una serie de diez años por descuido. La tabla de cuarentena de candidatos PDF rechazados la añade el Plan 4.
 
 **Files:**
 - Create: `src/valor/store.py`
@@ -1597,19 +1671,21 @@ Los decimales se guardan como texto (`format(v, "f")`) para no pasar nunca por `
 
 **Interfaces:**
 - Consumes: `Fact`, `Flag`, `Source`, `Status` de la Task 6.
-- Produces: `Company`, `Document` (dataclasses); `Store(path)` con `close()`, `transaction()`, `conn`, `upsert_company(Company)`, `company(ref) -> Company | None` (por id, ticker o CIK), `companies()`, `replace_facts(company_id, source, facts) -> int`, `facts(company_id, *, source=None) -> list[Fact]`, `upsert_document(Document)`, `documents(company_id, *, kind=None)`, `replace_gaps(company_id, gaps)`, `gaps(company_id)`. Las tablas `company`, `fact` (PK `company_id, line_item, period_end, source`), `gap`, `document` y `override`.
+- Produces: `Company`, `Document` (dataclasses), `StoreError`; `Store(path)` con `close()`, `transaction()`, `conn`, `schema_version()`, `upsert_company(Company)`, `company(ref) -> Company | None` (por id, ticker o CIK), `companies()`, `replace_facts(company_id, source, facts) -> int`, `facts(company_id, *, source=None, interim=False) -> list[Fact]`, `upsert_document(Document)`, `documents(company_id, *, kind=None)`, `replace_gaps(company_id, gaps)`, `gaps(company_id)`. Tablas `company`, `fact` (clave única: empresa, línea, inicio, fin, fuente, documento; columna `interim`), `gap`, `document` y `override` (con `sign`, `semantic` y `removed_at`). `MIGRATIONS` y `PRAGMA user_version`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
 Fichero `tests/test_store.py`:
 
 ```python
+import sqlite3
 from decimal import Decimal
 
 import pytest
 
+import valor.store as store_module
 from valor.model import Fact, Flag, Source, Status
-from valor.store import Company, Store
+from valor.store import Company, Store, StoreError
 
 
 @pytest.fixture
@@ -1633,6 +1709,7 @@ def test_company_lookup_by_ticker_id_and_cik(store):
     assert store.company("aapl").name == "Apple Inc."
     assert store.company("sec:0000320193").ticker == "AAPL"
     assert store.company("0000320193").ticker == "AAPL"
+    assert store.company("320193").ticker == "AAPL"  # an unpadded CIK finds it too
     assert store.company("nope") is None
 
 
@@ -1664,6 +1741,73 @@ def test_gaps_round_trip(store):
          "unit": "USD", "document": "0000320193-23-000106", "reason": "no_mapping"}])
     [g] = store.gaps("sec:0000320193")
     assert g["concept"] == "aapl:Foo" and g["value"] == "5"
+
+
+def test_two_documents_of_the_same_source_kind_each_keep_their_row(store):
+    a = _fact(document="0000320193-23-000106")
+    b = _fact(document="0000320193-24-000999", value=Decimal("383000000000"))
+    store.replace_facts("sec:0000320193", Source.SEC_XBRL, [a, b])
+    assert {f.document for f in store.facts("sec:0000320193")} == {a.document, b.document}
+
+
+def test_the_same_figure_from_the_same_document_twice_is_refused_even_without_a_document(store):
+    for document in ("0000320193-23-000106", None):
+        with pytest.raises(sqlite3.IntegrityError):
+            store.replace_facts("sec:0000320193", Source.SEC_XBRL,
+                                [_fact(document=document), _fact(document=document)])
+
+
+def test_a_new_database_records_its_schema_version(tmp_path):
+    s = Store(tmp_path / "v.sqlite")
+    assert s.schema_version == len(store_module.MIGRATIONS) == 1
+    s.close()
+
+
+def test_a_database_from_an_earlier_version_is_upgraded_and_keeps_its_data(tmp_path, monkeypatch):
+    path = tmp_path / "old.sqlite"
+    first = Store(path)  # version 1, as an earlier plan would have left it
+    first.upsert_company(Company("sec:1", "Old Co", ticker="OLD", cik="1"))
+    first.close()
+    later = "ALTER TABLE gap ADD COLUMN note TEXT;\nCREATE TABLE quarantine (id INTEGER PRIMARY KEY);"
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS, later])
+    upgraded = Store(path)
+    assert upgraded.schema_version == 2
+    assert upgraded.company("OLD").name == "Old Co"
+    upgraded.conn.execute("SELECT note FROM gap")  # the new column and table exist
+    upgraded.conn.execute("SELECT id FROM quarantine")
+    upgraded.close()
+    assert Store(path).schema_version == 2  # and a second open does not migrate again
+
+
+def test_a_database_written_by_a_newer_program_is_not_opened(tmp_path):
+    path = tmp_path / "new.sqlite"
+    raw = sqlite3.connect(path)
+    raw.execute("PRAGMA user_version = 99")
+    raw.close()
+    with pytest.raises(StoreError, match="newer valor"):
+        Store(path)
+
+
+def test_interim_figures_are_stored_apart_and_the_quarter_and_the_nine_months_both_fit(store):
+    annual = _fact()
+    quarter = _fact(period_start="2023-04-01", period_end="2023-06-30", fiscal_year=2023,
+                    flags=(Flag.INTERIM,), document="0000320193-23-000077")
+    nine = _fact(period_start="2022-10-01", period_end="2023-06-30", fiscal_year=2023,
+                 flags=(Flag.INTERIM,), document="0000320193-23-000077",
+                 value=Decimal("200000000000"))
+    store.replace_facts("sec:0000320193", Source.SEC_XBRL, [annual, quarter, nine])
+    assert store.facts("sec:0000320193") == [annual]  # the 10-year series never sees them
+    assert {f.period_start for f in store.facts("sec:0000320193", interim=True)} == {
+        "2023-04-01", "2022-10-01"}
+    [back] = [f for f in store.facts("sec:0000320193", interim=True) if f.value == nine.value]
+    assert back == nine and back.flags == (Flag.INTERIM,)
+
+
+def test_carve_out_and_judgement_flags_round_trip(store):
+    f = _fact(flags=(Flag.CARVE_OUT, Flag.JUDGEMENT), detail={"prospectus": "p. 112"})
+    store.replace_facts("sec:0000320193", Source.SEC_XBRL, [f])
+    [back] = store.facts("sec:0000320193")
+    assert back == f and back.flags == (Flag.CARVE_OUT, Flag.JUDGEMENT)
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -1694,7 +1838,11 @@ from typing import Any
 
 from valor.model import Fact, Flag, Source, Status
 
-SCHEMA = """
+# The database carries its schema version in ``PRAGMA user_version``. ``MIGRATIONS[i]`` takes a
+# database from version i to i + 1; later plans append their tables and columns here, never edit
+# an entry that has shipped (``CREATE TABLE IF NOT EXISTS`` alone would silently skip a new column
+# on a database created by an earlier plan).
+SCHEMA_V1 = """
 CREATE TABLE IF NOT EXISTS company (
     company_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -1727,8 +1875,16 @@ CREATE TABLE IF NOT EXISTS fact (
     reason TEXT,
     flags TEXT NOT NULL DEFAULT '[]',
     detail TEXT NOT NULL DEFAULT '{}',
-    PRIMARY KEY (company_id, line_item, period_end, source)
+    interim INTEGER NOT NULL DEFAULT 0
 );
+-- One row per (company, line item, period, source, document). ``source`` is the kind of source
+-- (sec_xbrl, pdf...) and ``document`` the filing or file it came from, so two documents of the
+-- same kind can each hold their own row, and a 10-Q's quarter and its nine months to date (same
+-- end, different start) can both be kept. A restated figure is one row whose detail keeps the
+-- original value and document.
+CREATE UNIQUE INDEX IF NOT EXISTS fact_key
+    ON fact (company_id, line_item, COALESCE(period_start, ''), period_end, source,
+             COALESCE(document, ''));
 CREATE TABLE IF NOT EXISTS gap (
     company_id TEXT NOT NULL REFERENCES company(company_id),
     concept TEXT NOT NULL,
@@ -1758,16 +1914,25 @@ CREATE TABLE IF NOT EXISTS override (
     key_kind TEXT NOT NULL CHECK (key_kind IN ('concept', 'label')),
     key TEXT NOT NULL,
     line_item TEXT NOT NULL,
+    sign INTEGER NOT NULL DEFAULT 1 CHECK (sign IN (1, -1)),
     from_period TEXT NOT NULL,
     to_period TEXT NOT NULL,
     reason TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('pending', 'active')),
+    semantic INTEGER NOT NULL DEFAULT 0 CHECK (semantic IN (0, 1)),
     created_at TEXT NOT NULL,
-    approved_at TEXT,
-    approved_via TEXT,
-    UNIQUE (company_id, key, from_period, to_period)
+    removed_at TEXT
 );
+-- Keyed by (company, concept, first and last period). A removed override frees its key.
+CREATE UNIQUE INDEX IF NOT EXISTS override_key
+    ON override (company_id, key, from_period, to_period) WHERE removed_at IS NULL;
 """
+
+
+MIGRATIONS: list[str] = [SCHEMA_V1]
+
+
+class StoreError(Exception):
+    """The database cannot be opened by this version of the program."""
 
 
 @dataclass(frozen=True)
@@ -1807,7 +1972,23 @@ class Store:
         self.conn = sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        self.conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            self.conn.close()
+            raise StoreError(
+                f"{self.path} has schema version {version} but this valor only knows "
+                f"{len(MIGRATIONS)}: it was written by a newer valor; upgrade the program, do "
+                "not point an old one at that file")
+        for number in range(version, len(MIGRATIONS)):
+            self.conn.executescript(
+                f"BEGIN;\n{MIGRATIONS[number]}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
+
+    @property
+    def schema_version(self) -> int:
+        return self.conn.execute("PRAGMA user_version").fetchone()[0]
 
     def close(self) -> None:
         self.conn.close()
@@ -1836,10 +2017,11 @@ class Store:
             )
 
     def company(self, ref: str) -> Company | None:
-        """Look a company up by company_id, ticker (case-insensitive) or CIK."""
+        """Look a company up by company_id, ticker (case-insensitive) or CIK (padded or not)."""
+        cik = ref.zfill(10) if ref.isdigit() else ref
         row = self.conn.execute(
             "SELECT * FROM company WHERE company_id = ? OR upper(ticker) = upper(?) OR cik = ?",
-            (ref, ref, ref),
+            (ref, ref, cik),
         ).fetchone()
         return _company(row) if row else None
 
@@ -1858,19 +2040,22 @@ class Store:
             db.executemany(
                 """INSERT INTO fact (company_id, line_item, fiscal_year, period_start, period_end,
                        source, status, value, unit, currency, scale, document, concept, page,
-                       label, reason, flags, detail)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       label, reason, flags, detail, interim)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 rows,
             )
         return len(rows)
 
-    def facts(self, company_id: str, *, source: Source | None = None) -> list[Fact]:
-        sql = "SELECT * FROM fact WHERE company_id = ?"
-        args: list[Any] = [company_id]
+    def facts(self, company_id: str, *, source: Source | None = None,
+              interim: bool = False) -> list[Fact]:
+        """The annual figures; ``interim=True`` asks for the quarterly ones instead, never both:
+        an interim figure must not slip into a 10-year series by accident."""
+        sql = "SELECT * FROM fact WHERE company_id = ? AND interim = ?"
+        args: list[Any] = [company_id, int(interim)]
         if source is not None:
             sql += " AND source = ?"
             args.append(str(source))
-        sql += " ORDER BY line_item, fiscal_year"
+        sql += " ORDER BY line_item, fiscal_year, period_end, period_start"
         return [_fact(r) for r in self.conn.execute(sql, args).fetchall()]
 
     # ---- documents -------------------------------------------------------------------------
@@ -1926,6 +2111,7 @@ def _fact_row(f: Fact) -> tuple[Any, ...]:
         str(f.status), None if f.value is None else format(f.value, "f"), f.unit, f.currency, f.scale,
         f.document, f.concept, f.page, f.label, f.reason,
         json.dumps([str(x) for x in f.flags]), json.dumps(f.detail, default=str, sort_keys=True),
+        int(Flag.INTERIM in f.flags),
     )
 
 
@@ -1948,7 +2134,7 @@ def _fact(row: sqlite3.Row) -> Fact:
 .venv/bin/ruff check .
 ```
 
-Esperado: `5 passed` y `All checks passed!`.
+Esperado: `12 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -1959,7 +2145,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 8: Configuración local y descarga con caché
 
-Aquí vive la regla de los datos congelados: una caché pre-rellenada leída con `offline=True` nunca toca la red y sirve incluso entradas viejas. Fuera de `offline`, una entrada caduca a los 7 días salvo que se pida `max_age_days=None` (los informes presentados son inmutables). **Review Focus 4**: una entrada truncada da un `FetchError` claro, y un 403/429 nombra `VALOR_SEC_USER_AGENT` y no se guarda.
+Aquí vive la regla de los datos congelados: una caché pre-rellenada leída con `offline=True` nunca toca la red y sirve incluso entradas viejas. Fuera de `offline`, una entrada caduca a los 7 días salvo que se pida `max_age_days=None` (los informes presentados son inmutables). **Review Focus 4**: una entrada truncada da un `FetchError` claro, y un 403/429 nombra `VALOR_SEC_USER_AGENT` y no se guarda. (Que el contenido de `submissions` o de `companyfacts` llegue truncado o con otra forma lo trata la Task 10, con el mismo tipo de error, y lo ejercita de punta a punta la Task 17.)
 
 **Files:**
 - Create: `src/valor/config.py`, `src/valor/http.py`
@@ -1967,7 +2153,7 @@ Aquí vive la regla de los datos congelados: una caché pre-rellenada leída con
 
 **Interfaces:**
 - Consumes: nada.
-- Produces: `Config(data_dir, sec_user_agent, offline)` con `cache_dir`, `db_path`, `docs_dir`; `load_config(env=None, config_file=None)`; `require_user_agent(config) -> str` (exige una arroba); `ConfigError`. `CachedFetcher(cache_dir, *, user_agent, offline, min_interval, transport, today, sleep, monotonic)` con `get(url, *, max_age_days=7) -> Fetched(url, body, fetched_on, from_cache)` y `get_json`; `seed_cache(cache_dir, url, body, fetched_on)`; `FetchError` y `OfflineMiss(FetchError)`.
+- Produces: `Config(data_dir, sec_user_agent, offline)` con `cache_dir`, `db_path`, `docs_dir`; `load_config(env=None, config_file=None)`; `require_user_agent(config) -> str` (exige una arroba); `ConfigError`. `CachedFetcher(cache_dir, *, user_agent, offline, min_interval, transport, today, sleep, monotonic)` con `get(url, *, max_age_days=7) -> Fetched(url, body, fetched_on, from_cache)` y `get_json`; `seed_cache(cache_dir, url, body, fetched_on)`; `cache_key(url)`; `FetchError` y `OfflineMiss(FetchError)`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -2346,7 +2532,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 9: Plan de cuentas y mapeo US GAAP
 
-El plan de cuentas es dato, no código: un fichero TOML versionado. Los candidatos de una línea deben ser **sinónimos verdaderos** (dos con valores distintos para el mismo periodo = `conflict`, no se elige). `sign = -1` marca los pagos del flujo de caja, que se etiquetan en positivo y se guardan en negativo. Las 80 líneas y su orden salen de la spec ampliada (decisión 1 del plan); las líneas sin candidato (`amort_other`, `other_finance_costs`) existen para los planes siguientes.
+El plan de cuentas es dato, no código: un fichero TOML versionado, con 83 líneas (decisión 1). Los candidatos de una línea deben ser **sinónimos verdaderos** (dos con valores distintos para el mismo periodo = `conflict`, no se elige); un segundo candidato que significa algo más estrecho o distinto se declara con `unless_tagged` y solo vale para quien no etiqueta el primero (decisión 16). Esa regla salió de mirar datos reales de la SEC (Apple y Coca-Cola), no de la imaginación: sin ella, conceptos de nota como `InterestExpenseDebt` hacían saltar conflictos falsos. `net_profit` es `ProfitLoss` y, solo si el emisor no etiqueta minoritarios, `NetIncomeLoss`; `net_profit_attrib` es `NetIncomeLoss` (decisión 16, con una prueba para cada caso). `sign = -1` marca los pagos del flujo de caja, que se etiquetan en positivo y se guardan en negativo. Los arrendamientos son los financieros (decisión 18). El efectivo restringido, los fondos de clientes y sus obligaciones son líneas propias, nunca `liquid` y sin ningún concepto compartido con `cash` (decisión 20). Las líneas sin candidato (`amort_other`, `other_finance_costs`, `client_funds_obligations`) existen para los planes siguientes y para las overrides.
 
 **Files:**
 - Create: `src/valor/chart.py`, `src/valor/data/chart.toml`, `src/valor/data/mapping_us_gaap.toml`
@@ -2354,7 +2540,7 @@ El plan de cuentas es dato, no código: un fichero TOML versionado. Los candidat
 
 **Interfaces:**
 - Consumes: nada.
-- Produces: `ChartLine(id, statement, kind, unit, label, liquid)`, `Chart(version, lines)` con `line(id)` e `ids()`, `Candidate(concept, sign, judgement)`, `Mapping(version, taxonomy, options, candidates)` con `for_line(id)`, `load_chart()`, `load_mapping(name, chart)`, `load_us_gaap()`, `ChartError`. Estados `is`/`bs`/`cf`; tipos `flow`/`instant`; unidades `currency`/`shares`/`per_share`.
+- Produces: `ChartLine(id, statement, kind, unit, label, liquid, client_funds)`, `Chart(version, lines)` con `line(id)` e `ids()` (rechaza una línea a la vez `liquid` y `client_funds`), `Candidate(concept, sign, judgement, unless_tagged)`, `Mapping(version, taxonomy, options, candidates)` con `for_line(id)` y `default_sign(id)`, `load_chart()`, `load_mapping(name, chart)`, `load_us_gaap()`, `ChartError`. Estados `is`/`bs`/`cf`; tipos `flow`/`instant`; unidades `currency`/`shares`/`per_share`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -2389,6 +2575,31 @@ def test_us_gaap_mapping_targets_only_known_lines_and_qualifies_concepts():
     assert mapping.options["net_change_cash_includes_fx"] is True
 
 
+def test_net_income_is_a_gated_candidate_for_net_profit_and_plain_for_the_parents_share():
+    _, mapping = load_us_gaap()
+    profit_loss, net_income = mapping.for_line("net_profit")
+    assert (profit_loss.concept, profit_loss.unless_tagged) == ("us-gaap:ProfitLoss", ())
+    assert net_income.concept == "us-gaap:NetIncomeLoss"
+    assert net_income.unless_tagged == ("us-gaap:MinorityInterest",
+                                        "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")
+    [attrib] = mapping.for_line("net_profit_attrib")
+    assert attrib.concept == "us-gaap:NetIncomeLoss" and attrib.unless_tagged == ()
+
+
+def test_lease_lines_are_finance_leases_as_the_spec_treats_them_like_ifrs_16():
+    _, mapping = load_us_gaap()
+    for line in ("lease_current", "lease_noncurrent", "rou_assets", "lease_interest",
+                 "lease_principal_paid", "dep_rou"):
+        assert all("OperatingLease" not in c.concept for c in mapping.for_line(line)), line
+        assert any("FinanceLease" in c.concept for c in mapping.for_line(line)), line
+
+
+def test_default_sign_is_the_one_of_the_lines_first_candidate():
+    _, mapping = load_us_gaap()
+    assert mapping.default_sign("capex_ppe") == -1 and mapping.default_sign("revenue") == 1
+    assert mapping.default_sign("amort_other") == 1  # no candidates: positive
+
+
 def test_every_chart_line_is_mapped_or_explicitly_empty():
     chart, mapping = load_us_gaap()
     assert set(chart.ids()) == set(mapping.candidates)
@@ -2403,6 +2614,25 @@ def test_duplicate_chart_line_is_rejected():
 def test_invalid_attributes_are_rejected():
     with pytest.raises(ChartError):
         Chart("x", (ChartLine("a", "zz", "flow", "currency", "A"),))
+
+
+def test_client_funds_and_restricted_cash_are_separate_lines_and_never_highly_liquid():
+    chart, mapping = load_us_gaap()
+    funds = {x.id for x in chart.lines if x.client_funds}
+    assert funds == {"restricted_cash", "client_funds_assets", "client_funds_obligations"}
+    assert not any(x.liquid for x in chart.lines if x.client_funds)
+    # no concept feeds both `cash` (or the cash-flow total) and a client-funds line
+    feeding_cash = {c.concept for line in ("cash", "cash_cf") for c in mapping.for_line(line)}
+    feeding_funds = {c.concept for line in funds for c in mapping.for_line(line)}
+    assert feeding_cash.isdisjoint(feeding_funds) and feeding_funds
+    # the obligations have no US GAAP element: they arrive through the extension gaps
+    assert mapping.for_line("client_funds_obligations") == ()
+
+
+def test_a_client_funds_line_cannot_be_declared_liquid():
+    bad = ChartLine("x", "bs", "instant", "currency", "X", liquid=True, client_funds=True)
+    with pytest.raises(ChartError):
+        Chart("v", (bad,))
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -2444,6 +2674,9 @@ class ChartLine:
     unit: str
     label: str
     liquid: bool = False
+    # Restricted cash, funds held for clients and the obligations that match them: reported next to
+    # cash, never cash, never subtracted in an EV or a net debt; the obligations are not debt.
+    client_funds: bool = False
 
 
 @dataclass(frozen=True)
@@ -2451,6 +2684,10 @@ class Candidate:
     concept: str  # qualified, e.g. "us-gaap:Revenues"
     sign: int = 1
     judgement: bool = False
+    # The candidate is usable for a period only when NONE of these concepts is tagged for it.
+    # Used where a concept means two things: NetIncomeLoss is "profit" only for a filer with no
+    # noncontrolling interest, and "profit attributable to the parent" otherwise.
+    unless_tagged: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -2463,6 +2700,8 @@ class Chart:
         if len(ids) != len(set(ids)):
             raise ChartError("duplicate chart line ids")
         for line in self.lines:
+            if line.client_funds and line.liquid:
+                raise ChartError(f"{line.id}: client funds can never be highly liquid")
             if line.statement not in STATEMENTS or line.kind not in KINDS or line.unit not in UNITS:
                 raise ChartError(f"invalid attributes on chart line {line.id}")
 
@@ -2485,6 +2724,11 @@ class Mapping:
 
     def for_line(self, line_id: str) -> tuple[Candidate, ...]:
         return self.candidates.get(line_id, ())
+
+    def default_sign(self, line_id: str) -> int:
+        """The sign convention of a line: that of its first candidate (-1 for cash payments)."""
+        found = self.for_line(line_id)
+        return found[0].sign if found else 1
 
 
 def _read(name: str) -> dict[str, Any]:
@@ -2515,7 +2759,8 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
             sign = raw.get("sign", 1)
             if sign not in (1, -1):
                 raise ChartError(f"{concept}: sign must be 1 or -1")
-            built.append(Candidate(concept, sign, bool(raw.get("judgement", False))))
+            gate = tuple(f"{taxonomy}:{name}" for name in raw.get("unless_tagged", ()))
+            built.append(Candidate(concept, sign, bool(raw.get("judgement", False)), gate))
         candidates[line_id] = tuple(built)
     options = {k: v for k, v in data.items() if k not in ("line", "version", "taxonomy")}
     return Mapping(data["version"], taxonomy, options, candidates)
@@ -2569,13 +2814,15 @@ lines = [
   { id = "liquid_investments", statement = "bs", kind = "instant", unit = "currency", label = "Deposits, bills, money-market funds", liquid = true },
   { id = "marketable_current", statement = "bs", kind = "instant", unit = "currency", label = "Marketable securities, current", liquid = true },
   { id = "marketable_noncurrent", statement = "bs", kind = "instant", unit = "currency", label = "Marketable securities, non-current" },
+  { id = "restricted_cash", statement = "bs", kind = "instant", unit = "currency", label = "Restricted cash (not cash)", client_funds = true },
+  { id = "client_funds_assets", statement = "bs", kind = "instant", unit = "currency", label = "Cash and investments held for clients (not cash)", client_funds = true },
   { id = "trade_receivables", statement = "bs", kind = "instant", unit = "currency", label = "Trade receivables" },
   { id = "inventories", statement = "bs", kind = "instant", unit = "currency", label = "Inventories" },
   { id = "other_current_assets", statement = "bs", kind = "instant", unit = "currency", label = "Other current assets" },
   { id = "total_current_assets", statement = "bs", kind = "instant", unit = "currency", label = "Total current assets" },
   { id = "ppe_net", statement = "bs", kind = "instant", unit = "currency", label = "PP&E, net" },
   { id = "ppe_gross", statement = "bs", kind = "instant", unit = "currency", label = "PP&E, gross" },
-  { id = "rou_assets", statement = "bs", kind = "instant", unit = "currency", label = "Right-of-use assets" },
+  { id = "rou_assets", statement = "bs", kind = "instant", unit = "currency", label = "Right-of-use assets (finance leases under US GAAP)" },
   { id = "goodwill", statement = "bs", kind = "instant", unit = "currency", label = "Goodwill" },
   { id = "other_intangibles", statement = "bs", kind = "instant", unit = "currency", label = "Other intangibles" },
   { id = "associates_investments", statement = "bs", kind = "instant", unit = "currency", label = "Investments in associates" },
@@ -2583,14 +2830,15 @@ lines = [
   { id = "total_assets", statement = "bs", kind = "instant", unit = "currency", label = "Total assets" },
   { id = "trade_payables", statement = "bs", kind = "instant", unit = "currency", label = "Trade payables" },
   { id = "st_debt", statement = "bs", kind = "instant", unit = "currency", label = "Short-term financial debt" },
-  { id = "lease_current", statement = "bs", kind = "instant", unit = "currency", label = "Current lease liabilities" },
+  { id = "lease_current", statement = "bs", kind = "instant", unit = "currency", label = "Current lease liabilities (finance leases under US GAAP)" },
   { id = "other_current_liabilities", statement = "bs", kind = "instant", unit = "currency", label = "Other current liabilities" },
   { id = "total_current_liabilities", statement = "bs", kind = "instant", unit = "currency", label = "Total current liabilities" },
   { id = "lt_debt", statement = "bs", kind = "instant", unit = "currency", label = "Long-term financial debt" },
-  { id = "lease_noncurrent", statement = "bs", kind = "instant", unit = "currency", label = "Non-current lease liabilities" },
+  { id = "lease_noncurrent", statement = "bs", kind = "instant", unit = "currency", label = "Non-current lease liabilities (finance leases under US GAAP)" },
   { id = "pension_deficit", statement = "bs", kind = "instant", unit = "currency", label = "Pension deficit" },
   { id = "provisions", statement = "bs", kind = "instant", unit = "currency", label = "Provisions" },
   { id = "other_noncurrent_liabilities", statement = "bs", kind = "instant", unit = "currency", label = "Other non-current liabilities" },
+  { id = "client_funds_obligations", statement = "bs", kind = "instant", unit = "currency", label = "Client funds obligations, vouchers and cards in circulation (not financial debt)", client_funds = true },
   { id = "total_liabilities", statement = "bs", kind = "instant", unit = "currency", label = "Total liabilities" },
   { id = "equity_attrib", statement = "bs", kind = "instant", unit = "currency", label = "Equity attributable" },
   { id = "minorities_bs", statement = "bs", kind = "instant", unit = "currency", label = "Minorities" },
@@ -2624,11 +2872,17 @@ Fichero `src/valor/data/mapping_us_gaap.toml`:
 
 ```toml
 # US GAAP candidate concepts per chart line, in order of preference.
+# One candidate per line and TOML 1.0 inline table (no line breaks inside { ... }).
 # Candidates of one line must be true synonyms: two of them with different values for the same
 # period is reported as a conflict, never resolved silently. A line that is the sum of several
 # concepts is NOT expressed here (sum rules arrive with the metrics plan).
 # sign = -1 for cash-flow payments (tagged positive, stored negative).
 # judgement = true when using that concept as the line is itself a judgement.
+# A second candidate that means something narrower or different from the first (a part of it,
+# continuing operations only, excluding restricted cash...) is gated with unless_tagged: it is
+# a fallback for filers that do not tag the first, never a rival to it.
+# unless_tagged = [...]: the candidate is skipped for any period in which one of those concepts
+# is tagged (a concept that means different things depending on the filer).
 
 version = "2026.1"
 taxonomy = "us-gaap"
@@ -2649,7 +2903,7 @@ candidates = [{ concept = "GrossProfit" }]
 [line.sga]
 candidates = [{ concept = "SellingGeneralAndAdministrativeExpense" }]
 [line.rnd]
-candidates = [{ concept = "ResearchAndDevelopmentExpense" }, { concept = "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost" }]
+candidates = [{ concept = "ResearchAndDevelopmentExpense" }, { concept = "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost", unless_tagged = ["ResearchAndDevelopmentExpense"] }]
 [line.dep_ppe]
 candidates = [{ concept = "Depreciation" }]
 [line.dep_rou]
@@ -2665,13 +2919,16 @@ candidates = [{ concept = "OtherOperatingIncomeExpenseNet" }]
 [line.ebit]
 candidates = [{ concept = "OperatingIncomeLoss" }]
 [line.interest_expense_debt]
-candidates = [{ concept = "InterestExpense" }, { concept = "InterestExpenseDebt" }]
+# InterestExpenseDebt is a note-level figure (Apple rounds it to 100 million and it differs from
+# the income-statement line): it is a fallback only for filers that do not tag InterestExpense.
+candidates = [{ concept = "InterestExpense" },
+              { concept = "InterestExpenseDebt", unless_tagged = ["InterestExpense"] }]
 [line.lease_interest]
 candidates = [{ concept = "FinanceLeaseInterestExpense" }]
 [line.other_finance_costs]
 candidates = []
 [line.finance_income]
-candidates = [{ concept = "InvestmentIncomeInterest" }, { concept = "InterestAndOtherIncome" }]
+candidates = [{ concept = "InvestmentIncomeInterest" }, { concept = "InterestAndOtherIncome", unless_tagged = ["InvestmentIncomeInterest"] }]
 [line.associates_share]
 candidates = [{ concept = "IncomeLossFromEquityMethodInvestments" }]
 [line.pretax_profit]
@@ -2682,9 +2939,15 @@ candidates = [
 [line.income_tax]
 candidates = [{ concept = "IncomeTaxExpenseBenefit" }]
 [line.discontinued_ops]
-candidates = [{ concept = "IncomeLossFromDiscontinuedOperationsNetOfTax" }, { concept = "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity" }]
+candidates = [{ concept = "IncomeLossFromDiscontinuedOperationsNetOfTax" }, { concept = "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity", unless_tagged = ["IncomeLossFromDiscontinuedOperationsNetOfTax"] }]
+# Profit including the minorities. A filer without noncontrolling interests tags only NetIncomeLoss
+# (Apple does), and for it NetIncomeLoss IS the profit; a filer with minorities (Coca-Cola) tags
+# ProfitLoss as well, and there NetIncomeLoss is the parent's share, so it must not stand in.
 [line.net_profit]
-candidates = [{ concept = "ProfitLoss" }]
+candidates = [
+  { concept = "ProfitLoss" },
+  { concept = "NetIncomeLoss", unless_tagged = ["MinorityInterest", "NetIncomeLossAttributableToNoncontrollingInterest"] },
+]
 [line.minorities_pl]
 candidates = [{ concept = "NetIncomeLossAttributableToNoncontrollingInterest" }]
 [line.net_profit_attrib]
@@ -2702,12 +2965,22 @@ candidates = [{ concept = "CommonStockDividendsPerShareDeclared" }]
 
 [line.cash]
 candidates = [{ concept = "CashAndCashEquivalentsAtCarryingValue" }]
+# Restricted cash and client funds are NEVER part of `cash`: separate lines, not liquid. Only the
+# total is mapped here; the current/noncurrent split arrives with the sum rules (Plan 2).
+[line.restricted_cash]
+candidates = [{ concept = "RestrictedCashAndCashEquivalentsAtCarryingValue" }, { concept = "RestrictedCashAndCashEquivalents", unless_tagged = ["RestrictedCashAndCashEquivalentsAtCarryingValue"] }, { concept = "RestrictedCash", unless_tagged = ["RestrictedCashAndCashEquivalentsAtCarryingValue", "RestrictedCashAndCashEquivalents"] }]
+[line.client_funds_assets]
+candidates = [{ concept = "FundsHeldForClients" }]
+# No US GAAP element exists for the obligations (ADP and Paychex use company extensions): they
+# reach `valor gaps` as unmapped extensions and are mapped with an override.
+[line.client_funds_obligations]
+candidates = []
 [line.liquid_investments]
-candidates = [{ concept = "ShortTermInvestments", judgement = true }, { concept = "OtherShortTermInvestments", judgement = true }]
+candidates = [{ concept = "ShortTermInvestments", judgement = true }, { concept = "OtherShortTermInvestments", judgement = true, unless_tagged = ["ShortTermInvestments"] }]
 [line.marketable_current]
-candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true }]
+candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true, unless_tagged = ["MarketableSecuritiesCurrent"] }]
 [line.marketable_noncurrent]
-candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" }]
+candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent", unless_tagged = ["MarketableSecuritiesNoncurrent"] }]
 [line.trade_receivables]
 candidates = [{ concept = "AccountsReceivableNetCurrent" }]
 [line.inventories]
@@ -2720,12 +2993,16 @@ candidates = [{ concept = "AssetsCurrent" }]
 candidates = [{ concept = "PropertyPlantAndEquipmentNet" }]
 [line.ppe_gross]
 candidates = [{ concept = "PropertyPlantAndEquipmentGross" }]
+# Lease lines follow the spec: US GAAP finance leases are treated like IFRS 16 leases; operating
+# leases (whose cost is already in operating expenses) are not charted in plan 1.
 [line.rou_assets]
-candidates = [{ concept = "OperatingLeaseRightOfUseAsset" }]
+candidates = [{ concept = "FinanceLeaseRightOfUseAsset" }]
 [line.goodwill]
 candidates = [{ concept = "Goodwill" }]
 [line.other_intangibles]
-candidates = [{ concept = "IntangibleAssetsNetExcludingGoodwill" }, { concept = "FiniteLivedIntangibleAssetsNet" }]
+# Finite-lived intangibles are a part of the total: a fallback when the total is not tagged.
+candidates = [{ concept = "IntangibleAssetsNetExcludingGoodwill" },
+              { concept = "FiniteLivedIntangibleAssetsNet", unless_tagged = ["IntangibleAssetsNetExcludingGoodwill"] }]
 [line.associates_investments]
 candidates = [{ concept = "EquityMethodInvestments" }]
 [line.other_noncurrent_assets]
@@ -2737,7 +3014,7 @@ candidates = [{ concept = "AccountsPayableCurrent" }]
 [line.st_debt]
 candidates = [{ concept = "DebtCurrent" }]
 [line.lease_current]
-candidates = [{ concept = "OperatingLeaseLiabilityCurrent" }]
+candidates = [{ concept = "FinanceLeaseLiabilityCurrent" }, { concept = "CapitalLeaseObligationsCurrent" }]
 [line.other_current_liabilities]
 candidates = [{ concept = "OtherLiabilitiesCurrent" }]
 [line.total_current_liabilities]
@@ -2745,7 +3022,7 @@ candidates = [{ concept = "LiabilitiesCurrent" }]
 [line.lt_debt]
 candidates = [{ concept = "LongTermDebtNoncurrent" }]
 [line.lease_noncurrent]
-candidates = [{ concept = "OperatingLeaseLiabilityNoncurrent" }]
+candidates = [{ concept = "FinanceLeaseLiabilityNoncurrent" }, { concept = "CapitalLeaseObligationsNoncurrent" }]
 [line.pension_deficit]
 candidates = [{ concept = "DefinedBenefitPensionPlanLiabilitiesNoncurrent" }]
 [line.provisions]
@@ -2768,11 +3045,11 @@ candidates = [{ concept = "CommonStockSharesIssued" }]
 candidates = [{ concept = "TreasuryStockCommonShares" }, { concept = "TreasuryStockShares" }]
 
 [line.cfo]
-candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { concept = "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations" }]
+candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { concept = "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", unless_tagged = ["NetCashProvidedByUsedInOperatingActivities"] }]
 [line.sbc]
 candidates = [{ concept = "ShareBasedCompensation" }]
 [line.capex_ppe]
-candidates = [{ concept = "PaymentsToAcquirePropertyPlantAndEquipment", sign = -1 }, { concept = "PaymentsToAcquireProductiveAssets", sign = -1 }]
+candidates = [{ concept = "PaymentsToAcquirePropertyPlantAndEquipment", sign = -1 }, { concept = "PaymentsToAcquireProductiveAssets", sign = -1, unless_tagged = ["PaymentsToAcquirePropertyPlantAndEquipment"] }]
 [line.capex_intangibles]
 candidates = [{ concept = "PaymentsToAcquireIntangibleAssets", sign = -1 }]
 [line.acquisitions]
@@ -2782,9 +3059,11 @@ candidates = [{ concept = "ProceedsFromSaleOfPropertyPlantAndEquipment" }]
 [line.other_investing]
 candidates = [{ concept = "PaymentsForProceedsFromOtherInvestingActivities", sign = -1 }]
 [line.cfi]
-candidates = [{ concept = "NetCashProvidedByUsedInInvestingActivities" }, { concept = "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations" }]
+candidates = [{ concept = "NetCashProvidedByUsedInInvestingActivities" }, { concept = "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations", unless_tagged = ["NetCashProvidedByUsedInInvestingActivities"] }]
 [line.dividends_paid]
-candidates = [{ concept = "PaymentsOfDividends", sign = -1 }, { concept = "PaymentsOfDividendsCommonStock", sign = -1 }]
+# PaymentsOfDividendsCommonStock leaves out dividend equivalents (Apple FY2017: 12,563 vs 12,769).
+candidates = [{ concept = "PaymentsOfDividends", sign = -1 },
+              { concept = "PaymentsOfDividendsCommonStock", sign = -1, unless_tagged = ["PaymentsOfDividends"] }]
 [line.buybacks]
 candidates = [{ concept = "PaymentsForRepurchaseOfCommonStock", sign = -1 }]
 [line.share_issuance]
@@ -2796,13 +3075,13 @@ candidates = [{ concept = "RepaymentsOfLongTermDebt", sign = -1 }]
 [line.lease_principal_paid]
 candidates = [{ concept = "FinanceLeasePrincipalPayments", sign = -1 }]
 [line.interest_paid]
-candidates = [{ concept = "InterestPaidNet", sign = -1 }, { concept = "InterestPaid", sign = -1 }]
+candidates = [{ concept = "InterestPaidNet", sign = -1 }, { concept = "InterestPaid", sign = -1, unless_tagged = ["InterestPaidNet"] }]
 [line.cff]
-candidates = [{ concept = "NetCashProvidedByUsedInFinancingActivities" }, { concept = "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations" }]
+candidates = [{ concept = "NetCashProvidedByUsedInFinancingActivities" }, { concept = "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations", unless_tagged = ["NetCashProvidedByUsedInFinancingActivities"] }]
 [line.fx_effect]
 candidates = [{ concept = "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents" }, { concept = "EffectOfExchangeRateOnCashAndCashEquivalents" }]
 [line.net_change_cash]
-candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect" }, { concept = "CashAndCashEquivalentsPeriodIncreaseDecrease" }]
+candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect" }, { concept = "CashAndCashEquivalentsPeriodIncreaseDecrease", unless_tagged = ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect"] }]
 [line.cash_cf]
 candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents" }]
 ```
@@ -2814,7 +3093,7 @@ candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEqu
 .venv/bin/ruff check .
 ```
 
-Esperado: `5 passed` y `All checks passed!`.
+Esperado: `10 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -2825,15 +3104,15 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 10: Acceso a la SEC: tickers, submissions, companyfacts
 
-`tests/factories.py` construye empresas **sintéticas** con la forma exacta de las cargas de la SEC (Acme Corp, ejercicio que acaba el 30 de septiembre, años 2019–2021; nunca cifras reales). Se crea aquí completo porque lo usan las tareas 10 a 18. **Review Focus 1**: GOOG y GOOGL, mismo CIK, son una sola empresa, mientras que dos CIK distintos que casan con el nombre sí son ambiguos y nunca se elige uno.
+`tests/factories.py` construye empresas **sintéticas** con la forma exacta de las cargas de la SEC (Acme Corp, ejercicio que acaba el 30 de septiembre, años 2019–2021, más dos 10-Q de 2022; nunca cifras reales). Se crea aquí completo porque lo usan las tareas 10 a 18. **Review Focus 1**: GOOG y GOOGL, mismo CIK, son una sola empresa, mientras que dos CIK distintos que casan con el nombre sí son ambiguos y nunca se elige uno; y `BRK.B`, `brk b` o `BRK/B` encuentran la clase que la SEC escribe `BRK-B` (`ticker_key` unifica los separadores). Todo contenido de `submissions` o de `companyfacts` que no se pueda leer (truncado, con otra forma) pasa por una sola función de carga y sale como `FetchError` que nombra la entrada de caché que borrar, igual que la tabla de tickers. La coincidencia de empresa se llama `CompanyMatch` (y no `Candidate`) para no confundirla con `chart.Candidate`, el candidato de mapeo.
 
 **Files:**
 - Create: `src/valor/sec/client.py`, `src/valor/sec/facts.py`
 - Test: `tests/factories.py` (apoyo de pruebas), `tests/test_sec_client.py`
 
 **Interfaces:**
-- Consumes: `CachedFetcher`, `seed_cache` (Task 8).
-- Produces: `SecClient(fetcher)` con `candidates(query) -> list[Candidate(cik, name, tickers)]`, `submissions(cik) -> Submissions(cik, name, tickers, sic, sic_description, filings, fetched_on)` (con `annual_filings()`; sigue las páginas de archivo), `companyfacts(cik) -> (bytes, date)`; `Filing(accession, form, filed, report_date, primary_document)`; `document_url(cik, filing)`; `is_financial_sic(sic)`; `pad_cik`; `ANNUAL_FORMS`; `UnsupportedQuery` (un ISIN se rechaza con mensaje claro hasta el Plan 3); `RawFact(concept, unit, start, end, value, accession, form, filed, fy, fp)` y `parse_companyfacts(body) -> (name, list[RawFact])`. En `tests/factories.py`: `seed_acme`, `seed_sec`, `seed_tickers`, `facts_payload`, `submissions_payload`, `acme_rows` y los datos de Acme Corp.
+- Consumes: `CachedFetcher`, `seed_cache`, `FetchError` (Task 8).
+- Produces: `SecClient(fetcher)` con `candidates(query) -> list[CompanyMatch(cik, name, tickers)]`, `submissions(cik) -> Submissions(cik, name, tickers, sic, sic_description, filings, fetched_on, unavailable)` (con `annual_filings()`; sigue las páginas de archivo y anota las que no se leen), `companyfacts(cik) -> (nombre, hechos, fecha)`; `Filing(accession, form, filed, report_date, primary_document)`; `document_url(cik, filing)`; `is_financial_sic(sic)`; `pad_cik`; `ticker_key(text)`; `ANNUAL_FORMS`; `UnsupportedQuery` (un ISIN se rechaza con mensaje claro hasta el Plan 3); `RawFact(concept, unit, start, end, value, accession, form, filed, fy, fp)` y `parse_companyfacts(body) -> (name, list[RawFact])`. En `tests/factories.py`: `seed_acme`, `seed_sec`, `seed_tickers`, `facts_payload`, `submissions_payload`, `acme_rows`, `acme_interim_rows` y los datos de Acme Corp.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -2850,7 +3129,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.http import seed_cache
-from valor.sec.client import URL_FACTS, URL_SUBMISSIONS, URL_TICKERS
+from valor.sec.client import URL_FACTS, URL_SUBMISSIONS, URL_SUBMISSIONS_PAGE, URL_TICKERS
 
 
 def facts_payload(cik: int, name: str, rows: list[dict[str, Any]]) -> bytes:
@@ -2868,13 +3147,19 @@ def facts_payload(cik: int, name: str, rows: list[dict[str, Any]]) -> bytes:
     return json.dumps({"cik": cik, "entityName": name, "facts": facts}).encode()
 
 
-def submissions_payload(cik: int, name: str, ticker: str, sic: str,
-                        filings: list[dict[str, str]]) -> bytes:
-    cols = {k: [f[k] for f in filings] for k in
+def _columns(filings: list[dict[str, str]]) -> dict[str, list[str]]:
+    return {k: [f[k] for f in filings] for k in
             ("accessionNumber", "filingDate", "reportDate", "form", "primaryDocument")}
+
+
+def submissions_payload(cik: int, name: str, ticker: str, sic: str,
+                        filings: list[dict[str, str]], archive_pages: tuple[str, ...] = ()
+                        ) -> bytes:
+    """``archive_pages`` are the names listed under ``filings.files`` (older filings)."""
     return json.dumps({"cik": str(cik), "name": name, "tickers": [ticker], "sic": sic,
-                       "sicDescription": "synthetic", "filings": {"recent": cols, "files": []}}
-                      ).encode()
+                       "sicDescription": "synthetic",
+                       "filings": {"recent": _columns(filings),
+                                   "files": [{"name": n} for n in archive_pages]}}).encode()
 
 
 def tickers_payload(entries: list[tuple[int, str, str]]) -> bytes:
@@ -2883,11 +3168,19 @@ def tickers_payload(entries: list[tuple[int, str, str]]) -> bytes:
 
 
 def seed_sec(cache_dir: Path, *, cik: int, name: str, ticker: str, sic: str,
-             facts: bytes, filings: list[dict[str, str]], day: str = "2026-10-21") -> None:
+             facts: bytes, filings: list[dict[str, str]], day: str = "2026-10-21",
+             archive: dict[str, list[dict[str, str]] | None] | None = None) -> None:
+    """``archive`` maps an archive page name to its filings, or to None when the page is listed
+    but cannot be read (not in the cache)."""
     padded = f"{cik:010d}"
+    archive = archive or {}
     seed_cache(cache_dir, URL_FACTS.format(cik=padded), facts, day)
     seed_cache(cache_dir, URL_SUBMISSIONS.format(cik=padded),
-               submissions_payload(cik, name, ticker, sic, filings), day)
+               submissions_payload(cik, name, ticker, sic, filings, tuple(archive)), day)
+    for page, page_filings in archive.items():
+        if page_filings is not None:
+            seed_cache(cache_dir, URL_SUBMISSIONS_PAGE.format(name=page),
+                       json.dumps(_columns(page_filings)).encode(), day)
 
 
 def seed_tickers(cache_dir: Path, entries: list[tuple[int, str, str]], day: str = "2026-10-21"):
@@ -2935,6 +3228,29 @@ def acme_rows(*, break_balance: bool = False) -> list[dict[str, Any]]:
     return rows
 
 
+def acme_interim_rows() -> list[dict[str, Any]]:
+    """Two 10-Qs of fiscal 2022, filed after the FY2021 10-K: Q1, and Q3 (which tags the quarter
+    AND the nine months, each against its prior-year period). Never real figures."""
+    rows = []
+
+    def add(concept, start, end, val, accn, filed, fp):
+        rows.append(dict(concept=concept, unit="USD", end=end, val=val, accn=accn, fy=2022,
+                         filed=filed, fp=fp, form="10-Q", **({"start": start} if start else {})))
+
+    q1 = ("0000999999-22-000001", "2022-02-01", "Q1")
+    add("Revenues", "2021-10-01", "2021-12-31", 31 * M, *q1)
+    add("Revenues", "2020-10-01", "2020-12-31", 28 * M, *q1)
+    add("Assets", None, "2021-12-31", 570 * M, *q1)
+    add("Assets", None, "2021-09-30", 560 * M, *q1)  # the year-end balance, repeated: not interim
+    q3 = ("0000999999-22-000003", "2022-08-01", "Q3")
+    add("Revenues", "2022-04-01", "2022-06-30", 33 * M, *q3)
+    add("Revenues", "2021-10-01", "2022-06-30", 94 * M, *q3)
+    add("Revenues", "2021-04-01", "2021-06-30", 30 * M, *q3)
+    add("Revenues", "2020-10-01", "2021-06-30", 85 * M, *q3)
+    add("Assets", None, "2022-06-30", 600 * M, *q3)
+    return rows
+
+
 ACME_FILINGS = [
     {"accessionNumber": ACCN[y], "filingDate": FILED[y], "reportDate": FY_END[y], "form": "10-K",
      "primaryDocument": f"acme-{FY_END[y].replace('-', '')}.htm"} for y in (2019, 2020, 2021)]
@@ -2969,10 +3285,11 @@ def acme_html(year: int, *, inline: bool = True) -> bytes:
 
 
 def seed_acme(cache_dir: Path, *, break_balance: bool = False, inline: bool = True,
-              sic: str = "3571") -> None:
+              sic: str = "3571", interim: bool = False) -> None:
     seed_tickers(cache_dir, [(ACME_CIK, "ACME", "Acme Corp"), (111, "OTHR", "Other Co")])
     seed_sec(cache_dir, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic=sic,
-             facts=facts_payload(ACME_CIK, "Acme Corp", acme_rows(break_balance=break_balance)),
+             facts=facts_payload(ACME_CIK, "Acme Corp", acme_rows(break_balance=break_balance)
+                                 + (acme_interim_rows() if interim else [])),
              filings=ACME_FILINGS)
     for year in (2019, 2020, 2021):
         seed_cache(cache_dir, acme_document_url(year), acme_html(year, inline=inline),
@@ -3024,15 +3341,34 @@ def test_exact_ticker_wins_over_name_matches(client):
     assert (c.cik, c.name) == ("0000999999", "Acme Corp")
 
 
-def test_name_search_returns_every_match_and_never_picks(client):
-    names = [c.name for c in client.candidates("acme")]
-    assert names == ["Acme Corp"]  # exact ticker
-    names = [c.name for c in client.candidates("Acme")]  # same; now by words:
-    both = client.candidates("Acme Bank")
-    assert [c.name for c in both] == ["Acme Bank Holdings"]
-    assert len(client.candidates("holdings")) == 1
+def test_a_name_shared_by_two_companies_returns_both_and_picks_neither(tmp_path):
+    seed_tickers(tmp_path, [(1, "AAA", "Northern Holdings One"), (2, "BBB", "Northern Holdings Two"),
+                            (3, "CCC", "Southern Mining")])
+    client = SecClient(CachedFetcher(tmp_path, offline=True))
+    assert [c.cik for c in client.candidates("northern holdings")] == ["0000000001", "0000000002"]
+    assert [c.name for c in client.candidates("holdings two")] == ["Northern Holdings Two"]
     assert client.candidates("zzz") == []
-    assert len(names) == 1
+
+
+def test_a_ticker_that_is_also_part_of_another_name_is_still_the_exact_ticker(client):
+    assert [c.name for c in client.candidates("ACME")] == ["Acme Corp"]  # not Acme Bank Holdings
+
+
+def test_share_class_tickers_resolve_whatever_way_the_class_is_written(tmp_path):
+    # The SEC writes Berkshire's classes as BRK-A and BRK-B; people type BRK.B.
+    seed_tickers(tmp_path, [(1067983, "BRK-B", "BERKSHIRE HATHAWAY INC"),
+                            (1067983, "BRK-A", "BERKSHIRE HATHAWAY INC"),
+                            (5, "BRK", "Brook Holdings")])
+    client = SecClient(CachedFetcher(tmp_path, offline=True))
+    for typed in ("BRK.B", "brk.b", "BRK-B", "BRK B", "BRK/B", "BRK.A"):
+        [c] = client.candidates(typed)
+        assert (c.cik, set(c.tickers)) == ("0001067983", {"BRK-A", "BRK-B"}), typed
+    assert [c.cik for c in client.candidates("BRK")] == ["0000000005"]
+
+
+def test_a_cik_is_accepted_padded_or_not(client):
+    assert [c.cik for c in client.candidates("999999")] == ["0000999999"]
+    assert [c.cik for c in client.candidates("0000999999")] == ["0000999999"]
 
 
 def test_one_candidate_per_cik_with_all_its_tickers(client):
@@ -3054,6 +3390,30 @@ def test_submissions_annual_filings_exclude_amendments_and_quarterlies(client):
         "https://www.sec.gov/Archives/edgar/data/999999/000099999923000001/acme-20230930.htm")
 
 
+ARCHIVED = [{"accessionNumber": "0000999999-15-000001", "filingDate": "2015-11-01",
+             "reportDate": "2015-09-30", "form": "10-K", "primaryDocument": "acme-20150930.htm"}]
+
+
+def test_submissions_follow_the_archive_pages_to_older_annual_reports(tmp_path):
+    seed_sec(tmp_path, cik=999999, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(999999, "Acme Corp", []), filings=FILINGS,
+             archive={"CIK0000999999-submissions-001.json": ARCHIVED})
+    sub = SecClient(CachedFetcher(tmp_path, offline=True)).submissions("999999")
+    assert [f.report_date.year for f in sub.annual_filings()] == [2015, 2023]
+    assert sub.unavailable == ()
+
+
+def test_an_archive_page_that_cannot_be_read_is_reported_and_the_recent_filings_still_count(
+        tmp_path):
+    seed_sec(tmp_path, cik=999999, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(999999, "Acme Corp", []), filings=FILINGS,
+             archive={"CIK0000999999-submissions-001.json": None})
+    sub = SecClient(CachedFetcher(tmp_path, offline=True)).submissions("999999")
+    assert [f.report_date.year for f in sub.annual_filings()] == [2023]
+    [why] = sub.unavailable
+    assert why.startswith("source_unavailable:") and "submissions-001" in why
+
+
 def test_pad_cik_and_financial_sic():
     assert pad_cik(320193) == "0000320193"
     assert is_financial_sic("6021") and is_financial_sic(6798) and is_financial_sic("6331")
@@ -3062,8 +3422,8 @@ def test_pad_cik_and_financial_sic():
 
 
 def test_parse_companyfacts_keeps_filing_attributes_and_exact_decimals(client):
-    body, _ = client.companyfacts("999999")
-    name, facts = parse_companyfacts(body)
+    name, facts, fetched_on = client.companyfacts("999999")
+    assert fetched_on == date(2026, 10, 21)
     assert name == "Acme Corp" and len(facts) == 1
     f = facts[0]
     assert f.concept == "us-gaap:Revenues" and str(f.value) == "1000"
@@ -3095,11 +3455,15 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from typing import Any, TypeVar
 
-from valor.http import CachedFetcher
+from valor.http import CachedFetcher, Fetched, FetchError
+from valor.sec.facts import RawFact, parse_companyfacts
+
+T = TypeVar("T")
 
 URL_TICKERS = "https://www.sec.gov/files/company_tickers.json"
 URL_SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik}.json"
@@ -3131,7 +3495,7 @@ def is_financial_sic(sic: str | int | None) -> bool:
 
 
 @dataclass(frozen=True)
-class Candidate:
+class CompanyMatch:
     cik: str  # 10 digits
     name: str
     tickers: tuple[str, ...]
@@ -3159,6 +3523,8 @@ class Submissions:
     sic_description: str | None
     filings: tuple[Filing, ...]
     fetched_on: date
+    # Archive pages (older filings) that could not be read: said in the run, never silent.
+    unavailable: tuple[str, ...] = ()
 
     def annual_filings(self) -> list[Filing]:
         return sorted((f for f in self.filings if f.is_annual), key=lambda f: f.filed)
@@ -3191,44 +3557,80 @@ class SecClient:
     def __init__(self, fetcher: CachedFetcher):
         self.fetcher = fetcher
 
-    def candidates(self, query: str) -> list[Candidate]:
-        """Resolve a ticker or a name. More than one result means ambiguity: never pick one."""
+    def _load(self, url: str, parse: Callable[[bytes], T]) -> tuple[T, Fetched]:
+        """Fetch through the cache and parse. A truncated or oddly shaped body is a FetchError
+        that says which cache entry to delete, never a traceback."""
+        got = self.fetcher.get(url)
+        try:
+            return parse(got.body), got
+        except (ValueError, KeyError, IndexError, TypeError, ArithmeticError) as exc:
+            raise FetchError(
+                f"{url}: the response is unusable ({type(exc).__name__}: {exc}); delete its cache "
+                f"entry (fetched {got.fetched_on}) and retry") from exc
+
+    def candidates(self, query: str) -> list[CompanyMatch]:
+        """Resolve a ticker, a CIK or a name. More than one result means ambiguity: never pick."""
         q = query.strip()
         if _ISIN.match(q.upper()):
             raise UnsupportedQuery("ISIN lookup is not available yet; use a ticker or a name")
-        data = self.fetcher.get_json(URL_TICKERS)
-        by_cik: dict[str, dict[str, Any]] = {}
-        for row in data.values():  # type: ignore[union-attr]
-            entry = by_cik.setdefault(pad_cik(row["cik_str"]),
-                                      {"name": row["title"], "tickers": []})
-            entry["tickers"].append(row["ticker"])
-        exact = [c for c, e in by_cik.items() if q.upper() in (t.upper() for t in e["tickers"])]
-        if exact:
-            chosen = exact
-        else:
+        by_cik, _ = self._load(URL_TICKERS, _index_tickers)
+        chosen: list[str] = []
+        if q.isdigit():
+            chosen = [c for c in by_cik if int(c) == int(q)]
+        if not chosen:
+            wanted = ticker_key(q)
+            chosen = [c for c, e in by_cik.items()
+                      if wanted in (ticker_key(t) for t in e["tickers"])]
+        if not chosen:
             words = q.casefold().split()
             chosen = [c for c, e in by_cik.items()
                       if words and all(w in e["name"].casefold() for w in words)]
-        return [Candidate(c, by_cik[c]["name"], tuple(by_cik[c]["tickers"]))
+        return [CompanyMatch(c, by_cik[c]["name"], tuple(by_cik[c]["tickers"]))
                 for c in sorted(chosen, key=lambda c: (len(by_cik[c]["name"]), c))]
 
     def submissions(self, cik: str) -> Submissions:
         cik = pad_cik(cik)
-        first = self.fetcher.get(URL_SUBMISSIONS.format(cik=cik))
-        data = json.loads(first.body)
-        filings = _filings(data["filings"]["recent"])
+        (data, filings), first = self._load(URL_SUBMISSIONS.format(cik=cik), _parse_submissions)
+        unavailable = []
         for extra in data["filings"].get("files", []):
-            page = self.fetcher.get_json(URL_SUBMISSIONS_PAGE.format(name=extra["name"]))
-            filings.extend(_filings(page))  # type: ignore[arg-type]
+            try:
+                page, _ = self._load(URL_SUBMISSIONS_PAGE.format(name=extra["name"]), _parse_page)
+            except FetchError as exc:  # older filings are missing; the recent ones still count
+                unavailable.append(f"source_unavailable:{exc}")
+                continue
+            filings.extend(page)
         return Submissions(
             cik=cik, name=data["name"], tickers=tuple(data.get("tickers", [])),
             sic=data.get("sic") or None, sic_description=data.get("sicDescription") or None,
-            filings=tuple(filings), fetched_on=first.fetched_on,
+            filings=tuple(filings), fetched_on=first.fetched_on, unavailable=tuple(unavailable),
         )
 
-    def companyfacts(self, cik: str) -> tuple[bytes, date]:
-        got = self.fetcher.get(URL_FACTS.format(cik=pad_cik(cik)))
-        return got.body, got.fetched_on
+    def companyfacts(self, cik: str) -> tuple[str, list[RawFact], date]:
+        """(entity name, raw facts, date fetched)."""
+        (name, facts), got = self._load(URL_FACTS.format(cik=pad_cik(cik)), parse_companyfacts)
+        return name, facts, got.fetched_on
+
+
+def ticker_key(text: str) -> str:
+    """The SEC writes share classes with a dash (BRK-B); people write BRK.B, BRK B or BRK/B."""
+    return re.sub(r"[.\s/_-]+", "-", text.strip().upper())
+
+
+def _index_tickers(body: bytes) -> dict[str, dict[str, Any]]:
+    by_cik: dict[str, dict[str, Any]] = {}
+    for row in json.loads(body).values():
+        entry = by_cik.setdefault(pad_cik(row["cik_str"]), {"name": row["title"], "tickers": []})
+        entry["tickers"].append(row["ticker"])
+    return by_cik
+
+
+def _parse_submissions(body: bytes) -> tuple[dict[str, Any], list[Filing]]:
+    data = json.loads(body)
+    return data, _filings(data["filings"]["recent"])
+
+
+def _parse_page(body: bytes) -> list[Filing]:
+    return _filings(json.loads(body))
 ```
 
 Fichero `src/valor/sec/facts.py`:
@@ -3288,7 +3690,7 @@ def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
 .venv/bin/ruff check .
 ```
 
-Esperado: `8 passed` y `All checks passed!`.
+Esperado: `13 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -3299,7 +3701,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 11: Años fiscales del emisor y elección de valores
 
-Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **informe**, no el hecho: la comparativa de 2020 dentro del 10-K de 2021 trae `fy = 2021`. La etiqueta de un periodo se toma del informe anual cuyo propio periodo es ese. (2) Un mismo periodo aparece en varios informes: gana el más reciente; dos valores distintos son una reexpresión (`restated`, con el original); tres o más, `conflict`.
+Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **informe**, no el hecho: la comparativa de 2020 dentro del 10-K de 2021 trae `fy = 2021`. La etiqueta de un periodo se toma del informe anual cuyo propio periodo es ese (el caso del cierre en enero, que `end.year` etiquetaría un año tarde, lo ejercita la Task 14). (2) Un mismo periodo aparece en varios informes: gana el más reciente; dos valores distintos son una reexpresión (`restated`, con el original; si el valor vuelve al original, `restated` igualmente); tres o más, `conflict` y la lista de todos los valores. Entre conceptos candidatos, solo los que reporta el informe más reciente pueden entrar en conflicto: uno que el emisor abandonó es historia (decisión 11). Los límites de 350 y 380 días se prueban en 349, 350, 380 y 381.
 
 **Files:**
 - Create: `src/valor/periods.py`, `src/valor/select.py`
@@ -3307,14 +3709,14 @@ Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **i
 
 **Interfaces:**
 - Consumes: `RawFact`, `ANNUAL_FORMS` (Task 10); `Candidate` (Task 9); `same_value` (Task 6).
-- Produces: `is_annual_form(form)`, `is_annual_duration(start, end)` (350–380 días: cubre los años de 52/53 semanas), `YearLabels(own, annual_ends)` con `label(end) -> (año, derivado)`, `build_year_labels(raw_facts) -> YearLabels`; `Obs(concept, value, accession, filed, start)`, `Resolved`, `Selection`, `resolve_filings(observations) -> Resolved` y `select_value(per_candidate) -> Selection | None`.
+- Produces: `is_annual_form(form)`, `is_annual_duration(start, end)` (350–380 días: cubre los años de 52/53 semanas), `YearLabels(own, annual_ends)` con `label(end) -> (año, derivado)`, `build_year_labels(raw_facts) -> YearLabels`; `Obs(concept, value, accession, filed, start)`, `Resolved` (con todos los valores distintos), `Selection`, `resolve_filings(observations) -> Resolved` y `select_value(per_candidate) -> Selection | None`; constantes `OK`, `RESTATED`, `CONFLICT`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
 Fichero `tests/test_periods.py`:
 
 ```python
-from datetime import date
+from datetime import date, timedelta
 
 from valor.periods import (
     build_year_labels,
@@ -3375,6 +3777,14 @@ def test_52_53_week_years_count_as_annual():
     assert is_annual_duration(D("2020-01-01"), D("2020-06-30")) is False
     assert is_annual_duration(D("2017-10-01"), D("2019-09-30")) is False  # two years
     assert is_annual_duration(None, D("2020-09-30")) is False
+
+
+def test_annual_duration_bounds_are_350_to_380_days_inclusive():
+    start = D("2020-01-01")
+    for days, expected in ((349, False), (350, True), (380, True), (381, False)):
+        assert is_annual_duration(start, start + timedelta(days=days)) is expected, days
+    # a 10-KT transition period (here nine months) is not a year
+    assert is_annual_duration(D("2020-01-01"), D("2020-09-30")) is False
 
 
 def test_amendments_are_annual_forms_but_do_not_define_labels():
@@ -3472,6 +3882,41 @@ def test_a_conflict_across_filings_of_one_concept_wins_over_the_rest():
              ("80000000", "C", "2022-11-01")]]
     sel = select_value([(REV, many)])
     assert sel.status == CONFLICT and sel.reason == "conflict:filings:us-gaap:Revenues"
+
+
+def test_a_conflict_across_filings_lists_every_distinct_value_with_its_filing():
+    many = [obs(REV.concept, v, a, f) for v, a, f in
+            [("100000000", "A", "2020-11-01"), ("90000000", "B", "2021-11-01"),
+             ("80000000", "C", "2022-11-01")]]
+    sel = select_value([(REV, many)])
+    assert [(a["value"], a["document"]) for a in sel.alternatives] == [
+        ("100000000", "A"), ("90000000", "B"), ("80000000", "C")]
+
+
+def test_a_superseded_concept_is_history_not_a_rival():
+    # FY2017 revenue: the old filing used SalesRevenueGoodsNet, the later ones switched tag
+    # and restated. The old concept's last report is older than the new one's: restatement.
+    old = Candidate("us-gaap:SalesRevenueGoodsNet")
+    sel = select_value([(REV, [obs(REV.concept, "36212000000", "C", "2020-02-01")]),
+                        (old, [obs(old.concept, "35410000000", "A", "2018-02-01")])])
+    assert sel.status == RESTATED and sel.candidate == REV
+    assert (sel.chosen.value, sel.original.value) == (Decimal("36212000000"), Decimal("35410000000"))
+
+
+def test_a_superseded_concept_plus_two_values_of_the_new_one_is_a_conflict():
+    old = Candidate("us-gaap:SalesRevenueGoodsNet")
+    sel = select_value([(REV, [obs(REV.concept, "36000000000", "B", "2019-02-01"),
+                               obs(REV.concept, "37000000000", "C", "2020-02-01")]),
+                        (old, [obs(old.concept, "35000000000", "A", "2018-02-01")])])
+    assert sel.status == CONFLICT and sel.reason.startswith("conflict:filings:")
+
+
+def test_two_concepts_reported_by_the_newest_filing_still_conflict_even_with_old_history():
+    old = Candidate("us-gaap:SalesRevenueGoodsNet")
+    sel = select_value([(RFCC, [obs(RFCC.concept, "100000000", "C", "2021-11-01")]),
+                        (REV, [obs(REV.concept, "120000000", "C", "2021-11-01")]),
+                        (old, [obs(old.concept, "90000000", "A", "2019-11-01")])])
+    assert sel.status == CONFLICT and sel.reason == "conflict:concepts"
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -3591,6 +4036,7 @@ class Resolved:
     latest: Obs
     original: Obs  # earliest report; differs from latest only when restated
     distinct: int
+    values: tuple[Obs, ...] = ()  # the first report of each distinct value, oldest first
 
 
 @dataclass(frozen=True)
@@ -3603,43 +4049,71 @@ class Selection:
     alternatives: list[dict[str, str]] = field(default_factory=list)
 
 
+def _clusters(ordered: list[Obs]) -> list[Obs]:
+    """The first observation of each distinct value (beyond rounding), oldest first."""
+    firsts: list[Obs] = []
+    for obs in ordered:
+        if not any(same_value(obs.value, c.value) for c in firsts):
+            firsts.append(obs)
+    return firsts
+
+
 def resolve_filings(observations: list[Obs]) -> Resolved:
     """The same concept and period in several filings: the latest filing wins.
 
     Two distinct values (beyond rounding) mean a restatement, with the original kept;
     three or more cannot be explained by one restatement and are a conflict.
     """
-    ordered = sorted(observations, key=lambda o: (o.filed, o.accession))
-    clusters: list[Decimal] = []
-    for obs in ordered:
-        if not any(same_value(obs.value, c) for c in clusters):
-            clusters.append(obs.value)
+    ordered = sorted(observations, key=_when)
+    firsts = _clusters(ordered)
     latest, original = ordered[-1], ordered[0]
-    if len(clusters) >= 3:
-        return Resolved(CONFLICT, latest, original, len(clusters))
-    if len(clusters) == 2:
-        return Resolved(RESTATED, latest, original, 2)
-    return Resolved(OK, latest, original, 1)
+    if len(firsts) >= 3:
+        return Resolved(CONFLICT, latest, original, len(firsts), tuple(firsts))
+    if len(firsts) == 2:
+        return Resolved(RESTATED, latest, original, 2, tuple(firsts))
+    return Resolved(OK, latest, original, 1, tuple(firsts))
+
+
+def _when(obs: Obs) -> tuple[date, str]:
+    return obs.filed, obs.accession
 
 
 def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection | None:
     """Pick among candidate concepts (ordered by preference). None when nothing is reported.
 
-    Two candidates with different latest values for the same period are a conflict: the
-    engine never picks silently between them.
+    Two candidates reported by the most recent filing with different values for the same
+    period are a conflict: the engine never picks silently between them. A candidate whose
+    last report is in an OLDER filing was superseded (a concept change between years): its
+    value is history, folded into the restatement check of the chosen one, never a rival.
     """
-    resolved = [(c, resolve_filings(obs)) for c, obs in per_candidate if obs]
+    resolved = [(c, resolve_filings(obs), obs) for c, obs in per_candidate if obs]
     if not resolved:
         return None
-    for cand, res in resolved:
+    newest = max(_when(r.latest) for _, r, _ in resolved)
+    current = [(c, r, o) for c, r, o in resolved if _when(r.latest) == newest]
+    older = [(c, r, o) for c, r, o in resolved if _when(r.latest) != newest]
+    for cand, res, _ in current:
         if res.status == CONFLICT:
             return Selection(CONFLICT, reason=f"conflict:filings:{cand.concept}",
-                             alternatives=_alternatives(resolved))
-    first_cand, first = resolved[0]
-    if any(not same_value(first.latest.value, res.latest.value) for _, res in resolved[1:]):
-        return Selection(CONFLICT, reason="conflict:concepts", alternatives=_alternatives(resolved))
+                             alternatives=_history(res))
+    first_cand, first, first_obs = current[0]
+    if any(not same_value(first.latest.value, res.latest.value) for _, res, _ in current[1:]):
+        return Selection(CONFLICT, reason="conflict:concepts",
+                         alternatives=_alternatives([(c, r) for c, r, _ in current]))
+    if older:  # fold the superseded concepts' reports into the history of the chosen one
+        merged = resolve_filings(first_obs + [o for _, _, obs in older for o in obs])
+        if merged.status == CONFLICT:
+            return Selection(CONFLICT, reason=f"conflict:filings:{first_cand.concept}",
+                             alternatives=_history(merged))
+        first = merged
     return Selection(first.status, chosen=first.latest, original=first.original,
                      candidate=first_cand)
+
+
+def _history(res: Resolved) -> list[dict[str, str]]:
+    """Every distinct value of a period, with the concept and filing that first reported it."""
+    return [{"concept": o.concept, "value": str(o.value), "document": o.accession}
+            for o in res.values]
 
 
 def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, str]]:
@@ -3654,7 +4128,7 @@ def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, 
 .venv/bin/ruff check .
 ```
 
-Esperado: `16 passed` y `All checks passed!`.
+Esperado: `21 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -3663,9 +4137,9 @@ git add src/valor/periods.py src/valor/select.py tests/test_periods.py tests/tes
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: fiscal-year labels and restatement-aware value selection"
 ```
 
-### Task 12: Overrides pendientes y aprobación
+### Task 12: Overrides: aplicadas por la skill, visibles y reversibles
 
-Una override es un juicio de Josemi («este concepto de extensión de la empresa es su EBIT»). Se guarda pendiente, sin efecto, y solo la activa su aprobación; el canal de aprobación (`interactive` o `non_interactive`) queda registrado.
+Una override es un juicio («este concepto de extensión de la empresa es su EBIT»). **No hay aprobación** (spec, Josemi, 2026-10-21): la crea la skill y rige desde el siguiente `fetch`. En su lugar, queda visible (toda cifra que la use lleva la marca J, `gaps` la lista con su justificación y su marca `semantic`) y reversible (`remove`: la fila se conserva con `removed_at` para que sus cifras digan `missing:no_mapping`). Se exige una justificación, el signo es `1` o `-1`, dos overrides activas con la misma clave se rechazan y una retirada libera la suya.
 
 **Files:**
 - Create: `src/valor/overrides.py`
@@ -3673,7 +4147,7 @@ Una override es un juicio de Josemi («este concepto de extensión de la empresa
 
 **Interfaces:**
 - Consumes: `Store` (Task 7), `Chart` (Task 9).
-- Produces: `Override` (dataclass; `covers(period_end)`), constantes `PENDING`, `ACTIVE`, `INTERACTIVE`, `NON_INTERACTIVE`, `OverrideError`; `key_kind_of(key)`, `add_override(store, chart, *, company_id, key, line_item, from_period, to_period, reason, now=None) -> Override` (siempre `pending`), `get_override`, `approve_override(store, id, *, via, now=None) -> Override`, `overrides_for(store, company_id, *, status=None)`.
+- Produces: `Override` (dataclass congelada con `semantic`, `sign`, `removed_at`; `active`, `covers(period_end)`), `OverrideError`; `key_kind_of(key)`, `add_override(store, chart, *, company_id, key, line_item, from_period, to_period, reason, semantic=False, sign=1, now=None) -> Override` (queda activa), `get_override`, `remove_override(store, id, *, now=None) -> Override` (baja lógica), `overrides_for(store, company_id, *, include_removed=False)`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -3686,14 +4160,12 @@ import pytest
 
 from valor.chart import load_chart
 from valor.overrides import (
-    ACTIVE,
-    INTERACTIVE,
-    PENDING,
     OverrideError,
     add_override,
-    approve_override,
+    get_override,
     key_kind_of,
     overrides_for,
+    remove_override,
 )
 from valor.store import Company, Store
 
@@ -3716,31 +4188,46 @@ def new(s, chart, **kw):
     return add_override(s, chart, **args)
 
 
-def test_override_is_stored_pending_and_has_no_approval(env):
+def test_an_override_is_active_at_once_with_its_justification_and_no_semantic_flag(env):
     s, chart = env
     o = new(s, chart)
-    assert (o.status, o.approved_at, o.key_kind) == (PENDING, None, "concept")
+    assert (o.active, o.removed_at, o.key_kind, o.semantic) == (True, None, "concept", False)
+    assert (o.reason, o.created_at, o.sign) == ("Tagged as extension", "2026-10-21T12:00:00", 1)
     assert o.covers(date(2021, 9, 30)) and not o.covers(date(2024, 9, 30))
+    assert [x.id for x in overrides_for(s, "sec:1")] == [o.id]
 
 
-def test_approval_activates_and_records_how_it_was_confirmed(env):
+def test_a_semantic_override_is_stored_as_such(env):
     s, chart = env
-    o = approve_override(s, new(s, chart).id, via=INTERACTIVE, now=NOW)
-    assert (o.status, o.approved_via, o.approved_at) == (ACTIVE, INTERACTIVE, "2026-10-21T12:00:00")
-    assert [x.id for x in overrides_for(s, "sec:1", status=ACTIVE)] == [o.id]
-    assert overrides_for(s, "sec:1", status=PENDING) == []
+    assert new(s, chart, semantic=True).semantic is True
 
 
-def test_cannot_approve_twice_or_an_unknown_id_or_by_an_unknown_channel(env):
+def test_the_sign_defaults_to_plus_one_and_only_plus_or_minus_one_is_accepted(env):
+    s, chart = env
+    assert new(s, chart).sign == 1
+    assert new(s, chart, key="acme:Capex", line_item="capex_ppe", sign=-1).sign == -1
+    with pytest.raises(OverrideError, match="sign"):
+        new(s, chart, key="acme:Bad", sign=2)
+
+
+def test_removing_keeps_the_row_marked_and_hides_it_from_the_active_list(env):
     s, chart = env
     o = new(s, chart)
-    approve_override(s, o.id, via=INTERACTIVE)
-    with pytest.raises(OverrideError, match="already active"):
-        approve_override(s, o.id, via=INTERACTIVE)
+    gone = remove_override(s, o.id, now=NOW)
+    assert (gone.active, gone.removed_at) == (False, "2026-10-21T12:00:00")
+    assert overrides_for(s, "sec:1") == []
+    assert [x.id for x in overrides_for(s, "sec:1", include_removed=True)] == [o.id]
+    assert get_override(s, o.id).removed_at is not None
+
+
+def test_cannot_remove_twice_or_an_unknown_id(env):
+    s, chart = env
+    o = new(s, chart)
+    remove_override(s, o.id)
+    with pytest.raises(OverrideError, match="already removed"):
+        remove_override(s, o.id)
     with pytest.raises(OverrideError, match="no override"):
-        approve_override(s, 999, via=INTERACTIVE)
-    with pytest.raises(OverrideError, match="channel"):
-        approve_override(s, new(s, chart, key="acme:Other").id, via="skill")
+        remove_override(s, 999)
 
 
 @pytest.mark.parametrize("kw,msg", [
@@ -3754,11 +4241,14 @@ def test_invalid_overrides_are_rejected(env, kw, msg):
         new(s, chart, **kw)
 
 
-def test_duplicate_key_and_periods_is_rejected(env):
+def test_an_active_duplicate_is_rejected_but_a_removed_one_frees_its_key(env):
     s, chart = env
-    new(s, chart)
+    first = new(s, chart)
     with pytest.raises(OverrideError, match="already exists"):
         new(s, chart)
+    remove_override(s, first.id)
+    again = new(s, chart)  # the same key and periods, applied afresh
+    assert again.id != first.id and again.active
 
 
 def test_key_kind():
@@ -3780,7 +4270,16 @@ Esperado: `ModuleNotFoundError: No module named 'valor.overrides'`.
 Fichero `src/valor/overrides.py`:
 
 ```python
-"""Mapping overrides: stored pending, active only after Josemi approves them himself."""
+"""Mapping overrides: a judgement the skill applies itself, kept visible and reversible.
+
+An override says "this company-specific concept is that chart line for these periods". There is
+no approval gate (Josemi, 2026-10-21): what keeps overrides honest is that every figure using one
+carries the judgement flag, ``valor gaps`` lists them all with their justification and their
+``semantic`` flag (set when the override changes what a figure means rather than its name), the
+interrogation of plan 7 asks about each of them, and ``valor override remove`` undoes one. A
+removed override is kept, marked, so its figures can say ``missing:no_mapping`` instead of
+silently looking like an untagged line.
+"""
 
 from __future__ import annotations
 
@@ -3791,12 +4290,9 @@ from datetime import date, datetime
 from valor.chart import Chart
 from valor.store import Store
 
-PENDING, ACTIVE = "pending", "active"
-INTERACTIVE, NON_INTERACTIVE = "interactive", "non_interactive"
-
 
 class OverrideError(ValueError):
-    """The override is invalid, a duplicate, or cannot be approved."""
+    """The override is invalid, a duplicate, or cannot be removed."""
 
 
 @dataclass(frozen=True)
@@ -3808,11 +4304,15 @@ class Override:
     line_item: str
     from_period: date
     to_period: date
-    reason: str
-    status: str
+    reason: str  # the justification, with the evidence (anchor, the filing's own label)
     created_at: str
-    approved_at: str | None = None
-    approved_via: str | None = None
+    semantic: bool = False  # changes what the figure means, not just its name
+    sign: int = 1  # -1 for a concept tagged positive that is an outflow (capex, buybacks)
+    removed_at: str | None = None
+
+    @property
+    def active(self) -> bool:
+        return self.removed_at is None
 
     def covers(self, period_end: date) -> bool:
         return self.from_period <= period_end <= self.to_period
@@ -3825,9 +4325,10 @@ def key_kind_of(key: str) -> str:
 
 def add_override(
     store: Store, chart: Chart, *, company_id: str, key: str, line_item: str,
-    from_period: str, to_period: str, reason: str, now: datetime | None = None,
+    from_period: str, to_period: str, reason: str, semantic: bool = False, sign: int = 1,
+    now: datetime | None = None,
 ) -> Override:
-    """Store a new override as pending. Nothing depends on it until it is approved."""
+    """Store a new override. It applies from the next ``fetch`` of the company."""
     if line_item not in chart.ids():
         raise OverrideError(f"unknown chart line: {line_item}")
     start, end = date.fromisoformat(from_period), date.fromisoformat(to_period)
@@ -3835,17 +4336,20 @@ def add_override(
         raise OverrideError("from-period is after to-period")
     if not reason.strip():
         raise OverrideError("a justification is required")
+    if sign not in (1, -1):
+        raise OverrideError("sign must be 1 or -1")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     try:
         with store.transaction() as db:
             cur = db.execute(
-                """INSERT INTO override (company_id, key_kind, key, line_item, from_period,
-                       to_period, reason, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
-                (company_id, key_kind_of(key), key, line_item, start.isoformat(),
-                 end.isoformat(), reason.strip(), PENDING, stamp),
+                """INSERT INTO override (company_id, key_kind, key, line_item, sign, from_period,
+                       to_period, reason, semantic, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (company_id, key_kind_of(key), key, line_item, sign, start.isoformat(),
+                 end.isoformat(), reason.strip(), int(semantic), stamp),
             )
     except sqlite3.IntegrityError as exc:
-        raise OverrideError("an override with this company, key and periods already exists") from exc
+        raise OverrideError("an active override with this company, key and periods already "
+                            "exists") from exc
     assert cur.lastrowid is not None
     return get_override(store, cur.lastrowid)
 
@@ -3857,27 +4361,23 @@ def get_override(store: Store, override_id: int) -> Override:
     return _override(row)
 
 
-def approve_override(store: Store, override_id: int, *, via: str,
-                     now: datetime | None = None) -> Override:
-    """Make a pending override active, recording whether a person typed the confirmation."""
-    if via not in (INTERACTIVE, NON_INTERACTIVE):
-        raise OverrideError(f"unknown approval channel: {via}")
+def remove_override(store: Store, override_id: int, *, now: datetime | None = None) -> Override:
+    """Undo an override (for instance one the interrogation ruled unsupported)."""
     current = get_override(store, override_id)
-    if current.status == ACTIVE:
-        raise OverrideError(f"override {override_id} is already active")
+    if not current.active:
+        raise OverrideError(f"override {override_id} was already removed")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     with store.transaction() as db:
-        db.execute("UPDATE override SET status = ?, approved_at = ?, approved_via = ? WHERE id = ?",
-                   (ACTIVE, stamp, via, override_id))
+        db.execute("UPDATE override SET removed_at = ? WHERE id = ?", (stamp, override_id))
     return get_override(store, override_id)
 
 
-def overrides_for(store: Store, company_id: str, *, status: str | None = None) -> list[Override]:
-    sql, args = "SELECT * FROM override WHERE company_id = ?", [company_id]
-    if status:
-        sql += " AND status = ?"
-        args.append(status)
-    rows = store.conn.execute(sql + " ORDER BY id", args).fetchall()
+def overrides_for(store: Store, company_id: str, *, include_removed: bool = False
+                  ) -> list[Override]:
+    sql = "SELECT * FROM override WHERE company_id = ?"
+    if not include_removed:
+        sql += " AND removed_at IS NULL"
+    rows = store.conn.execute(sql + " ORDER BY id", (company_id,)).fetchall()
     return [_override(r) for r in rows]
 
 
@@ -3885,6 +4385,7 @@ def _override(row: sqlite3.Row) -> Override:
     d = dict(row)
     d["from_period"] = date.fromisoformat(d["from_period"])
     d["to_period"] = date.fromisoformat(d["to_period"])
+    d["semantic"] = bool(d["semantic"])
     return Override(**d)
 ```
 
@@ -3895,18 +4396,18 @@ def _override(row: sqlite3.Row) -> Override:
 .venv/bin/ruff check .
 ```
 
-Esperado: `8 passed` y `All checks passed!`.
+Esperado: `10 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add src/valor/overrides.py tests/test_overrides.py
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: pending overrides with explicit approval"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: overrides applied by the skill, visible and removable"
 ```
 
 ### Task 13: Detección de splits y ajuste por acción
 
-Un split no se ve en una lista externa, se ve en los propios informes: el recuento de acciones de un mismo periodo salta por un ratio redondo (2, 3, 4, 7, 20, 1/10…) entre dos informes consecutivos. Las fechas de esos dos informes delimitan el evento. Un informe anterior al intervalo está en base antigua; uno posterior, en base nueva; **uno dentro del intervalo no se puede situar y su ajuste es desconocido, nunca se adivina**.
+Un split no se ve en una lista externa, se ve en los propios informes: el recuento de acciones de un mismo periodo salta por un ratio redondo (2, 3, 4, 7, 20, 1/10…) entre dos informes consecutivos. Las fechas de esos dos informes delimitan el evento. Un informe anterior al intervalo está en base antigua; uno posterior, en base nueva; **uno dentro del intervalo no se puede situar y su ajuste es desconocido, nunca se adivina**. Falta la mitad del problema: un split **posterior al último informe anual** no tiene un segundo informe donde aparecer. `cover_count_jump` compara el recuento de la portada (`dei:EntityCommonStockSharesOutstanding`) de un informe más reciente con el del último informe anual: un salto de 1,4 veces o más (desde 3 por 2) es un split probable. Es una heurística y la prueba dice dónde se acaba: las recompras y emisiones ordinarias no la disparan y un 5 por 4 no la dispara tampoco.
 
 **Files:**
 - Create: `src/valor/splits.py`
@@ -3914,7 +4415,7 @@ Un split no se ve en una lista externa, se ve en los propios informes: el recuen
 
 **Interfaces:**
 - Consumes: `Obs` (Task 11).
-- Produces: `SplitEvent(ratio, after, before)`, `nearest_ratio(value, tolerance=0.01)`, `share_count_jumps(observations) -> list[(ratio, earlier_filed, later_filed)]`, `detect_splits(jumps) -> list[SplitEvent]`, `basis_factor(filed, events) -> (factor, adjustment_unknown)`, `explained_by_split(original, latest, *, per_share, events) -> bool`.
+- Produces: `SplitEvent(ratio, after, before)`, `nearest_ratio(value, tolerance=0.01)`, `share_count_jumps(observations) -> list[(ratio, earlier_filed, later_filed)]`, `detect_splits(jumps) -> list[SplitEvent]`, `basis_factor(filed, events) -> (factor, adjustment_unknown)`, `explained_by_split(original, latest, *, per_share, events) -> bool`; `COVER_CONCEPT`, `COVER_JUMP`, `CoverJump(...)` con `as_detail()` y `cover_count_jump(baseline, later) -> CoverJump | None`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -4021,6 +4522,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from valor.select import Obs
 
@@ -4028,6 +4530,13 @@ _BASE = [Decimal(x) for x in ("1.5", "2", "2.5", "3", "4", "5", "6", "7", "8", "
 SPLIT_RATIOS = sorted(_BASE + [1 / r for r in _BASE])
 SHARE_TOLERANCE = Decimal("0.01")  # share counts are exact integers
 PER_SHARE_TOLERANCE = Decimal("0.03")  # per-share figures carry two-decimal rounding
+
+# Share count on the cover page of a filing (10-K or 10-Q): the only place a split that happened
+# after the last annual report shows up in the data. A jump of this size between the last 10-K
+# and the latest cover is never ordinary buy-back or issuance; whether it is a split or something
+# else, the per-share history cannot be put on the current basis, so it is not offered as such.
+COVER_CONCEPT = "dei:EntityCommonStockSharesOutstanding"
+COVER_JUMP = Decimal("1.4")  # 3-for-2 (1.5) and anything bigger is caught; 5-for-4 is not
 
 
 @dataclass(frozen=True)
@@ -4093,6 +4602,32 @@ def explained_by_split(original: Decimal, latest: Decimal, *, per_share: bool,
     ratio = original / latest if per_share else latest / original
     tolerance = PER_SHARE_TOLERANCE if per_share else SHARE_TOLERANCE
     return any(abs(ratio / e.ratio - 1) <= tolerance for e in events)
+
+
+@dataclass(frozen=True)
+class CoverJump:
+    ratio: Decimal  # latest cover count / cover count of the last annual report
+    baseline: Obs  # the last annual report's cover count
+    latest: Obs  # the latest cover count, filed after the baseline
+
+    def as_detail(self) -> dict[str, Any]:
+        return {"ratio": str(self.ratio.quantize(Decimal("0.001"))),
+                "last_annual_shares": str(self.baseline.value),
+                "last_annual_filing": self.baseline.accession,
+                "latest_shares": str(self.latest.value),
+                "latest_filing": self.latest.accession, "latest_filed": self.latest.filed.isoformat()}
+
+
+def cover_count_jump(baseline: Obs, later: list[Obs]) -> CoverJump | None:
+    """The latest cover count filed after the baseline, if it is a jump (up or down)."""
+    newer = [o for o in later if o.filed > baseline.filed and o.value > 0]
+    if baseline.value <= 0 or not newer:
+        return None
+    latest = max(newer, key=lambda o: (o.filed, o.accession))
+    ratio = latest.value / baseline.value
+    if ratio >= COVER_JUMP or ratio <= 1 / COVER_JUMP:
+        return CoverJump(ratio, baseline, latest)
+    return None
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
@@ -4108,20 +4643,22 @@ Esperado: `7 passed` y `All checks passed!`.
 
 ```bash
 git add src/valor/splits.py tests/test_splits.py
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: stock split detection from filings"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: stock split detection from filings and cover pages"
 ```
 
 ### Task 14: Normalizador: de hechos crudos al plan de cuentas
 
-Es la pieza central. Reglas que las pruebas fijan: etiqueta de año por el informe propio; los pagos del flujo de caja salen negativos por `sign`; hechos en otra moneda se descartan **y se cuentan**; un concepto de extensión con una override activa entra con la marca `judgement`; con una pendiente, la línea sale `missing:override_pending`; una reexpresión conserva el valor original en `detail`; y los splits ajustan las cifras por acción o las dejan `missing:split_adjustment_unknown`, sin marcar como reexpresadas las diferencias que el split explica.
+Es la pieza central. Reglas que las pruebas fijan: etiqueta de año por el informe propio (también para un cierre en enero); solo cuentan los hechos de informes **anuales** (un 10-Q que repite el balance de cierre no cambia ni el valor, ni la procedencia, ni la marca `restated`); los pagos del flujo de caja salen negativos por `sign`; hechos en otra moneda se descartan **y se cuentan**; una override activa con un concepto de extensión da la cifra con las marcas `judgement` y `detail.override_id`/`override_semantic`, con su signo; una override retirada deja `missing:no_mapping`; una reexpresión conserva el valor original en `detail`; `net_profit` y `net_profit_attrib` siguen la regla de la decisión 16; el efectivo restringido y los fondos de clientes no entran en `cash`; y los splits ajustan las cifras por acción o las dejan `missing:split_adjustment_unknown`, sin marcar como reexpresadas las diferencias que el split explica. **Review Focus 6**: si la portada más reciente muestra un salto de acciones respecto al último informe anual, todas las cifras por acción salen `missing:split_adjustment_unknown`; si no hay recuento de portada, el resultado es `not_available` y se dice.
+
+`interim.py` guarda (decisión 19) los hechos de 10-Q posteriores al último informe anual, con la marca `interim`, su inicio y `detail.months`, aparte de la serie anual: el trimestre y los nueve meses acumulados de un 10-Q conviven; nada se deriva (el 9M − 6M, el LTM y lo anualizado son del Plan 2).
 
 **Files:**
-- Create: `src/valor/normalise.py`
-- Test: `tests/rawfacts.py` (apoyo), `tests/test_normalise.py`, `tests/test_normalise_splits.py`
+- Create: `src/valor/normalise.py`, `src/valor/interim.py`
+- Test: `tests/rawfacts.py` (apoyo), `tests/test_normalise.py`, `tests/test_normalise_splits.py`, `tests/test_interim.py`
 
 **Interfaces:**
 - Consumes: Tasks 6, 9, 11, 12 y 13.
-- Produces: `normalise(company_id, raw, chart, mapping, *, overrides=(), years=12, source=Source.SEC_XBRL) -> NormaliseResult(facts, currency, labels, dropped_other_currency, splits)`; `extension_gaps(raw, overrides=()) -> list[dict]` (conceptos de extensión de la empresa sin mapear, para `valor gaps`); `reporting_currency(annual) -> (moneda, descartados)`; `NormaliseError`. Razones de ausencia: `not_tagged`, `no_filing_for_year`, `override_pending`, `split_adjustment_unknown`.
+- Produces: `normalise(company_id, raw, chart, mapping, *, overrides=(), years=12, source=Source.SEC_XBRL) -> NormaliseResult(facts, currency, labels, dropped_other_currency, splits, cover_check, cover_jump, interim)`; `extension_gaps(raw, overrides=()) -> list[dict]` (conceptos de extensión de la empresa sin mapear, para `valor gaps`); `reporting_currency(annual) -> (moneda, descartados)`; `NormaliseError`. En `interim.py`: `is_interim_form`, `is_interim_duration`, `months_of`, `interim_figures(...) -> list[Fact]`. Razones de ausencia: las constantes de `model.py`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -4144,18 +4681,18 @@ FILED = {2017: "2017-11-01", 2018: "2018-11-01", 2019: "2019-11-01", 2020: "2020
 
 
 def flow(concept, year, val, *, unit="USD", accn=None, fy=None, filed=None, form="10-K",
-         start=None, end=None, taxonomy="us-gaap", prefix=None):
+         start=None, end=None, taxonomy="us-gaap", prefix=None, fp="FY"):
     end = end or f"{year}-09-30"
     start = start or f"{year - 1}-10-01"
     return RawFact(f"{prefix or taxonomy}:{concept}", unit, D(start), D(end), Decimal(val),
-                   accn or f"A{fy or year}", form, D(filed or FILED[fy or year]), fy or year, "FY")
+                   accn or f"A{fy or year}", form, D(filed or FILED[fy or year]), fy or year, fp)
 
 
 def inst(concept, year, val, *, unit="USD", accn=None, fy=None, filed=None, form="10-K",
-         end=None):
+         end=None, fp="FY"):
     end = end or f"{year}-09-30"
     return RawFact(f"us-gaap:{concept}", unit, None, D(end), Decimal(val),
-                   accn or f"A{fy or year}", form, D(filed or FILED[fy or year]), fy or year, "FY")
+                   accn or f"A{fy or year}", form, D(filed or FILED[fy or year]), fy or year, fp)
 
 
 def run(raw, **kw):
@@ -4165,6 +4702,12 @@ def run(raw, **kw):
 def pick(result, line, year):
     [f] = [f for f in result.facts if f.line_item == line and f.fiscal_year == year]
     return f
+
+
+def cover(shares, *, accn, filed, form="10-K", fy=2021):
+    """The share count on the cover page of a filing (dei:EntityCommonStockSharesOutstanding)."""
+    return RawFact("dei:EntityCommonStockSharesOutstanding", "shares", None, D(filed),
+                   Decimal(shares), accn, form, D(filed), fy, "FY")
 ```
 
 Fichero `tests/test_normalise.py`:
@@ -4294,31 +4837,115 @@ def test_a_broad_concept_used_as_highly_liquid_carries_the_judgement_flag():
     assert f.flags == (Flag.JUDGEMENT,)
 
 
+def test_a_10q_repeating_a_year_end_balance_changes_neither_value_nor_provenance():
+    # The 10-Q for the first quarter of FY2022 shows the 30 Sep 2021 balance sheet again, here
+    # reclassified. Only annual reports define the figures of a year.
+    raw = BASE + [inst("Assets", 2021, 500_000_000),
+                  inst("Assets", 2021, 777, form="10-Q", accn="Q1-22", fy=2022,
+                       filed="2022-02-01")]
+    f = pick(run(raw, years=3), "total_assets", 2021)
+    assert (f.value, f.document, f.flags) == (Decimal(500_000_000), "A2021", ())
+    assert "original_value" not in f.detail
+
+
+def test_a_january_year_end_is_labelled_with_the_issuers_fy_not_the_calendar_year():
+    # Retailer: fiscal 2023 ends 3 Feb 2024 and its 10-K says fy=2023; the comparative column
+    # (4 Feb 2023) sits inside that 10-K stamped fy=2023 too, and is itself fiscal 2022.
+    f23 = dict(accn="R23", fy=2023, filed="2024-03-20")
+    f22 = dict(accn="R22", fy=2022, filed="2023-03-22")
+    raw = [flow("Revenues", 0, 900, start="2023-02-05", end="2024-02-03", **f23),
+           flow("Revenues", 0, 800, start="2022-01-30", end="2023-02-04", **f23),
+           flow("Revenues", 0, 800, start="2022-01-30", end="2023-02-04", **f22),
+           flow("Revenues", 0, 700, start="2021-01-31", end="2022-01-29", **f22),
+           inst("Assets", 0, 5_000, end="2024-02-03", **f23)]
+    r = run(raw, years=3)
+    assert [(f.fiscal_year, f.period_end, f.value) for f in r.facts if f.line_item == "revenue"] == [
+        (2021, "2022-01-29", Decimal(700)), (2022, "2023-02-04", Decimal(800)),
+        (2023, "2024-02-03", Decimal(900))]
+    assert pick(r, "total_assets", 2023).value == Decimal(5_000)
+
+
+def test_a_value_that_returns_to_the_original_is_flagged_as_reverted():
+    raw = BASE + [flow("Revenues", 2019, 95_000_000, fy=2020, accn="A2020"),
+                  flow("Revenues", 2019, 100_000_000, fy=2021, accn="A2021")]
+    f = pick(run(raw, years=3), "revenue", 2019)
+    assert f.flags == (Flag.RESTATED,) and f.detail["reverted"] is True
+
+
+# ---- net profit: one concept, two meanings -------------------------------------------------
+
+MINORITY_TAGS = ["us-gaap:MinorityInterest",
+                 "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest"]
+
+
+def test_net_profit_is_net_income_for_a_filer_that_tags_no_minorities():
+    # Apple-like: NetIncomeLoss only. It is the profit, and also the parent's share.
+    r = run(BASE + [flow("NetIncomeLoss", 2021, 20_000_000)], years=3)
+    profit, attrib = pick(r, "net_profit", 2021), pick(r, "net_profit_attrib", 2021)
+    assert (profit.status, profit.value) == (Status.OFFICIAL, Decimal(20_000_000))
+    assert (profit.concept, profit.detail["none_tagged"]) == ("us-gaap:NetIncomeLoss",
+                                                              MINORITY_TAGS)
+    assert attrib.value == profit.value and "none_tagged" not in attrib.detail
+
+
+def test_a_filer_with_minorities_keeps_profit_and_the_parents_share_apart():
+    # Coca-Cola-like: ProfitLoss 22, NetIncomeLoss 20, minorities 2. No conflict, no mixing.
+    raw = BASE + [flow("ProfitLoss", 2021, 22_000_000), flow("NetIncomeLoss", 2021, 20_000_000),
+                  flow("NetIncomeLossAttributableToNoncontrollingInterest", 2021, 2_000_000)]
+    r = run(raw, years=3)
+    profit = pick(r, "net_profit", 2021)
+    assert (profit.status, profit.value, profit.concept) == (
+        Status.OFFICIAL, Decimal(22_000_000), "us-gaap:ProfitLoss")
+    assert pick(r, "net_profit_attrib", 2021).value == Decimal(20_000_000)
+    assert pick(r, "minorities_pl", 2021).value == Decimal(2_000_000)
+
+
+def test_net_income_never_stands_in_for_profit_when_minorities_exist_but_profit_loss_is_absent():
+    raw = BASE + [flow("NetIncomeLoss", 2021, 20_000_000), inst("MinorityInterest", 2021, 5_000)]
+    r = run(raw, years=3)
+    profit = pick(r, "net_profit", 2021)
+    assert (profit.status, profit.reason) == (Status.MISSING, "not_tagged")
+    assert pick(r, "net_profit_attrib", 2021).value == Decimal(20_000_000)
+
+
 # ---- overrides ---------------------------------------------------------------------------
 
 
 def override(status, key="acme:SubscriptionRevenue", line="gross_profit",
-             start="2020-01-01", end="2021-12-31", oid=7):
+             start="2020-01-01", end="2021-12-31", oid=7, sign=1, semantic=False):
+    """status: "active", or "removed" (kept in the table, marked)."""
     return Override(oid, "sec:1", "concept", key, line, D(start), D(end), "because",
-                    status, "2026-10-21T10:00:00",
-                    "2026-10-21T11:00:00" if status == "active" else None,
-                    "interactive" if status == "active" else None)
+                    "2026-10-21T10:00:00", semantic, sign,
+                    "2026-10-21T11:00:00" if status == "removed" else None)
 
 
 EXT = flow("SubscriptionRevenue", 2021, 33_000_000, prefix="acme")
 
 
-def test_pending_override_makes_the_dependent_figure_missing_override_pending():
-    f = pick(run(BASE + [EXT], overrides=[override("pending")], years=3), "gross_profit", 2021)
-    assert (f.status, f.reason, f.value) == (Status.MISSING, "override_pending", None)
-    assert f.detail["override_id"] == 7
+def test_a_removed_override_puts_its_figure_back_to_missing_no_mapping():
+    f = pick(run(BASE + [EXT], overrides=[override("removed")], years=3), "gross_profit", 2021)
+    assert (f.status, f.reason, f.value) == (Status.MISSING, "no_mapping", None)
+    assert f.detail == {"override_id": 7, "removed": True, "concept": "acme:SubscriptionRevenue"}
 
 
 def test_active_override_supplies_the_value_flagged_as_judgement():
     f = pick(run(BASE + [EXT], overrides=[override("active")], years=3), "gross_profit", 2021)
     assert f.value == Decimal(33_000_000) and f.status == Status.OFFICIAL
     assert f.flags == (Flag.JUDGEMENT,) and f.concept == "acme:SubscriptionRevenue"
-    assert f.detail["override_id"] == 7
+    assert f.detail == {"override_id": 7, "override_semantic": False}
+
+
+def test_a_semantic_override_says_so_on_every_figure_it_feeds():
+    o = override("active", semantic=True)
+    f = pick(run(BASE + [EXT], overrides=[o], years=3), "gross_profit", 2021)
+    assert f.detail["override_semantic"] is True and f.flags == (Flag.JUDGEMENT,)
+
+
+def test_an_override_can_carry_the_sign_of_an_outflow():
+    raw = BASE + [flow("OutflowTaggedPositive", 2021, 8_000_000, prefix="acme")]
+    o = override("active", key="acme:OutflowTaggedPositive", line="capex_ppe", sign=-1)
+    f = pick(run(raw, overrides=[o], years=3), "capex_ppe", 2021)
+    assert f.value == Decimal(-8_000_000) and f.flags == (Flag.JUDGEMENT,)
 
 
 def test_override_outside_its_periods_does_nothing():
@@ -4347,7 +4974,41 @@ def test_extension_concepts_are_gaps_until_an_override_targets_them():
     gaps = extension_gaps(raw)
     assert [(g["concept"], g["period_end"], g["reason"]) for g in gaps] == [
         ("acme:SubscriptionRevenue", "2021-09-30", "no_mapping")]
-    assert extension_gaps(raw, [override("pending")]) == []
+    assert extension_gaps(raw, [override("active")]) == []
+    assert len(extension_gaps(raw, [override("removed")])) == 1  # undone: a gap again
+
+
+def test_restricted_cash_and_client_funds_stay_out_of_cash():
+    # Funds held for clients dwarf the company's own cash; netting them would invent liquidity.
+    raw = BASE + [inst("CashAndCashEquivalentsAtCarryingValue", 2021, 100_000_000),
+                  inst("RestrictedCashAndCashEquivalentsAtCarryingValue", 2021, 40_000_000),
+                  inst("FundsHeldForClients", 2021, 5_000_000_000),
+                  inst("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", 2021,
+                       5_140_000_000)]
+    r = run(raw, years=3)
+    assert pick(r, "cash", 2021).value == Decimal(100_000_000)
+    assert pick(r, "restricted_cash", 2021).value == Decimal(40_000_000)
+    assert pick(r, "client_funds_assets", 2021).value == Decimal(5_000_000_000)
+    assert pick(r, "cash_cf", 2021).value == Decimal(5_140_000_000)  # the cash-flow total
+    for line in ("liquid_investments", "marketable_current"):
+        assert pick(r, line, 2021).status == Status.MISSING
+
+
+def test_the_client_funds_obligation_reaches_the_gaps_and_an_override_maps_it():
+    from dataclasses import replace
+
+    from rawfacts import CHART, MAPPING
+
+    from valor.normalise import normalise
+    ext = replace(inst("ClientFundsObligations", 2021, 5_000_000_000),
+                  concept="acme:ClientFundsObligations")
+    assert [g["concept"] for g in extension_gaps(BASE + [ext])] == ["acme:ClientFundsObligations"]
+    override = Override(1, "sec:1", "concept", "acme:ClientFundsObligations",
+                        "client_funds_obligations", D("2020-10-01"), D("2021-09-30"),
+                        "tagged by the company as the obligations to clients", "2026-10-21")
+    r = normalise("sec:1", BASE + [ext], CHART, MAPPING, overrides=[override], years=3)
+    f = pick(r, "client_funds_obligations", 2021)
+    assert (f.value, f.flags) == (Decimal(5_000_000_000), (Flag.JUDGEMENT,))
 ```
 
 Fichero `tests/test_normalise_splits.py`:
@@ -4355,7 +5016,7 @@ Fichero `tests/test_normalise_splits.py`:
 ```python
 from decimal import Decimal
 
-from rawfacts import FILED, flow, pick, run
+from rawfacts import FILED, cover, flow, pick, run
 
 from valor.model import Flag, Status
 
@@ -4436,12 +5097,158 @@ def test_no_split_means_no_adjustment():
     r = run(plain, years=2)
     assert r.splits == []
     assert pick(r, "shares_diluted", 2020).value == Decimal(100 * M)
+
+
+# ---- a split after the last annual report: only the cover page of a later filing shows it ----
+
+PLAIN = (revenue_and_shares(2020, {2020: (100 * M, "1.00")})
+         + revenue_and_shares(2021, {2021: (101 * M, "1.10"), 2020: (100 * M, "1.00")})
+         + [cover(100 * M, accn="A2020", filed=FILED[2020], fy=2020),
+            cover(101 * M, accn="A2021", filed=FILED[2021])])
+PER_SHARE = ("shares_diluted", "eps_diluted")
+
+
+def test_a_split_after_the_last_annual_report_leaves_per_share_lines_unknown():
+    raw = PLAIN + [cover(404 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
+    r = run(raw, years=2)
+    assert r.cover_check == "jump" and r.splits == []  # the annual filings alone cannot see it
+    assert str(r.cover_jump.ratio.quantize(Decimal("0.1"))) == "4.0"
+    for line in PER_SHARE:
+        for year in (2020, 2021):
+            f = pick(r, line, year)
+            assert (f.status, f.reason, f.value) == (Status.MISSING, "split_adjustment_unknown",
+                                                     None), (line, year)
+            assert f.detail["cover_count_jump"]["latest_filing"] == "Q2-22"
+    assert pick(r, "eps_diluted", 2021).detail["as_printed"] == "1.10"  # kept, but not a figure
+    assert pick(r, "revenue", 2021).status == Status.OFFICIAL  # money amounts are unaffected
+
+
+def test_a_reverse_split_after_the_last_annual_report_is_caught_too():
+    raw = PLAIN + [cover(10 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
+    r = run(raw, years=2)
+    assert r.cover_check == "jump"
+    assert pick(r, "eps_diluted", 2021).reason == "split_adjustment_unknown"
+
+
+def test_ordinary_buybacks_and_issuance_on_the_cover_are_not_a_split():
+    raw = PLAIN + [cover(97 * M, accn="Q2-22", form="10-Q", filed="2022-05-01", fy=2022)]
+    r = run(raw, years=2)
+    assert r.cover_check == "ok" and r.cover_jump is None
+    assert pick(r, "eps_diluted", 2021).status == Status.OFFICIAL
+
+
+def test_a_cover_count_in_the_annual_report_itself_is_not_compared_with_itself():
+    r = run(PLAIN, years=2)
+    assert r.cover_check == "ok" and pick(r, "eps_diluted", 2021).status == Status.OFFICIAL
+
+
+def test_without_any_cover_count_the_check_says_it_could_not_be_made():
+    r = run([x for x in PLAIN if not x.concept.startswith("dei:")], years=2)
+    assert r.cover_check == "not_available"
+    f = pick(r, "eps_diluted", 2021)  # not hidden, but each figure says what was not checked
+    assert f.status == Status.OFFICIAL and f.detail["split_check"] == "cover_count_not_available"
+```
+
+Fichero `tests/test_interim.py`:
+
+```python
+from decimal import Decimal
+
+from rawfacts import cover, flow, inst, pick, run
+
+from valor.model import Flag, Status
+
+M = 1_000_000
+BASE = [flow("Revenues", 2019, 100 * M), flow("Revenues", 2020, 110 * M),
+        flow("Revenues", 2021, 120 * M)]
+Q1 = dict(accn="Q1-22", fy=2022, filed="2022-02-01", form="10-Q", fp="Q1")
+Q3 = dict(accn="Q3-22", fy=2022, filed="2022-08-01", form="10-Q", fp="Q3")
+
+
+def revenue(result):
+    return {(f.period_start, f.period_end): f for f in result.interim if f.line_item == "revenue"}
+
+
+def test_a_10q_after_the_last_annual_report_is_kept_as_interim_and_out_of_the_annual_series():
+    raw = BASE + [flow("Revenues", 2022, 31 * M, start="2021-10-01", end="2021-12-31", **Q1)]
+    r = run(raw, years=3)
+    assert {f.fiscal_year for f in r.facts} == {2019, 2020, 2021}  # no fiscal 2022 column
+    [f] = r.interim
+    assert (f.line_item, f.value, f.status) == ("revenue", Decimal(31 * M), Status.OFFICIAL)
+    assert f.flags == (Flag.INTERIM,) and f.fiscal_year == 2022
+    assert (f.period_start, f.period_end) == ("2021-10-01", "2021-12-31")
+    assert (f.detail["months"], f.detail["cumulative"], f.detail["form"]) == (3, False, "10-Q")
+
+
+def test_the_quarter_and_the_nine_months_of_one_10q_are_both_kept_with_their_own_start():
+    raw = BASE + [
+        flow("Revenues", 2022, 33 * M, start="2022-04-01", end="2022-06-30", **Q3),
+        flow("Revenues", 2022, 94 * M, start="2021-10-01", end="2022-06-30", **Q3),
+        # the same periods of the previous year sit in the same 10-Q and belong to fiscal 2021
+        flow("Revenues", 2022, 30 * M, start="2021-04-01", end="2021-06-30", **Q3),
+        flow("Revenues", 2022, 85 * M, start="2020-10-01", end="2021-06-30", **Q3)]
+    by_period = revenue(run(raw, years=3))
+    assert {k: (f.value // M, f.detail["months"], f.fiscal_year) for k, f in by_period.items()} == {
+        ("2022-04-01", "2022-06-30"): (33, 3, 2022),
+        ("2021-10-01", "2022-06-30"): (94, 9, 2022),
+        ("2021-04-01", "2021-06-30"): (30, 3, 2021),
+        ("2020-10-01", "2021-06-30"): (85, 9, 2021)}
+    assert by_period[("2021-10-01", "2022-06-30")].detail["cumulative"] is True
+
+
+def test_nothing_is_derived_or_annualised_a_nine_months_figure_stays_a_nine_months_figure():
+    raw = BASE + [flow("Revenues", 2022, 94 * M, start="2021-10-01", end="2022-06-30", **Q3)]
+    [f] = run(raw, years=3).interim
+    assert f.value == Decimal(94 * M)  # not 94 * 4 / 3, and no standalone quarter invented
+
+
+def test_a_10q_filed_before_the_last_annual_report_is_not_kept():
+    old = dict(accn="Q3-21", fy=2021, filed="2021-08-01", form="10-Q", fp="Q3")
+    raw = BASE + [flow("Revenues", 2021, 30 * M, start="2021-04-01", end="2021-06-30", **old)]
+    assert run(raw, years=3).interim == ()
+
+
+def test_no_interim_report_means_no_interim_figures():
+    assert run(BASE, years=3).interim == ()
+
+
+def test_interim_balances_are_kept_but_the_year_end_balance_a_10q_repeats_is_not():
+    raw = BASE + [inst("Assets", 2021, 560 * M),
+                  inst("Assets", 2022, 600 * M, end="2022-06-30", **Q3),
+                  inst("Assets", 2021, 561 * M, end="2021-09-30", **Q1)]  # reclassified comparative
+    r = run(raw, years=3)
+    [f] = [f for f in r.interim if f.line_item == "total_assets"]
+    assert (f.period_start, f.period_end, f.value) == (None, "2022-06-30", Decimal(600 * M))
+    assert pick(r, "total_assets", 2021).value == Decimal(560 * M)  # the annual figure is intact
+
+
+def test_two_concepts_in_conflict_in_a_10q_are_a_conflict_flagged_interim():
+    raw = BASE + [
+        flow("Revenues", 2022, 33 * M, start="2022-04-01", end="2022-06-30", **Q3),
+        flow("RevenueFromContractWithCustomerExcludingAssessedTax", 2022, 32 * M,
+             start="2022-04-01", end="2022-06-30", **Q3)]
+    [f] = run(raw, years=3).interim
+    assert (f.status, f.reason, f.value, f.flags) == (
+        Status.CONFLICT, "conflict:concepts", None, (Flag.INTERIM,))
+
+
+def test_per_share_interim_figures_are_missing_when_the_cover_count_shows_a_split():
+    raw = BASE + [
+        flow("EarningsPerShareDiluted", 2021, "1.00", unit="USD/shares"),
+        flow("EarningsPerShareDiluted", 2022, "0.30", unit="USD/shares", start="2022-04-01",
+             end="2022-06-30", **Q3),
+        cover(10_000_000, accn="A2021", filed="2021-11-01"),
+        cover(40_000_000, accn="Q3-22", filed="2022-08-01", form="10-Q", fy=2022)]
+    r = run(raw, years=3)
+    [eps] = [f for f in r.interim if f.line_item == "eps_diluted"]
+    assert (eps.status, eps.reason) == (Status.MISSING, "split_adjustment_unknown")
+    assert eps.flags == (Flag.INTERIM,)
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 ```bash
-.venv/bin/python -m pytest tests/test_normalise.py tests/test_normalise_splits.py -q
+.venv/bin/python -m pytest tests/test_normalise.py tests/test_normalise_splits.py tests/test_interim.py -q
 ```
 
 Esperado: `ModuleNotFoundError: No module named 'valor.normalise'`.
@@ -4463,15 +5270,35 @@ from datetime import date
 from typing import Any
 
 from valor.chart import Candidate, Chart, ChartLine, Mapping
-from valor.model import Fact, Flag, Source, Status
+from valor.interim import interim_figures
+from valor.model import (
+    NO_FILING_FOR_YEAR,
+    NO_MAPPING,
+    NOT_TAGGED,
+    SPLIT_ADJUSTMENT_UNKNOWN,
+    Fact,
+    Flag,
+    Source,
+    Status,
+)
+from valor.numbers import same_value
 from valor.overrides import Override
 from valor.periods import YearLabels, build_year_labels, is_annual_duration, is_annual_form
-from valor.sec.facts import RawFact
+from valor.sec.facts import TAXONOMIES, RawFact
 from valor.select import CONFLICT, RESTATED, Obs, select_value
-from valor.splits import SplitEvent, basis_factor, detect_splits, explained_by_split, share_count_jumps
+from valor.splits import (
+    COVER_CONCEPT,
+    CoverJump,
+    SplitEvent,
+    basis_factor,
+    cover_count_jump,
+    detect_splits,
+    explained_by_split,
+    share_count_jumps,
+)
 
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
-_STANDARD_PREFIXES = ("us-gaap:", "ifrs-full:", "dei:", "srt:")
+_STANDARD_PREFIXES = tuple(f"{t}:" for t in TAXONOMIES)
 
 
 class NormaliseError(Exception):
@@ -4485,6 +5312,13 @@ class NormaliseResult:
     labels: YearLabels
     dropped_other_currency: int  # facts in another currency, left out and reported
     splits: list[SplitEvent]  # stock splits found in the filings
+    # What the cover-page share counts say about a split after the last annual report:
+    # "ok", "jump" (per-share lines are left missing) or "not_available" (cannot be ruled out).
+    cover_check: str = "not_available"
+    cover_jump: CoverJump | None = None
+    # Quarterly figures after the last annual report, flagged ``interim``; the 10-year series
+    # (``facts``) never contains them.
+    interim: tuple[Fact, ...] = ()
 
 
 def _shift_year(d: date, years: int) -> date:
@@ -4547,9 +5381,12 @@ def normalise(
             window[label] = _shift_year(latest_end, label - latest_label)
 
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
+    cover_check, cover_jump = _cover_check(raw)
 
-    active = [o for o in overrides if o.status == "active" and o.key_kind == "concept"]
-    pending = [o for o in overrides if o.status == "pending" and o.key_kind == "concept"]
+    overrides_list = list(overrides)
+    concept_overrides = [o for o in overrides_list if o.key_kind == "concept"]
+    active = [o for o in concept_overrides if o.active]
+    removed = [o for o in concept_overrides if not o.active]
 
     facts: list[Fact] = []
     for line in chart.lines:
@@ -4558,9 +5395,28 @@ def normalise(
             facts.append(_figure(
                 company_id, source, line, label, end, unit, currency, labels, index,
                 mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
-                [o for o in pending if o.line_item == line.id and o.covers(end)], splits,
+                [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
+                cover_jump, cover_check,
             ))
-    return NormaliseResult(facts, currency, labels, dropped, splits)
+    interim = interim_figures(
+        company_id, raw, chart, mapping, currency=currency, labels=labels, unit_for=unit_for,
+        overrides=overrides_list, cover_jump=cover_jump, source=source)
+    return NormaliseResult(facts, currency, labels, dropped, splits, cover_check, cover_jump,
+                           tuple(interim))
+
+
+def _cover_check(raw: list[RawFact]) -> tuple[str, CoverJump | None]:
+    """Compare the latest cover-page share count with the one of the last annual report."""
+    covers = [Obs(f.concept, f.value, f.accession, f.filed, None)
+              for f in raw if f.concept == COVER_CONCEPT and f.unit == "shares"]
+    annual = [Obs(f.concept, f.value, f.accession, f.filed, None)
+              for f in raw if f.concept == COVER_CONCEPT and f.unit == "shares"
+              and is_annual_form(f.form)]
+    if not annual:
+        return "not_available", None
+    baseline = max(annual, key=lambda o: (o.filed, o.accession))
+    jump = cover_count_jump(baseline, covers)
+    return ("jump", jump) if jump else ("ok", None)
 
 
 def _find_splits(index: dict[tuple[str, date], list[RawFact]], chart: Chart, mapping: Mapping,
@@ -4576,6 +5432,12 @@ def _find_splits(index: dict[tuple[str, date], list[RawFact]], chart: Chart, map
     return detect_splits(jumps)
 
 
+def _usable(index: dict[tuple[str, date], list[RawFact]], cand: Candidate, end: date) -> bool:
+    """A gated candidate (``unless_tagged``) is out for a period when any gate concept is tagged."""
+    return not any(f.start is None or is_annual_duration(f.start, f.end)
+                   for gate in cand.unless_tagged for f in index.get((gate, end), []))
+
+
 def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate, end: date,
                   line: ChartLine, unit: str) -> list[Obs]:
     return [Obs(cand.concept, f.value * cand.sign, f.accession, f.filed, f.start)
@@ -4585,13 +5447,14 @@ def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate,
 def _figure(
     company_id: str, source: Source, line: ChartLine, label: int, end: date, unit: str,
     currency: str, labels: YearLabels, index: dict[tuple[str, date], list[RawFact]],
-    mapping: Mapping, active: list[Override], pending: list[Override], splits: list[SplitEvent],
+    mapping: Mapping, active: list[Override], removed: list[Override], splits: list[SplitEvent],
+    cover_jump: CoverJump | None = None, cover_check: str = "ok",
 ) -> Fact:
     override_for = {o.key: o for o in active}
     candidates = list(mapping.for_line(line.id)) + [
-        Candidate(o.key, 1, judgement=True) for o in active]
-    selection = select_value(
-        [(c, _observations(index, c, end, line, unit)) for c in candidates])
+        Candidate(o.key, o.sign, judgement=True) for o in active]
+    selection = select_value([(c, _observations(index, c, end, line, unit)
+                               if _usable(index, c, end) else []) for c in candidates])
 
     base: dict[str, Any] = dict(
         company_id=company_id, line_item=line.id, fiscal_year=label,
@@ -4599,12 +5462,12 @@ def _figure(
     )
     own = end in labels.own
     if selection is None:
-        for o in pending:
+        for o in removed:  # the concept is reported but nothing maps it any more
             if _observations(index, Candidate(o.key), end, line, unit):
-                return Fact(**base, status=Status.MISSING, reason="override_pending",
-                            detail={"override_id": o.id, "concept": o.key})
+                return Fact(**base, status=Status.MISSING, reason=NO_MAPPING,
+                            detail={"override_id": o.id, "removed": True, "concept": o.key})
         return Fact(**base, status=Status.MISSING,
-                    reason="not_tagged" if own else "no_filing_for_year")
+                    reason=NOT_TAGGED if own else NO_FILING_FOR_YEAR)
     if selection.status == CONFLICT:
         return Fact(**base, status=Status.CONFLICT, reason=selection.reason or "conflict",
                     detail={"alternatives": selection.alternatives})
@@ -4619,10 +5482,19 @@ def _figure(
         flags.append(Flag.JUDGEMENT)
     if cand.concept in override_for:
         detail["override_id"] = override_for[cand.concept].id
+        detail["override_semantic"] = override_for[cand.concept].semantic
+    if cand.unless_tagged:  # a gated candidate was chosen: say which concepts were absent
+        detail["none_tagged"] = list(cand.unless_tagged)
+    if per_unit and cover_jump:  # a split (or something as big) after the last annual report
+        return Fact(**base, status=Status.MISSING, reason=SPLIT_ADJUSTMENT_UNKNOWN,
+                    detail={"cover_count_jump": cover_jump.as_detail(),
+                            "as_printed": str(chosen.value), "document": chosen.accession})
+    if per_unit and cover_check == "not_available":
+        detail["split_check"] = "cover_count_not_available"  # a later split cannot be ruled out
     if per_unit and splits:
         factor, unknown = basis_factor(chosen.filed, splits)
         if unknown:  # between the filings that bracket a split: never guess the basis
-            return Fact(**base, status=Status.MISSING, reason="split_adjustment_unknown")
+            return Fact(**base, status=Status.MISSING, reason=SPLIT_ADJUSTMENT_UNKNOWN)
         if factor != 1:
             value = value * factor if line.unit == "shares" else value / factor
             detail["split_adjustment"] = {"factor": str(factor), "from_value": str(chosen.value),
@@ -4632,6 +5504,8 @@ def _figure(
         detail.update(original_value=str(selection.original.value),
                       original_document=selection.original.accession,
                       restated_in=chosen.accession)
+        if same_value(selection.original.value, chosen.value):
+            detail["reverted"] = True  # A, then B, then A again: restated twice, back to the start
         if per_unit and explained_by_split(
                 selection.original.value, chosen.value, per_share=line.unit == "per_share",
                 events=splits):
@@ -4650,7 +5524,7 @@ def _figure(
 
 def extension_gaps(raw: list[RawFact], overrides: Iterable[Override] = ()) -> list[dict[str, Any]]:
     """Company-extension concepts nobody mapped: shown as gaps, never guessed into a line."""
-    targeted = [o for o in overrides if o.key_kind == "concept"]
+    targeted = [o for o in overrides if o.active and o.key_kind == "concept"]
     gaps: dict[tuple[str, date, str], dict[str, Any]] = {}
     for f in raw:
         if f.concept.startswith(_STANDARD_PREFIXES) or not is_annual_form(f.form):
@@ -4662,29 +5536,179 @@ def extension_gaps(raw: list[RawFact], overrides: Iterable[Override] = ()) -> li
         gaps[(f.concept, f.end, f.accession)] = {
             "concept": f.concept, "period_end": f.end.isoformat(),
             "period_start": f.start.isoformat() if f.start else None, "value": f.value,
-            "unit": f.unit, "document": f.accession, "reason": "no_mapping"}
+            "unit": f.unit, "document": f.accession, "reason": NO_MAPPING}
     return sorted(gaps.values(), key=lambda g: (g["concept"], g["period_end"]))
+```
+
+Fichero `src/valor/interim.py`:
+
+```python
+"""Interim (10-Q) figures after the last annual report, kept flagged ``interim``.
+
+The 10-year series never reads them (``Store.facts`` leaves them out unless asked): they are
+stored so that the latest-period analysis (``valor latest``, LTM: Plan 2) can be built without
+fetching again. Nothing is derived here. A 10-Q for the third quarter tags the quarter (3
+months) AND the nine months to date: both are stored as reported, each with its own start,
+because year-to-date is what the company reports and a standalone quarter is only ever
+subtracted later, and only on one basis.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import date
+from typing import Any
+
+from valor.chart import Candidate, Chart, ChartLine, Mapping
+from valor.model import SPLIT_ADJUSTMENT_UNKNOWN, Fact, Flag, Source, Status
+from valor.overrides import Override
+from valor.periods import YearLabels
+from valor.sec.facts import RawFact
+from valor.select import CONFLICT, RESTATED, Obs, select_value
+from valor.splits import CoverJump
+
+INTERIM_FORMS = ("10-Q", "10-QT")
+INTERIM_MIN_DAYS = 55  # a 13-week quarter is 91 days; shorter periods are not reported alone
+INTERIM_MAX_DAYS = 300  # nine months is about 273 days; a full year is 350+
+
+
+def is_interim_form(form: str) -> bool:
+    return form.removesuffix("/A") in INTERIM_FORMS
+
+
+def is_interim_duration(start: date | None, end: date) -> bool:
+    return start is not None and INTERIM_MIN_DAYS <= (end - start).days <= INTERIM_MAX_DAYS
+
+
+def months_of(start: date, end: date) -> int:
+    return round((end - start).days / 30.44)
+
+
+def interim_figures(
+    company_id: str, raw: list[RawFact], chart: Chart, mapping: Mapping, *, currency: str,
+    labels: YearLabels, unit_for: dict[str, str], overrides: Iterable[Override] = (),
+    cover_jump: CoverJump | None = None, source: Source = Source.SEC_XBRL,
+) -> list[Fact]:
+    annual_filings = [f.filed for f in raw if f.form in ("10-K", "10-K405", "10-KT", "20-F", "40-F")]
+    if not annual_filings or not labels.own:
+        return []
+    last_filed, last_end = max(annual_filings), max(labels.own)
+    last_label = labels.own[last_end]
+    reports = {f.accession: f for f in raw
+               if is_interim_form(f.form) and f.filed > last_filed}
+    if not reports:
+        return []
+
+    index: dict[tuple[str, date | None, date], list[RawFact]] = defaultdict(list)
+    for f in raw:
+        if f.accession not in reports:
+            continue
+        if f.start is None and f.end > last_end:  # a balance at an interim date
+            index[(f.concept, None, f.end)].append(f)
+        elif is_interim_duration(f.start, f.end):
+            index[(f.concept, f.start, f.end)].append(f)
+    periods = {(start, end) for _, start, end in index}
+
+    active = [o for o in overrides if o.active and o.key_kind == "concept"]
+    facts: list[Fact] = []
+    for line in chart.lines:
+        for start, end in sorted(periods, key=lambda p: (p[1], p[0] or date.min)):
+            if (line.kind == "flow") != (start is not None):
+                continue
+            fact = _figure(company_id, source, line, start, end, currency, unit_for, index,
+                           mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
+                           reports, labels, last_end, last_label, cover_jump)
+            if fact:
+                facts.append(fact)
+    return facts
+
+
+def _fiscal_year(end: date, labels: YearLabels, last_end: date, last_label: int) -> int:
+    """The fiscal year an interim period belongs to: that of the annual end at or after it."""
+    if end > last_end:
+        return last_label + max(1, round((end - last_end).days / 365.25 + 0.49))
+    later = [e for e in labels.annual_ends if e >= end]
+    return labels.label(min(later))[0] if later else last_label
+
+
+def _usable(index: dict[tuple[str, date | None, date], list[RawFact]], cand: Candidate,
+            start: date | None, end: date) -> bool:
+    return not any(index.get((gate, start, end)) for gate in cand.unless_tagged)
+
+
+def _figure(
+    company_id: str, source: Source, line: ChartLine, start: date | None, end: date,
+    currency: str, unit_for: dict[str, str], index: dict[tuple[str, date | None, date], list[RawFact]],
+    mapping: Mapping, overrides: list[Override], reports: dict[str, RawFact], labels: YearLabels,
+    last_end: date, last_label: int, cover_jump: CoverJump | None,
+) -> Fact | None:
+    unit = unit_for[line.unit]
+    candidates = list(mapping.for_line(line.id)) + [
+        Candidate(o.key, o.sign, judgement=True) for o in overrides]
+    per_candidate = []
+    for cand in candidates:
+        if not _usable(index, cand, start, end):
+            per_candidate.append((cand, []))
+            continue
+        per_candidate.append((cand, [
+            Obs(cand.concept, f.value * cand.sign, f.accession, f.filed, f.start)
+            for f in index.get((cand.concept, start, end), []) if f.unit == unit]))
+    selection = select_value(per_candidate)
+    if selection is None:  # an interim period the filings report for other lines only
+        return None
+    base: dict[str, Any] = dict(
+        company_id=company_id, line_item=line.id,
+        fiscal_year=_fiscal_year(end, labels, last_end, last_label),
+        period_start=start.isoformat() if start else None, period_end=end.isoformat(),
+        source=source)
+    detail: dict[str, Any] = {}
+    if start is not None:
+        months = months_of(start, end)
+        detail.update(months=months, cumulative=months > 3)
+    if selection.status == CONFLICT:
+        return Fact(**base, status=Status.CONFLICT, reason=selection.reason or "conflict",
+                    flags=(Flag.INTERIM,), detail={**detail, "alternatives": selection.alternatives})
+    assert selection.chosen is not None and selection.candidate is not None
+    chosen = selection.chosen
+    report = reports[chosen.accession]
+    detail.update(form=report.form, filing_fp=report.fp, filed=chosen.filed.isoformat())
+    if line.unit in ("shares", "per_share") and cover_jump:
+        return Fact(**base, status=Status.MISSING, reason=SPLIT_ADJUSTMENT_UNKNOWN,
+                    flags=(Flag.INTERIM,), detail=detail)
+    flags = [Flag.INTERIM]
+    if selection.candidate.judgement:
+        flags.append(Flag.JUDGEMENT)
+    if selection.status == RESTATED:
+        flags.append(Flag.RESTATED)
+        assert selection.original is not None
+        detail.update(original_value=str(selection.original.value),
+                      original_document=selection.original.accession)
+    return Fact(
+        **base, status=Status.OFFICIAL, value=chosen.value, unit=unit,
+        currency=None if line.unit == "shares" else currency, document=chosen.accession,
+        concept=selection.candidate.concept, flags=tuple(flags), detail=detail)
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
 
 ```bash
-.venv/bin/python -m pytest tests/test_normalise.py tests/test_normalise_splits.py -q
+.venv/bin/python -m pytest tests/test_normalise.py tests/test_normalise_splits.py tests/test_interim.py -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `26 passed` y `All checks passed!`.
+Esperado: `49 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/valor/normalise.py tests/rawfacts.py tests/test_normalise.py tests/test_normalise_splits.py
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: normaliser with restatement, split and override handling"
+git add src/valor/normalise.py src/valor/interim.py tests/rawfacts.py tests/test_normalise.py tests/test_normalise_splits.py tests/test_interim.py
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: normaliser with restatement, split, override and interim handling"
 ```
 
 ### Task 15: Identidades contables
 
-Siete identidades: balance, activo = pasivo + patrimonio (con una variante para quien no etiqueta minoritarios), patrimonio = atribuible + minoritarios, beneficio bruto, variación de caja y su arrastre entre años. Si falla una, **todas las cifras `official` de ese estado y año** pasan a `official_inconsistent` con la lista de identidades que fallaron, y el valor se conserva. Una identidad con un término ausente es `NOT_CHECKED` y se dice en `valor gaps`: nunca se da por buena. **Review Focus 2**: patrimonio negativo y pérdidas no son una inconsistencia.
+Siete identidades: balance, activo = pasivo + patrimonio (con una variante para quien no etiqueta minoritarios), patrimonio = atribuible + minoritarios, beneficio bruto, variación de caja y su arrastre entre años. Si falla una, **todas las cifras `official` de ese estado y año** pasan a `official_inconsistent` con la lista de identidades que fallaron, y el valor se conserva. Una identidad con un término ausente es `NOT_CHECKED` y se dice en `valor gaps`: nunca se da por buena. La tolerancia es una unidad del último dígito por término sumado (decisión 4). **Review Focus 2**: patrimonio negativo y pérdidas no son una inconsistencia.
 
 **Files:**
 - Create: `src/valor/integrity.py`
@@ -4854,7 +5878,7 @@ from decimal import Decimal
 from typing import Any
 
 from valor.chart import Chart, Mapping
-from valor.model import Fact, Status
+from valor.model import NOT_TAGGED, Fact, Status
 from valor.numbers import unit_of
 
 PASS, FAIL, NOT_CHECKED = "pass", "fail", "not_checked"
@@ -4919,7 +5943,7 @@ def _usable(fact: Fact | None) -> bool:
 
 
 def _untagged(fact: Fact | None) -> bool:
-    return fact is not None and fact.status == Status.MISSING and fact.reason == "not_tagged"
+    return fact is not None and fact.status == Status.MISSING and fact.reason == NOT_TAGGED
 
 
 def check_integrity(
@@ -4983,7 +6007,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 16: Inline XBRL y documentos con texto normalizado
 
-`companyfacts` solo trae los conceptos de la taxonomía estándar y los de extensión de la empresa que ya hayan sido «vistos» por la SEC; los conceptos propios de la empresa (p. ej. `acme:SubscriptionRevenue`) hay que sacarlos del propio informe. Esta tarea lee el inline XBRL del documento principal para detectarlos y guarda además el texto del informe, normalizado (comillas, espacios, signos), que el Plan 5 usará para comprobar citas literales.
+`companyfacts` solo trae los conceptos de la taxonomía estándar y los de extensión de la empresa que ya hayan sido «vistos» por la SEC; los conceptos propios de la empresa (p. ej. `acme:SubscriptionRevenue`) hay que sacarlos del propio informe. Esta tarea lee el inline XBRL del documento principal para detectarlos y guarda además el texto del informe, normalizado (comillas, espacios, signos), que el Plan 5 usará para comprobar citas literales. `include_standard` existe para la Task 18: permite comprobar el lector (escala, signo, formatos) contra las cifras que la SEC publica del mismo informe.
 
 **Files:**
 - Create: `src/valor/sec/instance.py`, `src/valor/documents.py`
@@ -4991,7 +6015,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 **Interfaces:**
 - Consumes: `RawFact` (Task 10); `CachedFetcher` (Task 8); `Store`, `Document` (Task 7).
-- Produces: `parse_inline_facts(html, *, accession, form, filed) -> (list[RawFact], has_inline: bool)` (escala, signo, formatos de número, unidades; ignora contextos con dimensiones y los prefijos estándar), `looks_like_inline_xbrl(html)`; `fold_typography(text)`, `normalise_for_match(text)`, `html_to_text(raw) -> str`, `store_document(store, fetcher, docs_dir, *, company_id, kind, url, accession, filed) -> Document`.
+- Produces: `parse_inline_facts(html, *, accession, form, filed, include_standard=False) -> (list[RawFact], has_inline: bool)` (escala, signo, formatos de número, unidades; ignora contextos con dimensiones y, salvo `include_standard`, los prefijos estándar), `looks_like_inline_xbrl(html)`; `fold_typography(text)`, `normalise_for_match(text)`, `html_to_text(raw) -> str`, `store_document(store, fetcher, docs_dir, *, company_id, kind, url, accession, filed) -> Document`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -5088,6 +6112,20 @@ def test_a_document_without_inline_xbrl_is_reported_as_such():
 
 def test_garbage_does_not_crash():
     assert parse_inline_facts(b"not xml at all", **ARGS) == ([], False)
+
+
+def test_standard_taxonomy_facts_are_skipped_unless_asked_for():
+    ours = {f.concept for f in parse_inline_facts(DOC, accession="a", form="10-K",
+                                                  filed=date(2023, 11, 3))[0]}
+    assert ours and all(c.startswith("acme:") for c in ours)
+    everything = DOC.replace(b'name="acme:OtherLoss"', b'name="us-gaap:OtherLoss"')
+    both = {f.concept for f in parse_inline_facts(everything, accession="a", form="10-K",
+                                                  filed=date(2023, 11, 3),
+                                                  include_standard=True)[0]}
+    assert "us-gaap:OtherLoss" in both and "acme:SubscriptionRevenue" in both
+    default = {f.concept for f in parse_inline_facts(everything, accession="a", form="10-K",
+                                                     filed=date(2023, 11, 3))[0]}
+    assert "us-gaap:OtherLoss" not in default
 ```
 
 Fichero `tests/test_documents.py`:
@@ -5246,9 +6284,14 @@ def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal | None:
     return -value if negative else value
 
 
-def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date
-                       ) -> tuple[list[RawFact], bool]:
-    """Return (extension facts, document_has_inline_xbrl)."""
+def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date,
+                       include_standard: bool = False) -> tuple[list[RawFact], bool]:
+    """Return (extension facts, document_has_inline_xbrl).
+
+    ``include_standard`` also returns the facts of the standard taxonomies: the engine never
+    needs them (``companyfacts`` has them) but a test can check this parser's scale, sign and
+    number formats against the figures the SEC publishes for the same filing.
+    """
     parser = etree.XMLParser(recover=True, huge_tree=True, resolve_entities=False)
     root = etree.fromstring(html, parser)
     if root is None:
@@ -5261,7 +6304,7 @@ def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date
     for node in nodes:
         name = node.get("name", "")
         prefix = name.split(":", 1)[0]
-        if prefix in STANDARD_PREFIXES or ":" not in name:
+        if ":" not in name or (prefix in STANDARD_PREFIXES and not include_standard):
             continue
         if node.get("{http://www.w3.org/2001/XMLSchema-instance}nil") == "true":
             continue
@@ -5383,7 +6426,7 @@ def store_document(
 .venv/bin/ruff check .
 ```
 
-Esperado: `8 passed` y `All checks passed!`.
+Esperado: `9 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -5394,15 +6437,17 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 17: Orquestación y línea de comandos
 
-Es la primera tarea en la que algo se puede **usar**. Pruebas de punta a punta sobre Acme en modo `offline`: `fetch` guarda cifras y documentos y dice la ejecución; `accounts` devuelve valores con su marca y su concepto; `gaps` lista lo no etiquetado, lo no comprobado y las extensiones sin mapear; el flujo de override (pendiente → `missing:override_pending` → aprobada con `--non-interactive` → cifra con marca `J`); una empresa financiera se detiene antes de producir ninguna cifra; una consulta ambigua se lista y no se resuelve. **Review Focus 3 y 5**: un registrante sin informe anual da `no_annual_reports` sin guardar nada, y repetir `fetch` no duplica.
+Es la primera tarea en la que algo se puede **usar**. Pruebas de punta a punta sobre Acme en modo `offline`: `fetch` guarda cifras y documentos y dice la ejecución; `accounts` devuelve valores con su marca y su concepto; `gaps` lista lo no etiquetado, lo no comprobado y las extensiones sin mapear; el flujo de override (se aplica en el siguiente `fetch` con marca `J`, la `semantic` se ve en la cifra y en el listado, el signo por omisión sigue la línea, `remove` devuelve las cifras a `missing:no_mapping` y deja la fila marcada, y `override approve` ya no existe); una empresa financiera se detiene antes de producir ninguna cifra y un emisor que solo etiqueta en IFRS sale `out_of_scope`, no «empresa sin datos»; una consulta ambigua se lista y no se resuelve; un historial corto se dice y no se rellena; los 10-Q se guardan aparte de los diez años.
+
+**Review Focus 3, 4, 5 y 6**: un registrante sin informe anual da `no_annual_reports` sin guardar nada; una entrada de caché truncada (`tickers`, `submissions` o `companyfacts`), una carga con otra forma, unos hechos sin ningún importe monetario y una base de datos de un programa más nuevo son errores JSON claros —nunca un traceback— y no dejan nada a medias; una página de archivo ilegible es una nota `source_unavailable` y el `fetch` sigue; repetir `fetch` no duplica; y un split posterior al último informe anual aparece en el informe de la ejecución y en las cifras por acción.
 
 **Files:**
 - Create: `src/valor/marks.py`, `src/valor/pipeline.py`, `src/valor/cli.py`
 - Test: `tests/test_pipeline_cli.py`
 
 **Interfaces:**
-- Consumes: `Store`, `Company` (7); `CachedFetcher` (8); `load_us_gaap` (9); `SecClient`, `Candidate`, `parse_companyfacts`, `document_url`, `is_financial_sic`, `UnsupportedQuery` (10); `build_year_labels` (11); `add_override`, `approve_override`, `get_override`, `overrides_for` (12); `normalise`, `extension_gaps` (14); `check_integrity` (15); `parse_inline_facts`, `store_document` (16).
-- Produces: `valor find|fetch|accounts|gaps|override|status` (entrada `valor.cli:main(argv=None, env=None) -> int`); `fetch_sec(store, client, fetcher, docs_dir, chart, mapping, cik, *, years=12) -> FetchReport`; `OutOfScope`, `NoAnnualReports`; `mark(fact) -> '✓' | '✓!' | '✓J' | '—'`. Códigos de salida 0/1/2/3.
+- Consumes: `Store`, `Company` (7); `CachedFetcher`, `FetchError` (8); `load_us_gaap` (9); `SecClient`, `CompanyMatch`, `parse_companyfacts`, `document_url`, `is_financial_sic`, `UnsupportedQuery` (10); `build_year_labels` (11); `add_override`, `remove_override`, `get_override`, `overrides_for`, `OverrideError` (12); `normalise`, `extension_gaps`, `NormaliseError` (14); `check_integrity` (15); `parse_inline_facts`, `store_document` (16).
+- Produces: `valor find|fetch|accounts|gaps|override|status` y `valor override remove <id>` (entrada `valor.cli:main(argv=None, env=None) -> int`); `override` acepta `--semantic` y `--sign 1|-1`; `fetch_sec(store, client, fetcher, docs_dir, chart, mapping, cik, *, years=12) -> FetchReport` (con `share_count_check` e `interim`); `OutOfScope`, `NoAnnualReports`; `mark(fact) -> '✓' | '✓!' | '✓J' | '—'`. `accounts` devuelve `history`; `gaps` devuelve `identities_passed`, las overrides (también las retiradas) y las extensiones sin mapear. Códigos de salida 0/1/2/3.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -5411,12 +6456,23 @@ Fichero `tests/test_pipeline_cli.py`:
 ```python
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from valor.cli import main
+from valor.http import cache_key
+from valor.model import Flag
+from valor.sec.client import URL_FACTS, URL_SUBMISSIONS, URL_TICKERS
 
-from factories import seed_acme
+from factories import (
+    ACME_CIK,
+    ACME_FILINGS,
+    facts_payload,
+    seed_acme,
+    seed_sec,
+    seed_tickers,
+)
 
 
 @pytest.fixture
@@ -5478,6 +6534,9 @@ def test_gaps_lists_unmapped_extensions_and_what_could_not_be_checked(capsys, en
     assert "ebit" in gaps["not_tagged_by_line"]
     checked = {r["identity"] for r in gaps["identities_not_checked_or_failed"]}
     assert "cf_net_change" in checked  # net change in cash is not tagged: not checked
+    # and what did hold is said too, so a golden test can tell 'passed' from 'never ran'
+    assert 2021 in gaps["identities_passed"]["bs_balance"]
+    assert "cf_net_change" not in gaps["identities_passed"]
 
 
 def test_unbalanced_balance_sheet_is_official_inconsistent_end_to_end(capsys, tmp_path):
@@ -5494,30 +6553,71 @@ def test_unbalanced_balance_sheet_is_official_inconsistent_end_to_end(capsys, tm
         {"fiscal_year": 2021, "failed_identities": ["bs_liabilities_equity_no_minorities"]}]
 
 
-def test_override_flow_pending_then_approved_changes_the_figure(capsys, env):
-    run(capsys, env, "fetch", "ACME", "--years", "3")
-    code, pending = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit",
-                        "--from", "2019-01-01", "--to", "2021-12-31", "--reason", "Extension")
-    assert code == 0 and pending["status"] == "pending"
+ARGS = ["--from", "2019-01-01", "--to", "2021-12-31", "--reason", "Extension of the filing"]
+
+
+def ebit_2021(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
-    ebit = next(line for line in acc["lines"] if line["line_item"] == "ebit")["values"]["2021"]
-    assert (ebit["status"], ebit["reason"], ebit["value"]) == ("missing", "override_pending", None)
+    return next(line for line in acc["lines"] if line["line_item"] == "ebit")["values"]["2021"]
 
-    # no terminal and no explicit flag: refused
-    code, err = run(capsys, env, "override", "approve", str(pending["id"]))
-    assert code == 1 and err["error"] == "needs_a_person"
 
-    code, active = run(capsys, env, "override", "approve", str(pending["id"]),
-                       "--non-interactive")
-    assert code == 0 and active["status"] == "active"
-    assert active["approved_via"] == "non_interactive"
+def test_an_override_applies_at_the_next_fetch_marks_its_figures_and_is_listed(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
-    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
-    ebit = next(line for line in acc["lines"] if line["line_item"] == "ebit")["values"]["2021"]
-    assert (ebit["value"], ebit["mark"]) == ("33000000", "✓J")
+    code, created = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    assert code == 0 and created["removed_at"] is None and created["semantic"] is False
+    assert "undo with `valor override remove" in created["next"]
+    ebit = ebit_2021(capsys, env)
+    assert (ebit["value"], ebit["mark"], ebit["flags"]) == ("33000000", "✓J", ["judgement"])
+    assert ebit["detail"] == {"override_id": created["id"], "override_semantic": False}
     _, gaps = run(capsys, env, "gaps", "ACME")
     assert gaps["unmapped_extensions"] == []
+    [listed] = gaps["overrides"]
+    assert (listed["reason"], listed["semantic"], listed["sign"]) == (
+        "Extension of the filing", False, 1)
+
+
+def test_a_semantic_override_is_flagged_on_the_figure_and_in_the_listing(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS, "--semantic")
+    assert ebit_2021(capsys, env)["detail"]["override_semantic"] is True
+    assert run(capsys, env, "gaps", "ACME")[1]["overrides"][0]["semantic"] is True
+
+
+def test_removing_an_override_puts_its_figures_back_to_missing_no_mapping(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, created = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    assert ebit_2021(capsys, env)["value"] == "33000000"
+
+    code, gone = run(capsys, env, "override", "remove", str(created["id"]))
+    assert code == 0 and gone["removed_at"] is not None
+    ebit = ebit_2021(capsys, env)
+    assert (ebit["status"], ebit["reason"], ebit["value"]) == ("missing", "no_mapping", None)
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert [g["concept"] for g in gaps["unmapped_extensions"]] == ["acme:SubscriptionRevenue"]
+    assert gaps["overrides"][0]["removed_at"] is not None  # kept on record, marked
+
+    code, err = run(capsys, env, "override", "remove", str(created["id"]))
+    assert code == 1 and err["error"] == "OverrideError" and "already removed" in err["message"]
+    code, err = run(capsys, env, "override", "remove", "x")
+    assert code == 1 and err["error"] == "usage"
+
+
+def test_the_approval_step_no_longer_exists(capsys, env):
+    with pytest.raises(SystemExit):
+        main(["override", "approve", "1", "--non-interactive"], env=env)
+    code, err = run(capsys, env, "override", "approve", "1")  # parsed as a company named "approve"
+    assert code == 1 and err["error"] == "usage"
+
+
+def test_the_sign_of_an_override_defaults_to_the_lines_convention_and_can_be_forced(
+        capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, capex = run(capsys, env, "override", "ACME", "acme:Capex", "capex_ppe", *ARGS)
+    _, revenue = run(capsys, env, "override", "ACME", "acme:Sales", "revenue", *ARGS)
+    _, forced = run(capsys, env, "override", "ACME", "acme:Spend", "capex_ppe", *ARGS,
+                    "--sign", "1")
+    assert (capex["sign"], revenue["sign"], forced["sign"]) == (-1, 1, 1)
 
 
 def test_financial_company_stops_before_producing_any_figure(capsys, tmp_path):
@@ -5579,6 +6679,152 @@ def test_a_registrant_without_annual_reports_is_a_clean_error(capsys, tmp_path):
     assert code == 1 and err["error"] == "no_annual_reports"
     _, status = run(capsys, env, "status")
     assert status["companies"] == []
+
+
+def test_a_company_can_be_fetched_and_read_by_its_cik(capsys, env):
+    code, rep = run(capsys, env, "fetch", "999999", "--years", "3")
+    assert code == 0 and rep["fiscal_years"] == [2019, 2020, 2021]
+    code, acc = run(capsys, env, "accounts", "999999", "--years", "3")
+    assert code == 0 and acc["ticker"] == "ACME"
+
+
+def test_an_ifrs_registrant_is_out_of_scope_not_an_empty_company(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
+    rows = [dict(taxonomy="ifrs-full", concept="Revenue", unit="EUR", start="2020-01-01",
+                 end="2020-12-31", val=5, accn="0000999999-21-000009", fy=2020, form="20-F",
+                 filed="2021-03-01")]
+    seed_sec(cache, cik=ACME_CIK, name="Foreign Plc", ticker="FORE", sic="3571",
+             facts=facts_payload(ACME_CIK, "Foreign Plc", rows), filings=[])
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, err = run(capsys, env, "fetch", "FORE")
+    assert code == 3 and err["error"] == "out_of_scope" and "IFRS" in err["message"]
+    assert run(capsys, env, "status")[1]["companies"] == []
+
+
+def test_an_unreadable_archive_page_is_a_note_in_the_run_not_a_failure(capsys, tmp_path):
+    from factories import acme_rows
+    cache = tmp_path / "data" / "cache"
+    seed_acme(cache)
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", acme_rows()), filings=ACME_FILINGS,
+             archive={"CIK0000999999-submissions-001.json": None})
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and any(n.startswith("source_unavailable:") and "submissions-001" in n
+                             for n in rep["notes"])
+
+
+def truncate(cache_dir: Path, url: str) -> None:
+    body = cache_dir / f"{cache_key(url)}.body"
+    body.write_bytes(body.read_bytes()[: len(body.read_bytes()) // 2])
+
+
+@pytest.mark.parametrize("url", [URL_TICKERS, URL_SUBMISSIONS.format(cik="0000999999"),
+                                 URL_FACTS.format(cik="0000999999")], ids=["tickers", "submissions",
+                                                                           "companyfacts"])
+def test_a_truncated_cache_entry_is_a_clean_error_that_names_the_entry_to_delete(
+        capsys, env, tmp_path, url):
+    truncate(tmp_path / "data" / "cache", url)
+    code, err = run(capsys, env, "fetch", "ACME")
+    assert code == 1 and err["error"] == "FetchError"
+    assert url in err["message"] and "cache entry" in err["message"]
+    assert run(capsys, env, "status")[1]["companies"] == []  # nothing half-stored
+
+
+def test_a_payload_of_the_wrong_shape_is_a_clean_error_too(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571", filings=ACME_FILINGS,
+             facts=b'{"entityName":"x","facts":{"us-gaap":{"Revenues":{"units":{"USD":[{"end":'
+                   b'"2021-09-30"}]}}}}}')
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, err = run(capsys, env, "fetch", "ACME")
+    assert code == 1 and err["error"] == "FetchError" and "unusable" in err["message"]
+
+
+def test_facts_without_any_monetary_amount_are_a_clean_error(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    rows = [dict(concept="WeightedAverageNumberOfDilutedSharesOutstanding", unit="shares",
+                 start="2020-10-01", end="2021-09-30", val=5, accn="0000999999-21-000001",
+                 fy=2021, filed="2021-11-01")]
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, err = run(capsys, env, "fetch", "ACME")
+    assert code == 1 and err["error"] == "NormaliseError" and "currency" in err["message"]
+
+
+def test_a_database_from_a_newer_program_is_a_clean_error(capsys, env, tmp_path):
+    import sqlite3
+    raw = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    raw.execute("PRAGMA user_version = 99")
+    raw.close()
+    code, err = run(capsys, env, "status")
+    assert code == 1 and err["error"] == "StoreError" and "newer valor" in err["message"]
+
+
+def test_a_split_after_the_last_annual_report_shows_in_the_run_and_the_per_share_lines(
+        capsys, tmp_path):
+    from factories import acme_rows
+    rows = acme_rows() + [
+        dict(concept="EarningsPerShareDiluted", unit="USD/shares", start="2020-10-01",
+             end="2021-09-30", val="1.20", accn="0000999999-21-000001", fy=2021, filed="2021-11-01"),
+        dict(taxonomy="dei", concept="EntityCommonStockSharesOutstanding", unit="shares",
+             end="2021-10-20", val=100, accn="0000999999-21-000001", fy=2021, filed="2021-11-01"),
+        dict(taxonomy="dei", concept="EntityCommonStockSharesOutstanding", unit="shares",
+             end="2022-04-20", val=400, accn="0000999999-22-000007", fy=2022, fp="Q2",
+             form="10-Q", filed="2022-05-01")]
+    cache = tmp_path / "data" / "cache"
+    seed_acme(cache)
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and rep["share_count_check"] == "jump"
+    assert any("split_adjustment_unknown" in n for n in rep["notes"])
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    eps = next(line for line in acc["lines"] if line["line_item"] == "eps_diluted")["values"]["2021"]
+    assert (eps["status"], eps["reason"], eps["value"]) == ("missing", "split_adjustment_unknown",
+                                                            None)
+
+
+def test_interim_reports_are_kept_beside_the_ten_years_never_inside_them(capsys, tmp_path):
+    seed_acme(tmp_path / "data" / "cache", interim=True)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    _, report = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert report["interim"]["latest_period_end"] == "2022-06-30"
+    assert report["interim"]["months_to_date"] == [3, 9] and report["interim"]["fiscal_year"] == 2022
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    assert acc["fiscal_years"] == [2019, 2020, 2021]  # no fiscal 2022 column from a 10-Q
+    revenue = next(line for line in acc["lines"] if line["line_item"] == "revenue")
+    assert revenue["values"]["2021"]["value"] == "120000000"
+    from valor.cli import build_context
+    from valor.config import load_config
+    ctx = build_context(load_config(env))
+    try:
+        interim = ctx.store.facts("sec:0000999999", interim=True)
+    finally:
+        ctx.store.close()
+    assert {(f.period_start, f.period_end) for f in interim if f.line_item == "revenue"} == {
+        ("2021-10-01", "2021-12-31"), ("2020-10-01", "2020-12-31"), ("2022-04-01", "2022-06-30"),
+        ("2021-10-01", "2022-06-30"), ("2021-04-01", "2021-06-30"), ("2020-10-01", "2021-06-30")}
+    assert all(Flag.INTERIM in f.flags for f in interim)
+
+
+def test_without_an_interim_report_the_run_says_so(capsys, env):
+    _, report = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert report["interim"] == {
+        "figures": 0, "note": "no interim report after the last annual report"}
+
+
+def test_a_short_history_is_said_not_padded(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "12")
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "12")
+    assert acc["history"] == {"requested": 12, "with_data": 3, "first": 2019, "short": True}
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    assert acc["history"]["short"] is False
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -5630,13 +6876,13 @@ from typing import Any
 from valor.chart import Chart, Mapping
 from valor.documents import store_document
 from valor.http import CachedFetcher, FetchError
-from valor.integrity import NOT_CHECKED, check_integrity
+from valor.integrity import NOT_CHECKED, PASS, check_integrity
 from valor.model import Flag, Source, Status
 from valor.normalise import extension_gaps, normalise
 from valor.overrides import overrides_for
 from valor.periods import build_year_labels
 from valor.sec.client import SecClient, document_url, is_financial_sic
-from valor.sec.facts import RawFact, parse_companyfacts
+from valor.sec.facts import RawFact
 from valor.sec.instance import parse_inline_facts
 from valor.store import Company, Store
 
@@ -5661,6 +6907,8 @@ class FetchReport:
     inconsistent_years: list[int]
     not_checked: int
     extension_scan: dict[str, str]
+    share_count_check: str  # ok | jump | not_available: a split after the last annual report?
+    interim: dict[str, Any]  # quarterly figures kept apart from the 10 years (valor latest, Plan 2)
     dropped_other_currency: int
     fetched_on: str
     documents: int
@@ -5668,6 +6916,26 @@ class FetchReport:
 
     def as_dict(self) -> dict[str, Any]:
         return self.__dict__.copy()
+
+
+def _passed(results: list) -> dict[str, list[int]]:
+    """Identity -> the years where it actually held (not merely 'was not reported failing')."""
+    passed: dict[str, list[int]] = {}
+    for r in results:
+        if r.outcome == PASS:
+            passed.setdefault(r.identity, []).append(r.fiscal_year)
+    return {k: sorted(v) for k, v in sorted(passed.items())}
+
+
+def _interim_summary(interim) -> dict[str, Any]:
+    """What was kept apart from the annual series: the latest interim balance/period, by months."""
+    if not interim:
+        return {"figures": 0, "note": "no interim report after the last annual report"}
+    latest = max(f.period_end for f in interim)
+    months = sorted({f.detail["months"] for f in interim
+                     if f.period_end == latest and "months" in f.detail})
+    return {"figures": len(interim), "latest_period_end": latest, "months_to_date": months,
+            "fiscal_year": max(f.fiscal_year for f in interim)}
 
 
 def fetch_sec(
@@ -5679,8 +6947,7 @@ def fetch_sec(
         raise OutOfScope(
             f"{sub.name} is a financial company (SIC {sub.sic}, {sub.sic_description}): "
             "banks, insurers, asset managers and REITs are out of scope in phase 1")
-    body, fetched_on = client.companyfacts(cik)
-    _, raw = parse_companyfacts(body)
+    _, raw, fetched_on = client.companyfacts(cik)
     standards = Counter(f.concept.split(":", 1)[0] for f in raw
                         if f.concept.startswith(("us-gaap:", "ifrs-full:")))
     if standards["us-gaap"] == 0:
@@ -5718,7 +6985,7 @@ def fetch_sec(
         extensions.extend(found)
     raw_all = raw + extensions
 
-    overrides = overrides_for(store, company_id)
+    overrides = overrides_for(store, company_id, include_removed=True)
     result = normalise(company_id, raw_all, chart, mapping, overrides=overrides, years=years,
                        source=Source.SEC_XBRL)
     facts, identity_results = check_integrity(result.facts, chart, mapping)
@@ -5733,10 +7000,23 @@ def fetch_sec(
     if result.dropped_other_currency:
         notes.append(f"{result.dropped_other_currency} facts in a currency other than "
                      f"{result.currency} were left out")
+    notes.extend(sub.unavailable)  # archive pages of older filings that could not be read
+    if result.cover_check == "jump":
+        j = result.cover_jump
+        assert j is not None
+        notes.append(
+            f"the share count on the cover of {j.latest.accession} ({j.latest.filed}) is "
+            f"{j.ratio:.2f} times that of the last annual report: per-share lines are missing "
+            "(split_adjustment_unknown) because a split after that report cannot be told apart "
+            "from other changes")
+    elif result.cover_check == "not_available":
+        notes.append("no cover-page share count: a split after the last annual report cannot be "
+                     "ruled out for the per-share lines")
     if any(v == "no_inline_xbrl" for v in scan.values()):
         notes.append("some filings have no inline XBRL: company-extension lines could not be "
                      "scanned for those years")
 
+    summary = _interim_summary(result.interim)
     store.upsert_company(Company(
         company_id, sub.name, ticker=(sub.tickers or (None,))[0], cik=sub.cik,
         sector_code=sub.sic, accounting_standard="us-gaap", currency=result.currency,
@@ -5744,17 +7024,20 @@ def fetch_sec(
         detail={
             "chart_version": chart.version, "mapping_version": mapping.version,
             "extension_scan": scan, "dropped_other_currency": result.dropped_other_currency,
+            "share_count_check": result.cover_check, "interim": summary,
             "integrity": [r.as_dict() for r in identity_results if r.outcome != "pass"],
+            "integrity_passed": _passed(identity_results),
             "submissions_fetched_on": sub.fetched_on.isoformat(),
         }))
-    store.replace_facts(company_id, Source.SEC_XBRL, facts)
+    store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *result.interim])
     store.replace_gaps(company_id, gaps)
     return FetchReport(
         company_id=company_id, name=sub.name, currency=result.currency, fiscal_years=fiscal_years,
         facts=len(facts), counts=dict(counts), restated_years=restated,
         inconsistent_years=inconsistent,
         not_checked=sum(r.outcome == NOT_CHECKED for r in identity_results),
-        extension_scan=scan, dropped_other_currency=result.dropped_other_currency,
+        extension_scan=scan, share_count_check=result.cover_check, interim=summary,
+        dropped_other_currency=result.dropped_other_currency,
         fetched_on=fetched_on.isoformat(), documents=documents, notes=notes,
     )
 ```
@@ -5771,7 +7054,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
+import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -5782,19 +7065,18 @@ from valor.chart import Mapping as ChartMapping
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
 from valor.marks import mark
-from valor.model import Source
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Source
+from valor.normalise import NormaliseError
 from valor.overrides import (
-    INTERACTIVE,
-    NON_INTERACTIVE,
+    Override,
     OverrideError,
     add_override,
-    approve_override,
-    get_override,
     overrides_for,
+    remove_override,
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
-from valor.sec.client import Candidate, SecClient, UnsupportedQuery, is_financial_sic
-from valor.store import Company, Store
+from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
+from valor.store import Company, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 
@@ -5842,11 +7124,7 @@ def _resolve_stored(ctx: Context, ref: str) -> Company:
     return company
 
 
-def _resolve_remote(ctx: Context, ref: str) -> Candidate:
-    if ref.isdigit():
-        found = [c for c in ctx.client.candidates(ref) if int(c.cik) == int(ref)]
-        if found:
-            return found[0]
+def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
     matches = ctx.client.candidates(ref)
     if not matches:
         raise CliError("not_found", f"no SEC registrant matches {ref!r}")
@@ -5900,9 +7178,15 @@ def _accounts(ctx: Context, company: Company, years: int) -> dict[str, Any]:
             lines.append({"line_item": line.id, "label": line.label, "statement": line.statement,
                           "unit": line.unit, "values": {str(y): v for y, v in
                                                          sorted(by_line[line.id].items())}})
+    with_report = sorted({f.fiscal_year for f in facts
+                          if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in all_years})
     return {"company": company.name, "company_id": company.company_id, "ticker": company.ticker,
             "currency": company.currency, "fetched_on": company.fetched_on,
-            "fiscal_years": all_years, "lines": lines}
+            "fiscal_years": all_years, "lines": lines,
+            # A short history is said, never padded (spin-offs, recent listings).
+            "history": {"requested": years, "with_data": len(with_report),
+                        "first": with_report[0] if with_report else None,
+                        "short": len(with_report) < years}}
 
 
 def _table(data: dict[str, Any]) -> str:
@@ -5934,10 +7218,10 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     problems = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year, "status": str(f.status),
                  "reason": f.reason, "detail": f.detail or None}
-                for f in facts if f.value is None and f.reason != "not_tagged"]
+                for f in facts if f.value is None and f.reason != NOT_TAGGED]
     not_tagged: dict[str, list[int]] = {}
     for f in facts:
-        if f.reason == "not_tagged":
+        if f.reason == NOT_TAGGED:
             not_tagged.setdefault(f.line_item, []).append(f.fiscal_year)
     inconsistent = sorted({(f.fiscal_year, tuple((f.detail or {}).get("failed_identities", ())))
                            for f in facts if str(f.status) == "official_inconsistent"})
@@ -5949,51 +7233,41 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "official_inconsistent": [{"fiscal_year": y, "failed_identities": list(i)}
                                   for y, i in inconsistent],
         "identities_not_checked_or_failed": (company.detail or {}).get("integrity", []),
+        "identities_passed": (company.detail or {}).get("integrity_passed", {}),
         "extension_scan": (company.detail or {}).get("extension_scan", {}),
-        "overrides": [o.__dict__ | {"from_period": str(o.from_period),
-                                    "to_period": str(o.to_period)}
-                      for o in overrides_for(ctx.store, company.company_id)],
+        "overrides": [_override_row(o) for o in overrides_for(
+            ctx.store, company.company_id, include_removed=True)],
     })
 
 
 def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
     rest = args.rest
-    if rest and rest[0] == "approve":
+    if rest and rest[0] == "remove":
         if len(rest) != 2 or not rest[1].isdigit():
-            raise CliError("usage", "usage: valor override approve <id>")
-        override_id = int(rest[1])
-        if sys.stdin.isatty():
-            shown = approve_preview(ctx, override_id)
-            print(shown, file=sys.stderr)
-            if input(f"Type the override id ({override_id}) to approve it: ").strip() != str(
-                    override_id):
-                raise CliError("not_confirmed", "approval cancelled")
-            via = INTERACTIVE
-        elif args.non_interactive:
-            via = NON_INTERACTIVE  # recorded, and printed in the Ficha
-        else:
-            raise CliError("needs_a_person", "approval must be typed by a person in a terminal "
-                           "(or pass --non-interactive, which is recorded in the report)")
-        _emit(_override_row(approve_override(ctx.store, override_id, via=via)))
+            raise CliError("usage", "usage: valor override remove <id>")
+        removed = remove_override(ctx.store, int(rest[1]))
+        company = ctx.store.company(removed.company_id)
+        ref = company.ticker or company.company_id if company else removed.company_id
+        _emit({**_override_row(removed),
+               "next": f"removed; its figures go back to missing:no_mapping after `valor fetch {ref}`"})
         return
     if len(rest) != 3 or not (args.from_period and args.to_period and args.reason):
         raise CliError("usage", "usage: valor override <company> <concept|label> <line_item> "
-                       '--from <date> --to <date> --reason "<text>"')
+                       '--from <date> --to <date> --reason "<text>" [--semantic] [--sign 1|-1]; '
+                       "or: valor override remove <id>")
     company = _resolve_stored(ctx, rest[0])
+    sign = args.sign if args.sign is not None else ctx.mapping.default_sign(rest[2])
     created = add_override(ctx.store, ctx.chart, company_id=company.company_id, key=rest[1],
                            line_item=rest[2], from_period=args.from_period,
-                           to_period=args.to_period, reason=args.reason)
+                           to_period=args.to_period, reason=args.reason, semantic=args.semantic,
+                           sign=sign)
+    ref = company.ticker or company.company_id
     _emit({**_override_row(created),
-           "next": f"pending: only Josemi activates it, with `valor override approve {created.id}`"})
+           "next": f"applied by the next `valor fetch {ref}`: every figure using it carries J; "
+                   f"undo with `valor override remove {created.id}`"})
 
 
-def approve_preview(ctx: Context, override_id: int) -> str:
-    o = get_override(ctx.store, override_id)
-    return (f"override {o.id}: {o.key} -> {o.line_item} for {o.from_period}..{o.to_period}\n"
-            f"reason: {o.reason}")
-
-
-def _override_row(o: Any) -> dict[str, Any]:
+def _override_row(o: Override) -> dict[str, Any]:
     row = dict(o.__dict__)
     row["from_period"], row["to_period"] = str(o.from_period), str(o.to_period)
     return row
@@ -6029,12 +7303,16 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("gaps", help="what is missing, disputed or unmapped")
     s.add_argument("company")
     s.set_defaults(func=cmd_gaps)
-    s = sub.add_parser("override", help="store a pending override, or `override approve <id>`")
+    s = sub.add_parser("override", help="apply a mapping override, or `override remove <id>`")
     s.add_argument("rest", nargs="+")
     s.add_argument("--from", dest="from_period")
     s.add_argument("--to", dest="to_period")
     s.add_argument("--reason")
-    s.add_argument("--non-interactive", action="store_true")
+    s.add_argument("--semantic", action="store_true",
+                   help="the override changes what the figure means, not just its name")
+    s.add_argument("--sign", type=int, choices=(1, -1),
+                   help="-1 when the concept is tagged positive but is an outflow; default: the "
+                        "sign convention of the chart line")
     s.set_defaults(func=cmd_override)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
@@ -6058,7 +7336,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     except NoAnnualReports as exc:
         _emit({"error": "no_annual_reports", "message": str(exc)})
         return EXIT_ERROR
-    except (ConfigError, OverrideError, UnsupportedQuery, FetchError) as exc:
+    except (ConfigError, OverrideError, UnsupportedQuery, FetchError, NormaliseError, StoreError,
+            sqlite3.Error) as exc:
         _emit({"error": type(exc).__name__, "message": str(exc)})
         return EXIT_ERROR
     return EXIT_OK
@@ -6075,7 +7354,7 @@ if __name__ == "__main__":
 .venv/bin/ruff check .
 ```
 
-Esperado: `13 passed` y `All checks passed!`.
+Esperado: `30 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -6092,28 +7371,39 @@ export VALOR_DATA_DIR="$(mktemp -d)" VALOR_OFFLINE=1
 import os, sys; sys.path.insert(0, 'tests')
 from pathlib import Path
 from factories import seed_acme
-seed_acme(Path(os.environ['VALOR_DATA_DIR']) / 'cache')
+seed_acme(Path(os.environ['VALOR_DATA_DIR']) / 'cache', interim=True)
 EOF
 .venv/bin/valor fetch ACME --years 5
 .venv/bin/valor accounts ACME --years 3 --table
-.venv/bin/valor gaps ACME | head -30
+.venv/bin/valor override ACME acme:SubscriptionRevenue ebit --from 2021-01-01 --to 2021-12-31 \
+    --reason "Extension of the filing (manual check)"
+.venv/bin/valor fetch ACME --years 5 > /dev/null
+.venv/bin/valor accounts ACME --years 1 --table | grep -i 'EBIT'
+.venv/bin/valor override remove 1
+.venv/bin/valor gaps ACME | grep -A 14 '"overrides"'
 ```
 
-Esperado: `fetch` imprime un JSON con `fiscal_years` 2017–2021 y `documents: 3`; la tabla muestra `Revenue ... 120.0 ✓` en 2021. Es una comprobación visual: la cubren las pruebas, pero nadie debería dar por bueno un binario que no ha visto ejecutarse.
+Esperado: `fetch` imprime un JSON con `fiscal_years` 2017–2021, `documents: 3` y un bloque `interim` con 8 cifras (periodos de 3 y de 9 meses hasta 2022-06-30); la tabla muestra `Revenue ... 120.0 ✓` en 2021; tras la override, el EBIT de 2021 sale con `✓J`; tras `remove`, `gaps` la lista con `removed_at` relleno. Es una comprobación visual: la cubren las pruebas, pero nadie debería dar por bueno un binario que no ha visto ejecutarse.
 
 ### Task 18: Datos reales congelados y pruebas doradas (Apple y Coca-Cola)
 
-Hasta aquí todo se ha probado con empresas sintéticas. Esta tarea ata el motor a **cifras reales y publicadas**: Apple (split 4:1 de agosto de 2020, sin minoritarios, ejercicio de 52/53 semanas) y Coca-Cola (con minoritarios y reexpresiones). Los datos se capturan una vez con una persona que tenga el User-Agent de la SEC y se congelan recortados al mapeo y a los informes anuales (mucho menos que los varios MB del original); los informes en sí no se guardan, así que en estas pruebas la exploración de extensiones queda `source_unavailable`, y se dice.
+Hasta aquí todo se ha probado con empresas sintéticas. Esta tarea ata el motor a **cifras reales y publicadas**: Apple (split 4:1 de agosto de 2020, sin minoritarios, ejercicio de 52/53 semanas) y Coca-Cola (con minoritarios y reexpresiones). Los datos se capturan una vez con el User-Agent de la SEC y se congelan.
 
-**Las tablas esperadas se escribieron de memoria a partir de los 10-K y no se han podido ejecutar (la SEC rechazó la petición del planificador).** La primera ejecución puede revelar un hueco real en el mapeo; para eso están. Regla de oro al triagear un fallo: se corrige el mapeo o el motor, **nunca la tabla esperada para que cuadre con la salida del motor**; una cifra de la tabla solo se cambia releyéndola en el propio 10-K (estado de resultados, balance o flujo de caja) y anotando en el commit de qué página.
+**El recorte es por taxonomía y por formulario, no por el mapeo** (taxonomías estándar y `dei`; todas las filas anuales desde el corte; las de 10-Q desde el penúltimo informe anual). Recortar con la lista de conceptos del mapeo haría circular la regla de oro de abajo: un concepto que falta en el mapeo ya habría desaparecido de los datos congelados, y arreglar el mapeo obligaría a recapturar con red. Con el recorte actual, cada carpeta pesa 1–2 MB (el 2026-10-21: Apple 1,2 MB con un documento, Coca-Cola 1,5 MB). De Apple se guarda además **un documento principal real** (el 10-K de 2023, recortado a la cabecera y a los hechos): sin él, el lector de inline XBRL de la Task 16 y el rastreo de extensiones solo habrían visto HTML sintético. El resto de informes no se guardan y su exploración de extensiones queda `source_unavailable`, y se dice.
+
+**Las tablas esperadas no pueden salir del motor, y esta tarea las ata a los informes.** `tests/golden_tables.py` guarda las cifras; `verify_golden_sources.py` descarga cada 10-K, busca el número impreso en el estado financiero (la fila con su etiqueta y la columna de ese año) y escribe `tests/golden/SOURCES.md` con el informe, el estado y la fila de cada celda; `test_golden_sources.py` falla si una celda no tiene su fila, si no se encontró en su 10-K o si sobra una fila. **Hasta que `SOURCES.md` está completo, las pruebas doradas no cuentan.** Regla de oro al triagear un fallo: se corrige el mapeo o el motor, **nunca la tabla para que cuadre con la salida del motor**; una cifra de la tabla solo se cambia releyéndola en el propio 10-K y anotando en el commit la página. (El 2026-10-21 esta verificación cazó una cifra mal recordada: el beneficio neto de Coca-Cola de 2022 es 9.571, no 9.771.)
+
+**La captura es una instantánea con fecha (`--as-of`).** Los datos de la SEC siguen creciendo: Apple presenta su 10-K de 2026 hacia el 30 de octubre, y desde ese día «los 10-Q posteriores al último 10-K» (que usa una de las pruebas doradas) dejarían de existir en una captura nueva. `--as-of` descarta todo lo presentado después de esa fecha, así que capturar con `--as-of 2026-10-21` da los mismos datos cualquier día (el 2026-10-21, recapturado dos veces, los ficheros salen idénticos). El corte de historia (`MIN_YEAR = 2017`) es fijo por la misma razón.
+
+Si cambias el mapeo y falta un concepto que el recorte ya había dejado fuera por otra razón, o cambias el formato del recorte, **recaptura** (`capture_golden.py`) y lee el diff de las pruebas doradas.
 
 **Files:**
-- Create: `src/valor/fixtures.py`, `tools/capture_golden.py`, `tests/golden/AAPL/`, `tests/golden/KO/` (generados por la herramienta)
-- Test: `tests/test_fixtures.py`, `tests/golden_support.py` (apoyo), `tests/test_golden_machinery.py`, `tests/test_golden_real.py`
+- Create: `src/valor/fixtures.py`, `tools/capture_golden.py`, `tools/verify_golden_sources.py`, `tests/golden/AAPL/`, `tests/golden/KO/`, `tests/golden/SOURCES.md` (los tres últimos, generados por las herramientas)
+- Test: `tests/test_fixtures.py`, `tests/golden_support.py` y `tests/golden_tables.py` (apoyo), `tests/test_golden_machinery.py`, `tests/test_golden_sources.py`, `tests/test_golden_real.py`
 
 **Interfaces:**
-- Consumes: `valor.cli.main` (Task 17), `load_us_gaap` (Task 9), `SecClient`, `URL_*` (Task 10).
-- Produces: `trim_companyfacts(body, mapping, *, min_end_year)`, `trim_submissions(body, *, min_filed_year)`, `trim_tickers(body, cik)`, `seed_golden(cache_dir, *, cik, tickers, submissions, facts, fetched_on)`; `python tools/capture_golden.py <TICKER>` escribe `tests/golden/<TICKER>/cache/`; `golden_support.fetch_and_read(capsys, tmp_path, cache, ticker) -> (report, accounts, lines)` y `assert_table(lines, expected, *, millions=True)`.
+- Consumes: `valor.cli.main` (Task 17), `load_us_gaap` (Task 9), `SecClient`, `document_url`, `URL_*` (Task 10), `parse_inline_facts` (Task 16).
+- Produces: `trim_companyfacts(body, *, min_end_year, filed_through=None)`, `trim_submissions(body, *, min_filed_year, filed_through=None)`, `trim_tickers(body, cik)`, `trim_inline_document(html)`, `seed_golden(cache_dir, *, cik, tickers, submissions, facts, fetched_on, documents=None)`, `find_statement_row(document, printed, *, label=None, column=None) -> (estado financiero, fila) | None`; `python tools/capture_golden.py <TICKER> [--document AAAA-MM-DD] [--as-of AAAA-MM-DD]` escribe `tests/golden/<TICKER>/cache/`; `python tools/verify_golden_sources.py` escribe `tests/golden/SOURCES.md`; `golden_tables.APPLE`, `APPLE_EPS`, `COCA_COLA`, `cells()`; `golden_support.fetch_and_read(capsys, tmp_path, cache, ticker) -> (report, accounts, lines)`, `assert_table(lines, expected, *, millions=True)` y `assert_identities_passed(gaps, expected)`.
 
 - [ ] **Step 1: Escribir las pruebas del recorte y del arnés, que fallan**
 
@@ -6121,36 +7411,82 @@ Fichero `tests/test_fixtures.py`:
 
 ```python
 import json
+from datetime import date
 
-from valor.chart import load_us_gaap
-from valor.fixtures import trim_companyfacts, trim_submissions, trim_tickers
+from valor.fixtures import trim_companyfacts, trim_inline_document, trim_submissions, trim_tickers
+from valor.sec.instance import parse_inline_facts
 
-from factories import ACME_CIK, ACME_FILINGS, acme_rows, facts_payload, submissions_payload
+from factories import (
+    ACME_CIK,
+    ACME_FILINGS,
+    acme_html,
+    acme_rows,
+    facts_payload,
+    submissions_payload,
+)
 
-_, MAPPING = load_us_gaap()
+
+def quarterly(concept, filed, end, *, taxonomy="us-gaap", unit="USD", form="10-Q", val=1):
+    return dict(taxonomy=taxonomy, concept=concept, unit=unit, end=end, val=val,
+                accn=f"q-{filed}", fy=2021, fp="Q1", form=form, filed=filed)
 
 
-def test_trim_companyfacts_keeps_mapped_concepts_and_recent_rows_only():
+def test_trim_companyfacts_keeps_every_concept_of_the_standard_taxonomies_not_just_mapped_ones():
+    # Trimming by today's mapping would hide the very concept a golden failure says is missing.
     rows = acme_rows() + [
-        dict(concept="SomethingUnmapped", unit="USD", start="2020-10-01", end="2021-09-30",
-             val=1, accn="x", fy=2021, filed="2021-11-01")]
-    body = facts_payload(ACME_CIK, "Acme Corp", rows)
-    trimmed = json.loads(trim_companyfacts(body, MAPPING, min_end_year=2020))
-    concepts = trimmed["facts"]["us-gaap"]
-    assert "Revenues" in concepts and "SomethingUnmapped" not in concepts
-    ends = {r["end"][:4] for r in concepts["Revenues"]["units"]["USD"]}
-    assert ends == {"2020", "2021"}
-    assert trimmed["entityName"] == "Acme Corp"
+        dict(concept="SomethingNotMappedYet", unit="USD", start="2020-10-01", end="2021-09-30",
+             val=1, accn="x", fy=2021, filed="2021-11-01"),
+        dict(taxonomy="srt", concept="NotRead", unit="USD", start="2020-10-01",
+             end="2021-09-30", val=1, accn="x", fy=2021, filed="2021-11-01")]
+    trimmed = json.loads(trim_companyfacts(facts_payload(ACME_CIK, "Acme Corp", rows),
+                                           min_end_year=2020))
+    assert "SomethingNotMappedYet" in trimmed["facts"]["us-gaap"] and "Revenues" in trimmed[
+        "facts"]["us-gaap"]
+    assert "srt" not in trimmed["facts"]
+    ends = {r["end"][:4] for r in trimmed["facts"]["us-gaap"]["Revenues"]["units"]["USD"]}
+    assert ends == {"2020", "2021"} and trimmed["entityName"] == "Acme Corp"
 
 
-def test_trim_companyfacts_drops_quarterly_rows():
+def test_trim_companyfacts_keeps_quarterly_rows_since_the_second_latest_annual_report():
+    # Annual reports were filed 2019-11-01, 2020-11-01 and 2021-11-01: the cut is 2020-11-01.
     rows = acme_rows() + [
-        dict(concept="Revenues", unit="USD", start="2021-04-01", end="2021-06-30", val=1,
-             accn="q", fy=2021, fp="Q3", form="10-Q", filed="2021-08-01")]
-    trimmed = json.loads(trim_companyfacts(facts_payload(ACME_CIK, "Acme Corp", rows), MAPPING,
+        quarterly("Assets", "2019-08-01", "2019-06-30"),  # older than the cut: dropped
+        quarterly("Assets", "2021-02-01", "2020-12-31"),  # kept
+        quarterly("EntityCommonStockSharesOutstanding", "2022-05-01", "2022-04-20",
+                  taxonomy="dei", unit="shares"),  # a later cover count: kept
+    ]
+    trimmed = json.loads(trim_companyfacts(facts_payload(ACME_CIK, "Acme Corp", rows),
                                            min_end_year=2019))
-    forms = {r["form"] for r in trimmed["facts"]["us-gaap"]["Revenues"]["units"]["USD"]}
-    assert forms == {"10-K"}
+    q = [r for r in trimmed["facts"]["us-gaap"]["Assets"]["units"]["USD"] if r["form"] == "10-Q"]
+    assert [r["filed"] for r in q] == ["2021-02-01"]
+    [cover] = trimmed["facts"]["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"]
+    assert cover["filed"] == "2022-05-01"
+    annual = {r["form"] for r in trimmed["facts"]["us-gaap"]["Revenues"]["units"]["USD"]}
+    assert annual == {"10-K"}
+
+
+def test_filed_through_freezes_the_data_as_of_a_day():
+    # The FY2021 10-K (filed 2021-11-01) and a later 10-Q appear after the snapshot day.
+    rows = acme_rows() + [quarterly("Assets", "2021-02-01", "2020-12-31"),
+                          quarterly("Assets", "2022-02-01", "2021-12-31")]
+    body = facts_payload(ACME_CIK, "Acme Corp", rows)
+    snap = json.loads(trim_companyfacts(body, min_end_year=2019, filed_through="2021-06-30"))
+    filed = {r["filed"] for u in snap["facts"]["us-gaap"]["Assets"]["units"].values() for r in u}
+    assert max(filed) == "2021-02-01" and "2021-11-01" not in filed and "2022-02-01" not in filed
+    subs = submissions_payload(ACME_CIK, "Acme Corp", "ACME", "3571", ACME_FILINGS)
+    recent = json.loads(trim_submissions(subs, min_filed_year=2019,
+                                         filed_through="2021-06-30"))["filings"]["recent"]
+    assert recent["filingDate"] == ["2019-11-01", "2020-11-01"]
+
+
+def test_trim_inline_document_keeps_the_header_and_the_facts_and_drops_the_narrative():
+    full = acme_html(2021)
+    kept = trim_inline_document(full)
+    assert b"Risk Factors" not in kept and len(kept) < len(full) * 2  # narrative is gone
+    args = dict(accession="a", form="10-K", filed=date(2021, 11, 1))
+    assert parse_inline_facts(kept, **args) == parse_inline_facts(full, **args)
+    [fact] = parse_inline_facts(kept, **args)[0]
+    assert fact.concept == "acme:SubscriptionRevenue" and fact.value == 33_000_000
 
 
 def test_trim_submissions_keeps_annual_filings_from_the_cutoff_and_drops_archive_pages():
@@ -6219,6 +7555,37 @@ def fetch_and_read(capsys, tmp_path: Path, cache: Path, ticker: str):
     return report, accounts, lines
 
 
+def gaps_of(capsys, data_dir: Path, ticker: str) -> dict:
+    return run_offline(capsys, data_dir, "gaps", ticker)
+
+
+def stored_facts(data_dir: Path, company_id: str, *, interim: bool = False):
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    ctx = build_context(load_config({"VALOR_DATA_DIR": str(data_dir), "VALOR_OFFLINE": "1"}))
+    try:
+        return ctx.store.facts(company_id, interim=interim)
+    finally:
+        ctx.store.close()
+
+
+def cached_body(cache: Path, url: str) -> bytes:
+    from valor.http import CachedFetcher
+
+    return CachedFetcher(cache, user_agent="golden", offline=True).get(url, max_age_days=None).body
+
+
+def assert_identities_passed(gaps: dict, expected: dict[str, range]) -> None:
+    """The identities that must have actually held, year by year: 'not reported failing' is not
+    enough, because an identity whose input is missing is skipped, not passed."""
+    passed = gaps["identities_passed"]
+    for identity, years in expected.items():
+        held = set(passed.get(identity, []))
+        assert set(years) <= held, (identity, sorted(set(years) - held), gaps[
+            "identities_not_checked_or_failed"])
+
+
 def assert_table(lines, expected: dict[str, dict[int, str]], *, millions: bool = True) -> None:
     """expected: line_item -> fiscal year -> exact value (millions, or raw for per-share lines)."""
     for line, by_year in expected.items():
@@ -6229,6 +7596,93 @@ def assert_table(lines, expected: dict[str, dict[int, str]], *, millions: bool =
             assert got == (Decimal(want) * M if millions else Decimal(want)), (line, year, got)
 ```
 
+Fichero `tests/golden_tables.py`:
+
+```python
+"""The expected golden tables: figures as printed in each company's 10-K, never engine output.
+
+If a golden test fails, the first suspect is the mapping or the engine; change a number here only
+after re-reading it in the filing. ``tools/verify_golden_sources.py`` re-reads every cell in the
+filing it came from and writes tests/golden/SOURCES.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from decimal import Decimal
+
+# USD millions, fiscal years ended late September. Apple Inc. Form 10-K.
+APPLE = {
+    "revenue": {2023: "383285", 2022: "394328", 2021: "365817", 2020: "274515", 2019: "260174"},
+    "cost_of_sales": {2023: "214137", 2022: "223546", 2021: "212981", 2020: "169559", 2019: "161782"},
+    "net_profit": {2023: "96995", 2022: "99803", 2021: "94680", 2020: "57411", 2019: "55256"},
+    "total_assets": {2023: "352583", 2022: "352755", 2021: "351002", 2020: "323888", 2019: "338516"},
+    "total_liabilities": {2023: "290437", 2022: "302083", 2021: "287912", 2020: "258549",
+                          2019: "248028"},
+    "equity_attrib": {2023: "62146", 2022: "50672", 2021: "63090", 2020: "65339", 2019: "90488"},
+    "cfo": {2023: "110543", 2022: "122151", 2021: "104038", 2020: "80674", 2019: "69391"},
+    "capex_ppe": {2023: "-10959", 2022: "-10708", 2021: "-11085", 2020: "-7309", 2019: "-10495"},
+}
+# Split-adjusted (4-for-1, August 2020): FY2019 is restated in the FY2020 10-K (11.89 before).
+APPLE_EPS = {2023: "6.13", 2022: "6.11", 2021: "5.61", 2020: "3.28", 2019: "2.97"}
+
+# USD millions, calendar years. The Coca-Cola Company Form 10-K.
+COCA_COLA = {
+    "revenue": {2023: "45754", 2022: "43004", 2021: "38655", 2020: "33014", 2019: "37266"},
+    "net_profit": {2023: "10703", 2022: "9571", 2021: "9804", 2020: "7768", 2019: "8985"},
+    "net_profit_attrib": {2023: "10714", 2022: "9542", 2021: "9771", 2020: "7747", 2019: "8920"},
+    "total_assets": {2023: "97703", 2022: "92763", 2021: "94354", 2020: "87296", 2019: "86381"},
+}
+
+AAPL_CIK, KO_CIK = "320193", "21344"
+
+# The row label each line carries in the statements, so a figure cannot be "found" in another
+# row that happens to print the same number. (ticker, line) first, then the line alone.
+ROW_LABELS = {
+    ("KO", "net_profit"): r"^consolidated net income$",
+    "revenue": r"^(total )?net (operating revenues|sales)$",
+    "cost_of_sales": r"^total cost of sales$",
+    "net_profit": r"^net income$",
+    "net_profit_attrib": r"^net income attributable to shareowners",
+    "total_assets": r"^total assets$",
+    "total_liabilities": r"^total liabilities$",
+    "equity_attrib": r"^total shareholders.? equity$",
+    "cfo": r"^cash generated by operating activities$",
+    "capex_ppe": r"^payments for acquisition of property, plant and equipment$",
+    "eps_diluted": r"^diluted$",
+}
+
+
+class Cell:
+    def __init__(self, ticker: str, cik: str, line: str, year: int, value: str, per_share: bool):
+        self.ticker, self.cik, self.line, self.year = ticker, cik, line, year
+        self.value, self.per_share = value, per_share
+
+    @property
+    def key(self) -> tuple[str, str, int]:
+        return self.ticker, self.line, self.year
+
+    @property
+    def row_label(self) -> str:
+        return ROW_LABELS.get((self.ticker, self.line)) or ROW_LABELS[self.line]
+
+    def printed(self) -> str:
+        """The figure as the statement prints it (no sign, thousands separators)."""
+        number = Decimal(self.value.lstrip("-"))
+        return str(number) if self.per_share else f"{int(number):,}"
+
+
+def cells() -> Iterator[Cell]:
+    for line, by_year in APPLE.items():
+        for year, value in by_year.items():
+            yield Cell("AAPL", AAPL_CIK, line, year, value, False)
+    for year, value in APPLE_EPS.items():
+        yield Cell("AAPL", AAPL_CIK, "eps_diluted", year, value, True)
+    for line, by_year in COCA_COLA.items():
+        for year, value in by_year.items():
+            yield Cell("KO", KO_CIK, line, year, value, False)
+```
+
 Fichero `tests/test_golden_machinery.py`:
 
 ```python
@@ -6236,12 +7690,24 @@ Fichero `tests/test_golden_machinery.py`:
 
 from golden_support import assert_table, fetch_and_read
 
-from valor.chart import load_us_gaap
-from valor.fixtures import seed_golden, trim_companyfacts, trim_submissions, trim_tickers
+from valor.fixtures import (
+    seed_golden,
+    trim_companyfacts,
+    trim_inline_document,
+    trim_submissions,
+    trim_tickers,
+)
 
-from factories import ACME_CIK, ACME_FILINGS, acme_rows, facts_payload, submissions_payload, tickers_payload
-
-_, MAPPING = load_us_gaap()
+from factories import (
+    ACME_CIK,
+    ACME_FILINGS,
+    acme_document_url,
+    acme_html,
+    acme_rows,
+    facts_payload,
+    submissions_payload,
+    tickers_payload,
+)
 
 
 def test_trimmed_fixture_round_trips_through_the_whole_offline_pipeline(capsys, tmp_path):
@@ -6253,26 +7719,93 @@ def test_trimmed_fixture_round_trips_through_the_whole_offline_pipeline(capsys, 
         submissions=trim_submissions(
             submissions_payload(ACME_CIK, "Acme Corp", "ACME", "3571", ACME_FILINGS),
             min_filed_year=2019),
-        facts=trim_companyfacts(facts_payload(ACME_CIK, "Acme Corp", acme_rows()), MAPPING,
-                                min_end_year=2019),
+        facts=trim_companyfacts(facts_payload(ACME_CIK, "Acme Corp", acme_rows()), min_end_year=2019),
+        documents={acme_document_url(2021): trim_inline_document(acme_html(2021))},
         fetched_on="2026-10-21")
     report, accounts, lines = fetch_and_read(capsys, tmp_path / "run", cache, "ACME")
-    # no filing documents in a golden cache: said, never silent
-    assert report["extension_scan"] and all(
-        v.startswith("source_unavailable") for v in report["extension_scan"].values())
+    # only the frozen filing is scanned; the others are said to be unavailable, never skipped
+    scan = report["extension_scan"]
+    assert sorted(scan.values(), key=str)[0] == "ok" and report["documents"] == 1
+    assert [v.split(":")[0] for v in scan.values()].count("source_unavailable") == 2
     assert_table(lines, {"revenue": {2019: "100", 2020: "110", 2021: "120"},
                          "total_assets": {2021: "560"}, "cfo": {2020: "33"}})
+```
+
+Fichero `tests/test_golden_sources.py`:
+
+```python
+"""The golden tables must be traceable to the filings: one SOURCES.md row per cell."""
+
+import os
+
+import pytest
+from golden_support import GOLDEN
+from golden_tables import cells
+
+from valor.fixtures import find_statement_row
+
+SOURCES = GOLDEN / "SOURCES.md"
+
+FILING = b"""<html><body>
+<p>The Company's net sales were 99,999 in a year.</p>
+<p>CONSOLIDATED STATEMENTS OF OPERATIONS</p>
+<table><tr><td>Total net sales</td><td>$</td><td>383,285</td><td>$</td><td>394,328</td></tr>
+<tr><td>Diluted</td><td>$</td><td>6.13</td></tr></table>
+<p>CONSOLIDATED STATEMENTS OF CASH FLOWS</p>
+<table><tr><td>Payments for acquisition of PP&amp;E</td><td>(10,959</td><td>)</td></tr></table>
+<p>Note 4 - Other</p>
+<table><tr><td>Segment sales</td><td>77,777</td></tr></table>
+</body></html>"""
+
+
+def test_find_statement_row_reads_the_statement_tables_only():
+    assert find_statement_row(FILING, "383,285") == (
+        "CONSOLIDATED STATEMENTS OF OPERATIONS", "Total net sales")
+    assert find_statement_row(FILING, "6.13") == (
+        "CONSOLIDATED STATEMENTS OF OPERATIONS", "Diluted")
+    assert find_statement_row(FILING, "10,959") == (
+        "CONSOLIDATED STATEMENTS OF CASH FLOWS", "Payments for acquisition of PP&E")
+    assert find_statement_row(FILING, "99,999") is None  # narrative, not a table
+    assert find_statement_row(FILING, "77,777") is None  # a table in a note, after the statements
+    assert find_statement_row(FILING, "1,234") is None
+
+
+def test_find_statement_row_pins_the_row_label_and_the_year_column():
+    # 394,328 is in the second column: the figure of the PREVIOUS year in this filing
+    assert find_statement_row(FILING, "394,328", column=1) is not None
+    assert find_statement_row(FILING, "394,328", column=0) is None
+    assert find_statement_row(FILING, "383,285", label=r"^total net sales$", column=0) is not None
+    assert find_statement_row(FILING, "383,285", label=r"^net income$", column=0) is None
+
+
+def test_every_golden_cell_has_a_sources_row_that_names_a_filing():
+    if not SOURCES.is_file():
+        message = "no tests/golden/SOURCES.md: run `python tools/verify_golden_sources.py`"
+        if os.environ.get("VALOR_REQUIRE_GOLDEN") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    rows = {}
+    for line in SOURCES.read_text().splitlines():
+        parts = [p.strip() for p in line.strip("|").split("|")]
+        if len(parts) == 7 and parts[2].isdigit():
+            rows[(parts[0], parts[1], int(parts[2]))] = parts
+    missing = [c.key for c in cells() if c.key not in rows]
+    assert missing == [], "golden cells with no row in SOURCES.md"
+    unsourced = [key for key, parts in rows.items() if parts[4] in ("NOT FOUND", "TODO", "")]
+    assert unsourced == [], "golden cells not found in their filing"
+    stale = set(rows) - {c.key for c in cells()}
+    assert stale == set(), "SOURCES.md rows for cells that are no longer golden"
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
 
 ```bash
-.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py -q
+.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py -q
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.fixtures'`.
+Esperado: error de recolección, `ModuleNotFoundError: No module named 'valor.fixtures'`.
 
-- [ ] **Step 3: Escribir el recorte de datos y la herramienta de captura**
+- [ ] **Step 3: Escribir el recorte de datos y las dos herramientas**
 
 Fichero `src/valor/fixtures.py`:
 
@@ -6285,55 +7818,87 @@ by the golden tests (offline, forever after).
 
 from __future__ import annotations
 
+import copy
 import json
+import re
 from pathlib import Path
 
-from valor.chart import Mapping
+from lxml import etree
+from lxml import html as lxml_html
+
 from valor.http import seed_cache
 from valor.sec.client import ANNUAL_FORMS, URL_FACTS, URL_SUBMISSIONS, URL_TICKERS, pad_cik
+from valor.sec.facts import TAXONOMIES
 
 
-def mapped_concepts(mapping: Mapping) -> set[tuple[str, str]]:
-    """(taxonomy, local name) of every concept the mapping reads."""
-    out = set()
-    for candidates in mapping.candidates.values():
-        for c in candidates:
-            taxonomy, name = c.concept.split(":", 1)
-            out.add((taxonomy, name))
-    return out
+def trim_companyfacts(body: bytes, *, min_end_year: int, filed_through: str | None = None) -> bytes:
+    """Keep what the engine may read, NOT only what today's mapping reads.
 
+    Trimming by the mapping would make the golden rule ("fix the mapping, never the table")
+    circular: a concept the mapping lacks would already be gone from the frozen data. So the cut
+    is by taxonomy (``us-gaap``, ``ifrs-full``, ``dei``, which carries the cover-page share
+    count the split check reads) and by form: every annual-form row whose period ends in
+    ``min_end_year`` or later, and the rows of other forms (10-Q...) filed since the second most
+    recent annual report. Those repeat year-end balances as comparatives and must not change a
+    figure, so a golden test can prove it on real data.
 
-def trim_companyfacts(body: bytes, mapping: Mapping, *, min_end_year: int) -> bytes:
-    """Keep mapped concepts, annual-form rows only (the engine reads nothing else), and rows whose
-    period ends in ``min_end_year`` or later."""
+    ``filed_through`` (an ISO date) drops every row filed after it, so that the frozen data is a
+    snapshot as of that day: SEC data keeps growing, and a golden test that depends on "the 10-Qs
+    after the last 10-K" must not change meaning when a new 10-K lands the day after a capture.
+    """
     data = json.loads(body)
-    keep = mapped_concepts(mapping)
+    annual_filed = sorted({r["filed"] for spec in _all_specs(data) for rows in
+                           spec.get("units", {}).values() for r in rows
+                           if _annual(r) and _through(r["filed"], filed_through)})
+    cutoff = annual_filed[-2] if len(annual_filed) >= 2 else (annual_filed or ["0000"])[0]
     facts: dict[str, dict] = {}
     for taxonomy, concepts in data.get("facts", {}).items():
+        if taxonomy not in TAXONOMIES:
+            continue
         for name, spec in concepts.items():
-            if (taxonomy, name) not in keep:
-                continue
             units = {}
             for unit, rows in spec.get("units", {}).items():
-                rows = [r for r in rows if int(r["end"][:4]) >= min_end_year
-                        and r["form"].removesuffix("/A") in ANNUAL_FORMS]
-                if rows:
-                    units[unit] = rows
+                kept = [r for r in rows if _through(r["filed"], filed_through)
+                        and _keep(r, min_end_year, cutoff)]
+                if kept:
+                    units[unit] = kept
             if units:
                 facts.setdefault(taxonomy, {})[name] = {**spec, "units": units}
     return json.dumps({"cik": data["cik"], "entityName": data["entityName"], "facts": facts},
                       separators=(",", ":")).encode()
 
 
-def trim_submissions(body: bytes, *, min_filed_year: int) -> bytes:
-    """Keep the identity block and the annual filings filed in ``min_filed_year`` or later.
+def _all_specs(data: dict):
+    for concepts in data.get("facts", {}).values():
+        yield from concepts.values()
+
+
+def _through(filed: str, filed_through: str | None) -> bool:
+    return filed_through is None or filed <= filed_through
+
+
+def _annual(row: dict) -> bool:
+    return row["form"].removesuffix("/A") in ANNUAL_FORMS
+
+
+def _keep(row: dict, min_end_year: int, cutoff: str) -> bool:
+    if _annual(row):
+        return int(row["end"][:4]) >= min_end_year
+    return row["filed"] >= cutoff
+
+
+def trim_submissions(body: bytes, *, min_filed_year: int, filed_through: str | None = None
+                     ) -> bytes:
+    """Keep the identity block and the annual filings filed in ``min_filed_year`` or later (and
+    not after ``filed_through``, as in ``trim_companyfacts``).
 
     The archive pages (``filings.files``) are dropped: the golden window is recent.
     """
     data = json.loads(body)
     recent = data["filings"]["recent"]
     rows = [i for i, form in enumerate(recent["form"])
-            if form in ANNUAL_FORMS and int(recent["filingDate"][i][:4]) >= min_filed_year]
+            if form in ANNUAL_FORMS and int(recent["filingDate"][i][:4]) >= min_filed_year
+            and _through(recent["filingDate"][i], filed_through)]
     cols = {k: [v[i] for i in rows] for k, v in recent.items() if isinstance(v, list)}
     keep = {k: data[k] for k in ("cik", "name", "tickers", "sic", "sicDescription") if k in data}
     return json.dumps({**keep, "filings": {"recent": cols, "files": []}},
@@ -6346,11 +7911,75 @@ def trim_tickers(body: bytes, cik: int) -> bytes:
     return json.dumps(kept, separators=(",", ":")).encode()
 
 
+_IX = "http://www.xbrl.org/2013/inlineXBRL"
+
+
+def trim_inline_document(html: bytes) -> bytes:
+    """Keep only what the inline XBRL parser reads: the ``ix:header`` (contexts and units) and
+    every outermost ``ix:nonFraction``, each in its own paragraph. A 1.5 MB annual report comes
+    down to a few hundred KB; the narrative is dropped, so this is a parser fixture, not a copy
+    of the report."""
+    root = etree.fromstring(html, etree.XMLParser(recover=True, huge_tree=True))
+    if root is None:
+        raise ValueError("not an XML/XHTML document")
+    out = etree.Element(root.tag, nsmap=root.nsmap)
+    body = etree.SubElement(out, "body")
+    for header in root.iter(f"{{{_IX}}}header"):
+        body.append(copy.deepcopy(header))
+    for node in root.iter(f"{{{_IX}}}nonFraction"):
+        if node.getparent() is not None and node.getparent().tag == node.tag:
+            continue  # a nested fact travels inside its parent
+        item = copy.deepcopy(node)
+        item.tail = None
+        etree.SubElement(body, "p").append(item)
+    return etree.tostring(out, xml_declaration=True, encoding="utf-8")
+
+
 def seed_golden(cache_dir: Path, *, cik: int, tickers: bytes, submissions: bytes,
-                facts: bytes, fetched_on: str) -> None:
+                facts: bytes, fetched_on: str, documents: dict[str, bytes] | None = None) -> None:
+    """``documents`` maps a filing's URL to its (trimmed) body."""
+    for url, body in (documents or {}).items():
+        seed_cache(cache_dir, url, body, fetched_on)
     seed_cache(cache_dir, URL_TICKERS, tickers, fetched_on)
     seed_cache(cache_dir, URL_SUBMISSIONS.format(cik=pad_cik(cik)), submissions, fetched_on)
     seed_cache(cache_dir, URL_FACTS.format(cik=pad_cik(cik)), facts, fetched_on)
+
+
+_STATEMENT = re.compile(r"CONSOLIDATED\s+(STATEMENTS?\s+OF\s+[A-Z ]+|BALANCE\s+SHEETS?)", re.I)
+
+
+def find_statement_row(
+    document: bytes, printed: str, *, label: str | None = None, column: int | None = None,
+) -> tuple[str, str] | None:
+    """Where a printed figure sits in a filing: (statement heading, row label), or None.
+
+    Only the table right under a heading such as "CONSOLIDATED BALANCE SHEETS" counts, so a
+    figure that merely appears in a note or in the narrative is not found. ``printed`` is the
+    figure as the statement prints it, without sign: ``10,959`` or ``6.13``. ``label`` (a regex
+    on the row's label) and ``column`` (0 is the latest year) pin it to the right row and year:
+    without them a figure would be "found" in any row that prints the same number.
+    """
+    heading = ""
+    for el in lxml_html.fromstring(document).iter():
+        if not isinstance(el.tag, str):
+            continue
+        if el.tag == "table" and heading:
+            statement, heading = heading, ""  # only the table right under the heading
+            for tr in el.iter("tr"):
+                cells = [re.sub(r"\s+", " ", "".join(td.itertext())).strip() for td in tr.iter("td")]
+                cells = [c for c in cells if c and c not in ("$", ")", "%")]
+                if len(cells) < 2 or (label and not re.search(label, cells[0], re.I)):
+                    continue
+                values = [c.strip("($)") for c in cells[1:]]
+                if column is not None:
+                    values = values[column:column + 1]
+                if printed in values:
+                    return statement, cells[0]
+        elif el.tag in ("p", "div", "span") and el.text:
+            text = el.text.strip()
+            if len(text) < 90 and _STATEMENT.search(text):
+                heading = re.sub(r"\s+", " ", text)
+    return None
 ```
 
 Fichero `tools/capture_golden.py`:
@@ -6359,29 +7988,64 @@ Fichero `tools/capture_golden.py`:
 """Capture a frozen real-data fixture for the golden tests. Needs the network and a SEC User-Agent.
 
     VALOR_SEC_USER_AGENT="Your Name you@example.com" python tools/capture_golden.py AAPL
+    ... python tools/capture_golden.py AAPL --document 2023-09-30 --as-of 2026-10-21
 
-Writes tests/golden/<TICKER>/cache/ (trimmed ticker index, submissions and company facts) and
-tests/golden/<TICKER>/CAPTURED.txt (date and size). The filings themselves are not stored: the
-golden tests run without them, so the extension scan reports ``source_unavailable`` there.
+Writes tests/golden/<TICKER>/cache/ (trimmed ticker index, submissions and company facts, and
+with ``--document`` the trimmed inline-XBRL annual report for that fiscal year-end) and
+tests/golden/<TICKER>/CAPTURED.txt (date and size).
+
+``--as-of`` (an ISO date) freezes the capture as of that day: nothing filed later is kept, so the
+data is the same whenever you capture and a new 10-K the day after cannot change what the golden
+tests mean (they use the 10-Qs filed after the last 10-K).
+
+Trimming keeps every concept of the standard taxonomies (and the cover-page share counts), never
+only the ones the mapping uses today: a capture that depended on the mapping would hide the very
+concept a failing golden test says is missing. Recapture only when the fixture format changes,
+and read the diff of the golden tests when you do.
+
+Filings other than the ``--document`` one are not stored: the golden tests run without them, so
+the extension scan reports ``source_unavailable`` for those years, said in the report.
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 import tempfile
 from datetime import date
 from pathlib import Path
 
-from valor.chart import load_us_gaap
 from valor.config import load_config, require_user_agent
-from valor.fixtures import seed_golden, trim_companyfacts, trim_submissions, trim_tickers
+from valor.fixtures import (
+    seed_golden,
+    trim_companyfacts,
+    trim_inline_document,
+    trim_submissions,
+    trim_tickers,
+)
 from valor.http import CachedFetcher
-from valor.sec.client import URL_SUBMISSIONS, URL_TICKERS, SecClient
+from valor.sec.client import (
+    URL_FACTS,
+    URL_SUBMISSIONS,
+    URL_TICKERS,
+    SecClient,
+    document_url,
+    pad_cik,
+)
 
-MIN_YEAR = date.today().year - 9
+# Fixed, not "today minus nine": a golden capture must not lose a year of history as time passes.
+MIN_YEAR = 2017
 
 
-def main(ticker: str) -> int:
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="capture_golden")
+    parser.add_argument("ticker")
+    parser.add_argument("--document", metavar="REPORT_DATE",
+                        help="also keep the trimmed annual report with this period end (YYYY-MM-DD)")
+    parser.add_argument("--as-of", metavar="DATE", default=None,
+                        help="keep only what was filed on or before this day (YYYY-MM-DD)")
+    args = parser.parse_args(argv)
+    ticker = args.ticker
     user_agent = require_user_agent(load_config())
     # A throwaway cache directory, so a stale entry can never leak into a fixture.
     with tempfile.TemporaryDirectory() as tmp:
@@ -6394,50 +8058,151 @@ def main(ticker: str) -> int:
         company = exact[0]
         tickers_body = fetcher.get(URL_TICKERS).body
         subs_body = fetcher.get(URL_SUBMISSIONS.format(cik=company.cik)).body
-        facts_body, fetched_on = client.companyfacts(company.cik)
+        _, _, fetched_on = client.companyfacts(company.cik)
+        facts_body = fetcher.get(URL_FACTS.format(cik=pad_cik(company.cik))).body
+        documents: dict[str, bytes] = {}
+        if args.document:
+            wanted = date.fromisoformat(args.document)
+            sub = client.submissions(company.cik)
+            filing = next((f for f in sub.annual_filings() if f.report_date == wanted), None)
+            if filing is None:
+                print(f"no annual report for the period ending {wanted}", file=sys.stderr)
+                return 1
+            url = document_url(sub.cik, filing)
+            documents[url] = trim_inline_document(fetcher.get(url, max_age_days=None).body)
 
-    _, mapping = load_us_gaap()
     out = Path("tests/golden") / ticker.upper() / "cache"
     seed_golden(
         out, cik=int(company.cik), tickers=trim_tickers(tickers_body, int(company.cik)),
-        submissions=trim_submissions(subs_body, min_filed_year=MIN_YEAR),
-        facts=trim_companyfacts(facts_body, mapping, min_end_year=MIN_YEAR),
+        submissions=trim_submissions(subs_body, min_filed_year=MIN_YEAR, filed_through=args.as_of),
+        facts=trim_companyfacts(facts_body, min_end_year=MIN_YEAR, filed_through=args.as_of),
+        documents=documents,
         fetched_on=fetched_on.isoformat())
     size = sum(p.stat().st_size for p in out.iterdir())
     (out.parent / "CAPTURED.txt").write_text(
-        f"{company.name} (CIK {company.cik}) captured {fetched_on.isoformat()}, {size} bytes\n")
+        f"{company.name} (CIK {company.cik}) captured {fetched_on.isoformat()}, {size} bytes, "
+        f"{len(documents)} document(s), as of {args.as_of or 'capture day'}\n")
     print(f"captured {company.name}: {size} bytes in {out}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1]))
+    raise SystemExit(main(sys.argv[1:]))
+```
+
+Fichero `tools/verify_golden_sources.py`:
+
+```python
+"""Re-read every golden cell in the filing it came from and write tests/golden/SOURCES.md.
+
+    VALOR_SEC_USER_AGENT="Your Name you@example.com" python tools/verify_golden_sources.py
+
+For each figure of tests/golden_tables.py it looks for the printed number in the statement tables
+(balance sheet, income statement, cash flow) of the 10-K for that fiscal year, in the row with
+the expected label and the column of that year, then of the two following 10-Ks (comparatives:
+Apple's split-adjusted FY2019 EPS only exists from the FY2020 one).
+A cell found nowhere is written as NOT FOUND and the exit status is 1: either the table or the
+fixture is wrong. This checks the figure against the filing's HTML, not against the XBRL.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+
+from golden_tables import cells  # noqa: E402
+
+from valor.config import load_config, require_user_agent  # noqa: E402
+from valor.fixtures import find_statement_row  # noqa: E402
+from valor.http import CachedFetcher  # noqa: E402
+from valor.sec.client import SecClient, document_url  # noqa: E402
+
+OUT = Path("tests/golden/SOURCES.md")
+HEADER = """# Golden sources
+
+Every figure of `tests/golden_tables.py`, with the 10-K it was read from. Generated by
+`tools/verify_golden_sources.py`, which finds the printed number in the statement table of the
+filing itself; do not edit by hand. "Fiscal-year 10-K" is the report for that year; a comparative
+column of a later 10-K is used only when the original is not found there (restated or re-based).
+
+| Ticker | Line | FY | Value | 10-K (accession, period end) | Statement | Row |
+|---|---|---|---|---|---|---|
+"""
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory() as tmp:
+        fetcher = CachedFetcher(Path(tmp), user_agent=require_user_agent(load_config()))
+        client = SecClient(fetcher)
+        subs: dict[str, object] = {}
+        bodies: dict[str, bytes] = {}
+        rows, missing = [], 0
+        for cell in cells():
+            sub = subs.setdefault(cell.cik, client.submissions(cell.cik))
+            found = None
+            for offset in (0, 1, 2):
+                for filing in sub.annual_filings():  # type: ignore[attr-defined]
+                    if not filing.report_date or filing.report_date.year != cell.year + offset:
+                        continue
+                    url = document_url(sub.cik, filing)  # type: ignore[attr-defined]
+                    if url not in bodies:
+                        bodies[url] = fetcher.get(url, max_age_days=None).body
+                    hit = find_statement_row(bodies[url], cell.printed(), label=cell.row_label,
+                                             column=offset)
+                    if hit:
+                        found = (filing, *hit)
+                        break
+                if found:
+                    break
+            if found:
+                filing, heading, label = found
+                where = f"{filing.accession} ({filing.report_date})"
+            else:
+                where, heading, label, missing = "NOT FOUND", "", "", missing + 1
+            rows.append(f"| {cell.ticker} | {cell.line} | {cell.year} | {cell.value} | {where} | "
+                        f"{heading} | {label} |")
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(HEADER + "\n".join(rows) + "\n")
+    print(f"{len(rows)} cells, {missing} not found: {OUT}")
+    return 1 if missing else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas del recorte y del arnés**
 
 ```bash
-.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py -q
+.venv/bin/python -m pytest tests/test_fixtures.py tests/test_golden_machinery.py tests/test_golden_sources.py -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `5 passed` y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
+Esperado: `9 passed, 1 skipped` (la que se salta es la de `SOURCES.md`, que aún no existe) y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
 
 - [ ] **Step 5: Capturar los datos reales (requiere el User-Agent de Josemi)**
 
 ```bash
-test -n "$VALOR_SEC_USER_AGENT" && echo "user agent set"   # no imprimir su valor
-.venv/bin/python tools/capture_golden.py AAPL
-.venv/bin/python tools/capture_golden.py KO
+(test -n "$VALOR_SEC_USER_AGENT" || grep -q '^sec_user_agent' ~/.config/valor/config.toml) && echo "user agent set"   # no imprimir su valor
+.venv/bin/python tools/capture_golden.py AAPL --document 2023-09-30 --as-of 2026-10-21
+.venv/bin/python tools/capture_golden.py KO --as-of 2026-10-21
 du -sh tests/golden/*
 cat tests/golden/*/CAPTURED.txt
 ```
 
-Esperado: dos líneas «captured …» y cada carpeta por debajo de 1 MB. Si alguna pasa de 3 MB, el recorte no está haciendo su trabajo (revisar `trim_companyfacts`); no commitear. Si la SEC responde 403, el User-Agent no tiene el formato «Nombre correo@dominio»: pedírselo a Josemi, no inventarlo.
+Esperado: dos líneas «captured …» y cada carpeta de 1 a 2 MB. Si alguna pasa de 4 MB, el recorte no está haciendo su trabajo (revisar `trim_companyfacts`); no commitear. Si la SEC responde 403, el User-Agent no tiene el formato «Nombre correo@dominio»: pedírselo a Josemi, no inventarlo.
 
 - [ ] **Step 6: Verificar las tablas esperadas contra los informes**
 
-Abrir en sec.gov el 10-K de Apple del año fiscal 2023 (cifras de 2023, 2022 y 2021) y el del 2021 (2021, 2020 y 2019), y el de Coca-Cola del 2023 (2023–2021) y el del 2021 (2021–2019). Comparar **una por una** las cifras de `APPLE`, `APPLE_EPS` y `COCA_COLA` de `tests/test_golden_real.py` (millones de dólares; la capex de Apple va en negativo). Anotar en el mensaje de commit cualquier cifra corregida y de qué página sale. No consultar la salida del motor para esto.
+```bash
+.venv/bin/python tools/verify_golden_sources.py
+head -14 tests/golden/SOURCES.md
+```
+
+Esperado: `65 cells, 0 not found: tests/golden/SOURCES.md` y código de salida 0. Si alguna celda sale `NOT FOUND`, o la cifra de `golden_tables.py` está mal recordada o su etiqueta de fila (`ROW_LABELS`) no es la que imprime el estado: abrir el 10-K en sec.gov (la fila de `SOURCES.md` da el informe y el estado), releer **esa** cifra y corregir la tabla o la etiqueta; el motor no se consulta. Abrir además, al azar, tres filas ya encontradas (una por empresa y una de por acción) y comprobar a ojo que el informe y la fila que dice `SOURCES.md` son los que imprimen el número.
 
 - [ ] **Step 7: Escribir las pruebas doradas reales**
 
@@ -6446,64 +8211,71 @@ Fichero `tests/test_golden_real.py`:
 ```python
 """Golden tests on real, frozen SEC data (captured once with tools/capture_golden.py).
 
-The expected tables were written from each company's published 10-K statements, never from the
-engine's output. If a test fails, the first suspect is the mapping or the engine; change a number
-here only after re-reading it in the filing itself.
+The expected tables (tests/golden_tables.py) were written from each company's published 10-K
+statements and are re-checked against the filings by tools/verify_golden_sources.py, never taken
+from the engine's output. If a test fails, the first suspect is the mapping or the engine; change
+a number only after re-reading it in the filing itself.
 """
 
+import json
+from datetime import date
 from decimal import Decimal
 
-from golden_support import assert_table, fetch_and_read, golden_cache
+from golden_support import (
+    assert_identities_passed,
+    assert_table,
+    cached_body,
+    fetch_and_read,
+    gaps_of,
+    golden_cache,
+    stored_facts,
+)
+from golden_tables import APPLE, APPLE_EPS, COCA_COLA
 
-# USD millions, fiscal years ended late September. Source: Apple Inc. Form 10-K, FY2021 and FY2023.
-APPLE = {
-    "revenue": {2023: "383285", 2022: "394328", 2021: "365817", 2020: "274515", 2019: "260174"},
-    "cost_of_sales": {2023: "214137", 2022: "223546", 2021: "212981", 2020: "169559", 2019: "161782"},
-    "net_profit": {2023: "96995", 2022: "99803", 2021: "94680", 2020: "57411", 2019: "55256"},
-    "total_assets": {2023: "352583", 2022: "352755", 2021: "351002", 2020: "323888", 2019: "338516"},
-    "total_liabilities": {2023: "290437", 2022: "302083", 2021: "287912", 2020: "258549",
-                          2019: "248028"},
-    "equity_attrib": {2023: "62146", 2022: "50672", 2021: "63090", 2020: "65339", 2019: "90488"},
-    "cfo": {2023: "110543", 2022: "122151", 2021: "104038", 2020: "80674", 2019: "69391"},
-    "capex_ppe": {2023: "-10959", 2022: "-10708", 2021: "-11085", 2020: "-7309", 2019: "-10495"},
-}
-# Split-adjusted (4-for-1, August 2020): FY2019 is restated in the FY2020 10-K.
-APPLE_EPS = {2023: "6.13", 2022: "6.11", 2021: "5.61", 2020: "3.28", 2019: "2.97"}
+from valor.sec.client import URL_FACTS
+from valor.sec.instance import parse_inline_facts
 
-# USD millions, calendar years. Source: The Coca-Cola Company Form 10-K, FY2021 and FY2023.
-COCA_COLA = {
-    "revenue": {2023: "45754", 2022: "43004", 2021: "38655", 2020: "33014", 2019: "37266"},
-    "net_profit_attrib": {2023: "10714", 2022: "9542", 2021: "9771", 2020: "7747", 2019: "8920"},
-    "total_assets": {2023: "97703", 2022: "92763", 2021: "94354", 2020: "87296", 2019: "86381"},
-}
+YEARS = range(2019, 2024)
+APPLE_DOC = ("https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/"
+             "aapl-20230930.htm")
 
 
-def no_fact_is_inconsistent(lines, years):
-    bad = [(line, y) for line, by_year in lines.items() for y, cell in by_year.items()
-           if int(y) in years and cell["status"] in ("official_inconsistent", "conflict")]
-    assert bad == []
+def no_inconsistency_and_no_conflict_in_the_tables(lines, tables, years):
+    """An inconsistent year anywhere is a failure; a conflict is one only on a golden line (a
+    real restatement history can legitimately conflict on a line the tables do not cover)."""
+    inconsistent = [(line, y) for line, by_year in lines.items() for y, cell in by_year.items()
+                    if int(y) in years and cell["status"] == "official_inconsistent"]
+    conflicts = [(line, y) for line in tables for y, cell in lines[line].items()
+                 if int(y) in years and cell["status"] == "conflict"]
+    assert inconsistent == [] and conflicts == []
 
 
 def test_apple_five_years_match_the_filings(capsys, tmp_path):
     report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
     assert_table(lines, APPLE)
     assert_table(lines, {"eps_diluted": APPLE_EPS}, millions=False)
-    no_fact_is_inconsistent(lines, set(range(2019, 2024)))
-    assert report["currency"] == "USD"
+    no_inconsistency_and_no_conflict_in_the_tables(lines, [*APPLE, "eps_diluted"], set(YEARS))
+    assert report["currency"] == "USD" and report["share_count_check"] == "ok"
+    # Identities that really ran and held (cf_net_change cannot run: Apple has no FX line).
+    assert_identities_passed(gaps_of(capsys, tmp_path, "AAPL"), {
+        "bs_balance": YEARS, "bs_liabilities_equity_no_minorities": YEARS,
+        "is_gross_profit": YEARS, "cf_cash_roll": YEARS})
+
+
+def test_apple_net_profit_is_net_income_because_it_tags_no_minorities(capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    facts = {(f.line_item, f.fiscal_year): f for f in stored_facts(tmp_path, "sec:0000320193")}
+    profit, attrib = facts[("net_profit", 2023)], facts[("net_profit_attrib", 2023)]
+    assert profit.concept == "us-gaap:NetIncomeLoss" == attrib.concept
+    assert profit.value == attrib.value == Decimal(96995) * 10**6
+    assert profit.detail["none_tagged"]  # the gate that let NetIncomeLoss stand in is on record
 
 
 def test_apple_four_for_one_split_is_found_and_nothing_is_wrongly_flagged_restated(
         capsys, tmp_path):
-    from valor.cli import build_context
-    from valor.config import load_config
-
     fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
-    ctx = build_context(load_config({"VALOR_DATA_DIR": str(tmp_path), "VALOR_OFFLINE": "1"}))
-    try:
-        facts = ctx.store.facts("sec:0000320193")
-    finally:
-        ctx.store.close()
-    eps = {f.fiscal_year: f for f in facts if f.line_item == "eps_diluted"}
+    eps = {f.fiscal_year: f for f in stored_facts(tmp_path, "sec:0000320193")
+           if f.line_item == "eps_diluted"}
     assert eps[2019].value == Decimal("2.97")
     assert "restated" not in {str(x) for x in eps[2019].flags}
 
@@ -6511,34 +8283,98 @@ def test_apple_four_for_one_split_is_found_and_nothing_is_wrongly_flagged_restat
 def test_coca_cola_matches_the_filings_and_checks_the_minorities_identity(capsys, tmp_path):
     report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
     assert_table(lines, COCA_COLA)
-    no_fact_is_inconsistent(lines, set(range(2019, 2024)))
+    no_inconsistency_and_no_conflict_in_the_tables(lines, list(COCA_COLA), set(YEARS))
+    # bs_equity_split is the minorities identity: it must have held, not merely not failed.
+    assert_identities_passed(gaps_of(capsys, tmp_path, "KO"), {
+        "bs_balance": YEARS, "bs_equity_split": YEARS, "cf_net_change": YEARS,
+        "cf_cash_roll": YEARS, "is_gross_profit": YEARS})
+
+
+def test_coca_cola_net_profit_includes_minorities_and_the_attributable_line_does_not(
+        capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    facts = {(f.line_item, f.fiscal_year): f for f in stored_facts(tmp_path, "sec:0000021344")}
+    profit, attrib = facts[("net_profit", 2023)], facts[("net_profit_attrib", 2023)]
+    assert profit.concept == "us-gaap:ProfitLoss" and attrib.concept == "us-gaap:NetIncomeLoss"
+    assert (profit.value, attrib.value) == (Decimal(10703) * 10**6, Decimal(10714) * 10**6)
+
+
+def test_the_frozen_company_facts_keep_the_quarterly_rows_and_the_cover_share_count():
+    body = cached_body(golden_cache("AAPL"), URL_FACTS.format(cik="0000320193"))
+    facts = json.loads(body)["facts"]
+    forms = {r["form"] for u in facts["us-gaap"]["Assets"]["units"].values() for r in u}
+    assert "10-Q" in forms and "10-K" in forms
+    assert "EntityCommonStockSharesOutstanding" in facts["dei"]
+
+
+def test_the_real_inline_document_agrees_with_company_facts_and_exposes_the_extensions(
+        capsys, tmp_path):
+    """Plan 1 reads inline XBRL only for company extensions, but it must read a REAL document:
+    the synthetic one in the unit tests cannot tell us what Apple's markup looks like."""
+    cache = golden_cache("AAPL")
+    found, inline = parse_inline_facts(
+        cached_body(cache, APPLE_DOC), accession="0000320193-23-000106", form="10-K",
+        filed=date(2023, 11, 3), include_standard=True)
+    assert inline
+    by_concept = {}
+    for f in found:
+        by_concept.setdefault((f.concept, f.end), set()).add(f.value)
+    year_end = date(2023, 9, 30)
+    assert by_concept[("us-gaap:NetIncomeLoss", year_end)] == {Decimal(96995) * 10**6}
+    assert by_concept[("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                       year_end)] == {Decimal(383285) * 10**6}
+    # companyfacts says the same about the same concepts
+    report, _, lines = fetch_and_read(capsys, tmp_path, cache, "AAPL")
+    assert Decimal(lines["revenue"]["2023"]["value"]) == Decimal(383285) * 10**6
+    assert report["extension_scan"]["0000320193-23-000106"] == "ok"
+    # and the company's own concepts reach `valor gaps` as unmapped extensions
+    concepts = {g["concept"] for g in gaps_of(capsys, tmp_path, "AAPL")["unmapped_extensions"]}
+    assert any(c.startswith("aapl:") for c in concepts), concepts
+
+
+def test_apples_interim_reports_are_kept_apart_and_support_the_derived_quarter(capsys, tmp_path):
+    """The 10-Qs after the last 10-K are stored as `interim`, outside the 10-year series, and a
+    9-month figure minus the 6-month one equals the quarter Apple reports: the later `latest`
+    command can derive a standalone quarter from what is stored, without fetching again."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    assert report["interim"]["figures"] > 0
+    assert accounts["fiscal_years"][-1] == int(report["interim"]["fiscal_year"]) - 1  # no 10-Q year
+    revenue = {(f.period_start, f.period_end): f
+               for f in stored_facts(tmp_path, "sec:0000320193", interim=True)
+               if f.line_item == "revenue" and f.fiscal_year == report["interim"]["fiscal_year"]}
+    latest = max(end for _, end in revenue)
+    nine = next(f for (s, e), f in revenue.items() if e == latest and f.detail["months"] == 9)
+    quarter = next(f for (s, e), f in revenue.items() if e == latest and f.detail["months"] == 3)
+    six = next(f for (s, e), f in revenue.items() if s == nine.period_start and
+               f.detail["months"] == 6)
+    assert nine.value - six.value == quarter.value
 ```
 
 - [ ] **Step 8: Ejecutarlas exigiendo que existan los datos**
 
 ```bash
-VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest tests/test_golden_real.py -v
+VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest tests/test_golden_sources.py tests/test_golden_real.py -v
 ```
 
-Esperado: `3 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
+Esperado: `11 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Las pruebas dicen, además de las cifras, que las identidades `bs_balance`, `bs_equity_split` y `cf_net_change` **pasaron** en los cinco años (balance, ecuación del patrimonio, beneficio bruto, arrastre de caja y, en Coca-Cola, la variación de caja; la de la variación de caja no corre en Apple, que no etiqueta efecto de divisas, y la prueba lo dice) y no solo que «no fallaron»: una identidad con un dato ausente se omite. Dicen también que Apple no tiene `restated` falsos por su split, que `net_profit` es lo que imprime cada 10-K con la regla de la decisión 16, que los hechos de 10-Q y la portada siguen en los datos congelados, que el lector de inline XBRL lee el documento real de Apple y coincide con `companyfacts`, y que el 9M − 6M de los 10-Q guardados da el trimestre que Apple imprime. Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add src/valor/fixtures.py tools/capture_golden.py tests/golden tests/test_fixtures.py tests/golden_support.py tests/test_golden_machinery.py tests/test_golden_real.py
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test: frozen real SEC data for Apple and Coca-Cola, with golden tables"
+git add src/valor/fixtures.py tools tests/golden tests/test_fixtures.py tests/golden_support.py tests/golden_tables.py tests/test_golden_machinery.py tests/test_golden_sources.py tests/test_golden_real.py
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test: frozen real SEC data for Apple and Coca-Cola, with golden tables and sources"
 ```
 
 ### Task 19: Aceptación de la fase y mutaciones
 
-Cierre. Comprueba la fase entera de una vez y deja constancia de que las pruebas matan cosas, que es lo único que demuestra que vigilan algo (una puerta que nunca ha visto fallar no vale).
+Cierre. Comprueba la fase entera de una vez y deja constancia de que las pruebas matan cosas, que es lo único que demuestra que vigilan algo (una puerta que nunca ha visto fallar no vale). Las mutaciones de la tabla no son una muestra cómoda: las cuatro primeras son las del plan original, y el resto salió de una revisión independiente que encontró, mutando el código, ocho que sobrevivían a la suite (las pruebas de entonces no mordían); aquí cada una ha sido vista fallar sobre el código de este plan.
 
 **Files:**
 - Create: `README.md`
 
 **Interfaces:**
 - Consumes: las tareas 1 a 18.
-- Produces: el repositorio en estado «Plan 1 cerrado»: suite completa en verde con los datos reales exigidos, cuatro mutaciones vistas fallar, README de uso con lo que queda para el Plan 2.
+- Produces: el repositorio en estado «Plan 1 cerrado»: suite completa en verde con los datos reales exigidos, las mutaciones de la tabla vistas fallar, README de uso con lo que queda para los planes siguientes.
 
 - [ ] **Step 1: Suite completa, exigiendo los datos reales y sin avisos**
 
@@ -6548,20 +8384,37 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q
 git status --short
 ```
 
-Esperado: todo en verde, ningún `skipped`, linter limpio y árbol de trabajo limpio.
+Esperado: `228 passed`, ningún `skipped`, linter limpio y árbol de trabajo limpio.
 
-- [ ] **Step 2: Ver fallar cuatro mutaciones**
+- [ ] **Step 2: Ver fallar las mutaciones**
 
-Para cada fila: aplicar el cambio, ejecutar `pytest -q`, comprobar que **falla**, y revertir con `git checkout <fichero>`. Si alguna pasa, la prueba que debía vigilarla no sirve: arreglarla antes de cerrar.
+Para cada fila: borrar los `__pycache__` (un cambio que deja el fichero del mismo tamaño y en el mismo segundo puede servir un `.pyc` viejo), aplicar el cambio, ejecutar `VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -x`, comprobar que **falla**, y revertir con `git checkout <fichero>`. Si alguna pasa, la prueba que debía vigilarla no sirve: arreglarla antes de cerrar.
 
-| Fichero | Cambio | Debe fallar |
-|---|---|---|
-| `src/valor/select.py` | `latest, original = ordered[-1], ordered[0]` -> `ordered[0], ordered[-1]` | `test_normalise.py` (reexpresión) |
-| `src/valor/integrity.py` | `if abs(total) <= tolerance:` -> `if True:` | `test_integrity.py` |
-| `src/valor/periods.py` | `end = max(f.end for f in flows)` -> `end = min(...)` | `test_normalise.py` (años fiscales) |
-| `src/valor/model.py` | `if self.status in NULL_STATUSES and self.value is not None:` -> `if False:` | `test_model_numbers.py` |
-
-Comprobado por el planificador sobre el prototipo el 2026-10-21: las cuatro fallan.
+| # | Fichero | Cambio | Debe fallar |
+|---|---|---|---|
+| 1 | `src/valor/select.py` | `latest, original = ordered[-1], ordered[0]` -> `ordered[0], ordered[-1]` | `test_normalise::test_each_period_gets_its_own_fiscal_year_and_the_latest_filing_provenance`, `test_normalise::test_restated_period_uses_the_later_filing_and_keeps_the_original` |
+| 2 | `src/valor/integrity.py` | `if abs(total) <= tolerance:` -> `if True:` | `test_integrity::test_a_filer_without_minorities_is_checked_against_attributable_equity`, `test_integrity::test_a_balance_sheet_that_does_not_balance_is_official_inconsistent_with_the_identity` |
+| 3 | `src/valor/periods.py` | `end = max(f.end for f in flows)` -> `end = min(...)` | `test_golden_machinery::test_trimmed_fixture_round_trips_through_the_whole_offline_pipeline`, `test_normalise::test_each_period_gets_its_own_fiscal_year_and_the_latest_filing_provenance` |
+| 4 | `src/valor/model.py` | `if self.status in NULL_STATUSES and self.value is not None:` -> `if False:` | `test_model::test_a_metric_without_enough_years_is_missing_with_its_reason_and_no_value`, `test_model_numbers::test_fact_null_statuses_need_reason_and_no_value` |
+| 5 | `src/valor/normalise.py` | `annual = [f for f in raw if is_annual_form(f.form)]` -> `annual = list(raw)` | `test_interim::test_interim_balances_are_kept_but_the_year_end_balance_a_10q_repeats_is_not`, `test_normalise::test_a_10q_repeating_a_year_end_balance_changes_neither_value_nor_provenance` |
+| 6 | `src/valor/periods.py` | `label = facts_of_filing[0].fy` -> `label = end.year` | `test_normalise::test_a_january_year_end_is_labelled_with_the_issuers_fy_not_the_calendar_year` |
+| 7 | `src/valor/pipeline.py` | `if standards["us-gaap"] == 0:` -> `if False:` | `test_pipeline_cli::test_an_ifrs_registrant_is_out_of_scope_not_an_empty_company` |
+| 8 | `src/valor/sec/client.py` | `for extra in data["filings"].get("files", []):` -> `for extra in []:` | `test_pipeline_cli::test_an_unreadable_archive_page_is_a_note_in_the_run_not_a_failure`, `test_sec_client::test_submissions_follow_the_archive_pages_to_older_annual_reports` |
+| 9 | `src/valor/periods.py` | `ANNUAL_MIN_DAYS = 350` -> `300` | `test_periods::test_annual_duration_bounds_are_350_to_380_days_inclusive` |
+| 10 | `src/valor/periods.py` | `ANNUAL_MAX_DAYS = 380` -> `400` | `test_periods::test_annual_duration_bounds_are_350_to_380_days_inclusive` |
+| 11 | `src/valor/sec/client.py` | `if q.isdigit():` -> `if False:` | `test_pipeline_cli::test_a_company_can_be_fetched_and_read_by_its_cik`, `test_sec_client::test_a_cik_is_accepted_padded_or_not` |
+| 12 | `src/valor/normalise.py` | `Candidate(o.key, o.sign, judgement=True)` -> `Candidate(o.key, 1, judgement=True)` | `test_normalise::test_an_override_can_carry_the_sign_of_an_outflow` |
+| 13 | `src/valor/normalise.py` | `if per_unit and cover_jump:` -> `if False:` | `test_normalise_splits::test_a_split_after_the_last_annual_report_leaves_per_share_lines_unknown`, `test_normalise_splits::test_a_reverse_split_after_the_last_annual_report_is_caught_too` |
+| 14 | `src/valor/interim.py` | `if line.unit in ("shares", "per_share") and cover_jump:` -> `if False:` | `test_interim::test_per_share_interim_figures_are_missing_when_the_cover_count_shows_a_split` |
+| 15 | `src/valor/normalise.py` | `for o in removed:` -> `for o in []:` | `test_normalise::test_a_removed_override_puts_its_figure_back_to_missing_no_mapping`, `test_pipeline_cli::test_removing_an_override_puts_its_figures_back_to_missing_no_mapping` |
+| 16 | `src/valor/normalise.py` | `return not any(f.start is None or is_annual_duration(f.start, f.end)` -> `return not any(False` | `test_normalise::test_a_filer_with_minorities_keeps_profit_and_the_parents_share_apart`, `test_normalise::test_net_income_never_stands_in_for_profit_when_minorities_exist_but_profit_loss_is_absent` |
+| 17 | `src/valor/interim.py` | `... and f.filed > last_filed}` -> `}` | `test_interim::test_a_10q_filed_before_the_last_annual_report_is_not_kept` |
+| 18 | `src/valor/interim.py` | `if f.start is None and f.end > last_end:` -> `if f.start is None:` | `test_interim::test_interim_balances_are_kept_but_the_year_end_balance_a_10q_repeats_is_not` |
+| 19 | `src/valor/store.py` | `COALESCE(period_start, ''), period_end` -> `period_end` (en el índice `fact_key`) | `test_pipeline_cli::test_interim_reports_are_kept_beside_the_ten_years_never_inside_them`, `test_store::test_interim_figures_are_stored_apart_and_the_quarter_and_the_nine_months_both_fit` |
+| 20 | `src/valor/store.py` | `AND interim = ?` -> `AND interim >= ?` (en `Store.facts`) | `test_pipeline_cli::test_interim_reports_are_kept_beside_the_ten_years_never_inside_them`, `test_store::test_interim_figures_are_stored_apart_and_the_quarter_and_the_nine_months_both_fit` |
+| 21 | `src/valor/sec/client.py` | el cuerpo de `ticker_key` -> `text.strip().upper()` | `test_sec_client::test_share_class_tickers_resolve_whatever_way_the_class_is_written` |
+| 22 | `src/valor/fixtures.py` | `return row["filed"] >= cutoff` -> `return False` | `test_fixtures::test_trim_companyfacts_keeps_quarterly_rows_since_the_second_latest_annual_report`, `test_fixtures::test_filed_through_freezes_the_data_as_of_a_day` |
+| 23 | `spikes/weasy_probe.py` | `KEEP_TABLES_WHOLE = "table { break-inside: avoid; } ..."` -> `""` | `test_weasy_probe::test_the_break_inside_avoid_rule_is_what_keeps_a_straddling_table_whole` |
 
 - [ ] **Step 3: Escribir el README**
 
@@ -6587,24 +8440,39 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor fetch AAPL --years 12
     valor accounts AAPL --years 10 --table
     valor gaps AAPL
-    valor override AAPL <concept> <line_item> --from 2019-01-01 --to 2021-12-31 --reason "..."   # pending
-    valor override approve <id>                                                                   # a person
+    valor override AAPL <concept> <line_item> --from 2019-01-01 --to 2021-12-31 --reason "..." [--semantic] [--sign -1]
+    valor override remove <id>
     valor status
 
 JSON on stdout. Exit codes: 0 ok, 1 error, 2 ambiguous company, 3 out of scope.
 Marks: ✓ official, ✓! official but its statement fails an accounting identity, J judgement, — no value.
+
+An override is applied by the skill with no approval step: it is active from the next `fetch`, every
+figure that uses it carries J, `valor gaps` lists each one with its justification and `semantic`
+flag, and `valor override remove <id>` undoes it (its figures go back to `missing:no_mapping`).
+`fetch` also keeps the figures of 10-Q reports filed after the last annual report, flagged
+`interim`, apart from the ten years; nothing is derived or annualised from them yet.
 
 ## Tests
 
     .venv/bin/python -m pytest -q
     VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q    # golden tests on frozen real data must run
 
-Tests never use the network. Frozen real data: `python tools/capture_golden.py AAPL`.
+Tests never use the network. Frozen real data: `python tools/capture_golden.py AAPL --document
+2023-09-30`; every golden figure is traced to its 10-K in `tests/golden/SOURCES.md`
+(`python tools/verify_golden_sources.py`).
 
-## Next (plan 2)
+## Not yet (next plans)
 
-Metrics, quotes and FX, Graham criteria, `compare` and `report-tables`; the quote sources are
-chosen in `docs/decisions/0001-quote-sources.md`.
+Plan 2: metrics (`missing:insufficient_history`), `valor latest` with LTM and the derived quarter,
+quotes and FX, Graham, `compare`, `report-tables`; the quote sources are chosen in
+`docs/decisions/0001-quote-sources.md`. Plan 3: ESEF/IFRS (Inditex, a UK company, Pluxee).
+Plan 4: PDF import (including carve-out years). Plans 5-7: note checks, PDF report, the skill with
+its interrogation of every override, and the final end-to-end run. The full list is the roadmap
+table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
+
+Known limits of plan 1: the split check on cover pages does not see multi-class issuers (GOOGL) or
+splits below 3-for-2; operating leases are not charted; interim figures are stored, not analysed.
 
 ## Decisions and plans
 
