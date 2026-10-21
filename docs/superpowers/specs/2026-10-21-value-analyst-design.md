@@ -183,18 +183,24 @@ candidate concepts (US GAAP and IFRS, by taxonomy year).
 - Sign conventions are normalised per concept (outflows stored negative).
 - An extension concept with no mapping is **not guessed**: it is a
   `no_mapping` gap. The skill may propose an override (with the ESEF anchor
-  as evidence where there is one). **An override is stored only after
-  Josemi confirms it**, in two steps: `valor override` stores it as
-  `pending`, and only `valor override approve <id>`, run by Josemi himself
-  (with `!` in Claude Code or in his own terminal; never by the skill),
-  makes it active. While pending, any figure depending on it is
-  `missing:override_pending`. It is keyed by (company, concept, first and
-  last period it applies to), carries the justification and the approval
-  time, and every figure using it carries the judgement flag.
+  as evidence where there is one). **The skill applies overrides itself**
+  (Josemi, 2026-10-21: most are plain renames and do not need his
+  approval one by one). What keeps them honest is visibility and attack,
+  not a gate: an override is keyed by (company, concept, first and last
+  period it applies to), carries its justification and evidence (ESEF
+  anchor, the filing's own label and definition), every figure using it
+  carries the judgement mark J, the Ficha lists them all, and **every
+  override is a mandatory question in the interrogation** (see there). An
+  override the judge rules *no respaldada* is removed and its figures go
+  back to `missing:no_mapping`. Overrides that change what a figure means
+  rather than its name (revenue including excise taxes, a company's
+  "adjusted" EBIT, "cash and short-term investments" taken as cash, leases
+  in or out of debt) are flagged as **semantic** in the Ficha.
 - **PDF row labels** map to chart lines through a separate label table
   (company, printed label, language, chart line, periods), seeded in the
-  plan from the test companies and extended only through the same
-  pending/approve path. An unknown label gives
+  plan from the test companies and extended through the same override
+  path (applied by the skill, marked J, interrogated). An unknown label
+  gives
   `unverified:label_not_mapped`.
 
 **Integrity checks on XBRL too.** The same accounting identities applied to
@@ -489,8 +495,8 @@ Workflow:
    `pdf-import`. Report which years ended `pdf_checked`,
    `pdf_checked_partial` or `unverified`.
 3. Resolve gaps: for each `no_mapping` gap or unmapped PDF label, propose
-   an override with its justification and ESEF anchor, store it as
-   pending, and **ask Josemi to approve it himself**; otherwise leave it
+   an override with its justification and evidence and apply it (marked J,
+   interrogated in step 9); where the evidence is not enough, leave it
    missing.
 4. Decide the Lynch category (judgement, with its justification) and, for
    a cyclical, the FCF window.
@@ -549,7 +555,10 @@ that nothing stands only because the analyst wrote it.
     point or competitor choice, and what figure would contradict it?
   - *omisión*: a risk, red flag or gap the note does not mention.
   Duplicate questions across auditors are merged by the analyst, keeping
-  every asker.
+  every asker. **Every mapping override is also a mandatory question**,
+  outside the cap of 10: one auditor (rotating) attacks it — is the
+  concept really this chart line, on the same basis, for every period it
+  covers? — and the judge rules on it like any other answer.
 - **Answers.** The analyst (the main session, not an auditor) answers each
   question with one of four outcomes, never with prose alone:
   - **sostenida**: backed by a `{{valor:…}}` reference, a `[cita: …]` that
@@ -776,7 +785,8 @@ footnote).
    standard, currency and units, period ends, quote (price, currency,
    exchange, sources, date) and share-count date, fetch dates, coverage per
    year and status, restatements and basis breaks, concept changes,
-   overrides used (with justification and confirmation), the EV
+   overrides used (with justification, semantic flag and interrogation
+  verdict), the EV
    interpretation and which lines were subtracted.
 2. **Clasificación de Lynch**, justified.
 3. **Contabilidad a 10 años:** income statement, balance sheet and
@@ -811,8 +821,8 @@ valor find <name|ticker|ISIN>
 valor fetch <company> --years 12
 valor accounts <company> --years 10
 valor gaps <company>
-valor override <company> <concept|label> <line_item> --from <period> --to <period> --reason "<text>"   # stores as pending
-valor override approve <id>                                                                             # Josemi only
+valor override <company> <concept|label> <line_item> --from <period> --to <period> --reason "<text>" [--semantic]
+valor override remove <id>
 valor pdf-import <company> <candidates.json>
 valor metrics <company> --years 10 [--fcf-window N --lynch <category>]
 valor graham <company>
@@ -860,8 +870,9 @@ analyse companies already fetched.
     concepts with different values → `conflict`; a fact tagged with the
     filing's `fy` instead of its period; the same period with a different
     value in a later filing → `restated`, later value used.
-  - Overrides: a pending override → dependent figures
-    `missing:override_pending`.
+  - Overrides: every figure using one carries J; a removed override puts
+    its figures back to `missing:no_mapping`; each override appears as an
+    interrogation question.
   - Note check: an invented number; a right number in the wrong year; a
     right value referenced to the wrong line; a transposed digit; a quote
     not in the cited page or section; an uncited number; "2.050 M€" passed
