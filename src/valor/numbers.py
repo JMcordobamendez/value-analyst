@@ -7,8 +7,11 @@ from decimal import Decimal
 # Reported statements round to thousands or millions; beyond 1e6 we stop counting zeros
 # because a value like 3,000,000,000,000 is still "rounded to the million" at best.
 _MAX_UNIT_EXPONENT = 6
-# A value is assumed to carry at least this many significant digits, so 1,000,000 is read as
-# rounded to the ten-thousand at most, never to the million.
+# A value is assumed to carry at least this many significant digits, in BOTH directions: 1,000,000
+# is read as rounded to the ten-thousand at most, never to the million, and a short round number
+# is not coarser than its third digit either (2 is 2.00, unit 0.01; 20 is 20.0, unit 0.1; 200 has
+# unit 1). A decimal with a printed exponent (6.16, 2.5) keeps it. Two values that round to the same
+# small figure but differ visibly (2.00 and 2.40) are therefore not "the same".
 _MIN_SIGNIFICANT_DIGITS = 3
 
 
@@ -23,7 +26,7 @@ def unit_of(value: Decimal) -> Decimal:
     if exponent < 0:
         return Decimal(1).scaleb(exponent)
     digits = len(normalised.as_tuple().digits) + exponent
-    cap = max(0, digits - _MIN_SIGNIFICANT_DIGITS)
+    cap = digits - _MIN_SIGNIFICANT_DIGITS  # may be negative: 2 is 2.00, not "2 +- 0.5"
     return Decimal(1).scaleb(min(exponent, _MAX_UNIT_EXPONENT, cap))
 
 

@@ -43,9 +43,24 @@ def test_same_value_is_inclusive_at_exactly_the_tolerance():
     assert same_value(Decimal("1000000"), Decimal("1005001")) is False
 
 
-def test_unit_of_short_round_numbers_is_one():
-    assert unit_of(Decimal("10")) == Decimal("1")
-    assert unit_of(Decimal("50")) == Decimal("1")
+def test_unit_of_small_round_numbers_keeps_three_significant_digits():
+    # a value is read as carrying at least 3 significant digits in BOTH directions: "2" and
+    # "2.00" are 2.00, not 2 +- 0.5 (a per-share restatement 2.00 -> 2.40 is not "the same")
+    assert unit_of(Decimal("2")) == Decimal("0.01")
+    assert unit_of(Decimal("2.00")) == Decimal("0.01")
+    assert unit_of(Decimal("20")) == Decimal("0.1")
+    assert unit_of(Decimal("10")) == Decimal("0.1")
+    assert unit_of(Decimal("50")) == Decimal("0.1")
+    assert unit_of(Decimal("200")) == Decimal("1")
+    assert unit_of(Decimal("2.5")) == Decimal("0.1")  # a printed decimal keeps its own exponent
+
+
+def test_small_round_values_are_not_the_same_as_a_clearly_different_one():
+    assert same_value(Decimal("2.00"), Decimal("2.40")) is False
+    assert same_value(Decimal("2"), Decimal("2.4")) is False
+    assert same_value(Decimal("2.00"), Decimal("2.01")) is False
+    assert same_value(Decimal("2.00"), Decimal("2.004")) is True
+    assert same_value(Decimal("2.00"), Decimal("2")) is True
 
 
 @pytest.mark.parametrize("bad", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")])
