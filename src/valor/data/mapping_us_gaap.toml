@@ -1,0 +1,222 @@
+# US GAAP candidate concepts per chart line, ranked: the first listed is the most preferred.
+# One candidate per entry and TOML 1.0 inline tables (no line breaks inside { ... }).
+# The highest-ranked concept the filing tags for a period is the figure. A lower-ranked candidate
+# is a fallback for filers that do not tag the higher one; when both are tagged with different
+# values it is a different measure (Revenues includes membership income, the contract-revenue
+# concept does not): the figure keeps the higher rank and lists the other value in detail.shadowed.
+# tied = true gives a candidate the SAME rank as the previous one (true synonyms, such as the two
+# names of a finance lease liability); only tied candidates with different values are a conflict.
+# A line that is the sum of several concepts is NOT expressed here (sum rules arrive with the
+# metrics plan).
+# sign = -1 for cash-flow payments (tagged positive, stored negative).
+# judgement = true when using that concept as the line is itself a judgement.
+# unless_tagged = [...] is a condition on a candidate, not a rank: the candidate is skipped for a
+# period when one of those concepts is tagged in the newest filing that reports it. It is for a
+# concept that means different things depending on the filer (NetIncomeLoss), and the concepts it
+# names are never candidates of the same line.
+
+version = "2026.1"
+taxonomy = "us-gaap"
+net_change_cash_includes_fx = true
+
+[line.revenue]
+candidates = [
+  { concept = "RevenueFromContractWithCustomerExcludingAssessedTax" },
+  { concept = "Revenues" },
+  { concept = "SalesRevenueNet" },
+  { concept = "RevenueFromContractWithCustomerIncludingAssessedTax" },
+  { concept = "SalesRevenueGoodsNet" },
+]
+[line.cost_of_sales]
+candidates = [{ concept = "CostOfRevenue" }, { concept = "CostOfGoodsAndServicesSold" }, { concept = "CostOfGoodsSold" }]
+[line.gross_profit]
+candidates = [{ concept = "GrossProfit" }]
+[line.sga]
+candidates = [{ concept = "SellingGeneralAndAdministrativeExpense" }]
+[line.rnd]
+candidates = [{ concept = "ResearchAndDevelopmentExpense" }, { concept = "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost" }]
+[line.dep_ppe]
+candidates = [{ concept = "Depreciation" }]
+[line.dep_rou]
+candidates = [{ concept = "FinanceLeaseRightOfUseAssetAmortization" }]
+[line.amort_acquired_intangibles]
+candidates = [{ concept = "AmortizationOfIntangibleAssets" }]
+[line.amort_other]
+candidates = []
+[line.da_total]
+candidates = [{ concept = "DepreciationDepletionAndAmortization" }, { concept = "DepreciationAndAmortization" }]
+[line.other_operating]
+candidates = [{ concept = "OtherOperatingIncomeExpenseNet" }]
+[line.ebit]
+candidates = [{ concept = "OperatingIncomeLoss" }]
+[line.interest_expense_debt]
+# InterestExpenseDebt is a note-level figure (Apple rounds it to 100 million and it differs from
+# the income-statement line): it is a fallback only for filers that do not tag InterestExpense.
+candidates = [{ concept = "InterestExpense" },
+              { concept = "InterestExpenseDebt" }]
+[line.lease_interest]
+candidates = [{ concept = "FinanceLeaseInterestExpense" }]
+[line.other_finance_costs]
+candidates = []
+[line.finance_income]
+candidates = [{ concept = "InvestmentIncomeInterest" }, { concept = "InterestAndOtherIncome" }]
+[line.associates_share]
+candidates = [{ concept = "IncomeLossFromEquityMethodInvestments" }]
+[line.pretax_profit]
+candidates = [
+  { concept = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest" },
+  { concept = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments" },
+]
+[line.income_tax]
+candidates = [{ concept = "IncomeTaxExpenseBenefit" }]
+[line.discontinued_ops]
+candidates = [{ concept = "IncomeLossFromDiscontinuedOperationsNetOfTax" }, { concept = "IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity" }]
+# Profit including the minorities. A filer without noncontrolling interests tags only NetIncomeLoss
+# (Apple does), and for it NetIncomeLoss IS the profit; a filer with minorities (Coca-Cola) tags
+# ProfitLoss as well, and there NetIncomeLoss is the parent's share, so it must not stand in.
+[line.net_profit]
+candidates = [
+  { concept = "ProfitLoss" },
+  { concept = "NetIncomeLoss", unless_tagged = ["MinorityInterest", "NetIncomeLossAttributableToNoncontrollingInterest"] },
+]
+[line.minorities_pl]
+candidates = [{ concept = "NetIncomeLossAttributableToNoncontrollingInterest" }]
+[line.net_profit_attrib]
+candidates = [{ concept = "NetIncomeLoss" }]
+[line.eps_basic]
+candidates = [{ concept = "EarningsPerShareBasic" }, { concept = "EarningsPerShareBasicAndDiluted" }]
+[line.eps_diluted]
+candidates = [{ concept = "EarningsPerShareDiluted" }, { concept = "EarningsPerShareBasicAndDiluted" }]
+[line.shares_basic]
+candidates = [{ concept = "WeightedAverageNumberOfSharesOutstandingBasic" }, { concept = "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted" }]
+[line.shares_diluted]
+candidates = [{ concept = "WeightedAverageNumberOfDilutedSharesOutstanding" }, { concept = "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted" }]
+[line.dps]
+candidates = [{ concept = "CommonStockDividendsPerShareDeclared" }]
+
+[line.cash]
+candidates = [{ concept = "CashAndCashEquivalentsAtCarryingValue" }]
+# Restricted cash and client funds are NEVER part of `cash`: separate lines, not liquid. Only the
+# total is mapped here; the current/noncurrent split arrives with the sum rules (Plan 2).
+[line.restricted_cash]
+candidates = [{ concept = "RestrictedCashAndCashEquivalentsAtCarryingValue" }, { concept = "RestrictedCashAndCashEquivalents" }, { concept = "RestrictedCash" }]
+[line.client_funds_assets]
+candidates = [{ concept = "FundsHeldForClients" }]
+# No US GAAP element exists for the obligations (ADP and Paychex use company extensions): they
+# reach `valor gaps` as unmapped extensions and are mapped with an override.
+[line.client_funds_obligations]
+candidates = []
+[line.liquid_investments]
+candidates = [{ concept = "ShortTermInvestments", judgement = true }, { concept = "OtherShortTermInvestments", judgement = true }]
+[line.marketable_current]
+candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true }]
+[line.marketable_noncurrent]
+candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" }]
+[line.trade_receivables]
+candidates = [{ concept = "AccountsReceivableNetCurrent" }]
+[line.inventories]
+candidates = [{ concept = "InventoryNet" }]
+[line.other_current_assets]
+candidates = [{ concept = "OtherAssetsCurrent" }]
+[line.total_current_assets]
+candidates = [{ concept = "AssetsCurrent" }]
+[line.ppe_net]
+candidates = [{ concept = "PropertyPlantAndEquipmentNet" }]
+[line.ppe_gross]
+candidates = [{ concept = "PropertyPlantAndEquipmentGross" }]
+# Lease lines follow the spec: US GAAP finance leases are treated like IFRS 16 leases; operating
+# leases (whose cost is already in operating expenses) are not charted in plan 1.
+[line.rou_assets]
+candidates = [{ concept = "FinanceLeaseRightOfUseAsset" }]
+[line.goodwill]
+candidates = [{ concept = "Goodwill" }]
+[line.other_intangibles]
+# Finite-lived intangibles are a part of the total: a fallback when the total is not tagged.
+candidates = [{ concept = "IntangibleAssetsNetExcludingGoodwill" },
+              { concept = "FiniteLivedIntangibleAssetsNet" }]
+[line.associates_investments]
+candidates = [{ concept = "EquityMethodInvestments" }]
+[line.other_noncurrent_assets]
+candidates = [{ concept = "OtherAssetsNoncurrent" }]
+[line.total_assets]
+candidates = [{ concept = "Assets" }]
+[line.trade_payables]
+candidates = [{ concept = "AccountsPayableCurrent" }]
+[line.st_debt]
+candidates = [{ concept = "DebtCurrent" }]
+[line.lease_current]
+candidates = [{ concept = "FinanceLeaseLiabilityCurrent" }, { concept = "CapitalLeaseObligationsCurrent", tied = true }]
+[line.other_current_liabilities]
+candidates = [{ concept = "OtherLiabilitiesCurrent" }]
+[line.total_current_liabilities]
+candidates = [{ concept = "LiabilitiesCurrent" }]
+[line.lt_debt]
+candidates = [{ concept = "LongTermDebtNoncurrent" }]
+[line.lease_noncurrent]
+candidates = [{ concept = "FinanceLeaseLiabilityNoncurrent" }, { concept = "CapitalLeaseObligationsNoncurrent", tied = true }]
+[line.pension_deficit]
+candidates = [{ concept = "DefinedBenefitPensionPlanLiabilitiesNoncurrent" }]
+[line.provisions]
+candidates = []
+[line.other_noncurrent_liabilities]
+candidates = [{ concept = "OtherLiabilitiesNoncurrent" }]
+[line.total_liabilities]
+candidates = [{ concept = "Liabilities" }]
+# Mezzanine equity (redeemable preferred, redeemable noncontrolling interests) sits between
+# liabilities and equity: the balance identity needs it. The total comes first; a filer that
+# reports it in several parts keeps the first part here and the rest in detail.shadowed.
+[line.temporary_equity]
+candidates = [{ concept = "TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests" }, { concept = "TemporaryEquityCarryingAmountAttributableToParent" }, { concept = "RedeemableNoncontrollingInterestEquityCarryingAmount" }]
+[line.equity_attrib]
+candidates = [{ concept = "StockholdersEquity" }]
+[line.minorities_bs]
+candidates = [{ concept = "MinorityInterest" }]
+[line.total_equity]
+candidates = [{ concept = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest" }]
+[line.total_liabilities_and_equity]
+candidates = [{ concept = "LiabilitiesAndStockholdersEquity" }]
+[line.shares_issued]
+candidates = [{ concept = "CommonStockSharesIssued" }]
+[line.treasury_shares]
+candidates = [{ concept = "TreasuryStockCommonShares" }, { concept = "TreasuryStockShares" }]
+
+[line.cfo]
+candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { concept = "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations" }]
+[line.sbc]
+candidates = [{ concept = "ShareBasedCompensation" }]
+[line.capex_ppe]
+candidates = [{ concept = "PaymentsToAcquirePropertyPlantAndEquipment", sign = -1 }, { concept = "PaymentsToAcquireProductiveAssets", sign = -1 }]
+[line.capex_intangibles]
+candidates = [{ concept = "PaymentsToAcquireIntangibleAssets", sign = -1 }]
+[line.acquisitions]
+candidates = [{ concept = "PaymentsToAcquireBusinessesNetOfCashAcquired", sign = -1 }]
+[line.disposals]
+candidates = [{ concept = "ProceedsFromSaleOfPropertyPlantAndEquipment" }]
+[line.other_investing]
+candidates = [{ concept = "PaymentsForProceedsFromOtherInvestingActivities", sign = -1 }]
+[line.cfi]
+candidates = [{ concept = "NetCashProvidedByUsedInInvestingActivities" }, { concept = "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations" }]
+[line.dividends_paid]
+# PaymentsOfDividendsCommonStock leaves out dividend equivalents (Apple FY2017: 12,563 vs 12,769).
+candidates = [{ concept = "PaymentsOfDividends", sign = -1 },
+              { concept = "PaymentsOfDividendsCommonStock", sign = -1 }]
+[line.buybacks]
+candidates = [{ concept = "PaymentsForRepurchaseOfCommonStock", sign = -1 }]
+[line.share_issuance]
+candidates = [{ concept = "ProceedsFromIssuanceOfCommonStock" }]
+[line.debt_issued]
+candidates = [{ concept = "ProceedsFromIssuanceOfLongTermDebt" }]
+[line.debt_repaid]
+candidates = [{ concept = "RepaymentsOfLongTermDebt", sign = -1 }]
+[line.lease_principal_paid]
+candidates = [{ concept = "FinanceLeasePrincipalPayments", sign = -1 }]
+[line.interest_paid]
+candidates = [{ concept = "InterestPaidNet", sign = -1 }, { concept = "InterestPaid", sign = -1 }]
+[line.cff]
+candidates = [{ concept = "NetCashProvidedByUsedInFinancingActivities" }, { concept = "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations" }]
+[line.fx_effect]
+candidates = [{ concept = "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents" }, { concept = "EffectOfExchangeRateOnCashAndCashEquivalents" }]
+[line.net_change_cash]
+candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect" }, { concept = "CashAndCashEquivalentsPeriodIncreaseDecrease" }]
+[line.cash_cf]
+candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents" }]

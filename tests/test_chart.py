@@ -1,0 +1,153 @@
+import pytest
+
+from valor.chart import Chart, ChartError, ChartLine, load_chart, load_us_gaap
+
+
+def test_chart_loads_with_unique_ids_and_valid_attributes():
+    chart = load_chart()
+    assert len(chart.lines) >= 70
+    assert chart.line("revenue").statement == "is"
+    assert chart.line("cash").kind == "instant"
+    assert chart.line("eps_diluted").unit == "per_share"
+    assert {x.id for x in chart.lines if x.liquid} == {"liquid_investments", "marketable_current"}
+
+
+def test_us_gaap_mapping_targets_only_known_lines_and_qualifies_concepts():
+    chart, mapping = load_us_gaap()
+    assert set(mapping.candidates) <= set(chart.ids())
+    first = mapping.for_line("revenue")[0]
+    assert first.concept == "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    # cash-flow payments are stored negative
+    assert mapping.for_line("capex_ppe")[0].sign == -1
+    assert mapping.for_line("buybacks")[0].sign == -1
+    assert mapping.for_line("cfo")[0].sign == 1
+    # broad labels used as highly liquid carry the judgement flag
+    assert all(c.judgement for c in mapping.for_line("marketable_current"))
+    assert mapping.options["net_change_cash_includes_fx"] is True
+
+
+def test_net_income_is_a_gated_candidate_for_net_profit_and_plain_for_the_parents_share():
+    _, mapping = load_us_gaap()
+    profit_loss, net_income = mapping.for_line("net_profit")
+    assert (profit_loss.concept, profit_loss.unless_tagged) == ("us-gaap:ProfitLoss", ())
+    assert net_income.concept == "us-gaap:NetIncomeLoss"
+    assert net_income.unless_tagged == ("us-gaap:MinorityInterest",
+                                        "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")
+    [attrib] = mapping.for_line("net_profit_attrib")
+    assert attrib.concept == "us-gaap:NetIncomeLoss" and attrib.unless_tagged == ()
+
+
+def test_lease_lines_are_finance_leases_as_the_spec_treats_them_like_ifrs_16():
+    _, mapping = load_us_gaap()
+    for line in ("lease_current", "lease_noncurrent", "rou_assets", "lease_interest",
+                 "lease_principal_paid", "dep_rou"):
+        assert all("OperatingLease" not in c.concept for c in mapping.for_line(line)), line
+        assert any("FinanceLease" in c.concept for c in mapping.for_line(line)), line
+
+
+def test_default_sign_is_the_one_of_the_lines_first_candidate():
+    _, mapping = load_us_gaap()
+    assert mapping.default_sign("capex_ppe") == -1 and mapping.default_sign("revenue") == 1
+    assert mapping.default_sign("amort_other") == 1  # no candidates: positive
+
+
+def test_every_chart_line_is_mapped_or_explicitly_empty():
+    chart, mapping = load_us_gaap()
+    assert set(chart.ids()) == set(mapping.candidates)
+
+
+def test_duplicate_chart_line_is_rejected():
+    line = ChartLine("a", "is", "flow", "currency", "A")
+    with pytest.raises(ChartError):
+        Chart("x", (line, line))
+
+
+def test_invalid_attributes_are_rejected():
+    with pytest.raises(ChartError):
+        Chart("x", (ChartLine("a", "zz", "flow", "currency", "A"),))
+
+
+def test_client_funds_and_restricted_cash_are_separate_lines_and_never_highly_liquid():
+    chart, mapping = load_us_gaap()
+    funds = {x.id for x in chart.lines if x.client_funds}
+    assert funds == {"restricted_cash", "client_funds_assets", "client_funds_obligations"}
+    assert not any(x.liquid for x in chart.lines if x.client_funds)
+    # no concept feeds both `cash` (or the cash-flow total) and a client-funds line
+    feeding_cash = {c.concept for line in ("cash", "cash_cf") for c in mapping.for_line(line)}
+    feeding_funds = {c.concept for line in funds for c in mapping.for_line(line)}
+    assert feeding_cash.isdisjoint(feeding_funds) and feeding_funds
+    # the obligations have no US GAAP element: they arrive through the extension gaps
+    assert mapping.for_line("client_funds_obligations") == ()
+
+
+def test_a_client_funds_line_cannot_be_declared_liquid():
+    bad = ChartLine("x", "bs", "instant", "currency", "X", liquid=True, client_funds=True)
+    with pytest.raises(ChartError):
+        Chart("v", (bad,))
+
+
+def test_candidates_are_ranked_in_the_order_written_and_tied_ones_share_the_rank():
+    _, mapping = load_us_gaap()
+    revenue = mapping.for_line("revenue")
+    assert [c.rank for c in revenue] == [0, 1, 2, 3, 4]
+    lease = mapping.for_line("lease_current")
+    assert [c.rank for c in lease] == [0, 0]  # synonyms: neither outranks the other
+    assert all(c.rank == 0 for c in mapping.for_line("gross_profit"))
+
+
+def test_the_only_condition_left_gates_net_income_for_the_profit():
+    chart, mapping = load_us_gaap()
+    gated = {(line.id, c.concept): c.unless_tagged
+             for line in chart.lines for c in mapping.for_line(line.id) if c.unless_tagged}
+    assert gated == {("net_profit", "us-gaap:NetIncomeLoss"): (
+        "us-gaap:MinorityInterest", "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest")}
+
+
+def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
+    chart, mapping = load_us_gaap()
+    assert len(chart.lines) == 84
+    te = chart.line("temporary_equity")
+    assert (te.statement, te.kind, te.unit) == ("bs", "instant", "currency")
+    assert [c.concept for c in mapping.for_line("temporary_equity")] == [
+        "us-gaap:TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
+        "us-gaap:TemporaryEquityCarryingAmountAttributableToParent",
+        "us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount"]
+
+
+def _mapping_of(monkeypatch, text):
+    import tomllib
+
+    import valor.chart as module
+    monkeypatch.setattr(module, "_read", lambda name: tomllib.loads(text))
+    return module.load_mapping("x.toml", Chart("v", (ChartLine("a", "is", "flow", "currency", "A"),)))
+
+
+def test_a_candidate_gated_by_a_sibling_of_its_own_line_is_rejected(monkeypatch):
+    with pytest.raises(ChartError, match="rank them instead"):
+        _mapping_of(monkeypatch, """
+version = "t"
+taxonomy = "us-gaap"
+[line.a]
+candidates = [{ concept = "X" }, { concept = "Y", unless_tagged = ["X"] }]
+""")
+
+
+def test_the_first_candidate_of_a_line_cannot_be_tied(monkeypatch):
+    with pytest.raises(ChartError, match="cannot be tied"):
+        _mapping_of(monkeypatch, """
+version = "t"
+taxonomy = "us-gaap"
+[line.a]
+candidates = [{ concept = "X", tied = true }]
+""")
+
+
+def test_tied_candidates_take_the_rank_of_the_previous_one_and_the_next_goes_one_lower(monkeypatch):
+    m = _mapping_of(monkeypatch, """
+version = "t"
+taxonomy = "us-gaap"
+[line.a]
+candidates = [{ concept = "X" }, { concept = "Y", tied = true }, { concept = "Z" }]
+""")
+    assert [(c.concept, c.rank) for c in m.for_line("a")] == [
+        ("us-gaap:X", 0), ("us-gaap:Y", 0), ("us-gaap:Z", 1)]
