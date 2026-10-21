@@ -2402,8 +2402,9 @@ The price is the CLOSE of the last COMPLETED session, with its date, from Alpha 
 ``TIME_SERIES_DAILY`` (free key, ``outputsize=compact``: 100 raw bars). ``GLOBAL_QUOTE``'s
 ``price`` can be intraday, so it is never used as the price; only its ``previous close`` is, as a
 fallback when the free key is refused the daily series (a "premium endpoint" answer), and the
-detail says so. Not verified against a real free key when this was written: the first
-``valor quote`` with the real key settles whether the free tier serves the daily series.
+detail says so. Verified on 2026-10-21 with the real free key: ``TIME_SERIES_DAILY`` with
+``outputsize=compact`` answers with 100 daily bars and ``Meta Data``/``3. Last Refreshed``
+(AAPL close 339.5000 on 2026-10-20), so the fallback is for a later change of Alpha Vantage's terms.
 
 The spec's rule is two independent sources that agree within 1 %. Plan 1's decision found that
 the only free source whose terms allow automated personal use is Alpha Vantage (a free key, 25
