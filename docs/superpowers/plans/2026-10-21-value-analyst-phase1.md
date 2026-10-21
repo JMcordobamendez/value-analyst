@@ -9439,6 +9439,8 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 - Create: `src/valor/sec/instance.py`, `src/valor/documents.py`
 - Test: `tests/test_instance.py`, `tests/test_documents.py`
 
+**Endurecimiento (entrada no fiable):** el analizador XML no expande entidades ni abre la red y no usa `huge_tree`; un documento de más de `MAX_DOCUMENT_BYTES` se declara no escaneable (`([], False)`); los nombres de carpeta de `store_document` no pueden salir de `docs_dir`; un `SourceRefused` del descargador no se traga.
+
 **Interfaces:**
 - Consumes: `RawFact` (Task 10); `CachedFetcher` (Task 8); `Store`, `Document` (Task 7).
 - Produces: `parse_inline_facts(html, *, accession, form, filed, include_standard=False) -> (list[RawFact], has_inline: bool)` (escala, signo, formatos de número, unidades; ignora contextos con dimensiones y, salvo `include_standard`, los prefijos estándar), `looks_like_inline_xbrl(html)`; `fold_typography(text)`, `normalise_for_match(text)`, `html_to_text(raw) -> str`, `store_document(store, fetcher, docs_dir, *, company_id, kind, url, accession, filed) -> Document`.
@@ -9552,15 +9554,36 @@ def test_standard_taxonomy_facts_are_skipped_unless_asked_for():
     default = {f.concept for f in parse_inline_facts(everything, accession="a", form="10-K",
                                                      filed=date(2023, 11, 3))[0]}
     assert "us-gaap:OtherLoss" not in default
+
+
+def test_an_external_entity_is_never_expanded(tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("424242")
+    doc = DOC.replace(
+        b'<html ', f'<!DOCTYPE html [<!ENTITY xxe SYSTEM "file://{secret}">]>\n<html '.encode(), 1
+    ).replace(b">12,345<", b">&xxe;<")
+    names = {f.concept: f.value for f in parse_inline_facts(doc, **ARGS)[0]}
+    assert "acme:SubscriptionRevenue" not in names  # unreadable value is dropped, not read
+    assert 424242 * 10**6 not in names.values()
+
+
+def test_a_document_over_the_size_cap_is_reported_as_unscannable(monkeypatch):
+    import valor.sec.instance as instance
+
+    monkeypatch.setattr(instance, "MAX_DOCUMENT_BYTES", len(DOC) - 1)
+    assert parse_inline_facts(DOC, **ARGS) == ([], False)
 ```
 
 Fichero `tests/test_documents.py`:
 
 ```python
 from datetime import date
+from pathlib import Path
+
+import pytest
 
 from valor.documents import fold_typography, html_to_text, normalise_for_match, store_document
-from valor.http import CachedFetcher, seed_cache
+from valor.http import CachedFetcher, SourceRefused, seed_cache
 from valor.store import Company, Store
 
 HTML = """<?xml version="1.0" encoding="utf-8"?>
@@ -9604,6 +9627,34 @@ def test_store_document_writes_raw_text_and_row(tmp_path):
     assert "Item 1A. Risk Factors" in open(doc.text_path, encoding="utf-8").read()
     [row] = store.documents("sec:1", kind="sec_filing")
     assert (row.url, row.sha256 == doc.sha256, row.filed) == (url, True, "2023-11-01")
+
+
+def test_html_to_text_of_an_empty_document_is_empty():
+    assert html_to_text(b"") == "" and html_to_text(b"  \n") == ""
+
+
+def test_a_hostile_accession_cannot_leave_the_documents_folder(tmp_path):
+    url = "https://www.sec.gov/Archives/a.htm"
+    cache = tmp_path / "cache"
+    seed_cache(cache, url, HTML, "2026-10-21")
+    store = Store(":memory:")
+    store.upsert_company(Company("sec:1", "Acme"))
+    fetcher = CachedFetcher(cache, offline=True, today=lambda: date(2026, 10, 21))
+    docs = tmp_path / "docs"
+    doc = store_document(store, fetcher, docs, company_id="sec:1", kind="sec_filing", url=url,
+                         accession="..", filed=None)
+    assert (docs / "sec_1").resolve() in Path(doc.raw_path).resolve().parents
+
+
+def test_a_refused_fetch_is_not_swallowed(tmp_path):
+    def refuse(url, headers):
+        return 429, b""
+
+    store = Store(":memory:")
+    fetcher = CachedFetcher(tmp_path / "cache", transport=refuse, sleep=lambda s: None)
+    with pytest.raises(SourceRefused):
+        store_document(store, fetcher, tmp_path / "docs", company_id="sec:1", kind="sec_filing",
+                       url="https://www.sec.gov/a.htm", accession="a", filed=None)
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -9642,6 +9693,7 @@ STANDARD_PREFIXES = frozenset({
     "us-gaap", "ifrs-full", "dei", "srt", "ecd", "invest", "country", "currency", "stpr",
     "exch", "naics", "sic", "utr",
 })
+MAX_DOCUMENT_BYTES = 200_000_000
 _ZERO_FORMATS = ("zerodash", "fixed-zero", "fixedzero")
 _COMMA_DECIMAL = ("numcommadecimal", "num-comma-decimal", "numdotcomma")
 
@@ -9718,8 +9770,14 @@ def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date,
     needs them (``companyfacts`` has them) but a test can check this parser's scale, sign and
     number formats against the figures the SEC publishes for the same filing.
     """
-    parser = etree.XMLParser(recover=True, huge_tree=True, resolve_entities=False)
-    root = etree.fromstring(html, parser)
+    if len(html) > MAX_DOCUMENT_BYTES:
+        return [], False  # too large to scan safely: reported like "no inline XBRL found"
+    # Untrusted input: no entity expansion, no network, no huge_tree (keeps libxml2's limits).
+    parser = etree.XMLParser(recover=True, resolve_entities=False, no_network=True)
+    try:
+        root = etree.fromstring(html, parser)
+    except etree.XMLSyntaxError:
+        return [], False
     if root is None:
         return [], False
     nodes = [n for ns in IX_NAMESPACES for n in root.iter(_q(ns, "nonFraction"))]
@@ -9799,7 +9857,10 @@ def _decode(raw: bytes) -> str:
 
 def html_to_text(raw: bytes) -> str:
     """Readable text, one block per line, without scripts, styles or inline-XBRL headers."""
-    doc = lxml_html.fromstring(_decode(raw))
+    text = _decode(raw)
+    if not text.strip():
+        return ""
+    doc = lxml_html.fromstring(text)
     for bad in doc.xpath("//script|//style|//head|//*[name()='ix:header']"):
         parent = bad.getparent()
         if parent is None:
@@ -9824,15 +9885,20 @@ def html_to_text(raw: bytes) -> str:
     return "\n".join(line for line in lines if line) + "\n"
 
 
+def _safe_name(text: str, fallback: str) -> str:
+    """One path component: no separators and never "." / ".." (it cannot leave the folder)."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", text).lstrip(".") or fallback
+
+
 def store_document(
     store: Store, fetcher: CachedFetcher, docs_dir: Path, *, company_id: str, kind: str,
     url: str, accession: str | None, filed: str | None,
 ) -> Document:
     """Fetch (never stale: filings are immutable), keep the raw bytes and the normalised text."""
     got = fetcher.get(url, max_age_days=None)
-    folder = docs_dir / re.sub(r"[^A-Za-z0-9._-]+", "_", company_id) / (accession or "doc")
+    folder = docs_dir / _safe_name(company_id, "company") / _safe_name(accession or "", "doc")
     folder.mkdir(parents=True, exist_ok=True)
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", url.rsplit("/", 1)[-1]) or "document"
+    stem = _safe_name(url.rsplit("/", 1)[-1], "document")
     raw_path, text_path = folder / stem, folder / f"{stem}.txt"
     raw_path.write_bytes(got.body)
     text_path.write_text(html_to_text(got.body), encoding="utf-8")
@@ -9852,7 +9918,7 @@ def store_document(
 .venv/bin/ruff check .
 ```
 
-Esperado: `9 passed` y `All checks passed!`.
+Esperado: `14 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
