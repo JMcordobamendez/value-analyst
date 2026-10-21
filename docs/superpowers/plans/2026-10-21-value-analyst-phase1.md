@@ -5947,8 +5947,10 @@ from decimal import Decimal
 
 from valor.select import Obs
 from valor.splits import (
+    COVER_CONCEPT,
     SplitEvent,
     basis_factor,
+    cover_count_jump,
     detect_splits,
     explained_by_split,
     nearest_ratio,
@@ -5961,6 +5963,10 @@ D = date.fromisoformat
 def obs(value, accn, filed):
     return Obs("us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding", Decimal(value), accn,
                D(filed))
+
+
+def cover(value, accn, filed):
+    return Obs(COVER_CONCEPT, Decimal(value), accn, D(filed))
 
 
 def test_nearest_ratio_recognises_round_splits_and_reverse_splits():
@@ -6013,6 +6019,29 @@ def test_explained_by_split_for_share_counts_and_rounded_per_share_values():
     assert explained_by_split(Decimal("11.89"), Decimal("2.97"), per_share=True, events=events)
     assert not explained_by_split(Decimal("3.00"), Decimal("2.97"), per_share=True, events=events)
     assert not explained_by_split(Decimal("5"), Decimal("5"), per_share=False, events=events)
+
+
+def test_cover_jump_flags_a_split_after_the_last_annual_report():
+    baseline = cover("1000", "K", "2024-02-01")
+    jump = cover_count_jump(baseline, [cover("1000", "Q1", "2024-05-01"),
+                                       cover("4000", "Q2", "2024-08-01")])
+    assert jump is not None and jump.ratio == 4 and jump.latest.accession == "Q2"
+    assert jump.as_detail() == {"ratio": "4.000", "last_annual_shares": "1000",
+                                "last_annual_filing": "K", "latest_shares": "4000",
+                                "latest_filing": "Q2", "latest_filed": "2024-08-01"}
+    assert cover_count_jump(baseline, [cover("1500", "Q", "2024-05-01")]) is not None  # 3 for 2
+    assert cover_count_jump(baseline, [cover("100", "Q", "2024-05-01")]) is not None  # 1 for 10
+
+
+def test_cover_jump_stops_at_ordinary_buybacks_issuance_and_five_for_four():
+    baseline = cover("1000", "K", "2024-02-01")
+    assert cover_count_jump(baseline, [cover("1250", "Q", "2024-05-01")]) is None  # 5 for 4
+    assert cover_count_jump(baseline, [cover("970", "Q", "2024-05-01")]) is None  # buy-back
+    assert cover_count_jump(baseline, [cover("1100", "Q", "2024-05-01")]) is None  # issuance
+    assert cover_count_jump(baseline, []) is None
+    # counts filed before the baseline, or on the same day, are not "later"
+    assert cover_count_jump(baseline, [cover("4000", "Q", "2024-02-01")]) is None
+    assert cover_count_jump(cover("0", "K", "2024-02-01"), [cover("4000", "Q", "2024-05-01")]) is None
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -6157,7 +6186,7 @@ def cover_count_jump(baseline: Obs, later: list[Obs]) -> CoverJump | None:
 .venv/bin/ruff check .
 ```
 
-Esperado: `7 passed` y `All checks passed!`.
+Esperado: `9 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
