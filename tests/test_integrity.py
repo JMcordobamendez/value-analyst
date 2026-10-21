@@ -127,6 +127,19 @@ def test_a_filer_with_no_fx_line_is_checked_without_it():
     assert outcome(check_integrity(off, CHART, MAPPING)[1], "cf_net_change") == FAIL
 
 
+def test_an_exchange_rate_effect_tagged_but_not_mapped_is_not_checked_never_a_failure():
+    """The net change is off by the FX effect the filer tagged under a concept nobody maps: that
+    is not an inconsistency of the statement, and nothing may be marked official_inconsistent."""
+    fx = Fact("sec:1", "fx_effect", 2021, "2021-09-30", Source.SEC_XBRL, Status.MISSING,
+              reason="not_tagged", period_start="2020-10-01",
+              detail={"unmapped_fx_concepts": ["acme:EffectOfExchangeRateOnCashHeld"]})
+    cf = statement(2021, net_change_cash=14 * M, cfo=30 * M, cfi=-10 * M, cff=-7 * M) + [fx]
+    facts, results = check_integrity(cf, CHART, MAPPING)
+    [r] = [r for r in results if r.identity == "cf_net_change"]
+    assert r.outcome == NOT_CHECKED and "acme:EffectOfExchangeRateOnCashHeld" in r.detail
+    assert all(f.status == Status.OFFICIAL for f in facts if f.value is not None)
+
+
 def test_cash_roll_uses_the_previous_year_and_is_not_checked_for_the_first_year():
     facts = (statement(2020, cash_cf=100 * M)
              + statement(2021, cash_cf=114 * M, net_change_cash=14 * M))

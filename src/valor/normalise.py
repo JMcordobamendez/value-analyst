@@ -160,6 +160,7 @@ def normalise(
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
     cover_check, cover_jump = _cover_check(raw)
 
+    fx_unmapped = _unmapped_fx_effects(annual, labels, mapping)
     newest = _newest_presentations(index, chart, mapping, unit_for, window.values())
     filed_of = {f.accession: f.filed for f in annual}
 
@@ -178,6 +179,9 @@ def normalise(
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
                 cover_jump, cover_check, instant_gates, balance_ends,
             )
+            if line.id == "fx_effect" and fact.status == Status.MISSING and fx_unmapped.get(end):
+                fact = replace(fact, detail={**fact.detail,
+                                             "unmapped_fx_concepts": fx_unmapped[end]})
             fact = _flag_withdrawn(
                 fact, line, end, unit, index, mapping, newest, filed_of,
                 [o for o in active if o.line_item == line.id and o.covers(end)])
@@ -195,6 +199,26 @@ def normalise(
         overrides=overrides_list, cover_jump=cover_jump, cover_check=cover_check, source=source)
     return NormaliseResult(facts, currency, labels, dropped, splits, cover_check, cover_jump,
                            tuple(interim), collisions, tie)
+
+
+def _unmapped_fx_effects(annual: list[RawFact], labels: YearLabels,
+                         mapping: Mapping) -> dict[date, list[str]]:
+    """period end -> exchange-rate-effect concepts an annual filing tags that no line maps: any
+    us-gaap ``EffectOfExchangeRate...``, or an extension whose name has ``ExchangeRate`` and
+    ``Cash``. A filer that tags none has no such effect (zero); one that tags such a concept under
+    a name nobody maps has an effect the net-change identity cannot see."""
+    mapped = {c.concept for c in mapping.for_line("fx_effect")}
+    found: dict[date, set[str]] = defaultdict(set)
+    for f in annual:
+        if f.end not in labels.annual_ends or f.concept in mapped or f.start is None:
+            continue
+        if not is_annual_duration(f.start, f.end):
+            continue
+        prefix, _, local = f.concept.partition(":")
+        if (prefix == "us-gaap" and local.startswith("EffectOfExchangeRate")) or (
+                not is_standard_concept(f.concept) and "ExchangeRate" in local and "Cash" in local):
+            found[f.end].add(f.concept)
+    return {end: sorted(names) for end, names in found.items()}
 
 
 # The line whose presence in a filing means "this filing presents that statement for the period".

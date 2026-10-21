@@ -723,3 +723,23 @@ def test_where_no_filing_reports_the_anchor_nothing_is_marked():
     raw = [f for f in _two_presentations() if "NetIncomeLoss" not in f.concept]
     r = run(raw, years=2)
     assert all(Flag.NOT_IN_LATEST_PRESENTATION not in f.flags for f in r.facts)
+
+
+def _cf_with(extra):
+    return [flow("NetCashProvidedByUsedInOperatingActivities", 2021, 30_000_000), *extra]
+
+
+def test_an_exchange_rate_effect_under_an_unmapped_concept_is_traced_on_the_missing_line():
+    for concept, prefix in (("EffectOfExchangeRateOnCashHeld", "us-gaap"),
+                            ("EffectOfExchangeRateOnCashAndRestrictedCash", "us-gaap"),
+                            ("ForeignExchangeRateImpactOnCash", "acme")):
+        f = pick(run(_cf_with([flow(concept, 2021, 7, prefix=prefix)]), years=1), "fx_effect", 2021)
+        assert f.status == Status.MISSING and f.reason == "not_tagged"
+        assert f.detail["unmapped_fx_concepts"] == [f"{prefix}:{concept}"], concept
+
+
+def test_a_mapped_fx_effect_or_none_at_all_leaves_no_trace():
+    mapped = flow("EffectOfExchangeRateOnCashAndCashEquivalents", 2021, 7)
+    assert pick(run(_cf_with([mapped]), years=1), "fx_effect", 2021).value == Decimal(7)
+    f = pick(run(_cf_with([flow("Revenues", 2021, 5)]), years=1), "fx_effect", 2021)
+    assert f.status == Status.MISSING and "unmapped_fx_concepts" not in f.detail

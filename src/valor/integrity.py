@@ -228,6 +228,14 @@ def check_integrity(
                     prior, why_not = _carried(line, year + off, anchor, by_key, by_line)
                     found.append((sign, line, year + off, prior))
                     why = why or why_not
+            hidden = sorted({c for _, line, _, f in found if line in identity.optional
+                             and f is not None and _untagged(f)
+                             for c in f.detail.get("unmapped_fx_concepts", ())})
+            if hidden:  # a part the filer tagged under a concept nobody maps: not a zero
+                results.append(IdentityResult(
+                    identity.id, year, NOT_CHECKED,
+                    "an exchange-rate effect is tagged but not mapped: " + ", ".join(hidden)))
+                continue
             found = [t for t in found if not (t[1] in identity.optional
                                               and (t[3] is None or _untagged(t[3])))]
             unusable = sorted({(line, label) for _, line, label, f in found if not _usable(f)})
