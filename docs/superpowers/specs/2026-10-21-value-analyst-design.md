@@ -172,15 +172,32 @@ Maps each filing onto a **common chart of accounts** (below) through a
 versioned mapping table with, for each chart line, an ordered list of
 candidate concepts (US GAAP and IFRS, by taxonomy year).
 
-- Two mapped concepts with different values for the same period →
-  `conflict`, never a silent pick.
+- **Candidate order.** Each chart line's candidates are ranked; the
+  highest-ranked concept the filing tags for the period is used, and the
+  value records which concept it came from. Lower-ranked candidates are
+  fallbacks, not rivals: when the filer tags a higher-ranked one, a
+  lower-ranked one with a different value is a different measure (e.g.
+  Walmart's `Revenues`, which includes membership income, against
+  `RevenueFromContractWithCustomerExcludingAssessedTax`), kept in the
+  store and listed in the Ficha, never a conflict and never dropped
+  without trace. A candidate may carry a condition (e.g. `NetIncomeLoss`
+  as net profit only when no noncontrolling-interest concept is tagged
+  for the period). Only concepts of **equal rank** with different values
+  for the same period → `conflict`, never a silent pick. (Revised
+  2026-10-21 after the plan review: the earlier "any two mapped concepts
+  → conflict" put Walmart's revenue in conflict every year.)
 - **The same period in several filings** (e.g. FY2019 in the 10-Ks for 2019,
   2020 and 2021): metrics and tables use the value from the most recent
   filing that reports that period, consistent with the PDF rule. If it
   differs from the original filing beyond rounding, the year is flagged
   `restated` with both values and both documents (for XBRL the cited
-  "note" is the later filing itself). Three or more distinct values for
-  one period → `conflict`.
+  "note" is the later filing itself). Successive restatements (three or
+  more values across filings) are still `restated`, with the full
+  history; an amendment (10-K/A) supersedes the filing it amends. Only
+  two filings of the same standing (same form and filing date level)
+  disagreeing for the same period → `conflict`. (Revised 2026-10-21: the
+  three-values rule wrongly dropped seven Coca-Cola 2017 lines that are
+  legitimate successive restatements.)
 - A concept change between years (e.g. `Revenues` →
   `RevenueFromContractWithCustomerExcludingAssessedTax`) is recorded per
   year and shown in the Ficha.
@@ -274,7 +291,10 @@ estimate.
   payables; short-term financial debt; current lease liabilities; other
   current liabilities; total current liabilities; long-term financial debt;
   non-current lease liabilities; pension deficit; provisions; other
-  non-current liabilities; total liabilities; equity attributable;
+  non-current liabilities; total liabilities; temporary (mezzanine) equity,
+  e.g. redeemable noncontrolling interests, which the balance-sheet
+  identity includes (assets = liabilities + temporary equity + equity);
+  equity attributable;
   minorities; total equity; shares issued and treasury shares at period end
   (and per class).
 - **Cash flow:** cash from operations; stock-based compensation; capex
