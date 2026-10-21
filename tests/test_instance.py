@@ -219,8 +219,8 @@ def test_words_formats_are_unread():
 @pytest.mark.parametrize("fmt, text, want", [
     ("ixt:numspacecomma", "1 234,5", "1234.5"),
     ("ixt:numspacedot", "1 234.5", "1234.5"),
-    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
-    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:numspacedot", "1 234.5", "1234.5"),
+    ("ixt:numspacecomma", "1\u202f234\u00a0567,5", "1234567.5"),
     ("ixt:numdotdecimal", "1,234.5", "1234.5"),
     ("ixt4:num-comma-decimal", "1.234,5", "1234.5"),
 ])
@@ -345,3 +345,107 @@ def test_parse_inline_facts_is_the_pair_of_the_scan():
 def test_format_names_are_case_insensitive():
     scan = _one(b"1.234,5", attrs=b'unitRef="usd" format="ixt:NumCommaDecimal"')
     assert [f.value for f in scan.facts] == [Decimal("1234.5")]
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text", [b"foo 12", b"12", b"1,5", "١".encode()])
+def test_zero_formats_accept_only_empty_dash_or_zero_text(text):
+    scan = _one(text, attrs=b'unitRef="usd" format="ixt:zerodash"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_zero")]
+
+
+@pytest.mark.parametrize("text", [b"", b"-", b"0", b"0.00", " — ".encode()])
+def test_zero_formats_read_zero_for_zero_like_text(text):
+    scan = _one(text, attrs=b'unitRef="usd" format="ixt:fixed-zero"')
+    assert [f.value for f in scan.facts] == [0]
+
+
+@pytest.mark.parametrize("fmt, text", [
+    ("ixt:numcommadot", "1,23,4"), ("ixt:numcommadot", "1,2"), ("ixt:numcommadot", ",123"),
+    ("ixt:numdotdecimal", "12,34.5"), ("ixt:numcommadecimal", "1.23,4"),
+    ("ixt:numcommadecimal", "1.2345,6"), ("ixt:numspacecomma", "1 23,4"),
+    ("ixt:numdotdecimal", "1,234,"), ("ixt:numdotdecimal", "1.2.3"),
+])
+def test_digit_grouping_is_validated(fmt, text):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:numcommadot", "1,234,567.5", "1234567.5"), ("ixt:numcommadot", "123", "123"),
+    ("ixt:numcommadot", "0.5", "0.5"), ("ixt:numdotdecimal", "1234567.5", "1234567.5"),
+    ("ixt:numcommadecimal", "1.234.567,5", "1234567.5"), ("ixt:numcommadecimal", ",5", "0.5"),
+    ("ixt:numspacedot", "1 234 567.5", "1234567.5"),
+])
+def test_well_grouped_numbers_are_read(fmt, text, want):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert [f.value for f in scan.facts] == [Decimal(want)]
+
+
+@pytest.mark.parametrize("fmt", ["", "ixt:numdotdecimal", "ixt:numcommadecimal"])
+def test_interior_whitespace_needs_a_space_grouping_format(fmt):
+    attrs = b'unitRef="usd"' + (b' format="' + fmt.encode() + b'"' if fmt else b"")
+    for text in (b"1 2 3", "1 234".encode()):
+        scan = _one(text, attrs=attrs)
+        assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("text", ["1.\u0661", "١٢", "१२", "１２"])
+def test_only_ascii_digits_are_numbers(text):
+    assert _unread(_one(text.encode())) == [("acme:X", "bad_number")]
+
+
+NIL = b'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+
+
+@pytest.mark.parametrize("flag", [b"true", b"1"])
+def test_nil_accepts_true_and_one(flag):
+    scan = _one(b"", attrs=b'unitRef="usd" xsi:nil="' + flag + b'" ' + NIL)
+    assert scan.facts == [] and scan.unread == []
+
+
+def test_nil_false_or_zero_is_not_nil():
+    for flag in (b"false", b"0"):
+        scan = _one(b"7", attrs=b'unitRef="usd" xsi:nil="' + flag + b'" ' + NIL)
+        assert [f.value for f in scan.facts] == [7]
+
+
+def test_a_nil_fact_with_content_is_unread():
+    scan = _one(b"7", attrs=b'unitRef="usd" xsi:nil="true" ' + NIL)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "nil_with_content")]
+
+
+def test_https_standard_namespaces_are_standard():
+    for ns in ("https://xbrl.ifrs.org/taxonomy/2023-03-23/ifrs-full", "https://fasb.org/us-gaap/2023",
+               "https://xbrl.sec.gov/dei/2023", "http://www.xbrl.org/dtr/type/2022-03-31"):
+        doc = DOC.replace(b'name="us-gaap:Revenues"', b'name="zz:Revenues"').replace(
+            b'xmlns:acme=', b'xmlns:zz="' + ns.encode() + b'" xmlns:acme=')
+        assert "zz:Revenues" not in by_name(parse_inline_facts(doc, **ARGS)[0]), ns
+
+
+def test_an_undeclared_prefix_falls_back_to_the_conventional_standard_prefixes():
+    undeclared = DOC.replace(b'xmlns:us-gaap="http://fasb.org/us-gaap/2023"', b"")
+    assert "us-gaap:Revenues" not in by_name(parse_inline_facts(undeclared, **ARGS)[0])
+    mystery = undeclared.replace(b'name="us-gaap:Revenues"', b'name="acme2:Revenues"')
+    assert "acme2:Revenues" in by_name(parse_inline_facts(mystery, **ARGS)[0])
+
+
+@pytest.mark.parametrize("codec", ["utf-16", "utf-32"])
+def test_utf16_and_utf32_documents_are_never_reported_as_having_no_xbrl(codec):
+    doc = DOC.decode().replace('encoding="utf-8"', f'encoding="{codec}"').encode(codec)
+    with pytest.raises(UnscannableDocument, match="encoding"):
+        parse_inline_facts(doc, **ARGS)
+    plain = "<html><body>x</body></html>".encode(codec)
+    assert parse_inline_facts(plain, **ARGS) == ([], False)
+
+
+def test_inline_markup_without_any_numeric_fact_has_no_inline_facts():
+    text_only = DOC.replace(b"ix:nonFraction", b"ix:nonNumeric")
+    assert looks_like_inline_xbrl(text_only)
+    assert parse_inline_facts(text_only, **ARGS) == ([], False)
+
+
+def test_ascii_digits_only_also_in_grouped_formats():
+    scan = _one("١٢".encode(), attrs=b'unitRef="usd" format="ixt:numdotdecimal"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]

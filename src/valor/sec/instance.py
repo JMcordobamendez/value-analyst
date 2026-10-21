@@ -36,10 +36,7 @@ MAX_DOCUMENT_BYTES = 200_000_000
 MAX_SCALE = 30
 
 _ZERO_FORMATS = frozenset({"zerodash", "fixedzero"})
-_DOT_FORMATS = frozenset({"", "numdotdecimal", "numcommadot", "numspacedot"})
-_COMMA_FORMATS = frozenset({"numcommadecimal", "numdotcomma", "numspacecomma"})
 _WORD_FORMATS = frozenset({"numwordsen"})
-_PLAIN = re.compile(r"\d+(\.\d+)?|\.\d+")
 _NS_MARK = re.compile(b"|".join(re.escape(ns.encode()) for ns in IX_NAMESPACES))
 
 
@@ -135,25 +132,47 @@ def _scale(text: str | None) -> int:
     return int(text)
 
 
+# format -> (thousands separator or None, decimal separator); the ixt names without "-"
+_FORMATS = {
+    "": (None, "."), "numdotdecimal": (",", "."), "numcommadot": (",", "."),
+    "numspacedot": (" ", "."), "numcommadecimal": (".", ","), "numdotcomma": (".", ","),
+    "numspacecomma": (" ", ","),
+}
+_EMPTY = ("", "-", "\u2014", "\u2013")
+_ZERO_TEXT = re.compile("[-\u2014\u2013]*|0+(?:[.,]0+)?")
+_GROUPS: dict[tuple[str | None, str], re.Pattern[str]] = {}
+
+
+def _shape(group: str | None, decimal: str) -> re.Pattern[str]:
+    """ASCII digits only, thousands groups of exactly three after a first group of 1-3."""
+    if (group, decimal) not in _GROUPS:
+        whole = rf"[0-9]{{1,3}}(?:{re.escape(group)}[0-9]{{3}})*|[0-9]+" if group else "[0-9]+"
+        frac = rf"{re.escape(decimal)}[0-9]+"
+        _GROUPS[(group, decimal)] = re.compile(rf"(?:{whole})(?:{frac})?|{frac}")
+    return _GROUPS[(group, decimal)]
+
+
 def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
     key = fmt.split(":")[-1].lower().replace("-", "")
-    text = "".join(raw.split()).replace("\u200b", "")  # any whitespace (NBSP, thin...) goes
-    if key in _ZERO_FORMATS:
+    text = raw.replace("\u200b", "").strip()
+    squeezed = "".join(text.split())
+    if key in _ZERO_FORMATS:  # the transform ignores the text; we still refuse a text that is not zero
+        if not _ZERO_TEXT.fullmatch(squeezed):
+            raise _Unread("bad_zero")
         value = Decimal(0)
     else:
         if key in _WORD_FORMATS:
             raise _Unread("words_format")
-        if key not in _DOT_FORMATS and key not in _COMMA_FORMATS:
+        if key not in _FORMATS:
             raise _Unread(f"unknown_format:{fmt}")
-        if text in ("", "-", "\u2014", "\u2013"):
+        if squeezed in _EMPTY:
             raise _Unread("empty_value")
-        if key in _COMMA_FORMATS:
-            text = text.replace(".", "").replace(",", ".")
-        elif key != "":
-            text = text.replace(",", "")
-        if not _PLAIN.fullmatch(text):
+        group, decimal = _FORMATS[key]
+        if group == " ":  # NBSP, thin space... all count as the separator; other formats have
+            text = re.sub(r"\s+", " ", text)  # none, so interior whitespace fails the shape
+        if not _shape(group, decimal).fullmatch(text):
             raise _Unread("bad_number")
-        value = Decimal(text)
+        value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))
     with localcontext() as ctx:
         ctx.prec = len(value.as_tuple().digits) + MAX_SCALE + 5  # exact: no digit is rounded
         value = value.scaleb(scale)
@@ -168,8 +187,19 @@ def _is_standard(node: etree._Element, name: str) -> bool:
     return ns.startswith(STANDARD_NAMESPACE_ROOTS)
 
 
+_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
+         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
+
+
+def _bom_codec(html: bytes) -> str | None:
+    return next((codec for bom, codec in _BOMS if html.startswith(bom)), None)
+
+
 def looks_like_inline_xbrl(html: bytes) -> bool:
     """True when the document declares the inline XBRL namespace (whatever its prefix)."""
+    codec = _bom_codec(html)
+    if codec:  # UTF-16/32 with a BOM: the byte search would never match
+        html = html.decode(codec, errors="replace").encode()
     return _NS_MARK.search(html) is not None
 
 
@@ -180,9 +210,14 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
     ``include_standard`` also returns the facts of the standard taxonomies: the engine never
     needs them (``companyfacts`` has them) but a test can check this parser's scale, sign and
     number formats against the figures the SEC publishes for the same filing.
+
+    A document that declares the inline namespace but has no ``ix:nonFraction`` (only text
+    blocks, say) has no numeric facts to read, so it reports ``has_inline`` False.
     """
     if not looks_like_inline_xbrl(html):
         return InlineScan([], False)
+    if codec := _bom_codec(html):  # lxml would need the declaration to match: say so instead
+        raise UnscannableDocument(f"unsupported_encoding:{codec}")
     if len(html) > MAX_DOCUMENT_BYTES:
         raise UnscannableDocument(f"too_large:{len(html)} bytes")
     # Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
@@ -205,7 +240,9 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
                 raise _Unread("unqualified_name")
             if not include_standard and _is_standard(node, name):
                 continue
-            if node.get(XSI_NIL) == "true":
+            if node.get(XSI_NIL, "").strip() in ("true", "1"):
+                if "".join(node.itertext()).strip():
+                    raise _Unread("nil_with_content")  # the schema forbids it: do not pick a side
                 continue  # declared valueless: nothing to read, nothing lost
             ctx = contexts.get(node.get("contextRef", ""))
             if ctx == _DIMENSIONAL:

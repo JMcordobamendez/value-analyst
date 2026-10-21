@@ -4604,6 +4604,23 @@ from decimal import Decimal
 
 TAXONOMIES = ("us-gaap", "ifrs-full", "dei")
 
+# The ONE definition of "standard taxonomy" (everything else is a company extension). By prefix
+# for ``companyfacts`` concepts (their prefix is the taxonomy), and by namespace URI for inline
+# XBRL, where a document may bind any prefix to any namespace.
+STANDARD_PREFIXES = frozenset({
+    "us-gaap", "ifrs-full", "dei", "srt", "ecd", "cyd", "invest", "country", "currency", "stpr",
+    "exch", "naics", "sic", "utr",
+})
+STANDARD_NAMESPACE_ROOTS = (
+    "http://fasb.org/", "http://xbrl.sec.gov/", "http://xbrl.ifrs.org/taxonomy/",
+    "http://www.xbrl.org/", "https://fasb.org/", "https://xbrl.sec.gov/",
+    "https://xbrl.ifrs.org/taxonomy/", "https://www.xbrl.org/",
+)
+
+
+def is_standard_concept(concept: str) -> bool:
+    return concept.split(":", 1)[0] in STANDARD_PREFIXES
+
 
 @dataclass(frozen=True)
 class RawFact:
@@ -4622,6 +4639,9 @@ class RawFact:
 def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
     """Return (entity name, facts) for the standard taxonomies in the payload."""
     data = json.loads(body, parse_float=Decimal)
+    entity = data.get("entityName", "")
+    if not isinstance(entity, str):
+        raise TypeError("the entity name is not text")
     facts: list[RawFact] = []
     for taxonomy, concepts in data.get("facts", {}).items():
         if taxonomy not in TAXONOMIES:
@@ -4629,6 +4649,8 @@ def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
         for name, spec in concepts.items():
             for unit, rows in spec.get("units", {}).items():
                 for r in rows:
+                    if not isinstance(r["accn"], str) or not isinstance(r["form"], str):
+                        raise TypeError("a fact's accession or form is not text")
                     facts.append(RawFact(
                         concept=f"{taxonomy}:{name}", unit=unit,
                         start=date.fromisoformat(r["start"]) if r.get("start") else None,
@@ -4637,7 +4659,7 @@ def parse_companyfacts(body: bytes) -> tuple[str, list[RawFact]]:
                         filed=date.fromisoformat(r["filed"]),
                         fy=r.get("fy"), fp=r.get("fp"),
                     ))
-    return data.get("entityName", ""), facts
+    return entity, facts
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
@@ -7232,6 +7254,12 @@ def test_the_client_funds_obligation_reaches_the_gaps_and_an_override_maps_it():
     r = normalise("sec:1", BASE + [ext], CHART, MAPPING, overrides=[override], years=3)
     f = pick(r, "client_funds_obligations", 2021)
     assert (f.value, f.flags) == (Decimal(5_000_000_000), (Flag.JUDGEMENT,))
+
+
+def test_standard_taxonomies_other_than_the_big_three_are_not_extension_gaps():
+    raw = [flow("Thing", 2021, "5", taxonomy=t) for t in ("srt", "cyd", "ecd", "dei")]
+    assert extension_gaps(raw) == []
+    assert len(extension_gaps([flow("Thing", 2021, "5", prefix="acme")])) == 1
 ```
 
 Fichero `tests/test_normalise_splits.py`:
@@ -7879,7 +7907,7 @@ from valor.model import (
 from valor.numbers import same_value
 from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels, build_year_labels, is_annual_duration, is_annual_form
-from valor.sec.facts import TAXONOMIES, RawFact
+from valor.sec.facts import RawFact, is_standard_concept
 from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
 from valor.splits import (
     COVER_CONCEPT,
@@ -7892,8 +7920,6 @@ from valor.splits import (
     rebase,
     share_count_jumps,
 )
-
-_STANDARD_PREFIXES = tuple(f"{t}:" for t in TAXONOMIES)
 
 
 class NormaliseError(Exception):
@@ -8230,7 +8256,7 @@ def extension_gaps(raw: list[RawFact], overrides: Iterable[Override] = ()) -> li
     targeted = [o for o in overrides if o.active and o.key_kind == "concept"]
     gaps: dict[tuple[str, date, str], dict[str, Any]] = {}
     for f in raw:
-        if f.concept.startswith(_STANDARD_PREFIXES) or not is_annual_form(f.form):
+        if is_standard_concept(f.concept) or not is_annual_form(f.form):
             continue
         if f.start is not None and not is_annual_duration(f.start, f.end):
             continue
@@ -9444,7 +9470,8 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 - El analizador XML no expande entidades, no abre la red, no usa `huge_tree` ni `recover`.
 - `scan_inline(...) -> InlineScan(facts, has_inline, unread)`; `parse_inline_facts` es su par `(facts, has_inline)`. Un hecho que no se puede leer se salta y se cuenta en `unread` con concepto y motivo (`empty_value`, `unknown_format`, `words_format`, `bad_number`, `bad_scale`, `bad_context`, `unknown_context`, `unknown_unit`, `unqualified_name`); nunca se inventa un número. Un contexto o una escala rota solo afecta a los hechos que la usan. La escala se aplica exacta.
 - «Estándar» se decide por espacio de nombres; la lista (`STANDARD_PREFIXES`, `STANDARD_NAMESPACE_ROOTS`, `is_standard_concept`) vive en `valor/sec/facts.py` y la usa también `normalise.extension_gaps`.
-- `html_to_text` usa `huge_tree` y tiene tope (`DocumentTooLarge`); `store_document` no escribe nada si falla, y los nombres de carpeta no pueden salir de `docs_dir` ni chocar entre URL.
+- Formatos de número: lista blanca con agrupación de miles validada (grupos de 3), solo dígitos ASCII, espacio interior solo en los `numspace*`, `zerodash`/`fixedzero` solo con texto vacío, guion o cero (si no, `bad_zero`), `xsi:nil` = `true`/`1` (con contenido: `nil_with_content`). Un documento UTF-16/32 con inline lanza `UnscannableDocument(unsupported_encoding)`; marcas `ix` sin ningún `nonFraction` dan `has_inline` False.
+- `html_to_text` quita los caracteres de control, usa `huge_tree` y tiene tope (`DocumentTooLarge`; más de 2048 niveles de anidamiento: `DocumentTooDeep`); `store_document` no escribe nada si falla, y los nombres de carpeta no pueden salir de `docs_dir` ni chocar entre URL.
 
 **Interfaces:**
 - Consumes: `RawFact` (Task 10); `CachedFetcher` (Task 8); `Store`, `Document` (Task 7).
@@ -9676,8 +9703,8 @@ def test_words_formats_are_unread():
 @pytest.mark.parametrize("fmt, text, want", [
     ("ixt:numspacecomma", "1 234,5", "1234.5"),
     ("ixt:numspacedot", "1 234.5", "1234.5"),
-    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
-    ("ixt:num-dot-decimal", "1 234.5", "1234.5"),
+    ("ixt:numspacedot", "1 234.5", "1234.5"),
+    ("ixt:numspacecomma", "1\u202f234\u00a0567,5", "1234567.5"),
     ("ixt:numdotdecimal", "1,234.5", "1234.5"),
     ("ixt4:num-comma-decimal", "1.234,5", "1234.5"),
 ])
@@ -9802,6 +9829,110 @@ def test_parse_inline_facts_is_the_pair_of_the_scan():
 def test_format_names_are_case_insensitive():
     scan = _one(b"1.234,5", attrs=b'unitRef="usd" format="ixt:NumCommaDecimal"')
     assert [f.value for f in scan.facts] == [Decimal("1234.5")]
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text", [b"foo 12", b"12", b"1,5", "١".encode()])
+def test_zero_formats_accept_only_empty_dash_or_zero_text(text):
+    scan = _one(text, attrs=b'unitRef="usd" format="ixt:zerodash"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_zero")]
+
+
+@pytest.mark.parametrize("text", [b"", b"-", b"0", b"0.00", " — ".encode()])
+def test_zero_formats_read_zero_for_zero_like_text(text):
+    scan = _one(text, attrs=b'unitRef="usd" format="ixt:fixed-zero"')
+    assert [f.value for f in scan.facts] == [0]
+
+
+@pytest.mark.parametrize("fmt, text", [
+    ("ixt:numcommadot", "1,23,4"), ("ixt:numcommadot", "1,2"), ("ixt:numcommadot", ",123"),
+    ("ixt:numdotdecimal", "12,34.5"), ("ixt:numcommadecimal", "1.23,4"),
+    ("ixt:numcommadecimal", "1.2345,6"), ("ixt:numspacecomma", "1 23,4"),
+    ("ixt:numdotdecimal", "1,234,"), ("ixt:numdotdecimal", "1.2.3"),
+])
+def test_digit_grouping_is_validated(fmt, text):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("fmt, text, want", [
+    ("ixt:numcommadot", "1,234,567.5", "1234567.5"), ("ixt:numcommadot", "123", "123"),
+    ("ixt:numcommadot", "0.5", "0.5"), ("ixt:numdotdecimal", "1234567.5", "1234567.5"),
+    ("ixt:numcommadecimal", "1.234.567,5", "1234567.5"), ("ixt:numcommadecimal", ",5", "0.5"),
+    ("ixt:numspacedot", "1 234 567.5", "1234567.5"),
+])
+def test_well_grouped_numbers_are_read(fmt, text, want):
+    scan = _one(text.encode(), attrs=b'unitRef="usd" format="' + fmt.encode() + b'"')
+    assert [f.value for f in scan.facts] == [Decimal(want)]
+
+
+@pytest.mark.parametrize("fmt", ["", "ixt:numdotdecimal", "ixt:numcommadecimal"])
+def test_interior_whitespace_needs_a_space_grouping_format(fmt):
+    attrs = b'unitRef="usd"' + (b' format="' + fmt.encode() + b'"' if fmt else b"")
+    for text in (b"1 2 3", "1 234".encode()):
+        scan = _one(text, attrs=attrs)
+        assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+@pytest.mark.parametrize("text", ["1.\u0661", "١٢", "१२", "１２"])
+def test_only_ascii_digits_are_numbers(text):
+    assert _unread(_one(text.encode())) == [("acme:X", "bad_number")]
+
+
+NIL = b'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+
+
+@pytest.mark.parametrize("flag", [b"true", b"1"])
+def test_nil_accepts_true_and_one(flag):
+    scan = _one(b"", attrs=b'unitRef="usd" xsi:nil="' + flag + b'" ' + NIL)
+    assert scan.facts == [] and scan.unread == []
+
+
+def test_nil_false_or_zero_is_not_nil():
+    for flag in (b"false", b"0"):
+        scan = _one(b"7", attrs=b'unitRef="usd" xsi:nil="' + flag + b'" ' + NIL)
+        assert [f.value for f in scan.facts] == [7]
+
+
+def test_a_nil_fact_with_content_is_unread():
+    scan = _one(b"7", attrs=b'unitRef="usd" xsi:nil="true" ' + NIL)
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "nil_with_content")]
+
+
+def test_https_standard_namespaces_are_standard():
+    for ns in ("https://xbrl.ifrs.org/taxonomy/2023-03-23/ifrs-full", "https://fasb.org/us-gaap/2023",
+               "https://xbrl.sec.gov/dei/2023", "http://www.xbrl.org/dtr/type/2022-03-31"):
+        doc = DOC.replace(b'name="us-gaap:Revenues"', b'name="zz:Revenues"').replace(
+            b'xmlns:acme=', b'xmlns:zz="' + ns.encode() + b'" xmlns:acme=')
+        assert "zz:Revenues" not in by_name(parse_inline_facts(doc, **ARGS)[0]), ns
+
+
+def test_an_undeclared_prefix_falls_back_to_the_conventional_standard_prefixes():
+    undeclared = DOC.replace(b'xmlns:us-gaap="http://fasb.org/us-gaap/2023"', b"")
+    assert "us-gaap:Revenues" not in by_name(parse_inline_facts(undeclared, **ARGS)[0])
+    mystery = undeclared.replace(b'name="us-gaap:Revenues"', b'name="acme2:Revenues"')
+    assert "acme2:Revenues" in by_name(parse_inline_facts(mystery, **ARGS)[0])
+
+
+@pytest.mark.parametrize("codec", ["utf-16", "utf-32"])
+def test_utf16_and_utf32_documents_are_never_reported_as_having_no_xbrl(codec):
+    doc = DOC.decode().replace('encoding="utf-8"', f'encoding="{codec}"').encode(codec)
+    with pytest.raises(UnscannableDocument, match="encoding"):
+        parse_inline_facts(doc, **ARGS)
+    plain = "<html><body>x</body></html>".encode(codec)
+    assert parse_inline_facts(plain, **ARGS) == ([], False)
+
+
+def test_inline_markup_without_any_numeric_fact_has_no_inline_facts():
+    text_only = DOC.replace(b"ix:nonFraction", b"ix:nonNumeric")
+    assert looks_like_inline_xbrl(text_only)
+    assert parse_inline_facts(text_only, **ARGS) == ([], False)
+
+
+def test_ascii_digits_only_also_in_grouped_formats():
+    scan = _one("١٢".encode(), attrs=b'unitRef="usd" format="ixt:numdotdecimal"')
+    assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
 ```
 
 Fichero `tests/test_documents.py`:
@@ -9814,6 +9945,7 @@ from pathlib import Path
 import pytest
 
 from valor.documents import (
+    DocumentTooDeep,
     DocumentTooLarge,
     fold_typography,
     html_to_text,
@@ -10071,6 +10203,31 @@ def test_a_title_outside_the_head_is_dropped_too():
 def test_names_never_end_in_a_dot(tmp_path, accession):
     _, doc = _stored(tmp_path, accession=accession)
     assert not Path(doc.raw_path).parent.name.endswith(".")
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------
+
+def test_control_characters_do_not_crash_the_extraction():
+    out = html_to_text(b"<html><body><p>a\x01b\x0cc\x0b</p><div>d\x7f</div></body></html>")
+    assert out.splitlines() == ["abc", "d"]
+    assert html_to_text(b"<p>tab\tnew\nline\r</p>").splitlines() == ["tab new", "line"]
+
+
+def test_nesting_beyond_the_parser_limit_is_an_explicit_error():
+    html = b"<div>" * 2100 + b"text" + b"</div>" * 2100 + b"<p>END MARKER</p>"
+    with pytest.raises(DocumentTooDeep):
+        html_to_text(html)
+    assert issubclass(DocumentTooDeep, DocumentTooLarge)
+    assert lines_of("<div>" * 1000 + "x" + "</div>" * 1000) == ["x"]
+
+
+@pytest.mark.parametrize("company_id", ["../x", "CON", "a/b", "..", "x" * 300])
+def test_company_ids_are_sanitised_too(tmp_path, company_id):
+    _, doc = _stored(tmp_path, company_id=company_id)
+    folder = Path(doc.raw_path).parent
+    assert folder.parent.parent == tmp_path / "docs"
+    assert folder.parent.name not in {".", ".."} and len(folder.parent.name) <= 100
+    assert folder.parent.name.split(".")[0].upper() != "CON"
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -10124,10 +10281,7 @@ MAX_DOCUMENT_BYTES = 200_000_000
 MAX_SCALE = 30
 
 _ZERO_FORMATS = frozenset({"zerodash", "fixedzero"})
-_DOT_FORMATS = frozenset({"", "numdotdecimal", "numcommadot", "numspacedot"})
-_COMMA_FORMATS = frozenset({"numcommadecimal", "numdotcomma", "numspacecomma"})
 _WORD_FORMATS = frozenset({"numwordsen"})
-_PLAIN = re.compile(r"\d+(\.\d+)?|\.\d+")
 _NS_MARK = re.compile(b"|".join(re.escape(ns.encode()) for ns in IX_NAMESPACES))
 
 
@@ -10223,25 +10377,47 @@ def _scale(text: str | None) -> int:
     return int(text)
 
 
+# format -> (thousands separator or None, decimal separator); the ixt names without "-"
+_FORMATS = {
+    "": (None, "."), "numdotdecimal": (",", "."), "numcommadot": (",", "."),
+    "numspacedot": (" ", "."), "numcommadecimal": (".", ","), "numdotcomma": (".", ","),
+    "numspacecomma": (" ", ","),
+}
+_EMPTY = ("", "-", "\u2014", "\u2013")
+_ZERO_TEXT = re.compile("[-\u2014\u2013]*|0+(?:[.,]0+)?")
+_GROUPS: dict[tuple[str | None, str], re.Pattern[str]] = {}
+
+
+def _shape(group: str | None, decimal: str) -> re.Pattern[str]:
+    """ASCII digits only, thousands groups of exactly three after a first group of 1-3."""
+    if (group, decimal) not in _GROUPS:
+        whole = rf"[0-9]{{1,3}}(?:{re.escape(group)}[0-9]{{3}})*|[0-9]+" if group else "[0-9]+"
+        frac = rf"{re.escape(decimal)}[0-9]+"
+        _GROUPS[(group, decimal)] = re.compile(rf"(?:{whole})(?:{frac})?|{frac}")
+    return _GROUPS[(group, decimal)]
+
+
 def _number(raw: str, fmt: str, scale: int, negative: bool) -> Decimal:
     key = fmt.split(":")[-1].lower().replace("-", "")
-    text = "".join(raw.split()).replace("\u200b", "")  # any whitespace (NBSP, thin...) goes
-    if key in _ZERO_FORMATS:
+    text = raw.replace("\u200b", "").strip()
+    squeezed = "".join(text.split())
+    if key in _ZERO_FORMATS:  # the transform ignores the text; we still refuse a text that is not zero
+        if not _ZERO_TEXT.fullmatch(squeezed):
+            raise _Unread("bad_zero")
         value = Decimal(0)
     else:
         if key in _WORD_FORMATS:
             raise _Unread("words_format")
-        if key not in _DOT_FORMATS and key not in _COMMA_FORMATS:
+        if key not in _FORMATS:
             raise _Unread(f"unknown_format:{fmt}")
-        if text in ("", "-", "\u2014", "\u2013"):
+        if squeezed in _EMPTY:
             raise _Unread("empty_value")
-        if key in _COMMA_FORMATS:
-            text = text.replace(".", "").replace(",", ".")
-        elif key != "":
-            text = text.replace(",", "")
-        if not _PLAIN.fullmatch(text):
+        group, decimal = _FORMATS[key]
+        if group == " ":  # NBSP, thin space... all count as the separator; other formats have
+            text = re.sub(r"\s+", " ", text)  # none, so interior whitespace fails the shape
+        if not _shape(group, decimal).fullmatch(text):
             raise _Unread("bad_number")
-        value = Decimal(text)
+        value = Decimal(text.replace(group or "\0", "").replace(decimal, "."))
     with localcontext() as ctx:
         ctx.prec = len(value.as_tuple().digits) + MAX_SCALE + 5  # exact: no digit is rounded
         value = value.scaleb(scale)
@@ -10256,8 +10432,19 @@ def _is_standard(node: etree._Element, name: str) -> bool:
     return ns.startswith(STANDARD_NAMESPACE_ROOTS)
 
 
+_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
+         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
+
+
+def _bom_codec(html: bytes) -> str | None:
+    return next((codec for bom, codec in _BOMS if html.startswith(bom)), None)
+
+
 def looks_like_inline_xbrl(html: bytes) -> bool:
     """True when the document declares the inline XBRL namespace (whatever its prefix)."""
+    codec = _bom_codec(html)
+    if codec:  # UTF-16/32 with a BOM: the byte search would never match
+        html = html.decode(codec, errors="replace").encode()
     return _NS_MARK.search(html) is not None
 
 
@@ -10268,9 +10455,14 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
     ``include_standard`` also returns the facts of the standard taxonomies: the engine never
     needs them (``companyfacts`` has them) but a test can check this parser's scale, sign and
     number formats against the figures the SEC publishes for the same filing.
+
+    A document that declares the inline namespace but has no ``ix:nonFraction`` (only text
+    blocks, say) has no numeric facts to read, so it reports ``has_inline`` False.
     """
     if not looks_like_inline_xbrl(html):
         return InlineScan([], False)
+    if codec := _bom_codec(html):  # lxml would need the declaration to match: say so instead
+        raise UnscannableDocument(f"unsupported_encoding:{codec}")
     if len(html) > MAX_DOCUMENT_BYTES:
         raise UnscannableDocument(f"too_large:{len(html)} bytes")
     # Untrusted input: no entity expansion, no network, no huge_tree (libxml2 keeps its limits)
@@ -10293,7 +10485,9 @@ def scan_inline(html: bytes, *, accession: str, form: str, filed: date,
                 raise _Unread("unqualified_name")
             if not include_standard and _is_standard(node, name):
                 continue
-            if node.get(XSI_NIL) == "true":
+            if node.get(XSI_NIL, "").strip() in ("true", "1"):
+                if "".join(node.itertext()).strip():
+                    raise _Unread("nil_with_content")  # the schema forbids it: do not pick a side
                 continue  # declared valueless: nothing to read, nothing lost
             ctx = contexts.get(node.get("contextRef", ""))
             if ctx == _DIMENSIONAL:
@@ -10350,6 +10544,7 @@ _BLOCK = frozenset({
     "footer", "header", "address", "nav", "aside", "figure", "figcaption", "form", "fieldset",
 })
 _DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
+_CONTROLS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
     "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
@@ -10363,6 +10558,10 @@ _FOLD = str.maketrans({
 
 class DocumentTooLarge(ValueError):
     """The document is over ``MAX_DOCUMENT_BYTES``: failing is better than a truncated text."""
+
+
+class DocumentTooDeep(DocumentTooLarge):
+    """Nested beyond what the parser can follow even with ``huge_tree`` (2048 levels)."""
 
 
 def fold_typography(text: str) -> str:
@@ -10380,6 +10579,7 @@ def _decode(raw: bytes) -> str:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         text = raw.decode("cp1252", errors="replace")
+    text = _CONTROLS.sub("", text)  # they cannot be put back into the tree (ValueError)
     return re.sub(r"^\s*<\?xml[^>]*\?>", "", text)  # lxml refuses str input that declares an encoding
 
 
@@ -10399,9 +10599,14 @@ def html_to_text(raw: bytes) -> str:
         # huge_tree: otherwise libxml2 silently drops everything after a 10 MB text node or
         # past 256 nested levels, and a genuine quote from that part would look absent. HTML has
         # no entity expansion, so this opens no XXE or entity-bomb vector.
-        doc = lxml_html.fromstring(text, parser=lxml_html.HTMLParser(huge_tree=True))
+        parser = lxml_html.HTMLParser(huge_tree=True)
+        doc = lxml_html.fromstring(text, parser=parser)
     except etree.ParserError:  # comments or a doctype only: no document
         return ""
+    for entry in parser.error_log:
+        if entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: the text is incomplete
+            deep = "depth" in entry.message
+            raise (DocumentTooDeep if deep else DocumentTooLarge)(entry.message)
     for bad in [el for el in doc.iter() if isinstance(el.tag, str)
                 and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()
@@ -10469,7 +10674,7 @@ def store_document(
 .venv/bin/ruff check .
 ```
 
-Esperado: `124 passed` y `All checks passed!`.
+Esperado: `173 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

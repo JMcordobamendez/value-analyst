@@ -18,7 +18,8 @@ STANDARD_PREFIXES = frozenset({
 })
 STANDARD_NAMESPACE_ROOTS = (
     "http://fasb.org/", "http://xbrl.sec.gov/", "http://xbrl.ifrs.org/taxonomy/",
-    "http://www.xbrl.org/",
+    "http://www.xbrl.org/", "https://fasb.org/", "https://xbrl.sec.gov/",
+    "https://xbrl.ifrs.org/taxonomy/", "https://www.xbrl.org/",
 )
 
 

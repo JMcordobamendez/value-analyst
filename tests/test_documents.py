@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from valor.documents import (
+    DocumentTooDeep,
     DocumentTooLarge,
     fold_typography,
     html_to_text,
@@ -262,3 +263,28 @@ def test_a_title_outside_the_head_is_dropped_too():
 def test_names_never_end_in_a_dot(tmp_path, accession):
     _, doc = _stored(tmp_path, accession=accession)
     assert not Path(doc.raw_path).parent.name.endswith(".")
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------
+
+def test_control_characters_do_not_crash_the_extraction():
+    out = html_to_text(b"<html><body><p>a\x01b\x0cc\x0b</p><div>d\x7f</div></body></html>")
+    assert out.splitlines() == ["abc", "d"]
+    assert html_to_text(b"<p>tab\tnew\nline\r</p>").splitlines() == ["tab new", "line"]
+
+
+def test_nesting_beyond_the_parser_limit_is_an_explicit_error():
+    html = b"<div>" * 2100 + b"text" + b"</div>" * 2100 + b"<p>END MARKER</p>"
+    with pytest.raises(DocumentTooDeep):
+        html_to_text(html)
+    assert issubclass(DocumentTooDeep, DocumentTooLarge)
+    assert lines_of("<div>" * 1000 + "x" + "</div>" * 1000) == ["x"]
+
+
+@pytest.mark.parametrize("company_id", ["../x", "CON", "a/b", "..", "x" * 300])
+def test_company_ids_are_sanitised_too(tmp_path, company_id):
+    _, doc = _stored(tmp_path, company_id=company_id)
+    folder = Path(doc.raw_path).parent
+    assert folder.parent.parent == tmp_path / "docs"
+    assert folder.parent.name not in {".", ".."} and len(folder.parent.name) <= 100
+    assert folder.parent.name.split(".")[0].upper() != "CON"

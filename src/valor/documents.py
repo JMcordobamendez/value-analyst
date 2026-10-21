@@ -22,6 +22,7 @@ _BLOCK = frozenset({
     "footer", "header", "address", "nav", "aside", "figure", "figcaption", "form", "fieldset",
 })
 _DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
+_CONTROLS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
     "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
@@ -35,6 +36,10 @@ _FOLD = str.maketrans({
 
 class DocumentTooLarge(ValueError):
     """The document is over ``MAX_DOCUMENT_BYTES``: failing is better than a truncated text."""
+
+
+class DocumentTooDeep(DocumentTooLarge):
+    """Nested beyond what the parser can follow even with ``huge_tree`` (2048 levels)."""
 
 
 def fold_typography(text: str) -> str:
@@ -52,6 +57,7 @@ def _decode(raw: bytes) -> str:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         text = raw.decode("cp1252", errors="replace")
+    text = _CONTROLS.sub("", text)  # they cannot be put back into the tree (ValueError)
     return re.sub(r"^\s*<\?xml[^>]*\?>", "", text)  # lxml refuses str input that declares an encoding
 
 
@@ -71,9 +77,14 @@ def html_to_text(raw: bytes) -> str:
         # huge_tree: otherwise libxml2 silently drops everything after a 10 MB text node or
         # past 256 nested levels, and a genuine quote from that part would look absent. HTML has
         # no entity expansion, so this opens no XXE or entity-bomb vector.
-        doc = lxml_html.fromstring(text, parser=lxml_html.HTMLParser(huge_tree=True))
+        parser = lxml_html.HTMLParser(huge_tree=True)
+        doc = lxml_html.fromstring(text, parser=parser)
     except etree.ParserError:  # comments or a doctype only: no document
         return ""
+    for entry in parser.error_log:
+        if entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: the text is incomplete
+            deep = "depth" in entry.message
+            raise (DocumentTooDeep if deep else DocumentTooLarge)(entry.message)
     for bad in [el for el in doc.iter() if isinstance(el.tag, str)
                 and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()
