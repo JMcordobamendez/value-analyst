@@ -6183,6 +6183,62 @@ def test_cover_jump_boundary_is_inclusive_at_one_point_four():
     big = cover("1400", "K", "2024-02-01")
     assert cover_count_jump(big, [cover("1000", "Q", "2024-05-01")]) is not None  # 1/1.4
     assert cover_count_jump(big, [cover("1001", "Q", "2024-05-01")]) is None
+
+
+def test_explained_by_split_needs_a_split_whose_bracket_lies_between_the_filings():
+    none = {"events": [], "original_filed": D("2019-01-01"), "latest_filed": D("2021-01-01")}
+    assert not explained_by_split(Decimal("1.00"), Decimal("1.02"), per_share=True, **none)
+    assert not explained_by_split(Decimal("100"), Decimal("101"), per_share=False, **none)
+    events = [SplitEvent(Fraction(4), D("2019-10-31"), D("2020-10-30"))]
+    inside = {"events": events, "original_filed": D("2019-01-01"), "latest_filed": D("2020-06-01")}
+    assert not explained_by_split(Decimal("100"), Decimal("400"), per_share=False, **inside)
+    edge = {"events": events, "original_filed": D("2019-01-01"), "latest_filed": D("2020-10-30")}
+    assert explained_by_split(Decimal("100"), Decimal("400"), per_share=False, **edge)
+
+
+def test_ambiguous_span_runs_from_the_earliest_start_to_the_latest_end():
+    jumps = [(Fraction(2), D("2019-01-01"), D("2020-01-01")),
+             (Fraction(4), D("2019-06-01"), D("2021-01-01"))]
+    events = detect_splits(jumps)
+    assert events == [SplitEvent(Fraction(1), D("2019-01-01"), D("2021-01-01"), ambiguous=True)]
+    assert basis_factor(D("2020-06-01"), events)[1] is True  # inside the longer bracket
+    assert basis_factor(D("2021-01-01"), events) == (1, False)
+
+
+def test_three_touching_events_become_one_ambiguous_span():
+    events = detect_splits([(Fraction(2), D("2019-01-01"), D("2019-07-01")),
+                            (Fraction(4), D("2019-06-01"), D("2020-03-01")),
+                            (Fraction(3), D("2020-01-01"), D("2020-07-01"))])
+    assert events == [SplitEvent(Fraction(1), D("2019-01-01"), D("2020-07-01"), ambiguous=True)]
+
+
+def test_an_unknown_adjustment_is_not_cleared_by_a_later_ambiguous_event():
+    events = [SplitEvent(Fraction(4), D("2010-01-01"), D("2012-01-01")),
+              SplitEvent(Fraction(1), D("2000-01-01"), D("2001-01-01"), ambiguous=True)]
+    assert basis_factor(D("2011-01-01"), events)[1] is True
+
+
+def test_tolerances_hold_at_their_boundaries():
+    counts = {"per_share": False, "events": [SplitEvent(Fraction(4), D("2019-10-31"),
+                                                         D("2020-10-30"))],
+              "original_filed": D("2019-01-01"), "latest_filed": D("2021-01-01")}
+    assert explained_by_split(Decimal(100), Decimal(404), **counts)  # +1% exactly
+    assert explained_by_split(Decimal(100), Decimal(396), **counts)  # -1% exactly
+    assert not explained_by_split(Decimal(100), Decimal(405), **counts)
+    assert not explained_by_split(Decimal(100), Decimal(395), **counts)
+    per_share = {**counts, "per_share": True}
+    assert explained_by_split(Decimal("4.12"), Decimal("1.00"), **per_share)  # +3% exactly
+    assert explained_by_split(Decimal("3.88"), Decimal("1.00"), **per_share)  # -3% exactly
+    assert not explained_by_split(Decimal("4.13"), Decimal("1.00"), **per_share)
+    assert not explained_by_split(Decimal("3.87"), Decimal("1.00"), **per_share)
+    assert nearest_ratio(Decimal("4.04")) == 4 and nearest_ratio(Decimal("3.96")) == 4
+    assert nearest_ratio(Decimal("4.05")) is None and nearest_ratio(Decimal("3.95")) is None
+
+
+def test_nearest_ratio_knows_seven_and_twenty():
+    assert nearest_ratio(Decimal(7)) == 7 and nearest_ratio(Decimal(20)) == 20
+    assert nearest_ratio(Decimal(1) / 7) == Fraction(1, 7)
+    assert nearest_ratio(Decimal(1) / 20) == Fraction(1, 20)
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -6384,7 +6440,7 @@ def cover_count_jump(baseline: Obs, later: list[Obs]) -> CoverJump | None:
 .venv/bin/ruff check .
 ```
 
-Esperado: `23 passed` y `All checks passed!`.
+Esperado: `29 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
