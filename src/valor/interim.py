@@ -33,6 +33,10 @@ INTERIM_MIN_DAYS = 55  # a 13-week quarter is 91 days; shorter periods are not r
 INTERIM_MAX_DAYS = 300  # nine months is about 273 days; a full year is 350+
 
 
+class InterimFault(ValueError):
+    """An invariant of the interim figures broke: a fault of the program, not of the data."""
+
+
 def is_interim_form(form: str) -> bool:
     return form.removesuffix("/A") in INTERIM_FORMS
 
@@ -181,7 +185,7 @@ def _figure(
                     flags=(Flag.INTERIM,),
                     detail={**detail, **conflict_detail(selection, overrides)})
     if selection.chosen is None or selection.candidate is None:
-        raise ValueError(f"{line.id} {end}: a selection without a chosen value")
+        raise InterimFault(f"{line.id} {end}: a selection without a chosen value")
     chosen = selection.chosen
     report = reports[chosen.accession]
     detail.update(form=report.form, filing_fp=report.fp, filed=chosen.filed.isoformat())
@@ -208,7 +212,7 @@ def _figure(
     if selection.status == RESTATED:
         flags.append(Flag.RESTATED)
         if selection.original is None:
-            raise ValueError(f"{line.id} {end}: a restatement without an original")
+            raise InterimFault(f"{line.id} {end}: a restatement without an original")
         detail.update(original_value=str(selection.original.value),
                       original_document=selection.original.accession, history=selection.history)
     return Fact(

@@ -222,3 +222,46 @@ def test_a_company_whose_detail_tickers_is_null_still_looks_up_by_its_ticker():
                              detail={"tickers": None}))
     assert s.company("one").name == "One Co" and s.company("two") is None
     s.close()
+
+
+def test_atomic_joins_the_writes_of_the_store_methods_into_one_commit(store, tmp_path):
+    path = tmp_path / "a.sqlite"
+    disk = Store(path)
+    disk.upsert_company(Company("sec:1", "One", ticker="ONE"))
+    with pytest.raises(RuntimeError):
+        with disk.atomic():
+            disk.upsert_company(Company("sec:1", "Changed", ticker="ONE"))
+            disk.replace_facts("sec:1", Source.SEC_XBRL, [_fact(company_id="sec:1")])
+            disk.replace_gaps("sec:1", [])
+            raise RuntimeError("boom")
+    assert disk.company("ONE").name == "One" and disk.facts("sec:1") == []
+    other = sqlite3.connect(path)  # and nothing reached the file
+    assert other.execute("SELECT name FROM company").fetchall() == [("One",)]
+    other.close()
+    with disk.atomic():
+        disk.upsert_company(Company("sec:1", "Changed", ticker="ONE"))
+        disk.replace_facts("sec:1", Source.SEC_XBRL, [_fact(company_id="sec:1")])
+    assert disk.company("ONE").name == "Changed" and len(disk.facts("sec:1")) == 1
+    disk.close()
+
+
+def test_atomic_cannot_be_nested_and_releases_its_flag(store):
+    with pytest.raises(StoreError, match="nested"):
+        with store.atomic():
+            with store.atomic():
+                pass
+    with store.atomic():
+        store.upsert_company(Company("sec:2", "Two"))
+    with pytest.raises(StoreError, match="nested transaction"):
+        with store.transaction():  # plain transactions still refuse to nest
+            with store.transaction():
+                pass
+
+
+def test_a_ticker_matching_two_companies_raises_an_error_that_lists_them(store):
+    store.upsert_company(Company("sec:2", "Twin", ticker="AAPL"))
+    from valor.store import AmbiguousCompany
+    with pytest.raises(AmbiguousCompany) as caught:
+        store.company("AAPL")
+    assert {c.company_id for c in caught.value.matches} == {"sec:0000320193", "sec:2"}
+    assert isinstance(caught.value, StoreError)

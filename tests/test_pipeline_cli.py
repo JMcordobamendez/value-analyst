@@ -351,7 +351,7 @@ def test_interim_reports_are_kept_beside_the_ten_years_never_inside_them(capsys,
     assert revenue["values"]["2021"]["value"] == "120000000"
     from valor.cli import build_context
     from valor.config import load_config
-    ctx = build_context(load_config(env))
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
     try:
         interim = ctx.store.facts("sec:0000999999", interim=True)
     finally:
@@ -620,13 +620,16 @@ def test_a_profit_whose_minorities_gate_was_not_checked_is_marked_and_listed(cap
 
 def test_a_fault_in_the_interim_figures_is_a_clean_error_and_stores_nothing(
         capsys, env, monkeypatch):
+    from valor.interim import InterimFault
+
     def boom(*args, **kwargs):
-        raise ValueError("balance: a selection without a chosen value")
+        raise InterimFault("balance: a selection without a chosen value")
 
     monkeypatch.setattr("valor.normalise.interim_figures", boom)
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
     assert code == 1 and err["error"] == "NormaliseError"
     assert "interim" in err["message"] and "a selection without a chosen value" in err["message"]
+    assert "fault of the program" in err["message"]
     assert run(capsys, env, "status")[1]["companies"] == []
 
 
@@ -652,13 +655,16 @@ def fact_with(*, flags=(), detail=None, status=Status.OFFICIAL):
     (fact_with(flags=(Flag.ESTIMATE, Flag.JUDGEMENT)), "✓EJ"),
     (fact_with(flags=(Flag.RESTATED,)), "✓R"),
     (fact_with(detail={"gate_unchecked": ["us-gaap:MinorityInterest"]}), "✓G"),
-    (fact_with(detail={"original_basis_unknown": True}), "✓B"),
-    (fact_with(detail={"history": [{"value": None, "basis_unknown": True}]}), "✓B"),
+    (fact_with(detail={"original_basis_unknown": True}), "✓S"),
+    (fact_with(detail={"history": [{"value": None, "basis_unknown": True}]}), "✓S"),
     (fact_with(flags=(Flag.JUDGEMENT, Flag.RESTATED),
-               detail={"gate_unchecked": ["x"], "original_basis_unknown": True}), "✓JRGB"),
+               detail={"gate_unchecked": ["x"], "original_basis_unknown": True}), "✓JRGS"),
+    (fact_with(detail={"history": [{"value": "1"}, {"value": "2"},
+                                   {"value": None, "basis_unknown": True}]}), "✓S"),
     (fact_with(detail={"history": [{"value": "1"}]}), "✓"),
 ], ids=["plain", "inconsistent", "judgement", "estimate+judgement", "restated", "gate",
-        "original-basis", "history-basis", "all", "history-without-unknown-basis"])
+        "original-basis", "history-basis", "all", "history-unknown-in-a-later-entry",
+        "history-without-unknown-basis"])
 def test_a_mark_shows_every_caveat_a_figure_carries(fact, expected):
     from valor.marks import mark
     assert mark(fact) == expected
@@ -669,3 +675,460 @@ def test_a_figure_without_a_value_has_no_mark():
     missing = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.MISSING,
                    reason="not_tagged", detail={"gate_unchecked": ["x"]})
     assert mark(missing) == "—"
+
+
+def test_the_table_ends_with_a_legend_of_the_marks_it_shows(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, out = run(capsys, env, "accounts", "ACME", "--years", "3", "--table")
+    last = out.rstrip("\n").splitlines()[-1]
+    assert last.startswith("Marks: ✓ official XBRL") and "— no value" in last
+    assert "judgement" not in last and "S " not in last
+    run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, out = run(capsys, env, "accounts", "ACME", "--years", "3", "--table")
+    assert "J judgement" in out.rstrip("\n").splitlines()[-1]
+
+
+def test_the_s_mark_is_explained_as_a_per_share_basis_not_a_source_level():
+    from valor.marks import legend
+    line = legend(["✓S", "✓!", "✓RG", "—"])
+    assert "S per-share basis" in line and "R restated" in line and "G minorities" in line
+    assert "✓! official, its statement fails an identity" in line
+
+
+# ---- the User-Agent never reaches an output; every error is JSON ---------------------------
+
+UA = "Zed Quux zed.quux@corp.example"
+
+
+def online_env(tmp_path, ua=UA + "\r\n"):
+    seed_acme(tmp_path / "data" / "cache")
+    for url in (URL_TICKERS,):  # an empty cache entry makes the (fake) network the only way on
+        for suffix in (".body", ".meta.json"):
+            (tmp_path / "data" / "cache" / f"{cache_key(url)}{suffix}").unlink()
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_SEC_USER_AGENT": ua,
+            "VALOR_OFFLINE": "0"}
+
+
+def with_transport(monkeypatch, transport):
+    import functools
+
+    from valor.http import CachedFetcher
+    monkeypatch.setattr("valor.cli.CachedFetcher",
+                        functools.partial(CachedFetcher, transport=transport, min_interval=0))
+
+
+def test_a_transport_error_that_echoes_the_user_agent_is_redacted_in_the_output(
+        capsys, tmp_path, monkeypatch):
+    from valor.http import FetchError
+
+    def leaky(url, headers):
+        raise FetchError(f"{url}: Illegal header value {headers['User-Agent']!r} "
+                         f"(also {headers['User-Agent'].encode('unicode_escape').decode()})")
+
+    with_transport(monkeypatch, leaky)
+    code, err = run(capsys, online_env(tmp_path), "fetch", "ACME")
+    text = json.dumps(err)
+    assert code == 1 and err["error"] == "FetchError" and "<redacted>" in err["message"]
+    assert "quux" not in text.lower() and "corp.example" not in text and "Zed" not in text
+
+
+def test_the_user_agent_sent_is_the_stripped_one(capsys, tmp_path, monkeypatch):
+    seen = []
+
+    def spy(url, headers):
+        seen.append(headers["User-Agent"])
+        return 404, b""
+
+    with_transport(monkeypatch, spy)
+    run(capsys, online_env(tmp_path), "fetch", "ACME")
+    assert seen == [UA]
+
+
+def test_any_email_looking_token_in_an_error_is_redacted(capsys, tmp_path, monkeypatch):
+    from valor.http import FetchError
+
+    def odd(url, headers):
+        raise FetchError("the server said: contact someone.else@other.example for help")
+
+    with_transport(monkeypatch, odd)
+    _, err = run(capsys, online_env(tmp_path), "fetch", "ACME")
+    assert "other.example" not in err["message"] and "<redacted>" in err["message"]
+
+
+def test_a_user_agent_with_a_control_character_is_a_config_error_that_does_not_echo_it(
+        capsys, tmp_path):
+    env = online_env(tmp_path, ua="Zed\x00 Quux zed.quux@corp.example")
+    code, err = run(capsys, env, "fetch", "ACME")
+    assert code == 1 and err["error"] == "ConfigError" and "control character" in err["message"]
+    assert "quux" not in json.dumps(err).lower()
+
+
+@pytest.mark.parametrize("years", ["0", "-1", "abc", "101", "2.5"])
+@pytest.mark.parametrize("command", ["fetch", "accounts"])
+def test_years_must_be_a_whole_number_from_one_to_a_hundred(capsys, env, command, years):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, before = run(capsys, env, "accounts", "ACME", "--years", "3")
+    code, err = run(capsys, env, command, "ACME", "--years", years)
+    assert code == 1 and err["error"] == "usage"  # never argparse's own exit code 2
+    assert run(capsys, env, "accounts", "ACME", "--years", "3")[1] == before  # nothing deleted
+
+
+@pytest.mark.parametrize("bad_id", ["\u00b2", "9" * 29, "1" * 5000, "-1", "1.5", "\u0661"],
+                         ids=["superscript", "too-big", "5000-digits", "negative", "decimal",
+                              "arabic-digit"])
+def test_override_remove_with_an_odd_id_is_a_usage_error(capsys, env, bad_id):
+    code, err = run(capsys, env, "override", "remove", bad_id)
+    assert code == 1 and err["error"] == "usage"
+
+
+def test_a_data_dir_that_is_a_file_is_a_clean_error(capsys, tmp_path):
+    (tmp_path / "afile").write_text("x")
+    code, err = run(capsys, {"VALOR_DATA_DIR": str(tmp_path / "afile"), "VALOR_OFFLINE": "1"},
+                    "status")
+    assert code == 1 and err["error"] in ("FileExistsError", "NotADirectoryError")
+
+
+def test_a_documents_folder_that_cannot_be_written_is_a_clean_error_and_leaves_nothing(
+        capsys, env, tmp_path):
+    (tmp_path / "data" / "documents").write_text("in the way")
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"].endswith("Error")
+    assert run(capsys, env, "status")[1]["companies"] == []
+
+
+def test_a_database_that_is_not_one_is_a_clean_error(capsys, env, tmp_path):
+    (tmp_path / "data" / "valor.sqlite").write_bytes(b"this is not a database" * 100)
+    code, err = run(capsys, env, "status")
+    assert code == 1 and err["error"] == "DatabaseError"
+
+
+def test_a_corrupt_stored_detail_is_a_clean_error(capsys, env, tmp_path):
+    import sqlite3
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    raw = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    raw.execute("UPDATE company SET detail = '{broken'")
+    raw.commit()
+    raw.close()
+    code, err = run(capsys, env, "gaps", "ACME")
+    assert code == 1 and err["error"] == "JSONDecodeError"
+
+
+def test_an_unexpected_exception_is_one_redacted_json_line_unless_debugging(
+        capsys, env, monkeypatch):
+    def boom(ctx, args):
+        raise RuntimeError("boom for a.person@host.example")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code, err = run(capsys, env, "status")
+    assert (code, err["error"]) == (1, "RuntimeError") and err["message"] == "boom for <redacted>"
+    with pytest.raises(RuntimeError):
+        main(["status"], env={**env, "VALOR_DEBUG": "1"})
+
+
+def test_an_ambiguous_stored_ticker_is_listed_with_exit_code_2(capsys, env, tmp_path):
+    from valor.store import Company, Store
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    store.upsert_company(Company("sec:1", "One Inc", ticker="DUP"))
+    store.upsert_company(Company("sec:2", "Two Inc", ticker="DUP"))
+    store.close()
+    code, err = run(capsys, env, "accounts", "DUP")
+    assert code == 2 and err["error"] == "ambiguous"
+    assert {c["company_id"] for c in err["candidates"]} == {"sec:1", "sec:2"}
+
+
+def test_the_cli_reads_its_config_only_from_the_isolated_home(capsys, env, tmp_path):
+    cfg = Path.home() / ".config" / "valor"
+    cfg.mkdir(parents=True)
+    (cfg / "config.toml").write_text("this is [not toml")
+    assert tmp_path not in cfg.parents and "pytest" in str(cfg)  # conftest made HOME a temp dir
+    code, err = run(capsys, {}, "status")
+    assert code == 1 and err["error"] == "ConfigError"
+
+
+# ---- a fetch is all or nothing ---------------------------------------------------------------
+
+TABLES = ("company", "fact", "gap", "document", "override")
+
+
+def snapshot(tmp_path):
+    """Everything a fetch can touch: every table row and every file under documents/."""
+    import hashlib
+    import sqlite3
+    db = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    rows = {t: db.execute(f"SELECT * FROM {t} ORDER BY rowid").fetchall() for t in TABLES}
+    db.close()
+    docs = tmp_path / "data" / "documents"
+    files = {str(p.relative_to(docs)): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in sorted(docs.rglob("*")) if p.is_file()} if docs.is_dir() else {}
+    return rows, files
+
+
+def late_failure(monkeypatch):
+    def boom(self, company_id, gaps):
+        raise RuntimeError("the very last write failed")
+
+    monkeypatch.setattr("valor.store.Store.replace_gaps", boom)
+
+
+def test_a_failed_fetch_of_a_new_company_leaves_no_row_and_no_file(
+        capsys, env, tmp_path, monkeypatch):
+    late_failure(monkeypatch)  # after the documents, the figures and the company are written
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "RuntimeError"
+    rows, files = snapshot(tmp_path)
+    assert all(not r for r in rows.values()) and files == {}
+
+
+@pytest.mark.parametrize("failure", ["late", "interim"])
+def test_a_failed_fetch_of_a_stored_company_leaves_it_exactly_as_it_was(
+        capsys, env, tmp_path, monkeypatch, failure):
+    run(capsys, env, "fetch", "ACME", "--years", "1")  # one document on disk; two more to come
+    before = snapshot(tmp_path)
+    _, accounts = run(capsys, env, "accounts", "ACME", "--years", "3")
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert before[0]["company"] and len(before[1]) == 2  # a raw file and its text
+    if failure == "late":
+        late_failure(monkeypatch)
+    else:
+        from valor.interim import InterimFault
+
+        def boom(*args, **kwargs):
+            raise InterimFault("broken")
+
+        monkeypatch.setattr("valor.normalise.interim_figures", boom)
+    code, _ = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1
+    assert snapshot(tmp_path) == before  # rows, the company's currency/detail, and the files
+    assert run(capsys, env, "accounts", "ACME", "--years", "3")[1] == accounts
+    assert run(capsys, env, "gaps", "ACME")[1] == gaps
+
+
+def test_a_stored_company_keeps_its_old_documents_when_a_later_fetch_fails(
+        capsys, env, tmp_path, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    before = snapshot(tmp_path)
+    late_failure(monkeypatch)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert snapshot(tmp_path) == before and len(before[1]) == 6
+
+
+# ---- what the run says, end to end ---------------------------------------------------------
+
+
+def seed_acme_facts(tmp_path, rows, **kw):
+    """Acme with its documents, but with these companyfacts rows instead."""
+    cache = tmp_path / "data" / "cache"
+    seed_acme(cache)
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=kw.get("filings", ACME_FILINGS))
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def quarter(concept, val, *, start="2021-10-01", end="2021-12-31", taxonomy="us-gaap", unit="USD"):
+    return dict(taxonomy=taxonomy, concept=concept, unit=unit, start=start, end=end, val=val,
+                accn="0000999999-22-000001", fy=2022, fp="Q1", form="10-Q", filed="2022-02-01")
+
+
+def test_an_interim_profit_whose_gate_was_not_checked_is_in_the_notes_and_in_gaps(
+        capsys, tmp_path):
+    from factories import acme_rows
+    env = seed_acme_facts(tmp_path, acme_rows() + [quarter("NetIncomeLoss", 4)])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert any("net_profit 2021-12-31 (interim)" in n and "not checked" in n for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["gate_unchecked"] == [{
+        "line_item": "net_profit", "fiscal_year": 2022, "period_end": "2021-12-31",
+        "interim": True, "gates": ["us-gaap:MinorityInterest"]}]
+
+
+def test_an_override_that_only_changes_interim_figures_is_applied_in_the_run_and_in_gaps(
+        capsys, tmp_path):
+    from factories import acme_rows
+    env = seed_acme_facts(tmp_path, acme_rows() + [quarter("Revenues", 31_000_000)])
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    run(capsys, env, "override", "ACME", "us-gaap:Revenues", "ebit", "--from", "2021-10-01",
+        "--to", "2021-12-31", "--reason", "only the quarter")  # no annual period end is in range
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    [row] = rep["overrides"]
+    assert (row["effect"], row["figures"]) == ("applied", 1)
+    [listed] = run(capsys, env, "gaps", "ACME")[1]["overrides"]
+    assert (listed["effect"], listed["figures"]) == ("applied", 1)
+
+
+def test_a_removed_override_is_not_listed_as_applied_in_the_run(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, created = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    run(capsys, env, "override", "remove", str(created["id"]))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["overrides"] == []
+
+
+def test_values_a_later_interim_figure_did_not_use_are_listed_in_gaps(capsys, tmp_path):
+    from factories import acme_rows
+    env = seed_acme_facts(tmp_path, acme_rows() + [
+        quarter("Revenues", 31_000_000), quarter("SalesRevenueNet", 30_000_000)])
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    [row] = [g for g in gaps["also_reported_not_used"] if g["fiscal_year"] == 2022]
+    assert row["line_item"] == "revenue" and row["also_reported"]
+
+
+def test_the_interim_summary_names_the_months_of_the_latest_period_only(capsys, tmp_path):
+    from factories import acme_interim_rows, acme_rows
+    six = dict(quarter("Revenues", 60, start="2021-10-01", end="2022-03-31"),
+               accn="0000999999-22-000002", fp="Q2", filed="2022-05-01")
+    env = seed_acme_facts(tmp_path, acme_rows() + acme_interim_rows() + [six])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["interim"]["months_to_date"] == [3, 9]  # the 6 months end earlier: not shown
+
+
+def test_only_the_asked_number_of_annual_reports_is_fetched(capsys, env):
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "2")
+    assert rep["fiscal_years"] == [2020, 2021] and rep["documents"] == 2
+    assert set(rep["extension_scan"]) == {ACCN[2020], ACCN[2021]}
+
+
+def test_a_filing_without_inline_xbrl_is_said(capsys, tmp_path):
+    seed_acme(tmp_path / "data" / "cache", inline=False)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert set(rep["extension_scan"].values()) == {"no_inline_xbrl"}
+    assert any("no inline XBRL" in n for n in rep["notes"])
+
+
+def test_more_unread_inline_facts_than_the_notes_show_are_counted(capsys, env, tmp_path):
+    odd = "".join(f'<ix:nonFraction name="acme:Odd{i}" contextRef="NOPE" unitRef="usd">1'
+                  "</ix:nonFraction>" for i in range(12))
+    reseed_document(tmp_path, 2021, acme_html(2021).replace(b"</p>", odd.encode() + b"</p>"))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert sum("inline fact acme:Odd" in n for n in rep["notes"]) == 10
+    assert any("and 2 more inline facts" in n for n in rep["notes"])
+    assert len(run(capsys, env, "gaps", "ACME")[1]["unread_inline_facts"]) == 12
+
+
+def test_a_refusal_note_counts_the_documents_it_did_not_request(tmp_path):
+    from datetime import date
+
+    from valor.chart import load_us_gaap
+    from valor.http import CachedFetcher
+    from valor.pipeline import fetch_sec
+    from valor.sec.client import SecClient
+    from valor.store import Store
+
+    cache = tmp_path / "cache"
+    seed_acme(cache)
+    for year in (2019, 2020, 2021):
+        for suffix in (".body", ".meta.json"):
+            (cache / f"{cache_key(acme_document_url(year))}{suffix}").unlink()
+    fetcher = CachedFetcher(cache, user_agent="Test Agent test@example.com", min_interval=0,
+                            transport=lambda url, headers: (429, b""),
+                            today=lambda: date(2026, 10, 21))
+    chart, mapping = load_us_gaap()
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        report = fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, mapping,
+                           "0000999999", years=3)
+    finally:
+        store.close()
+    assert any("2 further documents were not requested" in n for n in report.notes)
+
+
+def test_the_cover_page_and_other_currency_notes_are_in_the_run(capsys, tmp_path):
+    from factories import acme_rows
+    eur = dict(concept="Revenues", unit="EUR", start="2020-10-01", end="2021-09-30", val=1,
+               accn=ACCN[2021], fy=2021, filed=FILED[2021])
+    env = seed_acme_facts(tmp_path, acme_rows() + [eur])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["dropped_other_currency"] == 1
+    assert any("1 facts in a currency other than USD" in n for n in rep["notes"])
+    assert any("no cover-page share count" in n for n in rep["notes"])
+
+
+def test_a_restated_year_shows_in_the_run_and_with_an_r_mark(capsys, tmp_path):
+    from factories import acme_rows
+    rows = [dict(r, val=r["val"] + 1_000_000) if (r["accn"] == ACCN[2021]
+            and r["concept"] == "Revenues" and r["end"] == "2020-09-30") else r
+            for r in acme_rows()]
+    env = seed_acme_facts(tmp_path, rows)
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["restated_years"] == [2020]
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    revenue = next(line for line in acc["lines"] if line["line_item"] == "revenue")["values"]
+    assert (revenue["2020"]["mark"], revenue["2021"]["mark"]) == ("✓R", "✓")
+
+
+def test_the_table_has_no_split_warning_when_the_cover_count_rules_a_split_out(capsys, tmp_path):
+    from factories import acme_rows
+    cover = dict(taxonomy="dei", concept="EntityCommonStockSharesOutstanding", unit="shares",
+                 end="2021-10-20", val=100, accn=ACCN[2021], fy=2021, filed=FILED[2021])
+    env = seed_acme_facts(tmp_path, acme_rows() + [cover])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["share_count_check"] == "ok"
+    _, out = run(capsys, env, "accounts", "ACME", "--years", "3", "--table")
+    assert "Per-share lines" not in out
+
+
+def test_the_not_checked_count_counts_only_identities_that_could_not_be_checked(capsys, env):
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    listed = [r for r in gaps["identities_not_checked_or_failed"] if r["outcome"] == "not_checked"]
+    assert rep["not_checked"] == len(listed) > 0
+
+
+def test_an_override_needs_its_reason_dates_and_arguments(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run(capsys, env, "override", "ACME", "acme:X", "ebit", "--from", "2019-01-01",
+                    "--to", "2021-12-31")
+    assert code == 1 and err["error"] == "usage"
+
+
+def test_find_lists_the_scope_of_up_to_three_matches_and_only_names_beyond(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(1, "A", "Holdings One"), (2, "B", "Holdings Two"),
+                         (3, "C", "Holdings Three"), (4, "D", "Holdings Four")])
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, out = run(capsys, env, "find", "holdings")  # four: no submissions needed (none cached)
+    assert code == 0 and out["total"] == 4 and all("sic" not in c for c in out["candidates"])
+    for cik, ticker in ((1, "A"), (2, "B")):
+        seed_sec(cache, cik=cik, name="x", ticker=ticker, sic="3571",
+                 facts=facts_payload(cik, "x", []), filings=[])
+    seed_tickers(cache, [(1, "A", "Holdings One"), (2, "B", "Holdings Two")])
+    code, out = run(capsys, env, "find", "holdings")
+    assert code == 0 and [c["sic"] for c in out["candidates"]] == ["3571", "3571"]
+
+
+def test_a_run_online_without_a_user_agent_is_a_config_error(capsys, tmp_path):
+    code, err = run(capsys, {"VALOR_DATA_DIR": str(tmp_path / "data")}, "find", "acme")
+    assert code == 1 and err["error"] == "ConfigError"
+
+
+def test_a_window_year_no_filing_can_be_matched_to_is_noted_not_dropped(capsys, tmp_path):
+    from factories import acme_rows
+    filings = [dict(f, reportDate="") if f["accessionNumber"] == ACCN[2020] else f
+               for f in ACME_FILINGS]
+    env = seed_acme_facts(tmp_path, acme_rows(), filings=filings)
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    [key] = [k for k in rep["extension_scan"] if "2020-09-30" in k]
+    assert rep["extension_scan"][key].startswith("source_unavailable:")
+    assert rep["documents"] == 2
+    assert any("could not be fetched or matched" in n and "2020-09-30" in n for n in rep["notes"])
+
+
+def test_a_document_that_cannot_be_fetched_leaves_a_note(capsys, env, tmp_path):
+    for suffix in (".body", ".meta.json"):
+        (tmp_path / "data" / "cache" / f"{cache_key(acme_document_url(2020))}{suffix}").unlink()
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["extension_scan"][ACCN[2020]].startswith("source_unavailable:")
+    assert any("could not be fetched or matched" in n and ACCN[2020] in n for n in rep["notes"])
+
+
+def test_an_input_error_inside_normalising_is_not_called_a_fault_of_the_program(
+        capsys, env, monkeypatch):
+    def boom(*args, **kwargs):
+        raise ValueError("year 20210 is out of range")
+
+    monkeypatch.setattr("valor.normalise.interim_figures", boom)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "NormaliseError"
+    assert "out of range" in err["message"] and "fault of the program" not in err["message"]

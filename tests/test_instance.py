@@ -532,6 +532,15 @@ def test_a_unit_with_two_measures_is_unread():
     assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
 
 
+def test_a_divide_unit_with_two_numerator_measures_is_unread():
+    two = DOC.replace(b"<xbrli:unitNumerator><xbrli:measure>iso4217:USD\n   </xbrli:measure>",
+                      b"<xbrli:unitNumerator><xbrli:measure>iso4217:USD\n   </xbrli:measure>"
+                      b"<xbrli:measure>iso4217:EUR</xbrli:measure>", 1)
+    assert two != DOC
+    scan = scan_inline(two.replace(b'unitRef="usd"', b'unitRef="eps"', 1), **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
+
+
 # ---- round 3b: the ixt v3 patterns (REC 2015-02-26) ----------------------------------------
 
 @pytest.mark.parametrize("fmt, text, want", [
@@ -565,7 +574,17 @@ def test_v3_patterns_accept_optional_comma_space_or_nbsp_separators(fmt, text, w
     ("ixt:numdotdecimalin", "1,2,345"), ("ixt:numdotdecimalin", "1 2"),
     ("ixt:numdotdecimalin", "1,23,45"), ("ixt:numdotdecimalin", ".5"),
     ("ixt:numdotdecimalin", "123,456"), ("ixt:numdotdecimalin", "1,234,567"),
+    ("ixt:numcommadecimal", "5,"), ("ixt:numdotdecimalin", "123."),  # a separator with no digits
 ])
 def test_v3_patterns_reject_what_they_do_not_define(fmt, text):
     scan = _fmt(fmt, text)
     assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+def test_the_inline_reader_does_not_pull_in_the_http_store_or_document_modules():
+    import subprocess
+    import sys
+    code = ("import sys, valor.sec.instance; "
+            "print([m for m in ('valor.documents', 'valor.http', 'valor.store') if m in sys.modules])")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"

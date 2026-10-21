@@ -112,6 +112,14 @@ class StoreError(Exception):
     ambiguous, or a transaction was nested."""
 
 
+class AmbiguousCompany(StoreError):
+    """A ticker matches more than one stored company: ``matches`` lists them, none is picked."""
+
+    def __init__(self, message: str, matches: list[Company]):
+        super().__init__(message)
+        self.matches = matches
+
+
 @dataclass(frozen=True)
 class Document:
     url: str
@@ -150,6 +158,7 @@ class Store:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self._in_transaction = False
+        self._atomic = False
         try:
             self._migrate()
         except BaseException:
@@ -177,7 +186,23 @@ class Store:
         self.conn.close()
 
     @contextmanager
+    def atomic(self) -> Iterator[sqlite3.Connection]:
+        """Several store calls as one: inside it every ``transaction()`` joins this one, which
+        commits on exit and rolls everything back if anything raises."""
+        if self._in_transaction or self._atomic:
+            raise StoreError("nested transaction: atomic() cannot be entered inside another")
+        self._atomic = True
+        try:
+            with self.conn:
+                yield self.conn
+        finally:
+            self._atomic = False
+
+    @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
+        if self._atomic:  # joins the enclosing atomic(): it commits or rolls back for all
+            yield self.conn
+            return
         if self._in_transaction:
             raise StoreError("nested transaction: transaction() cannot be entered twice")
         self._in_transaction = True
@@ -224,7 +249,8 @@ class Store:
                 matches.append(candidate)
         if len(matches) > 1:
             ids = ", ".join(m.company_id for m in matches)
-            raise StoreError(f"ticker {ref!r} is ambiguous: it matches {ids}; use a company id")
+            raise AmbiguousCompany(
+                f"ticker {ref!r} is ambiguous: it matches {ids}; use a company id", matches)
         return matches[0] if matches else None
 
     def companies(self) -> list[Company]:

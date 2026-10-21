@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from valor.chart import Chart, Mapping
 from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
+from valor.interim import InterimFault
 from valor.model import Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import override_effects, overrides_for
@@ -99,24 +101,39 @@ def fetch_sec(
                               "financial data yet; nothing to analyse")
 
     company_id = f"sec:{sub.cik}"
-    existed = store.company(company_id) is not None
-    store.upsert_company(Company(company_id, sub.name, ticker=(sub.tickers or (None,))[0],
-                                 cik=sub.cik, sector_code=sub.sic, accounting_standard="us-gaap"))
-
-    try:  # the documents need the company row; a run that fails must not leave it behind
-        return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels, fetched_on,
-                          company_id, years)
+    docs_dir = Path(docs_dir)
+    docs_before = _files_under(docs_dir)
+    docs_dir_existed = docs_dir.exists()
+    try:
+        # One transaction for every write: a fetch that fails leaves the store exactly as it was
+        # (the old company, figures, gaps and documents, or nothing at all for a new company).
+        with store.atomic():
+            store.upsert_company(Company(
+                company_id, sub.name, ticker=(sub.tickers or (None,))[0], cik=sub.cik,
+                sector_code=sub.sic, accounting_standard="us-gaap"))
+            return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels,
+                              fetched_on, company_id, years)
     except BaseException:
-        if not existed:
-            _discard(store, company_id)
+        _remove_new_files(docs_dir, docs_before, docs_dir_existed)
         raise
 
 
-def _discard(store: Store, company_id: str) -> None:
-    with store.transaction() as db:
-        for table in ("fact", "gap", "document"):
-            db.execute(f"DELETE FROM {table} WHERE company_id = ?", (company_id,))
-        db.execute("DELETE FROM company WHERE company_id = ?", (company_id,))
+def _files_under(folder: Path) -> set[Path]:
+    return set(folder.rglob("*")) if folder.is_dir() else set()
+
+
+def _remove_new_files(folder: Path, before: set[Path], folder_existed: bool) -> None:
+    """Delete what this run wrote under the documents folder (files the run found are kept)."""
+    for path in sorted(_files_under(folder) - before, reverse=True):  # children first
+        try:
+            path.rmdir() if path.is_dir() else path.unlink()
+        except OSError:
+            pass
+    if not folder_existed:
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
 
 
 def _store_run(
@@ -130,9 +147,12 @@ def _store_run(
     extensions: list[RawFact] = []
     unread: list[dict[str, str]] = []
     refusal: str | None = None
+    matched: set[date] = set()
     for filing in sub.annual_filings():
         if filing.report_date not in window_ends:
             continue
+        assert filing.report_date is not None
+        matched.add(filing.report_date)
         if refusal is not None:  # the source said stop: no further request, and it is said
             scan[filing.accession] = (f"source_unavailable:not requested after the source "
                                       f"refused an earlier document ({refusal})")
@@ -167,16 +187,21 @@ def _store_run(
         scan[filing.accession] = "ok" if scanned.has_inline else "no_inline_xbrl"
         extensions.extend(scanned.facts)
         unread.extend(_unread_row(u, filing.accession) for u in scanned.unread)
+    for end in sorted(set(window_ends) - matched):  # a year of the window with no document to read
+        scan[f"period-end-{end.isoformat()}"] = (
+            f"source_unavailable:no annual filing in the submissions lists the period ending "
+            f"{end.isoformat()} (no reportDate, or its archive page is unreadable)")
     raw_all = raw + extensions
 
     overrides = overrides_for(store, company_id, include_removed=True)
     try:
         result = normalise(company_id, raw_all, chart, mapping, overrides=overrides, years=years,
                            source=Source.SEC_XBRL)
-    except ValueError as exc:  # the interim module cannot import NormaliseError (import cycle)
-        raise NormaliseError(f"inconsistent figures while normalising the annual or the interim "
-                             f"reports ({exc}); this is a fault of the program, not of the data"
-                             ) from exc
+    except InterimFault as exc:  # interim.py cannot import NormaliseError (import cycle)
+        raise NormaliseError(f"an invariant of the interim figures broke ({exc}): a fault of "
+                             "the program, not of the data") from exc
+    except ValueError as exc:  # e.g. a year out of range: the input, not the program
+        raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts, identity_results = check_integrity(result.facts, chart, mapping)
     gaps = extension_gaps(raw_all, overrides)
 
@@ -200,14 +225,26 @@ def _store_run(
     gate_unchecked = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year,
                        "gates": list(f.detail["gate_unchecked"])}
                       for f in facts if f.detail.get("gate_unchecked")]
+    gate_unchecked += [{"line_item": f.line_item, "fiscal_year": f.fiscal_year,
+                        "period_end": f.period_end, "interim": True,
+                        "gates": list(f.detail["gate_unchecked"])}
+                       for f in result.interim if f.detail.get("gate_unchecked")]
     if gate_unchecked:
-        notes.append("minorities gate not checked (the year has no balance sheet to look in; the "
+        notes.append("minorities gate not checked (no balance sheet at that date to look in; the "
                      "figure is kept, but it may be the parent's share): "
-                     + ", ".join(f"{g['line_item']} {g['fiscal_year']}" for g in gate_unchecked))
+                     + ", ".join(f"{g['line_item']} {g['period_end']} (interim)" if g.get("interim")
+                                 else f"{g['line_item']} {g['fiscal_year']}"
+                                 for g in gate_unchecked))
     if refusal is not None:
         skipped = sum(v.startswith("source_unavailable:not requested") for v in scan.values())
         notes.append(f"the source refused a document request ({refusal}); {skipped} further "
                      "documents were not requested")
+    unfetched = sorted(a for a, v in scan.items()
+                       if v.startswith("source_unavailable:") and "not requested" not in v)
+    if unfetched:
+        notes.append(f"{len(unfetched)} filings could not be fetched or matched to a period: "
+                     f"company-extension lines were not scanned for those years "
+                     f"({', '.join(unfetched)})")
     unscannable = sorted(a for a, v in scan.items() if v.startswith("unscannable:"))
     if unscannable:
         notes.append(f"{len(unscannable)} filings could not be scanned for company-extension "

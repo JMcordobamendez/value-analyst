@@ -7,17 +7,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
-from valor.marks import mark
+from valor.marks import NO_VALUE, legend, mark
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Source
 from valor.normalise import NormaliseError
 from valor.overrides import (
@@ -30,9 +32,12 @@ from valor.overrides import (
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
-from valor.store import Company, Store, StoreError
+from valor.store import AmbiguousCompany, Company, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
+MAX_YEARS = 100
+REDACTED = "<redacted>"
+_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 class CliError(Exception):
@@ -68,11 +73,25 @@ def _emit(payload: object) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=False, default=_json_default))
 
 
+def redact(text: str, secrets: Sequence[str | None]) -> str:
+    """No error line may carry the SEC User-Agent (it holds a contact address): the configured
+    string, in the spellings a library error may use, and anything that looks like an e-mail."""
+    for secret in sorted({s.strip() for s in secrets if s and s.strip()}, key=len, reverse=True):
+        for form in (secret, repr(secret)[1:-1], secret.encode("unicode_escape").decode()):
+            text = text.replace(form, REDACTED)
+    return _EMAIL.sub(REDACTED, text)
+
+
 # ---- helpers ---------------------------------------------------------------------------------
 
 
 def _resolve_stored(ctx: Context, ref: str) -> Company:
-    company = ctx.store.company(ref)
+    try:
+        company = ctx.store.company(ref)
+    except AmbiguousCompany as exc:
+        raise CliError("ambiguous", f"{exc}", EXIT_AMBIGUOUS, candidates=[
+            {"company_id": c.company_id, "name": c.name, "ticker": c.ticker}
+            for c in exc.matches]) from exc
     if company is None:
         raise CliError("not_fetched", f"{ref!r} has not been fetched yet: run `valor fetch {ref}`")
     return company
@@ -149,13 +168,16 @@ def _table(data: dict[str, Any]) -> str:
     out = [f"{data['company']} ({data['currency']}, millions unless per share)  "
            f"fetched {data['fetched_on']}",
            f"{'':34}" + "".join(f"{y:>14}" for y in years)]
+    marks: list[str] = []
     for line in data["lines"]:
         cells = []
         for y in years:
             cell = line["values"].get(str(y))
             if not cell or cell["value"] is None:
-                cells.append(f"{'—':>14}")
+                cells.append(f"{NO_VALUE:>14}")
+                marks.append(NO_VALUE)
                 continue
+            marks.append(cell["mark"])
             v = Decimal(cell["value"])
             shown = f"{v:,.2f}" if line["unit"] == "per_share" else f"{v / Decimal(10**6):,.1f}"
             cells.append(f"{shown + ' ' + cell['mark']:>14}")
@@ -163,6 +185,7 @@ def _table(data: dict[str, Any]) -> str:
     if data.get("share_count_check") != "ok":  # the ✓ of a per-share line would overstate it
         out.append(f"Per-share lines: split check {data.get('share_count_check')} (the cover-page "
                    "share count cannot rule out a split after the last annual report)")
+    out.append(legend(marks))
     return "\n".join(out)
 
 
@@ -217,7 +240,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
 def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
     rest = args.rest
     if rest and rest[0] == "remove":
-        if len(rest) != 2 or not rest[1].isdigit():
+        if len(rest) != 2 or not (rest[1].isascii() and rest[1].isdecimal()
+                                  and len(rest[1]) <= 18):
             raise CliError("usage", "usage: valor override remove <id>")
         removed = remove_override(ctx.store, int(rest[1]))
         company = ctx.store.company(removed.company_id)
@@ -275,6 +299,16 @@ class _Parser(argparse.ArgumentParser):
         raise CliError("usage", message)
 
 
+def _years(text: str) -> int:
+    try:
+        n = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if not 1 <= n <= MAX_YEARS:
+        raise argparse.ArgumentTypeError(f"--years must be from 1 to {MAX_YEARS}")
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = _Parser(prog="valor", description="value-analyst engine")
     sub = p.add_subparsers(dest="command", required=True)
@@ -283,11 +317,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_find)
     s = sub.add_parser("fetch", help="fetch, normalise, check and store a company")
     s.add_argument("company")
-    s.add_argument("--years", type=int, default=12)
+    s.add_argument("--years", type=_years, default=12)
     s.set_defaults(func=cmd_fetch)
     s = sub.add_parser("accounts", help="the stored chart of accounts, line items x years")
     s.add_argument("company")
-    s.add_argument("--years", type=int, default=10)
+    s.add_argument("--years", type=_years, default=10)
     s.add_argument("--table", action="store_true")
     s.set_defaults(func=cmd_accounts)
     s = sub.add_parser("gaps", help="what is missing, disputed or unmapped")
@@ -309,27 +343,37 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None],
+          **extra: Any) -> int:
+    _emit({"error": code, "message": redact(message, secrets), **extra})
+    return exit_code
+
+
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
+    environ = os.environ if env is None else env
+    secrets: list[str | None] = [environ.get("VALOR_SEC_USER_AGENT")]
     try:
         args = build_parser().parse_args(argv)
-        ctx = build_context(load_config(env))
+        config = load_config(env)
+        secrets.append(config.sec_user_agent)
+        ctx = build_context(config)
         try:
             args.func(ctx, args)
         finally:
             ctx.store.close()
     except CliError as exc:
-        _emit({"error": exc.code, "message": str(exc), **exc.extra})
-        return exc.exit_code
+        return _fail(exc.code, str(exc), exc.exit_code, secrets, **exc.extra)
     except OutOfScope as exc:
-        _emit({"error": "out_of_scope", "message": str(exc)})
-        return EXIT_OUT_OF_SCOPE
+        return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets)
     except NoAnnualReports as exc:
-        _emit({"error": "no_annual_reports", "message": str(exc)})
-        return EXIT_ERROR
+        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets)
     except (ConfigError, OverrideError, UnsupportedQuery, FetchError, NormaliseError, StoreError,
-            sqlite3.Error) as exc:
-        _emit({"error": type(exc).__name__, "message": str(exc)})
-        return EXIT_ERROR
+            ChartError, sqlite3.Error, OSError) as exc:
+        return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
+    except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
+        if environ.get("VALOR_DEBUG"):
+            raise
+        return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     return EXIT_OK
 
 

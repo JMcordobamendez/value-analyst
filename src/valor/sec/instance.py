@@ -23,8 +23,8 @@ from decimal import Decimal, localcontext
 
 from lxml import etree
 
-from valor.documents import bom_codec
 from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
+from valor.text_encoding import bom_codec
 
 IX_NAMESPACES = ("http://www.xbrl.org/2013/inlineXBRL", "http://www.xbrl.org/2008/inlineXBRL")
 XBRLI = "http://www.xbrl.org/2003/instance"

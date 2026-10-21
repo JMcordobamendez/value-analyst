@@ -121,6 +121,12 @@ def test_text_after_a_removed_element_is_kept():
     assert lines_of("<div>a<style>p{}</style><b>b</b></div>") == ["ab"]
 
 
+def test_a_control_character_by_reference_in_text_after_a_comment_or_instruction_is_dropped():
+    assert lines_of("<p>x<!-- c -->y&#1;z</p>") == ["xyz"]
+    assert lines_of("<p>x<?pi z?>y&#1;z</p>") == ["xyz"]
+    assert lines_of("<p>x<!-- c -->y&#12;z</p>") == ["xy z"]
+
+
 def test_noscript_title_and_display_none_are_dropped():
     html = ("<html><head><title>Tit</title></head><body><noscript>enable js</noscript>"
             '<div style="Display: NONE">secret</div><p style="color:red">seen</p></body></html>')

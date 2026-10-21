@@ -877,9 +877,13 @@ the engine's JSON and the check result beside it (same name, `.json` and
 statement fails an identity · **P** PDF checked · **P½** PDF checked
 without the ESEF overlap (Swiss) · **P¹** PDF checked without report N+1
 (`pdf_single`) · **E** estimate · **J** depends on a
-judgement (override, Lynch window) · **Q** market data · **—** not
+judgement (override, Lynch window) · **R** restated by a later filing ·
+**G** the minorities gate of a profit could not be checked for the year
+(no balance sheet to look in; the figure may be the parent's share) ·
+**S** the per-share basis of a restatement is unknown (it sits between the
+filings of a split) · **Q** market data · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
-footnote).
+footnote). `valor accounts --table` ends with a legend of the marks it shows.
 
 0. **Resumen:** the summary of at most two pages (see PDF report).
 1. **Ficha:** company, ticker, ISIN, LEI/CIK, sector code, accounting

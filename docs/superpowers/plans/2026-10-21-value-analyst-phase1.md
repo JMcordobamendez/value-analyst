@@ -1919,6 +1919,132 @@ def test_company_lookup_compares_tickers_the_way_the_sec_adapter_does():
     assert s.company("BRK.A").company_id == "sec:0001067983"  # its other share class
     assert s.company("BRK") is None and s.company("BRKB") is None
     s.close()
+
+
+def test_a_ticker_shared_by_two_companies_after_normalising_is_ambiguous():
+    s = Store(":memory:")
+    s.upsert_company(Company("sec:1", "One Co", ticker="AA.PL", cik="0000000001"))
+    s.upsert_company(Company("sec:2", "Two Co", ticker="AA-PL", cik="0000000002"))
+    with pytest.raises(StoreError, match="ambiguous") as err:
+        s.company("aa pl")
+    assert "sec:1" in str(err.value) and "sec:2" in str(err.value)
+    assert s.company("sec:1").name == "One Co"  # an id or CIK stays unambiguous
+    assert s.company("2").name == "Two Co"
+    s.close()
+
+
+def test_a_failed_replace_leaves_the_previous_rows_untouched(store):
+    old = _fact()
+    store.replace_facts("sec:0000320193", Source.SEC_XBRL, [old])
+    with pytest.raises(sqlite3.IntegrityError):
+        store.replace_facts("sec:0000320193", Source.SEC_XBRL,
+                            [_fact(value=Decimal("1")), _fact(value=Decimal("1"))])
+    assert store.facts("sec:0000320193") == [old]
+
+
+def test_an_exception_inside_a_transaction_rolls_everything_back(store):
+    with pytest.raises(RuntimeError):
+        with store.transaction() as db:
+            db.execute("UPDATE company SET name = 'Changed'")
+            raise RuntimeError("boom")
+    assert store.company("AAPL").name == "Apple Inc."
+
+
+def test_a_failing_migration_rolls_back_and_releases_the_file(tmp_path, monkeypatch):
+    path = tmp_path / "bad.sqlite"
+    Store(path).close()
+    bad = "CREATE TABLE half (id INTEGER);\nTHIS IS NOT SQL;"
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS, bad])
+    with pytest.raises(sqlite3.Error):
+        Store(path)
+    good = "CREATE TABLE fine (id INTEGER PRIMARY KEY);"
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:1], good])
+    reopened = Store(path)  # needs to write: not "database is locked"
+    assert reopened.schema_version == 2
+    with pytest.raises(sqlite3.OperationalError):
+        reopened.conn.execute("SELECT id FROM half")  # the half-applied table is gone
+    reopened.close()
+
+
+def test_a_nested_transaction_is_refused(store):
+    with pytest.raises(StoreError, match="nested transaction"):
+        with store.transaction():
+            with store.transaction():
+                pass
+    with store.transaction():  # and the flag is released afterwards
+        pass
+
+
+def test_replace_facts_refuses_a_fact_of_another_source(store):
+    with pytest.raises(ValueError, match="source"):
+        store.replace_facts("sec:0000320193", Source.SEC_XBRL, [_fact(source=Source.PDF)])
+    assert store.facts("sec:0000320193") == []
+
+
+def test_a_cik_is_stored_padded_so_both_spellings_find_it():
+    s = Store(":memory:")
+    s.upsert_company(Company("sec:1", "One Co", ticker="ONE", cik="1"))
+    assert s.company("1").name == "One Co" and s.company("0000000001").name == "One Co"
+    assert s.company("ONE").cik == "0000000001"
+    s.close()
+
+
+def test_decimals_that_floats_cannot_hold_round_trip_exactly(store):
+    tricky = [Decimal("0.1"), Decimal("12345678901234567890.123456789")]
+    facts = [_fact(line_item=f"li{i}", value=v) for i, v in enumerate(tricky)]
+    store.replace_facts("sec:0000320193", Source.SEC_XBRL, facts)
+    assert sorted(f.value for f in store.facts("sec:0000320193")) == sorted(tricky)
+
+
+def test_a_company_whose_detail_tickers_is_null_still_looks_up_by_its_ticker():
+    s = Store(":memory:")
+    s.upsert_company(Company("sec:1", "One Co", ticker="ONE", cik="0000000001",
+                             detail={"tickers": None}))
+    assert s.company("one").name == "One Co" and s.company("two") is None
+    s.close()
+
+
+def test_atomic_joins_the_writes_of_the_store_methods_into_one_commit(store, tmp_path):
+    path = tmp_path / "a.sqlite"
+    disk = Store(path)
+    disk.upsert_company(Company("sec:1", "One", ticker="ONE"))
+    with pytest.raises(RuntimeError):
+        with disk.atomic():
+            disk.upsert_company(Company("sec:1", "Changed", ticker="ONE"))
+            disk.replace_facts("sec:1", Source.SEC_XBRL, [_fact(company_id="sec:1")])
+            disk.replace_gaps("sec:1", [])
+            raise RuntimeError("boom")
+    assert disk.company("ONE").name == "One" and disk.facts("sec:1") == []
+    other = sqlite3.connect(path)  # and nothing reached the file
+    assert other.execute("SELECT name FROM company").fetchall() == [("One",)]
+    other.close()
+    with disk.atomic():
+        disk.upsert_company(Company("sec:1", "Changed", ticker="ONE"))
+        disk.replace_facts("sec:1", Source.SEC_XBRL, [_fact(company_id="sec:1")])
+    assert disk.company("ONE").name == "Changed" and len(disk.facts("sec:1")) == 1
+    disk.close()
+
+
+def test_atomic_cannot_be_nested_and_releases_its_flag(store):
+    with pytest.raises(StoreError, match="nested"):
+        with store.atomic():
+            with store.atomic():
+                pass
+    with store.atomic():
+        store.upsert_company(Company("sec:2", "Two"))
+    with pytest.raises(StoreError, match="nested transaction"):
+        with store.transaction():  # plain transactions still refuse to nest
+            with store.transaction():
+                pass
+
+
+def test_a_ticker_matching_two_companies_raises_an_error_that_lists_them(store):
+    store.upsert_company(Company("sec:2", "Twin", ticker="AAPL"))
+    from valor.store import AmbiguousCompany
+    with pytest.raises(AmbiguousCompany) as caught:
+        store.company("AAPL")
+    assert {c.company_id for c in caught.value.matches} == {"sec:0000320193", "sec:2"}
+    assert isinstance(caught.value, StoreError)
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -2059,7 +2185,16 @@ MIGRATIONS: list[str] = [SCHEMA_V1]
 
 
 class StoreError(Exception):
-    """The database cannot be opened by this version of the program."""
+    """The store cannot do what was asked: the database is from a newer valor, a ticker is
+    ambiguous, or a transaction was nested."""
+
+
+class AmbiguousCompany(StoreError):
+    """A ticker matches more than one stored company: ``matches`` lists them, none is picked."""
+
+    def __init__(self, message: str, matches: list[Company]):
+        super().__init__(message)
+        self.matches = matches
 
 
 @dataclass(frozen=True)
@@ -2099,12 +2234,19 @@ class Store:
         self.conn = sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        self._migrate()
+        self._in_transaction = False
+        self._atomic = False
+        try:
+            self._migrate()
+        except BaseException:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            self.conn.close()
+            raise
 
     def _migrate(self) -> None:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
         if version > len(MIGRATIONS):
-            self.conn.close()
             raise StoreError(
                 f"{self.path} has schema version {version} but this valor only knows "
                 f"{len(MIGRATIONS)}: it was written by a newer valor; upgrade the program, do "
@@ -2121,13 +2263,36 @@ class Store:
         self.conn.close()
 
     @contextmanager
+    def atomic(self) -> Iterator[sqlite3.Connection]:
+        """Several store calls as one: inside it every ``transaction()`` joins this one, which
+        commits on exit and rolls everything back if anything raises."""
+        if self._in_transaction or self._atomic:
+            raise StoreError("nested transaction: atomic() cannot be entered inside another")
+        self._atomic = True
+        try:
+            with self.conn:
+                yield self.conn
+        finally:
+            self._atomic = False
+
+    @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        with self.conn:
+        if self._atomic:  # joins the enclosing atomic(): it commits or rolls back for all
             yield self.conn
+            return
+        if self._in_transaction:
+            raise StoreError("nested transaction: transaction() cannot be entered twice")
+        self._in_transaction = True
+        try:
+            with self.conn:
+                yield self.conn
+        finally:
+            self._in_transaction = False
 
     # ---- companies -------------------------------------------------------------------------
 
     def upsert_company(self, c: Company) -> None:
+        cik = c.cik.zfill(10) if c.cik and c.cik.isdigit() else c.cik
         with self.transaction() as db:
             db.execute(
                 """INSERT INTO company (company_id, name, ticker, cik, lei, isin, sector_code,
@@ -2139,12 +2304,13 @@ class Store:
                        accounting_standard=excluded.accounting_standard,
                        currency=excluded.currency, fetched_on=excluded.fetched_on,
                        detail=excluded.detail""",
-                (c.company_id, c.name, c.ticker, c.cik, c.lei, c.isin, c.sector_code,
+                (c.company_id, c.name, c.ticker, cik, c.lei, c.isin, c.sector_code,
                  c.accounting_standard, c.currency, c.fetched_on, json.dumps(c.detail or {})),
             )
 
     def company(self, ref: str) -> Company | None:
-        """Look a company up by company_id, CIK (padded or not) or ticker. A ticker is compared the
+        """Look a company up by company_id, CIK (stored padded to 10 digits; either spelling finds
+        it) or ticker. A ticker is compared the
         way the SEC adapter compares it (``BRK.B``, ``brk b`` and ``BRK-B`` are one), against every
         ticker the company has, so a name that fetched a company also finds it afterwards."""
         cik = ref.zfill(10) if ref.isdigit() else ref
@@ -2153,11 +2319,16 @@ class Store:
         if row is not None:
             return _company(row)
         wanted = ticker_key(ref)
+        matches = []
         for candidate in self.companies():
-            tickers = [candidate.ticker, *(candidate.detail or {}).get("tickers", [])]
+            tickers = [candidate.ticker, *((candidate.detail or {}).get("tickers") or [])]
             if wanted in {ticker_key(t) for t in tickers if t}:
-                return candidate
-        return None
+                matches.append(candidate)
+        if len(matches) > 1:
+            ids = ", ".join(m.company_id for m in matches)
+            raise AmbiguousCompany(
+                f"ticker {ref!r} is ambiguous: it matches {ids}; use a company id", matches)
+        return matches[0] if matches else None
 
     def companies(self) -> list[Company]:
         rows = self.conn.execute("SELECT * FROM company ORDER BY name").fetchall()
@@ -2167,6 +2338,10 @@ class Store:
 
     def replace_facts(self, company_id: str, source: Source, facts: Iterable[Fact]) -> int:
         """Replace every fact of one company and source (a fetch is idempotent)."""
+        facts = list(facts)
+        for f in facts:
+            if f.source != source:
+                raise ValueError(f"fact source {f.source!s} differs from replaced source {source!s}")
         rows = [_fact_row(f) for f in facts]
         with self.transaction() as db:
             db.execute("DELETE FROM fact WHERE company_id = ? AND source = ?",
@@ -2268,7 +2443,7 @@ def _fact(row: sqlite3.Row) -> Fact:
 .venv/bin/ruff check .
 ```
 
-Esperado: `13 passed` y `All checks passed!`.
+Esperado: `25 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -2373,6 +2548,21 @@ def test_default_lookup_never_reaches_the_real_home():
     cfg = load_config({})
     assert cfg.sec_user_agent is None
     assert cfg.data_dir != real_home / ".local" / "share" / "valor"
+
+
+@pytest.mark.parametrize("ua", ["Quux quux@corp.example\r\n", "  Quux quux@corp.example\n",
+                                "\tQuux quux@corp.example "])
+def test_surrounding_whitespace_of_the_user_agent_is_stripped(tmp_path, ua):
+    cfg = load_config({"VALOR_SEC_USER_AGENT": ua}, tmp_path / "x")
+    assert require_user_agent(cfg) == "Quux quux@corp.example"
+
+
+@pytest.mark.parametrize("ua", ["Quux\x00 quux@corp.example", "Ja\tne quux@corp.example",
+                                "Quux\r\nX-Evil: 1 quux@corp.example", "Quux\x7f quux@corp.example"])
+def test_a_control_character_inside_the_user_agent_is_rejected_without_echoing_it(tmp_path, ua):
+    with pytest.raises(ConfigError) as caught:
+        require_user_agent(load_config({"VALOR_SEC_USER_AGENT": ua}, tmp_path / "x"))
+    assert "quux@corp.example" not in str(caught.value) and "Quux" not in str(caught.value)
 ```
 
 Fichero `tests/test_http.py`:
@@ -2712,7 +2902,11 @@ def _parse_offline(env_value: str | None, file_value: object) -> bool:
 
 def require_user_agent(config: Config) -> str:
     """The SEC requires a descriptive User-Agent with a contact address."""
-    ua = config.sec_user_agent
+    ua = (config.sec_user_agent or "").strip()  # a trailing newline or CRLF from a file
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in ua):
+        raise ConfigError(
+            "the SEC User-Agent contains a control character (a tab, a line break...); it is not "
+            "shown here. Set VALOR_SEC_USER_AGENT on one clean line.")
     if not ua or not ua.isascii() or not re.search(r"[^@\s]+@[^@\s]+", ua):
         raise ConfigError(
             "SEC needs a descriptive User-Agent with an ASCII contact address. Set "
@@ -2899,7 +3093,7 @@ def seed_cache(cache_dir: Path, url: str, body: bytes, fetched_on: str) -> None:
 .venv/bin/ruff check .
 ```
 
-Esperado: `49 passed` y `All checks passed!`.
+Esperado: `56 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -8307,6 +8501,10 @@ INTERIM_MIN_DAYS = 55  # a 13-week quarter is 91 days; shorter periods are not r
 INTERIM_MAX_DAYS = 300  # nine months is about 273 days; a full year is 350+
 
 
+class InterimFault(ValueError):
+    """An invariant of the interim figures broke: a fault of the program, not of the data."""
+
+
 def is_interim_form(form: str) -> bool:
     return form.removesuffix("/A") in INTERIM_FORMS
 
@@ -8455,7 +8653,7 @@ def _figure(
                     flags=(Flag.INTERIM,),
                     detail={**detail, **conflict_detail(selection, overrides)})
     if selection.chosen is None or selection.candidate is None:
-        raise ValueError(f"{line.id} {end}: a selection without a chosen value")
+        raise InterimFault(f"{line.id} {end}: a selection without a chosen value")
     chosen = selection.chosen
     report = reports[chosen.accession]
     detail.update(form=report.form, filing_fp=report.fp, filed=chosen.filed.isoformat())
@@ -8482,7 +8680,7 @@ def _figure(
     if selection.status == RESTATED:
         flags.append(Flag.RESTATED)
         if selection.original is None:
-            raise ValueError(f"{line.id} {end}: a restatement without an original")
+            raise InterimFault(f"{line.id} {end}: a restatement without an original")
         detail.update(original_value=str(selection.original.value),
                       original_document=selection.original.accession, history=selection.history)
     return Fact(
@@ -9159,6 +9357,18 @@ def test_too_many_parts_names_only_the_lines_that_overflowed():
     r = message()
     assert r.outcome == NOT_CHECKED and "too many parts to test" in r.detail
     assert "revenue" in r.detail and "cost_of_sales" not in r.detail
+
+
+def test_rechecking_corrected_inputs_drops_the_mark_a_previous_run_left():
+    bad = statement(2021, total_assets=500 * M, total_liabilities_and_equity=480 * M)
+    marked, _ = check_integrity(bad, CHART, MAPPING)
+    assert {f.status for f in marked} == {Status.OFFICIAL_INCONSISTENT}
+    fixed = [replace(f, value=Decimal(480 * M)) if f.line_item == "total_assets" else f
+             for f in marked]  # the inputs are corrected; the statuses are still the old marks
+    again, results = check_integrity(fixed, CHART, MAPPING)
+    assert outcome(results, "bs_balance") == PASS
+    assert {f.status for f in again} == {Status.OFFICIAL}
+    assert all("failed_identities" not in f.detail for f in again)
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -9360,9 +9570,19 @@ def _carried(
     return label, None
 
 
+def _unmarked(fact: Fact) -> Fact:
+    """The figure as it was before any identity check: a mark left by an earlier run is dropped,
+    so a re-check of corrected inputs never keeps a stale ``official_inconsistent``."""
+    if fact.status != Status.OFFICIAL_INCONSISTENT:
+        return fact
+    detail = {k: v for k, v in fact.detail.items() if k != "failed_identities"}
+    return replace(fact, status=Status.OFFICIAL, detail=detail)
+
+
 def check_integrity(
     facts: list[Fact], chart: Chart, mapping: Mapping
 ) -> tuple[list[Fact], list[IdentityResult]]:
+    facts = [_unmarked(f) for f in facts]
     by_key = {(f.line_item, f.fiscal_year): f for f in facts}
     by_line: dict[str, list[Fact]] = {}
     for f in facts:
@@ -9448,7 +9668,7 @@ def check_integrity(
 .venv/bin/ruff check .
 ```
 
-Esperado: `46 passed` y `All checks passed!`.
+Esperado: `47 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -9462,7 +9682,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 `companyfacts` solo trae los conceptos de la taxonomía estándar y los de extensión de la empresa que ya hayan sido «vistos» por la SEC; los conceptos propios de la empresa (p. ej. `acme:SubscriptionRevenue`) hay que sacarlos del propio informe. Esta tarea lee el inline XBRL del documento principal para detectarlos y guarda además el texto del informe, normalizado (comillas, espacios, signos), que el Plan 3 usará para comprobar citas literales (`check-note`). `include_standard` existe para la Task 18: permite comprobar el lector (escala, signo, formatos) contra las cifras que la SEC publica del mismo informe.
 
 **Files:**
-- Create: `src/valor/sec/instance.py`, `src/valor/documents.py`
+- Create: `src/valor/sec/instance.py`, `src/valor/documents.py`, `src/valor/text_encoding.py` (la marca de orden de bytes, compartida para que el lector de inline XBRL no importe `documents`, que arrastra `http` y `store`)
 - Test: `tests/test_instance.py`, `tests/test_documents.py`
 
 **Endurecimiento (entrada no fiable) y «no sé» en vez de adivinar:**
@@ -10017,6 +10237,15 @@ def test_a_unit_with_two_measures_is_unread():
     assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
 
 
+def test_a_divide_unit_with_two_numerator_measures_is_unread():
+    two = DOC.replace(b"<xbrli:unitNumerator><xbrli:measure>iso4217:USD\n   </xbrli:measure>",
+                      b"<xbrli:unitNumerator><xbrli:measure>iso4217:USD\n   </xbrli:measure>"
+                      b"<xbrli:measure>iso4217:EUR</xbrli:measure>", 1)
+    assert two != DOC
+    scan = scan_inline(two.replace(b'unitRef="usd"', b'unitRef="eps"', 1), **ARGS)
+    assert ("acme:SubscriptionRevenue", "bad_unit") in _unread(scan)
+
+
 # ---- round 3b: the ixt v3 patterns (REC 2015-02-26) ----------------------------------------
 
 @pytest.mark.parametrize("fmt, text, want", [
@@ -10050,10 +10279,20 @@ def test_v3_patterns_accept_optional_comma_space_or_nbsp_separators(fmt, text, w
     ("ixt:numdotdecimalin", "1,2,345"), ("ixt:numdotdecimalin", "1 2"),
     ("ixt:numdotdecimalin", "1,23,45"), ("ixt:numdotdecimalin", ".5"),
     ("ixt:numdotdecimalin", "123,456"), ("ixt:numdotdecimalin", "1,234,567"),
+    ("ixt:numcommadecimal", "5,"), ("ixt:numdotdecimalin", "123."),  # a separator with no digits
 ])
 def test_v3_patterns_reject_what_they_do_not_define(fmt, text):
     scan = _fmt(fmt, text)
     assert scan.facts == [] and _unread(scan) == [("acme:X", "bad_number")]
+
+
+def test_the_inline_reader_does_not_pull_in_the_http_store_or_document_modules():
+    import subprocess
+    import sys
+    code = ("import sys, valor.sec.instance; "
+            "print([m for m in ('valor.documents', 'valor.http', 'valor.store') if m in sys.modules])")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"
 ```
 
 Fichero `tests/test_documents.py`:
@@ -10180,6 +10419,12 @@ def test_text_after_a_removed_element_is_kept():
     assert lines_of("<p>a<script>x</script>b</p>") == ["ab"]
     assert lines_of("<p><ix:header>h</ix:header>tail</p>") == ["tail"]
     assert lines_of("<div>a<style>p{}</style><b>b</b></div>") == ["ab"]
+
+
+def test_a_control_character_by_reference_in_text_after_a_comment_or_instruction_is_dropped():
+    assert lines_of("<p>x<!-- c -->y&#1;z</p>") == ["xyz"]
+    assert lines_of("<p>x<?pi z?>y&#1;z</p>") == ["xyz"]
+    assert lines_of("<p>x<!-- c -->y&#12;z</p>") == ["xy z"]
 
 
 def test_noscript_title_and_display_none_are_dropped():
@@ -10433,8 +10678,8 @@ from decimal import Decimal, localcontext
 
 from lxml import etree
 
-from valor.documents import bom_codec
 from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
+from valor.text_encoding import bom_codec
 
 IX_NAMESPACES = ("http://www.xbrl.org/2013/inlineXBRL", "http://www.xbrl.org/2008/inlineXBRL")
 XBRLI = "http://www.xbrl.org/2003/instance"
@@ -10719,6 +10964,22 @@ def parse_inline_facts(html: bytes, *, accession: str, form: str, filed: date,
     return scan.facts, scan.has_inline
 ```
 
+Fichero `src/valor/text_encoding.py`:
+
+```python
+"""Byte-order marks: shared by the document reader and the inline XBRL reader."""
+
+from __future__ import annotations
+
+_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
+         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
+
+
+def bom_codec(raw: bytes) -> str | None:
+    """The codec of a UTF-16/32 byte-order mark, if the document starts with one."""
+    return next((codec for bom, codec in _BOMS if raw.startswith(bom)), None)
+```
+
 Fichero `src/valor/documents.py`:
 
 ```python
@@ -10736,6 +10997,7 @@ from lxml import html as lxml_html
 
 from valor.http import CachedFetcher
 from valor.store import Document, Store
+from valor.text_encoding import bom_codec
 
 # Memory cost: the parsed tree is roughly 10-15x the document, so the cap can need several GB.
 MAX_DOCUMENT_BYTES = 200_000_000
@@ -10750,8 +11012,6 @@ _DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
 # a space, the other C0 controls, DEL and the U+FFFE/U+FFFF non-characters are dropped.
 _SEPARATORS = re.compile("[\x0b\x0c\x1c-\x1f]")
 _CONTROLS = re.compile("[\x00-\x08\x0e-\x1b\x7f\ufffe\uffff]")
-_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
-         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
     "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
@@ -10779,11 +11039,6 @@ def fold_typography(text: str) -> str:
 def normalise_for_match(text: str) -> str:
     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
     return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
-
-
-def bom_codec(raw: bytes) -> str | None:
-    """The codec of a UTF-16/32 byte-order mark, if the document starts with one."""
-    return next((codec for bom, codec in _BOMS if raw.startswith(bom)), None)
 
 
 def _clean(text: str | None) -> str | None:
@@ -10828,8 +11083,9 @@ def html_to_text(raw: bytes) -> str:
         if deep or entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: text incomplete
             raise (DocumentTooDeep if deep else DocumentTooLarge)(entry.message)
     for el in doc.iter():  # numeric references (&#12;, &#xFFFE;) only appear after parsing
+        el.tail = _clean(el.tail)  # also after a comment or an instruction
         if isinstance(el.tag, str):
-            el.text, el.tail = _clean(el.text), _clean(el.tail)
+            el.text = _clean(el.text)
     for bad in [el for el in doc.iter() if isinstance(el.tag, str)
                 and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()
@@ -10897,12 +11153,12 @@ def store_document(
 .venv/bin/ruff check .
 ```
 
-Esperado: `262 passed` y `All checks passed!`.
+Esperado: `267 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/valor/sec/instance.py src/valor/documents.py tests/test_instance.py tests/test_documents.py
+git add src/valor/sec/instance.py src/valor/documents.py src/valor/text_encoding.py tests/test_instance.py tests/test_documents.py
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat: inline XBRL extension scan and normalised document text"
 ```
 
@@ -10912,15 +11168,16 @@ Es la primera tarea en la que algo se puede **usar**. Pruebas de punta a punta s
 
 **Review Focus 3, 4, 5 y 6**: un registrante sin informe anual da `no_annual_reports` sin guardar nada; una entrada de caché truncada (`tickers`, `submissions` o `companyfacts`), una carga con otra forma, unos hechos sin ningún importe monetario y una base de datos de un programa más nuevo son errores JSON claros —nunca un traceback— y no dejan nada a medias; una página de archivo ilegible es una nota `source_unavailable` y el `fetch` sigue; repetir `fetch` no duplica; y un split posterior al último informe anual aparece en el informe de la ejecución y en las cifras por acción.
 
-**Arrastres de revisiones anteriores** (cada uno con su prueba): una override sobre una línea que no existe da `OverrideError`, no un `KeyError`; un `SourceRefused` detiene las peticiones de documentos y deja el resto como `source_unavailable`; el lector de inline XBRL usa `scan_inline` y un documento ilegible, demasiado grande o demasiado anidado es `unscannable:<motivo>` (nunca `no_inline_xbrl`), con los hechos no leídos nombrados en las notas y en `gaps`; `label_collisions`, `currency_tie` y `gate_unchecked` salen en las notas y en `gaps`; el `ValueError` de las cifras intermedias sale como `NormaliseError`; un `fetch` fallido de una empresa nueva no deja nada (ni su fila); `skipped_years` no es un fallo de identidad; y las marcas `R` (corregida por un informe posterior), `G` (puerta de minoritarios sin comprobar) y `B` (base por acción desconocida) se ven junto a la cifra. `check_integrity` (Task 15) borra ahora la marca `official_inconsistent` de una pasada anterior antes de volver a comprobar.
+**Arrastres de revisiones anteriores** (cada uno con su prueba): una override sobre una línea que no existe da `OverrideError`, no un `KeyError`; un `SourceRefused` detiene las peticiones de documentos y deja el resto como `source_unavailable`; el lector de inline XBRL usa `scan_inline` y un documento ilegible, demasiado grande o demasiado anidado es `unscannable:<motivo>` (nunca `no_inline_xbrl`), con los hechos no leídos nombrados en las notas y en `gaps`; `label_collisions`, `currency_tie` y `gate_unchecked` salen en las notas y en `gaps`; el `ValueError` de las cifras intermedias sale como `NormaliseError`; un `fetch` fallido de una empresa nueva no deja nada (ni su fila); `skipped_years` no es un fallo de identidad; y las marcas `R` (corregida por un informe posterior), `G` (puerta de minoritarios sin comprobar) y `S` (base por acción desconocida) se ven junto a la cifra, con una leyenda al pie de `--table`. Revisión: un `fetch` es una sola transacción (`Store.atomic()`; los ficheros nuevos de `documents/` se borran si falla), así que uno fallido deja la empresa como estaba o no deja nada; el User-Agent nunca sale en ninguna salida (se recorta, se rechaza si trae caracteres de control y todo mensaje de error pasa por `redact`); `--years` es un entero de 1 a 100 (un error de uso sale con código 1, el 2 sigue siendo «ambigua»); un ticker guardado ambiguo sale como `ambiguous` con código 2; un error inesperado es una línea JSON redactada (`VALOR_DEBUG=1` da el rastro); y una ventana sin documento, un documento no descargable y las puertas sin comprobar de las cifras intermedias se dicen. `check_integrity` (Task 15) borra ahora la marca `official_inconsistent` de una pasada anterior antes de volver a comprobar.
 
 **Files:**
 - Create: `src/valor/marks.py`, `src/valor/pipeline.py`, `src/valor/cli.py`
+- Modify (revisión de la tarea, ya reflejado en las secciones 7, 8, 14, 15 y 16 de este plan): `src/valor/store.py` (`Store.atomic()`, `AmbiguousCompany`), `src/valor/config.py` (el User-Agent se recorta y rechaza caracteres de control sin repetirlos), `src/valor/interim.py` (`InterimFault`), `src/valor/integrity.py` (`_unmarked`), `src/valor/documents.py` y `src/valor/sec/instance.py` (`text_encoding.py`)
 - Test: `tests/test_pipeline_cli.py`
 
 **Interfaces:**
 - Consumes: `Store`, `Company` (7); `CachedFetcher`, `FetchError` (8); `load_us_gaap` (9); `SecClient`, `CompanyMatch`, `parse_companyfacts`, `document_url`, `is_financial_sic`, `UnsupportedQuery` (10); `build_year_labels` (11); `add_override`, `remove_override`, `get_override`, `overrides_for`, `OverrideError`, `override_effects` (12); `normalise`, `extension_gaps`, `NormaliseError` (14); `check_integrity` (15); `parse_inline_facts`, `store_document` (16).
-- Produces: `valor find|fetch|accounts|gaps|override|status` y `valor override remove <id>` (entrada `valor.cli:main(argv=None, env=None) -> int`); `override` acepta `--semantic` y `--sign 1|-1`; `fetch_sec(store, client, fetcher, docs_dir, chart, mapping, cik, *, years=12) -> FetchReport` (con `share_count_check`, `interim` y `overrides`: cada override activa con las cifras que cambió o el motivo de que no cambiara ninguna); `OutOfScope`, `NoAnnualReports`; `mark(fact) -> '✓' | '✓!' | '✓J' | '—'`. `accounts` devuelve `history` y `share_count_check` (y `--table` avisa si no es `ok`); `gaps` devuelve `identities_passed`, las extensiones sin mapear, `also_reported_not_used` (los valores que una cifra no usó: rango menor o condición), `interim_unavailable_or_disputed` y las overrides (también las retiradas) con `figures` y `effect` (`applied`, `no_effect`, `inactive`, `removed`). Códigos de salida 0/1/2/3; un error de uso de la línea de comandos sale como JSON `{"error": "usage"}` con código 1 (el 2 está reservado a «ambigua»).
+- Produces: `valor find|fetch|accounts|gaps|override|status` y `valor override remove <id>` (entrada `valor.cli:main(argv=None, env=None) -> int`); `override` acepta `--semantic` y `--sign 1|-1`; `fetch_sec(store, client, fetcher, docs_dir, chart, mapping, cik, *, years=12) -> FetchReport` (con `share_count_check`, `interim` y `overrides`: cada override activa con las cifras que cambió o el motivo de que no cambiara ninguna); `OutOfScope`, `NoAnnualReports`; `mark(fact) -> '✓' | '✓!' | '—'` más las letras E, J, R, G, S que dicen lo que la cifra lleva (`legend(marks)` explica solo las que salen; `--table` la imprime al final). `accounts` devuelve `history` y `share_count_check` (y `--table` avisa si no es `ok`); `gaps` devuelve `identities_passed`, las extensiones sin mapear, `also_reported_not_used` (los valores que una cifra no usó: rango menor o condición), `interim_unavailable_or_disputed` y las overrides (también las retiradas) con `figures` y `effect` (`applied`, `no_effect`, `inactive`, `removed`). Códigos de salida 0/1/2/3; un error de uso de la línea de comandos sale como JSON `{"error": "usage"}` con código 1 (el 2 está reservado a «ambigua»).
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -11280,7 +11537,7 @@ def test_interim_reports_are_kept_beside_the_ten_years_never_inside_them(capsys,
     assert revenue["values"]["2021"]["value"] == "120000000"
     from valor.cli import build_context
     from valor.config import load_config
-    ctx = build_context(load_config(env))
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
     try:
         interim = ctx.store.facts("sec:0000999999", interim=True)
     finally:
@@ -11549,13 +11806,16 @@ def test_a_profit_whose_minorities_gate_was_not_checked_is_marked_and_listed(cap
 
 def test_a_fault_in_the_interim_figures_is_a_clean_error_and_stores_nothing(
         capsys, env, monkeypatch):
+    from valor.interim import InterimFault
+
     def boom(*args, **kwargs):
-        raise ValueError("balance: a selection without a chosen value")
+        raise InterimFault("balance: a selection without a chosen value")
 
     monkeypatch.setattr("valor.normalise.interim_figures", boom)
     code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
     assert code == 1 and err["error"] == "NormaliseError"
     assert "interim" in err["message"] and "a selection without a chosen value" in err["message"]
+    assert "fault of the program" in err["message"]
     assert run(capsys, env, "status")[1]["companies"] == []
 
 
@@ -11581,13 +11841,16 @@ def fact_with(*, flags=(), detail=None, status=Status.OFFICIAL):
     (fact_with(flags=(Flag.ESTIMATE, Flag.JUDGEMENT)), "✓EJ"),
     (fact_with(flags=(Flag.RESTATED,)), "✓R"),
     (fact_with(detail={"gate_unchecked": ["us-gaap:MinorityInterest"]}), "✓G"),
-    (fact_with(detail={"original_basis_unknown": True}), "✓B"),
-    (fact_with(detail={"history": [{"value": None, "basis_unknown": True}]}), "✓B"),
+    (fact_with(detail={"original_basis_unknown": True}), "✓S"),
+    (fact_with(detail={"history": [{"value": None, "basis_unknown": True}]}), "✓S"),
     (fact_with(flags=(Flag.JUDGEMENT, Flag.RESTATED),
-               detail={"gate_unchecked": ["x"], "original_basis_unknown": True}), "✓JRGB"),
+               detail={"gate_unchecked": ["x"], "original_basis_unknown": True}), "✓JRGS"),
+    (fact_with(detail={"history": [{"value": "1"}, {"value": "2"},
+                                   {"value": None, "basis_unknown": True}]}), "✓S"),
     (fact_with(detail={"history": [{"value": "1"}]}), "✓"),
 ], ids=["plain", "inconsistent", "judgement", "estimate+judgement", "restated", "gate",
-        "original-basis", "history-basis", "all", "history-without-unknown-basis"])
+        "original-basis", "history-basis", "all", "history-unknown-in-a-later-entry",
+        "history-without-unknown-basis"])
 def test_a_mark_shows_every_caveat_a_figure_carries(fact, expected):
     from valor.marks import mark
     assert mark(fact) == expected
@@ -11598,6 +11861,463 @@ def test_a_figure_without_a_value_has_no_mark():
     missing = Fact("sec:1", "revenue", 2021, "2021-09-30", Source.SEC_XBRL, Status.MISSING,
                    reason="not_tagged", detail={"gate_unchecked": ["x"]})
     assert mark(missing) == "—"
+
+
+def test_the_table_ends_with_a_legend_of_the_marks_it_shows(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, out = run(capsys, env, "accounts", "ACME", "--years", "3", "--table")
+    last = out.rstrip("\n").splitlines()[-1]
+    assert last.startswith("Marks: ✓ official XBRL") and "— no value" in last
+    assert "judgement" not in last and "S " not in last
+    run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, out = run(capsys, env, "accounts", "ACME", "--years", "3", "--table")
+    assert "J judgement" in out.rstrip("\n").splitlines()[-1]
+
+
+def test_the_s_mark_is_explained_as_a_per_share_basis_not_a_source_level():
+    from valor.marks import legend
+    line = legend(["✓S", "✓!", "✓RG", "—"])
+    assert "S per-share basis" in line and "R restated" in line and "G minorities" in line
+    assert "✓! official, its statement fails an identity" in line
+
+
+# ---- the User-Agent never reaches an output; every error is JSON ---------------------------
+
+UA = "Zed Quux zed.quux@corp.example"
+
+
+def online_env(tmp_path, ua=UA + "\r\n"):
+    seed_acme(tmp_path / "data" / "cache")
+    for url in (URL_TICKERS,):  # an empty cache entry makes the (fake) network the only way on
+        for suffix in (".body", ".meta.json"):
+            (tmp_path / "data" / "cache" / f"{cache_key(url)}{suffix}").unlink()
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_SEC_USER_AGENT": ua,
+            "VALOR_OFFLINE": "0"}
+
+
+def with_transport(monkeypatch, transport):
+    import functools
+
+    from valor.http import CachedFetcher
+    monkeypatch.setattr("valor.cli.CachedFetcher",
+                        functools.partial(CachedFetcher, transport=transport, min_interval=0))
+
+
+def test_a_transport_error_that_echoes_the_user_agent_is_redacted_in_the_output(
+        capsys, tmp_path, monkeypatch):
+    from valor.http import FetchError
+
+    def leaky(url, headers):
+        raise FetchError(f"{url}: Illegal header value {headers['User-Agent']!r} "
+                         f"(also {headers['User-Agent'].encode('unicode_escape').decode()})")
+
+    with_transport(monkeypatch, leaky)
+    code, err = run(capsys, online_env(tmp_path), "fetch", "ACME")
+    text = json.dumps(err)
+    assert code == 1 and err["error"] == "FetchError" and "<redacted>" in err["message"]
+    assert "quux" not in text.lower() and "corp.example" not in text and "Zed" not in text
+
+
+def test_the_user_agent_sent_is_the_stripped_one(capsys, tmp_path, monkeypatch):
+    seen = []
+
+    def spy(url, headers):
+        seen.append(headers["User-Agent"])
+        return 404, b""
+
+    with_transport(monkeypatch, spy)
+    run(capsys, online_env(tmp_path), "fetch", "ACME")
+    assert seen == [UA]
+
+
+def test_any_email_looking_token_in_an_error_is_redacted(capsys, tmp_path, monkeypatch):
+    from valor.http import FetchError
+
+    def odd(url, headers):
+        raise FetchError("the server said: contact someone.else@other.example for help")
+
+    with_transport(monkeypatch, odd)
+    _, err = run(capsys, online_env(tmp_path), "fetch", "ACME")
+    assert "other.example" not in err["message"] and "<redacted>" in err["message"]
+
+
+def test_a_user_agent_with_a_control_character_is_a_config_error_that_does_not_echo_it(
+        capsys, tmp_path):
+    env = online_env(tmp_path, ua="Zed\x00 Quux zed.quux@corp.example")
+    code, err = run(capsys, env, "fetch", "ACME")
+    assert code == 1 and err["error"] == "ConfigError" and "control character" in err["message"]
+    assert "quux" not in json.dumps(err).lower()
+
+
+@pytest.mark.parametrize("years", ["0", "-1", "abc", "101", "2.5"])
+@pytest.mark.parametrize("command", ["fetch", "accounts"])
+def test_years_must_be_a_whole_number_from_one_to_a_hundred(capsys, env, command, years):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, before = run(capsys, env, "accounts", "ACME", "--years", "3")
+    code, err = run(capsys, env, command, "ACME", "--years", years)
+    assert code == 1 and err["error"] == "usage"  # never argparse's own exit code 2
+    assert run(capsys, env, "accounts", "ACME", "--years", "3")[1] == before  # nothing deleted
+
+
+@pytest.mark.parametrize("bad_id", ["\u00b2", "9" * 29, "1" * 5000, "-1", "1.5", "\u0661"],
+                         ids=["superscript", "too-big", "5000-digits", "negative", "decimal",
+                              "arabic-digit"])
+def test_override_remove_with_an_odd_id_is_a_usage_error(capsys, env, bad_id):
+    code, err = run(capsys, env, "override", "remove", bad_id)
+    assert code == 1 and err["error"] == "usage"
+
+
+def test_a_data_dir_that_is_a_file_is_a_clean_error(capsys, tmp_path):
+    (tmp_path / "afile").write_text("x")
+    code, err = run(capsys, {"VALOR_DATA_DIR": str(tmp_path / "afile"), "VALOR_OFFLINE": "1"},
+                    "status")
+    assert code == 1 and err["error"] in ("FileExistsError", "NotADirectoryError")
+
+
+def test_a_documents_folder_that_cannot_be_written_is_a_clean_error_and_leaves_nothing(
+        capsys, env, tmp_path):
+    (tmp_path / "data" / "documents").write_text("in the way")
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"].endswith("Error")
+    assert run(capsys, env, "status")[1]["companies"] == []
+
+
+def test_a_database_that_is_not_one_is_a_clean_error(capsys, env, tmp_path):
+    (tmp_path / "data" / "valor.sqlite").write_bytes(b"this is not a database" * 100)
+    code, err = run(capsys, env, "status")
+    assert code == 1 and err["error"] == "DatabaseError"
+
+
+def test_a_corrupt_stored_detail_is_a_clean_error(capsys, env, tmp_path):
+    import sqlite3
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    raw = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    raw.execute("UPDATE company SET detail = '{broken'")
+    raw.commit()
+    raw.close()
+    code, err = run(capsys, env, "gaps", "ACME")
+    assert code == 1 and err["error"] == "JSONDecodeError"
+
+
+def test_an_unexpected_exception_is_one_redacted_json_line_unless_debugging(
+        capsys, env, monkeypatch):
+    def boom(ctx, args):
+        raise RuntimeError("boom for a.person@host.example")
+
+    monkeypatch.setattr("valor.cli.cmd_status", boom)
+    code, err = run(capsys, env, "status")
+    assert (code, err["error"]) == (1, "RuntimeError") and err["message"] == "boom for <redacted>"
+    with pytest.raises(RuntimeError):
+        main(["status"], env={**env, "VALOR_DEBUG": "1"})
+
+
+def test_an_ambiguous_stored_ticker_is_listed_with_exit_code_2(capsys, env, tmp_path):
+    from valor.store import Company, Store
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    store.upsert_company(Company("sec:1", "One Inc", ticker="DUP"))
+    store.upsert_company(Company("sec:2", "Two Inc", ticker="DUP"))
+    store.close()
+    code, err = run(capsys, env, "accounts", "DUP")
+    assert code == 2 and err["error"] == "ambiguous"
+    assert {c["company_id"] for c in err["candidates"]} == {"sec:1", "sec:2"}
+
+
+def test_the_cli_reads_its_config_only_from_the_isolated_home(capsys, env, tmp_path):
+    cfg = Path.home() / ".config" / "valor"
+    cfg.mkdir(parents=True)
+    (cfg / "config.toml").write_text("this is [not toml")
+    assert tmp_path not in cfg.parents and "pytest" in str(cfg)  # conftest made HOME a temp dir
+    code, err = run(capsys, {}, "status")
+    assert code == 1 and err["error"] == "ConfigError"
+
+
+# ---- a fetch is all or nothing ---------------------------------------------------------------
+
+TABLES = ("company", "fact", "gap", "document", "override")
+
+
+def snapshot(tmp_path):
+    """Everything a fetch can touch: every table row and every file under documents/."""
+    import hashlib
+    import sqlite3
+    db = sqlite3.connect(tmp_path / "data" / "valor.sqlite")
+    rows = {t: db.execute(f"SELECT * FROM {t} ORDER BY rowid").fetchall() for t in TABLES}
+    db.close()
+    docs = tmp_path / "data" / "documents"
+    files = {str(p.relative_to(docs)): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in sorted(docs.rglob("*")) if p.is_file()} if docs.is_dir() else {}
+    return rows, files
+
+
+def late_failure(monkeypatch):
+    def boom(self, company_id, gaps):
+        raise RuntimeError("the very last write failed")
+
+    monkeypatch.setattr("valor.store.Store.replace_gaps", boom)
+
+
+def test_a_failed_fetch_of_a_new_company_leaves_no_row_and_no_file(
+        capsys, env, tmp_path, monkeypatch):
+    late_failure(monkeypatch)  # after the documents, the figures and the company are written
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "RuntimeError"
+    rows, files = snapshot(tmp_path)
+    assert all(not r for r in rows.values()) and files == {}
+
+
+@pytest.mark.parametrize("failure", ["late", "interim"])
+def test_a_failed_fetch_of_a_stored_company_leaves_it_exactly_as_it_was(
+        capsys, env, tmp_path, monkeypatch, failure):
+    run(capsys, env, "fetch", "ACME", "--years", "1")  # one document on disk; two more to come
+    before = snapshot(tmp_path)
+    _, accounts = run(capsys, env, "accounts", "ACME", "--years", "3")
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert before[0]["company"] and len(before[1]) == 2  # a raw file and its text
+    if failure == "late":
+        late_failure(monkeypatch)
+    else:
+        from valor.interim import InterimFault
+
+        def boom(*args, **kwargs):
+            raise InterimFault("broken")
+
+        monkeypatch.setattr("valor.normalise.interim_figures", boom)
+    code, _ = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1
+    assert snapshot(tmp_path) == before  # rows, the company's currency/detail, and the files
+    assert run(capsys, env, "accounts", "ACME", "--years", "3")[1] == accounts
+    assert run(capsys, env, "gaps", "ACME")[1] == gaps
+
+
+def test_a_stored_company_keeps_its_old_documents_when_a_later_fetch_fails(
+        capsys, env, tmp_path, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    before = snapshot(tmp_path)
+    late_failure(monkeypatch)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert snapshot(tmp_path) == before and len(before[1]) == 6
+
+
+# ---- what the run says, end to end ---------------------------------------------------------
+
+
+def seed_acme_facts(tmp_path, rows, **kw):
+    """Acme with its documents, but with these companyfacts rows instead."""
+    cache = tmp_path / "data" / "cache"
+    seed_acme(cache)
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=kw.get("filings", ACME_FILINGS))
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def quarter(concept, val, *, start="2021-10-01", end="2021-12-31", taxonomy="us-gaap", unit="USD"):
+    return dict(taxonomy=taxonomy, concept=concept, unit=unit, start=start, end=end, val=val,
+                accn="0000999999-22-000001", fy=2022, fp="Q1", form="10-Q", filed="2022-02-01")
+
+
+def test_an_interim_profit_whose_gate_was_not_checked_is_in_the_notes_and_in_gaps(
+        capsys, tmp_path):
+    from factories import acme_rows
+    env = seed_acme_facts(tmp_path, acme_rows() + [quarter("NetIncomeLoss", 4)])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert any("net_profit 2021-12-31 (interim)" in n and "not checked" in n for n in rep["notes"])
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    assert gaps["gate_unchecked"] == [{
+        "line_item": "net_profit", "fiscal_year": 2022, "period_end": "2021-12-31",
+        "interim": True, "gates": ["us-gaap:MinorityInterest"]}]
+
+
+def test_an_override_that_only_changes_interim_figures_is_applied_in_the_run_and_in_gaps(
+        capsys, tmp_path):
+    from factories import acme_rows
+    env = seed_acme_facts(tmp_path, acme_rows() + [quarter("Revenues", 31_000_000)])
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    run(capsys, env, "override", "ACME", "us-gaap:Revenues", "ebit", "--from", "2021-10-01",
+        "--to", "2021-12-31", "--reason", "only the quarter")  # no annual period end is in range
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    [row] = rep["overrides"]
+    assert (row["effect"], row["figures"]) == ("applied", 1)
+    [listed] = run(capsys, env, "gaps", "ACME")[1]["overrides"]
+    assert (listed["effect"], listed["figures"]) == ("applied", 1)
+
+
+def test_a_removed_override_is_not_listed_as_applied_in_the_run(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, created = run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "ebit", *ARGS)
+    run(capsys, env, "override", "remove", str(created["id"]))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["overrides"] == []
+
+
+def test_values_a_later_interim_figure_did_not_use_are_listed_in_gaps(capsys, tmp_path):
+    from factories import acme_rows
+    env = seed_acme_facts(tmp_path, acme_rows() + [
+        quarter("Revenues", 31_000_000), quarter("SalesRevenueNet", 30_000_000)])
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    [row] = [g for g in gaps["also_reported_not_used"] if g["fiscal_year"] == 2022]
+    assert row["line_item"] == "revenue" and row["also_reported"]
+
+
+def test_the_interim_summary_names_the_months_of_the_latest_period_only(capsys, tmp_path):
+    from factories import acme_interim_rows, acme_rows
+    six = dict(quarter("Revenues", 60, start="2021-10-01", end="2022-03-31"),
+               accn="0000999999-22-000002", fp="Q2", filed="2022-05-01")
+    env = seed_acme_facts(tmp_path, acme_rows() + acme_interim_rows() + [six])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["interim"]["months_to_date"] == [3, 9]  # the 6 months end earlier: not shown
+
+
+def test_only_the_asked_number_of_annual_reports_is_fetched(capsys, env):
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "2")
+    assert rep["fiscal_years"] == [2020, 2021] and rep["documents"] == 2
+    assert set(rep["extension_scan"]) == {ACCN[2020], ACCN[2021]}
+
+
+def test_a_filing_without_inline_xbrl_is_said(capsys, tmp_path):
+    seed_acme(tmp_path / "data" / "cache", inline=False)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert set(rep["extension_scan"].values()) == {"no_inline_xbrl"}
+    assert any("no inline XBRL" in n for n in rep["notes"])
+
+
+def test_more_unread_inline_facts_than_the_notes_show_are_counted(capsys, env, tmp_path):
+    odd = "".join(f'<ix:nonFraction name="acme:Odd{i}" contextRef="NOPE" unitRef="usd">1'
+                  "</ix:nonFraction>" for i in range(12))
+    reseed_document(tmp_path, 2021, acme_html(2021).replace(b"</p>", odd.encode() + b"</p>"))
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert sum("inline fact acme:Odd" in n for n in rep["notes"]) == 10
+    assert any("and 2 more inline facts" in n for n in rep["notes"])
+    assert len(run(capsys, env, "gaps", "ACME")[1]["unread_inline_facts"]) == 12
+
+
+def test_a_refusal_note_counts_the_documents_it_did_not_request(tmp_path):
+    from datetime import date
+
+    from valor.chart import load_us_gaap
+    from valor.http import CachedFetcher
+    from valor.pipeline import fetch_sec
+    from valor.sec.client import SecClient
+    from valor.store import Store
+
+    cache = tmp_path / "cache"
+    seed_acme(cache)
+    for year in (2019, 2020, 2021):
+        for suffix in (".body", ".meta.json"):
+            (cache / f"{cache_key(acme_document_url(year))}{suffix}").unlink()
+    fetcher = CachedFetcher(cache, user_agent="Test Agent test@example.com", min_interval=0,
+                            transport=lambda url, headers: (429, b""),
+                            today=lambda: date(2026, 10, 21))
+    chart, mapping = load_us_gaap()
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        report = fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, mapping,
+                           "0000999999", years=3)
+    finally:
+        store.close()
+    assert any("2 further documents were not requested" in n for n in report.notes)
+
+
+def test_the_cover_page_and_other_currency_notes_are_in_the_run(capsys, tmp_path):
+    from factories import acme_rows
+    eur = dict(concept="Revenues", unit="EUR", start="2020-10-01", end="2021-09-30", val=1,
+               accn=ACCN[2021], fy=2021, filed=FILED[2021])
+    env = seed_acme_facts(tmp_path, acme_rows() + [eur])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["dropped_other_currency"] == 1
+    assert any("1 facts in a currency other than USD" in n for n in rep["notes"])
+    assert any("no cover-page share count" in n for n in rep["notes"])
+
+
+def test_a_restated_year_shows_in_the_run_and_with_an_r_mark(capsys, tmp_path):
+    from factories import acme_rows
+    rows = [dict(r, val=r["val"] + 1_000_000) if (r["accn"] == ACCN[2021]
+            and r["concept"] == "Revenues" and r["end"] == "2020-09-30") else r
+            for r in acme_rows()]
+    env = seed_acme_facts(tmp_path, rows)
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["restated_years"] == [2020]
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    revenue = next(line for line in acc["lines"] if line["line_item"] == "revenue")["values"]
+    assert (revenue["2020"]["mark"], revenue["2021"]["mark"]) == ("✓R", "✓")
+
+
+def test_the_table_has_no_split_warning_when_the_cover_count_rules_a_split_out(capsys, tmp_path):
+    from factories import acme_rows
+    cover = dict(taxonomy="dei", concept="EntityCommonStockSharesOutstanding", unit="shares",
+                 end="2021-10-20", val=100, accn=ACCN[2021], fy=2021, filed=FILED[2021])
+    env = seed_acme_facts(tmp_path, acme_rows() + [cover])
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["share_count_check"] == "ok"
+    _, out = run(capsys, env, "accounts", "ACME", "--years", "3", "--table")
+    assert "Per-share lines" not in out
+
+
+def test_the_not_checked_count_counts_only_identities_that_could_not_be_checked(capsys, env):
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    listed = [r for r in gaps["identities_not_checked_or_failed"] if r["outcome"] == "not_checked"]
+    assert rep["not_checked"] == len(listed) > 0
+
+
+def test_an_override_needs_its_reason_dates_and_arguments(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run(capsys, env, "override", "ACME", "acme:X", "ebit", "--from", "2019-01-01",
+                    "--to", "2021-12-31")
+    assert code == 1 and err["error"] == "usage"
+
+
+def test_find_lists_the_scope_of_up_to_three_matches_and_only_names_beyond(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(1, "A", "Holdings One"), (2, "B", "Holdings Two"),
+                         (3, "C", "Holdings Three"), (4, "D", "Holdings Four")])
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    code, out = run(capsys, env, "find", "holdings")  # four: no submissions needed (none cached)
+    assert code == 0 and out["total"] == 4 and all("sic" not in c for c in out["candidates"])
+    for cik, ticker in ((1, "A"), (2, "B")):
+        seed_sec(cache, cik=cik, name="x", ticker=ticker, sic="3571",
+                 facts=facts_payload(cik, "x", []), filings=[])
+    seed_tickers(cache, [(1, "A", "Holdings One"), (2, "B", "Holdings Two")])
+    code, out = run(capsys, env, "find", "holdings")
+    assert code == 0 and [c["sic"] for c in out["candidates"]] == ["3571", "3571"]
+
+
+def test_a_run_online_without_a_user_agent_is_a_config_error(capsys, tmp_path):
+    code, err = run(capsys, {"VALOR_DATA_DIR": str(tmp_path / "data")}, "find", "acme")
+    assert code == 1 and err["error"] == "ConfigError"
+
+
+def test_a_window_year_no_filing_can_be_matched_to_is_noted_not_dropped(capsys, tmp_path):
+    from factories import acme_rows
+    filings = [dict(f, reportDate="") if f["accessionNumber"] == ACCN[2020] else f
+               for f in ACME_FILINGS]
+    env = seed_acme_facts(tmp_path, acme_rows(), filings=filings)
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    [key] = [k for k in rep["extension_scan"] if "2020-09-30" in k]
+    assert rep["extension_scan"][key].startswith("source_unavailable:")
+    assert rep["documents"] == 2
+    assert any("could not be fetched or matched" in n and "2020-09-30" in n for n in rep["notes"])
+
+
+def test_a_document_that_cannot_be_fetched_leaves_a_note(capsys, env, tmp_path):
+    for suffix in (".body", ".meta.json"):
+        (tmp_path / "data" / "cache" / f"{cache_key(acme_document_url(2020))}{suffix}").unlink()
+    _, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert rep["extension_scan"][ACCN[2020]].startswith("source_unavailable:")
+    assert any("could not be fetched or matched" in n and ACCN[2020] in n for n in rep["notes"])
+
+
+def test_an_input_error_inside_normalising_is_not_called_a_fault_of_the_program(
+        capsys, env, monkeypatch):
+    def boom(*args, **kwargs):
+        raise ValueError("year 20210 is out of range")
+
+    monkeypatch.setattr("valor.normalise.interim_figures", boom)
+    code, err = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 1 and err["error"] == "NormaliseError"
+    assert "out of range" in err["message"] and "fault of the program" not in err["message"]
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -11617,9 +12337,18 @@ Fichero `src/valor/marks.py`:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from valor.model import Fact, Flag, Status
 
 NO_VALUE = "—"
+# What each mark says, in the order the legend prints them (``valor accounts --table``).
+LEGEND = {
+    "✓": "official XBRL", "✓!": "official, its statement fails an identity", "E": "estimate",
+    "J": "judgement (override or judged mapping)", "R": "restated by a later filing",
+    "G": "minorities gate not checked", "S": "per-share basis of a restatement unknown",
+    NO_VALUE: "no value (the reason is in `valor gaps`)",
+}
 
 
 def _basis_unknown(fact: Fact) -> bool:
@@ -11636,7 +12365,7 @@ def mark(fact: Fact) -> str:
     Letters after it say what the figure carries, in this order: E estimate · J judgement (an
     override, or a mapping that is itself a judgement) · R restated by a later filing · G a
     minorities gate that could not be looked up for the year (``detail.gate_unchecked``: most
-    filers have no minorities, so the figure is kept, but it may be the parent's share) · B a
+    filers have no minorities, so the figure is kept, but it may be the parent's share) · S a
     restatement whose per-share basis is unknown (``detail.history``)."""
     if fact.value is None:
         return NO_VALUE
@@ -11651,8 +12380,21 @@ def mark(fact: Fact) -> str:
     if (fact.detail or {}).get("gate_unchecked"):
         suffix += "G"
     if _basis_unknown(fact):
-        suffix += "B"
+        suffix += "S"
     return base + suffix
+
+
+def legend(marks: Iterable[str]) -> str:
+    """One line explaining only the marks that appear in ``marks``."""
+    used: set[str] = set()
+    for m in marks:
+        if m == NO_VALUE:
+            used.add(NO_VALUE)
+            continue
+        base = "✓!" if m.startswith("✓!") else "✓"
+        used.add(base)
+        used.update(m[len(base):])
+    return "Marks: " + " · ".join(f"{k} {v}" for k, v in LEGEND.items() if k in used)
 ```
 
 Fichero `src/valor/pipeline.py`:
@@ -11665,12 +12407,14 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from valor.chart import Chart, Mapping
 from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
+from valor.interim import InterimFault
 from valor.model import Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import override_effects, overrides_for
@@ -11759,24 +12503,39 @@ def fetch_sec(
                               "financial data yet; nothing to analyse")
 
     company_id = f"sec:{sub.cik}"
-    existed = store.company(company_id) is not None
-    store.upsert_company(Company(company_id, sub.name, ticker=(sub.tickers or (None,))[0],
-                                 cik=sub.cik, sector_code=sub.sic, accounting_standard="us-gaap"))
-
-    try:  # the documents need the company row; a run that fails must not leave it behind
-        return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels, fetched_on,
-                          company_id, years)
+    docs_dir = Path(docs_dir)
+    docs_before = _files_under(docs_dir)
+    docs_dir_existed = docs_dir.exists()
+    try:
+        # One transaction for every write: a fetch that fails leaves the store exactly as it was
+        # (the old company, figures, gaps and documents, or nothing at all for a new company).
+        with store.atomic():
+            store.upsert_company(Company(
+                company_id, sub.name, ticker=(sub.tickers or (None,))[0], cik=sub.cik,
+                sector_code=sub.sic, accounting_standard="us-gaap"))
+            return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels,
+                              fetched_on, company_id, years)
     except BaseException:
-        if not existed:
-            _discard(store, company_id)
+        _remove_new_files(docs_dir, docs_before, docs_dir_existed)
         raise
 
 
-def _discard(store: Store, company_id: str) -> None:
-    with store.transaction() as db:
-        for table in ("fact", "gap", "document"):
-            db.execute(f"DELETE FROM {table} WHERE company_id = ?", (company_id,))
-        db.execute("DELETE FROM company WHERE company_id = ?", (company_id,))
+def _files_under(folder: Path) -> set[Path]:
+    return set(folder.rglob("*")) if folder.is_dir() else set()
+
+
+def _remove_new_files(folder: Path, before: set[Path], folder_existed: bool) -> None:
+    """Delete what this run wrote under the documents folder (files the run found are kept)."""
+    for path in sorted(_files_under(folder) - before, reverse=True):  # children first
+        try:
+            path.rmdir() if path.is_dir() else path.unlink()
+        except OSError:
+            pass
+    if not folder_existed:
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
 
 
 def _store_run(
@@ -11790,9 +12549,12 @@ def _store_run(
     extensions: list[RawFact] = []
     unread: list[dict[str, str]] = []
     refusal: str | None = None
+    matched: set[date] = set()
     for filing in sub.annual_filings():
         if filing.report_date not in window_ends:
             continue
+        assert filing.report_date is not None
+        matched.add(filing.report_date)
         if refusal is not None:  # the source said stop: no further request, and it is said
             scan[filing.accession] = (f"source_unavailable:not requested after the source "
                                       f"refused an earlier document ({refusal})")
@@ -11827,16 +12589,21 @@ def _store_run(
         scan[filing.accession] = "ok" if scanned.has_inline else "no_inline_xbrl"
         extensions.extend(scanned.facts)
         unread.extend(_unread_row(u, filing.accession) for u in scanned.unread)
+    for end in sorted(set(window_ends) - matched):  # a year of the window with no document to read
+        scan[f"period-end-{end.isoformat()}"] = (
+            f"source_unavailable:no annual filing in the submissions lists the period ending "
+            f"{end.isoformat()} (no reportDate, or its archive page is unreadable)")
     raw_all = raw + extensions
 
     overrides = overrides_for(store, company_id, include_removed=True)
     try:
         result = normalise(company_id, raw_all, chart, mapping, overrides=overrides, years=years,
                            source=Source.SEC_XBRL)
-    except ValueError as exc:  # the interim module cannot import NormaliseError (import cycle)
-        raise NormaliseError(f"inconsistent figures while normalising the annual or the interim "
-                             f"reports ({exc}); this is a fault of the program, not of the data"
-                             ) from exc
+    except InterimFault as exc:  # interim.py cannot import NormaliseError (import cycle)
+        raise NormaliseError(f"an invariant of the interim figures broke ({exc}): a fault of "
+                             "the program, not of the data") from exc
+    except ValueError as exc:  # e.g. a year out of range: the input, not the program
+        raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts, identity_results = check_integrity(result.facts, chart, mapping)
     gaps = extension_gaps(raw_all, overrides)
 
@@ -11860,14 +12627,26 @@ def _store_run(
     gate_unchecked = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year,
                        "gates": list(f.detail["gate_unchecked"])}
                       for f in facts if f.detail.get("gate_unchecked")]
+    gate_unchecked += [{"line_item": f.line_item, "fiscal_year": f.fiscal_year,
+                        "period_end": f.period_end, "interim": True,
+                        "gates": list(f.detail["gate_unchecked"])}
+                       for f in result.interim if f.detail.get("gate_unchecked")]
     if gate_unchecked:
-        notes.append("minorities gate not checked (the year has no balance sheet to look in; the "
+        notes.append("minorities gate not checked (no balance sheet at that date to look in; the "
                      "figure is kept, but it may be the parent's share): "
-                     + ", ".join(f"{g['line_item']} {g['fiscal_year']}" for g in gate_unchecked))
+                     + ", ".join(f"{g['line_item']} {g['period_end']} (interim)" if g.get("interim")
+                                 else f"{g['line_item']} {g['fiscal_year']}"
+                                 for g in gate_unchecked))
     if refusal is not None:
         skipped = sum(v.startswith("source_unavailable:not requested") for v in scan.values())
         notes.append(f"the source refused a document request ({refusal}); {skipped} further "
                      "documents were not requested")
+    unfetched = sorted(a for a, v in scan.items()
+                       if v.startswith("source_unavailable:") and "not requested" not in v)
+    if unfetched:
+        notes.append(f"{len(unfetched)} filings could not be fetched or matched to a period: "
+                     f"company-extension lines were not scanned for those years "
+                     f"({', '.join(unfetched)})")
     unscannable = sorted(a for a, v in scan.items() if v.startswith("unscannable:"))
     if unscannable:
         notes.append(f"{len(unscannable)} filings could not be scanned for company-extension "
@@ -11945,17 +12724,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from valor.chart import Chart, load_us_gaap
+from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
-from valor.marks import mark
+from valor.marks import NO_VALUE, legend, mark
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Source
 from valor.normalise import NormaliseError
 from valor.overrides import (
@@ -11968,9 +12749,12 @@ from valor.overrides import (
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
-from valor.store import Company, Store, StoreError
+from valor.store import AmbiguousCompany, Company, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
+MAX_YEARS = 100
+REDACTED = "<redacted>"
+_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 class CliError(Exception):
@@ -12006,11 +12790,25 @@ def _emit(payload: object) -> None:
     print(json.dumps(payload, indent=2, ensure_ascii=False, default=_json_default))
 
 
+def redact(text: str, secrets: Sequence[str | None]) -> str:
+    """No error line may carry the SEC User-Agent (it holds a contact address): the configured
+    string, in the spellings a library error may use, and anything that looks like an e-mail."""
+    for secret in sorted({s.strip() for s in secrets if s and s.strip()}, key=len, reverse=True):
+        for form in (secret, repr(secret)[1:-1], secret.encode("unicode_escape").decode()):
+            text = text.replace(form, REDACTED)
+    return _EMAIL.sub(REDACTED, text)
+
+
 # ---- helpers ---------------------------------------------------------------------------------
 
 
 def _resolve_stored(ctx: Context, ref: str) -> Company:
-    company = ctx.store.company(ref)
+    try:
+        company = ctx.store.company(ref)
+    except AmbiguousCompany as exc:
+        raise CliError("ambiguous", f"{exc}", EXIT_AMBIGUOUS, candidates=[
+            {"company_id": c.company_id, "name": c.name, "ticker": c.ticker}
+            for c in exc.matches]) from exc
     if company is None:
         raise CliError("not_fetched", f"{ref!r} has not been fetched yet: run `valor fetch {ref}`")
     return company
@@ -12087,13 +12885,16 @@ def _table(data: dict[str, Any]) -> str:
     out = [f"{data['company']} ({data['currency']}, millions unless per share)  "
            f"fetched {data['fetched_on']}",
            f"{'':34}" + "".join(f"{y:>14}" for y in years)]
+    marks: list[str] = []
     for line in data["lines"]:
         cells = []
         for y in years:
             cell = line["values"].get(str(y))
             if not cell or cell["value"] is None:
-                cells.append(f"{'—':>14}")
+                cells.append(f"{NO_VALUE:>14}")
+                marks.append(NO_VALUE)
                 continue
+            marks.append(cell["mark"])
             v = Decimal(cell["value"])
             shown = f"{v:,.2f}" if line["unit"] == "per_share" else f"{v / Decimal(10**6):,.1f}"
             cells.append(f"{shown + ' ' + cell['mark']:>14}")
@@ -12101,6 +12902,7 @@ def _table(data: dict[str, Any]) -> str:
     if data.get("share_count_check") != "ok":  # the ✓ of a per-share line would overstate it
         out.append(f"Per-share lines: split check {data.get('share_count_check')} (the cover-page "
                    "share count cannot rule out a split after the last annual report)")
+    out.append(legend(marks))
     return "\n".join(out)
 
 
@@ -12155,7 +12957,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
 def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
     rest = args.rest
     if rest and rest[0] == "remove":
-        if len(rest) != 2 or not rest[1].isdigit():
+        if len(rest) != 2 or not (rest[1].isascii() and rest[1].isdecimal()
+                                  and len(rest[1]) <= 18):
             raise CliError("usage", "usage: valor override remove <id>")
         removed = remove_override(ctx.store, int(rest[1]))
         company = ctx.store.company(removed.company_id)
@@ -12213,6 +13016,16 @@ class _Parser(argparse.ArgumentParser):
         raise CliError("usage", message)
 
 
+def _years(text: str) -> int:
+    try:
+        n = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if not 1 <= n <= MAX_YEARS:
+        raise argparse.ArgumentTypeError(f"--years must be from 1 to {MAX_YEARS}")
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = _Parser(prog="valor", description="value-analyst engine")
     sub = p.add_subparsers(dest="command", required=True)
@@ -12221,11 +13034,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_find)
     s = sub.add_parser("fetch", help="fetch, normalise, check and store a company")
     s.add_argument("company")
-    s.add_argument("--years", type=int, default=12)
+    s.add_argument("--years", type=_years, default=12)
     s.set_defaults(func=cmd_fetch)
     s = sub.add_parser("accounts", help="the stored chart of accounts, line items x years")
     s.add_argument("company")
-    s.add_argument("--years", type=int, default=10)
+    s.add_argument("--years", type=_years, default=10)
     s.add_argument("--table", action="store_true")
     s.set_defaults(func=cmd_accounts)
     s = sub.add_parser("gaps", help="what is missing, disputed or unmapped")
@@ -12247,27 +13060,37 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None],
+          **extra: Any) -> int:
+    _emit({"error": code, "message": redact(message, secrets), **extra})
+    return exit_code
+
+
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
+    environ = os.environ if env is None else env
+    secrets: list[str | None] = [environ.get("VALOR_SEC_USER_AGENT")]
     try:
         args = build_parser().parse_args(argv)
-        ctx = build_context(load_config(env))
+        config = load_config(env)
+        secrets.append(config.sec_user_agent)
+        ctx = build_context(config)
         try:
             args.func(ctx, args)
         finally:
             ctx.store.close()
     except CliError as exc:
-        _emit({"error": exc.code, "message": str(exc), **exc.extra})
-        return exc.exit_code
+        return _fail(exc.code, str(exc), exc.exit_code, secrets, **exc.extra)
     except OutOfScope as exc:
-        _emit({"error": "out_of_scope", "message": str(exc)})
-        return EXIT_OUT_OF_SCOPE
+        return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets)
     except NoAnnualReports as exc:
-        _emit({"error": "no_annual_reports", "message": str(exc)})
-        return EXIT_ERROR
+        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets)
     except (ConfigError, OverrideError, UnsupportedQuery, FetchError, NormaliseError, StoreError,
-            sqlite3.Error) as exc:
-        _emit({"error": type(exc).__name__, "message": str(exc)})
-        return EXIT_ERROR
+            ChartError, sqlite3.Error, OSError) as exc:
+        return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
+    except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
+        if environ.get("VALOR_DEBUG"):
+            raise
+        return _fail(type(exc).__name__, str(exc), EXIT_ERROR, secrets)
     return EXIT_OK
 
 
@@ -12282,7 +13105,7 @@ if __name__ == "__main__":
 .venv/bin/ruff check .
 ```
 
-Esperado: `65 passed` y `All checks passed!`.
+Esperado: `118 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 

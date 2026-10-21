@@ -12,6 +12,7 @@ from lxml import html as lxml_html
 
 from valor.http import CachedFetcher
 from valor.store import Document, Store
+from valor.text_encoding import bom_codec
 
 # Memory cost: the parsed tree is roughly 10-15x the document, so the cap can need several GB.
 MAX_DOCUMENT_BYTES = 200_000_000
@@ -26,8 +27,6 @@ _DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
 # a space, the other C0 controls, DEL and the U+FFFE/U+FFFF non-characters are dropped.
 _SEPARATORS = re.compile("[\x0b\x0c\x1c-\x1f]")
 _CONTROLS = re.compile("[\x00-\x08\x0e-\x1b\x7f\ufffe\uffff]")
-_BOMS = ((b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
-         (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
 _FOLD = str.maketrans({
     "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
@@ -55,11 +54,6 @@ def fold_typography(text: str) -> str:
 def normalise_for_match(text: str) -> str:
     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
     return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
-
-
-def bom_codec(raw: bytes) -> str | None:
-    """The codec of a UTF-16/32 byte-order mark, if the document starts with one."""
-    return next((codec for bom, codec in _BOMS if raw.startswith(bom)), None)
 
 
 def _clean(text: str | None) -> str | None:
@@ -104,8 +98,9 @@ def html_to_text(raw: bytes) -> str:
         if deep or entry.level == etree.ErrorLevels.FATAL:  # the parser stopped: text incomplete
             raise (DocumentTooDeep if deep else DocumentTooLarge)(entry.message)
     for el in doc.iter():  # numeric references (&#12;, &#xFFFE;) only appear after parsing
+        el.tail = _clean(el.tail)  # also after a comment or an instruction
         if isinstance(el.tag, str):
-            el.text, el.tail = _clean(el.text), _clean(el.tail)
+            el.text = _clean(el.text)
     for bad in [el for el in doc.iter() if isinstance(el.tag, str)
                 and (el.tag.lower() in _DROPPED or _hidden(el))]:
         parent = bad.getparent()

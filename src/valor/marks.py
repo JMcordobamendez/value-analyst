@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from valor.model import Fact, Flag, Status
 
 NO_VALUE = "—"
+# What each mark says, in the order the legend prints them (``valor accounts --table``).
+LEGEND = {
+    "✓": "official XBRL", "✓!": "official, its statement fails an identity", "E": "estimate",
+    "J": "judgement (override or judged mapping)", "R": "restated by a later filing",
+    "G": "minorities gate not checked", "S": "per-share basis of a restatement unknown",
+    NO_VALUE: "no value (the reason is in `valor gaps`)",
+}
 
 
 def _basis_unknown(fact: Fact) -> bool:
@@ -21,7 +30,7 @@ def mark(fact: Fact) -> str:
     Letters after it say what the figure carries, in this order: E estimate · J judgement (an
     override, or a mapping that is itself a judgement) · R restated by a later filing · G a
     minorities gate that could not be looked up for the year (``detail.gate_unchecked``: most
-    filers have no minorities, so the figure is kept, but it may be the parent's share) · B a
+    filers have no minorities, so the figure is kept, but it may be the parent's share) · S a
     restatement whose per-share basis is unknown (``detail.history``)."""
     if fact.value is None:
         return NO_VALUE
@@ -36,5 +45,18 @@ def mark(fact: Fact) -> str:
     if (fact.detail or {}).get("gate_unchecked"):
         suffix += "G"
     if _basis_unknown(fact):
-        suffix += "B"
+        suffix += "S"
     return base + suffix
+
+
+def legend(marks: Iterable[str]) -> str:
+    """One line explaining only the marks that appear in ``marks``."""
+    used: set[str] = set()
+    for m in marks:
+        if m == NO_VALUE:
+            used.add(NO_VALUE)
+            continue
+        base = "✓!" if m.startswith("✓!") else "✓"
+        used.add(base)
+        used.update(m[len(base):])
+    return "Marks: " + " · ".join(f"{k} {v}" for k, v in LEGEND.items() if k in used)

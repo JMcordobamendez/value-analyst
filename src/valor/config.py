@@ -80,7 +80,11 @@ def _parse_offline(env_value: str | None, file_value: object) -> bool:
 
 def require_user_agent(config: Config) -> str:
     """The SEC requires a descriptive User-Agent with a contact address."""
-    ua = config.sec_user_agent
+    ua = (config.sec_user_agent or "").strip()  # a trailing newline or CRLF from a file
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in ua):
+        raise ConfigError(
+            "the SEC User-Agent contains a control character (a tab, a line break...); it is not "
+            "shown here. Set VALOR_SEC_USER_AGENT on one clean line.")
     if not ua or not ua.isascii() or not re.search(r"[^@\s]+@[^@\s]+", ua):
         raise ConfigError(
             "SEC needs a descriptive User-Agent with an ASCII contact address. Set "
