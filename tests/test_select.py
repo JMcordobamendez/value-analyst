@@ -318,3 +318,97 @@ def test_an_abandoned_concept_with_the_same_value_beside_the_chosen_one_is_not_l
                                 obs(RFCC.concept, "100000000", "B", "2021-11-01")]),
                         (REV, [obs(REV.concept, "100000000", "A", "2020-11-01")])])
     assert sel.status == OK and sel.shadowed == [] and sel.history == []
+
+
+def test_a_current_wider_concept_tagged_in_the_old_filing_keeps_the_narrow_one_out_of_history():
+    # Revenues (rank 1) is still tagged in the newest 10-K; SalesRevenueGoodsNet (rank 4), tagged
+    # only in the old one, is a component measure: never an earlier version of the figure.
+    new = Candidate("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", rank=0)
+    wide = Candidate("us-gaap:Revenues", rank=1)
+    narrow = Candidate("us-gaap:SalesRevenueGoodsNet", rank=4)
+    pairs = [(new, [obs(new.concept, "900000000", "K18", "2019-02-15")]),
+             (wide, [obs(wide.concept, "1000000000", "K17", "2018-02-15"),
+                     obs(wide.concept, "1000000000", "K18", "2019-02-15")]),
+             (narrow, [obs(narrow.concept, "800000000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second
+    assert first.status == OK and first.history == []
+    assert [(s["concept"], s["why"]) for s in first.shadowed] == [
+        (wide.concept, "lower_rank"), (narrow.concept, "older_filing")]
+
+
+def test_same_rank_abandoned_concepts_that_disagree_in_one_old_filing_are_listed_not_folded():
+    new = Candidate("us-gaap:New", rank=0)
+    x = Candidate("us-gaap:AbandonedX", rank=1)
+    y = Candidate("us-gaap:AbandonedY", rank=1)
+    pairs = [(new, [obs(new.concept, "900000000", "K18", "2019-02-15")]),
+             (x, [obs(x.concept, "1000000000", "K17", "2018-02-15")]),
+             (y, [obs(y.concept, "1100000000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == OK and first.history == []
+    assert [(s["concept"], s["why"]) for s in first.shadowed] == [
+        (x.concept, "older_filing"), (y.concept, "older_filing")]
+
+
+def test_a_concept_ever_reported_beside_the_chosen_one_is_never_history():
+    # Revenues 466 alone in K13, then 466 beside RFCC 460 in K14, RFCC alone in K15: Revenues is a
+    # different measure all along, so even its K13 report stays out of the restatement chain.
+    sel = select_value([
+        (REV, [obs(REV.concept, "466000000000", "K13", "2014-03-01"),
+               obs(REV.concept, "466000000000", "K14", "2015-03-01")]),
+        (RFCC, [obs(RFCC.concept, "460000000000", "K14", "2015-03-01"),
+                obs(RFCC.concept, "460000000000", "K15", "2016-03-01")])])
+    assert sel.status == OK and sel.history == []
+    assert sel.shadowed == [{"concept": REV.concept, "value": "466000000000", "document": "K14",
+                             "why": "older_filing"}]
+
+
+def test_a_gated_candidate_with_no_values_is_simply_unusable():
+    income = Candidate("us-gaap:NetIncomeLoss", rank=1, unless_tagged=("us-gaap:MinorityInterest",))
+    other = Candidate("us-gaap:ProfitLoss", rank=0)
+    pairs = [(income, []), (other, [obs(other.concept, "25000000", "B", "2021-11-01")])]
+    usable, dropped = split_gated(pairs, lambda gate, accn: True)
+    assert dropped == [] and [c.concept for c, o in usable if o] == [other.concept]
+
+
+def test_the_pooled_chain_may_live_in_the_concept_that_sorts_last():
+    a = Candidate("us-gaap:ATied", rank=0)
+    z = Candidate("us-gaap:ZTied", rank=0)
+    pairs = [(a, [obs(a.concept, "5000000", "B", "2021-11-01")]),
+             (z, [obs(z.concept, "4000000", "A", "2020-11-01"),
+                  obs(z.concept, "5000000", "B", "2021-11-01")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == RESTATED
+    assert first.original.value == Decimal("4000000")
+
+
+def test_the_selection_does_not_depend_on_the_input_order():
+    a = Candidate("us-gaap:ATied", rank=0)
+    z = Candidate("us-gaap:ZTied", rank=0)
+    conflicted = [(a, [obs(a.concept, "100000000", "A1", "2021-11-01"),
+                       obs(a.concept, "90000000", "A2", "2021-11-01")]),
+                  (z, [obs(z.concept, "70000000", "Z1", "2021-11-01"),
+                       obs(z.concept, "60000000", "Z2", "2021-11-01")])]
+    first, second = _both_orders(conflicted)
+    assert first == second and first.reason == "conflict:filings:us-gaap:ATied"
+    w1 = Candidate("us-gaap:Wide1", rank=2)
+    w2 = Candidate("us-gaap:Wide2", rank=2)
+    shadows = [(RFCC, [obs(RFCC.concept, "100000000", "A", "2021-11-01")]),
+               (w1, [obs(w1.concept, "110000000", "A", "2021-11-01")]),
+               (w2, [obs(w2.concept, "120000000", "A", "2021-11-01")])]
+    first, second = _both_orders(shadows)
+    assert first == second and [s["concept"] for s in first.shadowed] == [w1.concept, w2.concept]
+
+
+def test_tied_concepts_that_agree_pairwise_but_not_all_together_conflict_across_concepts():
+    # 99.6M ~ 100.0M and 100.0M ~ 100.4M, but 99.6M !~ 100.4M (same_value is not transitive)
+    a = Candidate("us-gaap:A", rank=0)
+    b = Candidate("us-gaap:B", rank=0)
+    c = Candidate("us-gaap:C", rank=0)
+    pairs = [(a, [obs(a.concept, "100000000", "Z", "2021-11-01")]),
+             (b, [obs(b.concept, "100400000", "X", "2021-11-01")]),
+             (c, [obs(c.concept, "99600000", "Y", "2021-11-01")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == CONFLICT and first.chosen is None
+    assert first.reason == "conflict:concepts"
+    assert {alt["concept"] for alt in first.alternatives} == {b.concept, c.concept}

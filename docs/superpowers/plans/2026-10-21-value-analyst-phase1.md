@@ -41,10 +41,10 @@ Todas las tareas las cumplen implícitamente; los valores salen de la spec.
 5. **«Empresa financiera» = SIC 6000–6799**, incluidos los 65xx (inmobiliarias) hasta que el Plan 5 decida. Fondos de clientes y efectivo restringido no hacen financiera a una empresa (decisión 20): el Plan 5 comprobará que Pluxee no se excluye por esto.
 6. **Una identidad que falla marca como `official_inconsistent` todas las cifras `official` de ese estado financiero y ese año**, con `detail.failed_identities`. No intenta adivinar cuál de las cifras es la mala.
 7. **Variantes de identidad para emisores sin minoritarios** (`skip_if_untagged` / `only_if_untagged`): si no etiquetan `total_equity` ni `minorities_bs`, el balance se comprueba con `equity_attrib`. Sin esto, un balance descuadrado pasaba sin ser comprobado. Y el fetch dice qué identidades **pasaron** (`identities_passed`), no solo cuáles fallaron: una identidad cuyo dato falta se omite, no se aprueba.
-8. **Overrides sin aprobación (spec `337b8ea`), que ganan al mapeo y dicen su efecto.** `valor override <empresa> <concepto|etiqueta> <línea> --from --to --reason "…" [--semantic] [--sign 1|-1]` crea la override activa. (a) `--semantic` guarda un booleano que sale en cada cifra (`detail.override_semantic`) y en `gaps`. (b) El **signo** ya no está fijado a +1: por omisión es el de la primera candidata de la línea (`Mapping.default_sign`: un capex etiquetado en positivo sale negativo), y `--sign` lo fuerza. (c) Dos overrides activas con la misma empresa, clave y periodos se rechazan, y una retirada libera su clave. (d) `remove` es baja lógica; se conserva la fila marcada para que sus cifras digan `missing:no_mapping` (y no «sin etiquetar») y `gaps` siga mostrando la historia. (e) **Una override tiene rango `-1`**: gana a todo candidato del mapeo y sustituye al candidato del mismo concepto, así que da la cifra también cuando la línea estaba en conflicto o el concepto ya figuraba en el mapeo, y **siempre lleva la marca J** (la segunda revisión encontró que una override que coincidía con un concepto estándar no la llevaba y que sobre una línea en conflicto decía «aplicada» sin cambiar nada). Lo que desplaza queda en `detail.shadowed`. (f) **Una override que no cambia nada lo dice**: `override_effects` cuenta las cifras con su `override_id` y el informe del `fetch` y `gaps` dan `figures` y `effect` (`applied`, `no_effect` con el motivo, `inactive` para una clave de etiqueta de PDF —solo vale en el Plan 6—, `removed`); `valor override` no promete «se aplicará» si la clave es de etiqueta. Una fecha mal escrita es un `OverrideError`. No hay barrera técnica alguna entre el modelo y la base de datos (comparten usuario Unix): lo que se defiende es la visibilidad y el ataque posterior, que es lo que la spec decidió.
+8. **Overrides sin aprobación (spec `337b8ea`), que ganan al mapeo y dicen su efecto.** `valor override <empresa> <concepto|etiqueta> <línea> --from --to --reason "…" [--semantic] [--sign 1|-1]` crea la override activa. (a) `--semantic` guarda un booleano que sale en cada cifra (`detail.override_semantic`) y en `gaps`. (b) El **signo** ya no está fijado a +1: por omisión es el de la primera candidata de la línea (`Mapping.default_sign`: un capex etiquetado en positivo sale negativo), y `--sign` lo fuerza. (c) Dos overrides activas con la misma empresa, clave y periodos se rechazan, y una retirada libera su clave. (d) `remove` es baja lógica; se conserva la fila marcada para que sus cifras digan `missing:no_mapping` (y no «sin etiquetar») y `gaps` siga mostrando la historia. (e) **Una override tiene rango `-1`**: gana a todo candidato del mapeo y sustituye al candidato del mismo concepto, así que da la cifra también cuando la línea estaba en conflicto o el concepto ya figuraba en el mapeo, y **siempre lleva la marca J** (la segunda revisión encontró que una override que coincidía con un concepto estándar no la llevaba y que sobre una línea en conflicto decía «aplicada» sin cambiar nada). Lo que desplaza queda en `detail.shadowed` con `why = overridden`. (f) **Una override que no cambia nada lo dice**: `override_effects` cuenta las cifras con su `override_id` y el informe del `fetch` y `gaps` dan `figures` y `effect` (`applied`, `no_effect` con el motivo, `inactive` para una clave de etiqueta de PDF —solo vale en el Plan 6—, `removed`); `valor override` no promete «se aplicará» si la clave es de etiqueta. Una fecha mal escrita es un `OverrideError`. No hay barrera técnica alguna entre el modelo y la base de datos (comparten usuario Unix): lo que se defiende es la visibilidad y el ataque posterior, que es lo que la spec decidió.
 9. **Inline XBRL solo para la exploración de extensiones.** Los informes sin inline XBRL (antes de 2019–2021) quedan anotados como `no_inline_xbrl`; el rastreo de la instancia XBRL anterior a iXBRL se deja al Plan 5. El parser se prueba, además de con HTML sintético, con **un documento principal real de Apple** (FY2023, recortado a la cabecera y a los hechos), guardado con los datos congelados.
 10. **Solo se usan informes anuales** (`10-K`, `10-K405`, `10-KT`, `20-F`, `40-F`; las enmiendas `/A` cuentan para elegir valores pero no para etiquetar años). Los periodos de transición de `10-KT` no duran 12 meses y por tanto no entran como año (350–380 días, con pruebas en 349/350/380/381 días); el Plan 2 los marcará en las medias. Los hechos de **10-Q** no se usan para la serie anual (un 10-Q repite el balance de cierre del año anterior y acabaría siendo «el informe más reciente» de ese periodo); sí se guardan aparte (decisión 19).
-11. **Reexpresión (es la regla de la spec `83bd1b9`, con precisiones).** Un periodo en varios informes: gana el más reciente. El rango de un informe es (fecha de presentación, si es enmienda): un 10-K/A sustituye al original aunque se presente el mismo día. (a) Valores distintos entre informes sucesivos son `restated` y se conserva **toda la cadena** (`detail.history`: concepto, valor e informe de cada valor distinto, el original el primero, más `original_value`, `original_document` y `restated_in`); A, luego B, luego C **no es un conflicto**, cada informe corrige al anterior (la primera versión de este plan lo trataba como `conflict`: con datos reales, siete líneas de Coca-Cola 2017 y el `other_investing` de Apple 2021 salían en conflicto; ahora son `restated` y hay celdas doradas que lo exigen). Un valor que vuelve al original (A, B, A) sigue siendo `restated`, con `detail.reverted`. (b) Solo es `conflict` que informes **del mismo rango** den valores distintos, y la lista contiene los valores que discrepan, con su informe. (c) Un concepto que el emisor abandonó (`Revenues` → `RevenueFromContract…`) es historia: sus valores entran en la cadena del concepto vigente, **salvo** los de un informe que reportó los dos a la vez (entonces eran dos medidas y el viejo se lista en `shadowed` con `why = older_filing`). (d) Entre conceptos, véase la decisión 16.
+11. **Reexpresión (es la regla de la spec `83bd1b9`, con precisiones).** Un periodo en varios informes: gana el más reciente. El rango de un informe es (fecha de presentación, si es enmienda): un 10-K/A sustituye al original aunque se presente el mismo día. (a) Valores distintos entre informes sucesivos son `restated` y se conserva **toda la cadena** (`detail.history`: concepto, valor e informe de cada valor distinto, el original el primero, más `original_value`, `original_document` y `restated_in`); A, luego B, luego C **no es un conflicto**, cada informe corrige al anterior (la primera versión de este plan lo trataba como `conflict`: con datos reales, siete líneas de Coca-Cola 2017 y el `other_investing` de Apple 2021 salían en conflicto; ahora son `restated` y hay celdas doradas que lo exigen). Un valor que vuelve al original (A, B, A) sigue siendo `restated`, con `detail.reverted`. (b) Solo es `conflict` que informes **del mismo rango** den valores distintos, y la lista contiene los valores que discrepan, con su informe. (c) Un concepto que el emisor abandonó (`Revenues` → `RevenueFromContract…`) es historia: sus valores entran en la cadena del concepto vigente, con dos límites: en cada informe antiguo solo entran los del concepto de mejor rango de los que ese informe etiquetó (contando los vigentes) y solo si los de ese rango coinciden entre sí, y **nunca** los de un concepto que algún informe reportó a la vez que el elegido (eran dos medidas): ese se lista en `shadowed` con `why = older_filing`. (d) Entre conceptos, véase la decisión 16.
 12. **Splits.** Los detecta el motor, no una lista externa. (a) Entre informes anuales consecutivos: un salto de recuento de acciones con ratio redondo delimita el evento (fecha del informe anterior, fecha del posterior); las cifras por acción se ajustan por el factor de base, o salen `missing` con `reason = split_adjustment_unknown` si caen dentro del intervalo. Una diferencia explicada por el split no se marca `restated` (`detail.split_restated`). (b) **Después del último informe anual** no hay segundo informe donde ver el salto: se compara `dei:EntityCommonStockSharesOutstanding` de la portada más reciente con el recuento de **la portada del propio último informe anual** (`COVER_JUMP = 1,4`, es decir, desde 3:2; antes se tomaba la portada más antigua que hubiera, lo que culpaba a un trimestre de un split anterior). Si ese informe no tiene recuento en la portada, o tiene varios distintos (dos clases de acciones), el resultado es `not_available`. Resultado `ok`, `jump` (todas las cifras por acción salen `missing:split_adjustment_unknown`) o `not_available`; queda en `company.detail.share_count_check`, en el informe del `fetch`, en `accounts` y, si no es `ok`, en una nota al pie de `--table`. **Desviación de vocabulario:** la spec dice que un año sin ajuste establecido es `unknown`; `unknown` no es un estado de la spec, así que aquí es `missing` con ese motivo. **Límites declarados (están en el README):** un emisor con varias clases de acciones (GOOGL) da `not_available`, un split inferior a 1,4 (5 por 4) da `ok` y no se ve, y una recompra o una adquisición muy grande puede parecer un split (falso positivo: las cifras por acción lo dicen en vez de adivinar); el Plan 2 lo cruza con el historial de splits de la fuente de cotización y se niega a mezclar cifras por acción con una cotización si `share_count_check` no es `ok`.
 13. **Fallo total de la fuente.** Si `companyfacts` no se puede bajar (o llega truncado o con otra forma), `fetch` falla con un error JSON que nombra la entrada de caché que borrar y no guarda nada. La spec («Errors») dice que los años afectados son `missing` con `source_unavailable` y que la ejecución continúa. **No lo contradice** en lo que la regla protege —un hueco se declara con su causa y nunca se rellena ni se calla—, y se cumple a la letra donde hay algo que continuar: documentos no descargables y páginas de archivo ilegibles quedan como `source_unavailable` por año/anotación y el `fetch` sigue. Lo que sí es una lectura propia: si lo único que falla es `companyfacts`, no hay ningún dato con el que seguir, y escribir «todos los años `missing`» **borraría datos buenos de un `fetch` anterior** (`replace_facts` sustituye); por eso se para con el error. Se lo señalo a Josemi como ambigüedad de la spec.
 14. **Aún no hay registro de cambios de base contable** (`basis_break`: IFRS 16, ASC 842, IFRS 15…). La marca existe en el modelo, pero nada la activa en este plan; la spec pide registrar esos eventos por empresa y año y marcar las medias que los cruzan. Está en la hoja de ruta: eventos US GAAP en el Plan 2 (métricas) e IFRS en el Plan 5, con el año de adopción de la NIIF 16 como prueba (spec, «Testing»).
@@ -4565,7 +4565,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 11: Años fiscales del emisor y elección de valores
 
-Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **informe**, no el hecho: la comparativa de 2020 dentro del 10-K de 2021 trae `fy = 2021`. La etiqueta de un periodo se toma del informe anual cuyo propio periodo es ese (el caso del cierre en enero, que `end.year` etiquetaría un año tarde, lo ejercita la Task 14). (2) Un mismo periodo aparece en varios informes y la elección tiene dos preguntas separadas. **¿Qué informe?** Gana el más reciente; los valores anteriores son la historia de una reexpresión (`restated`, con `history`: la cadena entera, el original el primero). Reexpresiones sucesivas (A, luego B, luego C; Coca-Cola 2017) siguen siendo `restated`: cada informe corrige al anterior. Solo es `conflict` que informes **del mismo rango** (presentados el mismo día y ambos originales, o ambos enmiendas) den valores distintos; un 10-K/A sustituye al original (decisión 11). **¿Qué concepto?** Gana el de mayor rango entre los que reporta el informe más reciente; los de rango menor con otro valor se listan en `shadowed` (`lower_rank`), y solo dos conceptos del **mismo** rango con valores distintos son un `conflict`. Uno que el emisor abandonó es historia del vigente (decisión 11), y una condición `unless_tagged` que descarta un valor deja su rastro (`gate:<concepto>`): ningún valor reportado desaparece en silencio. Los límites de 350 y 380 días se prueban en 349, 350, 380 y 381.
+Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **informe**, no el hecho: la comparativa de 2020 dentro del 10-K de 2021 trae `fy = 2021`. La etiqueta de un periodo se toma del informe anual cuyo propio periodo es ese (el caso del cierre en enero, que `end.year` etiquetaría un año tarde, lo ejercita la Task 14). (2) Un mismo periodo aparece en varios informes y la elección tiene dos preguntas separadas. **¿Qué informe?** Gana el más reciente; los valores anteriores son la historia de una reexpresión (`restated`, con `history`: la cadena entera, el original el primero). Reexpresiones sucesivas (A, luego B, luego C; Coca-Cola 2017) siguen siendo `restated`: cada informe corrige al anterior. Solo es `conflict` que informes **del mismo rango** (presentados el mismo día y ambos originales, o ambos enmiendas) den valores distintos; un 10-K/A sustituye al original (decisión 11). **¿Qué concepto?** Gana el de mayor rango entre los que reporta el informe más reciente; los de rango menor con otro valor se listan en `shadowed` (`lower_rank`), y solo dos conceptos del **mismo** rango con valores distintos son un `conflict`. Uno que el emisor abandonó es historia del vigente (decisión 11) con dos límites: en cada informe antiguo solo cuenta el concepto de mejor rango de los que ese informe etiquetó (los vigentes de rango mejor cuentan) y solo si los de ese rango coinciden entre sí, y el que algún informe reportó **junto al elegido** es otra medida y nunca es historia (se lista en `shadowed`, `older_filing`); una override (rango -1) rige mientras algún informe reporte su concepto, y lo que otros conceptos dicen distinto se lista con `why = overridden`. Además, una condición `unless_tagged` que descarta un valor deja su rastro (`gate:<concepto>`): ningún valor reportado desaparece en silencio. Los límites de 350 y 380 días se prueban en 349, 350, 380 y 381.
 
 **Files:**
 - Create: `src/valor/periods.py`, `src/valor/select.py`
@@ -4573,7 +4573,7 @@ Dos trampas de los datos de la SEC viven aquí. (1) `fy` y `fp` describen el **i
 
 **Interfaces:**
 - Consumes: `RawFact`, `ANNUAL_FORMS` (Task 10); `Candidate` (Task 9); `same_value` (Task 6).
-- Produces: `is_annual_form(form)`, `is_annual_duration(start, end)` (350–380 días: cubre los años de 52/53 semanas), `YearLabels(own, annual_ends)` con `label(end) -> (año, derivado)`, `build_year_labels(raw_facts) -> YearLabels`; `Obs(concept, value, accession, filed, start, amendment)`, `Resolved` (con los valores distintos), `Selection` (con `history`, la cadena de reexpresiones, y `shadowed`, los valores que no se usaron y por qué), `resolve_filings(observations) -> Resolved`, `split_gated(per_candidate, tagged_in) -> (usables, descartados)` (aplica las condiciones `unless_tagged` y devuelve el rastro de lo que dejaron fuera) y `select_value(per_candidate) -> Selection | None`; constantes `OK`, `RESTATED`, `CONFLICT`, `LOWER_RANK`, `OLDER_FILING`.
+- Produces: `is_annual_form(form)`, `is_annual_duration(start, end)` (350–380 días: cubre los años de 52/53 semanas), `YearLabels(own, annual_ends)` con `label(end) -> (año, derivado)`, `build_year_labels(raw_facts) -> YearLabels`; `Obs(concept, value, accession, filed, start, amendment)`, `Resolved` (con los valores distintos), `Selection` (con `history`, la cadena de reexpresiones, y `shadowed`, los valores que no se usaron y por qué), `resolve_filings(observations) -> Resolved`, `split_gated(per_candidate, tagged_in) -> (usables, descartados)` (aplica las condiciones `unless_tagged` y devuelve el rastro de lo que dejaron fuera) y `select_value(per_candidate) -> Selection | None`; constantes `OK`, `RESTATED`, `CONFLICT`, `LOWER_RANK`, `OLDER_FILING`, `OVERRIDDEN`.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -4705,6 +4705,16 @@ def test_two_originals_for_the_same_period_filed_the_same_day_label_deterministi
     b = flow("Revenues", "2019-10-01", "2020-09-30", 1, "A-2", 2021, "2020-11-01")
     assert build_year_labels([a, b]).label(D("2020-09-30")) == (2020, False)
     assert build_year_labels([b, a]).label(D("2020-09-30")) == (2020, False)
+
+
+def test_a_cover_page_date_after_the_period_end_does_not_move_the_filings_label():
+    facts = [
+        flow("Revenues", "2020-10-01", "2021-09-30", 1, "A21", 2021, "2021-11-01"),
+        inst("EntityCommonStockSharesOutstanding", "2021-10-25", 1, "A21", 2021, "2021-11-01"),
+    ]
+    labels = build_year_labels(facts)
+    assert labels.label(D("2021-09-30")) == (2021, False)
+    assert D("2021-10-25") not in labels.own
 ```
 
 Fichero `tests/test_select.py`:
@@ -5030,6 +5040,100 @@ def test_an_abandoned_concept_with_the_same_value_beside_the_chosen_one_is_not_l
                                 obs(RFCC.concept, "100000000", "B", "2021-11-01")]),
                         (REV, [obs(REV.concept, "100000000", "A", "2020-11-01")])])
     assert sel.status == OK and sel.shadowed == [] and sel.history == []
+
+
+def test_a_current_wider_concept_tagged_in_the_old_filing_keeps_the_narrow_one_out_of_history():
+    # Revenues (rank 1) is still tagged in the newest 10-K; SalesRevenueGoodsNet (rank 4), tagged
+    # only in the old one, is a component measure: never an earlier version of the figure.
+    new = Candidate("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", rank=0)
+    wide = Candidate("us-gaap:Revenues", rank=1)
+    narrow = Candidate("us-gaap:SalesRevenueGoodsNet", rank=4)
+    pairs = [(new, [obs(new.concept, "900000000", "K18", "2019-02-15")]),
+             (wide, [obs(wide.concept, "1000000000", "K17", "2018-02-15"),
+                     obs(wide.concept, "1000000000", "K18", "2019-02-15")]),
+             (narrow, [obs(narrow.concept, "800000000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second
+    assert first.status == OK and first.history == []
+    assert [(s["concept"], s["why"]) for s in first.shadowed] == [
+        (wide.concept, "lower_rank"), (narrow.concept, "older_filing")]
+
+
+def test_same_rank_abandoned_concepts_that_disagree_in_one_old_filing_are_listed_not_folded():
+    new = Candidate("us-gaap:New", rank=0)
+    x = Candidate("us-gaap:AbandonedX", rank=1)
+    y = Candidate("us-gaap:AbandonedY", rank=1)
+    pairs = [(new, [obs(new.concept, "900000000", "K18", "2019-02-15")]),
+             (x, [obs(x.concept, "1000000000", "K17", "2018-02-15")]),
+             (y, [obs(y.concept, "1100000000", "K17", "2018-02-15")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == OK and first.history == []
+    assert [(s["concept"], s["why"]) for s in first.shadowed] == [
+        (x.concept, "older_filing"), (y.concept, "older_filing")]
+
+
+def test_a_concept_ever_reported_beside_the_chosen_one_is_never_history():
+    # Revenues 466 alone in K13, then 466 beside RFCC 460 in K14, RFCC alone in K15: Revenues is a
+    # different measure all along, so even its K13 report stays out of the restatement chain.
+    sel = select_value([
+        (REV, [obs(REV.concept, "466000000000", "K13", "2014-03-01"),
+               obs(REV.concept, "466000000000", "K14", "2015-03-01")]),
+        (RFCC, [obs(RFCC.concept, "460000000000", "K14", "2015-03-01"),
+                obs(RFCC.concept, "460000000000", "K15", "2016-03-01")])])
+    assert sel.status == OK and sel.history == []
+    assert sel.shadowed == [{"concept": REV.concept, "value": "466000000000", "document": "K14",
+                             "why": "older_filing"}]
+
+
+def test_a_gated_candidate_with_no_values_is_simply_unusable():
+    income = Candidate("us-gaap:NetIncomeLoss", rank=1, unless_tagged=("us-gaap:MinorityInterest",))
+    other = Candidate("us-gaap:ProfitLoss", rank=0)
+    pairs = [(income, []), (other, [obs(other.concept, "25000000", "B", "2021-11-01")])]
+    usable, dropped = split_gated(pairs, lambda gate, accn: True)
+    assert dropped == [] and [c.concept for c, o in usable if o] == [other.concept]
+
+
+def test_the_pooled_chain_may_live_in_the_concept_that_sorts_last():
+    a = Candidate("us-gaap:ATied", rank=0)
+    z = Candidate("us-gaap:ZTied", rank=0)
+    pairs = [(a, [obs(a.concept, "5000000", "B", "2021-11-01")]),
+             (z, [obs(z.concept, "4000000", "A", "2020-11-01"),
+                  obs(z.concept, "5000000", "B", "2021-11-01")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == RESTATED
+    assert first.original.value == Decimal("4000000")
+
+
+def test_the_selection_does_not_depend_on_the_input_order():
+    a = Candidate("us-gaap:ATied", rank=0)
+    z = Candidate("us-gaap:ZTied", rank=0)
+    conflicted = [(a, [obs(a.concept, "100000000", "A1", "2021-11-01"),
+                       obs(a.concept, "90000000", "A2", "2021-11-01")]),
+                  (z, [obs(z.concept, "70000000", "Z1", "2021-11-01"),
+                       obs(z.concept, "60000000", "Z2", "2021-11-01")])]
+    first, second = _both_orders(conflicted)
+    assert first == second and first.reason == "conflict:filings:us-gaap:ATied"
+    w1 = Candidate("us-gaap:Wide1", rank=2)
+    w2 = Candidate("us-gaap:Wide2", rank=2)
+    shadows = [(RFCC, [obs(RFCC.concept, "100000000", "A", "2021-11-01")]),
+               (w1, [obs(w1.concept, "110000000", "A", "2021-11-01")]),
+               (w2, [obs(w2.concept, "120000000", "A", "2021-11-01")])]
+    first, second = _both_orders(shadows)
+    assert first == second and [s["concept"] for s in first.shadowed] == [w1.concept, w2.concept]
+
+
+def test_tied_concepts_that_agree_pairwise_but_not_all_together_conflict_across_concepts():
+    # 99.6M ~ 100.0M and 100.0M ~ 100.4M, but 99.6M !~ 100.4M (same_value is not transitive)
+    a = Candidate("us-gaap:A", rank=0)
+    b = Candidate("us-gaap:B", rank=0)
+    c = Candidate("us-gaap:C", rank=0)
+    pairs = [(a, [obs(a.concept, "100000000", "Z", "2021-11-01")]),
+             (b, [obs(b.concept, "100400000", "X", "2021-11-01")]),
+             (c, [obs(c.concept, "99600000", "Y", "2021-11-01")])]
+    first, second = _both_orders(pairs)
+    assert first == second and first.status == CONFLICT and first.chosen is None
+    assert first.reason == "conflict:concepts"
+    assert {alt["concept"] for alt in first.alternatives} == {b.concept, c.concept}
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -5255,7 +5359,13 @@ def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection 
     A concept whose last report is in an OLDER filing was superseded (a concept change between
     years): in each old filing only its best-ranked concepts are history of the chosen one, folded
     into its restatement check; the others (a different measure reported beside it) are listed as
-    ``older_filing``. So is anything an old filing reported beside the chosen concept.
+    ``older_filing``, and so is any concept that some filing reported BESIDE the chosen one (a
+    different measure all along: never history, however old its other reports). The best rank of
+    an old filing counts every other concept it tagged, current rivals included, and concepts of
+    that rank that disagree there are listed, not folded.
+
+    ``shadowed`` lists one value per concept, its newest, by design. Two overrides of different
+    keys on the same line may give ``conflict:concepts``: conservative, and visible.
     """
     resolved = [(c, resolve_filings(obs), obs) for c, obs in per_candidate if obs]
     if not resolved:
@@ -5285,27 +5395,35 @@ def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection 
                          alternatives=_alternatives([(c, r) for c, r, _ in top]))
 
     own = {o.accession for _, _, obs in top for o in obs}
-    listed: dict[int, list[Obs]] = {}  # abandoned concept -> reports kept out of the history
-    by_filing: dict[str, list[tuple[int, Candidate, Obs]]] = {}
-    for i, (c, _, obs) in enumerate(older):
+    rank_in: dict[str, int] = {}  # best rank among the other concepts each filing tagged
+    for c, _, obs in [*older, *rivals]:
         for o in obs:
-            if o.accession in own:  # reported beside the chosen concept: a different measure
-                listed.setdefault(i, []).append(o)
+            rank_in[o.accession] = min(rank_in.get(o.accession, c.rank), c.rank)
+    listed: dict[int, list[Obs]] = {}  # abandoned concept -> reports kept out of the history
+    by_filing: dict[str, list[tuple[int, Obs]]] = {}
+    for i, (c, _, obs) in enumerate(older):
+        if any(o.accession in own for o in obs):  # ever beside the chosen concept: another measure
+            listed[i] = list(obs)
+            continue
+        for o in obs:
+            if c.rank == rank_in[o.accession]:
+                by_filing.setdefault(o.accession, []).append((i, o))
             else:
-                by_filing.setdefault(o.accession, []).append((i, c, o))
+                listed.setdefault(i, []).append(o)
     superseded: list[Obs] = []
     for entries in by_filing.values():  # per old filing, only its best-ranked concepts are history
-        best_there = min(c.rank for _, c, _ in entries)
-        for i, c, o in entries:
-            if c.rank == best_there:
-                superseded.append(o)
-            else:
+        if len(_clusters(sorted((o for _, o in entries), key=_when))) > 1:  # and only if they agree
+            for i, o in entries:
                 listed.setdefault(i, []).append(o)
+        else:
+            superseded.extend(o for _, o in entries)
 
     final = resolve_filings([o for _, _, obs in top for o in obs] + superseded)
-    if final.status == CONFLICT:  # only reachable when tied reports agree pairwise but not all
-        return Selection(CONFLICT, reason=f"conflict:filings:{top[0][0].concept}",
-                         alternatives=_history(final))
+    if final.status == CONFLICT:  # tied reports that agree pairwise but not all together
+        across = len({o.concept for o in final.values}) > 1
+        return Selection(CONFLICT, alternatives=_history(final),
+                         reason="conflict:concepts" if across
+                         else f"conflict:filings:{top[0][0].concept}")
     chosen_cand = next((c for c, _, _ in top if c.concept == final.latest.concept), top[0][0])
     shadowed = [_entry(r.latest, rival_why) for _, r, _ in rivals
                 if not same_value(r.latest.value, final.latest.value)]
@@ -5327,7 +5445,7 @@ def _history(res: Resolved) -> list[dict[str, str]]:
 
 def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, str]]:
     return [{"concept": c.concept, "value": str(r.latest.value), "document": r.latest.accession}
-            for c, r in sorted(resolved, key=lambda x: x[0].concept)]
+            for c, r in resolved]
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas y el linter**
@@ -5337,7 +5455,7 @@ def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, 
 .venv/bin/ruff check .
 ```
 
-Esperado: `44 passed` y `All checks passed!`.
+Esperado: `52 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Commit**
 
@@ -6274,7 +6392,7 @@ def test_an_override_outranks_a_standard_concept_and_always_carries_the_judgemen
         Status.OFFICIAL, Decimal(33_000_000), "acme:SubscriptionRevenue")
     assert f.flags == (Flag.JUDGEMENT,)
     assert f.detail["shadowed"] == [{"concept": "us-gaap:GrossProfit", "value": "31000000",
-                                     "document": "A2021", "why": "lower_rank"}]
+                                     "document": "A2021", "why": "overridden"}]
 
 
 def test_an_override_agreeing_with_a_standard_concept_is_still_a_judgement():
@@ -10209,7 +10327,7 @@ Para cada fila: borrar los `__pycache__` (un cambio que deja el fichero del mism
 | 22 | `src/valor/fixtures.py` | `return row["filed"] >= cutoff` -> `return False` | `test_fixtures::test_trim_companyfacts_keeps_quarterly_rows_since_the_second_latest_annual_report`, `test_fixtures::test_filed_through_freezes_the_data_as_of_a_day` |
 | 23 | `spikes/weasy_probe.py` | `KEEP_TABLES_WHOLE = "table { break-inside: avoid; } ..."` -> `""` | `test_weasy_probe::test_the_break_inside_avoid_rule_is_what_keeps_a_straddling_table_whole` |
 | 24 | `src/valor/select.py` | `top = [... if c.rank == best]` -> `top = list(current)` (todos los candidatos compiten) | `test_interim::test_a_wider_concept_in_a_10q_is_listed_under_the_better_ranked_one_not_a_conflict`, `test_normalise::test_a_higher_ranked_revenue_concept_wins_and_the_wider_one_is_listed_not_a_conflict` |
-| 25 | `src/valor/select.py` | `shadowed = [... if c.rank > best and not same_value(...)]` -> `if False]` (el valor de rango menor se calla) | `test_interim::test_a_wider_concept_in_a_10q_is_listed_under_the_better_ranked_one_not_a_conflict`, `test_normalise::test_a_higher_ranked_revenue_concept_wins_and_the_wider_one_is_listed_not_a_conflict` |
+| 25 | `src/valor/select.py` | `shadowed = [_entry(r.latest, rival_why) for _, r, _ in rivals if not same_value(...)]` -> `if False]` (el valor de rango menor se calla) | `test_interim::test_a_wider_concept_in_a_10q_is_listed_under_the_better_ranked_one_not_a_conflict`, `test_normalise::test_a_higher_ranked_revenue_concept_wins_and_the_wider_one_is_listed_not_a_conflict` |
 | 26 | `src/valor/select.py` | `left_out.append(_entry(...))` -> `pass` (la puerta tira el valor sin dejar rastro) | `test_interim::test_interim_net_profit_is_not_the_parents_share_when_minorities_are_tagged`, `test_normalise::test_a_value_left_out_by_a_condition_is_listed_in_the_shadowed_trace` |
 | 27 | `src/valor/select.py` | `if _standing(o) == _standing(latest)` -> `if True` (tres valores sucesivos son un `conflict`) | `test_normalise::test_restated_period_uses_the_later_filing_and_keeps_the_original`, `test_normalise::test_successive_restatements_stay_restated_and_keep_the_whole_chain` |
 | 28 | `src/valor/normalise.py` | `f.form.endswith("/A")` -> `False` en `_observations` (un 10-K/A no sustituye al original) | `test_normalise::test_a_10k_a_supersedes_the_original_filed_the_same_day` |

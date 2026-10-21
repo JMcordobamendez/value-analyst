@@ -123,3 +123,13 @@ def test_two_originals_for_the_same_period_filed_the_same_day_label_deterministi
     b = flow("Revenues", "2019-10-01", "2020-09-30", 1, "A-2", 2021, "2020-11-01")
     assert build_year_labels([a, b]).label(D("2020-09-30")) == (2020, False)
     assert build_year_labels([b, a]).label(D("2020-09-30")) == (2020, False)
+
+
+def test_a_cover_page_date_after_the_period_end_does_not_move_the_filings_label():
+    facts = [
+        flow("Revenues", "2020-10-01", "2021-09-30", 1, "A21", 2021, "2021-11-01"),
+        inst("EntityCommonStockSharesOutstanding", "2021-10-25", 1, "A21", 2021, "2021-11-01"),
+    ]
+    labels = build_year_labels(facts)
+    assert labels.label(D("2021-09-30")) == (2021, False)
+    assert D("2021-10-25") not in labels.own

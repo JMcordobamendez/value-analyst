@@ -135,7 +135,13 @@ def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection 
     A concept whose last report is in an OLDER filing was superseded (a concept change between
     years): in each old filing only its best-ranked concepts are history of the chosen one, folded
     into its restatement check; the others (a different measure reported beside it) are listed as
-    ``older_filing``. So is anything an old filing reported beside the chosen concept.
+    ``older_filing``, and so is any concept that some filing reported BESIDE the chosen one (a
+    different measure all along: never history, however old its other reports). The best rank of
+    an old filing counts every other concept it tagged, current rivals included, and concepts of
+    that rank that disagree there are listed, not folded.
+
+    ``shadowed`` lists one value per concept, its newest, by design. Two overrides of different
+    keys on the same line may give ``conflict:concepts``: conservative, and visible.
     """
     resolved = [(c, resolve_filings(obs), obs) for c, obs in per_candidate if obs]
     if not resolved:
@@ -165,27 +171,35 @@ def select_value(per_candidate: list[tuple[Candidate, list[Obs]]]) -> Selection 
                          alternatives=_alternatives([(c, r) for c, r, _ in top]))
 
     own = {o.accession for _, _, obs in top for o in obs}
-    listed: dict[int, list[Obs]] = {}  # abandoned concept -> reports kept out of the history
-    by_filing: dict[str, list[tuple[int, Candidate, Obs]]] = {}
-    for i, (c, _, obs) in enumerate(older):
+    rank_in: dict[str, int] = {}  # best rank among the other concepts each filing tagged
+    for c, _, obs in [*older, *rivals]:
         for o in obs:
-            if o.accession in own:  # reported beside the chosen concept: a different measure
-                listed.setdefault(i, []).append(o)
+            rank_in[o.accession] = min(rank_in.get(o.accession, c.rank), c.rank)
+    listed: dict[int, list[Obs]] = {}  # abandoned concept -> reports kept out of the history
+    by_filing: dict[str, list[tuple[int, Obs]]] = {}
+    for i, (c, _, obs) in enumerate(older):
+        if any(o.accession in own for o in obs):  # ever beside the chosen concept: another measure
+            listed[i] = list(obs)
+            continue
+        for o in obs:
+            if c.rank == rank_in[o.accession]:
+                by_filing.setdefault(o.accession, []).append((i, o))
             else:
-                by_filing.setdefault(o.accession, []).append((i, c, o))
+                listed.setdefault(i, []).append(o)
     superseded: list[Obs] = []
     for entries in by_filing.values():  # per old filing, only its best-ranked concepts are history
-        best_there = min(c.rank for _, c, _ in entries)
-        for i, c, o in entries:
-            if c.rank == best_there:
-                superseded.append(o)
-            else:
+        if len(_clusters(sorted((o for _, o in entries), key=_when))) > 1:  # and only if they agree
+            for i, o in entries:
                 listed.setdefault(i, []).append(o)
+        else:
+            superseded.extend(o for _, o in entries)
 
     final = resolve_filings([o for _, _, obs in top for o in obs] + superseded)
-    if final.status == CONFLICT:  # only reachable when tied reports agree pairwise but not all
-        return Selection(CONFLICT, reason=f"conflict:filings:{top[0][0].concept}",
-                         alternatives=_history(final))
+    if final.status == CONFLICT:  # tied reports that agree pairwise but not all together
+        across = len({o.concept for o in final.values}) > 1
+        return Selection(CONFLICT, alternatives=_history(final),
+                         reason="conflict:concepts" if across
+                         else f"conflict:filings:{top[0][0].concept}")
     chosen_cand = next((c for c, _, _ in top if c.concept == final.latest.concept), top[0][0])
     shadowed = [_entry(r.latest, rival_why) for _, r, _ in rivals
                 if not same_value(r.latest.value, final.latest.value)]
@@ -207,4 +221,4 @@ def _history(res: Resolved) -> list[dict[str, str]]:
 
 def _alternatives(resolved: list[tuple[Candidate, Resolved]]) -> list[dict[str, str]]:
     return [{"concept": c.concept, "value": str(r.latest.value), "document": r.latest.accession}
-            for c, r in sorted(resolved, key=lambda x: x[0].concept)]
+            for c, r in resolved]
