@@ -1,8 +1,9 @@
 # value-analyst — design (phase 1: engine + Claude Code skill)
 
 **Date:** 2026-10-21
-**Status:** revised after a blind three-witness review (Sonnet, Opus, Fable)
-of `fd04ec3`; pending Josemi's review of this written spec.
+**Status:** revised after two blind three-witness reviews (Sonnet, Opus,
+Fable) of `fd04ec3` and `ca6d3db`; pending Josemi's review of this written
+spec.
 
 ## Purpose
 
@@ -17,15 +18,20 @@ above everything else:
   evidence and clearly marked as judgement.
 
 The report gives **no price target and no buy/sell verdict**. It is the
-analysis; the conclusion is Josemi's.
+analysis; the conclusion is Josemi's. (His first brief asked for "un
+veredicto con margen de seguridad"; during design, on 2026-10-21, he
+replaced it with "no quiero que de precio, quiero que haga análisis
+cuantitativo y cualitativo". A margin-of-safety section is therefore out of
+phase 1, by his decision.)
 
 Both Claude Code and Hermes (his DeepSeek-based assistant on the Raspberry Pi)
 will eventually run analyses with the same rigor. Hermes cannot execute code,
 so rigor cannot depend on the model doing arithmetic. The rule is:
 
-> **No number is calculated, estimated or transcribed by a model.** Figures
-> come from official XBRL through deterministic code, or are read from a PDF
-> by Claude and enter only after the engine's checks. Every table in the
+> **No number is calculated or estimated by a model, and none transcribed
+> by a model enters without passing the engine's checks.** Figures come from
+> official XBRL through deterministic code, or are read from a PDF by Claude
+> and enter only after the engine's checks. Every table in the
 > report is rendered by the engine, and every other number in the report is
 > verified by the engine before the report is final.
 
@@ -117,6 +123,9 @@ not missed. Fetch dates are printed in the Ficha.
      fiscal year is derived from its period end, and flows must have a
      duration of about one year (350–380 days); quarterly and multi-year
      durations are discarded.
+   - The adapter also stores each filing's primary document (10-K/20-F
+     HTML) and its normalised text, so qualitative citations can be
+     checked (see Note check).
    - Requires a descriptive `User-Agent` with a contact, from local
      configuration, never from the repo. Rate limit 10 requests/s.
 2. **ESEF / UKSEF.** The filings.xbrl.org API, reports in xBRL-JSON.
@@ -129,6 +138,8 @@ not missed. Fetch dates are printed in the Ficha.
      (e.g. CNMV) for the report, explicitly.
    - ESEF notes are only block-tagged, so lines that live only in notes are
      not numerically available even in ESEF years; the plan lists which.
+   - The report package's XHTML is stored with its normalised text, for
+     citation checks.
    - ESEF requires each extension to be anchored to a wider/narrower IFRS
      concept. The anchor is shown as evidence when proposing an override;
      it is never applied automatically.
@@ -159,6 +170,13 @@ candidate concepts (US GAAP and IFRS, by taxonomy year).
 
 - Two mapped concepts with different values for the same period →
   `conflict`, never a silent pick.
+- **The same period in several filings** (e.g. FY2019 in the 10-Ks for 2019,
+  2020 and 2021): metrics and tables use the value from the most recent
+  filing that reports that period, consistent with the PDF rule. If it
+  differs from the original filing beyond rounding, the year is flagged
+  `restated` with both values and both documents (for XBRL the cited
+  "note" is the later filing itself). Three or more distinct values for
+  one period → `conflict`.
 - A concept change between years (e.g. `Revenues` →
   `RevenueFromContractWithCustomerExcludingAssessedTax`) is recorded per
   year and shown in the Ficha.
@@ -166,14 +184,25 @@ candidate concepts (US GAAP and IFRS, by taxonomy year).
 - An extension concept with no mapping is **not guessed**: it is a
   `no_mapping` gap. The skill may propose an override (with the ESEF anchor
   as evidence where there is one). **An override is stored only after
-  Josemi confirms it.** It is keyed by (company, concept, first and last
-  period it applies to), carries the justification and who confirmed it,
-  and every figure using it carries the judgement flag.
+  Josemi confirms it**, in two steps: `valor override` stores it as
+  `pending`, and only `valor override approve <id>`, run by Josemi himself
+  (with `!` in Claude Code or in his own terminal; never by the skill),
+  makes it active. While pending, any figure depending on it is
+  `missing:override_pending`. It is keyed by (company, concept, first and
+  last period it applies to), carries the justification and the approval
+  time, and every figure using it carries the judgement flag.
+- **PDF row labels** map to chart lines through a separate label table
+  (company, printed label, language, chart line, periods), seeded in the
+  plan from the test companies and extended only through the same
+  pending/approve path. An unknown label gives
+  `unverified:label_not_mapped`.
 
 **Integrity checks on XBRL too.** The same accounting identities applied to
 PDF figures (check 1 below) are run on every XBRL statement. A year that
 fails keeps its values with status `official_inconsistent`, shown in the
-report with its own mark, and the failing identity is listed.
+report with its own mark, and the failing identity is listed. An identity
+with a `missing` input is `not_checked` (listed in the Ficha), and a total
+that was derived rather than reported never counts as passing one.
 
 **Per-share data** is split-adjusted from the split history in the filings;
 a year whose adjustment cannot be established is `unknown` for per-share
@@ -197,13 +226,15 @@ Every value carries:
 - `source`: `sec_xbrl` | `esef_xbrl` | `pdf` | `quote` | `fx` | `manual`;
 - `document`: accession number / filing id / PDF file and its URL;
 - `concept` (XBRL) or `page` and printed row label (PDF);
-- `period` (start/end or instant) and `fiscal_year` (derived from period
-  end; the period end date is always shown, since fiscal years differ —
-  Inditex ends in January, Apple in September; non-12-month transition
-  periods are flagged and excluded from averages);
+- `period` (start/end or instant) and `fiscal_year`: the filer's own label
+  for the year (`dei:DocumentFiscalYearFocus` of the filing whose period it
+  is, or the year the report declares), so Inditex's year ending
+  31-01-2025 is "2024" as in its own report. The period end date is always
+  shown beside it; non-12-month transition periods are flagged and excluded
+  from averages;
 - `status`: `official` | `official_inconsistent` | `pdf_checked` |
-  `pdf_checked_partial` | `conflict` | `unverified` | `missing` |
-  `not_meaningful`;
+  `pdf_checked_partial` | `pdf_single` | `conflict` | `unverified` |
+  `missing` | `not_meaningful`;
 - flags: `estimate`, `judgement`, `restated` (with the original value and
   the cited restatement note), `basis_break`.
 
@@ -234,7 +265,8 @@ estimate.
   current liabilities; total current liabilities; long-term financial debt;
   non-current lease liabilities; pension deficit; provisions; other
   non-current liabilities; total liabilities; equity attributable;
-  minorities; total equity; shares outstanding at period end (and per class).
+  minorities; total equity; shares issued and treasury shares at period end
+  (and per class).
 - **Cash flow:** cash from operations; stock-based compensation; capex
   (PP&E and intangibles); acquisitions net of cash; disposals; other
   investing; cash from investing; dividends paid; buybacks; share
@@ -257,11 +289,16 @@ thousands, millions), currency and sign convention as stated on the page.
 
 The engine then:
 
-0. **Text lookup.** Extracts the page's text layer (`pdftotext`, an
-   independent reading from Claude's) and requires both the printed value
-   and the printed row label to occur on the cited page. The row label is
-   mapped to a chart line through the mapping table, not by Claude. A page
-   without a text layer (a scan) cannot pass this check.
+0. **Text lookup.** Extracts the page's text layer (`pdftotext -layout`, an
+   independent reading from Claude's) and requires the printed value to
+   occur **on the same text row as the printed row label and in the cited
+   column** (located from the column header: current or comparative year).
+   A value that is on the page but in another row or column fails as
+   `pdf_check_failed:text_lookup`. The row label is mapped to a chart line
+   through the label table, not by Claude. A page without a text layer (a
+   scan) cannot pass this check. (Whether Claude's own PDF reading shares
+   the same text layer, which would make this less independent, is an open
+   point for the plan.)
 1. **Accounting identities** hold for the statement: assets = liabilities
    + equity; subtotals equal the sum of their lines; opening cash + net
    change + FX effect = closing cash. Tolerance: one unit of the last
@@ -288,7 +325,11 @@ The engine then:
    or the year fails.
 
 Figures passing 0–4 are `pdf_checked`; Swiss figures (no check 3) passing
-0, 1, 2 and 4 are `pdf_checked_partial`. Hermes (phase 2) never imports
+0, 1, 2 and 4 are `pdf_checked_partial`. **A year with no report N+1 yet**
+(the latest year of a Swiss company, or of an EU company whose next report
+is not available) cannot have check 2: passing 0, 1 and 4 it is
+`pdf_single`, listed in the Ficha, and is upgraded only when report N+1 is
+imported and check 2 passes. Hermes (phase 2) never imports
 PDFs; it uses what is already checked.
 
 **Expected effort:** reaching 10 years for an EU company means reading 4–6
@@ -310,25 +351,44 @@ Each metric's mark is the weakest of its inputs'.
   mapping table (deposits, bills, money-market funds, current marketable
   securities). Non-current marketable securities are reported as a variant,
   never in the headline. Nothing unidentified is subtracted; a company that
-  does not disclose them gets 0 and the report says so.
+  does not disclose them gets 0 in the EV, the line itself stays `missing`
+  and the report says "tratada como 0". A broad label (e.g. "marketable
+  securities" without detail) used as highly liquid gets the judgement
+  flag.
 - **Net financial debt** = financial debt − cash − highly liquid
   investments (the same netting as the EV). A negative value is shown as
   net cash.
 - **Adjusted EV** = market cap + financial debt + minorities − cash −
   highly liquid investments. Variants, shown and labelled: + lease
-  liabilities; + pension deficit − investments in associates. *Josemi's
+  liabilities; + pension deficit − investments in associates.
+  **Conservative EV** (Josemi, 2026-10-21) = market cap + total liabilities
+  (all "pasivo exigible": financial debt, leases, trade payables,
+  provisions, pensions, deferred tax, other) + minorities − cash − highly
+  liquid investments. It treats every obligation as debt and credits no
+  operating asset other than liquid ones, so it is ≥ the adjusted EV with
+  leases; shown in every report beside the headline, with its yield on
+  normalised FCF before leases (lease cost is already in its liabilities).
+  The balance
+  sheet date is printed beside every EV-based ratio, with its lag in months
+  from the quote date. *Josemi's
   formula "FCF normalizado / (EV − caja − inversiones muy líquidas)" is
   read as gross EV (market cap + debt + minorities) minus cash and liquid
   investments, so cash is not subtracted twice; the Ficha says so and lists
   which lines were subtracted.*
 - **Market cap** = Σ over share classes (class price × class shares). Price
   converted to the reporting currency at the current ECB rate; ADR prices
-  divided by the ADS ratio. Shares: the most recent official count (for SEC,
-  `dei:EntityCommonStockSharesOutstanding` from the latest 10-K/10-Q cover)
-  with its date printed next to the quote date; an unresolved class or ADR
-  ratio gives `null`.
+  divided by the ADS ratio. Shares outstanding = shares issued − treasury
+  shares, from the most recent official count: for SEC,
+  `dei:EntityCommonStockSharesOutstanding` from the latest 10-K/10-Q cover;
+  elsewhere, the latest annual report through the PDF path (cross-checked
+  against weighted average shares) or the issuer's latest official
+  voting-rights announcement. Its date is printed next to the quote date; a
+  count older than 6 months is flagged; an unknown treasury count, an
+  unresolved class or ADR ratio gives `null`.
 - **ROE** = net profit attributable / average equity attributable.
-- **ROCE** = EBIT / average (total assets − total current liabilities).
+- **ROCE** = EBIT / average (total assets − total current liabilities),
+  the average of the opening and closing balance (Josemi's choice was the
+  conventional denominator; the averaging was agreed separately).
 - **ROIC** = EBIT × (1 − effective tax rate) / average invested capital,
   invested capital = total equity + financial debt − cash − highly liquid
   investments; variant with lease liabilities added (the comparable one
@@ -337,27 +397,51 @@ Each metric's mark is the weakest of its inputs'.
 - **Margins:** gross, EBIT, net.
 - **Maintenance capex (Greenwald):** growth capex = average (net PP&E /
   revenue) × increase in revenue (absolute, in currency; 0 when revenue
-  falls); maintenance capex = capex − growth capex. Floor: 0.5 ×
+  falls), computed separately for PP&E capex and capitalised-intangibles
+  capex with the matching ratio (net other intangibles / revenue) when the
+  filer splits them; otherwise on total capex with the PP&E ratio, flagged;
+  maintenance capex = capex − growth capex. Floor: 0.5 ×
   depreciation of PP&E (right-of-use depreciation and acquired-intangible
   amortisation excluded). If the floor exceeds capex, maintenance capex =
   capex, flagged. Always `estimate`.
-- **FCF (per year)** = cash from operations − maintenance capex (`estimate`).
-  Always shown beside it: **simple FCF** = cash from operations − total
-  capex; **FCF − SBC**; and, for IFRS filers, the **comparable FCF** =
-  cash from operations − lease principal paid − capex, which is what the
-  competition table uses when it mixes IFRS and US GAAP companies.
+- **FCF (per year)** = cash from operations − lease principal paid −
+  maintenance capex (`estimate`). For US GAAP filers there is no lease
+  principal in financing for operating leases, so the term is 0 and the
+  formula is the same as Josemi's. This keeps IFRS 16 companies from
+  showing a cash flow that ignores their rent.
+  Always shown beside it: **FCF before leases** = cash from operations −
+  maintenance capex; **simple FCF** = cash from operations − total capex
+  − lease principal paid; **FCF − SBC**.
 - **Normalised FCF** = mean of yearly FCF over the last 5 years (or all
-  available if fewer) **and** over the full period, both always shown. For
+  available if fewer) **and** over the full period, both always shown, and
+  the yield below is shown for each (and for the judgement window if any). For
   a cyclical, the skill may pass `--fcf-window N` (minimum 7, up to all
   years), recorded as `judgement` with the Lynch category in the JSON. The
   number of years used is always printed.
-- **FCF yield on adjusted EV** = normalised FCF / adjusted EV.
-- **Solidity:** net financial debt / EBIT (with and without leases; the
-  "without" variant uses EBIT minus right-of-use depreciation as the
-  pre-IFRS 16 approximation and says so); interest cover = EBIT / interest
-  expense on financial debt (if only total finance costs are disclosed,
-  those are used and flagged); current ratio.
-- **Cash conversion** = FCF / net profit attributable.
+- **FCF yield on adjusted EV** = normalised FCF / adjusted EV (headline).
+  Variant, in a consistent pair: normalised FCF before leases / (adjusted
+  EV + lease liabilities). The headline numerator and denominator both
+  exclude leases from debt while charging their cash cost; the variant
+  treats leases as debt and does not charge them. The competition table
+  uses the same pair, plus the conservative EV yield, for every company. For US GAAP filers both coincide
+  except for finance leases.
+- **Solidity:** net financial debt / EBIT, and (net financial debt + lease
+  liabilities) / EBIT. For IFRS 16 filers the pre-IFRS 16 approximation
+  "EBIT without leases" = EBIT − lease interest (EBIT already bears the
+  right-of-use depreciation; rent ≈ depreciation + lease interest), labelled
+  as an approximation. Not applied to US GAAP operating leases, whose cost
+  is already in operating expenses; US GAAP finance leases are treated like
+  IFRS 16 leases. Interest cover = EBIT / interest expense on financial debt
+  (if only total finance costs are disclosed, those are used and flagged);
+  current ratio.
+- **Cash conversion** = FCF / net profit attributable; also cash from
+  operations − net profit (absolute, per year), for the accruals red flag.
+- **Growth and stability:** year-on-year growth and 3-, 5- and 10-year CAGR
+  of revenue, EBIT, diluted EPS and FCF (`not_meaningful` if either end is
+  ≤ 0); number of years with falling revenue and with falling EPS; standard
+  deviation, minimum and maximum of revenue growth, EBIT margin and ROIC.
+  These are the figures behind the Lynch category and moat persistence.
+- **Goodwill weight:** goodwill / total equity and goodwill / total assets.
 - **Capex / revenue.**
 - **Per share (split-adjusted):** EPS, shares outstanding trend (dilution
   or buybacks), dividends per share; **payout** = dividends paid / net
@@ -395,28 +479,40 @@ installed with user scope. Files in English; reports in Spanish.
 Workflow:
 
 1. Resolve the company with `valor find`; confirm with Josemi if ambiguous.
-   Stop on a financial company.
+   Stop on a financial company. For an industrial with a captive finance
+   arm (carmakers, equipment makers) whose segment report shows a material
+   financial business, the leverage and EV figures carry the judgement mark
+   and the report states it as a known limitation until phase 3.
 2. Fetch 12 years. For EU/UK years without ESEF, and for Swiss companies
    without a 20-F, find the annual-report PDFs (investor-relations site or
    the national OAM), read the statements and submit candidates to
    `pdf-import`. Report which years ended `pdf_checked`,
    `pdf_checked_partial` or `unverified`.
-3. Resolve gaps: for each `no_mapping` gap, propose an override with its
-   justification and ESEF anchor, and **ask Josemi to confirm** before
-   storing it; otherwise leave it missing.
+3. Resolve gaps: for each `no_mapping` gap or unmapped PDF label, propose
+   an override with its justification and ESEF anchor, store it as
+   pending, and **ask Josemi to approve it himself**; otherwise leave it
+   missing.
 4. Decide the Lynch category (judgement, with its justification) and, for
    a cyclical, the FCF window.
 5. Get metrics, Graham criteria and the competitors' metrics; get every
    table as Markdown from `valor report-tables`.
 6. Write the qualitative sections from the filings themselves (business
    description, risk factors, segment notes, management report, auditor's
-   report). Every quote carries a citation `[cita: <document>, p. <N>]`.
+   report). Every quote carries a citation `[cita: <document>, <locator>]`,
+   where the locator is `p. <N>` for a PDF and the section for HTML/XHTML
+   documents (`Item 1A`, or the heading text). Every engine figure in prose
+   is written as a reference, `{{valor:<line_or_metric>:<FY>}}` (or
+   `{{valor:<metric>}}` for current-price ratios), never as a typed number;
+   `valor render-note` replaces each reference with the engine value and
+   its mark. A trend claim without a number ("márgenes en mejora") must
+   point to a table row or carry the judgement mark.
    External sources (market share, industry size) are allowed only for
    context, each with its URL, and every number from them is marked
    `[externa, no verificada: <URL>]`.
-7. Assemble the note: engine tables pasted unchanged, prose around them.
-8. **Note check:** run `valor check-note <note.md> <run.json>`. The note is
-   final only when it passes.
+7. Assemble the note: engine tables pasted unchanged, prose around them;
+   render the references with `valor render-note`.
+8. **Note check:** run `valor check-note <note.md> <run.json>` on the
+   rendered note. The note is final only when it passes.
 
 ### Note check (engine)
 
@@ -426,14 +522,17 @@ classifies each one:
 
 1. inside an engine-rendered table: the table must match what
    `report-tables` produced for this run, byte for byte;
-2. in prose with a reference to an engine value — matched as (line, year,
-   value) within the rounding of the digits shown, so a right number in the
-   wrong year fails;
+2. produced by `render-note` from a `{{valor:…}}` reference — the render
+   leaves an invisible anchor with (line, year), and the value must match
+   that engine value within the rounding of the digits shown, so a right
+   number for the wrong line or year fails; a number in prose without such
+   an anchor falls to rule 6;
 3. inside a quotation with a `[cita: …]`: the quoted string must occur in
-   the cited document's text at that page;
+   the cited document's stored text within the cited page or section;
 4. marked `[externa, no verificada: …]`: allowed and counted;
-5. dates, years, page numbers and the template's fixed numbers: allowed by
-   pattern;
+5. dates, page numbers and the template's fixed numbers: allowed by
+   pattern; a year is only a bare four-digit integer between 1990 and 2100
+   with no separator or unit ("2.050 M€" or "1.998" are not years);
 6. anything else: **fails**, with the token and its line.
 
 The check result is saved next to the note. Like the PDF checks, it counts
@@ -448,7 +547,8 @@ the engine's JSON and the check result beside it (same name, `.json` and
 
 **Marks** on every figure: **✓** official XBRL · **✓!** official but its
 statement fails an identity · **P** PDF checked · **P½** PDF checked
-without the ESEF overlap (Swiss) · **E** estimate · **J** depends on a
+without the ESEF overlap (Swiss) · **P¹** PDF checked without report N+1
+(`pdf_single`) · **E** estimate · **J** depends on a
 judgement (override, Lynch window) · **Q** market data · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
 footnote).
@@ -473,7 +573,8 @@ footnote).
    (with each company's coverage and period end); positioning analysis.
 8. **Señales de alerta contables:** profit not turning into cash, SBC
    weight, "underlying" adjustments, restatements, `official_inconsistent`
-   years, audit qualifications or auditor changes, heavy goodwill.
+   years, audit qualifications or auditor changes, heavy goodwill (each
+   with its engine figure).
 9. **Lo que no sé:** every data gap and every weakly supported judgement,
    in one place.
 
@@ -486,18 +587,20 @@ valor find <name|ticker|ISIN>
 valor fetch <company> --years 12
 valor accounts <company> --years 10
 valor gaps <company>
-valor override <company> <concept> <line_item> --from <period> --to <period> --reason "<text>" --confirmed-by josemi
+valor override <company> <concept|label> <line_item> --from <period> --to <period> --reason "<text>"   # stores as pending
+valor override approve <id>                                                                             # Josemi only
 valor pdf-import <company> <candidates.json>
 valor metrics <company> --years 10 [--fcf-window N --lynch <category>]
 valor graham <company>
 valor compare <company> <peer>...
 valor report-tables <company> [--peers <peer>...]
+valor render-note <note.md> <run.json>
 valor check-note <note.md> <run.json>
 ```
 
 MCP server, built and tested in phase 1, deployed in phase 2: the read
 operations (`find`, `accounts`, `gaps`, `metrics`, `graham`, `compare`,
-`report-tables`, `check-note`) plus a `status` call saying which companies
+`report-tables`, `render-note`, `check-note`) plus a `status` call saying which companies
 and years are already fetched. Write operations (`fetch`, `override`,
 `pdf-import`) are CLI-only, so Hermes gets a read-only surface and can only
 analyse companies already fetched.
@@ -522,18 +625,26 @@ analyse companies already fetched.
   - PDF: unbalanced statement; comparative mismatch without a restatement
     note; comparative mismatch *with* a cited note (must pass as
     restated); ESEF overlap mismatch; thousands-vs-millions error; two
-    lines swapped within the same subtotal (caught by text lookup or the
-    label mapping); a value not present on the cited page; a derived
-    "other" line.
+    lines swapped within the same subtotal, including when the swap is
+    repeated in report N+1 (caught by check 0's row/column rule); a value
+    not present on the cited page; a derived "other" line; an unmapped
+    label → `label_not_mapped`; a latest year without report N+1 →
+    `pdf_single`.
   - XBRL: a statement that does not balance → `official_inconsistent`; two
     concepts with different values → `conflict`; a fact tagged with the
-    filing's `fy` instead of its period.
+    filing's `fy` instead of its period; the same period with a different
+    value in a later filing → `restated`, later value used.
+  - Overrides: a pending override → dependent figures
+    `missing:override_pending`.
   - Note check: an invented number; a right number in the wrong year; a
-    transposed digit; a quote not in the cited page; an uncited number.
+    right value referenced to the wrong line; a transposed digit; a quote
+    not in the cited page or section; an uncited number; "2.050 M€" passed
+    off as a year.
   - Quote: the two sources disagreeing; GBX vs GBP; an ADR.
 - **Metrics:** each formula on hand-computed cases, including `null`
   propagation, denominators ≤ 0, tax rate outside [0, 1], the
-  maintenance-capex floor above capex, falling revenue.
+  maintenance-capex floor above capex, falling revenue, CAGR with a
+  negative end, an IFRS 16 company's "EBIT without leases".
 - **The skill:** one real end-to-end analysis of a US and an EU company,
   reviewed with `expert-witness`, with `check-note` passing.
 
@@ -553,4 +664,8 @@ commits with the GitHub noreply address.
 - Sector-code source for non-SEC companies to detect financials.
 - Exact chart line list and the per-line check table (identity or
   cross-check), finalised from the test companies.
-- Which chart lines are expected to be note-only (missing) in ESEF years.
+- Which chart lines are expected to be note-only (missing) in ESEF years,
+  and whether each test company tags shares issued and treasury shares
+  numerically in ESEF.
+- Whether Claude Code's PDF reading uses the same text layer as
+  `pdftotext` (independence of check 0).
