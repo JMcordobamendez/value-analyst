@@ -7,7 +7,8 @@ Writes tests/golden/<TICKER>/cache/ (trimmed ticker index, submissions, the arch
 submissions that can hold filings since MIN_YEAR, and company facts; with ``--document`` the trimmed
 inline-XBRL annual report for that fiscal year-end) and tests/golden/<TICKER>/CAPTURED.txt (date,
 size and the result of the strict parse). The paths hang from the repository, not from the
-directory the tool is launched from, and a previous capture of the ticker is deleted first.
+directory the tool is launched from. Everything is downloaded, trimmed and checked before the
+previous capture of the ticker is deleted, so a failure leaves it as it was.
 
 ``--as-of`` (an ISO date) freezes the capture as of that day: nothing filed later is kept, so the
 data is the same whenever you capture and a new 10-K the day after cannot change what the golden

@@ -13623,7 +13623,7 @@ Hasta aquí todo se ha probado con empresas sintéticas. Esta tarea ata el motor
 
 **La captura es una instantánea con fecha (`--as-of`).** Los datos de la SEC siguen creciendo: Apple presenta su 10-K de 2026 hacia el 30 de octubre, y desde ese día «los 10-Q posteriores al último 10-K» (que usa una de las pruebas doradas) dejarían de existir en una captura nueva. `--as-of` descarta todo lo presentado después de esa fecha, así que capturar con `--as-of 2026-10-21` da los mismos datos cualquier día (el 2026-10-21, recapturado dos veces, los ficheros salen idénticos). El corte de historia (`MIN_YEAR = 2017`) es fijo por la misma razón.
 
-**La captura no repara lo que el motor rechazaría.** Antes de recortar, `capture_golden` lee el documento entero con el mismo parseo estricto que `scan_inline` (sin recuperación, sin entidades, sin red): si el 10-K real no pasa, se imprime el hallazgo, no se congela nada y sale con 1 (el parseo es el de `valor.sec.instance.parse_inline_document`, la misma función que usa `scan_inline`) (un extracto re-serializado por lxml siempre sería XML bien formado y lo escondería); si pasa, `CAPTURED.txt` lo anota (`strict parse: ok`). Además sigue las páginas de archivo de `submissions` (`filings.files`) hasta `MIN_YEAR` y las congela: la ventana `recent` de la SEC se desplaza con cada 8-K nuevo y, sin las páginas, el contenido de `submissions` dependería del día de la captura. Calcula y comprueba todo (descargas, páginas, recortes, parseo) antes de borrar la captura anterior, que sobrevive a cualquier fallo; después borra la carpeta de salida y siembra, resuelve las rutas desde la raíz del repositorio (no desde donde se lance), valida `--as-of` y `--document` como `AAAA-MM-DD` (error de uso, código 2), y sin User-Agent da un error limpio y código 1. Las dos herramientas se prueban de punta a punta con una SEC de mentira (`tests/test_capture_golden.py`, `tests/test_verify_golden_sources.py`) y los instrumentos de las pruebas doradas, con datos malos (`tests/test_golden_instruments.py`); `test_golden_sources.py` comprueba además sin red que el 10-K de cada fila existe en los `submissions` congelados y es de un año que la celda admite (el suyo, o dos años después si está reexpresada), que el estado es uno de los de su línea y que la fila es la que espera `ROW_LABELS`. Las cadenas de reexpresión de Coca-Cola se fijan enteras (`COCA_COLA_CHAINS`): el último valor está atado a `SOURCES.md`, los intermedios a `companyfacts`.
+**La captura no repara lo que el motor rechazaría.** Antes de recortar, `capture_golden` lee el documento entero con el mismo parseo estricto que `scan_inline` (sin recuperación, sin entidades, sin red): si el 10-K real no pasa, se imprime el hallazgo, no se congela nada y sale con 1 (el parseo es el de `valor.sec.instance.parse_inline_document`, la misma función que usa `scan_inline`) (un extracto re-serializado por lxml siempre sería XML bien formado y lo escondería); si pasa, `CAPTURED.txt` lo anota (`strict parse: ok`). Además sigue las páginas de archivo de `submissions` (`filings.files`) hasta `MIN_YEAR` y las congela: la ventana `recent` de la SEC se desplaza con cada 8-K nuevo y, sin las páginas, el contenido de `submissions` dependería del día de la captura. Calcula y comprueba todo (descargas, páginas, recortes, parseo) antes de borrar la captura anterior, que sobrevive a cualquier fallo; después borra la carpeta de salida y siembra, resuelve las rutas desde la raíz del repositorio (no desde donde se lance), valida `--as-of` y `--document` como `AAAA-MM-DD` (error de uso, código 2), y sin User-Agent da un error limpio y código 1. Las dos herramientas se prueban de punta a punta con una SEC de mentira (`tests/test_capture_golden.py`, `tests/test_verify_golden_sources.py`) y los instrumentos de las pruebas doradas, con datos malos (`tests/test_golden_instruments.py`); `test_golden_sources.py` comprueba además sin red que el 10-K de cada fila existe en los `submissions` congelados y es de un año que la celda admite (el suyo y los dos siguientes, porque una cifra comparativa sale de un informe posterior; solo dos años después si está reexpresada), que el estado es uno de los de su línea y que la fila es la que espera `ROW_LABELS`. Las cadenas de reexpresión de Coca-Cola se fijan enteras (`COCA_COLA_CHAINS`): el último valor está atado a `SOURCES.md`, los intermedios a `companyfacts`.
 
 Si cambias el mapeo y falta un concepto que el recorte ya había dejado fuera por otra razón, o cambias el formato del recorte, **recaptura** (`capture_golden.py`) y lee el diff de las pruebas doradas.
 
@@ -13932,6 +13932,7 @@ Fichero `tests/golden_support.py`:
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -14050,6 +14051,20 @@ def load_tool(name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def ascii_locale(monkeypatch) -> None:
+    """Make a file opened WITHOUT an explicit encoding use ASCII, as on a machine whose locale is
+    not UTF-8 (Windows cp1252, a bare `C` locale with UTF-8 mode off). A tool that forgets
+    ``encoding="utf-8"`` then fails on the first non-ASCII character it writes or reads."""
+    real_open = io.open
+
+    def locale_open(file, mode="r", buffering=-1, encoding=None, *args, **kwargs):
+        if "b" not in mode and encoding in (None, "locale"):
+            encoding = "ascii"
+        return real_open(file, mode, buffering, encoding, *args, **kwargs)
+
+    monkeypatch.setattr(io, "open", locale_open)
 ```
 
 Fichero `tests/golden_tables.py`:
@@ -14438,6 +14453,55 @@ def test_a_restated_figure_must_come_from_the_report_two_years_on():
     rows[restated.key] = [*rows[restated.key][:4], f"{accession} ({period})",
                           *rows[restated.key][5:]]
     assert any("not one allowed" in p for p in provenance_problems(rows, golden, filings))
+
+
+STATEMENT_NAMES = {"income": "CONSOLIDATED STATEMENTS OF OPERATIONS",
+                   "balance": "CONSOLIDATED BALANCE SHEETS",
+                   "cash": "CONSOLIDATED STATEMENTS OF CASH FLOWS"}
+
+
+@pytest.mark.parametrize("kind", sorted(STATEMENT_NAMES))
+def test_each_kind_of_statement_rejects_the_heading_of_another_and_accepts_its_own(kind):
+    from golden_tables import STATEMENT_KIND
+
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    target = next(c for c in golden if STATEMENT_KIND[c.line] == kind and c.ticker == "AAPL")
+    row = rows[target.key]
+    assert not [p for p in provenance_problems({target.key: row}, golden, filings)]
+    for other, heading in STATEMENT_NAMES.items():
+        bad = {target.key: [*row[:5], heading, row[6]]}
+        found = provenance_problems(bad, golden, filings)
+        assert bool(found) is (other != kind), (kind, other, found)
+
+
+def filing_of(filings, ticker, year):
+    accession, period = next(f for f in sorted(filings[ticker]) if f[1].startswith(str(year)))
+    return f"{accession} ({period})"
+
+
+@pytest.mark.parametrize("offset, allowed", [(-1, False), (0, True), (1, True), (2, True),
+                                             (3, False)])
+def test_a_plain_cell_accepts_its_own_10k_and_the_next_two_and_nothing_else(offset, allowed):
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    cell = next(c for c in golden if c.key == ("AAPL", "revenue", 2021))
+    row = rows[cell.key]
+    moved = {cell.key: [*row[:4], filing_of(filings, "AAPL", 2021 + offset), *row[5:]]}
+    assert (provenance_problems(moved, golden, filings) == []) is allowed
+
+
+@pytest.mark.parametrize("offset, allowed", [(0, False), (1, False), (2, True)])
+def test_a_restated_cell_accepts_only_the_report_two_years_on(offset, allowed):
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    cell = next(c for c in golden if c.restated and c.ticker == "KO" and c.line == "cfo")
+    row = rows[cell.key]
+    moved = {cell.key: [*row[:4], filing_of(filings, "KO", cell.year + offset), *row[5:]]}
+    assert (provenance_problems(moved, golden, filings) == []) is allowed
 ```
 
 - [ ] **Step 2: Ejecutarlas y ver que fallan**
@@ -14684,7 +14748,8 @@ Writes tests/golden/<TICKER>/cache/ (trimmed ticker index, submissions, the arch
 submissions that can hold filings since MIN_YEAR, and company facts; with ``--document`` the trimmed
 inline-XBRL annual report for that fiscal year-end) and tests/golden/<TICKER>/CAPTURED.txt (date,
 size and the result of the strict parse). The paths hang from the repository, not from the
-directory the tool is launched from, and a previous capture of the ticker is deleted first.
+directory the tool is launched from. Everything is downloaded, trimmed and checked before the
+previous capture of the ticker is deleted, so a failure leaves it as it was.
 
 ``--as-of`` (an ISO date) freezes the capture as of that day: nothing filed later is kept, so the
 data is the same whenever you capture and a new 10-K the day after cannot change what the golden
@@ -14974,7 +15039,7 @@ def test_verify_golden_sources_rejects_unknown_arguments(tmp_path):
     assert done.returncode == 2 and "unrecognized" in done.stderr
 ```
 
-Fichero `tests/test_capture_golden.py` (`capture_golden.py` y `verify_golden_sources.py` de punta a punta contra una SEC de mentira (sin red, con un HOME falso)):
+Fichero `tests/test_capture_golden.py` (`capture_golden.py` de punta a punta contra una SEC de mentira, sin red y con un HOME falso):
 
 ```python
 """tools/capture_golden.py run end to end against a fake SEC (no network, a fake HOME)."""
@@ -14983,7 +15048,7 @@ import json
 from datetime import date
 
 import pytest
-from golden_support import load_tool
+from golden_support import ascii_locale, load_tool
 
 from valor.http import CachedFetcher, OfflineMiss
 from valor.sec.client import (
@@ -15024,7 +15089,7 @@ def fake_home(tmp_path, monkeypatch):
 class FakeSec:
     """The SEC of a synthetic company; records every URL asked for."""
 
-    def __init__(self, *, document=None, replace=None, status=None):
+    def __init__(self, *, document=None, replace=None, status=None, name="Acme Corp"):
         quarterly = [
             {"accessionNumber": "q1", "filingDate": "2021-02-01", "reportDate": "2020-12-31",
              "form": "10-Q", "primaryDocument": "q1.htm"}]
@@ -15056,7 +15121,7 @@ class FakeSec:
         self.urls: list[str] = []
         self.headers: list[dict[str, str]] = []
         self.bodies = {
-            URL_TICKERS: tickers_payload([(ACME_CIK, "ACME", "Acme Corp"), (7, "ZZ", "Z")]),
+            URL_TICKERS: tickers_payload([(ACME_CIK, "ACME", name), (7, "ZZ", "Z")]),
             URL_SUBMISSIONS.format(cik=pad_cik(ACME_CIK)): json.dumps(subs).encode(),
             URL_SUBMISSIONS_PAGE.format(name=PAGE_MID): json.dumps(page).encode(),
             URL_SUBMISSIONS_PAGE.format(name=PAGE_EDGE): json.dumps(edge).encode(),
@@ -15264,6 +15329,22 @@ def test_a_capture_without_a_document_does_not_claim_a_strict_parse(capture, tmp
     assert code == 0
     note = (out / "ACME" / "CAPTURED.txt").read_text(encoding="utf-8")
     assert "strict parse" not in note and "0 document(s)" in note
+
+
+def test_the_capture_note_is_utf8_even_when_the_locale_is_not(capture, tmp_path, monkeypatch):
+    ascii_locale(monkeypatch)
+    code, out = run(capture, tmp_path, FakeSec(name="Acm\u00e9 Corp\u2019s"), "ACME")
+    assert code == 0
+    assert "Acm\u00e9 Corp\u2019s".encode("utf-8") in (out / "ACME" / "CAPTURED.txt").read_bytes()
+
+
+def test_a_period_with_no_annual_report_is_an_error_and_leaves_the_previous_capture(
+        capture, tmp_path, capsys):
+    cache = previous_capture(tmp_path)
+    code, _ = run(capture, tmp_path, FakeSec(), "ACME", "--document", "1999-09-30")
+    assert code == 1 and "no annual report for the period ending 1999-09-30" in (
+        capsys.readouterr().err)
+    assert_previous_capture_intact(cache)
 ```
 
 
@@ -15387,7 +15468,7 @@ Fichero `tests/test_verify_golden_sources.py` (`verify_golden_sources.py` de pun
 """tools/verify_golden_sources.py end to end against a fake SEC (no network, a fake HOME)."""
 
 import pytest
-from golden_support import load_tool
+from golden_support import ascii_locale, load_tool
 from golden_tables import Cell
 
 from valor.sec.client import URL_SUBMISSIONS, pad_cik
@@ -15404,12 +15485,15 @@ CASH = "CONSOLIDATED STATEMENTS OF CASH FLOWS"
 def filing(columns, capex="(8", eps="1.25"):
     """A 10-K reduced to its statements: revenue by year (latest first), capex, diluted EPS."""
     revenue = "".join(f"<td>$</td><td>{v}</td>" for v in columns)
-    return (f"<html><body><p>The company had sales of 120 in the narrative.</p><p>{OPS}</p>"
+    return (f"<html><head><meta charset=\"utf-8\"/></head><body>"
+            f"<p>The company had sales of 120 in the narrative.</p><p>{OPS}</p>"
             f"<table><tr><td>Total net sales</td>{revenue}</tr>"
             f"<tr><td>Total cost of sales</td><td>70</td></tr>"
             f"<tr><td>Diluted</td><td>$</td><td>{eps}</td></tr></table><p>{CASH}</p>"
             f"<table><tr><td>Payments for acquisition of property, plant and equipment</td>"
-            f"<td>{capex}</td><td>)</td></tr></table></body></html>").encode()
+            f"<td>{capex}</td><td>)</td></tr></table>"
+            f"<p>CONSOLIDATED BALANCE SHEETS</p><table><tr><td>Total shareholders\u2019 equity</td>"
+            f"<td>$</td><td>42</td></tr></table></body></html>").encode()
 
 
 class FakeSec:
@@ -15498,8 +15582,12 @@ def test_the_printed_figure_has_no_sign_and_a_per_share_figure_keeps_its_decimal
     assert rows[("capex_ppe", 2021)][5] == CASH and rows[("eps_diluted", 2021)][6] == "Diluted"
 
 
-def test_the_sources_file_is_utf8_and_has_the_header(tmp_path, monkeypatch):
-    _, _, out = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")])
+def test_the_sources_file_is_utf8_even_when_the_locale_is_not(tmp_path, monkeypatch):
+    # "Total shareholders' equity" is printed with a typographic apostrophe, as in the real 10-Ks
+    ascii_locale(monkeypatch)
+    code, rows, out = verify(tmp_path, monkeypatch, [cell("equity_attrib", 2021, "42")])
+    assert code == 0
+    assert "Total shareholders\u2019 equity".encode("utf-8") in out.read_bytes()
     text = out.read_text(encoding="utf-8")
     assert text.startswith("# Golden sources") and "| Ticker | Line | FY |" in text
 ```
@@ -15514,7 +15602,7 @@ def test_the_sources_file_is_utf8_and_has_the_header(tmp_path, monkeypatch):
 .venv/bin/ruff check .
 ```
 
-Esperado: `72 passed, 7 skipped` (las siete que se saltan son las que leen `SOURCES.md`, que aún no existe) y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
+Esperado: `74 passed, 18 skipped` (las dieciocho que se saltan son las que leen `SOURCES.md`, que aún no existe) y `All checks passed!`. El arnés ya queda probado de punta a punta sobre Acme recortado, así que si las pruebas reales fallan después, el arnés no es el sospechoso.
 
 - [ ] **Step 5: Capturar los datos reales (requiere el User-Agent de Josemi)**
 
@@ -15716,7 +15804,7 @@ def test_the_frozen_coca_cola_window_reaches_back_to_the_fy2017_annual_report():
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest tests/test_golden_sources.py tests/test_golden_real.py -v
 ```
 
-Esperado: `19 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Las pruebas dicen, además de las cifras, que las identidades `bs_balance`, `bs_equity_split` y `cf_net_change` **pasaron** en los cinco años (balance, ecuación del patrimonio, beneficio bruto, arrastre de caja y, en Coca-Cola, la variación de caja; la de la variación de caja no corre en Apple, que no etiqueta efecto de divisas, y la prueba lo dice) y no solo que «no fallaron»: una identidad con un dato ausente se omite. Dicen también que las siete celdas de Coca-Cola 2017 y la de Apple 2021 reexpresidas por varios informes salen `restated` con su historia y no `conflict`, que ninguna línea de las dos empresas está en conflicto, que Apple no tiene `restated` falsos por su split, que `net_profit` es lo que imprime cada 10-K con la regla de la decisión 16, que los hechos de 10-Q y la portada siguen en los datos congelados, que el lector de inline XBRL lee el documento real de Apple y coincide con `companyfacts` (con un único hecho sin leer, exacto: «three» con `ixt-sec:numwordsen`, porque la especificación deja los formatos de palabra sin leer; nunca uno estándar), y que el 9M − 6M de los 10-Q guardados da el trimestre que Apple imprime. Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
+Esperado: `30 passed`. Sin `VALOR_REQUIRE_GOLDEN=1` una prueba sin datos se salta con aviso; con la variable, un dato ausente es un fallo (una puerta que se salta en silencio no vigila nada). Las pruebas dicen, además de las cifras, que las identidades `bs_balance`, `bs_equity_split` y `cf_net_change` **pasaron** en los cinco años (balance, ecuación del patrimonio, beneficio bruto, arrastre de caja y, en Coca-Cola, la variación de caja; la de la variación de caja no corre en Apple, que no etiqueta efecto de divisas, y la prueba lo dice) y no solo que «no fallaron»: una identidad con un dato ausente se omite. Dicen también que las siete celdas de Coca-Cola 2017 y la de Apple 2021 reexpresidas por varios informes salen `restated` con su historia y no `conflict`, que ninguna línea de las dos empresas está en conflicto, que Apple no tiene `restated` falsos por su split, que `net_profit` es lo que imprime cada 10-K con la regla de la decisión 16, que los hechos de 10-Q y la portada siguen en los datos congelados, que el lector de inline XBRL lee el documento real de Apple y coincide con `companyfacts` (con un único hecho sin leer, exacto: «three» con `ixt-sec:numwordsen`, porque la especificación deja los formatos de palabra sin leer; nunca uno estándar), y que el 9M − 6M de los 10-Q guardados da el trimestre que Apple imprime. Si falla alguna cifra, seguir la regla de oro de la introducción de esta tarea.
 
 - [ ] **Step 9: Commit**
 

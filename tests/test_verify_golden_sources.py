@@ -1,7 +1,7 @@
 """tools/verify_golden_sources.py end to end against a fake SEC (no network, a fake HOME)."""
 
 import pytest
-from golden_support import load_tool
+from golden_support import ascii_locale, load_tool
 from golden_tables import Cell
 
 from valor.sec.client import URL_SUBMISSIONS, pad_cik
@@ -18,12 +18,15 @@ CASH = "CONSOLIDATED STATEMENTS OF CASH FLOWS"
 def filing(columns, capex="(8", eps="1.25"):
     """A 10-K reduced to its statements: revenue by year (latest first), capex, diluted EPS."""
     revenue = "".join(f"<td>$</td><td>{v}</td>" for v in columns)
-    return (f"<html><body><p>The company had sales of 120 in the narrative.</p><p>{OPS}</p>"
+    return (f"<html><head><meta charset=\"utf-8\"/></head><body>"
+            f"<p>The company had sales of 120 in the narrative.</p><p>{OPS}</p>"
             f"<table><tr><td>Total net sales</td>{revenue}</tr>"
             f"<tr><td>Total cost of sales</td><td>70</td></tr>"
             f"<tr><td>Diluted</td><td>$</td><td>{eps}</td></tr></table><p>{CASH}</p>"
             f"<table><tr><td>Payments for acquisition of property, plant and equipment</td>"
-            f"<td>{capex}</td><td>)</td></tr></table></body></html>").encode()
+            f"<td>{capex}</td><td>)</td></tr></table>"
+            f"<p>CONSOLIDATED BALANCE SHEETS</p><table><tr><td>Total shareholders\u2019 equity</td>"
+            f"<td>$</td><td>42</td></tr></table></body></html>").encode()
 
 
 class FakeSec:
@@ -112,7 +115,11 @@ def test_the_printed_figure_has_no_sign_and_a_per_share_figure_keeps_its_decimal
     assert rows[("capex_ppe", 2021)][5] == CASH and rows[("eps_diluted", 2021)][6] == "Diluted"
 
 
-def test_the_sources_file_is_utf8_and_has_the_header(tmp_path, monkeypatch):
-    _, _, out = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")])
+def test_the_sources_file_is_utf8_even_when_the_locale_is_not(tmp_path, monkeypatch):
+    # "Total shareholders' equity" is printed with a typographic apostrophe, as in the real 10-Ks
+    ascii_locale(monkeypatch)
+    code, rows, out = verify(tmp_path, monkeypatch, [cell("equity_attrib", 2021, "42")])
+    assert code == 0
+    assert "Total shareholders\u2019 equity".encode("utf-8") in out.read_bytes()
     text = out.read_text(encoding="utf-8")
     assert text.startswith("# Golden sources") and "| Ticker | Line | FY |" in text

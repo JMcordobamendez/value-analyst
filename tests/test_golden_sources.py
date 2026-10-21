@@ -176,3 +176,52 @@ def test_a_restated_figure_must_come_from_the_report_two_years_on():
     rows[restated.key] = [*rows[restated.key][:4], f"{accession} ({period})",
                           *rows[restated.key][5:]]
     assert any("not one allowed" in p for p in provenance_problems(rows, golden, filings))
+
+
+STATEMENT_NAMES = {"income": "CONSOLIDATED STATEMENTS OF OPERATIONS",
+                   "balance": "CONSOLIDATED BALANCE SHEETS",
+                   "cash": "CONSOLIDATED STATEMENTS OF CASH FLOWS"}
+
+
+@pytest.mark.parametrize("kind", sorted(STATEMENT_NAMES))
+def test_each_kind_of_statement_rejects_the_heading_of_another_and_accepts_its_own(kind):
+    from golden_tables import STATEMENT_KIND
+
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    target = next(c for c in golden if STATEMENT_KIND[c.line] == kind and c.ticker == "AAPL")
+    row = rows[target.key]
+    assert not [p for p in provenance_problems({target.key: row}, golden, filings)]
+    for other, heading in STATEMENT_NAMES.items():
+        bad = {target.key: [*row[:5], heading, row[6]]}
+        found = provenance_problems(bad, golden, filings)
+        assert bool(found) is (other != kind), (kind, other, found)
+
+
+def filing_of(filings, ticker, year):
+    accession, period = next(f for f in sorted(filings[ticker]) if f[1].startswith(str(year)))
+    return f"{accession} ({period})"
+
+
+@pytest.mark.parametrize("offset, allowed", [(-1, False), (0, True), (1, True), (2, True),
+                                             (3, False)])
+def test_a_plain_cell_accepts_its_own_10k_and_the_next_two_and_nothing_else(offset, allowed):
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    cell = next(c for c in golden if c.key == ("AAPL", "revenue", 2021))
+    row = rows[cell.key]
+    moved = {cell.key: [*row[:4], filing_of(filings, "AAPL", 2021 + offset), *row[5:]]}
+    assert (provenance_problems(moved, golden, filings) == []) is allowed
+
+
+@pytest.mark.parametrize("offset, allowed", [(0, False), (1, False), (2, True)])
+def test_a_restated_cell_accepts_only_the_report_two_years_on(offset, allowed):
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    cell = next(c for c in golden if c.restated and c.ticker == "KO" and c.line == "cfo")
+    row = rows[cell.key]
+    moved = {cell.key: [*row[:4], filing_of(filings, "KO", cell.year + offset), *row[5:]]}
+    assert (provenance_problems(moved, golden, filings) == []) is allowed

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -121,3 +122,17 @@ def load_tool(name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def ascii_locale(monkeypatch) -> None:
+    """Make a file opened WITHOUT an explicit encoding use ASCII, as on a machine whose locale is
+    not UTF-8 (Windows cp1252, a bare `C` locale with UTF-8 mode off). A tool that forgets
+    ``encoding="utf-8"`` then fails on the first non-ASCII character it writes or reads."""
+    real_open = io.open
+
+    def locale_open(file, mode="r", buffering=-1, encoding=None, *args, **kwargs):
+        if "b" not in mode and encoding in (None, "locale"):
+            encoding = "ascii"
+        return real_open(file, mode, buffering, encoding, *args, **kwargs)
+
+    monkeypatch.setattr(io, "open", locale_open)

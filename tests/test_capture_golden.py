@@ -4,7 +4,7 @@ import json
 from datetime import date
 
 import pytest
-from golden_support import load_tool
+from golden_support import ascii_locale, load_tool
 
 from valor.http import CachedFetcher, OfflineMiss
 from valor.sec.client import (
@@ -45,7 +45,7 @@ def fake_home(tmp_path, monkeypatch):
 class FakeSec:
     """The SEC of a synthetic company; records every URL asked for."""
 
-    def __init__(self, *, document=None, replace=None, status=None):
+    def __init__(self, *, document=None, replace=None, status=None, name="Acme Corp"):
         quarterly = [
             {"accessionNumber": "q1", "filingDate": "2021-02-01", "reportDate": "2020-12-31",
              "form": "10-Q", "primaryDocument": "q1.htm"}]
@@ -77,7 +77,7 @@ class FakeSec:
         self.urls: list[str] = []
         self.headers: list[dict[str, str]] = []
         self.bodies = {
-            URL_TICKERS: tickers_payload([(ACME_CIK, "ACME", "Acme Corp"), (7, "ZZ", "Z")]),
+            URL_TICKERS: tickers_payload([(ACME_CIK, "ACME", name), (7, "ZZ", "Z")]),
             URL_SUBMISSIONS.format(cik=pad_cik(ACME_CIK)): json.dumps(subs).encode(),
             URL_SUBMISSIONS_PAGE.format(name=PAGE_MID): json.dumps(page).encode(),
             URL_SUBMISSIONS_PAGE.format(name=PAGE_EDGE): json.dumps(edge).encode(),
@@ -285,3 +285,19 @@ def test_a_capture_without_a_document_does_not_claim_a_strict_parse(capture, tmp
     assert code == 0
     note = (out / "ACME" / "CAPTURED.txt").read_text(encoding="utf-8")
     assert "strict parse" not in note and "0 document(s)" in note
+
+
+def test_the_capture_note_is_utf8_even_when_the_locale_is_not(capture, tmp_path, monkeypatch):
+    ascii_locale(monkeypatch)
+    code, out = run(capture, tmp_path, FakeSec(name="Acm\u00e9 Corp\u2019s"), "ACME")
+    assert code == 0
+    assert "Acm\u00e9 Corp\u2019s".encode("utf-8") in (out / "ACME" / "CAPTURED.txt").read_bytes()
+
+
+def test_a_period_with_no_annual_report_is_an_error_and_leaves_the_previous_capture(
+        capture, tmp_path, capsys):
+    cache = previous_capture(tmp_path)
+    code, _ = run(capture, tmp_path, FakeSec(), "ACME", "--document", "1999-09-30")
+    assert code == 1 and "no annual report for the period ending 1999-09-30" in (
+        capsys.readouterr().err)
+    assert_previous_capture_intact(cache)
