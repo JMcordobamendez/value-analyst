@@ -1,0 +1,182 @@
+"""Lines the filer does not tag but that its own reported lines imply.
+
+Three derivations, all recorded on the figure (``detail.derived`` and ``detail.components``) and
+all run AFTER the integrity checks, so a derived total can never count as passing an identity:
+
+* ``st_debt``: the short-term borrowings plus the current maturities of long-term debt, the rows
+  that make up the current debt on a balance sheet with no single "short-term debt" line (Apple:
+  commercial paper and the current term debt). Commercial paper is a component of "short-term
+  borrowings" for a filer that tags the total (Coca-Cola until 2022), so it is added only when
+  the total is not tagged: otherwise it would be counted twice.
+* ``total_liabilities``: total liabilities and equity minus total equity and temporary (mezzanine)
+  equity, an accounting identity (Coca-Cola prints no total-liabilities row).
+* ``net_profit``: the profit attributable to the parent plus the profit attributable to the
+  minorities, an accounting identity, only when the filer tags both parts but no consolidated
+  total (``ProfitLoss``), which is what a filer with minorities that reports only the two shares
+  looks like (Walmart).
+
+A component that is absent because the filer does not tag it is simply not part of the sum; a
+component that exists but is unusable (in conflict, unmapped by a removed override) makes the
+sum refused, never zero: a debt total that silently leaves out a conflicting part is worse than
+no total.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import replace
+from decimal import Decimal
+from typing import Any
+
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
+
+USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)
+_ABSENT = (NOT_TAGGED, NO_FILING_FOR_YEAR)
+
+_DEBT_HOW = "sum of the reported short-term debt rows of the balance sheet"
+_LIABILITIES_HOW = ("accounting identity: total liabilities and equity - total equity"
+                    " - temporary equity")
+_NET_PROFIT_HOW = ("accounting identity: net profit attributable + profit attributable to"
+                   " minorities")
+
+
+def _state(fact: Fact | None) -> str:
+    """ok (usable value), absent (the filer does not tag it) or unusable (exists, no value)."""
+    if fact is None:
+        return "absent"
+    if fact.status in USABLE and fact.value is not None:
+        return "ok"
+    if fact.status == Status.MISSING and fact.reason in _ABSENT:
+        return "absent"
+    return "unusable"
+
+
+def _needs(fact: Fact | None) -> bool:
+    """The line is a gap that may be filled: absent, never an explicit 'no mapping' or conflict."""
+    return fact is None or (fact.status == Status.MISSING and fact.reason == NOT_TAGGED)
+
+
+def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal) -> Fact:
+    first = parts[0][1]
+    weakest = (Status.OFFICIAL_INCONSISTENT
+               if any(f.status == Status.OFFICIAL_INCONSISTENT for _, f in parts)
+               else Status.OFFICIAL)
+    flags = tuple(dict.fromkeys(flag for _, f in parts for flag in f.flags))
+    documents = sorted({f.document for _, f in parts if f.document})
+    detail: dict[str, Any] = {
+        "derived": how,
+        "components": {name: format(f.value, "f") for name, f in parts},
+        "documents": documents,
+    }
+    for _, f in parts:  # a flag N must bring its evidence: `valor gaps` reads it without a default
+        if Flag.NOT_IN_LATEST_PRESENTATION in f.flags and "latest_presentation" not in detail:
+            evidence = f.detail or {}
+            detail["latest_presentation"] = evidence.get("latest_presentation")
+            detail["filed"] = evidence.get("filed")
+    return Fact(
+        company_id=first.company_id, line_item=line, fiscal_year=first.fiscal_year,
+        period_end=first.period_end, source=first.source, status=weakest,
+        period_start=first.period_start, value=value, unit=first.unit, currency=first.currency,
+        document=", ".join(documents) or None, flags=flags, detail=detail)
+
+
+def _refused(line: str, template: Fact, why: str) -> Fact:
+    return Fact(company_id=template.company_id, line_item=line, fiscal_year=template.fiscal_year,
+                period_end=template.period_end, source=template.source, status=Status.MISSING,
+                period_start=template.period_start, reason=why,
+                flags=tuple(f for f in template.flags if f == Flag.INTERIM))
+
+
+def _short_term_debt(by_line: dict[str, Fact], template: Fact) -> Fact | None:
+    total = by_line.get("st_borrowings_total")
+    names = (["st_borrowings_total"] if _state(total) == "ok"
+             else ["commercial_paper", "st_borrowings_other"]) + ["lt_debt_current"]
+    parts: list[tuple[str, Fact]] = []
+    for name in names:
+        state = _state(by_line.get(name))
+        if state == "unusable":
+            return _refused("st_debt", template, f"component_unusable:{name}")
+        if state == "ok":
+            parts.append((name, by_line[name]))
+    if _state(total) == "unusable":
+        return _refused("st_debt", template, "component_unusable:st_borrowings_total")
+    if not parts:
+        return None
+    return _build("st_debt", parts, _DEBT_HOW, sum((f.value for _, f in parts), Decimal(0)))  # type: ignore[misc]
+
+
+def _total_liabilities(by_line: dict[str, Fact]) -> Fact | None:
+    liabilities_and_equity = by_line.get("total_liabilities_and_equity")
+    if _state(liabilities_and_equity) != "ok":
+        return None
+    equity = by_line.get("total_equity")
+    if _state(equity) == "ok":
+        parts = [("total_liabilities_and_equity", liabilities_and_equity), ("total_equity", equity)]
+        subtract = equity.value  # type: ignore[union-attr]
+    else:
+        attributable, minorities = by_line.get("equity_attrib"), by_line.get("minorities_bs")
+        if _state(attributable) != "ok" or _state(minorities) == "unusable":
+            return None
+        parts = [("total_liabilities_and_equity", liabilities_and_equity),
+                 ("equity_attrib", attributable)]
+        subtract = attributable.value  # type: ignore[union-attr]
+        if _state(minorities) == "ok":
+            parts.append(("minorities_bs", minorities))
+            subtract += minorities.value  # type: ignore[union-attr, operator]
+    temporary = by_line.get("temporary_equity")  # outside the equity, yet not a liability
+    if _state(temporary) == "unusable":
+        return None
+    if _state(temporary) == "ok":
+        parts.append(("temporary_equity", temporary))  # type: ignore[arg-type]
+        subtract += temporary.value  # type: ignore[union-attr, operator]
+    return _build("total_liabilities", parts, _LIABILITIES_HOW,
+                  liabilities_and_equity.value - subtract)  # type: ignore[union-attr, operator]
+
+
+def _net_profit(by_line: dict[str, Fact], template: Fact) -> Fact | None:
+    attributable, minorities = by_line.get("net_profit_attrib"), by_line.get("minorities_pl")
+    if _state(attributable) == "absent" or _state(minorities) == "absent":
+        return None  # without the minorities' share it is not known whether it is zero or missing
+    for name, part in (("net_profit_attrib", attributable), ("minorities_pl", minorities)):
+        if _state(part) == "unusable":
+            return _refused("net_profit", template, f"component_unusable:{name}")
+    parts = [("net_profit_attrib", attributable), ("minorities_pl", minorities)]
+    return _build("net_profit", parts, _NET_PROFIT_HOW,
+                  attributable.value + minorities.value)  # type: ignore[union-attr, operator]
+
+
+def derive(facts: Iterable[Fact]) -> list[Fact]:
+    """The same facts with the derivable gaps filled in. A period is one group (its start and
+    end), so annual and interim figures, balances and flows are derived apart."""
+    facts = list(facts)
+    groups: dict[tuple[bool, str | None, str], dict[str, Fact]] = {}
+    for f in facts:
+        groups.setdefault((Flag.INTERIM in f.flags, f.period_start, f.period_end), {})[
+            f.line_item] = f
+
+    made: dict[tuple[bool, str | None, str, str], Fact] = {}
+    for (interim, start, end), by_line in groups.items():
+        template = next(iter(by_line.values()))
+        for line, build in (("st_debt", lambda b, t=template: _short_term_debt(b, t)),
+                            ("total_liabilities", _total_liabilities),
+                            ("net_profit", lambda b, t=template: _net_profit(b, t))):
+            if not _needs(by_line.get(line)):
+                continue
+            derived = build(by_line)
+            if derived is None:
+                continue
+            if interim and Flag.INTERIM not in derived.flags:
+                derived = replace(derived, flags=(*derived.flags, Flag.INTERIM))
+            made[(interim, start, end, line)] = derived
+
+    out: list[Fact] = []
+    placed: set[tuple[bool, str | None, str, str]] = set()
+    for f in facts:
+        key = (Flag.INTERIM in f.flags, f.period_start, f.period_end, f.line_item)
+        if key in made:
+            out.append(made[key])
+            placed.add(key)
+        else:
+            out.append(f)
+    out.extend(fact for key, fact in made.items() if key not in placed)
+    return out

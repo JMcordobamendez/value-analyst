@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.chart import Chart, Mapping
+from valor.derive import derive
 from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
@@ -212,6 +213,8 @@ def _store_run(
     except ValueError as exc:  # e.g. a year out of range: the input, not the program
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts, identity_results = check_integrity(result.facts, chart, mapping)
+    facts = derive(facts)  # after the checks: a derived total never counts as passing one
+    interim_facts = derive(result.interim)
     gaps = extension_gaps(raw_all, overrides)
 
     fiscal_years = sorted({f.fiscal_year for f in facts})
@@ -304,7 +307,7 @@ def _store_run(
                                  for k, v in sorted(result.label_collisions.items())},
             "currency_tie": list(result.currency_tie),
         }))
-    store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *result.interim])
+    store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *interim_facts])
     store.replace_gaps(company_id, gaps)
     return FetchReport(
         company_id=company_id, name=sub.name, currency=result.currency, fiscal_years=fiscal_years,

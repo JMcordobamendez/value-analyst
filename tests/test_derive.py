@@ -1,0 +1,248 @@
+from dataclasses import replace
+from decimal import Decimal
+
+from valor.derive import derive
+from valor.model import Fact, Flag, Source, Status
+
+M = Decimal(10**6)
+
+
+def bs(line, millions, *, end="2023-09-30", year=2023, status=Status.OFFICIAL, flags=(),
+       document="A1", reason="not_tagged"):
+    """A balance-sheet figure in millions, or a line the filer does not tag (``millions=None``)."""
+    if millions is None:
+        return Fact("c", line, year, end, Source.SEC_XBRL, Status.MISSING, reason=reason,
+                    flags=tuple(f for f in flags if f == Flag.INTERIM))
+    return Fact("c", line, year, end, Source.SEC_XBRL, status, value=Decimal(millions) * M,
+                unit="USD", currency="USD", document=document, concept=f"us-gaap:{line}",
+                flags=tuple(flags))
+
+
+def get(facts, line, end="2023-09-30", interim=False):
+    [found] = [f for f in facts if f.line_item == line and f.period_end == end
+               and (Flag.INTERIM in f.flags) == interim]
+    return found
+
+
+def debt_lines(**given):
+    names = ("st_debt", "st_borrowings_total", "st_borrowings_other", "commercial_paper",
+             "lt_debt_current")
+    return [bs(name, given.get(name)) for name in names]
+
+
+def test_current_debt_is_commercial_paper_plus_the_current_maturities_when_nothing_totals_it():
+    out = derive(debt_lines(commercial_paper=8_000, lt_debt_current=12_000))
+    debt = get(out, "st_debt")
+    assert (debt.status, debt.value, debt.concept) == (Status.OFFICIAL, 20_000 * M, None)
+    assert debt.detail["components"] == {"commercial_paper": "8000000000",
+                                          "lt_debt_current": "12000000000"}
+    assert "sum" in debt.detail["derived"]
+    assert (debt.fiscal_year, debt.period_end, debt.unit, debt.currency) == (
+        2023, "2023-09-30", "USD", "USD")
+
+
+def test_a_borrowings_total_already_contains_the_commercial_paper_so_it_is_added_only_once():
+    out = derive(debt_lines(st_borrowings_total=2_373, commercial_paper=2_146,
+                            st_borrowings_other=227, lt_debt_current=399))
+    debt = get(out, "st_debt")
+    assert debt.value == (2_373 + 399) * M  # not 2,373 + 2,146 + 227 + 399
+    assert set(debt.detail["components"]) == {"st_borrowings_total", "lt_debt_current"}
+
+
+def test_without_the_total_the_commercial_paper_and_the_other_borrowings_add_up():
+    out = derive(debt_lines(commercial_paper=4_209, st_borrowings_other=348, lt_debt_current=1_960))
+    assert get(out, "st_debt").value == (4_209 + 348 + 1_960) * M
+
+
+def test_a_single_tagged_component_is_enough_and_the_record_says_which():
+    debt = get(derive(debt_lines(lt_debt_current=1_960)), "st_debt")
+    assert debt.value == 1_960 * M and list(debt.detail["components"]) == ["lt_debt_current"]
+
+
+def test_a_derived_figure_that_inherits_the_n_flag_brings_the_evidence_valor_gaps_reads():
+    """`valor gaps` lists every figure with the N flag and reads `detail.latest_presentation` and
+    `detail.filed` without a default: a derived figure with the flag and no evidence broke it."""
+    moved = replace(bs("commercial_paper", 8_000, flags=(Flag.NOT_IN_LATEST_PRESENTATION,)),
+                    detail={"latest_presentation": "A2", "filed": "2024-11-01"})
+    lines = [f for f in debt_lines(lt_debt_current=12_000) if f.line_item != "commercial_paper"]
+    debt = get(derive([*lines, moved]), "st_debt")
+    assert Flag.NOT_IN_LATEST_PRESENTATION in debt.flags
+    assert (debt.detail["latest_presentation"], debt.detail["filed"]) == ("A2", "2024-11-01")
+    plain = get(derive(debt_lines(lt_debt_current=1_960)), "st_debt")
+    assert "latest_presentation" not in plain.detail and "filed" not in plain.detail
+
+
+def test_a_total_the_filer_tags_is_never_replaced():
+    lines = debt_lines(commercial_paper=8_000, lt_debt_current=12_000)
+    lines[0] = bs("st_debt", 5_000)
+    debt = get(derive(lines), "st_debt")
+    assert debt.value == 5_000 * M and "derived" not in debt.detail
+
+
+def test_with_nothing_to_derive_from_the_line_stays_missing_not_tagged():
+    debt = get(derive(debt_lines()), "st_debt")
+    assert (debt.status, debt.value, debt.reason) == (Status.MISSING, None, "not_tagged")
+
+
+def test_a_line_left_unmapped_by_a_removed_override_is_not_a_gap_to_fill():
+    lines = debt_lines(commercial_paper=8_000)
+    lines[0] = bs("st_debt", None, reason="no_mapping")
+    assert get(derive(lines), "st_debt").reason == "no_mapping"
+
+
+def test_the_derived_figure_inherits_the_weakest_status_and_the_flags_of_its_components():
+    lines = debt_lines(commercial_paper=8_000, lt_debt_current=12_000)
+    lines[3] = bs("commercial_paper", 8_000, status=Status.OFFICIAL_INCONSISTENT)
+    lines[4] = bs("lt_debt_current", 12_000, flags=(Flag.JUDGEMENT,))
+    debt = get(derive(lines), "st_debt")
+    assert debt.status == Status.OFFICIAL_INCONSISTENT and debt.flags == (Flag.JUDGEMENT,)
+
+
+def test_a_component_in_conflict_is_never_counted_as_zero_the_sum_is_refused_instead():
+    lines = debt_lines(lt_debt_current=12_000)
+    lines[3] = Fact("c", "commercial_paper", 2023, "2023-09-30", Source.SEC_XBRL,
+                    Status.CONFLICT, reason="conflict:concepts")
+    debt = get(derive(lines), "st_debt")
+    assert (debt.status, debt.value) == (Status.MISSING, None)
+    assert debt.reason == "component_unusable:commercial_paper"
+
+
+def liabilities_lines(**given):
+    names = ("total_liabilities", "total_liabilities_and_equity", "total_equity", "equity_attrib",
+             "minorities_bs", "temporary_equity")
+    return [bs(name, given.get(name)) for name in names]
+
+
+def test_total_liabilities_is_total_liabilities_and_equity_minus_total_equity():
+    out = derive(liabilities_lines(total_liabilities_and_equity=104_816, total_equity=34_275))
+    total = get(out, "total_liabilities")
+    assert total.value == 70_541 * M and total.status == Status.OFFICIAL
+    assert "identity" in total.detail["derived"]
+
+
+def test_without_a_total_equity_line_the_attributable_equity_stands_in_when_there_are_no_minorities():
+    out = derive(liabilities_lines(total_liabilities_and_equity=100, equity_attrib=90))
+    assert get(out, "total_liabilities").value == 10 * M
+
+
+def test_with_minorities_tagged_they_are_part_of_the_equity_that_is_subtracted():
+    out = derive(liabilities_lines(total_liabilities_and_equity=100, equity_attrib=90,
+                                   minorities_bs=4))
+    assert get(out, "total_liabilities").value == 6 * M
+
+
+def test_temporary_equity_is_not_a_liability_so_it_is_subtracted_with_the_equity():
+    out = derive(liabilities_lines(total_liabilities_and_equity=100, total_equity=30,
+                                   temporary_equity=5))
+    total = get(out, "total_liabilities")
+    assert total.value == 65 * M
+    assert total.detail["components"]["temporary_equity"] == "5000000"
+
+
+def test_temporary_equity_is_subtracted_beside_the_minorities_when_the_total_equity_is_missing():
+    out = derive(liabilities_lines(total_liabilities_and_equity=100, equity_attrib=90,
+                                   minorities_bs=4, temporary_equity=3))
+    assert get(out, "total_liabilities").value == 3 * M
+
+
+def test_an_untagged_temporary_equity_is_simply_not_part_of_the_sum():
+    out = derive(liabilities_lines(total_liabilities_and_equity=100, total_equity=30))
+    total = get(out, "total_liabilities")
+    assert total.value == 70 * M and "temporary_equity" not in total.detail["components"]
+
+
+def test_a_temporary_equity_in_conflict_refuses_the_derived_total():
+    lines = liabilities_lines(total_liabilities_and_equity=100, total_equity=30)
+    lines[5] = Fact("c", "temporary_equity", 2023, "2023-09-30", Source.SEC_XBRL,
+                    Status.CONFLICT, reason="conflict:concepts")
+    assert get(derive(lines), "total_liabilities").status == Status.MISSING
+
+
+def test_total_liabilities_is_left_alone_when_tagged_or_when_an_input_is_missing():
+    tagged = derive(liabilities_lines(total_liabilities=70, total_liabilities_and_equity=100,
+                                      total_equity=30))
+    assert get(tagged, "total_liabilities").value == 70 * M
+    assert "derived" not in get(tagged, "total_liabilities").detail
+    no_equity = derive(liabilities_lines(total_liabilities_and_equity=100))
+    assert get(no_equity, "total_liabilities").status == Status.MISSING
+    no_total = derive(liabilities_lines(total_equity=30))
+    assert get(no_total, "total_liabilities").status == Status.MISSING
+
+
+def test_interim_balances_are_derived_on_their_own_and_stay_flagged_interim():
+    annual = [*debt_lines(commercial_paper=8_000), *liabilities_lines(
+        total_liabilities_and_equity=100, total_equity=30)]
+    interim_end = "2024-03-30"
+    interim = [bs("commercial_paper", 9_000, end=interim_end, flags=(Flag.INTERIM,)),
+               bs("lt_debt_current", 1_000, end=interim_end, flags=(Flag.INTERIM,)),
+               bs("total_liabilities_and_equity", 120, end=interim_end, flags=(Flag.INTERIM,)),
+               bs("total_equity", 35, end=interim_end, flags=(Flag.INTERIM,))]
+    out = derive([*annual, *interim])
+    assert get(out, "st_debt").value == 8_000 * M
+    assert get(out, "total_liabilities").value == 70 * M
+    quarter_debt = get(out, "st_debt", end=interim_end, interim=True)
+    assert quarter_debt.value == 10_000 * M and Flag.INTERIM in quarter_debt.flags
+    assert get(out, "total_liabilities", end=interim_end, interim=True).value == 85 * M
+    assert len(out) == len(annual) + len(interim) + 2  # one added per derived interim line
+
+
+def flow(line, millions, *, start="2022-10-01", end="2023-09-30", year=2023,
+         status=Status.OFFICIAL, flags=(), reason="not_tagged"):
+    """An income-statement figure in millions over a period, or a line the filer does not tag."""
+    if millions is None:
+        return Fact("c", line, year, end, Source.SEC_XBRL, Status.MISSING, period_start=start,
+                    reason=reason, flags=tuple(f for f in flags if f == Flag.INTERIM))
+    return Fact("c", line, year, end, Source.SEC_XBRL, status, period_start=start,
+                value=Decimal(millions) * M, unit="USD", currency="USD", document="A1",
+                concept=f"us-gaap:{line}", flags=tuple(flags))
+
+
+def profit_lines(**given):
+    return [flow(name, given.get(name)) for name in ("net_profit", "net_profit_attrib",
+                                                      "minorities_pl")]
+
+
+def test_net_profit_is_the_attributable_profit_plus_the_minorities_share_when_no_total_is_tagged():
+    out = derive(profit_lines(net_profit_attrib=8_000, minorities_pl=500))
+    profit = get(out, "net_profit")
+    assert (profit.status, profit.value, profit.concept) == (Status.OFFICIAL, 8_500 * M, None)
+    assert profit.period_start == "2022-10-01" and profit.period_end == "2023-09-30"
+    assert profit.detail["components"] == {"net_profit_attrib": "8000000000",
+                                           "minorities_pl": "500000000"}
+    assert "identity" in profit.detail["derived"]
+
+
+def test_a_loss_of_the_minorities_is_subtracted():
+    out = derive(profit_lines(net_profit_attrib=8_000, minorities_pl=-300))
+    assert get(out, "net_profit").value == 7_700 * M
+
+
+def test_a_net_profit_the_filer_tags_is_never_replaced():
+    out = derive(profit_lines(net_profit=9_000, net_profit_attrib=8_000, minorities_pl=500))
+    profit = get(out, "net_profit")
+    assert profit.value == 9_000 * M and "derived" not in profit.detail
+
+
+def test_net_profit_is_not_derived_without_both_parts():
+    for given in ({"net_profit_attrib": 8_000}, {"minorities_pl": 500}, {}):
+        profit = get(derive(profit_lines(**given)), "net_profit")
+        assert (profit.status, profit.value, profit.reason) == (Status.MISSING, None, "not_tagged")
+
+
+def test_a_part_in_conflict_refuses_the_derived_net_profit_instead_of_ignoring_it():
+    lines = profit_lines(net_profit_attrib=8_000)
+    lines[2] = Fact("c", "minorities_pl", 2023, "2023-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                    period_start="2022-10-01", reason="conflict:concepts")
+    profit = get(derive(lines), "net_profit")
+    assert (profit.status, profit.value) == (Status.MISSING, None)
+    assert profit.reason == "component_unusable:minorities_pl"
+
+
+def test_a_quarter_and_the_year_that_ends_on_the_same_day_are_derived_apart():
+    year = profit_lines(net_profit_attrib=8_000, minorities_pl=500)
+    quarter = [flow("net_profit_attrib", 2_000, start="2023-07-02", flags=(Flag.INTERIM,)),
+               flow("minorities_pl", 100, start="2023-07-02", flags=(Flag.INTERIM,))]
+    out = derive([*year, *quarter])
+    assert get(out, "net_profit").value == 8_500 * M
+    [q3] = [f for f in out if f.line_item == "net_profit" and Flag.INTERIM in f.flags]
+    assert q3.value == 2_100 * M and q3.period_start == "2023-07-02"

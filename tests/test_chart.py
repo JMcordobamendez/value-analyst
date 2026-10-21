@@ -109,7 +109,7 @@ def test_the_only_condition_left_gates_net_income_for_the_profit():
 
 def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
     chart, mapping = load_us_gaap()
-    assert len(chart.lines) == 84
+    assert len(chart.lines) == 88  # 84 + commercial paper, two short-term borrowings, current LTD
     te = chart.line("temporary_equity")
     assert (te.statement, te.kind, te.unit) == ("bs", "instant", "currency")
     assert [c.concept for c in mapping.for_line("temporary_equity")] == [
@@ -318,3 +318,33 @@ def test_a_chart_line_the_mapping_omits_has_no_candidates_and_an_unknown_id_is_a
     assert [c.concept for c in m.for_line("a")] == ["us-gaap:X"]
     with pytest.raises(KeyError):
         m.for_line("zzz")
+
+
+def test_the_chart_is_closed_for_the_metrics_at_version_2026_2():
+    chart, mapping = load_us_gaap()
+    assert chart.version == mapping.version == "2026.2"
+    for line in ("commercial_paper", "st_borrowings_total", "st_borrowings_other",
+                 "lt_debt_current", "temporary_equity"):
+        assert chart.line(line).kind == "instant" and mapping.for_line(line), line
+
+
+def test_the_replacement_long_term_debt_concept_is_a_judgement_that_ranks_below_the_usual_one():
+    _, mapping = load_us_gaap()
+    usual, replacement = mapping.for_line("lt_debt")
+    assert usual.concept == "us-gaap:LongTermDebtNoncurrent" and not usual.judgement
+    assert replacement.concept == "us-gaap:LongTermDebtAndCapitalLeaseObligations"
+    assert replacement.judgement and (usual.rank, replacement.rank) == (0, 1)
+    assert replacement.unless_tagged == ()
+
+
+def test_older_coca_cola_loans_and_notes_payable_are_a_short_term_borrowings_candidate():
+    _, mapping = load_us_gaap()
+    concepts = [c.concept for c in mapping.for_line("st_borrowings_total")]
+    assert concepts == ["us-gaap:ShortTermBorrowings", "us-gaap:NotesAndLoansPayableCurrent"]
+
+
+def test_the_commercial_paper_is_a_candidate_of_no_total():
+    _, mapping = load_us_gaap()
+    totals = [c.concept for line in ("st_debt", "st_borrowings_total")
+              for c in mapping.for_line(line)]
+    assert "us-gaap:CommercialPaper" not in totals

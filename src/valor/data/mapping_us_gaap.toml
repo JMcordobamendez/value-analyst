@@ -6,8 +6,9 @@
 # concept does not): the figure keeps the higher rank and lists the other value in detail.shadowed.
 # tied = true gives a candidate the SAME rank as the previous one (true synonyms, such as the two
 # names of a finance lease liability); only tied candidates with different values are a conflict.
-# A line that is the sum of several concepts is NOT expressed here (sum rules arrive with the
-# metrics plan).
+# A line that is the sum of several concepts is NOT expressed here: derive.py builds it from
+# component lines after the integrity checks (short-term debt, total liabilities) and records how
+# in detail.derived.
 # sign = -1 for cash-flow payments (tagged positive, stored negative).
 # judgement = true when using that concept as the line is itself a judgement.
 # unless_tagged = [...] is a condition on a candidate, not a rank: the candidate is skipped for a
@@ -15,7 +16,7 @@
 # concept that means different things depending on the filer (NetIncomeLoss), and the concepts it
 # names are never candidates of the same line.
 
-version = "2026.1"
+version = "2026.2"
 taxonomy = "us-gaap"
 net_change_cash_includes_fx = true
 
@@ -92,7 +93,9 @@ candidates = [{ concept = "WeightedAverageNumberOfSharesOutstandingBasic" }, { c
 [line.shares_diluted]
 candidates = [{ concept = "WeightedAverageNumberOfDilutedSharesOutstanding" }, { concept = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted" }]
 [line.dps]
-candidates = [{ concept = "CommonStockDividendsPerShareDeclared" }]
+# Declared per share; a filer that tags only what it paid (Coca-Cola) gets the paid figure.
+candidates = [{ concept = "CommonStockDividendsPerShareDeclared" },
+              { concept = "CommonStockDividendsPerShareCashPaid" }]
 
 [line.cash]
 candidates = [{ concept = "CashAndCashEquivalentsAtCarryingValue" }]
@@ -143,7 +146,24 @@ candidates = [{ concept = "Assets" }]
 [line.trade_payables]
 candidates = [{ concept = "AccountsPayableCurrent" }]
 [line.st_debt]
+# Only a filer that prints a single short-term debt line tags this; for the rest derive.py builds
+# it from the four lines below.
 candidates = [{ concept = "DebtCurrent" }]
+[line.commercial_paper]
+candidates = [{ concept = "CommercialPaper" }]
+# The total INCLUDES the commercial paper (Coca-Cola until 2022): derive.py never adds both.
+# Coca-Cola's 10-Ks of 2017 and 2018 print the same row, «Loans and notes payable», under
+# NotesAndLoansPayableCurrent: without this candidate the stored short-term debt of those years
+# is 16,229 and 18,066 million instead of 16,503 and 18,838, and still marked as official.
+[line.st_borrowings_total]
+candidates = [{ concept = "ShortTermBorrowings" },
+              { concept = "NotesAndLoansPayableCurrent" }]
+[line.st_borrowings_other]
+candidates = [{ concept = "OtherShortTermBorrowings" }]
+[line.lt_debt_current]
+# The replacement concept includes finance leases the filer does not separate: a judgement.
+candidates = [{ concept = "LongTermDebtCurrent" },
+              { concept = "LongTermDebtAndCapitalLeaseObligationsCurrent", judgement = true }]
 [line.lease_current]
 candidates = [{ concept = "FinanceLeaseLiabilityCurrent" }, { concept = "CapitalLeaseObligationsCurrent", tied = true }]
 [line.other_current_liabilities]
@@ -151,7 +171,11 @@ candidates = [{ concept = "OtherLiabilitiesCurrent" }]
 [line.total_current_liabilities]
 candidates = [{ concept = "LiabilitiesCurrent" }]
 [line.lt_debt]
-candidates = [{ concept = "LongTermDebtNoncurrent" }]
+# Coca-Cola moved from LongTermDebtNoncurrent to this one in 2024. It includes finance leases the
+# filer does not separate, so it is a judgement (J) and ranks below the usual concept: a filing
+# that tags both keeps the usual one and lists the other in detail.shadowed.
+candidates = [{ concept = "LongTermDebtNoncurrent" },
+              { concept = "LongTermDebtAndCapitalLeaseObligations", judgement = true }]
 [line.lease_noncurrent]
 candidates = [{ concept = "FinanceLeaseLiabilityNoncurrent" }, { concept = "CapitalLeaseObligationsNoncurrent", tied = true }]
 [line.pension_deficit]

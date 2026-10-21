@@ -3,7 +3,7 @@
 # liquid = true marks the lines counted as "highly liquid investments" in the EV.
 # Cash-flow outflows are stored negative (the sign lives in the mapping tables).
 
-version = "2026.1"
+version = "2026.2"
 
 lines = [
   { id = "revenue", statement = "is", kind = "flow", unit = "currency", label = "Revenue" },
@@ -54,6 +54,10 @@ lines = [
   { id = "total_assets", statement = "bs", kind = "instant", unit = "currency", label = "Total assets" },
   { id = "trade_payables", statement = "bs", kind = "instant", unit = "currency", label = "Trade payables" },
   { id = "st_debt", statement = "bs", kind = "instant", unit = "currency", label = "Short-term financial debt" },
+  { id = "commercial_paper", statement = "bs", kind = "instant", unit = "currency", label = "Commercial paper" },
+  { id = "st_borrowings_total", statement = "bs", kind = "instant", unit = "currency", label = "Short-term borrowings, total (commercial paper included)" },
+  { id = "st_borrowings_other", statement = "bs", kind = "instant", unit = "currency", label = "Short-term borrowings other than commercial paper" },
+  { id = "lt_debt_current", statement = "bs", kind = "instant", unit = "currency", label = "Current maturities of long-term debt" },
   { id = "lease_current", statement = "bs", kind = "instant", unit = "currency", label = "Current lease liabilities (finance leases under US GAAP)" },
   { id = "other_current_liabilities", statement = "bs", kind = "instant", unit = "currency", label = "Other current liabilities" },
   { id = "total_current_liabilities", statement = "bs", kind = "instant", unit = "currency", label = "Total current liabilities" },

@@ -15,8 +15,11 @@ from factories import (
     ACME_CIK,
     ACME_FILINGS,
     FILED,
+    FY_END,
+    FY_START,
     acme_document_url,
     acme_html,
+    acme_rows,
     facts_payload,
     seed_acme,
     seed_sec,
@@ -1472,3 +1475,51 @@ def test_debugging_also_prints_the_usual_json_error_line_on_stdout(capsys, env, 
     out, err = capsys.readouterr()
     assert code == 1 and json.loads(out) == {"error": "internal", "message": "boom for <redacted>"}
     assert "Traceback" in err and "host.example" not in err
+
+
+def test_fetch_derives_what_the_filer_does_not_tag_after_the_integrity_checks(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    common = dict(accn=ACCN[2021], fy=2021, filed=FILED[2021], unit="USD", end="2021-09-30")
+    rows = [r for r in acme_rows() if r["concept"] != "Liabilities"] + [
+        dict(concept="CommercialPaper", val=5_000_000, **common),
+        dict(concept="LongTermDebtCurrent", val=7_000_000, **common)]
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    lines = {line["line_item"]: line["values"] for line in acc["lines"]}
+    debt = lines["st_debt"]["2021"]
+    assert (debt["value"], debt["mark"]) == ("12000000", "✓")
+    assert debt["detail"]["components"] == {"commercial_paper": "5000000",
+                                            "lt_debt_current": "7000000"}
+    assert lines["total_liabilities"]["2021"]["value"] == "330000000"  # 560 - 230, an identity
+    assert lines["st_debt"]["2020"]["reason"] == "not_tagged"  # nothing to derive from in 2020
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    # the derived total is not a reported one: it never counts as passing the identity it closes
+    assert "bs_liabilities_equity_no_minorities" not in gaps["identities_passed"]
+
+
+def test_fetch_derives_the_net_profit_of_a_filer_with_minorities_that_tags_no_total(
+        capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    common = dict(accn=ACCN[2021], fy=2021, filed=FILED[2021], unit="USD", start=FY_START[2021],
+                  end=FY_END[2021])
+    rows = acme_rows() + [
+        dict(concept="NetIncomeLoss", val=12_000_000, **common),
+        dict(concept="NetIncomeLossAttributableToNoncontrollingInterest", val=1_000_000,
+             **common)]
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    lines = {line["line_item"]: line["values"] for line in acc["lines"]}
+    profit = lines["net_profit"]["2021"]
+    assert (profit["value"], profit["mark"]) == ("13000000", "✓")
+    assert profit["detail"]["components"] == {"net_profit_attrib": "12000000",
+                                              "minorities_pl": "1000000"}
+    assert lines["net_profit_attrib"]["2021"]["value"] == "12000000"  # the reported part is intact
+    assert lines["net_profit"]["2020"]["reason"] == "not_tagged"
