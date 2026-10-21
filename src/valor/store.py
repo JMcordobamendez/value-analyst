@@ -108,7 +108,8 @@ MIGRATIONS: list[str] = [SCHEMA_V1]
 
 
 class StoreError(Exception):
-    """The database cannot be opened by this version of the program."""
+    """The store cannot do what was asked: the database is from a newer valor, a ticker is
+    ambiguous, or a transaction was nested."""
 
 
 @dataclass(frozen=True)
@@ -148,12 +149,18 @@ class Store:
         self.conn = sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        self._migrate()
+        self._in_transaction = False
+        try:
+            self._migrate()
+        except BaseException:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            self.conn.close()
+            raise
 
     def _migrate(self) -> None:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
         if version > len(MIGRATIONS):
-            self.conn.close()
             raise StoreError(
                 f"{self.path} has schema version {version} but this valor only knows "
                 f"{len(MIGRATIONS)}: it was written by a newer valor; upgrade the program, do "
@@ -171,12 +178,19 @@ class Store:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        with self.conn:
-            yield self.conn
+        if self._in_transaction:
+            raise StoreError("nested transaction: transaction() cannot be entered twice")
+        self._in_transaction = True
+        try:
+            with self.conn:
+                yield self.conn
+        finally:
+            self._in_transaction = False
 
     # ---- companies -------------------------------------------------------------------------
 
     def upsert_company(self, c: Company) -> None:
+        cik = c.cik.zfill(10) if c.cik and c.cik.isdigit() else c.cik
         with self.transaction() as db:
             db.execute(
                 """INSERT INTO company (company_id, name, ticker, cik, lei, isin, sector_code,
@@ -188,12 +202,13 @@ class Store:
                        accounting_standard=excluded.accounting_standard,
                        currency=excluded.currency, fetched_on=excluded.fetched_on,
                        detail=excluded.detail""",
-                (c.company_id, c.name, c.ticker, c.cik, c.lei, c.isin, c.sector_code,
+                (c.company_id, c.name, c.ticker, cik, c.lei, c.isin, c.sector_code,
                  c.accounting_standard, c.currency, c.fetched_on, json.dumps(c.detail or {})),
             )
 
     def company(self, ref: str) -> Company | None:
-        """Look a company up by company_id, CIK (padded or not) or ticker. A ticker is compared the
+        """Look a company up by company_id, CIK (stored padded to 10 digits; either spelling finds
+        it) or ticker. A ticker is compared the
         way the SEC adapter compares it (``BRK.B``, ``brk b`` and ``BRK-B`` are one), against every
         ticker the company has, so a name that fetched a company also finds it afterwards."""
         cik = ref.zfill(10) if ref.isdigit() else ref
@@ -204,7 +219,7 @@ class Store:
         wanted = ticker_key(ref)
         matches = []
         for candidate in self.companies():
-            tickers = [candidate.ticker, *(candidate.detail or {}).get("tickers", [])]
+            tickers = [candidate.ticker, *((candidate.detail or {}).get("tickers") or [])]
             if wanted in {ticker_key(t) for t in tickers if t}:
                 matches.append(candidate)
         if len(matches) > 1:
@@ -220,6 +235,10 @@ class Store:
 
     def replace_facts(self, company_id: str, source: Source, facts: Iterable[Fact]) -> int:
         """Replace every fact of one company and source (a fetch is idempotent)."""
+        facts = list(facts)
+        for f in facts:
+            if f.source != source:
+                raise ValueError(f"fact source {f.source!s} differs from replaced source {source!s}")
         rows = [_fact_row(f) for f in facts]
         with self.transaction() as db:
             db.execute("DELETE FROM fact WHERE company_id = ? AND source = ?",

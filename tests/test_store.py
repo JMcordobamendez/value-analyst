@@ -151,3 +151,74 @@ def test_a_ticker_shared_by_two_companies_after_normalising_is_ambiguous():
     assert s.company("sec:1").name == "One Co"  # an id or CIK stays unambiguous
     assert s.company("2").name == "Two Co"
     s.close()
+
+
+def test_a_failed_replace_leaves_the_previous_rows_untouched(store):
+    old = _fact()
+    store.replace_facts("sec:0000320193", Source.SEC_XBRL, [old])
+    with pytest.raises(sqlite3.IntegrityError):
+        store.replace_facts("sec:0000320193", Source.SEC_XBRL,
+                            [_fact(value=Decimal("1")), _fact(value=Decimal("1"))])
+    assert store.facts("sec:0000320193") == [old]
+
+
+def test_an_exception_inside_a_transaction_rolls_everything_back(store):
+    with pytest.raises(RuntimeError):
+        with store.transaction() as db:
+            db.execute("UPDATE company SET name = 'Changed'")
+            raise RuntimeError("boom")
+    assert store.company("AAPL").name == "Apple Inc."
+
+
+def test_a_failing_migration_rolls_back_and_releases_the_file(tmp_path, monkeypatch):
+    path = tmp_path / "bad.sqlite"
+    Store(path).close()
+    bad = "CREATE TABLE half (id INTEGER);\nTHIS IS NOT SQL;"
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS, bad])
+    with pytest.raises(sqlite3.Error):
+        Store(path)
+    good = "CREATE TABLE fine (id INTEGER PRIMARY KEY);"
+    monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:1], good])
+    reopened = Store(path)  # needs to write: not "database is locked"
+    assert reopened.schema_version == 2
+    with pytest.raises(sqlite3.OperationalError):
+        reopened.conn.execute("SELECT id FROM half")  # the half-applied table is gone
+    reopened.close()
+
+
+def test_a_nested_transaction_is_refused(store):
+    with pytest.raises(StoreError, match="nested transaction"):
+        with store.transaction():
+            with store.transaction():
+                pass
+    with store.transaction():  # and the flag is released afterwards
+        pass
+
+
+def test_replace_facts_refuses_a_fact_of_another_source(store):
+    with pytest.raises(ValueError, match="source"):
+        store.replace_facts("sec:0000320193", Source.SEC_XBRL, [_fact(source=Source.PDF)])
+    assert store.facts("sec:0000320193") == []
+
+
+def test_a_cik_is_stored_padded_so_both_spellings_find_it():
+    s = Store(":memory:")
+    s.upsert_company(Company("sec:1", "One Co", ticker="ONE", cik="1"))
+    assert s.company("1").name == "One Co" and s.company("0000000001").name == "One Co"
+    assert s.company("ONE").cik == "0000000001"
+    s.close()
+
+
+def test_decimals_that_floats_cannot_hold_round_trip_exactly(store):
+    tricky = [Decimal("0.1"), Decimal("12345678901234567890.123456789")]
+    facts = [_fact(line_item=f"li{i}", value=v) for i, v in enumerate(tricky)]
+    store.replace_facts("sec:0000320193", Source.SEC_XBRL, facts)
+    assert sorted(f.value for f in store.facts("sec:0000320193")) == sorted(tricky)
+
+
+def test_a_company_whose_detail_tickers_is_null_still_looks_up_by_its_ticker():
+    s = Store(":memory:")
+    s.upsert_company(Company("sec:1", "One Co", ticker="ONE", cik="0000000001",
+                             detail={"tickers": None}))
+    assert s.company("one").name == "One Co" and s.company("two") is None
+    s.close()
