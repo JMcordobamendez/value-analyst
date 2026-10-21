@@ -16,12 +16,12 @@
 
 **Cómo se cuentan las pruebas.** La base es **1149**: `VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest` sobre `main` (`56af191`) con el extra `[spikes]` instalado y sin ningún fallo. Cada `Esperado: N passed` es la base más las pruebas que añaden las tareas hasta esa, **acumulado**: cada `def test_` nuevo suma 1, cada fila de `parametrize` suma 1, y lo que un paso «sustituye» (una prueba existente que cambia) suma 0. Quien ejecute un paso y obtenga otra cifra no la da por buena ni toca el código para que coincida: cuenta las pruebas recogidas antes y después de la tarea con `VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest --collect-only -q | tail -1`, anota la diferencia en su informe y, si falta o sobra una prueba, lo dice. Las pasadas de fallo (`N failed, M passed`) cuentan solo los ficheros que el paso nombra.
 
-**Pasos solo del controlador.** Los pasos marcados `CONTROLLER-ONLY` (Tasks 2, 16, 17, 18 y 19: capturar los datos congelados de Walmart y Micron con `tools/capture_golden.py` y releer cada cifra con `tools/verify_golden_sources.py`) necesitan la red y el User-Agent de la SEC de Josemi. El implementador **no los ejecuta, no usa la red y no abre `~/.config/valor/config.toml`**: se detiene en ellos y devuelve `NEEDS_CONTROLLER`; el controlador los hace y reanuda. Las cifras de Walmart y Micron (y las líneas de Coca-Cola de 2017 y 2018 de la Task 2) son **provisionales** hasta que el controlador las relee en el informe: si una difiere, se corrige la celda o el valor a mano de la prueba, nunca el motor.
+**Pasos solo del controlador.** Los pasos marcados `CONTROLLER-ONLY` (Tasks 2, 4B, 5, 16, 17, 18 y 19: capturar las respuestas reales de cotizaciones y tipos con `tools/capture_quotes.py`, los datos congelados de Walmart y Micron con `tools/capture_golden.py`, y releer cada cifra con `tools/verify_golden_sources.py`) necesitan la red y el User-Agent de la SEC de Josemi. El implementador **no los ejecuta, no usa la red y no abre `~/.config/valor/config.toml`**: se detiene en ellos y devuelve `NEEDS_CONTROLLER`; el controlador los hace y reanuda. Las cifras de Walmart y Micron (y las líneas de Coca-Cola de 2017 y 2018 de la Task 2) son **provisionales** hasta que el controlador las relee en el informe: si una difiere, se corrige la celda o el valor a mano de la prueba, nunca el motor.
 
 ## Prerrequisitos (los pone una persona, no el plan)
 
 1. **Plan 1 ejecutado y fusionado**, con las decisiones `0001` (cotizaciones) y `0002` (filings.xbrl.org) escritas. Este plan **no** necesita el resultado de los otros dos spikes.
-2. **User-Agent de la SEC** como en el Plan 1 (`sec_user_agent` en `~/.config/valor/config.toml` o `VALOR_SEC_USER_AGENT`), y **red**, solo para el **controlador**, en los pasos `CONTROLLER-ONLY` de las tareas 2, 16, 17, 18 y 19: capturar los datos congelados de Walmart y Micron (`tools/capture_golden.py`) y releer cada cifra dorada en su informe (`tools/verify_golden_sources.py`). Las pruebas **nunca** usan la red; solo las dos herramientas, y solo las lanza el controlador.
+2. **User-Agent de la SEC** como en el Plan 1 (`sec_user_agent` en `~/.config/valor/config.toml` o `VALOR_SEC_USER_AGENT`), y **red**, solo para el **controlador**, en los pasos `CONTROLLER-ONLY` de las tareas 2, 4B, 5, 16, 17, 18 y 19: capturar las respuestas de cotizaciones y tipos (`tools/capture_quotes.py`), los datos congelados de Walmart y Micron (`tools/capture_golden.py`) y releer cada cifra dorada en su informe (`tools/verify_golden_sources.py`). Las pruebas **nunca** usan la red; solo las dos herramientas, y solo las lanza el controlador.
 3. **Clave gratuita de Alpha Vantage** (`VALOR_ALPHAVANTAGE_KEY` o `alpha_vantage_key` en `~/.config/valor/config.toml`): **no hace falta para ejecutar el plan** (las pruebas usan respuestas congeladas, y `tools/capture_quotes.py` funciona con la clave de demostración, que solo vale para IBM). Sí hace falta para tener cotizaciones en vivo. **Josemi decidió el 2026-10-21 aceptar una sola fuente (Alpha Vantage) con confirmación a mano, siempre que la cotización sea correcta** (cierre de la última sesión completada con su fecha, confirmado contra una fuente independiente como Google Finance o su bróker, sin eco de la cifra de Alpha Vantage), sin vínculo de ninguna fuente con un asesor, un banco o un bróker suyo, y para uso personal: véase la decisión 1. Sin clave, `valor quote` lo dice y las métricas con precio salen `missing:price(quote_not_stored)` con su motivo. Quien ponga la clave no la imprime ni la pega en el chat.
 
 ## Global Constraints
@@ -61,9 +61,9 @@ Cada tarea detalla las suyas en su cabecera; estas son las que cambian algo que 
 16. **Las cifras derivadas de un periodo intermedio conservan la ficha del periodo** (`months`, `cumulative`, `form`, `filing_fp`, `filed`) y **no cuentan como identidad superada** (el 10-Q de Walmart y el de Coca-Cola lo demostraron) (Task 18).
 17. **Las tablas doradas se extienden a los 10-Q** (`INTERIM`) y el verificador de fuentes los relee; los ejercicios congelados se fijan con `--as-of 2026-10-21`, para que un 10-K posterior no cambie lo que significan las pruebas (Tasks 16 a 19).
 18. **El FCF «de Greenwald» no se comprueba a mano sobre dato real** (necesita el inmovilizado y la regla de capex de crecimiento, ya probada con dato sintético y con Micron): sobre Apple, Coca-Cola y Walmart se comprueba el FCF simple (Task 19).
-19. **Las marcas del Plan 1 y las dos de este plan (Task 6).** `marks.py` ya existe y la Task 6 lo **amplía** sin tocar lo que `cli.py` importa (`NO_VALUE`, `legend`, `mark`): `LEGEND` gana `Q` y `M`, el orden es `E J R G S N M` y `README.md` y la spec llevan las mismas letras en el orden de `list(LEGEND)` (una prueba lo comprueba). La letra del cambio de base es **M**, no B. `G`, `S` y `N` del Plan 1 se propagan a las métricas por `caveats(fact)` (pseudo-banderas `"gate_unchecked"` y `"basis_unknown"` más `Flag.NOT_IN_LATEST_PRESENTATION`), así que una métrica no es más fiable que la peor cifra de la que sale; el beneficio neto derivado hereda `N` y su evidencia, pero no `G` ni `S` (no tiene `detail` de puerta ni de base propio). Una cifra de mercado con un estado que falla una identidad se imprime `Q!`.
+19. **Las marcas del Plan 1 y las dos de este plan (Task 6).** `marks.py` ya existe y la Task 6 lo **amplía** (da el fichero entero, superconjunto comprobado del real, con la precondición de que no haya cambiado desde `56af191`) sin tocar lo que `cli.py` importa (`NO_VALUE`, `legend`, `mark`): `LEGEND` gana `Q` y `M`, el orden es `E J R G S N M` y `README.md` y la spec llevan las mismas letras en el orden de `list(LEGEND)` (una prueba lo comprueba). La letra del cambio de base es **M**, no B. `G`, `S` y `N` del Plan 1 se propagan a las métricas por `caveats(fact)` (pseudo-banderas `"gate_unchecked"` y `"basis_unknown"` más `Flag.NOT_IN_LATEST_PRESENTATION`), así que una métrica no es más fiable que la peor cifra de la que sale; el beneficio neto derivado hereda `N` y su evidencia, pero no `G` ni `S` (no tiene `detail` de puerta ni de base propio). Una cifra de mercado con un estado que falla una identidad se imprime `Q!`.
 20. **`NotesAndLoansPayableCurrent` es candidato de `st_borrowings_total` (Task 1).** Los 10-K de Coca-Cola de 2017 y 2018 etiquetan así su fila «Loans and notes payable»; sin ese candidato la deuda a corto plazo de esos dos años sale sin la línea (16.503 y 18.838 con ella, según la prueba de la Task 2, provisional hasta que el controlador relea esos dos 10-K). Añade cuatro celdas doradas (110 en la Task 2).
-21. **Cifras provisionales y pasos del controlador.** Las celdas de Walmart y Micron, y las dos de Coca-Cola de 2017 y 2018 que dependen de un 10-K anterior al que el plan pudo releer, no se pueden confirmar sin red (tampoco las marcas que esas pruebas esperan, `✓` en las cifras de Walmart): el controlador las congela y relee (pasos `CONTROLLER-ONLY`) y ajusta la celda y el valor a mano de la prueba si una difiere; el implementador no toca la red.
+21. **Cifras provisionales y pasos del controlador.** Las celdas de Walmart y Micron, y las dos de Coca-Cola de 2017 y 2018 que dependen de un 10-K anterior al que el plan pudo releer, no se pueden confirmar sin red (tampoco las marcas que esas pruebas esperan, `✓` en las cifras de Walmart): el controlador las congela y relee (pasos `CONTROLLER-ONLY` de las Tasks 2, 4B, 5, 16, 17, 18 y 19) y ajusta la celda y el valor a mano de la prueba si una difiere; el implementador no toca la red.
 
 ## Review Focus
 
@@ -2850,7 +2850,9 @@ def fetch_quote(ticker: str, key: str | None, *, adr_ratio: Decimal | None = Non
     return decision, detail
 ```
 
-Captura las respuestas reales (red, una sola vez; la clave `demo` es pública y solo vale para IBM):
+- [ ] **Step 3b (CONTROLLER-ONLY, red en vivo): capturar las respuestas reales de Alpha Vantage**
+
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador captura las respuestas una sola vez (la clave `demo` es pública y solo vale para IBM; la herramienta no lee ninguna clave personal) y reanuda:
 
 Ejecuta:
 
@@ -3979,7 +3981,9 @@ por:
 }
 ```
 
-Captura la serie del BCE (red, una sola vez):
+- [ ] **Step 3b (CONTROLLER-ONLY, red en vivo): capturar la serie del BCE**
+
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador captura la serie una sola vez y reanuda:
 
 Ejecuta:
 
@@ -4396,6 +4400,16 @@ def test_a_mutation_that_breaks_the_import_is_broken_not_killed(tmp_path):
     assert done.returncode == 1 and "BROKEN" in done.stdout
 
 
+def test_tests_that_fail_without_any_mutation_stop_the_run_before_a_single_kill(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus").replace(
+        "test_m.py", "test_red.py"))
+    (root / "test_red.py").write_text("def test_red():\n    assert False\n")
+    before = (root / "m.py").read_text()
+    done = run(root)
+    assert done.returncode == 1 and "BASELINE_FAILED" in done.stdout and "test_red.py" in done.stdout
+    assert "KILLED" not in done.stdout and (root / "m.py").read_text() == before
+
+
 def test_a_task_filter_runs_only_that_tasks_mutations(tmp_path):
     both = (ENTRY.format(task=1, old="x + 1", new="x + 2", note="one")
             + ENTRY.format(task=2, old="x * 2", new="x * 3", note="two"))
@@ -4424,7 +4438,7 @@ Esperado: `assert (2 == 0)` y `No such file or directory` (la herramienta `tools
 
 - [ ] **Step 3: Implementar**
 
-Fichero `src/valor/marks.py` (el del Plan 1, **ampliado**, no reescrito: conserva `NO_VALUE`, `LEGEND` con sus entradas, `legend` y `_basis_unknown`, y `cli.py` sigue importando `NO_VALUE, legend, mark`; lo que cambia es que `LEGEND` gana `Q` y `M`, `mark_of` pinta las letras en un orden fijo y las lee de las banderas, y `caveats` pasa `G` y `S` a banderas. Para el Plan 1 la salida es idéntica byte a byte):
+Fichero `src/valor/marks.py`. **Extiende el del Plan 1; no lo sustituye por otro distinto.** El bloque se da entero para que se pueda comparar con el real, pero es un superconjunto comprobado: **conserva** `NO_VALUE`, todas las entradas de `LEGEND` (`✓`, `✓!`, `E`, `J`, `R`, `G`, `S`, `N`, `—`, con su texto), `_basis_unknown`, `mark` y `legend` (lo que importan `cli.py` y las pruebas del Plan 1: `NO_VALUE, legend, mark` y `LEGEND`), y para un hecho del Plan 1 `mark` da la misma cadena de antes. **Añade** `Q` y `M` a `LEGEND`, `MARKET`, `GATE_UNCHECKED`, `BASIS_UNKNOWN`, `caveats`, `_SUFFIX` y `mark_of`. Precondición: `git diff 56af191 -- src/valor/marks.py` vacío; si alguien lo ha tocado desde entonces, no se sobrescribe a ciegas: se fusionan sus cambios con este bloque a mano.
 
 ```python
 """The marks printed beside every figure (XBRL-era subset plus the market mark; PDF marks come later)."""
@@ -4712,8 +4726,11 @@ tests and restores the file. KILLED: the tests failed (pytest exit code 1). SURV
 passed, so they do not guard that line. BROKEN: the old text is not there exactly once, or the
 tests could not run (import error, no tests): neither counts as a kill. The tests run without
 ``-x`` and without writing bytecode, so a same-size change within one second is never served from
-a stale ``.pyc``. ``tests`` lists whole files: a kill is "some test of the file failed". Plan 1's
-52-row mutation table was run by hand and stays as it is; this file is new infrastructure.
+a stale ``.pyc``. ``tests`` lists whole files: a kill is "some test of the file failed". Before
+seeding anything the tool runs every distinct selection of tests once on the unmutated tree: a
+failure there proves nothing about a mutant, so it is reported as BASELINE_FAILED and the run
+stops with exit code 1 before any KILLED is counted. Plan 1's
+56-row mutation table was run by hand and stays as it is; this file is new infrastructure.
 
 usage: python tools/mutate.py [--task N] [--root DIR] [--file mutations.toml]
 """
@@ -4730,6 +4747,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def run_tests(root: Path, tests: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests],
+        cwd=root, capture_output=True, text=True,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+
+
+def baseline(root: Path, entries: list[dict]) -> list[str]:
+    """The selections of tests that fail on the unmutated tree (each distinct selection runs once)."""
+    failing = []
+    for tests in dict.fromkeys(tuple(entry["tests"]) for entry in entries):
+        if run_tests(root, list(tests)).returncode != 0:
+            failing.append(" ".join(tests))
+    return failing
+
+
 def seed(root: Path, entry: dict) -> str:
     path = root / entry["file"]
     original = path.read_text()
@@ -4738,10 +4771,7 @@ def seed(root: Path, entry: dict) -> str:
         return f"BROKEN   old text found {found} times in {entry['file']}"
     try:
         path.write_text(original.replace(entry["old"], entry["new"]))
-        done = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *entry["tests"]],
-            cwd=root, capture_output=True, text=True,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        done = run_tests(root, entry["tests"])
     finally:
         path.write_text(original)
     if done.returncode == 1:
@@ -4759,10 +4789,14 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     spec = args.file or args.root / "tools" / "mutations.toml"
     entries = tomllib.loads(spec.read_text()).get("mutation", [])
+    chosen = [entry for entry in entries if args.task is None or entry["task"] == args.task]
+    failing = baseline(args.root, chosen)
+    for tests in failing:
+        print(f"BASELINE_FAILED the tests fail without any mutation: {tests}")
+    if failing:
+        return 1
     bad = 0
-    for entry in entries:
-        if args.task is not None and entry["task"] != args.task:
-            continue
+    for entry in chosen:
         verdict = seed(args.root, entry)
         bad += not verdict.startswith("KILLED")
         print(f"{verdict} task {entry['task']}: {entry['note']}")
@@ -4799,16 +4833,28 @@ and `valor gaps` names the filing), `M` average across a change of accounting ba
 
 (El bloque de marcas del README debe listarlas en el orden de `list(LEGEND)`: `✓ ✓! Q E J R G S N M —`; lo fija `test_the_legend_explains_the_n_mark_and_the_readme_lists_exactly_the_marks` del Plan 1.)
 
-En `docs/superpowers/specs/2026-10-21-value-analyst-design.md`, sustituye:
+En `docs/superpowers/specs/2026-10-21-value-analyst-design.md`, sustituye (la lista de la spec sigue el orden de `LEGEND` y del README: `Q` va justo detrás de `✓!`, y `M` detrás de `N`):
 
 ```
-printed it) · **Q** market data
+statement fails an identity · **P** PDF checked
 ```
 
 por:
 
 ```
-printed it) · **M** average across a change of accounting basis (the opening balance of the average is on the old basis; the mark follows whatever is computed from it) · **Q** market data (**Q!** when the statement it rests on fails an identity)
+statement fails an identity · **Q** market data (**Q!** when the statement it rests on fails an identity) · **P** PDF checked
+```
+
+En `docs/superpowers/specs/2026-10-21-value-analyst-design.md`, sustituye:
+
+```
+printed it) · **Q** market data · **—** not
+```
+
+por:
+
+```
+printed it) · **M** average across a change of accounting basis (the opening balance of the average is on the old basis; the mark follows whatever is computed from it) · **—** not
 ```
 
 - [ ] **Step 4: Ver pasar la suite entera y el linter**
@@ -4820,7 +4866,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1361 passed` y `All checks passed!`.
+Esperado: `1362 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -5229,7 +5275,7 @@ grep -c '^KILLED' /tmp/mutaciones.txt
 grep -cE '^(SURVIVED|BROKEN)' /tmp/mutaciones.txt
 ```
 
-Esperado: `salida=0`, luego `48` (las 2 de la Tarea 1, las 24 de la 4, las 4 de la 5 y las 18 de la 6, todas `KILLED`) y luego `0`. La herramienta no imprime un resumen: imprime una línea por mutación y sale con 1 si alguna no muere, de modo que el código de salida y los dos recuentos son la comprobación. Las líneas empiezan por `KILLED   task N:` (tres espacios).
+Esperado: `salida=0`, luego `48` (las 2 de la Tarea 1, las 24 de la 4, las 4 de la 5 y las 18 de la 6, todas `KILLED`) y luego `0`. La herramienta no imprime un resumen: antes de sembrar nada ejecuta una vez, sin mutar, cada selección distinta de pruebas (y sale con 1 y `BASELINE_FAILED` si alguna falla); después imprime una línea por mutación y sale con 1 si alguna no muere, de modo que el código de salida y los dos recuentos son la comprobación. Las líneas empiezan por `KILLED   task N:` (tres espacios).
 
 - [ ] **Step 6: Commit**
 
@@ -5722,7 +5768,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1392 passed` y `All checks passed!`.
+Esperado: `1393 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -6254,7 +6300,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1415 passed` y `All checks passed!`.
+Esperado: `1416 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -6902,7 +6948,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1438 passed` y `All checks passed!`.
+Esperado: `1439 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -7546,7 +7592,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1458 passed` y `All checks passed!`.
+Esperado: `1459 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -8161,7 +8207,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1473 passed` y `All checks passed!`.
+Esperado: `1474 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -8383,7 +8429,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1479 passed` y `All checks passed!`.
+Esperado: `1480 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -9096,7 +9142,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1518 passed` y `All checks passed!`.
+Esperado: `1519 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -9999,7 +10045,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1540 passed` y `All checks passed!`.
+Esperado: `1541 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -10596,7 +10642,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1554 passed` y `All checks passed!`.
+Esperado: `1555 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -11298,7 +11344,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1582 passed` y `All checks passed!`.
+Esperado: `1583 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -11956,7 +12002,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1593 passed` y `All checks passed!`.
+Esperado: `1594 passed` y `All checks passed!`.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -12402,7 +12448,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1601 passed` y `All checks passed!`.
+Esperado: `1602 passed` y `All checks passed!`.
 
 - [ ] **Step 4b: Ver qué empresa dorada usa los dos totales de intereses**
 
@@ -13257,7 +13303,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1618 passed` y `All checks passed!`.
+Esperado: `1619 passed` y `All checks passed!`.
 
 - [ ] **Step 10: Mutaciones (que las pruebas las vean morir)**
 
@@ -13931,7 +13977,8 @@ def test_the_roic_of_a_normal_year_and_the_net_debt_by_hand(capsys, tmp_path):
     nopat = t("ebit", 2022) * (1 - tax)
     assert_near(num(out, "returns", "tax_rate", 2022), tax)
     assert_near(num(out, "returns", "roic", 2022), nopat / ((invested(2021) + invested(2022)) / 2))
-    assert cell(out, "returns", "roic", 2022)["mark"] == "✓J"  # the pre-tax profit is a judgement
+    # the pre-tax profit is a judgement; an R, G, S or N of an input may follow (a metric carries them all)
+    assert cell(out, "returns", "roic", 2022)["mark"].startswith("✓J")
     net_debt = (t("st_debt", 2022) + t("lt_debt", 2022) - t("cash", 2022)
                 - t("marketable_current", 2022))
     assert net_debt == -2425
@@ -13949,7 +13996,7 @@ def test_micron_leases_are_inside_its_debt_and_the_variants_do_not_count_them_tw
     out = metrics(capsys, tmp_path)
     for year in (2021, 2022, 2023):
         got = cell(out, "solidity", "leases", year)
-        assert got["value"] == "0" and got["mark"] == "✓J" and "leases_inside_debt" in got["notes"]
+        assert got["value"] == "0" and got["mark"].startswith("✓J") and "leases_inside_debt" in got["notes"]
     assert_near(num(out, "solidity", "net_debt_leases_ebit", 2022),
                 num(out, "solidity", "net_debt_ebit", 2022))
     assert_near(num(out, "returns", "roic_with_leases", 2022), num(out, "returns", "roic", 2022))
@@ -13981,7 +14028,8 @@ def test_the_free_cash_flow_of_the_cycle_by_hand_and_the_ppe_judgement(capsys, t
     assert num(out, "cash", "fcf", 2020) == (8306 - 248 - 8223) * M
     mark = cell(out, "cash", "fcf", 2023)["mark"]
     assert "E" in mark and "J" in mark  # an estimate, on a PP&E concept that holds finance leases
-    assert cell(out, "cash", "fcf_simple", 2023)["mark"] == "✓"  # nothing estimated
+    simple = cell(out, "cash", "fcf_simple", 2023)["mark"]
+    assert simple.startswith("✓") and "E" not in simple and "J" not in simple  # nothing estimated
 
 
 def test_the_stability_of_the_roic_leaves_the_loss_year_out_like_the_averages_do(capsys, tmp_path):
@@ -14028,7 +14076,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1629 passed` y `All checks passed!`.
+Esperado: `1630 passed` y `All checks passed!`.
 
 - [ ] **Step 10: Mutaciones (que las pruebas las vean morir)**
 
@@ -14085,13 +14133,30 @@ tests = ["tests/test_chart.py", "tests/test_golden_micron.py"]
 note = "the PP&E that holds finance lease assets loses its judgement mark"
 ```
 
+Esta tarea reescribe la función `leases` de `blocks.py`, que es donde anclaba la fila de la Tarea 7 («the non-current lease liability is dropped»). En `tools/mutations.toml`, sustituye:
+
+```toml
+old = 'return calc(f"leases@{y}", lambda cur, non: cur + non, g.opt("lease_current", y),'
+new = 'return calc(f"leases@{y}", lambda cur, non: cur, g.opt("lease_current", y),'
+```
+
+por:
+
+```toml
+old = 'return calc(f"leases@{y}", lambda cur, non: cur + non, current, noncurrent)'
+new = 'return calc(f"leases@{y}", lambda cur, non: cur, current, noncurrent)'
+```
+
+(Sin este paso `tools/mutate.py` daría `BROKEN` en la ejecución final de la Tarea 20, porque el texto antiguo ya no existe en `blocks.py`; el texto nuevo aparece una sola vez, porque la otra rama de la función lleva `Decimal(0)`.)
+
 Ejecuta:
 
 ```bash
 .venv/bin/python tools/mutate.py --task 17
+.venv/bin/python tools/mutate.py --task 7
 ```
 
-Esperado: `KILLED   task 17: leases inside the debt are added a second time` y ninguna línea que empiece por SURVIVED ni por BROKEN.
+Esperado: `KILLED   task 17: leases inside the debt are added a second time` y ninguna línea que empiece por SURVIVED, BROKEN ni BASELINE_FAILED; la segunda orden, las once filas de la Tarea 7 `KILLED`, salida 0.
 
 - [ ] **Step 11: Commit**
 
@@ -15009,23 +15074,6 @@ Esperado: `KeyError: 'months'` y `4 failed, 8 passed`.
 
 - [ ] **Step 8: Escribir las pruebas de las correcciones, que fallan**
 
-En `tests/test_derive.py`, sustituye:
-
-```python
-from decimal import Decimal
-
-from valor.derive import derive
-```
-
-por:
-
-```python
-from dataclasses import replace
-from decimal import Decimal
-
-from valor.derive import derive
-```
-
 En `tests/test_derive.py`, añade al final:
 
 ```python
@@ -15204,7 +15252,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1650 passed` y `All checks passed!`.
+Esperado: `1651 passed` y `All checks passed!`.
 
 - [ ] **Step 13: Mutaciones (que las pruebas las vean morir)**
 
@@ -15374,7 +15422,7 @@ por:
 
 - [ ] **Step 2 (CONTROLLER-ONLY, red en vivo): releer las cifras nuevas en el informe de origen**
 
-El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi, ejecuta el verificador; la prueba de después no necesita red y la ejecuta cualquiera.
+El implementador **no ejecuta este paso**: no usa la red ni abre `~/.config/valor/config.toml`; se detiene aquí y devuelve `NEEDS_CONTROLLER`. El controlador, con el User-Agent de la SEC de Josemi, ejecuta el verificador; la prueba de después no necesita red y la ejecuta cualquiera. Las cadenas fijas de Walmart de la prueba del Step 3 (`HEADERS["WMT"]` y `SPANS["WMT"]`: nombre de la empresa, número de años y fecha de cierre) también son **provisionales**: si el dato congelado de Walmart da otro encabezado o otro tramo, el controlador los corrige a mano en el Step 3 y lo anota.
 
 La fila `Term debt` del balance de Apple aparece dos veces (corriente y no corriente): el valor impreso, 78.328, la distingue.
 
@@ -15609,13 +15657,13 @@ def test_coca_cola_metric_series_follow_from_the_printed_figures(capsys, tmp_pat
         D(COCA_COLA["revenue"][2023]) / D(COCA_COLA["revenue"][2022]) - 1).quantize(
         D("0.0001")) == D("0.0639")
     # financial debt: loans and notes + current maturities + long-term debt
-    for year, mark in ((2022, "✓"), (2023, "✓J")):
+    for year, mark in ((2022, "✓N"), (2023, "✓J")):
         debt = sum(D(COCA_COLA_DEBT[name][year]) for name in
                    ("loans_and_notes_payable", "current_maturities", "long_term_debt"))
         got = series(out, "solidity", "financial_debt", year)
         assert D(got["value"]) == debt * M, year
-        # from 2023 its long-term debt is tagged with the concept that holds the finance leases
-        # inside, a judgement the mark shows; the 2022 one is the plain concept
+        # 2022: one of its inputs is not re-reported by the latest presentation of the year (N);
+        # 2023: its long-term debt is tagged with the concept that holds the finance leases inside (J)
         assert got["mark"] == mark, year
 
 
@@ -15729,7 +15777,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: `1660 passed` y `All checks passed!`.
+Esperado: `1661 passed` y `All checks passed!`.
 
 - [ ] **Step 6: Mutaciones (que las pruebas las vean morir)**
 
@@ -16037,7 +16085,7 @@ Ejecuta:
 .venv/bin/ruff check .
 ```
 
-Esperado: ningún fallo en los dos ficheros, `1664 passed` en la suite entera y `All checks passed!`.
+Esperado: ningún fallo en los dos ficheros, `1665 passed` en la suite entera y `All checks passed!`.
 
 - [ ] **Step 3: Poner al día el README**
 
@@ -16216,7 +16264,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q
 .venv/bin/ruff check .
 ```
 
-Esperado: `1664 passed` y `All checks passed!` (1149 de base más las pruebas que añaden las Tareas 1 a 20; véase «Cómo se cuentan las pruebas»).
+Esperado: `1665 passed` y `All checks passed!` (1149 de base más las pruebas que añaden las Tareas 1 a 20; véase «Cómo se cuentan las pruebas»).
 
 Todas las mutaciones de este plan (`tools/mutations.toml` solo contiene las del Plan 2; las 56 filas de la Task 19 del Plan 1 son una tabla que se ejecutó a mano y no se migran).
 
