@@ -9,7 +9,8 @@ from valor.model import INSUFFICIENT_HISTORY, NULL_STATUSES, Fact, Flag, Source,
 
 def test_flags_are_the_ones_the_spec_names():
     assert {str(f) for f in Flag} == {
-        "estimate", "judgement", "carve_out", "interim", "restated", "basis_break"}
+        "estimate", "judgement", "carve_out", "interim", "restated", "basis_break",
+        "not_in_latest_presentation"}
 
 
 def _fact(**kw):

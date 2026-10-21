@@ -36,6 +36,9 @@ class Flag(StrEnum):
     INTERIM = "interim"  # unaudited, from a quarterly or half-year report: never in the 10 years
     RESTATED = "restated"
     BASIS_BREAK = "basis_break"
+    # The newest annual filing that presents this year no longer reports the line (it may now sit
+    # inside another line): the value stays, as that older filing printed it. Mark N.
+    NOT_IN_LATEST_PRESENTATION = "not_in_latest_presentation"
 
 
 # Why a value is null. These are plain strings (some carry a suffix, e.g. ``conflict:concepts``);

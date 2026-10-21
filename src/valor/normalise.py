@@ -160,6 +160,9 @@ def normalise(
     splits = _find_splits(index, chart, mapping, unit_for, sorted(labels.annual_ends))
     cover_check, cover_jump = _cover_check(raw)
 
+    newest = _newest_presentations(index, chart, mapping, unit_for, window.values())
+    filed_of = {f.accession: f.filed for f in annual}
+
     overrides_list = list(overrides)
     concept_overrides = [o for o in overrides_list if o.key_kind == "concept"]
     active = [o for o in concept_overrides if o.active]
@@ -175,6 +178,9 @@ def normalise(
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
                 cover_jump, cover_check, instant_gates, balance_ends,
             )
+            fact = _flag_withdrawn(
+                fact, line, end, unit, index, mapping, newest, filed_of,
+                [o for o in active if o.line_item == line.id and o.covers(end)])
             if label in collisions:
                 note = {"ends": [e.isoformat() for e in collisions[label]], "used": end.isoformat()}
                 fact = replace(fact, detail={**fact.detail, "label_collision": note})
@@ -189,6 +195,63 @@ def normalise(
         overrides=overrides_list, cover_jump=cover_jump, cover_check=cover_check, source=source)
     return NormaliseResult(facts, currency, labels, dropped, splits, cover_check, cover_jump,
                            tuple(interim), collisions, tie)
+
+
+# The line whose presence in a filing means "this filing presents that statement for the period".
+# Any other line is not enough: a 10-K also repeats opening balances (the cash a cash-flow
+# statement starts from, the equity an equity statement starts from) for years it does not present.
+ANCHOR_LINES = {"bs": "total_assets", "is": "net_profit", "cf": "cfo"}
+
+
+def _newest_presentations(
+    index: dict[tuple[str, date], list[RawFact]], chart: Chart, mapping: Mapping,
+    unit_for: dict[str, str], ends: Iterable[date],
+) -> dict[tuple[str, date], tuple[date, str]]:
+    """(statement, period end) -> (filed, accession) of the newest annual filing (10-K or 10-K/A)
+    that reports the ANCHOR of that statement for that period (``ANCHOR_LINES``, found through the
+    chart's own candidate concepts). Where no filing reports the anchor there is no entry: the
+    engine cannot tell which filing presents the period, and says nothing.
+
+    Annual figures only: the interim figures are out of scope of rule N (a 10-Q is not a
+    presentation of a fiscal year, and they are never part of the 10-year series).
+    """
+    newest: dict[tuple[str, date], tuple[date, str]] = {}
+    for statement, anchor in ANCHOR_LINES.items():
+        line = chart.line(anchor)
+        for end in ends:
+            for cand in mapping.for_line(anchor):
+                for f in index.get((cand.concept, end), []):
+                    if _matches(f, line, unit_for[line.unit]):
+                        key = (statement, end)
+                        newest[key] = max(newest.get(key, (f.filed, f.accession)),
+                                          (f.filed, f.accession))
+    return newest
+
+
+def _flag_withdrawn(
+    fact: Fact, line: ChartLine, end: date, unit: str,
+    index: dict[tuple[str, date], list[RawFact]], mapping: Mapping,
+    newest: dict[tuple[str, date], tuple[date, str]], filed_of: dict[str, date],
+    active: list[Override],
+) -> Fact:
+    """Rule N. An official figure from an older filing, when the newest annual filing that presents
+    the same statement for the same period no longer reports ANY concept of the line, keeps its
+    value and status but says so (``not_in_latest_presentation``, mark N): the line may now sit
+    inside another line of that presentation, so a column that adds it to the rest can count it
+    twice. Never dropped, summed or re-allocated."""
+    if fact.status != Status.OFFICIAL or fact.document is None:
+        return fact
+    latest = newest.get((line.statement, end))
+    own = (filed_of[fact.document], fact.document) if fact.document in filed_of else None
+    if latest is None or own is None or own >= latest:
+        return fact  # it IS (or is as new as) the newest presentation of its year
+    concepts = {o.key for o in active} | {c.concept for c in mapping.for_line(line.id)}
+    if any(f.accession == latest[1] and _matches(f, line, unit)
+           for concept in concepts for f in index.get((concept, end), [])):
+        return fact
+    return replace(
+        fact, flags=(*fact.flags, Flag.NOT_IN_LATEST_PRESENTATION),
+        detail={**fact.detail, "latest_presentation": latest[1], "filed": latest[0].isoformat()})
 
 
 def _cover_check(raw: list[RawFact]) -> tuple[str, CoverJump | None]:

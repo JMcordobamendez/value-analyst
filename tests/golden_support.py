@@ -97,6 +97,7 @@ def assert_restated(lines, expected: dict[str, dict[int, str]],
             assert cell["status"] == "official", (line, fiscal_year, cell)
             assert Decimal(cell["value"]) == Decimal(want) * M, (line, fiscal_year, cell["value"])
             assert "restated" in cell["flags"], (line, fiscal_year, cell)
+            assert "R" in cell["mark"], (line, fiscal_year, cell)  # the mark the reader sees
             history = cell["detail"]["history"]
             assert len(history) >= 3 and history[-1]["value"] == str(Decimal(want) * M), (
                 line, fiscal_year, history)

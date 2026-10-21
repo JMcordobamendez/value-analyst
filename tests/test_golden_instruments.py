@@ -36,8 +36,8 @@ def test_assert_table_per_share_lines_are_not_scaled():
         assert_table(lines, {"eps": {2023: "6.13"}})  # scaled by a million: must not match
 
 
-def restated(value, history, flags=("restated",), status="official"):
-    return {"status": status, "value": str(value), "flags": list(flags),
+def restated(value, history, flags=("restated",), status="official", mark="✓R"):
+    return {"status": status, "value": str(value), "flags": list(flags), "mark": mark,
             "detail": {"history": [{"value": str(v)} for v in history]}}
 
 
@@ -55,6 +55,7 @@ def test_assert_restated_accepts_the_whole_chain_and_pins_it():
     restated(3 * M, [2 * M, 3 * M]),                                 # a chain cut short
     restated(3 * M, [1 * M, 2 * M, 4 * M]),                          # the last is not the value
     restated(2 * M, [1 * M, 2 * M, 3 * M]),                          # not the latest value
+    restated(3 * M, [1 * M, 2 * M, 3 * M], mark="✓"),                # the reader sees no R
 ])
 def test_assert_restated_fails_on_each_way_a_restatement_can_go_wrong(bad):
     with pytest.raises(AssertionError):

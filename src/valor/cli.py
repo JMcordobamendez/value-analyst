@@ -21,7 +21,7 @@ from valor.chart import Mapping as ChartMapping
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
 from valor.marks import NO_VALUE, legend, mark
-from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Source
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
 from valor.normalise import NormaliseError
 from valor.overrides import (
     Override,
@@ -203,6 +203,13 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     shadowed = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year, "concept": f.concept,
                  "value": f.value, "also_reported": f.detail["shadowed"]}
                 for f in [*facts, *interim] if f.detail and f.detail.get("shadowed")]
+    # Rule N: the value is kept as the older filing printed it, but the newest filing that presents
+    # the year no longer reports the line (it may now sit inside another line).
+    not_in_latest = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year, "value": f.value,
+                      "document": f.document,
+                      "latest_presentation": f.detail["latest_presentation"],
+                      "filed": f.detail["filed"]}
+                     for f in facts if Flag.NOT_IN_LATEST_PRESENTATION in f.flags]
     effects = override_effects(overrides_for(ctx.store, company.company_id, include_removed=True),
                                [*facts, *interim])
     _emit({
@@ -213,6 +220,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
              "status": str(f.status), "reason": f.reason, "detail": f.detail or None}
             for f in interim if f.value is None and f.reason != NOT_TAGGED],
         "also_reported_not_used": shadowed,
+        "not_in_latest_presentation": not_in_latest,
         "not_tagged_by_line": not_tagged,
         "unmapped_extensions": ctx.store.gaps(company.company_id),
         "official_inconsistent": [{"fiscal_year": y, "failed_identities": list(i)}

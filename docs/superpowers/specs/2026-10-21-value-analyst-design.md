@@ -263,7 +263,7 @@ Every value carries:
   `pdf_checked_partial` | `pdf_single` | `conflict` | `unverified` |
   `missing` | `not_meaningful`;
 - flags: `estimate`, `judgement`, `carve_out`, `interim`, `restated` (with the original value and
-  the cited restatement note), `basis_break`.
+  the cited restatement note), `basis_break`, `not_in_latest_presentation` (mark N).
 
 `missing`, `unverified`, `conflict` and `not_meaningful` values have
 `value: null` and a `reason` (`no_mapping`, `no_filing_for_year`,
@@ -881,7 +881,10 @@ judgement (override, Lynch window) · **R** restated by a later filing ·
 **G** the minorities gate of a profit could not be checked for the year
 (no balance sheet to look in; the figure may be the parent's share) ·
 **S** the per-share basis of a restatement is unknown (it sits between the
-filings of a split) · **Q** market data · **—** not
+filings of a split) · **N** the line is not in the latest filing that presents
+the year (rule N: that filing reports the statement's anchor, total assets, net
+profit or cash from operations, but not this line, so it may now sit inside
+another line; the value is kept as the older filing printed it) · **Q** market data · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
 footnote). `valor accounts --table` ends with a legend of the marks it shows.
 

@@ -29,8 +29,9 @@ writing; try again in a moment" (exit 1): run it again.
 Marks, as printed beside each figure (`--table` prints a legend of the ones it used):
 `✓` official XBRL, `✓!` official but its statement fails an accounting identity, `E` estimate,
 `J` judgement (an override, or a judged mapping), `R` restated by a later filing, `G` minorities
-gate not checked for the year, `S` per-share basis of a restatement unknown, `—` no value (the
-reason is in `valor gaps`).
+gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not in the latest
+filing that presents this year (it may be included in another line: `valor gaps` names that
+filing), `—` no value (the reason is in `valor gaps`).
 
 An override is applied by the skill with no approval step: it is active from the next `fetch`, it
 outranks the standard mapping, every figure that uses it carries J, the `fetch` report and `valor

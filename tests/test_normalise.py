@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from rawfacts import FILED, MAPPING, flow, inst, pick, run
 
+from valor.marks import mark
 from valor.model import Flag, Status
 from valor.normalise import NormaliseError, extension_gaps
 from valor.overrides import Override
@@ -626,3 +627,99 @@ def test_standard_taxonomies_other_than_the_big_three_are_not_extension_gaps():
     raw = [flow("Thing", 2021, "5", taxonomy=t) for t in ("srt", "cyd", "ecd", "dei")]
     assert extension_gaps(raw) == []
     assert len(extension_gaps([flow("Thing", 2021, "5", prefix="acme")])) == 1
+
+
+# ---- rule N: a figure the latest filing that presents its year no longer re-reports ----------
+# A filing presents a statement for a year only if it reports that statement's anchor (total
+# assets, net profit, cash from operations) for it: other lines do not count.
+
+def _two_presentations(*, rereport_tax=False, amendment=False, anchor=True):
+    """FY2020 as the FY2020 10-K printed it (net income and tax), then as a later filing presents
+    it (net income only, unless ``rereport_tax``): the tax line may now sit inside another line."""
+    new = dict(fy=2021, accn="A2020/A", filed="2021-03-01", form="10-K/A") if amendment else dict(
+        fy=2021)
+    raw = [flow("Revenues", 2020, 110_000_000), flow("IncomeTaxExpenseBenefit", 2020, 5_000_000),
+           flow("NetIncomeLoss", 2020, 9_000_000),
+           flow("Revenues", 2021, 120_000_000), flow("IncomeTaxExpenseBenefit", 2021, 6_000_000),
+           flow("NetIncomeLoss", 2021, 10_000_000)]
+    if anchor:
+        raw.append(flow("NetIncomeLoss", 2020, 9_000_000, **new))
+    raw.append(flow("Revenues", 2020, 110_000_000, **new))
+    if rereport_tax:
+        raw.append(flow("IncomeTaxExpenseBenefit", 2020, 5_000_000, **new))
+    return raw
+
+
+def test_a_line_the_newer_filing_of_the_same_year_no_longer_reports_carries_n():
+    f = pick(run(_two_presentations(), years=2), "income_tax", 2020)
+    assert (f.status, f.value, f.document) == (Status.OFFICIAL, Decimal(5_000_000), "A2020")
+    assert Flag.NOT_IN_LATEST_PRESENTATION in f.flags
+    assert f.detail["latest_presentation"] == "A2021" and f.detail["filed"] == "2021-11-01"
+    assert mark(f) == "✓N"
+
+
+def test_the_line_that_the_newer_filing_does_report_has_no_n():
+    r = run(_two_presentations(rereport_tax=True), years=2)
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in pick(r, "income_tax", 2020).flags
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in pick(r, "revenue", 2020).flags
+
+
+def test_a_year_whose_newest_presenting_filing_is_the_figures_own_has_no_n():
+    # nothing presents 2020 after the FY2020 report; and 2021 is the latest year there is
+    r = run(_two_presentations(anchor=False), years=2)
+    assert all(Flag.NOT_IN_LATEST_PRESENTATION not in f.flags for f in r.facts)
+
+
+def test_an_amendment_is_a_newer_presentation_of_the_year():
+    f = pick(run(_two_presentations(amendment=True), years=2), "income_tax", 2020)
+    assert Flag.NOT_IN_LATEST_PRESENTATION in f.flags
+    assert (f.detail["latest_presentation"], f.detail["filed"]) == ("A2020/A", "2021-03-01")
+
+
+def test_a_later_filing_that_only_repeats_opening_balances_does_not_present_the_old_year():
+    """The real cause (Apple FY2017): a 10-K three years later still reports the cash a cash-flow
+    statement opens with and the equity an equity statement opens with, at a date it does not
+    present. That must not make every line of the old year 'not re-reported'."""
+    raw = [
+        flow("NetCashProvidedByUsedInOperatingActivities", 2020, 30_000_000),
+        flow("PaymentsOfDividends", 2020, 4_000_000), inst("Assets", 2020, 9_000_000),
+        inst("Goodwill", 2020, 2_000_000),
+        flow("NetCashProvidedByUsedInOperatingActivities", 2021, 31_000_000, fy=2021),
+        inst("Assets", 2021, 9_500_000, fy=2021), flow("NetIncomeLoss", 2021, 10_000_000),
+        # the FY2021 filing's only facts at the 2020 date: opening cash and opening equity
+        inst("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", 2020, 3_000_000,
+             fy=2021),
+        inst("StockholdersEquity", 2020, 5_000_000, fy=2021)]
+    r = run(raw, years=2)
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in pick(r, "dividends_paid", 2020).flags
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in pick(r, "goodwill", 2020).flags
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in pick(r, "cfo", 2020).flags
+
+
+def test_a_balance_sheet_line_is_judged_against_the_total_assets_of_the_newest_filing():
+    raw = [inst("Assets", 2020, 9_000_000), inst("Goodwill", 2020, 2_000_000),
+           flow("NetIncomeLoss", 2020, 1),
+           inst("Assets", 2020, 9_000_000, fy=2021), inst("Assets", 2021, 9_500_000, fy=2021),
+           flow("NetIncomeLoss", 2021, 1, fy=2021)]
+    f = pick(run(raw, years=2), "goodwill", 2020)
+    assert Flag.NOT_IN_LATEST_PRESENTATION in f.flags and f.detail["latest_presentation"] == "A2021"
+
+
+def test_n_leaves_the_value_and_the_status_alone_and_never_marks_a_gap_or_another_statement():
+    raw = _two_presentations() + [inst("Assets", 2020, 9_000_000)]
+    r = run(raw, years=2)
+    tax = pick(r, "income_tax", 2020)
+    assert (tax.status, tax.value) == (Status.OFFICIAL, Decimal(5_000_000))
+    gap = pick(r, "gross_profit", 2020)  # not reported by anybody: a gap, not a withdrawn line
+    assert gap.status == Status.MISSING and Flag.NOT_IN_LATEST_PRESENTATION not in gap.flags
+    # the balance sheet of 2020 is presented by one filing only: the income statement of the
+    # later filing says nothing about it
+    assert Flag.NOT_IN_LATEST_PRESENTATION not in pick(r, "total_assets", 2020).flags
+
+
+def test_where_no_filing_reports_the_anchor_nothing_is_marked():
+    """No net profit anywhere: the engine cannot tell which filing presents the income statement,
+    so it says nothing (a later filing that drops a line is not evidence by itself)."""
+    raw = [f for f in _two_presentations() if "NetIncomeLoss" not in f.concept]
+    r = run(raw, years=2)
+    assert all(Flag.NOT_IN_LATEST_PRESENTATION not in f.flags for f in r.facts)

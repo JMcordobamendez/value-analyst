@@ -12,6 +12,7 @@ LEGEND = {
     "✓": "official XBRL", "✓!": "official, its statement fails an identity", "E": "estimate",
     "J": "judgement (override or judged mapping)", "R": "restated by a later filing",
     "G": "minorities gate not checked", "S": "per-share basis of a restatement unknown",
+    "N": "not in the latest filing that presents this year (it may be included in another line)",
     NO_VALUE: "no value (the reason is in `valor gaps`)",
 }
 
@@ -31,7 +32,8 @@ def mark(fact: Fact) -> str:
     override, or a mapping that is itself a judgement) · R restated by a later filing · G a
     minorities gate that could not be looked up for the year (``detail.gate_unchecked``: most
     filers have no minorities, so the figure is kept, but it may be the parent's share) · S a
-    restatement whose per-share basis is unknown (``detail.history``)."""
+    restatement whose per-share basis is unknown (``detail.history``) · N the newest annual filing
+    that presents the year no longer reports the line (it may now sit inside another line)."""
     if fact.value is None:
         return NO_VALUE
     base = {Status.OFFICIAL: "✓", Status.OFFICIAL_INCONSISTENT: "✓!"}.get(fact.status, NO_VALUE)
@@ -46,6 +48,8 @@ def mark(fact: Fact) -> str:
         suffix += "G"
     if _basis_unknown(fact):
         suffix += "S"
+    if Flag.NOT_IN_LATEST_PRESENTATION in fact.flags:
+        suffix += "N"
     return base + suffix
 
 

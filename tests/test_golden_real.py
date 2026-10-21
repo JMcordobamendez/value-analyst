@@ -164,3 +164,32 @@ def test_the_frozen_coca_cola_window_reaches_back_to_the_fy2017_annual_report():
     sub = client.submissions("21344")
     assert sub.unavailable == ()
     assert "0000021344-18-000008" in {f.accession for f in sub.annual_filings()}
+
+
+# Cells whose line the newest filing that presents their year no longer reports (rule N): the
+# value is what the older filing printed, and a column that adds it to the rest may count it twice.
+APPLE_NOT_RE_PRESENTED = {("goodwill", 2017): "0000320193-18-000145",
+                          ("other_intangibles", 2017): "0000320193-18-000145",
+                          ("acquisitions", 2021): "0000320193-23-000106",
+                          ("acquisitions", 2022): "0000320193-24-000123"}
+COCA_COLA_NOT_RE_PRESENTED = {("discontinued_ops", 2017): "0000021344-20-000006",
+                              ("discontinued_ops", 2018): "0000021344-21-000008"}
+
+
+def test_lines_a_later_filing_folded_into_another_line_carry_the_n_mark(capsys, tmp_path):
+    for ticker, expected in (("AAPL", APPLE_NOT_RE_PRESENTED), ("KO", COCA_COLA_NOT_RE_PRESENTED)):
+        _, accounts, lines = fetch_and_read(capsys, tmp_path / ticker, golden_cache(ticker), ticker)
+        for (line, year), accession in expected.items():
+            cell = lines[line][str(year)]
+            assert cell["status"] == "official" and "N" in cell["mark"], (ticker, line, year, cell)
+            assert cell["detail"]["latest_presentation"] == accession, (ticker, line, year, cell)
+        last = str(accounts["fiscal_years"][-1])  # nothing is newer than the latest year
+        assert [(name, y) for name, by_year in lines.items() for y, c in by_year.items()
+                if y == last and "N" in c["mark"]] == []
+        listed = {(g["line_item"], g["fiscal_year"]): g
+                  for g in gaps_of(capsys, tmp_path / ticker, ticker)["not_in_latest_presentation"]}
+        for (line, year), accession in expected.items():
+            assert listed[(line, year)]["latest_presentation"] == accession
+            assert listed[(line, year)]["document"] == lines[line][str(year)]["document"]
+        counted = sum("N" in c["mark"] for by_year in lines.values() for c in by_year.values())
+        assert 0 < counted < 30 and counted == len(listed), (ticker, counted)  # a few cells, never a column
