@@ -531,17 +531,28 @@ def _entry(ctx: Context, company: Company) -> Entry:
 def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the company and its peers side by side, from stored data only. A peer that
     was never fetched (or that no stored data covers) appears as not covered, with the reason."""
-    entries = [_entry(ctx, _resolve_stored(ctx, args.company))]
+    own = _resolve_stored(ctx, args.company)
+    entries = [_entry(ctx, own)]
+    seen = {own.company_id}
     not_covered: list[dict[str, str]] = []
     for ref in args.peers:
         try:
-            entries.append(_entry(ctx, _resolve_stored(ctx, ref)))
+            peer = _resolve_stored(ctx, ref)
         except CliError as exc:
             if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
                 raise
             not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
-    _emit(compare(entries, not_covered, today=market.now().astimezone(market.EXCHANGE_TZ).date(),
-                   years=args.years))
+            continue
+        if peer.company_id in seen:  # the company itself, or a peer named twice
+            not_covered.append({"company": ref, "reason": "duplicate"})
+            continue
+        seen.add(peer.company_id)
+        entries.append(_entry(ctx, peer))
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(compare(entries, not_covered, today=today))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
 
 
 # ---- entry point -----------------------------------------------------------------------------
@@ -625,7 +636,6 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("compare", help="the company and its peers side by side, in euros")
     s.add_argument("company")
     s.add_argument("peers", nargs="+", help="companies already fetched")
-    s.add_argument("--years", type=_years, default=10)
     s.set_defaults(func=cmd_compare)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)

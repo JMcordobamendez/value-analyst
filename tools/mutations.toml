@@ -2878,3 +2878,237 @@ old = 's.add_argument("peers", nargs="+", help="companies already fetched")'
 new = 's.add_argument("peers", nargs="*", help="companies already fetched")'
 tests = ["tests/test_compare_cli.py"]
 note = "a comparison with no peer is accepted"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("roic", "ROIC", ("series", "returns", "roic"), True)'
+new = '("roic", "ROIC", ("series", "returns", "roce"), True)'
+tests = ["tests/test_compare.py"]
+note = "the ROIC row reads the ROCE"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("ebit_margin", "Margen EBIT", ("series", "returns", "ebit_margin"), True)'
+new = '("ebit_margin", "Margen EBIT", ("series", "returns", "net_margin"), True)'
+tests = ["tests/test_compare.py"]
+note = "the EBIT margin row reads the net margin"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("series", "growth", "revenue_cagr5"), True)'
+new = '("series", "growth", "revenue_cagr3"), True)'
+tests = ["tests/test_compare.py"]
+note = "the 5-year revenue growth row reads the 3-year one"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("series", "solidity", "interest_cover"), True)'
+new = '("series", "solidity", "current_ratio"), True)'
+tests = ["tests/test_compare.py"]
+note = "the interest cover row reads the current ratio"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("series", "cash", "cash_conversion"), True)'
+new = '("series", "cash", "accruals"), True)'
+tests = ["tests/test_compare.py"]
+note = "the cash conversion row reads the accruals"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("market", "ratios", "per"), False)'
+new = '("market", "ratios", "price_book"), False)'
+tests = ["tests/test_compare.py"]
+note = "the PER row reads the price to book"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("market", "ratios", "ev_ebit"), False)'
+new = '("market", "ratios", "per"), False)'
+tests = ["tests/test_compare.py"]
+note = "the EV / EBIT row reads the PER"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("market", "yields", "fcf_yield_adjusted_last5"), False)'
+new = '("market", "yields", "fcf_yield_adjusted_full"), False)'
+tests = ["tests/test_compare.py"]
+note = "the FCF yield reads the full-history mean instead of the last five years"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("market", "yields", "fcf_yield_conservative_last5"), False)'
+new = '("market", "yields", "fcf_yield_adjusted_last5"), False)'
+tests = ["tests/test_compare.py"]
+note = "the conservative yield reads the adjusted one"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("roic_avg_last5", "ROIC medio 5 años", ("averages", "roic", "last5"), False)'
+new = '("roic_avg_last5", "ROIC medio 5 años", ("averages", "roic", "full"), False)'
+tests = ["tests/test_compare.py"]
+note = "the 5-year ROIC mean reads the full mean"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '{"id": key, "label": label, "kind": "amount",'
+new = '{"id": key, "label": label, "kind": "ratio",'
+tests = ["tests/test_compare.py"]
+note = "an amount row says it is a ratio"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '{"id": key, "label": label, "kind": "ratio",'
+new = '{"id": key, "label": label, "kind": "amount",'
+tests = ["tests/test_compare.py"]
+note = "a ratio row says it is an amount"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '''"currency": "EUR",
+        "companies"'''
+new = '''"currency": "USD",
+        "companies"'''
+tests = ["tests/test_compare.py"]
+note = "the table says it is in dollars"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = 'covered.append((entry, analysis, amounts(entry, g, analysis["latest_balance"]["fiscal_year"],'
+new = 'covered.append((entry, analysis, amounts(entry, g, analysis["latest_balance"]["fiscal_year"] - 1,'
+tests = ["tests/test_compare.py"]
+note = "the amounts are those of the year before the last"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '"values": [_walk(analysis, path, analysis["latest_balance"]["fiscal_year"], yearly)'
+new = '"values": [_walk(analysis, path, analysis["latest_balance"]["fiscal_year"] - 1, yearly)'
+tests = ["tests/test_compare.py"]
+note = "the ratios are those of the year before the last"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '''    last = analysis["latest_balance"]["fiscal_year"]
+    quote = entry.quote'''
+new = '''    last = analysis["latest_balance"]["fiscal_year"] - 1
+    quote = entry.quote'''
+tests = ["tests/test_compare.py"]
+note = "the header is that of the year before the last"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = 'if f.fiscal_year == last and f.value is not None}'
+new = 'if f.value is not None}'
+tests = ["tests/test_compare.py"]
+note = "the coverage counts the lines of every year"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = 'if f.fiscal_year == last and f.value is not None}'
+new = 'if f.fiscal_year == last}'
+tests = ["tests/test_compare.py"]
+note = "the coverage counts a line that lost its value"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = 'if entry is entries[0]:'
+new = 'if False:'
+tests = ["tests/test_compare.py"]
+note = "the company under study with no data is listed as a peer"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '"price_date": quote.price_date}'
+new = '''"price_date": quote.price_date,
+                                "reason": quote.detail.get("reason")}'''
+tests = ["tests/test_compare.py"]
+note = "the header prints the reason of the quote, with both closes"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = '        entries.append(_entry(ctx, peer))'
+new = '        pass'
+tests = ["tests/test_compare_cli.py"]
+note = "a stored peer is not added to the table"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = '''    quote = ctx.store.latest_quote(company.company_id)
+    return Entry('''
+new = '''    quote = None
+    return Entry('''
+tests = ["tests/test_compare_cli.py"]
+note = "the stored quote is not read"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = 'if peer.company_id in seen:'
+new = 'if False:'
+tests = ["tests/test_compare_cli.py"]
+note = "a repeated peer is analysed twice"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = '    seen = {own.company_id}'
+new = '    seen = set()'
+tests = ["tests/test_compare_cli.py"]
+note = "the company itself can be its own peer"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = 'not_covered.append({"company": ref, "reason": "duplicate"})'
+new = 'not_covered.append({"company": ref, "reason": "repeated"})'
+tests = ["tests/test_compare_cli.py"]
+note = "the reason of a repeated peer changes"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = '''    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+# ---- entry point'''
+new = '''    except AnalysisError:
+        raise CliError("usage", "x") from None
+
+
+# ---- entry point'''
+tests = ["tests/test_compare_cli.py"]
+note = "the no_data error of the company under study changes its code"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = '''    s.add_argument("peers", nargs="+", help="companies already fetched")
+    s.set_defaults(func=cmd_compare)'''
+new = '''    s.add_argument("peers", nargs="+", help="companies already fetched")
+    s.add_argument("--years", type=_years, default=10)
+    s.set_defaults(func=cmd_compare)'''
+tests = ["tests/test_compare_cli.py"]
+note = "compare takes a --years flag that changes nothing"

@@ -1,10 +1,15 @@
+import json
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
 from metric_support import facts_of
 
+from valor.analysis import AnalysisError
 from valor.compare import AMOUNTS, RATIOS, Entry, compare
 from valor.fx import FxBook
+from valor.quote import confirm_by_hand
 from valor.store import Company, QuoteRow
 
 D = Decimal
@@ -132,13 +137,179 @@ def test_a_gap_in_one_company_stays_a_gap_with_its_reason_and_is_never_filled():
     assert rows["gross_margin"][1]["value"] == D("0.4")
 
 
-def test_a_peer_with_an_unconfirmed_price_has_no_market_amounts_but_keeps_the_rest():
+AV_CLOSE, TYPED_CLOSE = "1234.56", "1357.91"
+
+
+def disputed_quote():
+    """A real ``disagree`` row, built the way ``valor quote --price`` builds it."""
+    seen = {"price": AV_CLOSE, "currency": "EUR", "price_date": "2023-12-20"}
+    decision, check = confirm_by_hand(D(TYPED_CLOSE), date(2023, 12, 20), "EUR", "Google Finance",
+                                      seen)
+    assert decision.status == "disagree" and AV_CLOSE in decision.reason
+    return QuoteRow("bbb", "2024-01-15T10:00:00", "disagree", None, None, None, None,
+                    {"reason": decision.reason, "errors": {}, "notes": [],
+                     "sources": {"alphavantage": seen}, "given_by": "Josemi",
+                     "confirmation": check})
+
+
+def test_a_peer_with_a_disputed_price_has_no_market_amounts_and_neither_close_leaves_the_table():
     bare = entry("BBB", "EUR", price="20")
-    quote = QuoteRow("bbb", "2024-01-15T10:00:00", "alphavantage", None, "EUR", "2023-12-20",
-                     None, {"reason": "price_mismatch:alphavantage=1,manual=2"})
-    out = compare([entry("AAA", "USD"), Entry(bare.company, bare.facts, quote, bare.fx)], [],
-                  today=TODAY)
+    out = compare([entry("AAA", "USD"), Entry(bare.company, bare.facts, disputed_quote(), bare.fx)],
+                  [], today=TODAY)
     rows = {row["id"]: row["values"][1] for row in out["rows"]}
-    assert rows["market_cap"]["value"] is None and rows["market_cap"]["reason"]
-    assert rows["adjusted_ev"]["value"] is None
-    assert rows["revenue"]["value"] == D(1500)
+    why = "missing_input:price(quote_disagree:price_mismatch)"
+    assert rows["market_cap"]["value"] is None and rows["market_cap"]["reason"] == why
+    assert rows["adjusted_ev"]["value"] is None and rows["adjusted_ev"]["reason"] == why
+    assert rows["revenue"]["value"] == D(1500) and rows["gross_margin"]["value"] == D("0.4")
+    assert rows["price_book"]["value"] is None and rows["per"]["value"] is None
+    text = json.dumps(out, default=str)
+    assert AV_CLOSE not in text and TYPED_CLOSE not in text
+    assert out["companies"][1]["quote"] == {"status": "disagree", "price_date": None}
+
+
+def test_the_company_under_study_without_annual_data_is_an_error_not_a_peer():
+    empty = Entry(Company("z", "ZZZ", currency="USD", detail={}), [], None, FxBook({}))
+    with pytest.raises(AnalysisError) as raised:
+        compare([empty, entry("AAA", "USD")], [], today=TODAY)
+    assert raised.value.code == "no_data" and "ZZZ" in str(raised.value)
+
+
+def test_lines_with_value_counts_the_lines_the_last_year_gives_not_the_ones_it_lost():
+    spec = {"revenue": [1, 2, 3], "ebit": [1, 2, 3], "cash": [1, 2, None], "equity_attrib": [1, 2, 3],
+            "old_only": [1, 2, None]}
+    facts = facts_of({k: v for k, v in spec.items() if k != "old_only"}, years=YEARS)
+    out = compare([entry("AAA", "USD", facts=facts)], [], today=TODAY)
+    # cash is a null fact in 2023 (the filer stopped tagging it): three lines left, not four
+    assert out["companies"][0]["lines_with_value"] == 3
+
+
+# --- the table is pinned cell by cell ---------------------------------------------------------
+def pin_facts():
+    """2017-2023, one year per value: revenue is 32 times higher in five years (the 5-year CAGR is exactly 1;
+    the 3-year one is not), no PP&E (no growth capex: the maintenance capex is the capex, 500), EBIT and cash
+    from operations of the first years differ so that the means cannot equal the last year."""
+    flat = lambda value: [value] * 7  # noqa: E731
+    return facts_of({
+        "revenue": [500, 1000, 2000, 3000, 8000, 16000, 32000],
+        "gross_profit": flat(12800), "ebit": [1000, 1000, 1000, 2000, 2000, 2000, 2000],
+        "net_profit_attrib": flat(1500), "income_tax": flat(400), "pretax_profit": flat(2000),
+        "eps_diluted": flat("2.5"), "interest_expense_debt": flat(250),
+        "cfo": [2500, 2500, 1500, 1500, 1500, 1500, 1500], "capex_ppe": flat(-500),
+        "ppe_net": flat(0), "dep_ppe": flat(600), "lease_principal_paid": flat(-100),
+        "cash": flat(1000), "st_debt": flat(0), "lt_debt": flat(4000),
+        "lease_current": flat(200), "lease_noncurrent": flat(300),
+        "equity_attrib": flat(5000), "total_assets": flat(20000),
+        "total_current_assets": flat(5000), "total_current_liabilities": flat(4000),
+        "total_liabilities": flat(11000)}, years=list(range(2017, 2024)))
+
+
+def pin_entry():
+    company = Company("pin", "PIN", ticker="PIN", currency="USD", fetched_on="2026-10-21",
+                      detail={"cover_count": {"status": "ok", "shares": "120",
+                                              "as_of": "2023-12-15"},
+                              "share_count_check": "ok"})
+    quote = QuoteRow("pin", "2024-01-15T10:00:00", "manual", D(10), "USD", "2023-12-20", None,
+                     {"reason": None})
+    return Entry(company, pin_facts(), quote, alternating())
+
+
+# Worked by hand. Invested capital 5000 + 4000 - 1000 = 8000, tax 400 / 2000 = 0.2, so ROIC is
+# 2000 x 0.8 / 8000 = 0.2 (0.1 in the two years of EBIT 1000: the 5-year mean (0.1 + 4 x 0.2) / 5
+# = 0.18, the full one (2 x 0.1 + 4 x 0.2) / 6). Capital employed 20000 - 4000 = 16000. Net
+# debt 4000 - 1000 = 3000. FCF = 1500 - 100 - 500 = 900 over the last five years (1900 in 2018);
+# before leases 1000. Market cap 10 x 120 = 1200; adjusted EV 1200 + 4000 - 1000 = 4200; with the
+# leases (500) 4700; conservative 1200 + 11000 - 1000 = 11200.
+PINNED_RATIOS = {
+    "roic": "0.2", "roce": "0.125", "roic_avg_last5": "0.18", "gross_margin": "0.4",
+    "ebit_margin": "0.0625", "net_margin": "0.046875", "revenue_cagr5": "1",
+    "net_debt_ebit": "1.5", "interest_cover": "8", "current_ratio": "1.25",
+    "cash_conversion": "0.6", "per": "4", "ev_ebit": "2.1", "price_book": "0.24",
+    "fcf_yield_adjusted": "0.214286", "fcf_yield_with_leases": "0.212766",
+    "fcf_yield_conservative": "0.089286"}
+
+
+def test_every_ratio_row_is_the_metric_it_names_with_the_value_worked_by_hand():
+    out = compare([pin_entry()], [], today=TODAY)
+    assert [r[0] for r in RATIOS] == list(PINNED_RATIOS)  # the table has no row without a pin
+    cells = {row["id"]: row["values"][0] for row in out["rows"]}
+    for key, expected in PINNED_RATIOS.items():
+        assert cells[key]["value"].quantize(D("0.000001")) == D(expected).quantize(D("0.000001")), key
+    assert len(set(PINNED_RATIOS.values())) == len(PINNED_RATIOS)  # no two rows can be swapped
+
+
+def test_every_row_says_whether_it_is_an_amount_or_a_ratio_and_the_table_is_in_euros():
+    out = compare([pin_entry()], [], today=TODAY)
+    assert out["currency"] == "EUR"
+    kinds = {row["id"]: row["kind"] for row in out["rows"]}
+    assert kinds == {**{key: "amount" for key, _ in AMOUNTS}, **{r[0]: "ratio" for r in RATIOS}}
+    assert {row["id"]: row["label"] for row in out["rows"]}["roic"] == "ROIC"
+
+
+# --- each company at its own last fiscal year ----------------------------------------------------
+def by_year(rev, ebit, profit, cfo, debt, cash, equity, gross):
+    flat = lambda value, n: [value] * n  # noqa: E731
+    n = len(rev)
+    return {"revenue": rev, "ebit": ebit, "net_profit_attrib": profit, "cfo": cfo,
+            "capex_ppe": flat(-50, n), "ppe_net": flat(0, n), "dep_ppe": flat(60, n),
+            "cash": cash, "st_debt": flat(0, n), "lt_debt": debt, "equity_attrib": equity,
+            "gross_profit": gross}
+
+
+def september(facts):
+    return [replace(f, period_end=f"{f.fiscal_year}-09-30") for f in facts]
+
+
+def daily_rate(first, weeks, rate):
+    return FxBook({"USD": [(first + timedelta(days=7 * k), D(rate)) for k in range(weeks)]})
+
+
+def two_ends():
+    a = entry("AAA", "EUR", fx=FxBook({}), facts=facts_of(by_year(
+        [1000, 1100, 1200], [100, 110, 120], [60, 70, 80], [200, 210, 220], [300, 310, 320],
+        [50, 60, 70], [500, 520, 540], [400, 420, 440]), years=YEARS))
+    b = entry("BBB", "USD", price="20", fx=daily_rate(date(2021, 9, 1), 110, 2),
+              facts=september(facts_of(by_year(
+                  [2000, 3000, 4000], [200, 300, 400], [100, 150, 200], [400, 500, 600],
+                  [700, 800, 900], [100, 200, 300], [1000, 1100, 1200], [800, 900, 1000]),
+                  years=[2020, 2021, 2022])))
+    quote = QuoteRow("bbb", "2023-01-10T10:00:00", "manual", D(20), "USD", "2022-12-20", None,
+                     {"reason": None})
+    return compare([a, replace(b, quote=quote)], [], today=date(2023, 1, 15))
+
+
+def test_each_company_is_shown_at_its_own_last_fiscal_year_not_a_common_one():
+    out = two_ends()
+    first, second = out["companies"]
+    assert (first["last_fiscal_year"], first["period_end"], first["first_year"]) == (
+        2023, "2023-12-31", 2021)
+    assert (second["last_fiscal_year"], second["period_end"], second["first_year"]) == (
+        2022, "2022-09-30", 2020)
+    assert second["years_with_data"] == 3 and second["quote"]["price_date"] == "2022-12-20"
+
+
+def test_the_amounts_of_each_company_are_those_of_its_last_year_in_euros():
+    rows = {row["id"]: row["values"] for row in two_ends()["rows"]}
+    # AAA (euros, 2023): FCF 220 - 50; net debt 320 - 70; cap 10 x 100; EV 1000 + 320 - 70
+    # BBB (dollars at 2 per euro, year to 30 September 2022): FCF (600 - 50) / 2; net debt
+    # (900 - 300) / 2; cap 20 x 100 / 2; EV (2000 + 900 - 300) / 2
+    assert [rows["revenue"][i]["value"] for i in (0, 1)] == [D(1200), D(2000)]
+    assert [rows["ebit"][i]["value"] for i in (0, 1)] == [D(120), D(200)]
+    assert [rows["net_profit_attrib"][i]["value"] for i in (0, 1)] == [D(80), D(100)]
+    assert [rows["fcf"][i]["value"] for i in (0, 1)] == [D(170), D(275)]
+    assert [rows["net_debt"][i]["value"] for i in (0, 1)] == [D(250), D(300)]
+    assert [rows["market_cap"][i]["value"] for i in (0, 1)] == [D(1000), D(1000)]
+    assert [rows["adjusted_ev"][i]["value"] for i in (0, 1)] == [D(1250), D(1300)]
+    assert rows["revenue"][1]["notes"] == ["fx:USD:average 2021-10-01..2022-09-30"]
+    assert rows["net_debt"][1]["notes"][-1] == "fx:USD:closing 2022-09-28"
+
+
+def test_the_ratios_of_each_company_are_those_of_its_last_year():
+    rows = {row["id"]: row["values"] for row in two_ends()["rows"]}
+    q6 = lambda cell: cell["value"].quantize(D("0.000001"))  # noqa: E731
+    assert [q6(rows["gross_margin"][0]), q6(rows["gross_margin"][1])] == [
+        D("0.366667"), D("0.25")]  # 440 / 1200 and 1000 / 4000
+    assert [q6(rows["ebit_margin"][0]), q6(rows["ebit_margin"][1])] == [D("0.1"), D("0.1")]
+    assert [q6(rows["net_debt_ebit"][0]), q6(rows["net_debt_ebit"][1])] == [
+        D("2.083333"), D("1.5")]  # 250 / 120 and 600 / 400
+    assert [q6(rows["price_book"][0]), q6(rows["price_book"][1])] == [
+        D("1.851852"), D("1.666667")]  # 1000 / 540 and 2000 / 1200

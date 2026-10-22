@@ -109,6 +109,8 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
             analysis = analyse(entry.company, entry.facts, entry.quote, entry.fx, years=years,
                                today=today)
         except AnalysisError as exc:
+            if entry is entries[0]:
+                raise  # the company under study has to be analysable: a peer may be missing
             skipped.append({"company": entry.company.name, "reason": f"{exc.code}: {exc}"})
             continue
         g = Grid(entry.facts, (entry.company.detail or {}).get("basis_events", ()))
