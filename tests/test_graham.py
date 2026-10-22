@@ -177,6 +177,16 @@ def test_a_short_history_is_unknown_when_every_year_holds_and_fails_when_one_doe
     assert (out["failed"], out["covered"], out["unknown"]) == (1, 1, 1)  # the EPS growth also lacks years
 
 
+def test_a_gap_in_a_short_history_is_not_covered():
+    years = list(range(2016, 2024))
+    crit, out = run(world(years=years, net_profit_attrib={2019: None}))
+    earnings = crit["earnings"]
+    assert earnings["verdict"] == "unknown"
+    assert earnings["why"] == "insufficient_history:8_of_10_years,no_figure_in:[2019]"
+    assert earnings["figures"] == {"holds_in_available_years": False}
+    assert (out["passed"], out["covered"], out["failed"], out["unknown"]) == (4, 1, 0, 2)
+
+
 def test_a_failing_year_beats_a_gap_in_the_earnings():
     crit, out = run(world(net_profit_attrib={2016: 0, 2019: None}))
     assert crit["earnings"]["verdict"] == "fail"
@@ -223,9 +233,11 @@ def test_a_failing_dividend_year_beats_an_untagged_one():
 def test_a_dividend_gap_that_is_not_an_untagged_line_is_named_apart():
     facts = world(years=TWENTY)
     facts = [f for f in facts if not (f.line_item == "dividends_paid" and f.fiscal_year == 2010)]
-    crit, _ = run(facts)  # the year has a report but no dividends fact at all
+    facts.append(Fact("t", "dividends_paid", 2010, "2010-12-31", Source.SEC_XBRL,
+                      Status.MISSING, reason="label_collision"))
+    crit, _ = run(facts)  # the filer may tag it, but the label is ambiguous: not an untagged line
     assert crit["dividends"]["verdict"] == "unknown"
-    assert crit["dividends"]["why"] == "dividends_not_tagged:[2010]"
+    assert crit["dividends"]["why"] == "no_figure_in:[2010]"
 
 
 # ---- EPS growth ------------------------------------------------------------------------------
@@ -243,7 +255,7 @@ def test_exactly_a_third_of_growth_in_the_three_year_averages_passes():
 def test_the_eps_growth_needs_twelve_years():
     crit, _ = run(world(years=YEARS[1:]))
     assert crit["eps_growth"]["verdict"] == "unknown"
-    assert crit["eps_growth"]["why"].startswith("insufficient_history")
+    assert crit["eps_growth"]["why"] == "insufficient_history:11_of_12_years"
 
 
 def test_an_eps_that_starts_at_or_below_zero_cannot_be_measured():
@@ -353,6 +365,19 @@ def test_an_untagged_long_term_debt_with_interest_reported_is_a_gap_not_a_zero()
                        total_current_assets={2023: 399}))
     assert low["liquidity"]["verdict"] == "fail"  # a failed half beats a half that cannot be checked
     assert low["liquidity"]["why"] == "fails:current_ratio>=2"
+
+
+def test_a_tagged_long_term_debt_is_used_as_is_whatever_the_interest():
+    crit, _ = run(world(interest_expense_debt=[5] * 12))
+    liq = crit["liquidity"]
+    assert liq["verdict"] == "pass"
+    assert liq["figures"]["long_term_debt"]["value"] == 200
+
+
+def test_an_untagged_long_term_debt_with_zero_interest_is_a_judged_zero():
+    crit, _ = run(world(lt_debt={}, interest_expense_debt=[0] * 12))
+    liq = crit["liquidity"]
+    assert liq["verdict"] == "pass" and liq["figures"]["long_term_debt"]["value"] == 0
 
 
 def test_an_interest_figure_that_is_itself_a_gap_also_blocks_the_assumed_zero():

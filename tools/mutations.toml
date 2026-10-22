@@ -4138,3 +4138,41 @@ old = '''interest.value is None and interest.reason != NOT_TAGGED)'''
 new = '''interest.value is None and False)'''
 tests = ["tests/test_graham.py"]
 note = "an interest figure that is a gap does not block the assumed zero"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    holds = not failed and not gaps
+'''
+new = '''    holds = not failed
+'''
+tests = ["tests/test_graham.py"]
+note = "a gap in a short history counts as covered"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    if found.reason == NOT_TAGGED:
+'''
+new = '''    if True:
+'''
+tests = ["tests/test_graham.py"]
+note = "a tagged long-term debt goes through the interest guard"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    untagged_years = [y for y in gaps if untagged and NOT_TAGGED in (cells[y].reason or "")]
+'''
+new = '''    untagged_years = [y for y in gaps if untagged]
+'''
+tests = ["tests/test_graham.py"]
+note = "every dividend gap is read as an untagged line"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''(interest.value is not None and interest.value > 0)'''
+new = '''(interest.value is not None and interest.value >= 0)'''
+tests = ["tests/test_graham.py"]
+note = "an interest of exactly zero blocks the assumed zero debt"

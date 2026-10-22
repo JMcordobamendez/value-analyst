@@ -2,9 +2,9 @@
 
 Each criterion answers ``pass``, ``fail`` or ``unknown``. A criterion that asks for many years
 (10 or 20) and has fewer is ``unknown`` (``insufficient_history``) unless a year already fails
-it, never a plain yes; its
-``holds_in_available_years`` figure says whether the years we do have all hold, and the summary
-counts those as ``covered`` (not again as ``unknown``). Nothing is estimated: a gap in the years of
+it, never a plain yes. Its ``holds_in_available_years`` figure says whether the years we do have
+all hold (no failure and no gap), and the summary counts those as ``covered`` (not again as
+``unknown``). Nothing is estimated: a gap in the years of
 a criterion makes it ``unknown`` unless another year already fails it. The size criterion converts
 the revenue to euros at the average rate of the fiscal year, so it needs the stored exchange rates.
 """
@@ -75,7 +75,8 @@ def _long_term_debt(g: Grid, y: int) -> Val:
     """The debt of the filer, with the guard of ``financial_debt``: a line that is not tagged is
     taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap."""
     found = g.v("lt_debt", y)
-    # the same logic as ``blocks.financial_debt`` (kept as a copy for now)
+    # Like ``blocks.financial_debt``, but more conservative: that one only fires when both the
+    # short and the long-term debt are untagged, this one fires on lt_debt alone.
     if found.reason == NOT_TAGGED:
         interest = g.v("interest_expense_debt", y)
         if (interest.value is not None and interest.value > 0) or (
@@ -155,7 +156,7 @@ def eps_growth(g: Grid, last: int) -> dict[str, Any]:
     years = _window(g, last, GROWTH_YEARS)
     if len(years) < GROWTH_YEARS:
         return _criterion("eps_growth", label, UNKNOWN,
-                          f"{INSUFFICIENT_HISTORY}:needs_{GROWTH_YEARS}_years_has_{len(years)}",
+                          f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{GROWTH_YEARS}_years",
                           years=years)
     first, ending = _sum3("eps_sum_start", g, years[2]), _sum3("eps_sum_end", g, last)
     figures = {"eps_avg_start": _average(first, "eps_avg_start"),
