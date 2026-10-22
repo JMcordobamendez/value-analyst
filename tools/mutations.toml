@@ -3188,3 +3188,99 @@ old = 'if all(n["company"] != ref for n in not_covered):'
 new = 'if True:'
 tests = ["tests/test_compare_cli.py"]
 note = "an unresolved ref given twice is listed twice"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)'
+new = 'value.quantize(Decimal(1).scaleb(-places))'
+tests = ["tests/test_report.py"]
+note = "a tie is rounded to even"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '.replace("\0", ".")'
+new = '.replace("\0", ",")'
+tests = ["tests/test_report.py"]
+note = "the thousands separator is a comma"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if text not in self.items:'
+new = 'if True:'
+tests = ["tests/test_report.py"]
+note = "the same reason gets one footnote per cell"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix} {cell['mark']}"'''
+new = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix}"'''
+tests = ["tests/test_report.py"]
+note = "the mark is left off the figure"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'else "---:" for i in range(len(header))]'
+new = 'else "---" for i in range(len(header))]'
+tests = ["tests/test_report.py"]
+note = "the numeric columns are not right-aligned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if all(c is None or c["value"] is None for c in cells):'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "a line with no figure in any year takes a row"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'return bool(found) and min(found) < ASC606_YEAR <= max(found)'
+new = 'return bool(found) and min(found) <= ASC606_YEAR <= max(found)'
+tests = ["tests/test_report.py"]
+note = "a window that starts in 2018 is flagged as crossing it"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if statement == "is":  # the balance and the cash flow do not measure revenue'
+new = 'if True:  # the balance and the cash flow do not measure revenue'
+tests = ["tests/test_report.py"]
+note = "the balance and the cash flow carry the ASC 606 note"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if "restated" not in (cell.get("flags") or ()) or cell.get("value") is None:'
+new = 'if cell.get("value") is None:'
+tests = ["tests/test_report.py"]
+note = "every figure is listed as restated"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '[STDEV_NOTE, *asc606_extra(years)]'
+new = 'asc606_extra(years)'
+tests = ["tests/test_report.py"]
+note = "the stability table does not say which deviation it shows"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if EV_NOT_POSITIVE.search(text):'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "a footnote for an EV at or below zero does not say so"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'c["reason"] not in PLAIN_ABSENCE)'
+new = 'False)'
+tests = ["tests/test_report.py"]
+note = "an omitted line is named without the reason of its gap"
