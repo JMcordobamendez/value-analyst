@@ -376,7 +376,7 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
     adr = _decimal_arg(args.adr_ratio, "--adr-ratio") if args.adr_ratio is not None else None
     stamp = market.now()
     check: dict[str, Any] = {}
-    if args.price is None and any((args.date, args.currency, args.source)):
+    if args.price is None and any(v is not None for v in (args.date, args.currency, args.source)):
         raise CliError("usage", "--date, --currency and --source only go with --price (the close "
                                 "you read on an independent source)")
     try:
@@ -396,11 +396,12 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
                 raise CliError("usage", "Alpha Vantage is the source already stored: name an "
                                         "independent one (Google Finance, your broker...)")
             previous = ctx.store.latest_quote(company.company_id)
-            if (previous and previous.status in ("single_source", "disagree")
+            if (previous and previous.status in ("single_source", "disagree", "unavailable", "manual")
                     and previous.adr_ratio is not None and adr != previous.adr_ratio):
                 raise CliError("usage", f"the previous step asked for --adr-ratio "
                                         f"{previous.adr_ratio:f}: repeat it here (the close you read "
-                                        "is per ADS, and the price must be per ordinary share)")
+                                        "is per ADS, and the price must be per ordinary share); "
+                                        "to change the ratio, run the first step again with it")
             sources = dict(previous.detail.get("sources") or {}) if previous else {}
             decision, check = market.confirm_by_hand(
                 _decimal_arg(args.price, "--price"), when, args.currency, args.source,

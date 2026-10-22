@@ -408,3 +408,99 @@ def test_a_key_in_the_environment_is_hidden_even_when_the_config_load_blows_up(
                                         "VALOR_DEBUG": debug})
     seen = capsys.readouterr()
     assert code == 1 and "abc123" not in seen.out + seen.err and "<redacted>" in seen.out
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------
+
+
+def test_a_key_only_in_the_config_file_is_hidden_when_an_error_echoes_the_url(
+        capsys, online, monkeypatch):
+    file_key = "FILEKEY1234ABCD"
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    config = Path.home() / ".config" / "valor" / "config.toml"  # HOME is isolated by conftest
+    config.parent.mkdir(parents=True)
+    config.write_text(f'alpha_vantage_key = "{file_key}"\n')
+    env = {k: v for k, v in online.items() if k != "VALOR_ALPHAVANTAGE_KEY"}
+    env["VALOR_DEBUG"] = "1"
+
+    def boom(url):
+        raise RuntimeError(f"unexpected failure while asking {url}")
+
+    monkeypatch.setattr(market, "http_get", boom)
+    code = main(["quote", "ACME"], env=env)
+    seen = capsys.readouterr()
+    assert code == 1 and "<redacted>" in seen.out
+    assert file_key not in seen.out + seen.err
+
+
+def ratio_step_one(capsys, online, monkeypatch, **answers):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    answer(monkeypatch, **(answers or {"TIME_SERIES_DAILY": av_daily(*BARS, symbol="ACME")}))
+    return run_json(capsys, online, "quote", "ACME", "--adr-ratio", "2")
+
+
+def test_the_ratio_guard_also_covers_a_previous_unavailable_row(capsys, online, monkeypatch):
+    limit = json.dumps({"Information": "Our standard API rate limit is 25 requests per day."})
+    _, out = ratio_step_one(capsys, online, monkeypatch, TIME_SERIES_DAILY=limit.encode())
+    assert out["quote"]["status"] == "unavailable" and out["quote"]["adr_ratio"] == "2"
+    code, err = run_json(capsys, online, "quote", "ACME", "--price", "12.5", *HAND)
+    assert code == 1 and err["error"] == "usage" and "--adr-ratio 2" in err["message"]
+
+
+def test_the_ratio_guard_also_covers_a_previous_manual_row_with_a_ratio(
+        capsys, online, monkeypatch):
+    ratio_step_one(capsys, online, monkeypatch)
+    code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.5", "--adr-ratio", "2",
+                         *HAND)
+    assert code == 0 and out["quote"]["status"] == "manual" and out["quote"]["adr_ratio"] == "2"
+    code, err = run_json(capsys, online, "quote", "ACME", "--price", "12.5", *HAND)
+    assert code == 1 and err["error"] == "usage" and "--adr-ratio 2" in err["message"]
+
+
+def test_a_ratio_given_only_at_step_two_is_accepted(capsys, online, monkeypatch):
+    fetched_and_asked(capsys, online, monkeypatch)  # step 1 without a ratio
+    code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.5", "--adr-ratio", "2",
+                         *HAND)
+    assert code == 0 and out["quote"]["price"] == "6.25"
+
+
+def test_the_future_check_uses_the_new_york_date(capsys, env, monkeypatch):
+    # 01:00 UTC on 21 October is 21:00 on 20 October in New York: today there is the 20th
+    monkeypatch.setattr(market, "now", lambda: datetime(2026, 10, 21, 1, 0, 0, tzinfo=UTC))
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    args = ("--price", "10", "--currency", "USD", "--source", "Broker")
+    code, out = run_json(capsys, env, "quote", "ACME", *args, "--date", "2026-10-20")
+    assert code == 0 and out["quote"]["price_date"] == "2026-10-20"
+    code, err = run_json(capsys, env, "quote", "ACME", *args, "--date", "2026-10-21")
+    assert code == 1 and err["error"] == "usage" and "future" in err["message"]
+
+
+def test_an_empty_hand_option_without_a_price_is_a_usage_error_and_asks_nothing(
+        capsys, online, monkeypatch):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    net = answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    code, err = run_json(capsys, online, "quote", "ACME", "--source", "")
+    assert code == 1 and err["error"] == "usage" and net.urls == []
+
+
+def test_a_padded_figure_is_read(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, out = run_json(capsys, env, "quote", "ACME", "--price", " 12.5 ", *HAND)
+    assert code == 0 and out["quote"]["price"] == "12.5"
+
+
+@pytest.mark.parametrize(("length", "accepted"), [(7, False), (8, True), (63, True), (64, True),
+                                                  (65, False)])
+def test_the_key_length_limits_are_eight_and_sixty_four(tmp_path, length, accepted):
+    from valor.config import ConfigError, load_config
+    env = {"VALOR_DATA_DIR": str(tmp_path), "VALOR_ALPHAVANTAGE_KEY": "k" * length}
+    if accepted:
+        assert load_config(env).alpha_vantage_key == "k" * length
+    else:
+        with pytest.raises(ConfigError):
+            load_config(env)
+
+
+def test_redact_strips_the_tokens_it_is_given():
+    from valor.redact import redact
+    assert redact("key abc123 here", [], tokens=["  abc123\n"]) == "key <redacted> here"
