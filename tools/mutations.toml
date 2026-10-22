@@ -549,8 +549,8 @@ note = "the chart given to Grid is ignored and the current one is read instead"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'if interest.value is not None and interest.value > 0:'
-new = 'if interest.value is not None and interest.value >= 0:'
+old = '(interest.value is not None and interest.value > 0) or ('
+new = '(interest.value is not None and interest.value >= 0) or ('
 tests = ["tests/test_blocks.py"]
 note = "a company with no debt and zero interest is treated as a gap"
 
@@ -565,24 +565,24 @@ note = "an assumed-zero debt component loses its judgement flag"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'g.opt("liquid_investments", y), g.opt("marketable_current", y))'
-new = 'g.opt("liquid_investments", y), g.opt("marketable_noncurrent", y))'
+old = 'return tuple(line.id for line in load_chart().lines if line.liquid)'
+new = "return tuple(line.id for line in load_chart().lines if line.liquid or line.id == 'marketable_noncurrent')"
 tests = ["tests/test_blocks.py"]
 note = "the non-current securities enter the headline liquid assets"
 
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'financial_debt(g, y), g.opt("temporary_equity", y), liquid(g, y))'
-new = 'financial_debt(g, y), g.opt("no_such_line", y), liquid(g, y))'
+old = 'lambda eq, debt, temp, cash: eq + debt + temp - cash'
+new = 'lambda eq, debt, temp, cash: eq + debt - cash'
 tests = ["tests/test_blocks.py", "tests/test_returns.py"]
 note = "the temporary equity is left out of the invested capital"
 
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'g.v("equity_attrib", y), g.opt("minorities_bs", y),'
-new = 'g.v("equity_attrib", y), g.opt("no_such_line", y),'
+old = 'lambda attributable, minorities: attributable + minorities'
+new = 'lambda attributable, minorities: attributable'
 tests = ["tests/test_blocks.py"]
 note = "the minorities are left out of the derived total equity"
 
@@ -613,8 +613,8 @@ note = "a tax rate above 1 is accepted"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/returns.py"
-old = 'div(ebit * (1 - tax), capital,'
-new = 'div(ebit * tax, capital,'
+old = 'lambda ebit, tax, avg, old, new: _ratio(ebit * (1 - tax), old, new, avg,'
+new = 'lambda ebit, tax, avg, old, new: _ratio(ebit * tax, old, new, avg,'
 tests = ["tests/test_returns.py"]
 note = "ROIC uses the tax instead of the after-tax factor"
 
@@ -633,3 +633,99 @@ old = 'return calc(f"leases@{y}", lambda cur, non: cur + non, g.opt("lease_curre
 new = 'return calc(f"leases@{y}", lambda cur, non: cur, g.opt("lease_current", y),'
 tests = ["tests/test_blocks.py"]
 note = "the non-current lease liability is dropped"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = '_judged(g.opt("lt_debt", y)))'
+new = 'g.opt("lt_debt", y))'
+tests = ["tests/test_blocks.py"]
+note = "an assumed-zero long-term debt loses its judgement flag"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED:'
+new = 'if short.reason == NOT_TAGGED or long_.reason == NOT_TAGGED:'
+tests = ["tests/test_blocks.py"]
+note = "one tagged debt component plus interest turns the debt into a gap"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'interest.value is None and interest.reason != NOT_TAGGED):'
+new = 'False):'
+tests = ["tests/test_blocks.py"]
+note = "an unusable interest expense is taken as no interest"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'if tagged.value is not None or tagged.reason != NOT_TAGGED:'
+new = 'if tagged.value is not None:'
+tests = ["tests/test_blocks.py"]
+note = "a total equity in conflict is replaced by the identity"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'flags=[Flag.JUDGEMENT] if untagged else ())'
+new = 'flags=())'
+tests = ["tests/test_blocks.py"]
+note = "the leases variant with no lease line is not judged"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'return (*own, *_LEASE_LINES) if with_leases else own'
+new = 'return own'
+tests = ["tests/test_returns.py"]
+note = "the leases variant ignores a basis break on a lease line"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'return (*own, *_LEASE_LINES) if with_leases else own'
+new = 'return (*own, *_LEASE_LINES)'
+tests = ["tests/test_returns.py"]
+note = "the headline ROIC is marked by a break on a lease line"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'return tuple(line.id for line in load_chart().lines if line.liquid)'
+new = 'return ("liquid_investments",)'
+tests = ["tests/test_blocks.py"]
+note = "the liquid lines stop following the chart"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = 'if average > 0 and (opening <= 0 or closing <= 0):'
+new = 'if average > 0 and closing <= 0:'
+tests = ["tests/test_returns.py"]
+note = "a negative opening balance with a positive average gives a ratio"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = 'if average > 0 and (opening <= 0 or closing <= 0):'
+new = 'if average > 0 and opening <= 0:'
+tests = ["tests/test_returns.py"]
+note = "a negative closing balance with a positive average gives a ratio"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = 'y, equity, ["equity_attrib"])'
+new = 'y, equity, [])'
+tests = ["tests/test_returns.py"]
+note = "ROE misses the basis break on the equity attributable"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = '("numerator_attributable_profit_over_consolidated_revenue",))'
+new = '())'
+tests = ["tests/test_returns.py"]
+note = "the net margin loses its perimeter note"

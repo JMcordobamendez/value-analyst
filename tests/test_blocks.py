@@ -1,5 +1,6 @@
 from metric_support import C, grid
 
+from valor.chart import load_chart
 from valor.metrics.blocks import (
     capital_employed,
     financial_debt,
@@ -35,6 +36,13 @@ def test_a_debt_component_the_filer_does_not_tag_is_zero_with_a_judgement_and_a_
     assert debt.notes == ("assumed_zero:st_debt@2023",)
 
 
+def test_the_long_term_component_the_filer_does_not_tag_is_zero_with_a_judgement_and_a_note():
+    g = grid({"st_debt": [20, 30], "lt_debt": [None, None]}, years=Y)
+    debt = financial_debt(g, 2023)
+    assert debt.value == 30 and Flag.JUDGEMENT in debt.flags
+    assert debt.notes == ("assumed_zero:lt_debt@2023",)
+
+
 def test_no_debt_tagged_and_no_interest_expense_is_zero_debt_with_a_judgement():
     for interest in ({}, {"interest_expense_debt": [0, 0]}):
         g = grid({"revenue": [1, 1], **interest}, years=Y)
@@ -44,6 +52,23 @@ def test_no_debt_tagged_and_no_interest_expense_is_zero_debt_with_a_judgement():
 
 def test_no_debt_tagged_but_interest_expense_reported_is_a_gap_not_a_zero():
     g = grid({"interest_expense_debt": [4, 5]}, years=Y)
+    debt = financial_debt(g, 2023)
+    assert debt.value is None and debt.status == Status.MISSING
+    assert debt.reason == ("missing_input:st_debt+lt_debt@2023"
+                           "(not_tagged_but_interest_expense_reported)")
+
+
+def test_one_component_tagged_and_interest_reported_is_still_a_sum_with_a_judgement():
+    g = grid({"st_debt": [5, 5], "lt_debt": [None, None], "interest_expense_debt": [400, 400]},
+             years=Y)
+    debt = financial_debt(g, 2023)
+    assert debt.value == 5 and Flag.JUDGEMENT in debt.flags
+
+
+def test_an_interest_expense_that_is_unusable_is_not_taken_as_no_interest():
+    g = grid({"revenue": [1, 1],
+              "interest_expense_debt": [4, C(None, Status.CONFLICT, reason="conflict:concepts")]},
+             years=Y)
     debt = financial_debt(g, 2023)
     assert debt.value is None and debt.status == Status.MISSING
     assert debt.reason == ("missing_input:st_debt+lt_debt@2023"
@@ -120,6 +145,21 @@ def test_total_equity_is_the_tagged_one_or_the_attributable_plus_the_minorities(
     assert total_equity(grid({"revenue": [1, 1]}, years=Y), 2023).value is None
 
 
+def test_a_total_equity_in_conflict_is_a_gap_never_replaced_by_the_identity():
+    g = grid({"total_equity": [100, C(None, Status.CONFLICT, reason="conflict:concepts")],
+              "equity_attrib": [90, 99], "minorities_bs": [4, 5]}, years=Y)
+    out = total_equity(g, 2023)
+    assert out.value is None and out.status == Status.CONFLICT
+    short = grid({"total_equity": [None, 110], "equity_attrib": [None, 99]}, years=Y, first=2023)
+    assert total_equity(short, 2022).reason == "no_filing_for_year"
+
+
+def test_the_liquid_lines_are_the_ones_the_chart_flags_as_liquid():
+    flagged = [line.id for line in load_chart().lines if line.liquid]
+    others = {"cash": [1, 1], **{line: [10, 10] for line in flagged}}
+    assert liquid(grid(others, years=Y), 2023).value == 1 + 10 * len(flagged)
+
+
 def test_invested_capital_is_equity_plus_debt_plus_temporary_equity_less_liquid_assets():
     g = grid({"total_equity": [400, 500], "st_debt": [20, 20], "lt_debt": [80, 80],
               "cash": [50, 50], "liquid_investments": [30, 30], "temporary_equity": [20, 20],
@@ -129,3 +169,13 @@ def test_invested_capital_is_equity_plus_debt_plus_temporary_equity_less_liquid_
     no_temporary = grid({"total_equity": [400, 500], "st_debt": [20, 20], "lt_debt": [80, 80],
                          "cash": [50, 50]}, years=Y)
     assert invested_capital(no_temporary, 2023).value == 550  # an absent line counts as 0
+
+
+def test_the_leases_variant_is_judged_when_the_filer_gives_neither_lease_line():
+    g = grid({"total_equity": [400, 500], "st_debt": [20, 20], "lt_debt": [80, 80],
+              "cash": [50, 50]}, years=Y)
+    assert Flag.JUDGEMENT in invested_capital(g, 2023, with_leases=True).flags
+    assert Flag.JUDGEMENT not in invested_capital(g, 2023).flags
+    one = grid({"total_equity": [400, 500], "st_debt": [20, 20], "lt_debt": [80, 80],
+                "cash": [50, 50], "lease_current": [5, 5]}, years=Y)
+    assert Flag.JUDGEMENT not in invested_capital(one, 2023, with_leases=True).flags

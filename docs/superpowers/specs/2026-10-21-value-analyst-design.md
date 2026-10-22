@@ -453,8 +453,8 @@ Each metric's mark is the weakest of its inputs'.
   the average of the opening and closing balance (Josemi's choice was the
   conventional denominator; the averaging was agreed separately).
 - **ROIC** = EBIT × (1 − effective tax rate) / average invested capital,
-  invested capital = total equity + financial debt − cash − highly liquid
-  investments; variant with lease liabilities added (the comparable one
+  invested capital = total equity + financial debt + temporary (mezzanine)
+  equity − cash − highly liquid investments; variant with lease liabilities added (the comparable one
   when EBIT is post-IFRS 16). **Effective tax rate** = income tax / pre-tax
   profit; outside [0, 1] it is `not_meaningful` and so is ROIC that year.
 - **Margins:** gross, EBIT, net.

@@ -9,13 +9,20 @@ a variant, never the headline; restricted cash and client funds are never subtra
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal
 
 from valor.calc import Grid, Val, calc, missing
+from valor.chart import load_chart
 from valor.model import NOT_TAGGED, Flag
 
-INVESTED_CAPITAL_LINES = ("total_equity", "equity_attrib", "minorities_bs", "temporary_equity",
-                          "st_debt", "lt_debt", "cash", "liquid_investments", "marketable_current",
-                          "lease_current", "lease_noncurrent")
+_LEASE_LINES = ("lease_current", "lease_noncurrent")
+
+
+def invested_capital_lines(*, with_leases: bool = False) -> tuple[str, ...]:
+    """The chart lines ``invested_capital`` reads, for the basis-break check of its average."""
+    own = ("total_equity", "equity_attrib", "minorities_bs", "temporary_equity", "st_debt",
+           "lt_debt", "cash", *_liquid_lines())
+    return (*own, *_LEASE_LINES) if with_leases else own
 
 
 def _judged(part: Val) -> Val:
@@ -29,16 +36,23 @@ def financial_debt(g: Grid, y: int) -> Val:
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
     if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED:
         interest = g.v("interest_expense_debt", y)
-        if interest.value is not None and interest.value > 0:
+        # reported, or unusable (a conflict, an unmapped concept): either way not "no interest"
+        if (interest.value is not None and interest.value > 0) or (
+                interest.value is None and interest.reason != NOT_TAGGED):
             return missing(name, f"missing_input:st_debt+lt_debt@{y}"
                                  "(not_tagged_but_interest_expense_reported)")
     return calc(name, lambda a, b: a + b, _judged(g.opt("st_debt", y)),
                 _judged(g.opt("lt_debt", y)))
 
 
+def _liquid_lines() -> tuple[str, ...]:
+    return tuple(line.id for line in load_chart().lines if line.liquid)
+
+
 def liquid(g: Grid, y: int) -> Val:
-    return calc(f"liquid@{y}", lambda cash, inv, mkt: cash + inv + mkt, g.v("cash", y),
-                g.opt("liquid_investments", y), g.opt("marketable_current", y))
+    """Cash plus the lines the chart flags as highly liquid (absent ones count as 0, noted)."""
+    return calc(f"liquid@{y}", lambda cash, *rest: cash + sum(rest, Decimal(0)), g.v("cash", y),
+                *(g.opt(line, y) for line in _liquid_lines()))
 
 
 def net_debt(g: Grid, y: int) -> Val:
@@ -71,10 +85,14 @@ def capital_employed(g: Grid, y: int) -> Val:
 
 
 def invested_capital(g: Grid, y: int, *, with_leases: bool = False) -> Val:
-    """Equity + financial debt + temporary equity - liquid assets (+ leases in the variant)."""
+    """Equity + financial debt + temporary equity - liquid assets (+ leases in the variant).
+    The variant is judged (J) when the filer gives neither lease line: it would be the headline
+    in disguise."""
     name = f"invested_capital_with_leases@{y}" if with_leases else f"invested_capital@{y}"
     base = calc(name, lambda eq, debt, temp, cash: eq + debt + temp - cash, total_equity(g, y),
                 financial_debt(g, y), g.opt("temporary_equity", y), liquid(g, y))
     if not with_leases:
         return base
-    return calc(name, lambda cap, lease: cap + lease, base, leases(g, y))
+    untagged = all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
+    return calc(name, lambda cap, lease: cap + lease, base, leases(g, y),
+                flags=[Flag.JUDGEMENT] if untagged else ())
