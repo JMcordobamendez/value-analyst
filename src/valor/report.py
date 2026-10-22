@@ -161,11 +161,12 @@ def window_label(base: str, window: str, cell: dict[str, Any] | None) -> str:
     shows the window by name."""
     used = ((cell or {}).get("detail") or {}).get("years_used") if (
         cell and cell.get("value") is not None) else None
-    if not used:
+    if used is None:
         return f"{base} ({WINDOW_NOMINAL[window]})"
+    span = years_text(len(used)) if used else "sin años"  # a figure with a value and no years
     if window == "last5":
-        return f"{base} ({years_text(len(used))})"
-    return f"{base} ({WINDOW_NOMINAL[window]}, {years_text(len(used))})"
+        return f"{base} ({span})"
+    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"
 
 
 def summary_figures(analysis: dict[str, Any]) -> str:
@@ -186,8 +187,12 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     notes = Notes()
     rows = [[label, figure(cell, kind, notes)] for label, kind, cell in picks]
     years = set().union(*(cell_years(cell) for _, _, cell in picks))
+    ev_based = [(label, cell) for label, _, cell in picks[2:4]]  # the two yields over an EV
+    extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
+               if any((c or {}).get("value") is not None for _, c in ev_based) else []),
+             *_balance_lines(ev_based), *asc606_extra(years)]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
-                 notes, asc606_extra(years))
+                 notes, extra)
 
 
 # ---- the accounts and the metrics, line by years ---------------------------------------------
@@ -230,7 +235,7 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
         if statement == "is":  # the balance and the cash flow do not measure revenue
             check = accounts.get("share_count_check", "ok")
             if check != "ok":  # the ✓ of a per-share line would overstate it
-                extra.append(SPLIT_WARNING.format(check=check))
+                extra.append(SPLIT_WARNING.format(check=clean(check)))
             extra += asc606_extra(int(y) for y in years)
         out[name] = table(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows,
                           notes, extra)
@@ -251,13 +256,18 @@ def restatements_table(accounts: dict[str, Any]) -> str | None:
             shown.append(line)
             detail = cell.get("detail") or {}
             original = detail.get("original_value")
-            if original is None:
+            as_printed = detail.get("original_as_printed")
+            if original is None and detail.get("original_basis_unknown") and as_printed is not None:
+                # the engine could not tell the per-share basis: the figure as the old report printed it
+                value = Decimal(str(as_printed))
+                original_text = (f"{spanish(value / scale, places)} "
+                                 f"{mark_of(value, Status.OFFICIAL, (BASIS_UNKNOWN,))} "
+                                 f"[{notes.ref('original_basis_unknown')}]")
+            elif original is None:
                 original_text = f"{NO_VALUE} [{notes.ref('original_value_not_recorded')}]"
             else:
-                flags = (BASIS_UNKNOWN,) if detail.get("original_basis_unknown") else ()
                 value = Decimal(str(original))
-                original_text = (f"{spanish(value / scale, places)} "
-                                 f"{mark_of(value, Status.OFFICIAL, flags)}")
+                original_text = f"{spanish(value / scale, places)} {mark_of(value, Status.OFFICIAL, ())}"
             rows.append([
                 line["label"], year, original_text, figure(cell, kind, notes),
                 clean(detail["original_document"]) if detail.get("original_document")
@@ -291,7 +301,7 @@ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
         ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
         ("net_debt", "Deuda financiera neta", "net_millions"), ("leases", "Arrendamientos", "millions"),
         ("net_debt_ebit", "Deuda neta / EBIT", "net_times"),
-        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "times"),
+        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "net_times"),
         ("interest_cover", "Cobertura de intereses", "times"),
         ("current_ratio", "Ratio corriente", "times"),
         ("goodwill_equity", "Fondo de comercio / patrimonio", "pct"),
@@ -369,7 +379,7 @@ def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]
     """How the price was obtained and checked, the date of the quote and, if the latest filing is
     not in the facts yet, that it is not."""
     market = analysis["market"]
-    price, quote = market["price"], market.get("quote") or {}
+    price, quote = market.get("price") or {}, market.get("quote") or {}
     codes = [n for n in price.get("notes", ()) if n in PRICE_NOTES_ES]
     if any("price_before_balance" in (c or {}).get("notes", ()) for c in cells):
         codes.append("price_before_balance")
@@ -381,7 +391,8 @@ def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]
     lag = analysis.get("xbrl_lag")
     if lag:
         out.append(f"Datos pendientes: el {clean(lag['form'])} presentado el {clean(lag['filed'])} "
-                   "aún no está en los datos XBRL; el precio y la capitalización los suponen")
+                   "aún no está en los datos XBRL; las cifras "
+                   "de esta tabla parten del último informe cargado, anterior a ese")
     return out
 
 

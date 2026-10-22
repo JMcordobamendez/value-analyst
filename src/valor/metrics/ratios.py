@@ -18,11 +18,8 @@ def net_debt_ebit(g: Grid, y: int) -> Val:
 
 
 def net_debt_leases_ebit(g: Grid, y: int) -> Val:
-    untagged = all(g.v(line, y).reason == NOT_TAGGED
-                   for line in ("lease_current", "lease_noncurrent"))
     with_leases = calc(f"net_debt_leases@{y}", lambda debt, lease: debt + lease,
-                       net_debt(g, y), leases(g, y),
-                       flags=[Flag.JUDGEMENT] if untagged else ())
+                       net_debt(g, y), leases(g, y))  # J comes with the leases of a silent filer
     return _ratio("net_debt_leases_ebit", y, with_leases, g.v("ebit", y), "ebit")
 
 

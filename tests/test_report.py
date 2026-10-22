@@ -562,10 +562,14 @@ def test_a_restated_figure_with_no_value_has_no_row():
     assert "| Revenue |" not in text and "| Diluted EPS | 2022 |" in text
 
 
-def test_the_restatements_table_marks_a_basis_unknown_original():
+def test_a_restated_original_whose_per_share_basis_is_unknown_is_shown_as_printed_with_an_s():
     stub = restated_accounts_stub()
-    stub["lines"][1]["values"]["2022"]["detail"]["original_basis_unknown"] = True
-    assert "| Diluted EPS | 2022 | 2,40 ✓S |" in restatements_table(stub)
+    detail = stub["lines"][1]["values"]["2022"]["detail"]  # the shape normalise.py gives
+    detail.update(original_value=None, original_basis_unknown=True, original_as_printed="2.4")
+    text = restatements_table(stub)
+    assert "| Diluted EPS | 2022 | 2,40 ✓S [1] | 2,50 ✓R | A2022 | A2023 |" in text
+    assert "- [1] original_basis_unknown" in text
+    assert "original_value_not_recorded" not in text
 
 
 def test_the_restatements_table_says_when_its_shares_are_in_millions():
@@ -667,8 +671,8 @@ def test_the_market_table_says_when_the_price_precedes_the_balance_sheet_and_the
     lines = market_table(analysis).splitlines()
     assert ("- Precio: cotización del 2026-10-20; contrastado con otra fuente; el precio es anterior "
             "al balance (price_checked, price_before_balance)") in lines
-    assert ("- Datos pendientes: el 10-K presentado el 2026-02-01 aún no está en los datos XBRL; "
-            "el precio y la capitalización los suponen") in lines
+    assert ("- Datos pendientes: el 10-K presentado el 2026-02-01 aún no está en los datos XBRL; las cifras "
+            "de esta tabla parten del último informe cargado, anterior a ese") in lines
     assert any(line.startswith("- Balance del 2025-12-31 (desfase de -0,5 meses respecto al precio): "
                                "VE ajustado (M)") for line in lines)
 
@@ -772,7 +776,7 @@ PINNED_METRICS = {
         ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
         ("net_debt", "Deuda financiera neta", "net_millions"),
         ("leases", "Arrendamientos", "millions"), ("net_debt_ebit", "Deuda neta / EBIT", "net_times"),
-        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "times"),
+        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "net_times"),
         ("interest_cover", "Cobertura de intereses", "times"),
         ("current_ratio", "Ratio corriente", "times"),
         ("goodwill_equity", "Fondo de comercio / patrimonio", "pct"),
@@ -810,3 +814,115 @@ def test_an_ev_ratio_with_no_lag_computed_says_so():
     text = market_table(analysis)
     assert "- Balance del 2025-12-31 (desfase respecto al precio no calculado): VE ajustado (M)" in text
     assert "- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): VE / EBIT (2023)" in text
+
+
+# ---- fix round 2 ---------------------------------------------------------------------------------
+
+DIRTY = "x\n  y <!-- z"
+CLEAN = "x y &lt;!-- z"
+
+
+def test_the_summary_carries_the_price_line_and_the_balance_date_of_its_ev_yields():
+    analysis = market_world()
+    analysis["market"]["yields"]["fcf_yield_conservative_last5"] = analysis["market"]["yields"][
+        "fcf_yield_conservative_last5"] | {"detail": {
+            "years_used": [2021, 2022, 2023], "balance_sheet_date": "2025-12-31", "lag_months": "9.7"}}
+    analysis["market"]["yields"]["fcf_yield_adjusted_last5"]["detail"]["years_used"] = [2022, 2023]
+    analysis["averages"]["roic"]["last5"] = cell("0.12") | {"detail": {"years_used": [2020, 2021, 2022]}}
+    analysis["latest_balance"] = {"fiscal_year": 2023}
+    lines = summary_figures(analysis).splitlines()
+    assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
+            "(price_given_by_hand, price_not_checked)") in lines
+    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+            "Rentabilidad FCF sobre VE ajustado (2 años); "
+            "Rentabilidad FCF sobre VE conservador (3 años)") in lines
+    assert "| ROIC medio (3 años) | 12,0 % ✓ |" in lines
+
+
+def test_the_summary_without_ev_yields_has_no_price_or_balance_line():
+    text = summary_figures(analysis_stub())
+    assert "- Precio:" not in text and "- Balance del" not in text
+
+
+def test_net_debt_with_leases_over_ebit_is_net_cash_when_negative():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["net_debt_leases_ebit"]["2023"] = cell("-0.4")
+    assert "| (Deuda neta + arrendamientos) / EBIT | Caja neta 0,4x ✓ |" in (
+        metrics_tables(stub)["metrics_solidity"])
+
+
+def test_an_exact_zero_net_debt_is_not_net_cash():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["net_debt"]["2023"] = cell(0)
+    stub["series"]["solidity"]["net_debt_ebit"]["2023"] = cell(0)
+    text = metrics_tables(stub)["metrics_solidity"]
+    assert "| Deuda financiera neta | 0,0 ✓ |" in text and "| Deuda neta / EBIT | 0,0x ✓ |" in text
+
+
+def test_an_assumed_zero_names_each_line_once_whatever_the_years():
+    notes = Notes()
+    both = cell(0, "✓J") | {"notes": ["assumed_zero:st_debt@2022", "assumed_zero:st_debt@2023"]}
+    assert figure(both, "millions", notes) == "0,0 ✓J [1]"
+    assert notes.items == ["tratada como 0: st_debt"]
+
+
+def test_a_valued_window_with_no_years_listed_says_so_never_zero_years():
+    empty = cell("1") | {"detail": {"years_used": []}}
+    assert window_label("Y", "last5", empty) == "Y (sin años)"
+    assert window_label("Y", "full", empty) == "Y (periodo completo, sin años)"
+    assert window_label("Y", "judgement", empty) == "Y (ventana por criterio, sin años)"
+    assert window_label("Y", "last5", cell(None, reason="r") | {"detail": {"years_used": []}}) == (
+        "Y (5 años)")
+
+
+@pytest.mark.parametrize("note, sentence", [
+    ("price_checked", "contrastado con otra fuente"),
+    ("price_check_date_inferred", "contrastado con otra fuente, con la fecha inferida"),
+    ("price_not_checked", "sin contrastar con otra fuente"),
+    ("price_given_by_hand", "precio dado a mano")])
+def test_each_price_note_has_its_own_sentence(note, sentence):
+    analysis = market_world()
+    analysis["market"]["price"]["notes"] = [note]
+    assert f"- Precio: cotización del 2026-10-20; {sentence} ({note})" in market_table(analysis)
+
+
+def test_a_gap_ev_cell_with_a_balance_date_adds_no_balance_line():
+    analysis = market_world()
+    analysis["market"]["ev"] = {"adjusted": cell(None, reason="r") | {
+        "detail": {"balance_sheet_date": "2024-12-31", "lag_months": "1.0"}}}
+    analysis["market"]["yields"] = {}
+    analysis["market"]["ratios"]["ev_ebit"] = cell(None, reason="r")
+    assert "2024-12-31" not in market_table(analysis)
+
+
+def test_the_rounding_of_the_largest_figures_carries_into_a_new_digit():
+    assert spanish(D("9" * 30 + ".96"), 1) == "1" + ".000" * 10 + ",0"
+
+
+def test_every_free_text_from_the_engine_is_one_clean_line():
+    notes = Notes()
+    assert figure(cell(None, reason=DIRTY), "pct", notes) == "— [1]" and notes.items == [CLEAN]
+    stub = accounts_stub()
+    stub["lines"].append({"line_item": "gone", "label": "Gone", "statement": "bs", "unit": "currency",
+                          "values": {"2022": cell(None, reason=DIRTY)}})
+    assert f"gone ({CLEAN})" in accounts_tables(stub)["accounts_bs"]
+    restated = restated_accounts_stub()
+    detail = restated["lines"][0]["values"]["2022"]["detail"]
+    detail.update(original_document=DIRTY, restated_in=DIRTY)
+    assert f"| {CLEAN} | {CLEAN} |" in restatements_table(restated)
+    metrics = metrics_stub()
+    metrics["market"] = {"per_share_guard": DIRTY}
+    assert f"- Por acción: {CLEAN};" in metrics_tables(metrics)["metrics_per_share"]
+    pending = market_world()
+    pending["xbrl_lag"] = {"form": DIRTY, "filed": DIRTY}
+    assert f"el {CLEAN} presentado el {CLEAN} aún" in market_table(pending)
+    split = accounts_stub()
+    split["share_count_check"] = DIRTY
+    assert f"split check {CLEAN} (" in accounts_tables(split)["accounts_is"]
+
+
+def test_the_summary_with_a_quote_but_no_ev_yield_has_no_price_line():
+    analysis = market_world()
+    analysis["market"]["yields"] = {}
+    text = summary_figures(analysis)
+    assert "- Precio:" not in text and "- Balance del" not in text

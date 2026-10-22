@@ -100,5 +100,4 @@ def invested_capital(g: Grid, y: int, *, with_leases: bool = False) -> Val:
                 financial_debt(g, y), g.opt("temporary_equity", y), liquid(g, y))
     if not with_leases:
         return base
-    return calc(name, lambda cap, lease: cap + lease, base, leases(g, y),
-                flags=[Flag.JUDGEMENT] if _leases_untagged(g, y) else ())
+    return calc(name, lambda cap, lease: cap + lease, base, leases(g, y))  # J: see ``leases``

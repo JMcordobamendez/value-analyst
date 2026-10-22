@@ -15,8 +15,8 @@ from typing import Any
 
 from valor.calc import MARKET, Grid, NotMeaningful, Val, calc, div, missing
 from valor.fx import FxBook, convert
-from valor.metrics.blocks import _LEASE_LINES, financial_debt, leases, liquid
-from valor.model import NOT_TAGGED, Flag, Status
+from valor.metrics.blocks import financial_debt, leases, liquid
+from valor.model import Flag, Status
 from valor.store import Company, QuoteRow
 
 STALE_SHARE_DAYS = 183  # six months
@@ -126,7 +126,7 @@ def build_market(company: Company, quote: QuoteRow | None, fx: FxBook, today: da
     return Market(price, shares, cap, per_share_guard(company), when)
 
 
-def _dated(ev: Val, g: Grid, y: int, m: Market, *, judged: bool = False) -> Val:
+def _dated(ev: Val, g: Grid, y: int, m: Market) -> Val:
     end = g.period_end(y)
     detail: dict[str, Any] = {"balance_sheet_date": end}
     notes = ev.notes
@@ -137,8 +137,7 @@ def _dated(ev: Val, g: Grid, y: int, m: Market, *, judged: bool = False) -> Val:
             notes = (*notes, "price_before_balance")
     if "xbrl_lag" in m.cap.detail:
         detail["xbrl_lag"] = m.cap.detail["xbrl_lag"]
-    flags = ev.flags | {Flag.JUDGEMENT} if judged and ev.value is not None else ev.flags
-    return replace(ev, detail=detail, notes=notes, flags=flags)
+    return replace(ev, detail=detail, notes=notes)
 
 
 def adjusted_ev(g: Grid, y: int, m: Market) -> Val:
@@ -153,8 +152,7 @@ def ev_with_leases(g: Grid, y: int, m: Market) -> Val:
     """Judged (J) when the filer gives neither lease line: it would be the headline in disguise."""
     ev = calc(f"ev_with_leases@{y}", lambda base, lease: base + lease, adjusted_ev(g, y, m),
               leases(g, y))
-    untagged = all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
-    return _dated(ev, g, y, m, judged=untagged)
+    return _dated(ev, g, y, m)
 
 
 def ev_pension_associates(g: Grid, y: int, m: Market) -> Val:
