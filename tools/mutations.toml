@@ -2383,8 +2383,8 @@ note = "interim facts enter the annual grid and pull the start of the year back"
 [[mutation]]
 task = 12
 file = "src/valor/latest.py"
-old = '''lambda a, b: a - b, from_fact(whole)'''
-new = '''lambda a, b: a + b, from_fact(whole)'''
+old = '''lambda a, b: a - b, _piece(whole, role)'''
+new = '''lambda a, b: a + b, _piece(whole, role)'''
 tests = ["tests/test_latest.py"]
 note = "the derived quarter adds instead of subtracting"
 
@@ -2557,8 +2557,8 @@ note = "the missing filing is not said when no interim is stored"
 [[mutation]]
 task = 12
 file = "src/valor/latest.py"
-old = '''"end": found.period_end if found else self.end.isoformat(),'''
-new = '''"end": self.end.isoformat(),'''
+old = '''"end": found.period_end, "start"'''
+new = '''"end": self.end.isoformat(), "start"'''
 tests = ["tests/test_latest.py"]
 note = "the period shows the nominal end"
 
@@ -2569,3 +2569,171 @@ old = '''key=lambda f: (f.detail.get("filed") or "", f.document or ""))'''
 new = '''key=lambda f: f.line_item)'''
 tests = ["tests/test_latest.py"]
 note = "the report is an arbitrary filing of the period end"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''0 < (_day(first_start)'''
+new = '''0 <= (_day(first_start)'''
+tests = ["tests/test_latest.py"]
+note = "the year to date may start on the last balance sheet day"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''.days <= FOLLOWS_DAYS)'''
+new = '''.days < FOLLOWS_DAYS)'''
+tests = ["tests/test_latest.py"]
+note = "the follow-on window loses its last day"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''return min(found, key='''
+new = '''return max(found, key='''
+tests = ["tests/test_latest.py"]
+note = "the comparable period is the farthest one"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if event["first_fiscal_year"] == fiscal_year and line in event["lines"]:'''
+new = '''if event["first_fiscal_year"] <= fiscal_year and line in event["lines"]:'''
+tests = ["tests/test_latest.py"]
+note = "an old basis break blocks the last twelve months"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if why is None and whole.period_start != part.period_start:'''
+new = '''if False:'''
+tests = ["tests/test_latest.py"]
+note = "a quarter is derived across two period starts"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    if a.unit != b.unit:'''
+new = '''    if False:'''
+tests = ["tests/test_latest.py"]
+note = "a quarter or the LTM mixes two units"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''PREVIOUS_QUARTER_DAYS = 10'''
+new = '''PREVIOUS_QUARTER_DAYS = 12'''
+tests = ["tests/test_latest.py"]
+note = "the previous year to date may end 12 days off"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''f"capex[{s.kind}:{s.side}]", lambda ppe, intangibles: -ppe - intangibles'''
+new = '''f"capex[{s.kind}:{s.side}]", lambda ppe, intangibles: -ppe'''
+tests = ["tests/test_latest.py"]
+note = "the quarter capex drops the intangibles"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''"capex[ltm]", lambda ppe, intangibles: -ppe - intangibles'''
+new = '''"capex[ltm]", lambda ppe, intangibles: -ppe'''
+tests = ["tests/test_latest.py"]
+note = "the LTM capex drops the intangibles"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    if optional and not present:'''
+new = '''    if optional:'''
+tests = ["tests/test_latest.py"]
+note = "an optional LTM line with some pieces is a zero"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    if len(present) < 3:'''
+new = '''    if len(present) < 2:'''
+tests = ["tests/test_latest.py"]
+note = "an LTM with two pieces is computed"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if r.identity != NEVER_CHECKED]'''
+new = '''if True]'''
+tests = ["tests/test_latest.py"]
+note = "the cash roll identity is listed in the interim"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''                    None) or last_year.get("interest_expense_debt")'''
+new = '''                    None) or None'''
+tests = ["tests/test_latest.py"]
+note = "the last fiscal year interest is not given to the interim balance"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    if not tagged and any('''
+new = '''    if False and any('''
+tests = ["tests/test_latest.py"]
+note = "debt tagged in the year and not in the interim is a zero"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",)'''
+new = '''inputs=(f"{fact.line_item}@{fact.fiscal_year}",)'''
+tests = ["tests/test_latest.py"]
+note = "inputs are labelled like fiscal years"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''end = self.end.isoformat() if self.side == "current" else None'''
+new = '''end = self.end.isoformat()'''
+tests = ["tests/test_latest.py"]
+note = "a prior period not found shows a nominal date"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''detail={"sources": [_source(whole), _source(part)]})'''
+new = '''detail={})'''
+tests = ["tests/test_latest.py"]
+note = "a derived quarter names no document"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''detail={"sources": [_source(f) for f in present]})'''
+new = '''detail={})'''
+tests = ["tests/test_latest.py"]
+note = "the LTM names no document"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    return replace(out, detail=dict(ev.detail)) if out.value is not None else out'''
+new = '''    return out'''
+tests = ["tests/test_latest.py"]
+note = "the EV multiple drops the balance sheet date"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if whole.value is not None and part.value is not None:'''
+new = '''if True:'''
+tests = ["tests/test_latest.py"]
+note = "a conflict is called a basis difference"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if value <= 0:  # a negative multiple would read as a bargain'''
+new = '''if value < 0:  # a negative multiple would read as a bargain'''
+tests = ["tests/test_latest.py"]
+note = "an EV of zero gives a multiple"

@@ -1,4 +1,5 @@
 import json
+import socket
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -57,3 +58,45 @@ def test_latest_reads_the_stored_quarters_of_the_synthetic_company(capsys, tmp_p
     assert out["ltm"]["lines"]["ebit"]["reason"].startswith("ltm_needs:")
     assert Decimal(out["balance_sheet"]["total_assets"]["value"]) == Decimal(600_000_000)
     assert out["balance_sheet"]["total_assets"]["flags"] == ["interim"]
+
+
+def test_latest_never_touches_the_network(capsys, tmp_path, monkeypatch):
+    env = env_for(tmp_path, interim=True)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("valor latest touched the network")
+
+    monkeypatch.setattr(socket, "socket", no_network)
+    monkeypatch.setattr(socket, "create_connection", no_network)
+    code, out = run(capsys, env, "latest", "ACME")
+    assert code == 0 and out["available"] is True
+
+
+def test_latest_reads_the_stored_quote_into_the_market_figures(capsys, tmp_path):
+    env = env_for(tmp_path, interim=True)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, before = run(capsys, env, "latest", "ACME")
+    assert before["market"]["market_cap"]["reason"] == "missing_input:price(quote_not_stored)"
+    run(capsys, env, "quote", "ACME", "--price", "10", "--date", "2026-10-20", "--currency", "USD",
+        "--source", "Google Finance")
+    _, after = run(capsys, env, "latest", "ACME")
+    # the price is there now: the cap waits for the share count, which the synthetic company lacks
+    assert after["market"]["market_cap"]["reason"] == (
+        "missing_input:shares(cover_share_count_not_available)")
+
+
+def test_latest_without_a_company_is_a_usage_error(capsys, tmp_path):
+    code, out = run(capsys, env_for(tmp_path, interim=True), "latest")
+    assert code == 1 and out["error"] == "usage"
+
+
+def test_latest_lists_an_ambiguous_stored_ticker_with_exit_code_2(capsys, tmp_path):
+    from valor.store import Company, Store
+    env = env_for(tmp_path, interim=True)
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    store.upsert_company(Company("sec:1", "One Inc", ticker="DUP"))
+    store.upsert_company(Company("sec:2", "Two Inc", ticker="DUP"))
+    store.close()
+    code, out = run(capsys, env, "latest", "DUP")
+    assert code == 2 and out["error"] == "ambiguous"

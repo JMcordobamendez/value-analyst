@@ -1,3 +1,5 @@
+import json
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -35,8 +37,9 @@ BALANCE = {"cash": 100, "st_debt": 20, "lt_debt": 50, "total_current_assets": 30
 COVER = {"status": "ok", "shares": "100", "as_of": "2022-10-15"}
 
 
-def flow(line, period, value, *, fiscal_year=2022, concept=None, **detail):
+def flow(line, period, value, *, fiscal_year=None, concept=None, **detail):
     start, end = PERIODS[period]
+    fiscal_year = fiscal_year or (2021 if period.startswith("P") else 2022)
     months = months_of(date.fromisoformat(start), date.fromisoformat(end))
     return Fact("c", line, fiscal_year, end, Source.SEC_XBRL, Status.OFFICIAL, period_start=start,
                 value=D(value), unit="USD", currency="USD", document="0000000000-22-000003",
@@ -81,10 +84,10 @@ def quote(price="10"):
                     {"reason": None})
 
 
-def run(facts=None, *, yearly=None, comp=None, balance=True, price="10"):
+def run(facts=None, *, yearly=None, comp=None, balance=True, price="10", sheet=None):
     rows = interim() if facts is None else facts
     if balance:
-        rows = [*rows, *(instant(line, v) for line, v in BALANCE.items())]
+        rows = [*rows, *(instant(line, v) for line, v in (sheet or BALANCE).items())]
     return latest(comp or company(), yearly or annual(), rows, quote(price), FxBook({}), CHART,
                   MAPPING, today=TODAY)
 
@@ -151,12 +154,12 @@ def test_the_quarter_is_not_derived_when_the_two_figures_come_on_different_bases
     other = flow("cfo", "H", 50, concept="us-gaap:NetCashProvidedByUsedInContinuingOperations")
     rows = [*interim({("cfo", "H"): None}), other]
     got = line(run(rows), "quarter", "cfo")
-    assert got["value"] is None and got["reason"].startswith("derived_basis_differs:concept:")
+    assert got["value"] is None and got.get("reason", "").startswith("derived_basis_differs:concept:")
 
 
 def test_the_quarter_is_not_derived_without_the_previous_year_to_date():
     out = run(interim({("cfo", "H"): None}))
-    assert line(out, "quarter", "cfo")["reason"] == "derived_needs:6_months_to_date"
+    assert line(out, "quarter", "cfo").get("reason") == "derived_needs:6_months_to_date"
     assert line(out, "quarter", "cfo", "prior")["value"] == D(20)  # the prior year has both
     assert out["year_to_date"]["lines"]["cfo"]["current"]["value"] == D(80)  # as reported
 
@@ -174,30 +177,30 @@ def test_the_last_twelve_months_are_the_last_year_plus_the_year_to_date_minus_th
 
 def test_the_last_twelve_months_need_all_three_pieces():
     out = run(interim({("revenue", "PN"): None}))
-    assert out["ltm"]["lines"]["revenue"]["reason"] == (
-        "ltm_needs:last_fiscal_year,year_to_date,prior_year_to_date")
+    assert out["ltm"]["lines"]["revenue"].get("reason") == (
+        "ltm_needs:prior_year_to_date")
     assert out["ltm"]["lines"]["ebit"]["value"] == D(65)  # the other lines are not affected
 
 
 def test_the_last_twelve_months_are_refused_across_a_concept_change():
     other = flow("revenue", "N", 330, concept="us-gaap:SalesRevenueNet")
     out = run([*interim({("revenue", "N"): None}), other])
-    assert out["ltm"]["lines"]["revenue"]["reason"].startswith("ltm_basis_differs:concept:")
+    assert out["ltm"]["lines"]["revenue"].get("reason", "").startswith("ltm_basis_differs:concept:")
     assert out["year_to_date"]["lines"]["revenue"]["current"]["value"] == D(330)  # as reported
 
 
 def test_the_last_twelve_months_are_refused_across_an_accounting_basis_break():
     event = {"id": "asc842", "first_fiscal_year": 2022, "lines": ["ebit"]}
     out = run(comp=company(basis_events=[event]))
-    assert out["ltm"]["lines"]["ebit"]["reason"] == "ltm_basis_differs:basis_break:asc842"
+    assert out["ltm"]["lines"]["ebit"].get("reason") == "ltm_basis_differs:basis_break:asc842"
     assert out["ltm"]["lines"]["revenue"]["value"] == D(440)
 
 
 def test_the_last_twelve_months_are_refused_when_the_interim_does_not_follow_the_last_annual():
     out = run(yearly=annual(years=(2018, 2019, 2020)))  # the last annual ends in 2020
     lines = out["ltm"]["lines"]
-    assert lines["revenue"]["reason"] == "interim_does_not_follow_the_last_annual"
-    assert all(v["value"] is None and "interim_does_not_follow_the_last_annual" in v["reason"]
+    assert lines["revenue"].get("reason") == "interim_does_not_follow_the_last_annual"
+    assert all(v["value"] is None and "interim_does_not_follow_the_last_annual" in v.get("reason", "")
                for v in lines.values())
 
 
@@ -207,7 +210,7 @@ def test_a_first_quarter_is_never_scaled_up_and_is_its_own_year_to_date():
     assert out["year_to_date"] is None and out["report"]["months_to_date"] == 3
     assert line(out, "quarter", "revenue")["value"] == D(105)
     assert out["ltm"]["lines"]["revenue"]["value"] == D(410)  # 400 + 105 - 95, not 4 x 105
-    assert out["ltm"]["lines"]["cfo"]["reason"].startswith("ltm_needs:")
+    assert out["ltm"]["lines"]["cfo"].get("reason", "").startswith("ltm_needs:")
 
 
 def test_the_balance_sheet_is_the_interim_one_and_flagged():
@@ -252,7 +255,7 @@ def test_the_current_price_ratios_on_the_last_twelve_months_use_the_interim_bala
 
 def test_without_a_quote_the_market_ratios_say_why():
     out = latest(company(), annual(), interim(), None, FxBook({}), CHART, MAPPING, today=TODAY)
-    assert out["market"]["per_cap_ltm"]["reason"] == "missing_input:price(quote_not_stored)"
+    assert out["market"]["per_cap_ltm"].get("reason") == "missing_input:price(quote_not_stored)"
     assert out["ltm"]["lines"]["revenue"]["value"] == D(440)  # the rest does not depend on a price
 
 
@@ -268,17 +271,18 @@ def ambiguous_securities():
 def test_an_ambiguous_concept_in_the_interim_balance_sheet_is_a_gap_not_a_zero():
     sheet = run([*interim(), ambiguous_securities()])["balance_sheet"]
     assert sheet["liquid"]["value"] is None
-    assert "ambiguous_concept:us-gaap:MarketableSecurities" in sheet["liquid"]["reason"]
+    assert "ambiguous_concept:us-gaap:MarketableSecurities" in sheet["liquid"].get("reason", "")
     assert sheet["net_debt"]["value"] is None and sheet["financial_debt"]["value"] == D(70)
     market = run([*interim(), ambiguous_securities()])["market"]
     assert market["adjusted_ev"]["value"] is None
-    assert "ambiguous_concept" in market["ev_ebit_ltm"]["reason"]
+    assert "ambiguous_concept" in market["ev_ebit_ltm"].get("reason", "")
     assert market["fcf_yield_ltm"]["detail"]["years_used"] == []
 
 
 def test_the_internal_year_never_shows_in_a_reason_or_an_input():
     out = run([*interim(), ambiguous_securities()])
-    assert "9999" not in str(out) and "@interim" in out["balance_sheet"]["liquid"]["reason"]
+    assert not re.search(r"(?<!\d)99\d\d(?!\d)", json.dumps(out, default=str))
+    assert "@interim" in out["balance_sheet"]["liquid"].get("reason", "")
 
 
 def test_a_missing_xbrl_filing_is_said_and_travels_with_the_market_figures():
@@ -307,8 +311,8 @@ def test_the_multiples_of_a_non_positive_enterprise_value_are_not_meaningful():
     out = latest(company(), annual(), rows, quote("0.5"), FxBook({}), CHART, MAPPING, today=TODAY)
     market = out["market"]
     assert market["adjusted_ev"]["value"] == D(-280)  # 50 + 70 - 400
-    assert market["ev_ebit_ltm"]["reason"] == "denominator<=0:adjusted_ev"
-    assert market["fcf_yield_ltm"]["reason"] == "denominator<=0:adjusted_ev"
+    assert market["ev_ebit_ltm"].get("reason") == "denominator<=0:adjusted_ev"
+    assert market["fcf_yield_ltm"].get("reason") == "denominator<=0:adjusted_ev"
     assert market["fcf_yield_ltm"]["detail"]["years_used"] == []
     assert any(w.startswith("EV <= 0") for w in out["warnings"])
     assert market["per_cap_ltm"]["value"] == D(50) / D(42)  # not tied to the EV
@@ -328,7 +332,7 @@ def test_a_prior_period_five_days_off_the_calendar_is_still_the_comparable_one()
 def test_a_prior_period_eight_days_off_is_not_the_comparable_one():
     far = replace(flow("revenue", "PQ", 100), period_end="2021-09-22")
     out = run([flow("revenue", "Q", 120), far], balance=False)
-    assert line(out, "quarter", "revenue", "prior")["reason"] == "not_reported_in_period"
+    assert line(out, "quarter", "revenue", "prior").get("reason") == "not_reported_in_period"
 
 
 def test_a_figure_stored_without_a_value_shows_its_own_reason_in_the_last_twelve_months():
@@ -336,15 +340,14 @@ def test_a_figure_stored_without_a_value_shows_its_own_reason_in_the_last_twelve
                  period_start="2022-01-01", reason="conflict:concepts", flags=(Flag.INTERIM,),
                  detail={"months": 9, "cumulative": True})
     out = run([*interim({("revenue", "N"): None}), blank])
-    reason = out["ltm"]["lines"]["revenue"]["reason"]
+    reason = out["ltm"]["lines"]["revenue"].get("reason")
     assert "conflict:concepts" in reason and "concept:None" not in reason
 
 
-def test_the_cash_roll_identity_is_not_checked_in_the_interim_and_the_note_says_so():
+def test_the_cash_roll_identity_is_not_run_on_the_interim_and_the_note_says_so():
     out = run()
-    roll = [i for i in out["identities"] if i["identity"] == "cf_cash_roll"]
-    assert roll and all(i["outcome"] == "not_checked" for i in roll)
-    assert "cf_cash_roll" in out["note"]
+    assert not [i for i in out["identities"] if i["identity"] == "cf_cash_roll"]
+    assert "cf_cash_roll" in out["note"] and "never checked" in out["note"]
 
 
 def test_the_report_is_the_newest_filing_that_gives_the_period_end():
@@ -353,3 +356,232 @@ def test_the_report_is_the_newest_filing_that_gives_the_period_end():
     out = run([*interim({("net_profit_attrib", "N"): None}), amended])
     assert out["report"]["document"] == "0000000000-22-000007"
     assert (out["report"]["form"], out["report"]["filed"]) == ("10-Q/A", "2022-09-01")
+
+
+# ---- fix round 1: gaps over assumptions, labelled inputs, sources, boundaries --------------------
+
+NO_DEBT = {k: v for k, v in BALANCE.items() if k not in ("st_debt", "lt_debt")}
+INTANGIBLES = {"N": -5, "H": -3, "PN": -4, "PH": -2}
+
+
+def intangible_rows():
+    return [flow("capex_intangibles", p, v) for p, v in INTANGIBLES.items()]
+
+
+def annual_with(**extra):
+    base = {"revenue": [350, 380, 400], "gross_profit": [140, 150, 160], "ebit": [50, 55, 60],
+            "net_profit_attrib": [35, 38, 40], "cfo": [60, 65, 70], "capex_ppe": [-18, -19, -20]}
+    return facts_of({**base, **extra}, years=[2019, 2020, 2021])
+
+
+def financial_debt(out):
+    return out["balance_sheet"]["financial_debt"]
+
+
+def shifted_start(start):
+    """The nine-month figures start on ``start`` instead of 2022-01-01 (a fiscal year that began
+    on another day than the one after the last annual balance sheet)."""
+    return [replace(f, period_start=start) if f.detail.get("months") == 9
+            and f.period_end == "2022-09-30" else f for f in interim()]
+
+
+def test_untagged_debt_with_interest_in_the_year_to_date_is_a_gap_not_a_zero():
+    rows = [*interim(), flow("interest_expense_debt", "N", 4)]
+    got = financial_debt(run(rows, sheet=NO_DEBT))
+    assert got["value"] is None and got.get("reason") == (
+        "missing_input:st_debt+lt_debt@interim(not_tagged_but_interest_expense_reported)")
+    assert run(rows, sheet=NO_DEBT)["balance_sheet"]["net_debt"]["value"] is None
+    assert run(rows, sheet=NO_DEBT)["market"]["adjusted_ev"]["value"] is None
+
+
+def test_untagged_debt_with_interest_only_in_the_last_fiscal_year_is_a_gap():
+    yearly = annual_with(interest_expense_debt=[2, 2, 3])
+    got = financial_debt(run(yearly=yearly, sheet=NO_DEBT))
+    assert got["value"] is None and "not_tagged_but_interest_expense_reported" in got.get("reason", "")
+
+
+def test_the_year_to_date_interest_wins_over_the_last_fiscal_years():
+    yearly = annual_with(interest_expense_debt=[2, 2, 3])
+    rows = [*interim(), flow("interest_expense_debt", "N", 0)]  # none this year: no debt cost
+    got = financial_debt(run(rows, yearly=yearly, sheet=NO_DEBT))
+    assert got["value"] == D(0) and got["mark"].endswith("J")
+
+
+def test_untagged_debt_with_no_interest_anywhere_is_a_judged_zero():
+    got = financial_debt(run(sheet=NO_DEBT))
+    assert got["value"] == D(0) and "judgement" in got["flags"]
+    assert any(n.startswith("assumed_zero:") for n in got["notes"])
+
+
+def test_debt_tagged_in_the_last_fiscal_year_and_in_neither_interim_line_is_a_gap():
+    yearly = annual_with(st_debt=[10, 10, 10])
+    out = run(yearly=yearly, sheet=NO_DEBT)
+    assert financial_debt(out)["value"] is None
+    assert "debt_untagged_in_interim" in financial_debt(out).get("reason", "")
+    assert out["balance_sheet"]["net_debt"]["value"] is None
+    assert out["market"]["adjusted_ev"]["value"] is None
+
+
+def test_debt_tagged_in_one_interim_line_is_not_an_untagged_debt():
+    yearly = annual_with(st_debt=[10, 10, 10], lt_debt=[40, 40, 40])
+    only_long = {k: v for k, v in BALANCE.items() if k != "st_debt"}
+    assert financial_debt(run(yearly=yearly, sheet=only_long))["value"] == D(50)
+    assert financial_debt(run(yearly=yearly))["value"] == D(70)
+
+
+def test_capex_includes_the_intangibles_in_every_column():
+    out = run([*interim(), *intangible_rows()], yearly=annual_with(capex_intangibles=[-1, -2, -3]))
+    assert line(out, "quarter", "capex")["value"] == D(14)  # 12 + (5 - 3)
+    assert line(out, "quarter", "capex", "prior")["value"] == D(11)  # 9 + (4 - 2)
+    assert line(out, "quarter", "fcf_before_split")["value"] == D(16)
+    assert out["year_to_date"]["lines"]["capex"]["current"]["value"] == D(32)
+    assert out["ltm"]["lines"]["capex"]["value"] == D(30)  # 26 + (3 + 5 - 4)
+    assert out["ltm"]["lines"]["fcf_before_split"]["value"] == D(65)
+
+
+def test_an_optional_line_with_only_some_pieces_is_a_gap_naming_the_missing_one():
+    rows = [*interim(), flow("capex_intangibles", "N", -9)]  # the prior year to date is absent
+    out = run(rows, yearly=annual_with(capex_intangibles=[-5, -6, -7]))
+    capex_line = out["ltm"]["lines"]["capex"]
+    assert capex_line["value"] is None and "ltm_needs:prior_year_to_date" in capex_line.get("reason", "")
+    assert out["ltm"]["lines"]["fcf_before_split"]["value"] is None
+    lone = run([*interim(), flow("capex_intangibles", "N", -9)])  # nothing in the annual
+    assert "ltm_needs:last_fiscal_year,prior_year_to_date" in (
+        lone["ltm"]["lines"]["capex"].get("reason", ""))
+
+
+def test_the_pieces_the_last_twelve_months_miss_are_named():
+    out = run(interim({("revenue", "N"): None, ("revenue", "PN"): None}))
+    assert out["ltm"]["lines"]["revenue"].get("reason") == (
+        "ltm_needs:year_to_date,prior_year_to_date")
+
+
+@pytest.mark.parametrize("start, follows", [("2022-01-07", True), ("2022-01-08", False),
+                                            ("2021-12-31", False), ("2021-12-30", False)])
+def test_the_year_to_date_must_start_within_a_week_after_the_last_balance_sheet(start, follows):
+    got = run(shifted_start(start))["ltm"]["lines"]["revenue"]
+    assert (got["value"] is not None) is follows
+    if not follows:
+        assert got.get("reason") == "interim_does_not_follow_the_last_annual"
+
+
+@pytest.mark.parametrize("first_year, blocks", [(2021, False), (2022, True), (2023, False)])
+def test_only_a_basis_break_that_starts_in_the_interims_fiscal_year_blocks_the_ltm(
+        first_year, blocks):
+    event = {"id": "asc842", "first_fiscal_year": first_year, "lines": ["ebit"]}
+    got = run(comp=company(basis_events=[event]))["ltm"]["lines"]["ebit"]
+    assert (got["value"] is None) is blocks
+
+
+def test_a_break_in_another_line_does_not_block_the_line():
+    event = {"id": "asc842", "first_fiscal_year": 2022, "lines": ["cfo"]}
+    assert run(comp=company(basis_events=[event]))["ltm"]["lines"]["ebit"]["value"] == D(65)
+
+
+def test_a_quarter_is_not_derived_across_two_units_or_two_starts():
+    other_unit = replace(flow("cfo", "H", 50), unit="EUR")
+    got = line(run([*interim({("cfo", "H"): None}), other_unit]), "quarter", "cfo")
+    assert got.get("reason") == "derived_basis_differs:unit:USD!=EUR"
+    other_start = replace(flow("cfo", "H", 50), period_start="2022-01-02")
+    got = line(run([*interim({("cfo", "H"): None}), other_start]), "quarter", "cfo")
+    assert got.get("reason") == "derived_basis_differs:period_start"
+
+
+def test_the_last_twelve_months_are_refused_across_two_units():
+    other = replace(flow("revenue", "N", 330), unit="EUR")
+    out = run([*interim({("revenue", "N"): None}), other])
+    assert out["ltm"]["lines"]["revenue"].get("reason", "").startswith("ltm_basis_differs:unit:")
+
+
+def test_the_comparable_period_is_the_nearest_to_a_year_before_in_any_order():
+    near, far = flow("revenue", "PQ", 100), flow("revenue", "PQ", 1)
+    near = replace(near, period_end="2021-09-30")
+    far = replace(far, period_end="2021-09-26")
+    for rows in ([near, far], [far, near]):
+        out = run([flow("revenue", "Q", 120), *rows], balance=False)
+        assert line(out, "quarter", "revenue", "prior")["value"] == D(100)
+        assert out["quarter"]["prior_period"]["end"] == "2021-09-30"
+
+
+@pytest.mark.parametrize("end, derived", [("2022-07-11", True), ("2022-07-12", False)])
+def test_the_previous_year_to_date_of_a_derived_quarter_may_end_ten_days_off(end, derived):
+    part = replace(flow("cfo", "H", 50), period_end=end)
+    got = line(run([*interim({("cfo", "H"): None}), part]), "quarter", "cfo")
+    assert (got["value"] is not None) is derived
+    if not derived:
+        assert got.get("reason") == "derived_needs:6_months_to_date"
+
+
+def test_a_conflicting_figure_is_not_reported_as_a_basis_difference_in_a_derived_quarter():
+    blank = Fact("c", "cfo", 2022, "2022-06-30", Source.SEC_XBRL, Status.CONFLICT,
+                 period_start="2022-01-01", reason="conflict:concepts", flags=(Flag.INTERIM,),
+                 detail={"months": 6, "cumulative": True})
+    got = line(run([*interim({("cfo", "H"): None}), blank]), "quarter", "cfo")
+    assert got["value"] is None and "conflict:concepts" in got.get("reason", "")
+    assert "derived_basis_differs" not in got.get("reason", "")
+
+
+def test_a_negative_base_gives_no_change_and_a_loss_gives_no_multiple_on_profit():
+    out = run(interim({("ebit", "PQ"): -5, ("net_profit_attrib", "N"): -30}))
+    change = out["quarter"]["lines"]["ebit"]["change"]
+    assert change["value"] is None and change.get("reason") == "denominator<=0:ebit_prior"
+    assert out["ltm"]["lines"]["net_profit_attrib"]["value"] == D(-18)  # 40 - 30 - 28
+    assert out["market"]["per_cap_ltm"].get("reason") == "denominator<=0:net_profit_ltm"
+
+
+def test_without_an_interim_balance_sheet_the_ev_says_so():
+    market = run(balance=False)["market"]
+    assert market["adjusted_ev"].get("reason") == "no_interim_balance_sheet"
+    assert market["market_cap"]["value"] == D(1000)
+
+
+def test_an_enterprise_value_of_zero_gives_no_multiple_and_the_warning_says_so():
+    sheet = {**BALANCE, "cash": 120, "total_assets": 721, "total_liabilities_and_equity": 721,
+             "total_equity": 322}
+    out = run(price="0.5", sheet=sheet)
+    market = out["market"]
+    assert market["adjusted_ev"]["value"] == D(0)
+    assert market["ev_ebit_ltm"].get("reason") == "denominator<=0:adjusted_ev"
+    assert market["fcf_yield_ltm"].get("reason") == "denominator<=0:adjusted_ev"
+    assert [w for w in out["warnings"] if w.startswith("EV <= 0")]
+    assert not any("negative" in w for w in out["warnings"])
+
+
+def test_the_ev_multiple_carries_the_date_and_lag_of_the_balance_sheet():
+    lag = {"form": "10-Q", "filed": "2022-10-18", "accession": "a", "report_date": "2022-09-30"}
+    detail = run(comp=company(xbrl_lag=lag))["market"]["ev_ebit_ltm"]["detail"]
+    assert detail["balance_sheet_date"] == "2022-09-30" and detail["lag_months"] == "0.7"
+    assert detail["xbrl_lag"] == lag
+
+
+def test_every_input_names_the_piece_it_comes_from():
+    out = run()
+    assert out["ltm"]["lines"]["revenue"]["inputs"] == [
+        "revenue@fy2021", "revenue@ytd2022", "revenue@prior_ytd2021"]
+    revenue = out["quarter"]["lines"]["revenue"]
+    assert revenue["current"]["inputs"] == ["revenue@q2022"]
+    assert revenue["prior"]["inputs"] == ["revenue@prior_q2021"]
+    cfo = out["quarter"]["lines"]["cfo"]
+    assert cfo["current"]["inputs"] == ["cfo@ytd2022", "cfo@ytd_before2022"]
+    assert cfo["prior"]["inputs"] == ["cfo@prior_ytd2021", "cfo@prior_ytd_before2021"]
+    assert out["year_to_date"]["lines"]["revenue"]["prior"]["inputs"] == ["revenue@prior_ytd2021"]
+
+
+def test_a_period_that_is_not_found_has_no_dates_and_the_ltm_has_no_start():
+    out = run([flow("revenue", "Q", 120), flow("revenue", "N", 330)], balance=False)
+    assert out["quarter"]["prior_period"] == {"months": 3, "end": None, "start": None}
+    assert out["year_to_date"]["prior_period"] == {"months": 9, "end": None, "start": None}
+    assert out["ltm"]["period"] == {"start": None, "end": "2022-09-30"}
+    assert out["quarter"]["period"]["end"] == "2022-09-30"
+
+
+def test_a_derived_quarter_and_the_last_twelve_months_name_every_document_they_mix():
+    out = run()
+    year = {"document": "DOC", "period": {"start": None, "end": "2021-12-31"}}
+    doc = "0000000000-22-000003"
+    assert out["ltm"]["lines"]["revenue"]["detail"]["sources"] == [
+        year, {"document": doc, "period": {"start": "2022-01-01", "end": "2022-09-30"}},
+        {"document": doc, "period": {"start": "2021-01-01", "end": "2021-09-30"}}]
+    assert out["quarter"]["lines"]["cfo"]["current"]["detail"]["sources"] == [
+        {"document": doc, "period": {"start": "2022-01-01", "end": "2022-09-30"}},
+        {"document": doc, "period": {"start": "2022-01-01", "end": "2022-06-30"}}]
