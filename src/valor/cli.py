@@ -20,6 +20,7 @@ from typing import Any
 
 import valor.fx as fx
 import valor.quote as market
+from valor.analysis import AnalysisError, analyse
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.config import Config, ConfigError, load_config, require_user_agent
@@ -487,6 +488,24 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
     _emit(out)
 
 
+def _fx_book(ctx: Context, company: Company, quote: QuoteRow | None) -> fx.FxBook:
+    wanted = {company.currency, quote.currency if quote else None} - {None}
+    return fx.FxBook.load(ctx.store, sorted(c for c in wanted if c))
+
+
+def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: every metric of the spec from the stored facts and the latest stored quote."""
+    company = _resolve_stored(ctx, args.company)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = ctx.store.latest_quote(company.company_id)
+    try:
+        _emit(analyse(company, facts, quote, _fx_book(ctx, company, quote), years=args.years,
+                      today=market.now().date(), fcf_window=args.fcf_window, lynch=args.lynch,
+                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
 # ---- entry point -----------------------------------------------------------------------------
 
 
@@ -551,6 +570,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--source", help="where you read it, e.g. 'Google Finance' or your broker")
     s.add_argument("--adr-ratio", help="ordinary shares per ADS: the price is divided by it")
     s.set_defaults(func=cmd_quote)
+    s = sub.add_parser("metrics", help="the metrics of the spec, year by year, from stored data")
+    s.add_argument("company")
+    s.add_argument("--years", type=_years, default=10)
+    s.add_argument("--fcf-window", type=int,
+                   help="years of the normalised FCF chosen by judgement (7 or more); needs --lynch")
+    s.add_argument("--lynch", help="the Lynch category that justifies the window")
+    s.add_argument("--cost-of-capital", default="0.08",
+                   help="the rate the moat evidence is compared with (default 0.08)")
+    s.set_defaults(func=cmd_metrics)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     return p

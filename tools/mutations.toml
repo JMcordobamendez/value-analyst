@@ -1733,3 +1733,87 @@ old = '''    out = calc(f"ev_ebit@{y}", ratio, ev, g.v("ebit", y))'''
 new = '''    out = calc(f"ev_ebit@{y}", ratio, ev, g.opt("ebit", y))'''
 tests = ["tests/test_market.py"]
 note = "S5d ebit opt"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'if (fcf_window is None) != (lynch is None):'
+new = 'if False:'
+tests = ["tests/test_analysis.py"]
+note = "a judgement window is accepted without its Lynch category"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"last5": _d(mean_meaningful(f"{name}_avg_last5", pairs[-5:])),'
+new = '"last5": _d(mean_meaningful(f"{name}_avg_last5", pairs[-4:])),'
+tests = ["tests/test_analysis.py"]
+note = "the five-year average uses four years"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'f"fcf_yield_conservative_{key}", norm["fcf_before_leases"][key], evs["conservative"])'
+new = 'f"fcf_yield_conservative_{key}", norm["fcf"][key], evs["conservative"])'
+tests = ["tests/test_analysis.py"]
+note = "the conservative yield is fed with the FCF that already pays the leases"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'f"fcf_yield_adjusted_{key}", norm["fcf"][key], evs["adjusted"])'
+new = 'f"fcf_yield_adjusted_{key}", norm["fcf_before_leases"][key], evs["adjusted"])'
+tests = ["tests/test_analysis.py"]
+note = "the adjusted yield is fed with the FCF before leases"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"fcf_yield_adjusted_with_leases_{key}", norm["fcf_before_leases"][key],'
+new = '"fcf_yield_adjusted_with_leases_{key}", norm["fcf"][key],'
+tests = ["tests/test_analysis.py"]
+note = "the with-leases yield is fed with the FCF that already pays the leases"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'shown = g.years[-years:]'
+new = 'shown = g.years[-years - 1:]'
+tests = ["tests/test_analysis.py"]
+note = "one year more than asked is shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"ev_ebit": _d(mk.ev_ebit(g, last, evs["adjusted"])),'
+new = '"ev_ebit": _d(mk.ev_ebit(g, last, evs["conservative"])),'
+tests = ["tests/test_analysis.py"]
+note = "EV/EBIT uses the conservative EV instead of the adjusted one"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"full": _d(mean_meaningful(f"{name}_avg_full", pairs))}'
+new = '"full": _d(mean_meaningful(f"{name}_avg_full", pairs[-5:]))}'
+tests = ["tests/test_analysis.py"]
+note = "the full-period average is cut to five years"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"xbrl_lag": lag,'
+new = '"xbrl_lag": None,'
+tests = ["tests/test_analysis.py"]
+note = "the lag of the latest filing is not shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = '''    quote = ctx.store.latest_quote(company.company_id)
+    try:
+        _emit(analyse'''
+new = '''    quote = None
+    try:
+        _emit(analyse'''
+tests = ["tests/test_metrics_cli.py"]
+note = "valor metrics ignores the stored quote"
