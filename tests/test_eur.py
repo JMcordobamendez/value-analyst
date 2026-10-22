@@ -1,10 +1,13 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from metric_support import grid
+from metric_support import C, grid
 
+from valor.calc import Grid
 from valor.fx import FxBook
 from valor.metrics.eur import balance_eur, fiscal_span, flow_eur
+from valor.model import Fact, Flag, Source, Status
 
 D = Decimal
 
@@ -20,10 +23,43 @@ def g():
     return grid({"revenue": [100, 150], "cash": [10, 200]}, years=[2022, 2023])
 
 
+def dated(spans, value=100):
+    """A grid of one flow line whose years end (and start) on the given ISO dates:
+    ``{year: (start or None, end)}``."""
+    return Grid([Fact("t", "revenue", y, end, Source.SEC_XBRL, Status.OFFICIAL, value=D(value),
+                      unit="USD", currency="USD", period_start=start)
+                 for y, (start, end) in spans.items()])
+
+
+def weekly(first, count, rate=1):
+    return FxBook({"USD": [(first + timedelta(days=7 * k), D(rate)) for k in range(count)]})
+
+
 def test_the_fiscal_span_starts_the_day_after_the_previous_balance_sheet():
     assert fiscal_span(g(), 2023) == (date(2023, 1, 1), date(2023, 12, 31))
-    # no previous year: 364 days back from the balance sheet date
-    assert fiscal_span(g(), 2022) == (date(2022, 1, 1), date(2022, 12, 31))
+    # a leap year is 366 days: the start is the day after the previous date, not end - 364
+    leap = dated({2022: (None, "2022-12-31"), 2023: (None, "2023-12-31"),
+                  2024: (None, "2024-12-31")})
+    assert fiscal_span(leap, 2024) == (date(2024, 1, 1), date(2024, 12, 31))
+    # a 52/53 week year: the previous date is the one that counts, not the year before it
+    weeks = dated({2021: (None, "2021-03-31"), 2022: (None, "2022-10-02"),
+                   2023: (None, "2023-10-01")})
+    assert fiscal_span(weeks, 2023) == (date(2022, 10, 3), date(2023, 10, 1))
+
+
+def test_the_first_year_starts_where_its_own_figures_say_and_otherwise_has_no_span():
+    first = dated({2023: ("2023-07-01", "2023-12-31")})
+    assert fiscal_span(first, 2023) == (date(2023, 7, 1), date(2023, 12, 31))
+    # no previous date and no start in the facts: nothing is guessed
+    assert fiscal_span(g(), 2022) is None
+    assert fiscal_span(g(), 2030) is None
+
+
+def test_a_span_that_would_end_before_it_starts_is_no_span():
+    same = dated({2022: (None, "2022-12-31"), 2023: (None, "2022-12-31")})
+    assert fiscal_span(same, 2023) is None
+    one_day = dated({2022: (None, "2022-12-30"), 2023: (None, "2022-12-31")})
+    assert fiscal_span(one_day, 2023) == (date(2022, 12, 31), date(2022, 12, 31))
 
 
 def test_a_flow_is_converted_at_the_average_rate_of_the_fiscal_year():
@@ -76,3 +112,53 @@ def test_a_converted_figure_keeps_its_status_and_inputs():
     src = g().v("revenue", 2023)
     got = flow_eur(g(), 2023, src, "USD", alternating())
     assert got.status == src.status and got.inputs == src.inputs
+
+
+def test_a_first_period_of_six_months_is_averaged_over_its_real_window():
+    # rate 1 for the first half of the window, 3 in the second half: only the real window
+    # (July to December) gives a mean of 2; a year of 364 days back would include earlier rows
+    rows = [(date(2023, 1, 4) + timedelta(days=7 * k), D(9)) for k in range(26)]
+    rows += [(date(2023, 7, 5) + timedelta(days=7 * k), D(1 if k < 13 else 3)) for k in range(26)]
+    first = dated({2023: ("2023-07-01", "2023-12-31")}, value=200)
+    got = flow_eur(first, 2023, first.v("revenue", 2023), "USD", FxBook({"USD": rows}))
+    assert got.value == D(100)  # 200 USD / 2
+    assert got.notes == ("fx:USD:average 2023-07-01..2023-12-31",)
+
+
+def test_the_first_year_without_a_known_start_is_a_gap_not_an_estimate():
+    got = flow_eur(g(), 2022, g().v("revenue", 2022), "USD", alternating())
+    assert got.value is None and got.reason == "fiscal_start_unknown:2022"
+    assert got.name == "revenue@2022_eur"
+
+
+def test_an_inverted_span_is_a_gap_with_the_same_reason():
+    same = dated({2022: (None, "2022-12-31"), 2023: (None, "2022-12-31")})
+    got = flow_eur(same, 2023, same.v("revenue", 2023), "USD", alternating())
+    assert got.value is None and got.reason == "fiscal_start_unknown:2023"
+
+
+def test_a_leap_year_is_averaged_over_its_366_days():
+    leap = dated({2023: (None, "2023-12-31"), 2024: (None, "2024-12-31")})
+    got = flow_eur(leap, 2024, leap.v("revenue", 2024), "USD", weekly(date(2024, 1, 3), 52, 2))
+    assert got.notes == ("fx:USD:average 2024-01-01..2024-12-31",)
+    assert got.value == D(50)
+
+
+def test_the_flags_status_and_notes_of_the_source_travel_with_the_conversion():
+    restated = grid({"revenue": [100, C(150, flags=(Flag.RESTATED,))]}, years=[2022, 2023])
+    got = flow_eur(restated, 2023, restated.v("revenue", 2023), "USD", alternating())
+    assert got.mark == "QR" and got.value == D(100)
+    shaky = grid({"revenue": [100, C(150, status=Status.OFFICIAL_INCONSISTENT)]},
+                 years=[2022, 2023])
+    assert flow_eur(shaky, 2023, shaky.v("revenue", 2023), "USD", alternating()).mark == "Q!"
+    noted = replace(g().v("cash", 2023), notes=("assumed_zero:cash@2023",))
+    got = balance_eur(g(), 2023, noted, "USD", alternating())
+    assert got.notes == ("assumed_zero:cash@2023", "fx:USD:closing 2023-12-27")
+
+
+def test_every_gap_is_named_after_the_euro_figure():
+    val = g().v("revenue", 2023)
+    assert flow_eur(g(), 2023, val, None, FxBook({})).name == "revenue@2023_eur"
+    assert flow_eur(g(), 2023, val, "USD", FxBook({})).name == "revenue@2023_eur"
+    assert balance_eur(g(), 2030, val, "USD", FxBook({})).name == "revenue@2023_eur"
+    assert balance_eur(g(), 2023, val, "USD", FxBook({})).reason == "fx_unavailable:USD@2023-12-31"

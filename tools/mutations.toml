@@ -2250,3 +2250,83 @@ old = '    if currency == "EUR":'
 new = '    if False:'
 tests = ["tests/test_eur.py"]
 note = "a euro company is marked as converted"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'before = g.period_end(year - 1)'
+new = 'before = g.period_end(year - 2)'
+tests = ["tests/test_eur.py"]
+note = "the fiscal year starts after the balance sheet of two years back"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'begin = date.fromisoformat(before) + timedelta(days=1) if before else None'
+new = 'begin = stop - timedelta(days=364)'
+tests = ["tests/test_eur.py"]
+note = "the previous balance sheet date is ignored and the year is taken as 364 days"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'begin = date.fromisoformat(before) + timedelta(days=1) if before else None'
+new = 'begin = date.fromisoformat(before) + timedelta(days=1) if before else stop - timedelta(days=364)'
+tests = ["tests/test_eur.py"]
+note = "a year with no previous balance sheet date gets a silent 364-day window"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'begin > stop'
+new = 'False'
+tests = ["tests/test_eur.py"]
+note = "a span that ends before it starts is used"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'flags=val.flags | {MARKET}'
+new = 'flags=frozenset({MARKET})'
+tests = ["tests/test_eur.py"]
+note = "the flags of the source figure are dropped on conversion"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'notes=(*val.notes, f"fx:{currency}:{rate.basis}")'
+new = 'notes=(f"fx:{currency}:{rate.basis}",)'
+tests = ["tests/test_eur.py"]
+note = "the notes of the source figure are dropped on conversion"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'return missing(f"{val.name}_eur", rate)'
+new = 'return missing(val.name, rate)'
+tests = ["tests/test_eur.py"]
+note = "a date gap is named after the source figure"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'return missing(f"{val.name}_eur", rate.reason or "fx_unavailable")'
+new = 'return missing(val.name, rate.reason or "fx_unavailable")'
+tests = ["tests/test_eur.py"]
+note = "a rate gap is named after the source figure"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'return missing(f"{val.name}_eur", "reporting_currency_unknown")'
+new = 'return missing(val.name, "reporting_currency_unknown")'
+tests = ["tests/test_eur.py"]
+note = "an unknown currency gap is named after the source figure"
+
+[[mutation]]
+task = 11
+file = "src/valor/calc.py"
+old = 'min(self._starts.get(f.fiscal_year, f.period_start),'
+new = 'max(self._starts.get(f.fiscal_year, f.period_start),'
+tests = ["tests/test_calc.py"]
+note = "a fiscal year starts at the latest start among its figures"

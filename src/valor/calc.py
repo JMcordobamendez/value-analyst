@@ -161,10 +161,14 @@ class Grid:
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
         self._ends: dict[int, str] = {}
+        self._starts: dict[int, str] = {}
         for f in annual:  # a year displaced by a label collision has no figure, hence no date
             if f.reason != NO_FILING_FOR_YEAR:
                 self._ends[f.fiscal_year] = max(self._ends.get(f.fiscal_year, f.period_end),
                                                 f.period_end)
+            if f.period_start is not None:
+                self._starts[f.fiscal_year] = min(self._starts.get(f.fiscal_year, f.period_start),
+                                                  f.period_start)
 
     def _absent(self, line: str, year: int) -> Val:
         outside = self.first_year is None or not self.years[0] <= year <= self.years[-1]
@@ -181,6 +185,11 @@ class Grid:
     def period_end(self, year: int) -> str | None:
         """The balance sheet date of a fiscal year, as the filer's own label gives it."""
         return self._ends.get(year)
+
+    def period_start(self, year: int) -> str | None:
+        """The first day of a fiscal year as its duration figures give it (the earliest start
+        among them), or ``None`` when it has none."""
+        return self._starts.get(year)
 
     def tagged(self, line: str, year: int) -> bool:
         return self.v(line, year).value is not None

@@ -256,3 +256,15 @@ def test_a_fiscal_year_takes_the_latest_date_among_its_figures():
     for ends in (("2023-09-30", "2023-10-01"), ("2023-10-01", "2023-09-30")):
         g = Grid([fact("cash", ends[0]), fact("revenue", ends[1])])
         assert g.period_end(2023) == "2023-10-01"
+
+
+def test_the_grid_knows_the_real_start_of_a_fiscal_year_from_its_duration_facts():
+    def fact(line, start, end):
+        return Fact("t", line, 2023, end, Source.SEC_XBRL, Status.OFFICIAL, value=Decimal(1),
+                    unit="USD", currency="USD", period_start=start)
+
+    g = Grid([fact("revenue", "2023-07-01", "2023-12-31"), fact("cash", None, "2023-12-31"),
+              fact("net_income", "2023-07-15", "2023-12-31")])
+    assert g.period_start(2023) == "2023-07-01"  # the earliest; an instant has no start
+    assert g.period_start(2022) is None and g.period_start(2030) is None
+    assert Grid([fact("cash", None, "2023-12-31")]).period_start(2023) is None
