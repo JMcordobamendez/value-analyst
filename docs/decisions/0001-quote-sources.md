@@ -94,7 +94,7 @@ agree) but is listed as `dissent`, and the Ficha says so.
   (`single_source`, no price) and becomes the quote only when he types the close he read, for the
   same day and currency, on an independent source (Google Finance, his broker) and it agrees within
   1 % (`confirm_by_hand`). The figure is never echoed back to be copied.
-- The price is the close of the last completed session from `TIME_SERIES_DAILY` (`outputsize=compact`),
+- The price is the close of the last completed session from `TIME_SERIES_DAILY` (no `outputsize` is sent: compact is the documented default),
   not `GLOBAL_QUOTE.price` (which can be intraday); `GLOBAL_QUOTE.previous close` is only the fallback
   if the free key is refused the daily series. Whether the free plan serves the daily series is still
   open: the first real `valor quote` settles it.

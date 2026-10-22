@@ -9,6 +9,7 @@ import pytest
 
 import valor.quote as quote_module
 from valor.quote import (
+    MAX_STORED_TEXT,
     PremiumEndpoint,
     QuoteError,
     SourceQuote,
@@ -516,19 +517,40 @@ def test_a_very_deep_body_is_an_error_and_a_stored_null_quote_not_a_crash():
 
 
 # M-3: the key is redacted BEFORE the text is cut
-def test_a_key_straddling_the_cut_does_not_leak_its_prefix():
-    for start in (140, 150, 155, 190, 199):
-        echo = json.dumps({"Information": "x" * start + KEY + " tail"}).encode()
-        _, detail = fetch(Net(TIME_SERIES_DAILY=echo))
-        stored = json.dumps(detail)
-        assert "SECR" not in stored and "KEY" not in stored.replace("REDACTED", "")
+PREFIX = "alphavantage: information: "  # what _document puts before the source's text
 
 
-def test_a_key_straddling_the_cut_does_not_leak_from_a_premium_note_either():
-    text = "x" * 150 + KEY + " premium endpoint"
+def straddling(filler_end, tail=" tail"):
+    """A source text that puts the key across the cut: the key starts ``filler_end`` characters
+    before the cut of MAX_STORED_TEXT in the whole stored message (prefix included)."""
+    return "x" * (MAX_STORED_TEXT - len(PREFIX) - filler_end) + KEY + tail
+
+
+@pytest.mark.parametrize("before_cut", range(1, len(KEY)))
+def test_a_key_straddling_the_cut_does_not_leak_its_prefix(before_cut):
+    text = straddling(before_cut)
+    assert (PREFIX + text).index(KEY) < MAX_STORED_TEXT < (PREFIX + text).index(KEY) + len(KEY)
+    _, detail = fetch(Net(TIME_SERIES_DAILY=json.dumps({"Information": text}).encode()))
+    stored = json.dumps(detail)
+    assert "SECR" not in stored and "KEY" not in stored.replace("REDACTED", "")
+
+
+@pytest.mark.parametrize("before_cut", range(1, len(KEY)))
+def test_a_key_straddling_the_cut_does_not_leak_from_a_premium_note_either(before_cut):
+    text = straddling(before_cut, " premium endpoint")
     net = Net(TIME_SERIES_DAILY=json.dumps({"Information": text}).encode(), GLOBAL_QUOTE=av_quote())
     _, detail = fetch(net)
-    assert "SECR" not in json.dumps(detail)
+    assert "SECR" not in json.dumps(detail) and "KEY" not in json.dumps(detail).replace("REDACTED", "")
+
+
+def test_a_stored_error_or_note_is_never_longer_than_the_cap():
+    text = "y" * 100_000 + " premium endpoint"
+    net = Net(TIME_SERIES_DAILY=json.dumps({"Information": text}).encode(), GLOBAL_QUOTE=QuoteError("x"))
+    _, detail = fetch(net)
+    assert len(detail["notes"][0].split(" -> ")[0]) <= MAX_STORED_TEXT
+    long = json.dumps({"Information": "y" * 100_000}).encode()
+    _, detail = fetch(Net(TIME_SERIES_DAILY=long))
+    assert 0 < len(detail["errors"]["alphavantage"]) <= MAX_STORED_TEXT
 
 
 # M-4: no trailing newline passes as a symbol or a currency
@@ -641,3 +663,15 @@ def test_the_capture_tool_refuses_what_is_not_a_clean_json_object(body):
 
 def test_the_capture_tool_keeps_a_normal_answer():
     assert _capture_tool().is_refusal(av_daily(*TWO_DAYS)) is False
+
+
+def test_an_answer_without_a_symbol_is_refused_with_a_clear_reason():
+    no_meta = json.dumps({"Time Series (Daily)": {"2026-10-20": {"4. close": "5"}}}).encode()
+    with pytest.raises(QuoteError, match="carries no symbol"):
+        parse_alphavantage_daily(no_meta, "USD", AFTER_CLOSE, "X")
+    no_symbol = json.dumps({"Global Quote": {"07. latest trading day": "2026-10-20",
+                                            "08. previous close": "5"}}).encode()
+    with pytest.raises(QuoteError, match="carries no symbol"):
+        parse_alphavantage_previous_close(no_symbol, "USD", "X")
+    with pytest.raises(QuoteError, match="another symbol"):
+        parse_alphavantage_daily(av_daily(*TWO_DAYS, symbol="OTHER"), "USD", AFTER_CLOSE, "X")

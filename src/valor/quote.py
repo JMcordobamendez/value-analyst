@@ -126,6 +126,8 @@ def session_is_complete(day: date, at: datetime) -> bool:
 
 
 def _check_symbol(returned: Any, asked: str | None) -> None:
+    if asked is not None and returned is None:
+        raise QuoteError("alphavantage: the answer carries no symbol to check against the one asked")
     if asked is not None and returned != asked:
         raise QuoteError(f"alphavantage: the answer is for another symbol ({returned!r}, asked {asked!r})")
 
