@@ -94,3 +94,9 @@ def test_the_lines_the_event_names_are_chart_lines_that_hold_leases_inside():
     assert {"total_assets", "total_liabilities", "total_current_liabilities"} <= set(
         BASIS_LINES["asc842"])
     assert "equity_attrib" not in BASIS_LINES["asc842"]
+
+
+def test_coverage_years_are_those_with_a_balance_sheet_not_those_with_any_line():
+    raw = [flow("Revenues", y, 100) for y in range(2017, 2022)]
+    raw += [inst("Assets", y, 500) for y in (2019, 2020, 2021)]
+    assert basis_coverage(run(raw).facts)["years"] == [2019, 2021]

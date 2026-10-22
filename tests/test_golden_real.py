@@ -347,4 +347,9 @@ def test_the_real_companies_record_their_cover_count_their_last_10k_and_their_as
         assert detail["basis_events"] == [{
             "id": "asc842", "first_fiscal_year": want["year"], "period_end": want["period_end"],
             "lines": list(BASIS_LINES["asc842"]), "evidence": want["evidence"]}]
-        assert detail["basis_coverage"]["checked"] == ["asc842"]
+        # years: the first and last Assets balance sheet in the frozen companyfacts (2017 and
+        # 2025 for both). xbrl_lag is null for both: the frozen submissions list only annual
+        # reports (no 10-Q, so KO's 2026-07-29 10-Q is not in this capture) and every one is
+        # already in the facts.
+        assert detail["basis_coverage"] == {"checked": ["asc842"], "years": [2017, 2025]}
+        assert detail["xbrl_lag"] is None

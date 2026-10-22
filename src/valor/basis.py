@@ -53,5 +53,6 @@ def detect_basis_events(raw: list[RawFact], labels: YearLabels,
 def basis_coverage(facts: list[Fact]) -> dict[str, Any]:
     """What was checked and over which fiscal years, so that an empty register cannot be read
     as "no basis change": it only says that none of ``checked`` showed in these years."""
-    years = sorted({f.fiscal_year for f in facts if f.value is not None})
+    years = sorted({f.fiscal_year for f in facts
+                    if f.line_item == "total_assets" and f.value is not None})
     return {"checked": list(BASIS_LINES), "years": [years[0], years[-1]] if years else None}

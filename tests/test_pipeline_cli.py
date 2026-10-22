@@ -1610,3 +1610,26 @@ def test_fetch_records_the_present_of_the_company_for_the_market_metrics(capsys,
     assert detail["cover_count"] == {"status": "not_available"}
     assert detail["basis_events"] == []
     assert detail["basis_coverage"] == {"checked": ["asc842"], "years": [2019, 2021]}
+    assert detail["xbrl_lag"] is None
+
+
+def test_fetch_records_a_10q_that_the_submissions_list_and_the_facts_do_not_have_yet(
+        capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_acme(cache)
+    lagging = {"accessionNumber": "0000999999-22-000009", "filingDate": "2022-08-01",
+               "reportDate": "2022-06-30", "form": "10-Q", "primaryDocument": "q.htm"}
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", acme_rows()),
+             filings=[*ACME_FILINGS, lagging])
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    from valor.store import Store
+
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    try:
+        detail = store.company("ACME").detail
+    finally:
+        store.close()
+    assert detail["xbrl_lag"] == {"form": "10-Q", "filed": "2022-08-01",
+                                  "accession": "0000999999-22-000009", "report_date": "2022-06-30"}

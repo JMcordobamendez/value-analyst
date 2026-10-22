@@ -2,7 +2,8 @@ from decimal import Decimal
 
 from rawfacts import FILED, D, cover, flow
 
-from valor.cover import cover_count, last_annual_report
+from valor.cover import cover_count, last_annual_report, xbrl_lag
+from valor.sec.client import Filing
 from valor.sec.facts import RawFact
 
 M = 1_000_000
@@ -99,3 +100,34 @@ def test_the_last_annual_report_is_the_latest_filed_not_the_largest_accession():
     raw = [flow("Revenues", 2020, 1, accn="Z-2020"), flow("Revenues", 2021, 1, accn="A-2021")]
     found = last_annual_report(raw)
     assert found["accession"] == "A-2021" and found["filed"] == FILED[2021]
+
+
+def test_a_zero_in_one_accession_next_to_a_real_count_the_same_day_is_not_available():
+    raw = [cover(0, accn="A1", filed="2022-01-01"), cover(7 * M, accn="A2", filed="2022-01-01")]
+    assert cover_count(raw) == {"status": "not_available"}
+    assert cover_count(raw[::-1]) == {"status": "not_available"}
+
+
+def filing(form, filed, accn="N-1", report="2026-07-03"):
+    return Filing(accn, form, D(filed), D(report) if report else None, "doc.htm")
+
+
+def test_a_10q_in_the_submissions_newer_than_the_facts_is_the_xbrl_lag():
+    raw = [cover(97 * M, accn="Q1", form="10-Q", filed="2026-04-30")]
+    subs = [filing("10-K", "2026-02-20", "K"), filing("10-Q", "2026-07-29", "N-NEW")]
+    assert xbrl_lag(subs, raw) == {"form": "10-Q", "filed": "2026-07-29", "accession": "N-NEW",
+                                   "report_date": "2026-07-03"}
+
+
+def test_the_newest_of_several_later_filings_is_the_lag_and_a_missing_report_date_is_null():
+    raw = [flow("Revenues", 2021, 1)]
+    subs = [filing("10-K", "2022-03-01", "K1"), filing("10-Q", "2022-08-01", "Q9", report=None)]
+    found = xbrl_lag(subs, raw)
+    assert found["accession"] == "Q9" and found["report_date"] is None
+
+
+def test_no_lag_when_the_facts_are_as_recent_as_the_submissions_or_the_form_does_not_count():
+    raw = [flow("Revenues", 2021, 1)]  # latest filed in the facts: 2021-11-01
+    assert xbrl_lag([filing("10-K", FILED[2021]), filing("10-Q", "2021-10-01")], raw) is None
+    assert xbrl_lag([filing("8-K", "2022-06-01"), filing("10-K/A", "2022-06-02")], raw) is None
+    assert xbrl_lag([], raw) is None
