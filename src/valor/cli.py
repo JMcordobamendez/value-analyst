@@ -12,10 +12,12 @@ import sqlite3
 import sys
 import traceback
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from decimal import Decimal
+from dataclasses import asdict, dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import valor.quote as market
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.config import Config, ConfigError, load_config, require_user_agent
@@ -34,7 +36,7 @@ from valor.overrides import (
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
-from valor.store import AmbiguousCompany, Company, Store, StoreError
+from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100
@@ -305,6 +307,99 @@ def cmd_status(ctx: Context, args: argparse.Namespace) -> None:
     _emit({"companies": rows})
 
 
+def _decimal_arg(text: str, option: str) -> Decimal:
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        raise CliError("usage", f"{option} must be a number, not {text!r}") from None
+    if not value.is_finite():  # Infinity would poison every ratio that divides by the price
+        raise CliError("usage", f"{option} must be a finite number, not {text!r}")
+    return value
+
+
+def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, Any],
+                check: dict[str, Any]) -> str | None:
+    """What to do next. It never repeats Alpha Vantage's figure: to confirm a price is to read it
+    somewhere else, not to copy it."""
+    seen = detail["sources"].get("alphavantage")
+    if decision.status == "single_source" and seen:
+        hint = (f"one source only, so no quote yet: Alpha Vantage gave the {seen['price_kind']} of "
+                f"{seen['price_date']} ({seen['currency']}); the figure is not repeated here on "
+                "purpose. Read that day's close on an independent source (Google Finance, or your "
+                "broker's screen, with the date and the currency shown) and type what it shows: "
+                f"valor quote {company.ticker} --price <close read there> --date {seen['price_date']} "
+                f"--currency {seen['currency']} --source \"Google Finance\"")
+        if seen.get("date_inferred"):
+            hint += (" The date was INFERRED (" + seen["date_inference"] + "): before typing a close, "
+                     "check that day really was a trading day (a holiday is possible), and use the "
+                     "date of the close you read.")
+        return hint + "".join(f" ({note})" for note in detail["notes"])
+    if decision.status == "disagree" and check:
+        gap = Decimal(check["gap"]) * 100
+        return (f"what you typed differs from Alpha Vantage's close of that day by {gap:.1f} %: check "
+                "that you read the close of that day (not today's intraday price) in the same "
+                "currency, then repeat the command; Alpha Vantage's figure stays stored")
+    if decision.status == "manual" and check.get("date_inferred") and check.get("checked_against"):
+        return ("checked against an INFERRED date (Alpha Vantage did not date its previous close): "
+                "make sure that day was a trading day (a holiday is possible); otherwise treat the "
+                "price as not confirmed")
+    if decision.status == "manual" and check.get("checked_against") is None:
+        return (f"stored as your own reading, not checked against Alpha Vantage ({check['why']}): "
+                "it is a price of yours, not a confirmed quote")
+    return None
+
+
+def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command. Without --price: ask Alpha Vantage for the close of the last completed session
+    and store it UNCHECKED (one source is not a quote). With --price: Josemi's own reading of that
+    close on an independent source, compared with the stored Alpha Vantage figure; if they agree it
+    is the quote. The read commands only read the latest stored quote."""
+    company = _resolve_stored(ctx, args.company)
+    adr = _decimal_arg(args.adr_ratio, "--adr-ratio") if args.adr_ratio is not None else None
+    stamp = market.now()
+    check: dict[str, Any] = {}
+    try:
+        if args.price is not None:
+            absent = [o for o, v in (("--date", args.date), ("--currency", args.currency),
+                                     ("--source", args.source)) if not v]
+            if absent:
+                raise CliError("usage", "a price given by hand also needs " + ", ".join(absent)
+                               + " (--source is where you read it)")
+            try:
+                when = date.fromisoformat(args.date)
+            except ValueError:
+                raise CliError("usage", f"--date must be YYYY-MM-DD, not {args.date!r}") from None
+            previous = ctx.store.latest_quote(company.company_id)
+            sources = dict(previous.detail.get("sources") or {}) if previous else {}
+            decision, check = market.confirm_by_hand(
+                _decimal_arg(args.price, "--price"), when, args.currency, args.source,
+                sources.get("alphavantage"), adr)
+            detail: dict[str, Any] = {"reason": decision.reason, "errors": {}, "notes": [],
+                                      "sources": sources, "given_by": "Josemi",
+                                      "confirmation": check}
+        else:
+            if not company.ticker:
+                raise CliError("no_ticker", f"{company.name} has no ticker to ask the source")
+            decision, detail = market.fetch_quote(
+                company.ticker, ctx.config.alpha_vantage_key, adr_ratio=adr,
+                offline=ctx.config.offline, at=stamp)
+    except market.QuoteError as exc:
+        raise CliError("usage", str(exc)) from exc
+    # microseconds: two runs within one second must not collide on the (company, fetched_at) key
+    row = QuoteRow(
+        company.company_id, stamp.isoformat(timespec="microseconds"), decision.status,
+        decision.price, decision.currency,
+        decision.price_date.isoformat() if decision.price_date else None, decision.adr_ratio,
+        detail)
+    ctx.store.add_quote(row)
+    out: dict[str, Any] = {"company": company.name, "reporting_currency": company.currency,
+                           "quote": asdict(row)}
+    hint = _quote_hint(company, decision, detail, check)
+    if hint:
+        out["hint"] = hint
+    _emit(out)
+
+
 # ---- entry point -----------------------------------------------------------------------------
 
 
@@ -355,6 +450,16 @@ def build_parser() -> argparse.ArgumentParser:
                    help="-1 when the concept is tagged positive but is an outflow; default: the "
                         "sign convention of the chart line")
     s.set_defaults(func=cmd_override)
+    s = sub.add_parser("quote", help="fetch and store the share price (one permitted source "
+                                     "today: confirm it with --price)")
+    s.add_argument("company")
+    s.add_argument("--price", help="the close you read on an independent source "
+                                   "(needs --date, --currency and --source)")
+    s.add_argument("--date", help="the date of that close, YYYY-MM-DD")
+    s.add_argument("--currency", help="its currency; GBp/GBX are read as pence")
+    s.add_argument("--source", help="where you read it, e.g. 'Google Finance' or your broker")
+    s.add_argument("--adr-ratio", help="ordinary shares per ADS: the price is divided by it")
+    s.set_defaults(func=cmd_quote)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     return p
@@ -376,7 +481,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     try:
         args = build_parser().parse_args(argv)
         config = load_config(env)
-        secrets.append(config.sec_user_agent)
+        secrets.extend([config.sec_user_agent, config.alpha_vantage_key])  # the key is not an "@"
         ctx = build_context(config)
         try:
             args.func(ctx, args)
