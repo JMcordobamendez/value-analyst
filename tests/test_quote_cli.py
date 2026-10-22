@@ -71,7 +71,7 @@ def stored(env):
         store.close()
 
 
-def net_functions(monkeypatch):
+def net_functions():
     return market.http_get.functions()
 
 
@@ -121,6 +121,7 @@ def test_a_close_that_differs_from_alphavantage_is_not_a_quote_and_can_be_retrie
     code, out = run_json(capsys, online, "quote", "ACME", "--price", "13.50", *HAND)
     assert code == 0 and out["quote"]["status"] == "disagree" and out["quote"]["price"] is None
     assert stored(online).price is None and "intraday" in out["hint"]
+    assert "12.5" not in out["hint"] and "12.50" not in out["hint"]  # no echo of Alpha Vantage
     code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.50", *HAND)
     assert out["quote"]["status"] == "manual"  # Alpha Vantage's figure was kept for the retry
 
@@ -140,11 +141,12 @@ def test_a_premium_refusal_still_gives_a_single_source_and_the_hint_says_which_c
     code, text = fetched_and_asked(capsys, online, monkeypatch, TIME_SERIES_DAILY=PREMIUM,
                                    GLOBAL_QUOTE=av_quote(latest="2026-10-20", price="999", symbol="ACME"))
     out = json.loads(text)
-    assert net_functions(monkeypatch) == ["TIME_SERIES_DAILY", "GLOBAL_QUOTE"]  # 999 was served
+    assert net_functions() == ["TIME_SERIES_DAILY", "GLOBAL_QUOTE"]  # 999 was served
     seen = out["quote"]["detail"]["sources"]["alphavantage"]
     assert (seen["price"], seen["price_date"], seen["price_kind"]) == (
         "148", "2026-10-19", "previous close")
     assert "previous close" in out["hint"] and "--date 2026-10-19" in out["hint"]
+    assert "premium endpoint" in out["hint"]  # the note about the fallback reaches the reader
     assert "148" not in out["hint"] and "999" not in json.dumps(out["quote"]["detail"])
 
 
@@ -272,6 +274,7 @@ def test_a_confirmation_against_an_inferred_date_says_so_in_the_output(
     assert out["quote"]["status"] == "manual" and check["date_inferred"] is True
     assert check["checked_against"].startswith("alphavantage (date inferred")
     assert "inferred" in out["hint"].lower() and "holiday" in out["hint"]
+    assert "148" not in out["hint"]
 
 
 def test_a_confirmed_price_and_an_unchecked_one_read_differently(capsys, online, monkeypatch):
@@ -280,3 +283,128 @@ def test_a_confirmed_price_and_an_unchecked_one_read_differently(capsys, online,
     _, own = run_json(capsys, online, "quote", "ACME", "--price", "12.5", "--date", "2026-10-19",
                       "--currency", "USD", "--source", "Broker")
     assert "hint" not in checked and "not checked" in own["hint"]
+
+
+# ---- fix round 1 -----------------------------------------------------------------------------
+
+
+def test_the_adr_ratio_of_the_first_step_is_kept_and_put_in_the_hint(capsys, online, monkeypatch):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    code, out = run_json(capsys, online, "quote", "ACME", "--adr-ratio", "2")
+    assert out["quote"]["adr_ratio"] == "2" and "--adr-ratio 2" in out["hint"]
+    assert str(stored(online).adr_ratio) == "2"
+
+
+def test_step_two_without_the_ratio_of_step_one_is_refused_and_with_it_divides(
+        capsys, online, monkeypatch):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    run(capsys, online, "quote", "ACME", "--adr-ratio", "2")
+    code, err = run_json(capsys, online, "quote", "ACME", "--price", "12.5", *HAND)
+    assert code == 1 and err["error"] == "usage" and "--adr-ratio 2" in err["message"]
+    code, err = run_json(capsys, online, "quote", "ACME", "--price", "12.5", "--adr-ratio", "3",
+                         *HAND)
+    assert code == 1 and err["error"] == "usage"
+    code, out = run_json(capsys, online, "quote", "ACME", "--price", "12.5", "--adr-ratio", "2",
+                         *HAND)
+    assert code == 0 and out["quote"]["price"] == "6.25" and out["quote"]["adr_ratio"] == "2"
+
+
+def test_a_disagreement_keeps_the_ratio_for_the_retry(capsys, online, monkeypatch):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    run(capsys, online, "quote", "ACME", "--adr-ratio", "2")
+    _, out = run_json(capsys, online, "quote", "ACME", "--price", "20", "--adr-ratio", "2", *HAND)
+    assert out["quote"]["status"] == "disagree" and out["quote"]["adr_ratio"] == "2"
+    code, err = run_json(capsys, online, "quote", "ACME", "--price", "12.5", *HAND)
+    assert code == 1 and err["error"] == "usage"
+
+
+def test_the_disagree_hint_says_when_the_date_was_inferred(capsys, online, monkeypatch):
+    inferred(capsys, online, monkeypatch)
+    _, out = run_json(capsys, online, "quote", "ACME", "--price", "160", "--date", "2026-10-19",
+                      "--currency", "USD", "--source", "Google Finance")
+    assert out["quote"]["status"] == "disagree"
+    assert "inferred" in out["hint"].lower() and "holiday" in out["hint"]
+
+
+@pytest.mark.parametrize("text", ["1e999999999", "12_5", "1e3", "0x10", "1" * 40, "\u0661\u0662"])
+@pytest.mark.parametrize("option", ["--price", "--adr-ratio"])
+def test_an_absurd_or_oddly_spelled_figure_is_a_usage_error(capsys, env, option, text):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run_json(capsys, env, "quote", "ACME", option, text, *HAND)
+    assert code == 1 and err["error"] == "usage" and stored(env) is None
+
+
+@pytest.mark.parametrize("flag", [("--date", "2026-10-20"), ("--currency", "USD"),
+                                  ("--source", "Google Finance")])
+def test_the_hand_options_without_a_price_are_a_usage_error_and_ask_nothing(
+        capsys, online, monkeypatch, flag):
+    run(capsys, online, "fetch", "ACME", "--years", "3")
+    net = answer(monkeypatch, TIME_SERIES_DAILY=av_daily(*BARS, symbol="ACME"))
+    code, err = run_json(capsys, online, "quote", "ACME", *flag)
+    assert code == 1 and err["error"] == "usage" and "--price" in err["message"]
+    assert net.urls == [] and stored(online) is None
+
+
+def test_a_date_in_the_future_is_refused(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run_json(capsys, env, "quote", "ACME", "--price", "10", "--date", "2030-01-01",
+                         "--currency", "USD", "--source", "Broker")
+    assert code == 1 and err["error"] == "usage" and "future" in err["message"]
+    assert stored(env) is None
+
+
+@pytest.mark.parametrize("name", ["Alpha Vantage", "alphavantage", "ALPHA  VANTAGE", "AlphaVantage.co"])
+def test_alpha_vantage_is_not_an_independent_source(capsys, env, name):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, err = run_json(capsys, env, "quote", "ACME", "--price", "10", "--date", "2026-10-20",
+                         "--currency", "USD", "--source", name)
+    assert code == 1 and err["error"] == "usage" and "independent" in err["message"]
+    assert stored(env) is None
+
+
+# keys: a malformed one is a config error that never echoes it ...
+@pytest.mark.parametrize("key", ["abc123", "A/B+C=D1EFGH23", '"ABCD1234EFGH5678"', "AB CD1234EFGH",
+                                 "x" * 65])
+def test_a_key_of_the_wrong_shape_is_a_config_error_that_does_not_echo_it(
+        capsys, online, monkeypatch, key):
+    code, text = run(capsys, {**online, "VALOR_ALPHAVANTAGE_KEY": key}, "quote", "ACME")
+    assert code == 1 and json.loads(text)["error"] == "config"
+    assert key.strip() not in text and "ABCD1234EFGH5678" not in text
+
+
+# ... and redact() covers exact tokens whatever their length or spelling in a URL
+@pytest.mark.parametrize("key", ["abc123", "demo", "A/B+C=D1EFGH23", '"ABCD1234EFGH5678"',
+                                 "AB CD1234EFGH"])
+def test_redact_covers_exact_tokens_in_their_url_spellings(key):
+    from urllib.parse import quote, quote_plus, urlencode
+
+    from valor.redact import redact
+    for spelling in (key, quote(key, safe=""), quote_plus(key), urlencode({"apikey": key})):
+        out = redact(f"failed asking https://x/query?apikey={spelling}&a=b", [], tokens=[key])
+        assert "<redacted>" in out
+        assert key not in out and quote(key, safe="") not in out and quote_plus(key) not in out
+
+
+def test_tokens_leave_other_text_alone_and_the_old_floor_stays_for_secrets():
+    from valor.redact import redact
+    assert redact("a demo of valor", ["demo"]) == "a demo of valor"  # secrets keep the floor
+    assert redact("a demo of valor", [], tokens=["demo"]) == "a <redacted> of valor"
+    assert redact("nothing here", [], tokens=[None, " "]) == "nothing here"
+
+
+@pytest.mark.parametrize("debug", ["0", "1"])
+def test_a_key_in_the_environment_is_hidden_even_when_the_config_load_blows_up(
+        capsys, online, monkeypatch, debug):
+    import valor.cli as cli
+
+    def boom(env=None, config_file=None):
+        raise RuntimeError("cannot load, key abc123 / abc123 in apikey=abc123")
+
+    monkeypatch.setattr(cli, "load_config", boom)
+    code = main(["quote", "ACME"], env={**online, "VALOR_ALPHAVANTAGE_KEY": "abc123",
+                                        "VALOR_DEBUG": debug})
+    seen = capsys.readouterr()
+    assert code == 1 and "abc123" not in seen.out + seen.err and "<redacted>" in seen.out

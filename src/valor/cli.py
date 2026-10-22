@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 import traceback
@@ -307,18 +308,33 @@ def cmd_status(ctx: Context, args: argparse.Namespace) -> None:
     _emit({"companies": rows})
 
 
+_PLAIN_DECIMAL = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?")  # ASCII digits only: no exponent, no "_"
+_MAX_FIGURE_CHARS = 24  # a share price or a ratio never needs more
+
+
 def _decimal_arg(text: str, option: str) -> Decimal:
+    text = text.strip()
+    if len(text) > _MAX_FIGURE_CHARS:
+        raise CliError("usage", f"{option} is too long to be a price or a ratio")
     try:
         value = Decimal(text)
     except InvalidOperation:
         raise CliError("usage", f"{option} must be a number, not {text!r}") from None
     if not value.is_finite():  # Infinity would poison every ratio that divides by the price
         raise CliError("usage", f"{option} must be a finite number, not {text!r}")
+    if not _PLAIN_DECIMAL.fullmatch(text):  # 1e999999999 would hang or overflow downstream
+        raise CliError("usage", f"{option} must be a plain decimal (digits and one point), "
+                                f"not {text!r}")
     return value
 
 
+def _inferred_note(inference: str) -> str:
+    return (f" The date was INFERRED ({inference}): check that day really was a trading day (a "
+            "holiday is possible) before trusting it, and use the date of the close you read.")
+
+
 def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, Any],
-                check: dict[str, Any]) -> str | None:
+                check: dict[str, Any], adr: Decimal | None) -> str | None:
     """What to do next. It never repeats Alpha Vantage's figure: to confirm a price is to read it
     somewhere else, not to copy it."""
     seen = detail["sources"].get("alphavantage")
@@ -328,17 +344,19 @@ def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, A
                 "purpose. Read that day's close on an independent source (Google Finance, or your "
                 "broker's screen, with the date and the currency shown) and type what it shows: "
                 f"valor quote {company.ticker} --price <close read there> --date {seen['price_date']} "
-                f"--currency {seen['currency']} --source \"Google Finance\"")
+                f"--currency {seen['currency']} --source \"Google Finance\""
+                + (f" --adr-ratio {adr:f}" if adr else ""))
         if seen.get("date_inferred"):
-            hint += (" The date was INFERRED (" + seen["date_inference"] + "): before typing a close, "
-                     "check that day really was a trading day (a holiday is possible), and use the "
-                     "date of the close you read.")
+            hint += _inferred_note(seen["date_inference"])
         return hint + "".join(f" ({note})" for note in detail["notes"])
     if decision.status == "disagree" and check:
         gap = Decimal(check["gap"]) * 100
-        return (f"what you typed differs from Alpha Vantage's close of that day by {gap:.1f} %: check "
+        hint = (f"what you typed differs from Alpha Vantage's close of that day by {gap:.1f} %: check "
                 "that you read the close of that day (not today's intraday price) in the same "
                 "currency, then repeat the command; Alpha Vantage's figure stays stored")
+        if check.get("date_inferred"):
+            hint += _inferred_note("the weekday before Alpha Vantage's latest trading day")
+        return hint
     if decision.status == "manual" and check.get("date_inferred") and check.get("checked_against"):
         return ("checked against an INFERRED date (Alpha Vantage did not date its previous close): "
                 "make sure that day was a trading day (a holiday is possible); otherwise treat the "
@@ -358,6 +376,9 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
     adr = _decimal_arg(args.adr_ratio, "--adr-ratio") if args.adr_ratio is not None else None
     stamp = market.now()
     check: dict[str, Any] = {}
+    if args.price is None and any((args.date, args.currency, args.source)):
+        raise CliError("usage", "--date, --currency and --source only go with --price (the close "
+                                "you read on an independent source)")
     try:
         if args.price is not None:
             absent = [o for o, v in (("--date", args.date), ("--currency", args.currency),
@@ -369,7 +390,17 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
                 when = date.fromisoformat(args.date)
             except ValueError:
                 raise CliError("usage", f"--date must be YYYY-MM-DD, not {args.date!r}") from None
+            if when > stamp.astimezone(market.EXCHANGE_TZ).date():
+                raise CliError("usage", f"--date {args.date} is in the future")
+            if re.sub(r"[^a-z]", "", args.source.lower()).find("alphavantage") >= 0:
+                raise CliError("usage", "Alpha Vantage is the source already stored: name an "
+                                        "independent one (Google Finance, your broker...)")
             previous = ctx.store.latest_quote(company.company_id)
+            if (previous and previous.status in ("single_source", "disagree")
+                    and previous.adr_ratio is not None and adr != previous.adr_ratio):
+                raise CliError("usage", f"the previous step asked for --adr-ratio "
+                                        f"{previous.adr_ratio:f}: repeat it here (the close you read "
+                                        "is per ADS, and the price must be per ordinary share)")
             sources = dict(previous.detail.get("sources") or {}) if previous else {}
             decision, check = market.confirm_by_hand(
                 _decimal_arg(args.price, "--price"), when, args.currency, args.source,
@@ -389,12 +420,13 @@ def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
     row = QuoteRow(
         company.company_id, stamp.isoformat(timespec="microseconds"), decision.status,
         decision.price, decision.currency,
-        decision.price_date.isoformat() if decision.price_date else None, decision.adr_ratio,
+        decision.price_date.isoformat() if decision.price_date else None,
+        decision.adr_ratio or adr,  # kept even without a price: the next step must repeat it
         detail)
     ctx.store.add_quote(row)
     out: dict[str, Any] = {"company": company.name, "reporting_currency": company.currency,
                            "quote": asdict(row)}
-    hint = _quote_hint(company, decision, detail, check)
+    hint = _quote_hint(company, decision, detail, check, adr)
     if hint:
         out["hint"] = hint
     _emit(out)
@@ -470,35 +502,38 @@ def _is_on(value: str | None) -> bool:
 
 
 def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None],
-          **extra: Any) -> int:
-    _emit({"error": code, "message": redact(message, secrets), **extra})
+          tokens: Sequence[str | None] = (), **extra: Any) -> int:
+    _emit({"error": code, "message": redact(message, secrets, tokens), **extra})
     return exit_code
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
     environ = os.environ if env is None else env
     secrets: list[str | None] = [environ.get("VALOR_SEC_USER_AGENT")]
+    # exact tokens: seeded before the config is read, so an error raised while loading cannot leak
+    tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
     try:
         args = build_parser().parse_args(argv)
         config = load_config(env)
-        secrets.extend([config.sec_user_agent, config.alpha_vantage_key])  # the key is not an "@"
+        secrets.append(config.sec_user_agent)
+        tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length
         ctx = build_context(config)
         try:
             args.func(ctx, args)
         finally:
             ctx.store.close()
     except CliError as exc:
-        return _fail(exc.code, str(exc), exc.exit_code, secrets, **exc.extra)
+        return _fail(exc.code, str(exc), exc.exit_code, secrets, tokens, **exc.extra)
     except OutOfScope as exc:
-        return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets)
+        return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets, tokens)
     except NoAnnualReports as exc:
-        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets)
+        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
     except tuple(ERROR_CODES) as exc:
-        return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets)
+        return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets, tokens)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
         if _is_on(environ.get("VALOR_DEBUG")):  # the usual JSON line, and the traceback beside it
-            print(redact(traceback.format_exc(), secrets), file=sys.stderr)
-        return _fail(INTERNAL, str(exc), EXIT_ERROR, secrets)
+            print(redact(traceback.format_exc(), secrets, tokens), file=sys.stderr)
+        return _fail(INTERNAL, str(exc), EXIT_ERROR, secrets, tokens)
     return EXIT_OK
 
 

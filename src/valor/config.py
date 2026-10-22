@@ -58,6 +58,9 @@ def load_config(env: Mapping[str, str] | None = None, config_file: Path | None =
     if file_key is not None and not isinstance(file_key, str):
         raise ConfigError("alpha_vantage_key in the config file must be a TOML string")
     key = (env.get("VALOR_ALPHAVANTAGE_KEY") or "").strip() or (file_key or "").strip()
+    if key and not _KEY_SHAPE.fullmatch(key):  # it travels in a URL: never echoed, never encoded
+        raise ConfigError("the Alpha Vantage key must be 8 to 64 letters and digits (check for quotes, "
+                          "spaces or a pasted line); it is not shown here")
     return Config(
         alpha_vantage_key=key or None,
         data_dir=Path(str(data_dir)).expanduser() if data_dir
@@ -67,6 +70,7 @@ def load_config(env: Mapping[str, str] | None = None, config_file: Path | None =
     )
 
 
+_KEY_SHAPE = re.compile(r"[A-Za-z0-9]{8,64}")
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
