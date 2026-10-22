@@ -1,4 +1,5 @@
 import json
+import socket
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -7,6 +8,7 @@ import pytest
 
 import valor.quote as market
 from valor.cli import main
+from valor.model import Fact, Source, Status
 from valor.store import Store
 
 from factories import seed_acme
@@ -76,3 +78,72 @@ def test_the_minimum_must_be_a_number(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     code, out = run(capsys, env, "graham", "ACME", "--min-revenue-eur", "lots")
     assert code == 1 and out["error"] == "usage"
+
+
+def test_the_minimum_must_be_above_zero(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    for bad in ("0", "-5", "0.0"):
+        code, out = run(capsys, env, "graham", "ACME", "--min-revenue-eur", bad)
+        assert code == 1 and out["error"] == "usage" and "above zero" in out["message"]
+
+
+def quote_acme(capsys, env, price="10", currency="USD"):
+    run(capsys, env, "quote", "ACME", "--price", price, "--date", "2026-10-20", "--currency",
+        currency, "--source", "Google Finance")
+
+
+def test_the_stored_quote_reaches_the_criteria(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    quote_acme(capsys, env)
+    code, out = run(capsys, env, "graham", "ACME")
+    assert code == 0 and Decimal(out["price"]["value"]) == 10 and out["price"]["mark"] == "Q"
+    assert out["ticker"] == "ACME" and out["currency"] == "USD" and out["period_end"] == "2021-09-30"
+    assert out["xbrl_lag"] is None and out["warnings"] == []
+    # the price is there, but the share count check of the synthetic company is not ok
+    assert out["criteria"][5]["why"] == "per_share_refused:share_count_check:not_available"
+
+
+def test_a_quote_in_another_currency_is_converted_with_the_stored_rates(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    quote_acme(capsys, env, currency="GBP")
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    for currency, rate in (("USD", "1.2"), ("GBP", "0.8")):
+        store.replace_fx(currency, [(date(2026, 10, 19), Decimal(rate)),
+                                    (date(2026, 10, 20), Decimal(rate))], "2026-10-21")
+    _, out = run(capsys, env, "graham", "ACME")
+    assert Decimal(out["price"]["value"]) == 15  # 10 GBP are 12.5 EUR, which are 15 USD
+    assert any(n.startswith("converted_GBP_to_USD") for n in out["price"]["notes"])
+
+
+def test_only_the_xbrl_figures_are_read(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    other = Fact(company_id="sec:0000999999", line_item="revenue", fiscal_year=2021,
+                 period_start="2020-10-01", period_end="2021-09-30", source=Source.PDF,
+                 status=Status.OFFICIAL, value=Decimal(1), unit="USD", currency="USD",
+                 document="pdf", concept="x")
+    store.replace_facts("sec:0000999999", Source.PDF, [other])
+    store_rates(env)
+    code, out = run(capsys, env, "graham", "ACME", "--min-revenue-eur", "100")
+    assert code == 0 and out["criteria"][0]["verdict"] == "pass"
+
+
+def test_graham_reads_the_store_without_the_network(capsys, env, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    quote_acme(capsys, env)
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("valor graham touched the network")
+
+    monkeypatch.setattr(socket, "socket", no_network)
+    monkeypatch.setattr(socket, "create_connection", no_network)
+    code, out = run(capsys, env, "graham", "ACME")
+    assert code == 0 and out["of"] == 7
+
+
+def test_a_company_without_annual_figures_reports_the_code_of_the_analysis(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    store.replace_facts("sec:0000999999", Source.SEC_XBRL, [])
+    code, out = run(capsys, env, "graham", "ACME")
+    assert code == 1 and out["error"] == "no_data"

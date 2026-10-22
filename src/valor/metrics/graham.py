@@ -1,10 +1,11 @@
 """The seven defensive criteria of Graham, from the stored figures and the stored quote.
 
-Each criterion answers ``pass``, ``fail`` or ``unknown``; the criteria that ask for many years
-also answer ``covered`` ("it holds in the N years we have", fewer than asked): never a plain yes
-on a history shorter than the rule. Nothing is estimated: a gap in the years of a criterion makes
-it ``unknown`` unless another year already fails it. The size criterion converts the revenue to
-euros at the average rate of the fiscal year, so it needs the stored exchange rates.
+Each criterion answers ``pass``, ``fail`` or ``unknown``. A criterion that asks for many years
+(10 or 20) and has fewer is ``unknown`` (``insufficient_history``), never a plain yes; its
+``holds_in_available_years`` figure says whether the years we do have all hold, and the summary
+counts those as ``covered`` (not again as ``unknown``). Nothing is estimated: a gap in the years of
+a criterion makes it ``unknown`` unless another year already fails it. The size criterion converts
+the revenue to euros at the average rate of the fiscal year, so it needs the stored exchange rates.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from valor.metrics import eur
 from valor.metrics import market as mk
 from valor.metrics.blocks import _judged
 from valor.metrics.ratios import current_ratio
-from valor.model import INSUFFICIENT_HISTORY, Fact, Status
+from valor.model import INSUFFICIENT_HISTORY, NOT_TAGGED, Fact, Status
 from valor.store import Company, QuoteRow
 
 PASS, FAIL, UNKNOWN, COVERED = "pass", "fail", "unknown", "covered"
@@ -37,10 +38,11 @@ MILLION = Decimal(1_000_000)
 
 
 def _criterion(id_: str, label: str, verdict: str, why: str | None = None, *,
-               years: list[int], figures: Mapping[str, Val] | None = None,
+               years: list[int], figures: Mapping[str, Val | bool] | None = None,
                **extra: Any) -> dict[str, Any]:
     return {"id": id_, "label": label, "verdict": verdict, "why": why, "years": years,
-            "figures": {k: v.as_dict() for k, v in (figures or {}).items()}, **extra}
+            "figures": {k: v if isinstance(v, bool) else v.as_dict()
+                        for k, v in (figures or {}).items()}, **extra}
 
 
 def _all_hold(checks: Mapping[str, bool | None]) -> tuple[str, str | None]:
@@ -68,9 +70,22 @@ def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> 
     return _criterion("size", label, verdict, years=[last], figures={"revenue_eur": revenue})
 
 
+def _long_term_debt(g: Grid, y: int) -> Val:
+    """The debt of the filer, with the guard of ``financial_debt``: a line that is not tagged is
+    taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap."""
+    found = g.v("lt_debt", y)
+    if found.reason == NOT_TAGGED:
+        interest = g.v("interest_expense_debt", y)
+        if (interest.value is not None and interest.value > 0) or (
+                interest.value is None and interest.reason != NOT_TAGGED):
+            return missing(f"lt_debt@{y}", f"missing_input:lt_debt@{y}"
+                                           "(not_tagged_but_interest_expense_reported)")
+    return _judged(g.opt("lt_debt", y))
+
+
 def liquidity(g: Grid, last: int) -> dict[str, Any]:
     ratio = current_ratio(g, last)
-    debt = _judged(g.opt("lt_debt", last))
+    debt = _long_term_debt(g, last)
     net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
                        g.v("total_current_assets", last), g.v("total_current_liabilities", last))
     checks = {
@@ -90,28 +105,38 @@ def _window(g: Grid, last: int, need: int) -> list[int]:
 
 
 def every_year(id_: str, label: str, g: Grid, last: int, need: int,
-               series: Callable[[Grid, int], Val]) -> dict[str, Any]:
-    """The figure must be positive in each of the last ``need`` years. With fewer years of data
-    the answer is ``covered``, not ``pass``."""
+               series: Callable[[Grid, int], Val], *, untagged: str | None = None) -> dict[str, Any]:
+    """The figure must be positive in each of the last ``need`` years. A year that fails beats a
+    gap. With fewer years than asked the answer is ``unknown`` (``insufficient_history``) and
+    ``holds_in_available_years`` says whether the years we have all hold. A year the filer does not
+    tag counts as a gap named ``untagged`` when given (never as an assumed zero)."""
     years = _window(g, last, need)
     cells = {y: series(g, y) for y in years}
     failed = [y for y, v in cells.items() if v.value is not None and v.value <= 0]
     gaps = [y for y, v in cells.items() if v.value is None]
-    if failed:
-        verdict, why = FAIL, f"fails_in:{failed}"
+    untagged_years = [y for y in gaps if untagged and NOT_TAGGED in (cells[y].reason or "")]
+    other_gaps = [y for y in gaps if y not in untagged_years]
+    parts = ([f"fails_in:{failed}"] if failed else []) + (
+        [f"{untagged}:{untagged_years}"] if untagged_years else []) + (
+        [f"no_figure_in:{other_gaps}"] if other_gaps else [])
+    holds = not failed and not gaps
+    if len(years) < need:
+        verdict, why = UNKNOWN, f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{need}_years"
+        if parts:
+            why += "," + ",".join(parts)
+    elif failed:
+        verdict, why = FAIL, ",".join(parts)
     elif gaps:
-        verdict, why = UNKNOWN, f"no_figure_in:{gaps}"
-    elif len(years) >= need:
-        verdict, why = PASS, None
+        verdict, why = UNKNOWN, ",".join(parts)
     else:
-        verdict, why = COVERED, f"covered_{len(years)}_of_{need}_years"
+        verdict, why = PASS, None
     return _criterion(id_, label, verdict, why, years=years,
+                      figures={"holds_in_available_years": holds} if len(years) < need else {},
                       series={str(y): v.as_dict() for y, v in cells.items()})
 
 
 def _dividends(g: Grid, y: int) -> Val:
-    return calc(f"dividends_paid_amount@{y}", lambda paid: -paid,
-                _judged(g.opt("dividends_paid", y)))
+    return calc(f"dividends_paid_amount@{y}", lambda paid: -paid, g.v("dividends_paid", y))
 
 
 def _sum3(name: str, g: Grid, last: int) -> Val:
@@ -195,15 +220,21 @@ def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBo
         every_year("earnings", "Beneficios positivos en cada uno de los últimos 10 años", g, last,
                    EARNINGS_YEARS, lambda grid, y: grid.v("net_profit_attrib", y)),
         every_year("dividends", "Dividendos pagados sin interrupción durante 20 años", g, last,
-                   DIVIDEND_YEARS, _dividends),
+                   DIVIDEND_YEARS, _dividends, untagged="dividends_not_tagged"),
         eps_growth(g, last),
         per(per3, last),
         price_book(g, last, m, per3),
     ]
-    count = {v: sum(c["verdict"] == v for c in criteria) for v in (PASS, COVERED, FAIL, UNKNOWN)}
+    count = {v: sum(c["verdict"] == v for c in criteria) for v in (PASS, FAIL, UNKNOWN)}
+    # criteria without the years they ask for that hold in the years we do have
+    count[COVERED] = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
+    count[UNKNOWN] -= count[COVERED]
+    lag = (company.detail or {}).get("xbrl_lag")
     return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
             "last_fiscal_year": last, "period_end": g.period_end(last),
             "minimum_revenue_eur_millions": format(min_revenue_eur, "f"),
             "price": m.price.as_dict(), "criteria": criteria,
             "passed": count[PASS], "covered": count[COVERED], "failed": count[FAIL],
-            "unknown": count[UNKNOWN], "of": len(criteria)}
+            "unknown": count[UNKNOWN], "of": len(criteria), "xbrl_lag": lag,
+            "warnings": ([f"data from the latest filing are missing: the {lag['form']} filed on "
+                          f"{lag['filed']} is not in the XBRL facts yet"] if lag else [])}

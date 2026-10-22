@@ -59,14 +59,20 @@ def verdicts(crit):
     return {k: v["verdict"] for k, v in crit.items()}
 
 
-def test_a_company_on_the_edge_of_every_criterion_passes_six_and_covers_the_dividends():
+def test_a_company_on_the_edge_of_every_criterion_passes_six_and_the_dividends_are_short_of_history():
     crit, out = run()
     assert list(crit) == ["size", "liquidity", "earnings", "dividends", "eps_growth", "per", "price_book"]
     assert verdicts(crit) == {
-        "size": "pass", "liquidity": "pass", "earnings": "pass", "dividends": "covered",
+        "size": "pass", "liquidity": "pass", "earnings": "pass", "dividends": "unknown",
         "eps_growth": "pass", "per": "pass", "price_book": "pass"}
     assert (out["passed"], out["covered"], out["failed"], out["unknown"], out["of"]) == (6, 1, 0, 0, 7)
     assert out["last_fiscal_year"] == 2023 and out["minimum_revenue_eur_millions"] == "2000"
+    assert (out["company"], out["ticker"], out["currency"], out["period_end"]) == (
+        "Synth", "SYN", "USD", "2023-12-31")
+    assert out["price"]["value"] == D(40) and out["price"]["mark"] == "Q"
+    assert out["xbrl_lag"] is None and out["warnings"] == []
+    assert crit["dividends"]["why"] == "insufficient_history:12_of_20_years"
+    assert crit["dividends"]["figures"] == {"holds_in_available_years": True}
     assert crit["size"]["figures"]["revenue_eur"]["value"] == D(2_400_000_000)
     assert crit["per"]["figures"]["per3"]["value"] == D(10)  # 40 over the mean of 4, 4, 4
     assert crit["price_book"]["figures"]["price_book"]["value"].quantize(D("0.0001")) == D("1.3333")
@@ -155,34 +161,70 @@ def test_a_year_without_a_figure_leaves_the_earnings_unknown_unless_another_year
     assert crit["earnings"]["verdict"] == "unknown" and crit["earnings"]["why"] == "no_figure_in:[2019]"
 
 
-def test_a_short_history_that_always_earned_is_covered_not_passed():
+def test_a_short_history_that_always_earned_is_unknown_with_the_years_held():
     years = list(range(2016, 2024))
-    crit, _ = run(world(years=years))
-    assert crit["earnings"]["verdict"] == "covered" and crit["earnings"]["years"] == years
-    assert crit["earnings"]["why"] == "covered_8_of_10_years"
-    loss, _ = run(world(years=years, net_profit_attrib=[50] * 7 + [-1]))
-    assert loss["earnings"]["verdict"] == "fail"
+    crit, out = run(world(years=years))
+    earnings = crit["earnings"]
+    assert earnings["verdict"] == "unknown" and earnings["years"] == years
+    assert earnings["why"] == "insufficient_history:8_of_10_years"
+    assert earnings["figures"] == {"holds_in_available_years": True}
+    assert out["covered"] == 2  # earnings and dividends
+    loss, out = run(world(years=years, net_profit_attrib=[50] * 7 + [-1]))
+    assert loss["earnings"]["verdict"] == "unknown"
+    assert loss["earnings"]["figures"] == {"holds_in_available_years": False}
+    assert loss["earnings"]["why"] == "insufficient_history:8_of_10_years,fails_in:[2023]"
+    assert out["covered"] == 1
+
+
+def test_a_failing_year_beats_a_gap_in_the_earnings():
+    crit, out = run(world(net_profit_attrib={2016: 0, 2019: None}))
+    assert crit["earnings"]["verdict"] == "fail"
+    assert crit["earnings"]["why"] == "fails_in:[2016],no_figure_in:[2019]"
+    assert out["failed"] == 1 and out["passed"] == 5 and out["covered"] == 1 and out["unknown"] == 0
+
+
+TWENTY = list(range(2004, 2024))
 
 
 def test_dividends_pass_only_with_twenty_years_of_data():
-    twenty = list(range(2004, 2024))
-    crit, out = run(world(years=twenty))
+    crit, out = run(world(years=TWENTY))
     assert crit["dividends"]["verdict"] == "pass" and len(crit["dividends"]["years"]) == 20
     assert out["passed"] == 7 and out["covered"] == 0
     short, _ = run()
-    assert short["dividends"]["verdict"] == "covered"
-    assert short["dividends"]["why"] == "covered_12_of_20_years"
+    assert short["dividends"]["verdict"] == "unknown"
+    assert short["dividends"]["why"] == "insufficient_history:12_of_20_years"
 
 
-def test_a_year_without_dividends_fails_and_an_untagged_line_counts_as_none_paid():
-    paid = [-10] * 12
-    paid[5] = 0
-    crit, _ = run(world(dividends_paid=paid))
+def test_a_year_tagged_as_zero_dividends_fails():
+    paid = [-10] * 20
+    paid[13] = 0
+    crit, _ = run(world(years=TWENTY, dividends_paid=paid))
     assert crit["dividends"]["verdict"] == "fail" and crit["dividends"]["why"] == "fails_in:[2017]"
-    none, _ = run(world(dividends_paid={}))
-    assert none["dividends"]["verdict"] == "fail"
-    cell = none["dividends"]["series"]["2023"]
-    assert cell["value"] == 0 and "judgement" in cell["flags"]
+
+
+def test_an_untagged_dividend_year_is_a_gap_never_an_assumed_zero():
+    crit, out = run(world(years=TWENTY, dividends_paid={2010: None}))
+    div = crit["dividends"]
+    assert div["verdict"] == "unknown" and div["why"] == "dividends_not_tagged:[2010]"
+    assert div["series"]["2010"]["value"] is None
+    none, _ = run(world(years=TWENTY, dividends_paid={}))
+    assert none["dividends"]["verdict"] == "unknown"
+    assert none["dividends"]["why"] == f"dividends_not_tagged:{TWENTY}"
+    assert out["unknown"] == 1
+
+
+def test_a_failing_dividend_year_beats_an_untagged_one():
+    crit, _ = run(world(years=TWENTY, dividends_paid={2017: 0, 2010: None}))
+    assert crit["dividends"]["verdict"] == "fail"
+    assert crit["dividends"]["why"] == "fails_in:[2017],dividends_not_tagged:[2010]"
+
+
+def test_a_dividend_gap_that_is_not_an_untagged_line_is_named_apart():
+    facts = world(years=TWENTY)
+    facts = [f for f in facts if not (f.line_item == "dividends_paid" and f.fiscal_year == 2010)]
+    crit, _ = run(facts)  # the year has a report but no dividends fact at all
+    assert crit["dividends"]["verdict"] == "unknown"
+    assert crit["dividends"]["why"] == "dividends_not_tagged:[2010]"
 
 
 # ---- EPS growth ------------------------------------------------------------------------------
@@ -207,6 +249,17 @@ def test_an_eps_that_starts_at_or_below_zero_cannot_be_measured():
     crit, _ = run(world(eps_diluted=[0, 0, 0] + [3] * 6 + [4] * 3))
     assert crit["eps_growth"]["verdict"] == "unknown"
     assert crit["eps_growth"]["why"] == "start_eps_not_positive"
+
+
+def test_an_eps_gap_inside_the_window_leaves_the_growth_unknown_and_names_the_culprit():
+    start, _ = run(world(eps_diluted={2013: None}))
+    assert start["eps_growth"]["verdict"] == "unknown"
+    assert start["eps_growth"]["why"] == "no_figure:missing_input:eps_diluted@2013(not_tagged)"
+    end, _ = run(world(eps_diluted={2022: None}))
+    assert end["eps_growth"]["verdict"] == "unknown"
+    assert end["eps_growth"]["why"] == "no_figure:missing_input:eps_diluted@2022(not_tagged)"
+    both, _ = run(world(eps_diluted={2013: None, 2022: None}))
+    assert both["eps_growth"]["verdict"] == "unknown"
 
 
 # ---- PER and price / book --------------------------------------------------------------------
@@ -236,6 +289,7 @@ def test_losses_make_the_per_fail_not_unknown():
     crit, _ = run(world(eps_diluted=[3] * 9 + [-1, -1, -1]))
     assert crit["per"]["verdict"] == "fail"
     assert crit["per"]["figures"]["per3"]["status"] == "not_meaningful"
+    assert crit["per"]["why"] == "denominator<=0:eps_diluted_avg3"
 
 
 @pytest.mark.parametrize("price, equity, verdict", [
@@ -258,7 +312,60 @@ def test_a_negative_equity_fails_the_price_book_and_a_missing_share_count_leaves
     assert unknown["price_book"]["verdict"] == "unknown"
 
 
+def test_a_high_book_value_without_a_per_is_unknown_or_failed_by_the_reason_of_the_per():
+    gap, _ = run(world(equity_attrib={2023: 1000}, eps_diluted={2022: None}))  # P/B 4, no PER
+    assert gap["price_book"]["verdict"] == "unknown"
+    assert gap["price_book"]["why"] == gap["price_book"]["figures"]["per3"]["reason"]
+    losses, _ = run(world(equity_attrib={2023: 1000}, eps_diluted=[3] * 9 + [-1, -1, -1]))
+    assert losses["price_book"]["verdict"] == "fail"
+    assert losses["price_book"]["why"] == "denominator<=0:eps_diluted_avg3"
+
+
+def test_a_low_book_value_passes_even_without_a_per():
+    crit, _ = run(world(equity_attrib={2023: 1000}, eps_diluted={2022: None}), price="15")
+    assert crit["price_book"]["verdict"] == "pass"
+
+
+def test_the_product_is_stated_and_the_fail_reasons_of_the_checks_are_named():
+    crit, _ = run(world(equity_attrib={2023: 2250}), price="45")
+    assert crit["price_book"]["why"] == "per_x_pb=22.50"
+    liq, _ = run(world(total_current_assets={2023: 399}, lt_debt={2023: 201}))
+    assert liq["liquidity"]["verdict"] == "fail"
+    assert liq["liquidity"]["why"] == "fails:current_ratio>=2,long_term_debt<=net_current_assets"
+    assert liq["liquidity"]["figures"]["net_current_assets"]["value"] == D(199)
+
+
+def test_the_summary_counts_the_failed_criteria():
+    _, out = run(world(revenue={2023: 1_000_000_000}, total_current_assets={2023: 100}))
+    assert (out["passed"], out["covered"], out["failed"], out["unknown"]) == (4, 1, 2, 0)
+
+
+def test_an_untagged_long_term_debt_with_interest_reported_is_a_gap_not_a_zero():
+    facts = world(lt_debt={}, interest_expense_debt=[5] * 12)
+    crit, _ = run(facts)
+    liq = crit["liquidity"]
+    assert liq["verdict"] == "unknown"
+    assert liq["why"] == "cannot_check:long_term_debt<=net_current_assets"
+    assert liq["figures"]["long_term_debt"]["reason"] == (
+        "missing_input:lt_debt@2023(not_tagged_but_interest_expense_reported)")
+    low, _ = run(world(lt_debt={}, interest_expense_debt=[5] * 12,
+                       total_current_assets={2023: 399}))
+    assert low["liquidity"]["verdict"] == "fail"  # a failed half beats a half that cannot be checked
+    assert low["liquidity"]["why"] == "fails:current_ratio>=2"
+
+
+def test_the_lag_of_the_latest_filing_is_carried_into_the_output():
+    company = Company("c", "Synth", ticker="SYN", currency="USD", fetched_on="2026-10-21",
+                      detail={"cover_count": COVER, "share_count_check": "ok",
+                              "xbrl_lag": {"form": "10-K", "filed": "2024-02-15"}})
+    out = graham(company, world(), None, usd_book(), today=TODAY)
+    assert out["xbrl_lag"] == {"form": "10-K", "filed": "2024-02-15"}
+    assert out["warnings"] == ["data from the latest filing are missing: the 10-K filed on "
+                               "2024-02-15 is not in the XBRL facts yet"]
+
+
 def test_a_graham_without_annual_figures_is_an_error():
     company = Company("c", "Synth", currency="USD", detail={})
-    with pytest.raises(AnalysisError, match="no annual figures"):
+    with pytest.raises(AnalysisError, match="no annual figures") as err:
         graham(company, [], None, FxBook({}), today=TODAY)
+    assert err.value.code == "no_data"

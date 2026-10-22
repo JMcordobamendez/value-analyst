@@ -560,6 +560,8 @@ def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
     exchange rates. It never touches the network."""
     company = _resolve_stored(ctx, args.company)
     minimum = _decimal_arg(args.min_revenue_eur, "--min-revenue-eur")
+    if minimum <= 0:
+        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()

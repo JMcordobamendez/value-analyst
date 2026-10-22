@@ -1777,16 +1777,6 @@ note = "the lag of the latest filing is not shown"
 
 [[mutation]]
 task = 10
-file = "src/valor/cli.py"
-old = '''    quote = ctx.store.latest_quote(company.company_id)
-    today ='''
-new = '''    quote = None
-    today ='''
-tests = ["tests/test_metrics_cli.py"]
-note = "valor metrics ignores the stored quote"
-
-[[mutation]]
-task = 10
 file = "src/valor/analysis.py"
 old = '"roic_with_leases": partial(returns.roic, with_leases=True),'
 new = '"roic_with_leases": returns.roic,'
@@ -3874,22 +3864,6 @@ note = "twelve years of dividends are enough"
 [[mutation]]
 task = 11
 file = "src/valor/metrics/graham.py"
-old = '        verdict, why = COVERED, f"covered_{len(years)}_of_{need}_years"'
-new = '        verdict, why = PASS, None'
-tests = ["tests/test_graham.py"]
-note = "a short history that always paid counts as a plain pass"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/graham.py"
-old = '_judged(g.opt("dividends_paid", y)))'
-new = 'g.v("dividends_paid", y))'
-tests = ["tests/test_graham.py"]
-note = "an untagged dividend line is a gap instead of none paid"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/graham.py"
 old = 'ending.value * 3 >= first.value * 4'
 new = 'ending.value * 3 > first.value * 4'
 tests = ["tests/test_graham.py"]
@@ -3950,3 +3924,197 @@ old = '    if m.guard:'
 new = '    if False:'
 tests = ["tests/test_graham.py"]
 note = "the PER is computed over an unchecked share count"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = '''every metric of the spec from the stored facts and the latest stored quote."""
+    company = _resolve_stored(ctx, args.company)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = ctx.store.latest_quote(company.company_id)'''
+new = '''every metric of the spec from the stored facts and the latest stored quote."""
+    company = _resolve_stored(ctx, args.company)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = None'''
+tests = ["tests/test_metrics_cli.py"]
+note = "valor metrics ignores the stored quote"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc'''
+new = '''cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+    except AnalysisError as exc:
+        raise CliError("usage", str(exc)) from exc'''
+tests = ["tests/test_metrics_cli.py"]
+note = "every error of the analysis is reported as a usage error"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    if len(years) < need:
+        verdict, why = UNKNOWN, f"{INSUFFICIENT_HISTORY}'''
+new = '''    if len(years) < need and False:
+        verdict, why = UNKNOWN, f"{INSUFFICIENT_HISTORY}'''
+tests = ["tests/test_graham.py"]
+note = "a short history that always paid counts as a plain pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'lambda paid: -paid, g.v("dividends_paid", y))'
+new = 'lambda paid: -paid, _judged(g.opt("dividends_paid", y)))'
+tests = ["tests/test_graham.py"]
+note = "an untagged dividend line is taken as none paid instead of a gap"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    elif failed:
+'''
+new = '''    elif failed and not gaps:
+'''
+tests = ["tests/test_graham.py"]
+note = "a gap in the middle hides a year that already fails"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    if failed:
+        return FAIL, '''
+new = '''    if failed and not unknown:
+        return FAIL, '''
+tests = ["tests/test_graham.py"]
+note = "a half that cannot be checked hides a half that fails"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''culprit = first if first.value is None else ending'''
+new = '''culprit = ending'''
+tests = ["tests/test_graham.py"]
+note = "the EPS growth names the wrong end as the culprit"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''UNKNOWN, f"no_figure:{culprit.reason}"'''
+new = '''FAIL, f"no_figure:{culprit.reason}"'''
+tests = ["tests/test_graham.py"]
+note = "a gap in the EPS makes the growth fail"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''verdict = FAIL if per3.status == Status.NOT_MEANINGFUL else UNKNOWN'''
+new = '''verdict = FAIL'''
+tests = ["tests/test_graham.py"]
+note = "a gap in the PER fails the price-to-book criterion"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''"failed": count[FAIL]'''
+new = '''"failed": 0'''
+tests = ["tests/test_graham.py"]
+note = "the failed criteria are not counted"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''interest.value > 0)'''
+new = '''interest.value < 0)'''
+tests = ["tests/test_graham.py"]
+note = "interest on the debt does not make an untagged long-term debt a gap"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''if untagged and NOT_TAGGED in'''
+new = '''if False and NOT_TAGGED in'''
+tests = ["tests/test_graham.py"]
+note = "an untagged dividend year is not named apart"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''holds = not failed and not gaps'''
+new = '''holds = True'''
+tests = ["tests/test_graham.py"]
+note = "a short history that failed counts as holding"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    count[UNKNOWN] -= count[COVERED]
+'''
+new = '''    pass
+'''
+tests = ["tests/test_graham.py"]
+note = "the covered criteria are counted again as unknown"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    if len(years) < need:
+        verdict, why = UNKNOWN'''
+new = '''    if len(years) < 1:
+        verdict, why = UNKNOWN'''
+tests = ["tests/test_graham.py"]
+note = "a short history is not insufficient"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''"xbrl_lag": lag,'''
+new = '''"xbrl_lag": None,'''
+tests = ["tests/test_graham.py"]
+note = "the lag of the latest filing is dropped"
+
+[[mutation]]
+task = 11
+file = "src/valor/cli.py"
+old = '''    if minimum <= 0:
+        raise CliError("usage", f"--min-revenue-eur'''
+new = '''    if minimum < 0:
+        raise CliError("usage", f"--min-revenue-eur'''
+tests = ["tests/test_graham_cli.py"]
+note = "a minimum of zero is accepted"
+
+[[mutation]]
+task = 11
+file = "src/valor/cli.py"
+old = '''    if minimum <= 0:
+        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)'''
+new = '''    if minimum <= 0:
+        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
+    facts = ctx.store.facts(company.company_id)'''
+tests = ["tests/test_graham_cli.py"]
+note = "valor graham reads figures of every source"
+
+[[mutation]]
+task = 11
+file = "src/valor/cli.py"
+old = '''    quote = ctx.store.latest_quote(company.company_id)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(graham('''
+new = '''    quote = None
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(graham('''
+tests = ["tests/test_graham_cli.py"]
+note = "valor graham ignores the stored quote"
+
+[[mutation]]
+task = 11
+file = "src/valor/cli.py"
+old = '''_fx_book(ctx, company, quote), today=today,
+                     min_revenue_eur'''
+new = '''_fx_book(ctx, company, None), today=today,
+                     min_revenue_eur'''
+tests = ["tests/test_graham_cli.py"]
+note = "valor graham loads no rate for the currency of the quote"
