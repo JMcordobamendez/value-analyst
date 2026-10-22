@@ -56,20 +56,26 @@ candidates = [{ concept = "OperatingIncomeLoss" }]
 [line.interest_expense_debt]
 # InterestExpenseDebt is a note-level figure (Apple rounds it to 100 million and it differs from
 # the income-statement line): it is a fallback only for filers that do not tag InterestExpense.
+# The last two are totals of finance costs, used when the filer tags neither of the first two:
+# a judgement (J), the cover of interest is then computed on a wider figure and says so.
 candidates = [{ concept = "InterestExpense" },
-              { concept = "InterestExpenseDebt" }]
+              { concept = "InterestExpenseDebt" },
+              { concept = "InterestExpenseNonoperating", judgement = true },
+              { concept = "InterestAndDebtExpense", judgement = true }]
 [line.lease_interest]
 candidates = [{ concept = "FinanceLeaseInterestExpense" }]
 [line.other_finance_costs]
 candidates = []
 [line.finance_income]
-candidates = [{ concept = "InvestmentIncomeInterest" }, { concept = "InterestAndOtherIncome" }]
+# The second one also holds other income: a judgement (J).
+candidates = [{ concept = "InvestmentIncomeInterest" }, { concept = "InterestAndOtherIncome", judgement = true }]
 [line.associates_share]
 candidates = [{ concept = "IncomeLossFromEquityMethodInvestments" }]
 [line.pretax_profit]
 candidates = [
   { concept = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest" },
-  { concept = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments" },
+  # Leaves the result of the equity-method investees out, which the first one includes: a judgement.
+  { concept = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments", judgement = true },
 ]
 [line.income_tax]
 candidates = [{ concept = "IncomeTaxExpenseBenefit" }]
@@ -144,9 +150,10 @@ candidates = [{ concept = "FinanceLeaseRightOfUseAsset" }]
 [line.goodwill]
 candidates = [{ concept = "Goodwill" }]
 [line.other_intangibles]
-# Finite-lived intangibles are a part of the total: a fallback when the total is not tagged.
+# Finite-lived intangibles are a part of the total (no indefinite-lived ones): a fallback when the
+# total is not tagged, and a judgement (J).
 candidates = [{ concept = "IntangibleAssetsNetExcludingGoodwill" },
-              { concept = "FiniteLivedIntangibleAssetsNet" }]
+              { concept = "FiniteLivedIntangibleAssetsNet", judgement = true }]
 [line.associates_investments]
 candidates = [{ concept = "EquityMethodInvestments" }]
 [line.other_noncurrent_assets]
@@ -219,7 +226,9 @@ candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { conc
 [line.sbc]
 candidates = [{ concept = "ShareBasedCompensation" }]
 [line.capex_ppe]
-candidates = [{ concept = "PaymentsToAcquirePropertyPlantAndEquipment", sign = -1 }, { concept = "PaymentsToAcquireProductiveAssets", sign = -1 }]
+# The second one covers PP&E and intangibles together: a judgement (J), and the capex of the
+# intangibles is not added to it again (metrics/capex.py, BROAD_CAPEX).
+candidates = [{ concept = "PaymentsToAcquirePropertyPlantAndEquipment", sign = -1 }, { concept = "PaymentsToAcquireProductiveAssets", sign = -1, judgement = true }]
 [line.capex_intangibles]
 candidates = [{ concept = "PaymentsToAcquireIntangibleAssets", sign = -1 }]
 [line.acquisitions]

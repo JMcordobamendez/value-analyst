@@ -194,6 +194,11 @@ class Grid:
     def tagged(self, line: str, year: int) -> bool:
         return self.v(line, year).value is not None
 
+    def concept(self, line: str, year: int) -> str | None:
+        """The concept a figure was read from; None when there is no fact (a gap has no concept)."""
+        fact = self._facts.get((line, year))
+        return None if fact is None else fact.concept
+
     def opt(self, line: str, year: int) -> Val:
         """The figure, or 0 for a line the filer does not tag (the spec: "tratada como 0").
         A year with no filing, a conflict or an unmapped concept is still a gap, never a zero. A

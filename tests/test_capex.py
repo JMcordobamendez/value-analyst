@@ -3,6 +3,7 @@ from decimal import Decimal
 from metric_support import C, grid
 
 from valor.metrics.capex import (
+    CAPEX_DOUBLE_COUNT,
     capex_floor,
     fcf,
     fcf_before_leases,
@@ -214,3 +215,36 @@ def test_a_zero_capex_is_a_real_outlay_of_nothing_not_a_refund():
     out = maintenance_capex(g, 2023)
     assert out.status == Status.OFFICIAL and out.value == 0
     assert out.detail["binding"] == "capex" and "floor_exceeds_capex" in out.notes
+
+
+BROAD = "us-gaap:PaymentsToAcquireProductiveAssets"
+
+
+def broad(**extra):
+    """Capex read from the concept that covers PP&E and intangibles together, a judgement."""
+    ppe = [C(-90, flags=(Flag.JUDGEMENT,), concept=BROAD), C(-100, flags=(Flag.JUDGEMENT,), concept=BROAD)]
+    return grid({"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": ppe,
+                 "dep_ppe": [45, 50], "cfo": [300, 320], **extra}, years=Y)
+
+
+def test_a_capex_read_from_the_wide_concept_is_a_judgement_and_so_is_every_figure_built_on_it():
+    g = broad()
+    assert total_capex(g, 2023).value == 100 and total_capex(g, 2023).mark == "✓J"
+    assert fcf_simple(g, 2023).value == D("220") and fcf_simple(g, 2023).mark == "✓J"
+    assert fcf(g, 2023).value == D("291")  # 320 - maintenance capex 29 (100 - growth 71)
+    assert Flag.JUDGEMENT in fcf(g, 2023).flags
+
+
+def test_the_wide_concept_is_not_added_to_the_intangibles_capex_it_already_contains():
+    g = broad(capex_intangibles=[-15, -20])
+    out = total_capex(g, 2023)
+    assert out.value is None and out.reason == CAPEX_DOUBLE_COUNT == "capex_ppe_includes_intangibles"
+    # the free cash flow and the maintenance capex say why, with the root cause named once
+    for built in (fcf_simple(g, 2023), maintenance_capex(g, 2023), fcf(g, 2023)):
+        assert built.value is None
+        assert built.reason == f"missing_input:capex@2023({CAPEX_DOUBLE_COUNT})", built
+
+
+def test_the_plain_concept_still_adds_the_intangibles_capex():
+    g = base(capex_intangibles=[-15, -20], cfo=[300, 320])
+    assert total_capex(g, 2023).value == 120  # PP&E 100 + intangibles 20: nothing wide, no hole

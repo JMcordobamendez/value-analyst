@@ -10,10 +10,13 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
-from valor.calc import Grid, NotMeaningful, Val, calc, div
+from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
 from valor.model import NOT_TAGGED, Flag
 
 FLOOR_SHARE = Decimal("0.5")  # of the depreciation of PP&E
+# Concepts that already hold the capex of the intangibles: adding the separate line would count it twice.
+BROAD_CAPEX = frozenset({"us-gaap:PaymentsToAcquireProductiveAssets"})
+CAPEX_DOUBLE_COUNT = "capex_ppe_includes_intangibles"
 
 
 def _plain(amount: Decimal) -> str:
@@ -26,6 +29,8 @@ def _flagged(val: Val, note: str) -> Val:
 
 def total_capex(g: Grid, y: int) -> Val:
     """PP&E plus capitalised intangibles, as a positive amount (the chart stores outflows < 0)."""
+    if g.concept("capex_ppe", y) in BROAD_CAPEX and g.tagged("capex_intangibles", y):
+        return missing(f"capex@{y}", CAPEX_DOUBLE_COUNT)
     return calc(f"capex@{y}", lambda ppe, intangibles: -ppe - intangibles,
                 g.v("capex_ppe", y), g.opt("capex_intangibles", y))
 

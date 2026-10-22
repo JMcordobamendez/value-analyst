@@ -4900,3 +4900,43 @@ old = '''(-?\d+(?:\.\d+)?)")'''
 new = '''(-?\d+\.\d+)")'''
 tests = ["tests/test_report.py"]
 note = "an integer product of PER and P/B stays raw"
+
+[[mutation]]
+task = 15
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "FiniteLivedIntangibleAssetsNet", judgement = true }'
+new = '{ concept = "FiniteLivedIntangibleAssetsNet" }'
+tests = ["tests/test_chart.py"]
+note = "the finite-lived intangibles lose their judgement mark"
+
+[[mutation]]
+task = 15
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "PaymentsToAcquireProductiveAssets", sign = -1, judgement = true }'
+new = '{ concept = "PaymentsToAcquireProductiveAssets", sign = -1 }'
+tests = ["tests/test_chart.py"]
+note = "the wide capex concept loses its judgement mark"
+
+[[mutation]]
+task = 15
+file = "src/valor/metrics/capex.py"
+old = 'if g.concept("capex_ppe", y) in BROAD_CAPEX and g.tagged("capex_intangibles", y):'
+new = 'if g.concept("capex_ppe", y) in BROAD_CAPEX and False:'
+tests = ["tests/test_capex.py"]
+note = "the intangibles capex is added to a capex that already contains it"
+
+[[mutation]]
+task = 15
+file = "src/valor/metrics/capex.py"
+old = 'if g.concept("capex_ppe", y) in BROAD_CAPEX and g.tagged("capex_intangibles", y):'
+new = 'if g.tagged("capex_intangibles", y):'
+tests = ["tests/test_capex.py"]
+note = "any filer with intangibles capex loses its total capex, not only the wide-concept ones"
+
+[[mutation]]
+task = 15
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "InterestAndDebtExpense", judgement = true }'
+new = '{ concept = "InterestAndDebtExpense" }'
+tests = ["tests/test_chart.py"]
+note = "a total of interest and debt costs is used without the judgement mark"

@@ -399,3 +399,34 @@ def test_marketable_securities_is_ambiguous_for_both_lines_in_the_us_gaap_mappin
     _, mapping = load_us_gaap()
     for line in ("marketable_current", "marketable_noncurrent"):
         assert mapping.ambiguous_for(line) == ("us-gaap:MarketableSecurities",), line
+
+
+def test_the_four_concepts_that_measure_something_else_than_their_line_are_judgements():
+    _, mapping = load_us_gaap()
+
+    def candidate(line, concept):
+        return next(c for c in mapping.for_line(line) if c.concept == f"us-gaap:{concept}")
+
+    wide = [("other_intangibles", "FiniteLivedIntangibleAssetsNet"),
+            ("finance_income", "InterestAndOtherIncome"),
+            ("capex_ppe", "PaymentsToAcquireProductiveAssets"),
+            ("pretax_profit", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterest"
+                              "AndIncomeLossFromEquityMethodInvestments")]
+    for line, concept in wide:
+        assert candidate(line, concept).judgement, (line, concept)
+    # the usual concept of each line stays plain, and ranks first
+    for line, usual in [("other_intangibles", "IntangibleAssetsNetExcludingGoodwill"),
+                        ("finance_income", "InvestmentIncomeInterest"),
+                        ("capex_ppe", "PaymentsToAcquirePropertyPlantAndEquipment"),
+                        ("pretax_profit", "IncomeLossFromContinuingOperationsBeforeIncomeTaxes"
+                                          "ExtraordinaryItemsNoncontrollingInterest")]:
+        first = mapping.for_line(line)[0]
+        assert first.concept == f"us-gaap:{usual}" and not first.judgement and first.rank == 0
+
+
+def test_the_two_totals_of_interest_are_judgement_fallbacks_after_the_plain_concepts():
+    _, mapping = load_us_gaap()
+    got = [(c.concept, c.judgement) for c in mapping.for_line("interest_expense_debt")]
+    assert got == [("us-gaap:InterestExpense", False), ("us-gaap:InterestExpenseDebt", False),
+                   ("us-gaap:InterestExpenseNonoperating", True),
+                   ("us-gaap:InterestAndDebtExpense", True)]

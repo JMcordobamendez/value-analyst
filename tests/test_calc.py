@@ -282,3 +282,11 @@ def test_only_the_annual_duration_facts_of_a_year_give_its_start():
     assert g.period_start(2023) == "2023-01-01"  # the quarter does not pull it back
     assert g.period_start(2024) is None  # the year after the only start has none
     assert g.period_start(2022) is None
+
+
+def test_the_grid_says_which_concept_a_figure_was_read_from_and_none_when_there_is_no_figure():
+    g = Grid(facts_of({"capex_ppe": {2022: None, 2023: -5}}))
+    assert g.concept("capex_ppe", 2023) == "us-gaap:capex_ppe"
+    assert g.concept("capex_ppe", 2022) is None  # a gap has no concept
+    assert g.concept("cfo", 2023) is None  # a line the filer does not tag
+    assert g.concept("capex_ppe", 1999) is None  # a year with no report

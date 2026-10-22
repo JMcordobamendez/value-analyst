@@ -177,3 +177,10 @@ def test_the_lease_judgement_flag_needs_both_lease_lines_to_be_untagged():
 def test_the_ex_leases_ratio_names_its_denominator():
     out = net_debt_ebit_ex_leases(lines(lease_interest=[3, 100]), 2023)  # 100 - 100 = 0
     assert out.reason == "denominator<=0:ebit_without_leases"
+
+
+def test_an_interest_cover_built_on_a_total_of_finance_costs_is_a_judgement():
+    total = [C(3, flags=(Flag.JUDGEMENT,)), C(4, flags=(Flag.JUDGEMENT,))]
+    out = interest_cover(lines(interest_expense_debt=total), 2023)
+    assert out.value == 25 and out.mark == "✓J"  # 100 / 4, and the mark says it is a total
+    assert interest_cover(lines(), 2023).mark == "✓"  # InterestExpense itself stays plain

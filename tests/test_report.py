@@ -1332,3 +1332,8 @@ def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
     order = list(report_tables(*args))
     assert order == list(TABLE_ORDER)
     assert order[order.index("accounts_cf") + 1] == "restatements"
+
+
+def test_a_judgement_mark_is_printed_beside_the_figure_as_it_comes():
+    assert figure(cell(3000000, "✓J"), "millions", Notes()) == "3,0 ✓J"
+    assert figure(cell("0.0725", "QJ"), "pct", Notes()) == "7,3 % QJ"

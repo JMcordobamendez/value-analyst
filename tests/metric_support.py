@@ -19,6 +19,7 @@ class C:
     status: Status = Status.OFFICIAL
     flags: tuple[Flag, ...] = ()
     reason: str | None = None
+    concept: str | None = None  # the concept it was read from; by default ``us-gaap:<line>``
 
 
 def one_fact(line: str, year: int, cell: Any, first: int) -> Fact:
@@ -31,7 +32,8 @@ def one_fact(line: str, year: int, cell: Any, first: int) -> Fact:
         return Fact("t", line, year, end, Source.SEC_XBRL, status, reason=c.reason or NOT_TAGGED,
                     flags=c.flags)
     return Fact("t", line, year, end, Source.SEC_XBRL, c.status, value=Decimal(str(c.value)),
-                unit="USD", currency="USD", document="DOC", concept=f"us-gaap:{line}", flags=c.flags)
+                unit="USD", currency="USD", document="DOC", concept=c.concept or f"us-gaap:{line}",
+                flags=c.flags)
 
 
 def facts_of(lines: Mapping[str, Mapping[int, Any] | Sequence[Any]], *,
