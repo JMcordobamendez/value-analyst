@@ -1,0 +1,264 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from metric_support import facts_of
+
+from valor.analysis import AnalysisError
+from valor.fx import FxBook
+from valor.metrics.graham import graham
+from valor.store import Company, QuoteRow
+
+D = Decimal
+YEARS = list(range(2012, 2024))
+TODAY = date(2024, 4, 5)
+COVER = {"status": "ok", "shares": "100", "as_of": "2023-12-15"}
+
+
+def usd_book(rate="1.25"):
+    """A USD rate every five days around 2023: the average of that year is the rate itself."""
+    day, rows = date(2022, 12, 20), []
+    while day <= date(2024, 4, 5):
+        rows.append((day, D(rate)))
+        day += timedelta(days=5)
+    return FxBook({"USD": rows})
+
+
+def world(years=YEARS, **lines):
+    """A synthetic company that sits exactly on the edge of every criterion: revenue 2,400 M EUR
+    at 1.25, a current ratio of 2, long-term debt equal to the net current assets, EPS 3 then 4
+    (a third of growth is 4 over 3), a PER of 10 and a P/B of 4/3."""
+    n = len(years)
+    base = {
+        "revenue": [3_000_000_000] * n, "total_current_assets": [400] * n,
+        "total_current_liabilities": [200] * n, "lt_debt": [200] * n,
+        "net_profit_attrib": [50] * n, "dividends_paid": [-10] * n,
+        "eps_diluted": [3] * (n - 3) + [4] * 3, "equity_attrib": [3000] * n}
+    for line, given in lines.items():
+        if isinstance(given, dict) and given:  # {year: figure}: change those years only
+            by_year = dict(zip(years, base[line], strict=True))
+            base[line] = [given.get(y, by_year[y]) for y in years]
+        else:  # a whole series, or {}: the filer does not tag the line at all
+            base[line] = given
+    return facts_of(base, years=years)
+
+
+def run(facts=None, *, price="40", currency="USD", check="ok", cover=COVER, fx=None, **kw):
+    """``graham`` on a synthetic company with a hand-given price; returns the criteria by id."""
+    company = Company("c", "Synth", ticker="SYN", currency=currency, fetched_on="2026-10-21",
+                      detail={"cover_count": cover, "share_count_check": check,
+                              "last_annual": {"filed": "2024-02-15"}})
+    quote = None if price is None else QuoteRow(
+        "c", "2024-04-01T10:00:00", "manual", D(price), currency, "2024-03-31", None,
+        {"reason": None})
+    out = graham(company, facts or world(), quote, fx or usd_book(), today=TODAY, **kw)
+    return {c["id"]: c for c in out["criteria"]}, out
+
+
+def verdicts(crit):
+    return {k: v["verdict"] for k, v in crit.items()}
+
+
+def test_a_company_on_the_edge_of_every_criterion_passes_six_and_covers_the_dividends():
+    crit, out = run()
+    assert list(crit) == ["size", "liquidity", "earnings", "dividends", "eps_growth", "per", "price_book"]
+    assert verdicts(crit) == {
+        "size": "pass", "liquidity": "pass", "earnings": "pass", "dividends": "covered",
+        "eps_growth": "pass", "per": "pass", "price_book": "pass"}
+    assert (out["passed"], out["covered"], out["failed"], out["unknown"], out["of"]) == (6, 1, 0, 0, 7)
+    assert out["last_fiscal_year"] == 2023 and out["minimum_revenue_eur_millions"] == "2000"
+    assert crit["size"]["figures"]["revenue_eur"]["value"] == D(2_400_000_000)
+    assert crit["per"]["figures"]["per3"]["value"] == D(10)  # 40 over the mean of 4, 4, 4
+    assert crit["price_book"]["figures"]["price_book"]["value"].quantize(D("0.0001")) == D("1.3333")
+
+
+# ---- size ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("revenue, verdict", [(2_500_000_000, "pass"), (2_499_999_999, "fail")])
+def test_the_size_edge_is_two_thousand_million_euros_at_the_average_rate(revenue, verdict):
+    crit, _ = run(world(revenue={2023: revenue}))
+    assert crit["size"]["verdict"] == verdict
+    assert crit["size"]["figures"]["revenue_eur"]["mark"] == "Q"
+
+
+def test_the_minimum_is_configurable_and_stated():
+    crit, out = run(min_revenue_eur=D(2500))
+    assert crit["size"]["verdict"] == "fail" and out["minimum_revenue_eur_millions"] == "2500"
+    crit, _ = run(world(revenue={2023: 2_000_000_000}), currency="EUR")
+    assert crit["size"]["verdict"] == "pass"
+    assert crit["size"]["figures"]["revenue_eur"]["mark"] == "✓"
+
+
+def test_without_an_exchange_rate_the_size_is_unknown_not_a_guess():
+    crit, _ = run(fx=FxBook({}))
+    assert crit["size"]["verdict"] == "unknown"
+    assert crit["size"]["why"].startswith("fx_unavailable:USD@2023-01-01")
+
+
+def test_a_fiscal_start_that_is_not_known_leaves_the_size_unknown_not_failed():
+    crit, out = run(world(years=[2023], eps_diluted=[4]))  # no earlier balance sheet to date the start from
+    assert crit["size"]["verdict"] == "unknown"
+    assert crit["size"]["why"] == "fiscal_start_unknown:2023"
+    assert out["unknown"] >= 1
+
+
+# ---- current ratio and long-term debt --------------------------------------------------------
+
+
+@pytest.mark.parametrize("assets, debt, verdict", [
+    (400, 200, "pass"),   # ratio 2 and debt equal to the net current assets: both at the edge
+    (399, 190, "fail"),   # ratio 1.995
+    (400, 201, "fail"),   # debt 1 above the net current assets
+])
+def test_the_liquidity_edges(assets, debt, verdict):
+    crit, _ = run(world(total_current_assets={2023: assets}, lt_debt={2023: debt}))
+    assert crit["liquidity"]["verdict"] == verdict
+
+
+def test_the_liquidity_checks_name_which_half_failed():
+    crit, _ = run(world(total_current_assets={2023: 399}, lt_debt={2023: 190}))
+    assert crit["liquidity"]["checks"] == {
+        "current_ratio>=2": False, "long_term_debt<=net_current_assets": True}
+
+
+def test_an_untagged_long_term_debt_is_zero_with_a_judgement_flag():
+    crit, _ = run(world(lt_debt={}))
+    debt = crit["liquidity"]["figures"]["long_term_debt"]
+    assert crit["liquidity"]["verdict"] == "pass" and debt["value"] == 0
+    assert "judgement" in debt["flags"] and "assumed_zero:lt_debt@2023" in debt["notes"]
+
+
+def test_a_missing_current_asset_figure_leaves_the_liquidity_unknown():
+    crit, _ = run(world(total_current_assets={}))
+    assert crit["liquidity"]["verdict"] == "unknown"
+
+
+# ---- earnings and dividends ------------------------------------------------------------------
+
+
+def test_the_earnings_criterion_looks_at_the_last_ten_years_only():
+    profits = [-5] + [50] * 11  # a loss in 2012, before the window of the last ten
+    crit, _ = run(world(net_profit_attrib=profits))
+    assert crit["earnings"]["verdict"] == "pass" and crit["earnings"]["years"] == list(range(2014, 2024))
+
+
+def test_a_zero_or_negative_year_fails_the_earnings_and_is_named():
+    profits = [50] * 12
+    profits[YEARS.index(2016)] = 0
+    crit, _ = run(world(net_profit_attrib=profits))
+    assert crit["earnings"]["verdict"] == "fail" and crit["earnings"]["why"] == "fails_in:[2016]"
+
+
+def test_a_year_without_a_figure_leaves_the_earnings_unknown_unless_another_year_fails():
+    crit, _ = run(world(net_profit_attrib={2019: None}))
+    assert crit["earnings"]["verdict"] == "unknown" and crit["earnings"]["why"] == "no_figure_in:[2019]"
+
+
+def test_a_short_history_that_always_earned_is_covered_not_passed():
+    years = list(range(2016, 2024))
+    crit, _ = run(world(years=years))
+    assert crit["earnings"]["verdict"] == "covered" and crit["earnings"]["years"] == years
+    assert crit["earnings"]["why"] == "covered_8_of_10_years"
+    loss, _ = run(world(years=years, net_profit_attrib=[50] * 7 + [-1]))
+    assert loss["earnings"]["verdict"] == "fail"
+
+
+def test_dividends_pass_only_with_twenty_years_of_data():
+    twenty = list(range(2004, 2024))
+    crit, out = run(world(years=twenty))
+    assert crit["dividends"]["verdict"] == "pass" and len(crit["dividends"]["years"]) == 20
+    assert out["passed"] == 7 and out["covered"] == 0
+    short, _ = run()
+    assert short["dividends"]["verdict"] == "covered"
+    assert short["dividends"]["why"] == "covered_12_of_20_years"
+
+
+def test_a_year_without_dividends_fails_and_an_untagged_line_counts_as_none_paid():
+    paid = [-10] * 12
+    paid[5] = 0
+    crit, _ = run(world(dividends_paid=paid))
+    assert crit["dividends"]["verdict"] == "fail" and crit["dividends"]["why"] == "fails_in:[2017]"
+    none, _ = run(world(dividends_paid={}))
+    assert none["dividends"]["verdict"] == "fail"
+    cell = none["dividends"]["series"]["2023"]
+    assert cell["value"] == 0 and "judgement" in cell["flags"]
+
+
+# ---- EPS growth ------------------------------------------------------------------------------
+
+
+def test_exactly_a_third_of_growth_in_the_three_year_averages_passes():
+    crit, _ = run()
+    fig = crit["eps_growth"]["figures"]
+    assert (fig["eps_avg_start"]["value"], fig["eps_avg_end"]["value"]) == (D(3), D(4))
+    assert crit["eps_growth"]["years"] == list(range(2012, 2024))
+    just_below = [3] * 9 + [4, 4, 3]  # the end sum is 11: 33 < 36
+    assert run(world(eps_diluted=just_below))[0]["eps_growth"]["verdict"] == "fail"
+
+
+def test_the_eps_growth_needs_twelve_years():
+    crit, _ = run(world(years=YEARS[1:]))
+    assert crit["eps_growth"]["verdict"] == "unknown"
+    assert crit["eps_growth"]["why"].startswith("insufficient_history")
+
+
+def test_an_eps_that_starts_at_or_below_zero_cannot_be_measured():
+    crit, _ = run(world(eps_diluted=[0, 0, 0] + [3] * 6 + [4] * 3))
+    assert crit["eps_growth"]["verdict"] == "unknown"
+    assert crit["eps_growth"]["why"] == "start_eps_not_positive"
+
+
+# ---- PER and price / book --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("price, verdict", [("60", "pass"), ("60.04", "fail")])
+def test_the_per_edge_is_fifteen_times_the_three_year_average_earnings(price, verdict):
+    # mean EPS 4: PER = price / 4, so 60 is exactly 15 and 60.04 is 15.01
+    crit, _ = run(price=price)
+    assert crit["per"]["verdict"] == verdict
+
+
+def test_the_per_is_refused_when_the_share_count_or_a_split_makes_it_incomparable():
+    crit, _ = run(check="jump")
+    assert crit["per"]["verdict"] == "unknown"
+    assert crit["per"]["why"] == "per_share_refused:share_count_check:jump"
+
+
+def test_without_a_stored_quote_the_per_and_the_price_book_are_unknown():
+    crit, out = run(price=None)
+    assert crit["per"]["verdict"] == crit["price_book"]["verdict"] == "unknown"
+    assert crit["per"]["why"] == "missing_input:price(quote_not_stored)"
+    assert out["passed"] == 4  # size, liquidity, earnings, EPS growth
+
+
+def test_losses_make_the_per_fail_not_unknown():
+    crit, _ = run(world(eps_diluted=[3] * 9 + [-1, -1, -1]))
+    assert crit["per"]["verdict"] == "fail"
+    assert crit["per"]["figures"]["per3"]["status"] == "not_meaningful"
+
+
+@pytest.mark.parametrize("price, equity, verdict", [
+    ("15", 1000, "pass"),      # P/B exactly 1.5
+    ("15.1", 1000, "pass"),    # P/B 1.51, but PER 3.775 x 1.51 is far below 22.5
+    ("45", 2250, "pass"),      # P/B 2, PER 11.25: the product is exactly 22.5
+    ("45.01", 2250, "fail"),   # just above
+    ("40", 1000, "fail"),      # P/B 4, PER 10: 40
+    ("60", 3900, "fail"),      # P/B 1.54 and PER 15: the product, 23.08, does not rescue it
+    ("60.03", 4002, "pass"),   # P/B exactly 1.5 (the PER, 15.0075, fails on its own)
+])
+def test_the_price_book_edge_and_the_alternative_product(price, equity, verdict):
+    crit, _ = run(world(equity_attrib={2023: equity}), price=price)
+    assert crit["price_book"]["verdict"] == verdict
+
+
+def test_a_negative_equity_fails_the_price_book_and_a_missing_share_count_leaves_it_unknown():
+    assert run(world(equity_attrib={2023: -5}))[0]["price_book"]["verdict"] == "fail"
+    unknown, _ = run(cover={"status": "not_available"})
+    assert unknown["price_book"]["verdict"] == "unknown"
+
+
+def test_a_graham_without_annual_figures_is_an_error():
+    company = Company("c", "Synth", currency="USD", detail={})
+    with pytest.raises(AnalysisError, match="no annual figures"):
+        graham(company, [], None, FxBook({}), today=TODAY)

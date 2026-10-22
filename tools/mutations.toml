@@ -3822,3 +3822,131 @@ old = 'original_text = (f"{spanish(value / scale, places)} "'
 new = 'original_text = (f"{spanish(value, places)} "'
 tests = ["tests/test_report.py"]
 note = "a basis-unknown original is not scaled to millions"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'revenue.value >= minimum * MILLION'
+new = 'revenue.value > minimum * MILLION'
+tests = ["tests/test_graham.py"]
+note = "the size edge is exclusive"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'r >= CURRENT_RATIO_MIN'
+new = 'r > CURRENT_RATIO_MIN'
+tests = ["tests/test_graham.py"]
+note = "a current ratio of exactly 2 does not pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'else debt.value <= net_current.value)}'
+new = 'else debt.value < net_current.value)}'
+tests = ["tests/test_graham.py"]
+note = "long-term debt equal to the net current assets does not pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'v.value <= 0]'
+new = 'v.value < 0]'
+tests = ["tests/test_graham.py"]
+note = "a year with zero profit does not fail the earnings"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'EARNINGS_YEARS = 10'
+new = 'EARNINGS_YEARS = 5'
+tests = ["tests/test_graham.py"]
+note = "the earnings look at five years instead of ten"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'DIVIDEND_YEARS = 20'
+new = 'DIVIDEND_YEARS = 10'
+tests = ["tests/test_graham.py"]
+note = "twelve years of dividends are enough"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '        verdict, why = COVERED, f"covered_{len(years)}_of_{need}_years"'
+new = '        verdict, why = PASS, None'
+tests = ["tests/test_graham.py"]
+note = "a short history that always paid counts as a plain pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '_judged(g.opt("dividends_paid", y)))'
+new = 'g.v("dividends_paid", y))'
+tests = ["tests/test_graham.py"]
+note = "an untagged dividend line is a gap instead of none paid"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'ending.value * 3 >= first.value * 4'
+new = 'ending.value * 3 > first.value * 4'
+tests = ["tests/test_graham.py"]
+note = "exactly a third of growth does not pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '    if first.value <= 0:'
+new = '    if first.value < 0:'
+tests = ["tests/test_graham.py"]
+note = "growth from a zero EPS is measured"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'per3.value <= PER_MAX'
+new = 'per3.value < PER_MAX'
+tests = ["tests/test_graham.py"]
+note = "a PER of exactly 15 does not pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '    if per3.status == Status.NOT_MEANINGFUL:  # losses: "PER <= 15" is not met'
+new = '    if False:  # losses'
+tests = ["tests/test_graham.py"]
+note = "a loss-making company has an unknown PER instead of a failed one"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'pb.value <= PB_MAX'
+new = 'pb.value < PB_MAX'
+tests = ["tests/test_graham.py"]
+note = "a P/B of exactly 1.5 goes to the product"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'PB_MAX = Decimal("1.5")'
+new = 'PB_MAX = Decimal("1.6")'
+tests = ["tests/test_graham.py"]
+note = "the P/B limit is 1.6"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = 'product <= PER_PB_MAX'
+new = 'product < PER_PB_MAX'
+tests = ["tests/test_graham.py"]
+note = "a product of exactly 22.5 does not pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '    if m.guard:'
+new = '    if False:'
+tests = ["tests/test_graham.py"]
+note = "the PER is computed over an unchecked share count"

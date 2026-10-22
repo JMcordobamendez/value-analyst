@@ -28,6 +28,7 @@ from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
+from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
 from valor.normalise import NormaliseError
 from valor.overrides import (
@@ -552,6 +553,19 @@ def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
         _emit(compare(entries, not_covered, today=today))
+
+
+def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: the seven defensive criteria of Graham from the stored figures, quote and
+    exchange rates. It never touches the network."""
+    company = _resolve_stored(ctx, args.company)
+    minimum = _decimal_arg(args.min_revenue_eur, "--min-revenue-eur")
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = ctx.store.latest_quote(company.company_id)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(graham(company, facts, quote, _fx_book(ctx, company, quote), today=today,
+                     min_revenue_eur=minimum))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
 
@@ -638,6 +652,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("company")
     s.add_argument("peers", nargs="+", help="companies already fetched")
     s.set_defaults(func=cmd_compare)
+    s = sub.add_parser("graham", help="the seven defensive criteria of Graham, from stored data")
+    s.add_argument("company")
+    s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
+                   help="the size criterion, in millions of euros (default 2000)")
+    s.set_defaults(func=cmd_graham)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     return p

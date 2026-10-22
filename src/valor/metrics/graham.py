@@ -1,0 +1,209 @@
+"""The seven defensive criteria of Graham, from the stored figures and the stored quote.
+
+Each criterion answers ``pass``, ``fail`` or ``unknown``; the criteria that ask for many years
+also answer ``covered`` ("it holds in the N years we have", fewer than asked): never a plain yes
+on a history shorter than the rule. Nothing is estimated: a gap in the years of a criterion makes
+it ``unknown`` unless another year already fails it. The size criterion converts the revenue to
+euros at the average rate of the fiscal year, so it needs the stored exchange rates.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from valor.analysis import AnalysisError
+from valor.calc import Grid, Val, calc, div, missing
+from valor.fx import FxBook
+from valor.metrics import eur
+from valor.metrics import market as mk
+from valor.metrics.blocks import _judged
+from valor.metrics.ratios import current_ratio
+from valor.model import INSUFFICIENT_HISTORY, Fact, Status
+from valor.store import Company, QuoteRow
+
+PASS, FAIL, UNKNOWN, COVERED = "pass", "fail", "unknown", "covered"
+MIN_REVENUE_EUR = Decimal(2000)  # millions of euros
+EARNINGS_YEARS = 10
+DIVIDEND_YEARS = 20
+GROWTH_YEARS = 12  # ten years of growth between two three-year averages
+PER_MAX = Decimal(15)
+PB_MAX = Decimal("1.5")
+PER_PB_MAX = Decimal("22.5")
+CURRENT_RATIO_MIN = Decimal(2)
+MILLION = Decimal(1_000_000)
+
+
+def _criterion(id_: str, label: str, verdict: str, why: str | None = None, *,
+               years: list[int], figures: Mapping[str, Val] | None = None,
+               **extra: Any) -> dict[str, Any]:
+    return {"id": id_, "label": label, "verdict": verdict, "why": why, "years": years,
+            "figures": {k: v.as_dict() for k, v in (figures or {}).items()}, **extra}
+
+
+def _all_hold(checks: Mapping[str, bool | None]) -> tuple[str, str | None]:
+    """False anywhere fails; otherwise a check that could not be made leaves it unknown."""
+    failed = [k for k, ok in checks.items() if ok is False]
+    unknown = [k for k, ok in checks.items() if ok is None]
+    if failed:
+        return FAIL, "fails:" + ",".join(failed)
+    if unknown:
+        return UNKNOWN, "cannot_check:" + ",".join(unknown)
+    return PASS, None
+
+
+def _holds(val: Val, test: Callable[[Decimal], bool]) -> bool | None:
+    return None if val.value is None else test(val.value)
+
+
+def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> dict[str, Any]:
+    label = f"Tamaño: ventas de al menos {format(minimum, 'f')} millones de euros"
+    revenue = eur.flow_eur(g, last, g.v("revenue", last), company.currency, fx)
+    if revenue.value is None:
+        return _criterion("size", label, UNKNOWN, revenue.reason, years=[last],
+                          figures={"revenue_eur": revenue})
+    verdict = PASS if revenue.value >= minimum * MILLION else FAIL
+    return _criterion("size", label, verdict, years=[last], figures={"revenue_eur": revenue})
+
+
+def liquidity(g: Grid, last: int) -> dict[str, Any]:
+    ratio = current_ratio(g, last)
+    debt = _judged(g.opt("lt_debt", last))
+    net_current = calc(f"net_current_assets@{last}", lambda assets, debts: assets - debts,
+                       g.v("total_current_assets", last), g.v("total_current_liabilities", last))
+    checks = {
+        "current_ratio>=2": _holds(ratio, lambda r: r >= CURRENT_RATIO_MIN),
+        "long_term_debt<=net_current_assets": (
+            None if debt.value is None or net_current.value is None
+            else debt.value <= net_current.value)}
+    verdict, why = _all_hold(checks)
+    return _criterion("liquidity", "Liquidez: ratio corriente de al menos 2 y deuda a largo plazo "
+                      "no superior al activo corriente neto", verdict, why, years=[last],
+                      figures={"current_ratio": ratio, "long_term_debt": debt,
+                               "net_current_assets": net_current}, checks=checks)
+
+
+def _window(g: Grid, last: int, need: int) -> list[int]:
+    return [y for y in range(last - need + 1, last + 1) if g.first_year and y >= g.first_year]
+
+
+def every_year(id_: str, label: str, g: Grid, last: int, need: int,
+               series: Callable[[Grid, int], Val]) -> dict[str, Any]:
+    """The figure must be positive in each of the last ``need`` years. With fewer years of data
+    the answer is ``covered``, not ``pass``."""
+    years = _window(g, last, need)
+    cells = {y: series(g, y) for y in years}
+    failed = [y for y, v in cells.items() if v.value is not None and v.value <= 0]
+    gaps = [y for y, v in cells.items() if v.value is None]
+    if failed:
+        verdict, why = FAIL, f"fails_in:{failed}"
+    elif gaps:
+        verdict, why = UNKNOWN, f"no_figure_in:{gaps}"
+    elif len(years) >= need:
+        verdict, why = PASS, None
+    else:
+        verdict, why = COVERED, f"covered_{len(years)}_of_{need}_years"
+    return _criterion(id_, label, verdict, why, years=years,
+                      series={str(y): v.as_dict() for y, v in cells.items()})
+
+
+def _dividends(g: Grid, y: int) -> Val:
+    return calc(f"dividends_paid_amount@{y}", lambda paid: -paid,
+                _judged(g.opt("dividends_paid", y)))
+
+
+def _sum3(name: str, g: Grid, last: int) -> Val:
+    """The EPS of three consecutive fiscal years added up (the average is this over 3)."""
+    return calc(name, lambda a, b, c: a + b + c,
+                *(g.v("eps_diluted", y) for y in (last - 2, last - 1, last)))
+
+
+def _average(total: Val, name: str) -> Val:
+    return calc(name, lambda s: s / 3, total)
+
+
+def eps_growth(g: Grid, last: int) -> dict[str, Any]:
+    label = "Crecimiento del BPA de al menos un tercio en 10 años (medias de 3 años)"
+    years = _window(g, last, GROWTH_YEARS)
+    if len(years) < GROWTH_YEARS:
+        return _criterion("eps_growth", label, UNKNOWN,
+                          f"{INSUFFICIENT_HISTORY}:needs_{GROWTH_YEARS}_years_has_{len(years)}",
+                          years=years)
+    first, ending = _sum3("eps_sum_start", g, years[2]), _sum3("eps_sum_end", g, last)
+    figures = {"eps_avg_start": _average(first, "eps_avg_start"),
+               "eps_avg_end": _average(ending, "eps_avg_end")}
+    if first.value is None or ending.value is None:
+        culprit = first if first.value is None else ending
+        return _criterion("eps_growth", label, UNKNOWN, f"no_figure:{culprit.reason}", years=years,
+                          figures=figures)
+    if first.value <= 0:
+        return _criterion("eps_growth", label, UNKNOWN, "start_eps_not_positive", years=years,
+                          figures=figures)
+    # A third of growth, without dividing the sums: 4/3 of the start sum, exactly.
+    verdict = PASS if ending.value * 3 >= first.value * 4 else FAIL
+    return _criterion("eps_growth", label, verdict, years=years, figures=figures)
+
+
+def _per3(g: Grid, last: int, m: mk.Market) -> Val:
+    if m.guard:
+        return missing(f"per3@{last}", f"per_share_refused:{m.guard}")
+    return calc(f"per3@{last}", lambda price, avg: div(price, avg, "eps_diluted_avg3"), m.price,
+                _average(_sum3("eps_sum_3", g, last), "eps_avg_3"))
+
+
+def per(per3: Val, last: int) -> dict[str, Any]:
+    label = "PER no superior a 15 sobre la media de 3 años del BPA"
+    figures = {"per3": per3}
+    if per3.value is not None:
+        return _criterion("per", label, PASS if per3.value <= PER_MAX else FAIL, years=[last],
+                          figures=figures)
+    if per3.status == Status.NOT_MEANINGFUL:  # losses: "PER <= 15" is not met
+        return _criterion("per", label, FAIL, per3.reason, years=[last], figures=figures)
+    return _criterion("per", label, UNKNOWN, per3.reason, years=[last], figures=figures)
+
+
+def price_book(g: Grid, last: int, m: mk.Market, per3: Val) -> dict[str, Any]:
+    label = "Precio / valor contable no superior a 1,5, o PER x P/VC no superior a 22,5"
+    pb = mk.price_book(g, last, m)
+    figures = {"price_book": pb, "per3": per3}
+    if pb.value is not None and pb.value <= PB_MAX:
+        return _criterion("price_book", label, PASS, years=[last], figures=figures)
+    if pb.value is None:
+        verdict = FAIL if pb.status == Status.NOT_MEANINGFUL else UNKNOWN
+        return _criterion("price_book", label, verdict, pb.reason, years=[last], figures=figures)
+    if per3.value is None:  # the book value is too high on its own: the product is needed
+        verdict = FAIL if per3.status == Status.NOT_MEANINGFUL else UNKNOWN
+        return _criterion("price_book", label, verdict, per3.reason, years=[last], figures=figures)
+    product = per3.value * pb.value
+    return _criterion("price_book", label, PASS if product <= PER_PB_MAX else FAIL,
+                      f"per_x_pb={format(product, 'f')}", years=[last], figures=figures)
+
+
+def graham(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
+           today: date, min_revenue_eur: Decimal = MIN_REVENUE_EUR) -> dict[str, Any]:
+    g = Grid(facts, (company.detail or {}).get("basis_events", ()))
+    if not g.years:
+        raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
+    last = g.years[-1]
+    m = mk.build_market(company, quote, fx, today)
+    per3 = _per3(g, last, m)
+    criteria = [
+        size(g, last, company, fx, min_revenue_eur),
+        liquidity(g, last),
+        every_year("earnings", "Beneficios positivos en cada uno de los últimos 10 años", g, last,
+                   EARNINGS_YEARS, lambda grid, y: grid.v("net_profit_attrib", y)),
+        every_year("dividends", "Dividendos pagados sin interrupción durante 20 años", g, last,
+                   DIVIDEND_YEARS, _dividends),
+        eps_growth(g, last),
+        per(per3, last),
+        price_book(g, last, m, per3),
+    ]
+    count = {v: sum(c["verdict"] == v for c in criteria) for v in (PASS, COVERED, FAIL, UNKNOWN)}
+    return {"company": company.name, "ticker": company.ticker, "currency": company.currency,
+            "last_fiscal_year": last, "period_end": g.period_end(last),
+            "minimum_revenue_eur_millions": format(min_revenue_eur, "f"),
+            "price": m.price.as_dict(), "criteria": criteria,
+            "passed": count[PASS], "covered": count[COVERED], "failed": count[FAIL],
+            "unknown": count[UNKNOWN], "of": len(criteria)}
