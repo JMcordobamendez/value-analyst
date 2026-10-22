@@ -1,0 +1,144 @@
+from decimal import Decimal
+
+from metric_support import C, grid
+
+from valor.metrics.capex import (
+    capex_floor,
+    fcf,
+    fcf_before_leases,
+    fcf_minus_sbc,
+    fcf_simple,
+    growth_capex,
+    lease_principal,
+    maintenance_capex,
+    total_capex,
+)
+from valor.model import Flag, Status
+
+D = Decimal
+Y = [2022, 2023]
+
+
+def base(**extra):
+    """Revenue 800 -> 1000 and PP&E 280 -> 360 (ratios 0.35 and 0.36), capex 100, depreciation 50."""
+    return grid({"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -100],
+                 "dep_ppe": [45, 50], **extra}, years=Y)
+
+
+def test_the_growth_capex_is_the_average_ratio_of_ppe_to_revenue_times_the_revenue_increase():
+    out = growth_capex(base(), 2023)
+    assert out.value == D("71")  # (0.35 + 0.36) / 2 x 200: not the closing ratio (72)
+    assert out.inputs == ("ppe_net@2022", "ppe_net@2023", "revenue@2022", "revenue@2023")
+
+
+def test_the_maintenance_capex_is_capex_less_growth_and_is_always_an_estimate():
+    out = maintenance_capex(base(), 2023)
+    assert out.value == D("29")  # 100 - 71, above the floor of 25
+    assert Flag.ESTIMATE in out.flags and out.mark == "✓E"
+    assert out.detail == {"capex": "100", "growth": "71", "floor": "25", "binding": "growth"}
+
+
+def test_the_floor_of_half_the_ppe_depreciation_applies_when_growth_eats_the_capex():
+    g = base(dep_ppe=[45, 100])
+    out = maintenance_capex(g, 2023)
+    assert out.value == D("50") and out.detail["binding"] == "floor"
+
+
+def test_when_the_floor_exceeds_the_capex_the_maintenance_is_the_capex_and_it_is_flagged():
+    g = grid({"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -30],
+              "dep_ppe": [45, 100]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.value == D("30") and out.detail["binding"] == "capex"
+    assert "floor_exceeds_capex" in out.notes and Flag.JUDGEMENT in out.flags
+
+
+def test_with_falling_revenue_there_is_no_growth_capex_and_all_the_capex_is_maintenance():
+    g = grid({"revenue": [1000, 800], "ppe_net": [360, 300], "capex_ppe": [-90, -100],
+              "dep_ppe": [45, 50]}, years=Y)
+    assert growth_capex(g, 2023).value == 0
+    assert maintenance_capex(g, 2023).value == 100
+
+
+def test_intangibles_capex_is_split_with_its_own_ratio_when_the_filer_gives_the_balance():
+    g = base(capex_intangibles=[-15, -20], other_intangibles=[80, 120])
+    assert total_capex(g, 2023).value == 120
+    out = growth_capex(g, 2023)
+    assert out.value == D("71") + D("22")  # intangibles ratio (0.1 + 0.12) / 2 x 200
+    assert maintenance_capex(g, 2023).value == D("27")  # 120 - 93
+
+
+def test_without_the_intangibles_balance_the_total_capex_uses_the_ppe_ratio_and_is_flagged():
+    g = base(capex_intangibles=[-15, -20])
+    out = maintenance_capex(g, 2023)
+    assert out.value == D("49")  # 120 - 71
+    assert "growth_capex_on_total_capex_with_ppe_ratio" in out.notes
+    assert Flag.JUDGEMENT in out.flags
+
+
+def test_untagged_intangibles_capex_is_zero_and_needs_no_flag():
+    g = base()
+    assert total_capex(g, 2023).value == 100
+    assert Flag.JUDGEMENT not in maintenance_capex(g, 2023).flags
+
+
+def test_the_floor_falls_back_on_total_depreciation_less_the_other_amortisations():
+    g = grid({"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -100],
+              "da_total": [90, 80], "amort_acquired_intangibles": [8, 10],
+              "amort_other": [4, 5], "dep_rou": [14, 15]}, years=Y)
+    floor = capex_floor(g, 2023)
+    assert floor.value == D("25") and Flag.JUDGEMENT in floor.flags  # 0.5 x (80 - 30)
+    assert floor.notes == ("floor_from_da_total",)
+    neither = capex_floor(grid({"revenue": [1, 2]}, years=Y), 2023)
+    assert neither.value is None and neither.reason.startswith("missing_input:da_total@2023")
+
+
+def test_a_non_positive_revenue_makes_the_ratio_meaningless():
+    g = grid({"revenue": [0, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -100],
+              "dep_ppe": [45, 50]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.status == Status.NOT_MEANINGFUL
+    assert out.reason == "input_not_meaningful:growth_capex@2023(denominator<=0:revenue)"
+
+
+def test_the_first_year_has_no_opening_balance_so_no_maintenance_capex():
+    out = maintenance_capex(base(), 2022)
+    assert out.reason == "insufficient_history:ppe_net@2021"
+
+
+def fcf_lines(**extra):
+    return base(cfo=[140, 150], sbc=[10, 12], lease_principal_paid=[-8, -10], **extra)
+
+
+def test_the_fcf_is_cfo_less_lease_principal_less_maintenance_capex():
+    g = fcf_lines()
+    assert lease_principal(g, 2023).value == 10  # stored as an outflow, used as a positive
+    out = fcf(g, 2023)
+    assert out.value == D("111") and out.mark == "✓E"  # 150 - 10 - 29
+    assert fcf_before_leases(g, 2023).value == D("121")  # 150 - 29
+
+
+def test_the_simple_fcf_uses_total_capex_and_is_not_an_estimate():
+    out = fcf_simple(fcf_lines(), 2023)
+    assert out.value == D("40") and out.mark == "✓"  # 150 - 100 - 10
+
+
+def test_the_fcf_less_sbc_subtracts_the_stock_compensation():
+    assert fcf_minus_sbc(fcf_lines(), 2023).value == D("99")  # 111 - 12
+
+
+def test_a_company_without_lease_principal_has_a_zero_term_and_the_note_says_so():
+    g = base(cfo=[140, 150])
+    out = fcf(g, 2023)
+    assert out.value == D("121") and "assumed_zero:lease_principal_paid@2023" in out.notes
+
+
+def test_the_fcf_is_missing_when_cash_from_operations_is_not_tagged():
+    g = base(cfo=[140, None])
+    assert fcf(g, 2023).reason == "missing_input:cfo@2023(not_tagged)"
+
+
+def test_a_conflicting_capex_is_never_replaced_by_zero():
+    g = grid({"revenue": [800, 1000], "ppe_net": [280, 360], "dep_ppe": [45, 50],
+              "capex_ppe": [-90, C(None, Status.CONFLICT, reason="conflict:concepts")]},
+             years=Y)
+    assert total_capex(g, 2023).reason == "missing_input:capex_ppe@2023(conflict:concepts)"

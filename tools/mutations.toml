@@ -790,3 +790,92 @@ old = '{ concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }'
 new = '{ concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true, tied = true }'
 tests = ["tests/test_chart.py"]
 note = "the pre-2018 non-current concept ties with the debt-only variant instead of ranking last"
+
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'return ratio * max(revenue1 - revenue0, Decimal(0))'
+new = 'return ratio * (revenue1 - revenue0)'
+tests = ["tests/test_capex.py"]
+note = "falling revenue produces a negative growth capex"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'ratio = (div(stock0, revenue0, "revenue") + div(stock1, revenue1, "revenue")) / 2'
+new = 'ratio = div(stock1, revenue1, "revenue")'
+tests = ["tests/test_capex.py"]
+note = "the growth ratio uses only the closing year"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'lambda c, gr, fl: min(c, max(c - gr, fl))'
+new = 'lambda c, gr, fl: max(c - gr, fl)'
+tests = ["tests/test_capex.py"]
+note = "the maintenance capex may exceed the capex when the floor does"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'lambda c, gr, fl: min(c, max(c - gr, fl))'
+new = 'lambda c, gr, fl: min(c, c - gr)'
+tests = ["tests/test_capex.py"]
+note = "the floor is ignored"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'FLOOR_SHARE = Decimal("0.5")'
+new = 'FLOOR_SHARE = Decimal("1")'
+tests = ["tests/test_capex.py"]
+note = "the floor is the whole depreciation, not half"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = '    return _flagged(ppe, "growth_capex_on_total_capex_with_ppe_ratio")'
+new = '    return ppe'
+tests = ["tests/test_capex.py"]
+note = "the total-capex fallback is not flagged"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'lambda cfo, lease, maintenance: cfo - lease - maintenance'
+new = 'lambda cfo, lease, maintenance: cfo + lease - maintenance'
+tests = ["tests/test_capex.py"]
+note = "lease principal is added to the free cash flow"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'lambda cfo, capex, lease: cfo - capex - lease'
+new = 'lambda cfo, capex, lease: cfo - capex'
+tests = ["tests/test_capex.py"]
+note = "the simple FCF forgets the leases"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = 'for y in years[-5:]]),'
+new = 'for y in years[-4:]]),'
+tests = ["tests/test_windows.py"]
+note = "the short window covers four years"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = '    while used and used[0][1].value is None and (used[0][1].reason or "").startswith('
+new = '    while used and used[0][1].value is None and (used[0][1].reason or "").startswith("never") and ('
+tests = ["tests/test_windows.py"]
+note = "leading years without a report no longer shorten the window"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = 'if not WINDOW_MIN <= judgement <= len(years):'
+new = 'if not 1 <= judgement <= len(years):'
+tests = ["tests/test_windows.py"]
+note = "a judgement window shorter than seven years is accepted"

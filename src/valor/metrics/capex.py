@@ -1,0 +1,104 @@
+"""Maintenance capex (Greenwald) and the free cash flow built on it.
+
+Growth capex = average of (net stock / revenue) over the opening and closing year x the increase
+in revenue (0 when revenue falls). Maintenance capex = capex - growth capex, with a floor of
+half the depreciation of PP&E, and never more than the capex itself. Always an estimate.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from decimal import Decimal
+
+from valor.calc import Grid, Val, calc, div
+from valor.model import NOT_TAGGED, Flag
+
+FLOOR_SHARE = Decimal("0.5")  # of the depreciation of PP&E
+
+
+def _plain(amount: Decimal) -> str:
+    return format(amount.normalize(), "f")
+
+
+def _flagged(val: Val, note: str) -> Val:
+    return replace(val, flags=val.flags | {Flag.JUDGEMENT}, notes=(*val.notes, note))
+
+
+def total_capex(g: Grid, y: int) -> Val:
+    """PP&E plus capitalised intangibles, as a positive amount (the chart stores outflows < 0)."""
+    return calc(f"capex@{y}", lambda ppe, intangibles: -ppe - intangibles,
+                g.v("capex_ppe", y), g.opt("capex_intangibles", y))
+
+
+def _growth_on(g: Grid, y: int, stock: str, name: str) -> Val:
+    def growth(stock0: Decimal, stock1: Decimal, revenue0: Decimal, revenue1: Decimal) -> Decimal:
+        ratio = (div(stock0, revenue0, "revenue") + div(stock1, revenue1, "revenue")) / 2
+        return ratio * max(revenue1 - revenue0, Decimal(0))
+
+    return calc(f"{name}@{y}", growth, g.v(stock, y - 1), g.v(stock, y),
+                g.v("revenue", y - 1), g.v("revenue", y))
+
+
+def growth_capex(g: Grid, y: int) -> Val:
+    ppe = _growth_on(g, y, "ppe_net", "growth_capex")
+    if not g.tagged("capex_intangibles", y):
+        return ppe
+    if g.tagged("other_intangibles", y - 1) and g.tagged("other_intangibles", y):
+        return calc(f"growth_capex@{y}", lambda a, b: a + b, ppe,
+                    _growth_on(g, y, "other_intangibles", "growth_capex_intangibles"))
+    return _flagged(ppe, "growth_capex_on_total_capex_with_ppe_ratio")
+
+
+def capex_floor(g: Grid, y: int) -> Val:
+    name = f"capex_floor@{y}"
+    if g.v("dep_ppe", y).reason == NOT_TAGGED:
+        return calc(name, lambda total, acquired, other, rou: FLOOR_SHARE * (total - acquired - other - rou),
+                    g.v("da_total", y), g.opt("amort_acquired_intangibles", y),
+                    g.opt("amort_other", y), g.opt("dep_rou", y),
+                    flags=[Flag.JUDGEMENT], notes=["floor_from_da_total"])
+    return calc(name, lambda depreciation: FLOOR_SHARE * depreciation, g.v("dep_ppe", y))
+
+
+def maintenance_capex(g: Grid, y: int) -> Val:
+    capex, growth, floor = total_capex(g, y), growth_capex(g, y), capex_floor(g, y)
+    result = calc(f"maintenance_capex@{y}", lambda c, gr, fl: min(c, max(c - gr, fl)),
+                  capex, growth, floor, flags=[Flag.ESTIMATE])
+    if result.value is None:
+        return result
+    assert capex.value is not None and growth.value is not None and floor.value is not None
+    if floor.value > capex.value:
+        binding, flags, notes = "capex", result.flags | {Flag.JUDGEMENT}, (
+            *result.notes, "floor_exceeds_capex")
+    else:
+        binding = "growth" if capex.value - growth.value >= floor.value else "floor"
+        flags, notes = result.flags, result.notes
+    detail = {"capex": _plain(capex.value), "growth": _plain(growth.value),
+              "floor": _plain(floor.value), "binding": binding}
+    return replace(result, flags=flags, notes=notes, detail=detail)
+
+
+def lease_principal(g: Grid, y: int) -> Val:
+    """Principal paid on leases, a positive amount. 0 for a filer that does not tag it: under US
+    GAAP the operating leases are not in financing activities."""
+    return calc(f"lease_principal@{y}", lambda paid: -paid, g.opt("lease_principal_paid", y))
+
+
+def fcf(g: Grid, y: int) -> Val:
+    """Cash from operations - lease principal paid - maintenance capex (an estimate)."""
+    return calc(f"fcf@{y}", lambda cfo, lease, maintenance: cfo - lease - maintenance,
+                g.v("cfo", y), lease_principal(g, y), maintenance_capex(g, y))
+
+
+def fcf_before_leases(g: Grid, y: int) -> Val:
+    return calc(f"fcf_before_leases@{y}", lambda cfo, maintenance: cfo - maintenance,
+                g.v("cfo", y), maintenance_capex(g, y))
+
+
+def fcf_simple(g: Grid, y: int) -> Val:
+    """Cash from operations - total capex - lease principal: nothing estimated."""
+    return calc(f"fcf_simple@{y}", lambda cfo, capex, lease: cfo - capex - lease,
+                g.v("cfo", y), total_capex(g, y), lease_principal(g, y))
+
+
+def fcf_minus_sbc(g: Grid, y: int) -> Val:
+    return calc(f"fcf_minus_sbc@{y}", lambda free, sbc: free - sbc, fcf(g, y), g.v("sbc", y))
