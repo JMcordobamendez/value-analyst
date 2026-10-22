@@ -121,7 +121,6 @@ def test_without_an_interim_report_the_note_says_so_instead_of_a_table(capsys, t
     assert not any(name.startswith("latest_") for name in out["order"])
 
 
-
 def test_the_day_given_to_every_calculation_is_the_exchange_day_not_the_utc_one(
         capsys, env, monkeypatch):
     fetched(capsys, env)
@@ -159,3 +158,12 @@ def test_the_price_ratios_are_those_of_the_stored_quote_as_metrics_prints_them(c
     no_shares = "missing_input:shares(cover_share_count_not_available)"
     assert metrics["market"]["market_cap"]["reason"] == no_shares
     assert "- [1] missing_input:shares(cover_share_count_not_available)" in out["tables"]["market"]
+
+
+def test_the_accounts_are_asked_for_as_many_years_as_the_metrics(capsys, env, monkeypatch):
+    fetched(capsys, env)
+    seen = []
+    real = cli._accounts
+    monkeypatch.setattr(cli, "_accounts", lambda *a: (seen.append(a[2]), real(*a))[1])
+    run(capsys, env, "report-tables", "ACME", "--years", "12")
+    assert seen == [12]  # a history longer than 10 years must not lose columns

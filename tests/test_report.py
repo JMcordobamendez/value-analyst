@@ -1062,7 +1062,7 @@ def graham_stub():
         crit("earnings", "Beneficios", "unknown", short + "9_of_10_years", range(2015, 2024),
              holds=True),
         crit("eps_growth", "Crecimiento", "fail", short + "9_of_12_years,fails_in:[2016]",
-             range(2015, 2024), holds=False),
+             range(2015, 2024), holds=False, eps_avg_start=cell("3.2"), eps_avg_end=cell("4.9")),
         crit("liquidity", "Liquidez", "fail", "fails:current_ratio>=2", [2023],
              current_ratio=cell("1.5"), long_term_debt=cell(80_000_000, "✓J"),
              net_current_assets=cell(-17_000_000)),
@@ -1095,8 +1095,8 @@ def test_the_graham_table_lists_the_verdicts_the_figures_and_the_years():
             "| 2015-2023 (9) |") in text
     assert ("| Huecos | Desconocido | — | insufficient_history:4_of_10_years,no_figure_in:[2021] "
             "| 2020-2023 (4) |") in text
-    assert ("| Crecimiento | No cumple | — | insufficient_history:9_of_12_years,fails_in:[2016] "
-            "| 2015-2023 (9) |") in text
+    assert ("| Crecimiento | No cumple | BPA medio inicial 3,20 ✓; BPA medio final 4,90 ✓ "
+            "| insufficient_history:9_of_12_years,fails_in:[2016] | 2015-2023 (9) |") in text
     assert ("| Liquidez | No cumple | Ratio corriente 1,5x ✓; Deuda a largo plazo (M USD) 80,0 ✓J; "
             "Activo corriente neto (M USD) -17,0 ✓ | fails:current_ratio>=2 | 2023 (1) |") in text
     assert ("| PER | Desconocido | PER sobre el BPA medio de 3 años — [1] "
@@ -1109,11 +1109,26 @@ def test_the_graham_table_lists_the_verdicts_the_figures_and_the_years():
     assert "| Tamaño | Cumple | Ventas (M EUR) 2.500,0 Q | — | — |" in graham_table(empty)
 
 
+def test_the_graham_figures_take_the_currency_of_the_data_and_the_kind_of_each_figure():
+    stub = graham_stub()
+    stub["currency"] = "EUR"
+    per = next(c for c in stub["criteria"] if c["id"] == "per")
+    per["figures"] = {"per3": cell("12.25", "Q")}
+    text = graham_table(stub)
+    assert "Deuda a largo plazo (M EUR) 80,0 ✓J; Activo corriente neto (M EUR) -17,0 ✓" in text
+    assert "USD" not in text
+    assert ("| PER | Desconocido | PER sobre el BPA medio de 3 años 12,3x Q "
+            "| per_share_refused:share_count_check:jump | 2023 (1) |") in text
+
+
 def test_the_graham_product_of_per_and_price_book_is_in_spanish_format_never_a_raw_decimal():
     text = graham_table(graham_stub())
     assert ("| Valor contable | No cumple | Precio / valor contable 49,5x Q; PER sobre el BPA medio "
             "de 3 años 38,1x Q | per_x_pb=1.886,8 | 2023 (1) |") in text
     assert "1886.75" not in text
+    whole = graham_stub()
+    next(c for c in whole["criteria"] if c["id"] == "price_book")["why"] = "per_x_pb=30"
+    assert "| per_x_pb=30,0 |" in graham_table(whole)
 
 
 def test_a_hand_price_is_said_under_the_graham_table_when_per_or_price_book_use_it():
@@ -1210,6 +1225,23 @@ def test_each_row_of_the_comparison_is_shown_in_its_own_kind():
     for key, unit in ids.items():
         shown = "1,5x ✓" if unit == "x" else "150,0 % ✓"
         assert f"| {key} | {shown} |" in lines
+
+
+def test_a_negative_value_of_a_row_that_is_not_net_debt_keeps_its_sign_and_is_not_net_cash():
+    ids = ("per", "ev_ebit", "price_book", "interest_cover", "current_ratio")
+    rows = [{"id": key, "label": key, "kind": "ratio", "values": [cell("-1.5")]} for key in ids]
+    rows += [{"id": key, "label": key, "kind": "amount", "values": [cell(-5_000_000_000)]}
+             for key in ("revenue", "fcf", "ebit")]
+    rows.append({"id": "roic", "label": "roic", "kind": "ratio", "values": [cell("-0.015")]})
+    stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
+            "rows": rows, "not_covered": []}
+    lines = compare_table(stub).splitlines()
+    for key in ids:
+        assert f"| {key} | -1,5x ✓ |" in lines
+    for key in ("revenue", "fcf", "ebit"):
+        assert f"| {key} | -5.000,0 ✓ |" in lines
+    assert "| roic | -1,5 % ✓ |" in lines
+    assert "Caja neta" not in "\n".join(lines)
 
 
 def test_the_text_of_the_comparison_cannot_close_an_anchor_or_break_a_row():

@@ -4788,3 +4788,115 @@ old = "price_valued |= criterion"
 new = "price_valued = criterion"
 tests = ["tests/test_report.py"]
 note = "only the last criterion decides whether the price is said"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = "restrict_years(_accounts(ctx, company, args.years)"
+new = "restrict_years(_accounts(ctx, company, 10)"
+tests = ["tests/test_report_cli.py"]
+note = "the accounts are asked for 10 years whatever --years says"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"eps_growth": (("eps_avg_start", "BPA medio inicial", "plain"),'''
+new = '''"eps_growth": (("eps_avg_start", "BPA medio inicial", "millions"),'''
+tests = ["tests/test_report.py"]
+note = "the initial EPS average of the Graham table is scaled as an amount"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("eps_avg_end", "BPA medio final", "plain")'''
+new = '''("eps_avg_end", "BPA medio final", "millions")'''
+tests = ["tests/test_report.py"]
+note = "the final EPS average of the Graham table is scaled as an amount"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"BPA medio inicial"'''
+new = '''"BPA inicial"'''
+tests = ["tests/test_report.py"]
+note = "the initial EPS average of the Graham table has another label"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"BPA medio final"'''
+new = '''"BPA final"'''
+tests = ["tests/test_report.py"]
+note = "the final EPS average of the Graham table has another label"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"per": (("per3", "PER sobre el BPA medio de 3 años", "times"),),'''
+new = '''"per": (("per3", "PER sobre el BPA medio de 3 años", "plain"),),'''
+tests = ["tests/test_report.py"]
+note = "the PER criterion of the Graham table is shown with two decimals"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "label.format(c=result.get('currency'))"
+new = "label.format(c='USD')"
+tests = ["tests/test_report.py"]
+note = "the Graham amounts name another currency than the data's"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''COMPARE_AMOUNTS.get(row["id"], "millions")'''
+new = '''COMPARE_AMOUNTS.get(row["id"], "net_millions")'''
+tests = ["tests/test_report.py"]
+note = "every amount of the comparison is shown as net cash when negative"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"interest_cover": "times"'''
+new = '''"interest_cover": "net_times"'''
+tests = ["tests/test_report.py"]
+note = "a negative interest cover of the comparison is shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"current_ratio": "times"'''
+new = '''"current_ratio": "net_times"'''
+tests = ["tests/test_report.py"]
+note = "a negative current ratio of the comparison is shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"per": "times"'''
+new = '''"per": "net_times"'''
+tests = ["tests/test_report.py"]
+note = "a negative PER of the comparison is shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"ev_ebit": "times"'''
+new = '''"ev_ebit": "net_times"'''
+tests = ["tests/test_report.py"]
+note = "a negative EV/EBIT of the comparison is shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"price_book": "times"'''
+new = '''"price_book": "net_times"'''
+tests = ["tests/test_report.py"]
+note = "a negative price to book of the comparison is shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''(-?\d+(?:\.\d+)?)")'''
+new = '''(-?\d+\.\d+)")'''
+tests = ["tests/test_report.py"]
+note = "an integer product of PER and P/B stays raw"
