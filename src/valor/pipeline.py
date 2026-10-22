@@ -213,8 +213,9 @@ def _store_run(
     except ValueError as exc:  # e.g. a year out of range: the input, not the program
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts, identity_results = check_integrity(result.facts, chart, mapping)
-    facts = derive(facts)  # after the checks: a derived total never counts as passing one
-    interim_facts = derive(result.interim)
+    # after the checks: a derived total never counts as passing one
+    interim_facts = derive(result.interim, elsewhere=facts)
+    facts = derive(facts, elsewhere=result.interim)
     gaps = extension_gaps(raw_all, overrides)
 
     fiscal_years = sorted({f.fiscal_year for f in facts})

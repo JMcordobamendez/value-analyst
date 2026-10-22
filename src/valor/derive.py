@@ -15,10 +15,15 @@ all run AFTER the integrity checks, so a derived total can never count as passin
   total (``ProfitLoss``), which is what a filer with minorities that reports only the two shares
   looks like (Walmart).
 
-A component that is absent because the filer does not tag it is simply not part of the sum; a
-component that exists but is unusable (in conflict, unmapped by a removed override) makes the
-sum refused, never zero: a debt total that silently leaves out a conflicting part is worse than
-no total.
+A component the filer does not tag in ANY period of its data (annual and interim together: a
+tagging habit is one fact) is simply not part of the sum. One it tags in other periods but not
+in this one is a gap, not a zero: the sum is still made but carries the judgement mark and
+``detail.absent`` names what is missing (for the borrowings, one family of three rows, total,
+commercial paper and other, a filer that moves from the total to its parts misses nothing, and
+the family counts as absent only when none of its members is present). A component that exists
+but is unusable (in conflict, unmapped by a removed override) makes the sum refused, never zero,
+and so do contradictory inputs (borrowings below their own commercial paper, a negative
+liability): a debt total that silently leaves out a conflicting part is worse than no total.
 """
 
 from __future__ import annotations
@@ -95,6 +100,10 @@ def _refused(line: str, template: Fact, why: str) -> Fact:
                 flags=tuple(f for f in template.flags if f == Flag.INTERIM))
 
 
+BORROWINGS = ("st_borrowings_total", "commercial_paper", "st_borrowings_other")
+BORROWINGS_FAMILY = "short_term_borrowings"
+
+
 def _short_term_debt(by_line: dict[str, Fact], template: Fact,
                      tagged_elsewhere: set[str]) -> Fact | None:
     total = by_line.get("st_borrowings_total")
@@ -102,13 +111,17 @@ def _short_term_debt(by_line: dict[str, Fact], template: Fact,
              else ["commercial_paper", "st_borrowings_other"]) + ["lt_debt_current"]
     parts: list[tuple[str, Fact]] = []
     absent: list[str] = []
+    family_here = any(_state(by_line.get(n)) == "ok" for n in BORROWINGS)
+    if not family_here and any(n in tagged_elsewhere for n in BORROWINGS):
+        absent.append(BORROWINGS_FAMILY)  # the whole family is a gap, not each of its members
     for name in names:
         state = _state(by_line.get(name))
         if state == "unusable":
             return _refused("st_debt", template, f"component_unusable:{name}")
         if state == "ok":
             parts.append((name, by_line[name]))
-        elif name in tagged_elsewhere:  # tagged in other periods, so zero here is a guess
+        # tagged in other periods, so zero here is a guess (a borrowings member only if the family is here)
+        elif name in tagged_elsewhere and (family_here or name not in BORROWINGS):
             absent.append(name)
     if _state(total) == "unusable":
         return _refused("st_debt", template, "component_unusable:st_borrowings_total")
@@ -172,23 +185,24 @@ def _net_profit(by_line: dict[str, Fact], template: Fact) -> Fact | None:
                   attributable.value + minorities.value)  # type: ignore[union-attr, operator]
 
 
-def derive(facts: Iterable[Fact]) -> list[Fact]:
+def derive(facts: Iterable[Fact], elsewhere: Iterable[Fact] = ()) -> list[Fact]:
     """The same facts with the derivable gaps filled in. A period is one group (its start and
-    end), so annual and interim figures, balances and flows are derived apart."""
+    end), so annual and interim figures, balances and flows are derived apart. ``elsewhere`` are
+    the facts of the other list (annual for interim and the reverse): they only tell which lines
+    the filer tags, never become part of a sum."""
     facts = list(facts)
     groups: dict[tuple[bool, str | None, str], dict[str, Fact]] = {}
     for f in facts:
         groups.setdefault((Flag.INTERIM in f.flags, f.period_start, f.period_end), {})[
             f.line_item] = f
 
-    tagged: set[tuple[bool, str]] = {  # lines the filer tags in some period: absent is then a gap
-        (Flag.INTERIM in f.flags, f.line_item) for f in facts if _state(f) != "absent"}
+    tagged = {f.line_item for f in [*facts, *elsewhere]  # tagged in some period: absent is a gap
+              if _state(f) != "absent"}
 
     made: dict[tuple[bool, str | None, str, str], Fact] = {}
     for (interim, start, end), by_line in groups.items():
         template = next(iter(by_line.values()))
-        elsewhere = {line for (was_interim, line) in tagged if was_interim == interim}
-        for line, build in (("st_debt", lambda b, t=template, e=elsewhere: _short_term_debt(b, t, e)),
+        for line, build in (("st_debt", lambda b, t=template: _short_term_debt(b, t, tagged)),
                             ("total_liabilities", lambda b, t=template: _total_liabilities(b, t)),
                             ("net_profit", lambda b, t=template: _net_profit(b, t))):
             if not _needs(by_line.get(line)):

@@ -1547,3 +1547,28 @@ def test_fetch_derives_the_interim_balances_too(capsys, tmp_path):
     [debt] = [f for f in interim if f.line_item == "st_debt" and f.period_end == "2022-06-30"]
     assert debt.value == Decimal(5_000_000) and Flag.INTERIM in debt.flags
     assert "derived" in debt.detail
+
+
+def test_fetch_tells_the_interim_sum_what_the_annual_reports_tag(capsys, tmp_path):
+    from factories import acme_interim_rows
+    q3 = dict(accn="0000999999-22-000003", fy=2022, filed="2022-08-01", fp="Q3", form="10-Q",
+              unit="USD", end="2022-06-30")
+    rows = acme_rows() + acme_interim_rows() + [
+        dict(concept="CommercialPaper", val=3_000_000, **q3),
+        dict(concept="LongTermDebtCurrent", val=2_000_000, **q3),
+        dict(concept="OtherShortTermBorrowings", val=400_000, accn=ACCN[2021], fy=2021,
+             filed=FILED[2021], unit="USD", end="2021-09-30")]
+    seed_tickers(tmp_path / "data" / "cache", [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(tmp_path / "data" / "cache", cik=ACME_CIK, name="Acme Corp", ticker="ACME",
+             sic="3571", facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    from valor.cli import build_context
+    from valor.config import load_config
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        interim = ctx.store.facts("sec:0000999999", interim=True)
+    finally:
+        ctx.store.close()
+    [debt] = [f for f in interim if f.line_item == "st_debt" and f.period_end == "2022-06-30"]
+    assert debt.detail["absent"] == ["st_borrowings_other"] and Flag.JUDGEMENT in debt.flags

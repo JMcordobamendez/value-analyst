@@ -305,7 +305,7 @@ def test_a_component_tagged_in_other_periods_but_absent_here_makes_the_sum_a_jud
     now = debt_lines(lt_debt_current=500)
     debt = get(derive([*prior, *now]), "st_debt")
     assert debt.value == 500 * M and Flag.JUDGEMENT in debt.flags
-    assert debt.detail["absent"] == ["commercial_paper"]  # the other family was never tagged
+    assert debt.detail["absent"] == ["short_term_borrowings"]  # the family, not each member
 
 
 def test_a_component_the_filer_never_tags_counts_as_zero_without_a_judgement():
@@ -314,10 +314,63 @@ def test_a_component_the_filer_never_tags_counts_as_zero_without_a_judgement():
     assert "absent" not in debt.detail
 
 
-def test_a_component_in_the_interim_data_does_not_make_the_annual_sum_a_judgement():
+def test_a_component_tagged_only_in_the_interim_data_still_counts_as_tagged():
     quarter = bs("commercial_paper", 9_000, end="2024-03-30", flags=(Flag.INTERIM,))
     debt = get(derive([*debt_lines(lt_debt_current=500), quarter]), "st_debt")
-    assert Flag.JUDGEMENT not in debt.flags
+    assert Flag.JUDGEMENT in debt.flags and debt.detail["absent"] == ["short_term_borrowings"]
+
+
+def test_the_tagging_habit_of_the_other_list_is_given_to_derive_apart():
+    annual = [bs("st_borrowings_other", 348, end="2023-12-31", year=2023),
+              bs("commercial_paper", 4_209, end="2023-12-31", year=2023)]
+    quarter = [bs("commercial_paper", 250, end="2024-03-30", flags=(Flag.INTERIM,)),
+               bs("lt_debt_current", 4_493, end="2024-03-30", flags=(Flag.INTERIM,))]
+    alone = get(derive(quarter), "st_debt", end="2024-03-30", interim=True)
+    assert "absent" not in alone.detail
+    told = get(derive(quarter, elsewhere=annual), "st_debt", end="2024-03-30", interim=True)
+    assert told.detail["absent"] == ["st_borrowings_other"] and Flag.JUDGEMENT in told.flags
+
+
+def test_a_filer_moving_from_the_borrowings_total_to_its_parts_is_not_missing_anything():
+    before = [replace(f, period_end="2022-09-30", fiscal_year=2022)
+              for f in debt_lines(st_borrowings_total=3_000, lt_debt_current=500)]
+    now = debt_lines(commercial_paper=2_000, st_borrowings_other=100, lt_debt_current=500)
+    debt = get(derive([*before, *now]), "st_debt")
+    assert debt.value == 2_600 * M and Flag.JUDGEMENT not in debt.flags
+    assert "absent" not in debt.detail
+
+
+def test_a_borrowings_total_tagged_before_and_nothing_of_the_family_now_is_a_judgement():
+    before = [replace(f, period_end="2022-09-30", fiscal_year=2022)
+              for f in debt_lines(st_borrowings_total=3_000)]
+    debt = get(derive([*before, *debt_lines(lt_debt_current=500)]), "st_debt")
+    assert debt.value == 500 * M and Flag.JUDGEMENT in debt.flags
+    assert debt.detail["absent"] == ["short_term_borrowings"]
+
+
+def test_a_conflicting_component_in_another_period_still_counts_as_tagged():
+    before = [replace(f, period_end="2022-09-30", fiscal_year=2022) for f in debt_lines()]
+    before[3] = Fact("c", "commercial_paper", 2022, "2022-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                     reason="conflict:concepts")
+    debt = get(derive([*before, *debt_lines(lt_debt_current=500)]), "st_debt")
+    assert Flag.JUDGEMENT in debt.flags
+
+
+def test_an_unusable_total_liabilities_and_equity_refuses_the_liabilities_with_its_reason():
+    lines = liabilities_lines(total_equity=30)
+    lines[1] = Fact("c", "total_liabilities_and_equity", 2023, "2023-09-30", Source.SEC_XBRL,
+                    Status.CONFLICT, reason="conflict:concepts")
+    total = get(derive(lines), "total_liabilities")
+    assert (total.status, total.reason) == (
+        Status.MISSING, "component_unusable:total_liabilities_and_equity")
+
+
+def test_an_unusable_attributable_equity_refuses_the_liabilities_with_its_reason():
+    lines = liabilities_lines(total_liabilities_and_equity=100)
+    lines[3] = Fact("c", "equity_attrib", 2023, "2023-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                    reason="conflict:concepts")
+    total = get(derive(lines), "total_liabilities")
+    assert (total.status, total.reason) == (Status.MISSING, "component_unusable:equity_attrib")
 
 
 def test_a_derived_figure_of_a_statement_that_fails_an_identity_carries_which_ones():
