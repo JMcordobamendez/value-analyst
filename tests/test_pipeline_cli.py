@@ -1609,3 +1609,4 @@ def test_fetch_records_the_present_of_the_company_for_the_market_metrics(capsys,
                                      "period_end": "2021-09-30", "form": "10-K"}
     assert detail["cover_count"] == {"status": "not_available"}
     assert detail["basis_events"] == []
+    assert detail["basis_coverage"] == {"checked": ["asc842"], "years": [2019, 2021]}

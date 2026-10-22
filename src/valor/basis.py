@@ -35,7 +35,7 @@ def detect_basis_events(raw: list[RawFact], labels: YearLabels,
     """The events found in the annual reports, only when an earlier year with a balance sheet
     exists to be compared with."""
     tagged = [f for f in raw if f.concept in ASC842_CONCEPTS and f.start is None
-              and is_annual_form(f.form)]
+              and is_annual_form(f.form) and f.end in labels.annual_ends]
     if not tagged:
         return []
     first = min(tagged, key=lambda f: (f.end, f.filed, f.concept))
@@ -48,3 +48,10 @@ def detect_basis_events(raw: list[RawFact], labels: YearLabels,
              "lines": list(BASIS_LINES["asc842"]),
              "evidence": f"{first.concept} first tagged at {first.end.isoformat()} in "
                          f"{first.accession}"}]
+
+
+def basis_coverage(facts: list[Fact]) -> dict[str, Any]:
+    """What was checked and over which fiscal years, so that an empty register cannot be read
+    as "no basis change": it only says that none of ``checked`` showed in these years."""
+    years = sorted({f.fiscal_year for f in facts if f.value is not None})
+    return {"checked": list(BASIS_LINES), "years": [years[0], years[-1]] if years else None}

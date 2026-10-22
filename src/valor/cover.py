@@ -18,13 +18,16 @@ def cover_count(raw: list[RawFact]) -> dict[str, Any]:
     not guessed (``unresolved_classes``), so the market capitalisation comes out null. An issuer
     whose cover count is dimensional (Alphabet) has none at all in ``companyfacts``.
     """
-    covers = [f for f in raw if f.concept == COVER_CONCEPT and f.unit == "shares" and f.value > 0]
+    covers = [f for f in raw if f.concept == COVER_CONCEPT and f.unit == "shares"]
     if not covers:
         return {"status": "not_available"}
-    latest = max(covers, key=lambda f: (f.filed, f.accession))
-    same = [f for f in covers if f.accession == latest.accession]
-    values = sorted({f.value for f in same})
-    found: dict[str, Any] = {
+    latest_day = max(f.filed for f in covers)  # the latest filing first, then validate it
+    same = [f for f in covers if f.filed == latest_day and f.value > 0]
+    if not same:
+        return {"status": "not_available"}
+    latest = max(same, key=lambda f: f.accession)
+    values = sorted({f.value for f in same})  # filings of one day: which is "the" count is not
+    found: dict[str, Any] = {  # decided by accession order, so different counts stay unresolved
         "as_of": max(f.end for f in same).isoformat(), "filed": latest.filed.isoformat(),
         "accession": latest.accession, "form": latest.form}
     if len(values) > 1:

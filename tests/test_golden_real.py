@@ -33,6 +33,7 @@ from golden_tables import (
     COCA_COLA_RESTATED,
 )
 
+from valor.basis import BASIS_LINES
 from valor.http import CachedFetcher
 from valor.sec.client import URL_FACTS, SecClient
 from valor.sec.facts import is_standard_concept
@@ -307,21 +308,43 @@ def test_coca_cola_total_liabilities_are_assets_minus_total_equity(capsys, tmp_p
         assert "total_liabilities" in not_checked[year]["detail"], not_checked[year]
 
 
+# Read from the frozen companyfacts JSON itself (tests/golden/<T>/cache), not from engine output:
+# the latest dei:EntityCommonStockSharesOutstanding fact by filing date; the latest 10-K with an
+# annual-duration fact (its accession, filing date and latest annual period end); the earliest
+# annual-report instant of an operating-lease concept (ties broken by concept name).
+REAL_PRESENT = {
+    "AAPL": dict(
+        cover={"status": "ok", "shares": "14594180000", "as_of": "2026-07-17",
+               "filed": "2026-07-31", "accession": "0000320193-26-000020", "form": "10-Q"},
+        annual={"accession": "0000320193-25-000079", "filed": "2025-10-31",
+                "period_end": "2025-09-27", "form": "10-K"},
+        year=2020, period_end="2020-09-26",
+        evidence="us-gaap:OperatingLeaseLiability first tagged at 2020-09-26 in "
+                 "0000320193-20-000096"),
+    "KO": dict(
+        cover={"status": "ok", "shares": "4302482418", "as_of": "2026-04-28",
+               "filed": "2026-04-30", "accession": "0001628280-26-028802", "form": "10-Q"},
+        annual={"accession": "0001628280-26-010047", "filed": "2026-02-20",
+                "period_end": "2025-12-31", "form": "10-K"},
+        year=2019, period_end="2019-12-31",
+        evidence="us-gaap:OperatingLeaseLiability first tagged at 2019-12-31 in "
+                 "0000021344-20-000006"),
+}
+
+
 def test_the_real_companies_record_their_cover_count_their_last_10k_and_their_asc_842_year(
         capsys, tmp_path):
     """Apple adopted ASC 842 on the first day of fiscal 2020 (its first balance sheet with
     operating-lease right-of-use assets is September 2020); Coca-Cola adopted it on 1 January
     2019. Both are in the filings, not in a list."""
-    for ticker, first_year, period_end in (("AAPL", 2020, "2020-09-26"),
-                                           ("KO", 2019, "2019-12-31")):
+    for ticker, want in REAL_PRESENT.items():
         data = tmp_path / ticker
         data.mkdir()
         fetch_and_read(capsys, data, golden_cache(ticker), ticker)
         detail = stored_company(data, ticker).detail
-        [event] = detail["basis_events"]
-        assert (event["id"], event["first_fiscal_year"], event["period_end"]) == (
-            "asc842", first_year, period_end)
-        assert detail["cover_count"]["status"] == "ok"
-        assert Decimal(detail["cover_count"]["shares"]) > 10**9
-        assert detail["last_annual"]["form"] == "10-K"
-        assert detail["last_annual"]["filed"] <= "2026-10-21"
+        assert detail["cover_count"] == want["cover"]
+        assert detail["last_annual"] == want["annual"]
+        assert detail["basis_events"] == [{
+            "id": "asc842", "first_fiscal_year": want["year"], "period_end": want["period_end"],
+            "lines": list(BASIS_LINES["asc842"]), "evidence": want["evidence"]}]
+        assert detail["basis_coverage"]["checked"] == ["asc842"]
