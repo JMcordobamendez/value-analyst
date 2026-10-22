@@ -175,11 +175,13 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     roce, roic = avg["roce"]["last5"], avg["roic"]["last5"]
     fcf_adj = market["yields"].get("fcf_yield_adjusted_last5")
     fcf_con = market["yields"].get("fcf_yield_conservative_last5")
+    adjusted_row = (window_label("Rentabilidad FCF sobre VE ajustado", "last5", fcf_adj), fcf_adj)
+    conservative_row = (window_label("Rentabilidad FCF sobre VE conservador", "last5", fcf_con),
+                        fcf_con)
     picks: list[tuple[str, str, dict[str, Any] | None]] = [
         (window_label("ROCE medio", "last5", roce), "pct", roce),
         (window_label("ROIC medio", "last5", roic), "pct", roic),
-        (window_label("Rentabilidad FCF sobre VE ajustado", "last5", fcf_adj), "pct", fcf_adj),
-        (window_label("Rentabilidad FCF sobre VE conservador", "last5", fcf_con), "pct", fcf_con),
+        (adjusted_row[0], "pct", fcf_adj), (conservative_row[0], "pct", fcf_con),
         ("Deuda financiera neta / EBIT", "net_times", series["solidity"]["net_debt_ebit"][last]),
         ("Cobertura de intereses", "times", series["solidity"]["interest_cover"][last]),
         ("Ventas, CAGR 10 años", "pct", series["growth"]["revenue_cagr10"][last]),
@@ -187,7 +189,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     notes = Notes()
     rows = [[label, figure(cell, kind, notes)] for label, kind, cell in picks]
     years = set().union(*(cell_years(cell) for _, _, cell in picks))
-    ev_based = [(label, cell) for label, _, cell in picks[2:4]]  # the two yields over an EV
+    ev_based = [adjusted_row, conservative_row]  # the two yields over an EV
     extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
                if any((c or {}).get("value") is not None for _, c in ev_based) else []),
              *_balance_lines(ev_based), *asc606_extra(years)]

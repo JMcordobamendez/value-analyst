@@ -926,3 +926,60 @@ def test_the_summary_with_a_quote_but_no_ev_yield_has_no_price_line():
     analysis["market"]["yields"] = {}
     text = summary_figures(analysis)
     assert "- Precio:" not in text and "- Balance del" not in text
+
+
+# ---- fix round 3 ---------------------------------------------------------------------------------
+
+
+def summary_world(**gaps):
+    analysis = market_world()
+    analysis["latest_balance"] = {"fiscal_year": 2023}
+    for key in gaps:  # a gap EV yield still carries the balance date of its EV (as KO's does)
+        analysis["market"]["yields"][key] = cell(None, reason="r") | {
+            "detail": {"balance_sheet_date": "2025-12-31", "lag_months": "9.7"}}
+    return analysis
+
+
+def test_the_summary_price_line_needs_only_one_ev_yield_with_a_value():
+    only_adjusted = summary_figures(summary_world(fcf_yield_conservative_last5=1)).splitlines()
+    assert any(line.startswith("- Precio: cotización del 2026-10-20") for line in only_adjusted)
+    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+            "Rentabilidad FCF sobre VE ajustado (4 años)") in only_adjusted
+    only_conservative = summary_figures(summary_world(fcf_yield_adjusted_last5=1)).splitlines()
+    assert any(line.startswith("- Precio: cotización del 2026-10-20") for line in only_conservative)
+    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+            "Rentabilidad FCF sobre VE conservador (1 año)") in only_conservative
+
+
+def test_the_summary_price_line_says_when_the_price_precedes_the_balance_sheet():
+    analysis = summary_world()
+    analysis["market"]["price"]["notes"] = ["price_checked"]
+    analysis["market"]["yields"]["fcf_yield_conservative_last5"]["notes"] = ["price_before_balance"]
+    assert ("- Precio: cotización del 2026-10-20; contrastado con otra fuente; el precio es "
+            "anterior al balance (price_checked, price_before_balance)") in summary_figures(
+                analysis).splitlines()
+
+
+def test_the_summary_notes_come_in_this_order_price_balance_asc_606():
+    analysis = summary_world()
+    analysis["market"]["yields"]["fcf_yield_adjusted_last5"]["detail"]["years_used"] = [2017, 2023]
+    text = summary_figures(analysis)
+    assert text[text.index("- Precio"):] == "\n".join([
+        "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
+        "(price_given_by_hand, price_not_checked)",
+        "- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+        "Rentabilidad FCF sobre VE ajustado (2 años); Rentabilidad FCF sobre VE conservador (1 año)",
+        ASC606_LINE,
+        "<!-- /valor-table:summary_figures -->"])
+
+
+def test_a_shares_original_of_unknown_basis_is_scaled_to_millions():
+    stub = restated_accounts_stub()
+    stub["lines"].append({"line_item": "shares_basic", "label": "Shares", "statement": "is",
+                          "unit": "shares", "values": {"2022": cell(4_272_000_000, "✓R") | {
+                              "flags": ["restated"], "detail": {
+                                  "original_value": None, "original_basis_unknown": True,
+                                  "original_as_printed": "380000000", "original_document": "A2022",
+                                  "restated_in": "A2023"}}}})
+    assert "| Shares | 2022 | 380,0 ✓S [1] | 4.272,0 ✓R | A2022 | A2023 |" in (
+        restatements_table(stub))

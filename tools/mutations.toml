@@ -3678,8 +3678,8 @@ note = "the pending filing is not cleaned"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '"original_basis_unknown"'
-new = '"x"'
+old = "notes.ref('original_basis_unknown')"
+new = "notes.ref('x')"
 tests = ["tests/test_report.py"]
 note = "a basis-unknown original has the wrong reason"
 
@@ -3782,3 +3782,43 @@ new = '''las cifras "
                    "x parten'''
 tests = ["tests/test_report.py"]
 note = "the pending-data sentence changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'any((c or {}).get("value") is not None for _, c in ev_based)'
+new = 'all((c or {}).get("value") is not None for _, c in ev_based)'
+tests = ["tests/test_report.py"]
+note = "the summary price line needs both EV yields"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'ev_based = [adjusted_row, conservative_row]'
+new = 'ev_based = [adjusted_row]'
+tests = ["tests/test_report.py"]
+note = "the summary leaves the conservative yield out of its notes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '*(_price_line(analysis, [cell for _, cell in ev_based])'
+new = '*(_price_line(analysis, [])'
+tests = ["tests/test_report.py"]
+note = "the summary price line ignores a price older than the balance sheet"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '*_balance_lines(ev_based), *asc606_extra(years)]'
+new = '*asc606_extra(years), *_balance_lines(ev_based)]'
+tests = ["tests/test_report.py"]
+note = "the summary notes come in another order"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'original_text = (f"{spanish(value / scale, places)} "'
+new = 'original_text = (f"{spanish(value, places)} "'
+tests = ["tests/test_report.py"]
+note = "a basis-unknown original is not scaled to millions"
