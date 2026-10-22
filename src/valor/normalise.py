@@ -19,6 +19,7 @@ from valor.interim import (
     signed,
 )
 from valor.model import (
+    AMBIGUOUS_CONCEPT,
     NO_FILING_FOR_YEAR,
     NO_MAPPING,
     NOT_TAGGED,
@@ -373,6 +374,13 @@ def _figure(
             if _observations(index, Candidate(o.key), end, line, unit):
                 return Fact(**base, status=Status.MISSING, reason=NO_MAPPING,
                             detail={"override_id": o.id, "removed": True, "concept": o.key})
+        if own:
+            for concept in mapping.ambiguous_for(line.id):
+                if _observations(index, Candidate(concept), end, line, unit):
+                    return Fact(**base, status=Status.MISSING, reason=f"{AMBIGUOUS_CONCEPT}:{concept}",
+                                detail={"concept": concept, "resolve_with": (
+                                    f"valor override <company> {concept} {line.id} --from <date> "
+                                    "--to <date> --reason ...")})
         return Fact(**base, status=Status.MISSING, reason=NOT_TAGGED if own else NO_FILING_FOR_YEAR,
                     detail={"shadowed": left_out} if left_out else {})
     if selection.status == CONFLICT:

@@ -116,9 +116,14 @@ candidates = [{ concept = "ShortTermInvestments", judgement = true }, { concept 
 # holds equity securities, so it is a judgement (J) and ranks last.
 candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true },
               { concept = "AvailableForSaleSecuritiesCurrent", judgement = true }]
+# MarketableSecurities is the current line, the non-current one or their sum, by filer and year
+# (Coca-Cola 2021 uses it for the current line): a year that tags it and none of the candidates
+# is a gap that names it, never a zero; an override can map it explicitly.
+ambiguous = ["MarketableSecurities"]
 [line.marketable_noncurrent]
 candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" },
               { concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }]
+ambiguous = ["MarketableSecurities"]
 [line.trade_receivables]
 candidates = [{ concept = "AccountsReceivableNetCurrent" }]
 [line.inventories]

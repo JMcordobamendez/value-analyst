@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any
 
@@ -76,6 +76,13 @@ class Mapping:
     taxonomy: str
     options: dict[str, Any]
     candidates: dict[str, tuple[Candidate, ...]]
+    # Concepts that might be this line but might as well be another (a total, a sibling line):
+    # never a figure by themselves. A year that reports one and none of the line's candidates is a
+    # named gap (``ambiguous_concept:<concept>``), not a line the filer "does not tag".
+    ambiguous: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def ambiguous_for(self, line_id: str) -> tuple[str, ...]:
+        return self.ambiguous.get(line_id, ())
 
     def for_line(self, line_id: str) -> tuple[Candidate, ...]:
         """The ranked candidates of a mapped line (empty for a line declared without any)."""
@@ -142,6 +149,7 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
     if not isinstance(lines, dict):
         raise ChartError(f"{name}: [line] must be a table")
     candidates: dict[str, tuple[Candidate, ...]] = {}
+    ambiguous: dict[str, tuple[str, ...]] = {}
     for line_id, spec in lines.items():
         if line_id not in chart.ids():
             raise ChartError(f"mapping {name} targets unknown chart line {line_id}")
@@ -175,6 +183,14 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
                 raise ChartError(f"{concept}: the first candidate of {line_id} cannot be tied")
             rank = (built[-1].rank if tied else built[-1].rank + 1) if built else 0
             built.append(Candidate(concept, sign, judgement, gate, rank))
+        names = spec.get("ambiguous", [])
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise ChartError(f"{line_id}: ambiguous must be a list of strings")
+        vague = tuple(f"{taxonomy}:{n}" for n in names)
+        if set(vague) & seen:
+            raise ChartError(f"{line_id}: an ambiguous concept cannot also be a candidate")
+        if vague:
+            ambiguous[line_id] = vague
         gated = {g for c in built for g in c.unless_tagged}
         if gated & seen:
             raise ChartError(f"{line_id}: a candidate is gated by another candidate of the same "
@@ -183,7 +199,7 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
     options = {k: v for k, v in data.items() if k not in ("line", "version", "taxonomy")}
     for line_id in chart.ids():
         candidates.setdefault(line_id, ())  # a line the file omits has no candidates
-    return Mapping(version, taxonomy, options, candidates)
+    return Mapping(version, taxonomy, options, candidates, ambiguous)
 
 
 def load_us_gaap(chart: Chart | None = None) -> tuple[Chart, Mapping]:

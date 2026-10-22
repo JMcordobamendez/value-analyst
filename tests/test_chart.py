@@ -248,6 +248,9 @@ MAPPING_HEAD = 'version = "t"\ntaxonomy = "us-gaap"\n'
     '[line.a]\nrank = 3',                                                 # no candidates key
     '[line.a]\ncandidates = "X"',                                         # candidates not a list
     '[line.a]\ncandidates = [1]',                                        # candidate not a table
+    '[line.a]\ncandidates = []\nambiguous = "X"',                          # ambiguous not a list
+    '[line.a]\ncandidates = []\nambiguous = [1]',                          # ambiguous not strings
+    '[line.a]\ncandidates = [{ concept = "X" }]\nambiguous = ["X"]',       # also a candidate
     'line = 3',                                                           # [line] not a table
     'unrelated = 1',                                                      # no [line] table
 ])
@@ -376,3 +379,18 @@ def test_the_marketable_securities_lines_also_read_the_pre_2018_concepts_as_judg
         found = {c.concept: c for c in mapping.for_line(line)}
         assert found[f"us-gaap:{legacy}"].judgement, line
         assert found[f"us-gaap:{legacy}"].rank > found[f"us-gaap:{usual}"].rank, line
+
+
+def test_a_line_can_list_ambiguous_concepts_that_are_never_a_figure_by_themselves(monkeypatch):
+    m = _mapping_of(monkeypatch, MAPPING_HEAD + '[line.a]\ncandidates = [{ concept = "X" }]\n'
+                                                'ambiguous = ["Z"]')
+    assert m.ambiguous_for("a") == ("us-gaap:Z",) and [c.concept for c in m.for_line("a")] == [
+        "us-gaap:X"]
+    assert _mapping_of(monkeypatch, MAPPING_HEAD + '[line.a]\ncandidates = []').ambiguous_for(
+        "a") == ()
+
+
+def test_marketable_securities_is_ambiguous_for_both_lines_in_the_us_gaap_mapping():
+    _, mapping = load_us_gaap()
+    for line in ("marketable_current", "marketable_noncurrent"):
+        assert mapping.ambiguous_for(line) == ("us-gaap:MarketableSecurities",), line

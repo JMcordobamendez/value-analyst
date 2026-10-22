@@ -6,7 +6,7 @@ from rawfacts import CHART, FILED, MAPPING, flow, inst, pick, run
 
 from valor.marks import mark
 from valor.model import Flag, Status
-from valor.normalise import NormaliseError, extension_gaps
+from valor.normalise import NormaliseError, extension_gaps, normalise
 from valor.overrides import Override
 
 D = date.fromisoformat
@@ -822,3 +822,43 @@ def test_an_overridden_extension_concept_the_newer_filing_still_gives_is_the_lin
     f = pick(run(raw, overrides=[o], years=2), "gross_profit", 2020)
     assert f.concept == "acme:SubscriptionRevenue"
     assert Flag.NOT_IN_LATEST_PRESENTATION not in f.flags
+
+
+def test_an_ambiguous_concept_with_no_real_candidate_is_a_named_gap_not_a_not_tagged():
+    # MarketableSecurities may be the current line, the non-current one or their sum: reading it
+    # as either would be a guess, and calling the line "not tagged" would read as a zero.
+    raw = BASE + [inst("MarketableSecurities", 2021, 1_699_000_000)]
+    f = pick(run(raw, years=3), "marketable_current", 2021)
+    assert (f.status, f.value) == (Status.MISSING, None)
+    assert f.reason == "ambiguous_concept:us-gaap:MarketableSecurities"
+    assert f.detail["concept"] == "us-gaap:MarketableSecurities"
+    assert "override" in f.detail["resolve_with"]
+    assert pick(run(raw, years=3), "marketable_noncurrent", 2021).reason == (
+        "ambiguous_concept:us-gaap:MarketableSecurities")
+
+
+def test_a_real_candidate_beats_the_ambiguous_concept():
+    raw = BASE + [inst("MarketableSecurities", 2021, 1_699_000_000),
+                  inst("MarketableSecuritiesCurrent", 2021, 1_200_000_000)]
+    f = pick(run(raw, years=3), "marketable_current", 2021)
+    assert (f.value, f.concept) == (Decimal(1_200_000_000), "us-gaap:MarketableSecuritiesCurrent")
+
+
+def test_without_the_ambiguous_concept_the_line_is_still_not_tagged():
+    assert pick(run(BASE, years=3), "marketable_current", 2021).reason == "not_tagged"
+
+
+def test_an_override_resolves_an_ambiguous_concept():
+    override = Override(1, "sec:1", "concept", "us-gaap:MarketableSecurities", "marketable_current",
+                        D("2020-10-01"), D("2021-09-30"), "the current line", "2026-10-22")
+    raw = BASE + [inst("MarketableSecurities", 2021, 1_699_000_000)]
+    r = normalise("sec:1", raw, CHART, MAPPING, overrides=[override], years=3)
+    assert pick(r, "marketable_current", 2021).value == Decimal(1_699_000_000)
+
+
+def test_the_ambiguous_concept_is_a_gap_only_in_a_year_the_filer_reports():
+    # a comparative column of the FY2019 report for 2018, a year with no report of its own
+    raw = BASE + [flow("Revenues", 2018, 90_000_000, fy=2019, filed=FILED[2019], accn="A2019"),
+                  inst("MarketableSecurities", 2018, 1_000_000_000, fy=2019, filed=FILED[2019],
+                       accn="A2019")]
+    assert pick(run(raw, years=5), "marketable_current", 2018).reason == "no_filing_for_year"

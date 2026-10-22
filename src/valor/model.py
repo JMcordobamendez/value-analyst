@@ -45,6 +45,9 @@ class Flag(StrEnum):
 # the ones written by more than one module are named here so that they cannot drift apart.
 NOT_TAGGED = "not_tagged"  # the filer reports the year but does not tag the line
 NO_FILING_FOR_YEAR = "no_filing_for_year"  # before the first report we have: a short history
+# The filer tags a concept that could be this line or another (``ambiguous_concept:<concept>``),
+# and none of the line's candidates: a gap that names the cause, never a zero.
+AMBIGUOUS_CONCEPT = "ambiguous_concept"
 NO_MAPPING = "no_mapping"  # the concept is reported but nothing maps it (or an override was removed)
 SPLIT_ADJUSTMENT_UNKNOWN = "split_adjustment_unknown"
 # A metric that needs more years than exist (a 10-year CAGR for a company listed two years ago):

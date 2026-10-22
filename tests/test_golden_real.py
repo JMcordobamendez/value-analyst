@@ -37,7 +37,7 @@ from metric_support import q
 from valor.basis import BASIS_LINES
 from valor.calc import Grid, from_fact
 from valor.http import CachedFetcher
-from valor.metrics.blocks import invested_capital
+from valor.metrics.blocks import invested_capital, liquid, net_debt
 from valor.metrics.returns import roic
 from valor.sec.client import URL_FACTS, SecClient
 from valor.sec.facts import is_standard_concept
@@ -388,3 +388,30 @@ def test_apple_2018_roic_counts_the_2017_marketable_securities_in_its_opening_ba
     out = roic(grid, 2018)
     assert abs(out.value - expected) < Decimal("1e-12"), out
     assert q(out, 4) == Decimal("0.3499")
+
+
+def test_coca_cola_2021_marketable_securities_is_an_ambiguous_concept_gap_not_a_zero(
+        capsys, tmp_path):
+    """KO's FY2021 10-K tags its current marketable securities (1,699M) as the generic
+    MarketableSecurities, which may as well be current plus non-current: no figure, a named gap."""
+    fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    facts = stored_facts(tmp_path, "sec:0000021344")
+    by = {(f.line_item, f.fiscal_year): f for f in facts}
+    gap = by[("marketable_current", 2021)]
+    assert gap.value is None and gap.reason == "ambiguous_concept:us-gaap:MarketableSecurities"
+    assert by[("marketable_current", 2020)].value == Decimal(2348) * 10**6  # the usual concept
+    grid = Grid(facts)
+    for year in (2021, 2022, 2023, 2024, 2025):  # KO has tagged the generic concept since 2021
+        cause = (f"missing_input:marketable_current@{year}"
+                 "(ambiguous_concept:us-gaap:MarketableSecurities)")
+        assert liquid(grid, year).reason == cause, year
+        assert net_debt(grid, year).reason == cause, year
+    for year in (2021, 2022):  # the ROIC of 2022 opens on the 2021 balance
+        assert roic(grid, year).reason.startswith("missing_input:marketable_current@"), year
+    assert liquid(grid, 2020).value is not None and roic(grid, 2020).value is not None
+    # the non-current line carries the same cause (a gap, where it used to read "not tagged")
+    assert by[("marketable_noncurrent", 2021)].reason == gap.reason
+    problems = gaps_of(capsys, tmp_path, "KO")["unavailable_or_disputed"]
+    assert [p["detail"]["concept"] for p in problems
+            if p["line_item"] == "marketable_current" and p["fiscal_year"] == 2021] == [
+        "us-gaap:MarketableSecurities"]

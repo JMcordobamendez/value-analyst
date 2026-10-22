@@ -745,3 +745,23 @@ old = '{ concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }'
 new = '{ concept = "AvailableForSaleSecuritiesNoncurrent" }'
 tests = ["tests/test_golden_real.py", "tests/test_chart.py"]
 note = "the pre-2018 non-current marketable securities concept loses its judgement"
+
+[[mutation]]
+task = 7
+file = "src/valor/normalise.py"
+old = """        if own:
+            for concept in mapping.ambiguous_for(line.id):"""
+new = """        if False:
+            for concept in mapping.ambiguous_for(line.id):"""
+tests = ["tests/test_normalise.py", "tests/test_golden_real.py"]
+note = "an ambiguous concept no longer turns the line into a named gap"
+
+[[mutation]]
+task = 7
+file = "src/valor/normalise.py"
+old = """        if own:
+            for concept in mapping.ambiguous_for(line.id):"""
+new = """        if True:
+            for concept in mapping.ambiguous_for(line.id):"""
+tests = ["tests/test_normalise.py"]
+note = "a year with no filing of its own reports the ambiguous concept as a gap"
