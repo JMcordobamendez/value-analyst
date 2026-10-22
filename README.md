@@ -28,13 +28,13 @@ second command that writes while another one is writing gets "another valor comm
 try again in a moment" (exit 1): run it again.
 
 Marks, as printed beside each figure (`--table` prints a legend of the ones it used):
-`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `E` estimate
+`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `E` estimate
 (reserved for later plans: nothing in plan 1 sets it),
 `J` judgement (an override, or a judged mapping), `R` restated by a later filing, `G` minorities
 gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not re-reported
 by the latest filing that presents this year (the line may now be included in another line of that
 filing, so a column that adds it to the rest can count it twice, or be tagged under another
-concept; the value is kept as the older filing printed it, and `valor gaps` names the filing), `—` no value (the reason is in `valor gaps`).
+concept; the value is kept as the older filing printed it, and `valor gaps` names the filing), `M` average across a change of accounting basis (the opening balance is on the old basis), `—` no value (the reason is in `valor gaps`).
 
 An override is applied by the skill with no approval step: it is active from the next `fetch`, it
 outranks the standard mapping, every figure that uses it carries J, the `fetch` report and `valor

@@ -1,0 +1,392 @@
+# Seeded bugs: tools/mutate.py applies each one, runs `tests`, and requires them to fail.
+# `old` must appear exactly once in `file`. Literal strings ('...') so that quotes need no escape.
+# The tooling arrives in Task 6, so the seeded bugs of Tasks 1, 4 and 5 (derive, quote, FX) are here too.
+
+[[mutation]]
+task = 1
+file = "src/valor/derive.py"
+old = '            detail["latest_presentation"] = evidence.get("latest_presentation")'
+new = '            pass'
+tests = ["tests/test_derive.py"]
+note = "a derived figure carries the N flag without the evidence that valor gaps reads"
+
+[[mutation]]
+task = 1
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '              { concept = "NotesAndLoansPayableCurrent" }]'
+new = '              ]'
+tests = ["tests/test_chart.py"]
+note = "the loans and notes payable of Coca-Cola 2017-2018 fall out of the short-term debt"
+
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    if len(majors) == 1:'
+new = '    if len(majors) < 1:'
+tests = ["tests/test_quote.py"]
+note = "a single source gives a price"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'TOLERANCE = Decimal("0.01")'
+new = 'TOLERANCE = Decimal("0.5")'
+tests = ["tests/test_quote.py"]
+note = "two prices 2 % apart agree"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    price = a.price / adr_ratio if adr_ratio else a.price'
+new = '    price = a.price'
+tests = ["tests/test_quote.py"]
+note = "an ADS price is not divided by the shares per ADS"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'return replace(q, price=q.price / 100, currency=PENCE[q.currency],'
+new = 'return replace(q, price=q.price, currency=PENCE[q.currency],'
+tests = ["tests/test_quote.py"]
+note = "pence are read as pounds"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'errors["alphavantage"] = _redact(str(exc), key)'
+new = 'errors["alphavantage"] = str(exc)'
+tests = ["tests/test_quote.py"]
+note = "a key echoed by the source reaches the stored error"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '        raise QuoteError(f"network error ({type(exc).__name__})") from None'
+new = '        raise QuoteError(f"network error ({exc})") from None'
+tests = ["tests/test_quote.py"]
+note = "a network error carries the URL and the key"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    elif symbol is None:'
+new = '    elif False:'
+tests = ["tests/test_quote.py"]
+note = "a class-share ticker is sent to the source with a guessed symbol"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '                offline=ctx.config.offline, at=stamp)'
+new = '                offline=False, at=stamp)'
+tests = ["tests/test_quote_cli.py"]
+note = "the offline mode reaches the network for a quote"
+
+[[mutation]]
+task = 5
+file = "src/valor/fx.py"
+old = '        if (on - day).days > STALE_DAYS:'
+new = '        if False:'
+tests = ["tests/test_fx.py"]
+note = "a closing rate from months ago is used as the rate of the day"
+
+[[mutation]]
+task = 5
+file = "src/valor/fx.py"
+old = 'MAX_GAP_DAYS = 10'
+new = 'MAX_GAP_DAYS = 400'
+tests = ["tests/test_fx.py"]
+note = "an average over a series with a hole of months is given"
+
+[[mutation]]
+task = 5
+file = "src/valor/fx.py"
+old = '    return amount / source.value * target.value'
+new = '    return amount * source.value / target.value'
+tests = ["tests/test_fx.py"]
+note = "an amount is converted through the euro the wrong way round"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    done = [bar for bar in bars if session_is_complete(bar[0], at)]'
+new = '    done = list(bars)'
+tests = ["tests/test_quote.py"]
+note = "the bar of a session still open is taken as the close"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'SESSION_COMPLETE_FROM = time(16, 30)'
+new = 'SESSION_COMPLETE_FROM = time(16, 0)'
+tests = ["tests/test_quote.py"]
+note = "a session counts as complete at 16:00, before the 30 minutes of margin"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '            except PremiumEndpoint as refused:'
+new = '            except ZeroDivisionError as refused:'
+tests = ["tests/test_quote.py"]
+note = "a premium refusal of the daily series does not fall back to the previous close"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'if name == "Information" and "premium endpoint" in text.lower():'
+new = 'if name == "Information" and "premium" in text.lower():'
+tests = ["tests/test_quote.py"]
+note = "a rate limit is taken for a premium refusal and spends a second request"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    if gap > TOLERANCE:'
+new = '    if gap > 10 * TOLERANCE:'
+tests = ["tests/test_quote.py"]
+note = "a close read elsewhere 7 % away from Alpha Vantage's still confirms the quote"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    if av.price_date != typed.price_date or av.currency != typed.currency:'
+new = '    if False or av.currency != typed.currency:'
+tests = ["tests/test_quote.py"]
+note = "a close of another day is compared as if it were the same figure"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    when = latest - timedelta(days=1)'
+new = '    when = latest'
+tests = ["tests/test_quote.py"]
+note = "the previous close is dated as the latest trading day"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '--price <close read there> --date'
+new = '--price 12.5 --date'
+tests = ["tests/test_quote_cli.py"]
+note = "the hint of valor quote repeats the Alpha Vantage figure to be copied"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = 'notes.append(_redact(str(refused), key)'
+new = 'notes.append(str(refused)'
+tests = ["tests/test_quote.py"]
+note = "the note of a premium refusal repeats the key the source echoed"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '''    if text is None or not _PLAIN_NUMBER.fullmatch(text):
+        raise QuoteError("alphavantage: unreadable answer (the price is not a plain decimal)")'''
+new = '''    if text is None:
+        raise QuoteError("alphavantage: unreadable answer (the price is not a plain decimal)")'''
+tests = ["tests/test_quote.py"]
+note = "a close of NaN or Infinity is stored as a price"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '''    if text is not None and _NOT_FINITE.fullmatch(text):
+        raise QuoteError(f"alphavantage: the {what} is not positive")'''
+new = '''    if False:
+        raise QuoteError(f"alphavantage: the {what} is not positive")'''
+tests = ["tests/test_quote.py"]
+note = "a previous close of NaN or Infinity is stored as a price"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    if abs(a.price - b.price) / ((a.price + b.price) / 2) > TOLERANCE:'
+new = '    if abs(a.price - b.price) / a.price > TOLERANCE:'
+tests = ["tests/test_quote.py"]
+note = "two sources are compared over the first price instead of over their mean"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '    gap = abs(av.price - typed.price) / ((av.price + typed.price) / 2)'
+new = '    gap = abs(av.price - typed.price) / typed.price'
+tests = ["tests/test_quote.py"]
+note = "the typed close is compared over itself instead of over the mean"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '        tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length'
+new = '        pass'
+tests = ["tests/test_quote_cli.py"]
+note = "an unexpected error that echoes the quote URL prints the Alpha Vantage key"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '    if not value.is_finite():'
+new = '    if False:'
+tests = ["tests/test_quote_cli.py"]
+note = "an infinite price is stored and would poison every ratio that divides by it"
+
+[[mutation]]
+task = 4
+file = "src/valor/cli.py"
+old = '            if not company.ticker:'
+new = '            if False:'
+tests = ["tests/test_quote_cli.py"]
+note = "a company without a ticker fails inside the adapter instead of saying so"
+
+[[mutation]]
+task = 5
+file = "src/valor/cli.py"
+old = '            refused = isinstance(exc, fx.FxRefused)'
+new = '            refused = False'
+tests = ["tests/test_fx.py"]
+note = "valor fx keeps asking the source after it refused a request"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '                   if f.reason != NO_FILING_FOR_YEAR or _displaced(f)}'
+new = '                   if f.reason != NO_FILING_FOR_YEAR}'
+tests = ["tests/test_calc.py"]
+note = "a year displaced by a label collision drops out of the years with a report"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '(Flag.RESTATED, "R"),'
+new = ''
+tests = ["tests/test_marks.py"]
+note = "a restated figure carries no mark"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '(Flag.BASIS_BREAK, "M"))'
+new = ')'
+tests = ["tests/test_marks.py"]
+note = "an average across a basis change carries no mark"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '(Flag.NOT_IN_LATEST_PRESENTATION, "N"),'
+new = ''
+tests = ["tests/test_marks.py"]
+note = "a figure the latest filing no longer reports carries no N"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '        out.add(GATE_UNCHECKED)'
+new = '        pass'
+tests = ["tests/test_marks.py"]
+note = "an unchecked minorities gate does not travel to the metrics"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '        out.add(BASIS_UNKNOWN)'
+new = '        pass'
+tests = ["tests/test_marks.py"]
+note = "an unknown per-share basis does not travel to the metrics"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '    return Val(name, fact.value, fact.status, fact.reason, caveats(fact),'
+new = '    return Val(name, fact.value, fact.status, fact.reason, frozenset(fact.flags),'
+tests = ["tests/test_marks.py"]
+note = "a Val read from a fact forgets the caveats kept in its detail"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '        used.add("Q" if m[0] == "Q" else ("✓!" if inconsistent else "✓"))'
+new = '        used.add("✓!" if inconsistent else "✓")'
+tests = ["tests/test_marks.py"]
+note = "the legend reads a market mark as an official one"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = 'return max(statuses, key=STRENGTH.index)'
+new = 'return min(statuses, key=STRENGTH.index)'
+tests = ["tests/test_calc.py"]
+note = "the weakest status becomes the strongest"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '    if denominator <= 0:'
+new = '    if denominator < 0:'
+tests = ["tests/test_calc.py"]
+note = "a zero denominator is divided by"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '"flags": frozenset(flags).union(*(v.flags for v in inputs)),'
+new = '"flags": frozenset(flags),'
+tests = ["tests/test_calc.py"]
+note = "the flags of the inputs are lost"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '    if reason == NO_FILING_FOR_YEAR:'
+new = '    if False:'
+tests = ["tests/test_calc.py"]
+note = "a short history is reported as a plain missing input"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '        if reason.startswith("input_not_meaningful:"):'
+new = '        if False:'
+tests = ["tests/test_calc.py"]
+note = "a not-meaningful root cause is wrapped again by every metric above it"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = 'if found.value is None and found.reason == NOT_TAGGED:'
+new = 'if found.value is None:'
+tests = ["tests/test_calc.py"]
+note = "a conflict or a year without a filing is turned into an assumed zero"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = 'NO_FILING_FOR_YEAR if outside else NOT_TAGGED'
+new = 'NOT_TAGGED'
+tests = ["tests/test_calc.py"]
+note = "a year outside the filings is reported as a line the filer does not tag"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = 'e["first_fiscal_year"] == year'
+new = 'e["first_fiscal_year"] <= year'
+tests = ["tests/test_calc.py"]
+note = "every average after a basis break is flagged, not only the one that straddles it"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = ' and set(lines) & set(e["lines"])]'
+new = ']'
+tests = ["tests/test_calc.py"]
+note = "a basis break flags the averages of lines it does not touch"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = 'base = "Q!" if inconsistent else "Q"'
+new = 'base = "Q"'
+tests = ["tests/test_marks.py"]
+note = "a market figure on an inconsistent statement loses its warning"

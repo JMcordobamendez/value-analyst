@@ -874,7 +874,7 @@ the engine's JSON and the check result beside it (same name, `.json` and
 `.check.json`).
 
 **Marks** on every figure: **✓** official XBRL · **✓!** official but its
-statement fails an identity · **P** PDF checked · **P½** PDF checked
+statement fails an identity · **Q** market data (**Q!** when the statement it rests on fails an identity) · **P** PDF checked · **P½** PDF checked
 without the ESEF overlap (Swiss) · **P¹** PDF checked without report N+1
 (`pdf_single`) · **E** estimate · **J** depends on a
 judgement (override, Lynch window) · **R** restated by a later filing ·
@@ -884,7 +884,7 @@ judgement (override, Lynch window) · **R** restated by a later filing ·
 filings of a split) · **N** the line is not re-reported by the latest filing that presents
 the year (rule N: that filing reports the statement's anchor, total assets, net
 profit or cash from operations, but not this line, so it may now sit inside
-another line; the value is kept as the older filing printed it) · **Q** market data · **—** not
+another line; the value is kept as the older filing printed it) · **M** average across a change of accounting basis (the opening balance of the average is on the old basis; the mark follows whatever is computed from it) · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
 footnote). `valor accounts --table` ends with a legend of the marks it shows.
 
