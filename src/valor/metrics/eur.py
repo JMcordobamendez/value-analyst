@@ -82,3 +82,11 @@ def balance_eur(g: Grid, year: int, val: Val, currency: str | None, fx: FxBook) 
             currency or "", date.fromisoformat(end))
 
     return _in_euros(val, currency, rate)
+
+
+def at_date_eur(val: Val, currency: str | None, on: date | None, fx: FxBook) -> Val:
+    """A market amount (capitalisation, enterprise value) at the closing rate of the price date."""
+    def rate() -> Rate | str:
+        return "no_price_date" if on is None else fx.closing(currency or "", on)
+
+    return _in_euros(val, currency, rate)

@@ -23,6 +23,7 @@ import valor.quote as market
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
+from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
 from valor.latest import latest
@@ -521,6 +522,28 @@ def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
 
 
+def _entry(ctx: Context, company: Company) -> Entry:
+    quote = ctx.store.latest_quote(company.company_id)
+    return Entry(company, ctx.store.facts(company.company_id, source=Source.SEC_XBRL), quote,
+                 _fx_book(ctx, company, quote))
+
+
+def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: the company and its peers side by side, from stored data only. A peer that
+    was never fetched (or that no stored data covers) appears as not covered, with the reason."""
+    entries = [_entry(ctx, _resolve_stored(ctx, args.company))]
+    not_covered: list[dict[str, str]] = []
+    for ref in args.peers:
+        try:
+            entries.append(_entry(ctx, _resolve_stored(ctx, ref)))
+        except CliError as exc:
+            if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
+                raise
+            not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
+    _emit(compare(entries, not_covered, today=market.now().astimezone(market.EXCHANGE_TZ).date(),
+                   years=args.years))
+
+
 # ---- entry point -----------------------------------------------------------------------------
 
 
@@ -599,6 +622,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("latest", help="the latest quarter, year to date and last twelve months")
     s.add_argument("company")
     s.set_defaults(func=cmd_latest)
+    s = sub.add_parser("compare", help="the company and its peers side by side, in euros")
+    s.add_argument("company")
+    s.add_argument("peers", nargs="+", help="companies already fetched")
+    s.add_argument("--years", type=_years, default=10)
+    s.set_defaults(func=cmd_compare)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     return p

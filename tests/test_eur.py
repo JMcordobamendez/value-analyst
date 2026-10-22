@@ -6,7 +6,7 @@ from metric_support import C, grid
 
 from valor.calc import Grid
 from valor.fx import FxBook
-from valor.metrics.eur import balance_eur, fiscal_span, flow_eur
+from valor.metrics.eur import at_date_eur, balance_eur, fiscal_span, flow_eur
 from valor.model import Fact, Flag, Source, Status
 
 D = Decimal
@@ -200,3 +200,22 @@ def test_the_change_note_is_only_for_a_conversion_that_used_a_window():
     assert flow_eur(moved, 2023, moved.v("revenue", 2023), "EUR", FxBook({})).notes == ()
     assert balance_eur(moved, 2023, moved.v("revenue", 2023), "USD", alternating()).notes == (
         "fx:USD:closing 2023-12-27",)
+
+
+def test_a_market_amount_uses_the_closing_rate_of_the_date_it_is_given():
+    revenue = g().v("revenue", 2023)  # 150 USD
+    got = at_date_eur(revenue, "USD", date(2023, 12, 20), alternating())
+    assert got.value == D(150) and got.mark == "Q"  # the rate that day is 1
+    assert got.notes == ("fx:USD:closing 2023-12-20",)
+    assert at_date_eur(revenue, "USD", date(2023, 12, 27), alternating()).value == D(75)
+    assert at_date_eur(revenue, "USD", None, alternating()).reason == "no_price_date"
+
+
+def test_a_market_amount_that_is_already_a_gap_stays_that_gap_and_euros_are_left_alone():
+    gap = g().v("revenue", 2030)
+    assert at_date_eur(gap, "USD", date(2023, 12, 20), alternating()) is gap
+    assert at_date_eur(gap, "USD", None, alternating()) is gap
+    revenue = g().v("revenue", 2023)
+    assert at_date_eur(revenue, "EUR", None, alternating()) is revenue
+    assert at_date_eur(revenue, None, date(2023, 12, 20), alternating()).reason == \
+        "reporting_currency_unknown"

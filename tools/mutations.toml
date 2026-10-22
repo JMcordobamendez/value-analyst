@@ -2838,3 +2838,43 @@ old = "                     ctx.mapping, today=market.now().astimezone(market.EX
 new = "                     ctx.mapping, today=market.now().date()))"
 tests = ["tests/test_latest_cli.py"]
 note = "valor latest takes the UTC day instead of the exchange day"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '"net_debt": eur.balance_eur(g, last, blocks.net_debt(g, last), currency, fx)'
+new = '"net_debt": eur.flow_eur(g, last, blocks.net_debt(g, last), currency, fx)'
+tests = ["tests/test_compare.py"]
+note = "the net debt is converted at the average rate"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '"market_cap": market(m.cap)'
+new = '"market_cap": flow(m.cap)'
+tests = ["tests/test_compare.py"]
+note = "the market cap is converted at the average rate of the fiscal year"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '"fcf": flow(capex.fcf(g, last))'
+new = '"fcf": capex.fcf(g, last)'
+tests = ["tests/test_compare.py"]
+note = "the FCF is left in the reporting currency"
+
+[[mutation]]
+task = 13
+file = "src/valor/metrics/eur.py"
+old = 'else fx.closing(currency or "", on)'
+new = 'else fx.closing(currency or "", date(2023, 12, 31))'
+tests = ["tests/test_eur.py"]
+note = "a market amount uses a fixed date"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = 's.add_argument("peers", nargs="+", help="companies already fetched")'
+new = 's.add_argument("peers", nargs="*", help="companies already fetched")'
+tests = ["tests/test_compare_cli.py"]
+note = "a comparison with no peer is accepted"
