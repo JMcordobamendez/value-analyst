@@ -22,6 +22,9 @@ from valor.store import Company, QuoteRow
 
 COST_OF_CAPITAL = Decimal("0.08")  # the fixed rate of the moat evidence; --cost-of-capital changes it
 Yearly = Callable[[Grid, int], Val]
+# The six categories of the spec (Lynch), as the command line spells them.
+LYNCH_CATEGORIES = ("slow_grower", "stalwart", "fast_grower", "cyclical", "turnaround",
+                    "asset_play")
 
 
 class AnalysisError(Exception):
@@ -74,6 +77,9 @@ YEARLY: dict[str, dict[str, Yearly]] = {
 }
 
 
+UNCONFIRMED = ("single_source", "disagree")
+
+
 def _d(val: Val) -> dict[str, Any]:
     return val.as_dict()
 
@@ -81,22 +87,39 @@ def _d(val: Val) -> dict[str, Any]:
 def _quote_block(quote: QuoteRow | None) -> dict[str, Any] | None:
     if quote is None:
         return None
+    sources = quote.detail.get("sources") or {}
+    if quote.status in UNCONFIRMED:  # one source's close, or two that disagree: not a price to show
+        sources = {name: {k: v for k, v in found.items() if k != "price"}
+                   for name, found in sources.items()}
     return {"status": quote.status, "price": quote.price, "currency": quote.currency,
             "price_date": quote.price_date, "fetched_at": quote.fetched_at,
             "adr_ratio": quote.adr_ratio, "reason": quote.detail.get("reason"),
-            "errors": quote.detail.get("errors") or {}, "sources": quote.detail.get("sources") or {}}
+            "errors": quote.detail.get("errors") or {}, "notes": quote.detail.get("notes") or [],
+            "sources": sources}
 
 
 def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
             years: int = 10, today: date, fcf_window: int | None = None,
             lynch: str | None = None, cost_of_capital: Decimal = COST_OF_CAPITAL) -> dict[str, Any]:
-    g = Grid(facts, (company.detail or {}).get("basis_events", ()))
-    shown = g.years[-years:]
-    if not shown:
-        raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
+    if years < 1:
+        raise AnalysisError("usage", f"years must be at least 1, not {years}")
+    if not 0 < cost_of_capital < 1:
+        raise AnalysisError("usage", f"the cost of capital must be between 0 and 1 (0.08 is 8 %), "
+                                     f"not {cost_of_capital}")
     if (fcf_window is None) != (lynch is None):
         raise AnalysisError("usage", "--fcf-window needs --lynch, and --lynch needs --fcf-window: "
                             "a window chosen by judgement is justified by the Lynch category")
+    if lynch is not None and lynch not in LYNCH_CATEGORIES:
+        raise AnalysisError("usage", f"{lynch!r} is not a Lynch category: "
+                                     + ", ".join(LYNCH_CATEGORIES))
+    if fcf_window is not None and fcf_window < WINDOW_MIN:
+        raise AnalysisError("usage", f"a window by judgement must be at least {WINDOW_MIN} years, "
+                                     f"not {fcf_window}")
+    g = Grid(facts, (company.detail or {}).get("basis_events", ()))
+    stored = g.years  # the windows, means, counts and stability look at all of them
+    if not stored:
+        raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
+    shown = stored[-years:]  # --years only trims what is shown
     last = shown[-1]
     lag = (company.detail or {}).get("xbrl_lag")
 
@@ -104,15 +127,11 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
               for group, metrics in YEARLY.items()}
 
     def per_year(fn: Yearly) -> dict[int, Val]:
-        return {y: fn(g, y) for y in shown}
+        return {y: fn(g, y) for y in stored}
 
-    try:
-        norm = {"fcf": normalised("fcf", per_year(capex.fcf), judgement=fcf_window),
-                "fcf_before_leases": normalised("fcf_before_leases",
-                                                per_year(capex.fcf_before_leases),
-                                                judgement=fcf_window)}
-    except ValueError as exc:
-        raise AnalysisError("usage", str(exc)) from exc
+    norm = {"fcf": normalised("fcf", per_year(capex.fcf), judgement=fcf_window),
+            "fcf_before_leases": normalised("fcf_before_leases", per_year(capex.fcf_before_leases),
+                                            judgement=fcf_window)}
     averages = {}
     for name, fn in (("roce", returns.roce), ("roic", returns.roic)):
         pairs = sorted(per_year(fn).items())
@@ -142,16 +161,16 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
         "series": series,
         "counts": {
             "falling_revenue_years": _d(growth.falling_years(
-                g, shown, growth.revenue, "falling_revenue_years")),
+                g, stored, growth.revenue, "falling_revenue_years")),
             "falling_eps_years": _d(growth.falling_years(
-                g, shown, growth.eps_diluted, "falling_eps_years"))},
+                g, stored, growth.eps_diluted, "falling_eps_years"))},
         "stability": {
             "revenue_growth": {k: _d(v) for k, v in growth.stability("revenue_growth", [
-                (y, growth.yoy(g, y, growth.revenue, "revenue")) for y in shown]).items()},
+                (y, growth.yoy(g, y, growth.revenue, "revenue")) for y in stored]).items()},
             "ebit_margin": {k: _d(v) for k, v in growth.stability("ebit_margin", [
-                (y, returns.ebit_margin(g, y)) for y in shown]).items()},
+                (y, returns.ebit_margin(g, y)) for y in stored]).items()},
             "roic": {k: _d(v) for k, v in growth.stability("roic", [
-                (y, returns.roic(g, y)) for y in shown]).items()}},
+                (y, returns.roic(g, y)) for y in stored]).items()}},
         "averages": averages,
         "normalised_fcf": {
             **{name: {k: _d(v) for k, v in windows.items()} for name, windows in norm.items()},

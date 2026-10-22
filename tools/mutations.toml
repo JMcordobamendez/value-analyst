@@ -1777,8 +1777,8 @@ note = "the with-leases yield is fed with the FCF that already pays the leases"
 [[mutation]]
 task = 10
 file = "src/valor/analysis.py"
-old = 'shown = g.years[-years:]'
-new = 'shown = g.years[-years - 1:]'
+old = 'shown = stored[-years:]'
+new = 'shown = stored[-years - 1:]'
 tests = ["tests/test_analysis.py"]
 note = "one year more than asked is shown"
 
@@ -1810,10 +1810,327 @@ note = "the lag of the latest filing is not shown"
 task = 10
 file = "src/valor/cli.py"
 old = '''    quote = ctx.store.latest_quote(company.company_id)
+    today ='''
+new = '''    quote = None
+    today ='''
+tests = ["tests/test_metrics_cli.py"]
+note = "valor metrics ignores the stored quote"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"roic_with_leases": partial(returns.roic, with_leases=True),'
+new = '"roic_with_leases": returns.roic,'
+tests = ["tests/test_analysis.py"]
+note = "roic_with_leases is the plain ROIC"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"fcf_before_leases": capex.fcf_before_leases,'
+new = '"fcf_before_leases": capex.fcf,'
+tests = ["tests/test_analysis.py"]
+note = "the cash series fcf_before_leases shows the FCF after leases"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"maintenance_capex": capex.maintenance_capex,'
+new = '"maintenance_capex": capex.growth_capex,'
+tests = ["tests/test_analysis.py"]
+note = "maintenance capex shows the growth capex"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"net_debt_leases_ebit": ratios.net_debt_leases_ebit,'
+new = '"net_debt_leases_ebit": ratios.net_debt_ebit,'
+tests = ["tests/test_analysis.py"]
+note = "net debt with leases over EBIT ignores the leases"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'series=growth.shares_diluted, name="shares")'
+new = 'series=growth.eps_diluted, name="shares")'
+tests = ["tests/test_analysis.py"]
+note = "the change in shares is the change in EPS"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"payout": ratios.payout, "dps_over_eps": ratios.dps_over_eps}'
+new = '"payout": ratios.dps_over_eps, "dps_over_eps": ratios.payout}'
+tests = ["tests/test_analysis.py"]
+note = "payout and dps over eps are swapped"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"dps": _line("dps"),'
+new = '"dps": _line("eps_diluted"),'
+tests = ["tests/test_analysis.py"]
+note = "the dividend per share shows the EPS"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"goodwill_equity": ratios.goodwill_equity, "goodwill_assets": ratios.goodwill_assets'
+new = '"goodwill_equity": ratios.goodwill_assets, "goodwill_assets": ratios.goodwill_equity'
+tests = ["tests/test_analysis.py"]
+note = "goodwill over equity and over assets are swapped"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '(y, returns.roic(g, y)) for y in stored]'
+new = '(y, returns.roce(g, y)) for y in stored]'
+tests = ["tests/test_analysis.py"]
+note = "the stability of ROIC is computed on ROCE"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '(y, returns.ebit_margin(g, y)) for y in stored]'
+new = '(y, returns.net_margin(g, y)) for y in stored]'
+tests = ["tests/test_analysis.py"]
+note = "the stability of the EBIT margin is computed on the net margin"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'g, stored, growth.eps_diluted, "falling_eps_years"'
+new = 'g, stored, growth.revenue, "falling_eps_years"'
+tests = ["tests/test_analysis.py"]
+note = "the falling EPS years count revenue"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'for name, fn in (("roce", returns.roce), ("roic", returns.roic)):'
+new = 'for name, fn in (("roce", returns.roic), ("roic", returns.roic)):'
+tests = ["tests/test_analysis.py"]
+note = "the ROCE average is computed on ROIC"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"full": _d(mean_meaningful(f"{name}_avg_full", pairs))}'
+new = '"full": _d(mean_meaningful(f"{name}_avg_full", pairs[2:]))}'
+tests = ["tests/test_analysis.py"]
+note = "the full-period average drops its first real year"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"per_share_guard": m.guard,'
+new = '"per_share_guard": None,'
+tests = ["tests/test_analysis.py"]
+note = "the split guard is not shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"shares": _d(m.shares),'
+new = '"shares": _d(m.price),'
+tests = ["tests/test_analysis.py"]
+note = "the shares shown are the price"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"years_with_data": len(g.years)}'
+new = '"years_with_data": len(shown)}'
+tests = ["tests/test_analysis.py"]
+note = "the history counts the years shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"fetched_on": company.fetched_on,'
+new = '"fetched_on": company.ticker,'
+tests = ["tests/test_analysis.py"]
+note = "fetched_on is the ticker"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"adr_ratio": quote.adr_ratio,'
+new = '"adr_ratio": quote.price_date,'
+tests = ["tests/test_analysis.py"]
+note = "the quote block shows the date as the ADR ratio"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"errors": quote.detail.get("errors") or {}, "notes": quote.detail.get("notes") or [],'
+new = '"errors": quote.detail.get("notes") or [], "notes": quote.detail.get("errors") or {},'
+tests = ["tests/test_analysis.py"]
+note = "the quote block swaps errors and notes"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"with_leases": mk.ev_with_leases(g, last, m),'
+new = '"with_leases": mk.adjusted_ev(g, last, m),'
+tests = ["tests/test_analysis.py"]
+note = "the EV with leases is the adjusted EV"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"conservative": mk.conservative_ev(g, last, m)}'
+new = '"conservative": mk.adjusted_ev(g, last, m)}'
+tests = ["tests/test_analysis.py"]
+note = "the conservative EV is the adjusted EV"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"pension_associates": mk.ev_pension_associates(g, last, m),'
+new = '"pension_associates": mk.adjusted_ev(g, last, m),'
+tests = ["tests/test_analysis.py"]
+note = "the pension and associates EV is the adjusted EV"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"price_book": _d(mk.price_book(g, last, m))}},'
+new = '"price_book": _d(mk.per(g, last, m))}},'
+tests = ["tests/test_analysis.py"]
+note = "price to book shows the PER"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'if lynch is not None and lynch not in LYNCH_CATEGORIES:'
+new = 'if False:'
+tests = ["tests/test_analysis.py"]
+note = "any text is accepted as a Lynch category"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'if not 0 < cost_of_capital < 1:'
+new = 'if not 0 < cost_of_capital:'
+tests = ["tests/test_analysis.py"]
+note = "a cost of capital of 1 or more is accepted"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'if not 0 < cost_of_capital < 1:'
+new = 'if not cost_of_capital < 1:'
+tests = ["tests/test_analysis.py"]
+note = "a cost of capital of 0 or less is accepted"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '    if years < 1:'
+new = '    if years < 0:'
+tests = ["tests/test_analysis.py"]
+note = "zero years is accepted (and shows every year)"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'if fcf_window is not None and fcf_window < WINDOW_MIN:'
+new = 'if False:'
+tests = ["tests/test_analysis.py"]
+note = "a window under seven years is left to the metric code"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'return {y: fn(g, y) for y in stored}'
+new = 'return {y: fn(g, y) for y in shown}'
+tests = ["tests/test_analysis.py"]
+note = "the windows only see the years shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'g, stored, growth.revenue, "falling_revenue_years"'
+new = 'g, shown, growth.revenue, "falling_revenue_years"'
+tests = ["tests/test_analysis.py"]
+note = "the falling-years count only sees the years shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '(y, returns.roic(g, y)) for y in stored]'
+new = '(y, returns.roic(g, y)) for y in shown]'
+tests = ["tests/test_analysis.py"]
+note = "the stability only sees the years shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'if quote.status in UNCONFIRMED:'
+new = 'if False:'
+tests = ["tests/test_analysis.py"]
+note = "an unconfirmed close is shown among the sources"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'UNCONFIRMED = ("single_source", "disagree")'
+new = 'UNCONFIRMED = ("single_source",)'
+tests = ["tests/test_analysis.py"]
+note = "a disputed quote shows each source price"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'UNCONFIRMED = ("single_source", "disagree")'
+new = 'UNCONFIRMED = ("disagree",)'
+tests = ["tests/test_analysis.py"]
+note = "a single-source close is shown among the sources"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'if k != "price"}'
+new = 'if k != "currency"}'
+tests = ["tests/test_analysis.py"]
+note = "the price is kept and the currency dropped"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = 'default=format(COST_OF_CAPITAL, "f"),'
+new = 'default="0.09",'
+tests = ["tests/test_metrics_cli.py"]
+note = "the cost of capital default is not the constant"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = '''    today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
         _emit(analyse'''
-new = '''    quote = None
+new = '''    today = market.now().date()
     try:
         _emit(analyse'''
 tests = ["tests/test_metrics_cli.py"]
-note = "valor metrics ignores the stored quote"
+note = "the metrics take the UTC day instead of the exchange day"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = '    return fx.FxBook.load(ctx.store, sorted(c for c in wanted if c))'
+new = '    return fx.FxBook({})'
+tests = ["tests/test_metrics_cli.py"]
+note = "the stored exchange rates are not loaded"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '''        return {y: fn(g, y) for y in stored}'''
+new = '''        try:
+            return {y: fn(g, y) for y in stored}
+        except ValueError as exc:
+            raise AnalysisError("usage", str(exc)) from exc'''
+tests = ["tests/test_analysis.py"]
+note = "a ValueError inside a metric is reported as a usage error"

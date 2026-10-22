@@ -78,7 +78,7 @@ def test_growth_series_are_computed_year_by_year_from_the_stored_figures():
 def test_the_normalised_fcf_gives_the_last_five_and_the_full_period_with_their_years():
     norm = run()["normalised_fcf"]
     assert norm["fcf"]["last5"]["detail"]["years_used"] == [2019, 2020, 2021, 2022, 2023]
-    assert len(norm["fcf"]["full"]["detail"]["years_used"]) == 10
+    assert len(norm["fcf"]["full"]["detail"]["years_used"]) == 11  # all the stored years, 2013 on
     assert norm["fcf"]["last5"]["mark"] == "✓E"
     assert norm["judgement"] is None
     assert "judgement" not in norm["fcf"]
@@ -93,10 +93,10 @@ def test_a_judgement_window_is_taken_with_its_lynch_category():
     assert "judgement" in out["normalised_fcf"]["fcf_before_leases"]
 
 
-def test_a_judgement_window_longer_than_the_history_shown_is_a_named_gap_not_an_error():
-    out = run(fcf_window=11, lynch="cyclical", years=10)
+def test_a_judgement_window_longer_than_the_stored_history_is_a_named_gap_not_an_error():
+    out = run(fcf_window=13, lynch="cyclical", years=10)
     judged = out["normalised_fcf"]["fcf"]["judgement"]
-    assert judged["value"] is None and judged["reason"] == "insufficient_history:fcf_window11"
+    assert judged["value"] is None and judged["reason"] == "insufficient_history:fcf_window13"
     assert judged.get("detail", {}).get("years_used") == []
 
 
@@ -145,11 +145,11 @@ def facts_value(line):
 def test_the_quote_block_tells_what_the_store_holds_even_when_the_quote_failed():
     failed = replace(quote(), status="disagree", price=None, price_date=None,
                      detail={"reason": "sources_differ", "errors": {"x": "boom"},
-                             "sources": {"alphavantage": "1"}})
+                             "sources": {"alphavantage": {"price": "1"}}})
     market = run(quote=failed)["market"]
     assert market["quote"]["reason"] == "sources_differ"
     assert market["quote"]["errors"] == {"x": "boom"}
-    assert market["quote"]["sources"] == {"alphavantage": "1"}
+    assert market["quote"]["sources"] == {"alphavantage": {}}
     assert market["price"]["reason"] == "quote_disagree:sources_differ"
     assert market["market_cap"]["value"] is None
 
@@ -209,3 +209,322 @@ def test_counts_and_stability_are_given_for_the_shown_years():
     assert out["stability"]["ebit_margin"]["stdev"]["value"] is not None
     assert out["stability"]["revenue_growth"]["min"]["value"] is not None
     assert out["stability"]["roic"]["max"]["value"] is not None
+
+
+# --- the wiring of every series, pinned on a company whose lines all differ ----------------------
+def _grow(base, ratio, dips=None):
+    out = [D(base) * D(ratio) ** k for k in range(len(YEARS))]
+    for k, factor in (dips or {}).items():
+        out[k] = out[k] * D(factor)
+    return out
+
+
+RICH = {
+    "revenue": _grow(100, "1.1", {5: "0.9"}), "gross_profit": None, "ebit": _grow(20, "1.12"),
+    "eps_diluted": _grow(1, "1.05", {3: "0.8", 8: "0.9"}), "shares_diluted": _grow(100, "0.98"),
+    "dps": _grow("0.4", "1.03"), "dividends_paid": [-30] * 12, "cfo": _grow(60, "1.07"),
+    "capex_ppe": [-10] * 12, "ppe_net": None, "dep_ppe": [8] * 12, "sbc": [3] * 12,
+    "net_profit": _grow(16, "1.1"), "net_profit_attrib": _grow(15, "1.1"),
+    "income_tax": _grow(5, "1.1"), "pretax_profit": _grow(20, "1.1"),
+    "total_assets": _grow(500, "1.1"), "total_current_liabilities": [100] * 12,
+    "total_current_assets": [150] * 12, "equity_attrib": _grow(300, "1.1"), "total_equity": None,
+    "minorities_bs": [20] * 12, "st_debt": [10] * 12, "lt_debt": [90] * 12, "cash": [50] * 12,
+    "marketable_current": [25] * 12, "marketable_noncurrent": [15] * 12,
+    "lease_current": [2] * 12, "lease_noncurrent": [8] * 12, "lease_principal_paid": [-5] * 12,
+    "lease_interest": [1] * 12, "interest_expense_debt": [4] * 12, "goodwill": [60] * 12,
+    "client_funds_assets": [70] * 12, "client_funds_obligations": [65] * 12,
+    "total_liabilities": [300] * 12, "pension_deficit": [7] * 12, "associates_investments": [3] * 12,
+}
+RICH["gross_profit"] = [r * D("0.6") for r in RICH["revenue"]]
+RICH["ppe_net"] = [r * D("0.5") for r in RICH["revenue"]]
+RICH["total_equity"] = [e + 20 for e in RICH["equity_attrib"]]
+
+
+def rich(line, year):
+    return RICH[line][year - 2012]
+
+
+def run_rich(**kw):
+    kw.setdefault("today", date(2024, 4, 5))
+    kw.setdefault("years", 12)
+    return analyse(kw.pop("company", None) or company(), facts_of(RICH, years=YEARS),
+                   kw.pop("quote", quote()), FxBook({}), **kw)
+
+
+def near(cell, expected):
+    assert cell["value"] is not None, cell
+    assert abs(D(cell["value"]) - expected) < D("1e-12"), (cell["value"], expected)
+
+
+def mean(a, b):
+    return (a + b) / 2
+
+
+def expected_roic(y, leases=False):
+    def capital(t):
+        return rich("total_equity", t) + 100 - 75 + (10 if leases else 0)
+    tax = rich("income_tax", y) / rich("pretax_profit", y)
+    return rich("ebit", y) * (1 - tax) / mean(capital(y - 1), capital(y))
+
+
+def expected_maintenance(y):
+    growth = mean(D("0.5"), D("0.5")) * max(rich("revenue", y) - rich("revenue", y - 1), 0)
+    return min(D(10), max(10 - growth, D(4))), growth
+
+
+def test_the_returns_group_gives_the_hand_computed_values_of_each_line():
+    r = run_rich()["series"]["returns"]
+    y = 2023
+    assert set(r) == {"roe", "roce", "roic", "roic_with_leases", "tax_rate", "gross_margin",
+                      "ebit_margin", "net_margin"}
+    near(r["roe"]["2023"], rich("net_profit_attrib", y)
+         / mean(rich("equity_attrib", y - 1), rich("equity_attrib", y)))
+    ce = {t: rich("total_assets", t) - 100 for t in (y - 1, y)}
+    near(r["roce"]["2023"], rich("ebit", y) / mean(ce[y - 1], ce[y]))
+    near(r["roic"]["2023"], expected_roic(y))
+    near(r["roic_with_leases"]["2023"], expected_roic(y, leases=True))
+    assert r["roic"]["2023"]["value"] != r["roic_with_leases"]["2023"]["value"]
+    near(r["tax_rate"]["2023"], D("0.25"))
+    near(r["gross_margin"]["2023"], D("0.6"))
+    near(r["ebit_margin"]["2023"], rich("ebit", y) / rich("revenue", y))
+    near(r["net_margin"]["2023"], rich("net_profit_attrib", y) / rich("revenue", y))
+
+
+def test_the_cash_group_gives_the_hand_computed_values_of_each_line():
+    c = run_rich()["series"]["cash"]
+    y = 2023
+    maintenance, growth = expected_maintenance(y)
+    assert maintenance == 4 and growth > 10  # the floor binds: growth capex is not maintenance
+    assert set(c) == {"capex", "growth_capex", "maintenance_capex", "fcf", "fcf_before_leases",
+                      "fcf_simple", "fcf_minus_sbc", "cash_conversion", "accruals",
+                      "capex_revenue", "sbc_revenue"}
+    near(c["capex"]["2023"], D(10))
+    near(c["growth_capex"]["2023"], growth)
+    near(c["maintenance_capex"]["2023"], maintenance)
+    cfo = rich("cfo", y)
+    near(c["fcf"]["2023"], cfo - 5 - maintenance)
+    near(c["fcf_before_leases"]["2023"], cfo - maintenance)
+    near(c["fcf_simple"]["2023"], cfo - 10 - 5)
+    near(c["fcf_minus_sbc"]["2023"], cfo - 5 - maintenance - 3)
+    near(c["cash_conversion"]["2023"], (cfo - 5 - maintenance) / rich("net_profit_attrib", y))
+    near(c["accruals"]["2023"], cfo - rich("net_profit", y))
+    near(c["capex_revenue"]["2023"], 10 / rich("revenue", y))
+    near(c["sbc_revenue"]["2023"], 3 / rich("revenue", y))
+
+
+def test_the_solidity_group_gives_the_hand_computed_values_of_each_line():
+    s = run_rich()["series"]["solidity"]
+    y = 2023
+    ebit = rich("ebit", y)
+    assert set(s) == {"financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities",
+                      "leases", "net_debt_ebit", "net_debt_leases_ebit", "ebit_without_leases",
+                      "net_debt_ebit_ex_leases", "interest_cover", "current_ratio",
+                      "goodwill_equity", "goodwill_assets", "client_float"}
+    near(s["financial_debt"]["2023"], D(100))
+    near(s["liquid"]["2023"], D(75))
+    near(s["net_debt"]["2023"], D(25))
+    near(s["net_debt_with_noncurrent_securities"]["2023"], D(10))
+    near(s["leases"]["2023"], D(10))
+    near(s["net_debt_ebit"]["2023"], 25 / ebit)
+    near(s["net_debt_leases_ebit"]["2023"], 35 / ebit)
+    near(s["ebit_without_leases"]["2023"], ebit - 1)
+    near(s["net_debt_ebit_ex_leases"]["2023"], 25 / (ebit - 1))
+    near(s["interest_cover"]["2023"], ebit / 4)
+    near(s["current_ratio"]["2023"], D("1.5"))
+    near(s["goodwill_equity"]["2023"], 60 / rich("total_equity", y))
+    near(s["goodwill_assets"]["2023"], 60 / rich("total_assets", y))
+    near(s["client_float"]["2023"], D(5))
+
+
+def test_the_growth_group_takes_each_rate_from_its_own_series():
+    gr = run_rich()["series"]["growth"]
+    assert set(gr) == {f"{n}_{k}" for n in ("revenue", "ebit", "eps_diluted", "fcf")
+                       for k in ("yoy", "cagr3", "cagr5", "cagr10")}
+
+    def fcf(y):
+        return rich("cfo", y) - 5 - expected_maintenance(y)[0]
+
+    def cagr(start, end, n):
+        return ((end / start).ln() / n).exp() - 1
+
+    for name, line in (("revenue", None), ("ebit", None), ("eps_diluted", None), ("fcf", fcf)):
+        def at(y, name=name, line=line):
+            return line(y) if line else rich(name, y)
+        near(gr[f"{name}_yoy"]["2023"], at(2023) / at(2022) - 1)
+        for n in (3, 5, 10):
+            near(gr[f"{name}_cagr{n}"]["2023"], cagr(at(2023 - n), at(2023), n))
+    assert gr["revenue_yoy"]["2023"]["value"] != gr["ebit_yoy"]["2023"]["value"]
+
+
+def test_the_per_share_group_gives_each_line_its_own_figures():
+    p = run_rich()["series"]["per_share"]
+    y = 2023
+    assert set(p) == {"eps_diluted", "shares_diluted", "shares_change", "dps", "payout",
+                      "dps_over_eps"}
+    near(p["eps_diluted"]["2023"], rich("eps_diluted", y))
+    near(p["shares_diluted"]["2023"], rich("shares_diluted", y))
+    near(p["shares_change"]["2023"], D("0.98") - 1)
+    near(p["dps"]["2023"], rich("dps", y))
+    near(p["payout"]["2023"], 30 / rich("net_profit_attrib", y))
+    near(p["dps_over_eps"]["2023"], rich("dps", y) / rich("eps_diluted", y))
+
+
+def test_counts_stability_and_averages_come_from_the_series_they_are_named_after():
+    out = run_rich()
+    assert out["counts"]["falling_revenue_years"]["value"] == D(1)  # 2017
+    assert out["counts"]["falling_revenue_years"]["detail"]["years_used"] == list(range(2013, 2024))
+    assert out["counts"]["falling_eps_years"]["value"] == D(2)  # 2015 and 2020
+    returns = out["series"]["returns"]
+    for name, shown in (("ebit_margin", returns["ebit_margin"]), ("roic", returns["roic"])):
+        values = [D(v["value"]) for v in shown.values() if v["value"] is not None]
+        assert D(out["stability"][name]["min"]["value"]) == min(values)
+        assert D(out["stability"][name]["max"]["value"]) == max(values)
+    yoys = [D(v["value"]) for v in out["series"]["growth"]["revenue_yoy"].values()
+            if v["value"] is not None]
+    assert D(out["stability"]["revenue_growth"]["min"]["value"]) == min(yoys)
+    assert out["stability"]["revenue_growth"]["max"]["detail"]["years_used"] == \
+        list(range(2013, 2024))
+    for name in ("roce", "roic"):
+        cells = {int(y): v for y, v in returns[name].items() if v["value"] is not None}
+        avg = out["averages"][name]
+        assert avg["full"]["detail"]["years_used"] == sorted(cells)
+        near(avg["full"], sum(D(v["value"]) for v in cells.values()) / len(cells))
+        last5 = [cells[y] for y in range(2019, 2024)]
+        near(avg["last5"], sum(D(v["value"]) for v in last5) / 5)
+    assert out["averages"]["roce"]["last5"]["value"] != out["averages"]["roic"]["last5"]["value"]
+
+
+def test_the_top_level_shape_and_the_company_fields_are_exact():
+    out = run_rich(years=5)
+    assert set(out) == {"company", "ticker", "currency", "fetched_on", "fiscal_years", "history",
+                        "latest_balance", "series", "counts", "stability", "averages",
+                        "normalised_fcf", "market", "xbrl_lag", "warnings", "cost_of_capital",
+                        "window_minimum_years"}
+    assert (out["company"], out["ticker"], out["currency"], out["fetched_on"]) == (
+        "Synth", "SYN", "USD", "2026-10-21")
+    assert out["history"] == {"first_year": 2012, "years_with_data": 12}
+    assert set(out["counts"]) == {"falling_revenue_years", "falling_eps_years"}
+    assert set(out["normalised_fcf"]) == {"fcf", "fcf_before_leases", "judgement"}
+    assert set(out["normalised_fcf"]["fcf"]) == {"last5", "full"}
+    assert set(out["market"]) == {"quote", "price", "shares", "market_cap", "per_share_guard",
+                                  "ev", "yields", "ratios"}
+    assert set(out["market"]["yields"]) == {
+        f"fcf_yield_{kind}_{window}" for kind in ("adjusted", "adjusted_with_leases", "conservative")
+        for window in ("last5", "full")}
+
+
+def test_the_market_block_values_are_the_hand_computed_ones():
+    market = run_rich()["market"]
+    assert market["shares"]["value"] == D(100) and market["price"]["value"] == D(10)
+    assert market["market_cap"]["value"] == D(1000)
+    ev = {k: v["value"] for k, v in market["ev"].items()}
+    # cap 1000 + debt 100 + minorities 20 - liquid 75 = 1045; + leases 10; + pension 7 - associates 3
+    assert ev["adjusted"] == D(1045) and ev["with_leases"] == D(1055)
+    assert ev["pension_associates"] == D(1049)
+    # cap + all liabilities 300 - client obligations 65 + minorities 20 - liquid 75
+    assert ev["conservative"] == D(1180)
+    norm = run_rich()["normalised_fcf"]
+    for key, flow, which in (("fcf_yield_adjusted_last5", norm["fcf"]["last5"], "adjusted"),
+                             ("fcf_yield_conservative_full", norm["fcf_before_leases"]["full"],
+                              "conservative")):
+        near(market["yields"][key], D(flow["value"]) / ev[which])
+    near(market["ratios"]["per"], D(10) / rich("eps_diluted", 2023))
+    near(market["ratios"]["ev_ebit"], D(1045) / rich("ebit", 2023))
+    near(market["ratios"]["price_book"], D(1000) / rich("equity_attrib", 2023))
+
+
+def test_the_quote_block_of_a_good_quote_has_every_field_of_the_row():
+    row = replace(quote(), detail={"reason": None, "errors": {"x": "e"}, "notes": ["n"],
+                                   "sources": {"alphavantage": {"price": "10", "currency": "USD"}}})
+    assert run_rich(quote=row)["market"]["quote"] == {
+        "status": "agreed", "price": D(10), "currency": "USD", "price_date": "2024-03-31",
+        "fetched_at": "2024-04-01T10:00:00", "adr_ratio": None, "reason": None,
+        "errors": {"x": "e"}, "notes": ["n"],
+        "sources": {"alphavantage": {"price": "10", "currency": "USD"}}}
+
+
+def test_a_split_after_the_filing_blocks_the_per_share_ratios_and_says_why():
+    split = company(share_count_check="jump")
+    market = run_rich(company=split)["market"]
+    assert market["per_share_guard"] == "share_count_check:jump"
+    assert market["ratios"]["per"]["value"] is None
+    assert market["ratios"]["per"]["reason"] == "per_share_refused:share_count_check:jump"
+
+
+# --- the windows look at every stored year; --years only trims what is shown -------------------
+def test_years_only_trims_what_is_shown_and_never_the_windows():
+    full = run_rich(years=12)
+    short = run_rich(years=3)
+    assert short["fiscal_years"] == [2021, 2022, 2023]
+    assert set(short["series"]["returns"]["roe"]) == {"2021", "2022", "2023"}
+    for key in ("fcf", "fcf_before_leases"):
+        assert short["normalised_fcf"][key] == full["normalised_fcf"][key]
+    assert short["normalised_fcf"]["fcf"]["full"]["detail"]["years_used"] == list(range(2013, 2024))
+    assert short["averages"] == full["averages"]
+    assert short["counts"] == full["counts"] and short["stability"] == full["stability"]
+    judged = run_rich(years=3, fcf_window=7, lynch="cyclical")["normalised_fcf"]["fcf"]["judgement"]
+    assert judged["detail"]["years_used"] == list(range(2017, 2024)) and judged["mark"] == "✓EJ"
+    assert short["market"] == full["market"]
+
+
+# --- usage checks ---------------------------------------------------------------------------
+LYNCH = ("slow_grower", "stalwart", "fast_grower", "cyclical", "turnaround", "asset_play")
+
+
+def test_only_the_six_lynch_categories_justify_a_window():
+    for category in LYNCH:
+        out = run(fcf_window=8, lynch=category)
+        assert out["normalised_fcf"]["judgement"] == {"window": 8, "lynch": category}
+    for wrong in ("", "growth", "Cyclical", "cyclical "):
+        with pytest.raises(AnalysisError, match="Lynch category") as err:
+            run(fcf_window=8, lynch=wrong)
+        assert err.value.code == "usage"
+
+
+def test_the_cost_of_capital_must_lie_strictly_between_zero_and_one():
+    for ok in ("0.01", "0.5", "0.99"):
+        assert run(cost_of_capital=D(ok))["cost_of_capital"] == ok
+    for bad in ("0", "1", "-0.1", "8", "1.5"):
+        with pytest.raises(AnalysisError, match="between 0 and 1") as err:
+            run(cost_of_capital=D(bad))
+        assert err.value.code == "usage"
+
+
+def test_the_years_shown_must_be_at_least_one():
+    for bad in (0, -1):
+        with pytest.raises(AnalysisError, match="at least 1") as err:
+            run(years=bad)
+        assert err.value.code == "usage"
+
+
+def test_a_fault_inside_a_metric_is_not_reported_as_a_usage_error(monkeypatch):
+    def boom(g, y):
+        raise ValueError("internal")
+
+    monkeypatch.setattr("valor.analysis.capex.fcf_before_leases", boom)  # read only by the windows
+    with pytest.raises(ValueError, match="internal") as err:
+        run(fcf_window=8, lynch="cyclical")
+    assert not isinstance(err.value, AnalysisError)
+
+
+# --- an unconfirmed close is never shown -------------------------------------------------------
+def _unconfirmed(status, reason):
+    return replace(quote(), status=status, price=None, price_date=None,
+                   detail={"reason": reason, "errors": {}, "notes": ["premium refused"],
+                           "sources": {"alphavantage": {"price": "123.4", "currency": "USD",
+                                                        "price_date": "2024-03-28"}}})
+
+
+def test_a_single_source_or_disputed_row_shows_no_price_of_any_source_but_its_notes():
+    for status in ("single_source", "disagree"):
+        block = run(quote=_unconfirmed(status, f"{status}:x"))["market"]["quote"]
+        assert block["sources"] == {"alphavantage": {"currency": "USD", "price_date": "2024-03-28"}}
+        assert block["notes"] == ["premium refused"] and block["price"] is None
+        assert "123.4" not in repr(block["sources"])
+
+
+def test_a_confirmed_row_keeps_what_the_sources_said():
+    row = replace(quote(), detail={"reason": None, "sources": {"alphavantage": {"price": "10"}}})
+    assert run(quote=row)["market"]["quote"]["sources"] == {"alphavantage": {"price": "10"}}
+    manual = replace(row, status="manual")
+    assert run(quote=manual)["market"]["quote"]["sources"] == {"alphavantage": {"price": "10"}}

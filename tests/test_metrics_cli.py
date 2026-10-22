@@ -1,6 +1,6 @@
 import json
 import socket
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -8,7 +8,8 @@ from golden_support import fetch_and_read, golden_cache, run_offline, stored_fac
 
 import valor.quote as market
 from valor.calc import Grid
-from valor.cli import main
+from valor.cli import build_context, main
+from valor.config import load_config
 
 from factories import seed_acme
 
@@ -100,7 +101,49 @@ def test_the_cost_of_capital_is_stated_and_can_be_changed(capsys, env):
     _, out = run(capsys, env, "metrics", "ACME", "--cost-of-capital", "0.09")
     assert out["cost_of_capital"] == "0.09"
     code, out = run(capsys, env, "metrics", "ACME", "--cost-of-capital", "eight")
-    assert code == 1 and out["error"] == "usage"
+    assert code == 1 and out["error"] == "usage" and "must be a number" in out["message"]
+    for bad in ("0", "1", "-0.1", "8"):
+        code, out = run(capsys, env, "metrics", "ACME", "--cost-of-capital", bad)
+        assert code == 1 and out["error"] == "usage" and "between 0 and 1" in out["message"]
+
+
+def test_the_lynch_category_must_be_one_of_the_six(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, out = run(capsys, env, "metrics", "ACME", "--fcf-window", "7", "--lynch", "growthy")
+    assert code == 1 and out["error"] == "usage" and "not a Lynch category" in out["message"]
+    for category in ("slow_grower", "asset_play"):
+        code, out = run(capsys, env, "metrics", "ACME", "--fcf-window", "7", "--lynch", category)
+        assert code == 0 and out["normalised_fcf"]["judgement"]["lynch"] == category
+
+
+def test_the_day_given_to_the_metrics_is_the_exchange_day_not_the_utc_one(
+        capsys, env, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    seen = []
+    import valor.cli as cli
+
+    real = cli.analyse
+    monkeypatch.setattr(cli, "analyse", lambda *a, **kw: (seen.append(kw["today"]), real(*a, **kw))[1])
+    monkeypatch.setattr(market, "now", lambda: datetime(2026, 10, 22, 2, 0, tzinfo=UTC))
+    run(capsys, env, "metrics", "ACME")
+    assert seen == [date(2026, 10, 21)]  # 02:00 UTC is still the evening before in New York
+
+
+def test_a_quote_in_another_currency_is_converted_with_the_stored_rates(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")  # reported in USD
+    run(capsys, env, "quote", "ACME", "--price", "10", "--date", "2026-10-20", "--currency", "GBP",
+        "--source", "Google Finance")
+    ctx = build_context(load_config(env))
+    try:
+        for currency, rate in (("USD", "1.25"), ("GBP", "0.80")):
+            ctx.store.replace_fx(currency, [(date(2026, 10, 20), Decimal(rate))], "2026-10-21")
+    finally:
+        ctx.store.close()
+    _, out = run(capsys, env, "metrics", "ACME")
+    price = out["market"]["price"]
+    assert Decimal(price["value"]) == Decimal("15.625")  # 10 GBP / 0.80 * 1.25 USD per EUR
+    assert price["notes"][0] == "converted_GBP_to_USD:closing 2026-10-20|closing 2026-10-20"
+    assert out["market"]["quote"]["currency"] == "GBP"
 
 
 def test_coca_cola_net_debt_is_a_named_gap_until_the_override_and_then_the_stored_sum(
