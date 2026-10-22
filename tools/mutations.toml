@@ -544,3 +544,92 @@ old = '        self._chart = chart'
 new = '        self._chart = None'
 tests = ["tests/test_calc.py"]
 note = "the chart given to Grid is ignored and the current one is read instead"
+
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'if interest.value is not None and interest.value > 0:'
+new = 'if interest.value is not None and interest.value >= 0:'
+tests = ["tests/test_blocks.py"]
+note = "a company with no debt and zero interest is treated as a gap"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'return replace(part, flags=part.flags | {Flag.JUDGEMENT}) if part.notes else part'
+new = 'return part'
+tests = ["tests/test_blocks.py"]
+note = "an assumed-zero debt component loses its judgement flag"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'g.opt("liquid_investments", y), g.opt("marketable_current", y))'
+new = 'g.opt("liquid_investments", y), g.opt("marketable_noncurrent", y))'
+tests = ["tests/test_blocks.py"]
+note = "the non-current securities enter the headline liquid assets"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'financial_debt(g, y), g.opt("temporary_equity", y), liquid(g, y))'
+new = 'financial_debt(g, y), g.opt("no_such_line", y), liquid(g, y))'
+tests = ["tests/test_blocks.py", "tests/test_returns.py"]
+note = "the temporary equity is left out of the invested capital"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'g.v("equity_attrib", y), g.opt("minorities_bs", y),'
+new = 'g.v("equity_attrib", y), g.opt("no_such_line", y),'
+tests = ["tests/test_blocks.py"]
+note = "the minorities are left out of the derived total equity"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = '        if not 0 <= value <= 1:'
+new = '        if not 0 < value <= 1:'
+tests = ["tests/test_returns.py"]
+note = "a tax rate of exactly 0 is rejected"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = '        if not 0 <= value <= 1:'
+new = '        if not 0 <= value < 1:'
+tests = ["tests/test_returns.py"]
+note = "a tax rate of exactly 1 is rejected"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = '        if not 0 <= value <= 1:'
+new = '        if not 0 <= value <= 2:'
+tests = ["tests/test_returns.py"]
+note = "a tax rate above 1 is accepted"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = 'div(ebit * (1 - tax), capital,'
+new = 'div(ebit * tax, capital,'
+tests = ["tests/test_returns.py"]
+note = "ROIC uses the tax instead of the after-tax factor"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/returns.py"
+old = '["total_assets", "total_current_liabilities"])'
+new = '["total_assets"])'
+tests = ["tests/test_returns.py"]
+note = "ROCE misses the basis break on the current liabilities"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'return calc(f"leases@{y}", lambda cur, non: cur + non, g.opt("lease_current", y),'
+new = 'return calc(f"leases@{y}", lambda cur, non: cur, g.opt("lease_current", y),'
+tests = ["tests/test_blocks.py"]
+note = "the non-current lease liability is dropped"

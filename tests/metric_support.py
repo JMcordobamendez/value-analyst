@@ -53,3 +53,9 @@ def facts_of(lines: Mapping[str, Mapping[int, Any] | Sequence[Any]], *,
 def grid(lines: Mapping[str, Mapping[int, Any] | Sequence[Any]], *, years: Sequence[int] | None = None,
          first: int | None = None, events: Sequence[Mapping[str, Any]] = ()) -> Grid:
     return Grid(facts_of(lines, years=years, first=first), events)
+
+
+def q(val, places: int = 6) -> Decimal:
+    """A metric's value rounded for a hand-computed comparison (divisions that do not end)."""
+    assert val.value is not None, val
+    return val.value.quantize(Decimal(1).scaleb(-places))

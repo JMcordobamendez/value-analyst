@@ -1,0 +1,131 @@
+from metric_support import C, grid
+
+from valor.metrics.blocks import (
+    capital_employed,
+    financial_debt,
+    invested_capital,
+    leases,
+    liquid,
+    net_debt,
+    net_debt_with_noncurrent_securities,
+    total_equity,
+)
+from valor.model import Flag, Status
+
+Y = [2022, 2023]
+
+
+def test_financial_debt_is_short_plus_long_term_loans_and_bonds():
+    g = grid({"st_debt": [20, 30], "lt_debt": [80, 70]}, years=Y)
+    debt = financial_debt(g, 2023)
+    assert debt.value == 100 and debt.inputs == ("st_debt@2023", "lt_debt@2023")
+    assert not debt.flags and not debt.notes
+
+
+def test_neither_leases_nor_client_fund_obligations_are_financial_debt():
+    g = grid({"st_debt": [20, 30], "lt_debt": [80, 70], "lease_current": [5, 5],
+              "lease_noncurrent": [15, 15], "client_funds_obligations": [900, 900]}, years=Y)
+    assert financial_debt(g, 2023).value == 100
+
+
+def test_a_debt_component_the_filer_does_not_tag_is_zero_with_a_judgement_and_a_note():
+    g = grid({"st_debt": [None, None], "lt_debt": [80, 70]}, years=Y)
+    debt = financial_debt(g, 2023)
+    assert debt.value == 70 and Flag.JUDGEMENT in debt.flags
+    assert debt.notes == ("assumed_zero:st_debt@2023",)
+
+
+def test_no_debt_tagged_and_no_interest_expense_is_zero_debt_with_a_judgement():
+    for interest in ({}, {"interest_expense_debt": [0, 0]}):
+        g = grid({"revenue": [1, 1], **interest}, years=Y)
+        debt = financial_debt(g, 2023)
+        assert debt.value == 0 and Flag.JUDGEMENT in debt.flags, interest
+
+
+def test_no_debt_tagged_but_interest_expense_reported_is_a_gap_not_a_zero():
+    g = grid({"interest_expense_debt": [4, 5]}, years=Y)
+    debt = financial_debt(g, 2023)
+    assert debt.value is None and debt.status == Status.MISSING
+    assert debt.reason == ("missing_input:st_debt+lt_debt@2023"
+                           "(not_tagged_but_interest_expense_reported)")
+
+
+def test_a_debt_component_in_conflict_or_before_the_first_report_is_never_a_zero():
+    g = grid({"st_debt": [20, C(None, Status.CONFLICT, reason="conflict:concepts")],
+              "lt_debt": [80, 70]}, years=Y)
+    assert financial_debt(g, 2023).reason == "missing_input:st_debt@2023(conflict:concepts)"
+    short = grid({"st_debt": [None, 30], "lt_debt": [None, 70]}, years=Y, first=2023)
+    assert financial_debt(short, 2022).reason == "insufficient_history:st_debt@2022"
+
+
+def test_liquid_assets_are_cash_plus_the_classified_lines_never_the_noncurrent_securities():
+    g = grid({"cash": [100, 100], "liquid_investments": [20, 20], "marketable_current": [30, 30],
+              "marketable_noncurrent": [500, 500], "restricted_cash": [70, 70],
+              "client_funds_assets": [800, 800]}, years=Y)
+    assert liquid(g, 2023).value == 150
+
+
+def test_a_liquid_line_the_filer_does_not_give_is_zero_with_a_note_and_no_flag():
+    g = grid({"cash": [100, 100]}, years=Y)
+    total = liquid(g, 2023)
+    assert total.value == 100 and not total.flags
+    assert total.notes == ("assumed_zero:liquid_investments@2023", "assumed_zero:marketable_current@2023")
+
+
+def test_cash_itself_is_never_assumed():
+    g = grid({"liquid_investments": [20, 20]}, years=Y)
+    assert liquid(g, 2023).reason == "missing_input:cash@2023(not_tagged)"
+
+
+def test_the_judgement_on_a_broad_label_reaches_the_liquid_total():
+    g = grid({"cash": [100, 100], "marketable_current": [C(30, flags=(Flag.JUDGEMENT,))] * 2},
+             years=Y)
+    assert Flag.JUDGEMENT in liquid(g, 2023).flags
+
+
+def test_net_debt_subtracts_the_same_liquid_total_and_a_negative_figure_is_net_cash():
+    g = grid({"st_debt": [20, 30], "lt_debt": [80, 70], "cash": [40, 60],
+              "liquid_investments": [10, 30]}, years=Y)
+    assert net_debt(g, 2023).value == 10  # 100 - (60 + 30)
+    rich = grid({"st_debt": [20, 30], "lt_debt": [80, 70], "cash": [40, 200]}, years=Y)
+    assert net_debt(rich, 2023).value == -100
+
+
+def test_the_noncurrent_securities_variant_is_apart_from_the_headline_net_debt():
+    g = grid({"st_debt": [0, 0], "lt_debt": [80, 70], "cash": [40, 60],
+              "marketable_noncurrent": [5, 25]}, years=Y)
+    assert net_debt(g, 2023).value == 10
+    assert net_debt_with_noncurrent_securities(g, 2023).value == -15
+
+
+def test_leases_are_the_current_plus_the_noncurrent_liability_and_zero_when_not_given():
+    g = grid({"lease_current": [5, 6], "lease_noncurrent": [15, 14]}, years=Y)
+    assert leases(g, 2023).value == 20
+    assert leases(grid({"revenue": [1, 1]}, years=Y), 2023).value == 0
+
+
+def test_the_capital_employed_is_total_assets_less_current_liabilities():
+    g = grid({"total_assets": [200, 220], "total_current_liabilities": [50, 60]}, years=Y)
+    assert capital_employed(g, 2023).value == 160
+
+
+def test_total_equity_is_the_tagged_one_or_the_attributable_plus_the_minorities():
+    tagged = grid({"total_equity": [100, 110], "equity_attrib": [90, 99]}, years=Y)
+    assert total_equity(tagged, 2023).value == 110
+    derived = grid({"equity_attrib": [90, 99], "minorities_bs": [4, 5]}, years=Y)
+    eq = total_equity(derived, 2023)
+    assert eq.value == 104 and eq.notes == ("total_equity=equity_attrib+minorities_bs",)
+    no_minorities = grid({"equity_attrib": [90, 99]}, years=Y)
+    assert total_equity(no_minorities, 2023).value == 99
+    assert total_equity(grid({"revenue": [1, 1]}, years=Y), 2023).value is None
+
+
+def test_invested_capital_is_equity_plus_debt_plus_temporary_equity_less_liquid_assets():
+    g = grid({"total_equity": [400, 500], "st_debt": [20, 20], "lt_debt": [80, 80],
+              "cash": [50, 50], "liquid_investments": [30, 30], "temporary_equity": [20, 20],
+              "lease_current": [5, 5], "lease_noncurrent": [15, 15]}, years=Y)
+    assert invested_capital(g, 2023).value == 540  # 500 + 100 + 20 - 80
+    assert invested_capital(g, 2023, with_leases=True).value == 560
+    no_temporary = grid({"total_equity": [400, 500], "st_debt": [20, 20], "lt_debt": [80, 80],
+                         "cash": [50, 50]}, years=Y)
+    assert invested_capital(no_temporary, 2023).value == 550  # an absent line counts as 0
