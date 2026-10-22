@@ -210,7 +210,7 @@ def find_statement_row(
                     values = values[column:column + 1]
                 if printed in values:
                     return statement, cells[0]
-        elif el.tag in ("p", "div", "span") and el.text:
+        elif el.tag in ("p", "div", "span", "font") and el.text:
             text = el.text.strip()
             if len(text) < 90 and _STATEMENT.search(text):
                 heading = re.sub(r"\s+", " ", text)

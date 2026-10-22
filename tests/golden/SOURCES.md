@@ -48,6 +48,21 @@ a cell marked restated is looked up only two years on, where the latest report p
 | AAPL | capex_ppe | 2021 | -11085 | 0000320193-21-000105 (2021-09-25) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Payments for acquisition of property, plant and equipment |
 | AAPL | capex_ppe | 2020 | -7309 | 0000320193-20-000096 (2020-09-26) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Payments for acquisition of property, plant and equipment |
 | AAPL | capex_ppe | 2019 | -10495 | 0000320193-19-000119 (2019-09-28) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Payments for acquisition of property, plant and equipment |
+| AAPL | commercial_paper | 2023 | 5985 | 0000320193-23-000106 (2023-09-30) | CONSOLIDATED BALANCE SHEETS | Commercial paper |
+| AAPL | commercial_paper | 2022 | 9982 | 0000320193-22-000108 (2022-09-24) | CONSOLIDATED BALANCE SHEETS | Commercial paper |
+| AAPL | commercial_paper | 2021 | 6000 | 0000320193-21-000105 (2021-09-25) | CONSOLIDATED BALANCE SHEETS | Commercial paper |
+| AAPL | commercial_paper | 2020 | 4996 | 0000320193-20-000096 (2020-09-26) | CONSOLIDATED BALANCE SHEETS | Commercial paper |
+| AAPL | commercial_paper | 2019 | 5980 | 0000320193-19-000119 (2019-09-28) | CONSOLIDATED BALANCE SHEETS | Commercial paper |
+| AAPL | term_debt_current | 2023 | 9822 | 0000320193-23-000106 (2023-09-30) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_current | 2022 | 11128 | 0000320193-22-000108 (2022-09-24) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_current | 2021 | 9613 | 0000320193-21-000105 (2021-09-25) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_current | 2020 | 8773 | 0000320193-20-000096 (2020-09-26) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_current | 2019 | 10260 | 0000320193-19-000119 (2019-09-28) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_noncurrent | 2023 | 95281 | 0000320193-23-000106 (2023-09-30) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_noncurrent | 2022 | 98959 | 0000320193-22-000108 (2022-09-24) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_noncurrent | 2021 | 109106 | 0000320193-21-000105 (2021-09-25) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_noncurrent | 2020 | 98667 | 0000320193-20-000096 (2020-09-26) | CONSOLIDATED BALANCE SHEETS | Term debt |
+| AAPL | term_debt_noncurrent | 2019 | 91807 | 0000320193-19-000119 (2019-09-28) | CONSOLIDATED BALANCE SHEETS | Term debt |
 | AAPL | eps_diluted | 2023 | 6.13 | 0000320193-23-000106 (2023-09-30) | CONSOLIDATED STATEMENTS OF OPERATIONS | Diluted |
 | AAPL | eps_diluted | 2022 | 6.11 | 0000320193-22-000108 (2022-09-24) | CONSOLIDATED STATEMENTS OF OPERATIONS | Diluted |
 | AAPL | eps_diluted | 2021 | 5.61 | 0000320193-21-000105 (2021-09-25) | CONSOLIDATED STATEMENTS OF OPERATIONS | Diluted |
@@ -73,6 +88,28 @@ a cell marked restated is looked up only two years on, where the latest report p
 | KO | total_assets | 2021 | 94354 | 0000021344-22-000009 (2021-12-31) | CONSOLIDATED BALANCE SHEETS | Total Assets |
 | KO | total_assets | 2020 | 87296 | 0000021344-21-000008 (2020-12-31) | CONSOLIDATED BALANCE SHEETS | Total Assets |
 | KO | total_assets | 2019 | 86381 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED BALANCE SHEETS | Total Assets |
+| KO | loans_and_notes_payable | 2023 | 4557 | 0000021344-24-000009 (2023-12-31) | CONSOLIDATED BALANCE SHEETS | Loans and notes payable |
+| KO | loans_and_notes_payable | 2022 | 2373 | 0000021344-23-000011 (2022-12-31) | CONSOLIDATED BALANCE SHEETS | Loans and notes payable |
+| KO | loans_and_notes_payable | 2021 | 3307 | 0000021344-22-000009 (2021-12-31) | CONSOLIDATED BALANCE SHEETS | Loans and notes payable |
+| KO | loans_and_notes_payable | 2020 | 2183 | 0000021344-21-000008 (2020-12-31) | CONSOLIDATED BALANCE SHEETS | Loans and notes payable |
+| KO | loans_and_notes_payable | 2019 | 10994 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED BALANCE SHEETS | Loans and notes payable |
+| KO | loans_and_notes_payable | 2018 | 13835 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED BALANCE SHEETS | Loans and notes payable |
+| KO | loans_and_notes_payable | 2017 | 13205 | 0000021344-18-000008 (2017-12-31) | CONSOLIDATED BALANCE SHEETS | Loans and notes payable |
+| KO | current_maturities | 2023 | 1960 | 0000021344-24-000009 (2023-12-31) | CONSOLIDATED BALANCE SHEETS | Current maturities of long-term debt |
+| KO | current_maturities | 2022 | 399 | 0000021344-23-000011 (2022-12-31) | CONSOLIDATED BALANCE SHEETS | Current maturities of long-term debt |
+| KO | current_maturities | 2021 | 1338 | 0000021344-22-000009 (2021-12-31) | CONSOLIDATED BALANCE SHEETS | Current maturities of long-term debt |
+| KO | current_maturities | 2020 | 485 | 0000021344-21-000008 (2020-12-31) | CONSOLIDATED BALANCE SHEETS | Current maturities of long-term debt |
+| KO | current_maturities | 2019 | 4253 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED BALANCE SHEETS | Current maturities of long-term debt |
+| KO | current_maturities | 2018 | 5003 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED BALANCE SHEETS | Current maturities of long-term debt |
+| KO | current_maturities | 2017 | 3298 | 0000021344-18-000008 (2017-12-31) | CONSOLIDATED BALANCE SHEETS | Current maturities of long-term debt |
+| KO | long_term_debt | 2024 | 42375 | 0000021344-25-000011 (2024-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
+| KO | long_term_debt | 2023 | 35547 | 0000021344-24-000009 (2023-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
+| KO | long_term_debt | 2022 | 36377 | 0000021344-23-000011 (2022-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
+| KO | long_term_debt | 2021 | 38116 | 0000021344-22-000009 (2021-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
+| KO | long_term_debt | 2020 | 40125 | 0000021344-21-000008 (2020-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
+| KO | total_equity | 2023 | 27480 | 0000021344-24-000009 (2023-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
+| KO | total_equity | 2022 | 25826 | 0000021344-23-000011 (2022-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
+| KO | total_equity | 2021 | 24860 | 0000021344-22-000009 (2021-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
 | KO | cost_of_sales | 2017 | 13721 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF INCOME | Cost of goods sold |
 | KO | gross_profit | 2017 | 22491 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF INCOME | Gross Profit |
 | KO | sga | 2017 | 12834 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF INCOME | Selling, general and administrative expenses |

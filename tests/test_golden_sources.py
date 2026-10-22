@@ -225,3 +225,23 @@ def test_a_restated_cell_accepts_only_the_report_two_years_on(offset, allowed):
     row = rows[cell.key]
     moved = {cell.key: [*row[:4], filing_of(filings, "KO", cell.year + offset), *row[5:]]}
     assert (provenance_problems(moved, golden, filings) == []) is allowed
+
+
+LEGACY_FILING = b"""<html><body>
+<p><font>The Company's loans and notes payable were 55,555 at the end of the year, as shown in
+the CONSOLIDATED BALANCE SHEETS and explained in the notes below.</font></p>
+<table><tr><td>Narrative table</td><td>66,666</td></tr></table>
+<p><font>CONSOLIDATED BALANCE SHEETS</font></p>
+<table><tr><td>Loans and notes payable</td><td>$</td><td>13,205</td></tr></table>
+</body></html>"""
+
+
+def test_find_statement_row_reads_a_heading_set_in_a_font_element():
+    # Pre-2019 filings are not inline XBRL: their headings sit in <font>, not in p/div/span
+    assert find_statement_row(LEGACY_FILING, "13,205") == (
+        "CONSOLIDATED BALANCE SHEETS", "Loans and notes payable")
+
+
+def test_find_statement_row_ignores_a_font_sentence_that_only_mentions_a_statement():
+    # a long narrative sentence in <font> is not a heading, so the table after it is not read
+    assert find_statement_row(LEGACY_FILING, "66,666") is None

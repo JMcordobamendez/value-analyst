@@ -64,12 +64,39 @@ COCA_COLA_CHAINS = {
 # Apple 2021 other investing: -608 in the FY2021 10-K, -352 in the FY2022 one, -385 in FY2023.
 APPLE_RESTATED = {"other_investing": {2021: "-385"}}
 
+# Debt rows as the balance sheets print them (USD millions). Apple prints commercial paper and
+# term debt twice (current, then non-current); Coca-Cola prints loans and notes payable, the
+# current maturities of long-term debt and long-term debt. Short-term debt is not one printed
+# row for either: the golden tests add the printed rows by hand.
+APPLE_DEBT = {
+    "commercial_paper": {2023: "5985", 2022: "9982", 2021: "6000", 2020: "4996", 2019: "5980"},
+    "term_debt_current": {2023: "9822", 2022: "11128", 2021: "9613", 2020: "8773", 2019: "10260"},
+    "term_debt_noncurrent": {2023: "95281", 2022: "98959", 2021: "109106", 2020: "98667",
+                             2019: "91807"},
+}
+COCA_COLA_DEBT = {
+    "loans_and_notes_payable": {2023: "4557", 2022: "2373", 2021: "3307", 2020: "2183",
+                                2019: "10994", 2018: "13835", 2017: "13205"},
+    "current_maturities": {2023: "1960", 2022: "399", 2021: "1338", 2020: "485", 2019: "4253",
+                           2018: "5003", 2017: "3298"},
+    "long_term_debt": {2024: "42375", 2023: "35547", 2022: "36377", 2021: "38116", 2020: "40125"},
+    # Coca-Cola prints no total-liabilities row: its equity row is what the derived total uses
+    "total_equity": {2023: "27480", 2022: "25826", 2021: "24860"},
+}
+
 AAPL_CIK, KO_CIK = "320193", "21344"
 
 # The row label each line carries in the statements, so a figure cannot be "found" in another
 # row that happens to print the same number. (ticker, line) first, then the line alone.
 ROW_LABELS = {
     ("KO", "net_profit"): r"^consolidated net income$",
+    "commercial_paper": r"^commercial paper$",
+    "term_debt_current": r"^term debt$",
+    "term_debt_noncurrent": r"^term debt$",
+    "loans_and_notes_payable": r"^loans and notes payable$",
+    "current_maturities": r"^current maturities of long-term debt$",
+    "long_term_debt": r"^long-term debt$",
+    "total_equity": r"^total equity$",
     "revenue": r"^(total )?net (operating revenues|sales)$",
     "cost_of_sales": r"^total cost of sales$",
     "net_profit": r"^net income$",
@@ -98,6 +125,11 @@ STATEMENT_KIND = {
     "total_assets": "balance", "total_liabilities": "balance", "equity_attrib": "balance",
     "cfo": "cash", "cfi": "cash", "capex_ppe": "cash", "other_investing": "cash",
 }
+STATEMENT_KIND.update({
+    "commercial_paper": "balance", "term_debt_current": "balance",
+    "term_debt_noncurrent": "balance", "loans_and_notes_payable": "balance",
+    "current_maturities": "balance", "long_term_debt": "balance", "total_equity": "balance",
+})
 STATEMENT_HEADINGS = {
     "income": r"^CONSOLIDATED STATEMENTS? OF (OPERATIONS|INCOME|EARNINGS)$",
     "balance": r"^CONSOLIDATED BALANCE SHEETS?$",
@@ -136,14 +168,16 @@ class Cell:
 
 
 def cells() -> Iterator[Cell]:
-    for line, by_year in APPLE.items():
-        for year, value in by_year.items():
-            yield Cell("AAPL", AAPL_CIK, line, year, value, False)
+    for table in (APPLE, APPLE_DEBT):
+        for line, by_year in table.items():
+            for year, value in by_year.items():
+                yield Cell("AAPL", AAPL_CIK, line, year, value, False)
     for year, value in APPLE_EPS.items():
         yield Cell("AAPL", AAPL_CIK, "eps_diluted", year, value, True)
-    for line, by_year in COCA_COLA.items():
-        for year, value in by_year.items():
-            yield Cell("KO", KO_CIK, line, year, value, False)
+    for table in (COCA_COLA, COCA_COLA_DEBT):
+        for line, by_year in table.items():
+            for year, value in by_year.items():
+                yield Cell("KO", KO_CIK, line, year, value, False)
     for line, by_year in COCA_COLA_RESTATED.items():
         for year, value in by_year.items():
             yield Cell("KO", KO_CIK, line, year, value, False, restated=True)

@@ -23,10 +23,12 @@ from golden_support import (
 )
 from golden_tables import (
     APPLE,
+    APPLE_DEBT,
     APPLE_EPS,
     APPLE_RESTATED,
     COCA_COLA,
     COCA_COLA_CHAINS,
+    COCA_COLA_DEBT,
     COCA_COLA_RESTATED,
 )
 
@@ -193,3 +195,75 @@ def test_lines_a_later_filing_folded_into_another_line_carry_the_n_mark(capsys, 
             assert listed[(line, year)]["document"] == lines[line][str(year)]["document"]
         counted = sum("N" in c["mark"] for by_year in lines.values() for c in by_year.values())
         assert 0 < counted < 30 and counted == len(listed), (ticker, counted)  # a few cells, never a column
+
+
+def printed_sum(*rows, year):
+    """What a reader adds up from the balance sheet: the printed rows, in dollars."""
+    return sum(Decimal(row[year]) for row in rows) * 10**6
+
+
+def test_apple_short_term_debt_is_commercial_paper_plus_current_term_debt(capsys, tmp_path):
+    """Apple tags no current-debt total: its balance sheet prints two rows, and the stored
+    short-term debt must be exactly their sum, with the long-term row untouched."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    assert_table(lines, {"commercial_paper": APPLE_DEBT["commercial_paper"],
+                         "lt_debt": APPLE_DEBT["term_debt_noncurrent"]})
+    for year in YEARS:
+        cell = lines["st_debt"][str(year)]
+        assert cell["status"] == "official", (year, cell)
+        assert Decimal(cell["value"]) == printed_sum(
+            APPLE_DEBT["commercial_paper"], APPLE_DEBT["term_debt_current"], year=year), year
+
+
+def test_coca_cola_short_term_debt_counts_commercial_paper_once(capsys, tmp_path):
+    """Coca-Cola tags the total of its short-term borrowings (commercial paper is inside it
+    up to 2022): the stored figure is that total plus the current maturities, never the
+    commercial paper again."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    for year in YEARS:
+        cell = lines["st_debt"][str(year)]
+        assert cell["status"] == "official", (year, cell)
+        assert Decimal(cell["value"]) == printed_sum(
+            COCA_COLA_DEBT["loans_and_notes_payable"], COCA_COLA_DEBT["current_maturities"],
+            year=year), year
+    for year in range(2020, 2024):
+        assert Decimal(lines["lt_debt"][str(year)]["value"]) == printed_sum(
+            COCA_COLA_DEBT["long_term_debt"], year=year), year
+
+
+def test_coca_cola_short_term_debt_of_2017_and_2018_includes_the_loans_and_notes_payable(
+        capsys, tmp_path):
+    """Their 10-Ks tag the row «Loans and notes payable» NotesAndLoansPayableCurrent: without that
+    candidate the stored figure was the commercial paper alone plus the maturities, 16,229 and
+    18,066 million, with the mark of an official figure."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    for year, total in ((2017, 16_503), (2018, 18_838)):
+        cell = lines["st_debt"][str(year)]
+        assert cell["status"] == "official", (year, cell)
+        assert Decimal(cell["value"]) == total * 10**6, (year, cell)
+        assert Decimal(cell["value"]) == printed_sum(
+            COCA_COLA_DEBT["loans_and_notes_payable"], COCA_COLA_DEBT["current_maturities"],
+            year=year), year
+
+
+def test_coca_cola_long_term_debt_survives_the_change_of_concept_with_a_judgement_mark(
+        capsys, tmp_path):
+    """From 2024 Coca-Cola stopped tagging LongTermDebtNoncurrent; the replacement concept may
+    include finance leases the company does not split out, so the figure is kept but marked."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    cell = lines["lt_debt"]["2024"]
+    assert Decimal(cell["value"]) == printed_sum(COCA_COLA_DEBT["long_term_debt"], year=2024)
+    assert cell["status"] == "official" and "judgement" in cell["flags"], cell
+
+
+def test_coca_cola_total_liabilities_are_assets_minus_total_equity(capsys, tmp_path):
+    """Coca-Cola's balance prints no total liabilities; the derived one is assets minus total
+    equity (with minorities), and it is not counted as an identity that held."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    for year in (2021, 2022, 2023):
+        want = (Decimal(COCA_COLA["total_assets"][year]) -
+                Decimal(COCA_COLA_DEBT["total_equity"][year])) * 10**6
+        cell = lines["total_liabilities"][str(year)]
+        assert cell["status"] == "official" and Decimal(cell["value"]) == want, (year, cell)
+    gaps = gaps_of(capsys, tmp_path, "KO")
+    assert "bs_liabilities_equity_no_minorities" not in gaps["identities_passed"]
