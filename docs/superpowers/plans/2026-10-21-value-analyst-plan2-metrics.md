@@ -3370,7 +3370,7 @@ Decisiones, que van en «Decisiones fuera de la spec»: (a) `valor fx <moneda>�
 
 **Interfaces:**
 - Consumes: `CachedFetcher`, `FetchError` (`http.py`); `Store`, `SCHEMA_V2` (Tarea 4A); `date` importado en `cli.py` (Tarea 4C).
-- Produces: `Store.replace_fx(currency, rows, fetched_on) -> int`, `Store.fx_rates(currency) -> list[tuple[date, Decimal]]`; en `fx.py`, `URL_ECB`, `FxError`, `Rate(value, reason, basis)`, `parse_ecb(body)`, `FxRefused`, `default_start(today)`, `fetch_fx(fetcher, store, currency, start, fetched_on) -> int`, `FxBook(rates)` con `FxBook.load(store, currencies)`, `closing(currency, on)`, `average(currency, start, end)`, `convert(amount, source, target)`; la orden `valor fx <moneda>… [--from AAAA-MM-DD]`.
+- Produces: `Store.replace_fx(currency, rows, fetched_on) -> list[tuple[date, Decimal, Decimal]]` (las filas revisadas: fecha, antes, después), `Store.fx_rates(currency) -> list[tuple[date, Decimal]]`; en `fx.py`, `URL_ECB`, `FxError`, `Rate(value, reason, basis)`, `parse_ecb(body)`, `FxRefused`, `default_start(today)`, `fetch_fx(fetcher, store, currency, start, fetched_on) -> FxStored` (`rows`, `revised`), `FxBook(rates)` con `FxBook.load(store, currencies)`, `closing(currency, on)`, `average(currency, start, end)`, `convert(amount, source, target)`; la orden `valor fx <moneda>… [--from AAAA-MM-DD]`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
