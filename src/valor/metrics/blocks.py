@@ -64,9 +64,16 @@ def net_debt_with_noncurrent_securities(g: Grid, y: int) -> Val:
                 net_debt(g, y), g.opt("marketable_noncurrent", y))
 
 
+def _leases_untagged(g: Grid, y: int) -> bool:
+    return all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
+
+
 def leases(g: Grid, y: int) -> Val:
+    """Current + non-current lease liabilities. A filer that gives neither line gets 0, judged (J):
+    the zero is ours, not the filer's."""
     return calc(f"leases@{y}", lambda cur, non: cur + non, g.opt("lease_current", y),
-                g.opt("lease_noncurrent", y))
+                g.opt("lease_noncurrent", y),
+                flags=[Flag.JUDGEMENT] if _leases_untagged(g, y) else ())
 
 
 def total_equity(g: Grid, y: int) -> Val:
@@ -93,6 +100,5 @@ def invested_capital(g: Grid, y: int, *, with_leases: bool = False) -> Val:
                 financial_debt(g, y), g.opt("temporary_equity", y), liquid(g, y))
     if not with_leases:
         return base
-    untagged = all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
     return calc(name, lambda cap, lease: cap + lease, base, leases(g, y),
-                flags=[Flag.JUDGEMENT] if untagged else ())
+                flags=[Flag.JUDGEMENT] if _leases_untagged(g, y) else ())

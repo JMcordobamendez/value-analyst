@@ -3192,16 +3192,16 @@ note = "an unresolved ref given twice is listed twice"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = 'value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)'
-new = 'value.quantize(Decimal(1).scaleb(-places))'
+old = 'rounded = value.quantize(quantum, rounding=ROUND_HALF_UP,'
+new = 'rounded = value.quantize(quantum, rounding=None,'
 tests = ["tests/test_report.py"]
 note = "a tie is rounded to even"
 
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '.replace("\0", ".")'
-new = '.replace("\0", ",")'
+old = '''f"{int(whole):,}".replace(",", ".")'''
+new = '''f"{int(whole):,}".replace(",", ",")'''
 tests = ["tests/test_report.py"]
 note = "the thousands separator is a comma"
 
@@ -3216,8 +3216,8 @@ note = "the same reason gets one footnote per cell"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix} {cell['mark']}"'''
-new = '''return f"{spanish(Decimal(str(cell['value'])) / scale, places)}{suffix}"'''
+old = '''text = f"{prefix}{spanish(value, places)}{suffix} {cell['mark']}"'''
+new = '''text = f"{prefix}{spanish(value, places)}{suffix}"'''
 tests = ["tests/test_report.py"]
 note = "the mark is left off the figure"
 
@@ -3284,3 +3284,325 @@ old = 'c["reason"] not in PLAIN_ABSENCE)'
 new = 'False)'
 tests = ["tests/test_report.py"]
 note = "an omitted line is named without the reason of its gap"
+
+[[mutation]]
+task = 14
+file = "src/valor/metrics/blocks.py"
+old = 'return all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)'
+new = 'return False'
+tests = ["tests/test_blocks.py"]
+note = "leases assumed zero carry no judgement mark"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'text = clean(reason or "no_reason")'
+new = 'text = reason or "no_reason"'
+tests = ["tests/test_report.py"]
+note = "a reason is not cleaned to one line"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'return self.items.index(text) + 1'
+new = 'return len(self.items)'
+tests = ["tests/test_report.py"]
+note = "a repeated reason is numbered by the count, not by its first place"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '"no_reason"'
+new = '"none"'
+tests = ["tests/test_report.py"]
+note = "a gap with no reason is named differently"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = ''''not_computed''''
+new = ''''other''''
+tests = ["tests/test_report.py"]
+note = "a cell that is not there is given another reason"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '    if zeros:  #'
+new = '    if False:  #'
+tests = ["tests/test_report.py"]
+note = "an assumed zero carries no footnote"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '.replace("<!--", "&lt;!--")'
+new = '.replace("<!--", "")'
+tests = ["tests/test_report.py"]
+note = "an anchor opener inside a reason is not escaped"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '" ".join(str(text).split())'
+new = 'str(text)'
+tests = ["tests/test_report.py"]
+note = "whitespace in a reason is kept"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if kind.startswith("net_") and value < 0:'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "a negative net debt is not shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if value != 0 and rounded == 0:'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "a tiny figure is shown as a zero"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '("-" if value < 0 else "") + "<"'
+new = '"" + "<"'
+tests = ["tests/test_report.py"]
+note = "a tiny negative figure loses its sign"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'context=Context(prec=max(28, value.adjusted() + places + 2))'
+new = 'context=Context(prec=28)'
+tests = ["tests/test_report.py"]
+note = "a very large figure raises"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'return f"{base} ({years_text(len(used))})"'
+new = 'return f"{base} ({WINDOW_NOMINAL[window]})"'
+tests = ["tests/test_report.py"]
+note = "a window label prints the nominal years, not the years used"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'return f"{n} año" if n == 1 else f"{n} años"'
+new = 'return f"{n} años"'
+tests = ["tests/test_report.py"]
+note = "one year is plural"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'cell and cell.get("value") is not None) else None'
+new = 'cell) else None'
+tests = ["tests/test_report.py"]
+note = "a gap prints years it did not use"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'return f"{base} ({WINDOW_NOMINAL[window]}, {years_text(len(used))})"'
+new = 'return f"{base} ({years_text(len(used))})"'
+tests = ["tests/test_report.py"]
+note = "a full or judgement window prints no name"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if check != "ok":'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "the split check warning is never printed"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'accounts.get("share_count_check", "ok")'
+new = 'accounts.get("share_count_check", None)'
+tests = ["tests/test_report.py"]
+note = "a table without the check warns"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if name in REVENUE_TABLES:'
+new = 'if True:'
+tests = ["tests/test_report.py"]
+note = "a table without revenue carries the ASC 606 note"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if name == "metrics_per_share" and guard:'
+new = 'if guard:'
+tests = ["tests/test_report.py"]
+note = "the per-share guard is printed under every table"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if any(line["unit"] == "shares" for line in lines):'
+new = 'if True:'
+tests = ["tests/test_report.py"]
+note = "every table says shares are in millions"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'dict.fromkeys(clean(c["reason"]) for c in cells'
+new = 'list(clean(c["reason"]) for c in cells'
+tests = ["tests/test_report.py"]
+note = "an omitted line repeats a reason"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = ''''; '.join(reasons)'''
+new = '", ".join(reasons)'
+tests = ["tests/test_report.py"]
+note = "the reasons of an omitted line are not separated as the others"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''extra.append(SPLIT_WARNING.format(check=check))
+            extra += asc606_extra(int(y) for y in years)'''
+new = '''extra.append(SPLIT_WARNING.format(check=check))
+            extra += asc606_extra(int(y) for y in years[:-1])'''
+tests = ["tests/test_report.py"]
+note = "the last year is left out of the ASC 606 test"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'YEAR_IN_INPUT = re.compile(r"@(\d{4})")'
+new = 'YEAR_IN_INPUT = re.compile(r"(\d{4})")'
+tests = ["tests/test_report.py"]
+note = "a number without its at sign is read as a year"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '"restated" not in (cell.get("flags") or ()) or cell.get("value") is None'
+new = '"restated" not in (cell.get("flags") or ())'
+tests = ["tests/test_report.py"]
+note = "a restated figure with no value takes a row"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'flags = (BASIS_UNKNOWN,) if detail.get("original_basis_unknown") else ()'
+new = 'flags = ()'
+tests = ["tests/test_report.py"]
+note = "an original with an unknown per-share basis loses its S"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = ''''original_value_not_recorded''''
+new = ''''x''''
+tests = ["tests/test_report.py"]
+note = "a missing original has the wrong reason"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = ''''original_document_not_recorded''''
+new = ''''x''''
+tests = ["tests/test_report.py"]
+note = "a missing original report has the wrong reason"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = ''''restated_in_not_recorded''''
+new = ''''x''''
+tests = ["tests/test_report.py"]
+note = "a missing correcting report has the wrong reason"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if quote.get("price_date"):'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "the date of the quote is not printed"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'if any("price_before_balance" in (c or {}).get("notes", ()) for c in cells):'
+new = 'if False:'
+tests = ["tests/test_report.py"]
+note = "a price older than the balance sheet is not said"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'lag = analysis.get("xbrl_lag")'
+new = 'lag = None'
+tests = ["tests/test_report.py"]
+note = "a pending filing is not said"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'and detail.get("balance_sheet_date"):'
+new = 'and False:'
+tests = ["tests/test_report.py"]
+note = "no balance sheet date beside the EV ratios"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'spanish(Decimal(lag), 1)'
+new = 'lag'
+tests = ["tests/test_report.py"]
+note = "the lag in months is not in Spanish format"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '"desfase respecto al precio no calculado"'
+new = '"x"'
+tests = ["tests/test_report.py"]
+note = "a missing lag is not said"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '"shares": "millions"}'
+new = '"shares": "plain"}'
+tests = ["tests/test_report.py"]
+note = "shares are shown with two decimals and no scale"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '("Deuda financiera neta / EBIT", "net_times"'
+new = '("Deuda financiera neta / EBIT", "times"'
+tests = ["tests/test_report.py"]
+note = "the summary net debt ratio never shows net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '("net_debt", "Deuda financiera neta", "net_millions")'
+new = '("net_debt", "Deuda financiera neta", "millions")'
+tests = ["tests/test_report.py"]
+note = "the net debt row never shows net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = 'note[len(ASSUMED_ZERO):].split("@")[0]'
+new = 'note[len(ASSUMED_ZERO):]'
+tests = ["tests/test_report.py"]
+note = "an assumed zero names the line with its year"

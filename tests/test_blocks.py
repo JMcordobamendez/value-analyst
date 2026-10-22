@@ -129,6 +129,14 @@ def test_leases_are_the_current_plus_the_noncurrent_liability_and_zero_when_not_
     assert leases(grid({"revenue": [1, 1]}, years=Y), 2023).value == 0
 
 
+def test_leases_of_a_filer_that_gives_neither_lease_line_are_a_judged_zero_with_a_note():
+    none = leases(grid({"revenue": [1, 1]}, years=Y), 2023)
+    assert none.value == 0 and Flag.JUDGEMENT in none.flags
+    assert none.notes == ("assumed_zero:lease_current@2023", "assumed_zero:lease_noncurrent@2023")
+    one = leases(grid({"lease_current": [5, 5]}, years=Y), 2023)
+    assert one.value == 5 and Flag.JUDGEMENT not in one.flags
+
+
 def test_the_capital_employed_is_total_assets_less_current_liabilities():
     g = grid({"total_assets": [200, 220], "total_current_liabilities": [50, 60]}, years=Y)
     assert capital_employed(g, 2023).value == 160
