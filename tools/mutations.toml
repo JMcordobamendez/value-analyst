@@ -729,3 +729,19 @@ old = '("numerator_attributable_profit_over_consolidated_revenue",))'
 new = '())'
 tests = ["tests/test_returns.py"]
 note = "the net margin loses its perimeter note"
+
+[[mutation]]
+task = 7
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "AvailableForSaleSecuritiesCurrent", judgement = true }'
+new = '{ concept = "AvailableForSaleSecuritiesCurrentX", judgement = true }'
+tests = ["tests/test_golden_real.py", "tests/test_chart.py"]
+note = "the pre-2018 current marketable securities concept is not read"
+
+[[mutation]]
+task = 7
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }'
+new = '{ concept = "AvailableForSaleSecuritiesNoncurrent" }'
+tests = ["tests/test_golden_real.py", "tests/test_chart.py"]
+note = "the pre-2018 non-current marketable securities concept loses its judgement"

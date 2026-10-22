@@ -112,9 +112,13 @@ candidates = []
 [line.liquid_investments]
 candidates = [{ concept = "ShortTermInvestments", judgement = true }, { concept = "OtherShortTermInvestments", judgement = true }]
 [line.marketable_current]
-candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true }]
+# AvailableForSaleSecuritiesCurrent is the concept before ASU 2016-01 (Apple's FY2017 10-K): it also
+# holds equity securities, so it is a judgement (J) and ranks last.
+candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true },
+              { concept = "AvailableForSaleSecuritiesCurrent", judgement = true }]
 [line.marketable_noncurrent]
-candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" }]
+candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" },
+              { concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }]
 [line.trade_receivables]
 candidates = [{ concept = "AccountsReceivableNetCurrent" }]
 [line.inventories]

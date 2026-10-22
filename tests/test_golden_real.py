@@ -32,9 +32,13 @@ from golden_tables import (
     COCA_COLA_DEBT,
     COCA_COLA_RESTATED,
 )
+from metric_support import q
 
 from valor.basis import BASIS_LINES
+from valor.calc import Grid, from_fact
 from valor.http import CachedFetcher
+from valor.metrics.blocks import invested_capital
+from valor.metrics.returns import roic
 from valor.sec.client import URL_FACTS, SecClient
 from valor.sec.facts import is_standard_concept
 from valor.sec.instance import UnreadFact, scan_inline
@@ -353,3 +357,34 @@ def test_the_real_companies_record_their_cover_count_their_last_10k_and_their_as
         # already in the facts.
         assert detail["basis_coverage"] == {"checked": ["asc842"], "years": [2017, 2025]}
         assert detail["xbrl_lag"] is None
+
+
+def test_apple_2017_marketable_securities_come_from_the_pre_2018_concepts(capsys, tmp_path):
+    """The FY2017 10-K tags AvailableForSaleSecurities{Current,Noncurrent} (before ASU 2016-01);
+    reading them as 'not tagged' made the 2018 ROIC opening balance lose 54 bn without a word."""
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    facts = {(f.line_item, f.fiscal_year): f for f in stored_facts(tmp_path, "sec:0000320193")}
+    current, noncurrent = facts[("marketable_current", 2017)], facts[("marketable_noncurrent", 2017)]
+    assert current.value == Decimal(53892) * 10**6
+    assert current.concept == "us-gaap:AvailableForSaleSecuritiesCurrent"
+    assert from_fact(current).mark == "✓J"  # a broad label is a judgement
+    assert noncurrent.value == Decimal(194714) * 10**6
+    assert noncurrent.concept == "us-gaap:AvailableForSaleSecuritiesNoncurrent"
+    # the usual concept still wins where the filing tags both (2018 tags both, same figure)
+    assert facts[("marketable_current", 2018)].concept == "us-gaap:MarketableSecuritiesCurrent"
+
+
+def test_apple_2018_roic_counts_the_2017_marketable_securities_in_its_opening_balance(
+        capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    grid = Grid(stored_facts(tmp_path, "sec:0000320193"))
+    # millions, from the 10-K balance sheets: equity + debt (commercial paper + term debt) - cash
+    # - marketable securities. 2017: 134047 + 18473 + 97207 - 20289 - 53892; 2018: 107147 +
+    # 20748 + 93735 - 25913 - 40388.
+    assert invested_capital(grid, 2017).value == Decimal(175546) * 10**6
+    assert invested_capital(grid, 2018).value == Decimal(155329) * 10**6
+    tax = Decimal(13372) / Decimal(72903)
+    expected = Decimal(70898) * (1 - tax) / (Decimal(175546 + 155329) / 2)
+    out = roic(grid, 2018)
+    assert abs(out.value - expected) < Decimal("1e-12"), out
+    assert q(out, 4) == Decimal("0.3499")

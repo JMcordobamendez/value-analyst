@@ -365,3 +365,14 @@ def test_the_replacement_current_maturities_concept_is_a_judgement_and_the_other
     assert replacement.judgement and (usual.rank, replacement.rank) == (0, 1)
     assert [c.concept for c in mapping.for_line("st_borrowings_other")] == [
         "us-gaap:OtherShortTermBorrowings"]
+
+
+def test_the_marketable_securities_lines_also_read_the_pre_2018_concepts_as_judgements():
+    _, mapping = load_us_gaap()
+    for line, usual, legacy in (
+            ("marketable_current", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesCurrent"),
+            ("marketable_noncurrent", "MarketableSecuritiesNoncurrent",
+             "AvailableForSaleSecuritiesNoncurrent")):
+        found = {c.concept: c for c in mapping.for_line(line)}
+        assert found[f"us-gaap:{legacy}"].judgement, line
+        assert found[f"us-gaap:{legacy}"].rank > found[f"us-gaap:{usual}"].rank, line
