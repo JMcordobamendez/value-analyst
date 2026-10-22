@@ -15,7 +15,9 @@ stops with exit code 1 before any KILLED is counted. Plan 1's
 56-row mutation table was run by hand and stays as it is; this file is new infrastructure.
 
 The source is always put back byte for byte: on any exception and on SIGINT, SIGTERM and SIGHUP
-(a closed terminal), which end the run with a non-zero code. A run that selects no mutation at all
+(a closed terminal). The handler of those signals only notes which one came and ends the running
+pytest; it raises nothing, so no signal can cut the restore short. The restore runs in ``finally``
+once the child has exited, and the run then ends with ``128 + signal``. A run that selects no mutation at all
 (an unknown ``--task``, an empty file, a misnamed table) is NO_MUTATIONS and exits with 1.
 
 usage: python tools/mutate.py [--task N] [--root DIR] [--file mutations.toml] [--timeout SECONDS]
@@ -28,6 +30,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import tomllib
 from pathlib import Path
 
@@ -35,22 +38,49 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TIMEOUT = 600  # seconds per run of a selection of tests
 
 
-class Interrupted(SystemExit):
-    """Raised by the signal handler so that the ``finally`` that restores the source runs."""
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+_stop: dict = {"signal": None, "child": None}  # the first signal that came; the pytest running now
+
+
+def _interrupt(signum: int, frame: object) -> None:
+    """Note the signal and end the running pytest. Nothing is raised here."""
+    if _stop["signal"] is None:
+        _stop["signal"] = signum
+    child = _stop["child"]
+    if child is not None and child.poll() is None:
+        child.terminate()
 
 
 def run_tests(root: Path, tests: list[str], timeout: float = DEFAULT_TIMEOUT
               ) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    child = subprocess.Popen(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests],
-        cwd=root, capture_output=True, text=True, timeout=timeout,
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    _stop["child"] = child
+    try:
+        if _stop["signal"] is not None:  # it came before the child was known to the handler
+            child.terminate()
+        try:
+            out, err = child.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.communicate()
+            raise
+        return subprocess.CompletedProcess(child.args, child.returncode, out, err)
+    finally:
+        _stop["child"] = None
+        if child.poll() is None:
+            child.kill()
+            child.wait()
 
 
 def baseline(root: Path, entries: list[dict], timeout: float = DEFAULT_TIMEOUT) -> list[str]:
     """The selections of tests that fail on the unmutated tree (each distinct selection runs once)."""
     failing = []
     for tests in dict.fromkeys(tuple(entry["tests"]) for entry in entries):
+        if _stop["signal"] is not None:
+            break
         try:
             red = run_tests(root, list(tests), timeout).returncode != 0
         except subprocess.TimeoutExpired:
@@ -73,24 +103,14 @@ def seed(root: Path, entry: dict, timeout: float = DEFAULT_TIMEOUT) -> str:
     except subprocess.TimeoutExpired:
         return "TIMEOUT "
     finally:
-        # a second signal must not interrupt the restore
-        previous = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
-        try:
-            path.write_bytes(original)
-        finally:
-            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        path.write_bytes(original)
+    if _stop["signal"] is not None:
+        return "INTERRUPTED"
     if done.returncode == 1:
         return "KILLED  "
     if done.returncode == 0:
         return "SURVIVED"
     return f"BROKEN   pytest exited with {done.returncode}"
-
-
-SIGNALS = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}
-
-
-def _interrupt(signum: int, frame: object) -> None:
-    raise Interrupted(128 + signum)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -101,8 +121,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT,
                     help="seconds a selection of tests may run before it counts as a TIMEOUT")
     args = ap.parse_args(argv)
-    for sig in SIGNALS:
-        signal.signal(sig, _interrupt)
+    # off the main thread signal.signal raises ValueError: run without handlers there
+    handlers = {}
+    if threading.current_thread() is threading.main_thread():
+        handlers = {sig: signal.signal(sig, _interrupt) for sig in SIGNALS}
+    _stop["signal"] = None
+    try:
+        return _run(args)
+    finally:
+        for sig, previous in handlers.items():
+            signal.signal(sig, previous)
+
+
+def _run(args: argparse.Namespace) -> int:
     spec = args.file or args.root / "tools" / "mutations.toml"
     entries = tomllib.loads(spec.read_text()).get("mutation", [])
     chosen = [entry for entry in entries if args.task is None or entry["task"] == args.task]
@@ -110,15 +141,23 @@ def main(argv: list[str] | None = None) -> int:
         print("NO_MUTATIONS no mutation selected: an unknown --task, an empty file or a misnamed table")
         return 1
     failing = baseline(args.root, chosen, args.timeout)
+    if _stop["signal"] is not None:
+        return 128 + _stop["signal"]
     for tests in failing:
         print(f"BASELINE_FAILED the tests fail without any mutation: {tests}")
     if failing:
         return 1
     bad = 0
     for entry in chosen:
+        if _stop["signal"] is not None:
+            break
         verdict = seed(args.root, entry, args.timeout)
+        if verdict == "INTERRUPTED":
+            break
         bad += not verdict.startswith(("KILLED", "TIMEOUT"))
         print(f"{verdict} task {entry['task']}: {entry['note']}")
+    if _stop["signal"] is not None:
+        return 128 + _stop["signal"]
     return 1 if bad else 0
 
 

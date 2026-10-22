@@ -222,3 +222,20 @@ def test_two_figures_for_the_same_line_and_year_are_refused_not_silently_collaps
     from dataclasses import replace
     with pytest.raises(ValueError, match="revenue.*2023"):
         Grid([fact, replace(fact, value=D(11))])
+
+
+def test_the_chart_given_to_grid_is_the_one_that_says_which_lines_exist():
+    from valor.chart import Chart, ChartLine
+    small = Chart("t", (ChartLine("revenue", "is", "flow", "currency", "Revenue"),))
+    g = Grid(facts_of({"revenue": {2023: None}}), chart=small)
+    assert g.opt("revenue", 2023).value == 0
+    with pytest.raises(KeyError, match="lease_current"):  # a real line, but not in this chart
+        g.opt("lease_current", 2023)
+
+
+def test_a_strict_lookup_or_a_tagged_check_of_a_misspelt_line_raises_too():
+    g = grid({"revenue": {2022: 10}})
+    with pytest.raises(KeyError, match="revenu"):
+        g.v("revenu", 2022)
+    with pytest.raises(KeyError, match="revenu"):
+        g.tagged("revenu", 2022)

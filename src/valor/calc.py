@@ -166,6 +166,10 @@ class Grid:
         return missing(f"{line}@{year}", NO_FILING_FOR_YEAR if outside else NOT_TAGGED)
 
     def v(self, line: str, year: int) -> Val:
+        if self._chart is None:
+            self._chart = load_chart()
+        if line not in self._chart.ids():  # a typo must fail loudly, never read as a gap or a zero
+            raise KeyError(f"unknown chart line: {line}")
         fact = self._facts.get((line, year))
         return self._absent(line, year) if fact is None else from_fact(fact)
 
@@ -175,11 +179,7 @@ class Grid:
     def opt(self, line: str, year: int) -> Val:
         """The figure, or 0 for a line the filer does not tag (the spec: "tratada como 0").
         A year with no filing, a conflict or an unmapped concept is still a gap, never a zero. A
-        line that is not in the chart is a typo and raises ``KeyError``."""
-        if self._chart is None:
-            self._chart = load_chart()
-        if line not in self._chart.ids():
-            raise KeyError(f"unknown chart line: {line}")
+        line that is not in the chart is a typo and raises ``KeyError`` (so does ``v``)."""
         found = self.v(line, year)
         if found.value is None and found.reason == NOT_TAGGED:
             return assumed_zero(found.name, f"{line}@{year}")

@@ -1,6 +1,9 @@
+import importlib.util
+import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -171,3 +174,92 @@ def test_a_signal_in_the_middle_of_a_mutant_restores_the_source_and_exits_non_ze
             proc.kill()
         proc.communicate()
     assert code != 0 and (root / "m.py").read_text() == before
+
+
+SLOW_WHEN_MUTATED = (
+    "import time\nfrom m import f\n\n\ndef test_f():\n    if f(1) != 2:\n        time.sleep(30)\n"
+    "    assert f(1) == 2\n")
+
+
+def start(root: Path) -> subprocess.Popen:
+    (root / "test_m.py").write_text(SLOW_WHEN_MUTATED)
+    return subprocess.Popen([sys.executable, str(MUTATE), "--root", str(root), "--file",
+                             str(root / "mutations.toml"), "--timeout", "60"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def wait_until_mutated(root: Path, proc: subprocess.Popen) -> None:
+    deadline = time.time() + 60
+    while "x + 2" not in (root / "m.py").read_text():
+        assert time.time() < deadline and proc.poll() is None
+        time.sleep(0.002)
+
+
+@pytest.mark.parametrize("attempt", range(8))
+def test_a_burst_of_different_signals_still_restores_the_source_byte_for_byte(tmp_path, attempt):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    before = (root / "m.py").read_bytes()
+    proc = start(root)
+    try:
+        wait_until_mutated(root, proc)
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):  # back to back, no pause
+            os.kill(proc.pid, sig)
+        code = proc.wait(timeout=30)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.communicate()
+    assert code != 0 and (root / "m.py").read_bytes() == before
+
+
+def test_a_signal_ends_the_running_tests_and_the_run_does_not_go_on_to_the_next_mutant(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus")
+                   + ENTRY.format(task=1, old="x * 2", new="x * 3", note="times"))
+    proc = start(root)
+    try:
+        wait_until_mutated(root, proc)
+        proc.send_signal(signal.SIGTERM)
+        out, _ = proc.communicate(timeout=30)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    assert "times" not in out and "KILLED" not in out
+
+
+def load_mutate():
+    spec = importlib.util.spec_from_file_location("mutate_under_test", MUTATE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_main_puts_the_previous_signal_handlers_back_when_it_returns(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    mutate = load_mutate()
+    before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    assert mutate.main(["--root", str(root), "--file", str(root / "mutations.toml")]) == 0
+    assert {sig: signal.getsignal(sig) for sig in before} == before
+
+
+def test_main_called_outside_the_main_thread_runs_without_touching_the_handlers(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    mutate = load_mutate()
+    result = []
+
+    def target():
+        try:
+            result.append(mutate.main(["--root", str(root), "--file", str(root / "mutations.toml")]))
+        except BaseException as exc:  # ValueError from signal.signal off the main thread
+            result.append(exc)
+
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join(60)
+    assert result == [0]
+
+
+def test_a_baseline_that_does_not_end_in_time_is_a_failed_baseline(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    (root / "test_m.py").write_text("import time\n\n\ndef test_slow():\n    time.sleep(30)\n")
+    done = run(root, "--timeout", "2")
+    assert done.returncode == 1 and "BASELINE_FAILED" in done.stdout and "KILLED" not in done.stdout

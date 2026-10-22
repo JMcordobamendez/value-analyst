@@ -430,10 +430,10 @@ note = "two figures for the same line and year: the last one given silently wins
 [[mutation]]
 task = 6
 file = "src/valor/calc.py"
-old = '        if line not in self._chart.ids():'
+old = '        if line not in self._chart.ids():  # a typo must fail loudly, never read as a gap or a zero'
 new = '        if False:'
 tests = ["tests/test_calc.py"]
-note = "a misspelt line is read as a line the filer does not tag and becomes a zero"
+note = "a misspelt line is read as a line the filer does not tag (a gap, or a zero through opt)"
 
 [[mutation]]
 task = 6
@@ -496,8 +496,8 @@ note = "only the first selection of tests is checked on the unmutated tree"
 [[mutation]]
 task = 6
 file = "tools/mutate.py"
-old = 'SIGNALS = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}'
-new = 'SIGNALS = {signal.SIGINT}'
+old = 'SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)'
+new = 'SIGNALS = (signal.SIGINT,)'
 tests = ["tests/test_mutate.py"]
 note = "a closed terminal or a kill leaves the mutated source on disk"
 
@@ -510,3 +510,37 @@ new = '''        return 0
     failing = baseline'''
 tests = ["tests/test_mutate.py"]
 note = "a run that selects no mutation passes silently"
+
+[[mutation]]
+task = 6
+file = "tools/mutate.py"
+old = '''        except subprocess.TimeoutExpired:
+            red = True'''
+new = '''        except subprocess.TimeoutExpired:
+            red = False'''
+tests = ["tests/test_mutate.py"]
+note = "tests that never end on the unmutated tree pass the baseline"
+
+[[mutation]]
+task = 6
+file = "tools/mutate.py"
+old = "    if threading.current_thread() is threading.main_thread():"
+new = "    if True:"
+tests = ["tests/test_mutate.py"]
+note = "main() called from a thread dies installing signal handlers"
+
+[[mutation]]
+task = 6
+file = "tools/mutate.py"
+old = "            signal.signal(sig, previous)"
+new = "            pass"
+tests = ["tests/test_mutate.py"]
+note = "main() leaves its signal handlers installed in whoever called it"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '        self._chart = chart'
+new = '        self._chart = None'
+tests = ["tests/test_calc.py"]
+note = "the chart given to Grid is ignored and the current one is read instead"
