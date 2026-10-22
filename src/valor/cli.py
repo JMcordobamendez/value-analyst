@@ -553,6 +553,8 @@ def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
         _emit(compare(entries, not_covered, today=today))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
 
 
 def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
