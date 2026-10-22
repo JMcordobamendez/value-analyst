@@ -1,13 +1,25 @@
 import pytest
 
 
+def _isolate(patch, home):
+    patch.setenv("HOME", str(home))
+    patch.setenv("USERPROFILE", str(home))
+    patch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    for name in ("VALOR_SEC_USER_AGENT", "VALOR_DATA_DIR", "VALOR_OFFLINE",
+                 "VALOR_ALPHAVANTAGE_KEY"):
+        patch.delenv(name, raising=False)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolated_session_home(tmp_path_factory):
+    """Module and session fixtures run before the per-test isolation below, so the whole session
+    gets an empty home first: no fixture of any scope may reach ~/.config/valor/config.toml."""
+    with pytest.MonkeyPatch.context() as patch:
+        _isolate(patch, tmp_path_factory.mktemp("session-home"))
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _isolated_home(tmp_path_factory, monkeypatch):
     """No test may ever reach the real ~/.config/valor/config.toml."""
-    home = tmp_path_factory.mktemp("home")
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
-    for name in ("VALOR_SEC_USER_AGENT", "VALOR_DATA_DIR", "VALOR_OFFLINE",
-                 "VALOR_ALPHAVANTAGE_KEY"):
-        monkeypatch.delenv(name, raising=False)
+    _isolate(monkeypatch, tmp_path_factory.mktemp("home"))
