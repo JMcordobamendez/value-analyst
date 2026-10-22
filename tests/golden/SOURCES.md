@@ -107,9 +107,12 @@ a cell marked restated is looked up only two years on, where the latest report p
 | KO | long_term_debt | 2022 | 36377 | 0000021344-23-000011 (2022-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
 | KO | long_term_debt | 2021 | 38116 | 0000021344-22-000009 (2021-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
 | KO | long_term_debt | 2020 | 40125 | 0000021344-21-000008 (2020-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
+| KO | long_term_debt | 2019 | 27516 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
 | KO | total_equity | 2023 | 27480 | 0000021344-24-000009 (2023-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
 | KO | total_equity | 2022 | 25826 | 0000021344-23-000011 (2022-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
 | KO | total_equity | 2021 | 24860 | 0000021344-22-000009 (2021-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
+| KO | total_equity | 2020 | 21284 | 0000021344-21-000008 (2020-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
+| KO | total_equity | 2019 | 21098 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED BALANCE SHEETS | Total Equity |
 | KO | cost_of_sales | 2017 | 13721 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF INCOME | Cost of goods sold |
 | KO | gross_profit | 2017 | 22491 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF INCOME | Gross Profit |
 | KO | sga | 2017 | 12834 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF INCOME | Selling, general and administrative expenses |

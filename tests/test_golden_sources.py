@@ -245,3 +245,15 @@ def test_find_statement_row_reads_a_heading_set_in_a_font_element():
 def test_find_statement_row_ignores_a_font_sentence_that_only_mentions_a_statement():
     # a long narrative sentence in <font> is not a heading, so the table after it is not read
     assert find_statement_row(LEGACY_FILING, "66,666") is None
+
+
+def test_find_statement_row_reads_a_heading_wrapped_in_bold_inside_a_font_element():
+    bold = (b"<html><body><p><font><b>CONSOLIDATED BALANCE SHEETS</b></font></p>"
+            b"<table><tr><td>Loans and notes payable</td><td>13,205</td></tr></table>"
+            b"</body></html>")
+    assert find_statement_row(bold, "13,205") == (
+        "CONSOLIDATED BALANCE SHEETS", "Loans and notes payable")
+    long_sentence = bold.replace(b"CONSOLIDATED BALANCE SHEETS", b"As shown in the CONSOLIDATED "
+                                 b"BALANCE SHEETS and explained at length in the notes "
+                                 b"to the statements that follow it")
+    assert find_statement_row(long_sentence, "13,205") is None

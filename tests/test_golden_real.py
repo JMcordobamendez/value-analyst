@@ -175,7 +175,8 @@ APPLE_NOT_RE_PRESENTED = {("goodwill", 2017): "0000320193-18-000145",
                           ("acquisitions", 2021): "0000320193-23-000106",
                           ("acquisitions", 2022): "0000320193-24-000123"}
 COCA_COLA_NOT_RE_PRESENTED = {("discontinued_ops", 2017): "0000021344-20-000006",
-                              ("discontinued_ops", 2018): "0000021344-21-000008"}
+                              ("discontinued_ops", 2018): "0000021344-21-000008",
+                              ("st_debt", 2022): "0000021344-24-000009"}
 
 
 def test_lines_a_later_filing_folded_into_another_line_carry_the_n_mark(capsys, tmp_path):
@@ -202,6 +203,14 @@ def printed_sum(*rows, year):
     return sum(Decimal(row[year]) for row in rows) * 10**6
 
 
+# The mark each derived debt cell must carry: official is true of every one of them, so only the
+# mark tells a clean figure from one that lost (or gained) a flag. 2022 is N because the newest
+# filing that presents it no longer reports a line the sum used; 2023 is J because the borrowings
+# "other" row is absent from the filer's tags; 2018 is R (see the restatement test).
+KO_ST_DEBT_MARKS = {2017: "✓", 2018: "✓R", 2019: "✓", 2020: "✓", 2021: "✓", 2022: "✓N", 2023: "✓J"}
+KO_LT_DEBT_MARKS = {2019: "✓", 2020: "✓", 2021: "✓", 2022: "✓", 2023: "✓J"}
+
+
 def test_apple_short_term_debt_is_commercial_paper_plus_current_term_debt(capsys, tmp_path):
     """Apple tags no current-debt total: its balance sheet prints two rows, and the stored
     short-term debt must be exactly their sum, with the long-term row untouched."""
@@ -211,8 +220,10 @@ def test_apple_short_term_debt_is_commercial_paper_plus_current_term_debt(capsys
     for year in YEARS:
         cell = lines["st_debt"][str(year)]
         assert cell["status"] == "official", (year, cell)
+        assert cell["mark"] == "✓", (year, cell)  # clean: no inherited flag, no spurious judgement
         assert Decimal(cell["value"]) == printed_sum(
             APPLE_DEBT["commercial_paper"], APPLE_DEBT["term_debt_current"], year=year), year
+        assert lines["lt_debt"][str(year)]["mark"] == "✓", year
 
 
 def test_coca_cola_short_term_debt_counts_commercial_paper_once(capsys, tmp_path):
@@ -223,11 +234,14 @@ def test_coca_cola_short_term_debt_counts_commercial_paper_once(capsys, tmp_path
     for year in YEARS:
         cell = lines["st_debt"][str(year)]
         assert cell["status"] == "official", (year, cell)
+        assert cell["mark"] == KO_ST_DEBT_MARKS[year], (year, cell)
         assert Decimal(cell["value"]) == printed_sum(
             COCA_COLA_DEBT["loans_and_notes_payable"], COCA_COLA_DEBT["current_maturities"],
             year=year), year
-    for year in range(2020, 2024):
-        assert Decimal(lines["lt_debt"][str(year)]["value"]) == printed_sum(
+    for year in YEARS:
+        cell = lines["lt_debt"][str(year)]
+        assert cell["mark"] == KO_LT_DEBT_MARKS[year], (year, cell)
+        assert Decimal(cell["value"]) == printed_sum(
             COCA_COLA_DEBT["long_term_debt"], year=year), year
 
 
@@ -240,10 +254,25 @@ def test_coca_cola_short_term_debt_of_2017_and_2018_includes_the_loans_and_notes
     for year, total in ((2017, 16_503), (2018, 18_838)):
         cell = lines["st_debt"][str(year)]
         assert cell["status"] == "official", (year, cell)
+        assert cell["mark"] == KO_ST_DEBT_MARKS[year], (year, cell)
         assert Decimal(cell["value"]) == total * 10**6, (year, cell)
         assert Decimal(cell["value"]) == printed_sum(
             COCA_COLA_DEBT["loans_and_notes_payable"], COCA_COLA_DEBT["current_maturities"],
             year=year), year
+
+
+def test_coca_cola_2018_short_term_debt_uses_the_restated_figures_and_says_so(capsys, tmp_path):
+    """The FY2018 10-K printed 13,194 and 4,997; the FY2019 one restated them to 13,835 and 5,003.
+    The newest presentation wins and carries the R mark, with the figure it replaced."""
+    report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    assert lines["st_debt"]["2018"]["mark"] == "✓R"
+    for line, was, now in (("st_borrowings_total", 13_194, 13_835), ("lt_debt_current", 4_997, 5_003)):
+        cell = lines[line]["2018"]
+        assert cell["mark"] == "✓R" and cell["flags"] == ["restated"], (line, cell)
+        assert [Decimal(h["value"]) for h in cell["detail"]["history"]] == [
+            was * 10**6, now * 10**6], (line, cell)
+        assert Decimal(cell["value"]) == now * 10**6, (line, cell)
+        assert Decimal(cell["detail"]["original_value"]) == was * 10**6, (line, cell)
 
 
 def test_coca_cola_long_term_debt_survives_the_change_of_concept_with_a_judgement_mark(
@@ -260,10 +289,18 @@ def test_coca_cola_total_liabilities_are_assets_minus_total_equity(capsys, tmp_p
     """Coca-Cola's balance prints no total liabilities; the derived one is assets minus total
     equity (with minorities), and it is not counted as an identity that held."""
     report, accounts, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
-    for year in (2021, 2022, 2023):
+    for year in (2019, 2020, 2021, 2022, 2023):
         want = (Decimal(COCA_COLA["total_assets"][year]) -
                 Decimal(COCA_COLA_DEBT["total_equity"][year])) * 10**6
         cell = lines["total_liabilities"][str(year)]
         assert cell["status"] == "official" and Decimal(cell["value"]) == want, (year, cell)
     gaps = gaps_of(capsys, tmp_path, "KO")
-    assert "bs_liabilities_equity_no_minorities" not in gaps["identities_passed"]
+    # bs_liabilities_equity is the identity a circular check would wrongly pass: the derived total
+    # is assets minus equity, so it would hold by construction. It must stay not-checked, because
+    # Coca-Cola reports no liabilities total (the integrity checks run before the derivation).
+    assert "bs_liabilities_equity" not in gaps["identities_passed"]
+    not_checked = {g["fiscal_year"]: g for g in gaps["identities_not_checked_or_failed"]
+                   if g["identity"] == "bs_liabilities_equity"}
+    for year in (2021, 2022, 2023):
+        assert not_checked[year]["outcome"] == "not_checked", not_checked[year]
+        assert "total_liabilities" in not_checked[year]["detail"], not_checked[year]

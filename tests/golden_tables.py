@@ -74,14 +74,20 @@ APPLE_DEBT = {
     "term_debt_noncurrent": {2023: "95281", 2022: "98959", 2021: "109106", 2020: "98667",
                              2019: "91807"},
 }
+# Coca-Cola 2018 is the figure the FY2019 10-K prints (13,835 and 5,003); the FY2018 10-K printed
+# 13,194 and 4,997. It is deliberately NOT in COCA_COLA_RESTATED: that mechanism looks only in the
+# latest report (two years on), but a balance sheet carries two year-ends, so the 2018 column
+# exists only in the FY2018 and FY2019 10-Ks. tests/test_golden_real.py pins the restatement
+# (mark R and both values) on the engine side instead.
 COCA_COLA_DEBT = {
     "loans_and_notes_payable": {2023: "4557", 2022: "2373", 2021: "3307", 2020: "2183",
                                 2019: "10994", 2018: "13835", 2017: "13205"},
     "current_maturities": {2023: "1960", 2022: "399", 2021: "1338", 2020: "485", 2019: "4253",
                            2018: "5003", 2017: "3298"},
-    "long_term_debt": {2024: "42375", 2023: "35547", 2022: "36377", 2021: "38116", 2020: "40125"},
+    "long_term_debt": {2024: "42375", 2023: "35547", 2022: "36377", 2021: "38116", 2020: "40125",
+                       2019: "27516"},
     # Coca-Cola prints no total-liabilities row: its equity row is what the derived total uses
-    "total_equity": {2023: "27480", 2022: "25826", 2021: "24860"},
+    "total_equity": {2023: "27480", 2022: "25826", 2021: "24860", 2020: "21284", 2019: "21098"},
 }
 
 AAPL_CIK, KO_CIK = "320193", "21344"
