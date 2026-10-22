@@ -694,3 +694,29 @@ def test_the_capture_tool_still_judges_json_cases_as_json():
     tool = _capture_tool()
     assert tool.is_refusal_for("IBM-alphavantage-daily.json", ECB_CSV) is True
     assert tool.is_refusal_for("IBM-alphavantage-daily.json", av_daily(*TWO_DAYS)) is False
+
+
+class _Answer:
+    def __init__(self, content, status=200):
+        self.content, self.status_code = content, status
+
+
+def _run_capture_main(tmp_path, monkeypatch, content):
+    tool = _capture_tool()
+    monkeypatch.setattr(tool, "OUT", tmp_path)
+    monkeypatch.setattr(tool, "CAPTURED", tmp_path / "CAPTURED.txt")
+    monkeypatch.setattr(tool, "CASES", {"USD-ecb.csv": "https://example.invalid/ecb"})
+    monkeypatch.setattr(tool.httpx, "get", lambda *a, **k: _Answer(content))
+    return tool.main([])
+
+
+def test_the_capture_tool_writes_a_good_ecb_csv_when_it_runs(tmp_path, monkeypatch):
+    assert _run_capture_main(tmp_path, monkeypatch, ECB_CSV) == 0
+    assert (tmp_path / "USD-ecb.csv").read_bytes() == ECB_CSV
+
+
+@pytest.mark.parametrize("body", [b"<html>Service unavailable</html>", b""])
+def test_the_capture_tool_writes_nothing_for_an_ecb_answer_without_rates(
+        tmp_path, monkeypatch, body):
+    assert _run_capture_main(tmp_path, monkeypatch, body) == 1
+    assert not (tmp_path / "USD-ecb.csv").exists()

@@ -368,27 +368,34 @@ def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, A
     return None
 
 
-def _ecb_fetcher(ctx: Context) -> CachedFetcher:
+def _ecb_fetcher(ctx: Context, today: date) -> CachedFetcher:
     """The ECB data API needs no key: it is asked with its own User-Agent, not the SEC's (the global
-    check of the contact address still runs once in ``main``)."""
-    return CachedFetcher(ctx.config.cache_dir, user_agent=fx.USER_AGENT, offline=ctx.config.offline)
+    check of the contact address still runs once in ``main``). The cache's day is the command's."""
+    return CachedFetcher(ctx.config.cache_dir, user_agent=fx.USER_AGENT,
+                         offline=ctx.config.offline, today=lambda: today)
 
 
 def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
     """Write command: fetch the ECB daily series of the currencies and store them."""
-    today = market.now().astimezone(market.EXCHANGE_TZ).date()  # New York, like the quote dates
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()  # the one clock of this command
     try:
         start = date.fromisoformat(args.start) if args.start else fx.default_start(today)
     except ValueError:
         raise CliError("usage", f"--from must be YYYY-MM-DD, not {args.start!r}") from None
-    fetcher, results, failed, refused = _ecb_fetcher(ctx), [], False, False
-    for currency in dict.fromkeys(c.upper() for c in args.currencies):
+    if start > today:
+        raise CliError("usage", f"--from {start.isoformat()} is in the future")
+    codes = list(dict.fromkeys(c.upper() for c in args.currencies))
+    for code in codes:  # before any request: a typo must not leave half the list stored
+        if not fx.CURRENCY_CODE.fullmatch(code):
+            raise CliError("usage", f"{code!r} is not a three-letter currency code")
+    fetcher, results, failed, refused = _ecb_fetcher(ctx, today), [], False, False
+    for currency in codes:
         if refused:  # the source said no: the rest are not asked, and the output says so
             results.append({"currency": currency, "error": "source_unavailable:skipped after the "
                                                            "source refused an earlier request"})
             continue
         try:
-            fx.fetch_fx(fetcher, ctx.store, currency, start, today.isoformat())
+            stored = fx.fetch_fx(fetcher, ctx.store, currency, start, today.isoformat())
         except fx.FxError as exc:
             results.append({"currency": currency, "error": str(exc)})
             failed = True
@@ -397,7 +404,9 @@ def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
         rows = ctx.store.fx_rates(currency)
         results.append({"currency": currency, "rows": len(rows),
                         "first": rows[0][0].isoformat() if rows else None,
-                        "last": rows[-1][0].isoformat() if rows else None})
+                        "last": rows[-1][0].isoformat() if rows else None,
+                        "revised": [{"date": d.isoformat(), "old": f"{o:f}", "new": f"{n:f}"}
+                                    for d, o, n in stored.revised]})
     if failed:
         raise CliError("fx_failed", "some currencies could not be fetched: "
                        + ", ".join(r["currency"] for r in results if "error" in r),

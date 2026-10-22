@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.http import CachedFetcher, EmptyBody, FetchError, SourceRefused
 from valor.store import Store
 
 URL_ECB = ("https://data-api.ecb.europa.eu/service/data/EXR/D.{currency}.EUR.SP00.A"
@@ -23,6 +23,9 @@ URL_ECB = ("https://data-api.ecb.europa.eu/service/data/EXR/D.{currency}.EUR.SP0
 USER_AGENT = "valor/0.1 (personal research tool)"
 STALE_DAYS = 7  # a closing rate older than this is not the rate of that date
 HISTORY_DAYS = 11 * 365 + 3  # eleven years of history by default (the three days cover leap years)
+CURRENCY_CODE = re.compile(r"[A-Z]{3}")  # it goes into the URL: never anything else
+# What the ECB prints: ASCII digits and one point, a bounded length; no sign, exponent or "_".
+_PLAIN_RATE = re.compile(r"[0-9]{1,12}(\.[0-9]{1,12})?")
 EDGE_DAYS = 7  # an average needs rows within a week of both ends of the period...
 MAX_GAP_DAYS = 10  # ...and no hole longer than this between two of them (a holiday week fits)
 
@@ -36,6 +39,13 @@ class FxRefused(FxError):
 
 
 @dataclass(frozen=True)
+class FxStored:
+    """What one fetch left in the store: the rows it read, and the stored rates it changed."""
+    rows: int
+    revised: list[tuple[date, Decimal, Decimal]]  # (date, old, new)
+
+
+@dataclass(frozen=True)
 class Rate:
     value: Decimal | None  # units of currency per 1 EUR
     reason: str | None = None  # why there is no value
@@ -46,11 +56,18 @@ def parse_ecb(body: bytes) -> list[tuple[date, Decimal]]:
     """(date, rate) ascending, from the SDMX CSV; observations without a value are skipped."""
     try:
         reader = csv.DictReader(io.StringIO(body.decode("utf-8")))
-        rows = [(date.fromisoformat(r["TIME_PERIOD"]), Decimal(r["OBS_VALUE"]))
-                for r in reader if r.get("OBS_VALUE")]
-        if any(not (rate.is_finite() and rate > 0) for _, rate in rows):
-            raise ValueError("a rate that is not a positive number")
-    except (KeyError, ValueError, ArithmeticError, UnicodeDecodeError, csv.Error) as exc:
+        rows = []
+        for r in reader:
+            if not r.get("OBS_VALUE"):
+                continue
+            if not _PLAIN_RATE.fullmatch(r["OBS_VALUE"]):
+                raise ValueError(f"{r['OBS_VALUE'][:20]!r} is not a plain decimal")
+            rate = Decimal(r["OBS_VALUE"])
+            if rate <= 0:
+                raise ValueError("a rate that is not a positive number")
+            rows.append((date.fromisoformat(r["TIME_PERIOD"]), rate))
+    except (KeyError, TypeError, ValueError, ArithmeticError, UnicodeDecodeError,
+            csv.Error) as exc:
         raise FxError(f"unreadable ECB answer ({type(exc).__name__}: {exc})") from exc
     if not rows:
         raise FxError("the ECB answer holds no rates")
@@ -63,17 +80,25 @@ def default_start(today: date) -> date:
 
 
 def fetch_fx(fetcher: CachedFetcher, store: Store, currency: str, start: date,
-             fetched_on: str) -> int:
-    """Fetch and store the daily series of one currency since ``start``; the euro has none."""
-    if not re.fullmatch(r"[A-Z]{3}", currency):  # it goes into the URL: never anything else
+             fetched_on: str) -> FxStored:
+    """Fetch and store the daily series of one currency since ``start``; the euro has none.
+
+    ``fetched_on`` is the day valor read the data (the caller's clock), not the day the ECB
+    published it: a cache entry replayed offline is stamped with the day of the replay. An answer
+    with no rows at all in the window (a weekend, before the 14:15 CET publication) is not an
+    error: nothing new, nothing stored. A stored rate that the source now gives differently is
+    overwritten and returned in ``revised``."""
+    if not CURRENCY_CODE.fullmatch(currency):
         raise FxError(f"not_convertible:{currency!r} (not a three-letter currency code)")
     if currency == "EUR":
-        return 0
+        return FxStored(0, [])
     url = URL_ECB.format(currency=currency, start=start.isoformat())
     try:
         body = fetcher.get(url, max_age_days=0).body
     except SourceRefused as exc:
         raise FxRefused(f"source_refused:{exc}") from exc
+    except EmptyBody:
+        return FxStored(0, [])  # HTTP 200, 0 bytes: the window had no publications
     except FetchError as exc:
         if "HTTP 404" in str(exc):
             raise FxError(f"not_convertible:{currency} (the ECB does not publish it)") from exc
@@ -88,14 +113,14 @@ def fetch_fx(fetcher: CachedFetcher, store: Store, currency: str, start: date,
                 except OSError:
                     pass  # the next run asks again anyway once the day changes
         raise
-    return store.replace_fx(currency, rows, fetched_on)
+    return FxStored(len(rows), store.replace_fx(currency, rows, fetched_on))
 
 
 class FxBook:
     """The stored series of the currencies a report needs."""
 
     def __init__(self, rates: dict[str, list[tuple[date, Decimal]]]):
-        self._rates = rates
+        self._rates = {c: sorted(rows) for c, rows in rates.items()}  # closing() reads the last row
 
     @classmethod
     def load(cls, store: Store, currencies: list[str]) -> FxBook:

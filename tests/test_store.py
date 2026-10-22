@@ -387,7 +387,7 @@ def test_fx_rates_are_kept_per_currency_in_date_order_and_refetching_replaces_th
     from datetime import date
 
     rows = [(date(2026, 10, 2), Decimal("1.1225")), (date(2026, 10, 1), Decimal("1.1298"))]
-    assert store.replace_fx("USD", rows, "2026-10-21") == 2
+    assert store.replace_fx("USD", rows, "2026-10-21") == []
     store.replace_fx("GBP", [(date(2026, 10, 1), Decimal("0.85373"))], "2026-10-21")
     assert store.fx_rates("USD") == [(date(2026, 10, 1), Decimal("1.1298")),
                                      (date(2026, 10, 2), Decimal("1.1225"))]

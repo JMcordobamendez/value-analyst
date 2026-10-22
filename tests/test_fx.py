@@ -1,11 +1,12 @@
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 import valor.fx as fx_module
+import valor.quote as market
 from valor.cli import main
 from valor.fx import (
     URL_ECB,
@@ -171,7 +172,7 @@ def test_fetch_fx_stores_every_row_and_a_second_fetch_does_not_duplicate(tmp_pat
     url = URL_ECB.format(currency="USD", start="2026-10-01")
     net = Net({url: (200, ecb_csv("USD", [("2026-10-01", "1.1298"), ("2026-10-02", "1.1225")]))})
     store = Store(":memory:")
-    assert fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "2026-10-21") == 2
+    assert fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "2026-10-21").rows == 2
     fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "2026-10-21")
     assert store.fx_rates("USD") == [(D("2026-10-01"), Decimal("1.1298")),
                                      (D("2026-10-02"), Decimal("1.1225"))]
@@ -204,7 +205,8 @@ def test_a_source_that_refuses_is_a_refusal_not_just_an_unavailable_source(tmp_p
 
 def test_the_euro_is_not_fetched(tmp_path):
     net = Net({})
-    assert fetch_fx(fetcher(tmp_path, net), Store(":memory:"), "EUR", D("2026-10-01"), "x") == 0
+    assert fetch_fx(fetcher(tmp_path, net), Store(":memory:"), "EUR", D("2026-10-01"),
+                    "x").rows == 0
     assert net.calls == []
 
 
@@ -223,7 +225,7 @@ def test_an_unreadable_answer_is_not_kept_in_the_cache_for_the_rest_of_the_day(t
     with pytest.raises(FxError):
         fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "x")
     net.answers[url] = (200, ecb_csv("USD", [("2026-10-01", "1.1298")]))
-    assert fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "x") == 1
+    assert fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "x").rows == 1
     assert len(net.calls) == 2  # the bad body was evicted, so the second run asked again
     store.close()
 
@@ -249,7 +251,7 @@ def test_valor_fx_stores_the_series_and_reports_each_currency(capsys, tmp_path):
     env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
     code, out = run(capsys, env, "fx", "USD", "--from", "2026-10-01")
     assert code == 0 and out["currencies"] == [
-        {"currency": "USD", "rows": 2, "first": "2026-10-01", "last": "2026-10-02"}]
+        {"currency": "USD", "rows": 2, "first": "2026-10-01", "last": "2026-10-02", "revised": []}]
     store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
     assert len(store.fx_rates("USD")) == 2
     store.close()
@@ -277,3 +279,201 @@ def test_valor_fx_reports_the_currency_that_failed_and_exits_with_an_error(capsy
     code, out = run(capsys, env, "fx", "CLP", "--from", "2026-10-01")
     assert code == 1 and out["error"] == "fx_failed" and "CLP" in out["message"]
     assert out["currencies"][0]["error"].startswith("source_unavailable")
+
+
+# ---- fix round 1 -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("rate", ["1E+999999999", "1_1", "1e3", " 1.1", "1.1 ", "+1.1", "1.",
+                                  ".5", "\u0661.\u0665", "1" * 13, "0.0", "0.0000000000000000001"])
+def test_a_rate_that_is_not_a_plain_ascii_decimal_is_an_error(rate):
+    with pytest.raises(FxError):
+        parse_ecb(ecb_csv("USD", [("2026-10-19", rate)]))
+
+
+def test_a_short_row_is_an_fx_error_not_a_type_error():
+    with pytest.raises(FxError):
+        parse_ecb(b"KEY,OBS_VALUE,TIME_PERIOD\nx,1.1\n")
+
+
+def test_a_plain_decimal_with_the_digits_the_ecb_prints_is_read():
+    assert parse_ecb(ecb_csv("JPY", [("2026-10-19", "162.5400"), ("2026-10-20", "7")])) == [
+        (D("2026-10-19"), Decimal("162.5400")), (D("2026-10-20"), Decimal(7))]
+
+
+def test_an_fx_book_sorts_the_series_it_is_given():
+    fx = book(USD=[(D("2026-10-19"), Decimal("1.20")), (D("2026-10-16"), Decimal("1.10"))])
+    assert fx.closing("USD", D("2026-10-17")).basis == "closing 2026-10-16"
+    assert fx.closing("USD", D("2026-10-21")).value == Decimal("1.20")
+
+
+def _flat(start, end):
+    return daily("USD", start, end, lambda d: "1.00")
+
+
+def test_the_average_tolerates_a_first_or_last_row_a_week_from_the_edge_and_not_eight_days():
+    year = (D("2025-01-01"), D("2025-12-31"))
+    assert book(USD=_flat("2025-01-08", "2025-12-31")).average("USD", *year).value == 1
+    assert book(USD=_flat("2025-01-09", "2025-12-31")).average("USD", *year).value is None
+    assert book(USD=_flat("2025-01-01", "2025-12-24")).average("USD", *year).value == 1
+    assert book(USD=_flat("2025-01-01", "2025-12-23")).average("USD", *year).value is None
+
+
+def test_the_average_tolerates_a_hole_of_ten_days_and_not_eleven():
+    first, second = _flat("2025-01-01", "2025-05-31"), _flat("2025-06-11", "2025-12-31")  # 11 days
+    assert book(USD=first + second).average(
+        "USD", D("2025-01-01"), D("2025-12-31")).reason == "fx_coverage:USD@2025-01-01..2025-12-31"
+
+
+def test_a_real_ecb_series_is_listed_in_ascending_order_in_the_file_itself():
+    import csv
+    import io
+
+    from test_quote_real import captured
+
+    body, _ = captured("USD-ecb.csv")
+    days = [r["TIME_PERIOD"] for r in csv.DictReader(io.StringIO(body.decode())) if r["OBS_VALUE"]]
+    assert days == sorted(set(days)) and len(days) == len(parse_ecb(body))
+
+
+# ---- fix round 1: the fetch ------------------------------------------------------------------
+
+
+def test_a_frozen_cache_entry_with_a_bad_body_is_reported_and_never_deleted(tmp_path):
+    url = URL_ECB.format(currency="USD", start="2026-10-01")
+    cache = tmp_path / "cache"
+    seed_cache(cache, url, b"<html>maintenance</html>", "2026-10-21")
+    frozen = CachedFetcher(cache, offline=True, today=lambda: D("2026-10-21"))
+    with pytest.raises(FxError):
+        fetch_fx(frozen, Store(":memory:"), "USD", D("2026-10-01"), "x")
+    assert len(list(cache.iterdir())) == 2  # body and meta are still there
+
+
+def test_an_answer_without_a_publication_in_the_window_is_zero_new_rows_not_an_error(tmp_path):
+    url = URL_ECB.format(currency="USD", start="2026-10-17")  # a weekend: the ECB answers 200, empty
+    net = Net({url: (200, b"")})
+    store = Store(":memory:")
+    store.replace_fx("USD", [(D("2026-10-16"), Decimal("1.10"))], "2026-10-20")
+    got = fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-17"), "2026-10-21")
+    assert (got.rows, got.revised) == (0, [])
+    assert store.fx_rates("USD") == [(D("2026-10-16"), Decimal("1.10"))]
+    assert not (tmp_path / "cache").exists() or list((tmp_path / "cache").iterdir()) == []
+
+
+def test_a_400_for_a_start_in_the_future_stays_an_unavailable_source(tmp_path):
+    url = URL_ECB.format(currency="USD", start="2099-01-01")
+    with pytest.raises(FxError, match="source_unavailable"):
+        fetch_fx(fetcher(tmp_path, Net({url: (400, b"<html>Bad Request</html>")})),
+                 Store(":memory:"), "USD", D("2099-01-01"), "x")
+
+
+def test_a_changed_rate_is_reported_as_revised_and_an_unchanged_one_keeps_its_stamp(tmp_path):
+    url = URL_ECB.format(currency="USD", start="2026-10-01")
+    store = Store(":memory:")
+    first = ecb_csv("USD", [("2026-10-01", "1.1298"), ("2026-10-02", "1.1225")])
+    net = Net({url: (200, first)})
+    got = fetch_fx(fetcher(tmp_path, net), store, "USD", D("2026-10-01"), "2026-10-21")
+    assert (got.rows, got.revised) == (2, [])
+    other = CachedFetcher(  # another cache dir: the second answer is a fresh download
+        tmp_path / "cache2", transport=Net({url: (200, ecb_csv("USD", [
+        ("2026-10-01", "1.12980"), ("2026-10-02", "1.1999")]))}), min_interval=0,
+        today=lambda: D("2026-10-22"))
+    again = fetch_fx(other, store, "USD", D("2026-10-01"), "2026-10-22")
+    assert again.rows == 2
+    assert again.revised == [(D("2026-10-02"), Decimal("1.1225"), Decimal("1.1999"))]
+    stamps = dict(store.conn.execute(
+        "SELECT rate_date, fetched_on FROM fx_rate WHERE currency = 'USD'").fetchall())
+    assert stamps == {"2026-10-01": "2026-10-21", "2026-10-02": "2026-10-22"}
+    store.close()
+
+
+# ---- fix round 1: the command ----------------------------------------------------------------
+
+
+@pytest.fixture
+def fx_env(tmp_path, monkeypatch):
+    monkeypatch.setattr(market, "now", lambda: datetime(2026, 10, 22, 2, 0, tzinfo=UTC))
+    cache = tmp_path / "data" / "cache"
+    seed_acme(cache)
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}, cache
+
+
+def spy_on_fetch(monkeypatch):
+    asked = []
+
+    def record(fetcher, store, currency, start, fetched_on):
+        asked.append((currency, start, fetched_on))
+        return fx_module.FxStored(0, [])
+
+    monkeypatch.setattr(fx_module, "fetch_fx", record)
+    return asked
+
+
+def test_valor_fx_names_the_rates_that_the_source_changed(capsys, fx_env):
+    env, cache = fx_env
+    url = URL_ECB.format(currency="USD", start="2026-10-01")
+    seed_cache(cache, url, ecb_csv("USD", [("2026-10-01", "1.1298"), ("2026-10-02", "1.1225")]),
+               "2026-10-21")
+    _, out = run(capsys, env, "fx", "USD", "--from", "2026-10-01")
+    assert out["currencies"][0]["revised"] == []
+    seed_cache(cache, url, ecb_csv("USD", [("2026-10-01", "1.1298"), ("2026-10-02", "1.1999")]),
+               "2026-10-21")
+    code, out = run(capsys, env, "fx", "USD", "--from", "2026-10-01")
+    assert code == 0 and out["currencies"][0]["revised"] == [
+        {"date": "2026-10-02", "old": "1.1225", "new": "1.1999"}]
+    _, out = run(capsys, env, "fx", "USD", "--from", "2026-10-01")
+    assert out["currencies"][0]["revised"] == []
+
+
+def test_a_start_later_than_the_new_york_date_is_a_usage_error_before_any_request(
+        capsys, fx_env, monkeypatch):
+    env, _ = fx_env  # 02:00 UTC on the 22nd is still the 21st in New York
+    asked = spy_on_fetch(monkeypatch)
+    code, out = run(capsys, env, "fx", "USD", "--from", "2026-10-22")
+    assert code != 0 and out["error"] == "usage" and "future" in out["message"] and asked == []
+    run(capsys, env, "fx", "USD", "--from", "2026-10-21")
+    assert [a[1] for a in asked] == [D("2026-10-21")]
+
+
+def test_a_start_that_is_not_a_date_is_a_usage_error(capsys, fx_env, monkeypatch):
+    env, _ = fx_env
+    asked = spy_on_fetch(monkeypatch)
+    code, out = run(capsys, env, "fx", "USD", "--from", "garbage")
+    assert code != 0 and out["error"] == "usage" and asked == []
+
+
+def test_a_bad_currency_code_stops_everything_before_any_fetch_or_store(
+        capsys, fx_env, monkeypatch):
+    env, _ = fx_env
+    asked = spy_on_fetch(monkeypatch)
+    code, out = run(capsys, env, "fx", "USD", "us1")
+    assert code != 0 and out["error"] == "usage" and "US1" in out["message"] and asked == []
+
+
+def test_currencies_are_upper_cased_and_asked_once(capsys, fx_env, monkeypatch):
+    env, _ = fx_env
+    asked = spy_on_fetch(monkeypatch)
+    run(capsys, env, "fx", "usd", "USD", "gbp")
+    assert [a[0] for a in asked] == ["USD", "GBP"]
+
+
+def test_one_clock_reading_stamps_the_rows_and_dates_the_cache(capsys, fx_env, monkeypatch):
+    import valor.cli as cli
+
+    env, cache = fx_env
+    url = URL_ECB.format(currency="USD", start="2026-10-01")
+    seed_cache(cache, url, ecb_csv("USD", [("2026-10-01", "1.1298")]), "2020-01-01")
+    seen = {}
+    real = cli.CachedFetcher
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "CachedFetcher", spy)
+    run(capsys, env, "fx", "USD", "--from", "2026-10-01")
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    # the day valor read the data (New York), not the day the cache entry was fetched
+    assert store.conn.execute("SELECT fetched_on FROM fx_rate").fetchall()[0][0] == "2026-10-21"
+    store.close()
+    assert seen["today"]() == D("2026-10-21")

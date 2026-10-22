@@ -392,14 +392,20 @@ class Store:
     # ---- fx rates --------------------------------------------------------------------------
 
     def replace_fx(self, currency: str, rows: Iterable[tuple[date, Decimal]],
-                   fetched_on: str) -> int:
-        """Insert or overwrite the daily rows of one currency (units per 1 EUR)."""
-        data = [(currency, d.isoformat(), format(r, "f"), fetched_on) for d, r in rows]
+                   fetched_on: str) -> list[tuple[date, Decimal, Decimal]]:
+        """Insert the daily rows of one currency (units per 1 EUR) and overwrite the ones whose rate
+        changed. A row that comes back with the same rate is left alone (it keeps its ``fetched_on``).
+        Returns the revisions, ``(date, old, new)``: the caller must say that a past rate moved."""
+        rows = list(rows)
+        old = dict(self.fx_rates(currency))
+        revised = [(d, old[d], r) for d, r in rows if d in old and old[d] != r]
+        data = [(currency, d.isoformat(), format(r, "f"), fetched_on)
+                for d, r in rows if d not in old or old[d] != r]
         with self.transaction() as db:
             db.executemany(
                 "INSERT OR REPLACE INTO fx_rate (currency, rate_date, rate, fetched_on) "
                 "VALUES (?,?,?,?)", data)
-        return len(data)
+        return revised
 
     def fx_rates(self, currency: str) -> list[tuple[date, Decimal]]:
         rows = self.conn.execute(

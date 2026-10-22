@@ -26,6 +26,11 @@ class SourceRefused(FetchError):
     """The source refused the request (HTTP 403/429): callers must stop, not hammer on."""
 
 
+class EmptyBody(FetchError):
+    """HTTP 200 with a 0-byte body: nothing to cache. For some sources that is an answer (the ECB
+    sends it for a window with no publication), so a caller may tell it from a failure."""
+
+
 class OfflineMiss(FetchError):
     """Offline mode and the URL is not in the cache."""
 
@@ -144,7 +149,7 @@ class CachedFetcher:
         if status != 200:
             raise FetchError(f"{url}: HTTP {status}")
         if not body:
-            raise FetchError(f"{url}: HTTP 200 with an empty body; not cached")
+            raise EmptyBody(f"{url}: HTTP 200 with an empty body; not cached")
         fetched_on = self._today()
         _write_entry(self.cache_dir, url, body, fetched_on.isoformat())
         return Fetched(url, body, fetched_on, False)
