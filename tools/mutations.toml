@@ -1258,3 +1258,45 @@ old = '''    return g.v("ebit", y)'''
 new = '''    return g.v("revenue", y)'''
 tests = ["tests/test_growth.py"]
 note = "the EBIT series reads the revenue"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''    untagged = all(g.v(line, y).reason == NOT_TAGGED'''
+new = '''    untagged = any(g.v(line, y).reason == NOT_TAGGED'''
+tests = ["tests/test_ratios.py"]
+note = "net debt with leases is judged when only one lease line is missing"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''ebit_without_leases(g, y),
+                  "ebit_without_leases")'''
+new = '''ebit_without_leases(g, y),
+                  "ebit")'''
+tests = ["tests/test_ratios.py"]
+note = "the ex-leases ratio names the wrong denominator"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if years <= 0:'''
+new = '''    if years == 0:'''
+tests = ["tests/test_growth.py"]
+note = "a negative CAGR span is accepted"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if len(pairs) < 2:'''
+new = '''    if len(pairs) < 3:'''
+tests = ["tests/test_growth.py"]
+note = "a falling count over one comparison is a gap"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if years <= 0:'''
+new = '''    if years <= 1:'''
+tests = ["tests/test_growth.py"]
+note = "a one-year CAGR is refused"

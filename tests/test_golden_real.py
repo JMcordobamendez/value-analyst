@@ -38,8 +38,9 @@ from metric_support import q
 from valor.basis import BASIS_LINES
 from valor.calc import Grid, from_fact
 from valor.http import CachedFetcher
-from valor.metrics.blocks import invested_capital, liquid, net_debt
+from valor.metrics.blocks import invested_capital, liquid, net_debt, total_equity
 from valor.metrics.capex import fcf, maintenance_capex
+from valor.metrics.ratios import goodwill_assets, goodwill_equity
 from valor.metrics.returns import roic
 from valor.sec.client import URL_FACTS, SecClient
 from valor.sec.facts import is_standard_concept
@@ -465,3 +466,19 @@ def test_coca_cola_marketable_noncurrent_before_2020_is_not_an_ambiguous_gap(cap
     by = {(f.line_item, f.fiscal_year): f for f in stored_facts(tmp_path, "sec:0000021344")}
     for year in (2017, 2018, 2019):
         assert by[("marketable_noncurrent", year)].reason == "not_tagged", year
+
+
+def test_apple_goodwill_is_tagged_for_2017_only_and_the_later_years_are_a_gap(capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    grid = Grid(stored_facts(tmp_path, "sec:0000320193"))
+    assert grid.v("goodwill", 2017).value == Decimal(5717) * 10**6  # the 10-K, millions
+    for ratio, bottom in ((goodwill_equity, total_equity(grid, 2017)),
+                          (goodwill_assets, grid.v("total_assets", 2017))):
+        first = ratio(grid, 2017)
+        assert abs(first.value - grid.v("goodwill", 2017).value / bottom.value) < Decimal("1e-12")
+        assert first.mark == "\u2713N"
+    for year in range(2018, 2026):
+        for ratio in (goodwill_equity, goodwill_assets):
+            out = ratio(grid, year)
+            assert (out.value, out.mark) == (None, "\u2014"), (year, out)
+            assert out.reason == f"missing_input:goodwill@{year}(not_tagged)"

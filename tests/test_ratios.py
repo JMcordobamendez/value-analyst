@@ -165,3 +165,15 @@ def test_net_debt_with_leases_is_judged_when_the_filer_gives_no_lease_line():
     assert plain.value == D("0.1") and Flag.JUDGEMENT in plain.flags
     one = net_debt_leases_ebit(lines(lease_current=[None, None]), 2023)
     assert one.value == D("0.25") and Flag.JUDGEMENT not in one.flags
+
+
+def test_the_lease_judgement_flag_needs_both_lease_lines_to_be_untagged():
+    only_current = net_debt_leases_ebit(lines(lease_noncurrent=[None, None]), 2023)
+    only_noncurrent = net_debt_leases_ebit(lines(lease_current=[None, None]), 2023)
+    assert only_current.value == D("0.15") and Flag.JUDGEMENT not in only_current.flags
+    assert only_noncurrent.value == D("0.25") and Flag.JUDGEMENT not in only_noncurrent.flags
+
+
+def test_the_ex_leases_ratio_names_its_denominator():
+    out = net_debt_ebit_ex_leases(lines(lease_interest=[3, 100]), 2023)  # 100 - 100 = 0
+    assert out.reason == "denominator<=0:ebit_without_leases"

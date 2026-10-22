@@ -72,7 +72,7 @@ def test_the_years_with_falling_revenue_are_counted_against_the_year_before():
     g = grid({"revenue": [100, 90, 95, 80, 120], "eps_diluted": ["1", "1", "0.5", "-1", "2"]},
              years=list(range(2019, 2024)))
     out = falling_years(g, [2020, 2021, 2022, 2023], revenue, "falling_revenue_years")
-    assert out.value == 2 and out.detail["years_used"] == [2020, 2021, 2022, 2023]
+    assert out.value == 2 and out.detail.get("years_used") == [2020, 2021, 2022, 2023]
     eps = falling_years(g, [2020, 2021, 2022, 2023], eps_diluted, "falling_eps_years")
     assert eps.value == 2  # 1 -> 0.5 and 0.5 -> -1; 1 -> 1 is not a fall
 
@@ -80,7 +80,7 @@ def test_the_years_with_falling_revenue_are_counted_against_the_year_before():
 def test_the_count_starts_where_the_reports_start():
     g = grid({"revenue": [0, 100, 90, 95]}, years=[2019, 2020, 2021, 2022], first=2020)
     out = falling_years(g, [2020, 2021, 2022], revenue, "falling_revenue_years")
-    assert out.value == 1 and out.detail["years_used"] == [2021, 2022]
+    assert out.value == 1 and out.detail.get("years_used") == [2021, 2022]
 
 
 def test_stability_is_the_sample_standard_deviation_with_the_minimum_and_the_maximum():
@@ -88,7 +88,9 @@ def test_stability_is_the_sample_standard_deviation_with_the_minimum_and_the_max
     assert q(out["stdev"], 4) == D("12.9099")  # sqrt(500 / 3): n - 1 in the denominator
     assert q(out["stdev"], 4) != D("11.1803")  # sqrt(500 / 4): the population one is not used
     assert (out["min"].value, out["max"].value) == (10, 40)
-    assert out["stdev"].detail["years_used"] == [2020, 2021, 2022, 2023]
+    assert out["stdev"].detail.get("years_used") == [2020, 2021, 2022, 2023]
+    assert out["min"].detail.get("years_used") == [2020, 2021, 2022, 2023]
+    assert out["max"].detail.get("years_used") == [2020, 2021, 2022, 2023]
 
 
 def test_stability_needs_three_values_and_all_of_them():
@@ -99,7 +101,7 @@ def test_stability_needs_three_values_and_all_of_them():
     voided = stability("roic", hole)
     assert voided["min"].value is None and "roic@2021" in voided["min"].reason
     for gap in (*few.values(), *voided.values()):  # a gap used no year
-        assert gap.detail["years_used"] == []
+        assert gap.detail.get("years_used") == []
 
 
 def test_the_shares_trend_is_the_growth_of_the_diluted_weighted_shares():
@@ -120,12 +122,12 @@ def test_trim_history_drops_only_the_leading_years_without_a_report():
 def test_a_falling_count_that_cannot_be_made_prints_no_years():
     g = grid({"revenue": [100, 90, None, 80, 120]}, years=list(range(2019, 2024)))
     out = falling_years(g, [2020, 2021, 2022, 2023], revenue, "falling_revenue_years")
-    assert out.value is None and out.detail["years_used"] == []
+    assert out.value is None and out.detail.get("years_used") == []
     one = grid({"revenue": [0, 100]}, years=[2019, 2020], first=2020)
     gap = falling_years(one, [2020], revenue, "falling_revenue_years")
     assert (gap.value, gap.status) == (None, Status.MISSING)
     assert gap.reason == "insufficient_history:falling_revenue_years"
-    assert gap.detail["years_used"] == []
+    assert gap.detail.get("years_used") == []
 
 
 def test_stability_from_exactly_three_values_is_computed():
@@ -136,7 +138,7 @@ def test_stability_drops_the_leading_years_without_a_report():
     short = missing("x", "insufficient_history:x@2018")
     series = [(2018, short), (2019, short), *vals([10, 11, 12], start=2020)]
     out = stability("x", series)
-    assert out["stdev"].value == 1 and out["stdev"].detail["years_used"] == [2020, 2021, 2022]
+    assert out["stdev"].value == 1 and out["stdev"].detail.get("years_used") == [2020, 2021, 2022]
 
 
 def test_the_ebit_series_reads_the_ebit():
@@ -150,3 +152,16 @@ def test_a_count_over_no_years_or_a_cagr_over_no_span_is_a_usage_error():
         falling_years(g, [], revenue, "falling_revenue_years")
     with pytest.raises(ValueError, match="positive"):
         cagr(g, 2023, 0, revenue, "revenue")
+
+
+def test_the_cagr_over_one_year_is_the_growth_and_a_negative_span_is_refused():
+    g = grid({"revenue": [100, 110]}, years=[2022, 2023])
+    assert q(cagr(g, 2023, 1, revenue, "revenue")) == D("0.1")
+    with pytest.raises(ValueError, match="positive"):
+        cagr(g, 2023, -1, revenue, "revenue")
+
+
+def test_a_falling_count_over_exactly_one_comparison_is_a_figure():
+    g = grid({"revenue": [100, 90]}, years=[2022, 2023])
+    out = falling_years(g, [2023], revenue, "falling_revenue_years")
+    assert out.value == 1 and out.detail.get("years_used") == [2023]
