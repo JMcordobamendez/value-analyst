@@ -1,2 +1,3 @@
 IBM-alphavantage-daily.json 2026-10-22
 IBM-alphavantage-quote.json 2026-10-22
+USD-ecb.csv 2026-10-22
