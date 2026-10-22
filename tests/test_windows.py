@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from valor.calc import Val, missing
+from valor.calc import Val, calc, missing
 from valor.metrics.windows import WINDOW_MIN, mean_over, normalised
 from valor.model import Flag, Status
 
@@ -75,7 +75,7 @@ def test_a_history_too_short_for_the_judgement_window_is_a_gap_not_an_error():
     per_year = series({y: 10 for y in range(2014, 2024)})
     out = normalised("fcf", per_year, judgement=11)["judgement"]
     assert out.value is None and out.reason.startswith("insufficient_history")
-    assert Flag.JUDGEMENT not in out.flags and out.detail["years_used"] == []
+    assert Flag.JUDGEMENT not in out.flags and out.detail.get("years_used") == []
     five = series({y: 10 for y in range(2019, 2024)})
     assert normalised("fcf", five, judgement=7)["judgement"].value is None
 
@@ -85,7 +85,7 @@ def test_a_judgement_window_shortened_by_years_without_report_is_a_gap():
     keys.update(series({y: 10 for y in range(2018, 2024)}))  # 6 real years, 10 keys
     out = normalised("fcf", keys, judgement=8)["judgement"]
     assert out.value is None and out.reason.startswith("insufficient_history")
-    assert Flag.JUDGEMENT not in out.flags
+    assert Flag.JUDGEMENT not in out.flags and out.detail.get("years_used") == []
 
 
 def test_the_years_used_of_a_voided_window_are_none():
@@ -94,10 +94,46 @@ def test_the_years_used_of_a_voided_window_are_none():
     assert normalised("fcf", series(hole))["last5"].detail["years_used"] == []
 
 
-def test_the_windows_need_consecutive_fiscal_years():
-    gappy = series({2015: 10, 2017: 10, 2019: 10, 2021: 10, 2022: 10, 2023: 10})
-    out = normalised("fcf", gappy, judgement=7)
+def test_a_window_with_a_missing_fiscal_year_inside_is_a_named_gap():
+    gappy = series({y: 10 for y in range(2012, 2024) if y not in (2015, 2020)})
+    out = normalised("fcf", gappy, judgement=10)
+    assert out["last5"].reason == "non_contiguous_years:fcf_last5(2020)"
+    assert out["full"].reason == "non_contiguous_years:fcf_full(2015,2020)"
+    assert out["judgement"].reason == "non_contiguous_years:fcf_window10(2015,2020)"
     for key in ("last5", "full", "judgement"):
-        assert out[key].value is None
-        assert out[key].reason == "non_contiguous_years:fcf(2016,2018,2020)"
-        assert out[key].detail["years_used"] == []
+        assert out[key].value is None and out[key].detail["years_used"] == []
+        assert out[key].name == out[key].reason.split(":")[1].split("(")[0]
+
+
+def test_exactly_one_missing_year_voids_the_windows_that_contain_it():
+    one = series({y: 10 for y in range(2018, 2024) if y != 2020})
+    out = normalised("fcf", one)
+    assert out["last5"].value is None and out["full"].value is None
+    assert out["last5"].reason == "non_contiguous_years:fcf_last5(2020)"
+
+
+def test_a_missing_year_outside_a_window_does_not_void_it():
+    outside = series({y: 10 for y in range(2012, 2024) if y != 2015})
+    out = normalised("fcf", outside, judgement=7)
+    assert out["last5"].value == 10 and out["last5"].detail["years_used"] == list(range(2019, 2024))
+    assert out["judgement"].value == 10 and Flag.JUDGEMENT in out["judgement"].flags
+    assert out["full"].value is None and out["full"].reason == "non_contiguous_years:fcf_full(2015)"
+
+
+def test_the_gap_reads_downstream_under_the_name_of_its_window():
+    gappy = series({y: 10 for y in range(2012, 2024) if y != 2015})
+    downstream = calc("x", lambda a: a, normalised("fcf", gappy)["full"])
+    assert downstream.reason.startswith("missing_input:fcf_full(non_contiguous_years:")
+
+
+def test_a_null_inside_a_judgement_window_keeps_its_own_reason():
+    hole = {y: 10 for y in range(2014, 2024)}
+    hole[2018] = missing("fcf@2018", "missing_input:cfo@2018(not_tagged)")
+    out = normalised("fcf", series(hole), judgement=8)["judgement"]
+    assert out.value is None and out.reason == "missing_input:cfo@2018(not_tagged)"
+    assert out.detail["years_used"] == []
+
+
+def test_a_series_that_is_all_short_history_used_no_year():
+    out = mean_over("m", [(2023, missing("fcf@2023", "insufficient_history:ppe_net@2022"))])
+    assert out.detail.get("years_used") == []

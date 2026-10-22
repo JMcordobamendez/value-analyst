@@ -858,8 +858,8 @@ note = "the simple FCF forgets the leases"
 [[mutation]]
 task = 8
 file = "src/valor/metrics/windows.py"
-old = 'for y in years[-5:]]),'
-new = 'for y in years[-4:]]),'
+old = 'per_year, years[-5:])'
+new = 'per_year, years[-4:])'
 tests = ["tests/test_windows.py"]
 note = "the short window covers four years"
 
@@ -966,3 +966,63 @@ old = 'if len(chosen.detail["years_used"]) < size:'
 new = 'if False:'
 tests = ["tests/test_windows.py"]
 note = "a judgement window shortened by missing reports keeps its figure and its J"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = '''if capex < 0:'''
+new = '''if capex <= 0:'''
+tests = ["tests/test_capex.py"]
+note = "a zero capex is treated as a refund"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = '''    if chosen.value is None:
+        return chosen
+'''
+new = ''''''
+tests = ["tests/test_windows.py"]
+note = "a null inside a judgement window loses its own reason"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = '''return _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:{name}"))'''
+new = '''return missing(name, f"{INSUFFICIENT_HISTORY}:{name}")'''
+tests = ["tests/test_windows.py"]
+note = "a window of only short-history years still prints years_used"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = '''# years without a report shortened it
+        return _no_years(missing(label, f"{INSUFFICIENT_HISTORY}:{label}"))'''
+new = '''# years without a report shortened it
+        return missing(label, f"{INSUFFICIENT_HISTORY}:{label}")'''
+tests = ["tests/test_windows.py"]
+note = "a shortened judgement window still prints years_used"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = '''if holes:'''
+new = '''if len(holes) > 1:'''
+tests = ["tests/test_windows.py"]
+note = "a single missing year does not void the window"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = '''label, f"non_contiguous_years'''
+new = '''label.split("_")[0], f"non_contiguous_years'''
+tests = ["tests/test_windows.py"]
+note = "the non-contiguous gap is not named after its window"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = '''holes = sorted(set(range(ys[0], ys[-1] + 1)) - set(ys)) if ys else []'''
+new = '''holes = sorted(set(range(min(per_year), max(per_year) + 1)) - set(per_year)) if ys else []'''
+tests = ["tests/test_windows.py"]
+note = "a missing year outside a window voids it"

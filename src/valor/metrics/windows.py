@@ -35,11 +35,20 @@ def mean_over(name: str, series: Sequence[tuple[int, Val]]) -> Val:
     return replace(result, detail={"years_used": [y for y, _ in used]})
 
 
+def _window(label: str, per_year: Mapping[int, Val], ys: list[int]) -> Val:
+    """The mean over ``ys``, void when a fiscal year between its first and last is missing."""
+    holes = sorted(set(range(ys[0], ys[-1] + 1)) - set(ys)) if ys else []
+    if holes:
+        return _no_years(missing(
+            label, f"non_contiguous_years:{label}({','.join(map(str, holes))})"))
+    return mean_over(label, [(y, per_year[y]) for y in ys])
+
+
 def _judgement(name: str, per_year: Mapping[int, Val], years: list[int], size: int) -> Val:
     label = f"{name}_window{size}"
     if len(years) < size:
         return _no_years(missing(label, f"{INSUFFICIENT_HISTORY}:{label}"))
-    chosen = mean_over(label, [(y, per_year[y]) for y in years[-size:]])
+    chosen = _window(label, per_year, years[-size:])
     if chosen.value is None:
         return chosen
     if len(chosen.detail["years_used"]) < size:  # years without a report shortened it
@@ -50,23 +59,15 @@ def _judgement(name: str, per_year: Mapping[int, Val], years: list[int], size: i
 def normalised(name: str, per_year: Mapping[int, Val], *, judgement: int | None = None
                ) -> dict[str, Val]:
     """``last5``, ``full`` and, when asked, a window chosen by judgement (at least 7 years, J only
-    when the whole window was used). The fiscal years must be consecutive: a hole in the keys
-    voids every window."""
+    when the whole window was used). A window needs consecutive fiscal years: a year missing from
+    the keys inside it voids that window (and only that one), naming the window."""
     if judgement is not None and judgement < WINDOW_MIN:
         raise ValueError(f"a window by judgement must be at least {WINDOW_MIN} years, "
                          f"not {judgement}")
     years = sorted(per_year)
-    holes = sorted(set(range(years[0], years[-1] + 1)) - set(years)) if years else []
-    if holes:
-        gap = _no_years(missing(name, "non_contiguous_years:" + f"{name}(" +
-                               ",".join(map(str, holes)) + ")"))
-        out = {"last5": gap, "full": gap}
-        if judgement is not None:
-            out["judgement"] = gap
-        return out
     out = {
-        "last5": mean_over(f"{name}_last5", [(y, per_year[y]) for y in years[-5:]]),
-        "full": mean_over(f"{name}_full", [(y, per_year[y]) for y in years]),
+        "last5": _window(f"{name}_last5", per_year, years[-5:]),
+        "full": _window(f"{name}_full", per_year, years),
     }
     if judgement is not None:
         out["judgement"] = _judgement(name, per_year, years, judgement)

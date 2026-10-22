@@ -206,3 +206,11 @@ def test_a_non_positive_closing_revenue_makes_the_ratio_meaningless():
     out = maintenance_capex(g, 2023)
     assert out.status == Status.NOT_MEANINGFUL
     assert out.reason == "input_not_meaningful:growth_capex@2023(denominator<=0:revenue)"
+
+
+def test_a_zero_capex_is_a_real_outlay_of_nothing_not_a_refund():
+    g = grid({"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, 0],
+              "dep_ppe": [45, 50]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.status == Status.OFFICIAL and out.value == 0
+    assert out.detail["binding"] == "capex" and "floor_exceeds_capex" in out.notes
