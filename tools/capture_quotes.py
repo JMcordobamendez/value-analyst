@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from valor.fx import URL_ECB
+from valor.fx import URL_ECB, FxError, parse_ecb
 from valor.quote import URL_AV
 
 OUT = Path(__file__).resolve().parent.parent / "tests" / "golden" / "quotes"
@@ -47,6 +47,18 @@ def is_refusal(content: bytes) -> bool:
     return not isinstance(doc, dict) or any(k in doc for k in ("Information", "Note", "Error Message"))
 
 
+def is_refusal_for(name: str, content: bytes) -> bool:
+    """Judge an answer by the kind of file it should become: the ECB CSV must parse into at least
+    one rate; everything else is a JSON answer."""
+    if name.endswith(".csv"):
+        try:
+            parse_ecb(content)
+        except FxError:
+            return True
+        return False
+    return is_refusal(content)
+
+
 def main(argv: list[str]) -> int:
     """Capture what is missing; ``--refresh`` captures everything again."""
     refresh = "--refresh" in argv
@@ -61,7 +73,7 @@ def main(argv: list[str]) -> int:
         if r.status_code != 200:
             print(f"{name}: HTTP {r.status_code}", file=sys.stderr)
             return 1
-        if is_refusal(r.content):
+        if is_refusal_for(name, r.content):
             print(f"{name}: the source refused the request (not written)", file=sys.stderr)
             return 1
         (OUT / name).write_bytes(r.content)

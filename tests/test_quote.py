@@ -675,3 +675,22 @@ def test_an_answer_without_a_symbol_is_refused_with_a_clear_reason():
         parse_alphavantage_previous_close(no_symbol, "USD", "X")
     with pytest.raises(QuoteError, match="another symbol"):
         parse_alphavantage_daily(av_daily(*TWO_DAYS, symbol="OTHER"), "USD", AFTER_CLOSE, "X")
+
+
+ECB_CSV = (b"KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
+           b"EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2024-01-02,1.0956\n")
+
+
+def test_the_capture_tool_accepts_a_real_shaped_ecb_csv():
+    assert _capture_tool().is_refusal_for("USD-ecb.csv", ECB_CSV) is False
+
+
+@pytest.mark.parametrize("body", [b"<html>Service unavailable</html>", b"", b"KEY,TIME_PERIOD,OBS_VALUE\n"])
+def test_the_capture_tool_refuses_an_ecb_answer_that_is_not_a_csv_with_rates(body):
+    assert _capture_tool().is_refusal_for("USD-ecb.csv", body) is True
+
+
+def test_the_capture_tool_still_judges_json_cases_as_json():
+    tool = _capture_tool()
+    assert tool.is_refusal_for("IBM-alphavantage-daily.json", ECB_CSV) is True
+    assert tool.is_refusal_for("IBM-alphavantage-daily.json", av_daily(*TWO_DAYS)) is False
