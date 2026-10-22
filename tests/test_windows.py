@@ -137,3 +137,12 @@ def test_a_null_inside_a_judgement_window_keeps_its_own_reason():
 def test_a_series_that_is_all_short_history_used_no_year():
     out = mean_over("m", [(2023, missing("fcf@2023", "insufficient_history:ppe_net@2022"))])
     assert out.detail.get("years_used") == []
+
+
+def test_a_judgement_window_over_no_years_at_all_is_a_gap_that_prints_no_years():
+    out = normalised("fcf", {}, judgement=7)
+    assert out["judgement"].value is None
+    assert out["judgement"].reason == "insufficient_history:fcf_window7"
+    assert out["judgement"].detail["years_used"] == []
+    assert out["last5"].reason == "insufficient_history:fcf_last5"
+    assert out["last5"].detail["years_used"] == []

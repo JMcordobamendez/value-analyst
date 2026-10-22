@@ -12,7 +12,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from valor.calc import Val, calc, missing
-from valor.model import INSUFFICIENT_HISTORY, Flag
+from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag
 
 WINDOW_MIN = 7  # years, for a window chosen by judgement (a cyclical)
 
@@ -21,11 +21,21 @@ def _no_years(val: Val) -> Val:
     return replace(val, detail={"years_used": []})
 
 
-def mean_over(name: str, series: Sequence[tuple[int, Val]]) -> Val:
+def _is_history(val: Val) -> bool:
+    reason = val.reason or ""
+    return reason.startswith(INSUFFICIENT_HISTORY) or reason == NO_FILING_FOR_YEAR
+
+
+def trim_history(series: Sequence[tuple[int, Val]]) -> list[tuple[int, Val]]:
+    """Drop the leading years that are null only because the company has no report that early."""
     used = list(series)
-    while used and used[0][1].value is None and (used[0][1].reason or "").startswith(
-            INSUFFICIENT_HISTORY):
+    while used and used[0][1].value is None and _is_history(used[0][1]):
         used.pop(0)
+    return used
+
+
+def mean_over(name: str, series: Sequence[tuple[int, Val]]) -> Val:
+    used = trim_history(series)
     if not used:
         return _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:{name}"))
     result = calc(name, lambda *values: sum(values, Decimal(0)) / len(values),

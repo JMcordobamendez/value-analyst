@@ -866,8 +866,8 @@ note = "the short window covers four years"
 [[mutation]]
 task = 8
 file = "src/valor/metrics/windows.py"
-old = '    while used and used[0][1].value is None and (used[0][1].reason or "").startswith('
-new = '    while used and used[0][1].value is None and (used[0][1].reason or "").startswith("never") and ('
+old = '    while used and used[0][1].value is None and _is_history(used[0][1]):'
+new = '    while used and used[0][1].value is None and _is_history(used[0][1]) and False:'
 tests = ["tests/test_windows.py"]
 note = "leading years without a report no longer shorten the window"
 
@@ -1026,3 +1026,108 @@ old = '''holes = sorted(set(range(ys[0], ys[-1] + 1)) - set(ys)) if ys else []''
 new = '''holes = sorted(set(range(min(per_year), max(per_year) + 1)) - set(per_year)) if ys else []'''
 tests = ["tests/test_windows.py"]
 note = "a missing year outside a window voids it"
+
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = 'lambda debt, lease: debt + lease'
+new = 'lambda debt, lease: debt'
+tests = ["tests/test_ratios.py"]
+note = "the leases variant of the net debt ratio forgets the leases"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = 'lambda ebit, interest: ebit - interest, g.v("ebit", y),'
+new = 'lambda ebit, interest: ebit + interest, g.v("ebit", y),'
+tests = ["tests/test_ratios.py"]
+note = "EBIT without leases adds the lease interest instead of removing it"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '    if g.v("lease_interest", y).reason == NOT_TAGGED:'
+new = '    if False:'
+tests = ["tests/test_ratios.py"]
+note = "EBIT without leases is applied to a filer with no lease interest"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = 'lambda paid: -paid, g.opt("dividends_paid", y))'
+new = 'lambda paid: paid, g.opt("dividends_paid", y))'
+tests = ["tests/test_ratios.py"]
+note = "the payout keeps the sign of an outflow"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = 'lambda cfo, profit: cfo - profit,'
+new = 'lambda cfo, profit: profit - cfo,'
+tests = ["tests/test_ratios.py"]
+note = "the accruals have the wrong sign"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = 'return ((end / start).ln() / years).exp() - 1'
+new = 'return (end / start) ** (Decimal(1) / (years + 1)) - 1'
+tests = ["tests/test_growth.py"]
+note = "the CAGR uses one year too many"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '        if end <= 0:'
+new = '        if end < 0:'
+tests = ["tests/test_growth.py"]
+note = "a CAGR with an end of exactly zero is a number"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '        if start <= 0:'
+new = '        if start < 0:'
+tests = ["tests/test_growth.py"]
+note = "a CAGR from a start of exactly zero is attempted"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = 'sum(later < earlier for earlier, later in zip(values, values[1:], strict=False))'
+new = 'sum(later <= earlier for earlier, later in zip(values, values[1:], strict=False))'
+tests = ["tests/test_growth.py"]
+note = "a flat year counts as a fall"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '/ (len(values) - 1)).sqrt()'
+new = '/ len(values)).sqrt()'
+tests = ["tests/test_growth.py"]
+note = "the standard deviation is the population one"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = 'MIN_VALUES = 3'
+new = 'MIN_VALUES = 2'
+tests = ["tests/test_growth.py"]
+note = "a standard deviation is given from two values"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/windows.py"
+old = '    return reason.startswith(INSUFFICIENT_HISTORY) or reason == NO_FILING_FOR_YEAR'
+new = '    return reason.startswith(INSUFFICIENT_HISTORY)'
+tests = ["tests/test_growth.py", "tests/test_windows.py"]
+note = "years before the first report no longer shorten a window"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/windows.py"
+old = '''holes = sorted(set(range(ys[0], ys[-1] + 1)) - set(ys)) if ys else []'''
+new = '''holes = sorted(set(range(ys[0], ys[-1] + 1)) - set(ys))'''
+tests = ["tests/test_windows.py"]
+note = "a window over no years at all raises instead of being a gap"
