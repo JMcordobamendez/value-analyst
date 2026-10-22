@@ -338,6 +338,16 @@ def test_a_filer_moving_from_the_borrowings_total_to_its_parts_is_not_missing_an
     debt = get(derive([*before, *now]), "st_debt")
     assert debt.value == 2_600 * M and Flag.JUDGEMENT not in debt.flags
     assert "absent" not in debt.detail
+    old = get(derive([*before, *now]), "st_debt", end="2022-09-30")  # the total-only period
+    assert old.value == 3_500 * M and Flag.JUDGEMENT not in old.flags
+    assert "absent" not in old.detail
+
+
+def test_the_other_borrowings_alone_tagged_before_are_the_family_missing_now():
+    before = [replace(f, period_end="2022-09-30", fiscal_year=2022)
+              for f in debt_lines(st_borrowings_other=100)]
+    debt = get(derive([*before, *debt_lines(lt_debt_current=500)]), "st_debt")
+    assert Flag.JUDGEMENT in debt.flags and debt.detail["absent"] == ["short_term_borrowings"]
 
 
 def test_a_borrowings_total_tagged_before_and_nothing_of_the_family_now_is_a_judgement():

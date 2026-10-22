@@ -20,7 +20,11 @@ tagging habit is one fact) is simply not part of the sum. One it tags in other p
 in this one is a gap, not a zero: the sum is still made but carries the judgement mark and
 ``detail.absent`` names what is missing (for the borrowings, one family of three rows, total,
 commercial paper and other, a filer that moves from the total to its parts misses nothing, and
-the family counts as absent only when none of its members is present). A component that exists
+the family counts as absent only when none of its members is present; when the family is present
+but one member is missing that the filer tags in another period, that single member is listed,
+e.g. ``st_borrowings_other``). Known limit: a total tagged before and now only the commercial
+paper, with the other borrowings never tagged on their own, gives a clean mark, because nothing
+tells the missing remainder from zero without comparing values. A component that exists
 but is unusable (in conflict, unmapped by a removed override) makes the sum refused, never zero,
 and so do contradictory inputs (borrowings below their own commercial paper, a negative
 liability): a debt total that silently leaves out a conflicting part is worse than no total.
