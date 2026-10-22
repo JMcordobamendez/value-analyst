@@ -2226,3 +2226,27 @@ old = 'raise CliError(exc.code, str(exc)) from exc'
 new = 'raise CliError("usage", str(exc)) from exc'
 tests = ["tests/test_metrics_cli.py"]
 note = "every error of the analysis is reported as a usage error"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'value=val.value / rate.value'
+new = 'value=val.value * rate.value'
+tests = ["tests/test_eur.py"]
+note = "an amount is multiplied by the rate instead of divided"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = '+ timedelta(days=1)'
+new = '+ timedelta(days=0)'
+tests = ["tests/test_eur.py"]
+note = "the fiscal year starts on the previous balance sheet date"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = '    if currency == "EUR":'
+new = '    if False:'
+tests = ["tests/test_eur.py"]
+note = "a euro company is marked as converted"
