@@ -187,7 +187,19 @@ old = '''    if text is None or not _PLAIN_NUMBER.fullmatch(text):
 new = '''    if text is None:
         raise QuoteError("alphavantage: unreadable answer (the price is not a plain decimal)")'''
 tests = ["tests/test_quote.py"]
-note = "a close of NaN or Infinity is stored as a price"
+note = "a close written as 1_5, 1E+9 or 0x10 is read as a price"
+
+[[mutation]]
+task = 4
+file = "src/valor/quote.py"
+old = '''    if text is not None and _NOT_FINITE.fullmatch(text):
+        raise QuoteError(f"alphavantage: the {what} is not positive")
+    if text is None or not _PLAIN_NUMBER.fullmatch(text):
+        raise QuoteError("alphavantage: unreadable answer (the price is not a plain decimal)")'''
+new = '''    if text is None:
+        raise QuoteError("alphavantage: unreadable answer (the price is not a plain decimal)")'''
+tests = ["tests/test_quote.py"]
+note = "a close or a previous close of NaN or Infinity is stored as a price (both guards removed)"
 
 [[mutation]]
 task = 4
@@ -197,7 +209,7 @@ old = '''    if text is not None and _NOT_FINITE.fullmatch(text):
 new = '''    if False:
         raise QuoteError(f"alphavantage: the {what} is not positive")'''
 tests = ["tests/test_quote.py"]
-note = "a previous close of NaN or Infinity is stored as a price"
+note = "a NaN or Infinity close is reported as unreadable instead of not positive"
 
 [[mutation]]
 task = 4
@@ -390,3 +402,111 @@ old = 'base = "Q!" if inconsistent else "Q"'
 new = 'base = "Q"'
 tests = ["tests/test_marks.py"]
 note = "a market figure on an inconsistent statement loses its warning"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '"notes": _union(*(v.notes for v in inputs), notes),'
+new = '"notes": _union(notes),'
+tests = ["tests/test_calc.py"]
+note = "an assumed zero stops being reported in the metric computed from it"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '    if not isinstance(value, Decimal) or not value.is_finite():'
+new = '    if False:'
+tests = ["tests/test_calc.py"]
+note = "a float or a NaN from a formula is printed as a checked figure"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '            if key in self._facts:'
+new = '            if False:'
+tests = ["tests/test_calc.py"]
+note = "two figures for the same line and year: the last one given silently wins"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '        if line not in self._chart.ids():'
+new = '        if False:'
+tests = ["tests/test_calc.py"]
+note = "a misspelt line is read as a line the filer does not tag and becomes a zero"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '    return Val(name, None, Status.MISSING, f"missing_input:{culprit.name}({reason})")'
+new = '    return Val(name, None, culprit.status, f"missing_input:{culprit.name}({reason})")'
+tests = ["tests/test_calc.py"]
+note = "a null input in conflict makes the metric a conflict of its own"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '        return Val(name, None, Status.NOT_MEANINGFUL, exc.reason, **shared)'
+new = '        return Val(name, None, Status.NOT_MEANINGFUL, exc.reason)'
+tests = ["tests/test_calc.py"]
+note = "a not-meaningful metric loses the flags and notes of its inputs"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = '    return Val(name, value, status, detail=dict(detail or {}), **shared)'
+new = '    return Val(name, value, status, **shared)'
+tests = ["tests/test_calc.py"]
+note = "the detail given to calc is dropped"
+
+[[mutation]]
+task = 6
+file = "src/valor/calc.py"
+old = 'STRENGTH = (Status.OFFICIAL, Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE,'
+new = 'STRENGTH = (Status.OFFICIAL, Status.PDF_CHECKED_PARTIAL, Status.PDF_CHECKED, Status.PDF_SINGLE,'
+tests = ["tests/test_calc.py"]
+note = "a PDF-checked figure is weaker than a partly checked one"
+
+[[mutation]]
+task = 6
+file = "src/valor/marks.py"
+old = '''(Flag.NOT_IN_LATEST_PRESENTATION, "N"),
+           (Flag.BASIS_BREAK, "M"))'''
+new = '''(Flag.BASIS_BREAK, "M"),
+           (Flag.NOT_IN_LATEST_PRESENTATION, "N"))'''
+tests = ["tests/test_marks.py"]
+note = "the letters N and M are printed in the wrong order"
+
+[[mutation]]
+task = 6
+file = "tools/mutate.py"
+old = '    if found != 1:'
+new = '    if found < 1:'
+tests = ["tests/test_mutate.py"]
+note = "an old text that matches in several places is applied"
+
+[[mutation]]
+task = 6
+file = "tools/mutate.py"
+old = '    for tests in dict.fromkeys(tuple(entry["tests"]) for entry in entries):'
+new = '    for tests in list(dict.fromkeys(tuple(entry["tests"]) for entry in entries))[:1]:'
+tests = ["tests/test_mutate.py"]
+note = "only the first selection of tests is checked on the unmutated tree"
+
+[[mutation]]
+task = 6
+file = "tools/mutate.py"
+old = 'SIGNALS = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}'
+new = 'SIGNALS = {signal.SIGINT}'
+tests = ["tests/test_mutate.py"]
+note = "a closed terminal or a kill leaves the mutated source on disk"
+
+[[mutation]]
+task = 6
+file = "tools/mutate.py"
+old = '''        return 1
+    failing = baseline'''
+new = '''        return 0
+    failing = baseline'''
+tests = ["tests/test_mutate.py"]
+note = "a run that selects no mutation passes silently"

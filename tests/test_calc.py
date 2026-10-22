@@ -1,3 +1,4 @@
+import decimal
 from decimal import Decimal
 
 import pytest
@@ -102,7 +103,8 @@ def test_a_zero_that_was_assumed_says_so_and_a_real_gap_is_never_turned_into_one
     assert g.opt("lease_current", 2023).value == 7 and not g.opt("lease_current", 2023).notes
     assert g.opt("minorities_bs", 2022).value is None  # in conflict: not zero
     assert g.opt("lease_current", 2021).reason == "no_filing_for_year"  # before the first report
-    assert g.opt("nonexistent_line", 2023).value == 0  # an absent line is a line not tagged
+    with pytest.raises(KeyError, match="lease_curent"):  # a typo is not a line the filer leaves out
+        g.opt("lease_curent", 2023)
 
 
 def test_a_strict_lookup_of_a_line_the_filer_does_not_tag_is_a_named_gap():
@@ -167,3 +169,56 @@ def test_assumed_zero_is_a_plain_value_with_a_note_and_no_inputs():
     assert (z.value, z.inputs, z.notes) == (0, (), ("assumed_zero:lease_current",))
     with pytest.raises(NotMeaningful):
         div(D(1), D(0), "x")
+
+
+def test_the_notes_of_the_inputs_travel_to_the_metric_computed_from_them():
+    g = Grid(facts_of({"ebit": {2022: 5, 2023: 5}, "lease_current": {2022: None, 2023: None}},
+                      years=[2022, 2023]))
+    out = calc("m@2022", lambda a, b: a + b, g.v("ebit", 2022), g.opt("lease_current", 2022),
+               notes=["own"])
+    assert out.value == 5 and out.notes == ("assumed_zero:lease_current@2022", "own")
+    assert calc("outer", lambda x: x, out).notes == out.notes
+
+
+def test_a_formula_must_give_a_finite_decimal_anything_else_is_a_programming_error():
+    for bad in (1, 0.5, "1", None, Decimal("NaN"), Decimal("Infinity")):
+        with pytest.raises(TypeError, match="finite Decimal"):
+            calc("m", lambda a, bad=bad: bad, make("a", 1))
+
+
+def test_a_bare_division_by_zero_is_a_bug_that_raises_not_a_not_meaningful_figure():
+    with pytest.raises(decimal.DivisionByZero):
+        calc("m", lambda a, b: a / b, make("a", 1), make("b", 0))
+
+
+def test_the_statuses_are_ordered_from_the_most_to_the_least_trusted():
+    order = [Status.OFFICIAL, Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE,
+             Status.OFFICIAL_INCONSISTENT]
+    for i, strong in enumerate(order):
+        for weak in order[i:]:
+            assert weakest([strong, weak]) == weak == weakest([weak, strong])
+
+
+def test_a_not_meaningful_result_keeps_the_flags_notes_and_inputs_of_what_it_was_computed_from():
+    a = make("a", 1, flags=frozenset({Flag.ESTIMATE}), notes=("n",), inputs=("a@1",))
+    out = calc("m", lambda x: div(x, D(0), "base"), a, flags=[MARKET], notes=["own"])
+    assert out.status == Status.NOT_MEANINGFUL
+    assert (out.flags, out.notes, out.inputs) == ({Flag.ESTIMATE, MARKET}, ("n", "own"), ("a@1",))
+
+
+def test_the_detail_given_to_calc_is_kept_in_the_result():
+    out = calc("m", lambda x: x, make("a", 1), detail={"window": [2020, 2023]})
+    assert out.detail == {"window": [2020, 2023]}
+
+
+def test_a_null_input_in_conflict_gives_a_missing_result_that_names_the_conflict():
+    gap = missing("equity@2023", "conflict:concepts", Status.CONFLICT)
+    out = calc("m", lambda x: x, gap)
+    assert (out.status, out.reason) == (Status.MISSING, "missing_input:equity@2023(conflict:concepts)")
+
+
+def test_two_figures_for_the_same_line_and_year_are_refused_not_silently_collapsed():
+    [fact] = facts_of({"revenue": {2023: 10}})
+    from dataclasses import replace
+    with pytest.raises(ValueError, match="revenue.*2023"):
+        Grid([fact, replace(fact, value=D(11))])

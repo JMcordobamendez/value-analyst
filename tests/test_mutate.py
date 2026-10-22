@@ -1,6 +1,10 @@
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 MUTATE = Path(__file__).parent.parent / "tools" / "mutate.py"
 
@@ -72,3 +76,98 @@ def test_a_task_filter_runs_only_that_tasks_mutations(tmp_path):
     root = project(tmp_path, both)
     done = run(root, "--task", "1")
     assert done.returncode == 0 and "one" in done.stdout and "two" not in done.stdout
+
+
+def test_a_baseline_failure_in_any_selection_stops_the_run_not_only_the_first(tmp_path):
+    both = (ENTRY.format(task=1, old="x + 1", new="x + 2", note="one")
+            + ENTRY.format(task=2, old="x * 2", new="x * 3", note="two").replace("test_m.py", "test_red.py"))
+    root = project(tmp_path, both)
+    (root / "test_red.py").write_text("def test_red():\n    assert False\n")
+    done = run(root)
+    assert done.returncode == 1 and "BASELINE_FAILED" in done.stdout and "test_red.py" in done.stdout
+    assert "KILLED" not in done.stdout
+
+
+def test_the_baseline_only_runs_the_selections_of_the_chosen_task(tmp_path):
+    both = (ENTRY.format(task=1, old="x + 1", new="x + 2", note="one")
+            + ENTRY.format(task=2, old="x * 2", new="x * 3", note="two").replace("test_m.py", "test_red.py"))
+    root = project(tmp_path, both)
+    (root / "test_red.py").write_text("def test_red():\n    assert False\n")
+    done = run(root, "--task", "1")
+    assert done.returncode == 0 and "BASELINE_FAILED" not in done.stdout and "one" in done.stdout
+
+
+def test_an_old_text_found_in_several_places_is_broken_not_applied(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x", new="y", note="many"))
+    before = (root / "m.py").read_text()
+    done = run(root)
+    assert done.returncode == 1 and "BROKEN" in done.stdout and "found 4 times" in done.stdout
+    assert "KILLED" not in done.stdout and (root / "m.py").read_text() == before
+
+
+@pytest.mark.parametrize("args", [["--task", "99"]])
+def test_a_run_that_selects_no_mutation_fails_instead_of_passing_silently(tmp_path, args):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    done = run(root, *args)
+    assert done.returncode == 1 and "NO_MUTATIONS" in done.stdout
+
+
+@pytest.mark.parametrize("table", ["", "# nothing here\n", "[[mutations]]\ntask = 1\n"])
+def test_an_empty_or_misnamed_mutation_table_fails(tmp_path, table):
+    root = project(tmp_path, table)
+    done = run(root)
+    assert done.returncode == 1 and "NO_MUTATIONS" in done.stdout
+
+
+def test_the_file_is_restored_byte_for_byte_even_with_crlf_line_endings(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus")
+                   + ENTRY.format(task=1, old="x * 2", new="x * 3", note="times"))
+    crlf = b"def f(x):\r\n    return x + 1\r\n\r\n\r\ndef g(x):\r\n    return x * 2\r\n"
+    (root / "m.py").write_bytes(crlf)
+    run(root)
+    assert (root / "m.py").read_bytes() == crlf
+
+
+LOOP = """
+[[mutation]]
+task = 1
+file = "m.py"
+old = 'return x + 1'
+new = '''while True:
+        pass'''
+tests = ["test_m.py"]
+note = "loops"
+"""
+
+
+def test_a_mutant_that_never_ends_is_a_timeout_which_counts_as_detected(tmp_path):
+    root = project(tmp_path, LOOP)
+    before = (root / "m.py").read_text()
+    done = run(root, "--timeout", "5")
+    assert done.returncode == 0 and "TIMEOUT" in done.stdout and "SURVIVED" not in done.stdout
+    assert (root / "m.py").read_text() == before
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
+def test_a_signal_in_the_middle_of_a_mutant_restores_the_source_and_exits_non_zero(tmp_path, sig):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    (root / "test_m.py").write_text(
+        "import time\nfrom m import f\n\n\ndef test_f():\n    time.sleep(4)\n"
+        "    assert f(1) == 2\n")
+    before = (root / "m.py").read_text()
+    proc = subprocess.Popen([sys.executable, str(MUTATE), "--root", str(root), "--file",
+                             str(root / "mutations.toml"), "--timeout", "60"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        # the baseline sleeps once, then the mutant is written: wait until it is on disk
+        deadline = time.time() + 90
+        while "x + 2" not in (root / "m.py").read_text():
+            assert time.time() < deadline and proc.poll() is None
+            time.sleep(0.05)
+        proc.send_signal(sig)
+        code = proc.wait(timeout=30)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.communicate()
+    assert code != 0 and (root / "m.py").read_text() == before

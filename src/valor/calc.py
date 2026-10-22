@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from valor.chart import Chart, load_chart
 from valor.marks import MARKET, caveats, mark_of
 from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
 
@@ -134,6 +135,9 @@ def calc(name: str, fn: Callable[..., Decimal], *inputs: Val, flags: Iterable[st
         value = fn(*(v.value for v in inputs))
     except NotMeaningful as exc:
         return Val(name, None, Status.NOT_MEANINGFUL, exc.reason, **shared)
+    if not isinstance(value, Decimal) or not value.is_finite():
+        # a float, an int or a NaN would print as a checked figure: a bug in the formula, not a gap
+        raise TypeError(f"{name}: the formula must give a finite Decimal, not {value!r}")
     status = weakest(v.status for v in inputs) if inputs else Status.OFFICIAL
     return Val(name, value, status, detail=dict(detail or {}), **shared)
 
@@ -141,9 +145,16 @@ def calc(name: str, fn: Callable[..., Decimal], *inputs: Val, flags: Iterable[st
 class Grid:
     """The annual figures of one company: lookups by chart line and fiscal year."""
 
-    def __init__(self, facts: Iterable[Fact], basis_events: Sequence[Mapping[str, Any]] = ()):
+    def __init__(self, facts: Iterable[Fact], basis_events: Sequence[Mapping[str, Any]] = (),
+                 chart: Chart | None = None):
         annual = [f for f in facts if Flag.INTERIM not in f.flags]
-        self._facts = {(f.line_item, f.fiscal_year): f for f in annual}
+        self._facts: dict[tuple[str, int], Fact] = {}
+        for f in annual:
+            key = (f.line_item, f.fiscal_year)
+            if key in self._facts:  # which of two figures wins must never depend on the order given
+                raise ValueError(f"two figures for {f.line_item}@{f.fiscal_year}")
+            self._facts[key] = f
+        self._chart = chart
         covered = {f.fiscal_year for f in annual
                    if f.reason != NO_FILING_FOR_YEAR or _displaced(f)}
         self.years: list[int] = sorted(covered)  # the years with a report
@@ -163,7 +174,12 @@ class Grid:
 
     def opt(self, line: str, year: int) -> Val:
         """The figure, or 0 for a line the filer does not tag (the spec: "tratada como 0").
-        A year with no filing, a conflict or an unmapped concept is still a gap, never a zero."""
+        A year with no filing, a conflict or an unmapped concept is still a gap, never a zero. A
+        line that is not in the chart is a typo and raises ``KeyError``."""
+        if self._chart is None:
+            self._chart = load_chart()
+        if line not in self._chart.ids():
+            raise KeyError(f"unknown chart line: {line}")
         found = self.v(line, year)
         if found.value is None and found.reason == NOT_TAGGED:
             return assumed_zero(found.name, f"{line}@{year}")
