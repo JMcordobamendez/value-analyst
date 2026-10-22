@@ -1572,3 +1572,23 @@ def test_fetch_tells_the_interim_sum_what_the_annual_reports_tag(capsys, tmp_pat
         ctx.store.close()
     [debt] = [f for f in interim if f.line_item == "st_debt" and f.period_end == "2022-06-30"]
     assert debt.detail["absent"] == ["st_borrowings_other"] and Flag.JUDGEMENT in debt.flags
+
+
+def test_pipeline_wires_interim_tagging_into_the_annual_derivation(capsys, tmp_path):
+    from factories import acme_interim_rows
+    q3 = dict(accn="0000999999-22-000003", fy=2022, filed="2022-08-01", fp="Q3", form="10-Q",
+              unit="USD", end="2022-06-30")
+    rows = acme_rows() + acme_interim_rows() + [
+        dict(concept="CommercialPaper", val=3_000_000, **q3),  # tagged only in interim data
+        dict(concept="LongTermDebtCurrent", val=7_000_000, accn=ACCN[2021], fy=2021,
+             filed=FILED[2021], unit="USD", end="2021-09-30")]
+    seed_tickers(tmp_path / "data" / "cache", [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(tmp_path / "data" / "cache", cik=ACME_CIK, name="Acme Corp", ticker="ACME",
+             sic="3571", facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    lines = {line["line_item"]: line["values"] for line in acc["lines"]}
+    debt = lines["st_debt"]["2021"]
+    assert debt["value"] == "7000000" and debt["mark"] == "✓J"
+    assert debt["detail"]["absent"] == ["short_term_borrowings"]
