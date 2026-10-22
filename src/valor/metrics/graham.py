@@ -1,7 +1,8 @@
 """The seven defensive criteria of Graham, from the stored figures and the stored quote.
 
 Each criterion answers ``pass``, ``fail`` or ``unknown``. A criterion that asks for many years
-(10 or 20) and has fewer is ``unknown`` (``insufficient_history``), never a plain yes; its
+(10 or 20) and has fewer is ``unknown`` (``insufficient_history``) unless a year already fails
+it, never a plain yes; its
 ``holds_in_available_years`` figure says whether the years we do have all hold, and the summary
 counts those as ``covered`` (not again as ``unknown``). Nothing is estimated: a gap in the years of
 a criterion makes it ``unknown`` unless another year already fails it. The size criterion converts
@@ -74,6 +75,7 @@ def _long_term_debt(g: Grid, y: int) -> Val:
     """The debt of the filer, with the guard of ``financial_debt``: a line that is not tagged is
     taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap."""
     found = g.v("lt_debt", y)
+    # the same logic as ``blocks.financial_debt`` (kept as a copy for now)
     if found.reason == NOT_TAGGED:
         interest = g.v("interest_expense_debt", y)
         if (interest.value is not None and interest.value > 0) or (
@@ -107,9 +109,10 @@ def _window(g: Grid, last: int, need: int) -> list[int]:
 def every_year(id_: str, label: str, g: Grid, last: int, need: int,
                series: Callable[[Grid, int], Val], *, untagged: str | None = None) -> dict[str, Any]:
     """The figure must be positive in each of the last ``need`` years. A year that fails beats a
-    gap. With fewer years than asked the answer is ``unknown`` (``insufficient_history``) and
-    ``holds_in_available_years`` says whether the years we have all hold. A year the filer does not
-    tag counts as a gap named ``untagged`` when given (never as an assumed zero)."""
+    gap and a short history. With fewer years than asked and none failing the answer is
+    ``unknown`` (``insufficient_history``); ``holds_in_available_years`` says whether the years we
+    have all hold. A year the filer does not tag counts as a gap named ``untagged`` when given
+    (never as an assumed zero)."""
     years = _window(g, last, need)
     cells = {y: series(g, y) for y in years}
     failed = [y for y, v in cells.items() if v.value is not None and v.value <= 0]
@@ -120,16 +123,14 @@ def every_year(id_: str, label: str, g: Grid, last: int, need: int,
         [f"{untagged}:{untagged_years}"] if untagged_years else []) + (
         [f"no_figure_in:{other_gaps}"] if other_gaps else [])
     holds = not failed and not gaps
-    if len(years) < need:
-        verdict, why = UNKNOWN, f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{need}_years"
-        if parts:
-            why += "," + ",".join(parts)
-    elif failed:
-        verdict, why = FAIL, ",".join(parts)
-    elif gaps:
-        verdict, why = UNKNOWN, ",".join(parts)
+    short = [f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{need}_years"] if len(years) < need else []
+    if failed:  # a known failure is a fact, whatever the length of the history
+        verdict = FAIL
+    elif short or gaps:
+        verdict = UNKNOWN
     else:
-        verdict, why = PASS, None
+        verdict = PASS
+    why = ",".join(short + parts) or None
     return _criterion(id_, label, verdict, why, years=years,
                       figures={"holds_in_available_years": holds} if len(years) < need else {},
                       series={str(y): v.as_dict() for y, v in cells.items()})

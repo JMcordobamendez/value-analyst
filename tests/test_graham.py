@@ -7,6 +7,7 @@ from metric_support import facts_of
 from valor.analysis import AnalysisError
 from valor.fx import FxBook
 from valor.metrics.graham import graham
+from valor.model import Fact, Source, Status
 from valor.store import Company, QuoteRow
 
 D = Decimal
@@ -161,7 +162,7 @@ def test_a_year_without_a_figure_leaves_the_earnings_unknown_unless_another_year
     assert crit["earnings"]["verdict"] == "unknown" and crit["earnings"]["why"] == "no_figure_in:[2019]"
 
 
-def test_a_short_history_that_always_earned_is_unknown_with_the_years_held():
+def test_a_short_history_is_unknown_when_every_year_holds_and_fails_when_one_does_not():
     years = list(range(2016, 2024))
     crit, out = run(world(years=years))
     earnings = crit["earnings"]
@@ -170,10 +171,10 @@ def test_a_short_history_that_always_earned_is_unknown_with_the_years_held():
     assert earnings["figures"] == {"holds_in_available_years": True}
     assert out["covered"] == 2  # earnings and dividends
     loss, out = run(world(years=years, net_profit_attrib=[50] * 7 + [-1]))
-    assert loss["earnings"]["verdict"] == "unknown"
+    assert loss["earnings"]["verdict"] == "fail"
     assert loss["earnings"]["figures"] == {"holds_in_available_years": False}
     assert loss["earnings"]["why"] == "insufficient_history:8_of_10_years,fails_in:[2023]"
-    assert out["covered"] == 1
+    assert (out["failed"], out["covered"], out["unknown"]) == (1, 1, 1)  # the EPS growth also lacks years
 
 
 def test_a_failing_year_beats_a_gap_in_the_earnings():
@@ -352,6 +353,19 @@ def test_an_untagged_long_term_debt_with_interest_reported_is_a_gap_not_a_zero()
                        total_current_assets={2023: 399}))
     assert low["liquidity"]["verdict"] == "fail"  # a failed half beats a half that cannot be checked
     assert low["liquidity"]["why"] == "fails:current_ratio>=2"
+
+
+def test_an_interest_figure_that_is_itself_a_gap_also_blocks_the_assumed_zero():
+    facts = world(lt_debt={}, interest_expense_debt=[5] * 12)
+    facts = [f for f in facts if not (f.line_item == "interest_expense_debt" and f.fiscal_year == 2023)]
+    facts.append(Fact("t", "interest_expense_debt", 2023, "2023-12-31", Source.SEC_XBRL,
+                      Status.MISSING, reason="label_collision"))
+    crit, _ = run(facts)
+    assert crit["liquidity"]["verdict"] == "unknown"
+    assert crit["liquidity"]["figures"]["long_term_debt"]["reason"] == (
+        "missing_input:lt_debt@2023(not_tagged_but_interest_expense_reported)")
+    untagged, _ = run(world(lt_debt={}, interest_expense_debt=[None] * 12))
+    assert untagged["liquidity"]["verdict"] == "pass"  # no interest line either: a judged zero
 
 
 def test_the_lag_of_the_latest_filing_is_carried_into_the_output():

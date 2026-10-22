@@ -3954,30 +3954,10 @@ note = "every error of the analysis is reported as a usage error"
 [[mutation]]
 task = 11
 file = "src/valor/metrics/graham.py"
-old = '''    if len(years) < need:
-        verdict, why = UNKNOWN, f"{INSUFFICIENT_HISTORY}'''
-new = '''    if len(years) < need and False:
-        verdict, why = UNKNOWN, f"{INSUFFICIENT_HISTORY}'''
-tests = ["tests/test_graham.py"]
-note = "a short history that always paid counts as a plain pass"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/graham.py"
 old = 'lambda paid: -paid, g.v("dividends_paid", y))'
 new = 'lambda paid: -paid, _judged(g.opt("dividends_paid", y)))'
 tests = ["tests/test_graham.py"]
 note = "an untagged dividend line is taken as none paid instead of a gap"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/graham.py"
-old = '''    elif failed:
-'''
-new = '''    elif failed and not gaps:
-'''
-tests = ["tests/test_graham.py"]
-note = "a gap in the middle hides a year that already fails"
 
 [[mutation]]
 task = 11
@@ -4058,16 +4038,6 @@ note = "the covered criteria are counted again as unknown"
 [[mutation]]
 task = 11
 file = "src/valor/metrics/graham.py"
-old = '''    if len(years) < need:
-        verdict, why = UNKNOWN'''
-new = '''    if len(years) < 1:
-        verdict, why = UNKNOWN'''
-tests = ["tests/test_graham.py"]
-note = "a short history is not insufficient"
-
-[[mutation]]
-task = 11
-file = "src/valor/metrics/graham.py"
 old = '''"xbrl_lag": lag,'''
 new = '''"xbrl_lag": None,'''
 tests = ["tests/test_graham.py"]
@@ -4118,3 +4088,53 @@ new = '''_fx_book(ctx, company, None), today=today,
                      min_revenue_eur'''
 tests = ["tests/test_graham_cli.py"]
 note = "valor graham loads no rate for the currency of the quote"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''if len(years) < need else []'''
+new = '''if False else []'''
+tests = ["tests/test_graham.py"]
+note = "a short history that always paid counts as a plain pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    if failed:  # a known failure'''
+new = '''    if failed and not gaps:  # a known failure'''
+tests = ["tests/test_graham.py"]
+note = "a gap in the middle hides a year that already fails"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''if len(years) < need else []'''
+new = '''if len(years) < 1 else []'''
+tests = ["tests/test_graham.py"]
+note = "a short history is not insufficient"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    elif short or gaps:
+'''
+new = '''    elif gaps:
+'''
+tests = ["tests/test_graham.py"]
+note = "a short history that always held counts as a plain pass"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''    if failed:  # a known failure'''
+new = '''    if failed and not short:  # a known failure'''
+tests = ["tests/test_graham.py"]
+note = "a failing year in a short history stays unknown"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/graham.py"
+old = '''interest.value is None and interest.reason != NOT_TAGGED)'''
+new = '''interest.value is None and False)'''
+tests = ["tests/test_graham.py"]
+note = "an interest figure that is a gap does not block the assumed zero"
