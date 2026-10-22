@@ -477,3 +477,40 @@ def test_one_clock_reading_stamps_the_rows_and_dates_the_cache(capsys, fx_env, m
     assert store.conn.execute("SELECT fetched_on FROM fx_rate").fetchall()[0][0] == "2026-10-21"
     store.close()
     assert seen["today"]() == D("2026-10-21")
+
+
+# ---- fix round 2 -----------------------------------------------------------------------------
+
+
+def test_a_body_with_the_same_date_twice_is_an_error():
+    with pytest.raises(FxError, match="twice"):
+        parse_ecb(ecb_csv("USD", [("2026-10-19", "1.1"), ("2026-10-19", "1.2")]))
+
+
+@pytest.mark.parametrize("start, ok", [("2026-10-14", True), ("2026-10-13", False)])
+def test_an_empty_answer_is_only_a_success_for_a_window_of_a_week_or_less(
+        capsys, fx_env, monkeypatch, start, ok):
+    env, _ = fx_env  # the New York date is 2026-10-21: seven days back is the 14th
+    spy_on_fetch(monkeypatch)
+    code, out = run(capsys, env, "fx", "USD", "--from", start)
+    if ok:
+        assert code == 0 and out["currencies"][0]["rows"] == 0
+    else:
+        assert code == 1 and out["error"] == "fx_failed"
+        assert out["currencies"][0]["error"].startswith(
+            "source_unavailable:empty answer from the ECB for a window of 8 days")
+
+
+def test_an_empty_answer_for_the_default_window_on_an_empty_store_is_not_a_success(
+        capsys, fx_env, monkeypatch):
+    env, _ = fx_env
+    spy_on_fetch(monkeypatch)
+    code, out = run(capsys, env, "fx", "USD")
+    assert code == 1 and "window of 4018 days" in out["currencies"][0]["error"]
+
+
+def test_the_euro_is_not_an_empty_answer(capsys, fx_env, monkeypatch):
+    env, _ = fx_env
+    spy_on_fetch(monkeypatch)
+    code, _ = run(capsys, env, "fx", "EUR")
+    assert code == 0

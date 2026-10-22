@@ -401,6 +401,13 @@ def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
             failed = True
             refused = isinstance(exc, fx.FxRefused)
             continue
+        window = (today - start).days
+        if stored.rows == 0 and currency != "EUR" and window > fx.STALE_DAYS:
+            # a window longer than a week always holds a publication: an empty answer is an outage
+            results.append({"currency": currency, "error": "source_unavailable:empty answer from "
+                                                           f"the ECB for a window of {window} days"})
+            failed = True
+            continue
         rows = ctx.store.fx_rates(currency)
         results.append({"currency": currency, "rows": len(rows),
                         "first": rows[0][0].isoformat() if rows else None,

@@ -71,6 +71,9 @@ def parse_ecb(body: bytes) -> list[tuple[date, Decimal]]:
         raise FxError(f"unreadable ECB answer ({type(exc).__name__}: {exc})") from exc
     if not rows:
         raise FxError("the ECB answer holds no rates")
+    days = [d for d, _ in rows]
+    if len(set(days)) != len(days):
+        raise FxError("unreadable ECB answer (the same date appears twice)")
     return sorted(rows)
 
 
@@ -84,9 +87,11 @@ def fetch_fx(fetcher: CachedFetcher, store: Store, currency: str, start: date,
     """Fetch and store the daily series of one currency since ``start``; the euro has none.
 
     ``fetched_on`` is the day valor read the data (the caller's clock), not the day the ECB
-    published it: a cache entry replayed offline is stamped with the day of the replay. An answer
-    with no rows at all in the window (a weekend, before the 14:15 CET publication) is not an
-    error: nothing new, nothing stored. A stored rate that the source now gives differently is
+    published it: a cache entry replayed offline is stamped with the day of the replay. It stamps
+    only the rows stored or changed by this fetch; a row that came back unchanged keeps its old
+    stamp. An answer with no rows at all in the window (a weekend, before the 14:15 CET
+    publication) is not an error here (``valor fx`` judges the window): nothing new, nothing
+    stored. A stored rate that the source now gives differently is
     overwritten and returned in ``revised``."""
     if not CURRENCY_CODE.fullmatch(currency):
         raise FxError(f"not_convertible:{currency!r} (not a three-letter currency code)")
