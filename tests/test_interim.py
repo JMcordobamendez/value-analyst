@@ -6,6 +6,7 @@ from rawfacts import cover, flow, inst, pick, run
 
 from valor.interim import INTERIM_MAX_DAYS, INTERIM_MIN_DAYS, is_interim_duration
 from valor.model import Flag, Status
+from valor.overrides import Override
 
 M = 1_000_000
 BASE = [flow("Revenues", 2019, 100 * M), flow("Revenues", 2020, 110 * M),
@@ -365,3 +366,68 @@ def test_a_broken_selection_invariant_raises_the_fault_of_the_program(
     raw = BASE + [flow("Revenues", 2022, 31 * M, start="2021-10-01", end="2021-12-31", **Q1)]
     with pytest.raises(interim.InterimFault, match=message):
         run(raw, years=3)
+
+
+# ---- the ambiguous-concept guard of the annual series, applied to the interim balance sheet ------
+
+SECURITIES = "us-gaap:MarketableSecurities"
+AMBIGUOUS = f"ambiguous_concept:{SECURITIES}"
+
+
+def interim_line(result, line):
+    return [f for f in result.interim if f.line_item == line]
+
+
+def securities_override(**kw):
+    return Override(1, "sec:1", "concept", SECURITIES, "marketable_current", date(2021, 10, 1),
+                    date(2022, 9, 30), "the current line", "2026-10-22", **kw)
+
+
+def test_an_ambiguous_concept_in_a_10q_balance_is_a_named_gap_on_both_lines_it_could_be():
+    raw = BASE + [inst("MarketableSecurities", 2022, 1_699 * M, end="2022-06-30", **Q3)]
+    r = run(raw, years=3)
+    for line in ("marketable_current", "marketable_noncurrent"):
+        [f] = interim_line(r, line)
+        assert (f.status, f.value, f.reason) == (Status.MISSING, None, AMBIGUOUS)
+        assert f.flags == (Flag.INTERIM,) and f.period_end == "2022-06-30"
+        assert f.detail["concept"] == SECURITIES and "override" in f.detail["resolve_with"]
+
+
+def test_a_real_candidate_beats_the_ambiguous_concept_in_a_10q():
+    raw = BASE + [inst("MarketableSecurities", 2022, 1_699 * M, end="2022-06-30", **Q3),
+                  inst("MarketableSecuritiesCurrent", 2022, 1_200 * M, end="2022-06-30", **Q3)]
+    [f] = interim_line(run(raw, years=3), "marketable_current")
+    assert (f.value, f.concept) == (Decimal(1_200 * M), "us-gaap:MarketableSecuritiesCurrent")
+
+
+def test_without_the_ambiguous_concept_a_10q_gives_no_figure_for_the_line():
+    raw = BASE + [inst("Assets", 2022, 600 * M, end="2022-06-30", **Q3)]
+    assert interim_line(run(raw, years=3), "marketable_current") == []
+
+
+def test_an_override_resolves_the_ambiguous_concept_in_a_10q_and_claims_it_for_the_sibling():
+    raw = BASE + [inst("MarketableSecurities", 2022, 1_699 * M, end="2022-06-30", **Q3)]
+    r = run(raw, years=3, overrides=[securities_override()])
+    [f] = interim_line(r, "marketable_current")
+    assert f.value == Decimal(1_699 * M) and f.flags == (Flag.INTERIM, Flag.JUDGEMENT)
+    assert interim_line(r, "marketable_noncurrent") == []  # decided: it cannot be mapped twice
+
+
+def test_a_claim_covers_only_its_own_interim_dates():
+    raw = BASE + [inst("MarketableSecurities", 2022, 1_699 * M, end="2022-06-30", **Q3)]
+    late = securities_override()
+    late = Override(late.id, late.company_id, late.key_kind, late.key, late.line_item,
+                    date(2022, 7, 1), date(2022, 9, 30), late.reason, late.created_at)
+    r = run(raw, years=3, overrides=[late])
+    assert [f.reason for f in interim_line(r, "marketable_noncurrent")] == [AMBIGUOUS]
+
+
+def test_a_removed_override_no_longer_claims_the_concept_in_a_10q():
+    raw = BASE + [inst("MarketableSecurities", 2022, 1_699 * M, end="2022-06-30", **Q3)]
+    r = run(raw, years=3, overrides=[securities_override(removed_at="2026-10-23")])
+    assert [f.reason for f in interim_line(r, "marketable_noncurrent")] == [AMBIGUOUS]
+
+
+def test_an_ambiguous_concept_in_another_currency_is_not_a_gap_of_the_line():
+    raw = BASE + [inst("MarketableSecurities", 2022, 1_699 * M, unit="EUR", end="2022-06-30", **Q3)]
+    assert interim_line(run(raw, years=3), "marketable_current") == []

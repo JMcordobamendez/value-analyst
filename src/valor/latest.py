@@ -1,0 +1,362 @@
+"""The latest period: the most recent interim report after the last annual one.
+
+Pure: it takes the stored annual and interim facts, the latest stored quote and the stored
+exchange rates, and returns a JSON-ready dict. Interim figures are never mixed into the 10-year
+series (they come from ``Store.facts(..., interim=True)``) and nothing here is annualised: a
+quarter is the reported one or the difference of two year-to-date figures of the same basis, and
+the last twelve months are the last fiscal year plus the current year-to-date minus the prior
+one, only when all three come on the same basis. Everything that cannot be had says why.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import date, timedelta
+from typing import Any
+
+from valor.analysis import AnalysisError, xbrl_lag_warnings
+from valor.calc import Grid, NotMeaningful, Val, assumed_zero, calc, div, from_fact, missing
+from valor.chart import Chart, Mapping
+from valor.fx import FxBook
+from valor.integrity import check_integrity
+from valor.metrics import blocks, ratios
+from valor.metrics import market as mk
+from valor.model import Fact, Flag
+from valor.store import Company, QuoteRow
+
+NO_INTERIM = "no interim report after the last annual report"
+NOT_REPORTED = "not_reported_in_period"
+QUARTER = 3  # months
+YEAR = timedelta(days=365)
+QUARTER_DAYS = timedelta(days=91)
+SAME_PERIOD_DAYS = 7  # a 52/53-week year moves its period ends by up to a week
+PREVIOUS_QUARTER_DAYS = 10
+FOLLOWS_DAYS = 7  # the year-to-date starts the day after the last balance sheet date, give or take
+FLOWS = ("revenue", "gross_profit", "ebit", "net_profit_attrib", "cfo")
+# The key under which one interim period is run through the annual functions. It never shows: the
+# names, reasons and inputs that carry it are relabelled ``interim`` on the way out.
+SYNTHETIC_YEAR = 9999
+INTERIM_LABEL = "interim"
+
+
+def _interim(val: Val) -> Val:
+    return replace(val, flags=val.flags | {Flag.INTERIM})
+
+
+def _relabel(value: Any) -> Any:
+    """The internal year is not a fiscal year: ``cash@9999`` is read as ``cash@interim``."""
+    if isinstance(value, str):
+        return value.replace(f"@{SYNTHETIC_YEAR}", f"@{INTERIM_LABEL}").replace(
+            f" ({SYNTHETIC_YEAR})", f" ({INTERIM_LABEL})")
+    if isinstance(value, dict):
+        return {k: _relabel(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_relabel(v) for v in value]
+    return value
+
+
+def _day(text: str) -> date:
+    return date.fromisoformat(text)
+
+
+class Index:
+    """The interim flows by line and length in months."""
+
+    def __init__(self, facts: list[Fact]):
+        self.flows: dict[tuple[str, int], list[Fact]] = defaultdict(list)
+        for f in facts:
+            if f.period_start is not None:
+                self.flows[(f.line_item, f.detail["months"])].append(f)
+
+    def near(self, line: str, months: int, target: date, tolerance: int) -> Fact | None:
+        found = [f for f in self.flows.get((line, months), [])
+                 if abs((_day(f.period_end) - target).days) <= tolerance]
+        return min(found, key=lambda f: abs((_day(f.period_end) - target).days)) if found else None
+
+
+def _basis_difference(a: Fact, b: Fact) -> str | None:
+    if a.concept != b.concept:
+        return f"concept:{a.concept}!={b.concept}"
+    if a.unit != b.unit:
+        return f"unit:{a.unit}!={b.unit}"
+    return None
+
+
+class Slice:
+    """One column: the standalone quarter or the year-to-date, of this year or of the last."""
+
+    def __init__(self, ix: Index, kind: str, side: str, end: date, ytd: int):
+        self.ix, self.kind, self.side, self.ytd = ix, kind, side, ytd
+        self.months = QUARTER if kind == "quarter" else ytd
+        self.end = end - YEAR if side == "prior" else end
+        self.tolerance = SAME_PERIOD_DAYS if side == "prior" else 0
+
+    def fact(self, line: str) -> Fact | None:
+        return self.ix.near(line, self.months, self.end, self.tolerance)
+
+    def get(self, line: str) -> Val:
+        name = f"{line}[{self.kind}:{self.side}]"
+        found = self.fact(line)
+        if found is not None:
+            return from_fact(found, name)
+        if self.kind == "quarter" and self.ytd > QUARTER:
+            return self._derived(line, name)
+        return missing(name, NOT_REPORTED)
+
+    def _derived(self, line: str, name: str) -> Val:
+        """The quarter as year-to-date minus the previous year-to-date, on one basis only."""
+        whole = self.ix.near(line, self.ytd, self.end, self.tolerance)
+        if whole is None:
+            return missing(name, NOT_REPORTED)
+        part = self.ix.near(line, self.ytd - QUARTER, self.end - QUARTER_DAYS,
+                            PREVIOUS_QUARTER_DAYS)
+        if part is None:
+            return missing(name, f"derived_needs:{self.ytd - QUARTER}_months_to_date")
+        why = _basis_difference(whole, part)
+        if why is None and whole.period_start != part.period_start:
+            why = "period_start"
+        if why:
+            return missing(name, f"derived_basis_differs:{why}")
+        return calc(name, lambda a, b: a - b, from_fact(whole), from_fact(part),
+                    notes=[f"derived:{self.ytd}m-{self.ytd - QUARTER}m"])
+
+    def described(self) -> dict[str, Any]:
+        """The period as the filings give it (the real dates, not the nominal ones)."""
+        found = next((f for line in FLOWS if (f := self.fact(line)) is not None), None)
+        return {"months": self.months,
+                "end": found.period_end if found else self.end.isoformat(),
+                "start": found.period_start if found else None}
+
+
+def _optional(val: Val) -> Val:
+    """A line the period does not report is none, as in the annual series (``Grid.opt``)."""
+    return assumed_zero(val.name, val.name) if val.reason == NOT_REPORTED else val
+
+
+def capex(s: Slice) -> Val:
+    return calc(f"capex[{s.kind}:{s.side}]", lambda ppe, intangibles: -ppe - intangibles,
+                s.get("capex_ppe"), _optional(s.get("capex_intangibles")))
+
+
+def fcf_before_split(s: Slice) -> Val:
+    return calc(f"fcf_before_split[{s.kind}:{s.side}]", lambda cfo, spent: cfo - spent,
+                s.get("cfo"), capex(s))
+
+
+def _margin(name: str, part: Val, revenue: Val) -> Val:
+    return calc(name, lambda a, b: div(a, b, "revenue"), part, revenue)
+
+
+def figures(s: Slice) -> dict[str, Val]:
+    out = {line: s.get(line) for line in FLOWS}
+    out["capex"], out["fcf_before_split"] = capex(s), fcf_before_split(s)
+    return out
+
+
+def margins(s: Slice, shown: dict[str, Val]) -> dict[str, Val]:
+    return {f"{line}_margin": _margin(f"{line}_margin[{s.kind}:{s.side}]", shown[line],
+                                      shown["revenue"])
+            for line in ("gross_profit", "ebit", "net_profit_attrib")}
+
+
+def _change(name: str, current: Val, prior: Val) -> Val:
+    return calc(f"{name}_change", lambda c, p: div(c - p, p, f"{name}_prior"), current, prior)
+
+
+def comparison(current: Slice, prior: Slice) -> dict[str, Any]:
+    now, before = figures(current), figures(prior)
+    lines = {k: {"current": now[k].as_dict(), "prior": before[k].as_dict(),
+                 "change": _change(k, now[k], before[k]).as_dict()} for k in now}
+    ratio_now, ratio_before = margins(current, now), margins(prior, before)
+    lines.update({k: {"current": ratio_now[k].as_dict(), "prior": ratio_before[k].as_dict()}
+                  for k in ratio_now})
+    return {"period": current.described(), "prior_period": prior.described(), "lines": lines}
+
+
+def _ltm_period(current: Slice, prior: Slice) -> dict[str, Any]:
+    day_after = _day(prior.described()["end"]) + timedelta(days=1)
+    return {"start": day_after.isoformat(), "end": current.described()["end"]}
+
+
+def ltm_line(line: str, annual: Fact | None, annual_val: Val, current: Slice, prior: Slice,
+             events: list[dict[str, Any]], fiscal_year: int, follows: str | None,
+             optional: bool = False) -> Val:
+    """Last fiscal year + current year-to-date - prior year-to-date, or the reason it cannot be
+    had. A line the filer does not report anywhere (``optional``) is none, as in the annual series.
+    A figure stored without a value keeps its own reason (a conflict, an unmapped concept)."""
+    name = f"{line}[ltm]"
+    now, before = current.fact(line), prior.fact(line)
+    present = [f for f in (annual, now, before) if f is not None]
+    if optional and not present:
+        return assumed_zero(name, name)
+    if follows:
+        return missing(name, follows)
+    if len(present) < 3 and not optional:
+        return missing(name, "ltm_needs:last_fiscal_year,year_to_date,prior_year_to_date")
+    valued = [f for f in present if f.value is not None]
+    for other in valued[1:]:
+        if why := _basis_difference(valued[0], other):
+            return missing(name, f"ltm_basis_differs:{why}")
+    for event in events:
+        if event["first_fiscal_year"] == fiscal_year and line in event["lines"]:
+            return missing(name, f"ltm_basis_differs:basis_break:{event['id']}")
+    return calc(name, lambda fy, ytd, before_ytd: fy + ytd - before_ytd, annual_val,
+                from_fact(now) if now else assumed_zero(name, name),
+                from_fact(before) if before else assumed_zero(name, name),
+                notes=["ltm:fy+ytd-prior_ytd"])
+
+
+def _rekeyed(facts: list[Fact]) -> list[Fact]:
+    return [replace(f, fiscal_year=SYNTHETIC_YEAR,
+                    flags=tuple(x for x in f.flags if x != Flag.INTERIM)) for f in facts]
+
+
+def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
+                 ) -> tuple[dict[int, Fact], list[dict[str, Any]]]:
+    """The accounting identities of one interim period; a statement that fails marks its
+    figures ``official_inconsistent`` exactly as in the annual series."""
+    marked, results = check_integrity(_rekeyed(facts), chart, mapping)
+    swap = {id(f): replace(f, status=m.status, detail={**f.detail, **m.detail})
+            for f, m in zip(facts, marked, strict=True) if m.status != f.status}
+    return swap, [_relabel({"period": name, "identity": r.identity, "outcome": r.outcome,
+                            "detail": r.detail}) for r in results]
+
+
+def _balance(facts: list[Fact], end: date, chart: Chart) -> Grid | None:
+    at = [f for f in facts if f.period_start is None and f.period_end == end.isoformat()]
+    return Grid(_rekeyed(at), chart=chart) if at else None
+
+
+def balance_sheet(grid: Grid | None, end: date) -> dict[str, Any]:
+    if grid is None:
+        return {"date": end.isoformat(), "reason": "no_interim_balance_sheet"}
+    y = SYNTHETIC_YEAR
+    shown: dict[str, Callable[[Grid, int], Val]] = {
+        "financial_debt": blocks.financial_debt, "liquid": blocks.liquid,
+        "net_debt": blocks.net_debt, "current_ratio": ratios.current_ratio,
+        "total_assets": lambda g, year: g.v("total_assets", year)}
+    return _relabel({"date": end.isoformat(),
+                     **{k: _interim(fn(grid, y)).as_dict() for k, fn in shown.items()}})
+
+
+def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date,
+               grid: Grid | None, ltm: dict[str, Val]) -> dict[str, Any]:
+    """The current-price ratios on the last twelve months, with the interim balance sheet."""
+    m = mk.build_market(company, quote, fx, today)
+    ev = (_interim(mk.adjusted_ev(grid, SYNTHETIC_YEAR, m)) if grid is not None
+          else missing("adjusted_ev", "no_interim_balance_sheet"))
+
+    def multiple(value: Any, ebit: Any) -> Any:
+        if value <= 0:  # a negative multiple would read as a bargain
+            raise NotMeaningful("denominator<=0:adjusted_ev")
+        return div(value, ebit, "ebit_ltm")
+
+    out = {
+        "market_cap": m.cap,
+        "per_cap_ltm": calc("per_cap_ltm", lambda cap, profit: div(cap, profit, "net_profit_ltm"),
+                            m.cap, ltm["net_profit_attrib"]),
+        "adjusted_ev": ev,
+        "ev_ebit_ltm": calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]),
+        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev)}
+    return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(),
+                     **{k: v.as_dict() for k, v in out.items()}})
+
+
+def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
+    out = xbrl_lag_warnings((company.detail or {}).get("xbrl_lag"))
+    if market is not None:
+        broken = [k for k in ("ev_ebit_ltm", "fcf_yield_ltm")
+                  if market[k].get("reason") == "denominator<=0:adjusted_ev"]
+        if broken:
+            out.append("EV <= 0: " + " and ".join(broken) + " are not meaningful with a "
+                       "negative enterprise value")
+    return out
+
+
+def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: QuoteRow | None,
+           fx: FxBook, chart: Chart, mapping: Mapping, *, today: date) -> dict[str, Any]:
+    g = Grid(annual, (company.detail or {}).get("basis_events", ()), chart)
+    if not g.years:
+        raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
+    head: dict[str, Any] = {"company": company.name, "currency": company.currency}
+    lag = (company.detail or {}).get("xbrl_lag")
+    interim = [f for f in interim if Flag.INTERIM in f.flags]
+    valued = [f for f in interim if f.period_start is not None and f.value is not None]
+    if not valued:
+        return {**head, "available": False, "note": NO_INTERIM,
+                **({"xbrl_lag": lag, "warnings": _warnings(company, None)} if lag else {})}
+    end = max(_day(f.period_end) for f in valued)
+    months = {f.detail["months"] for f in valued if _day(f.period_end) == end}
+    ytd = max(months)
+
+    # identities first: a failing statement marks its figures before anything is read from them
+    at_end = [f for f in interim if _day(f.period_end) == end]
+    period_checks = [("year_to_date", [f for f in at_end if f.period_start is None
+                                       or f.detail.get("months") == ytd])]
+    if ytd > QUARTER:
+        period_checks.append(("quarter", [f for f in at_end if f.detail.get("months") == QUARTER]))
+    swap: dict[int, Fact] = {}
+    identities: list[dict[str, Any]] = []
+    for name, facts in period_checks:
+        changed, results = check_period(name, facts, chart, mapping)
+        swap.update(changed)
+        identities += results
+    interim = [swap.get(id(f), f) for f in interim]
+
+    ix = Index(interim)
+    slices = {(kind, side): Slice(ix, kind, side, end, ytd)
+              for kind in ("quarter", "ytd") for side in ("current", "prior")}
+    now_q, before_q = slices["quarter", "current"], slices["quarter", "prior"]
+    now_y, before_y = slices["ytd", "current"], slices["ytd", "prior"]
+    report = max((f for f in valued if _day(f.period_end) == end),
+                 key=lambda f: (f.detail.get("filed") or "", f.document or ""))
+
+    last = g.years[-1]
+    annual_by = {(f.line_item, f.fiscal_year): f for f in annual if Flag.INTERIM not in f.flags}
+    first_start = next((f.period_start for f in valued if _day(f.period_end) == end
+                        and f.detail["months"] == ytd), None)
+    last_end_text = g.period_end(last)
+    if last_end_text is None:  # the last year is a label collision: no balance sheet date to follow
+        follows: str | None = "interim_does_not_follow_the_last_annual"
+    else:
+        follows = None
+        if first_start is None or not (
+                0 < (_day(first_start) - _day(last_end_text)).days <= FOLLOWS_DAYS):
+            follows = "interim_does_not_follow_the_last_annual"
+    events = list((company.detail or {}).get("basis_events", ()))
+
+    def ltm_of(line: str, optional: bool = False) -> Val:
+        value = g.opt(line, last) if optional else g.v(line, last)
+        return ltm_line(line, annual_by.get((line, last)), value, now_y, before_y, events,
+                        report.fiscal_year, follows, optional)
+
+    ltm = {line: ltm_of(line) for line in FLOWS}
+    ltm["capex"] = calc("capex[ltm]", lambda ppe, intangibles: -ppe - intangibles,
+                        ltm_of("capex_ppe"), ltm_of("capex_intangibles", optional=True))
+    ltm["fcf_before_split"] = calc("fcf_before_split[ltm]", lambda cfo, spent: cfo - spent,
+                                   ltm["cfo"], ltm["capex"])
+    grid = _balance(interim, end, chart)
+    market = market_ltm(company, quote, fx, today, grid, ltm)
+    return {
+        **head, "available": True,
+        "report": {"period_end": end.isoformat(), "fiscal_year": report.fiscal_year,
+                   "months_to_date": ytd, **{k: report.detail.get(k) for k in
+                                              ("form", "filing_fp", "filed")},
+                   "document": report.document},
+        "quarter": comparison(now_q, before_q),
+        "year_to_date": comparison(now_y, before_y) if ytd > QUARTER else None,
+        "ltm": {"period": _ltm_period(now_y, before_y),
+                "lines": {k: v.as_dict() for k, v in ltm.items()}},
+        "balance_sheet": balance_sheet(grid, end),
+        "market": market,
+        "identities": identities,
+        "xbrl_lag": lag,
+        "warnings": _warnings(company, market),
+        "note": "Interim figures are unaudited. Nothing is annualised: a quarter is the reported "
+                "one or year-to-date minus the previous year-to-date, and the last twelve months "
+                "are the last fiscal year plus the year-to-date minus the prior year-to-date. "
+                "The cash roll identity (cf_cash_roll) is never checked on interim figures: the "
+                "closing cash of the previous year is not among them.",
+    }

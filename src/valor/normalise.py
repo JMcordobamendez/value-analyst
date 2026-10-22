@@ -12,6 +12,7 @@ from typing import Any
 from valor.chart import Candidate, Chart, ChartLine, Mapping
 from valor.interim import (
     CURRENCY_UNIT,
+    ambiguous_gap,
     balance_anchor_concepts,
     count_other_currency,
     instant_gate_concepts,
@@ -19,7 +20,6 @@ from valor.interim import (
     signed,
 )
 from valor.model import (
-    AMBIGUOUS_CONCEPT,
     NO_FILING_FOR_YEAR,
     NO_MAPPING,
     NOT_TAGGED,
@@ -376,15 +376,10 @@ def _figure(
             if _observations(index, Candidate(o.key), end, line, unit):
                 return Fact(**base, status=Status.MISSING, reason=NO_MAPPING,
                             detail={"override_id": o.id, "removed": True, "concept": o.key})
-        if own:
-            for concept in mapping.ambiguous_for(line.id):
-                # a concept an override maps to ANY line is decided: it cannot be mapped twice
-                if concept not in claimed and _observations(
-                        index, Candidate(concept), end, line, unit):
-                    return Fact(**base, status=Status.MISSING, reason=f"{AMBIGUOUS_CONCEPT}:{concept}",
-                                detail={"concept": concept, "resolve_with": (
-                                    f"valor override <company> {concept} {line.id} --from <date> "
-                                    "--to <date> --reason ...")})
+        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: bool(
+            _observations(index, Candidate(concept), end, line, unit))) if own else None
+        if gap is not None:
+            return Fact(**base, status=Status.MISSING, reason=gap[0], detail=gap[1])
         return Fact(**base, status=Status.MISSING, reason=NOT_TAGGED if own else NO_FILING_FOR_YEAR,
                     detail={"shadowed": left_out} if left_out else {})
     if selection.status == CONFLICT:

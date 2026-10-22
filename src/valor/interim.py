@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from valor.chart import Candidate, Chart, ChartLine, Mapping
-from valor.model import NOT_TAGGED, SPLIT_ADJUSTMENT_UNKNOWN, Fact, Flag, Source, Status
+from valor.model import AMBIGUOUS_CONCEPT, NOT_TAGGED, SPLIT_ADJUSTMENT_UNKNOWN, Fact, Flag, Source, Status
 from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels
 from valor.sec.facts import RawFact
@@ -64,6 +64,20 @@ def balance_anchor_concepts(mapping: Mapping) -> frozenset[str]:
     return frozenset(c.concept for c in mapping.for_line(BALANCE_ANCHOR))
 
 
+def ambiguous_gap(mapping: Mapping, line_id: str, claimed: frozenset[str],
+                  observed: Callable[[str], bool]) -> tuple[str, dict[str, Any]] | None:
+    """The reason and detail of a line whose only reported concept is an ambiguous one, or None.
+    ``observed(concept)`` says whether the period reports it; a concept an active override maps
+    to ANY line is decided (``claimed``): it cannot be mapped twice. Shared by the annual and the
+    interim paths so that neither can read what the other refuses."""
+    for concept in mapping.ambiguous_for(line_id):
+        if concept not in claimed and observed(concept):
+            return f"{AMBIGUOUS_CONCEPT}:{concept}", {"concept": concept, "resolve_with": (
+                f"valor override <company> {concept} {line_id} --from <date> "
+                "--to <date> --reason ...")}
+    return None
+
+
 def months_of(start: date, end: date) -> int:
     return round((end - start).days / 30.44)
 
@@ -96,7 +110,8 @@ def interim_figures(
             fact = _figure(company_id, source, line, start, end, currency, unit_for, index,
                            mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
                            reports, labels, last_end, last_label, cover_jump, cover_check,
-                           instant_gates, balance_ends)
+                           instant_gates, balance_ends,
+                           frozenset(o.key for o in active if o.covers(end)))
             if fact:
                 facts.append(fact)
     return facts
@@ -152,6 +167,7 @@ def _figure(
     mapping: Mapping, overrides: list[Override], reports: dict[str, RawFact], labels: YearLabels,
     last_end: date, last_label: int, cover_jump: CoverJump | None, cover_check: str = "ok",
     instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
+    claimed: frozenset[str] = frozenset(),
 ) -> Fact | None:
     unit = unit_for[line.unit]
     overridden = {o.key for o in overrides}
@@ -164,8 +180,12 @@ def _figure(
         for cand in candidates]
     usable, left_out = split_gated(per_candidate, _tagged_in(index, start, end, instant_gates))
     selection = select_value(usable)
-    if selection is None and not left_out:  # an interim period the filings report for other lines
-        return None
+    gap = None
+    if selection is None and not left_out:
+        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: any(
+            f.unit == unit for f in index.get((concept, start, end), [])))
+        if gap is None:  # an interim period the filings report for other lines
+            return None
     base: dict[str, Any] = dict(
         company_id=company_id, line_item=line.id,
         fiscal_year=_fiscal_year(end, labels, last_end, last_label),
@@ -175,6 +195,9 @@ def _figure(
     if start is not None:
         months = months_of(start, end)
         detail.update(months=months, cumulative=months > 3)
+    if gap is not None:  # reported only under a concept that could be this line or another
+        return Fact(**base, status=Status.MISSING, reason=gap[0], flags=(Flag.INTERIM,),
+                    detail={**detail, **gap[1]})
     if selection is None:  # reported, but only by a candidate its condition left out
         return Fact(**base, status=Status.MISSING, reason=NOT_TAGGED, flags=(Flag.INTERIM,),
                     detail={**detail, "shadowed": left_out})

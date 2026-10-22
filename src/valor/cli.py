@@ -25,6 +25,7 @@ from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
+from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
 from valor.normalise import NormaliseError
@@ -507,6 +508,19 @@ def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
 
 
+def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: the latest interim period of a fetched company, from stored data only."""
+    company = _resolve_stored(ctx, args.company)
+    annual = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+    quote = ctx.store.latest_quote(company.company_id)
+    try:
+        _emit(latest(company, annual, interim, quote, _fx_book(ctx, company, quote), ctx.chart,
+                     ctx.mapping, today=market.now().date()))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
 # ---- entry point -----------------------------------------------------------------------------
 
 
@@ -582,6 +596,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help=f"the rate the moat evidence is compared with, between 0 and 1 "
                         f"(default {COST_OF_CAPITAL})")
     s.set_defaults(func=cmd_metrics)
+    s = sub.add_parser("latest", help="the latest quarter, year to date and last twelve months")
+    s.add_argument("company")
+    s.set_defaults(func=cmd_latest)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     return p

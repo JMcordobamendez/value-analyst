@@ -80,6 +80,12 @@ YEARLY: dict[str, dict[str, Yearly]] = {
 UNCONFIRMED = ("single_source", "disagree")
 
 
+def xbrl_lag_warnings(lag: dict[str, str] | None) -> list[str]:
+    """The sentence a command prints when the latest filing is not in the XBRL facts yet."""
+    return ([f"data from the latest filing are missing: the {lag['form']} filed on "
+             f"{lag['filed']} is not in the XBRL facts yet"] if lag else [])
+
+
 def _d(val: Val) -> dict[str, Any]:
     return val.as_dict()
 
@@ -188,8 +194,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
                        "ev_ebit": _d(mk.ev_ebit(g, last, evs["adjusted"])),
                        "price_book": _d(mk.price_book(g, last, m))}},
         "xbrl_lag": lag,
-        "warnings": ([f"data from the latest filing are missing: the {lag['form']} filed on "
-                      f"{lag['filed']} is not in the XBRL facts yet"] if lag else []),
+        "warnings": xbrl_lag_warnings(lag),
         "cost_of_capital": format(cost_of_capital, "f"),
         "window_minimum_years": WINDOW_MIN,
     }

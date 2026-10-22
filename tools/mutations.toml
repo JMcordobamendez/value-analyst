@@ -2379,3 +2379,193 @@ old = "annual = [f for f in facts if Flag.INTERIM not in f.flags]"
 new = "annual = list(facts)"
 tests = ["tests/test_calc.py"]
 note = "interim facts enter the annual grid and pull the start of the year back"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''lambda a, b: a - b, from_fact(whole)'''
+new = '''lambda a, b: a + b, from_fact(whole)'''
+tests = ["tests/test_latest.py"]
+note = "the derived quarter adds instead of subtracting"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''why = _basis_difference(whole, part)'''
+new = '''why = None'''
+tests = ["tests/test_latest.py"]
+note = "a quarter is derived across two bases"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''lambda fy, ytd, before_ytd: fy + ytd - before_ytd'''
+new = '''lambda fy, ytd, before_ytd: fy + ytd + before_ytd'''
+tests = ["tests/test_latest.py"]
+note = "the last twelve months add the prior year to date"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if why := _basis_difference(valued[0], other):'''
+new = '''if False:'''
+tests = ["tests/test_latest.py"]
+note = "the last twelve months mix concepts"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if event["first_fiscal_year"] == fiscal_year and line in event["lines"]:'''
+new = '''if False:'''
+tests = ["tests/test_latest.py"]
+note = "the last twelve months cross an accounting basis break"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    if follows:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_latest.py"]
+note = "the last twelve months start from an unrelated annual report"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''self.end = end - YEAR if side == "prior" else end'''
+new = '''self.end = end'''
+tests = ["tests/test_latest.py"]
+note = "the prior year is the same period"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if m.status != f.status}'''
+new = '''if False}'''
+tests = ["tests/test_latest.py"]
+note = "a statement that fails an identity keeps its mark"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''return assumed_zero(val.name, val.name) if val.reason == NOT_REPORTED else val'''
+new = '''return val'''
+tests = ["tests/test_latest.py"]
+note = "an unreported capex line voids the capex"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''ytd = max(months)'''
+new = '''ytd = min(months)'''
+tests = ["tests/test_latest.py"]
+note = "the year to date is taken as the shortest period"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''<= tolerance]'''
+new = '''<= tolerance + 400]'''
+tests = ["tests/test_latest.py"]
+note = "any period is taken as the comparable one"
+
+[[mutation]]
+task = 12
+file = "src/valor/interim.py"
+old = '''for concept in mapping.ambiguous_for(line_id):'''
+new = '''for concept in ():'''
+tests = ["tests/test_interim.py", "tests/test_normalise.py"]
+note = "an ambiguous concept is read by neither the annual nor the interim path"
+
+[[mutation]]
+task = 12
+file = "src/valor/interim.py"
+old = '''if concept not in claimed and observed(concept):'''
+new = '''if observed(concept):'''
+tests = ["tests/test_interim.py", "tests/test_normalise.py"]
+note = "a concept an override decided is still called ambiguous"
+
+[[mutation]]
+task = 12
+file = "src/valor/interim.py"
+old = '''any(
+            f.unit == unit for f in index.get((concept, start, end), [])))'''
+new = '''any(
+            True for f in index.get((concept, start, end), [])))'''
+tests = ["tests/test_interim.py"]
+note = "an ambiguous concept in another unit makes a gap in the interim path"
+
+[[mutation]]
+task = 12
+file = "src/valor/interim.py"
+old = '''    if gap is not None:  # reported only under a concept that could be this line or another'''
+new = '''    if False:  # reported only under a concept that could be this line or another'''
+tests = ["tests/test_interim.py"]
+note = "the interim path drops the ambiguous gap it found"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    if isinstance(value, str):
+        return value.replace'''
+new = '''    if False:
+        return value.replace'''
+tests = ["tests/test_latest.py"]
+note = "the internal year shows in a reason"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''out.append("EV <= 0: "'''
+new = '''out.append("EV < 0: "'''
+tests = ["tests/test_latest.py"]
+note = "the EV <= 0 warning is not worded"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if value <= 0:  # a negative multiple would read as a bargain'''
+new = '''if value < -(10 ** 9):  # a negative multiple would read as a bargain'''
+tests = ["tests/test_latest.py"]
+note = "a negative EV gives a negative multiple"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''SAME_PERIOD_DAYS = 7'''
+new = '''SAME_PERIOD_DAYS = 9'''
+tests = ["tests/test_latest.py"]
+note = "a period 8 days off is the comparable one"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''out = xbrl_lag_warnings((company.detail or {}).get("xbrl_lag"))'''
+new = '''out = []'''
+tests = ["tests/test_latest.py"]
+note = "the missing latest filing is not said"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''**({"xbrl_lag": lag, "warnings": _warnings(company, None)} if lag else {})}'''
+new = '''**{}}'''
+tests = ["tests/test_latest.py"]
+note = "the missing filing is not said when no interim is stored"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''"end": found.period_end if found else self.end.isoformat(),'''
+new = '''"end": self.end.isoformat(),'''
+tests = ["tests/test_latest.py"]
+note = "the period shows the nominal end"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''key=lambda f: (f.detail.get("filed") or "", f.document or ""))'''
+new = '''key=lambda f: f.line_item)'''
+tests = ["tests/test_latest.py"]
+note = "the report is an arbitrary filing of the period end"
