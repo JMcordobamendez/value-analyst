@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -7,6 +8,7 @@ from metric_support import facts_of
 
 from valor.analysis import COST_OF_CAPITAL, AnalysisError, analyse
 from valor.fx import FxBook
+from valor.quote import confirm_by_hand
 from valor.store import Company, QuoteRow
 
 D = Decimal
@@ -38,7 +40,7 @@ def facts():
 
 
 def quote(price="10"):
-    return QuoteRow("c", "2024-04-01T10:00:00", "agreed", D(price), "USD", "2024-03-31", None,
+    return QuoteRow("c", "2024-04-01T10:00:00", "agreed", D(price), "USD", "2024-03-31", D("2"),
                     {"reason": None})
 
 
@@ -64,6 +66,25 @@ def test_the_answer_covers_the_requested_years_and_every_group_of_metrics():
 
 def test_the_cost_of_capital_given_is_the_one_printed():
     assert run(cost_of_capital=D("0.095"))["cost_of_capital"] == "0.095"
+    assert run(cost_of_capital=D("0.0000001"))["cost_of_capital"] == "0.0000001"  # not 1E-7
+
+
+def test_one_year_can_be_shown_and_the_windows_still_see_them_all():
+    out = run(years=1)
+    assert out["fiscal_years"] == [2023]
+    assert set(out["series"]["growth"]["revenue_yoy"]) == {"2023"}
+    assert len(out["normalised_fcf"]["fcf"]["full"]["detail"]["years_used"]) == 11
+
+
+def test_the_default_is_ten_years_shown():
+    assert len(run()["fiscal_years"]) == 10
+
+
+def test_the_day_decides_whether_the_cover_share_count_is_stale_when_no_quote_dates_it():
+    fresh = run(quote=None, today=date(2024, 6, 1))["market"]["shares"]  # 169 days after 2023-12-15
+    assert fresh["value"] == D(100) and "notes" not in fresh
+    stale = run(quote=None, today=date(2024, 6, 20))["market"]["shares"]  # 188 days
+    assert stale["notes"] == ["stale_share_count"] and "E" in stale["mark"]
 
 
 def test_growth_series_are_computed_year_by_year_from_the_stored_figures():
@@ -201,7 +222,7 @@ def test_the_leases_and_conservative_yields_use_the_fcf_before_leases_and_the_pl
         assert abs(D(got["value"]) - flow / D(market["ev"][ev]["value"])) < D("1e-9"), key
 
 
-def test_counts_and_stability_are_given_for_the_shown_years():
+def test_counts_and_stability_are_given_for_the_shown_years(rich_default):
     out = run()
     assert out["counts"]["falling_revenue_years"]["value"] == D("0")
     assert out["counts"]["falling_eps_years"]["value"] == D("0")
@@ -244,6 +265,11 @@ def rich(line, year):
     return RICH[line][year - 2012]
 
 
+@pytest.fixture(scope="module")
+def rich_default():
+    return run_rich()
+
+
 def run_rich(**kw):
     kw.setdefault("today", date(2024, 4, 5))
     kw.setdefault("years", 12)
@@ -272,8 +298,8 @@ def expected_maintenance(y):
     return min(D(10), max(10 - growth, D(4))), growth
 
 
-def test_the_returns_group_gives_the_hand_computed_values_of_each_line():
-    r = run_rich()["series"]["returns"]
+def test_the_returns_group_gives_the_hand_computed_values_of_each_line(rich_default):
+    r = rich_default["series"]["returns"]
     y = 2023
     assert set(r) == {"roe", "roce", "roic", "roic_with_leases", "tax_rate", "gross_margin",
                       "ebit_margin", "net_margin"}
@@ -290,8 +316,8 @@ def test_the_returns_group_gives_the_hand_computed_values_of_each_line():
     near(r["net_margin"]["2023"], rich("net_profit_attrib", y) / rich("revenue", y))
 
 
-def test_the_cash_group_gives_the_hand_computed_values_of_each_line():
-    c = run_rich()["series"]["cash"]
+def test_the_cash_group_gives_the_hand_computed_values_of_each_line(rich_default):
+    c = rich_default["series"]["cash"]
     y = 2023
     maintenance, growth = expected_maintenance(y)
     assert maintenance == 4 and growth > 10  # the floor binds: growth capex is not maintenance
@@ -312,8 +338,8 @@ def test_the_cash_group_gives_the_hand_computed_values_of_each_line():
     near(c["sbc_revenue"]["2023"], 3 / rich("revenue", y))
 
 
-def test_the_solidity_group_gives_the_hand_computed_values_of_each_line():
-    s = run_rich()["series"]["solidity"]
+def test_the_solidity_group_gives_the_hand_computed_values_of_each_line(rich_default):
+    s = rich_default["series"]["solidity"]
     y = 2023
     ebit = rich("ebit", y)
     assert set(s) == {"financial_debt", "liquid", "net_debt", "net_debt_with_noncurrent_securities",
@@ -336,8 +362,8 @@ def test_the_solidity_group_gives_the_hand_computed_values_of_each_line():
     near(s["client_float"]["2023"], D(5))
 
 
-def test_the_growth_group_takes_each_rate_from_its_own_series():
-    gr = run_rich()["series"]["growth"]
+def test_the_growth_group_takes_each_rate_from_its_own_series(rich_default):
+    gr = rich_default["series"]["growth"]
     assert set(gr) == {f"{n}_{k}" for n in ("revenue", "ebit", "eps_diluted", "fcf")
                        for k in ("yoy", "cagr3", "cagr5", "cagr10")}
 
@@ -356,8 +382,8 @@ def test_the_growth_group_takes_each_rate_from_its_own_series():
     assert gr["revenue_yoy"]["2023"]["value"] != gr["ebit_yoy"]["2023"]["value"]
 
 
-def test_the_per_share_group_gives_each_line_its_own_figures():
-    p = run_rich()["series"]["per_share"]
+def test_the_per_share_group_gives_each_line_its_own_figures(rich_default):
+    p = rich_default["series"]["per_share"]
     y = 2023
     assert set(p) == {"eps_diluted", "shares_diluted", "shares_change", "dps", "payout",
                       "dps_over_eps"}
@@ -369,8 +395,8 @@ def test_the_per_share_group_gives_each_line_its_own_figures():
     near(p["dps_over_eps"]["2023"], rich("dps", y) / rich("eps_diluted", y))
 
 
-def test_counts_stability_and_averages_come_from_the_series_they_are_named_after():
-    out = run_rich()
+def test_counts_stability_and_averages_come_from_the_series_they_are_named_after(rich_default):
+    out = rich_default
     assert out["counts"]["falling_revenue_years"]["value"] == D(1)  # 2017
     assert out["counts"]["falling_revenue_years"]["detail"]["years_used"] == list(range(2013, 2024))
     assert out["counts"]["falling_eps_years"]["value"] == D(2)  # 2015 and 2020
@@ -413,8 +439,8 @@ def test_the_top_level_shape_and_the_company_fields_are_exact():
         for window in ("last5", "full")}
 
 
-def test_the_market_block_values_are_the_hand_computed_ones():
-    market = run_rich()["market"]
+def test_the_market_block_values_are_the_hand_computed_ones(rich_default):
+    market = rich_default["market"]
     assert market["shares"]["value"] == D(100) and market["price"]["value"] == D(10)
     assert market["market_cap"]["value"] == D(1000)
     ev = {k: v["value"] for k, v in market["ev"].items()}
@@ -423,7 +449,7 @@ def test_the_market_block_values_are_the_hand_computed_ones():
     assert ev["pension_associates"] == D(1049)
     # cap + all liabilities 300 - client obligations 65 + minorities 20 - liquid 75
     assert ev["conservative"] == D(1180)
-    norm = run_rich()["normalised_fcf"]
+    norm = rich_default["normalised_fcf"]
     for key, flow, which in (("fcf_yield_adjusted_last5", norm["fcf"]["last5"], "adjusted"),
                              ("fcf_yield_conservative_full", norm["fcf_before_leases"]["full"],
                               "conservative")):
@@ -438,7 +464,7 @@ def test_the_quote_block_of_a_good_quote_has_every_field_of_the_row():
                                    "sources": {"alphavantage": {"price": "10", "currency": "USD"}}})
     assert run_rich(quote=row)["market"]["quote"] == {
         "status": "agreed", "price": D(10), "currency": "USD", "price_date": "2024-03-31",
-        "fetched_at": "2024-04-01T10:00:00", "adr_ratio": None, "reason": None,
+        "fetched_at": "2024-04-01T10:00:00", "adr_ratio": D(2), "reason": None,
         "errors": {"x": "e"}, "notes": ["n"],
         "sources": {"alphavantage": {"price": "10", "currency": "USD"}}}
 
@@ -526,5 +552,45 @@ def test_a_single_source_or_disputed_row_shows_no_price_of_any_source_but_its_no
 def test_a_confirmed_row_keeps_what_the_sources_said():
     row = replace(quote(), detail={"reason": None, "sources": {"alphavantage": {"price": "10"}}})
     assert run(quote=row)["market"]["quote"]["sources"] == {"alphavantage": {"price": "10"}}
-    manual = replace(row, status="manual")
+    manual = replace(row, status="manual", detail={
+        **row.detail, "confirmation": {"checked_against": "alphavantage"}})
     assert run(quote=manual)["market"]["quote"]["sources"] == {"alphavantage": {"price": "10"}}
+
+
+# --- a disputed close never leaves the engine ---------------------------------------------------
+AV_CLOSE, TYPED_CLOSE = "1234.56", "1357.91"
+
+
+def _disputed_row():
+    seen = {"price": AV_CLOSE, "currency": "USD", "price_date": "2024-03-28"}
+    decision, check = confirm_by_hand(D(TYPED_CLOSE), date(2024, 3, 28), "USD", "Google Finance", seen)
+    assert decision.status == "disagree" and AV_CLOSE in decision.reason  # the stored reason has them
+    return QuoteRow("c", "2024-04-01T10:00:00", "disagree", None, None, None, None,
+                    {"reason": decision.reason, "errors": {}, "notes": [],
+                     "sources": {"alphavantage": seen}, "given_by": "Josemi",
+                     "confirmation": check})
+
+
+def test_a_disputed_quote_prints_neither_close_anywhere_in_the_answer():
+    out = run_rich(quote=_disputed_row())
+    text = json.dumps(out, default=str)
+    assert AV_CLOSE not in text and TYPED_CLOSE not in text
+    assert out["market"]["quote"]["reason"] == "price_mismatch"
+    assert out["market"]["price"]["reason"] == "quote_disagree:price_mismatch"
+    assert out["market"]["market_cap"]["reason"] == "missing_input:price(quote_disagree:price_mismatch)"
+
+
+def test_a_manual_close_that_was_not_compared_hides_the_alphavantage_close_but_a_compared_one_keeps_it():
+    seen = {"price": AV_CLOSE, "currency": "USD", "price_date": "2024-03-28"}
+    kept = {"alphavantage": seen}
+    base = replace(quote(), status="manual", detail={"sources": kept})
+    unchecked = replace(base, detail={"sources": kept, "confirmation": {
+        "checked_against": None, "read_from": "Google Finance", "why": "not_comparable"}})
+    checked = replace(base, detail={"sources": kept, "confirmation": {
+        "checked_against": "alphavantage", "read_from": "Google Finance"}})
+    no_check = replace(base, detail={"sources": kept})
+    assert run(quote=unchecked)["market"]["quote"]["sources"] == {
+        "alphavantage": {"currency": "USD", "price_date": "2024-03-28"}}
+    assert run(quote=no_check)["market"]["quote"]["sources"] == {
+        "alphavantage": {"currency": "USD", "price_date": "2024-03-28"}}
+    assert run(quote=checked)["market"]["quote"]["sources"] == kept

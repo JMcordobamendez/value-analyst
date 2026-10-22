@@ -2067,8 +2067,8 @@ note = "the stability only sees the years shown"
 [[mutation]]
 task = 10
 file = "src/valor/analysis.py"
-old = 'if quote.status in UNCONFIRMED:'
-new = 'if False:'
+old = 'if quote.status in UNCONFIRMED or ('
+new = 'if False or ('
 tests = ["tests/test_analysis.py"]
 note = "an unconfirmed close is shown among the sources"
 
@@ -2134,3 +2134,95 @@ new = '''        try:
             raise AnalysisError("usage", str(exc)) from exc'''
 tests = ["tests/test_analysis.py"]
 note = "a ValueError inside a metric is reported as a usage error"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'if status == "disagree" and reason:'
+new = 'if False:'
+tests = ["tests/test_analysis.py", "tests/test_market.py"]
+note = "a disputed quote keeps both closes in its reason"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'return reason.split(":", 1)[0]'
+new = 'return reason'
+tests = ["tests/test_analysis.py", "tests/test_market.py"]
+note = "the reason of a disputed quote is not cut to its code"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = 'shares = _shares(company, when or today)'
+new = 'shares = _shares(company, when or date(2024, 1, 1))'
+tests = ["tests/test_analysis.py"]
+note = "the day given is not the one the stale share count is measured to"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"reason": mk.shown_reason(quote.status, quote.detail.get("reason")),'
+new = '"reason": quote.detail.get("reason"),'
+tests = ["tests/test_analysis.py"]
+note = "the quote block prints the full reason of a disputed quote"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '(quote.status == "manual" and not check.get("checked_against"))'
+new = 'False'
+tests = ["tests/test_analysis.py"]
+note = "a hand price that was not compared still shows the Alpha Vantage close"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '(quote.status == "manual" and not check.get("checked_against"))'
+new = '(quote.status == "manual")'
+tests = ["tests/test_analysis.py"]
+note = "a hand price that was compared hides the Alpha Vantage close"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '"adr_ratio": quote.adr_ratio,'
+new = '"adr_ratio": None,'
+tests = ["tests/test_analysis.py"]
+note = "the quote block loses the ADR ratio"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = 'format(cost_of_capital, "f")'
+new = 'str(cost_of_capital)'
+tests = ["tests/test_analysis.py"]
+note = "a small cost of capital prints in exponent form"
+
+[[mutation]]
+task = 10
+file = "src/valor/analysis.py"
+old = '    if years < 1:'
+new = '    if years < 2:'
+tests = ["tests/test_analysis.py"]
+note = "one year cannot be shown"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = '''sub.add_parser("metrics", help="the metrics of the spec, year by year, from stored data")
+    s.add_argument("company")
+    s.add_argument("--years", type=_years, default=10)'''
+new = '''sub.add_parser("metrics", help="the metrics of the spec, year by year, from stored data")
+    s.add_argument("company")
+    s.add_argument("--years", type=_years, default=5)'''
+tests = ["tests/test_metrics_cli.py"]
+note = "metrics shows five years by default"
+
+[[mutation]]
+task = 10
+file = "src/valor/cli.py"
+old = 'raise CliError(exc.code, str(exc)) from exc'
+new = 'raise CliError("usage", str(exc)) from exc'
+tests = ["tests/test_metrics_cli.py"]
+note = "every error of the analysis is reported as a usage error"

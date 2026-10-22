@@ -94,6 +94,20 @@ def test_a_window_longer_than_the_history_is_a_gap_in_the_answer(capsys, env):
     assert judged["reason"] == "insufficient_history:fcf_window7"
 
 
+def test_an_error_of_the_analysis_keeps_its_own_code(capsys, env, monkeypatch):
+    import valor.cli as cli
+    from valor.analysis import AnalysisError
+
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+
+    def refuse(*args, **kwargs):
+        raise AnalysisError("no_data", "nothing to analyse")
+
+    monkeypatch.setattr(cli, "analyse", refuse)
+    code, out = run(capsys, env, "metrics", "ACME")
+    assert code == 1 and out["error"] == "no_data" and out["message"] == "nothing to analyse"
+
+
 def test_the_cost_of_capital_is_stated_and_can_be_changed(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     _, out = run(capsys, env, "metrics", "ACME")
@@ -141,6 +155,7 @@ def test_a_quote_in_another_currency_is_converted_with_the_stored_rates(capsys, 
         ctx.store.close()
     _, out = run(capsys, env, "metrics", "ACME")
     price = out["market"]["price"]
+    assert price["value"] is not None  # FxBook({}) would give a gap, not a TypeError below
     assert Decimal(price["value"]) == Decimal("15.625")  # 10 GBP / 0.80 * 1.25 USD per EUR
     assert price["notes"][0] == "converted_GBP_to_USD:closing 2026-10-20|closing 2026-10-20"
     assert out["market"]["quote"]["currency"] == "GBP"
@@ -151,6 +166,8 @@ def test_coca_cola_net_debt_is_a_named_gap_until_the_override_and_then_the_store
     fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
     run_offline(capsys, tmp_path, "quote", "KO", "--price", "60", "--date", "2026-05-01",
                 "--currency", "USD", "--source", "Google Finance")
+    default = run_offline(capsys, tmp_path, "metrics", "KO")
+    assert default["fiscal_years"] == list(range(2017, 2026))  # no --years: every stored year (< 10)
     out = run_offline(capsys, tmp_path, "metrics", "KO", "--years", "5")
     year = str(out["latest_balance"]["fiscal_year"])
     cause = "ambiguous_concept:us-gaap:MarketableSecurities"

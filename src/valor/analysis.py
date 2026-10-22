@@ -88,12 +88,16 @@ def _quote_block(quote: QuoteRow | None) -> dict[str, Any] | None:
     if quote is None:
         return None
     sources = quote.detail.get("sources") or {}
-    if quote.status in UNCONFIRMED:  # one source's close, or two that disagree: not a price to show
+    check = quote.detail.get("confirmation") or {}
+    # one source's close, two that disagree, or a hand price nothing was compared with: the
+    # Alpha Vantage close is not confirmed, so it is not a price to show
+    if quote.status in UNCONFIRMED or (quote.status == "manual" and not check.get("checked_against")):
         sources = {name: {k: v for k, v in found.items() if k != "price"}
                    for name, found in sources.items()}
     return {"status": quote.status, "price": quote.price, "currency": quote.currency,
             "price_date": quote.price_date, "fetched_at": quote.fetched_at,
-            "adr_ratio": quote.adr_ratio, "reason": quote.detail.get("reason"),
+            "adr_ratio": quote.adr_ratio,
+            "reason": mk.shown_reason(quote.status, quote.detail.get("reason")),
             "errors": quote.detail.get("errors") or {}, "notes": quote.detail.get("notes") or [],
             "sources": sources}
 

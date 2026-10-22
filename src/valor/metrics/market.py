@@ -32,11 +32,19 @@ class Market:
     price_date: date | None
 
 
+def shown_reason(status: str, reason: str | None) -> str | None:
+    """The reason of a stored quote as the output may print it. A disputed quote's reason carries
+    both closes (``price_mismatch:alphavantage=..,manual=..``); only its code is shown."""
+    if status == "disagree" and reason:
+        return reason.split(":", 1)[0]
+    return reason
+
+
 def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
     if quote is None:
         return missing("price", "quote_not_stored")
     if quote.price is None:
-        why = quote.detail.get("reason")
+        why = shown_reason(quote.status, quote.detail.get("reason"))
         return missing("price", f"quote_{quote.status}" + (f":{why}" if why else ""))
     if company.currency is None:
         return missing("price", "reporting_currency_unknown")

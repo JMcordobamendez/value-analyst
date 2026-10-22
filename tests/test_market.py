@@ -63,9 +63,9 @@ def test_the_price_is_the_stored_one_and_carries_the_market_mark():
 def test_a_missing_or_unchecked_quote_gives_no_price_and_says_why():
     assert market(quote=None).price.reason == "quote_not_stored"
     disagree = quote(None, status="disagree", reason="price_mismatch:alphavantage=10,second=11")
-    assert market(quote=disagree).price.reason == "quote_disagree:price_mismatch:alphavantage=10,second=11"
+    assert market(quote=disagree).price.reason == "quote_disagree:price_mismatch"  # no close in it
     assert market(quote=quote(None, status="single_source")).price.value is None
-    why = "quote_disagree:price_mismatch:alphavantage=10,second=11"
+    why = "quote_disagree:price_mismatch"
     assert market(quote=disagree).cap.reason == f"missing_input:price({why})"
 
 
