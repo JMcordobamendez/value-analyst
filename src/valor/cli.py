@@ -541,7 +541,8 @@ def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
         except CliError as exc:
             if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
                 raise
-            not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
+            if all(n["company"] != ref for n in not_covered):  # a ref given twice is listed once
+                not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
             continue
         if peer.company_id in seen:  # the company itself, or a peer named twice
             not_covered.append({"company": ref, "reason": "duplicate"})

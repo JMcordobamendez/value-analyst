@@ -175,9 +175,8 @@ def test_the_company_under_study_without_annual_data_is_an_error_not_a_peer():
 
 
 def test_lines_with_value_counts_the_lines_the_last_year_gives_not_the_ones_it_lost():
-    spec = {"revenue": [1, 2, 3], "ebit": [1, 2, 3], "cash": [1, 2, None], "equity_attrib": [1, 2, 3],
-            "old_only": [1, 2, None]}
-    facts = facts_of({k: v for k, v in spec.items() if k != "old_only"}, years=YEARS)
+    spec = {"revenue": [1, 2, 3], "ebit": [1, 2, 3], "cash": [1, 2, None], "equity_attrib": [1, 2, 3]}
+    facts = facts_of(spec, years=YEARS)
     out = compare([entry("AAA", "USD", facts=facts)], [], today=TODAY)
     # cash is a null fact in 2023 (the filer stopped tagging it): three lines left, not four
     assert out["companies"][0]["lines_with_value"] == 3
@@ -265,12 +264,12 @@ def daily_rate(first, weeks, rate):
 
 def two_ends():
     a = entry("AAA", "EUR", fx=FxBook({}), facts=facts_of(by_year(
-        [1000, 1100, 1200], [100, 110, 120], [60, 70, 80], [200, 210, 220], [300, 310, 320],
+        [1000, 1100, 1200], [100, 110, 120], [60, 70, 80], [200, 210, 220], [300, 320, 350],
         [50, 60, 70], [500, 520, 540], [400, 420, 440]), years=YEARS))
     b = entry("BBB", "USD", price="20", fx=daily_rate(date(2021, 9, 1), 110, 2),
               facts=september(facts_of(by_year(
                   [2000, 3000, 4000], [200, 300, 400], [100, 150, 200], [400, 500, 600],
-                  [700, 800, 900], [100, 200, 300], [1000, 1100, 1200], [800, 900, 1000]),
+                  [700, 850, 900], [100, 200, 300], [1000, 1100, 1200], [800, 900, 1000]),
                   years=[2020, 2021, 2022])))
     quote = QuoteRow("bbb", "2023-01-10T10:00:00", "manual", D(20), "USD", "2022-12-20", None,
                      {"reason": None})
@@ -289,16 +288,16 @@ def test_each_company_is_shown_at_its_own_last_fiscal_year_not_a_common_one():
 
 def test_the_amounts_of_each_company_are_those_of_its_last_year_in_euros():
     rows = {row["id"]: row["values"] for row in two_ends()["rows"]}
-    # AAA (euros, 2023): FCF 220 - 50; net debt 320 - 70; cap 10 x 100; EV 1000 + 320 - 70
+    # AAA (euros, 2023): FCF 220 - 50; net debt 350 - 70; cap 10 x 100; EV 1000 + 350 - 70
     # BBB (dollars at 2 per euro, year to 30 September 2022): FCF (600 - 50) / 2; net debt
     # (900 - 300) / 2; cap 20 x 100 / 2; EV (2000 + 900 - 300) / 2
     assert [rows["revenue"][i]["value"] for i in (0, 1)] == [D(1200), D(2000)]
     assert [rows["ebit"][i]["value"] for i in (0, 1)] == [D(120), D(200)]
     assert [rows["net_profit_attrib"][i]["value"] for i in (0, 1)] == [D(80), D(100)]
     assert [rows["fcf"][i]["value"] for i in (0, 1)] == [D(170), D(275)]
-    assert [rows["net_debt"][i]["value"] for i in (0, 1)] == [D(250), D(300)]
+    assert [rows["net_debt"][i]["value"] for i in (0, 1)] == [D(280), D(300)]
     assert [rows["market_cap"][i]["value"] for i in (0, 1)] == [D(1000), D(1000)]
-    assert [rows["adjusted_ev"][i]["value"] for i in (0, 1)] == [D(1250), D(1300)]
+    assert [rows["adjusted_ev"][i]["value"] for i in (0, 1)] == [D(1280), D(1300)]
     assert rows["revenue"][1]["notes"] == ["fx:USD:average 2021-10-01..2022-09-30"]
     assert rows["net_debt"][1]["notes"][-1] == "fx:USD:closing 2022-09-28"
 
@@ -310,6 +309,32 @@ def test_the_ratios_of_each_company_are_those_of_its_last_year():
         D("0.366667"), D("0.25")]  # 440 / 1200 and 1000 / 4000
     assert [q6(rows["ebit_margin"][0]), q6(rows["ebit_margin"][1])] == [D("0.1"), D("0.1")]
     assert [q6(rows["net_debt_ebit"][0]), q6(rows["net_debt_ebit"][1])] == [
-        D("2.083333"), D("1.5")]  # 250 / 120 and 600 / 400
+        D("2.333333"), D("1.5")]  # 280 / 120 and 600 / 400
     assert [q6(rows["price_book"][0]), q6(rows["price_book"][1])] == [
         D("1.851852"), D("1.666667")]  # 1000 / 540 and 2000 / 1200
+
+
+LABELS = {
+    "revenue": "Ventas", "ebit": "EBIT", "net_profit_attrib": "Beneficio atribuible",
+    "fcf": "FCF del año", "net_debt": "Deuda financiera neta", "market_cap": "Capitalización",
+    "adjusted_ev": "VE ajustado", "roic": "ROIC", "roce": "ROCE",
+    "roic_avg_last5": "ROIC medio 5 años", "gross_margin": "Margen bruto",
+    "ebit_margin": "Margen EBIT", "net_margin": "Margen neto",
+    "revenue_cagr5": "Ventas CAGR 5 años", "net_debt_ebit": "Deuda neta / EBIT",
+    "interest_cover": "Cobertura de intereses", "current_ratio": "Ratio corriente",
+    "cash_conversion": "Conversión en caja", "per": "PER", "ev_ebit": "VE / EBIT",
+    "price_book": "Precio / valor contable",
+    "fcf_yield_adjusted": "Rentabilidad FCF sobre VE ajustado (5 años)",
+    "fcf_yield_with_leases":
+        "Rentabilidad FCF antes de arrendamientos sobre VE + arrendamientos",
+    "fcf_yield_conservative": "Rentabilidad FCF sobre VE conservador"}
+
+
+def test_every_row_has_its_exact_label_and_the_table_its_note():
+    out, _ = table()
+    assert {row["id"]: row["label"] for row in out["rows"]} == LABELS
+    assert out["notes"] == [
+        "Amounts in euros: flows at the average rate of each fiscal year, balances at the closing "
+        "rate of the balance sheet date, market data at the price date. Ratios are not converted. "
+        "Each company is at its own last fiscal year; the FCF yields use the last-5-years "
+        "normalised FCF."]

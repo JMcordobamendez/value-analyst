@@ -158,3 +158,19 @@ def test_a_peer_that_is_stored_without_annual_data_is_not_covered_with_the_reaso
     assert code == 0 and [c["name"] for c in out["companies"]] == ["Acme Corp"]
     assert out["not_covered"][0]["company"] == "Beta Inc"
     assert out["not_covered"][0]["reason"].startswith("no_data:")
+
+
+def test_a_ref_that_cannot_be_resolved_is_listed_once_however_often_it_is_given(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    code, out = run(capsys, env, "compare", "ACME", "NOPE", "NOPE")
+    assert code == 0 and [n["company"] for n in out["not_covered"]] == ["NOPE"]
+
+
+def test_the_day_given_to_compare_is_the_exchange_day_not_the_utc_one(capsys, env, monkeypatch):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    seen = []
+    real = cli.compare
+    monkeypatch.setattr(cli, "compare", lambda *a, **kw: (seen.append(kw["today"]), real(*a, **kw))[1])
+    monkeypatch.setattr(market, "now", lambda: datetime(2026, 10, 22, 2, 0, tzinfo=UTC))
+    run(capsys, env, "compare", "ACME", "NOPE")
+    assert seen == [date(2026, 10, 21)]  # 02:00 UTC is still the evening before in New York

@@ -3112,3 +3112,79 @@ new = '''    s.add_argument("peers", nargs="+", help="companies already fetched"
     s.set_defaults(func=cmd_compare)'''
 tests = ["tests/test_compare_cli.py"]
 note = "compare takes a --years flag that changes nothing"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = 'blocks.net_debt(g, last), currency, fx)'
+new = 'blocks.net_debt(g, last - 1), currency, fx)'
+tests = ["tests/test_compare.py"]
+note = "the net debt is that of the year before the last"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = 'market(mk.adjusted_ev(g, last, m))'
+new = 'market(mk.adjusted_ev(g, last - 1, m))'
+tests = ["tests/test_compare.py"]
+note = "the adjusted EV is that of the year before the last"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("roce", "ROCE", '
+new = '("roce", "ROCE medio", '
+tests = ["tests/test_compare.py"]
+note = "the ROCE row changes its label"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("gross_margin", "Margen bruto", '
+new = '("gross_margin", "Margen", '
+tests = ["tests/test_compare.py"]
+note = "the gross margin row changes its label"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("ebit", "EBIT"), ("net_profit_attrib"'
+new = '("ebit", "Ebit"), ("net_profit_attrib"'
+tests = ["tests/test_compare.py"]
+note = "the EBIT row changes its label"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '("per", "PER", '
+new = '("per", "P/E", '
+tests = ["tests/test_compare.py"]
+note = "the PER row changes its label"
+
+[[mutation]]
+task = 13
+file = "src/valor/compare.py"
+old = '"Ratios are not converted. Each'
+new = '"Ratios are converted. Each'
+tests = ["tests/test_compare.py"]
+note = "the note says the ratios are converted"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = '''    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(compare'''
+new = '''    today = market.now().date()
+    try:
+        _emit(compare'''
+tests = ["tests/test_compare_cli.py"]
+note = "compare takes the UTC day instead of the exchange day"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = 'if all(n["company"] != ref for n in not_covered):'
+new = 'if True:'
+tests = ["tests/test_compare_cli.py"]
+note = "an unresolved ref given twice is listed twice"
