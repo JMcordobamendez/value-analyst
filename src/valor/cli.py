@@ -516,7 +516,7 @@ def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
     quote = ctx.store.latest_quote(company.company_id)
     try:
         _emit(latest(company, annual, interim, quote, _fx_book(ctx, company, quote), ctx.chart,
-                     ctx.mapping, today=market.now().date()))
+                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
 

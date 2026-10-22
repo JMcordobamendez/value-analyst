@@ -1,6 +1,6 @@
 import json
 import socket
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -100,3 +100,16 @@ def test_latest_lists_an_ambiguous_stored_ticker_with_exit_code_2(capsys, tmp_pa
     store.close()
     code, out = run(capsys, env, "latest", "DUP")
     assert code == 2 and out["error"] == "ambiguous"
+
+
+def test_the_day_given_to_latest_is_the_exchange_day_not_the_utc_one(capsys, tmp_path, monkeypatch):
+    env = env_for(tmp_path, interim=True)
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    seen = []
+    import valor.cli as cli
+
+    real = cli.latest
+    monkeypatch.setattr(cli, "latest", lambda *a, **kw: (seen.append(kw["today"]), real(*a, **kw))[1])
+    monkeypatch.setattr(market, "now", lambda: datetime(2026, 10, 22, 2, 0, tzinfo=UTC))
+    run(capsys, env, "latest", "ACME")
+    assert seen == [date(2026, 10, 21)]  # 02:00 UTC is still the evening before in New York

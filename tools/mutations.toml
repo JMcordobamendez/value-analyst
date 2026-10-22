@@ -2223,8 +2223,12 @@ note = "metrics shows five years by default"
 [[mutation]]
 task = 10
 file = "src/valor/cli.py"
-old = 'raise CliError(exc.code, str(exc)) from exc'
-new = 'raise CliError("usage", str(exc)) from exc'
+old = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc'''
+new = '''                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+    except AnalysisError as exc:
+        raise CliError("usage", str(exc)) from exc'''
 tests = ["tests/test_metrics_cli.py"]
 note = "every error of the analysis is reported as a usage error"
 
@@ -2826,3 +2830,11 @@ old = '''found.value is None and found.reason == NOT_TAGGED:'''
 new = '''found.value is None:'''
 tests = ["tests/test_latest.py"]
 note = "a conflicting or ambiguous optional line of the last year counts as absent"
+
+[[mutation]]
+task = 12
+file = "src/valor/cli.py"
+old = "                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))"
+new = "                     ctx.mapping, today=market.now().date()))"
+tests = ["tests/test_latest_cli.py"]
+note = "valor latest takes the UTC day instead of the exchange day"
