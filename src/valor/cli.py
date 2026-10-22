@@ -41,6 +41,7 @@ from valor.overrides import (
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
+from valor.report import report_tables, restrict_years
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 
@@ -529,41 +530,53 @@ def _entry(ctx: Context, company: Company) -> Entry:
                  _fx_book(ctx, company, quote))
 
 
-def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
-    """Read command: the company and its peers side by side, from stored data only. A peer that
-    was never fetched (or that no stored data covers) appears as not covered, with the reason."""
-    own = _resolve_stored(ctx, args.company)
-    entries = [_entry(ctx, own)]
-    seen = {own.company_id}
+def _peers(ctx: Context, own: Company, refs: Sequence[str]) -> tuple[list[Entry], list[dict[str, str]]]:
+    """The peers that are in the store and, for the others, the reason they are not covered. A peer
+    that is the company itself or is named twice is a duplicate; a ref given twice is listed once."""
+    entries: list[Entry] = []
     not_covered: list[dict[str, str]] = []
-    for ref in args.peers:
+    seen = {own.company_id}
+    for ref in refs:
         try:
             peer = _resolve_stored(ctx, ref)
         except CliError as exc:
             if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
                 raise
-            if all(n["company"] != ref for n in not_covered):  # a ref given twice is listed once
+            if all(n["company"] != ref for n in not_covered):
                 not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
             continue
-        if peer.company_id in seen:  # the company itself, or a peer named twice
+        if peer.company_id in seen:
             not_covered.append({"company": ref, "reason": "duplicate"})
             continue
         seen.add(peer.company_id)
         entries.append(_entry(ctx, peer))
+    return entries, not_covered
+
+
+def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: the company and its peers side by side, from stored data only. A peer that
+    was never fetched (or that no stored data covers) appears as not covered, with the reason."""
+    own = _resolve_stored(ctx, args.company)
+    peers, not_covered = _peers(ctx, own, args.peers)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
-        _emit(compare(entries, not_covered, today=today))
+        _emit(compare([_entry(ctx, own), *peers], not_covered, today=today))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
+
+
+def _min_revenue(args: argparse.Namespace) -> Decimal:
+    minimum = _decimal_arg(args.min_revenue_eur, "--min-revenue-eur")
+    if minimum <= 0:
+        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
+    return minimum
 
 
 def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the seven defensive criteria of Graham from the stored figures, quote and
     exchange rates. It never touches the network."""
     company = _resolve_stored(ctx, args.company)
-    minimum = _decimal_arg(args.min_revenue_eur, "--min-revenue-eur")
-    if minimum <= 0:
-        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
+    minimum = _min_revenue(args)
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
@@ -572,6 +585,36 @@ def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
                      min_revenue_eur=minimum))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
+
+
+def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: every table of the report as Markdown, from the same calls as ``metrics``,
+    ``graham``, ``latest`` and ``compare``, so that the note can be checked against it."""
+    company = _resolve_stored(ctx, args.company)
+    minimum = _min_revenue(args)
+    main_entry = _entry(ctx, company)
+    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+    peers, not_covered = _peers(ctx, company, args.peers)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        analysis = analyse(company, main_entry.facts, main_entry.quote, main_entry.fx,
+                           years=args.years, today=today, fcf_window=args.fcf_window,
+                           lynch=args.lynch)
+        defensive = graham(company, main_entry.facts, main_entry.quote, main_entry.fx, today=today,
+                           min_revenue_eur=minimum)
+        recent = latest(company, main_entry.facts, interim, main_entry.quote, main_entry.fx,
+                        ctx.chart, ctx.mapping, today=today)
+        comparison = (compare([main_entry, *peers], not_covered, today=today, years=args.years)
+                      if args.peers else None)
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
+    tables = report_tables(analysis, accounts, defensive, recent, comparison)
+    out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
+                           "markdown": "\n\n".join(tables.values())}
+    if not recent["available"]:
+        out["latest_note"] = recent["note"]
+    _emit(out)
 
 
 # ---- entry point -----------------------------------------------------------------------------
@@ -661,6 +704,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
                    help="the size criterion, in millions of euros (default 2000)")
     s.set_defaults(func=cmd_graham)
+    s = sub.add_parser("report-tables", help="every table of the report as deterministic Markdown")
+    s.add_argument("company")
+    s.add_argument("--peers", nargs="*", default=[],
+                   help="companies already fetched (an option here; `valor compare` takes them "
+                        "as arguments)")
+    s.add_argument("--years", type=_years, default=10)
+    s.add_argument("--fcf-window", type=int, help="as in `valor metrics`")
+    s.add_argument("--lynch", help="as in `valor metrics`")
+    s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
+                   help="as in `valor graham`")
+    s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     return p

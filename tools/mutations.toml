@@ -4176,3 +4176,209 @@ old = '''(interest.value is not None and interest.value > 0)'''
 new = '''(interest.value is not None and interest.value >= 0)'''
 tests = ["tests/test_graham.py"]
 note = "an interest of exactly zero blocks the assumed zero debt"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "return {name: built[name] for name in TABLE_ORDER if name in built}"
+new = "return built"
+tests = ["tests/test_report.py"]
+note = "the tables do not come in report order, the restatements go last"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''for skipped in result["not_covered"]]'''
+new = '''for skipped in result["not_covered"][:0]]'''
+tests = ["tests/test_report.py"]
+note = "the comparison does not say which companies it could not cover"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''if latest["year_to_date"]:'''
+new = "if False:"
+tests = ["tests/test_report.py"]
+note = "the year-to-date table is never built"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''.get("holds_in_available_years") is True:'''
+new = '''.get("holds_in_available_years") is not None:'''
+tests = ["tests/test_report.py"]
+note = "a short history that does not hold in the years we have is called covered"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''if criterion["verdict"] == "unknown" and ('''
+new = '''if criterion["verdict"] != "pass" and ('''
+tests = ["tests/test_report.py"]
+note = "a covered criterion is shown for any verdict that is not a pass"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''({len(years)})" if years else NO_VALUE'''
+new = '''({len(years) - 1})" if years else NO_VALUE'''
+tests = ["tests/test_report.py"]
+note = "the count of years of a criterion is off by one"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''else NO_VALUE
+        rows.append([clean(criterion["label"])'''
+new = '''else ""
+        rows.append([clean(criterion["label"])'''
+tests = ["tests/test_report.py"]
+note = "a criterion with no years has an empty cell, not a dash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"per": "times", "ev_ebit"'''
+new = '''"per": "pct", "ev_ebit"'''
+tests = ["tests/test_report.py"]
+note = "the PER of the comparison is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"millions" if row["kind"] == "amount"'''
+new = '''"pct" if row["kind"] == "amount"'''
+tests = ["tests/test_report.py"]
+note = "the amounts of the comparison are shown as percentages"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "LTM_ROWS = 7"
+new = "LTM_ROWS = 6"
+tests = ["tests/test_report.py"]
+note = "the last twelve months lose the free cash flow row"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''if change else ""])'''
+new = '''if False else ""])'''
+tests = ["tests/test_report.py"]
+note = "the change column of the latest period is empty"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "period.get('start') or '?'"
+new = "period.get('start') or ''"
+tests = ["tests/test_report.py"]
+note = "an unknown start of a period is shown as nothing"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "if str(y) in keep]"
+new = "if True]"
+tests = ["tests/test_report.py"]
+note = "the accounts keep years the metrics do not show"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "if y in keep}"
+new = "if True}"
+tests = ["tests/test_report.py"]
+note = "the lines of the accounts keep years that were cut"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "{clean(report['form'])} {clean(report['filing_fp'])}"
+new = "{clean(report['filing_fp'])} {clean(report['form'])}"
+tests = ["tests/test_report.py"]
+note = "the report is named with its period before its form"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = "if args.peers else None)"
+new = "if True else None)"
+tests = ["tests/test_report_cli.py"]
+note = "a report without peers still has a comparison"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''if not recent["available"]:'''
+new = "if False:"
+tests = ["tests/test_report_cli.py"]
+note = "the note that says there is no interim report is never emitted"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''"\n\n".join(tables.values())}'''
+new = '''"\n".join(tables.values())}'''
+tests = ["tests/test_report_cli.py"]
+note = "the tables are not separated by a blank line in the markdown"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''min_revenue_eur=minimum)
+        recent = latest('''
+new = '''min_revenue_eur=MIN_REVENUE_EUR)
+        recent = latest('''
+tests = ["tests/test_report_cli.py"]
+note = "the report ignores the minimum revenue asked for"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''lynch=args.lynch)
+        defensive'''
+new = '''lynch=None)
+        defensive'''
+tests = ["tests/test_report_cli.py"]
+note = "the report ignores the Lynch category asked for"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''fcf_window=args.fcf_window,
+                           lynch'''
+new = '''fcf_window=None,
+                           lynch'''
+tests = ["tests/test_report_cli.py"]
+note = "the report ignores the FCF window asked for"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''    if peer.company_id in seen:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_report_cli.py"]
+note = "the company itself or a repeated peer is compared with itself"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''            if all(n["company"] != ref for n in not_covered):
+'''
+new = '''            if True:
+'''
+tests = ["tests/test_report_cli.py"]
+note = "a missing peer named twice is listed twice"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''analysis["fiscal_years"])
+    tables'''
+new = '''[f["fiscal_year"] for f in []])
+    tables'''
+tests = ["tests/test_report_cli.py"]
+note = "the accounts are not cut to the years of the metrics"

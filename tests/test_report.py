@@ -12,14 +12,20 @@ from valor.cli import main
 from valor.report import (
     ASC606_NOTE,
     METRIC_GROUPS,
+    TABLE_ORDER,
     Notes,
     accounts_tables,
     cell_years,
+    compare_table,
     crosses_asc606,
     figure,
+    graham_table,
+    latest_tables,
     market_table,
     metrics_tables,
+    report_tables,
     restatements_table,
+    restrict_years,
     spanish,
     stability_table,
     summary_figures,
@@ -983,3 +989,176 @@ def test_a_shares_original_of_unknown_basis_is_scaled_to_millions():
                                   "restated_in": "A2023"}}}})
     assert "| Shares | 2022 | 380,0 ✓S [1] | 4.272,0 ✓R | A2022 | A2023 |" in (
         restatements_table(stub))
+
+
+def latest_stub(ytd=True):
+    keys = ("revenue", "gross_profit", "ebit", "net_profit_attrib", "cfo", "capex",
+            "fcf_before_split")
+    margins = ("gross_profit_margin", "ebit_margin", "net_profit_attrib_margin")
+    lines = {k: {"current": cell(120_000_000), "prior": cell(100_000_000), "change": cell("0.2")}
+             for k in keys}
+    lines.update({k: {"current": cell("0.4"), "prior": cell("0.45")} for k in margins})
+    block = {"period": {"months": 3, "start": "2022-07-01", "end": "2022-09-30"},
+             "prior_period": {"months": 3, "start": "2021-07-01", "end": "2021-09-30"},
+             "lines": lines}
+    return {"available": True, "currency": "USD",
+            "report": {"form": "10-Q", "filing_fp": "Q3", "filed": "2022-08-01"},
+            "quarter": block, "year_to_date": block if ytd else None,
+            "ltm": {"period": {"start": "2021-10-01", "end": "2022-09-30"},
+                    "lines": {k: cell(440_000_000) for k in keys}}}
+
+
+def test_the_latest_period_tables_say_which_report_and_that_it_is_unaudited():
+    tables = latest_tables(latest_stub())
+    assert list(tables) == ["latest_quarter", "latest_ytd", "latest_ltm"]
+    assert tables["latest_quarter"].splitlines()[1] == (
+        "**Trimestre 2022-07-01..2022-09-30 frente a 2021-07-01..2021-09-30 (informe 10-Q Q3, "
+        "presentado 2022-08-01; cifras intermedias no auditadas)**")
+    assert tables["latest_ytd"].splitlines()[1].startswith("**Acumulado 2022-07-01..2022-09-30")
+    assert "| Ventas | 120,0 ✓ | 100,0 ✓ | 20,0 % ✓ |" in tables["latest_quarter"]
+    assert "| Margen bruto | 40,0 % ✓ | 45,0 % ✓ |  |" in tables["latest_quarter"]
+    assert tables["latest_ltm"].splitlines()[1] == (
+        "**Últimos doce meses 2021-10-01..2022-09-30 (millones de USD)**")
+    assert "| Ventas | 440,0 ✓ |" in tables["latest_ltm"]
+    assert "| FCF antes de la separación | 440,0 ✓ |" in tables["latest_ltm"]
+    assert "Margen" not in tables["latest_ltm"]  # the LTM has no margins
+    assert list(latest_tables(latest_stub(ytd=False))) == ["latest_quarter", "latest_ltm"]
+    assert latest_tables({"available": False, "note": "no interim"}) == {}
+
+
+def test_a_latest_figure_that_is_missing_has_its_footnote_and_an_unknown_start_is_said():
+    stub = latest_stub()
+    stub["quarter"]["lines"]["ebit"]["current"] = cell(None, reason="not_reported_in_period")
+    stub["quarter"]["lines"]["ebit"]["change"] = cell(None, reason="input_missing:ebit[quarter]")
+    stub["quarter"]["prior_period"] = {"months": 3, "start": None, "end": None}
+    text = latest_tables(stub)["latest_quarter"]
+    assert "| EBIT | — [1] | 100,0 ✓ | — [2] |" in text
+    assert "- [1] not_reported_in_period" in text and "- [2] input_missing:ebit[quarter]" in text
+    assert "frente a ?..?" in text
+
+
+def test_the_accounts_are_cut_to_the_years_the_metrics_show():
+    full = accounts_stub()
+    cut = restrict_years(full, [2023])
+    assert cut["fiscal_years"] == [2023]
+    assert all(set(line["values"]) == {"2023"} for line in cut["lines"])
+    assert "2022" not in accounts_tables(cut)["accounts_is"]
+    assert full["fiscal_years"] == [2022, 2023] and "2022" in full["lines"][0]["values"]  # intact
+    assert restrict_years(full, ["2022", "2023"]) == full
+
+
+def graham_stub():
+    def crit(id_, label, verdict, why=None, years=(), holds=None):
+        figures = {} if holds is None else {"holds_in_available_years": holds}
+        return {"id": id_, "label": label, "verdict": verdict, "why": why, "years": list(years),
+                "figures": figures}
+
+    short = "insufficient_history:"
+    criteria = [
+        crit("size", "Tamaño", "pass", years=[2023]),
+        crit("dividends", "Dividendos", "unknown", short + "12_of_20_years", range(2012, 2024),
+             holds=True),
+        crit("earnings", "Beneficios", "unknown", short + "9_of_10_years", range(2015, 2024),
+             holds=True),
+        crit("eps_growth", "Crecimiento", "fail", short + "9_of_12_years,fails_in:[2016]",
+             range(2015, 2024), holds=False),
+        crit("liquidity", "Liquidez", "fail", "fails:current_ratio>=2", [2023]),
+        crit("price_book", "Valor contable", "fail", "per_x_pb=30", [2023]),
+        crit("per", "PER", "unknown", "per_share_refused:share_count_check:jump", [2023]),
+        crit("gaps", "Huecos", "unknown", short + "4_of_10_years,no_figure_in:[2021]",
+             range(2020, 2024), holds=False),
+        crit("a", "A", "unknown", "cannot_check:a", [2023]),
+        crit("b", "B", "unknown", "cannot_check:b", [2023])]
+    covered = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
+    count = {v: sum(c["verdict"] == v for c in criteria) for v in ("pass", "fail", "unknown")}
+    return {"criteria": criteria, "passed": count["pass"], "covered": covered,
+            "failed": count["fail"], "unknown": count["unknown"] - covered, "of": len(criteria)}
+
+
+def test_the_graham_table_lists_the_verdicts_and_the_years():
+    text = graham_table(graham_stub())
+    assert "|---|---|---|---|" in text  # every column of the table is text
+    assert "| Tamaño | Cumple |  | 2023-2023 (1) |" in text
+    # only a criterion left unknown by a short history whose years all hold is covered
+    assert ("| Dividendos | Cumple (cubierto) | insufficient_history:12_of_20_years "
+            "| 2012-2023 (12) |") in text
+    assert "| Beneficios | Cumple (cubierto) | insufficient_history:9_of_10_years | 2015-2023 (9) |" in text
+    assert ("| Huecos | Desconocido | insufficient_history:4_of_10_years,no_figure_in:[2021] "
+            "| 2020-2023 (4) |") in text
+    assert ("| Crecimiento | No cumple | insufficient_history:9_of_12_years,fails_in:[2016] "
+            "| 2015-2023 (9) |") in text
+    assert "| PER | Desconocido | per_share_refused:share_count_check:jump | 2023-2023 (1) |" in text
+    assert "| Liquidez | No cumple | fails:current_ratio>=2 | 2023-2023 (1) |" in text
+    assert "- Superados 1 de 10; cubiertos 2; no superados 3; desconocidos 4" in text
+    assert "Sin años" not in text
+    empty = graham_stub()
+    empty["criteria"][0]["years"] = []
+    assert "| Tamaño | Cumple |  | — |" in graham_table(empty)
+
+
+def test_only_an_unknown_criterion_can_be_covered():
+    stub = graham_stub()  # dividends and earnings hold in their years: both carry the figure
+    for criterion, verdict in zip(stub["criteria"][1:3], ("fail", "pass"), strict=True):
+        criterion["verdict"] = verdict  # a verdict of the engine wins over the figure beside it
+    lines = graham_table(stub).splitlines()
+    assert next(x for x in lines if x.startswith("| Dividendos")).startswith(
+        "| Dividendos | No cumple |")
+    assert next(x for x in lines if x.startswith("| Beneficios")).startswith(
+        "| Beneficios | Cumple |")
+
+
+def compare_stub():
+    return {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3},
+                          {"name": "BBB", "period_end": "2023-06-30", "years_with_data": 10}],
+            "rows": [{"id": "revenue", "label": "Ventas", "kind": "amount",
+                      "values": [cell(1_000_000_000, "Q"), cell(1_500_000_000)]},
+                     {"id": "roic", "label": "ROIC", "kind": "ratio",
+                      "values": [cell("0.12"), cell(None, reason="missing_input:ebit")]},
+                     {"id": "per", "label": "PER", "kind": "ratio",
+                      "values": [cell("12.5", "Q"), cell("9.5", "Q")]}],
+            "not_covered": [{"company": "CCC", "reason": "not_fetched: run `valor fetch CCC`"},
+                            {"company": "AAA", "reason": "duplicate"}]}
+
+
+def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
+    assert compare_table(compare_stub()) == "\n".join([
+        "<!-- valor-table:compare -->",
+        "**Competencia (importes en millones de euros)**",
+        "",
+        "| Cifra | AAA (2023-12-31; 3 años) | BBB (2023-06-30; 10 años) |",
+        "|---|---:|---:|",
+        "| Ventas | 1.000,0 Q | 1.500,0 ✓ |",
+        "| ROIC | 12,0 % ✓ | — [1] |",
+        "| PER | 12,5x Q | 9,5x Q |",
+        "",
+        "- [1] missing_input:ebit",
+        "- No cubierta: CCC (not_fetched: run `valor fetch CCC`)",
+        "- No cubierta: AAA (duplicate)",
+        "<!-- /valor-table:compare -->"])
+
+
+def full_analysis():
+    market = {"price": cell("10", "Q"), "market_cap": cell(1_000_000_000, "Q"), "ev": {},
+              "ratios": {"per": cell("12.5", "Q"), "ev_ebit": cell("9.5", "Q"),
+                         "price_book": cell("1.2", "Q")},
+              "yields": analysis_stub()["market"]["yields"]}
+    return {**analysis_stub(), "series": metrics_stub()["series"], "market": market,
+            "stability": stability_stub()}
+
+
+def test_the_tables_come_in_report_order_and_are_the_same_every_time():
+    args = (full_analysis(), accounts_stub(), graham_stub(), latest_stub(), compare_stub())
+    first, second = report_tables(*args), report_tables(*args)
+    assert first == second
+    assert list(first) == [n for n in TABLE_ORDER if n != "restatements"]  # none is restated here
+    assert list(report_tables(*args[:4], None)) == [
+        n for n in TABLE_ORDER if n not in ("compare", "restatements")]
+    no_interim = report_tables(args[0], args[1], args[2], {"available": False, "note": "x"}, None)
+    assert not any(n.startswith("latest_") for n in no_interim)
+
+
+def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
+    args = (full_analysis(), restated_accounts_stub(), graham_stub(), latest_stub(), compare_stub())
+    order = list(report_tables(*args))
+    assert order == list(TABLE_ORDER)
+    assert order[order.index("accounts_cf") + 1] == "restatements"

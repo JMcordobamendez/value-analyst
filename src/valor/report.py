@@ -437,3 +437,127 @@ def market_table(analysis: dict[str, Any]) -> str:
              *asc606_extra(years)]
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
                  rows, notes, extra)
+
+
+# ---- the latest period -----------------------------------------------------------------------
+
+LATEST_ROWS = (
+    ("revenue", "Ventas", "millions"), ("gross_profit", "Beneficio bruto", "millions"),
+    ("ebit", "EBIT", "millions"), ("net_profit_attrib", "Beneficio atribuible", "millions"),
+    ("cfo", "Caja operativa", "millions"), ("capex", "Capex", "millions"),
+    ("fcf_before_split", "FCF antes de la separación", "millions"),
+    ("gross_profit_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct"),
+    ("net_profit_attrib_margin", "Margen neto", "pct"))
+LTM_ROWS = 7  # the amounts: a margin is not built over the last twelve months
+
+
+def _span(period: dict[str, Any]) -> str:
+    return f"{period.get('start') or '?'}..{period.get('end') or '?'}"
+
+
+def _latest_comparison(name: str, title: str, block: dict[str, Any], report: dict[str, Any]) -> str:
+    notes = Notes()
+    rows = []
+    for key, label, kind in LATEST_ROWS:
+        cells = block["lines"][key]
+        change = cells.get("change")
+        rows.append([label, figure(cells["current"], kind, notes), figure(cells["prior"], kind, notes),
+                     figure(change, "pct", notes) if change else ""])
+    caption = (f"{title} {_span(block['period'])} frente a {_span(block['prior_period'])} "
+               f"(informe {clean(report['form'])} {clean(report['filing_fp'])}, presentado "
+               f"{clean(report['filed'])}; cifras intermedias no auditadas)")
+    return table(name, caption, ["Línea", "Actual", "Año anterior", "Variación"], rows, notes)
+
+
+def latest_tables(latest: dict[str, Any]) -> dict[str, str]:
+    """The quarter, the year to date (if the report is not the first quarter) and the last twelve
+    months; none when there is no interim report."""
+    if not latest.get("available"):
+        return {}
+    report, notes = latest["report"], Notes()
+    out = {"latest_quarter": _latest_comparison("latest_quarter", "Trimestre",
+                                                latest["quarter"], report)}
+    if latest["year_to_date"]:
+        out["latest_ytd"] = _latest_comparison("latest_ytd", "Acumulado", latest["year_to_date"],
+                                               report)
+    ltm = latest["ltm"]
+    rows = [[label, figure(ltm["lines"][key], kind, notes)]
+            for key, label, kind in LATEST_ROWS[:LTM_ROWS]]
+    out["latest_ltm"] = table(
+        "latest_ltm", f"Últimos doce meses {_span(ltm['period'])} (millones de {latest['currency']})",
+        ["Línea", "LTM"], rows, notes)
+    return out
+
+
+# ---- Graham and the competition --------------------------------------------------------------
+
+VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido"}
+COVERED_VERDICT = "Cumple (cubierto)"
+
+
+def _verdict_text(criterion: dict[str, Any]) -> str:
+    """A criterion that asks for more years than there are and holds in all of those we have is
+    ``unknown`` for the engine and *covered* for the reader; it is not a pass."""
+    if criterion["verdict"] == "unknown" and (
+            criterion.get("figures") or {}).get("holds_in_available_years") is True:
+        return COVERED_VERDICT
+    return VERDICTS[criterion["verdict"]]
+
+
+def graham_table(result: dict[str, Any]) -> str:
+    rows = []
+    for criterion in result["criteria"]:
+        years = criterion["years"]
+        span = f"{years[0]}-{years[-1]} ({len(years)})" if years else NO_VALUE
+        rows.append([clean(criterion["label"]), _verdict_text(criterion),
+                     clean(criterion["why"] or ""), span])
+    extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
+             f"no superados {result['failed']}; desconocidos {result['unknown']}"]
+    return table("graham", "Criterios defensivos de Graham",
+                 ["Criterio", "Resultado", "Motivo", "Años"], rows, Notes(), extra,
+                 text_columns=(1, 2, 3))
+
+
+COMPARE_KINDS = {"net_debt_ebit": "times", "interest_cover": "times", "current_ratio": "times",
+                 "per": "times", "ev_ebit": "times", "price_book": "times"}  # the rest: pct
+
+
+def compare_table(result: dict[str, Any]) -> str:
+    notes = Notes()
+    heads = [f"{clean(c['name'])} ({c['period_end']}; {c['years_with_data']} años)"
+             for c in result["companies"]]
+    rows = []
+    for row in result["rows"]:
+        kind = "millions" if row["kind"] == "amount" else COMPARE_KINDS.get(row["id"], "pct")
+        rows.append([row["label"], *(figure(cell, kind, notes) for cell in row["values"])])
+    extra = [f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
+             for skipped in result["not_covered"]]
+    return table("compare", "Competencia (importes en millones de euros)", ["Cifra", *heads], rows,
+                 notes, extra)
+
+
+def restrict_years(accounts: dict[str, Any], years: Iterable[int | str]) -> dict[str, Any]:
+    """The accounts cut to the given fiscal years, so that the accounts tables and the metrics
+    tables of one report have the same columns: a year that only appears as a comparative figure
+    of the next report has accounts but no metrics (``Grid.years`` leaves it out)."""
+    keep = {str(y) for y in years}
+    return {**accounts,
+            "fiscal_years": [y for y in accounts["fiscal_years"] if str(y) in keep],
+            "lines": [{**line, "values": {y: v for y, v in line["values"].items() if y in keep}}
+                      for line in accounts["lines"]]}
+
+
+def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any],
+                  latest: dict[str, Any], comparison: dict[str, Any] | None) -> dict[str, str]:
+    """Every table of the report by name, in report order."""
+    built: dict[str, str] = {"summary_figures": summary_figures(analysis),
+                             **accounts_tables(accounts), **metrics_tables(analysis),
+                             "metrics_stability": stability_table(analysis),
+                             "market": market_table(analysis), **latest_tables(latest),
+                             "graham": graham_table(graham)}
+    restated = restatements_table(accounts)
+    if restated is not None:
+        built["restatements"] = restated
+    if comparison is not None:
+        built["compare"] = compare_table(comparison)
+    return {name: built[name] for name in TABLE_ORDER if name in built}
