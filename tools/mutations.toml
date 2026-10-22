@@ -2262,16 +2262,17 @@ note = "the fiscal year starts after the balance sheet of two years back"
 [[mutation]]
 task = 11
 file = "src/valor/metrics/eur.py"
-old = 'begin = date.fromisoformat(before) + timedelta(days=1) if before else None'
-new = 'begin = stop - timedelta(days=364)'
+old = 'return date.fromisoformat(before) + timedelta(days=1) if before else None'
+new = 'return None'
 tests = ["tests/test_eur.py"]
 note = "the previous balance sheet date is ignored and the year is taken as 364 days"
 
 [[mutation]]
 task = 11
 file = "src/valor/metrics/eur.py"
-old = 'begin = date.fromisoformat(before) + timedelta(days=1) if before else None'
-new = 'begin = date.fromisoformat(before) + timedelta(days=1) if before else stop - timedelta(days=364)'
+old = '    return None if begin is None or begin > stop else (begin, stop)'
+new = '''    begin = begin or stop - timedelta(days=364)
+    return None if begin > stop else (begin, stop)'''
 tests = ["tests/test_eur.py"]
 note = "a year with no previous balance sheet date gets a silent 364-day window"
 
@@ -2294,8 +2295,8 @@ note = "the flags of the source figure are dropped on conversion"
 [[mutation]]
 task = 11
 file = "src/valor/metrics/eur.py"
-old = 'notes=(*val.notes, f"fx:{currency}:{rate.basis}")'
-new = 'notes=(f"fx:{currency}:{rate.basis}",)'
+old = 'notes=(*val.notes, f"fx:{currency}:{rate.basis}", *extra)'
+new = 'notes=(f"fx:{currency}:{rate.basis}", *extra)'
 tests = ["tests/test_eur.py"]
 note = "the notes of the source figure are dropped on conversion"
 
@@ -2330,3 +2331,51 @@ old = 'min(self._starts.get(f.fiscal_year, f.period_start),'
 new = 'max(self._starts.get(f.fiscal_year, f.period_start),'
 tests = ["tests/test_calc.py"]
 note = "a fiscal year starts at the latest start among its figures"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'begin = _measured_start(g, year) or _after_previous(g, year)'
+new = 'begin = _after_previous(g, year) or _measured_start(g, year)'
+tests = ["tests/test_eur.py"]
+note = "the inferred start wins over the measured one"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'begin = _measured_start(g, year) or _after_previous(g, year)'
+new = 'begin = _measured_start(g, year)'
+tests = ["tests/test_eur.py"]
+note = "the previous balance date is no longer a fallback for the start"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'return None if begin is None or begin > stop else (begin, stop)'
+new = 'return None if begin is None else (begin, stop)'
+tests = ["tests/test_eur.py"]
+note = "an inverted span is used on any path"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'return measured is not None and inferred is not None and measured != inferred'
+new = 'return measured is not None and inferred is not None'
+tests = ["tests/test_eur.py"]
+note = "a year whose measured start agrees with the previous date is noted as a change"
+
+[[mutation]]
+task = 11
+file = "src/valor/metrics/eur.py"
+old = 'return measured is not None and inferred is not None and measured != inferred'
+new = 'return False'
+tests = ["tests/test_eur.py"]
+note = "a change of fiscal year is not noted"
+
+[[mutation]]
+task = 11
+file = "src/valor/calc.py"
+old = "annual = [f for f in facts if Flag.INTERIM not in f.flags]"
+new = "annual = list(facts)"
+tests = ["tests/test_calc.py"]
+note = "interim facts enter the annual grid and pull the start of the year back"

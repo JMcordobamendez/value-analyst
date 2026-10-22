@@ -482,3 +482,15 @@ def test_apple_goodwill_is_tagged_for_2017_only_and_the_later_years_are_a_gap(ca
             out = ratio(grid, year)
             assert (out.value, out.mark) == (None, "\u2014"), (year, out)
             assert out.reason == f"missing_input:goodwill@{year}(not_tagged)"
+
+
+def test_the_fiscal_spans_of_the_real_filers_follow_their_own_calendars(capsys, tmp_path):
+    from valor.metrics.eur import fiscal_span
+
+    fetch_and_read(capsys, tmp_path / "aapl", golden_cache("AAPL"), "AAPL")
+    apple = Grid(stored_facts(tmp_path / "aapl", "sec:0000320193"))
+    assert fiscal_span(apple, 2017) == (date(2016, 9, 25), date(2017, 9, 30))
+    assert fiscal_span(apple, 2023) == (date(2022, 9, 25), date(2023, 9, 30))  # a 53-week year
+    fetch_and_read(capsys, tmp_path / "ko", golden_cache("KO"), "KO")
+    coke = Grid(stored_facts(tmp_path / "ko", "sec:0000021344"))
+    assert fiscal_span(coke, 2017) == (date(2017, 1, 1), date(2017, 12, 31))

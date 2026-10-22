@@ -268,3 +268,17 @@ def test_the_grid_knows_the_real_start_of_a_fiscal_year_from_its_duration_facts(
     assert g.period_start(2023) == "2023-07-01"  # the earliest; an instant has no start
     assert g.period_start(2022) is None and g.period_start(2030) is None
     assert Grid([fact("cash", None, "2023-12-31")]).period_start(2023) is None
+
+
+def test_only_the_annual_duration_facts_of_a_year_give_its_start():
+    def fact(year, start, end, *flags):
+        return Fact("t", "revenue", year, end, Source.SEC_XBRL, Status.OFFICIAL, value=Decimal(1),
+                    unit="USD", currency="USD", period_start=start, flags=flags)
+
+    g = Grid([fact(2023, "2023-01-01", "2023-12-31"),
+              Fact("t", "cash", 2023, "2023-06-30", Source.SEC_XBRL, Status.OFFICIAL,
+                   value=Decimal(1), unit="USD", currency="USD", period_start="2023-04-01",
+                   flags=(Flag.INTERIM,))])
+    assert g.period_start(2023) == "2023-01-01"  # the quarter does not pull it back
+    assert g.period_start(2024) is None  # the year after the only start has none
+    assert g.period_start(2022) is None

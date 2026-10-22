@@ -162,3 +162,41 @@ def test_every_gap_is_named_after_the_euro_figure():
     assert flow_eur(g(), 2023, val, "USD", FxBook({})).name == "revenue@2023_eur"
     assert balance_eur(g(), 2030, val, "USD", FxBook({})).name == "revenue@2023_eur"
     assert balance_eur(g(), 2023, val, "USD", FxBook({})).reason == "fx_unavailable:USD@2023-12-31"
+
+
+def test_the_measured_start_wins_over_the_previous_balance_date():
+    # the year-end moved from March to December: 2023 starts on 1 January, not after the old date
+    moved = dated({2022: (None, "2022-03-31"), 2023: ("2023-01-01", "2023-12-31")}, value=200)
+    assert fiscal_span(moved, 2023) == (date(2023, 1, 1), date(2023, 12, 31))
+    rows = [(date(2022, 4, 6) + timedelta(days=7 * k), D(9)) for k in range(39)]
+    rows += [(date(2023, 1, 4) + timedelta(days=7 * k), D(2)) for k in range(52)]
+    got = flow_eur(moved, 2023, moved.v("revenue", 2023), "USD", FxBook({"USD": rows}))
+    assert got.value == D(100) and got.mark == "Q"
+    assert got.notes == ("fx:USD:average 2023-01-01..2023-12-31", "fiscal_year_change:2023")
+
+
+def test_a_measured_start_that_agrees_with_the_previous_date_adds_no_note():
+    same = dated({2022: (None, "2022-12-31"), 2023: ("2023-01-01", "2023-12-31")}, value=150)
+    got = flow_eur(same, 2023, same.v("revenue", 2023), "USD", alternating())
+    assert got.value == D(100)
+    assert got.notes == ("fx:USD:average 2023-01-01..2023-12-31",)
+
+
+def test_the_guard_holds_on_every_path():
+    # measured start after the end: a gap, not a window
+    late = dated({2023: ("2024-01-01", "2023-12-31")})
+    assert fiscal_span(late, 2023) is None
+    got = flow_eur(late, 2023, late.v("revenue", 2023), "USD", alternating())
+    assert got.reason == "fiscal_start_unknown:2023"
+    # the previous date is not before this one, but the year's own start is known: it is used
+    odd = dated({2022: (None, "2023-12-31"), 2023: ("2023-01-01", "2023-12-31")})
+    assert fiscal_span(odd, 2023) == (date(2023, 1, 1), date(2023, 12, 31))
+    got = flow_eur(odd, 2023, odd.v("revenue", 2023), "USD", alternating())
+    assert got.notes[-1] == "fiscal_year_change:2023"
+
+
+def test_the_change_note_is_only_for_a_conversion_that_used_a_window():
+    moved = dated({2022: (None, "2022-03-31"), 2023: ("2023-01-01", "2023-12-31")})
+    assert flow_eur(moved, 2023, moved.v("revenue", 2023), "EUR", FxBook({})).notes == ()
+    assert balance_eur(moved, 2023, moved.v("revenue", 2023), "USD", alternating()).notes == (
+        "fx:USD:closing 2023-12-27",)
