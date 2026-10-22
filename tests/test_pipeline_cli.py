@@ -1592,3 +1592,20 @@ def test_pipeline_wires_interim_tagging_into_the_annual_derivation(capsys, tmp_p
     debt = lines["st_debt"]["2021"]
     assert debt["value"] == "7000000" and debt["mark"] == "✓J"
     assert debt["detail"]["absent"] == ["short_term_borrowings"]
+
+
+def test_fetch_records_the_present_of_the_company_for_the_market_metrics(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    from pathlib import Path
+
+    from valor.store import Store
+
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    try:
+        detail = store.company("ACME").detail
+    finally:
+        store.close()
+    assert detail["last_annual"] == {"accession": ACCN[2021], "filed": FILED[2021],
+                                     "period_end": "2021-09-30", "form": "10-K"}
+    assert detail["cover_count"] == {"status": "not_available"}
+    assert detail["basis_events"] == []

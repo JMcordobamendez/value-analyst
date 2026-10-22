@@ -8,7 +8,9 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from valor.basis import detect_basis_events
 from valor.chart import Chart, Mapping
+from valor.cover import cover_count, last_annual_report
 from valor.derive import derive
 from valor.documents import DocumentTooDeep, DocumentTooLarge, store_document
 from valor.http import CachedFetcher, FetchError, SourceRefused
@@ -307,6 +309,8 @@ def _store_run(
             "label_collisions": {str(k): [e.isoformat() for e in v]
                                  for k, v in sorted(result.label_collisions.items())},
             "currency_tie": list(result.currency_tie),
+            "cover_count": cover_count(raw_all), "last_annual": last_annual_report(raw_all),
+            "basis_events": detect_basis_events(raw_all, result.labels, facts),
         }))
     store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *interim_facts])
     store.replace_gaps(company_id, gaps)

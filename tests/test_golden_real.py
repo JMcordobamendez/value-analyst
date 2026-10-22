@@ -19,6 +19,7 @@ from golden_support import (
     fetch_and_read,
     gaps_of,
     golden_cache,
+    stored_company,
     stored_facts,
 )
 from golden_tables import (
@@ -304,3 +305,23 @@ def test_coca_cola_total_liabilities_are_assets_minus_total_equity(capsys, tmp_p
     for year in (2021, 2022, 2023):
         assert not_checked[year]["outcome"] == "not_checked", not_checked[year]
         assert "total_liabilities" in not_checked[year]["detail"], not_checked[year]
+
+
+def test_the_real_companies_record_their_cover_count_their_last_10k_and_their_asc_842_year(
+        capsys, tmp_path):
+    """Apple adopted ASC 842 on the first day of fiscal 2020 (its first balance sheet with
+    operating-lease right-of-use assets is September 2020); Coca-Cola adopted it on 1 January
+    2019. Both are in the filings, not in a list."""
+    for ticker, first_year, period_end in (("AAPL", 2020, "2020-09-26"),
+                                           ("KO", 2019, "2019-12-31")):
+        data = tmp_path / ticker
+        data.mkdir()
+        fetch_and_read(capsys, data, golden_cache(ticker), ticker)
+        detail = stored_company(data, ticker).detail
+        [event] = detail["basis_events"]
+        assert (event["id"], event["first_fiscal_year"], event["period_end"]) == (
+            "asc842", first_year, period_end)
+        assert detail["cover_count"]["status"] == "ok"
+        assert Decimal(detail["cover_count"]["shares"]) > 10**9
+        assert detail["last_annual"]["form"] == "10-K"
+        assert detail["last_annual"]["filed"] <= "2026-10-21"
