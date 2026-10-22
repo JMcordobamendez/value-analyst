@@ -39,6 +39,7 @@ from valor.basis import BASIS_LINES
 from valor.calc import Grid, from_fact
 from valor.http import CachedFetcher
 from valor.metrics.blocks import invested_capital, liquid, net_debt
+from valor.metrics.capex import fcf, maintenance_capex
 from valor.metrics.returns import roic
 from valor.sec.client import URL_FACTS, SecClient
 from valor.sec.facts import is_standard_concept
@@ -389,6 +390,18 @@ def test_apple_2018_roic_counts_the_2017_marketable_securities_in_its_opening_ba
     out = roic(grid, 2018)
     assert abs(out.value - expected) < Decimal("1e-12"), out
     assert q(out, 4) == Decimal("0.3499")
+
+
+def test_apple_2021_maintenance_capex_is_set_by_the_floor_and_says_so(capsys, tmp_path):
+    fetch_and_read(capsys, tmp_path, golden_cache("AAPL"), "AAPL")
+    grid = Grid(stored_facts(tmp_path, "sec:0000320193"))
+    out = maintenance_capex(grid, 2021)
+    # millions: the growth estimate (11036) eats the capex (11085), so the floor, half of the
+    # 9500 depreciation, sets it
+    assert out.value == Decimal(4750) * 10**6 and out.detail["binding"] == "floor"
+    assert out.detail["capex"] == str(Decimal(11085) * 10**6)
+    assert "floor_binds" in out.notes and "floor_binds" in fcf(grid, 2021).notes
+    assert "floor_binds" not in maintenance_capex(grid, 2022).notes  # growth sets 2022
 
 
 def test_coca_cola_2021_marketable_securities_is_an_ambiguous_concept_gap_not_a_zero(

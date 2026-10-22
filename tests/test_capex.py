@@ -142,3 +142,67 @@ def test_a_conflicting_capex_is_never_replaced_by_zero():
               "capex_ppe": [-90, C(None, Status.CONFLICT, reason="conflict:concepts")]},
              years=Y)
     assert total_capex(g, 2023).reason == "missing_input:capex_ppe@2023(conflict:concepts)"
+
+
+def test_a_negative_fallback_floor_is_not_meaningful_and_never_a_negative_maintenance():
+    g = grid({"revenue": [800, 2000], "ppe_net": [280, 700], "capex_ppe": [-90, -100],
+              "da_total": [100, 100], "amort_acquired_intangibles": [300, 300]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.value is None and out.status == Status.NOT_MEANINGFUL
+    assert out.reason == "input_not_meaningful:capex_floor@2023(non_positive_depreciation)"
+    assert "floor_exceeds_capex" not in out.notes
+
+
+def test_a_zero_ppe_depreciation_is_not_a_floor():
+    g = grid({"revenue": [800, 2000], "ppe_net": [280, 700], "capex_ppe": [-90, -100],
+              "dep_ppe": [0, 0]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.status == Status.NOT_MEANINGFUL
+    assert out.reason == "input_not_meaningful:capex_floor@2023(non_positive_depreciation)"
+
+
+def test_a_net_capex_refund_is_not_meaningful_and_not_a_floor_exceeds_capex_case():
+    g = grid({"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, 50],
+              "dep_ppe": [45, 50]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.status == Status.NOT_MEANINGFUL and out.reason == "negative_capex"
+    assert "floor_exceeds_capex" not in out.notes
+
+
+def test_a_floor_equal_to_the_capex_is_not_an_excess():
+    g = grid({"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -30],
+              "dep_ppe": [45, 60]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.value == 30 and out.detail["binding"] == "floor"
+    assert Flag.JUDGEMENT not in out.flags and "floor_exceeds_capex" not in out.notes
+
+
+def test_a_tie_between_the_residual_and_the_floor_is_labelled_growth():
+    out = maintenance_capex(base(dep_ppe=[45, 58]), 2023)  # 100 - 71 = 29 = 0.5 x 58
+    assert out.value == 29 and out.detail["binding"] == "growth"
+    assert "floor_binds" not in out.notes
+
+
+def test_the_floor_binding_is_a_note_and_travels_to_the_fcf_and_not_to_the_judgement():
+    g = base(dep_ppe=[45, 100], cfo=[140, 150])
+    out = maintenance_capex(g, 2023)
+    assert out.detail["binding"] == "floor" and "floor_binds" in out.notes
+    assert Flag.JUDGEMENT not in out.flags
+    assert "floor_binds" in fcf(g, 2023).notes
+    assert "floor_binds" not in maintenance_capex(base(), 2023).notes
+
+
+def test_with_only_the_closing_intangibles_balance_the_fallback_applies_and_is_flagged():
+    g = base(capex_intangibles=[-15, -20], other_intangibles=[None, 120])
+    out = maintenance_capex(g, 2023)
+    assert out.value == D("49") and "growth_capex_on_total_capex_with_ppe_ratio" in out.notes
+    g2 = base(capex_intangibles=[-15, -20], other_intangibles=[80, None])
+    assert maintenance_capex(g2, 2023).value == D("49")
+
+
+def test_a_non_positive_closing_revenue_makes_the_ratio_meaningless():
+    g = grid({"revenue": [800, 0], "ppe_net": [280, 300], "capex_ppe": [-90, -100],
+              "dep_ppe": [45, 50]}, years=Y)
+    out = maintenance_capex(g, 2023)
+    assert out.status == Status.NOT_MEANINGFUL
+    assert out.reason == "input_not_meaningful:growth_capex@2023(denominator<=0:revenue)"

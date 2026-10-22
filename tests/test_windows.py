@@ -60,6 +60,44 @@ def test_the_judgement_window_is_flagged_and_has_a_minimum_of_seven_years():
     assert out["judgement"].value == 65 and Flag.JUDGEMENT in out["judgement"].flags
     assert out["judgement"].detail["years_used"] == list(range(2016, 2024))
     assert WINDOW_MIN == 7
-    for bad in (6, 11):
-        with pytest.raises(ValueError, match="between 7 and 10"):
-            normalised("fcf", per_year, judgement=bad)
+    with pytest.raises(ValueError, match="at least 7"):
+        normalised("fcf", per_year, judgement=6)
+
+
+def test_a_judgement_window_of_exactly_seven_or_of_every_year_is_accepted():
+    per_year = series({y: (y - 2013) * 10 for y in range(2014, 2024)})
+    assert normalised("fcf", per_year, judgement=7)["judgement"].value == 70
+    whole = normalised("fcf", per_year, judgement=10)["judgement"]
+    assert whole.value == 55 and Flag.JUDGEMENT in whole.flags
+
+
+def test_a_history_too_short_for_the_judgement_window_is_a_gap_not_an_error():
+    per_year = series({y: 10 for y in range(2014, 2024)})
+    out = normalised("fcf", per_year, judgement=11)["judgement"]
+    assert out.value is None and out.reason.startswith("insufficient_history")
+    assert Flag.JUDGEMENT not in out.flags and out.detail["years_used"] == []
+    five = series({y: 10 for y in range(2019, 2024)})
+    assert normalised("fcf", five, judgement=7)["judgement"].value is None
+
+
+def test_a_judgement_window_shortened_by_years_without_report_is_a_gap():
+    keys = {y: missing(f"fcf@{y}", "insufficient_history:ppe_net@2017") for y in range(2014, 2018)}
+    keys.update(series({y: 10 for y in range(2018, 2024)}))  # 6 real years, 10 keys
+    out = normalised("fcf", keys, judgement=8)["judgement"]
+    assert out.value is None and out.reason.startswith("insufficient_history")
+    assert Flag.JUDGEMENT not in out.flags
+
+
+def test_the_years_used_of_a_voided_window_are_none():
+    hole = {2019: 10, 2020: missing("fcf@2020", "missing_input:cfo@2020(not_tagged)"),
+            2021: 20, 2022: 30, 2023: 40}
+    assert normalised("fcf", series(hole))["last5"].detail["years_used"] == []
+
+
+def test_the_windows_need_consecutive_fiscal_years():
+    gappy = series({2015: 10, 2017: 10, 2019: 10, 2021: 10, 2022: 10, 2023: 10})
+    out = normalised("fcf", gappy, judgement=7)
+    for key in ("last5", "full", "judgement"):
+        assert out[key].value is None
+        assert out[key].reason == "non_contiguous_years:fcf(2016,2018,2020)"
+        assert out[key].detail["years_used"] == []

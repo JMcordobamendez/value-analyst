@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
-from valor.calc import Grid, Val, calc, div
+from valor.calc import Grid, NotMeaningful, Val, calc, div
 from valor.model import NOT_TAGGED, Flag
 
 FLOOR_SHARE = Decimal("0.5")  # of the depreciation of PP&E
@@ -40,6 +40,8 @@ def _growth_on(g: Grid, y: int, stock: str, name: str) -> Val:
 
 
 def growth_capex(g: Grid, y: int) -> Val:
+    """Growth capex. A closing (or opening) revenue <= 0 makes the ratio meaningless, so the result
+    is ``not_meaningful`` even when the revenue fall would cap the growth capex at 0."""
     ppe = _growth_on(g, y, "ppe_net", "growth_capex")
     if not g.tagged("capex_intangibles", y):
         return ppe
@@ -49,29 +51,42 @@ def growth_capex(g: Grid, y: int) -> Val:
     return _flagged(ppe, "growth_capex_on_total_capex_with_ppe_ratio")
 
 
+def _half(depreciation: Decimal) -> Decimal:
+    if depreciation <= 0:  # a floor of zero or less is no floor
+        raise NotMeaningful("non_positive_depreciation")
+    return FLOOR_SHARE * depreciation
+
+
 def capex_floor(g: Grid, y: int) -> Val:
     name = f"capex_floor@{y}"
     if g.v("dep_ppe", y).reason == NOT_TAGGED:
-        return calc(name, lambda total, acquired, other, rou: FLOOR_SHARE * (total - acquired - other - rou),
+        return calc(name, lambda total, acquired, other, rou: _half(total - acquired - other - rou),
                     g.v("da_total", y), g.opt("amort_acquired_intangibles", y),
                     g.opt("amort_other", y), g.opt("dep_rou", y),
                     flags=[Flag.JUDGEMENT], notes=["floor_from_da_total"])
-    return calc(name, lambda depreciation: FLOOR_SHARE * depreciation, g.v("dep_ppe", y))
+    return calc(name, _half, g.v("dep_ppe", y))
+
+
+def _maintenance(capex: Decimal, growth: Decimal, floor: Decimal) -> Decimal:
+    if capex < 0:  # a net refund is not an outlay to maintain anything with
+        raise NotMeaningful("negative_capex")
+    return min(capex, max(capex - growth, floor))
 
 
 def maintenance_capex(g: Grid, y: int) -> Val:
     capex, growth, floor = total_capex(g, y), growth_capex(g, y), capex_floor(g, y)
-    result = calc(f"maintenance_capex@{y}", lambda c, gr, fl: min(c, max(c - gr, fl)),
-                  capex, growth, floor, flags=[Flag.ESTIMATE])
+    result = calc(f"maintenance_capex@{y}", _maintenance, capex, growth, floor,
+                  flags=[Flag.ESTIMATE])
     if result.value is None:
         return result
     assert capex.value is not None and growth.value is not None and floor.value is not None
+    flags, notes = result.flags, result.notes
     if floor.value > capex.value:
-        binding, flags, notes = "capex", result.flags | {Flag.JUDGEMENT}, (
-            *result.notes, "floor_exceeds_capex")
+        binding, flags, notes = "capex", flags | {Flag.JUDGEMENT}, (*notes, "floor_exceeds_capex")
+    elif capex.value - growth.value >= floor.value:
+        binding = "growth"
     else:
-        binding = "growth" if capex.value - growth.value >= floor.value else "floor"
-        flags, notes = result.flags, result.notes
+        binding, notes = "floor", (*notes, "floor_binds")
     detail = {"capex": _plain(capex.value), "growth": _plain(growth.value),
               "floor": _plain(floor.value), "binding": binding}
     return replace(result, flags=flags, notes=notes, detail=detail)

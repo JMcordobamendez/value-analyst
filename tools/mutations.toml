@@ -791,7 +791,6 @@ new = '{ concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true, tie
 tests = ["tests/test_chart.py"]
 note = "the pre-2018 non-current concept ties with the debt-only variant instead of ranking last"
 
-
 [[mutation]]
 task = 8
 file = "src/valor/metrics/capex.py"
@@ -811,16 +810,16 @@ note = "the growth ratio uses only the closing year"
 [[mutation]]
 task = 8
 file = "src/valor/metrics/capex.py"
-old = 'lambda c, gr, fl: min(c, max(c - gr, fl))'
-new = 'lambda c, gr, fl: max(c - gr, fl)'
+old = 'return min(capex, max(capex - growth, floor))'
+new = 'return max(capex - growth, floor)'
 tests = ["tests/test_capex.py"]
 note = "the maintenance capex may exceed the capex when the floor does"
 
 [[mutation]]
 task = 8
 file = "src/valor/metrics/capex.py"
-old = 'lambda c, gr, fl: min(c, max(c - gr, fl))'
-new = 'lambda c, gr, fl: min(c, c - gr)'
+old = 'return min(capex, max(capex - growth, floor))'
+new = 'return min(capex, capex - growth)'
 tests = ["tests/test_capex.py"]
 note = "the floor is ignored"
 
@@ -875,7 +874,95 @@ note = "leading years without a report no longer shorten the window"
 [[mutation]]
 task = 8
 file = "src/valor/metrics/windows.py"
-old = 'if not WINDOW_MIN <= judgement <= len(years):'
-new = 'if not 1 <= judgement <= len(years):'
+old = 'if judgement is not None and judgement < WINDOW_MIN:'
+new = 'if judgement is not None and judgement < 1:'
 tests = ["tests/test_windows.py"]
 note = "a judgement window shorter than seven years is accepted"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'if g.tagged("other_intangibles", y - 1) and g.tagged("other_intangibles", y):'
+new = 'if g.tagged("other_intangibles", y - 1) or g.tagged("other_intangibles", y):'
+tests = ["tests/test_capex.py"]
+note = "one intangibles balance is enough to split the growth capex"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'if floor.value > capex.value:'
+new = 'if floor.value >= capex.value:'
+tests = ["tests/test_capex.py"]
+note = "a floor equal to the capex counts as exceeding it"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'elif capex.value - growth.value >= floor.value:'
+new = 'elif capex.value - growth.value > floor.value:'
+tests = ["tests/test_capex.py"]
+note = "a tie between residual and floor is labelled floor"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = 'if judgement is not None and judgement < WINDOW_MIN:'
+new = 'if judgement is not None and judgement <= WINDOW_MIN:'
+tests = ["tests/test_windows.py"]
+note = "a judgement window of exactly seven years is refused"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = 'if len(years) < size:'
+new = 'if len(years) <= size:'
+tests = ["tests/test_windows.py"]
+note = "a judgement window of every year is refused"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'div(stock1, revenue1, "revenue")'
+new = 'div(stock1, max(revenue1, Decimal(1)), "revenue")'
+tests = ["tests/test_capex.py"]
+note = "a non-positive closing revenue is accepted"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'binding, notes = "floor", (*notes, "floor_binds")'
+new = 'binding = "floor"'
+tests = ["tests/test_capex.py"]
+note = "a floor that binds leaves no note"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'if depreciation <= 0:'
+new = 'if depreciation < 0:'
+tests = ["tests/test_capex.py"]
+note = "a zero depreciation is a floor"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/capex.py"
+old = 'if capex < 0:'
+new = 'if capex < -10**12:'
+tests = ["tests/test_capex.py"]
+note = "a negative capex still gives a maintenance capex"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = 'if holes:'
+new = 'if False:'
+tests = ["tests/test_windows.py"]
+note = "holes in the fiscal years are ignored"
+
+[[mutation]]
+task = 8
+file = "src/valor/metrics/windows.py"
+old = 'if len(chosen.detail["years_used"]) < size:'
+new = 'if False:'
+tests = ["tests/test_windows.py"]
+note = "a judgement window shortened by missing reports keeps its figure and its J"
