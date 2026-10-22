@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from valor.calc import Val, calc, missing
-from valor.metrics.windows import WINDOW_MIN, mean_over, normalised
+from valor.metrics.windows import WINDOW_MIN, mean_meaningful, mean_over, normalised
 from valor.model import Flag, Status
 
 D = Decimal
@@ -146,3 +146,27 @@ def test_a_judgement_window_over_no_years_at_all_is_a_gap_that_prints_no_years()
     assert out["judgement"].detail["years_used"] == []
     assert out["last5"].reason == "insufficient_history:fcf_last5"
     assert out["last5"].detail["years_used"] == []
+
+
+def test_a_mean_of_a_ratio_leaves_out_the_years_in_which_it_means_nothing_and_says_so():
+    nm = Val("roic@2021", None, Status.NOT_MEANINGFUL, "input_not_meaningful:tax_rate@2021(x)")
+    pairs = [(2019, Val("roic@2019", D("0.10"), Status.OFFICIAL)),
+             (2020, Val("roic@2020", D("0.20"), Status.OFFICIAL)), (2021, nm),
+             (2022, Val("roic@2022", D("0.30"), Status.OFFICIAL))]
+    out = mean_meaningful("roic_avg", pairs)
+    assert out.value == D("0.2") and Flag.JUDGEMENT in out.flags
+    assert out.detail == {"years_used": [2019, 2020, 2022], "years_left_out": [2021]}
+    assert out.notes == ("left_out:2021",)
+
+
+def test_a_mean_of_a_ratio_is_still_voided_by_a_real_gap_and_needs_three_years():
+    ok = [(y, Val(f"r@{y}", D(y - 2018), Status.OFFICIAL)) for y in (2019, 2020, 2021)]
+    clean = mean_meaningful("r", ok)
+    assert clean.value == 2 and not clean.flags and clean.detail["years_left_out"] == []
+    gap = [*ok[:2], (2021, missing("r@2021", "missing_input:ebit@2021(not_tagged)"))]
+    voided = mean_meaningful("r", gap)
+    assert voided.reason == "missing_input:ebit@2021(not_tagged)"
+    assert voided.detail.get("years_used") == []
+    short = mean_meaningful("r", ok[:2])
+    assert short.reason == "insufficient_history:needs_3_meaningful_years"
+    assert short.detail.get("years_used") == []

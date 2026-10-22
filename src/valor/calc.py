@@ -160,6 +160,11 @@ class Grid:
         self.years: list[int] = sorted(covered)  # the years with a report
         self.first_year: int | None = self.years[0] if self.years else None
         self.events = [dict(e) for e in basis_events]
+        self._ends: dict[int, str] = {}
+        for f in annual:  # a year displaced by a label collision has no figure, hence no date
+            if f.reason != NO_FILING_FOR_YEAR:
+                self._ends[f.fiscal_year] = max(self._ends.get(f.fiscal_year, f.period_end),
+                                                f.period_end)
 
     def _absent(self, line: str, year: int) -> Val:
         outside = self.first_year is None or not self.years[0] <= year <= self.years[-1]
@@ -172,6 +177,10 @@ class Grid:
             raise KeyError(f"unknown chart line: {line}")
         fact = self._facts.get((line, year))
         return self._absent(line, year) if fact is None else from_fact(fact)
+
+    def period_end(self, year: int) -> str | None:
+        """The balance sheet date of a fiscal year, as the filer's own label gives it."""
+        return self._ends.get(year)
 
     def tagged(self, line: str, year: int) -> bool:
         return self.v(line, year).value is not None

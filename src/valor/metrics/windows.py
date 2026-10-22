@@ -12,7 +12,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from valor.calc import Val, calc, missing
-from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag
+from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag, Status
 
 WINDOW_MIN = 7  # years, for a window chosen by judgement (a cyclical)
 
@@ -64,6 +64,24 @@ def _judgement(name: str, per_year: Mapping[int, Val], years: list[int], size: i
     if len(chosen.detail["years_used"]) < size:  # years without a report shortened it
         return _no_years(missing(label, f"{INSUFFICIENT_HISTORY}:{label}"))
     return replace(chosen, flags=chosen.flags | {Flag.JUDGEMENT})
+
+
+def mean_meaningful(name: str, series: Sequence[tuple[int, Val]]) -> Val:
+    """Mean of a ratio over the years in which it means something. A year that is
+    ``not_meaningful`` (a ROIC in a loss year) is left out, listed, and the figure gets J; a real
+    gap still voids it, and at least three years are needed."""
+    used = trim_history(series)
+    kept = [(y, v) for y, v in used if v.status != Status.NOT_MEANINGFUL]
+    left_out = [y for y, v in used if v.status == Status.NOT_MEANINGFUL]
+    gap = next((v for _, v in kept if v.value is None), None)
+    if gap is None and len(kept) < 3:
+        return _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:needs_3_meaningful_years"))
+    result = calc(name, lambda *values: sum(values, Decimal(0)) / len(values),
+                  *(v for _, v in kept), flags=[Flag.JUDGEMENT] if left_out else (),
+                  notes=[f"left_out:{y}" for y in left_out])
+    if result.value is None:
+        return _no_years(result)
+    return replace(result, detail={"years_used": [y for y, _ in kept], "years_left_out": left_out})
 
 
 def normalised(name: str, per_year: Mapping[int, Val], *, judgement: int | None = None
