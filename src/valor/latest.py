@@ -23,7 +23,7 @@ from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
-from valor.model import Fact, Flag, Source, Status
+from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
 from valor.store import Company, QuoteRow
 
 NO_INTERIM = "no interim report after the last annual report"
@@ -69,12 +69,28 @@ def _piece(fact: Fact, role: str, name: str | None = None) -> Val:
     """A stored figure whose input label names the piece (``revenue@ytd2022``), never a bare
     ``revenue@2022`` that would read as the fiscal year."""
     val = from_fact(fact, name)
-    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",)) if val.inputs else val
+    if not val.inputs:
+        return val
+    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",),
+                   detail={"sources": [_source(fact)]})
 
 
 def _source(fact: Fact) -> dict[str, Any]:
     return {"document": fact.document,
             "period": {"start": fact.period_start, "end": fact.period_end}}
+
+
+def _sorted_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each report and period once, the oldest end first."""
+    unique = {(s["document"], s["period"]["start"], s["period"]["end"]): s for s in sources}
+    return sorted(unique.values(), key=lambda s: (
+        s["period"]["end"], s["period"]["start"] or "", s["document"] or ""))
+
+
+def _sources_of(*vals: Val) -> dict[str, Any] | None:
+    """The detail of a figure built from other figures: the union of what they come from."""
+    found = _sorted_sources([s for v in vals for s in v.detail.get("sources", ())])
+    return {"sources": found} if found else None
 
 
 class Index:
@@ -140,7 +156,7 @@ class Slice:
                 return missing(name, f"derived_basis_differs:{why}")
         return calc(name, lambda a, b: a - b, _piece(whole, role), _piece(part, f"{role}_before"),
                     notes=[f"derived:{self.ytd}m-{self.ytd - QUARTER}m"],
-                    detail={"sources": [_source(whole), _source(part)]})
+                    detail={"sources": _sorted_sources([_source(whole), _source(part)])})
 
     def described(self) -> dict[str, Any]:
         """The period as the filings give it (the real dates, not the nominal ones)."""
@@ -157,13 +173,15 @@ def _optional(val: Val) -> Val:
 
 
 def capex(s: Slice) -> Val:
+    ppe, intangibles = s.get("capex_ppe"), _optional(s.get("capex_intangibles"))
     return calc(f"capex[{s.kind}:{s.side}]", lambda ppe, intangibles: -ppe - intangibles,
-                s.get("capex_ppe"), _optional(s.get("capex_intangibles")))
+                ppe, intangibles, detail=_sources_of(ppe, intangibles))
 
 
 def fcf_before_split(s: Slice) -> Val:
-    return calc(f"fcf_before_split[{s.kind}:{s.side}]", lambda cfo, spent: cfo - spent,
-                s.get("cfo"), capex(s))
+    cfo, spent = s.get("cfo"), capex(s)
+    return calc(f"fcf_before_split[{s.kind}:{s.side}]", lambda cfo, spent: cfo - spent, cfo, spent,
+                detail=_sources_of(cfo, spent))
 
 
 def _margin(name: str, part: Val, revenue: Val) -> Val:
@@ -231,7 +249,7 @@ def ltm_line(line: str, annual: Fact | None, annual_val: Val, current: Slice, pr
     return calc(name, lambda fy, ytd, before_ytd: fy + ytd - before_ytd, year,
                 _piece(now, "ytd"), _piece(before, "prior_ytd"),
                 notes=["ltm:fy+ytd-prior_ytd"],
-                detail={"sources": [_source(f) for f in present]})
+                detail={"sources": _sorted_sources([_source(f) for f in present])})
 
 
 def _rekeyed(facts: list[Fact]) -> list[Fact]:
@@ -380,14 +398,19 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
 
     def ltm_of(line: str, optional: bool = False) -> Val:
         value = g.opt(line, last) if optional else g.v(line, last)
-        return ltm_line(line, annual_by.get((line, last)), value, now_y, before_y, events,
-                        report.fiscal_year, follows, optional)
+        found = annual_by.get((line, last))
+        if optional and found is not None and found.value is None and found.reason == NOT_TAGGED:
+            found = None  # the store's marker row of an untagged line: the line is absent, not a piece
+        return ltm_line(line, found, value, now_y, before_y, events, report.fiscal_year, follows,
+                        optional)
 
     ltm = {line: ltm_of(line) for line in FLOWS}
-    ltm["capex"] = calc("capex[ltm]", lambda ppe, intangibles: -ppe - intangibles,
-                        ltm_of("capex_ppe"), ltm_of("capex_intangibles", optional=True))
+    ppe, intangibles = ltm_of("capex_ppe"), ltm_of("capex_intangibles", optional=True)
+    ltm["capex"] = calc("capex[ltm]", lambda ppe, intangibles: -ppe - intangibles, ppe,
+                        intangibles, detail=_sources_of(ppe, intangibles))
     ltm["fcf_before_split"] = calc("fcf_before_split[ltm]", lambda cfo, spent: cfo - spent,
-                                   ltm["cfo"], ltm["capex"])
+                                   ltm["cfo"], ltm["capex"],
+                                   detail=_sources_of(ltm["cfo"], ltm["capex"]))
     last_year = {line: f for (line, year), f in annual_by.items() if year == last}
     grid = _balance(interim, end, chart, ytd, last_year)
     market = market_ltm(company, quote, fx, today, grid, ltm)

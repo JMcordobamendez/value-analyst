@@ -300,7 +300,7 @@ def test_a_missing_xbrl_filing_is_said_even_when_no_interim_figure_is_stored():
     lag = {"form": "10-Q", "filed": "2022-10-18", "accession": "a", "report_date": "2022-09-30"}
     out = latest(company(xbrl_lag=lag), annual(), [], None, FxBook({}), CHART, MAPPING, today=TODAY)
     assert out["available"] is False and out["xbrl_lag"] == lag
-    assert "is not in the XBRL facts yet" in out["warnings"][0]
+    assert "is not in the XBRL facts yet" in (out.get("warnings") or [""])[0]
 
 
 def test_the_multiples_of_a_non_positive_enterprise_value_are_not_meaningful():
@@ -549,9 +549,9 @@ def test_an_enterprise_value_of_zero_gives_no_multiple_and_the_warning_says_so()
 
 def test_the_ev_multiple_carries_the_date_and_lag_of_the_balance_sheet():
     lag = {"form": "10-Q", "filed": "2022-10-18", "accession": "a", "report_date": "2022-09-30"}
-    detail = run(comp=company(xbrl_lag=lag))["market"]["ev_ebit_ltm"]["detail"]
-    assert detail["balance_sheet_date"] == "2022-09-30" and detail["lag_months"] == "0.7"
-    assert detail["xbrl_lag"] == lag
+    detail = run(comp=company(xbrl_lag=lag))["market"]["ev_ebit_ltm"].get("detail", {})
+    assert detail.get("balance_sheet_date") == "2022-09-30" and detail.get("lag_months") == "0.7"
+    assert detail.get("xbrl_lag") == lag
 
 
 def test_every_input_names_the_piece_it_comes_from():
@@ -575,13 +575,76 @@ def test_a_period_that_is_not_found_has_no_dates_and_the_ltm_has_no_start():
     assert out["quarter"]["period"]["end"] == "2022-09-30"
 
 
+def sources(cell):
+    return cell.get("detail", {}).get("sources")
+
+
+def at(doc, start, end):
+    return {"document": doc, "period": {"start": start, "end": end}}
+
+
 def test_a_derived_quarter_and_the_last_twelve_months_name_every_document_they_mix():
     out = run()
-    year = {"document": "DOC", "period": {"start": None, "end": "2021-12-31"}}
     doc = "0000000000-22-000003"
-    assert out["ltm"]["lines"]["revenue"]["detail"]["sources"] == [
-        year, {"document": doc, "period": {"start": "2022-01-01", "end": "2022-09-30"}},
-        {"document": doc, "period": {"start": "2021-01-01", "end": "2021-09-30"}}]
-    assert out["quarter"]["lines"]["cfo"]["current"]["detail"]["sources"] == [
-        {"document": doc, "period": {"start": "2022-01-01", "end": "2022-09-30"}},
-        {"document": doc, "period": {"start": "2022-01-01", "end": "2022-06-30"}}]
+    assert sources(out["ltm"]["lines"]["revenue"]) == [  # oldest end first
+        at(doc, "2021-01-01", "2021-09-30"), at("DOC", None, "2021-12-31"),
+        at(doc, "2022-01-01", "2022-09-30")]
+    assert sources(out["quarter"]["lines"]["cfo"]["current"]) == [
+        at(doc, "2022-01-01", "2022-06-30"), at(doc, "2022-01-01", "2022-09-30")]
+
+
+def test_a_composite_line_names_the_union_of_the_documents_of_its_pieces():
+    other = "0000000000-22-000004"
+    rows = [*interim({("capex_ppe", "H"): None}), replace(flow("capex_ppe", "H", -15), document=other),
+            *intangible_rows()]
+    out = run(rows, yearly=annual_with(capex_intangibles=[-1, -2, -3]))
+    ltm = out["ltm"]["lines"]
+    doc = "0000000000-22-000003"
+    every = [at(doc, "2021-01-01", "2021-09-30"), at("DOC", None, "2021-12-31"),
+             at(doc, "2022-01-01", "2022-09-30")]
+    assert sources(ltm["capex"]) == every == sources(ltm["fcf_before_split"])
+    capex = out["quarter"]["lines"]["capex"]["current"]
+    assert sources(capex) == [at(doc, "2022-01-01", "2022-06-30"),
+                              at(other, "2022-01-01", "2022-06-30"),
+                              at(doc, "2022-01-01", "2022-09-30")]
+    assert sources(out["quarter"]["lines"]["fcf_before_split"]["current"]) == sources(capex)
+
+
+def test_an_untagged_optional_line_of_the_last_fiscal_year_is_absent_not_a_present_piece():
+    # the store keeps a not_tagged marker row for every untagged line-year, not a missing row
+    marker = annual_with(capex_intangibles=[None, None, None])
+    assert [f.reason for f in marker if f.line_item == "capex_intangibles"] == ["not_tagged"] * 3
+    got = run(yearly=marker)["ltm"]["lines"]
+    assert got["capex"]["value"] == D(26) and got["fcf_before_split"]["value"] == D(69)
+
+
+def test_a_marker_row_with_the_line_reported_in_the_year_to_date_is_still_a_partial_gap():
+    marker = annual_with(capex_intangibles=[None, None, None])
+    out = run([*interim(), flow("capex_intangibles", "N", -9)], yearly=marker)
+    assert "ltm_needs:last_fiscal_year,prior_year_to_date" in (
+        out["ltm"]["lines"]["capex"].get("reason", ""))
+
+
+def test_the_comparable_period_may_end_exactly_seven_days_off():
+    out = run([flow("revenue", "Q", 120), replace(flow("revenue", "PQ", 100),
+                                                  period_end="2021-09-23")], balance=False)
+    assert line(out, "quarter", "revenue", "prior")["value"] == D(100)
+
+
+def test_the_interest_of_the_year_to_date_is_the_one_read_not_the_quarter_s():
+    quiet_year = [*interim(), flow("interest_expense_debt", "Q", 4),
+                  flow("interest_expense_debt", "N", 0)]
+    assert financial_debt(run(quiet_year, sheet=NO_DEBT))["value"] == D(0)
+    paid_year = [*interim(), flow("interest_expense_debt", "Q", 0),
+                 flow("interest_expense_debt", "N", 4)]
+    assert financial_debt(run(paid_year, sheet=NO_DEBT))["value"] is None
+
+
+def test_a_conflicting_interim_debt_line_keeps_its_own_reason_beside_a_tagged_last_year():
+    conflict = Fact("c", "st_debt", 2022, "2022-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                    reason="conflict:concepts", flags=(Flag.INTERIM,))
+    rows = [*interim(), conflict, *(instant(n, v) for n, v in NO_DEBT.items())]
+    out = latest(company(), annual_with(lt_debt=[40, 40, 40]), rows, quote(), FxBook({}), CHART,
+                 MAPPING, today=TODAY)
+    got = financial_debt(out)
+    assert got["value"] is None and "conflict:concepts" in got.get("reason", "")

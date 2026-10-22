@@ -747,37 +747,38 @@ note = "the pre-2018 non-current marketable securities concept loses its judgeme
 [[mutation]]
 task = 7
 file = "src/valor/normalise.py"
-old = """        if own:
-            for concept in mapping.ambiguous_for(line.id):"""
-new = """        if False:
-            for concept in mapping.ambiguous_for(line.id):"""
+old = """        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: bool(
+            _observations(index, Candidate(concept), end, line, unit))) if own else None"""
+new = """        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: bool(
+            _observations(index, Candidate(concept), end, line, unit))) if False else None"""
 tests = ["tests/test_normalise.py", "tests/test_golden_real.py"]
 note = "an ambiguous concept no longer turns the line into a named gap"
 
 [[mutation]]
 task = 7
 file = "src/valor/normalise.py"
-old = """        if own:
-            for concept in mapping.ambiguous_for(line.id):"""
-new = """        if True:
-            for concept in mapping.ambiguous_for(line.id):"""
+old = """        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: bool(
+            _observations(index, Candidate(concept), end, line, unit))) if own else None"""
+new = """        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: bool(
+            _observations(index, Candidate(concept), end, line, unit))) if True else None"""
 tests = ["tests/test_normalise.py"]
 note = "a year with no filing of its own reports the ambiguous concept as a gap"
 
 [[mutation]]
 task = 7
 file = "src/valor/normalise.py"
-old = """                if concept not in claimed and _observations("""
-new = """                if _observations("""
+old = """        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: bool("""
+new = """        gap = ambiguous_gap(mapping, line.id, frozenset(), lambda concept: bool("""
 tests = ["tests/test_normalise.py", "tests/test_golden_real.py"]
 note = "a concept an override maps to the sibling line still makes this line an ambiguous gap"
 
 [[mutation]]
 task = 7
 file = "src/valor/normalise.py"
-old = """                if concept not in claimed and _observations(
-                        index, Candidate(concept), end, line, unit):"""
-new = """                if concept not in claimed and any(k[0] == concept for k in index):"""
+old = """lambda concept: bool(
+            _observations(index, Candidate(concept), end, line, unit))) if own else None"""
+new = """lambda concept: any(
+            k[0] == concept for k in index)) if own else None"""
 tests = ["tests/test_normalise.py", "tests/test_golden_real.py"]
 note = "the ambiguous guard looks at the concept in any year, not at the year's own balance date"
 
@@ -2701,7 +2702,7 @@ note = "a prior period not found shows a nominal date"
 [[mutation]]
 task = 12
 file = "src/valor/latest.py"
-old = '''detail={"sources": [_source(whole), _source(part)]})'''
+old = '''detail={"sources": _sorted_sources([_source(whole), _source(part)])})'''
 new = '''detail={})'''
 tests = ["tests/test_latest.py"]
 note = "a derived quarter names no document"
@@ -2709,7 +2710,7 @@ note = "a derived quarter names no document"
 [[mutation]]
 task = 12
 file = "src/valor/latest.py"
-old = '''detail={"sources": [_source(f) for f in present]})'''
+old = '''detail={"sources": _sorted_sources([_source(f) for f in present])})'''
 new = '''detail={})'''
 tests = ["tests/test_latest.py"]
 note = "the LTM names no document"
@@ -2737,3 +2738,83 @@ old = '''if value <= 0:  # a negative multiple would read as a bargain'''
 new = '''if value < 0:  # a negative multiple would read as a bargain'''
 tests = ["tests/test_latest.py"]
 note = "an EV of zero gives a multiple"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''if optional and found is not None and found.value is None and found.reason == NOT_TAGGED:'''
+new = '''if False:'''
+tests = ["tests/test_latest.py", "tests/test_latest_golden.py"]
+note = "the not_tagged marker of an optional line counts as a piece"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''SAME_PERIOD_DAYS = 7'''
+new = '''SAME_PERIOD_DAYS = 6'''
+tests = ["tests/test_latest.py"]
+note = "a period exactly 7 days off is not the comparable one"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''and f.detail.get("months") == ytd),'''
+new = '''and True),'''
+tests = ["tests/test_latest.py"]
+note = "the interest of a quarter is read as the year to date's"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''for line in DEBT_LINES if line not in present]'''
+new = '''for line in DEBT_LINES]'''
+tests = ["tests/test_latest.py"]
+note = "a conflicting interim debt line is overwritten by the untagged-debt gap"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''                ppe, intangibles, detail=_sources_of(ppe, intangibles))'''
+new = '''                ppe, intangibles, detail=None)'''
+tests = ["tests/test_latest.py"]
+note = "a derived or reported capex names no document"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''                detail=_sources_of(cfo, spent))'''
+new = '''                detail=None)'''
+tests = ["tests/test_latest.py"]
+note = "a quarter FCF names no document"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''                        intangibles, detail=_sources_of(ppe, intangibles))'''
+new = '''                        intangibles, detail=None)'''
+tests = ["tests/test_latest.py"]
+note = "the LTM capex names no document"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''                                   detail=_sources_of(ltm["cfo"], ltm["capex"]))'''
+new = '''                                   detail=None)'''
+tests = ["tests/test_latest.py"]
+note = "the LTM FCF names no document"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    unique = {(s["document"], s["period"]["start"], s["period"]["end"]): s for s in sources}'''
+new = '''    unique = dict(enumerate(sources))'''
+tests = ["tests/test_latest.py"]
+note = "a document and period is listed twice"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''    return sorted(unique.values(), key=lambda s: ('''
+new = '''    return list(unique.values()) or sorted(unique.values(), key=lambda s: ('''
+tests = ["tests/test_latest.py"]
+note = "the sources are not sorted"
