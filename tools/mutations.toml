@@ -1653,3 +1653,83 @@ new = '''self._ends.get(f.fiscal_year, f.period_end),
                                                 f.period_end) if False else f.period_end'''
 tests = ["tests/test_calc.py"]
 note = "a fiscal year takes the last figure read instead of the latest date"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    if quote.status == "manual":'''
+new = '''    if True:'''
+tests = ["tests/test_market.py"]
+note = "S1 gate"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''if judged and ev.value is not None else'''
+new = '''if judged else'''
+tests = ["tests/test_market.py"]
+note = "S2 J on null"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''if months < 0:'''
+new = '''if months <= 0:'''
+tests = ["tests/test_market.py"]
+note = "S3a <=0"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''if months < 0:'''
+new = '''if months < 1:'''
+tests = ["tests/test_market.py"]
+note = "S3b <1"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    if end and m.price_date:'''
+new = '''    if m.price_date:'''
+tests = ["tests/test_market.py"]
+note = "S4 end guard"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''m.cap, g.v("total_liabilities", y)'''
+new = '''m.cap, g.opt("total_liabilities", y)'''
+tests = ["tests/test_market.py"]
+note = "S5a total_liabilities opt"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''              g.opt("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))
+    return _dated(ev, g, y, m)
+
+
+def fcf_yield'''
+new = '''              g.v("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))
+    return _dated(ev, g, y, m)
+
+
+def fcf_yield'''
+tests = ["tests/test_market.py"]
+note = "S5b minorities v"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''                g.v("eps_diluted", y))'''
+new = '''                g.opt("eps_diluted", y))'''
+tests = ["tests/test_market.py"]
+note = "S5c eps opt"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    out = calc(f"ev_ebit@{y}", ratio, ev, g.v("ebit", y))'''
+new = '''    out = calc(f"ev_ebit@{y}", ratio, ev, g.opt("ebit", y))'''
+tests = ["tests/test_market.py"]
+note = "S5d ebit opt"

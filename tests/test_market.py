@@ -338,6 +338,40 @@ def test_the_per_is_refused_for_the_guard_before_it_asks_for_a_price():
     assert per(lines(), 2023, market(quote=None)).reason == "missing_input:price(quote_not_stored)"
 
 
+def test_an_agreed_quote_carries_no_hand_price_note():
+    assert market().price.notes == ()
+    assert market(quote=quote(status="single_source")).price.notes == ()
+
+
+def test_a_null_ev_with_leases_is_not_judged_even_with_both_lease_lines_silent():
+    none = lines(lease_current=[None, None], lease_noncurrent=[None, None])
+    gap = ev_with_leases(none, 2023, market(quote=None))
+    assert gap.value is None and Flag.JUDGEMENT not in gap.flags
+
+
+def test_the_price_before_balance_note_needs_a_strictly_earlier_price():
+    for day, note in (("2023-12-31", False), ("2024-01-15", False), ("2023-12-30", True)):
+        ev = adjusted_ev(lines(), 2023, market(quote=quote(day=day)))
+        assert ("price_before_balance" in ev.notes) is note, day
+
+
+def test_an_ev_for_a_year_without_a_balance_sheet_date_is_a_dated_nothing():
+    ev = adjusted_ev(lines(), 2021, market())
+    assert ev.value is None and ev.detail == {"balance_sheet_date": None}
+
+
+def test_total_liabilities_the_filer_does_not_tag_leave_the_conservative_ev_a_gap():
+    out = conservative_ev(lines(total_liabilities=[None, None]), 2023, market())
+    assert out.value is None and out.reason == "missing_input:total_liabilities@2023(not_tagged)"
+    assert conservative_ev(lines(minorities_bs=[None, None]), 2023, market()).value == 1280
+
+
+def test_a_missing_eps_or_ebit_is_a_gap_and_not_a_non_positive_denominator():
+    assert per(lines(eps_diluted=[None, None]), 2023, market()).status == Status.MISSING
+    g = lines(ebit=[None, None])
+    assert ev_ebit(g, 2023, adjusted_ev(g, 2023, market())).status == Status.MISSING
+
+
 # --- frozen real filings: the cover count and the balance sheets as the engine stored them ---
 def _real(capsys, tmp_path, ticker, company_id):
     fetch_and_read(capsys, tmp_path, golden_cache(ticker), ticker)
