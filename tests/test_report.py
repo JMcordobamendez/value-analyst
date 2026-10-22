@@ -1048,52 +1048,100 @@ def test_the_accounts_are_cut_to_the_years_the_metrics_show():
 
 
 def graham_stub():
-    def crit(id_, label, verdict, why=None, years=(), holds=None):
-        figures = {} if holds is None else {"holds_in_available_years": holds}
+    def crit(id_, label, verdict, why=None, years=(), holds=None, **figures):
+        if holds is not None:
+            figures["holds_in_available_years"] = holds
         return {"id": id_, "label": label, "verdict": verdict, "why": why, "years": list(years),
                 "figures": figures}
 
     short = "insufficient_history:"
     criteria = [
-        crit("size", "Tamaño", "pass", years=[2023]),
+        crit("size", "Tamaño", "pass", years=[2023], revenue_eur=cell(2_500_000_000, "Q")),
         crit("dividends", "Dividendos", "unknown", short + "12_of_20_years", range(2012, 2024),
              holds=True),
         crit("earnings", "Beneficios", "unknown", short + "9_of_10_years", range(2015, 2024),
              holds=True),
         crit("eps_growth", "Crecimiento", "fail", short + "9_of_12_years,fails_in:[2016]",
              range(2015, 2024), holds=False),
-        crit("liquidity", "Liquidez", "fail", "fails:current_ratio>=2", [2023]),
-        crit("price_book", "Valor contable", "fail", "per_x_pb=30", [2023]),
-        crit("per", "PER", "unknown", "per_share_refused:share_count_check:jump", [2023]),
+        crit("liquidity", "Liquidez", "fail", "fails:current_ratio>=2", [2023],
+             current_ratio=cell("1.5"), long_term_debt=cell(80_000_000, "✓J"),
+             net_current_assets=cell(-17_000_000)),
+        crit("price_book", "Valor contable", "fail", "per_x_pb=1886.751508939587470313872631",
+             [2023], price_book=cell("49.5", "Q"), per3=cell("38.1", "Q")),
+        crit("per", "PER", "unknown", "per_share_refused:share_count_check:jump", [2023],
+             per3=cell(None, reason="per_share_refused:share_count_check:jump")),
         crit("gaps", "Huecos", "unknown", short + "4_of_10_years,no_figure_in:[2021]",
              range(2020, 2024), holds=False),
         crit("a", "A", "unknown", "cannot_check:a", [2023]),
-        crit("b", "B", "unknown", "cannot_check:b", [2023])]
+        crit("b", "B", "unknown", None, [2023])]
     covered = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
     count = {v: sum(c["verdict"] == v for c in criteria) for v in ("pass", "fail", "unknown")}
     return {"criteria": criteria, "passed": count["pass"], "covered": covered,
-            "failed": count["fail"], "unknown": count["unknown"] - covered, "of": len(criteria)}
+            "failed": count["fail"], "unknown": count["unknown"] - covered, "of": len(criteria),
+            "currency": "USD", "price": cell("10", "Q") | {"detail": {"price_date": "2023-12-29"}},
+            "xbrl_lag": None}
 
 
-def test_the_graham_table_lists_the_verdicts_and_the_years():
+def test_the_graham_table_lists_the_verdicts_the_figures_and_the_years():
     text = graham_table(graham_stub())
-    assert "|---|---|---|---|" in text  # every column of the table is text
-    assert "| Tamaño | Cumple |  | 2023-2023 (1) |" in text
+    lines = text.splitlines()
+    assert lines[1] == "**Criterios defensivos de Graham**"
+    assert lines[3:5] == ["| Criterio | Resultado | Cifras | Motivo | Años |", "|---|---|---|---|---|"]
+    assert "| Tamaño | Cumple | Ventas (M EUR) 2.500,0 Q | — | 2023 (1) |" in text
     # only a criterion left unknown by a short history whose years all hold is covered
-    assert ("| Dividendos | Cumple (cubierto) | insufficient_history:12_of_20_years "
+    assert ("| Dividendos | Cumple (cubierto) | — | insufficient_history:12_of_20_years "
             "| 2012-2023 (12) |") in text
-    assert "| Beneficios | Cumple (cubierto) | insufficient_history:9_of_10_years | 2015-2023 (9) |" in text
-    assert ("| Huecos | Desconocido | insufficient_history:4_of_10_years,no_figure_in:[2021] "
-            "| 2020-2023 (4) |") in text
-    assert ("| Crecimiento | No cumple | insufficient_history:9_of_12_years,fails_in:[2016] "
+    assert ("| Beneficios | Cumple (cubierto) | — | insufficient_history:9_of_10_years "
             "| 2015-2023 (9) |") in text
-    assert "| PER | Desconocido | per_share_refused:share_count_check:jump | 2023-2023 (1) |" in text
-    assert "| Liquidez | No cumple | fails:current_ratio>=2 | 2023-2023 (1) |" in text
+    assert ("| Huecos | Desconocido | — | insufficient_history:4_of_10_years,no_figure_in:[2021] "
+            "| 2020-2023 (4) |") in text
+    assert ("| Crecimiento | No cumple | — | insufficient_history:9_of_12_years,fails_in:[2016] "
+            "| 2015-2023 (9) |") in text
+    assert ("| Liquidez | No cumple | Ratio corriente 1,5x ✓; Deuda a largo plazo (M USD) 80,0 ✓J; "
+            "Activo corriente neto (M USD) -17,0 ✓ | fails:current_ratio>=2 | 2023 (1) |") in text
+    assert ("| PER | Desconocido | PER sobre el BPA medio de 3 años — [1] "
+            "| per_share_refused:share_count_check:jump | 2023 (1) |") in text
+    assert "| B | Desconocido | — | — | 2023 (1) |" in text
+    assert "- [1] per_share_refused:share_count_check:jump" in text
     assert "- Superados 1 de 10; cubiertos 2; no superados 3; desconocidos 4" in text
-    assert "Sin años" not in text
     empty = graham_stub()
     empty["criteria"][0]["years"] = []
-    assert "| Tamaño | Cumple |  | — |" in graham_table(empty)
+    assert "| Tamaño | Cumple | Ventas (M EUR) 2.500,0 Q | — | — |" in graham_table(empty)
+
+
+def test_the_graham_product_of_per_and_price_book_is_in_spanish_format_never_a_raw_decimal():
+    text = graham_table(graham_stub())
+    assert ("| Valor contable | No cumple | Precio / valor contable 49,5x Q; PER sobre el BPA medio "
+            "de 3 años 38,1x Q | per_x_pb=1.886,8 | 2023 (1) |") in text
+    assert "1886.75" not in text
+
+
+def test_a_hand_price_is_said_under_the_graham_table_when_per_or_price_book_use_it():
+    stub = graham_stub()
+    stub["price"] = cell("10", "Q") | {
+        "notes": ["price_given_by_hand", "price_not_checked"],
+        "detail": {"price_date": "2023-12-29"}}
+    lines = graham_table(stub).splitlines()
+    assert ("- Precio: cotización del 2023-12-29; precio dado a mano; sin contrastar con otra "
+            "fuente (price_given_by_hand, price_not_checked)") in lines
+    assert lines.index(next(x for x in lines if x.startswith("- Precio"))) < lines.index(
+        next(x for x in lines if x.startswith("- Superados")))
+    for criterion in stub["criteria"]:  # no figure of those two criteria has a value
+        if criterion["id"] in ("per", "price_book"):
+            criterion["figures"] = {"per3": cell(None, reason="quote_disagree")}
+    assert not any(x.startswith("- Precio") for x in graham_table(stub).splitlines())
+    stub["xbrl_lag"] = {"form": "10-K", "filed": "2024-02-01"}  # a pending filing is said anyway
+    assert any(x.startswith("- Datos pendientes: el 10-K presentado el 2024-02-01")
+               for x in graham_table(stub).splitlines())
+
+
+def test_the_graham_text_cannot_close_an_anchor_or_break_a_row():
+    stub = graham_stub()
+    stub["criteria"][0]["label"] = "Ta\nmaño <!-- x"
+    stub["criteria"][0]["why"] = "a\nb <!-- y"
+    text = graham_table(stub)
+    assert "| Ta maño &lt;!-- x | Cumple |" in text and "| a b &lt;!-- y |" in text
+    assert text.count("<!--") == 2  # the two anchors only
 
 
 def test_only_an_unknown_criterion_can_be_covered():
@@ -1135,6 +1183,96 @@ def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
         "- No cubierta: CCC (not_fetched: run `valor fetch CCC`)",
         "- No cubierta: AAA (duplicate)",
         "<!-- /valor-table:compare -->"])
+
+
+def test_the_comparison_shows_net_cash_as_net_cash_and_one_year_as_one_year():
+    stub = compare_stub()
+    stub["companies"][0]["years_with_data"] = 1
+    stub["rows"] = [
+        {"id": "net_debt", "label": "Deuda financiera neta", "kind": "amount",
+         "values": [cell(-5_000_000_000, "QJ"), cell(2_000_000_000)]},
+        {"id": "net_debt_ebit", "label": "Deuda neta / EBIT", "kind": "ratio",
+         "values": [cell("-0.4"), cell("0.5")]}]
+    text = compare_table(stub)
+    assert "| Cifra | AAA (2023-12-31; 1 año) | BBB (2023-06-30; 10 años) |" in text
+    assert "| Deuda financiera neta | Caja neta 5.000,0 QJ | 2.000,0 ✓ |" in text
+    assert "| Deuda neta / EBIT | Caja neta 0,4x ✓ | 0,5x ✓ |" in text
+
+
+def test_each_row_of_the_comparison_is_shown_in_its_own_kind():
+    ids = {"per": "x", "ev_ebit": "x", "price_book": "x", "net_debt_ebit": "x",
+           "interest_cover": "x", "current_ratio": "x", "roic": "%", "cash_conversion": "%",
+           "fcf_yield_conservative": "%", "ebit_margin": "%", "revenue_cagr5": "%"}
+    stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
+            "rows": [{"id": key, "label": key, "kind": "ratio", "values": [cell("1.5")]}
+                     for key in ids], "not_covered": []}
+    lines = compare_table(stub).splitlines()
+    for key, unit in ids.items():
+        shown = "1,5x ✓" if unit == "x" else "150,0 % ✓"
+        assert f"| {key} | {shown} |" in lines
+
+
+def test_the_text_of_the_comparison_cannot_close_an_anchor_or_break_a_row():
+    stub = compare_stub()
+    stub["companies"][0]["name"] = "A\nAA <!-- x"
+    stub["not_covered"] = [{"company": "C\nCC <!-- y", "reason": "r\nr <!-- z"}]
+    text = compare_table(stub)
+    assert "| Cifra | A AA &lt;!-- x (2023-12-31; 3 años) |" in text
+    assert "- No cubierta: C CC &lt;!-- y (r r &lt;!-- z)" in text
+    assert text.count("<!--") == 2  # the two anchors only
+
+
+def distinct_latest():
+    """Every line with a value of its own, so that a swapped label or unit shows."""
+    keys = ("revenue", "gross_profit", "ebit", "net_profit_attrib", "cfo", "capex",
+            "fcf_before_split")
+    lines = {k: {"current": cell((i + 1) * 10_000_000), "prior": cell((i + 1) * 5_000_000),
+                 "change": cell("0.5")} for i, k in enumerate(keys)}
+    for i, k in enumerate(("gross_profit_margin", "ebit_margin", "net_profit_attrib_margin")):
+        lines[k] = {"current": cell(f"0.{3 - i}"), "prior": cell(f"0.{3 - i}5")}
+    block = {"period": {"months": 3, "start": "2022-07-01", "end": "2022-09-30"},
+             "prior_period": {"months": 3, "start": "2021-07-01", "end": "2021-09-30"},
+             "lines": lines}
+    return {"available": True, "currency": "USD",
+            "report": {"form": "10-Q", "filing_fp": "Q3", "filed": "2022-08-01"},
+            "quarter": block, "year_to_date": None,
+            "ltm": {"period": {"start": "2021-10-01", "end": "2022-09-30"},
+                    "lines": {k: cell((i + 1) * 100_000_000) for i, k in enumerate(keys)}}}
+
+
+def test_every_row_of_the_latest_tables_has_its_label_and_its_unit():
+    tables = latest_tables(distinct_latest())
+    assert tables["latest_quarter"].splitlines()[3:] == [
+        "| Línea | Actual | Año anterior | Variación |",
+        "|---|---:|---:|---:|",
+        "| Ventas | 10,0 ✓ | 5,0 ✓ | 50,0 % ✓ |",
+        "| Beneficio bruto | 20,0 ✓ | 10,0 ✓ | 50,0 % ✓ |",
+        "| EBIT | 30,0 ✓ | 15,0 ✓ | 50,0 % ✓ |",
+        "| Beneficio atribuible | 40,0 ✓ | 20,0 ✓ | 50,0 % ✓ |",
+        "| Caja operativa | 50,0 ✓ | 25,0 ✓ | 50,0 % ✓ |",
+        "| Capex | 60,0 ✓ | 30,0 ✓ | 50,0 % ✓ |",
+        "| FCF antes de la separación | 70,0 ✓ | 35,0 ✓ | 50,0 % ✓ |",
+        "| Margen bruto | 30,0 % ✓ | 35,0 % ✓ |  |",
+        "| Margen EBIT | 20,0 % ✓ | 25,0 % ✓ |  |",
+        "| Margen neto | 10,0 % ✓ | 15,0 % ✓ |  |",
+        "<!-- /valor-table:latest_quarter -->"]
+    assert tables["latest_ltm"].splitlines()[3:] == [
+        "| Línea | LTM |", "|---|---:|",
+        "| Ventas | 100,0 ✓ |", "| Beneficio bruto | 200,0 ✓ |", "| EBIT | 300,0 ✓ |",
+        "| Beneficio atribuible | 400,0 ✓ |", "| Caja operativa | 500,0 ✓ |",
+        "| Capex | 600,0 ✓ |", "| FCF antes de la separación | 700,0 ✓ |",
+        "<!-- /valor-table:latest_ltm -->"]
+
+
+def test_the_report_of_the_latest_period_is_named_with_dashes_for_what_the_record_lacks():
+    stub = distinct_latest()
+    stub["report"] = {"form": None, "filing_fp": "Q\n3 <!-- x", "filed": "2022\n-08 <!-- y"}
+    caption = latest_tables(stub)["latest_quarter"].splitlines()[1]
+    assert caption.endswith("(informe — Q 3 &lt;!-- x, presentado 2022 -08 &lt;!-- y; "
+                            "cifras intermedias no auditadas)**")
+    stub["report"] = {"form": "10\n-Q <!-- z", "filing_fp": "Q3", "filed": "2022-08-01"}
+    assert "(informe 10 -Q &lt;!-- z Q3, presentado 2022-08-01;" in latest_tables(
+        stub)["latest_quarter"]
 
 
 def full_analysis():

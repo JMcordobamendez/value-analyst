@@ -604,7 +604,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                            min_revenue_eur=minimum)
         recent = latest(company, main_entry.facts, interim, main_entry.quote, main_entry.fx,
                         ctx.chart, ctx.mapping, today=today)
-        comparison = (compare([main_entry, *peers], not_covered, today=today, years=args.years)
+        comparison = (compare([main_entry, *peers], not_covered, today=today)
                       if args.peers else None)
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc

@@ -3047,18 +3047,30 @@ note = "the reason of a repeated peer changes"
 [[mutation]]
 task = 13
 file = "src/valor/cli.py"
-old = '''    except AnalysisError as exc:
-        raise CliError(exc.code, str(exc)) from exc
+old = '''        raise CliError(exc.code, str(exc)) from exc
 
 
-# ---- entry point'''
-new = '''    except AnalysisError:
-        raise CliError("usage", "x") from None
+def _min_revenue'''
+new = '''        raise CliError("usage", "x") from None
 
 
-# ---- entry point'''
+def _min_revenue'''
 tests = ["tests/test_compare_cli.py"]
 note = "the no_data error of the company under study changes its code"
+
+[[mutation]]
+task = 13
+file = "src/valor/cli.py"
+old = '''        raise CliError(exc.code, str(exc)) from exc
+
+
+def cmd_report_tables'''
+new = '''        raise CliError("usage", "x") from None
+
+
+def cmd_report_tables'''
+tests = ["tests/test_graham_cli.py"]
+note = "the error of valor graham changes its code"
 
 [[mutation]]
 task = 13
@@ -4056,11 +4068,9 @@ note = "a minimum of zero is accepted"
 [[mutation]]
 task = 11
 file = "src/valor/cli.py"
-old = '''    if minimum <= 0:
-        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
+old = '''    minimum = _min_revenue(args)
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)'''
-new = '''    if minimum <= 0:
-        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
+new = '''    minimum = _min_revenue(args)
     facts = ctx.store.facts(company.company_id)'''
 tests = ["tests/test_graham_cli.py"]
 note = "valor graham reads figures of every source"
@@ -4220,18 +4230,18 @@ note = "a covered criterion is shown for any verdict that is not a pass"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''({len(years)})" if years else NO_VALUE'''
-new = '''({len(years) - 1})" if years else NO_VALUE'''
+old = '''return f"{span} ({len(years)})"'''
+new = '''return f"{span} ({len(years) - 1})"'''
 tests = ["tests/test_report.py"]
 note = "the count of years of a criterion is off by one"
 
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''else NO_VALUE
-        rows.append([clean(criterion["label"])'''
-new = '''else ""
-        rows.append([clean(criterion["label"])'''
+old = '''if not years:
+        return NO_VALUE'''
+new = '''if not years:
+        return ""'''
 tests = ["tests/test_report.py"]
 note = "a criterion with no years has an empty cell, not a dash"
 
@@ -4246,7 +4256,7 @@ note = "the PER of the comparison is shown as a percentage"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''"millions" if row["kind"] == "amount"'''
+old = '''COMPARE_AMOUNTS.get(row["id"], "millions") if row["kind"] == "amount"'''
 new = '''"pct" if row["kind"] == "amount"'''
 tests = ["tests/test_report.py"]
 note = "the amounts of the comparison are shown as percentages"
@@ -4294,8 +4304,8 @@ note = "the lines of the accounts keep years that were cut"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = "{clean(report['form'])} {clean(report['filing_fp'])}"
-new = "{clean(report['filing_fp'])} {clean(report['form'])}"
+old = "{_field(report, 'form')} {_field(report, 'filing_fp')}"
+new = "{_field(report, 'filing_fp')} {_field(report, 'form')}"
 tests = ["tests/test_report.py"]
 note = "the report is named with its period before its form"
 
@@ -4382,3 +4392,399 @@ new = '''[f["fiscal_year"] for f in []])
     tables'''
 tests = ["tests/test_report_cli.py"]
 note = "the accounts are not cut to the years of the metrics"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        analysis = analyse('''
+new = '''    today = market.now().date()
+    try:
+        analysis = analyse('''
+tests = ["tests/test_report_cli.py"]
+note = "the report-tables day is the UTC one"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = "years=args.years, today=today, fcf_window=args.fcf_window"
+new = "years=args.years, today=date(2000, 1, 1), fcf_window=args.fcf_window"
+tests = ["tests/test_report_cli.py"]
+note = "the metrics of the report get another day"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''main_entry.fx, today=today,
+                           min_revenue_eur=minimum)'''
+new = '''main_entry.fx, today=date(2000, 1, 1),
+                           min_revenue_eur=minimum)'''
+tests = ["tests/test_report_cli.py"]
+note = "the Graham criteria of the report get another day"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''ctx.chart, ctx.mapping, today=today)
+        comparison'''
+new = '''ctx.chart, ctx.mapping, today=date(2000, 1, 1))
+        comparison'''
+tests = ["tests/test_report_cli.py"]
+note = "the latest period of the report gets another day"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''not_covered, today=today)
+                      if args.peers'''
+new = '''not_covered, today=date(2000, 1, 1))
+                      if args.peers'''
+tests = ["tests/test_report_cli.py"]
+note = "the comparison of the report gets another day"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = "analysis = analyse(company, main_entry.facts, main_entry.quote, main_entry.fx,"
+new = "analysis = analyse(company, main_entry.facts, None, main_entry.fx,"
+tests = ["tests/test_report_cli.py"]
+note = "the metrics of the report ignore the stored quote"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''{"company": company.name, "order": list(tables)'''
+new = '''{"company": "x", "order": list(tables)'''
+tests = ["tests/test_report_cli.py"]
+note = "the answer of report-tables names another company"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"interest_cover": "times"'''
+new = '''"interest_cover": "pct"'''
+tests = ["tests/test_report.py"]
+note = "the interest_cover of the comparison is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"current_ratio": "times"'''
+new = '''"current_ratio": "pct"'''
+tests = ["tests/test_report.py"]
+note = "the current_ratio of the comparison is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"ev_ebit": "times"'''
+new = '''"ev_ebit": "pct"'''
+tests = ["tests/test_report.py"]
+note = "the ev_ebit of the comparison is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"price_book": "times"'''
+new = '''"price_book": "pct"'''
+tests = ["tests/test_report.py"]
+note = "the price_book of the comparison is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"net_debt_ebit": "net_times"'''
+new = '''"net_debt_ebit": "times"'''
+tests = ["tests/test_report.py"]
+note = "a net cash ratio of the comparison is not shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''{"net_debt": "net_millions"}'''
+new = '''{"net_debt": "millions"}'''
+tests = ["tests/test_report.py"]
+note = "a net cash amount of the comparison is not shown as net cash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "{years_text(c['years_with_data'])}"
+new = "{c['years_with_data']} años"
+tests = ["tests/test_report.py"]
+note = "one year of data is plural in the comparison header"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("gross_profit", "Beneficio bruto", "millions")'''
+new = '''("gross_profit", "Beneficio bruto", "pct")'''
+tests = ["tests/test_report.py"]
+note = "the gross profit of the latest period is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("gross_profit", "Beneficio bruto", "millions")'''
+new = '''("gross_profit", "Beneficio", "millions")'''
+tests = ["tests/test_report.py"]
+note = "the gross profit of the latest period has another label"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("net_profit_attrib", "Beneficio atribuible", "millions")'''
+new = '''("net_profit_attrib", "Beneficio atribuible", "pct")'''
+tests = ["tests/test_report.py"]
+note = "the net profit of the latest period is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("net_profit_attrib", "Beneficio atribuible", "millions")'''
+new = '''("net_profit_attrib", "Beneficio", "millions")'''
+tests = ["tests/test_report.py"]
+note = "the net profit of the latest period has another label"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("cfo", "Caja operativa", "millions"), ("capex", "Capex", "millions")'''
+new = '''("cfo", "Caja operativa", "millions"), ("capex", "Capex", "pct")'''
+tests = ["tests/test_report.py"]
+note = "the capex of the latest period is shown as a percentage"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("cfo", "Caja operativa", "millions"), ("capex", "Capex", "millions")'''
+new = '''("cfo", "Caja operativa", "millions"), ("capex", "Inversión", "millions")'''
+tests = ["tests/test_report.py"]
+note = "the capex of the latest period has another label"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("gross_profit_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct")'''
+new = '''("gross_profit_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "millions")'''
+tests = ["tests/test_report.py"]
+note = "the EBIT margin of the latest period is shown as an amount"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("gross_profit_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct")'''
+new = '''("gross_profit_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen", "pct")'''
+tests = ["tests/test_report.py"]
+note = "the EBIT margin of the latest period has another label"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''("net_profit_attrib_margin", "Margen neto", "pct")'''
+new = '''("net_profit_attrib_margin", "Margen", "pct")'''
+tests = ["tests/test_report.py"]
+note = "the net margin of the latest period has another label"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"Actual"'''
+new = '''"x"'''
+tests = ["tests/test_report.py"]
+note = "the \"Actual\" header of the latest tables changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"Año anterior"'''
+new = '''"x"'''
+tests = ["tests/test_report.py"]
+note = "the \"A\u00f1o anterior\" header of the latest tables changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"Variación"'''
+new = '''"x"'''
+tests = ["tests/test_report.py"]
+note = "the \"Variaci\u00f3n\" header of the latest tables changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"LTM"'''
+new = '''"x"'''
+tests = ["tests/test_report.py"]
+note = "the \"LTM\" header of the latest tables changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"Criterios defensivos de Graham"'''
+new = '''"Graham"'''
+tests = ["tests/test_report.py"]
+note = "the Graham caption changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''["Criterio", "Resultado", "Cifras", "Motivo", "Años"]'''
+new = '''["x", "Resultado", "Cifras", "Motivo", "Años"]'''
+tests = ["tests/test_report.py"]
+note = "the \"Criterio\" header of the Graham table changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''["Criterio", "Resultado", "Cifras", "Motivo", "Años"]'''
+new = '''["Criterio", "x", "Cifras", "Motivo", "Años"]'''
+tests = ["tests/test_report.py"]
+note = "the \"Resultado\" header of the Graham table changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''["Criterio", "Resultado", "Cifras", "Motivo", "Años"]'''
+new = '''["Criterio", "Resultado", "x", "Motivo", "Años"]'''
+tests = ["tests/test_report.py"]
+note = "the \"Cifras\" header of the Graham table changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''["Criterio", "Resultado", "Cifras", "Motivo", "Años"]'''
+new = '''["Criterio", "Resultado", "Cifras", "x", "Años"]'''
+tests = ["tests/test_report.py"]
+note = "the \"Motivo\" header of the Graham table changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''["Criterio", "Resultado", "Cifras", "Motivo", "Años"]'''
+new = '''["Criterio", "Resultado", "Cifras", "Motivo", "x"]'''
+tests = ["tests/test_report.py"]
+note = "the \"A\u00f1os\" header of the Graham table changes"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''clean(criterion["label"])'''
+new = '''criterion["label"]'''
+tests = ["tests/test_report.py"]
+note = "a Graham label is not cleaned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "clean(why) or NO_VALUE"
+new = "why or NO_VALUE"
+tests = ["tests/test_report.py"]
+note = "a Graham reason is not cleaned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "clean(c['name'])"
+new = "c['name']"
+tests = ["tests/test_report.py"]
+note = "a company name of the comparison is not cleaned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "clean(skipped['company'])"
+new = "skipped['company']"
+tests = ["tests/test_report.py"]
+note = "a skipped company is not cleaned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "clean(skipped['reason'])"
+new = "skipped['reason']"
+tests = ["tests/test_report.py"]
+note = "a skipped reason is not cleaned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "return clean(report.get(key) or NO_VALUE)"
+new = "return report.get(key) or NO_VALUE"
+tests = ["tests/test_report.py"]
+note = "a datum of the interim report is not cleaned"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "return clean(report.get(key) or NO_VALUE)"
+new = '''return clean(report.get(key) or "")'''
+tests = ["tests/test_report.py"]
+note = "a datum the record lacks is not a dash"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''PRICE_CRITERIA = ("per", "price_book")'''
+new = '''PRICE_CRITERIA = ("per",)'''
+tests = ["tests/test_report.py"]
+note = "price to book does not count as resting on the price"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "if price_valued or lag:"
+new = "if True:"
+tests = ["tests/test_report.py"]
+note = "the Graham table always says how the price was obtained"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''.get("price_date")}
+        extra'''
+new = '''.get("x")}
+        extra'''
+tests = ["tests/test_report.py"]
+note = "the Graham price line has no date"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "spanish(Decimal(m.group(1)), 1)"
+new = "spanish(Decimal(m.group(1)), 2)"
+tests = ["tests/test_report.py"]
+note = "the product of PER and P/B has two decimals"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''PER_X_PB.sub(lambda m: "per_x_pb=" + spanish(Decimal(m.group(1)), 1),'''
+new = '''PER_X_PB.sub(lambda m: "per_x_pb=" + m.group(1),'''
+tests = ["tests/test_report.py"]
+note = "the product of PER and P/B stays a raw decimal"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = '''"; ".join(shown) or NO_VALUE'''
+new = '''", ".join(shown) or NO_VALUE'''
+tests = ["tests/test_report.py"]
+note = "the figures of a criterion are joined by commas"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "if years[0] == years[-1] else"
+new = "if False else"
+tests = ["tests/test_report.py"]
+note = "a one-year criterion prints a range"
+
+[[mutation]]
+task = 14
+file = "src/valor/report.py"
+old = "price_valued |= criterion"
+new = "price_valued = criterion"
+tests = ["tests/test_report.py"]
+note = "only the last criterion decides whether the price is said"

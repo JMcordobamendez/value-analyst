@@ -46,15 +46,21 @@ def report(tmp_path_factory):
         out = {name: run_cli(tmp_path, "report-tables", name, "--peers", peer, name, "NOPE",
                              "--years", "12")
                for name, peer in (("AAPL", "KO"), ("KO", "AAPL"))}
+        graham = run_cli(tmp_path, "graham", "AAPL")
+        metrics = run_cli(tmp_path, "metrics", "AAPL", "--years", "12")
         again = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "AAPL", "NOPE",
                         "--years", "12")
+        # a hand price nothing was compared with: the same company, a quote of another kind
+        run_cli(tmp_path, "quote", "KO", "--price", "70", "--date", "2026-10-20", "--currency",
+                "USD", "--source", "Google Finance")
+        by_hand = run_cli(tmp_path, "report-tables", "KO", "--years", "12")
     finally:
         patch.undo()
-    return out, again
+    return out, again, graham, metrics, by_hand
 
 
 def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
-    out, again = report
+    out, again = report[:2]
     assert out["AAPL"] == again
     for answer in out.values():
         assert [n for n in TABLE_ORDER if n in answer["order"]] == answer["order"]
@@ -94,13 +100,14 @@ def test_coca_cola_first_quarter_has_no_separate_year_to_date_and_a_zero_denomin
 @pytest.mark.parametrize("name", ["AAPL", "KO"])
 def test_graham_has_nine_years_of_history_so_two_criteria_are_covered_not_passed(report, name):
     text = report[0][name]["tables"]["graham"]
-    assert ("| Beneficios positivos en cada uno de los últimos 10 años | Cumple (cubierto) "
+    assert ("| Beneficios positivos en cada uno de los últimos 10 años | Cumple (cubierto) | — "
             "| insufficient_history:9_of_10_years | 2017-2025 (9) |") in text
-    assert ("| Dividendos pagados sin interrupción durante 20 años | Cumple (cubierto) "
+    assert ("| Dividendos pagados sin interrupción durante 20 años | Cumple (cubierto) | — "
             "| insufficient_history:9_of_20_years | 2017-2025 (9) |") in text
     assert ("| Crecimiento del BPA de al menos un tercio en 10 años (medias de 3 años) "
-            "| Desconocido | insufficient_history:9_of_12_years | 2017-2025 (9) |") in text
-    assert "| Tamaño: ventas de al menos 2000 millones de euros | Cumple |  | 2025-2025 (1) |" in text
+            "| Desconocido | — | insufficient_history:9_of_12_years | 2017-2025 (9) |") in text
+    assert "| Tamaño: ventas de al menos 2000 millones de euros | Cumple | Ventas (M EUR) " in text
+    assert " | — | 2025 (1) |" in text
     assert "- Superados 1 de 7; cubiertos 2; no superados 3; desconocidos 1" in text
 
 
@@ -116,3 +123,37 @@ def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(rep
     assert "missing_input:marketable_current@2025(ambiguous_concept:us-gaap:MarketableSecurities)" in apple
     assert "- No cubierta: NOPE (not_fetched:" in apple
     assert "- No cubierta: KO (duplicate)" in report[0]["KO"]["tables"]["compare"]
+
+
+def test_graham_shows_the_figures_of_the_engine_in_spanish_format_with_their_marks(report):
+    _, _, graham, _, _ = report
+    text = report[0]["AAPL"]["tables"]["graham"]
+    criteria = {c["id"]: c for c in graham["criteria"]}
+    revenue = criteria["size"]["figures"]["revenue_eur"]
+    rate = average(date(2024, 9, 29), date(2025, 9, 27))
+    assert D(revenue["value"]) / 1_000_000 == D(416_161_000_000) / rate / 1_000_000
+    assert f"Ventas (M EUR) {spanish(D(revenue['value']) / 1_000_000, 1)} {revenue['mark']} |" in text
+    ratio = criteria["liquidity"]["figures"]["current_ratio"]
+    assert f"Ratio corriente {spanish(D(ratio['value']), 1)}x {ratio['mark']};" in text
+    per3 = criteria["per"]["figures"]["per3"]
+    assert f"PER sobre el BPA medio de 3 años {spanish(D(per3['value']), 1)}x {per3['mark']} |" in text
+    product = criteria["price_book"]["why"].removeprefix("per_x_pb=")
+    assert f"| per_x_pb={spanish(D(product), 1)} |" in text
+    assert product not in text  # the raw decimal does not leak
+    assert "- Precio: cotización del 2026-10-20" in text  # an agreed quote has no further note
+
+
+def test_a_hand_price_that_nothing_confirmed_is_said_under_the_graham_table(report):
+    text = report[4]["tables"]["graham"]
+    assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra "
+            "fuente (price_given_by_hand, price_not_checked)") in text
+    assert "precio dado a mano" in report[4]["tables"]["market"]
+
+
+def test_the_price_ratios_are_those_of_valor_metrics(report):
+    _, _, _, metrics, _ = report
+    market_table = report[0]["AAPL"]["tables"]["market"]
+    price, per = metrics["market"]["price"], metrics["market"]["ratios"]["per"]
+    assert (D(price["value"]), price["mark"]) == (D(250), "Q")
+    assert f"| Precio | {spanish(D(price['value']), 2)} {price['mark']} |" in market_table
+    assert f"| PER (BPA 2025) | {spanish(D(per['value']), 1)}x {per['mark']} |" in market_table

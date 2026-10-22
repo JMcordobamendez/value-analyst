@@ -455,6 +455,11 @@ def _span(period: dict[str, Any]) -> str:
     return f"{period.get('start') or '?'}..{period.get('end') or '?'}"
 
 
+def _field(report: dict[str, Any], key: str) -> str:
+    """A datum of the interim report, or ``—`` if the record does not give it."""
+    return clean(report.get(key) or NO_VALUE)
+
+
 def _latest_comparison(name: str, title: str, block: dict[str, Any], report: dict[str, Any]) -> str:
     notes = Notes()
     rows = []
@@ -464,8 +469,8 @@ def _latest_comparison(name: str, title: str, block: dict[str, Any], report: dic
         rows.append([label, figure(cells["current"], kind, notes), figure(cells["prior"], kind, notes),
                      figure(change, "pct", notes) if change else ""])
     caption = (f"{title} {_span(block['period'])} frente a {_span(block['prior_period'])} "
-               f"(informe {clean(report['form'])} {clean(report['filing_fp'])}, presentado "
-               f"{clean(report['filed'])}; cifras intermedias no auditadas)")
+               f"(informe {_field(report, 'form')} {_field(report, 'filing_fp')}, presentado "
+               f"{_field(report, 'filed')}; cifras intermedias no auditadas)")
     return table(name, caption, ["Línea", "Actual", "Año anterior", "Variación"], rows, notes)
 
 
@@ -493,6 +498,20 @@ def latest_tables(latest: dict[str, Any]) -> dict[str, str]:
 
 VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido"}
 COVERED_VERDICT = "Cumple (cubierto)"
+# the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
+# reporting currency
+GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),),
+    "liquidity": (("current_ratio", "Ratio corriente", "times"),
+                  ("long_term_debt", "Deuda a largo plazo (M {c})", "millions"),
+                  ("net_current_assets", "Activo corriente neto (M {c})", "millions")),
+    "eps_growth": (("eps_avg_start", "BPA medio inicial", "plain"),
+                   ("eps_avg_end", "BPA medio final", "plain")),
+    "per": (("per3", "PER sobre el BPA medio de 3 años", "times"),),
+    "price_book": (("price_book", "Precio / valor contable", "times"),
+                   ("per3", "PER sobre el BPA medio de 3 años", "times"))}
+PRICE_CRITERIA = ("per", "price_book")  # the verdicts that depend on the stored price
+PER_X_PB = re.compile(r"per_x_pb=(-?\d+(?:\.\d+)?)")
 
 
 def _verdict_text(criterion: dict[str, Any]) -> str:
@@ -504,31 +523,56 @@ def _verdict_text(criterion: dict[str, Any]) -> str:
     return VERDICTS[criterion["verdict"]]
 
 
+def _years_text(years: Sequence[int]) -> str:
+    if not years:
+        return NO_VALUE
+    span = str(years[0]) if years[0] == years[-1] else f"{years[0]}-{years[-1]}"
+    return f"{span} ({len(years)})"
+
+
 def graham_table(result: dict[str, Any]) -> str:
-    rows = []
+    notes, rows, price_valued = Notes(), [], False
     for criterion in result["criteria"]:
-        years = criterion["years"]
-        span = f"{years[0]}-{years[-1]} ({len(years)})" if years else NO_VALUE
+        shown = []
+        for key, label, kind in GRAHAM_FIGURES.get(criterion["id"], ()):
+            cell = (criterion.get("figures") or {}).get(key)
+            if cell is None:
+                continue
+            price_valued |= criterion["id"] in PRICE_CRITERIA and cell.get("value") is not None
+            shown.append(f"{label.format(c=result.get('currency'))} {figure(cell, kind, notes)}")
+        why = PER_X_PB.sub(lambda m: "per_x_pb=" + spanish(Decimal(m.group(1)), 1),
+                           criterion["why"] or "")  # the product, in Spanish format
         rows.append([clean(criterion["label"]), _verdict_text(criterion),
-                     clean(criterion["why"] or ""), span])
+                     "; ".join(shown) or NO_VALUE, clean(why) or NO_VALUE,
+                     _years_text(criterion["years"])])
     extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
              f"no superados {result['failed']}; desconocidos {result['unknown']}"]
+    lag = result.get("xbrl_lag")
+    if price_valued or lag:  # PER and P/B rest on the stored price: say how it was obtained
+        price = result.get("price") or {}
+        quote = {"price_date": (price.get("detail") or {}).get("price_date")}
+        extra = [*_price_line({"market": {"price": price, "quote": quote}, "xbrl_lag": lag}, []),
+                 *extra]
     return table("graham", "Criterios defensivos de Graham",
-                 ["Criterio", "Resultado", "Motivo", "Años"], rows, Notes(), extra,
-                 text_columns=(1, 2, 3))
+                 ["Criterio", "Resultado", "Cifras", "Motivo", "Años"], rows, notes, extra,
+                 text_columns=(1, 2, 3, 4))
 
 
-COMPARE_KINDS = {"net_debt_ebit": "times", "interest_cover": "times", "current_ratio": "times",
+COMPARE_KINDS = {"net_debt_ebit": "net_times", "interest_cover": "times", "current_ratio": "times",
                  "per": "times", "ev_ebit": "times", "price_book": "times"}  # the rest: pct
+
+
+COMPARE_AMOUNTS = {"net_debt": "net_millions"}  # a negative net debt is net cash
 
 
 def compare_table(result: dict[str, Any]) -> str:
     notes = Notes()
-    heads = [f"{clean(c['name'])} ({c['period_end']}; {c['years_with_data']} años)"
+    heads = [f"{clean(c['name'])} ({c['period_end']}; {years_text(c['years_with_data'])})"
              for c in result["companies"]]
     rows = []
     for row in result["rows"]:
-        kind = "millions" if row["kind"] == "amount" else COMPARE_KINDS.get(row["id"], "pct")
+        kind = (COMPARE_AMOUNTS.get(row["id"], "millions") if row["kind"] == "amount"
+                else COMPARE_KINDS.get(row["id"], "pct"))
         rows.append([row["label"], *(figure(cell, kind, notes) for cell in row["values"])])
     extra = [f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
              for skipped in result["not_covered"]]
