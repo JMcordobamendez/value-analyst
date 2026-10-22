@@ -765,3 +765,28 @@ new = """        if True:
             for concept in mapping.ambiguous_for(line.id):"""
 tests = ["tests/test_normalise.py"]
 note = "a year with no filing of its own reports the ambiguous concept as a gap"
+
+[[mutation]]
+task = 7
+file = "src/valor/normalise.py"
+old = """                if concept not in claimed and _observations("""
+new = """                if _observations("""
+tests = ["tests/test_normalise.py", "tests/test_golden_real.py"]
+note = "a concept an override maps to the sibling line still makes this line an ambiguous gap"
+
+[[mutation]]
+task = 7
+file = "src/valor/normalise.py"
+old = """                if concept not in claimed and _observations(
+                        index, Candidate(concept), end, line, unit):"""
+new = """                if concept not in claimed and any(k[0] == concept for k in index):"""
+tests = ["tests/test_normalise.py", "tests/test_golden_real.py"]
+note = "the ambiguous guard looks at the concept in any year, not at the year's own balance date"
+
+[[mutation]]
+task = 7
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }'
+new = '{ concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true, tied = true }'
+tests = ["tests/test_chart.py"]
+note = "the pre-2018 non-current concept ties with the debt-only variant instead of ranking last"

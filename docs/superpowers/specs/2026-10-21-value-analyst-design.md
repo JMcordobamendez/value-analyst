@@ -268,6 +268,8 @@ Every value carries:
 `missing`, `unverified`, `conflict` and `not_meaningful` values have
 `value: null` and a `reason` (`no_mapping`, `no_filing_for_year`,
 `pdf_check_failed:<which>`, `source_unavailable:<detail>`,
+`ambiguous_concept:<concept>` (the mapping marks a concept as possibly the line, its sibling or
+their sum, e.g. `MarketableSecurities`: a gap that names it until an override maps it),
 `denominator<=0`, …). There is no code path that fills a gap with an
 estimate.
 

@@ -15,6 +15,9 @@
 # period when one of those concepts is tagged in the newest filing that reports it. It is for a
 # concept that means different things depending on the filer (NetIncomeLoss), and the concepts it
 # names are never candidates of the same line.
+# ambiguous = [...] lists concepts that may be the line, its sibling or their sum, by filer and year:
+# they are never a figure. A year whose own annual filing tags one and no candidate (and no override
+# claims it) is a gap with the reason ambiguous_concept:<concept>, never a zero; an override maps it.
 
 version = "2026.2"
 taxonomy = "us-gaap"
@@ -114,15 +117,13 @@ candidates = [{ concept = "ShortTermInvestments", judgement = true }, { concept 
 [line.marketable_current]
 # AvailableForSaleSecuritiesCurrent is the concept before ASU 2016-01 (Apple's FY2017 10-K): it also
 # holds equity securities, so it is a judgement (J) and ranks last.
-candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true },
-              { concept = "AvailableForSaleSecuritiesCurrent", judgement = true }]
+candidates = [{ concept = "MarketableSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesCurrent", judgement = true }, { concept = "AvailableForSaleSecuritiesCurrent", judgement = true }]
 # MarketableSecurities is the current line, the non-current one or their sum, by filer and year
 # (Coca-Cola 2021 uses it for the current line): a year that tags it and none of the candidates
 # is a gap that names it, never a zero; an override can map it explicitly.
 ambiguous = ["MarketableSecurities"]
 [line.marketable_noncurrent]
-candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" },
-              { concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }]
+candidates = [{ concept = "MarketableSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent" }, { concept = "AvailableForSaleSecuritiesNoncurrent", judgement = true }]
 ambiguous = ["MarketableSecurities"]
 [line.trade_receivables]
 candidates = [{ concept = "AccountsReceivableNetCurrent" }]

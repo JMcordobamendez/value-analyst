@@ -178,6 +178,7 @@ def normalise(
                 company_id, source, line, label, end, unit, currency, labels, index,
                 mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
+                frozenset(o.key for o in active if o.covers(end)),
                 cover_jump, cover_check, instant_gates, balance_ends,
             )
             if line.id == "fx_effect" and fact.status == Status.MISSING and fx_unmapped.get(end):
@@ -350,7 +351,8 @@ def _figure(
     company_id: str, source: Source, line: ChartLine, label: int, end: date, unit: str,
     currency: str, labels: YearLabels, index: dict[tuple[str, date], list[RawFact]],
     mapping: Mapping, active: list[Override], removed: list[Override], splits: list[SplitEvent],
-    cover_jump: CoverJump | None = None, cover_check: str = "ok",
+    claimed: frozenset[str] = frozenset(), cover_jump: CoverJump | None = None,
+    cover_check: str = "ok",
     instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
 ) -> Fact:
     override_for = {o.key: o for o in active}
@@ -376,7 +378,9 @@ def _figure(
                             detail={"override_id": o.id, "removed": True, "concept": o.key})
         if own:
             for concept in mapping.ambiguous_for(line.id):
-                if _observations(index, Candidate(concept), end, line, unit):
+                # a concept an override maps to ANY line is decided: it cannot be mapped twice
+                if concept not in claimed and _observations(
+                        index, Candidate(concept), end, line, unit):
                     return Fact(**base, status=Status.MISSING, reason=f"{AMBIGUOUS_CONCEPT}:{concept}",
                                 detail={"concept": concept, "resolve_with": (
                                     f"valor override <company> {concept} {line.id} --from <date> "

@@ -19,6 +19,7 @@ from golden_support import (
     fetch_and_read,
     gaps_of,
     golden_cache,
+    run_offline,
     stored_company,
     stored_facts,
 )
@@ -415,3 +416,39 @@ def test_coca_cola_2021_marketable_securities_is_an_ambiguous_concept_gap_not_a_
     assert [p["detail"]["concept"] for p in problems
             if p["line_item"] == "marketable_current" and p["fiscal_year"] == 2021] == [
         "us-gaap:MarketableSecurities"]
+
+
+def test_coca_cola_override_of_the_generic_concept_to_the_current_line_clears_the_sibling_gap(
+        capsys, tmp_path):
+    """The override claims MarketableSecurities for the current line: the non-current line must not
+    stay an ambiguous gap (the concept cannot be mapped twice), it reads not_tagged (an assumed 0)
+    and the liquid, net debt and ROIC figures of 2021-2025 come out, with no gap suggested."""
+    fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    run_offline(capsys, tmp_path, "override", "KO", "us-gaap:MarketableSecurities",
+                "marketable_current", "--from", "2020-10-01", "--to", "2025-12-31",
+                "--reason", "KO tags its current marketable securities with the generic concept")
+    run_offline(capsys, tmp_path, "fetch", "KO", "--years", "12")
+    facts = stored_facts(tmp_path, "sec:0000021344")
+    by = {(f.line_item, f.fiscal_year): f for f in facts}
+    for year in (2021, 2022, 2023, 2024, 2025):
+        assert by[("marketable_current", year)].value is not None, year
+        assert by[("marketable_noncurrent", year)].reason == "not_tagged", year
+    assert by[("marketable_current", 2021)].value == Decimal(1699) * 10**6
+    grid = Grid(facts)
+    for year in (2021, 2022, 2023, 2024, 2025):
+        assert liquid(grid, year).value is not None, year
+        assert net_debt(grid, year).value is not None, year
+        assert roic(grid, year).value is not None, year
+    problems = gaps_of(capsys, tmp_path, "KO")["unavailable_or_disputed"]
+    assert not [p for p in problems if p["line_item"] in ("marketable_current",
+                                                           "marketable_noncurrent")
+                and p["fiscal_year"] >= 2021]
+
+
+def test_coca_cola_marketable_noncurrent_before_2020_is_not_an_ambiguous_gap(capsys, tmp_path):
+    """The guard reads the generic concept only at the year's own balance date: KO's later use of
+    MarketableSecurities must not turn 2017-2019 into gaps."""
+    fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    by = {(f.line_item, f.fiscal_year): f for f in stored_facts(tmp_path, "sec:0000021344")}
+    for year in (2017, 2018, 2019):
+        assert by[("marketable_noncurrent", year)].reason == "not_tagged", year

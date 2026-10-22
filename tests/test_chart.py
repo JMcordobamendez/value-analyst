@@ -379,6 +379,11 @@ def test_the_marketable_securities_lines_also_read_the_pre_2018_concepts_as_judg
         found = {c.concept: c for c in mapping.for_line(line)}
         assert found[f"us-gaap:{legacy}"].judgement, line
         assert found[f"us-gaap:{legacy}"].rank > found[f"us-gaap:{usual}"].rank, line
+        # the pre-2018 concept is the unique last rank: never tied with the debt-only variant
+        # (a tie shares the previous rank, so uniqueness rules it out: a different value would be a
+        # conflict instead of a preference)
+        ranks = [c.rank for c in found.values()]
+        assert found[f"us-gaap:{legacy}"].rank == max(ranks) and ranks.count(max(ranks)) == 1, line
 
 
 def test_a_line_can_list_ambiguous_concepts_that_are_never_a_figure_by_themselves(monkeypatch):

@@ -862,3 +862,65 @@ def test_the_ambiguous_concept_is_a_gap_only_in_a_year_the_filer_reports():
                   inst("MarketableSecurities", 2018, 1_000_000_000, fy=2019, filed=FILED[2019],
                        accn="A2019")]
     assert pick(run(raw, years=5), "marketable_current", 2018).reason == "no_filing_for_year"
+
+
+def test_a_concept_claimed_by_an_override_of_one_line_is_not_ambiguous_for_the_sibling_line():
+    override = Override(1, "sec:1", "concept", "us-gaap:MarketableSecurities", "marketable_current",
+                        D("2020-10-01"), D("2021-09-30"), "the current line", "2026-10-22")
+    raw = BASE + [inst("MarketableSecurities", 2021, 1_699_000_000)]
+    r = normalise("sec:1", raw, CHART, MAPPING, overrides=[override], years=3)
+    assert pick(r, "marketable_current", 2021).value == Decimal(1_699_000_000)
+    assert pick(r, "marketable_noncurrent", 2021).reason == "not_tagged"
+
+
+def test_a_claim_covers_only_its_own_periods():
+    override = Override(1, "sec:1", "concept", "us-gaap:MarketableSecurities", "marketable_current",
+                        D("2020-10-01"), D("2021-09-30"), "the current line", "2026-10-22")
+    raw = BASE + [inst("MarketableSecurities", 2021, 1_699_000_000),
+                  inst("MarketableSecurities", 2020, 1_500_000_000)]
+    r = normalise("sec:1", raw, CHART, MAPPING, overrides=[override], years=3)
+    assert pick(r, "marketable_noncurrent", 2021).reason == "not_tagged"
+    assert pick(r, "marketable_noncurrent", 2020).reason == (
+        "ambiguous_concept:us-gaap:MarketableSecurities")
+
+
+def test_a_removed_override_no_longer_claims_the_concept():
+    gone = Override(1, "sec:1", "concept", "us-gaap:MarketableSecurities", "marketable_current",
+                    D("2020-10-01"), D("2021-09-30"), "the current line", "2026-10-22",
+                    removed_at="2026-10-23")
+    raw = BASE + [inst("MarketableSecurities", 2021, 1_699_000_000)]
+    r = normalise("sec:1", raw, CHART, MAPPING, overrides=[gone], years=3)
+    assert pick(r, "marketable_noncurrent", 2021).reason == (
+        "ambiguous_concept:us-gaap:MarketableSecurities")
+
+
+def amb(**kw):
+    """MarketableSecurities as the FY2021 filing reports it, changed by ``kw``; the line is read
+    at 2021-09-30 and must stay not_tagged unless the fact is an annual USD balance of that date."""
+    return inst("MarketableSecurities", 2021, 1_699_000_000, **kw)
+
+
+def test_an_ambiguous_concept_in_another_year_does_not_make_this_year_a_gap():
+    raw = BASE + [inst("MarketableSecurities", 2020, 1_500_000_000)]
+    r = run(raw, years=3)
+    assert pick(r, "marketable_current", 2021).reason == "not_tagged"
+    assert pick(r, "marketable_noncurrent", 2021).reason == "not_tagged"
+    assert pick(r, "marketable_current", 2020).reason == (
+        "ambiguous_concept:us-gaap:MarketableSecurities")
+
+
+def test_an_ambiguous_concept_in_a_quarterly_report_does_not_make_the_year_a_gap():
+    for form, end in (("10-Q", "2021-09-30"), ("10-Q", "2021-06-30")):
+        raw = BASE + [amb(form=form, end=end, fp="Q3")]
+        r = run(raw, years=3)
+        assert pick(r, "marketable_current", 2021).reason == "not_tagged", (form, end)
+
+
+def test_an_ambiguous_concept_in_another_currency_does_not_make_the_year_a_gap():
+    r = run(BASE + [amb(unit="EUR")], years=3)
+    assert pick(r, "marketable_current", 2021).reason == "not_tagged"
+
+
+def test_an_ambiguous_concept_as_a_duration_fact_does_not_make_the_year_a_gap():
+    r = run(BASE + [flow("MarketableSecurities", 2021, 1_699_000_000)], years=3)
+    assert pick(r, "marketable_current", 2021).reason == "not_tagged"
