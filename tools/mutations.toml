@@ -1454,3 +1454,202 @@ old = '''left_out = [y for y, v in used if v.status == Status.NOT_MEANINGFUL]'''
 new = '''left_out = []'''
 tests = ["tests/test_windows.py"]
 note = "the years left out are not listed"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    return _dated(ev, g, y, m, judged=untagged)'''
+new = '''    return ev'''
+tests = ["tests/test_market.py"]
+note = "the EV with leases loses its date"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))
+    return _dated(ev, g, y, m)'''
+new = '''adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))
+    return ev'''
+tests = ["tests/test_market.py"]
+note = "the pension and associates EV loses its date"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''              liquid(g, y))
+    return _dated(ev, g, y, m)
+
+
+def ev_with_leases'''
+new = '''              liquid(g, y))
+    return ev
+
+
+def ev_with_leases'''
+tests = ["tests/test_market.py"]
+note = "the adjusted EV loses its date"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''g.opt("temporary_equity", y), liquid(g, y))
+    return _dated(ev, g, y, m)
+
+
+def fcf_yield'''
+new = '''g.opt("temporary_equity", y), liquid(g, y))
+    return ev
+
+
+def fcf_yield'''
+tests = ["tests/test_market.py"]
+note = "the conservative EV loses its date"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))'''
+new = '''adjusted_ev(g, y, m), g.v("pension_deficit", y), g.opt("associates_investments", y))'''
+tests = ["tests/test_market.py"]
+note = "an untagged pension deficit voids the EV instead of counting as 0"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))'''
+new = '''adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.v("associates_investments", y))'''
+tests = ["tests/test_market.py"]
+note = "untagged associates void the EV instead of counting as 0"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    return replace(out, detail=dict(ev.detail)) if out.value is not None else out'''
+new = '''    return out'''
+tests = ["tests/test_market.py"]
+note = "the EV/EBIT loses the date of its EV"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''        if value <= 0:  # a negative multiple would read as a bargain'''
+new = '''        if value < 0:'''
+tests = ["tests/test_market.py"]
+note = "a zero EV gives a multiple of zero"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''        if value <= 0:  # a negative multiple would read as a bargain'''
+new = '''        if False:'''
+tests = ["tests/test_market.py"]
+note = "a negative EV gives a negative multiple"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    if out.value is None:  # a null used no year, whatever the flow's window was'''
+new = '''    if False:'''
+tests = ["tests/test_market.py"]
+note = "a null yield keeps the years of the flow"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''        if months < 0:'''
+new = '''        if months > 0:'''
+tests = ["tests/test_market.py"]
+note = "the price-before-balance note fires on the wrong side"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    flags = ev.flags | {Flag.JUDGEMENT} if judged and ev.value is not None else ev.flags'''
+new = '''    flags = ev.flags'''
+tests = ["tests/test_market.py"]
+note = "the EV with leases is never judged"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''untagged = all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)'''
+new = '''untagged = any(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)'''
+tests = ["tests/test_market.py"]
+note = "one silent lease line is enough to judge the EV"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''        return missing("price", "quote_currency_missing")'''
+new = '''        return missing("price", "reporting_currency_unknown")'''
+tests = ["tests/test_market.py"]
+note = "a quote without currency gets the reporting-currency reason"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''        return missing("price", "quote_date_missing")'''
+new = '''        return missing("price", "reporting_currency_unknown")'''
+tests = ["tests/test_market.py"]
+note = "a quote without date gets the reporting-currency reason"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''            notes.append("price_not_checked")'''
+new = '''            pass'''
+tests = ["tests/test_market.py"]
+note = "an unchecked hand price is not labelled"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''                detail["why"] = check["why"]'''
+new = '''                pass'''
+tests = ["tests/test_market.py"]
+note = "the reason a hand price was not compared is lost"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/market.py"
+old = '''    if "xbrl_lag" in m.cap.detail:
+        detail["xbrl_lag"] = m.cap.detail["xbrl_lag"]'''
+new = '''    pass'''
+tests = ["tests/test_market.py"]
+note = "the structured xbrl lag is lost in the EVs"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/windows.py"
+old = '''    used = trim_history(series)
+    kept'''
+new = '''    used = list(series)
+    kept'''
+tests = ["tests/test_windows.py"]
+note = "years before the first report void a mean of a ratio"
+
+[[mutation]]
+task = 10
+file = "src/valor/metrics/windows.py"
+old = '''    if gap is None and len(kept) < 3:'''
+new = '''    if len(kept) < 3:'''
+tests = ["tests/test_windows.py"]
+note = "too few years hides a real gap behind the count"
+
+[[mutation]]
+task = 10
+file = "src/valor/calc.py"
+old = '''            if f.reason != NO_FILING_FOR_YEAR:'''
+new = '''            if True:'''
+tests = ["tests/test_calc.py"]
+note = "a year with no filing gets a balance sheet date"
+
+[[mutation]]
+task = 10
+file = "src/valor/calc.py"
+old = '''self._ends.get(f.fiscal_year, f.period_end),
+                                                f.period_end)'''
+new = '''self._ends.get(f.fiscal_year, f.period_end),
+                                                f.period_end) if False else f.period_end'''
+tests = ["tests/test_calc.py"]
+note = "a fiscal year takes the last figure read instead of the latest date"

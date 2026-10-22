@@ -72,46 +72,58 @@ def test_a_missing_or_unchecked_quote_gives_no_price_and_says_why():
 def test_a_price_given_by_hand_is_used_and_says_so():
     m = market(quote=quote(status="manual"))
     assert m.price.value == 10 and "price_given_by_hand" in m.price.notes
-    assert "price_checked_against_alphavantage" not in m.price.notes
-    assert "price_date_inferred" not in m.price.notes
+    assert "price_not_checked" in m.price.notes and "price_checked" not in m.price.notes
     plain = {"checked_against": "alphavantage", "read_from": "Google Finance"}
     confirmed = market(quote=quote(status="manual", confirmation=plain))
-    assert "price_checked_against_alphavantage" in confirmed.price.notes
-    assert "price_date_inferred" not in confirmed.price.notes
+    assert "price_checked" in confirmed.price.notes
+    assert "price_not_checked" not in confirmed.price.notes
+    assert "price_check_date_inferred" not in confirmed.price.notes
     assert confirmed.price.detail["read_from"] == "Google Finance"
+    assert confirmed.price.detail["checked_against"] == "alphavantage"
+    assert "date_inferred" not in confirmed.price.detail
 
 
 def test_a_price_checked_against_an_inferred_date_keeps_the_check_note_and_adds_the_inference():
     named = "alphavantage (date inferred: the weekday before its latest trading day)"
     check = {"checked_against": named, "read_from": "Google Finance", "date_inferred": True}
     m = market(quote=quote(status="manual", confirmation=check))
-    assert "price_checked_against_alphavantage" in m.price.notes
-    assert "price_date_inferred" in m.price.notes
+    assert "price_checked" in m.price.notes and "price_check_date_inferred" in m.price.notes
     assert m.price.detail["date_inferred"] is True and m.price.detail["read_from"] == "Google Finance"
+    assert m.price.detail["checked_against"] == named
 
 
-def test_a_price_read_by_hand_but_not_compared_is_not_called_checked():
+def test_a_price_read_by_hand_but_not_compared_says_so_and_keeps_why():
     unchecked = {"checked_against": None, "read_from": "Google Finance",
                  "why": "no_alphavantage_figure_stored"}
     m = market(quote=quote(status="manual", confirmation=unchecked))
-    assert "price_given_by_hand" in m.price.notes
-    assert "price_checked_against_alphavantage" not in m.price.notes
+    assert "price_given_by_hand" in m.price.notes and "price_not_checked" in m.price.notes
+    assert "price_checked" not in m.price.notes
     assert m.price.detail["read_from"] == "Google Finance"
+    assert m.price.detail["why"] == "no_alphavantage_figure_stored"
+    assert "checked_against" not in m.price.detail
     inferred_unchecked = {**unchecked, "date_inferred": True}  # nothing was compared on that date
     m = market(quote=quote(status="manual", confirmation=inferred_unchecked))
-    assert "price_date_inferred" not in m.price.notes
+    assert "price_check_date_inferred" not in m.price.notes
 
 
-def test_a_lag_of_the_xbrl_data_is_a_structured_note_on_the_market_figures_and_their_children():
+def test_a_lag_of_the_xbrl_data_is_a_structured_note_on_every_market_output():
     lag = {"form": "10-Q", "filed": "2024-02-01", "accession": "A-Q", "report_date": "2023-12-31"}
     g, m = lines(), market(company=company(xbrl_lag=lag))
-    for val in (m.price, m.shares, m.cap, adjusted_ev(g, 2023, m), conservative_ev(g, 2023, m),
-                per(g, 2023, m), price_book(g, 2023, m)):
+    flow = Val("fcf", D(80), Status.OFFICIAL)
+    outputs = [m.price, m.shares, m.cap, adjusted_ev(g, 2023, m), ev_with_leases(g, 2023, m),
+               ev_pension_associates(g, 2023, m), conservative_ev(g, 2023, m),
+               ev_ebit(g, 2023, adjusted_ev(g, 2023, m)),
+               fcf_yield("y", flow, adjusted_ev(g, 2023, m)), per(g, 2023, m),
+               price_book(g, 2023, m)]
+    assert len(outputs) == 11
+    for val in outputs:
         assert "xbrl_lag:10-Q:2024-02-01" in val.notes, val.name
-    assert m.cap.detail["xbrl_lag"] == lag
+    for val in outputs[:9]:  # the structured lag travels with everything but the two ratios
+        assert val.detail["xbrl_lag"] == lag, val.name
     clean = market(company=company(xbrl_lag=None))
     assert not any(n.startswith("xbrl_lag") for n in clean.cap.notes + clean.price.notes)
     assert "xbrl_lag" not in clean.cap.detail
+    assert "xbrl_lag" not in adjusted_ev(g, 2023, clean).detail
     no_quote = market(quote=None, company=company(xbrl_lag=lag))
     assert no_quote.cap.value is None and no_quote.cap.reason.startswith("missing_input:price(")
 
@@ -231,9 +243,99 @@ def test_the_current_price_ratios():
     assert loss.reason == "denominator<=0:eps_diluted"
 
 
-def test_the_grid_knows_the_period_end_of_each_fiscal_year():
+def test_every_ev_carries_its_balance_sheet_date_and_the_lag_in_months():
+    g, m = lines(), market()
+    dated = {"balance_sheet_date": "2023-12-31", "lag_months": "3.0"}
+    for ev in (adjusted_ev(g, 2023, m), ev_with_leases(g, 2023, m),
+               ev_pension_associates(g, 2023, m), conservative_ev(g, 2023, m)):
+        assert ev.value is not None and ev.detail == dated, ev.name
+    older = adjusted_ev(g, 2022, m)
+    assert older.detail == {"balance_sheet_date": "2022-12-31", "lag_months": "15.0"}
+
+
+def test_a_price_older_than_the_balance_sheet_is_noted_on_the_ev():
+    m = market(quote=quote(day="2023-11-30"))  # the 2023 balance is of 2023-12-31
+    ev = adjusted_ev(lines(), 2023, m)
+    assert ev.detail["lag_months"] == "-1.0" and "price_before_balance" in ev.notes
+    assert "price_before_balance" not in adjusted_ev(lines(), 2023, market()).notes
+    assert "price_before_balance" not in adjusted_ev(lines(), 2022, market()).notes
+
+
+def test_pension_deficit_and_associates_the_filer_does_not_tag_count_as_zero_with_a_note():
+    g = lines(pension_deficit=[None, None], associates_investments=[None, None])
+    ev = ev_pension_associates(g, 2023, market())
+    assert ev.value == 1035  # the adjusted EV, nothing added or taken off
+    assert "assumed_zero:pension_deficit@2023" in ev.notes
+    assert "assumed_zero:associates_investments@2023" in ev.notes
+
+
+def test_the_ev_with_leases_is_judged_when_the_filer_gives_no_lease_line_at_all():
+    m = market()
+    none = lines(lease_current=[None, None], lease_noncurrent=[None, None])
+    out = ev_with_leases(none, 2023, m)
+    assert out.value == 1035 and Flag.JUDGEMENT in out.flags
+    one = ev_with_leases(lines(lease_current=[None, None]), 2023, m)
+    assert one.value == 1050 and Flag.JUDGEMENT not in one.flags  # only one line is silent
+    other = ev_with_leases(lines(lease_noncurrent=[None, None]), 2023, m)
+    assert other.value == 1040 and Flag.JUDGEMENT not in other.flags
+    assert Flag.JUDGEMENT not in ev_with_leases(lines(), 2023, m).flags
+    gap = ev_with_leases(lines(lease_current=[None, None]), 2023, market(quote=None))
+    assert gap.value is None and Flag.JUDGEMENT not in gap.flags
+
+
+def test_ev_ebit_carries_the_date_of_its_ev_and_is_not_meaningful_on_a_non_positive_ev():
+    g, m = lines(), market()
+    out = ev_ebit(g, 2023, adjusted_ev(g, 2023, m))
+    assert out.value == D("10.35")
+    assert out.detail == {"balance_sheet_date": "2023-12-31", "lag_months": "3.0"}
+    rich = lines(cash=[50, 5000])
+    negative = ev_ebit(rich, 2023, adjusted_ev(rich, 2023, m))
+    assert negative.value is None and negative.status == Status.NOT_MEANINGFUL
+    assert negative.reason == "denominator<=0:adjusted_ev"
+    zero = lines(cash=[50, 1095])  # 1000 + 100 + 5 + 20 - (1095 + 30) = 0
+    nil = ev_ebit(zero, 2023, adjusted_ev(zero, 2023, m))
+    assert nil.status == Status.NOT_MEANINGFUL and nil.reason == "denominator<=0:adjusted_ev"
+    loss = lines(ebit=[90, -5])
+    assert ev_ebit(loss, 2023, adjusted_ev(loss, 2023, m)).reason == "denominator<=0:ebit"
+    assert ev_ebit(g, 2023, adjusted_ev(g, 2023, market(quote=None))).value is None
+
+
+def test_a_yield_without_a_value_used_no_year_whatever_the_flow_used():
     g = lines()
-    assert g.period_end(2023) == "2023-12-31" and g.period_end(2030) is None
+    fcf = Val("fcf_last5", D(80), Status.OFFICIAL, detail={"years_used": [2021, 2022, 2023]})
+    gap = fcf_yield("y", fcf, adjusted_ev(g, 2023, market(quote=None)))
+    assert gap.value is None and gap.detail == {"years_used": []}
+    rich = lines(cash=[50, 5000])
+    nm = fcf_yield("y", fcf, adjusted_ev(rich, 2023, market()))
+    assert nm.status == Status.NOT_MEANINGFUL and nm.detail == {"years_used": []}
+    flow_gap = Val("fcf_last5", None, Status.MISSING, "missing_input:cfo@2021(not_tagged)",
+                   detail={"years_used": []})
+    assert fcf_yield("y", flow_gap, adjusted_ev(g, 2023, market())).detail == {"years_used": []}
+
+
+def test_each_missing_part_of_a_quote_has_its_own_reason():
+    assert market(company=Company("c", "Acme", currency=None,
+                                  detail=company().detail)).price.reason == (
+        "reporting_currency_unknown")
+    nocurrency = QuoteRow("c", "t", "agreed", D("10"), None, "2024-03-31", None, {})
+    assert market(quote=nocurrency).price.reason == "quote_currency_missing"
+    nodate = QuoteRow("c", "t", "agreed", D("10"), "USD", None, None, {})
+    assert market(quote=nodate).price.reason == "quote_date_missing"
+
+
+def test_a_missing_rate_on_the_reporting_side_names_that_rate():
+    book = FxBook({"GBP": [(date(2024, 3, 29), D("0.80"))]})  # no USD series at all
+    out = market(quote=quote("10", currency="GBP"), fx=book)
+    assert out.price.reason == "fx_unavailable:USD@2024-03-31"
+    stale = FxBook({"USD": [(date(2024, 1, 2), D("1.25"))], "GBP": [(date(2024, 3, 29), D("0.8"))]})
+    assert market(quote=quote("10", currency="GBP"), fx=stale).price.reason == (
+        "fx_stale:USD@2024-03-31")
+
+
+def test_the_per_is_refused_for_the_guard_before_it_asks_for_a_price():
+    out = per(lines(), 2023, market(company=company(share_count_check="jump"), quote=None))
+    assert out.reason == "per_share_refused:share_count_check:jump"
+    assert per(lines(), 2023, market(quote=None)).reason == "missing_input:price(quote_not_stored)"
 
 
 # --- frozen real filings: the cover count and the balance sheets as the engine stored them ---

@@ -239,3 +239,20 @@ def test_a_strict_lookup_or_a_tagged_check_of_a_misspelt_line_raises_too():
         g.v("revenu", 2022)
     with pytest.raises(KeyError, match="revenu"):
         g.tagged("revenu", 2022)
+
+
+def test_the_grid_knows_the_period_end_of_each_fiscal_year_and_none_before_the_first_report():
+    g = grid({"cash": [1, 2, 3]}, years=[2021, 2022, 2023], first=2022)
+    assert g.period_end(2023) == "2023-12-31" and g.period_end(2022) == "2022-12-31"
+    assert g.period_end(2021) is None  # a year with no filing has no balance sheet date
+    assert g.period_end(2030) is None
+
+
+def test_a_fiscal_year_takes_the_latest_date_among_its_figures():
+    def fact(line, end):
+        return Fact("t", line, 2023, end, Source.SEC_XBRL, Status.OFFICIAL, value=Decimal(1),
+                    unit="USD", currency="USD")
+
+    for ends in (("2023-09-30", "2023-10-01"), ("2023-10-01", "2023-09-30")):
+        g = Grid([fact("cash", ends[0]), fact("revenue", ends[1])])
+        assert g.period_end(2023) == "2023-10-01"

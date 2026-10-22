@@ -170,3 +170,19 @@ def test_a_mean_of_a_ratio_is_still_voided_by_a_real_gap_and_needs_three_years()
     short = mean_meaningful("r", ok[:2])
     assert short.reason == "insufficient_history:needs_3_meaningful_years"
     assert short.detail.get("years_used") == []
+
+
+def test_a_mean_of_a_ratio_ignores_the_years_before_the_first_report():
+    early = missing("r@2018", "insufficient_history:r@2018")
+    pairs = [(2018, early)] + [(y, Val(f"r@{y}", D(y - 2018), Status.OFFICIAL))
+                               for y in (2019, 2020, 2021)]
+    out = mean_meaningful("r", pairs)
+    assert out.value == 2 and out.detail == {"years_used": [2019, 2020, 2021],
+                                             "years_left_out": []}
+
+
+def test_a_real_gap_names_itself_before_the_count_of_years_is_judged():
+    ok = (2019, Val("r@2019", D(1), Status.OFFICIAL))
+    gap = (2020, missing("r@2020", "missing_input:ebit@2020(not_tagged)"))
+    out = mean_meaningful("r", [ok, gap])
+    assert out.reason == "missing_input:ebit@2020(not_tagged)"

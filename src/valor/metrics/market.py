@@ -11,11 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
-from valor.calc import MARKET, Grid, Val, calc, div, missing
+from valor.calc import MARKET, Grid, NotMeaningful, Val, calc, div, missing
 from valor.fx import FxBook, convert
-from valor.metrics.blocks import financial_debt, leases, liquid
-from valor.model import Flag, Status
+from valor.metrics.blocks import _LEASE_LINES, financial_debt, leases, liquid
+from valor.model import NOT_TAGGED, Flag, Status
 from valor.store import Company, QuoteRow
 
 STALE_SHARE_DAYS = 183  # six months
@@ -37,8 +38,12 @@ def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
     if quote.price is None:
         why = quote.detail.get("reason")
         return missing("price", f"quote_{quote.status}" + (f":{why}" if why else ""))
-    if company.currency is None or quote.currency is None or quote.price_date is None:
+    if company.currency is None:
         return missing("price", "reporting_currency_unknown")
+    if quote.currency is None:
+        return missing("price", "quote_currency_missing")
+    if quote.price_date is None:
+        return missing("price", "quote_date_missing")
     when, price, notes = date.fromisoformat(quote.price_date), quote.price, []
     if quote.currency != company.currency:
         source, target = fx.closing(quote.currency, when), fx.closing(company.currency, when)
@@ -56,10 +61,15 @@ def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
         if check.get("read_from"):
             detail["read_from"] = check["read_from"]
         if check.get("checked_against"):  # read elsewhere and compared with the stored figure
-            notes.append("price_checked_against_alphavantage")
+            notes.append("price_checked")
+            detail["checked_against"] = check["checked_against"]
             if check.get("date_inferred"):  # the compared day was inferred, not dated by the source
-                notes.append("price_date_inferred")
+                notes.append("price_check_date_inferred")
                 detail["date_inferred"] = True
+        else:
+            notes.append("price_not_checked")
+            if check.get("why"):
+                detail["why"] = check["why"]
     return Val("price", price, Status.OFFICIAL, flags=frozenset({MARKET}), notes=tuple(notes),
                inputs=("quote_price",), detail=detail)
 
@@ -108,13 +118,19 @@ def build_market(company: Company, quote: QuoteRow | None, fx: FxBook, today: da
     return Market(price, shares, cap, per_share_guard(company), when)
 
 
-def _dated(ev: Val, g: Grid, y: int, when: date | None) -> Val:
+def _dated(ev: Val, g: Grid, y: int, m: Market, *, judged: bool = False) -> Val:
     end = g.period_end(y)
-    detail: dict[str, str | None] = {"balance_sheet_date": end}
-    if end and when:
-        months = (when - date.fromisoformat(end)).days / MONTH_DAYS
+    detail: dict[str, Any] = {"balance_sheet_date": end}
+    notes = ev.notes
+    if end and m.price_date:
+        months = (m.price_date - date.fromisoformat(end)).days / MONTH_DAYS
         detail["lag_months"] = format(months.quantize(Decimal("0.1")), "f")
-    return replace(ev, detail=detail)
+        if months < 0:  # a price older than the balance sheet: the EV mixes two moments backwards
+            notes = (*notes, "price_before_balance")
+    if "xbrl_lag" in m.cap.detail:
+        detail["xbrl_lag"] = m.cap.detail["xbrl_lag"]
+    flags = ev.flags | {Flag.JUDGEMENT} if judged and ev.value is not None else ev.flags
+    return replace(ev, detail=detail, notes=notes, flags=flags)
 
 
 def adjusted_ev(g: Grid, y: int, m: Market) -> Val:
@@ -122,19 +138,21 @@ def adjusted_ev(g: Grid, y: int, m: Market) -> Val:
     ev = calc(f"adjusted_ev@{y}", lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,
               m.cap, financial_debt(g, y), g.opt("minorities_bs", y), g.opt("temporary_equity", y),
               liquid(g, y))
-    return _dated(ev, g, y, m.price_date)
+    return _dated(ev, g, y, m)
 
 
 def ev_with_leases(g: Grid, y: int, m: Market) -> Val:
+    """Judged (J) when the filer gives neither lease line: it would be the headline in disguise."""
     ev = calc(f"ev_with_leases@{y}", lambda base, lease: base + lease, adjusted_ev(g, y, m),
               leases(g, y))
-    return _dated(ev, g, y, m.price_date)
+    untagged = all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
+    return _dated(ev, g, y, m, judged=untagged)
 
 
 def ev_pension_associates(g: Grid, y: int, m: Market) -> Val:
     ev = calc(f"ev_pension_associates@{y}", lambda base, pension, assoc: base + pension - assoc,
               adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))
-    return _dated(ev, g, y, m.price_date)
+    return _dated(ev, g, y, m)
 
 
 def conservative_ev(g: Grid, y: int, m: Market) -> Val:
@@ -145,11 +163,13 @@ def conservative_ev(g: Grid, y: int, m: Market) -> Val:
                   cap + liabilities - clients + mi + temp - cash),
               m.cap, g.v("total_liabilities", y), g.opt("client_funds_obligations", y),
               g.opt("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))
-    return _dated(ev, g, y, m.price_date)
+    return _dated(ev, g, y, m)
 
 
 def fcf_yield(name: str, normalised: Val, ev: Val) -> Val:
     out = calc(name, lambda flow, value: div(flow, value, ev.name.split("@")[0]), normalised, ev)
+    if out.value is None:  # a null used no year, whatever the flow's window was
+        return replace(out, detail={"years_used": []})
     return replace(out, detail={**normalised.detail, **ev.detail})
 
 
@@ -162,7 +182,13 @@ def per(g: Grid, y: int, m: Market) -> Val:
 
 
 def ev_ebit(g: Grid, y: int, ev: Val) -> Val:
-    return calc(f"ev_ebit@{y}", lambda value, ebit: div(value, ebit, "ebit"), ev, g.v("ebit", y))
+    def ratio(value: Decimal, ebit: Decimal) -> Decimal:
+        if value <= 0:  # a negative multiple would read as a bargain
+            raise NotMeaningful(f"denominator<=0:{ev.name.split('@')[0]}")
+        return div(value, ebit, "ebit")
+
+    out = calc(f"ev_ebit@{y}", ratio, ev, g.v("ebit", y))
+    return replace(out, detail=dict(ev.detail)) if out.value is not None else out
 
 
 def price_book(g: Grid, y: int, m: Market) -> Val:
