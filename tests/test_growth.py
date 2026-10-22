@@ -1,10 +1,12 @@
 from decimal import Decimal
 
+import pytest
 from metric_support import grid, q
 
 from valor.calc import Val, missing
 from valor.metrics.growth import (
     cagr,
+    ebit,
     eps_diluted,
     falling_years,
     revenue,
@@ -96,6 +98,8 @@ def test_stability_needs_three_values_and_all_of_them():
     hole[1] = (2021, missing("roic@2021", "denominator<=0:average_invested_capital"))
     voided = stability("roic", hole)
     assert voided["min"].value is None and "roic@2021" in voided["min"].reason
+    for gap in (*few.values(), *voided.values()):  # a gap used no year
+        assert gap.detail["years_used"] == []
 
 
 def test_the_shares_trend_is_the_growth_of_the_diluted_weighted_shares():
@@ -111,3 +115,38 @@ def test_trim_history_drops_only_the_leading_years_without_a_report():
     assert [y for y, _ in trim_history([(2019, keep), (2020, short)])] == [2019, 2020]
     leaf = missing("c", "no_filing_for_year")  # a figure of a year before the first report
     assert [y for y, _ in trim_history([(2018, leaf), (2019, short), (2020, keep)])] == [2020]
+
+
+def test_a_falling_count_that_cannot_be_made_prints_no_years():
+    g = grid({"revenue": [100, 90, None, 80, 120]}, years=list(range(2019, 2024)))
+    out = falling_years(g, [2020, 2021, 2022, 2023], revenue, "falling_revenue_years")
+    assert out.value is None and out.detail["years_used"] == []
+    one = grid({"revenue": [0, 100]}, years=[2019, 2020], first=2020)
+    gap = falling_years(one, [2020], revenue, "falling_revenue_years")
+    assert (gap.value, gap.status) == (None, Status.MISSING)
+    assert gap.reason == "insufficient_history:falling_revenue_years"
+    assert gap.detail["years_used"] == []
+
+
+def test_stability_from_exactly_three_values_is_computed():
+    assert stability("x", vals([10, 20, 30]))["stdev"].value == 10
+
+
+def test_stability_drops_the_leading_years_without_a_report():
+    short = missing("x", "insufficient_history:x@2018")
+    series = [(2018, short), (2019, short), *vals([10, 11, 12], start=2020)]
+    out = stability("x", series)
+    assert out["stdev"].value == 1 and out["stdev"].detail["years_used"] == [2020, 2021, 2022]
+
+
+def test_the_ebit_series_reads_the_ebit():
+    g = grid({"ebit": [100, 150]}, years=[2022, 2023])
+    assert yoy(g, 2023, ebit, "ebit").value == D("0.5")
+
+
+def test_a_count_over_no_years_or_a_cagr_over_no_span_is_a_usage_error():
+    g = grid({"revenue": [100, 110]}, years=[2022, 2023])
+    with pytest.raises(ValueError, match="at least one year"):
+        falling_years(g, [], revenue, "falling_revenue_years")
+    with pytest.raises(ValueError, match="positive"):
+        cagr(g, 2023, 0, revenue, "revenue")

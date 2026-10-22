@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from metric_support import grid, q
+from metric_support import C, grid, q
 
 from valor.metrics.ratios import (
     accruals,
@@ -98,8 +98,15 @@ def test_the_goodwill_weight_against_equity_and_against_assets():
     assert goodwill_equity(g, 2023).value == D("0.25")
     assert goodwill_assets(g, 2023).value == D("0.05")
     assert goodwill_equity(lines(total_equity=[180, -10]), 2023).status == Status.NOT_MEANINGFUL
-    none = goodwill_assets(lines(goodwill=[None, None]), 2023)
-    assert none.value == 0 and none.notes == ("assumed_zero:goodwill@2023",)
+    for ratio in (goodwill_assets, goodwill_equity):  # untagged is a gap, never an assumed zero
+        none = ratio(lines(goodwill=[None, None]), 2023)
+        assert (none.value, none.status, none.mark) == (None, Status.MISSING, "—")
+        assert "goodwill@2023" in none.reason and "not_tagged" in none.reason
+
+
+def test_the_goodwill_weight_uses_the_equity_identity_when_the_total_is_not_tagged():
+    g = lines(total_equity=[None, None], equity_attrib=[170, 190], minorities_bs=[10, 10])
+    assert goodwill_equity(g, 2023).value == D("0.25")  # 50 / (190 + 10)
 
 
 def test_capex_and_sbc_over_revenue():
@@ -123,3 +130,38 @@ def test_payout_is_dividends_paid_over_net_profit_and_dps_over_eps_is_its_comple
     assert dps_over_eps(lines(eps_diluted=["3.5", "-1"]), 2023).status == Status.NOT_MEANINGFUL
     nopay = payout(lines(dividends_paid=[None, None]), 2023)
     assert nopay.value == 0 and nopay.notes == ("assumed_zero:dividends_paid@2023",)
+
+
+def test_a_lease_interest_that_is_in_conflict_is_a_gap_not_a_non_applicable():
+    g = lines(lease_interest=[3, C(None, Status.CONFLICT, reason="conflict:x")])
+    out = ebit_without_leases(g, 2023)
+    assert out.status == Status.MISSING and "lease_interest@2023" in out.reason
+
+
+def test_the_denominator_is_named_in_each_ratio():
+    assert current_ratio(lines(total_current_liabilities=[140, 0]), 2023).reason == (
+        "denominator<=0:total_current_liabilities")
+    assert payout(lines(net_profit_attrib=[70, 0]), 2023).reason == (
+        "denominator<=0:net_profit_attrib")
+    assert dps_over_eps(lines(eps_diluted=["3.5", "-1"]), 2023).reason == (
+        "denominator<=0:eps_diluted")
+    assert goodwill_equity(lines(total_equity=[180, -10]), 2023).reason == (
+        "denominator<=0:total_equity")
+    for ratio in (capex_revenue, sbc_revenue):
+        assert ratio(lines(revenue=[800, 0]), 2023).reason == "denominator<=0:revenue"
+    assert goodwill_assets(lines(total_assets=[900, 0]), 2023).reason == (
+        "denominator<=0:total_assets")
+
+
+def test_untagged_interest_makes_the_cover_a_gap_not_a_zero():
+    out = interest_cover(lines(interest_expense_debt=[3, None]), 2023)
+    assert (out.value, out.status) == (None, Status.MISSING)
+    assert "interest_expense_debt@2023" in out.reason
+
+
+def test_net_debt_with_leases_is_judged_when_the_filer_gives_no_lease_line():
+    plain = net_debt_leases_ebit(lines(lease_current=[None, None], lease_noncurrent=[None, None]),
+                                 2023)
+    assert plain.value == D("0.1") and Flag.JUDGEMENT in plain.flags
+    one = net_debt_leases_ebit(lines(lease_current=[None, None]), 2023)
+    assert one.value == D("0.25") and Flag.JUDGEMENT not in one.flags

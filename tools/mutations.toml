@@ -18,7 +18,6 @@ new = '              ]'
 tests = ["tests/test_chart.py"]
 note = "the loans and notes payable of Coca-Cola 2017-2018 fall out of the short-term debt"
 
-
 [[mutation]]
 task = 4
 file = "src/valor/quote.py"
@@ -545,7 +544,6 @@ new = '        self._chart = None'
 tests = ["tests/test_calc.py"]
 note = "the chart given to Grid is ignored and the current one is read instead"
 
-
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
@@ -1027,7 +1025,6 @@ new = '''holes = sorted(set(range(min(per_year), max(per_year) + 1)) - set(per_y
 tests = ["tests/test_windows.py"]
 note = "a missing year outside a window voids it"
 
-
 [[mutation]]
 task = 9
 file = "src/valor/metrics/ratios.py"
@@ -1131,3 +1128,133 @@ old = '''holes = sorted(set(range(ys[0], ys[-1] + 1)) - set(ys)) if ys else []''
 new = '''holes = sorted(set(range(ys[0], ys[-1] + 1)) - set(ys))'''
 tests = ["tests/test_windows.py"]
 note = "a window over no years at all raises instead of being a gap"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''    if g.v("lease_interest", y).reason == NOT_TAGGED:'''
+new = '''    if g.v("lease_interest", y).value is None:'''
+tests = ["tests/test_ratios.py"]
+note = "EBIT without leases treats any null lease interest as not applicable"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''flags=[Flag.JUDGEMENT] if untagged else ())
+    return _ratio("net_debt_leases_ebit"'''
+new = '''flags=())
+    return _ratio("net_debt_leases_ebit"'''
+tests = ["tests/test_ratios.py"]
+note = "net debt with leases is not judged when no lease line is given"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''return _ratio("goodwill_equity", y, g.v("goodwill", y), total_equity(g, y), "total_equity")'''
+new = '''return _ratio("goodwill_equity", y, g.opt("goodwill", y), total_equity(g, y), "total_equity")'''
+tests = ["tests/test_ratios.py"]
+note = "an untagged goodwill is taken as zero in the equity ratio"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''return _ratio("goodwill_assets", y, g.v("goodwill", y), g.v("total_assets", y),'''
+new = '''return _ratio("goodwill_assets", y, g.opt("goodwill", y), g.v("total_assets", y),'''
+tests = ["tests/test_ratios.py"]
+note = "an untagged goodwill is taken as zero in the assets ratio"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''return _ratio("goodwill_equity", y, g.v("goodwill", y), total_equity(g, y), "total_equity")'''
+new = '''return _ratio("goodwill_equity", y, g.v("goodwill", y), g.v("total_equity", y), "total_equity")'''
+tests = ["tests/test_ratios.py"]
+note = "the goodwill ratio loses the equity identity fallback"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''g.v("interest_expense_debt", y),
+                  "interest_expense_debt")'''
+new = '''g.opt("interest_expense_debt", y),
+                  "interest_expense_debt")'''
+tests = ["tests/test_ratios.py"]
+note = "untagged interest makes the cover a zero denominator instead of a gap"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/ratios.py"
+old = '''"total_current_liabilities")
+
+
+def cash_conversion'''
+new = '''"current_liabilities")
+
+
+def cash_conversion'''
+tests = ["tests/test_ratios.py"]
+note = "the current ratio names the wrong denominator"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if len(pairs) < 2:'''
+new = '''    if len(pairs) < 1:'''
+tests = ["tests/test_growth.py"]
+note = "a falling-years count from a single value is zero instead of a gap"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if len(used) < MIN_VALUES:'''
+new = '''    if len(used) <= MIN_VALUES:'''
+tests = ["tests/test_growth.py"]
+note = "a standard deviation of exactly three values is refused"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    used = trim_history(pairs)'''
+new = '''    used = list(pairs)'''
+tests = ["tests/test_growth.py"]
+note = "the stability keeps the leading years without a report"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''val.value is not None else []})'''
+new = '''True else []})'''
+tests = ["tests/test_growth.py"]
+note = "a null stability figure prints the years it did not use"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''used if out.value is not None else []'''
+new = '''used'''
+tests = ["tests/test_growth.py"]
+note = "a voided falling-years count prints years it did not use"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if years <= 0:'''
+new = '''    if years < 0:'''
+tests = ["tests/test_growth.py"]
+note = "a CAGR over zero years is attempted"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if not years:'''
+new = '''    if False:'''
+tests = ["tests/test_growth.py"]
+note = "a falling count over no years is not refused"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    return g.v("ebit", y)'''
+new = '''    return g.v("revenue", y)'''
+tests = ["tests/test_growth.py"]
+note = "the EBIT series reads the revenue"

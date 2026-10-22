@@ -18,8 +18,11 @@ def net_debt_ebit(g: Grid, y: int) -> Val:
 
 
 def net_debt_leases_ebit(g: Grid, y: int) -> Val:
+    untagged = all(g.v(line, y).reason == NOT_TAGGED
+                   for line in ("lease_current", "lease_noncurrent"))
     with_leases = calc(f"net_debt_leases@{y}", lambda debt, lease: debt + lease,
-                       net_debt(g, y), leases(g, y))
+                       net_debt(g, y), leases(g, y),
+                       flags=[Flag.JUDGEMENT] if untagged else ())
     return _ratio("net_debt_leases_ebit", y, with_leases, g.v("ebit", y), "ebit")
 
 
@@ -62,11 +65,13 @@ def accruals(g: Grid, y: int) -> Val:
 
 
 def goodwill_equity(g: Grid, y: int) -> Val:
-    return _ratio("goodwill_equity", y, g.opt("goodwill", y), total_equity(g, y), "total_equity")
+    """Goodwill over equity. An untagged goodwill is a gap, never an assumed zero: a filer that
+    stops tagging it has not written it off."""
+    return _ratio("goodwill_equity", y, g.v("goodwill", y), total_equity(g, y), "total_equity")
 
 
 def goodwill_assets(g: Grid, y: int) -> Val:
-    return _ratio("goodwill_assets", y, g.opt("goodwill", y), g.v("total_assets", y),
+    return _ratio("goodwill_assets", y, g.v("goodwill", y), g.v("total_assets", y),
                   "total_assets")
 
 

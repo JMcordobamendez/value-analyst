@@ -7,7 +7,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
-from valor.metrics.windows import trim_history
+from valor.metrics.windows import _no_years, trim_history
 from valor.model import INSUFFICIENT_HISTORY
 
 Series = Callable[[Grid, int], Val]
@@ -37,6 +37,9 @@ def yoy(g: Grid, y: int, series: Series, name: str) -> Val:
 
 def cagr(g: Grid, y: int, years: int, series: Series, name: str) -> Val:
     """Compound annual growth between ``y - years`` and ``y``; meaningless if either end is <= 0."""
+    if years <= 0:
+        raise ValueError(f"a CAGR needs a positive number of years, not {years}")
+
     def rate(start: Decimal, end: Decimal) -> Decimal:
         if start <= 0:
             raise NotMeaningful("cagr_start_not_positive")
@@ -49,33 +52,38 @@ def cagr(g: Grid, y: int, years: int, series: Series, name: str) -> Val:
 
 def falling_years(g: Grid, years: Sequence[int], series: Series, name: str) -> Val:
     """How many of ``years`` ended below the year before. Needs every comparison."""
+    if not years:
+        raise ValueError("falling_years needs at least one year")
     pairs = trim_history([(y, series(g, y)) for y in [years[0] - 1, *years]])
-    used = [y for y, _ in pairs[1:]]
     if len(pairs) < 2:
-        return missing(name, f"{INSUFFICIENT_HISTORY}:{name}")
+        return _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:{name}"))
+    used = [y for y, _ in pairs[1:]]
 
     def count(*values: Decimal) -> Decimal:
         return Decimal(sum(later < earlier for earlier, later in zip(values, values[1:], strict=False)))
 
     out = calc(name, count, *(v for _, v in pairs))
-    return replace(out, detail={"years_used": used})
+    return replace(out, detail={"years_used": used if out.value is not None else []})
 
 
 def stability(name: str, pairs: Sequence[tuple[int, Val]]) -> dict[str, Val]:
     """Sample standard deviation, minimum and maximum of a yearly series (at least 3 values)."""
     used = trim_history(pairs)
     if len(used) < MIN_VALUES:
-        gap = missing(name, f"{INSUFFICIENT_HISTORY}:needs_{MIN_VALUES}_values")
+        gap = _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:needs_{MIN_VALUES}_values"))
         return {"stdev": gap, "min": gap, "max": gap}
-    detail = {"years_used": [y for y, _ in used]}
+    years_used = [y for y, _ in used]
 
     def stdev(*values: Decimal) -> Decimal:
         mean = sum(values, Decimal(0)) / len(values)
         return (sum(((v - mean) ** 2 for v in values), Decimal(0)) / (len(values) - 1)).sqrt()
 
+    def stamped(val: Val) -> Val:  # a null figure used no year
+        return replace(val, detail={"years_used": years_used if val.value is not None else []})
+
     vals = [v for _, v in used]
     return {
-        "stdev": replace(calc(f"{name}_stdev", stdev, *vals), detail=detail),
-        "min": replace(calc(f"{name}_min", lambda *values: min(values), *vals), detail=detail),
-        "max": replace(calc(f"{name}_max", lambda *values: max(values), *vals), detail=detail),
+        "stdev": stamped(calc(f"{name}_stdev", stdev, *vals)),
+        "min": stamped(calc(f"{name}_min", lambda *values: min(values), *vals)),
+        "max": stamped(calc(f"{name}_max", lambda *values: max(values), *vals)),
     }
