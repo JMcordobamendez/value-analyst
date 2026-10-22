@@ -18,6 +18,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import valor.fx as fx
 import valor.quote as market
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
@@ -367,6 +368,43 @@ def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, A
     return None
 
 
+def _ecb_fetcher(ctx: Context) -> CachedFetcher:
+    """The ECB data API needs no key: it is asked with its own User-Agent, not the SEC's (the global
+    check of the contact address still runs once in ``main``)."""
+    return CachedFetcher(ctx.config.cache_dir, user_agent=fx.USER_AGENT, offline=ctx.config.offline)
+
+
+def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: fetch the ECB daily series of the currencies and store them."""
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()  # New York, like the quote dates
+    try:
+        start = date.fromisoformat(args.start) if args.start else fx.default_start(today)
+    except ValueError:
+        raise CliError("usage", f"--from must be YYYY-MM-DD, not {args.start!r}") from None
+    fetcher, results, failed, refused = _ecb_fetcher(ctx), [], False, False
+    for currency in dict.fromkeys(c.upper() for c in args.currencies):
+        if refused:  # the source said no: the rest are not asked, and the output says so
+            results.append({"currency": currency, "error": "source_unavailable:skipped after the "
+                                                           "source refused an earlier request"})
+            continue
+        try:
+            fx.fetch_fx(fetcher, ctx.store, currency, start, today.isoformat())
+        except fx.FxError as exc:
+            results.append({"currency": currency, "error": str(exc)})
+            failed = True
+            refused = isinstance(exc, fx.FxRefused)
+            continue
+        rows = ctx.store.fx_rates(currency)
+        results.append({"currency": currency, "rows": len(rows),
+                        "first": rows[0][0].isoformat() if rows else None,
+                        "last": rows[-1][0].isoformat() if rows else None})
+    if failed:
+        raise CliError("fx_failed", "some currencies could not be fetched: "
+                       + ", ".join(r["currency"] for r in results if "error" in r),
+                       currencies=results)
+    _emit({"currencies": results})
+
+
 def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
     """Write command. Without --price: ask Alpha Vantage for the close of the last completed session
     and store it UNCHECKED (one source is not a quote). With --price: Josemi's own reading of that
@@ -483,6 +521,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="-1 when the concept is tagged positive but is an outflow; default: the "
                         "sign convention of the chart line")
     s.set_defaults(func=cmd_override)
+    s = sub.add_parser("fx", help="fetch and store the ECB daily rates of some currencies")
+    s.add_argument("currencies", nargs="+")
+    s.add_argument("--from", dest="start", help="first day to fetch (default: eleven years back)")
+    s.set_defaults(func=cmd_fx)
     s = sub.add_parser("quote", help="fetch and store the share price (one permitted source "
                                      "today: confirm it with --price)")
     s.add_argument("company")

@@ -21,6 +21,7 @@ from pathlib import Path
 
 import httpx
 
+from valor.fx import URL_ECB
 from valor.quote import URL_AV
 
 OUT = Path(__file__).resolve().parent.parent / "tests" / "golden" / "quotes"
@@ -32,6 +33,7 @@ CAPTURED = OUT / "CAPTURED.txt"
 CASES = {
     "IBM-alphavantage-daily.json": f"{URL_AV}?function=TIME_SERIES_DAILY&symbol=IBM&apikey=demo",
     "IBM-alphavantage-quote.json": f"{URL_AV}?function=GLOBAL_QUOTE&symbol=IBM&apikey=demo",
+    "USD-ecb.csv": URL_ECB.format(currency="USD", start="2024-01-01"),
 }
 
 

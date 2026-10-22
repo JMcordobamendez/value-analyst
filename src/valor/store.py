@@ -7,6 +7,7 @@ import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -387,6 +388,24 @@ class Store:
             "SELECT * FROM gap WHERE company_id = ? ORDER BY concept, period_end", (company_id,)
         ).fetchall()
         return [dict(r) for r in rows]
+
+    # ---- fx rates --------------------------------------------------------------------------
+
+    def replace_fx(self, currency: str, rows: Iterable[tuple[date, Decimal]],
+                   fetched_on: str) -> int:
+        """Insert or overwrite the daily rows of one currency (units per 1 EUR)."""
+        data = [(currency, d.isoformat(), format(r, "f"), fetched_on) for d, r in rows]
+        with self.transaction() as db:
+            db.executemany(
+                "INSERT OR REPLACE INTO fx_rate (currency, rate_date, rate, fetched_on) "
+                "VALUES (?,?,?,?)", data)
+        return len(data)
+
+    def fx_rates(self, currency: str) -> list[tuple[date, Decimal]]:
+        rows = self.conn.execute(
+            "SELECT rate_date, rate FROM fx_rate WHERE currency = ? ORDER BY rate_date",
+            (currency,)).fetchall()
+        return [(date.fromisoformat(r["rate_date"]), Decimal(r["rate"])) for r in rows]
 
     # ---- quotes ----------------------------------------------------------------------------
 

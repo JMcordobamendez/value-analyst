@@ -41,3 +41,15 @@ def test_a_real_global_quote_has_a_positive_previous_close_and_a_trading_day():
     got = parse_alphavantage_previous_close(body, "USD", symbol="IBM")
     assert got.detail["symbol"] == "IBM" and got.price > Decimal(0)
     assert got.price_date < taken
+
+
+
+def test_a_real_ecb_series_is_ascending_positive_and_reads_back_a_closing_rate():
+    from valor.fx import FxBook, parse_ecb
+
+    body, _ = captured("USD-ecb.csv")
+    rows = parse_ecb(body)
+    assert len(rows) > 400 and rows == sorted(rows)
+    assert all(rate > 0 for _, rate in rows) and 0.5 < float(rows[-1][1]) < 2
+    last_day, last_rate = rows[-1]
+    assert FxBook({"USD": rows}).closing("USD", last_day).value == last_rate
