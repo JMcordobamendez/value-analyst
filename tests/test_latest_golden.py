@@ -1,8 +1,6 @@
 """``valor latest`` on the frozen real fixtures: the store keeps a not_tagged marker row for every
 untagged line-year, which a hand-built world has to be told to emit. No network."""
 
-from decimal import Decimal
-
 import pytest
 from golden_support import fetch_and_read, golden_cache, run_offline
 
@@ -18,5 +16,5 @@ def test_the_last_twelve_months_of_a_real_company_with_no_capitalised_intangible
     assert out["available"] is True
     capex, fcf = LTM[ticker]
     got = out["ltm"]["lines"]
-    assert Decimal(got["capex"]["value"]) == capex, got["capex"]
-    assert Decimal(got["fcf_before_split"]["value"]) == fcf, got["fcf_before_split"]
+    assert got["capex"]["value"] == str(capex), got["capex"]  # a gap shows its reason
+    assert got["fcf_before_split"]["value"] == str(fcf), got["fcf_before_split"]

@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from metric_support import facts_of
+from metric_support import C, facts_of
 
 from valor.analysis import AnalysisError
 from valor.chart import load_us_gaap
@@ -299,7 +299,7 @@ def test_a_missing_xbrl_filing_is_said_and_travels_with_the_market_figures():
 def test_a_missing_xbrl_filing_is_said_even_when_no_interim_figure_is_stored():
     lag = {"form": "10-Q", "filed": "2022-10-18", "accession": "a", "report_date": "2022-09-30"}
     out = latest(company(xbrl_lag=lag), annual(), [], None, FxBook({}), CHART, MAPPING, today=TODAY)
-    assert out["available"] is False and out["xbrl_lag"] == lag
+    assert out["available"] is False and out.get("xbrl_lag") == lag
     assert "is not in the XBRL facts yet" in (out.get("warnings") or [""])[0]
 
 
@@ -595,19 +595,43 @@ def test_a_derived_quarter_and_the_last_twelve_months_name_every_document_they_m
 
 def test_a_composite_line_names_the_union_of_the_documents_of_its_pieces():
     other = "0000000000-22-000004"
-    rows = [*interim({("capex_ppe", "H"): None}), replace(flow("capex_ppe", "H", -15), document=other),
-            *intangible_rows()]
+    base = [replace(f, document="CFODOC") if f.line_item == "cfo" else f
+            for f in interim({("capex_ppe", "H"): None})]
+    rows = [*base, replace(flow("capex_ppe", "H", -15), document=other),
+            *(replace(f, document="INTDOC") for f in intangible_rows())]
     out = run(rows, yearly=annual_with(capex_intangibles=[-1, -2, -3]))
     ltm = out["ltm"]["lines"]
     doc = "0000000000-22-000003"
-    every = [at(doc, "2021-01-01", "2021-09-30"), at("DOC", None, "2021-12-31"),
-             at(doc, "2022-01-01", "2022-09-30")]
-    assert sources(ltm["capex"]) == every == sources(ltm["fcf_before_split"])
+    ppe_and_intangibles = [
+        at(doc, "2021-01-01", "2021-09-30"), at("INTDOC", "2021-01-01", "2021-09-30"),
+        at("DOC", None, "2021-12-31"),
+        at(doc, "2022-01-01", "2022-09-30"), at("INTDOC", "2022-01-01", "2022-09-30")]
+    assert sources(ltm["capex"]) == ppe_and_intangibles
+    assert sources(ltm["fcf_before_split"]) == [  # the same, with the cash flow's own report
+        at(doc, "2021-01-01", "2021-09-30"), at("CFODOC", "2021-01-01", "2021-09-30"),
+        at("INTDOC", "2021-01-01", "2021-09-30"), at("DOC", None, "2021-12-31"),
+        at(doc, "2022-01-01", "2022-09-30"), at("CFODOC", "2022-01-01", "2022-09-30"),
+        at("INTDOC", "2022-01-01", "2022-09-30")]
     capex = out["quarter"]["lines"]["capex"]["current"]
-    assert sources(capex) == [at(doc, "2022-01-01", "2022-06-30"),
-                              at(other, "2022-01-01", "2022-06-30"),
-                              at(doc, "2022-01-01", "2022-09-30")]
-    assert sources(out["quarter"]["lines"]["fcf_before_split"]["current"]) == sources(capex)
+    assert sources(capex) == [at(other, "2022-01-01", "2022-06-30"),
+                              at("INTDOC", "2022-01-01", "2022-06-30"),
+                              at(doc, "2022-01-01", "2022-09-30"),
+                              at("INTDOC", "2022-01-01", "2022-09-30")]
+    assert sources(out["quarter"]["lines"]["fcf_before_split"]["current"]) == [
+        at(other, "2022-01-01", "2022-06-30"), at("CFODOC", "2022-01-01", "2022-06-30"),
+        at("INTDOC", "2022-01-01", "2022-06-30"), at(doc, "2022-01-01", "2022-09-30"),
+        at("CFODOC", "2022-01-01", "2022-09-30"), at("INTDOC", "2022-01-01", "2022-09-30")]
+
+
+@pytest.mark.parametrize("cell", [
+    C(None, status=Status.CONFLICT, reason="conflict:concepts"),
+    C(None, reason="ambiguous_concept:us-gaap:CapitalExpenditureDiscontinuedOperations")])
+def test_a_conflicting_or_ambiguous_optional_line_of_the_last_year_is_not_absent(cell):
+    # a zero here would make the capex silently PP&E only, an assumption over a real disagreement
+    got = run(yearly=annual_with(capex_intangibles={2019: None, 2020: None, 2021: cell}))
+    capex = got["ltm"]["lines"]["capex"]
+    assert capex["value"] is None and "ltm_needs:" in capex.get("reason", "")
+    assert got["ltm"]["lines"]["fcf_before_split"]["value"] is None
 
 
 def test_an_untagged_optional_line_of_the_last_fiscal_year_is_absent_not_a_present_piece():

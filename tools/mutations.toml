@@ -2818,3 +2818,11 @@ old = '''    return sorted(unique.values(), key=lambda s: ('''
 new = '''    return list(unique.values()) or sorted(unique.values(), key=lambda s: ('''
 tests = ["tests/test_latest.py"]
 note = "the sources are not sorted"
+
+[[mutation]]
+task = 12
+file = "src/valor/latest.py"
+old = '''found.value is None and found.reason == NOT_TAGGED:'''
+new = '''found.value is None:'''
+tests = ["tests/test_latest.py"]
+note = "a conflicting or ambiguous optional line of the last year counts as absent"
