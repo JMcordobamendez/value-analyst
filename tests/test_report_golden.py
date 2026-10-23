@@ -3,6 +3,7 @@
 The expected figures are the literals of the frozen filings (checked in the cache bodies) and the
 ECB file read with the csv module, never the table the engine prints."""
 
+import re
 import shutil
 import socket
 from datetime import UTC, date, datetime
@@ -82,6 +83,31 @@ def test_apple_quarter_is_the_third_fiscal_quarter_with_the_year_to_date_too(rep
     assert f"| Ventas | 109.417,0 ✓ | 94.036,0 ✓ | {spanish(change, 1)} % ✓ |" in quarter
     assert f"| Margen bruto | {spanish(margin, 1)} % ✓ |" in quarter
     assert "| EBIT | 35.695,0 ✓ | 28.202,0 ✓ |" in quarter
+
+
+def footnotes(table, row_start):
+    """The text of each footnote the row of a table points to."""
+    lines = table.splitlines()
+    row = next(x for x in lines if x.startswith(row_start))
+    said = {m[1]: m[2] for x in lines if (m := re.fullmatch(r"- \[(\d+)\] (.*)", x))}
+    return [said[n] for n in re.findall(r"\[(\d+)\]", row)]
+
+
+def test_apple_cash_from_operations_of_the_quarter_says_it_is_nine_months_less_six(report):
+    answer = report[0]["AAPL"]["tables"]
+    quarter, ytd = answer["latest_quarter"], answer["latest_ytd"]
+    assert "| Caja operativa | 34.369,0 ✓ [1] | 27.867,0 ✓ [1] |" in quarter
+    assert "- [1] calculada: 9M − 6M" in quarter
+    assert footnotes(quarter, "| Ventas |") == []  # printed in the 10-Q: nothing to say
+    assert "| Caja operativa | 116.996,0 ✓ |" in ytd  # the year to date is printed too
+
+
+def test_coca_cola_total_liabilities_and_short_term_debt_say_they_are_computed(report):
+    balance = report[0]["KO"]["tables"]["accounts_bs"]
+    assert set(footnotes(balance, "| Total liabilities |")) == {"calculada por identidad contable"}
+    assert set(footnotes(balance, "| Total assets |")) == set()
+    debt = footnotes(balance, "| Short-term financial debt |")
+    assert debt and set(debt) == {"calculada como suma de filas del balance"}
 
 
 def test_coca_cola_first_quarter_has_no_separate_year_to_date_and_a_zero_denominator_is_a_gap(report):

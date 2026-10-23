@@ -460,6 +460,41 @@ def zero_cell(*lines):
     return cell(0, "✓J") | {"notes": [f"assumed_zero:{line}@2023" for line in lines]}
 
 
+IDENTITY = "accounting identity: gross profit = revenue - cost of sales"
+
+
+def test_a_figure_the_engine_computed_says_so_beside_its_mark_never_a_plain_official_check():
+    notes = Notes()
+    totals = cell(3_000_000) | {"detail": {"derived": IDENTITY}}  # a total of the accounts
+    assert figure(totals, "millions", notes) == "3,0 ✓ [1]"
+    summed = cell(5_000_000) | {"detail": {
+        "derived": "sum of the reported short-term debt rows of the balance sheet"}}
+    assert figure(summed, "millions", notes) == "5,0 ✓ [2]"
+    quarter = cell(7_000_000) | {"notes": ["derived:9m-6m"]}  # the 10-Q prints the nine months only
+    assert figure(quarter, "millions", notes) == "7,0 ✓ [3]"
+    half = cell(8_000_000) | {"notes": ["derived:6m-3m"]}
+    assert figure(half, "millions", notes) == "8,0 ✓ [4]"
+    by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a quarter of a derived total
+    assert figure(by_identity, "millions", notes) == "9,0 ✓ [1]"
+    assert notes.items == ["calculada por identidad contable",
+                           "calculada como suma de filas del balance", "calculada: 9M − 6M",
+                           "calculada: 6M − 3M"]
+
+
+def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_one_neither():
+    both = cell(3_000_000, "✓J") | {"notes": ["derived:9m-6m", "assumed_zero:capex_intangibles@interim"]}
+    notes = Notes()
+    assert figure(both, "millions", notes) == "3,0 ✓J [1] [2]"
+    assert notes.items == ["tratada como 0: capex_intangibles", "calculada: 9M − 6M"]
+    twice = cell(3_000_000) | {"notes": ["derived:identity"], "detail": {"derived": IDENTITY}}
+    notes = Notes()  # the note and the detail say the same thing: said once
+    assert figure(twice, "millions", notes) == "3,0 ✓ [1]"
+    assert notes.items == ["calculada por identidad contable"]
+    assert figure(cell(3_000_000), "millions", Notes()) == "3,0 ✓"  # filed: nothing to say
+    assert figure(cell(None, reason="x") | {"notes": ["derived:9m-6m"]}, "millions",
+                  Notes()) == "— [1]"  # a gap has the reason, not the derivation
+
+
 def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():
     notes = Notes()
     both = figure(zero_cell("lease_current", "lease_noncurrent"), "millions", notes)

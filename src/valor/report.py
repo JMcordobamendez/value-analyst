@@ -95,6 +95,10 @@ KINDS: dict[str, tuple[Decimal, int, str]] = {
     "net_millions": (MILLION, 1, ""), "net_times": (Decimal(1), 1, "x")}
 NET_CASH = "Caja neta"
 ASSUMED_ZERO = "assumed_zero:"
+DERIVED = "derived:"  # the note of an interim figure the engine computed (``latest``)
+DIFFERENCE = re.compile(r"derived:(\d+)m-(\d+)m")  # a quarter as one year-to-date less another
+BY_IDENTITY = "calculada por identidad contable"
+BY_SUM = "calculada como suma de filas del balance"
 UNIT_KIND = {"currency": "millions", "per_share": "plain", "shares": "millions"}
 
 
@@ -113,9 +117,26 @@ class Notes:
         return self.items.index(text) + 1
 
 
+def _computed(cell: dict[str, Any]) -> list[str]:
+    """What the engine itself computed in a figure that would otherwise look filed: a quarter taken
+    as a year-to-date less the previous one, or a line the filer does not print that its other
+    lines imply (an accounting identity, a sum of rows). Each kind once."""
+    texts = []
+    for note in cell.get("notes", ()):
+        if difference := DIFFERENCE.fullmatch(note):
+            texts.append(f"calculada: {difference[1]}M − {difference[2]}M")
+        elif note.startswith(DERIVED):
+            texts.append(BY_IDENTITY)
+    how = (cell.get("detail") or {}).get("derived")
+    if how:
+        texts.append(BY_IDENTITY if str(how).startswith("accounting identity") else BY_SUM)
+    return list(dict.fromkeys(texts))
+
+
 def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
     """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
-    engine completed with an assumed zero carries a footnote too (``[n]`` after the mark)."""
+    engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
+    one the engine computed (a difference of year-to-date figures, an identity, a sum)."""
     if cell is None or cell.get("value") is None:
         return f"{NO_VALUE} [{notes.ref(cell.get('reason') if cell else 'not_computed')}]"
     scale, places, suffix = KINDS[kind]
@@ -127,6 +148,8 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
         text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"
+    if computed := _computed(cell):  # computed by the engine: not an official figure as printed
+        text += f" [{notes.ref('; '.join(computed))}]"
     return text
 
 

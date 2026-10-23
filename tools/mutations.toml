@@ -5952,3 +5952,51 @@ old = '                of_months := [f for f in prior if f.detail.get("months") 
 new = '                of_months := [f for f in prior if f.detail.get("months") != months]):'
 tests = ["tests/test_latest.py"]
 note = "I3: the prior-year check reads the wrong length of period"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '    if computed := _computed(cell):'
+new = '    if computed := []:'
+tests = ["tests/test_report.py", "tests/test_report_golden.py"]
+note = "I5: a computed figure shows no note"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '            texts.append(f"calculada: {difference[1]}M − {difference[2]}M")'
+new = '            texts.append(f"calculada: {difference[2]}M − {difference[1]}M")'
+tests = ["tests/test_report.py"]
+note = "I5: the year-to-date difference names its months the wrong way round"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '        elif note.startswith(DERIVED):'
+new = '        elif False:'
+tests = ["tests/test_report.py", "tests/test_report_golden.py"]
+note = "I5: the derived:identity note of an interim figure is not read"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '    how = (cell.get("detail") or {}).get("derived")'
+new = '    how = None'
+tests = ["tests/test_report.py", "tests/test_report_golden.py"]
+note = "I5: detail.derived of an account is not read"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '        texts.append(BY_IDENTITY if str(how).startswith("accounting identity") else BY_SUM)'
+new = '        texts.append(BY_IDENTITY)'
+tests = ["tests/test_report.py", "tests/test_report_golden.py"]
+note = "I5: a sum of rows is called an identity"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '    return list(dict.fromkeys(texts))'
+new = '    return texts'
+tests = ["tests/test_report.py"]
+note = "I5: the same derivation is said twice in one note"
