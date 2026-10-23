@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from decimal import Decimal
 
+from valor.sec.client import Filing, Submissions
+
 # USD millions, fiscal years ended late September. Apple Inc. Form 10-K.
 APPLE = {
     "revenue": {2023: "383285", 2022: "394328", 2021: "365817", 2020: "274515", 2019: "260174"},
@@ -131,6 +133,69 @@ WALMART_RECLASS = {"cash_reclassified_held_for_sale": {2022: "1848", 2021: "-184
 WALMART_EPS = {2024: "1.91", 2023: "1.42", 2022: "1.62"}
 WALMART_EPS_PRINTED = {2020: "5.19", 2019: "2.26"}
 
+# The last annual report each company with a quarterly golden builds its last twelve months on
+# (USD millions): Apple's FY2025 (to 27-09-2025), Coca-Cola's FY2025 (to 31-12-2025) and Walmart's
+# fiscal 2026 (to 31-01-2026). Walmart prints no gross profit: it is revenue less cost of sales.
+APPLE_FY2025 = {
+    "revenue": {2025: "416161"}, "gross_profit": {2025: "195201"}, "ebit": {2025: "133050"},
+    "net_profit_attrib": {2025: "112010"}, "cfo": {2025: "111482"}, "capex_ppe": {2025: "-12715"},
+}
+KO_FY2025 = {
+    "revenue": {2025: "47941"}, "gross_profit": {2025: "29544"}, "ebit": {2025: "13762"},
+    "net_profit_attrib": {2025: "13107"}, "cfo": {2025: "7408"}, "capex_ppe": {2025: "-2112"},
+}
+WALMART_FY2026 = {
+    "revenue": {2026: "706413"}, "cost_of_sales": {2026: "535395"}, "ebit": {2026: "29825"},
+    "net_profit_attrib": {2026: "21893"}, "cfo": {2026: "41565"}, "capex_ppe": {2026: "-26642"},
+}
+
+# The quarterly reports (10-Q) of the latest period, as printed (USD millions). Per report and
+# line, the printed columns from left to right: the key says what the column is ("3M" the quarter,
+# "9M" the year to date, "prior" the same period a year before, "end" the balance sheet date), so
+# the position in the dict IS the column of the statement. Cash flows are year to date only: the
+# quarter is the difference of two reports (Apple's second quarter, Walmart's first, below).
+INTERIM = {
+    ("AAPL", "2026-06-27"): {
+        "revenue": {"3M": "109417", "3M prior": "94036", "9M": "364357", "9M prior": "313695"},
+        "gross_profit": {"3M": "54770", "3M prior": "43718", "9M": "178782", "9M prior": "146860"},
+        "ebit": {"3M": "35695", "3M prior": "28202", "9M": "122432", "9M prior": "100623"},
+        "net_profit_attrib": {"3M": "29789", "3M prior": "23434", "9M": "101464",
+                              "9M prior": "84544"},
+        "cfo": {"9M": "116996", "9M prior": "81754"},
+        "capex_ppe": {"9M": "-6799", "9M prior": "-9473"},
+        "total_assets": {"end": "383266"},
+    },
+    ("AAPL", "2026-03-28"): {
+        "cfo": {"6M": "82627", "6M prior": "53887"},
+        "capex_ppe": {"6M": "-4344", "6M prior": "-6011"},
+    },
+    ("WMT", "2026-07-31"): {
+        "revenue": {"3M": "186100", "3M prior": "175750", "6M": "361784", "6M prior": "339731"},
+        "cost_of_sales": {"3M": "138804", "3M prior": "132771", "6M": "271862",
+                          "6M prior": "257074"},
+        "ebit": {"3M": "9383", "3M prior": "7286", "6M": "16876", "6M prior": "14421"},
+        "net_profit_attrib": {"3M": "6366", "3M prior": "7026", "6M": "11696",
+                              "6M prior": "11513"},
+        "cfo": {"6M": "19710", "6M prior": "18352"},
+        "capex_ppe": {"6M": "-14181", "6M prior": "-11409"},
+        "total_assets": {"end": "293914"},
+    },
+    ("WMT", "2026-04-30"): {
+        "cfo": {"3M": "4738", "3M prior": "5411"},
+        "capex_ppe": {"3M": "-6684", "3M prior": "-4986"},
+    },
+    ("KO", "2026-04-03"): {
+        "revenue": {"3M": "12472", "3M prior": "11129"},
+        "gross_profit": {"3M": "7852", "3M prior": "6966"},
+        "ebit": {"3M": "4359", "3M prior": "3659"},
+        "net_profit_attrib": {"3M": "3924", "3M prior": "3330"},
+        "cfo": {"3M": "2021", "3M prior": "-5202"},
+        "capex_ppe": {"3M": "-266", "3M prior": "-309"},
+        "total_assets": {"end": "104217"},
+    },
+}
+CIKS = {"AAPL": "320193", "KO": "21344", "WMT": "104169"}
+
 AAPL_CIK, KO_CIK, WMT_CIK = "320193", "21344", "104169"
 
 # The row label each line carries in the statements, so a figure cannot be "found" in another
@@ -158,7 +223,9 @@ ROW_LABELS = {
     "sga": r"^selling, general and administrative expenses$",
     "ebit": r"^operating income$",
     ("KO", "cost_of_sales"): r"^cost of goods sold$",
-    ("KO", "cfo"): r"^net cash provided by operating activities$",
+    ("KO", "cfo"): r"^net cash provided by (\(used in\) )?operating activities$",
+    ("KO", "capex_ppe"): r"^purchases of property, plant and equipment$",
+    ("AAPL", "net_profit_attrib"): r"^net income$",
     ("KO", "other_investing"): r"^other investing activities$",
     ("KO", "cfi"): r"^net cash provided by \(used in\) investing activities$",
     ("AAPL", "other_investing"): r"^other$",
@@ -218,10 +285,25 @@ STATEMENT_HEADINGS = {
 
 
 class Cell:
+    """One printed figure. An annual cell lives in a 10-K; a quarterly one (``period_end``,
+    ``column`` in its statement and ``tag`` naming the column) in the 10-Q of that period."""
+
     def __init__(self, ticker: str, cik: str, line: str, year: int, value: str, per_share: bool,
-                 restated: bool = False):
+                 restated: bool = False, *, period_end: str | None = None,
+                 column: int | None = None, tag: str | None = None):
         self.ticker, self.cik, self.line, self.year = ticker, cik, line, year
         self.value, self.per_share, self.restated = value, per_share, restated
+        self.period_end, self.column, self.tag = period_end, column, tag
+
+    def candidates(self, sub: Submissions) -> list[tuple[Filing, int]]:
+        """The filings to look the figure in, each with the column to read there."""
+        if self.period_end is not None:
+            assert self.column is not None, self.key
+            return [(f, self.column) for f in sub.filings
+                    if f.form == "10-Q" and f.report_date
+                    and f.report_date.isoformat() == self.period_end]
+        return [(f, offset) for offset in self.offsets for f in sub.annual_filings()
+                if f.report_date and f.report_date.year == self.year + offset]
 
     @property
     def offsets(self) -> tuple[int, ...]:
@@ -231,7 +313,8 @@ class Cell:
 
     @property
     def key(self) -> tuple[str, str, int]:
-        return self.ticker, self.line, self.year
+        line = f"{self.line}@{self.period_end}/{self.tag}" if self.period_end else self.line
+        return self.ticker, line, self.year
 
     @property
     def row_label(self) -> str:
@@ -271,3 +354,12 @@ def cells() -> Iterator[Cell]:
     for line, by_year in (("eps_diluted", WALMART_EPS), ("eps_diluted_as_printed", WALMART_EPS_PRINTED)):
         for year, value in by_year.items():
             yield Cell("WMT", WMT_CIK, line, year, value, True)
+    for ticker, base in (("AAPL", APPLE_FY2025), ("KO", KO_FY2025), ("WMT", WALMART_FY2026)):
+        for line, by_year in base.items():
+            for year, value in by_year.items():
+                yield Cell(ticker, CIKS[ticker], line, year, value, False)
+    for (ticker, end), by_line in INTERIM.items():
+        for line, by_tag in by_line.items():
+            for column, (tag, value) in enumerate(by_tag.items()):
+                yield Cell(ticker, CIKS[ticker], line, int(end[:4]), value, False,
+                           period_end=end, column=column, tag=tag)

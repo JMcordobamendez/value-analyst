@@ -67,6 +67,18 @@ def _needs(fact: Fact | None) -> bool:
     return fact is None or (fact.status == Status.MISSING and fact.reason == NOT_TAGGED)
 
 
+_PERIOD_KEYS = ("months", "cumulative", "form", "filing_fp", "filed")
+
+
+def _period_detail(template: Fact) -> dict[str, Any]:
+    """What an interim figure says about its period (length, form, filing date). A figure derived
+    for the same period carries it too: ``latest`` picks the period of a report by it. Whatever
+    else the template carried (a gate, other values) stays behind."""
+    if Flag.INTERIM not in template.flags:
+        return {}
+    return {key: template.detail[key] for key in _PERIOD_KEYS if key in template.detail}
+
+
 def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal,
            absent: tuple[str, ...] = ()) -> Fact:
     first = parts[0][1]
@@ -78,12 +90,11 @@ def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal,
         flags = (*flags, Flag.JUDGEMENT)
     documents = sorted({f.document for _, f in parts if f.document})
     detail: dict[str, Any] = {
+        **_period_detail(first),
         "derived": how,
         "components": {name: format(f.value, "f") for name, f in parts},
         "documents": documents,
     }
-    if "months" in (first.detail or {}):  # an interim flow: `valor latest` groups by the length
-        detail["months"] = first.detail["months"]
     if absent:  # assumed zero although the filer tags it in other periods: say which
         detail["absent"] = list(absent)
     failed = list(dict.fromkeys(i for _, f in parts
@@ -107,7 +118,7 @@ def _refused(line: str, template: Fact, why: str) -> Fact:
                 period_end=template.period_end, source=template.source, status=Status.MISSING,
                 period_start=template.period_start, reason=why,
                 flags=tuple(f for f in template.flags if f == Flag.INTERIM),
-                detail={k: v for k, v in template.detail.items() if k == "months"})
+                detail=_period_detail(template))
 
 
 BORROWINGS = ("st_borrowings_total", "commercial_paper", "st_borrowings_other")

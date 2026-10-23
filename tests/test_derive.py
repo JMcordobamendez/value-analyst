@@ -508,3 +508,39 @@ def _refused_for_test(template):
     from valor.derive import _refused
 
     return _refused("gross_profit", template, "component_unusable:x")
+
+
+PERIOD = {"months": 6, "cumulative": True, "form": "10-Q", "filing_fp": "Q2",
+          "filed": "2026-08-28"}
+
+
+def six_months(line, millions, **kw):
+    """A figure of a 10-Q for the six months to 31 July, with the period card the store gives it."""
+    return replace(flow(line, millions, start="2026-02-01", end="2026-07-31", year=2027,
+                        flags=(Flag.INTERIM,), **kw), detail=dict(PERIOD))
+
+
+def test_a_figure_derived_for_an_interim_period_keeps_the_period_card_of_its_parts():
+    rows = [six_months("gross_profit", None), six_months("revenue", 361_784),
+            six_months("cost_of_sales", 271_862)]
+    gross = get(derive(rows), "gross_profit", end="2026-07-31", interim=True)
+    assert gross.value == 89_922 * M and gross.flags == (Flag.INTERIM,)
+    assert {key: gross.detail.get(key) for key in PERIOD} == PERIOD  # `latest` picks the period by it
+    assert gross.detail["derived"].startswith("accounting identity")
+    # an annual derivation has no card to carry, even if its parts say when they were filed
+    filed = {"form": "10-K", "filed": "2023-11-01"}
+    parts = [replace(f, detail=dict(filed)) for f in gross_lines(revenue=100, cost_of_sales=60)]
+    annual = get(derive(parts), "gross_profit")
+    assert "months" not in annual.detail and "form" not in annual.detail
+    assert "filed" not in annual.detail
+
+
+def test_a_refused_interim_figure_keeps_the_period_card_too():
+    conflict = Fact("c", "cost_of_sales", 2027, "2026-07-31", Source.SEC_XBRL, Status.CONFLICT,
+                    period_start="2026-02-01", reason="conflict:concepts", flags=(Flag.INTERIM,),
+                    detail=dict(PERIOD))
+    rows = [six_months("gross_profit", None), six_months("revenue", 361_784), conflict]
+    gross = get(derive(rows), "gross_profit", end="2026-07-31", interim=True)
+    assert (gross.status, gross.value) == (Status.MISSING, None)
+    assert gross.reason == "component_unusable:cost_of_sales"
+    assert {key: gross.detail.get(key) for key in PERIOD} == PERIOD

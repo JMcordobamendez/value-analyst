@@ -5096,16 +5096,16 @@ note = "the wider amortisation concept loses its judgement mark"
 [[mutation]]
 task = 16
 file = "src/valor/derive.py"
-old = 'detail["months"] = first.detail["months"]'
-new = 'detail["months"] = 12'
+old = '        **_period_detail(first),'
+new = '        **{**_period_detail(first), "months": 12},'
 tests = ["tests/test_derive.py"]
 note = "a derived interim flow reports a wrong length of period"
 
 [[mutation]]
 task = 16
 file = "src/valor/derive.py"
-old = '    if "months" in (first.detail or {}):'
-new = '    if False:'
+old = '_PERIOD_KEYS = ("months", "cumulative", "form", "filing_fp", "filed")'
+new = '_PERIOD_KEYS = ("cumulative", "form", "filing_fp", "filed")'
 tests = ["tests/test_derive.py"]
 note = "a derived interim flow loses its months and valor latest raises KeyError"
 
@@ -5128,7 +5128,7 @@ note = "the note of omitted lines prints the raw line id"
 [[mutation]]
 task = 16
 file = "src/valor/derive.py"
-old = 'detail={k: v for k, v in template.detail.items() if k == "months"})'
+old = 'detail=_period_detail(template))'
 new = 'detail={})'
 tests = ["tests/test_derive.py"]
 note = "a refused derived interim flow loses its months"
@@ -5136,8 +5136,8 @@ note = "a refused derived interim flow loses its months"
 [[mutation]]
 task = 16
 file = "src/valor/derive.py"
-old = '        detail["months"] = first.detail["months"]'
-new = '        detail["months"] = 3'
+old = '        **_period_detail(first),'
+new = '        **{**_period_detail(first), "months": 3},'
 tests = ["tests/test_derive.py"]
 note = "a derived interim flow is always a quarter"
 
@@ -5176,7 +5176,7 @@ note = "the label of the disposal group cash gets a comma again"
 [[mutation]]
 task = 16
 file = "src/valor/derive.py"
-old = 'detail={k: v for k, v in template.detail.items() if k == "months"})'
+old = 'detail=_period_detail(template))'
 new = 'detail=dict(template.detail))'
 tests = ["tests/test_derive.py"]
 note = "a refused derived flow inherits the whole detail of its template, not only the months"
@@ -5217,3 +5217,133 @@ old = '        if any(s.ix.unplaced(line, s.end, s.tolerance) for s in (current,
 new = '        if False:'
 tests = ["tests/test_latest.py"]
 note = "an optional line with a figure of unknown length counts as zero in the last twelve months"
+
+[[mutation]]
+task = 18
+file = "src/valor/derive.py"
+old = '        **_period_detail(first),'
+new = ''
+tests = ["tests/test_derive.py", "tests/test_golden_latest.py"]
+note = "a derived interim figure loses its period card: latest cannot find the period"
+
+[[mutation]]
+task = 18
+file = "src/valor/derive.py"
+old = 'detail=_period_detail(template))'
+new = 'detail={k: v for k, v in template.detail.items() if k == "months"})'
+tests = ["tests/test_derive.py"]
+note = "a refused interim figure keeps only its months, not the rest of its period card"
+
+[[mutation]]
+task = 18
+file = "src/valor/derive.py"
+old = '_PERIOD_KEYS = ("months", "cumulative", "form", "filing_fp", "filed")'
+new = '_PERIOD_KEYS = ("months", "cumulative", "form", "filing_fp")'
+tests = ["tests/test_derive.py"]
+note = "a derived interim figure loses the date its parts were filed"
+
+[[mutation]]
+task = 18
+file = "src/valor/derive.py"
+old = '    if Flag.INTERIM not in template.flags:'
+new = '    if False:'
+tests = ["tests/test_derive.py"]
+note = "an annual derived figure copies the filing card of its parts"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = '''    _, results = check_integrity(_rekeyed([f for f in facts if "derived" not in f.detail]),
+                                 chart, mapping)'''
+new = '''    _, results = check_integrity(_rekeyed(facts), chart, mapping)'''
+tests = ["tests/test_latest.py", "tests/test_golden_latest.py"]
+note = "a derived figure passes an identity of the interim statements by construction"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = 'for f, m in zip(facts, marked, strict=True) if m.status != f.status}'
+new = '''for f, m in zip(facts, marked, strict=True)
+            if m.status != f.status and "derived" not in f.detail}'''
+tests = ["tests/test_latest.py"]
+note = "a derived figure of a failing statement is left looking clean"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = '    reported = [f for f in of_period if "derived" not in f.detail] or of_period  # not a derived one'
+new = '    reported = of_period'
+tests = ["tests/test_latest.py"]
+note = "a figure derived from two filings can become the report of the period"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = 'return calc(name, lambda a, b: a - b, _piece(whole, role), _piece(part, f"{role}_before"),'
+new = 'return calc(name, lambda a, b: a + b, _piece(whole, role), _piece(part, f"{role}_before"),'
+tests = ["tests/test_golden_latest.py"]
+note = "the derived quarter adds the year to date to the previous one instead of subtracting"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = 'return calc(name, lambda fy, ytd, before_ytd: fy + ytd - before_ytd, year,'
+new = 'return calc(name, lambda fy, ytd, before_ytd: fy + ytd + before_ytd, year,'
+tests = ["tests/test_golden_latest.py"]
+note = "the last twelve months add the prior year to date instead of taking it away"
+
+[[mutation]]
+task = 18
+file = "tests/golden_tables.py"
+old = 'if f.form == "10-Q"'
+new = 'if f.form != "10-Q"'
+tests = ["tests/test_golden_tables.py"]
+note = "a quarterly golden cell is looked up in the annual reports"
+
+[[mutation]]
+task = 18
+file = "tests/golden_tables.py"
+old = 'and f.report_date.isoformat() == self.period_end]'
+new = 'and f.report_date.isoformat() != self.period_end]'
+tests = ["tests/test_golden_tables.py"]
+note = "a quarterly golden cell is looked up in the 10-Q of another period"
+
+[[mutation]]
+task = 18
+file = "tests/golden_tables.py"
+old = 'line = f"{self.line}@{self.period_end}/{self.tag}" if self.period_end else self.line'
+new = 'line = self.line'
+tests = ["tests/test_golden_tables.py"]
+note = "two quarterly cells of one line and year share a key"
+
+[[mutation]]
+task = 18
+file = "tools/verify_golden_sources.py"
+old = 'if filing.form == "10-Q":'
+new = 'if True:'
+tests = ["tests/test_verify_golden_sources.py"]
+note = "an annual row of SOURCES.md gets the 10-Q prefix"
+
+[[mutation]]
+task = 18
+file = "tools/verify_golden_sources.py"
+old = '                                         column=column)'
+new = '                                         column=0)'
+tests = ["tests/test_verify_golden_sources.py"]
+note = "a quarterly figure is read in the first column whatever its tag says"
+
+[[mutation]]
+task = 18
+file = "tests/test_golden_sources.py"
+old = '        elif cell and bool(cell.period_end) != quarterly:'
+new = '        elif False:'
+tests = ["tests/test_golden_sources.py"]
+note = "an annual report is accepted as the source of a quarterly figure"
+
+[[mutation]]
+task = 18
+file = "tests/test_golden_sources.py"
+old = '        elif cell and quarterly and match[3] != cell.period_end:'
+new = '        elif False:'
+tests = ["tests/test_golden_sources.py"]
+note = "the 10-Q of another period is accepted as the source of a quarterly figure"

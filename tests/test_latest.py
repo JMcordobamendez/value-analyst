@@ -785,3 +785,47 @@ def test_an_optional_line_with_a_figure_of_unknown_length_makes_the_last_twelve_
     assert capex.get("value") is None and capex["reason"].startswith("missing_input:capex_intangibles")
     assert "period_length_unknown" in capex["reason"]
     assert out["ltm"]["lines"]["cfo"].get("value") is not None  # the rest stands
+
+
+# ---- task 18: a derived figure is an identity written the other way round -------------------------
+
+DERIVED = {"derived": "accounting identity: the line is the other two"}
+
+
+def test_a_derived_figure_does_not_count_as_passing_an_identity():
+    rows = [f for f in interim() if f.line_item != "gross_profit"]
+    rows += [flow("gross_profit", "N", 130, **DERIVED), flow("gross_profit", "Q", 48, **DERIVED)]
+    rows += [instant(name, v) for name, v in BALANCE.items() if name != "total_liabilities"]
+    rows.append(replace(instant("total_liabilities", 399), detail={"form": "10-Q", **DERIVED}))
+    out = latest(company(), annual(), rows, None, FxBook({}), CHART, MAPPING, today=TODAY)
+    results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
+    assert results[("year_to_date", "is_gross_profit")] == "not_checked"
+    assert results[("quarter", "is_gross_profit")] == "not_checked"
+    assert results[("year_to_date", "bs_liabilities_equity")] == "not_checked"
+    assert results[("year_to_date", "bs_balance")] == "pass"  # the tagged lines still count
+    # the same figures as the filer tags them are checked, as before
+    plain = {(i["period"], i["identity"]): i["outcome"] for i in run()["identities"]}
+    assert plain[("year_to_date", "is_gross_profit")] == "pass"
+    assert plain[("year_to_date", "bs_liabilities_equity")] == "pass"
+
+
+def test_a_derived_figure_of_a_statement_that_fails_an_identity_is_marked_with_the_rest():
+    # the identity is judged without the derived figure, but the statement still fails as a whole:
+    # the current debt (derived from its rows) is not left looking clean beside its neighbours
+    rows = interim()
+    broken = {**{k: v for k, v in BALANCE.items() if k != "lt_debt"},
+              "total_liabilities_and_equity": 717}  # the current debt is the only debt
+    rows += [replace(instant(name, v), detail={"form": "10-Q", **DERIVED}) if name == "st_debt"
+             else instant(name, v) for name, v in broken.items()]
+    out = latest(company(), annual(), rows, None, FxBook({}), CHART, MAPPING, today=TODAY)
+    assert out["balance_sheet"]["total_assets"]["mark"] == "✓!"
+    assert "!" in out["balance_sheet"]["financial_debt"]["mark"]  # inconsistent (and a judgement)
+
+
+def test_the_report_is_never_a_derived_figure_that_names_several_documents():
+    # a figure derived from parts of two filings names both; it must not become "the" report
+    mixed = replace(flow("gross_profit", "N", 130, filed="2022-08-01", **DERIVED),
+                    document="0000000000-22-000003, 0000000000-22-000004")
+    rows = [f for f in interim() if (f.line_item, f.period_start) != ("gross_profit", "2022-01-01")]
+    out = run([*rows, mixed])
+    assert out["report"]["document"] == "0000000000-22-000003"

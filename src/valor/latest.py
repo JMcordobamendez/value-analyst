@@ -293,10 +293,14 @@ def _rekeyed(facts: list[Fact]) -> list[Fact]:
 def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
                  ) -> tuple[dict[int, Fact], list[dict[str, Any]]]:
     """The accounting identities of one interim period; a statement that fails marks its
-    figures ``official_inconsistent`` exactly as in the annual series."""
-    marked, results = check_integrity(_rekeyed(facts), chart, mapping)
+    figures ``official_inconsistent`` exactly as in the annual series. A derived figure is an
+    identity written the other way round, so it never takes part in the outcomes (it would pass
+    by construction); it is still marked with the rest of its statement when that fails."""
+    marked, _ = check_integrity(_rekeyed(facts), chart, mapping)
     swap = {id(f): replace(f, status=m.status, detail={**f.detail, **m.detail})
             for f, m in zip(facts, marked, strict=True) if m.status != f.status}
+    _, results = check_integrity(_rekeyed([f for f in facts if "derived" not in f.detail]),
+                                 chart, mapping)
     return swap, [_relabel({"period": name, "identity": r.identity, "outcome": r.outcome,
                             "detail": r.detail}) for r in results
                            if r.identity != NEVER_CHECKED]
@@ -415,8 +419,9 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
               for kind in ("quarter", "ytd") for side in ("current", "prior")}
     now_q, before_q = slices["quarter", "current"], slices["quarter", "prior"]
     now_y, before_y = slices["ytd", "current"], slices["ytd", "prior"]
-    report = max((f for f in valued if _day(f.period_end) == end),
-                 key=lambda f: (f.detail.get("filed") or "", f.document or ""))
+    of_period = [f for f in valued if _day(f.period_end) == end]
+    reported = [f for f in of_period if "derived" not in f.detail] or of_period  # not a derived one
+    report = max(reported, key=lambda f: (f.detail.get("filed") or "", f.document or ""))
 
     last = g.years[-1]
     annual_by = {(f.line_item, f.fiscal_year): f for f in annual if Flag.INTERIM not in f.flags}

@@ -8,6 +8,15 @@ from valor.sec.client import URL_SUBMISSIONS, pad_cik
 
 from factories import ACME_CIK, ACME_FILINGS, acme_document_url, submissions_payload
 
+Q_ACCN = "0000999999-22-000001"
+Q_URL = f"https://www.sec.gov/Archives/edgar/data/{ACME_CIK}/{Q_ACCN.replace('-', '')}/acme-q1.htm"
+Q1 = {"accessionNumber": Q_ACCN, "filingDate": "2022-02-01", "reportDate": "2021-12-31",
+      "form": "10-Q", "primaryDocument": "acme-q1.htm"}
+Q_HEADING = "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)"
+QUARTER = (f"<html><head><meta charset=\"utf-8\"/></head><body><p>{Q_HEADING}</p>"
+           "<table><tr><td>Total net sales</td><td>$</td><td>31</td><td>$</td><td>28</td></tr>"
+           "</table></body></html>").encode()
+
 UA = "Test Agent test@example.invalid"
 CIK = str(ACME_CIK)
 
@@ -52,11 +61,11 @@ def fake_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
 
-def verify(tmp_path, monkeypatch, golden):
+def verify(tmp_path, monkeypatch, golden, sec=None):
     tool = load_tool("verify_golden_sources")
     monkeypatch.setattr(tool, "cells", lambda: iter(golden))
     out = tmp_path / "SOURCES.md"
-    code = tool.main([], env={"VALOR_SEC_USER_AGENT": UA}, transport=FakeSec(), out=out,
+    code = tool.main([], env={"VALOR_SEC_USER_AGENT": UA}, transport=sec or FakeSec(), out=out,
                      min_interval=0)
     rows = {}
     for line in out.read_text(encoding="utf-8").splitlines():
@@ -123,3 +132,28 @@ def test_the_sources_file_is_utf8_even_when_the_locale_is_not(tmp_path, monkeypa
     assert "Total shareholders\u2019 equity".encode("utf-8") in out.read_bytes()
     text = out.read_text(encoding="utf-8")
     assert text.startswith("# Golden sources") and "| Ticker | Line | FY |" in text
+
+
+def test_a_quarterly_figure_is_looked_up_only_in_the_10q_of_its_period_end_and_its_column(
+        tmp_path, monkeypatch):
+    sec = FakeSec()
+    sec.bodies[URL_SUBMISSIONS.format(cik=pad_cik(ACME_CIK))] = submissions_payload(
+        ACME_CIK, "Acme Corp", "ACME", "3571", [*ACME_FILINGS, Q1])
+    sec.bodies[Q_URL] = QUARTER
+
+    def quarterly(value, tag, *, end="2021-12-31", column=0):
+        return Cell("ACME", CIK, "revenue", 2021, value, False, period_end=end, column=column,
+                    tag=tag)
+
+    golden = [quarterly("31", "3M"), quarterly("28", "3M prior", column=1),
+              quarterly("999", "3M typo"), quarterly("31", "3M elsewhere", end="2021-03-31")]
+    code, rows, _ = verify(tmp_path, monkeypatch, golden, sec)
+    assert code == 1  # two of the four are found nowhere
+    assert rows[("revenue@2021-12-31/3M", 2021)][4:] == [
+        f"10-Q {Q_ACCN} (2021-12-31)", Q_HEADING, "Total net sales"]
+    assert rows[("revenue@2021-12-31/3M prior", 2021)][4].startswith(f"10-Q {Q_ACCN}")
+    assert rows[("revenue@2021-12-31/3M typo", 2021)][4] == "NOT FOUND"  # no such figure
+    assert rows[("revenue@2021-03-31/3M elsewhere", 2021)][4] == "NOT FOUND"  # no 10-Q that day
+    # an annual row of the same run keeps the plain form `accession (date)`
+    _, annual, _ = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")], sec)
+    assert annual[("revenue", 2021)][4] == "0000999999-21-000001 (2021-09-30)"
