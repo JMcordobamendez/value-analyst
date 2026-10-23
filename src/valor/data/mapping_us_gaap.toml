@@ -48,7 +48,8 @@ candidates = [{ concept = "AmortizationOfIntangibleAssets" }]
 [line.amort_other]
 candidates = []
 [line.da_total]
-# The last one (Walmart from 2020) also holds accretion: slightly wider, so a judgement (J).
+# The last one (Walmart, from its FY2020 10-K, which relabels the older columns too) also holds
+# accretion: slightly wider, so a judgement (J).
 candidates = [{ concept = "DepreciationDepletionAndAmortization" }, { concept = "DepreciationAndAmortization" },
               { concept = "DepreciationAmortizationAndAccretionNet", judgement = true }]
 [line.other_operating]

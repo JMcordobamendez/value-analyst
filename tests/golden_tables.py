@@ -200,7 +200,7 @@ STATEMENT_KIND.update({
     "current_maturities": "balance", "long_term_debt": "balance", "total_equity": "balance",
 })
 STATEMENT_KIND.update({  # Walmart (task 16): the lines the Apple and Coca-Cola tables did not bring
-    "total_equity": "balance", "temporary_equity": "balance", "st_borrowings_total": "balance",
+    "temporary_equity": "balance", "st_borrowings_total": "balance",
     "lt_debt_current": "balance", "lt_debt": "balance", "lease_current": "balance",
     "lease_noncurrent": "balance",
     "da_total": "cash", "cash_cf": "cash", "net_change_cash": "cash",

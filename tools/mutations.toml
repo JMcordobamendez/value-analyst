@@ -5092,3 +5092,35 @@ old = '{ concept = "DepreciationAmortizationAndAccretionNet", judgement = true }
 new = '{ concept = "DepreciationAmortizationAndAccretionNet" }'
 tests = ["tests/test_chart.py"]
 note = "the wider amortisation concept loses its judgement mark"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = 'detail["months"] = first.detail["months"]'
+new = 'detail["months"] = 12'
+tests = ["tests/test_derive.py"]
+note = "a derived interim flow reports a wrong length of period"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = '    if "months" in (first.detail or {}):'
+new = '    if False:'
+tests = ["tests/test_derive.py"]
+note = "a derived interim flow loses its months and valor latest raises KeyError"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = 'elif _needs(f) and (key[0], f.period_end, f.line_item) in derived_lines:'
+new = 'elif (key[0], f.period_end, f.line_item) in derived_lines:'
+tests = ["tests/test_derive.py"]
+note = "a tagged figure of another period with the same end is thrown away with the gap"
+
+[[mutation]]
+task = 16
+file = "src/valor/report.py"
+old = 'omitted.append(_omitted_name(line["label"], cells))'
+new = 'omitted.append(_omitted_name(line["line_item"], cells))'
+tests = ["tests/test_report.py"]
+note = "the note of omitted lines prints the raw line id"

@@ -165,9 +165,9 @@ def test_an_accounts_table_has_the_marks_and_a_footnote_for_each_gap():
         "- [1] not_tagged",
         "<!-- /valor-table:accounts_is -->"])
     assert "| Cash | 50,0 ✓! | 60,0 ✓ |" in tables["accounts_bs"]
-    assert "Short-term debt" not in tables["accounts_bs"]  # no figure in any year: named below
+    assert "| Short-term debt" not in tables["accounts_bs"]  # no figure in any year: named below
     assert tables["accounts_bs"].endswith(
-        "- Sin dato en ningún año: st_debt\n<!-- /valor-table:accounts_bs -->")
+        "- Sin dato en ningún año: Short-term debt\n<!-- /valor-table:accounts_bs -->")
     assert "| Cash from operations | -30,0 ✓ | 40,0 ✓ |" in tables["accounts_cf"]
     assert "ASC 606" not in tables["accounts_is"]  # 2022-2023 starts after the adoption
 
@@ -334,8 +334,8 @@ def test_a_line_omitted_for_a_reason_other_than_not_tagged_names_the_reason():
     stub["lines"].append({"line_item": "pension", "label": "Pension", "statement": "bs",
                           "unit": "currency", "values": {"2022": cell(None, reason="not_tagged")}})
     assert tables_bs_tail(stub) == (
-        "- Sin dato en ningún año: st_debt, marketable_noncurrent "
-        "(ambiguous_concept:us-gaap:MarketableSecurities), pension")
+        "- Sin dato en ningún año: Short-term debt, Marketable securities "
+        "(ambiguous_concept:us-gaap:MarketableSecurities), Pension")
 
 
 def tables_bs_tail(stub):
@@ -422,7 +422,7 @@ def test_a_real_gap_keeps_the_engine_reason_to_the_letter(ko):
     assert liquid.count("— [") == 5  # 2021 to 2025
     assert f"missing_input:marketable_current@2021({reason})" in solidity
     balance = accounts_tables(accounts)["accounts_bs"]
-    assert f"marketable_noncurrent ({reason})" in balance  # a whole line of gaps is still said
+    assert f"Marketable securities, non-current ({reason})" in balance  # a whole line of gaps is still said
 
 
 def test_a_real_filer_has_a_restatements_table_with_originals(real):
@@ -547,7 +547,7 @@ def test_an_omitted_line_names_each_distinct_reason_once_in_order_of_appearance(
                       line("two", "not_tagged")]
     stub["lines"].append({"line_item": "three", "label": "three", "statement": "bs", "unit": "currency",
                           "values": {"2022": None, "2023": cell(None, reason="beta")}})
-    assert "- Sin dato en ningún año: st_debt, one (zeta; alpha), two, three (beta)\n" in (
+    assert "- Sin dato en ningún año: Short-term debt, one (zeta; alpha), two, three (beta)\n" in (
         accounts_tables(stub)["accounts_bs"])
 
 
@@ -911,7 +911,7 @@ def test_every_free_text_from_the_engine_is_one_clean_line():
     stub = accounts_stub()
     stub["lines"].append({"line_item": "gone", "label": "Gone", "statement": "bs", "unit": "currency",
                           "values": {"2022": cell(None, reason=DIRTY)}})
-    assert f"gone ({CLEAN})" in accounts_tables(stub)["accounts_bs"]
+    assert f"Gone ({CLEAN})" in accounts_tables(stub)["accounts_bs"]
     restated = restated_accounts_stub()
     detail = restated["lines"][0]["values"]["2022"]["detail"]
     detail.update(original_document=DIRTY, restated_in=DIRTY)

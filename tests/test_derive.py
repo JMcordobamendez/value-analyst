@@ -440,3 +440,33 @@ def test_a_derived_flow_replaces_the_untagged_gap_instead_of_sitting_beside_it()
     # an untouched gap stays: nothing to derive from, nothing replaced
     alone = [f for f in derive([gap, flow("revenue", 100)]) if f.line_item == "gross_profit"]
     assert len(alone) == 1 and alone[0].reason == "not_tagged"
+
+
+def test_a_derived_interim_flow_keeps_the_months_of_its_period_which_valor_latest_reads():
+    def quarter(line, millions):
+        fact = flow(line, millions, start="2023-07-01", end="2023-09-30", flags=(Flag.INTERIM,))
+        return replace(fact, detail={"months": 3})
+
+    out = derive([quarter("gross_profit", None), quarter("revenue", 300), quarter("cost_of_sales", 200)])
+    [gross] = [f for f in out if f.line_item == "gross_profit"]
+    assert gross.value == 100 * M and Flag.INTERIM in gross.flags
+    assert gross.detail["months"] == 3 and gross.detail["derived"]
+    # the same for the net profit derived from its two shares
+    parts = [quarter("net_profit_attrib", 90), quarter("minorities_pl", 10), quarter("net_profit", None)]
+    [profit] = [f for f in derive(parts) if f.line_item == "net_profit"]
+    assert profit.value == 100 * M and profit.detail["months"] == 3
+    # an annual figure has no months and gets none
+    [annual] = [f for f in derive(gross_lines(revenue=300, cost_of_sales=200))
+                if f.line_item == "gross_profit"]
+    assert "months" not in annual.detail
+
+
+def test_a_tagged_figure_of_another_period_with_the_same_end_survives_a_derived_gap_replacement():
+    # a quarter with no gross profit tagged (revenue 300, cost 200) next to a six-month figure the
+    # filer does tag (500), both closing the same day: only the untagged gap is replaced
+    quarter = dict(start="2023-07-01", end="2023-09-30", flags=(Flag.INTERIM,))
+    half = flow("gross_profit", 500, start="2023-04-01", end="2023-09-30", flags=(Flag.INTERIM,))
+    out = derive([half, flow("gross_profit", None, **quarter),
+                  flow("revenue", 300, **quarter), flow("cost_of_sales", 200, **quarter)])
+    values = sorted(f.value for f in out if f.line_item == "gross_profit")
+    assert values == [100 * M, 500 * M]

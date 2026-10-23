@@ -143,6 +143,24 @@ def test_the_amortisation_and_the_share_based_expense_walmart_needs_are_judgemen
     assert facts[("sbc", 2022)].concept == "us-gaap:AllocatedShareBasedCompensationExpense"
     # without them the maintenance capex, and the FCF built on it, would be missing from 2020 on
     assert lines["cfo"]["2022"]["value"] is not None
+    # pinned against the frozen filings: the 2022 expense is the note of the newest 10-K that prints
+    # that year (FY2024, accession -24-000056; the FY2022 and FY2023 ones print the same 1,163),
+    # and the 2019 amortisation is the J concept of the FY2021 10-K, the newest to print that column
+    # (the plain concept is only in the older FY2019 one), with the same 10,678 either way
+    assert facts[("sbc", 2022)].document == "0000104169-24-000056"
+    assert facts[("da_total", 2019)].value == 10_678 * M
+    assert facts[("da_total", 2019)].concept == "us-gaap:DepreciationAmortizationAndAccretionNet"
+    assert facts[("da_total", 2019)].document == "0000104169-21-000033"
+    assert lines["da_total"]["2019"]["mark"] == "✓J"
+
+
+def test_the_only_judgement_of_an_earlier_task_that_walmart_meets_is_pinned(capsys, tmp_path):
+    """Until 2019 Walmart tags the pre-tax profit only as the figure before the equity-method
+    result (Task 15's judgement concept); from 2020 the plain concept, with no mark."""
+    _, _, lines = read(capsys, tmp_path)
+    for year in ("2018", "2019"):
+        assert lines["pretax_profit"][year]["mark"] == "✓J", year
+    assert "J" not in lines["pretax_profit"]["2020"]["mark"]
 
 
 def test_walmart_per_share_figures_are_on_the_basis_of_the_latest_report_after_the_split(

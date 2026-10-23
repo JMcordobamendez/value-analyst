@@ -229,7 +229,7 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
         for line in shown:
             cells = [line["values"].get(y) for y in years]
             if all(c is None or c["value"] is None for c in cells):
-                omitted.append(_omitted_name(line["line_item"], cells))
+                omitted.append(_omitted_name(line["label"], cells))
                 continue
             kind = UNIT_KIND[line["unit"]]
             rows.append([line["label"], *(figure(c, kind, notes) for c in cells)])

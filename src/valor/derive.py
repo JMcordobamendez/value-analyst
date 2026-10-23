@@ -82,6 +82,8 @@ def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal,
         "components": {name: format(f.value, "f") for name, f in parts},
         "documents": documents,
     }
+    if "months" in (first.detail or {}):  # an interim flow: `valor latest` groups by the length
+        detail["months"] = first.detail["months"]
     if absent:  # assumed zero although the filer tags it in other periods: say which
         detail["absent"] = list(absent)
     failed = list(dict.fromkeys(i for _, f in parts
