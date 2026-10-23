@@ -63,30 +63,35 @@ def _interrupt(signum: int, frame: object) -> None:
 
 def failure_kind(report_xml: str) -> str:
     """Why the tests failed, from pytest's ``--junitxml`` report. ``assertion``: some test failed on
-    an ``assert``, on ``pytest.fail`` or on a ``pytest.raises`` that saw nothing (the test said the
-    behaviour was wrong; an ``assert`` of the code under test that the mutant trips counts the same,
-    and so does a guard that raises ``AssertionError`` on purpose). ``error: KeyError, TypeError``:
-    every failure was an exception the mutant raised somewhere else, a kill that proves little (the
-    mutant broke the code and no test checked what it did). ``unknown``: no readable report, no
+    an ``assert`` of the test, on ``pytest.fail`` or on a ``pytest.raises`` that saw nothing (the test
+    said the behaviour was wrong; pytest rewrites the asserts of test files, so their message shows
+    the compared values, and an assertion failure with no such line is an ``AssertionError`` raised in
+    the code under test, which is an error below). ``error: KeyError, TypeError``: every failure was
+    an exception the mutant raised somewhere else, a kill that proves little (the mutant broke the
+    code and no test checked what it did). Any assertion wins
+    over an unreadable failure. ``unknown``: no readable report, no
     failure in it, or a failure with no message (a collection error)."""
     try:
         cases = ET.fromstring(report_xml).iter()
     except ET.ParseError:
         return "unknown"
     names: list[str] = []
+    unreadable = False
     for element in cases:
         if element.tag not in ("failure", "error"):
             continue
         message = (element.get("message") or "").strip()
         inner = SET_UP_ERROR.fullmatch(message)
         message = inner["inner"] if inner else message
-        if message.startswith(("assert ", "AssertionError", "Failed:")):
+        if message.startswith(("assert ", "Failed:", "AssertionError: assert ")) or (
+                message.startswith("AssertionError") and "\nassert " in message):
             return "assertion"
         name = EXCEPTION_NAME.match(message)
         if not name:
-            return "unknown"
+            unreadable = True
+            continue
         names.append(name["name"].rsplit(".", 1)[-1])
-    if not names:
+    if unreadable or not names:
         return "unknown"
     return "error: " + ", ".join(dict.fromkeys(names))
 

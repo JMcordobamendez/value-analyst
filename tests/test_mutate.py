@@ -299,6 +299,15 @@ def failure(message: str, tag: str = "failure") -> str:
     ([failure("KeyError: 'x'"), failure("TypeError: y", "error"), failure("KeyError: z")],
      "error: KeyError, TypeError"),
     ([failure("KeyError: 'x'"), failure("assert 1 == 2")], "assertion"),
+    ([failure("RuntimeError")], "error: RuntimeError"),
+    ([failure("StopIteration", "error")], "error: StopIteration"),
+    ([failure("failed on setup with \"ValueError: a\nb\"", "error")], "error: ValueError"),
+    ([failure("failed on teardown with \"KeyError: 'x'\"", "error")], "error: KeyError"),
+    ([failure("AssertionError: assert 'a' in 'b'\n +  where 'b' = f()")], "assertion"),
+    ([failure("AssertionError")], "error: AssertionError"),
+    ([failure("AssertionError: raised by hand")], "error: AssertionError"),
+    ([failure("[XPASS(strict)] "), failure("assert 1 == 2")], "assertion"),
+    ([failure("assert 1 == 2"), failure("[XPASS(strict)] ")], "assertion"),
     ([failure("collection failure", "error")], "unknown"),
     ([failure("KeyError: 'x'"), failure("", "failure")], "unknown"),
     (["<skipped/>"], "unknown"),
@@ -342,3 +351,23 @@ def test_a_run_with_no_kill_prints_no_kill_summary(tmp_path):
     root = project(tmp_path, ENTRY.format(task=1, old="x * 2", new="x * 3", note="times"))
     done = run(root)
     assert done.returncode == 1 and "KILLS" not in done.stdout
+
+
+def test_an_assert_in_the_code_under_test_is_an_error_not_an_assertion(tmp_path):
+    # Pytest rewrites the asserts of the test files only: one raised from m.py is an exception the
+    # mutant provoked, while a mutant the test's own assert catches is an assertion.
+    raised = "(_ for _ in ()).throw(AssertionError())"
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new=raised, note="guard")
+                   + ENTRY.format(task=2, old="x + 1", new="x + 2", note="plus"))
+    done = run(root)
+    assert "KILLED  (error: AssertionError) task 1: guard" in done.stdout
+    assert "KILLED  (assertion) task 2: plus" in done.stdout
+
+
+def test_a_kill_with_no_readable_report_is_unknown_and_counted(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new='__import__("os")._exit(1)',
+                                          note="dies"))
+    done = run(root)
+    assert done.returncode == 0
+    assert "KILLED  (unknown) task 1: dies" in done.stdout
+    assert "KILLS by assertion 0, by error 0, unknown 1" in done.stdout

@@ -6228,8 +6228,8 @@ note = "a percent-encoded key is not redacted"
 [[mutation]]
 task = "p3-1"
 file = "tools/mutate.py"
-old = 'if message.startswith(("assert ", "AssertionError", "Failed:")):'
-new = 'if message.startswith(("assert ", "AssertionError")):'
+old = 'message.startswith(("assert ", "Failed:", "AssertionError: assert "))'
+new = 'message.startswith(("assert ", "AssertionError: assert "))'
 tests = ["tests/test_mutate.py"]
 note = "a pytest.raises that saw nothing is read as an error, not as an assertion"
 
@@ -6272,3 +6272,67 @@ old = "        message = inner[\"inner\"] if inner else message\n"
 new = ""
 tests = ["tests/test_mutate.py"]
 note = "an error in a fixture is read as its wrapper text, not as the exception"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = '[\w.]*)(?::|$)'
+new = '[\w.]*)(?::)'
+tests = ["tests/test_mutate.py"]
+note = "an exception name with no colon is not recognised"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = ', re.DOTALL)'
+new = ')'
+tests = ["tests/test_mutate.py"]
+note = "a fixture error with a multi-line reason is not unwrapped"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = '(?:setup|teardown)'
+new = '(?:setup)'
+tests = ["tests/test_mutate.py"]
+note = "an error in a teardown is not unwrapped"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'assertion|error|unknown)'
+new = 'assertion|error)'
+tests = ["tests/test_mutate.py"]
+note = "a kill by unknown is not counted"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'if report.is_file() else ""'
+new = 'if True else ""'
+tests = ["tests/test_mutate.py"]
+note = "a kill with no report crashes the run"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'and "\nassert " in message'
+new = 'and True'
+tests = ["tests/test_mutate.py"]
+note = "an AssertionError raised in the code under test counts as an assertion"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'unreadable = True'
+new = 'return "unknown"'
+tests = ["tests/test_mutate.py"]
+note = "an unreadable failure hides a later assertion"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'message.startswith(("assert ", "Failed:", "AssertionError: assert "))'
+new = 'message.startswith(("assert ", "Failed:"))'
+tests = ["tests/test_mutate.py"]
+note = "an assertion whose message pytest prefixes with AssertionError is read as an error"
