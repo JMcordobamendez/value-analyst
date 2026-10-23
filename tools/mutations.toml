@@ -6196,24 +6196,24 @@ note = "importing valor.http does not silence the libraries"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "(?i)([\\w-]*(?:key|token))(=|%3d)"
-new = "([\\w-]*(?:key|token))(=|%3d)"
+old = "(?i)(key|token)(=|%3d)"
+new = "(key|token)(=|%3d)"
 tests = ["tests/test_http.py"]
 note = "the key parameter match is case sensitive"
 
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "(?:key|token))(=|%3d)"
-new = "(?:key))(=|%3d)"
+old = "(?i)(key|token)(=|%3d)[^"
+new = "(?i)(key)(=|%3d)[^"
 tests = ["tests/test_http.py"]
 note = "a token parameter is not redacted"
 
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "(?:key|token))(=|%3d)"
-new = "(?:token))(=|%3d)"
+old = "(?i)(key|token)(=|%3d)[^"
+new = "(?i)(token)(=|%3d)[^"
 tests = ["tests/test_http.py"]
 note = "a key parameter is not redacted"
 

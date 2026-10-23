@@ -49,7 +49,7 @@ def cache_key(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:40]
 
 
-_QUERY_SECRET = re.compile(r"(?i)([\w-]*(?:key|token))(=|%3d)[^&\s\"']+")
+_QUERY_SECRET = re.compile(r"(?i)(key|token)(=|%3d)[^&\s\"']+")
 
 
 class RedactingFilter(logging.Filter):
