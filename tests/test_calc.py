@@ -345,3 +345,27 @@ def test_a_derived_figure_carries_no_assumed_zero_and_an_assumed_zero_no_derived
     [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": SUM})}})
     assert not any(note.startswith(ASSUMED_ZERO) for note in from_fact(fact).notes)
     assert assumed_zero("x", "line@2023").notes == ("assumed_zero:line@2023",)
+
+
+FILINGS = {"revenue": {2019: 10, 2020: 11, 2021: C(None, reason=NO_FILING_FOR_YEAR), 2022: 13,
+                       2023: 14}}
+
+
+def test_a_year_with_no_filing_between_years_that_have_one_is_a_missing_filing_not_a_short_history():
+    g = Grid(facts_of(FILINGS, years=[2019, 2020, 2021, 2022, 2023]))
+    assert g.years == [2019, 2020, 2022, 2023]  # 2021 is not a year with a report
+    gap = g.v("revenue", 2021)
+    assert (gap.value, gap.status, gap.reason) == (None, Status.MISSING, "filing_missing")
+    out = calc("growth@2022", lambda before, now: now - before, gap, g.v("revenue", 2022))
+    assert out.reason == "filing_missing:revenue@2021"
+    assert calc("outer", lambda x: x, out).reason == out.reason  # the root cause travels up
+
+
+def test_a_year_with_no_filing_before_the_first_or_after_the_last_is_still_a_short_history():
+    lines = {"revenue": {2019: C(None, reason=NO_FILING_FOR_YEAR), 2020: 11, 2021: 12,
+                         2022: C(None, reason=NO_FILING_FOR_YEAR)}}
+    g = Grid(facts_of(lines, years=[2019, 2020, 2021, 2022]))
+    assert g.years == [2020, 2021]
+    assert g.v("revenue", 2019).reason == NO_FILING_FOR_YEAR
+    assert g.v("revenue", 2022).reason == NO_FILING_FOR_YEAR
+    assert calc("x", lambda a: a, g.v("revenue", 2019)).reason == "insufficient_history:revenue@2019"

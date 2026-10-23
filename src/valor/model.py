@@ -45,6 +45,9 @@ class Flag(StrEnum):
 # the ones written by more than one module are named here so that they cannot drift apart.
 NOT_TAGGED = "not_tagged"  # the filer reports the year but does not tag the line
 NO_FILING_FOR_YEAR = "no_filing_for_year"  # before the first report we have: a short history
+# The same absence BETWEEN two years that have a report: not a short history, a report that is
+# missing (``Grid.v`` tells them apart).
+FILING_MISSING = "filing_missing"
 # The filer tags a concept that could be this line or another (``ambiguous_concept:<concept>``),
 # and none of the line's candidates: a gap that names the cause, never a zero.
 AMBIGUOUS_CONCEPT = "ambiguous_concept"

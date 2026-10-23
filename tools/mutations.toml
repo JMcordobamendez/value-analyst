@@ -6480,3 +6480,35 @@ old = "        if mine.get(name) != theirs.get(name):\n            return f\"com
 new = "        if mine.get(name) != theirs.get(name) and name != \"cost_of_sales\":\n            return f\"component:{name}:{mine.get(name)}!={theirs.get(name)}\""
 tests = ["tests/test_latest.py"]
 note = "a change of the cost-of-sales concept inside a derived line is not seen"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/calc.py"
+old = "self.years and self.years[0] < year < self.years[-1]:"
+new = "self.years:"
+tests = ["tests/test_calc.py"]
+note = "every year without a filing is a missing filing, a real short history too"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/calc.py"
+old = "self.years[0] < year < self.years[-1]:"
+new = "self.years[0] < year <= self.years[-1] + 1:"
+tests = ["tests/test_calc.py"]
+note = "the year after the last report is a missing filing"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/calc.py"
+old = '                          f"{FILING_MISSING}:")):'
+new = "                          )):"
+tests = ["tests/test_calc.py", "tests/test_windows.py"]
+note = "a missing-filing reason is wrapped again by the next metric"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/calc.py"
+old = "    if reason == FILING_MISSING:\n        return Val(name, None, Status.MISSING, f\"{FILING_MISSING}:{culprit.name}\")\n"
+new = ""
+tests = ["tests/test_calc.py", "tests/test_windows.py"]
+note = "the leaf reason is not turned into the named one"

@@ -17,7 +17,15 @@ from typing import Any
 
 from valor.chart import Chart, load_chart
 from valor.marks import MARKET, caveats, mark_of
-from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
+from valor.model import (
+    FILING_MISSING,
+    INSUFFICIENT_HISTORY,
+    NO_FILING_FOR_YEAR,
+    NOT_TAGGED,
+    Fact,
+    Flag,
+    Status,
+)
 
 __all__ = ["ASSUMED_ZERO", "DERIVED_IDENTITY", "DERIVED_SUM", "LABEL_COLLISION", "MARKET", "Grid",
            "NotMeaningful", "Val", "assumed_zero", "calc", "derived_note", "div", "from_fact", "missing",
@@ -133,10 +141,13 @@ def _null_from(name: str, culprit: Val) -> Val:
             return Val(name, None, Status.NOT_MEANINGFUL, reason)
         return Val(name, None, Status.NOT_MEANINGFUL,
                    f"input_not_meaningful:{culprit.name}({reason})")
-    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:", f"{LABEL_COLLISION}:")):
+    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:", f"{LABEL_COLLISION}:",
+                          f"{FILING_MISSING}:")):
         return Val(name, None, Status.MISSING, reason)
     if reason == LABEL_COLLISION:
         return Val(name, None, Status.MISSING, f"{LABEL_COLLISION}:{culprit.name}")
+    if reason == FILING_MISSING:
+        return Val(name, None, Status.MISSING, f"{FILING_MISSING}:{culprit.name}")
     if reason == NO_FILING_FOR_YEAR:
         return Val(name, None, Status.MISSING, f"{INSUFFICIENT_HISTORY}:{culprit.name}")
     return Val(name, None, Status.MISSING, f"missing_input:{culprit.name}({reason})")
@@ -201,7 +212,13 @@ class Grid:
         if line not in self._chart.ids():  # a typo must fail loudly, never read as a gap or a zero
             raise KeyError(f"unknown chart line: {line}")
         fact = self._facts.get((line, year))
-        return self._absent(line, year) if fact is None else from_fact(fact)
+        if fact is None:
+            return self._absent(line, year)
+        found = from_fact(fact)
+        if found.reason == NO_FILING_FOR_YEAR and self.years and self.years[0] < year < self.years[-1]:
+            # no report for a year between two that have one: a report is missing, not a short history
+            return Val(found.name, None, found.status, FILING_MISSING)
+        return found
 
     def period_end(self, year: int) -> str | None:
         """The balance sheet date of a fiscal year, as the filer's own label gives it."""
