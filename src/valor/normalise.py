@@ -33,7 +33,7 @@ from valor.numbers import same_value
 from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels, build_year_labels, is_annual_duration, is_annual_form
 from valor.sec.facts import RawFact, is_standard_concept
-from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
+from valor.select import CONFLICT, LOWER_RANK, RESTATED, Obs, select_value, split_gated
 from valor.splits import (
     COVER_CONCEPT,
     CoverJump,
@@ -224,6 +224,8 @@ def _unmapped_fx_effects(annual: list[RawFact], labels: YearLabels,
 # The line whose presence in a filing means "this filing presents that statement for the period".
 # Any other line is not enough: a 10-K also repeats opening balances (the cash a cash-flow
 # statement starts from, the equity an equity statement starts from) for years it does not present.
+# Lines a filer may report in several additive parts of which the model keeps one (see integrity).
+PARTS_LINES = frozenset({"temporary_equity"})
 ANCHOR_LINES = {"bs": "total_assets", "is": "net_profit", "cf": "cfo"}
 
 
@@ -409,6 +411,9 @@ def _figure(
             detail["gate_unchecked"] = unchecked
     if selection.shadowed or left_out:  # other reported values that are not this figure
         detail["shadowed"] = [*selection.shadowed, *left_out]
+    if line.id in PARTS_LINES and Flag.JUDGEMENT not in flags and any(
+            e.get("why") == LOWER_RANK and Decimal(e["value"]) != 0 for e in selection.shadowed):
+        flags.append(Flag.JUDGEMENT)  # built from part of the parts the filer reported
     if per_unit and cover_jump:  # a split (or something as big) after the last annual report
         return Fact(**base, status=Status.MISSING, reason=SPLIT_ADJUSTMENT_UNKNOWN,
                     detail={"cover_count_jump": cover_jump.as_detail(),

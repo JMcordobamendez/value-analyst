@@ -7,8 +7,8 @@ from dataclasses import replace
 from decimal import Decimal
 
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
-from valor.metrics.windows import _no_years, trim_history
-from valor.model import INSUFFICIENT_HISTORY
+from valor.metrics.windows import ALL_NOT_MEANINGFUL, _no_years, trim_history
+from valor.model import INSUFFICIENT_HISTORY, Flag, Status
 
 Series = Callable[[Grid, int], Val]
 MIN_VALUES = 3  # for a standard deviation
@@ -67,23 +67,40 @@ def falling_years(g: Grid, years: Sequence[int], series: Series, name: str) -> V
 
 
 def stability(name: str, pairs: Sequence[tuple[int, Val]]) -> dict[str, Val]:
-    """Sample standard deviation, minimum and maximum of a yearly series (at least 3 values)."""
+    """Sample standard deviation, minimum and maximum of a yearly series (at least 3 values).
+
+    A year that is ``not_meaningful`` (a ROIC in a loss year) is left out, listed in
+    ``years_left_out`` and the figures get J, like the means of ``windows.mean_meaningful``; a
+    real gap (a figure that is missing) still voids them."""
     used = trim_history(pairs)
-    if len(used) < MIN_VALUES:
-        gap = _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:needs_{MIN_VALUES}_values"))
+    left_out = [y for y, v in used if v.status == Status.NOT_MEANINGFUL]
+    used = [(y, v) for y, v in used if v.status != Status.NOT_MEANINGFUL]
+    # a real gap among the years is named by the figures below, whatever else was left out
+    has_gap = any(v.value is None for _, v in used)
+    if len(used) < MIN_VALUES and not has_gap:
+        if left_out and not used:  # every year of the series means nothing: say that
+            gap = _no_years(missing(name, ALL_NOT_MEANINGFUL, Status.NOT_MEANINGFUL))
+        else:
+            kind = "meaningful_" if left_out else ""
+            gap = _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:needs_{MIN_VALUES}_{kind}values"))
         return {"stdev": gap, "min": gap, "max": gap}
     years_used = [y for y, _ in used]
+    flags = [Flag.JUDGEMENT] if left_out else ()
+    notes = [f"left_out:{y}" for y in left_out]
 
     def stdev(*values: Decimal) -> Decimal:
         mean = sum(values, Decimal(0)) / len(values)
         return (sum(((v - mean) ** 2 for v in values), Decimal(0)) / (len(values) - 1)).sqrt()
 
     def stamped(val: Val) -> Val:  # a null figure used no year
-        return replace(val, detail={"years_used": years_used if val.value is not None else []})
+        return replace(val, detail={"years_left_out": left_out,
+                                    "years_used": years_used if val.value is not None else []})
 
     vals = [v for _, v in used]
     return {
-        "stdev": stamped(calc(f"{name}_stdev", stdev, *vals)),
-        "min": stamped(calc(f"{name}_min", lambda *values: min(values), *vals)),
-        "max": stamped(calc(f"{name}_max", lambda *values: max(values), *vals)),
+        "stdev": stamped(calc(f"{name}_stdev", stdev, *vals, flags=flags, notes=notes)),
+        "min": stamped(calc(f"{name}_min", lambda *values: min(values), *vals, flags=flags,
+                            notes=notes)),
+        "max": stamped(calc(f"{name}_max", lambda *values: max(values), *vals, flags=flags,
+                            notes=notes)),
     }

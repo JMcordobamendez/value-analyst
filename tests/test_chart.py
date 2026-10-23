@@ -116,7 +116,10 @@ def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
     assert [c.concept for c in mapping.for_line("temporary_equity")] == [
         "us-gaap:TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
         "us-gaap:TemporaryEquityCarryingAmountAttributableToParent",
-        "us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount"]
+        "us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount",
+        "us-gaap:RedeemableNoncontrollingInterestEquityPreferredCarryingAmount",
+        "us-gaap:RedeemableNoncontrollingInterestEquityCommonCarryingAmount",
+        "us-gaap:RedeemableNoncontrollingInterestEquityOtherCarryingAmount"]
 
 
 def _mapping_of(monkeypatch, text):
@@ -446,3 +449,13 @@ def test_the_disposal_group_cash_is_a_line_and_the_wider_concepts_walmart_needs_
     assert [(c.concept, c.judgement) for c in mapping.for_line("sbc")] == [
         ("us-gaap:ShareBasedCompensation", False),
         ("us-gaap:AllocatedShareBasedCompensationExpense", True)]
+
+
+PPE_WITH_FINANCE_LEASES = ("us-gaap:PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAsset"
+                           "AfterAccumulatedDepreciationAndAmortization")
+
+
+def test_the_ppe_that_holds_the_finance_lease_assets_is_a_second_candidate_and_a_judgement():
+    _, mapping = load_us_gaap()
+    assert [(c.concept, c.judgement) for c in mapping.for_line("ppe_net")] == [
+        ("us-gaap:PropertyPlantAndEquipmentNet", False), (PPE_WITH_FINANCE_LEASES, True)]

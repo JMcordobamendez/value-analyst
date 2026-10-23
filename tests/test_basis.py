@@ -100,3 +100,12 @@ def test_coverage_years_are_those_with_a_balance_sheet_not_those_with_any_line()
     raw = [flow("Revenues", y, 100) for y in range(2017, 2022)]
     raw += [inst("Assets", y, 500) for y in (2019, 2020, 2021)]
     assert basis_coverage(run(raw).facts)["years"] == [2019, 2021]
+
+
+def test_a_lease_tag_at_zero_is_not_the_adoption_year():
+    """Micron tags a zero lease amount a year before it adopts ASC 842."""
+    raw = base() + [inst(LEASE, 2019, 0), inst("OperatingLeaseLiabilityCurrent", 2019, 0),
+                    inst(LEASE, 2020, 10)]
+    [event] = events(raw)
+    assert event["first_fiscal_year"] == 2020 and "OperatingLeaseRightOfUseAsset" in event["evidence"]
+    assert events(base() + [inst(LEASE, 2019, 0)]) == []  # only zeros: nothing was adopted

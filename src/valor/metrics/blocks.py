@@ -16,6 +16,9 @@ from valor.chart import load_chart
 from valor.model import NOT_TAGGED, Flag
 
 _LEASE_LINES = ("lease_current", "lease_noncurrent")
+# Debt concepts that already contain the finance leases (see ``leases``).
+DEBT_WITH_LEASES = frozenset({"us-gaap:LongTermDebtAndCapitalLeaseObligations",
+                              "us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"})
 
 
 def invested_capital_lines(*, with_leases: bool = False) -> tuple[str, ...]:
@@ -73,11 +76,35 @@ def _leases_untagged(g: Grid, y: int) -> bool:
     return all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
 
 
+def leases_inside_debt(g: Grid, y: int) -> bool:
+    """The year's long-term or current debt is tagged with a concept that holds the finance leases,
+    and the filer tags a lease line (so there is something to leave out).
+
+    All or nothing, on purpose: either debt line holding leases takes BOTH lease lines out of
+    ``leases``. A per-side guard would double count Micron, whose current debt is tagged plain
+    ``DebtCurrent`` yet includes its current lease (equal to it to the dollar only in FY2021, 2022, 2025 and
+    2026; the leases are inside only through
+    the long-term concept); the filer that tags just one side as a combined concept and holds
+    unrelated leases on the other loses those from ``leases`` (Plan 3 pointer)."""
+    return (any(g.concept(line, y) in DEBT_WITH_LEASES for line in ("lt_debt", "lt_debt_current"))
+            and not _leases_untagged(g, y))
+
+
 def leases(g: Grid, y: int) -> Val:
     """Current + non-current lease liabilities. A filer that gives neither line gets 0, judged (J):
-    the zero is ours, not the filer's."""
-    return calc(f"leases@{y}", lambda cur, non: cur + non, g.opt("lease_current", y),
-                g.opt("lease_noncurrent", y),
+    the zero is ours, not the filer's.
+
+    The finance leases that are NOT already inside the financial debt: Micron's long-term debt is
+    tagged "and capital lease obligations" (its current debt includes its current lease, equal
+    to it to the dollar only in FY2021, 2022, 2025 and 2026), so its lease lines are a
+    disclosure of a part of the debt and adding them on top would count them twice. Then the
+    figure is 0, judged (J) with the note ``leases_inside_debt``: the
+    filer says so only through the concept."""
+    current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)
+    if leases_inside_debt(g, y):
+        return calc(f"leases@{y}", lambda cur, non: Decimal(0), current, noncurrent,
+                    flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
+    return calc(f"leases@{y}", lambda cur, non: cur + non, current, noncurrent,
                 flags=[Flag.JUDGEMENT] if _leases_untagged(g, y) else ())
 
 

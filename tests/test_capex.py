@@ -275,3 +275,38 @@ def test_the_judgement_of_the_other_intangibles_reaches_the_growth_capex_and_wha
     assert total_capex(g, 2023).mark == "✓" and fcf_simple(g, 2023).mark == "✓"
     plain = base(capex_intangibles=[-15, -20], cfo=[300, 320], other_intangibles=[80, 120])
     assert growth_capex(plain, 2023).mark == "✓"
+
+
+def test_the_headline_fcf_does_not_charge_the_lease_principal_when_the_leases_sit_inside_the_debt():
+    """The spec pairs the headline FCF (leases charged, not in the EV) with an EV that leaves
+    leases out of the debt. A debt that already holds them is the other pair: no charge."""
+    inside = C(70, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")
+    lines = {"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -100],
+             "dep_ppe": [45, 50], "cfo": [200, 300], "lease_principal_paid": [-10, -12],
+             "lease_current": [5, 6], "lt_debt": [60, inside]}
+    g = grid(lines, years=Y)
+    out = fcf(g, 2023)
+    assert out.value == 271 and not any("lease_principal" in i for i in out.inputs)
+    assert Flag.JUDGEMENT in out.flags and "leases_inside_debt" in out.notes
+    assert fcf_simple(g, 2023).value == 188 and not fcf_simple(g, 2023).flags & {Flag.JUDGEMENT}
+    assert fcf_before_leases(g, 2023).value == 271
+    # with the usual debt concept the principal is charged, with no mark
+    usual = fcf(grid({**lines, "lt_debt": [60, 70]}, years=Y), 2023)
+    assert usual.value == 259 and "leases_inside_debt" not in usual.notes
+    assert Flag.JUDGEMENT not in usual.flags
+
+
+def test_the_headline_fcf_inside_the_debt_reads_no_lease_principal_at_all():
+    """Neither its mark nor a gap in the principal may reach a figure that does not use it."""
+    inside = C(70, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")
+    lines = {"revenue": [800, 1000], "ppe_net": [280, 360], "capex_ppe": [-90, -100],
+             "dep_ppe": [45, 50], "cfo": [200, 300], "lease_current": [5, 6],
+             "lt_debt": [60, inside]}
+    stale = grid({**lines, "lease_principal_paid": [-10, C(-12, flags=(Flag.NOT_IN_LATEST_PRESENTATION,))]},
+                 years=Y)
+    assert fcf(stale, 2023).mark == fcf_before_leases(stale, 2023).mark + "J" == "✓EJ"
+    assert fcf_simple(stale, 2023).mark == "✓N"  # the literal formula does read the principal
+    conflict = grid({**lines, "lease_principal_paid": [-10, C(None, Status.CONFLICT,
+                                                              reason="conflict:filings")]}, years=Y)
+    assert fcf(conflict, 2023).value == 271 and fcf_before_leases(conflict, 2023).value == 271
+    assert fcf_simple(conflict, 2023).value is None

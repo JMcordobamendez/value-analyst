@@ -187,3 +187,44 @@ def test_the_leases_variant_is_judged_when_the_filer_gives_neither_lease_line():
     one = grid({"total_equity": [400, 500], "st_debt": [20, 20], "lt_debt": [80, 80],
                 "cash": [50, 50], "lease_current": [5, 5]}, years=Y)
     assert Flag.JUDGEMENT not in invested_capital(one, 2023, with_leases=True).flags
+
+
+def test_leases_already_inside_the_debt_are_not_added_a_second_time():
+    inside = C(70, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")
+    g = grid({"total_equity": [400, 500], "cash": [50, 50], "st_debt": [20, 30],
+              "lt_debt": [80, inside], "lease_current": [5, 6], "lease_noncurrent": [15, 14]},
+             years=Y)
+    got = leases(g, 2023)
+    assert got.value == 0 and Flag.JUDGEMENT in got.flags and got.notes == ("leases_inside_debt",)
+    assert got.inputs == ("lease_current@2023", "lease_noncurrent@2023")
+    # so the variant with leases is the headline one: 500 + (30 + 70) - 50
+    assert invested_capital(g, 2023, with_leases=True).value == 550
+    assert invested_capital(g, 2023).value == 550
+    # the debt concept of THAT year decides: 2022 was tagged the usual way
+    assert leases(g, 2022).value == 20 and not leases(g, 2022).flags
+    # a filer that tags no lease line has nothing to leave out: the old judged zero, no new note
+    bare = grid({"lt_debt": [80, inside]}, years=Y)
+    nothing = leases(bare, 2023)
+    assert nothing.value == 0 and "leases_inside_debt" not in nothing.notes
+    assert nothing.notes == ("assumed_zero:lease_current@2023", "assumed_zero:lease_noncurrent@2023")
+
+
+def test_one_lease_line_tagged_is_enough_to_know_the_leases_sit_inside_the_debt():
+    inside = C(70, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")
+    for lines in ({"lease_current": [5, 6]}, {"lease_noncurrent": [15, 14]},
+                  {"lease_current": [0, 0], "lease_noncurrent": [0, 0]}):
+        got = leases(grid({"lt_debt": [80, inside], **lines}, years=Y), 2023)
+        assert got.value == 0 and Flag.JUDGEMENT in got.flags, lines
+        assert "leases_inside_debt" in got.notes, lines
+    # the same lease line with the usual debt concept is summed, with no mark
+    usual = leases(grid({"lt_debt": [80, 70], "lease_current": [5, 6]}, years=Y), 2023)
+    assert usual.value == 6 and not usual.flags
+
+
+def test_the_current_debt_that_holds_the_leases_also_keeps_them_from_being_added_twice():
+    current = C(30, concept="us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent")
+    g = grid({"lt_debt": [80, 70], "lt_debt_current": [20, current],
+              "lease_current": [5, 6], "lease_noncurrent": [15, 14]}, years=Y)
+    got = leases(g, 2023)
+    assert got.value == 0 and "leases_inside_debt" in got.notes and Flag.JUDGEMENT in got.flags
+    assert leases(g, 2022).value == 20  # the year before, the usual concept

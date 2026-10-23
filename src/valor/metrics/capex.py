@@ -12,6 +12,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from valor.calc import Grid, NotMeaningful, Val, calc, div, missing
+from valor.metrics.blocks import leases_inside_debt
 from valor.model import NOT_TAGGED, Flag
 
 FLOOR_SHARE = Decimal("0.5")  # of the depreciation of PP&E
@@ -116,7 +117,15 @@ def lease_principal(g: Grid, y: int) -> Val:
 
 
 def fcf(g: Grid, y: int) -> Val:
-    """Cash from operations - lease principal paid - maintenance capex (an estimate)."""
+    """Cash from operations - lease principal paid - maintenance capex (an estimate).
+
+    The spec pairs this headline (leases charged) with an EV that keeps leases out of the debt.
+    When the filer's debt already holds its finance leases (``blocks.leases``) the pair is the
+    other one: the principal is not charged again, judged (J) and noted."""
+    if leases_inside_debt(g, y):  # the principal is not an input at all: no mark, no gap from it
+        return calc(f"fcf@{y}", lambda cfo, maintenance: cfo - maintenance,
+                    g.v("cfo", y), maintenance_capex(g, y),
+                    flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
     return calc(f"fcf@{y}", lambda cfo, lease, maintenance: cfo - lease - maintenance,
                 g.v("cfo", y), lease_principal(g, y), maintenance_capex(g, y))
 

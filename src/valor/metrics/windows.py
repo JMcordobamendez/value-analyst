@@ -14,6 +14,7 @@ from decimal import Decimal
 from valor.calc import Val, calc, missing
 from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, Flag, Status
 
+ALL_NOT_MEANINGFUL = "all_years_not_meaningful"
 WINDOW_MIN = 7  # years, for a window chosen by judgement (a cyclical)
 
 
@@ -75,6 +76,8 @@ def mean_meaningful(name: str, series: Sequence[tuple[int, Val]]) -> Val:
     left_out = [y for y, v in used if v.status == Status.NOT_MEANINGFUL]
     gap = next((v for _, v in kept if v.value is None), None)
     if gap is None and len(kept) < 3:
+        if left_out and not kept:  # every year of the series means nothing: say that
+            return _no_years(missing(name, ALL_NOT_MEANINGFUL, Status.NOT_MEANINGFUL))
         return _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:needs_3_meaningful_years"))
     result = calc(name, lambda *values: sum(values, Decimal(0)) / len(values),
                   *(v for _, v in kept), flags=[Flag.JUDGEMENT] if left_out else (),

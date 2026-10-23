@@ -186,3 +186,29 @@ def test_a_real_gap_names_itself_before_the_count_of_years_is_judged():
     gap = (2020, missing("r@2020", "missing_input:ebit@2020(not_tagged)"))
     out = mean_meaningful("r", [ok, gap])
     assert out.reason == "missing_input:ebit@2020(not_tagged)"
+
+
+def test_a_mean_of_a_ratio_whose_every_year_means_nothing_says_so():
+    nm = [(2019 + i, Val(f"r@{2019 + i}", None, Status.NOT_MEANINGFUL, "denominator<=0:pretax"))
+          for i in range(4)]
+    out = mean_meaningful("roic_avg", nm)
+    assert out.status == Status.NOT_MEANINGFUL and out.value is None
+    assert out.reason == "all_years_not_meaningful" and out.detail == {"years_used": []}
+    # one meaningful year among them is a shortage of years; an empty series likewise
+    one = [(2018, Val("r@2018", D(1), Status.OFFICIAL)), *nm]
+    assert mean_meaningful("roic_avg", one).reason == "insufficient_history:needs_3_meaningful_years"
+    assert mean_meaningful("roic_avg", []).reason == "insufficient_history:needs_3_meaningful_years"
+
+
+def test_the_all_not_meaningful_boundary_in_a_mean_is_one_year_and_no_meaningful_one():
+    def nm(start, count):
+        return [(y, Val(f"r@{y}", None, Status.NOT_MEANINGFUL, "denominator<=0:pretax"))
+                for y in range(start, start + count)]
+    ok = [(y, Val(f"r@{y}", D(1), Status.OFFICIAL)) for y in (2019, 2020)]
+    for count in (1, 2, 3):
+        out = mean_meaningful("m", nm(2019, count))
+        assert out.status == Status.NOT_MEANINGFUL and out.reason == "all_years_not_meaningful", count
+    for series in ([*ok[:1], *nm(2020, 1)], [*ok, *nm(2021, 1)], [*ok[:1], *nm(2020, 3)]):
+        out = mean_meaningful("m", series)
+        assert out.status == Status.MISSING
+        assert out.reason == "insufficient_history:needs_3_meaningful_years"

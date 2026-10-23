@@ -15,7 +15,7 @@ from valor.metrics.growth import (
     yoy,
 )
 from valor.metrics.windows import trim_history
-from valor.model import Status
+from valor.model import Flag, Status
 
 D = Decimal
 
@@ -104,6 +104,25 @@ def test_stability_needs_three_values_and_all_of_them():
         assert gap.detail.get("years_used") == []
 
 
+def test_a_year_that_means_nothing_is_left_out_of_the_stability_and_listed():
+    series = vals([10, 20, 30, 40])
+    series[1] = (2021, missing("roic@2021", "denominator<=0:pretax_profit", Status.NOT_MEANINGFUL))
+    out = stability("roic", series)
+    assert q(out["stdev"], 4) == D("15.2753")  # 10, 30, 40: mean 26.67, sqrt(466.67 / 2)
+    assert (out["min"].value, out["max"].value) == (10, 40)
+    for part in out.values():
+        assert part.detail == {"years_used": [2020, 2022, 2023], "years_left_out": [2021]}
+        assert Flag.JUDGEMENT in part.flags and part.notes == ("left_out:2021",)
+    # nothing left out: no mark, an empty list
+    clean = stability("roic", vals([10, 20, 30]))
+    assert clean["min"].detail["years_left_out"] == [] and not clean["min"].flags
+    # two meaningful years are too few, and the reason says which kind
+    thin = vals([10, 20, 30, 40])
+    thin[0] = (2020, missing("roic@2020", "denominator<=0:pretax_profit", Status.NOT_MEANINGFUL))
+    thin[3] = (2023, missing("roic@2023", "denominator<=0:pretax_profit", Status.NOT_MEANINGFUL))
+    assert stability("roic", thin)["stdev"].reason == "insufficient_history:needs_3_meaningful_values"
+
+
 def test_the_shares_trend_is_the_growth_of_the_diluted_weighted_shares():
     g = grid({"shares_diluted": [1000, 950]}, years=[2022, 2023])
     assert yoy(g, 2023, shares_diluted, "shares").value == D("-0.05")
@@ -165,3 +184,60 @@ def test_a_falling_count_over_exactly_one_comparison_is_a_figure():
     g = grid({"revenue": [100, 90]}, years=[2022, 2023])
     out = falling_years(g, [2023], revenue, "falling_revenue_years")
     assert out.value == 1 and out.detail.get("years_used") == [2023]
+
+
+def test_a_real_gap_among_the_years_is_named_even_when_other_years_mean_nothing():
+    series = vals([10, 20, 30, 40])
+    series[0] = (2020, missing("roic@2020", "no_data"))
+    series[1] = (2021, missing("roic@2021", "denominator<=0:pretax_profit", Status.NOT_MEANINGFUL))
+    series[2] = (2022, missing("roic@2022", "denominator<=0:pretax_profit", Status.NOT_MEANINGFUL))
+    out = stability("roic", series)
+    assert "roic@2020" in out["min"].reason and out["min"].status == Status.MISSING
+
+
+def test_a_series_in_which_every_year_means_nothing_is_not_meaningful_not_short_of_history():
+    series = [(2020 + i, missing(f"roic@{2020 + i}", "denominator<=0:pretax_profit",
+                                 Status.NOT_MEANINGFUL)) for i in range(4)]
+    out = stability("roic", series)
+    for part in out.values():
+        assert part.status == Status.NOT_MEANINGFUL and part.value is None
+        assert part.reason == "all_years_not_meaningful"
+        assert part.detail == {"years_used": []}
+
+
+def nm(year):
+    return (year, missing(f"roic@{year}", "denominator<=0:pretax_profit", Status.NOT_MEANINGFUL))
+
+
+def test_a_gap_is_named_wherever_it_sits_among_the_remaining_years():
+    ok, gap = vals([10])[0], (2021, missing("roic@2021", "no_data"))
+    out = stability("roic", [ok, gap, nm(2022), nm(2023)])
+    assert out["min"].status == Status.MISSING and "roic@2021" in out["min"].reason
+
+
+def test_one_meaningful_year_among_the_left_out_ones_is_short_history_not_all_nm():
+    out = stability("roic", [vals([10])[0], nm(2021), nm(2022), nm(2023)])
+    for part in out.values():
+        assert part.status == Status.MISSING
+        assert part.reason == "insufficient_history:needs_3_meaningful_values"
+
+
+def test_an_empty_series_is_short_history_not_all_nm():
+    out = stability("roic", [])
+    for part in out.values():
+        assert part.status == Status.MISSING
+        assert part.reason == "insufficient_history:needs_3_values"
+
+
+def test_the_all_not_meaningful_boundary_in_the_stability_is_one_year_and_no_meaningful_one():
+    for count in (1, 2, 3):
+        out = stability("roic", [nm(2020 + i) for i in range(count)])
+        for part in out.values():
+            assert part.status == Status.NOT_MEANINGFUL, count
+            assert part.reason == "all_years_not_meaningful", count
+    ok = vals([10, 20])
+    for series in ([ok[0], nm(2021)], [*ok, nm(2022)], [ok[0], nm(2021), nm(2022), nm(2023)]):
+        out = stability("roic", series)
+        for part in out.values():
+            assert part.status == Status.MISSING
+            assert part.reason == "insufficient_history:needs_3_meaningful_values"

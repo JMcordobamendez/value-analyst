@@ -143,7 +143,10 @@ candidates = [{ concept = "OtherAssetsCurrent" }]
 [line.total_current_assets]
 candidates = [{ concept = "AssetsCurrent" }]
 [line.ppe_net]
-candidates = [{ concept = "PropertyPlantAndEquipmentNet" }]
+# Micron's caption "Property, plant, and equipment" from 2020 is tagged with the finance lease
+# right-of-use assets inside: slightly wider than the line, so a judgement (J).
+candidates = [{ concept = "PropertyPlantAndEquipmentNet" },
+              { concept = "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization", judgement = true }]
 [line.ppe_gross]
 candidates = [{ concept = "PropertyPlantAndEquipmentGross" }]
 # Lease lines follow the spec: US GAAP finance leases are treated like IFRS 16 leases; operating
@@ -210,7 +213,11 @@ candidates = [{ concept = "Liabilities" }]
 # liabilities and equity: the balance identity needs it. The total comes first; a filer that
 # reports it in several parts keeps the first part here and the rest in detail.shadowed.
 [line.temporary_equity]
-candidates = [{ concept = "TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests" }, { concept = "TemporaryEquityCarryingAmountAttributableToParent" }, { concept = "RedeemableNoncontrollingInterestEquityCarryingAmount" }]
+# The redeemable noncontrolling interest by class comes last (Micron 2018-2019 reports it beside the
+# convertible notes): only the first part is modelled, the identity then says "not checked".
+candidates = [{ concept = "TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests" }, { concept = "TemporaryEquityCarryingAmountAttributableToParent" }, { concept = "RedeemableNoncontrollingInterestEquityCarryingAmount" },
+              { concept = "RedeemableNoncontrollingInterestEquityPreferredCarryingAmount" }, { concept = "RedeemableNoncontrollingInterestEquityCommonCarryingAmount" },
+              { concept = "RedeemableNoncontrollingInterestEquityOtherCarryingAmount" }]
 [line.equity_attrib]
 candidates = [{ concept = "StockholdersEquity" }]
 [line.minorities_bs]

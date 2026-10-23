@@ -292,3 +292,125 @@ column an annual row names no form (`accession (period end)`) and a quarterly ro
 | KO | capex_ppe@2026-04-03/3M | 2026 | -266 | 10-Q 0001628280-26-028802 (2026-04-03) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Purchases of property, plant and equipment |
 | KO | capex_ppe@2026-04-03/3M prior | 2026 | -309 | 10-Q 0001628280-26-028802 (2026-04-03) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Purchases of property, plant and equipment |
 | KO | total_assets@2026-04-03/end | 2026 | 104217 | 10-Q 0001628280-26-028802 (2026-04-03) | CONSOLIDATED BALANCE SHEETS | Total Assets |
+| MU | revenue | 2023 | 15540 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Operations | Revenue |
+| MU | revenue | 2022 | 30758 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Operations | Revenue |
+| MU | revenue | 2021 | 27705 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Revenue |
+| MU | revenue | 2020 | 21435 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Operations | Revenue |
+| MU | revenue | 2019 | 23406 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF OPERATIONS | Revenue |
+| MU | cost_of_sales | 2023 | 16956 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Operations | Cost of goods sold |
+| MU | cost_of_sales | 2022 | 16860 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Operations | Cost of goods sold |
+| MU | cost_of_sales | 2021 | 17282 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Cost of goods sold |
+| MU | cost_of_sales | 2020 | 14883 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Operations | Cost of goods sold |
+| MU | cost_of_sales | 2019 | 12704 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF OPERATIONS | Cost of goods sold |
+| MU | gross_profit | 2023 | -1416 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Operations | Gross margin |
+| MU | gross_profit | 2022 | 13898 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Operations | Gross margin |
+| MU | gross_profit | 2021 | 10423 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Gross margin |
+| MU | gross_profit | 2020 | 6552 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Operations | Gross margin |
+| MU | gross_profit | 2019 | 10702 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF OPERATIONS | Gross margin |
+| MU | ebit | 2026 | 99340 | 0000723125-26-000023 (2026-09-03) | Consolidated Statements of Operations and Comprehensive Income | Operating income |
+| MU | ebit | 2025 | 9770 | 0000723125-25-000028 (2025-08-28) | Consolidated Statements of Operations | Operating income (loss) |
+| MU | ebit | 2024 | 1304 | 0000723125-24-000027 (2024-08-29) | Consolidated Statements of Operations | Operating income (loss) |
+| MU | ebit | 2023 | -5745 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Operations | Operating income (loss) |
+| MU | ebit | 2022 | 9702 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Operations | Operating income |
+| MU | ebit | 2021 | 6283 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Operating income |
+| MU | ebit | 2020 | 3003 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Operations | Operating income |
+| MU | ebit | 2019 | 7376 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF OPERATIONS | Operating income |
+| MU | income_tax | 2026 | 14761 | 0000723125-26-000023 (2026-09-03) | Consolidated Statements of Operations and Comprehensive Income | Income tax (provision) benefit |
+| MU | income_tax | 2025 | 1124 | 0000723125-25-000028 (2025-08-28) | Consolidated Statements of Operations | Income tax (provision) benefit |
+| MU | income_tax | 2024 | 451 | 0000723125-24-000027 (2024-08-29) | Consolidated Statements of Operations | Income tax (provision) benefit |
+| MU | income_tax | 2023 | 177 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Operations | Income tax (provision) benefit |
+| MU | income_tax | 2022 | 888 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Operations | Income tax (provision) benefit |
+| MU | income_tax | 2021 | 394 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Income tax (provision) benefit |
+| MU | net_profit | 2023 | -5833 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Operations | Net income (loss) |
+| MU | net_profit | 2022 | 8687 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Operations | Net income |
+| MU | net_profit | 2021 | 5861 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Net income |
+| MU | net_profit | 2020 | 2710 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Operations | Net income |
+| MU | net_profit | 2019 | 6358 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF OPERATIONS | Net income |
+| MU | net_profit_attrib | 2021 | 5861 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Net income attributable to Micron |
+| MU | net_profit_attrib | 2020 | 2687 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Operations | Net income attributable to Micron |
+| MU | net_profit_attrib | 2019 | 6313 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF OPERATIONS | Net income attributable to Micron |
+| MU | total_assets | 2023 | 64254 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Total assets |
+| MU | total_assets | 2022 | 66283 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Total assets |
+| MU | total_assets | 2021 | 58849 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Total assets |
+| MU | total_assets | 2020 | 53678 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Total assets |
+| MU | total_assets | 2019 | 48887 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Total assets |
+| MU | total_current_assets | 2023 | 21244 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Total current assets |
+| MU | total_current_assets | 2022 | 21781 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Total current assets |
+| MU | total_current_assets | 2021 | 19907 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Total current assets |
+| MU | total_current_assets | 2020 | 17965 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Total current assets |
+| MU | total_current_assets | 2019 | 16503 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Total current assets |
+| MU | total_current_liabilities | 2023 | 4765 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Total current liabilities |
+| MU | total_current_liabilities | 2022 | 7539 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Total current liabilities |
+| MU | total_current_liabilities | 2021 | 6424 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Total current liabilities |
+| MU | total_current_liabilities | 2020 | 6635 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Total current liabilities |
+| MU | total_current_liabilities | 2019 | 6390 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Total current liabilities |
+| MU | cash | 2026 | 38364 | 0000723125-26-000023 (2026-09-03) | Consolidated Balance Sheets | Cash and cash equivalents |
+| MU | cash | 2025 | 9642 | 0000723125-25-000028 (2025-08-28) | Consolidated Balance Sheets | Cash and cash equivalents |
+| MU | cash | 2024 | 7041 | 0000723125-24-000027 (2024-08-29) | Consolidated Balance Sheets | Cash and equivalents |
+| MU | cash | 2023 | 8577 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Cash and equivalents |
+| MU | cash | 2022 | 8262 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Cash and equivalents |
+| MU | cash | 2021 | 7763 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Cash and equivalents |
+| MU | cash | 2020 | 7624 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Cash and equivalents |
+| MU | cash | 2019 | 7152 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Cash and equivalents |
+| MU | marketable_current | 2026 | 5070 | 0000723125-26-000023 (2026-09-03) | Consolidated Balance Sheets | Short-term investments |
+| MU | marketable_current | 2025 | 665 | 0000723125-25-000028 (2025-08-28) | Consolidated Balance Sheets | Short-term investments |
+| MU | marketable_current | 2024 | 1065 | 0000723125-24-000027 (2024-08-29) | Consolidated Balance Sheets | Short-term investments |
+| MU | marketable_current | 2023 | 1017 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Short-term investments |
+| MU | marketable_current | 2022 | 1069 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Short-term investments |
+| MU | marketable_current | 2021 | 870 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Short-term investments |
+| MU | marketable_current | 2020 | 518 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Short-term investments |
+| MU | marketable_current | 2019 | 803 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Short-term investments |
+| MU | ppe_net | 2023 | 37928 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Property, plant, and equipment |
+| MU | ppe_net | 2022 | 38549 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Property, plant, and equipment |
+| MU | ppe_net | 2021 | 33213 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Property, plant, and equipment |
+| MU | ppe_net | 2020 | 31031 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Property, plant, and equipment |
+| MU | ppe_net | 2019 | 28240 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Property, plant, and equipment |
+| MU | st_debt | 2026 | 491 | 0000723125-26-000023 (2026-09-03) | Consolidated Balance Sheets | Current debt |
+| MU | st_debt | 2025 | 560 | 0000723125-25-000028 (2025-08-28) | Consolidated Balance Sheets | Current debt |
+| MU | st_debt | 2024 | 431 | 0000723125-24-000027 (2024-08-29) | Consolidated Balance Sheets | Current debt |
+| MU | st_debt | 2023 | 278 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Current debt |
+| MU | st_debt | 2022 | 103 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Current debt |
+| MU | st_debt | 2021 | 155 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Current debt |
+| MU | st_debt | 2020 | 270 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Current debt |
+| MU | st_debt | 2019 | 1310 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Current debt |
+| MU | lt_debt | 2026 | 4688 | 0000723125-26-000023 (2026-09-03) | Consolidated Balance Sheets | Long-term debt |
+| MU | lt_debt | 2025 | 14017 | 0000723125-25-000028 (2025-08-28) | Consolidated Balance Sheets | Long-term debt |
+| MU | lt_debt | 2024 | 12966 | 0000723125-24-000027 (2024-08-29) | Consolidated Balance Sheets | Long-term debt |
+| MU | lt_debt | 2023 | 13052 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Long-term debt |
+| MU | lt_debt | 2022 | 6803 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Long-term debt |
+| MU | lt_debt | 2021 | 6621 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Long-term debt |
+| MU | lt_debt | 2020 | 6373 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Long-term debt |
+| MU | lt_debt | 2019 | 4541 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Long-term debt |
+| MU | equity_attrib | 2026 | 138378 | 0000723125-26-000023 (2026-09-03) | Consolidated Balance Sheets | Total equity |
+| MU | equity_attrib | 2025 | 54165 | 0000723125-25-000028 (2025-08-28) | Consolidated Balance Sheets | Total equity |
+| MU | equity_attrib | 2024 | 45131 | 0000723125-24-000027 (2024-08-29) | Consolidated Balance Sheets | Total equity |
+| MU | equity_attrib | 2023 | 44120 | 0000723125-23-000054 (2023-08-31) | Consolidated Balance Sheets | Total equity |
+| MU | equity_attrib | 2022 | 49907 | 0000723125-22-000048 (2022-09-01) | Consolidated Balance Sheets | Total equity |
+| MU | equity_attrib | 2021 | 43933 | 0000723125-21-000065 (2021-09-02) | Consolidated Balance Sheets | Total equity |
+| MU | equity_attrib | 2020 | 38996 | 0000723125-20-000082 (2020-09-03) | Consolidated Balance Sheets | Total Micron shareholders’ equity |
+| MU | equity_attrib | 2019 | 35881 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED BALANCE SHEETS | Total Micron shareholders' equity |
+| MU | cfo | 2023 | 1559 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| MU | cfo | 2022 | 15181 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| MU | cfo | 2021 | 12468 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| MU | cfo | 2020 | 8306 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| MU | cfo | 2019 | 13189 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Net cash provided by operating activities |
+| MU | capex_ppe | 2023 | -7676 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Cash Flows | Expenditures for property, plant, and equipment |
+| MU | capex_ppe | 2022 | -12067 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Cash Flows | Expenditures for property, plant, and equipment |
+| MU | capex_ppe | 2021 | -10030 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Cash Flows | Expenditures for property, plant, and equipment |
+| MU | capex_ppe | 2020 | -8223 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Cash Flows | Expenditures for property, plant, and equipment |
+| MU | capex_ppe | 2019 | -9780 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Expenditures for property, plant, and equipment |
+| MU | da_total | 2023 | 7756 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Cash Flows | Depreciation expense and amortization of intangible assets |
+| MU | da_total | 2022 | 7116 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Cash Flows | Depreciation expense and amortization of intangible assets |
+| MU | da_total | 2021 | 6214 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Cash Flows | Depreciation expense and amortization of intangible assets |
+| MU | da_total | 2020 | 5650 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Cash Flows | Depreciation expense and amortization of intangible assets |
+| MU | da_total | 2019 | 5424 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Depreciation expense and amortization of intangible assets |
+| MU | sbc | 2023 | 596 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Cash Flows | Stock-based compensation |
+| MU | sbc | 2022 | 514 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Cash Flows | Stock-based compensation |
+| MU | sbc | 2021 | 378 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Cash Flows | Stock-based compensation |
+| MU | sbc | 2020 | 328 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Cash Flows | Stock-based compensation |
+| MU | sbc | 2019 | 243 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Stock-based compensation |
+| MU | eps_diluted | 2023 | -5.34 | 0000723125-23-000054 (2023-08-31) | Consolidated Statements of Operations | Diluted |
+| MU | eps_diluted | 2022 | 7.75 | 0000723125-22-000048 (2022-09-01) | Consolidated Statements of Operations | Diluted |
+| MU | eps_diluted | 2021 | 5.14 | 0000723125-21-000065 (2021-09-02) | Consolidated Statements of Operations | Diluted |
+| MU | eps_diluted | 2020 | 2.37 | 0000723125-20-000082 (2020-09-03) | Consolidated Statements of Operations | Diluted |
+| MU | eps_diluted | 2019 | 5.51 | 0000723125-19-000094 (2019-08-29) | CONSOLIDATED STATEMENTS OF OPERATIONS | Diluted |

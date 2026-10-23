@@ -924,3 +924,38 @@ def test_an_ambiguous_concept_in_another_currency_does_not_make_the_year_a_gap()
 def test_an_ambiguous_concept_as_a_duration_fact_does_not_make_the_year_a_gap():
     r = run(BASE + [flow("MarketableSecurities", 2021, 1_699_000_000)], years=3)
     assert pick(r, "marketable_current", 2021).reason == "not_tagged"
+
+
+def test_a_mezzanine_built_from_part_of_the_reported_parts_is_a_judgement():
+    parts = [flow("Revenues", 2021, 100), inst("TemporaryEquityCarryingAmountAttributableToParent", 2021, 3),
+             inst("RedeemableNoncontrollingInterestEquityPreferredCarryingAmount", 2021, 97)]
+    f = pick(run(parts, years=3), "temporary_equity", 2021)
+    assert f.value == 3 and Flag.JUDGEMENT in f.flags
+    assert [s["value"] for s in f.detail["shadowed"]] == ["97"]
+    whole = pick(run(parts[:2], years=3), "temporary_equity", 2021)
+    assert whole.value == 3 and Flag.JUDGEMENT not in whole.flags
+    # a rival at zero is not another part
+    zero = [parts[0], parts[1],
+            inst("RedeemableNoncontrollingInterestEquityPreferredCarryingAmount", 2021, 0)]
+    assert Flag.JUDGEMENT not in pick(run(zero, years=3), "temporary_equity", 2021).flags
+
+
+def test_only_a_lower_ranked_part_of_the_mezzanine_makes_it_a_judgement():
+    # the older filing reported the whole and a part beside it; the newer one only the whole: the
+    # part is listed as "older_filing", a different measure, not as a part left out of the figure
+    new = dict(fy=2022, accn="A2022", filed="2022-11-01")
+    raw = [flow("Revenues", 2021, 100),
+           inst("TemporaryEquityCarryingAmountAttributableToParent", 2021, 3),
+           inst("RedeemableNoncontrollingInterestEquityPreferredCarryingAmount", 2021, 97),
+           inst("TemporaryEquityCarryingAmountAttributableToParent", 2021, 3, **new)]
+    f = pick(run(raw, years=3), "temporary_equity", 2021)
+    why = {e["why"] for e in f.detail["shadowed"]}
+    assert why == {"older_filing"} and f.value == 3
+    assert Flag.JUDGEMENT not in f.flags
+
+
+def test_a_lower_ranked_rival_on_another_line_is_not_a_judgement():
+    raw = [flow("Revenues", 2021, 100), flow("SalesRevenueNet", 2021, 90)]
+    f = pick(run(raw, years=3), "revenue", 2021)
+    assert f.value == 100 and [e["why"] for e in f.detail["shadowed"]] == ["lower_rank"]
+    assert Flag.JUDGEMENT not in f.flags

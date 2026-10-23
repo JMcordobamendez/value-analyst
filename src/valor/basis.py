@@ -34,7 +34,8 @@ def detect_basis_events(raw: list[RawFact], labels: YearLabels,
                         facts: list[Fact]) -> list[dict[str, Any]]:
     """The events found in the annual reports, only when an earlier year with a balance sheet
     exists to be compared with."""
-    tagged = [f for f in raw if f.concept in ASC842_CONCEPTS and f.start is None
+    # a tag at zero is no lease on the balance sheet (Micron tags zeros a year early)
+    tagged = [f for f in raw if f.concept in ASC842_CONCEPTS and f.start is None and f.value != 0
               and is_annual_form(f.form) and f.end in labels.annual_ends]
     if not tagged:
         return []

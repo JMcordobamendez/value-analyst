@@ -627,14 +627,6 @@ note = "ROCE misses the basis break on the current liabilities"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'return calc(f"leases@{y}", lambda cur, non: cur + non, g.opt("lease_current", y),'
-new = 'return calc(f"leases@{y}", lambda cur, non: cur, g.opt("lease_current", y),'
-tests = ["tests/test_blocks.py"]
-note = "the non-current lease liability is dropped"
-
-[[mutation]]
-task = 7
-file = "src/valor/metrics/blocks.py"
 old = '_judged(g.opt("lt_debt", y)))'
 new = 'g.opt("lt_debt", y))'
 tests = ["tests/test_blocks.py"]
@@ -1185,14 +1177,6 @@ old = '''    if len(pairs) < 2:'''
 new = '''    if len(pairs) < 1:'''
 tests = ["tests/test_growth.py"]
 note = "a falling-years count from a single value is zero instead of a gap"
-
-[[mutation]]
-task = 9
-file = "src/valor/metrics/growth.py"
-old = '''    if len(used) < MIN_VALUES:'''
-new = '''    if len(used) <= MIN_VALUES:'''
-tests = ["tests/test_growth.py"]
-note = "a standard deviation of exactly three values is refused"
 
 [[mutation]]
 task = 9
@@ -5379,3 +5363,267 @@ old = 'the FY of a quarterly row is the calendar year of its period end'
 new = 'the FY of a quarterly row is its fiscal year'
 tests = ["tests/test_verify_golden_sources.py"]
 note = "the SOURCES.md header no longer says what FY means for a quarterly row"
+
+[[mutation]]
+task = 7
+file = "src/valor/metrics/blocks.py"
+old = 'return calc(f"leases@{y}", lambda cur, non: cur + non, current, noncurrent,'
+new = 'return calc(f"leases@{y}", lambda cur, non: cur, current, noncurrent,'
+tests = ["tests/test_blocks.py"]
+note = "the non-current lease liability is dropped"
+
+[[mutation]]
+task = 9
+file = "src/valor/metrics/growth.py"
+old = '''    if len(used) < MIN_VALUES and not has_gap:'''
+new = '''    if len(used) <= MIN_VALUES and not has_gap:'''
+tests = ["tests/test_growth.py"]
+note = "a standard deviation of exactly three values is refused"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/blocks.py"
+old = 'if leases_inside_debt(g, y):'
+new = 'if False:'
+tests = ["tests/test_blocks.py", "tests/test_golden_micron.py"]
+note = "leases inside the debt are added a second time"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/blocks.py"
+old = 'and not _leases_untagged(g, y))'
+new = ')'
+tests = ["tests/test_blocks.py"]
+note = "a filer with no lease line at all gets the leases-inside-debt note it did not earn"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/blocks.py"
+old = 'flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])'
+new = 'notes=["leases_inside_debt"])'
+tests = ["tests/test_blocks.py", "tests/test_golden_micron.py"]
+note = "the leases left out of the debt carry no judgement mark"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'used = [(y, v) for y, v in used if v.status != Status.NOT_MEANINGFUL]'
+new = 'pass'
+tests = ["tests/test_growth.py", "tests/test_golden_micron.py"]
+note = "a loss year voids the whole stability of the ROIC again"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'flags = [Flag.JUDGEMENT] if left_out else ()'
+new = 'flags = ()'
+tests = ["tests/test_growth.py", "tests/test_golden_micron.py"]
+note = "the stability that leaves a year out carries no judgement mark"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'kind = "meaningful_" if left_out else ""'
+new = 'kind = ""'
+tests = ["tests/test_growth.py"]
+note = "too few meaningful years is reported as too few values"
+
+[[mutation]]
+task = 17
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "RedeemableNoncontrollingInterestEquityPreferredCarryingAmount" }, '
+new = ''
+tests = ["tests/test_chart.py", "tests/test_golden_micron.py"]
+note = "the redeemable interest by class is no longer a candidate: the balance of 2019 fails"
+
+[[mutation]]
+task = 17
+file = "src/valor/data/mapping_us_gaap.toml"
+old = 'AfterAccumulatedDepreciationAndAmortization", judgement = true }'
+new = 'AfterAccumulatedDepreciationAndAmortization" }'
+tests = ["tests/test_chart.py", "tests/test_golden_micron.py"]
+note = "the PP&E that holds finance lease assets loses its judgement mark"
+
+[[mutation]]
+task = 17
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "RedeemableNoncontrollingInterestEquityCommonCarryingAmount" },'
+new = ''
+tests = ["tests/test_chart.py"]
+note = "the common class of the redeemable interest is no longer a candidate"
+
+[[mutation]]
+task = 17
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "RedeemableNoncontrollingInterestEquityOtherCarryingAmount" }]'
+new = ']'
+tests = ["tests/test_chart.py"]
+note = "the other class of the redeemable interest is no longer a candidate"
+
+[[mutation]]
+task = 17
+file = "src/valor/basis.py"
+old = 'and f.value != 0'
+new = ''
+tests = ["tests/test_basis.py"]
+note = "a zero-valued lease tag stamps the ASC 842 year"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/blocks.py"
+old = 'for line in ("lt_debt", "lt_debt_current"))'
+new = 'for line in ("lt_debt",))'
+tests = ["tests/test_blocks.py"]
+note = "the current debt that holds the leases is not looked at"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/blocks.py"
+old = '"us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"})'
+new = '})'
+tests = ["tests/test_blocks.py"]
+note = "the current-debt concept with leases is not in the set"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/capex.py"
+old = 'if leases_inside_debt(g, y):  # the principal is not an input at all'
+new = 'if False:  # the principal is not an input at all'
+tests = ["tests/test_capex.py"]
+note = "the headline FCF charges the principal of leases already in the debt"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/capex.py"
+old = '''flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
+    return calc(f"fcf@'''
+new = '''notes=["leases_inside_debt"])
+    return calc(f"fcf@'''
+tests = ["tests/test_capex.py"]
+note = "the FCF that skips the principal carries no judgement mark"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/capex.py"
+old = '''flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
+    return calc(f"fcf@'''
+new = '''flags=[Flag.JUDGEMENT])
+    return calc(f"fcf@'''
+tests = ["tests/test_capex.py"]
+note = "the FCF that skips the principal does not say why"
+
+[[mutation]]
+task = 17
+file = "src/valor/normalise.py"
+old = 'flags.append(Flag.JUDGEMENT)  # built from part of the parts the filer reported'
+new = 'pass'
+tests = ["tests/test_normalise.py"]
+note = "a mezzanine built from part of its parts carries no judgement mark"
+
+[[mutation]]
+task = 17
+file = "src/valor/normalise.py"
+old = 'Decimal(e["value"]) != 0 for e in selection.shadowed'
+new = 'Decimal(e["value"]) >= 0 for e in selection.shadowed'
+tests = ["tests/test_normalise.py"]
+note = "a rival part at zero counts as another part"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'if left_out and not used:'
+new = 'if False:'
+tests = ["tests/test_growth.py"]
+note = "a series where every year means nothing reports short history"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'has_gap = any(v.value is None for _, v in used)'
+new = 'has_gap = False'
+tests = ["tests/test_growth.py"]
+note = "a real gap among the years is hidden behind the short-history reason"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'has_gap = any(v.value is None for _, v in used)'
+new = 'has_gap = any(v.value is None for _, v in used[:1])'
+tests = ["tests/test_growth.py"]
+note = "a gap is named only when it is the first year left"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'if left_out and not used:'
+new = 'if left_out and len(used) < 2:'
+tests = ["tests/test_growth.py"]
+note = "one meaningful year among the left-out ones reads as all not meaningful"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'if left_out and not used:'
+new = 'if not used:'
+tests = ["tests/test_growth.py"]
+note = "an empty series reads as all not meaningful"
+
+[[mutation]]
+task = 17
+file = "src/valor/normalise.py"
+old = 'e.get("why") == LOWER_RANK and Decimal(e["value"]) != 0'
+new = 'Decimal(e["value"]) != 0'
+tests = ["tests/test_normalise.py"]
+note = "a different measure listed as older_filing marks the mezzanine as judged"
+
+[[mutation]]
+task = 17
+file = "src/valor/normalise.py"
+old = 'if line.id in PARTS_LINES and Flag.JUDGEMENT not in flags'
+new = 'if Flag.JUDGEMENT not in flags'
+tests = ["tests/test_normalise.py"]
+note = "every line with a lower-ranked rival gets the parts judgement"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/windows.py"
+old = 'if left_out and not kept:'
+new = 'if False:'
+tests = ["tests/test_windows.py"]
+note = "a mean over years that all mean nothing reports short history"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/windows.py"
+old = 'if left_out and not kept:'
+new = 'if not kept:'
+tests = ["tests/test_windows.py"]
+note = "a mean over an empty series reads as all not meaningful"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/capex.py"
+old = '''lambda cfo, maintenance: cfo - maintenance,
+                    g.v("cfo", y), maintenance_capex(g, y),
+                    flags=[Flag.JUDGEMENT]'''
+new = '''lambda cfo, maintenance, _lease: cfo - maintenance,
+                    g.v("cfo", y), maintenance_capex(g, y), lease_principal(g, y),
+                    flags=[Flag.JUDGEMENT]'''
+tests = ["tests/test_capex.py"]
+note = "the headline FCF inside the debt reads the principal it does not use"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/windows.py"
+old = 'if left_out and not kept:'
+new = 'if len(left_out) >= 3 and not kept:'
+tests = ["tests/test_windows.py"]
+note = "a mean over one or two years that all mean nothing reads short history"
+
+[[mutation]]
+task = 17
+file = "src/valor/metrics/growth.py"
+old = 'if left_out and not used:'
+new = 'if len(left_out) >= 3 and not used:'
+tests = ["tests/test_growth.py"]
+note = "a stability over one or two years that all mean nothing reads short history"

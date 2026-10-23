@@ -197,6 +197,71 @@ INTERIM = {
 CIKS = {"AAPL": "320193", "KO": "21344", "WMT": "104169"}
 
 AAPL_CIK, KO_CIK, WMT_CIK = "320193", "21344", "104169"
+# USD millions, fiscal years ended around 1 September (fiscal 2023 = the year to 31-08-2023).
+# Micron Technology Form 10-K: a memory-chip cycle, with a loss in fiscal 2023. The income tax
+# is printed in parentheses (a provision); "Current debt" and "Long-term debt" already hold the
+# finance leases; the pre-tax profit has no printed label (its row is checked in the test).
+# Each figure was read from the frozen SEC company facts as filed (latest 10-K per period), never
+# from the engine, and is re-read in the filing by tools/verify_golden_sources.py (2024-2026 too).
+MICRON = {
+    "revenue": {2023: "15540", 2022: "30758", 2021: "27705", 2020: "21435", 2019: "23406"},
+    "cost_of_sales": {2023: "16956", 2022: "16860", 2021: "17282", 2020: "14883", 2019: "12704"},
+    "gross_profit": {2023: "-1416", 2022: "13898", 2021: "10423", 2020: "6552", 2019: "10702"},
+    "ebit": {2026: "99340", 2025: "9770", 2024: "1304", 2023: "-5745", 2022: "9702", 2021: "6283",
+             2020: "3003", 2019: "7376"},
+    "income_tax": {2026: "14761", 2025: "1124", 2024: "451", 2023: "177", 2022: "888", 2021: "394"},
+    "net_profit": {2023: "-5833", 2022: "8687", 2021: "5861", 2020: "2710", 2019: "6358"},
+    "net_profit_attrib": {2021: "5861", 2020: "2687", 2019: "6313"},
+    "total_assets": {2023: "64254", 2022: "66283", 2021: "58849", 2020: "53678", 2019: "48887"},
+    "total_current_assets": {2023: "21244", 2022: "21781", 2021: "19907", 2020: "17965",
+                             2019: "16503"},
+    "total_current_liabilities": {2023: "4765", 2022: "7539", 2021: "6424", 2020: "6635",
+                                  2019: "6390"},
+    "cash": {2026: "38364", 2025: "9642", 2024: "7041", 2023: "8577", 2022: "8262", 2021: "7763",
+             2020: "7624", 2019: "7152"},
+    "marketable_current": {2026: "5070", 2025: "665", 2024: "1065", 2023: "1017", 2022: "1069", 2021: "870",
+                           2020: "518", 2019: "803"},
+    "ppe_net": {2023: "37928", 2022: "38549", 2021: "33213", 2020: "31031", 2019: "28240"},
+    "st_debt": {2026: "491", 2025: "560", 2024: "431", 2023: "278", 2022: "103", 2021: "155", 2020: "270",
+                2019: "1310"},
+    "lt_debt": {2026: "4688", 2025: "14017", 2024: "12966", 2023: "13052", 2022: "6803", 2021: "6621",
+                2020: "6373", 2019: "4541"},
+    "equity_attrib": {2026: "138378", 2025: "54165", 2024: "45131", 2023: "44120", 2022: "49907",
+                      2021: "43933", 2020: "38996", 2019: "35881"},
+    "cfo": {2023: "1559", 2022: "15181", 2021: "12468", 2020: "8306", 2019: "13189"},
+    "capex_ppe": {2023: "-7676", 2022: "-12067", 2021: "-10030", 2020: "-8223", 2019: "-9780"},
+    "da_total": {2023: "7756", 2022: "7116", 2021: "6214", 2020: "5650", 2019: "5424"},
+    "sbc": {2023: "596", 2022: "514", 2021: "378", 2020: "328", 2019: "243"},
+}
+MICRON_EPS = {2023: "-5.34", 2022: "7.75", 2021: "5.14", 2020: "2.37", 2019: "5.51"}
+# Printed in the notes, not in the three statements (the verifier does not read them): the
+# "Cash flows used for financing activities - Finance leases" of the lease note (2020: its own 10-K).
+MICRON_LEASE_PRINCIPAL = {2023: 109, 2022: 103, 2021: 85, 2020: 248}
+# The rows printed under the operating income in the income statement (USD millions), for 2021-2023:
+# interest income, interest expense, other non-operating income (expense); the pre-tax profit
+# (-5,658; 9,571; 6,218) is the unlabelled row below them. 2024-2026 too (the pre-tax profit is
+# 1,240; 9,654; 99,671), read from the frozen company facts (InvestmentIncomeNet,
+# InterestExpenseNonoperating, OtherNonoperatingIncomeExpense). No verifier table reads this
+# table for any year: it is checked by the sum and by the stored company facts only.
+MICRON_BELOW_EBIT = {
+    2026: (1084, -106, -647, 99671), 2025: (496, -477, -135, 9654), 2024: (529, -562, -31, 1240),
+    2023: (468, -388, 7, -5658), 2022: (96, -189, -38, 9571), 2021: (37, -183, 81, 6218)}
+# "Depreciation expense was $7.67 billion, $7.03 billion, and $6.13 billion for 2023, 2022, and
+# 2021" (5.57 for 2020), in the property, plant and equipment note: the floor of the maintenance capex.
+MICRON_DEPRECIATION = {2023: 7670, 2022: 7030, 2021: 6130, 2020: 5570}
+
+# Fiscal 2023-2026 (USD millions) for the ROIC of the years after the loss: the cells of ``MICRON``
+# (verified in the filing) under the names the ROIC test uses, plus the pre-tax profit of
+# ``MICRON_BELOW_EBIT`` (no row of its own in SOURCES.md).
+_LATE_LINES = dict(equity="equity_attrib", st_debt="st_debt", lt_debt="lt_debt", cash="cash",
+                   marketable="marketable_current", ebit="ebit", tax="income_tax")
+MICRON_LATE = {year: {**{name: int(MICRON[line][year]) for name, line in _LATE_LINES.items()},
+                      "pretax": MICRON_BELOW_EBIT[year][3]} for year in (2023, 2024, 2025, 2026)}
+# Depreciation of the property, plant and equipment (note), 2024-2026: frozen company facts, not
+# re-read in the 10-K (a note figure, like MICRON_DEPRECIATION).
+MICRON_DEPRECIATION_LATE = {2024: 7700, 2025: 8280, 2026: 9420}
+
+AAPL_CIK, KO_CIK, WMT_CIK, MU_CIK = "320193", "21344", "104169", "723125"
 
 # The row label each line carries in the statements, so a figure cannot be "found" in another
 # row that happens to print the same number. (ticker, line) first, then the line alone.
@@ -251,6 +316,24 @@ ROW_LABELS = {
     ("WMT", "eps_diluted"): r"^diluted net income per common share attributable to walmart$",
     ("WMT", "eps_diluted_as_printed"):
         r"^diluted net income per common share attributable to walmart$",
+    ("MU", "revenue"): r"^revenue$",
+    ("MU", "cost_of_sales"): r"^cost of goods sold$",
+    ("MU", "ebit"): r"^operating income( \(loss\))?$",
+    ("MU", "income_tax"): r"^income tax \(provision\) benefit$",
+    ("MU", "net_profit"): r"^net income( \(loss\))?$",
+    ("MU", "net_profit_attrib"): r"^net income attributable to micron$",
+    ("MU", "total_current_assets"): r"^total current assets$",
+    ("MU", "total_current_liabilities"): r"^total current liabilities$",
+    ("MU", "cash"): r"^cash and (cash )?equivalents$",  # "cash and cash equivalents" from FY2025
+    ("MU", "marketable_current"): r"^short-term investments$",
+    ("MU", "ppe_net"): r"^property, plant, and equipment(, net)?$",
+    ("MU", "st_debt"): r"^current debt$",
+    ("MU", "lt_debt"): r"^long-term debt$",
+    ("MU", "equity_attrib"): r"^total (micron shareholders.? )?equity$",
+    ("MU", "cfo"): r"^net cash provided by operating activities$",
+    ("MU", "capex_ppe"): r"^expenditures for property, plant, and equipment$",
+    ("MU", "da_total"): r"^depreciation expense and amortization of intangible assets$",
+    ("MU", "sbc"): r"^stock-based compensation$",
 }
 
 # The statement each line is read from, and the headings the verifier can find it under.
@@ -273,6 +356,12 @@ STATEMENT_KIND.update({  # Walmart (task 16): the lines the Apple and Coca-Cola 
     "da_total": "cash", "cash_cf": "cash", "net_change_cash": "cash",
     "cash_reclassified_held_for_sale": "cash",
     "eps_diluted_as_printed": "income",
+})
+STATEMENT_KIND.update({  # Micron (task 17): the lines the earlier tables did not bring
+    "income_tax": "income", "sbc": "cash",
+    "total_current_assets": "balance", "total_current_liabilities": "balance",
+    "cash": "balance", "marketable_current": "balance", "ppe_net": "balance",
+    "st_debt": "balance",
 })
 STATEMENT_HEADINGS = {
     # Case-insensitive and open at both ends: Walmart and Micron print "Consolidated Statements of
@@ -363,3 +452,8 @@ def cells() -> Iterator[Cell]:
             for column, (tag, value) in enumerate(by_tag.items()):
                 yield Cell(ticker, CIKS[ticker], line, int(end[:4]), value, False,
                            period_end=end, column=column, tag=tag)
+    for line, by_year in MICRON.items():
+        for year, value in by_year.items():
+            yield Cell("MU", MU_CIK, line, year, value, False)
+    for year, value in MICRON_EPS.items():
+        yield Cell("MU", MU_CIK, "eps_diluted", year, value, True)

@@ -15,6 +15,7 @@ from golden_support import (
     gaps_of,
     golden_cache,
     run_offline,
+    stored_company,
     stored_facts,
 )
 from golden_tables import (
@@ -174,3 +175,18 @@ def test_walmart_per_share_figures_are_on_the_basis_of_the_latest_report_after_t
         assert eps.detail["split_adjustment"]["factor"] == "3"
         assert Decimal(eps.detail["split_adjustment"]["from_value"]) == Decimal(printed)
         assert Flag.RESTATED not in eps.flags  # a split is not a correction
+
+
+def test_the_asc_842_year_is_the_first_nonzero_lease_tag_not_the_zero_comparative(capsys, tmp_path):
+    """Walmart adopted ASC 842 on 1 February 2019 (fiscal 2020, balance of 31 January 2020). The
+    FY2020 10-K also tags a zero lease liability at 31 January 2019, the comparative; the event
+    is the first non-zero balance, and the ROCE break mark sits on 2020 with it."""
+    read(capsys, tmp_path)
+    [event] = stored_company(tmp_path, "WMT").detail["basis_events"]
+    assert event["id"] == "asc842" and event["first_fiscal_year"] == 2020
+    assert event["period_end"] == "2020-01-31"
+    out = run_offline(capsys, tmp_path, "metrics", "WMT", "--years", "12")
+    roce = out["series"]["returns"]["roce"]
+    assert {y: c["mark"] for y, c in roce.items() if "M" in c["mark"]} == {"2020": "✓M"}
+    average = out["averages"]["roce"]["full"]
+    assert average["mark"] == "✓M" and average["notes"] == ["basis_break:asc842@2020"]
