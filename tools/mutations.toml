@@ -5627,3 +5627,27 @@ old = 'if left_out and not used:'
 new = 'if len(left_out) >= 3 and not used:'
 tests = ["tests/test_growth.py"]
 note = "a stability over one or two years that all mean nothing reads short history"
+
+[[mutation]]
+task = 19
+file = "src/valor/metrics/eur.py"
+old = '    return date.fromisoformat(before) + timedelta(days=1) if before else None'
+new = '    return date.fromisoformat(before) + timedelta(days=2) if before else None'
+tests = ["tests/test_golden_peers.py"]
+note = "the fiscal year of the average rate starts two days after the previous balance sheet, not the day after"
+
+[[mutation]]
+task = 19
+file = "src/valor/compare.py"
+old = '        "net_profit_attrib": flow(g.v("net_profit_attrib", last)),'
+new = '        "net_profit_attrib": g.v("net_profit_attrib", last),'
+tests = ["tests/test_golden_peers.py"]
+note = "the profit of the peer table is left in dollars"
+
+[[mutation]]
+task = 19
+file = "src/valor/metrics/graham.py"
+old = '[f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{need}_years"] if len(years) < need else []'
+new = '[f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{need}_years"] if len(years) < 1 else []'
+tests = ["tests/test_golden_peers.py"]
+note = "nine years of dividends pass the twenty-year criterion"
