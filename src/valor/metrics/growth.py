@@ -54,7 +54,9 @@ def falling_years(g: Grid, years: Sequence[int], series: Series, name: str) -> V
     """How many of ``years`` ended below the year before. Needs every comparison."""
     if not years:
         raise ValueError("falling_years needs at least one year")
-    pairs = trim_history([(y, series(g, y)) for y in [years[0] - 1, *years]])
+    # every calendar year, so a year without a report is a gap that voids the count, never a
+    # jump from the year before it to the year after it
+    pairs = trim_history([(y, series(g, y)) for y in range(years[0] - 1, years[-1] + 1)])
     if len(pairs) < 2:
         return _no_years(missing(name, f"{INSUFFICIENT_HISTORY}:{name}"))
     used = [y for y, _ in pairs[1:]]

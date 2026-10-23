@@ -369,3 +369,21 @@ def test_a_year_with_no_filing_before_the_first_or_after_the_last_is_still_a_sho
     assert g.v("revenue", 2019).reason == NO_FILING_FOR_YEAR
     assert g.v("revenue", 2022).reason == NO_FILING_FOR_YEAR
     assert calc("x", lambda a: a, g.v("revenue", 2019)).reason == "insufficient_history:revenue@2019"
+
+
+def test_the_first_and_last_covered_years_of_a_line_with_no_filing_are_a_short_history():
+    nf = C(None, reason=NO_FILING_FOR_YEAR)
+    lines = {"revenue": {2019: nf, 2020: nf, 2021: 12, 2022: nf},
+             "ebit": {2019: 1, 2020: 2, 2021: 3, 2022: 4}}  # this line covers the edge years
+    g = Grid(facts_of(lines, years=[2019, 2020, 2021, 2022]))
+    assert g.years == [2019, 2020, 2021, 2022]
+    assert g.v("revenue", 2019).reason == NO_FILING_FOR_YEAR  # the first covered year
+    assert g.v("revenue", 2020).reason == "filing_missing"  # in the middle
+    assert g.v("revenue", 2022).reason == NO_FILING_FOR_YEAR  # the last covered year
+
+
+def test_a_grid_with_no_covered_year_reads_every_year_as_a_short_history():
+    nf = C(None, reason=NO_FILING_FOR_YEAR)
+    g = Grid(facts_of({"revenue": {2019: nf, 2020: nf}}, years=[2019, 2020]))
+    assert g.years == []
+    assert g.v("revenue", 2020).reason == NO_FILING_FOR_YEAR

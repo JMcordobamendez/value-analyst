@@ -237,3 +237,15 @@ def test_a_missing_filing_in_the_middle_of_a_window_is_named_not_called_a_short_
 def test_a_missing_filing_voids_an_average_of_a_ratio_too():
     out = mean_meaningful("growth_avg", growth_pairs())
     assert out.value is None and out.reason == "filing_missing:revenue@2021"
+
+
+def test_a_missing_filing_right_after_the_short_history_is_not_trimmed_away():
+    lines = {"revenue": {2018: C(None, reason=NO_FILING_FOR_YEAR), 2019: 10,
+                         2020: C(None, reason=NO_FILING_FOR_YEAR), 2021: 12, 2022: 13, 2023: 14}}
+    g = Grid(facts_of(lines, years=[2018, 2019, 2020, 2021, 2022, 2023]))
+    pairs = [(y, growth.yoy(g, y, growth.revenue, "revenue")) for y in g.years]
+    assert g.years == [2019, 2021, 2022, 2023]
+    assert pairs[0][1].reason == "insufficient_history:revenue@2018"  # trimmed: a short history
+    assert pairs[1][1].reason == "filing_missing:revenue@2020"  # kept: it voids the window
+    out = mean_over("growth_mean", pairs)
+    assert out.value is None and out.reason == "filing_missing:revenue@2020"

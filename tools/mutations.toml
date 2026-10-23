@@ -6512,3 +6512,43 @@ old = "    if reason == FILING_MISSING:\n        return Val(name, None, Status.M
 new = ""
 tests = ["tests/test_calc.py", "tests/test_windows.py"]
 note = "the leaf reason is not turned into the named one"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/calc.py"
+old = "self.years and self.years[0] < year"
+new = "self.years[0] < year"
+tests = ["tests/test_calc.py"]
+note = "a grid with no covered year fails instead of reading a short history"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/calc.py"
+old = "self.years[0] < year < self.years[-1]:"
+new = "self.years[0] <= year < self.years[-1]:"
+tests = ["tests/test_calc.py"]
+note = "the first covered year of a line with no filing is a missing filing"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/calc.py"
+old = "self.years[0] < year < self.years[-1]:"
+new = "self.years[0] < year <= self.years[-1]:"
+tests = ["tests/test_calc.py"]
+note = "the last covered year of a line with no filing is a missing filing"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/metrics/windows.py"
+old = "    return reason.startswith(INSUFFICIENT_HISTORY) or reason == NO_FILING_FOR_YEAR"
+new = '    return reason.startswith((INSUFFICIENT_HISTORY, "filing_missing")) or reason == NO_FILING_FOR_YEAR'
+tests = ["tests/test_windows.py"]
+note = "a missing filing is trimmed away as if it were a short history"
+
+[[mutation]]
+task = "p3-5"
+file = "src/valor/metrics/growth.py"
+old = "for y in range(years[0] - 1, years[-1] + 1)])"
+new = "for y in [years[0] - 1, *years]])"
+tests = ["tests/test_growth.py", "tests/test_analysis.py"]
+note = "the count of falling years compares across a year with no report"
