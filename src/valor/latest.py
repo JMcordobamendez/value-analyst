@@ -23,6 +23,7 @@ from valor.fx import FxBook
 from valor.integrity import check_integrity
 from valor.metrics import blocks, ratios
 from valor.metrics import market as mk
+from valor.metrics.capex import CAPEX_DOUBLE_COUNT, double_counts
 from valor.model import NOT_TAGGED, Fact, Flag, Source, Status
 from valor.store import Company, QuoteRow
 
@@ -129,6 +130,16 @@ class Slice:
     def fact(self, line: str) -> Fact | None:
         return self.ix.near(line, self.months, self.end, self.tolerance)
 
+    def concepts(self, line: str) -> list[str | None]:
+        """The concepts the figure of a line is read from: its own fact, or the two year-to-date
+        facts a derived quarter is the difference of."""
+        found = [self.fact(line)]
+        if found[0] is None and self.kind == "quarter" and self.ytd > QUARTER:
+            found = [self.ix.near(line, self.ytd, self.end, self.tolerance),
+                     self.ix.near(line, self.ytd - QUARTER, self.end - QUARTER_DAYS,
+                                  PREVIOUS_QUARTER_DAYS)]
+        return [f.concept for f in found if f is not None]
+
     def get(self, line: str) -> Val:
         name = f"{line}[{self.kind}:{self.side}]"
         found = self.fact(line)
@@ -174,6 +185,8 @@ def _optional(val: Val) -> Val:
 
 def capex(s: Slice) -> Val:
     ppe, intangibles = s.get("capex_ppe"), _optional(s.get("capex_intangibles"))
+    if double_counts(s.concepts("capex_ppe"), intangibles):  # as in metrics.capex.total_capex
+        return missing(f"capex[{s.kind}:{s.side}]", CAPEX_DOUBLE_COUNT)
     return calc(f"capex[{s.kind}:{s.side}]", lambda ppe, intangibles: -ppe - intangibles,
                 ppe, intangibles, detail=_sources_of(ppe, intangibles))
 
@@ -282,6 +295,8 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
     interest = next((f for f in facts if f.line_item == "interest_expense_debt"
                      and f.period_end == end.isoformat() and f.detail.get("months") == ytd),
                     None) or last_year.get("interest_expense_debt")
+    # An interest read from a total of finance costs (a judgement candidate) is evidence of debt
+    # interest as well: untagged debt is then a gap, not an assumed zero (see blocks.financial_debt).
     if interest is not None:
         extra.append(interest)
     tagged = {f.line_item for f in at if f.line_item in DEBT_LINES and f.value is not None}
@@ -406,8 +421,12 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
 
     ltm = {line: ltm_of(line) for line in FLOWS}
     ppe, intangibles = ltm_of("capex_ppe"), ltm_of("capex_intangibles", optional=True)
-    ltm["capex"] = calc("capex[ltm]", lambda ppe, intangibles: -ppe - intangibles, ppe,
-                        intangibles, detail=_sources_of(ppe, intangibles))
+    pieces = [annual_by.get(("capex_ppe", last)), now_y.fact("capex_ppe"), before_y.fact("capex_ppe")]
+    if double_counts([f.concept for f in pieces if f is not None], intangibles):
+        ltm["capex"] = missing("capex[ltm]", CAPEX_DOUBLE_COUNT)  # as in metrics.capex.total_capex
+    else:
+        ltm["capex"] = calc("capex[ltm]", lambda ppe, intangibles: -ppe - intangibles, ppe,
+                            intangibles, detail=_sources_of(ppe, intangibles))
     ltm["fcf_before_split"] = calc("fcf_before_split[ltm]", lambda cfo, spent: cfo - spent,
                                    ltm["cfo"], ltm["capex"],
                                    detail=_sources_of(ltm["cfo"], ltm["capex"]))

@@ -243,8 +243,35 @@ def test_the_wide_concept_is_not_added_to_the_intangibles_capex_it_already_conta
     for built in (fcf_simple(g, 2023), maintenance_capex(g, 2023), fcf(g, 2023)):
         assert built.value is None
         assert built.reason == f"missing_input:capex@2023({CAPEX_DOUBLE_COUNT})", built
+def test_the_guard_looks_at_the_concept_and_the_intangibles_of_each_year_on_its_own():
+    wide = lambda v: C(v, flags=(Flag.JUDGEMENT,), concept=BROAD)  # noqa: E731
+    both = {"capex_intangibles": [-15, -20]}
+    moved_to_wide = grid({"capex_ppe": [-90, wide(-100)], **both}, years=Y)
+    assert total_capex(moved_to_wide, 2022).value == 105  # plain concept: PP&E 90 + intangibles 15
+    assert total_capex(moved_to_wide, 2022).mark == "✓"
+    assert total_capex(moved_to_wide, 2023).reason == CAPEX_DOUBLE_COUNT
+    moved_back = grid({"capex_ppe": [wide(-90), -100], **both}, years=Y)
+    assert total_capex(moved_back, 2022).reason == CAPEX_DOUBLE_COUNT
+    assert total_capex(moved_back, 2023).value == 120 and total_capex(moved_back, 2023).mark == "✓"
+    # the intangibles tagged in the other year only do not make this year's capex a gap
+    only_before = grid({"capex_ppe": [wide(-90), wide(-100)],
+                        "capex_intangibles": [-15, None]}, years=Y)
+    assert total_capex(only_before, 2023).value == 100 and total_capex(only_before, 2022).value is None
 
 
-def test_the_plain_concept_still_adds_the_intangibles_capex():
-    g = base(capex_intangibles=[-15, -20], cfo=[300, 320])
-    assert total_capex(g, 2023).value == 120  # PP&E 100 + intangibles 20: nothing wide, no hole
+def test_a_wide_capex_with_an_intangibles_capex_of_exactly_zero_adds_nothing_and_is_no_gap():
+    g = broad(capex_intangibles=[0, 0])  # tagged, but nothing to count twice
+    assert total_capex(g, 2023).value == 100 and total_capex(g, 2023).mark == "✓J"
+
+
+def test_the_judgement_of_the_other_intangibles_reaches_the_growth_capex_and_what_is_built_on_it():
+    J = (Flag.JUDGEMENT,)
+    g = base(capex_intangibles=[-15, -20], cfo=[300, 320],
+             other_intangibles=[C(80, flags=J), C(120, flags=J)])
+    assert growth_capex(g, 2023).mark == "✓J"  # PP&E 71 + intangibles (0.1 + 0.12) / 2 x 200
+    assert maintenance_capex(g, 2023).mark == "✓EJ" and fcf(g, 2023).mark == "✓EJ"
+    assert fcf_before_leases(g, 2023).mark == "✓EJ"
+    # what does not consume the stock of intangibles stays plain
+    assert total_capex(g, 2023).mark == "✓" and fcf_simple(g, 2023).mark == "✓"
+    plain = base(capex_intangibles=[-15, -20], cfo=[300, 320], other_intangibles=[80, 120])
+    assert growth_capex(plain, 2023).mark == "✓"

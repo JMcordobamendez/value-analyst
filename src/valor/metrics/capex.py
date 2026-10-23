@@ -7,6 +7,7 @@ half the depreciation of PP&E, and never more than the capex itself. Always an e
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 from decimal import Decimal
 
@@ -19,6 +20,14 @@ BROAD_CAPEX = frozenset({"us-gaap:PaymentsToAcquireProductiveAssets"})
 CAPEX_DOUBLE_COUNT = "capex_ppe_includes_intangibles"
 
 
+def double_counts(ppe_concepts: Iterable[str | None], intangibles: Val) -> bool:
+    """True when adding the capex of the intangibles to the PP&E capex would count it twice: the
+    PP&E capex was read (in any of the pieces of the figure) from a concept that already holds the
+    intangibles, and the intangibles capex is a real, non-zero figure (a tagged 0 adds nothing).
+    Shared by the annual series and by ``valor latest``."""
+    return any(c in BROAD_CAPEX for c in ppe_concepts) and bool(intangibles.value)
+
+
 def _plain(amount: Decimal) -> str:
     return format(amount.normalize(), "f")
 
@@ -29,7 +38,7 @@ def _flagged(val: Val, note: str) -> Val:
 
 def total_capex(g: Grid, y: int) -> Val:
     """PP&E plus capitalised intangibles, as a positive amount (the chart stores outflows < 0)."""
-    if g.concept("capex_ppe", y) in BROAD_CAPEX and g.tagged("capex_intangibles", y):
+    if double_counts([g.concept("capex_ppe", y)], g.v("capex_intangibles", y)):
         return missing(f"capex@{y}", CAPEX_DOUBLE_COUNT)
     return calc(f"capex@{y}", lambda ppe, intangibles: -ppe - intangibles,
                 g.v("capex_ppe", y), g.opt("capex_intangibles", y))

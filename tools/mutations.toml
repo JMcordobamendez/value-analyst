@@ -4920,15 +4920,15 @@ note = "the wide capex concept loses its judgement mark"
 [[mutation]]
 task = 15
 file = "src/valor/metrics/capex.py"
-old = 'if g.concept("capex_ppe", y) in BROAD_CAPEX and g.tagged("capex_intangibles", y):'
-new = 'if g.concept("capex_ppe", y) in BROAD_CAPEX and False:'
+old = 'if double_counts([g.concept("capex_ppe", y)], g.v("capex_intangibles", y)):'
+new = 'if False:'
 tests = ["tests/test_capex.py"]
 note = "the intangibles capex is added to a capex that already contains it"
 
 [[mutation]]
 task = 15
 file = "src/valor/metrics/capex.py"
-old = 'if g.concept("capex_ppe", y) in BROAD_CAPEX and g.tagged("capex_intangibles", y):'
+old = 'if double_counts([g.concept("capex_ppe", y)], g.v("capex_intangibles", y)):'
 new = 'if g.tagged("capex_intangibles", y):'
 tests = ["tests/test_capex.py"]
 note = "any filer with intangibles capex loses its total capex, not only the wide-concept ones"
@@ -4940,3 +4940,91 @@ old = '{ concept = "InterestAndDebtExpense", judgement = true }'
 new = '{ concept = "InterestAndDebtExpense" }'
 tests = ["tests/test_chart.py"]
 note = "a total of interest and debt costs is used without the judgement mark"
+
+[[mutation]]
+task = 15
+file = "src/valor/data/mapping_us_gaap.toml"
+old = 'MinorityInterestAndIncomeLossFromEquityMethodInvestments", judgement = true }'
+new = 'MinorityInterestAndIncomeLossFromEquityMethodInvestments" }'
+tests = ["tests/test_chart.py"]
+note = "the second pretax profit concept (without the investees) loses its judgement mark"
+
+[[mutation]]
+task = 15
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "InterestExpenseNonoperating", judgement = true }'
+new = '{ concept = "InterestExpenseNonoperating" }'
+tests = ["tests/test_chart.py"]
+note = "a nonoperating interest total is used without the judgement mark"
+
+[[mutation]]
+task = 15
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "InterestAndOtherIncome", judgement = true }'
+new = '{ concept = "InterestAndOtherIncome" }'
+tests = ["tests/test_chart.py"]
+note = "interest and other income is used without the judgement mark"
+
+[[mutation]]
+task = 15
+file = "src/valor/metrics/capex.py"
+old = 'and bool(intangibles.value)'
+new = 'and intangibles.value is not None'
+tests = ["tests/test_capex.py"]
+note = "a tagged zero intangibles capex makes a wide capex a gap"
+
+[[mutation]]
+task = 15
+file = "src/valor/metrics/capex.py"
+old = 'double_counts([g.concept("capex_ppe", y)], g.v("capex_intangibles", y))'
+new = 'double_counts([g.concept("capex_ppe", y - 1)], g.v("capex_intangibles", y))'
+tests = ["tests/test_capex.py"]
+note = "the guard reads the concept of the previous year"
+
+[[mutation]]
+task = 15
+file = "src/valor/metrics/capex.py"
+old = 'double_counts([g.concept("capex_ppe", y)], g.v("capex_intangibles", y))'
+new = 'double_counts([g.concept("capex_ppe", y)], g.v("capex_intangibles", y - 1))'
+tests = ["tests/test_capex.py"]
+note = "the guard reads the intangibles capex of the previous year"
+
+[[mutation]]
+task = 15
+file = "src/valor/metrics/capex.py"
+old = '_growth_on(g, y, "other_intangibles", "growth_capex_intangibles"))'
+new = 'replace(_growth_on(g, y, "other_intangibles", "growth_capex_intangibles"), flags=frozenset()))'
+tests = ["tests/test_capex.py"]
+note = "the growth capex of the intangibles drops the judgement of the other intangibles"
+
+[[mutation]]
+task = 15
+file = "src/valor/latest.py"
+old = 'if double_counts(s.concepts("capex_ppe"), intangibles):'
+new = 'if False:'
+tests = ["tests/test_latest.py"]
+note = "a quarter or year-to-date capex adds intangibles to a wide PP&E capex"
+
+[[mutation]]
+task = 15
+file = "src/valor/latest.py"
+old = 'if double_counts([f.concept for f in pieces if f is not None], intangibles):'
+new = 'if False:'
+tests = ["tests/test_latest.py"]
+note = "the last twelve months capex adds intangibles to a wide PP&E capex"
+
+[[mutation]]
+task = 15
+file = "src/valor/latest.py"
+old = 'if found[0] is None and self.kind == "quarter" and self.ytd > QUARTER:'
+new = 'if False:'
+tests = ["tests/test_latest.py"]
+note = "a derived quarter does not look at the concepts of its two year-to-date figures"
+
+[[mutation]]
+task = 15
+file = "src/valor/calc.py"
+old = 'self.v(line, year)  # a typo must fail loudly, never read as "no concept" (see ``v``)'
+new = 'pass'
+tests = ["tests/test_calc.py"]
+note = "the concept of a mistyped line reads as no concept"

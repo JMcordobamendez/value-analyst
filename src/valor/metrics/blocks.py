@@ -36,6 +36,11 @@ def financial_debt(g: Grid, y: int) -> Val:
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
     if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED:
         interest = g.v("interest_expense_debt", y)
+        # Interest read from a total of finance costs (a judgement candidate: InterestExpenseNonoperating,
+        # InterestAndDebtExpense) counts as evidence of debt interest too: a total that may hold debt
+        # interest cannot rule debt out, and a gap ("no lo sé") beats an assumed-zero debt. The cost: a
+        # debt-free filer whose total holds other finance costs gets a gap here (pinned in
+        # tests/test_interest_totals.py).
         # reported, or unusable (a conflict, an unmapped concept): either way not "no interest"
         if (interest.value is not None and interest.value > 0) or (
                 interest.value is None and interest.reason != NOT_TAGGED):

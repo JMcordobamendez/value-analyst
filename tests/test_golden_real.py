@@ -494,3 +494,19 @@ def test_the_fiscal_spans_of_the_real_filers_follow_their_own_calendars(capsys, 
     fetch_and_read(capsys, tmp_path / "ko", golden_cache("KO"), "KO")
     coke = Grid(stored_facts(tmp_path / "ko", "sec:0000021344"))
     assert fiscal_span(coke, 2017) == (date(2017, 1, 1), date(2017, 12, 31))
+
+
+# The marks the task-15 judgement flags give Coca-Cola: its other intangibles are read from the
+# finite-lived concept (a part of the total) in 2017-2023, so J on top of R (2018, restated) and N
+# (2023, not in the latest presentation); the lines it reads from their usual concept stay plain.
+KO_OTHER_INTANGIBLES_MARKS = {2017: "✓J", 2018: "✓JR", 2019: "✓J", 2020: "✓J", 2021: "✓J",
+                              2022: "✓J", 2023: "✓JN"}
+
+
+def test_coca_cola_other_intangibles_carry_the_judgement_of_the_finite_lived_concept(
+        capsys, tmp_path):
+    _, _, lines = fetch_and_read(capsys, tmp_path, golden_cache("KO"), "KO")
+    marks = {int(y): c["mark"] for y, c in lines["other_intangibles"].items() if c["value"] is not None}
+    assert marks == KO_OTHER_INTANGIBLES_MARKS
+    for plain in ("interest_expense_debt", "pretax_profit", "capex_ppe", "finance_income"):
+        assert not [(plain, y) for y, c in lines[plain].items() if "J" in c["mark"]], plain

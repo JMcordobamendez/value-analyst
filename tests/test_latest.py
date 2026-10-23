@@ -672,3 +672,44 @@ def test_a_conflicting_interim_debt_line_keeps_its_own_reason_beside_a_tagged_la
                  MAPPING, today=TODAY)
     got = financial_debt(out)
     assert got["value"] is None and "conflict:concepts" in got.get("reason", "")
+
+
+WIDE = "us-gaap:PaymentsToAcquireProductiveAssets"
+DOUBLE = "capex_ppe_includes_intangibles"
+
+
+def wide_interim(patch=None):
+    """The reported world with the PP&E capex read from the concept that already holds the
+    intangibles (a judgement, as the mapping flags it)."""
+    return [replace(f, flags=(*f.flags, Flag.JUDGEMENT), concept=WIDE) if f.line_item == "capex_ppe"
+            else f for f in interim(patch)]
+
+
+def test_a_wide_capex_concept_with_intangibles_is_a_gap_in_every_column_not_a_double_count():
+    wide_year = [C(v, flags=(Flag.JUDGEMENT,), concept=WIDE) for v in (-18, -19, -20)]
+    out = run([*wide_interim(), *intangible_rows()],
+              yearly=annual_with(capex_ppe=wide_year, capex_intangibles=[-1, -2, -3]))
+    for section, side in (("quarter", "current"), ("quarter", "prior"), ("year_to_date", "current")):
+        got = line(out, section, "capex", side)
+        assert got["value"] is None and got["reason"] == DOUBLE, (section, side, got)
+    split = line(out, "quarter", "fcf_before_split")
+    assert split["value"] is None and DOUBLE in split["reason"]
+    ltm = out["ltm"]["lines"]
+    assert ltm["capex"]["value"] is None and ltm["capex"]["reason"] == DOUBLE
+    assert ltm["fcf_before_split"]["value"] is None and DOUBLE in ltm["fcf_before_split"]["reason"]
+    yield_ = out["market"]["fcf_yield_ltm"]
+    assert yield_["value"] is None and DOUBLE in yield_["reason"]
+
+
+def test_a_wide_capex_without_an_intangibles_capex_is_a_plain_judged_figure():
+    out = run(wide_interim())
+    got = line(out, "quarter", "capex")
+    assert got["value"] == D(12) and got["mark"].endswith("J")
+
+
+def test_an_interim_interest_read_from_a_total_of_finance_costs_also_blocks_the_assumed_zero_debt():
+    total = replace(flow("interest_expense_debt", "N", 4, concept="us-gaap:InterestExpenseNonoperating"),
+                    flags=(Flag.INTERIM, Flag.JUDGEMENT))
+    got = financial_debt(run([*interim(), total], sheet=NO_DEBT))
+    assert got["value"] is None and got.get("reason") == (
+        "missing_input:st_debt+lt_debt@interim(not_tagged_but_interest_expense_reported)")

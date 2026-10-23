@@ -196,6 +196,7 @@ class Grid:
 
     def concept(self, line: str, year: int) -> str | None:
         """The concept a figure was read from; None when there is no fact (a gap has no concept)."""
+        self.v(line, year)  # a typo must fail loudly, never read as "no concept" (see ``v``)
         fact = self._facts.get((line, year))
         return None if fact is None else fact.concept
 

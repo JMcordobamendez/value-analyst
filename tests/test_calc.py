@@ -290,3 +290,9 @@ def test_the_grid_says_which_concept_a_figure_was_read_from_and_none_when_there_
     assert g.concept("capex_ppe", 2022) is None  # a gap has no concept
     assert g.concept("cfo", 2023) is None  # a line the filer does not tag
     assert g.concept("capex_ppe", 1999) is None  # a year with no report
+
+
+def test_the_concept_of_a_line_that_is_not_in_the_chart_raises_like_every_other_lookup():
+    g = Grid(facts_of({"capex_ppe": {2023: -5}}))
+    with pytest.raises(KeyError):
+        g.concept("capex_pp", 2023)  # a typo must never read as "no concept"
