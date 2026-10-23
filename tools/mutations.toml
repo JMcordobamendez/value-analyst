@@ -635,16 +635,16 @@ note = "an assumed-zero long-term debt loses its judgement flag"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED:'
-new = 'if short.reason == NOT_TAGGED or long_.reason == NOT_TAGGED:'
+old = "    if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):"
+new = "    if (short.reason == NOT_TAGGED or long_.reason == NOT_TAGGED) and debt_interest_reported(g, y):"
 tests = ["tests/test_blocks.py"]
 note = "one tagged debt component plus interest turns the debt into a gap"
 
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'interest.value is None and interest.reason != NOT_TAGGED):'
-new = 'False):'
+old = "interest.value is None and interest.reason != NOT_TAGGED)"
+new = "interest.value is None and False)"
 tests = ["tests/test_blocks.py"]
 note = "an unusable interest expense is taken as no interest"
 
@@ -3999,9 +3999,9 @@ note = "the failed criteria are not counted"
 
 [[mutation]]
 task = 11
-file = "src/valor/metrics/graham.py"
-old = '''interest.value > 0)'''
-new = '''interest.value < 0)'''
+file = "src/valor/metrics/blocks.py"
+old = "interest.value > 0)"
+new = "interest.value < 0)"
 tests = ["tests/test_graham.py"]
 note = "interest on the debt does not make an untagged long-term debt a gap"
 
@@ -4127,9 +4127,9 @@ note = "a failing year in a short history stays unknown"
 
 [[mutation]]
 task = 11
-file = "src/valor/metrics/graham.py"
-old = '''interest.value is None and interest.reason != NOT_TAGGED)'''
-new = '''interest.value is None and False)'''
+file = "src/valor/metrics/blocks.py"
+old = "interest.value is None and interest.reason != NOT_TAGGED)"
+new = "interest.value is None and False)"
 tests = ["tests/test_graham.py"]
 note = "an interest figure that is a gap does not block the assumed zero"
 
@@ -4146,10 +4146,8 @@ note = "a gap in a short history counts as covered"
 [[mutation]]
 task = 11
 file = "src/valor/metrics/graham.py"
-old = '''    if found.reason == NOT_TAGGED:
-'''
-new = '''    if True:
-'''
+old = "    if found.reason == NOT_TAGGED and debt_interest_reported(g, y):"
+new = "    if debt_interest_reported(g, y):"
 tests = ["tests/test_graham.py"]
 note = "a tagged long-term debt goes through the interest guard"
 
@@ -4165,9 +4163,9 @@ note = "every dividend gap is read as an untagged line"
 
 [[mutation]]
 task = 11
-file = "src/valor/metrics/graham.py"
-old = '''(interest.value is not None and interest.value > 0)'''
-new = '''(interest.value is not None and interest.value >= 0)'''
+file = "src/valor/metrics/blocks.py"
+old = "(interest.value is not None and interest.value > 0)"
+new = "(interest.value is not None and interest.value >= 0)"
 tests = ["tests/test_graham.py"]
 note = "an interest of exactly zero blocks the assumed zero debt"
 
