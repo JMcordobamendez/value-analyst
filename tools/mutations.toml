@@ -6432,3 +6432,35 @@ old = "                   detail={\"sources\": [_source(fact)], **own})  # the l
 new = "                   detail={\"sources\": [_source(fact)]})"
 tests = ["tests/test_golden_peers.py"]
 note = "an interim derived line loses its derivation and reads as a figure that merely uses one"
+
+[[mutation]]
+task = "p3-4"
+file = "src/valor/derive.py"
+old = "        \"component_concepts\": {name: f.concept for name, f in parts},\n"
+new = ""
+tests = ["tests/test_derive.py"]
+note = "a derived figure forgets the concepts of its components"
+
+[[mutation]]
+task = "p3-4"
+file = "src/valor/latest.py"
+old = "    if mine == theirs:\n        return None\n"
+new = "    if mine == theirs or mine is None or theirs is None:\n        return None\n"
+tests = ["tests/test_latest.py"]
+note = "an unrecorded derived figure is taken to agree with a recorded one"
+
+[[mutation]]
+task = "p3-4"
+file = "src/valor/latest.py"
+old = "    if mine is None or theirs is None:  # recorded before the components were kept: cannot be told\n        return \"components:not_recorded\"\n"
+new = ""
+tests = ["tests/test_latest.py"]
+note = "an unrecorded derived figure and a recorded one fail with an AttributeError instead of a reason"
+
+[[mutation]]
+task = "p3-4"
+file = "src/valor/latest.py"
+old = "        if mine.get(name) != theirs.get(name):\n            return f\"component:{name}:{mine.get(name)}!={theirs.get(name)}\""
+new = "        if mine.get(name) != theirs.get(name) and name != \"revenue\":\n            return f\"component:{name}:{mine.get(name)}!={theirs.get(name)}\""
+tests = ["tests/test_latest.py"]
+note = "a change of the revenue concept inside a derived line is not seen"

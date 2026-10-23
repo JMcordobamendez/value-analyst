@@ -93,6 +93,8 @@ def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal,
         **_period_detail(first),
         "derived": how,
         "components": {name: format(f.value, "f") for name, f in parts},
+        # the basis of a derived figure is the basis of what it was computed from: ``latest`` compares it
+        "component_concepts": {name: f.concept for name, f in parts},
         "documents": documents,
     }
     if absent:  # assumed zero although the filer tags it in other periods: say which

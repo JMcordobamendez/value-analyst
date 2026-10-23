@@ -544,3 +544,10 @@ def test_a_refused_interim_figure_keeps_the_period_card_too():
     assert (gross.status, gross.value) == (Status.MISSING, None)
     assert gross.reason == "component_unusable:cost_of_sales"
     assert {key: gross.detail.get(key) for key in PERIOD} == PERIOD
+
+
+def test_a_derived_figure_records_the_concept_each_component_was_read_from():
+    debt = get(derive(debt_lines(commercial_paper=8_000, lt_debt_current=12_000)), "st_debt")
+    assert debt.detail["component_concepts"] == {"commercial_paper": "us-gaap:commercial_paper",
+                                                 "lt_debt_current": "us-gaap:lt_debt_current"}
+    assert list(debt.detail["component_concepts"]) == list(debt.detail["components"])

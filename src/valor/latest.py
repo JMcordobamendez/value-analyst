@@ -128,6 +128,16 @@ def _basis_difference(a: Fact, b: Fact) -> str | None:
         return f"concept:{a.concept}!={b.concept}"
     if a.unit != b.unit:
         return f"unit:{a.unit}!={b.unit}"
+    # a derived figure has no concept of its own (both None above): its basis is its components'
+    mine = (a.detail or {}).get("component_concepts")  # ``detail`` is None on a hand-built fact
+    theirs = (b.detail or {}).get("component_concepts")
+    if mine == theirs:
+        return None
+    if mine is None or theirs is None:  # recorded before the components were kept: cannot be told
+        return "components:not_recorded"
+    for name in sorted(mine.keys() | theirs.keys()):
+        if mine.get(name) != theirs.get(name):
+            return f"component:{name}:{mine.get(name)}!={theirs.get(name)}"
     return None
 
 
