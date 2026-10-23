@@ -5667,3 +5667,27 @@ old = 'version = "2026.3"'
 new = 'version = "2026.2"'
 tests = ["tests/test_chart.py"]
 note = "the chart goes back to the old version"
+
+[[mutation]]
+task = 20
+file = "src/valor/cli.py"
+old = '"not_fetched"'
+new = '"provisions"'
+tests = ["tests/test_chart_closure.py"]
+note = "a module outside the readers and supporters names a line"
+
+[[mutation]]
+task = 20
+file = "src/valor/cli.py"
+old = 'f"{option} is too long'
+new = 'f"shares_{option} is too long'
+tests = ["tests/test_chart_closure.py"]
+note = "an f-string builds the prefix of a line id that DYNAMIC does not list"
+
+[[mutation]]
+task = 20
+file = "src/valor/pipeline.py"
+old = '"chart_version": chart.version, "mapping_version": mapping.version,'
+new = ''
+tests = ["tests/test_pipeline_cli.py"]
+note = "fetch stops storing the versions of the chart and the mapping"

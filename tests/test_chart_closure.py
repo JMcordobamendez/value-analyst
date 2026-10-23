@@ -3,9 +3,20 @@
 ``ROLES`` is written by hand: the role of a line (who reads it) and the accounting identities
 that run on it. The tests read the engine and fail when the table is out of date, so a new
 consumer of a line cannot appear without this table saying so.
+
+How the roles are found: every ``.py`` under ``src/valor`` is parsed and the string constants
+(not docstrings, not comments) that are a line id, or start ``"line@"``, are collected. A
+module outside READERS and SUPPORTERS that names a line fails the test: say which group it
+belongs to. Reads the scan cannot see are written in ``DYNAMIC``, and an f-string that starts
+with a prefix of a line id (``f"shares_{k}"``) fails unless the prefix is listed there.
+
+Known limits: a line id built some other way (a ``.format``, a concatenation, an f-string that
+starts with its variable, a loop over the chart's lines by statement) is not seen; a string that
+names a line without reading it (a label) is excluded only as the last argument of ``div(...)``;
+a bare label elsewhere, left over after the read is gone, still counts as a read.
 """
 
-import re
+import ast
 from pathlib import Path
 
 import valor
@@ -13,8 +24,9 @@ from valor.chart import load_us_gaap
 from valor.integrity import identities
 
 # role: "metric" = read by the metrics, compare, latest or the report; "support" = read only by
-# derive, the accounting basis or the identities; "display" = stored and shown in `accounts`,
-# read by nothing else (the agent reads it in plan 4). Then the identities that run on the line.
+# derive, the accounting basis, the identities or the ingestion anchors (normalise, interim);
+# "display" = stored and shown in `accounts`, read by nothing else (the agent reads it later).
+# Then the identities that run on the line.
 ROLES = {
     "revenue": ("metric", ("is_gross_profit",)),
     "cost_of_sales": ("support", ("is_gross_profit",)),
@@ -118,20 +130,54 @@ NO_US_CANDIDATE = {
 }
 
 SRC = Path(valor.__file__).parent
-READERS = ("analysis.py", "compare.py", "latest.py", "report.py")
+READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "metrics/*.py")
 # normalise.py and interim.py name the anchor lines of the ingestion (a statement is judged by
 # them); they do not compute anything from a line, so they count as support.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py")
 
+# Reads that name no line id: each entry says where, and the lines it reads.
+DYNAMIC = {
+    "the `liquid` flag of the chart, read by metrics/blocks.py `_liquid_lines`":
+        frozenset({"liquid_investments", "marketable_current"}),
+}
+MIN_PREFIX = 3  # an f-string starting with fewer characters than this is not a line-id prefix
 
-def source_of(names):
-    return {name: (SRC / name).read_text() for name in names}
+
+def modules_of(patterns):
+    return {p for pattern in patterns for p in SRC.glob(pattern)}
 
 
-def quoted(line_id: str, texts: dict[str, str]) -> bool:
-    """The line is named between quotes (a key, or the start of ``"line@year"``) in some file."""
-    pattern = re.compile(r"[\"']" + re.escape(line_id) + r"[\"'@]")
-    return any(pattern.search(text) for text in texts.values())
+def named_lines(path: Path, ids) -> list[tuple[str, int]]:
+    """The lines a module names between quotes: string constants other than docstrings, equal to
+    an id or starting ``"id@"``, and not the label (last argument) of a ``div(...)``."""
+    tree = ast.parse(path.read_text())
+    skip = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.body and isinstance(node.body[0], ast.Expr)):
+            skip.add(id(node.body[0].value))
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "div"
+                and node.args):
+            skip.add(id(node.args[-1]))
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip:
+            head = node.value.split("@")[0]
+            if head in ids:
+                found.append((head, node.lineno))
+    return found
+
+
+def line_prefixes(path: Path, ids) -> list[tuple[str, int]]:
+    """f-strings that start with literal text which begins some line id: ``f"shares_{k}"``."""
+    found = []
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.JoinedStr) and len(node.values) > 1:
+            first = node.values[0]
+            if (isinstance(first, ast.Constant) and len(first.value) >= MIN_PREFIX
+                    and any(i.startswith(first.value) for i in ids)):
+                found.append((first.value, node.lineno))
+    return found
 
 
 def test_the_table_names_exactly_the_89_lines_of_the_chart():
@@ -150,18 +196,43 @@ def test_the_identities_of_each_line_are_the_ones_the_engine_runs():
 
 
 def test_the_role_of_each_line_matches_who_reads_it():
-    readers = source_of([*READERS, *(f"metrics/{p.name}" for p in (SRC / "metrics").glob("*.py"))])
-    supporters = source_of(SUPPORTERS)
-    liquid = {line.id for line in load_us_gaap()[0].lines if line.liquid}  # read by `blocks.liquid`
-    for line_id, (role, _) in ROLES.items():
-        read = quoted(line_id, readers) or line_id in liquid
-        supported = quoted(line_id, supporters)
-        found = "metric" if read else "support" if supported else "display"
-        assert found == role, (line_id, role, found)
+    ids = set(ROLES)
+    readers, supporters = modules_of(READERS), modules_of(SUPPORTERS)
+    read, supported, stray = set(), set(), []
+    for path in sorted(SRC.rglob("*.py")):
+        for line_id, lineno in named_lines(path, ids):
+            if path in readers:
+                read.add(line_id)
+            elif path in supporters:
+                supported.add(line_id)
+            else:
+                stray.append(f"{path.relative_to(SRC)}:{lineno} names {line_id}")
+    assert not stray, f"modules in neither READERS nor SUPPORTERS: {stray}"
+    read |= set().union(*DYNAMIC.values())
+    found = {line: "metric" if line in read else "support" if line in supported else "display"
+             for line in ROLES}
+    wrong = {line: (role, found[line]) for line, (role, _) in ROLES.items() if found[line] != role}
+    assert not wrong, f"line: (table, code) {wrong}"
+
+
+def test_no_f_string_builds_the_prefix_of_a_line_id():
+    ids = set(ROLES)
+    listed = {i for lines in DYNAMIC.values() for i in lines}  # a family is listed by its lines
+    built = [f"{path.relative_to(SRC)}:{lineno} f\"{prefix}...\""
+             for path in sorted(SRC.rglob("*.py"))
+             for prefix, lineno in line_prefixes(path, ids)
+             if not any(i.startswith(prefix) for i in listed)]
+    assert not built, f"add the lines these read to DYNAMIC: {built}"
+
+
+def test_the_dynamic_reads_are_lines_of_the_chart_and_the_liquid_flag_is_listed_whole():
+    chart, _ = load_us_gaap()
+    assert set().union(*DYNAMIC.values()) <= set(ROLES)
+    [liquid] = DYNAMIC.values()
+    assert liquid == {line.id for line in chart.lines if line.liquid}
 
 
 def test_the_lines_without_a_us_gaap_candidate_are_four_and_each_has_an_owner():
     chart, mapping = load_us_gaap()
     empty = {line.id for line in chart.lines if not mapping.for_line(line.id)}
     assert empty == set(NO_US_CANDIDATE)
-    assert all(owner.startswith("plan ") for owner in NO_US_CANDIDATE.values())

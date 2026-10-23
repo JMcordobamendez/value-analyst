@@ -57,6 +57,19 @@ def test_fetch_stores_figures_and_documents_and_reports_the_run(capsys, env):
     assert rep["counts"]["official"] > 0 and rep["counts"]["missing"] > 0
 
 
+def test_fetch_stores_the_versions_of_the_chart_and_the_mapping_it_ran_with(capsys, env):
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    assert run(capsys, env, "fetch", "ACME", "--years", "5")[0] == 0
+    ctx = build_context(load_config(env))
+    try:
+        detail = ctx.store.company("ACME").detail
+    finally:
+        ctx.store.close()
+    assert detail["chart_version"] == detail["mapping_version"] == "2026.3"
+
+
 def test_accounts_returns_hand_checked_values_with_marks(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "5")
     code, acc = run(capsys, env, "accounts", "ACME", "--years", "3")

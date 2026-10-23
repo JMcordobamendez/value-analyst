@@ -13,7 +13,7 @@ all run AFTER the integrity checks, so a derived total can never count as passin
 * ``net_profit``: the profit attributable to the parent plus the profit attributable to the
   minorities, an accounting identity, only when the filer tags both parts but no consolidated
   total (``ProfitLoss``), which is what a filer with minorities that reports only the two shares
-  looks like (Walmart).
+  looks like (Walmart does tag ``ProfitLoss``, so it does not use this).
 * ``gross_profit``: revenue minus cost of sales, an accounting identity, when the filer tags both
   but no gross profit (Walmart prints no such row).
 
