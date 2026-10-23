@@ -6582,3 +6582,19 @@ old = "    if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt
 new = "    if short.reason == NOT_TAGGED and debt_interest_reported(g, y):"
 tests = ["tests/test_blocks.py", "tests/test_interest_totals.py"]
 note = "the financial-debt guard fires on the short-term line alone"
+
+[[mutation]]
+task = "p3-6"
+file = "src/valor/metrics/graham.py"
+old = "    if found.reason == NOT_TAGGED and debt_interest_reported(g, y):"
+new = "    if found.reason == NOT_TAGGED and g.v(\"st_debt\", y).reason == NOT_TAGGED and debt_interest_reported(g, y):"
+tests = ["tests/test_graham.py"]
+note = "Graham's liquidity guard waits for the short-term debt to be untagged too"
+
+[[mutation]]
+task = "p3-6"
+file = "src/valor/metrics/blocks.py"
+old = "    return (interest.value is not None and interest.value > 0) or ("
+new = "    return (interest.value is not None and interest.value != 0) or ("
+tests = ["tests/test_blocks.py"]
+note = "a negative interest expense counts as interest paid"

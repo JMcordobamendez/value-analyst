@@ -252,6 +252,7 @@ def test_a_derived_debt_component_is_not_a_judgement_but_an_assumed_zero_still_i
 INTEREST_CASES = [
     pytest.param(C(7), True, id="interest paid"),
     pytest.param(C(0), False, id="zero interest"),
+    pytest.param(C(-3), False, id="negative interest"),
     pytest.param(C(None), False, id="not tagged"),
     pytest.param(C(None, Status.CONFLICT, reason="conflict:concepts"), True, id="unusable"),
 ]

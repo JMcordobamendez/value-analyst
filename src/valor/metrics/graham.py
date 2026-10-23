@@ -72,7 +72,7 @@ def size(g: Grid, last: int, company: Company, fx: FxBook, minimum: Decimal) -> 
 
 
 def _long_term_debt(g: Grid, y: int) -> Val:
-    """The debt of the filer, with the guard of ``financial_debt``: a line that is not tagged is
+    """The debt of the filer, with the guard ``blocks.debt_interest_reported``: a line that is not tagged is
     taken as 0 (judged) unless the filer reports interest on its debt, which makes it a gap."""
     found = g.v("lt_debt", y)
     # Like ``blocks.financial_debt``, but more conservative: that one only fires when both the

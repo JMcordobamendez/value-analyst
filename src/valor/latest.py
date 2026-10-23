@@ -347,7 +347,7 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
                      and f.period_end == end.isoformat() and f.detail.get("months") == ytd),
                     None) or last_year.get("interest_expense_debt")
     # An interest read from a total of finance costs (a judgement candidate) is evidence of debt
-    # interest as well: untagged debt is then a gap, not an assumed zero (see blocks.financial_debt).
+    # interest as well: untagged debt is then a gap, not an assumed zero (see blocks.debt_interest_reported).
     if interest is not None:
         extra.append(interest)
     tagged = {f.line_item for f in at if f.line_item in DEBT_LINES and f.value is not None}
