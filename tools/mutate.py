@@ -20,7 +20,7 @@ pytest; it raises nothing, so no signal can cut the restore short. The restore r
 once the child has exited, and the run then ends with ``128 + signal``. A run that selects no mutation at all
 (an unknown ``--task``, an empty file, a misnamed table) is NO_MUTATIONS and exits with 1.
 
-usage: python tools/mutate.py [--task N] [--root DIR] [--file mutations.toml] [--timeout SECONDS]
+usage: python tools/mutate.py [--task N|LABEL] [--root DIR] [--file mutations.toml] [--timeout SECONDS]
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ def seed(root: Path, entry: dict, timeout: float = DEFAULT_TIMEOUT) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--task", type=int)
+    ap.add_argument("--task", help="a task number or label")
     ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--file", type=Path)
     ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT,
@@ -136,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args: argparse.Namespace) -> int:
     spec = args.file or args.root / "tools" / "mutations.toml"
     entries = tomllib.loads(spec.read_text()).get("mutation", [])
-    chosen = [entry for entry in entries if args.task is None or entry["task"] == args.task]
+    chosen = [entry for entry in entries if args.task is None or str(entry["task"]) == args.task]
     if not chosen:
         print("NO_MUTATIONS no mutation selected: an unknown --task, an empty file or a misnamed table")
         return 1

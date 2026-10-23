@@ -81,6 +81,16 @@ def test_a_task_filter_runs_only_that_tasks_mutations(tmp_path):
     assert done.returncode == 0 and "one" in done.stdout and "two" not in done.stdout
 
 
+def test_a_task_can_be_a_label_not_only_a_number(tmp_path):
+    both = (ENTRY.format(task=1, old="x + 1", new="x + 2", note="one")
+            + ENTRY.format(task='"final"', old="x * 2", new="x * 3", note="two"))
+    root = project(tmp_path, both)
+    done = run(root, "--task", "final")
+    assert "two" in done.stdout and "one" not in done.stdout
+    done = run(root, "--task", "1")  # a number still selects the task that carries it
+    assert "one" in done.stdout and "two" not in done.stdout
+
+
 def test_a_baseline_failure_in_any_selection_stops_the_run_not_only_the_first(tmp_path):
     both = (ENTRY.format(task=1, old="x + 1", new="x + 2", note="one")
             + ENTRY.format(task=2, old="x * 2", new="x * 3", note="two").replace("test_m.py", "test_red.py"))
