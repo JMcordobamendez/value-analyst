@@ -231,6 +231,61 @@ def test_the_accounting_identities_run_on_the_interim_statements():
     assert results[("year_to_date", "cf_net_change")] == "not_checked"
 
 
+def test_the_prior_year_columns_pass_the_identities_too():
+    results = {(i["period"], i["identity"]): i["outcome"] for i in run()["identities"]}
+    assert results[("prior_year_to_date", "is_gross_profit")] == "pass"  # 110 = 290 - 180
+    assert results[("prior_quarter", "is_gross_profit")] == "pass"  # 40 = 100 - 60
+
+
+def test_a_prior_year_to_date_that_fails_an_identity_marks_its_figures_and_the_ltm():
+    out = run(interim({("gross_profit", "PN"): 150}))  # 290 - 180 is 110
+    results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
+    assert results[("prior_year_to_date", "is_gross_profit")] == "fail"
+    assert results[("year_to_date", "is_gross_profit")] == "pass"
+    assert line(out, "year_to_date", "gross_profit", "prior")["mark"] == "✓!"
+    assert line(out, "year_to_date", "revenue", "prior")["mark"] == "✓!"  # its statement fails
+    assert line(out, "year_to_date", "gross_profit")["mark"] == "✓"
+    ltm = out["ltm"]["lines"]["gross_profit"]
+    assert ltm["status"] == "official_inconsistent" and ltm["mark"] == "✓!"
+    assert line(out, "quarter", "gross_profit", "prior")["mark"] == "✓"  # another period
+
+
+def test_a_prior_year_that_ends_a_few_days_off_is_still_checked():
+    # a 52/53-week year moves its period ends by up to a week (SAME_PERIOD_DAYS)
+    rows = [replace(f, period_end="2021-10-02") if f.period_end == "2021-09-30" and
+            f.detail["months"] == 9 else f for f in interim({("gross_profit", "PN"): 150})]
+    out = run(rows)
+    results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
+    assert results[("prior_year_to_date", "is_gross_profit")] == "fail"
+    assert line(out, "year_to_date", "gross_profit", "prior")["mark"] == "✓!"
+
+
+def test_a_prior_quarter_that_fails_an_identity_marks_its_figures():
+    out = run(interim({("gross_profit", "PQ"): 55}))  # 100 - 60 is 40
+    results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
+    assert results[("prior_quarter", "is_gross_profit")] == "fail"
+    assert line(out, "quarter", "gross_profit", "prior")["mark"] == "✓!"
+    assert line(out, "year_to_date", "gross_profit", "prior")["mark"] == "✓"
+
+
+def test_the_same_error_in_the_current_column_is_caught_as_before():
+    out = run(interim({("gross_profit", "N"): 170}))
+    results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
+    assert results[("year_to_date", "is_gross_profit")] == "fail"
+    assert out["ltm"]["lines"]["gross_profit"]["mark"] == "✓!"
+
+
+def test_a_first_quarter_checks_its_prior_year_once_not_as_two_periods():
+    rows = [flow("revenue", "Q1", 105), flow("cost_of_sales", "Q1", 60),
+            flow("gross_profit", "Q1", 45), flow("revenue", "PQ1", 95),
+            flow("cost_of_sales", "PQ1", 55), flow("gross_profit", "PQ1", 50)]  # 95 - 55 is 40
+    out = run(rows, balance=False)
+    results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
+    assert results[("prior_year_to_date", "is_gross_profit")] == "fail"
+    assert not [p for p, _ in results if p in ("quarter", "prior_quarter")]
+    assert line(out, "quarter", "gross_profit", "prior")["mark"] == "✓!"
+
+
 def test_a_statement_that_fails_an_identity_marks_its_figures():
     rows = interim()
     broken = {**BALANCE, "total_liabilities_and_equity": 717}

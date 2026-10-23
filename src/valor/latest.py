@@ -426,6 +426,16 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
                                        or f.detail.get("months") == ytd])]
     if ytd > QUARTER:
         period_checks.append(("quarter", [f for f in at_end if f.detail.get("months") == QUARTER]))
+    # The columns of the year before are statements too: a figure that fails an identity there is no
+    # more to be trusted (nor the last twelve months built on it). Only flows: the interim balance
+    # sheet of the same date a year ago is not among the facts.
+    prior_end = end - YEAR
+    prior = [f for f in interim if f.period_start is not None
+             and abs((_day(f.period_end) - prior_end).days) <= SAME_PERIOD_DAYS]
+    for name, months in (("prior_year_to_date", ytd), ("prior_quarter", QUARTER)):
+        if (name == "prior_year_to_date" or ytd > QUARTER) and (
+                of_months := [f for f in prior if f.detail.get("months") == months]):
+            period_checks.append((name, of_months))
     swap: dict[int, Fact] = {}
     identities: list[dict[str, Any]] = []
     for name, facts in period_checks:

@@ -5904,3 +5904,51 @@ old = """        balances += [f"{clean(company['name'])}: {line}" for line in _b
 new = '        balances += [f"{line}" for line in _balance_lines('
 tests = ["tests/test_report.py"]
 note = "m3: the balance line does not say which company it is for"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '             and abs((_day(f.period_end) - prior_end).days) <= SAME_PERIOD_DAYS]'
+new = '             and abs((_day(f.period_end) - prior_end).days) <= -1]'
+tests = ["tests/test_latest.py"]
+note = "I3: the prior-year columns are never run through the identities"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '             and abs((_day(f.period_end) - prior_end).days) <= SAME_PERIOD_DAYS]'
+new = '             and abs((_day(f.period_end) - prior_end).days) <= 0]'
+tests = ["tests/test_latest.py"]
+note = "I3: the prior-year period is found only when it ends the same day (52/53-week years escape)"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '    for name, months in (("prior_year_to_date", ytd), ("prior_quarter", QUARTER)):'
+new = '    for name, months in (("prior_year_to_date", ytd),):'
+tests = ["tests/test_latest.py"]
+note = "I3: the prior quarter is not run through the identities"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '    for name, months in (("prior_year_to_date", ytd), ("prior_quarter", QUARTER)):'
+new = '    for name, months in (("prior_quarter", QUARTER),):'
+tests = ["tests/test_latest.py"]
+note = "I3: the prior year to date is not run through the identities"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '        if (name == "prior_year_to_date" or ytd > QUARTER) and ('
+new = '        if (True) and ('
+tests = ["tests/test_latest.py"]
+note = "I3: a first quarter checks its prior year twice, as two periods"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '                of_months := [f for f in prior if f.detail.get("months") == months]):'
+new = '                of_months := [f for f in prior if f.detail.get("months") != months]):'
+tests = ["tests/test_latest.py"]
+note = "I3: the prior-year check reads the wrong length of period"
