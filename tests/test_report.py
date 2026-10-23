@@ -461,6 +461,8 @@ def zero_cell(*lines):
 
 
 IDENTITY = "accounting identity: gross profit = revenue - cost of sales"
+NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
+                     "arrendamientos financieros y se toma como 0")
 
 
 def test_a_figure_the_engine_computed_says_so_beside_its_mark_never_a_plain_official_check():
@@ -493,6 +495,15 @@ def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_on
     assert figure(cell(3_000_000), "millions", Notes()) == "3,0 ✓"  # filed: nothing to say
     assert figure(cell(None, reason="x") | {"notes": ["derived:9m-6m"]}, "millions",
                   Notes()) == "— [1]"  # a gap has the reason, not the derivation
+
+
+def test_an_untagged_lease_principal_with_finance_leases_is_explained_beside_the_judgement():
+    fcf = cell(3_000_000, "✓EJ") | {"notes": ["assumed_zero:lease_principal_paid@2023",
+                                              "lease_principal_not_tagged"]}
+    notes = Notes()
+    assert figure(fcf, "millions", notes) == "3,0 ✓EJ [1] [2]"
+    assert notes.items == ["tratada como 0: lease_principal_paid", NO_PRINCIPAL_TEXT]
+    assert figure(cell(3_000_000, "✓EJ"), "millions", Notes()) == "3,0 ✓EJ"
 
 
 def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():

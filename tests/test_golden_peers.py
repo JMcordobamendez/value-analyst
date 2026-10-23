@@ -234,7 +234,13 @@ def test_apple_metric_series_follow_from_the_printed_figures(built):
         revenue / D(APPLE["revenue"][2022]) - 1).quantize(D("0.0001")) == D("-0.0280")
     assert D(series(out, "cash", "accruals", 2023)["value"]) == (cfo - profit) * M == 13_548 * M
     simple = series(out, "cash", "fcf_simple", 2023)
-    assert D(simple["value"]) == (cfo + capex) * M == 99_584 * M and simple["mark"] == "✓"
+    # The balance holds finance leases (1,024 M at the end of 2023) and the principal is not tagged:
+    # the zero is a judgement with its note, not a plain official check (decisions/0006).
+    assert D(simple["value"]) == (cfo + capex) * M == 99_584 * M and simple["mark"] == "✓J"
+    assert "lease_principal_not_tagged" in simple["notes"]
+    headline = series(out, "cash", "fcf", 2023)
+    assert headline["mark"] == "✓EJ" and "lease_principal_not_tagged" in headline["notes"]
+    assert series(out, "cash", "fcf_before_leases", 2023)["mark"] == "✓E"  # charges no principal
     assert q4(series(out, "growth", "revenue_cagr3", 2023)) == (
         (revenue / D(APPLE["revenue"][2020])) ** (D(1) / 3) - 1).quantize(D("0.0001")) == D("0.1177")
     debt = sum(D(APPLE_DEBT[name][2023]) for name in

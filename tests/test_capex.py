@@ -133,6 +133,55 @@ def test_a_company_without_lease_principal_has_a_zero_term_and_the_note_says_so(
     assert out.value == D("121") and "assumed_zero:lease_principal_paid@2023" in out.notes
 
 
+def test_an_untagged_lease_principal_with_finance_leases_on_the_balance_is_judged_not_a_plain_zero():
+    """The zero of the principal is justified for operating leases only (they are not in financing
+    activities); a balance that holds finance leases whose principal is not tagged hides a payment."""
+    g = base(cfo=[140, 150], lease_noncurrent=[30, 40])
+    for out, mark in ((fcf(g, 2023), "✓EJ"), (fcf_simple(g, 2023), "✓J"),
+                      (fcf_minus_sbc(base(cfo=[140, 150], sbc=[10, 12], lease_noncurrent=[30, 40]),
+                                     2023), "✓EJ")):
+        assert out.mark == mark and Flag.JUDGEMENT in out.flags
+        assert "lease_principal_not_tagged" in out.notes
+        assert "assumed_zero:lease_principal_paid@2023" in out.notes  # the zero is still said
+    assert fcf(g, 2023).value == D("121") and fcf_simple(g, 2023).value == D("50")  # still no charge
+    assert lease_principal(g, 2023).mark == "✓J"
+
+
+def test_either_lease_line_with_a_balance_makes_the_untagged_principal_a_judgement():
+    for lines in ({"lease_current": [5, 6]}, {"lease_noncurrent": [5, 6]}):
+        assert "lease_principal_not_tagged" in fcf_simple(base(cfo=[140, 150], **lines), 2023).notes
+
+
+def test_the_judgement_is_the_one_year_that_has_the_leases_not_the_others():
+    g = base(cfo=[140, 150], lease_noncurrent=[None, 40])
+    assert "lease_principal_not_tagged" not in fcf_simple(g, 2022).notes
+    assert fcf_simple(g, 2022).mark == "✓" and fcf_simple(g, 2023).mark == "✓J"
+
+
+def test_without_finance_leases_on_the_balance_the_untagged_principal_stays_an_assumed_zero():
+    for lines in ({}, {"lease_current": [0, 0], "lease_noncurrent": [0, 0]},
+                  {"lease_current": [None, None]}):
+        g = base(cfo=[140, 150], **lines)
+        for out in (fcf(g, 2023), fcf_simple(g, 2023)):
+            assert out.mark in ("✓E", "✓") and "lease_principal_not_tagged" not in out.notes
+            assert "assumed_zero:lease_principal_paid@2023" in out.notes
+
+
+def test_a_tagged_principal_is_never_judged_whatever_the_balance_holds():
+    g = fcf_lines(lease_noncurrent=[30, 40])
+    assert fcf(g, 2023).mark == "✓E" and fcf_simple(g, 2023).mark == "✓"
+    assert "lease_principal_not_tagged" not in fcf(g, 2023).notes
+    zero = base(cfo=[140, 150], lease_principal_paid=[0, 0], lease_noncurrent=[30, 40])
+    assert fcf_simple(zero, 2023).mark == "✓"  # a tagged zero is the filer's own
+
+
+def test_the_headline_inside_the_debt_reads_no_principal_but_the_simple_fcf_still_does():
+    g = base(cfo=[140, 150], lease_noncurrent=[30, 40], lt_debt=[60, C(
+        100, concept="us-gaap:LongTermDebtAndCapitalLeaseObligations")])
+    assert "lease_principal_not_tagged" not in fcf(g, 2023).notes
+    assert "lease_principal_not_tagged" in fcf_simple(g, 2023).notes
+
+
 def test_the_fcf_is_missing_when_cash_from_operations_is_not_tagged():
     g = base(cfo=[140, None])
     assert fcf(g, 2023).reason == "missing_input:cfo@2023(not_tagged)"

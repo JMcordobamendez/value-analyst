@@ -110,10 +110,27 @@ def maintenance_capex(g: Grid, y: int) -> Val:
     return replace(result, flags=flags, notes=notes, detail=detail)
 
 
+LEASE_PRINCIPAL_NOT_TAGGED = "lease_principal_not_tagged"
+_FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")
+
+
+def _holds_finance_leases(g: Grid, y: int) -> bool:
+    """The year's balance sheet shows lease liabilities (the chart's lease lines are the finance
+    leases of a US GAAP filer: its operating leases are costs, not debt)."""
+    return any((value := g.v(line, y).value) is not None and value > 0
+               for line in _FINANCE_LEASE_LINES)
+
+
 def lease_principal(g: Grid, y: int) -> Val:
-    """Principal paid on leases, a positive amount. 0 for a filer that does not tag it: under US
-    GAAP the operating leases are not in financing activities."""
-    return calc(f"lease_principal@{y}", lambda paid: -paid, g.opt("lease_principal_paid", y))
+    """Principal paid on leases, a positive amount. 0 for a filer that does not tag it, because
+    under US GAAP the principal of operating leases is not in financing activities. That reason
+    holds only while the balance sheet has no finance leases: with them and no principal tagged,
+    the zero is a judgement (J) with the note ``lease_principal_not_tagged``, not a plain ✓
+    (decisions/0006)."""
+    out = calc(f"lease_principal@{y}", lambda paid: -paid, g.opt("lease_principal_paid", y))
+    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _holds_finance_leases(g, y):
+        return _flagged(out, LEASE_PRINCIPAL_NOT_TAGGED)
+    return out
 
 
 def fcf(g: Grid, y: int) -> Val:

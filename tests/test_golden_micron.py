@@ -247,6 +247,15 @@ def test_the_free_cash_flow_of_the_cycle_by_hand_and_the_ppe_judgement(capsys, t
     assert simple.startswith("✓") and "E" not in simple and "J" not in simple  # nothing estimated
 
 
+def test_the_simple_fcf_of_a_year_without_a_tagged_principal_but_with_leases_is_judged(capsys, tmp_path):
+    read(capsys, tmp_path)
+    out = metrics(capsys, tmp_path)
+    for year in (2019, 2026):  # the principal is tagged from 2020 to 2025 only; the leases are on the balance
+        got = cell(out, "cash", "fcf_simple", year)
+        assert "lease_principal_not_tagged" in got["notes"] and "J" in got["mark"], year
+    assert "lease_principal_not_tagged" not in cell(out, "cash", "fcf_simple", 2023).get("notes", [])
+
+
 def late_invested(year: int) -> Decimal:
     f = MICRON_LATE[year]
     return D(f["equity"] + f["st_debt"] + f["lt_debt"] - f["cash"] - f["marketable"])

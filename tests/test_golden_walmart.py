@@ -190,3 +190,13 @@ def test_the_asc_842_year_is_the_first_nonzero_lease_tag_not_the_zero_comparativ
     assert {y: c["mark"] for y, c in roce.items() if "M" in c["mark"]} == {"2020": "✓M"}
     average = out["averages"]["roce"]["full"]
     assert average["mark"] == "✓M" and average["notes"] == ["basis_break:asc842@2020"]
+
+
+def test_walmart_capital_leases_without_a_tagged_principal_make_the_simple_fcf_a_judgement(capsys, tmp_path):
+    read(capsys, tmp_path)
+    out = run_offline(capsys, tmp_path, "metrics", "WMT", "--years", "12")
+    simple = out["series"]["cash"]["fcf_simple"]
+    for year in ("2017", "2018"):  # capital leases of 6,568 M and 7,447 M, no principal tagged
+        assert simple[year]["mark"].startswith("✓J") and "lease_principal_not_tagged" in simple[year]["notes"]
+    for year in range(2020, 2027):  # the principal is tagged from the 2020 report on
+        assert simple[str(year)]["mark"] == "✓", year

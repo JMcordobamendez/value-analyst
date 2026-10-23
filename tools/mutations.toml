@@ -6000,3 +6000,75 @@ old = '    return list(dict.fromkeys(texts))'
 new = '    return texts'
 tests = ["tests/test_report.py"]
 note = "I5: the same derivation is said twice in one note"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _holds_finance_leases(g, y):'
+new = '    if False:'
+tests = ["tests/test_capex.py", "tests/test_golden_peers.py"]
+note = "I4: an untagged principal with finance leases stays a plain assumed zero"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _holds_finance_leases(g, y):'
+new = '    if _holds_finance_leases(g, y):'
+tests = ["tests/test_capex.py"]
+note = "I4: a tagged principal is judged too when the balance holds leases"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _holds_finance_leases(g, y):'
+new = '    if g.v("lease_principal_paid", y).reason == NOT_TAGGED:'
+tests = ["tests/test_capex.py"]
+note = "I4: an untagged principal is judged even with no finance leases on the balance"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '    return any((value := g.v(line, y).value) is not None and value > 0'
+new = '    return any((value := g.v(line, y).value) is not None and value >= 0'
+tests = ["tests/test_capex.py"]
+note = "I4: a lease line tagged at zero counts as finance leases on the balance"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '_FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")'
+new = '_FINANCE_LEASE_LINES = ("lease_current",)'
+tests = ["tests/test_capex.py"]
+note = "I4: the non-current lease liability is not looked at"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '_FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")'
+new = '_FINANCE_LEASE_LINES = ("lease_noncurrent",)'
+tests = ["tests/test_capex.py"]
+note = "I4: the current lease liability is not looked at"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '        return _flagged(out, LEASE_PRINCIPAL_NOT_TAGGED)'
+new = '        return replace(out, notes=(*out.notes, LEASE_PRINCIPAL_NOT_TAGGED))'
+tests = ["tests/test_capex.py"]
+note = "I4: the untagged principal carries the note but not the judgement flag"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = '        return _flagged(out, LEASE_PRINCIPAL_NOT_TAGGED)'
+new = '        return replace(out, flags=out.flags | {Flag.JUDGEMENT})'
+tests = ["tests/test_capex.py"]
+note = "I4: the untagged principal carries the judgement flag but not the note"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '    if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said'
+new = '    if False:'
+tests = ["tests/test_report.py"]
+note = "I4: the report does not explain the judged lease principal"

@@ -97,6 +97,9 @@ NET_CASH = "Caja neta"
 ASSUMED_ZERO = "assumed_zero:"
 DERIVED = "derived:"  # the note of an interim figure the engine computed (``latest``)
 DIFFERENCE = re.compile(r"derived:(\d+)m-(\d+)m")  # a quarter as one year-to-date less another
+NO_PRINCIPAL = "lease_principal_not_tagged"  # the note of ``capex.lease_principal``
+NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
+                     "arrendamientos financieros y se toma como 0")
 BY_IDENTITY = "calculada por identidad contable"
 BY_SUM = "calculada como suma de filas del balance"
 UNIT_KIND = {"currency": "millions", "per_share": "plain", "shares": "millions"}
@@ -148,6 +151,8 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
                                for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
     if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
         text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"
+    if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
+        text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
         text += f" [{notes.ref('; '.join(computed))}]"
     return text
