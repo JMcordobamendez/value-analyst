@@ -6072,3 +6072,35 @@ old = '    if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a paym
 new = '    if False:'
 tests = ["tests/test_report.py"]
 note = "I4: the report does not explain the judged lease principal"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases)}'
+new = '        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev)}'
+tests = ["tests/test_latest.py"]
+note = "m2: the LTM yield goes back to dividing by the EV without leases"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '    ev_leases = (_interim(mk.ev_with_leases(grid, SYNTHETIC_YEAR, m)) if grid is not None'
+new = '    ev_leases = (_interim(mk.adjusted_ev(grid, SYNTHETIC_YEAR, m)) if grid is not None'
+tests = ["tests/test_latest.py"]
+note = "m2: the EV with leases of the LTM yield is the EV without them"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '("fcf_yield_ltm", "ev_with_leases"))'
+new = '("fcf_yield_ltm", "adjusted_ev"))'
+tests = ["tests/test_latest.py"]
+note = "m2: the EV <= 0 warning looks for the wrong EV in the LTM yield"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = '                 else missing("ev_with_leases", "no_interim_balance_sheet"))'
+new = '                 else missing("ev_with_leases", "no_balance"))'
+tests = ["tests/test_latest.py"]
+note = "m2: the EV with leases of the LTM has no reason without an interim balance sheet"

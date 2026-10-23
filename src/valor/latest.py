@@ -371,6 +371,10 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
     m = mk.build_market(company, quote, fx, today)
     ev = (_interim(mk.adjusted_ev(grid, SYNTHETIC_YEAR, m)) if grid is not None
           else missing("adjusted_ev", "no_interim_balance_sheet"))
+    # The last twelve months charge no lease principal (cash from operations - capex), so the pair of
+    # the spec (486-492) is the one that treats the leases as debt: over the EV that counts them.
+    ev_leases = (_interim(mk.ev_with_leases(grid, SYNTHETIC_YEAR, m)) if grid is not None
+                 else missing("ev_with_leases", "no_interim_balance_sheet"))
 
     def multiple(value: Any, ebit: Any) -> Any:
         if value <= 0:  # a negative multiple would read as a bargain
@@ -383,7 +387,8 @@ def market_ltm(company: Company, quote: QuoteRow | None, fx: FxBook, today: date
                             m.cap, ltm["net_profit_attrib"]),
         "adjusted_ev": ev,
         "ev_ebit_ltm": _with_detail(calc("ev_ebit_ltm", multiple, ev, ltm["ebit"]), ev),
-        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev)}
+        "ev_with_leases": ev_leases,
+        "fcf_yield_ltm": mk.fcf_yield("fcf_yield_ltm", ltm["fcf_before_split"], ev_leases)}
     return _relabel({"per_share_guard": m.guard, "shares": m.shares.as_dict(),
                      **{k: v.as_dict() for k, v in out.items()}})
 
@@ -395,8 +400,8 @@ def _with_detail(out: Val, ev: Val) -> Val:
 def _warnings(company: Company, market: dict[str, Any] | None) -> list[str]:
     out = xbrl_lag_warnings((company.detail or {}).get("xbrl_lag"))
     if market is not None:
-        broken = [k for k in ("ev_ebit_ltm", "fcf_yield_ltm")
-                  if market[k].get("reason") == "denominator<=0:adjusted_ev"]
+        broken = [k for k, ev in (("ev_ebit_ltm", "adjusted_ev"), ("fcf_yield_ltm", "ev_with_leases"))
+                  if market[k].get("reason") == f"denominator<=0:{ev}"]
         if broken:
             out.append("EV <= 0: " + " and ".join(broken) + " are not meaningful with an "
                        "enterprise value of zero or less")

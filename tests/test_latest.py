@@ -308,6 +308,27 @@ def test_the_current_price_ratios_on_the_last_twelve_months_use_the_interim_bala
     assert market["fcf_yield_ltm"]["value"].quantize(D("0.0001")) == D("0.0711")  # 69 / 970
 
 
+def test_the_ltm_yield_is_the_spec_pair_fcf_before_leases_over_the_ev_with_leases():
+    """Spec 486-492: the figure that does not charge the leases goes over the EV that counts them.
+    The LTM free cash flow charges no principal (cash from operations - capex)."""
+    sheet = {**BALANCE, "lease_current": 5, "lease_noncurrent": 15, "total_liabilities": 419,
+             "total_assets": 721, "total_liabilities_and_equity": 721}
+    market = run(sheet=sheet)["market"]
+    assert market["adjusted_ev"]["value"] == D(970)
+    assert market["ev_with_leases"]["value"] == D(990)  # + 20 of leases
+    assert market["fcf_yield_ltm"]["value"].quantize(D("0.0001")) == D("0.0697")  # 69 / 990, not 69 / 970
+    assert market["fcf_yield_ltm"]["mark"] == "Q" and market["fcf_yield_ltm"]["detail"][
+        "balance_sheet_date"] == "2022-09-30"
+
+
+def test_the_ltm_yield_is_judged_when_the_interim_balance_sheet_gives_no_lease_line():
+    market = run()["market"]  # the zero of the leases is ours, not the filer's
+    assert market["ev_with_leases"]["value"] == D(970) and market["fcf_yield_ltm"]["mark"] == "QJ"
+    none = run(balance=False)["market"]
+    assert none["fcf_yield_ltm"]["value"] is None and none["ev_with_leases"]["reason"] == (
+        "no_interim_balance_sheet")
+
+
 def test_without_a_quote_the_market_ratios_say_why():
     out = latest(company(), annual(), interim(), None, FxBook({}), CHART, MAPPING, today=TODAY)
     assert out["market"]["per_cap_ltm"].get("reason") == "missing_input:price(quote_not_stored)"
@@ -367,9 +388,9 @@ def test_the_multiples_of_a_non_positive_enterprise_value_are_not_meaningful():
     market = out["market"]
     assert market["adjusted_ev"]["value"] == D(-280)  # 50 + 70 - 400
     assert market["ev_ebit_ltm"].get("reason") == "denominator<=0:adjusted_ev"
-    assert market["fcf_yield_ltm"].get("reason") == "denominator<=0:adjusted_ev"
+    assert market["fcf_yield_ltm"].get("reason") == "denominator<=0:ev_with_leases"
     assert market["fcf_yield_ltm"]["detail"]["years_used"] == []
-    assert any(w.startswith("EV <= 0") for w in out["warnings"])
+    assert any(w.startswith("EV <= 0") and "fcf_yield_ltm" in w for w in out["warnings"])
     assert market["per_cap_ltm"]["value"] == D(50) / D(42)  # not tied to the EV
 
 
@@ -597,7 +618,7 @@ def test_an_enterprise_value_of_zero_gives_no_multiple_and_the_warning_says_so()
     market = out["market"]
     assert market["adjusted_ev"]["value"] == D(0)
     assert market["ev_ebit_ltm"].get("reason") == "denominator<=0:adjusted_ev"
-    assert market["fcf_yield_ltm"].get("reason") == "denominator<=0:adjusted_ev"
+    assert market["fcf_yield_ltm"].get("reason") == "denominator<=0:ev_with_leases"
     assert [w for w in out["warnings"] if w.startswith("EV <= 0")]
     assert not any("negative" in w for w in out["warnings"])
 
