@@ -1648,3 +1648,64 @@ def test_fetch_records_a_10q_that_the_submissions_list_and_the_facts_do_not_have
         store.close()
     assert detail["xbrl_lag"] == {"form": "10-Q", "filed": "2022-08-01",
                                   "accession": "0000999999-22-000009", "report_date": "2022-06-30"}
+
+
+def _stamp(env, **versions):
+    """Rewrite the versions a fetch stored, as if an older valor had fetched the company."""
+    from dataclasses import replace
+
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        company = ctx.store.company("ACME")
+        ctx.store.upsert_company(replace(company, detail={**company.detail, **versions}))
+    finally:
+        ctx.store.close()
+
+
+ANALYSIS = (("accounts", "ACME"), ("metrics", "ACME"), ("latest", "ACME"), ("graham", "ACME"),
+            ("report-tables", "ACME"), ("compare", "ACME", "ACME"))
+
+
+@pytest.mark.parametrize("stamp", [{"chart_version": "2026.1"}, {"mapping_version": "2026.1"},
+                                   {"chart_version": None}])
+@pytest.mark.parametrize("command", ANALYSIS, ids=lambda c: c[0])
+def test_data_stored_by_another_chart_or_mapping_is_refused_with_the_cure(
+        capsys, env, command, stamp):
+    run(capsys, env, "fetch", "ACME", "--years", "5")
+    _stamp(env, **stamp)
+    code, out = run(capsys, env, *command)
+    assert code == 1 and out["error"] == "stale_data"
+    assert out["message"].startswith("run valor fetch")
+    assert "data stored by chart" in out["message"] and "mapping" in out["message"]
+    stamped = next(iter(stamp.values()))
+    assert str(stamped) in out["message"]  # the version the data was stored by
+
+
+def test_a_current_fetch_is_not_refused(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "5")
+    for command in ANALYSIS[:2]:
+        assert run(capsys, env, *command)[0] == 0
+
+
+def test_a_stale_peer_is_not_covered_and_the_comparison_goes_on(capsys, env):
+    from dataclasses import replace
+
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    run(capsys, env, "fetch", "ACME", "--years", "5")
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        acme = ctx.store.company("ACME")
+        ctx.store.upsert_company(replace(acme, company_id="OLDCO", name="Old Co", ticker="OLDCO",
+                                         cik="0000000042", detail={**acme.detail, "tickers": ["OLDCO"],
+                                                                   "chart_version": "2026.1"}))
+    finally:
+        ctx.store.close()
+    code, out = run(capsys, env, "compare", "ACME", "OLDCO")
+    assert code == 0 and [c["name"] for c in out["companies"]] == ["Acme Corp"]
+    assert out["not_covered"][0]["company"] == "OLDCO"
+    assert out["not_covered"][0]["reason"].startswith("stale_data: run valor fetch")

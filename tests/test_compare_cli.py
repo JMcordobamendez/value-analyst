@@ -93,7 +93,8 @@ def store_beta(env, *, facts=True, quote=True):
     count and a quote of 10 dollars on 20 October 2026."""
     store = store_of(env)
     company = Company("beta", "Beta Inc", ticker="BETA", currency="USD", fetched_on="2026-10-21",
-                      detail={"cover_count": {"status": "ok", "shares": "100",
+                      detail={"chart_version": "2026.3", "mapping_version": "2026.3",
+                              "cover_count": {"status": "ok", "shares": "100",
                                               "as_of": "2026-09-30"}, "share_count_check": "ok"})
     store.upsert_company(company)
     if facts:

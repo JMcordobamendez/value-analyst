@@ -111,6 +111,19 @@ def _resolve_stored(ctx: Context, ref: str) -> Company:
     return company
 
 
+def _analysable(ctx: Context, ref: str) -> Company:
+    """A stored company whose figures were stored by the chart and the mapping running now. Data
+    stored by another version would be read against this chart: a line it did not have is taken
+    as not tagged, i.e. an assumed zero, without anything telling the reader to fetch again."""
+    company = _resolve_stored(ctx, ref)
+    stored = (company.detail or {}).get("chart_version"), (company.detail or {}).get("mapping_version")
+    if stored != (ctx.chart.version, ctx.mapping.version):
+        raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
+                                     f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
+                                     f"/ mapping {ctx.mapping.version})")
+    return company
+
+
 def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
     matches = ctx.client.candidates(ref)
     if not matches:
@@ -205,7 +218,7 @@ def _table(data: dict[str, Any]) -> str:
 
 
 def cmd_accounts(ctx: Context, args: argparse.Namespace) -> None:
-    data = _accounts(ctx, _resolve_stored(ctx, args.company), args.years)
+    data = _accounts(ctx, _analysable(ctx, args.company), args.years)
     print(_table(data)) if args.table else _emit(data)
 
 
@@ -499,7 +512,7 @@ def _fx_book(ctx: Context, company: Company, quote: QuoteRow | None) -> fx.FxBoo
 
 def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: every metric of the spec from the stored facts and the latest stored quote."""
-    company = _resolve_stored(ctx, args.company)
+    company = _analysable(ctx, args.company)
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
@@ -513,7 +526,7 @@ def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
 
 def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the latest interim period of a fetched company, from stored data only."""
-    company = _resolve_stored(ctx, args.company)
+    company = _analysable(ctx, args.company)
     annual = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
     quote = ctx.store.latest_quote(company.company_id)
@@ -538,7 +551,7 @@ def _peers(ctx: Context, own: Company, refs: Sequence[str]) -> tuple[list[Entry]
     seen = {own.company_id}
     for ref in refs:
         try:
-            peer = _resolve_stored(ctx, ref)
+            peer = _analysable(ctx, ref)
         except CliError as exc:
             if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
                 raise
@@ -556,7 +569,7 @@ def _peers(ctx: Context, own: Company, refs: Sequence[str]) -> tuple[list[Entry]
 def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the company and its peers side by side, from stored data only. A peer that
     was never fetched (or that no stored data covers) appears as not covered, with the reason."""
-    own = _resolve_stored(ctx, args.company)
+    own = _analysable(ctx, args.company)
     peers, not_covered = _peers(ctx, own, args.peers)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
@@ -575,7 +588,7 @@ def _min_revenue(args: argparse.Namespace) -> Decimal:
 def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the seven defensive criteria of Graham from the stored figures, quote and
     exchange rates. It never touches the network."""
-    company = _resolve_stored(ctx, args.company)
+    company = _analysable(ctx, args.company)
     minimum = _min_revenue(args)
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     quote = ctx.store.latest_quote(company.company_id)
@@ -590,7 +603,7 @@ def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
 def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: every table of the report as Markdown, from the same calls as ``metrics``,
     ``graham``, ``latest`` and ``compare``, so that the note can be checked against it."""
-    company = _resolve_stored(ctx, args.company)
+    company = _analysable(ctx, args.company)
     minimum = _min_revenue(args)
     main_entry = _entry(ctx, company)
     interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)

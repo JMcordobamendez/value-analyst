@@ -3925,11 +3925,11 @@ note = "the PER is computed over an unchecked share count"
 task = 10
 file = "src/valor/cli.py"
 old = '''every metric of the spec from the stored facts and the latest stored quote."""
-    company = _resolve_stored(ctx, args.company)
+    company = _analysable(ctx, args.company)
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     quote = ctx.store.latest_quote(company.company_id)'''
 new = '''every metric of the spec from the stored facts and the latest stored quote."""
-    company = _resolve_stored(ctx, args.company)
+    company = _analysable(ctx, args.company)
     facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
     quote = None'''
 tests = ["tests/test_metrics_cli.py"]
@@ -5707,3 +5707,103 @@ old = 'return tuple(line.id for line in load_chart().lines if line.liquid)'
 new = 'return ()'
 tests = ["tests/test_chart_closure.py"]
 note = "the liquid lines stop being read while the table still calls them read"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '    if stored != (ctx.chart.version, ctx.mapping.version):'
+new = '    if False:'
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: stale chart/mapping versions are never refused"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '    stored = (company.detail or {}).get("chart_version"), (company.detail or {}).get("mapping_version")'
+new = '    stored = (company.detail or {}).get("chart_version"), ctx.mapping.version'
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: the stored mapping version is not compared"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '    stored = (company.detail or {}).get("chart_version"), (company.detail or {}).get("mapping_version")'
+new = '    stored = ctx.chart.version, (company.detail or {}).get("mapping_version")'
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: the stored chart version is not compared"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '            peer = _analysable(ctx, ref)'
+new = '            peer = _resolve_stored(ctx, ref)'
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: a stale peer is compared as if current"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '    data = _accounts(ctx, _analysable(ctx, args.company), args.years)'
+new = '    data = _accounts(ctx, _resolve_stored(ctx, args.company), args.years)'
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: accounts reads stale data"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '''    company = _analysable(ctx, args.company)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = ctx.store.latest_quote(company.company_id)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(analyse('''
+new = '''    company = _resolve_stored(ctx, args.company)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = ctx.store.latest_quote(company.company_id)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(analyse('''
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: metrics reads stale data"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '''    company = _analysable(ctx, args.company)
+    annual ='''
+new = '''    company = _resolve_stored(ctx, args.company)
+    annual ='''
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: latest reads stale data"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '    own = _analysable(ctx, args.company)'
+new = '    own = _resolve_stored(ctx, args.company)'
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: compare reads a stale company under study"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '''    company = _analysable(ctx, args.company)
+    minimum = _min_revenue(args)
+    facts ='''
+new = '''    company = _resolve_stored(ctx, args.company)
+    minimum = _min_revenue(args)
+    facts ='''
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: graham reads stale data"
+
+[[mutation]]
+task = "final"
+file = "src/valor/cli.py"
+old = '''    company = _analysable(ctx, args.company)
+    minimum = _min_revenue(args)
+    main_entry'''
+new = '''    company = _resolve_stored(ctx, args.company)
+    minimum = _min_revenue(args)
+    main_entry'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "I1: report-tables reads stale data"
