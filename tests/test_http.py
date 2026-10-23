@@ -1,5 +1,9 @@
 import logging
+import os
+import subprocess
+import sys
 from datetime import date, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -278,11 +282,60 @@ def test_a_refusal_raised_by_the_transport_stays_a_source_refused(tmp_path):
     assert "jane@example.com" not in str(info.value) and "<redacted>" in str(info.value)
 
 
+@pytest.fixture(autouse=True)
+def _restore_http_loggers():
+    """These tests lower and raise the levels of the global ``httpx``/``httpcore`` loggers; whatever
+    happens, the next test finds them as they were."""
+    saved = {name: (logging.getLogger(name).level, list(logging.getLogger(name).filters))
+             for name in ("httpx", "httpcore")}
+    yield
+    for name, (level, filters) in saved.items():
+        log = logging.getLogger(name)
+        log.setLevel(level)
+        log.filters[:] = filters
+
+
 def _mock_client():
     return httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"x")))
 
 
-def test_importing_the_fetcher_keeps_the_http_libraries_quiet():
+def _get(url):
+    with _mock_client() as client:
+        client.get(url)
+
+
+_SRC = str(Path(__file__).resolve().parent.parent / "src")
+
+
+def _fresh_process(module, after_import=""):
+    """Run a new interpreter that configures logging at INFO (what a library user or the Plan 4 skill
+    may do), imports ONLY ``module`` and makes one request carrying a key; return its stderr."""
+    code = ("import logging; logging.basicConfig(level=logging.INFO)\n"
+            f"import {module}\n"
+            f"{after_import}\n"
+            "import httpx\n"
+            "c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200)))\n"
+            "c.get('https://example.test/q?apikey=SECRET123')\n")
+    env = {**os.environ, "PYTHONPATH": _SRC}
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, env=env)
+    return done.stderr
+
+
+@pytest.mark.parametrize("module", ["valor.http", "valor.quote"])
+def test_importing_the_module_keeps_the_http_libraries_quiet(module):
+    err = _fresh_process(module)
+    assert "SECRET123" not in err and "HTTP Request" not in err
+
+
+@pytest.mark.parametrize("module", ["valor.http", "valor.quote"])
+def test_importing_the_module_installs_the_filter_that_survives_a_raised_level(module):
+    err = _fresh_process(module, "logging.getLogger('httpx').setLevel(logging.INFO)")
+    assert "HTTP Request: GET https://example.test/q" in err  # it did log the request
+    assert "SECRET123" not in err
+    assert "apikey=<redacted>" in err
+
+
+def test_silencing_sets_the_levels_of_both_libraries():
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.DEBUG)  # what a verbose configuration does
     valor_http.silence_http_logging()
@@ -315,7 +368,7 @@ def test_the_quote_request_resets_the_level_too(monkeypatch):
 def test_httpx_log_lines_never_carry_the_api_key_even_if_the_level_is_raised(caplog):
     valor_http.silence_http_logging()
     with caplog.at_level(logging.INFO, logger="httpx"):  # raises the level: the filter is the barrier
-        _mock_client().get("https://example.test/q?function=X&apikey=SECRET123&symbol=KO")
+        _get("https://example.test/q?function=X&apikey=SECRET123&symbol=KO")
     assert "HTTP Request: GET https://example.test/q" in caplog.text  # it did log the request
     assert "SECRET123" not in caplog.text
     assert "apikey=<redacted>&symbol=KO" in caplog.text  # the rest of the line stays readable
@@ -324,7 +377,7 @@ def test_httpx_log_lines_never_carry_the_api_key_even_if_the_level_is_raised(cap
 def test_httpx_log_lines_never_carry_an_email(caplog):
     valor_http.silence_http_logging()
     with caplog.at_level(logging.INFO, logger="httpx"):
-        _mock_client().get("https://example.test/q?contact=jane@example.com")
+        _get("https://example.test/q?contact=jane@example.com")
     assert "HTTP Request: GET https://example.test/q" in caplog.text  # it did log the request
     assert "jane@example.com" not in caplog.text
 
@@ -335,3 +388,24 @@ def test_silencing_twice_does_not_stack_filters():
     mine = [f for f in logging.getLogger("httpx").filters
             if isinstance(f, valor_http.RedactingFilter)]
     assert len(mine) == 1
+
+
+@pytest.mark.parametrize("param", [
+    "apikey", "APIKEY", "api_key", "api-key", "x_apikey", "key", "token", "Token", "access_token",
+])
+def test_httpx_log_lines_hide_the_value_of_any_key_or_token_parameter(caplog, param):
+    valor_http.silence_http_logging()
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        _get(f"https://example.test/q?a=1&{param}=SECRET123&b=2")
+    assert "HTTP Request: GET https://example.test/q" in caplog.text
+    assert "SECRET123" not in caplog.text
+    assert "a=1&" in caplog.text and "&b=2" in caplog.text  # the rest of the line stays readable
+
+
+@pytest.mark.parametrize("separator", ["%3D", "%3d"])
+def test_httpx_log_lines_hide_a_percent_encoded_key(caplog, separator):
+    valor_http.silence_http_logging()
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        _get(f"https://example.test/q?next=/p?apikey{separator}SECRET123")
+    assert "HTTP Request: GET https://example.test/q" in caplog.text
+    assert "SECRET123" not in caplog.text

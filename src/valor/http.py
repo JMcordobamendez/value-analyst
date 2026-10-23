@@ -49,21 +49,24 @@ def cache_key(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:40]
 
 
-_QUERY_SECRET = re.compile(r"(?i)\b(apikey|api_key|access_token|token)=[^&\s\"']+")
+_QUERY_SECRET = re.compile(r"(?i)([\w-]*(?:key|token))(=|%3d)[^&\s\"']+")
 
 
 class RedactingFilter(logging.Filter):
     """httpx logs the full URL of every request at INFO, and the Alpha Vantage URL carries the key in
-    its query. Whatever the level somebody sets, the line that leaves has no key and no e-mail."""
+    its query. Whatever the level somebody sets, the value of a query parameter whose name ends in
+    ``key`` or ``token`` (also percent-encoded after ``%3D``) and anything that looks like an e-mail
+    are hidden. Other parameter names are not recognised."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg = redact(_QUERY_SECRET.sub(r"\1=<redacted>", record.getMessage()), [])
+        record.msg = redact(_QUERY_SECRET.sub(r"\1\2<redacted>", record.getMessage()), [])
         record.args = ()
         return True
 
 
 def silence_http_logging() -> None:
-    """Keep httpx and httpcore at WARNING and put the redacting filter on httpx (once)."""
+    """Keep httpx and httpcore at WARNING and put the redacting filter on httpx (once). It overrides
+    any other level the application set for those two libraries, at import and at every request."""
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
     log = logging.getLogger("httpx")
