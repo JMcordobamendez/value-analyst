@@ -5631,10 +5631,10 @@ note = "a stability over one or two years that all mean nothing reads short hist
 [[mutation]]
 task = 19
 file = "src/valor/metrics/eur.py"
-old = '    return date.fromisoformat(before) + timedelta(days=1) if before else None'
-new = '    return date.fromisoformat(before) + timedelta(days=2) if before else None'
+old = '    return date.fromisoformat(own) if own else None'
+new = '    return date.fromisoformat(own) + timedelta(days=1) if own else None'
 tests = ["tests/test_golden_peers.py"]
-note = "the fiscal year of the average rate starts two days after the previous balance sheet, not the day after"
+note = "the measured start of the fiscal year moves a day later: the window of the average rate shown in the conversion note is wrong and a fiscal-year change is flagged"
 
 [[mutation]]
 task = 19

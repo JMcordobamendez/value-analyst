@@ -8,14 +8,17 @@ ECB's daily rates read straight from the CSV, never taken from the engine. The s
 Apple (200 USD) is an input, given by hand.
 """
 
+import contextlib
 import csv
 import io
+import json
 import shutil
+import socket
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from golden_support import GOLDEN, M, golden_cache, run_offline
+from golden_support import GOLDEN, M, golden_cache
 from golden_tables import (
     APPLE,
     APPLE_DEBT,
@@ -24,11 +27,13 @@ from golden_tables import (
     APPLE_FY2025,
     COCA_COLA,
     COCA_COLA_DEBT,
+    INTERIM,
     KO_FY2025,
     WALMART_FY2026,
 )
 
 import valor.quote as market
+from valor.cli import main
 from valor.fx import parse_ecb
 from valor.store import Store
 
@@ -41,45 +46,59 @@ SPANS = {"AAPL": (date(2024, 9, 29), date(2025, 9, 27)),
 HEADERS = {"AAPL": "Apple Inc. (2025-09-27; 9 años)", "KO": "COCA COLA CO (2025-12-31; 9 años)",
            "WMT": "Walmart Inc. (2026-01-31; 10 años)"}
 PEERS = ("AAPL", "KO", "WMT")
-WORLD: dict = {}
+CLOCK = datetime(2026, 10, 21, 10, 0, 0, tzinfo=UTC)
+# a different instant and a different time of day: nothing a report prints may depend on it
+OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
+TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
+               "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
+               "metrics_per_share", "metrics_stability", "market", "latest_quarter", "latest_ytd",
+               "latest_ltm", "graham", "compare"]
 
 
-@pytest.fixture(autouse=True)
-def clock(monkeypatch):
-    monkeypatch.setattr(market, "now", lambda: datetime(2026, 10, 21, 10, 0, 0, tzinfo=UTC))
+def run_cli(data_dir, *argv) -> dict:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = main(list(argv), env={"VALOR_DATA_DIR": str(data_dir), "VALOR_OFFLINE": "1"})
+    assert code == 0, out.getvalue()
+    return json.loads(out.getvalue())
 
 
-def world(capsys, tmp_path_factory):
-    """Fetch the three companies into one data directory, once for the whole module."""
-    if WORLD:
-        return WORLD
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    """The three companies fetched into one data directory, the dollar series, a price given by
+    hand for Apple, and every answer the tests read (built once for the module)."""
     tmp_path = tmp_path_factory.mktemp("peers")
-    built: dict = {}
-    for ticker in PEERS:
-        shutil.rmtree(tmp_path / "cache", ignore_errors=True)  # each index names only its ticker
-        shutil.copytree(golden_cache(ticker), tmp_path / "cache")
-        run_offline(capsys, tmp_path, "fetch", ticker, "--years", "12")
-    store = Store(tmp_path / "valor.sqlite")
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("the golden peers test touched the network")
+
+    patch = pytest.MonkeyPatch()
+    patch.setattr(market, "now", lambda: CLOCK)
+    patch.setattr(socket, "socket", no_network)
+    patch.setattr(socket, "create_connection", no_network)
     try:
-        store.replace_fx("USD", parse_ecb(ECB.read_bytes()), "2026-10-21")
-    finally:
-        store.close()
-    built["compare"] = run_offline(capsys, tmp_path, "compare", "AAPL", "KO", "WMT")
-    for ticker in ("AAPL", "KO"):
-        built[f"metrics_{ticker}"] = run_offline(capsys, tmp_path, "metrics", ticker, "--years", "5")
-    run_offline(capsys, tmp_path, "quote", "AAPL", "--price", str(PRICE), "--date", "2026-10-20",
+        for ticker in PEERS:
+            shutil.rmtree(tmp_path / "cache", ignore_errors=True)  # each index names only its ticker
+            shutil.copytree(golden_cache(ticker), tmp_path / "cache")
+            run_cli(tmp_path, "fetch", ticker, "--years", "12")
+        store = Store(tmp_path / "valor.sqlite")
+        try:
+            store.replace_fx("USD", parse_ecb(ECB.read_bytes()), "2026-10-21")
+        finally:
+            store.close()  # an open handle would hold SQLite's lock until the end of the session
+        got: dict = {"compare": run_cli(tmp_path, "compare", "AAPL", "KO", "WMT")}
+        for ticker in PEERS:
+            got[f"metrics_{ticker}"] = run_cli(tmp_path, "metrics", ticker, "--years", "5")
+        # a price given by hand needs its source (`valor quote` refuses it otherwise)
+        run_cli(tmp_path, "quote", "AAPL", "--price", str(PRICE), "--date", "2026-10-20",
                 "--currency", "USD", "--source", "Google Finance")
-    built["graham"] = run_offline(capsys, tmp_path, "graham", "AAPL")
-    built["tables"] = run_offline(capsys, tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
-    built["tables_again"] = run_offline(capsys, tmp_path, "report-tables", "AAPL", "--peers", "KO",
-                                        "WMT")
-    WORLD.update(built)
-    return WORLD
-
-
-@pytest.fixture
-def built(capsys, tmp_path_factory):
-    return world(capsys, tmp_path_factory)
+        got["graham"] = run_cli(tmp_path, "graham", "AAPL")
+        got["tables"] = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
+        patch.setattr(market, "now", lambda: OTHER_CLOCK)
+        got["tables_again"] = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
+    finally:
+        patch.undo()
+    return got
 
 
 def mean_rate(ticker: str) -> Decimal:
@@ -116,13 +135,24 @@ def cell(table: str, label: str, column: str) -> str:
     return [c.strip() for c in body.strip().strip("|").split("|")][header.index(column)]
 
 
-def footnote_of(table: str, label: str, column: str) -> str:
-    """The text of the footnote an empty cell (`— [n]`) points to."""
-    text = cell(table, label, column)
-    assert text.startswith("— [") and text.endswith("]"), text
-    number = text[3:-1]
+def note_number(text: str) -> str | None:
+    """The footnote number at the end of a printed cell (`… ✓ [3]`), if it has one."""
+    return text[text.rindex("[") + 1:-1] if text.endswith("]") and " [" in text else None
+
+
+def note_text(table: str, label: str, column: str) -> str | None:
+    """The footnote a cell points to, or ``None`` when the cell has no note."""
+    number = note_number(cell(table, label, column))
+    if number is None:
+        return None
     return next(line.split("] ", 1)[1] for line in table.splitlines()
                 if line.startswith(f"- [{number}] "))
+
+
+def footnote_of(table: str, label: str, column: str) -> str:
+    """The text of the footnote an empty cell (`— [n]`) points to."""
+    assert cell(table, label, column).startswith("— ["), cell(table, label, column)
+    return note_text(table, label, column)
 
 
 # USD millions of the last fiscal year, from the 10-K tables
@@ -177,7 +207,13 @@ def test_a_figure_the_filer_stopped_tagging_is_empty_with_its_reason_not_zero(bu
     assert apple["value"] is None and apple["mark"] == "—"
     assert apple["reason"] == "missing_input:interest_expense_debt@2025(not_tagged)"
     assert row(out, "interest_cover", 1)["mark"] == "✓"
-    assert D(row(out, "interest_cover", 1)["value"]) > 8
+    # Coca-Cola's interest expense is in no golden cell (the verifier does not read it), so the
+    # quotient cannot be done by hand here: EBIT is a printed cell (13,762) and the interest
+    # expense comes from the stored company facts. The band is the 8.32 first seen, kept as a
+    # guard against a gross error, not as a derivation.
+    cover = D(row(out, "interest_cover", 1)["value"])
+    assert D("8.0") < cover < D("8.7")
+    assert D(1500) < EBIT["KO"] / cover < D(1800)  # an interest expense of about 1.65 billion
 
 
 def test_apple_metric_series_follow_from_the_printed_figures(built):
@@ -222,6 +258,10 @@ def test_coca_cola_metric_series_follow_from_the_printed_figures(built):
                    ("loans_and_notes_payable", "current_maturities", "long_term_debt"))
         got = series(out, "solidity", "financial_debt", year)
         assert D(got["value"]) == debt * M, year
+        # The marks come from how the filing is read, not from a printed number: N, one input is
+        # not re-reported by the latest presentation of 2022 (flag not_in_latest_presentation);
+        # J, 2023's long-term debt is tagged with the concept that holds the finance leases inside
+        # (flag judgement). The values above are the hand sums.
         assert got["mark"] == mark, year
 
 
@@ -235,10 +275,13 @@ def test_graham_on_apple_is_honest_about_a_short_history(built):
     liquidity = by_id["liquidity"]
     assert liquidity["verdict"] == "fail"
     assert liquidity["why"] == "fails:current_ratio>=2,long_term_debt<=net_current_assets"
-    assert q4(liquidity["figures"]["current_ratio"]) == (D(147_957) / D(165_631)).quantize(
+    assets = D(APPLE_FY2025["total_current_assets"][2025])  # 147,957
+    liabilities = D(APPLE_FY2025["total_current_liabilities"][2025])  # 165,631
+    long_term_debt = D(APPLE_FY2025["lt_debt"][2025])  # 78,328
+    assert q4(liquidity["figures"]["current_ratio"]) == (assets / liabilities).quantize(
         D("0.0001")) == D("0.8933")
-    assert D(liquidity["figures"]["net_current_assets"]["value"]) == (147_957 - 165_631) * M
-    assert D(liquidity["figures"]["long_term_debt"]["value"]) == 78_328 * M
+    assert D(liquidity["figures"]["net_current_assets"]["value"]) == (assets - liabilities) * M
+    assert D(liquidity["figures"]["long_term_debt"]["value"]) == long_term_debt * M == 78_328 * M
     # "covered" is an unknown verdict whose figures hold in the years there are (never a bare yes)
     for name, why in (("earnings", "insufficient_history:9_of_10_years"),
                       ("dividends", "insufficient_history:9_of_20_years")):
@@ -252,14 +295,22 @@ def test_graham_on_apple_is_honest_about_a_short_history(built):
     assert by_id["per"]["verdict"] == "fail"
     assert q4(by_id["per"]["figures"]["per3"]) == (PRICE / (sum(eps) / 3)).quantize(
         D("0.0001")) == D("30.5033")
+    # P/B fails when it is above 1.5 and the product PER x P/B is above 22.5. With a PER of 30.5 the
+    # product is above 22.5 as soon as P/B is above 22.5 / 30.5033 = 0.7376 (and a P/B at or below
+    # 1.5 cannot hold with that PER); Apple's equity (a few tens of billions, 62,146 M in 2023)
+    # against a market value of trillions makes it far above that. The book value per share comes
+    # from the cover-page share count, which the verifier does not read, so it is a bound, not a value.
+    per3 = PRICE / (sum(eps) / 3)
     assert by_id["price_book"]["verdict"] == "fail"
+    assert D(by_id["price_book"]["figures"]["price_book"]["value"]) > D("22.5") / per3
 
 
 def test_the_report_tables_are_seventeen_anchored_blocks_and_the_same_every_time(built):
     got, again = built["tables"], built["tables_again"]
-    assert got["markdown"] == again["markdown"]
-    assert "restatements" in got["order"] and len(got["order"]) == 17
-    assert list(got["tables"]) == got["order"]
+    assert got == again
+    # the second answer was built under another clock: a date or time stamp would differ
+    assert got["order"] == TABLE_NAMES  # the sixteen of every report plus `restatements`
+    assert list(got["tables"]) == TABLE_NAMES
     at = -1
     for name in got["order"]:
         opening, closing = f"<!-- valor-table:{name} -->", f"<!-- /valor-table:{name} -->"
@@ -280,13 +331,24 @@ def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expec
         f"{es(D(APPLE['net_profit'][2023]) / D(APPLE['revenue'][2023]) * 100)} % ✓")
     assert cell(margin, "Margen neto", "2025") == (
         f"{es(PROFIT['AAPL'] / REVENUE['AAPL'] * 100)} % ✓")
-    for label, millions in (("Ventas", 466_823), ("Beneficio bruto", 227_123),
-                            ("EBIT", 154_859), ("Beneficio atribuible", 128_930),
-                            ("Caja operativa", 146_724), ("Capex", 10_041),
-                            ("FCF antes de la separación", 136_683)):
-        # Capex and the free cash flow carry a note (intangibles capex treated as 0): its number
-        # follows the mark
+    # last twelve months to 2026-06-27 = the FY2025 annual + the 9 months of FY2026 - the same 9
+    # months a year earlier (the 10-Q's 9M and 9M prior columns); capex is a magnitude
+    nine = INTERIM[("AAPL", "2026-06-27")]
+
+    def ltm(line):
+        return (D(APPLE_FY2025[line][2025]) + D(nine[line]["9M"]) - D(nine[line]["9M prior"]))
+
+    assert ltm("revenue") == 466_823 and ltm("capex_ppe") == -10_041
+    ltm_cells = (("Ventas", ltm("revenue")), ("Beneficio bruto", ltm("gross_profit")),
+                 ("EBIT", ltm("ebit")), ("Beneficio atribuible", ltm("net_profit_attrib")),
+                 ("Caja operativa", ltm("cfo")), ("Capex", -ltm("capex_ppe")),
+                 ("FCF antes de la separación", ltm("cfo") + ltm("capex_ppe")))
+    for label, millions in ltm_cells:
         assert cell(tables["latest_ltm"], label, "LTM").split(" [")[0] == f"{es(millions)} ✓", label
+        # only the two cells that use the capex of intangibles carry a note: a zero under a mark
+        expected = ("tratada como 0: capex_intangibles[ltm]"
+                    if label in ("Capex", "FCF antes de la separación") else None)
+        assert note_text(tables["latest_ltm"], label, "LTM") == expected, label
     assert cell(tables["market"], "PER (BPA 2025)", "Valor") == (
         f"{es(PRICE / D(APPLE_EPS_RECENT[2025]))}x Q")
     summary = tables["summary_figures"]
@@ -304,3 +366,47 @@ def test_the_report_comparison_shows_the_euro_figures_of_the_hand_calculation(bu
         assert cell(compare, "Margen bruto", HEADERS[ticker]) == (
             f"{es(GROSS[ticker] / REVENUE[ticker] * 100)} % ✓"), ticker
     assert footnote_of(compare, "PER", HEADERS["KO"]) == "missing_input:price(quote_not_stored)"
+
+
+def closing_rate(day: date) -> tuple[date, Decimal]:
+    """The last ECB day on or before the balance sheet date and its rate, read from the CSV."""
+    with ECB.open(newline="") as handle:
+        rates = {date.fromisoformat(r["TIME_PERIOD"]): D(r["OBS_VALUE"])
+                 for r in csv.DictReader(handle) if r["OBS_VALUE"]}
+    found = max(d for d in rates if d <= day)
+    return found, rates[found]
+
+
+def test_net_debt_is_converted_at_the_closing_rate_and_free_cash_flow_at_the_average(built):
+    out = built["compare"]
+    # the last fiscal year of each company, as the metrics series key it
+    last = {"AAPL": 2025, "KO": 2025, "WMT": 2026}
+    # The dollar net debt and free cash flow are the engine's own series (no golden cell holds the
+    # cash, the securities and the lease lines of the last year): what is checked by hand is the
+    # conversion, a stock at the rate of the balance sheet date and a flow at the year's mean.
+    for index, ticker in enumerate(PEERS):
+        stored = built[f"metrics_{ticker}"]["series"]
+        year = last[ticker]
+        net_debt = row(out, "net_debt", index)
+        if net_debt["value"] is None:  # Coca-Cola: its marketable securities are ambiguous
+            assert ticker == "KO" and "ambiguous_concept" in net_debt["reason"]
+        else:
+            balance_day = SPANS[ticker][1]
+            usd = D(series({"series": stored}, "solidity", "net_debt", year)["value"])
+            rate_day, rate = closing_rate(balance_day)  # Saturday 27-09-2025: the Friday's rate
+            assert abs(D(net_debt["value"]) - usd / rate) < 1, ticker
+            assert net_debt["notes"][-1] == f"fx:USD:closing {rate_day}", ticker
+        fcf = row(out, "fcf", index)
+        usd = D(series({"series": stored}, "cash", "fcf", year)["value"])
+        assert abs(D(fcf["value"]) - usd / mean_rate(ticker)) < 1, ticker
+    # the simple free cash flow is cash from operations less capex less the lease principal paid:
+    # Apple's and Coca-Cola's leases are not tagged, so for them it is the printed cells alone
+    for ticker, base, year in (("AAPL", APPLE_FY2025, 2025), ("KO", KO_FY2025, 2025)):
+        simple = series({"series": built[f"metrics_{ticker}"]["series"]}, "cash", "fcf_simple", year)
+        assert D(simple["value"]) == (D(base["cfo"][year]) + D(base["capex_ppe"][year])) * M, ticker
+    # Walmart tags the principal of its finance leases (about 0.9 billion, in a note no golden cell
+    # holds): the simple figure is below cash from operations less capex by that amount
+    simple = series({"series": built["metrics_WMT"]["series"]}, "cash", "fcf_simple", 2026)
+    before_leases = (D(WALMART_FY2026["cfo"][2026]) + D(WALMART_FY2026["capex_ppe"][2026])) * M
+    assert "lease_principal_paid@2026" in simple["inputs"]
+    assert before_leases - 2_000 * M < D(simple["value"]) < before_leases
