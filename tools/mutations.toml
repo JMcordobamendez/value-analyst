@@ -5651,3 +5651,19 @@ old = '[f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{need}_years"] if len(years) < 
 new = '[f"{INSUFFICIENT_HISTORY}:{len(years)}_of_{need}_years"] if len(years) < 1 else []'
 tests = ["tests/test_golden_peers.py"]
 note = "nine years of dividends pass the twenty-year criterion"
+
+[[mutation]]
+task = 20
+file = "src/valor/integrity.py"
+old = 'cash_flow.append((1, "fx_effect", 0))'
+new = 'pass'
+tests = ["tests/test_chart_closure.py"]
+note = "the net change in cash identity forgets the FX effect"
+
+[[mutation]]
+task = 20
+file = "src/valor/data/chart.toml"
+old = 'version = "2026.3"'
+new = 'version = "2026.2"'
+tests = ["tests/test_chart.py"]
+note = "the chart goes back to the old version"

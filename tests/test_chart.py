@@ -327,9 +327,9 @@ def test_a_chart_line_the_mapping_omits_has_no_candidates_and_an_unknown_id_is_a
         m.for_line("zzz")
 
 
-def test_the_chart_is_closed_for_the_metrics_at_version_2026_2():
+def test_the_chart_is_closed_for_the_metrics_at_version_2026_3():
     chart, mapping = load_us_gaap()
-    assert chart.version == mapping.version == "2026.2"
+    assert chart.version == mapping.version == "2026.3"
     for line in ("commercial_paper", "st_borrowings_total", "st_borrowings_other",
                  "lt_debt_current", "temporary_equity"):
         assert chart.line(line).kind == "instant" and mapping.for_line(line), line

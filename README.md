@@ -21,6 +21,29 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor override remove <id>
     valor status
 
+    valor fx USD GBP                                    # ECB daily rates, stored (no key needed)
+    valor quote AAPL --price 200 --date 2026-10-20 --currency USD --source "Google Finance"   # a price you give, marked manual
+    valor metrics AAPL --years 10                       # returns, cash, solidity, growth, per share
+    valor graham AAPL                                   # the seven defensive criteria
+    valor latest AAPL                                   # quarter, year to date, last twelve months
+    valor compare AAPL KO WMT                           # side by side in euros
+    valor report-tables AAPL --peers KO WMT             # every table of the report, in Markdown
+
+`valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`, or a top-level
+`alpha_vantage_key` in `~/.config/valor/config.toml`; never print it) and covers US tickers of one
+to five letters. The price is the **close of the last completed session** with its date (from the
+daily series, `outputsize=compact`; if the free plan refuses that endpoint, the previous close of
+the quote endpoint, said in the notes), never the intraday price. A single source is `single_source`
+at most and gives no quote: read the close of that date on an **independent** source (Google
+Finance or your broker) and give it with `--price`, `--date`, `--currency` and `--source`; the
+quote is what you typed, if it is within 1 % of Alpha Vantage's close for the same date and
+currency. The help text never prints Alpha Vantage's figure, so that confirming is not copying.
+Whether the free plan serves the daily series has not been confirmed with a real free key: the
+first live `valor quote` settles it. The data is for personal use only and nothing it returns is
+published; none of the sources is tied to an adviser, a bank or a broker. Spanish, French and
+Dutch listings have no quote (`quote: null`): market ratios say `missing_input:price`, they are
+never filled in.
+
 JSON on stdout. Exit codes: 0 ok, 1 error, 2 ambiguous company, 3 out of scope. `--years` takes
 1 to 100. `VALOR_DEBUG=1` also prints a redacted traceback on stderr for an unexpected failure
 (a bug; the expected errors print only their JSON line, and the JSON line stays on stdout). A
@@ -43,7 +66,8 @@ report), `valor gaps` lists each with its justification and `semantic` flag, and
 remove <id>` undoes it (its figures revert to the mapped value, or to `missing:no_mapping` if no
 mapped concept is reported).
 `fetch` also keeps the figures of 10-Q reports filed after the last annual report, flagged
-`interim`, apart from the ten years; nothing is derived or annualised from them yet.
+`interim`, apart from the ten years; `valor latest` derives the quarter as the nine months less the
+six (on the same basis only), adds up the last twelve months, and nothing is ever annualised.
 
 ## Tests
 
@@ -56,9 +80,9 @@ Tests never use the network. Frozen real data: `python tools/capture_golden.py A
 
 ## Not yet (next plans)
 
-Plan 2: metrics (`missing:insufficient_history`), `valor latest` with LTM and the derived quarter,
-quotes and FX, Graham, `compare`, `report-tables` (still SEC only); the quote sources are chosen in
-`docs/decisions/0001-quote-sources.md`. Plan 3: `render-note`, `check-note`, web snapshots, the PDF
+Plan 2 is done for SEC companies (metrics, `valor latest`, quotes and FX, Graham, `compare`,
+`report-tables`); the quote sources are chosen in `docs/decisions/0001-quote-sources.md`.
+Plan 3: `render-note`, `check-note`, web snapshots, the PDF
 report. Plan 4: the skill, qualitative research, the interrogation of every override, and the first
 real US analysis (reviewed with expert-witness). Plan 5: ESEF/UKSEF, the IFRS mapping, GLEIF/ISIN,
 source precedence, non-SEC financial detection. Plan 6: PDF import (including carve-out years) and
@@ -66,7 +90,7 @@ EU interim reports. Plan 7: the read-only MCP server, Pluxee as the final test, 
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 
 Known limits of plan 1: the `N` mark also appears when a filer only changes the concept of a line
-and keeps the same value (Coca-Cola's `lt_debt` 2023), and it misses a reclassification when the
+and keeps the same value (Coca-Cola's `lt_debt` 2023, until plan 2 mapped `LongTermDebtAndCapitalLeaseObligations`), and it misses a reclassification when the
 newer filing still tags the absorbed concept in a note (the company data do not say which statement
 a fact belongs to); a filing presents a year only within its own primary window (two balance dates,
 three annual periods), so an anchor tagged in a note for an older date does not count; the split check on cover pages does not see multi-class issuers (GOOGL: two
@@ -75,11 +99,26 @@ acquisition can look like a split (the per-share lines then say so instead of gu
 filer reports a wider measure beside the one chosen (Walmart's `Revenues`) the other value is listed
 under `also_reported_not_used`, not merged; a mezzanine reported in several parts is modelled by its
 first part and the balance identity says `not_checked` instead of failing; operating leases are not
-charted; interim figures are stored, not analysed; spelled-out numbers in inline XBRL
+charted (plan 2 adds the variants "with leases" beside the plain figures, never in place of them);
+interim figures are stored, and plan 2 reads them in `valor latest`; spelled-out numbers in inline XBRL
 (`ixt-sec:numwordsen` and the like) are left unread and listed, never guessed (Apple's 2023 10-K has
 one, on an extension concept). `valor gaps` also prints `also_reported_not_used`;
 Walmart's measured residuals (lease conflict FY2019, cash-roll gap FY2021–22, no `Liabilities`, no
-consolidated net profit) are reported as such and left to Plan 2.
+consolidated net profit) are reported as such; plan 2 derives its total liabilities and its
+consolidated net profit and closes the cash roll with the cash of a disposal group, and only the
+lease conflict of FY2019 remains.
+
+Known limits of plan 2: the chart has 89 lines (`tests/test_chart_closure.py` says who reads each
+one) and four of them have no US GAAP candidate yet (IFRS, plan 5); the interest cover falls back to
+the totals of interest that US GAAP tags (`InterestExpenseNonoperating`, `InterestAndDebtExpense`,
+mark J) but not yet to the total finance costs of IFRS (plan 5); the per-share ratios are refused
+when the cover share count does not agree with the last annual report (a ratio of 1.4 or more), but
+a split after the last filed document, or a smaller one, is not seen; a table whose years cross 2018
+carries a note about ASC 606 but the figures are not adjusted (plan 4); the standard deviation of the
+stability table is the sample one (n - 1), because 3 to 10 years are a sample of the company's
+history; the metrics carry the marks of the figures they are computed from (`R`, `G`, `S`, `N` and
+`J` travel; `Q` marks a market figure; `M` an average across a change of accounting basis); the
+report tables are in Spanish while the line labels of the chart are in English.
 
 ## Decisions and plans
 

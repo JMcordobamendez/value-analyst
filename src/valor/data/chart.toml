@@ -3,7 +3,7 @@
 # liquid = true marks the lines counted as "highly liquid investments" in the EV.
 # Cash-flow outflows are stored negative (the sign lives in the mapping tables).
 
-version = "2026.2"
+version = "2026.3"
 
 lines = [
   { id = "revenue", statement = "is", kind = "flow", unit = "currency", label = "Revenue" },
