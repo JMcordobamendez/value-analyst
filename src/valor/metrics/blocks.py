@@ -1,0 +1,135 @@
+"""Balance-sheet building blocks shared by the metrics: debt, liquidity, capital.
+
+Financial debt is short-term plus long-term loans and bonds. Lease liabilities and the
+obligations for client funds are NOT in it (they have their own lines). The liquid assets are
+cash plus the lines the chart marks as highly liquid; the non-current marketable securities are
+a variant, never the headline; restricted cash and client funds are never subtracted.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from decimal import Decimal
+
+from valor.calc import Grid, Val, calc, missing
+from valor.chart import load_chart
+from valor.model import NOT_TAGGED, Flag
+
+_LEASE_LINES = ("lease_current", "lease_noncurrent")
+# Debt concepts that already contain the finance leases (see ``leases``).
+DEBT_WITH_LEASES = frozenset({"us-gaap:LongTermDebtAndCapitalLeaseObligations",
+                              "us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"})
+
+
+def invested_capital_lines(*, with_leases: bool = False) -> tuple[str, ...]:
+    """The chart lines ``invested_capital`` reads, for the basis-break check of its average."""
+    own = ("total_equity", "equity_attrib", "minorities_bs", "temporary_equity", "st_debt",
+           "lt_debt", "cash", *_liquid_lines())
+    return (*own, *_LEASE_LINES) if with_leases else own
+
+
+def _judged(part: Val) -> Val:
+    return replace(part, flags=part.flags | {Flag.JUDGEMENT}) if part.notes else part
+
+
+def financial_debt(g: Grid, y: int) -> Val:
+    """A component the filer does not tag is taken as 0 with a judgement flag and a note; with
+    no component tagged at all and interest expense on debt reported, it is a gap, not a zero."""
+    name = f"financial_debt@{y}"
+    short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
+    if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED:
+        interest = g.v("interest_expense_debt", y)
+        # Interest read from a total of finance costs (a judgement candidate: InterestExpenseNonoperating,
+        # InterestAndDebtExpense) counts as evidence of debt interest too: a total that may hold debt
+        # interest cannot rule debt out, and a gap ("no lo sé") beats an assumed-zero debt. The cost: a
+        # debt-free filer whose total holds other finance costs gets a gap here (pinned in
+        # tests/test_interest_totals.py).
+        # reported, or unusable (a conflict, an unmapped concept): either way not "no interest"
+        if (interest.value is not None and interest.value > 0) or (
+                interest.value is None and interest.reason != NOT_TAGGED):
+            return missing(name, f"missing_input:st_debt+lt_debt@{y}"
+                                 "(not_tagged_but_interest_expense_reported)")
+    return calc(name, lambda a, b: a + b, _judged(g.opt("st_debt", y)),
+                _judged(g.opt("lt_debt", y)))
+
+
+def _liquid_lines() -> tuple[str, ...]:
+    return tuple(line.id for line in load_chart().lines if line.liquid)
+
+
+def liquid(g: Grid, y: int) -> Val:
+    """Cash plus the lines the chart flags as highly liquid (absent ones count as 0, noted)."""
+    return calc(f"liquid@{y}", lambda cash, *rest: cash + sum(rest, Decimal(0)), g.v("cash", y),
+                *(g.opt(line, y) for line in _liquid_lines()))
+
+
+def net_debt(g: Grid, y: int) -> Val:
+    return calc(f"net_debt@{y}", lambda debt, cash: debt - cash, financial_debt(g, y), liquid(g, y))
+
+
+def net_debt_with_noncurrent_securities(g: Grid, y: int) -> Val:
+    return calc(f"net_debt_with_noncurrent_securities@{y}", lambda nd, sec: nd - sec,
+                net_debt(g, y), g.opt("marketable_noncurrent", y))
+
+
+def _leases_untagged(g: Grid, y: int) -> bool:
+    return all(g.v(line, y).reason == NOT_TAGGED for line in _LEASE_LINES)
+
+
+def leases_inside_debt(g: Grid, y: int) -> bool:
+    """The year's long-term or current debt is tagged with a concept that holds the finance leases,
+    and the filer tags a lease line (so there is something to leave out).
+
+    All or nothing, on purpose: either debt line holding leases takes BOTH lease lines out of
+    ``leases``. A per-side guard would double count Micron, whose current debt is tagged plain
+    ``DebtCurrent`` yet includes its current lease (equal to it to the dollar only in FY2021, 2022, 2025 and
+    2026; the leases are inside only through
+    the long-term concept); the filer that tags just one side as a combined concept and holds
+    unrelated leases on the other loses those from ``leases`` (Plan 3 pointer)."""
+    return (any(g.concept(line, y) in DEBT_WITH_LEASES for line in ("lt_debt", "lt_debt_current"))
+            and not _leases_untagged(g, y))
+
+
+def leases(g: Grid, y: int) -> Val:
+    """Current + non-current lease liabilities. A filer that gives neither line gets 0, judged (J):
+    the zero is ours, not the filer's.
+
+    The finance leases that are NOT already inside the financial debt: Micron's long-term debt is
+    tagged "and capital lease obligations" (its current debt includes its current lease, equal
+    to it to the dollar only in FY2021, 2022, 2025 and 2026), so its lease lines are a
+    disclosure of a part of the debt and adding them on top would count them twice. Then the
+    figure is 0, judged (J) with the note ``leases_inside_debt``: the
+    filer says so only through the concept."""
+    current, noncurrent = g.opt("lease_current", y), g.opt("lease_noncurrent", y)
+    if leases_inside_debt(g, y):
+        return calc(f"leases@{y}", lambda cur, non: Decimal(0), current, noncurrent,
+                    flags=[Flag.JUDGEMENT], notes=["leases_inside_debt"])
+    return calc(f"leases@{y}", lambda cur, non: cur + non, current, noncurrent,
+                flags=[Flag.JUDGEMENT] if _leases_untagged(g, y) else ())
+
+
+def total_equity(g: Grid, y: int) -> Val:
+    """The tagged total equity, or (an accounting identity) the attributable plus the minorities."""
+    tagged = g.v("total_equity", y)
+    if tagged.value is not None or tagged.reason != NOT_TAGGED:
+        return tagged
+    return calc(f"total_equity@{y}", lambda attributable, minorities: attributable + minorities,
+                g.v("equity_attrib", y), g.opt("minorities_bs", y),
+                notes=["total_equity=equity_attrib+minorities_bs"])
+
+
+def capital_employed(g: Grid, y: int) -> Val:
+    return calc(f"capital_employed@{y}", lambda assets, current: assets - current,
+                g.v("total_assets", y), g.v("total_current_liabilities", y))
+
+
+def invested_capital(g: Grid, y: int, *, with_leases: bool = False) -> Val:
+    """Equity + financial debt + temporary equity - liquid assets (+ leases in the variant).
+    The variant is judged (J) when the filer gives neither lease line: it would be the headline
+    in disguise."""
+    name = f"invested_capital_with_leases@{y}" if with_leases else f"invested_capital@{y}"
+    base = calc(name, lambda eq, debt, temp, cash: eq + debt + temp - cash, total_equity(g, y),
+                financial_debt(g, y), g.opt("temporary_equity", y), liquid(g, y))
+    if not with_leases:
+        return base
+    return calc(name, lambda cap, lease: cap + lease, base, leases(g, y))  # J: see ``leases``

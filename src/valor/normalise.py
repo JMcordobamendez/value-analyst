@@ -12,6 +12,7 @@ from typing import Any
 from valor.chart import Candidate, Chart, ChartLine, Mapping
 from valor.interim import (
     CURRENCY_UNIT,
+    ambiguous_gap,
     balance_anchor_concepts,
     count_other_currency,
     instant_gate_concepts,
@@ -32,7 +33,7 @@ from valor.numbers import same_value
 from valor.overrides import Override, conflict_detail
 from valor.periods import YearLabels, build_year_labels, is_annual_duration, is_annual_form
 from valor.sec.facts import RawFact, is_standard_concept
-from valor.select import CONFLICT, RESTATED, Obs, select_value, split_gated
+from valor.select import CONFLICT, LOWER_RANK, RESTATED, Obs, select_value, split_gated
 from valor.splits import (
     COVER_CONCEPT,
     CoverJump,
@@ -177,6 +178,7 @@ def normalise(
                 company_id, source, line, label, end, unit, currency, labels, index,
                 mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
+                frozenset(o.key for o in active if o.covers(end)),
                 cover_jump, cover_check, instant_gates, balance_ends,
             )
             if line.id == "fx_effect" and fact.status == Status.MISSING and fx_unmapped.get(end):
@@ -222,6 +224,8 @@ def _unmapped_fx_effects(annual: list[RawFact], labels: YearLabels,
 # The line whose presence in a filing means "this filing presents that statement for the period".
 # Any other line is not enough: a 10-K also repeats opening balances (the cash a cash-flow
 # statement starts from, the equity an equity statement starts from) for years it does not present.
+# Lines a filer may report in several additive parts of which the model keeps one (see integrity).
+PARTS_LINES = frozenset({"temporary_equity"})
 ANCHOR_LINES = {"bs": "total_assets", "is": "net_profit", "cf": "cfo"}
 
 
@@ -349,7 +353,8 @@ def _figure(
     company_id: str, source: Source, line: ChartLine, label: int, end: date, unit: str,
     currency: str, labels: YearLabels, index: dict[tuple[str, date], list[RawFact]],
     mapping: Mapping, active: list[Override], removed: list[Override], splits: list[SplitEvent],
-    cover_jump: CoverJump | None = None, cover_check: str = "ok",
+    claimed: frozenset[str] = frozenset(), cover_jump: CoverJump | None = None,
+    cover_check: str = "ok",
     instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
 ) -> Fact:
     override_for = {o.key: o for o in active}
@@ -373,6 +378,10 @@ def _figure(
             if _observations(index, Candidate(o.key), end, line, unit):
                 return Fact(**base, status=Status.MISSING, reason=NO_MAPPING,
                             detail={"override_id": o.id, "removed": True, "concept": o.key})
+        gap = ambiguous_gap(mapping, line.id, claimed, lambda concept: bool(
+            _observations(index, Candidate(concept), end, line, unit))) if own else None
+        if gap is not None:
+            return Fact(**base, status=Status.MISSING, reason=gap[0], detail=gap[1])
         return Fact(**base, status=Status.MISSING, reason=NOT_TAGGED if own else NO_FILING_FOR_YEAR,
                     detail={"shadowed": left_out} if left_out else {})
     if selection.status == CONFLICT:
@@ -402,6 +411,9 @@ def _figure(
             detail["gate_unchecked"] = unchecked
     if selection.shadowed or left_out:  # other reported values that are not this figure
         detail["shadowed"] = [*selection.shadowed, *left_out]
+    if line.id in PARTS_LINES and Flag.JUDGEMENT not in flags and any(
+            e.get("why") == LOWER_RANK and Decimal(e["value"]) != 0 for e in selection.shadowed):
+        flags.append(Flag.JUDGEMENT)  # built from part of the parts the filer reported
     if per_unit and cover_jump:  # a split (or something as big) after the last annual report
         return Fact(**base, status=Status.MISSING, reason=SPLIT_ADJUSTMENT_UNKNOWN,
                     detail={"cover_count_jump": cover_jump.as_detail(),

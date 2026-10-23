@@ -112,3 +112,12 @@ def test_the_user_agent_hint_is_neutral_and_survives_redaction():
     text = str(caught.value)
     assert " her " not in text and '"Jane Doe"' in text
     assert redact(text, [None]) == text
+
+
+@pytest.fixture(scope="module")
+def home_seen_by_a_module_fixture():
+    return Path.home()
+
+
+def test_a_module_fixture_never_sees_the_real_home(home_seen_by_a_module_fixture, tmp_path_factory):
+    assert home_seen_by_a_module_fixture.is_relative_to(tmp_path_factory.getbasetemp())

@@ -15,8 +15,11 @@ from factories import (
     ACME_CIK,
     ACME_FILINGS,
     FILED,
+    FY_END,
+    FY_START,
     acme_document_url,
     acme_html,
+    acme_rows,
     facts_payload,
     seed_acme,
     seed_sec,
@@ -52,6 +55,21 @@ def test_fetch_stores_figures_and_documents_and_reports_the_run(capsys, env):
         rep["extension_scan"]) == 3
     assert rep["inconsistent_years"] == [] and rep["restated_years"] == []
     assert rep["counts"]["official"] > 0 and rep["counts"]["missing"] > 0
+
+
+def test_fetch_stores_the_versions_of_the_chart_and_the_mapping_it_ran_with(capsys, env):
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    assert run(capsys, env, "fetch", "ACME", "--years", "5")[0] == 0
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        detail = ctx.store.company("ACME").detail
+    finally:
+        ctx.store.close()
+    # Both versions are equal today, so swapping chart.version and mapping.version in the
+    # pipeline cannot be detected until they differ.
+    assert detail["chart_version"] == detail["mapping_version"] == "2026.3"
 
 
 def test_accounts_returns_hand_checked_values_with_marks(capsys, env):
@@ -1472,3 +1490,222 @@ def test_debugging_also_prints_the_usual_json_error_line_on_stdout(capsys, env, 
     out, err = capsys.readouterr()
     assert code == 1 and json.loads(out) == {"error": "internal", "message": "boom for <redacted>"}
     assert "Traceback" in err and "host.example" not in err
+
+
+def test_fetch_derives_what_the_filer_does_not_tag_after_the_integrity_checks(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    common = dict(accn=ACCN[2021], fy=2021, filed=FILED[2021], unit="USD", end="2021-09-30")
+    rows = [r for r in acme_rows() if r["concept"] != "Liabilities"] + [
+        dict(concept="CommercialPaper", val=5_000_000, **common),
+        dict(concept="LongTermDebtCurrent", val=7_000_000, **common)]
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    lines = {line["line_item"]: line["values"] for line in acc["lines"]}
+    debt = lines["st_debt"]["2021"]
+    assert (debt["value"], debt["mark"]) == ("12000000", "✓")
+    assert debt["detail"]["components"] == {"commercial_paper": "5000000",
+                                            "lt_debt_current": "7000000"}
+    assert lines["total_liabilities"]["2021"]["value"] == "330000000"  # 560 - 230, an identity
+    assert lines["st_debt"]["2020"]["reason"] == "not_tagged"  # nothing to derive from in 2020
+    _, gaps = run(capsys, env, "gaps", "ACME")
+    # the derived total is not a reported one: it never counts as passing the identity it closes
+    assert "bs_liabilities_equity_no_minorities" not in gaps["identities_passed"]
+
+
+def test_fetch_derives_the_net_profit_of_a_filer_with_minorities_that_tags_no_total(
+        capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    common = dict(accn=ACCN[2021], fy=2021, filed=FILED[2021], unit="USD", start=FY_START[2021],
+                  end=FY_END[2021])
+    rows = acme_rows() + [
+        dict(concept="NetIncomeLoss", val=12_000_000, **common),
+        dict(concept="NetIncomeLossAttributableToNoncontrollingInterest", val=1_000_000,
+             **common)]
+    seed_tickers(cache, [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    lines = {line["line_item"]: line["values"] for line in acc["lines"]}
+    profit = lines["net_profit"]["2021"]
+    assert (profit["value"], profit["mark"]) == ("13000000", "✓")
+    assert profit["detail"]["components"] == {"net_profit_attrib": "12000000",
+                                              "minorities_pl": "1000000"}
+    assert lines["net_profit_attrib"]["2021"]["value"] == "12000000"  # the reported part is intact
+    assert lines["net_profit"]["2020"]["reason"] == "not_tagged"
+
+
+def test_fetch_derives_the_interim_balances_too(capsys, tmp_path):
+    from factories import acme_interim_rows
+    q3 = dict(accn="0000999999-22-000003", fy=2022, filed="2022-08-01", fp="Q3", form="10-Q",
+              unit="USD", end="2022-06-30")
+    rows = acme_rows() + acme_interim_rows() + [
+        dict(concept="CommercialPaper", val=3_000_000, **q3),
+        dict(concept="LongTermDebtCurrent", val=2_000_000, **q3)]
+    seed_tickers(tmp_path / "data" / "cache", [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(tmp_path / "data" / "cache", cik=ACME_CIK, name="Acme Corp", ticker="ACME",
+             sic="3571", facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    from valor.cli import build_context
+    from valor.config import load_config
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        interim = ctx.store.facts("sec:0000999999", interim=True)
+    finally:
+        ctx.store.close()
+    [debt] = [f for f in interim if f.line_item == "st_debt" and f.period_end == "2022-06-30"]
+    assert debt.value == Decimal(5_000_000) and Flag.INTERIM in debt.flags
+    assert "derived" in debt.detail
+
+
+def test_fetch_tells_the_interim_sum_what_the_annual_reports_tag(capsys, tmp_path):
+    from factories import acme_interim_rows
+    q3 = dict(accn="0000999999-22-000003", fy=2022, filed="2022-08-01", fp="Q3", form="10-Q",
+              unit="USD", end="2022-06-30")
+    rows = acme_rows() + acme_interim_rows() + [
+        dict(concept="CommercialPaper", val=3_000_000, **q3),
+        dict(concept="LongTermDebtCurrent", val=2_000_000, **q3),
+        dict(concept="OtherShortTermBorrowings", val=400_000, accn=ACCN[2021], fy=2021,
+             filed=FILED[2021], unit="USD", end="2021-09-30")]
+    seed_tickers(tmp_path / "data" / "cache", [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(tmp_path / "data" / "cache", cik=ACME_CIK, name="Acme Corp", ticker="ACME",
+             sic="3571", facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    from valor.cli import build_context
+    from valor.config import load_config
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        interim = ctx.store.facts("sec:0000999999", interim=True)
+    finally:
+        ctx.store.close()
+    [debt] = [f for f in interim if f.line_item == "st_debt" and f.period_end == "2022-06-30"]
+    assert debt.detail["absent"] == ["st_borrowings_other"] and Flag.JUDGEMENT in debt.flags
+
+
+def test_pipeline_wires_interim_tagging_into_the_annual_derivation(capsys, tmp_path):
+    from factories import acme_interim_rows
+    q3 = dict(accn="0000999999-22-000003", fy=2022, filed="2022-08-01", fp="Q3", form="10-Q",
+              unit="USD", end="2022-06-30")
+    rows = acme_rows() + acme_interim_rows() + [
+        dict(concept="CommercialPaper", val=3_000_000, **q3),  # tagged only in interim data
+        dict(concept="LongTermDebtCurrent", val=7_000_000, accn=ACCN[2021], fy=2021,
+             filed=FILED[2021], unit="USD", end="2021-09-30")]
+    seed_tickers(tmp_path / "data" / "cache", [(ACME_CIK, "ACME", "Acme Corp")])
+    seed_sec(tmp_path / "data" / "cache", cik=ACME_CIK, name="Acme Corp", ticker="ACME",
+             sic="3571", facts=facts_payload(ACME_CIK, "Acme Corp", rows), filings=ACME_FILINGS)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    _, acc = run(capsys, env, "accounts", "ACME", "--years", "3")
+    lines = {line["line_item"]: line["values"] for line in acc["lines"]}
+    debt = lines["st_debt"]["2021"]
+    assert debt["value"] == "7000000" and debt["mark"] == "✓J"
+    assert debt["detail"]["absent"] == ["short_term_borrowings"]
+
+
+def test_fetch_records_the_present_of_the_company_for_the_market_metrics(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    from pathlib import Path
+
+    from valor.store import Store
+
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    try:
+        detail = store.company("ACME").detail
+    finally:
+        store.close()
+    assert detail["last_annual"] == {"accession": ACCN[2021], "filed": FILED[2021],
+                                     "period_end": "2021-09-30", "form": "10-K"}
+    assert detail["cover_count"] == {"status": "not_available"}
+    assert detail["basis_events"] == []
+    assert detail["basis_coverage"] == {"checked": ["asc842"], "years": [2019, 2021]}
+    assert detail["xbrl_lag"] is None
+
+
+def test_fetch_records_a_10q_that_the_submissions_list_and_the_facts_do_not_have_yet(
+        capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_acme(cache)
+    lagging = {"accessionNumber": "0000999999-22-000009", "filingDate": "2022-08-01",
+               "reportDate": "2022-06-30", "form": "10-Q", "primaryDocument": "q.htm"}
+    seed_sec(cache, cik=ACME_CIK, name="Acme Corp", ticker="ACME", sic="3571",
+             facts=facts_payload(ACME_CIK, "Acme Corp", acme_rows()),
+             filings=[*ACME_FILINGS, lagging])
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    run(capsys, env, "fetch", "ACME", "--years", "3")
+    from valor.store import Store
+
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    try:
+        detail = store.company("ACME").detail
+    finally:
+        store.close()
+    assert detail["xbrl_lag"] == {"form": "10-Q", "filed": "2022-08-01",
+                                  "accession": "0000999999-22-000009", "report_date": "2022-06-30"}
+
+
+def _stamp(env, **versions):
+    """Rewrite the versions a fetch stored, as if an older valor had fetched the company."""
+    from dataclasses import replace
+
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        company = ctx.store.company("ACME")
+        ctx.store.upsert_company(replace(company, detail={**company.detail, **versions}))
+    finally:
+        ctx.store.close()
+
+
+ANALYSIS = (("accounts", "ACME"), ("metrics", "ACME"), ("latest", "ACME"), ("graham", "ACME"),
+            ("report-tables", "ACME"), ("compare", "ACME", "ACME"))
+
+
+@pytest.mark.parametrize("stamp", [{"chart_version": "2026.1"}, {"mapping_version": "2026.1"},
+                                   {"chart_version": None}])
+@pytest.mark.parametrize("command", ANALYSIS, ids=lambda c: c[0])
+def test_data_stored_by_another_chart_or_mapping_is_refused_with_the_cure(
+        capsys, env, command, stamp):
+    run(capsys, env, "fetch", "ACME", "--years", "5")
+    _stamp(env, **stamp)
+    code, out = run(capsys, env, *command)
+    assert code == 1 and out["error"] == "stale_data"
+    assert out["message"].startswith("run valor fetch")
+    assert "data stored by chart" in out["message"] and "mapping" in out["message"]
+    stamped = next(iter(stamp.values()))
+    assert str(stamped) in out["message"]  # the version the data was stored by
+
+
+def test_a_current_fetch_is_not_refused(capsys, env):
+    run(capsys, env, "fetch", "ACME", "--years", "5")
+    for command in ANALYSIS[:2]:
+        assert run(capsys, env, *command)[0] == 0
+
+
+def test_a_stale_peer_is_not_covered_and_the_comparison_goes_on(capsys, env):
+    from dataclasses import replace
+
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    run(capsys, env, "fetch", "ACME", "--years", "5")
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
+    try:
+        acme = ctx.store.company("ACME")
+        ctx.store.upsert_company(replace(acme, company_id="OLDCO", name="Old Co", ticker="OLDCO",
+                                         cik="0000000042", detail={**acme.detail, "tickers": ["OLDCO"],
+                                                                   "chart_version": "2026.1"}))
+    finally:
+        ctx.store.close()
+    code, out = run(capsys, env, "compare", "ACME", "OLDCO")
+    assert code == 0 and [c["name"] for c in out["companies"]] == ["Acme Corp"]
+    assert out["not_covered"][0]["company"] == "OLDCO"
+    assert out["not_covered"][0]["reason"].startswith("stale_data: run valor fetch")

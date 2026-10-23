@@ -8,19 +8,27 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 import traceback
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from decimal import Decimal
+from dataclasses import asdict, dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import valor.fx as fx
+import valor.quote as market
+from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
+from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError
+from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
+from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
 from valor.normalise import NormaliseError
 from valor.overrides import (
@@ -33,8 +41,9 @@ from valor.overrides import (
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
+from valor.report import report_tables, restrict_years
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
-from valor.store import AmbiguousCompany, Company, Store, StoreError
+from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100
@@ -99,6 +108,19 @@ def _resolve_stored(ctx: Context, ref: str) -> Company:
             for c in exc.matches]) from exc
     if company is None:
         raise CliError("not_fetched", f"{ref!r} has not been fetched yet: run `valor fetch {ref}`")
+    return company
+
+
+def _analysable(ctx: Context, ref: str) -> Company:
+    """A stored company whose figures were stored by the chart and the mapping running now. Data
+    stored by another version would be read against this chart: a line it did not have is taken
+    as not tagged, i.e. an assumed zero, without anything telling the reader to fetch again."""
+    company = _resolve_stored(ctx, ref)
+    stored = (company.detail or {}).get("chart_version"), (company.detail or {}).get("mapping_version")
+    if stored != (ctx.chart.version, ctx.mapping.version):
+        raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
+                                     f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
+                                     f"/ mapping {ctx.mapping.version})")
     return company
 
 
@@ -196,7 +218,7 @@ def _table(data: dict[str, Any]) -> str:
 
 
 def cmd_accounts(ctx: Context, args: argparse.Namespace) -> None:
-    data = _accounts(ctx, _resolve_stored(ctx, args.company), args.years)
+    data = _accounts(ctx, _analysable(ctx, args.company), args.years)
     print(_table(data)) if args.table else _emit(data)
 
 
@@ -305,6 +327,309 @@ def cmd_status(ctx: Context, args: argparse.Namespace) -> None:
     _emit({"companies": rows})
 
 
+_PLAIN_DECIMAL = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?")  # ASCII digits only: no exponent, no "_"
+_MAX_FIGURE_CHARS = 24  # a share price or a ratio never needs more
+
+
+def _decimal_arg(text: str, option: str) -> Decimal:
+    text = text.strip()
+    if len(text) > _MAX_FIGURE_CHARS:
+        raise CliError("usage", f"{option} is too long to be a price or a ratio")
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        raise CliError("usage", f"{option} must be a number, not {text!r}") from None
+    if not value.is_finite():  # Infinity would poison every ratio that divides by the price
+        raise CliError("usage", f"{option} must be a finite number, not {text!r}")
+    if not _PLAIN_DECIMAL.fullmatch(text):  # 1e999999999 would hang or overflow downstream
+        raise CliError("usage", f"{option} must be a plain decimal (digits and one point), "
+                                f"not {text!r}")
+    return value
+
+
+def _inferred_note(inference: str) -> str:
+    return (f" The date was INFERRED ({inference}): check that day really was a trading day (a "
+            "holiday is possible) before trusting it, and use the date of the close you read.")
+
+
+def _quote_hint(company: Company, decision: market.Decision, detail: dict[str, Any],
+                check: dict[str, Any], adr: Decimal | None) -> str | None:
+    """What to do next. It never repeats Alpha Vantage's figure: to confirm a price is to read it
+    somewhere else, not to copy it."""
+    seen = detail["sources"].get("alphavantage")
+    if decision.status == "single_source" and seen:
+        hint = (f"one source only, so no quote yet: Alpha Vantage gave the {seen['price_kind']} of "
+                f"{seen['price_date']} ({seen['currency']}); the figure is not repeated here on "
+                "purpose. Read that day's close on an independent source (Google Finance, or your "
+                "broker's screen, with the date and the currency shown) and type what it shows: "
+                f"valor quote {company.ticker} --price <close read there> --date {seen['price_date']} "
+                f"--currency {seen['currency']} --source \"Google Finance\""
+                + (f" --adr-ratio {adr:f}" if adr else ""))
+        if seen.get("date_inferred"):
+            hint += _inferred_note(seen["date_inference"])
+        return hint + "".join(f" ({note})" for note in detail["notes"])
+    if decision.status == "disagree" and check:
+        gap = Decimal(check["gap"]) * 100
+        hint = (f"what you typed differs from Alpha Vantage's close of that day by {gap:.1f} %: check "
+                "that you read the close of that day (not today's intraday price) in the same "
+                "currency, then repeat the command; Alpha Vantage's figure stays stored")
+        if check.get("date_inferred"):
+            hint += _inferred_note("the weekday before Alpha Vantage's latest trading day")
+        return hint
+    if decision.status == "manual" and check.get("date_inferred") and check.get("checked_against"):
+        return ("checked against an INFERRED date (Alpha Vantage did not date its previous close): "
+                "make sure that day was a trading day (a holiday is possible); otherwise treat the "
+                "price as not confirmed")
+    if decision.status == "manual" and check.get("checked_against") is None:
+        return (f"stored as your own reading, not checked against Alpha Vantage ({check['why']}): "
+                "it is a price of yours, not a confirmed quote")
+    return None
+
+
+def _ecb_fetcher(ctx: Context, today: date) -> CachedFetcher:
+    """The ECB data API needs no key: it is asked with its own User-Agent, not the SEC's (the global
+    check of the contact address still runs once in ``main``). The cache's day is the command's."""
+    return CachedFetcher(ctx.config.cache_dir, user_agent=fx.USER_AGENT,
+                         offline=ctx.config.offline, today=lambda: today)
+
+
+def cmd_fx(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: fetch the ECB daily series of the currencies and store them."""
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()  # the one clock of this command
+    try:
+        start = date.fromisoformat(args.start) if args.start else fx.default_start(today)
+    except ValueError:
+        raise CliError("usage", f"--from must be YYYY-MM-DD, not {args.start!r}") from None
+    if start > today:
+        raise CliError("usage", f"--from {start.isoformat()} is in the future")
+    codes = list(dict.fromkeys(c.upper() for c in args.currencies))
+    for code in codes:  # before any request: a typo must not leave half the list stored
+        if not fx.CURRENCY_CODE.fullmatch(code):
+            raise CliError("usage", f"{code!r} is not a three-letter currency code")
+    fetcher, results, failed, refused = _ecb_fetcher(ctx, today), [], False, False
+    for currency in codes:
+        if refused:  # the source said no: the rest are not asked, and the output says so
+            results.append({"currency": currency, "error": "source_unavailable:skipped after the "
+                                                           "source refused an earlier request"})
+            continue
+        try:
+            stored = fx.fetch_fx(fetcher, ctx.store, currency, start, today.isoformat())
+        except fx.FxError as exc:
+            results.append({"currency": currency, "error": str(exc)})
+            failed = True
+            refused = isinstance(exc, fx.FxRefused)
+            continue
+        window = (today - start).days
+        if stored.rows == 0 and currency != "EUR" and window > fx.STALE_DAYS:
+            # a window longer than a week always holds a publication: an empty answer is an outage
+            results.append({"currency": currency, "error": "source_unavailable:empty answer from "
+                                                           f"the ECB for a window of {window} days"})
+            failed = True
+            continue
+        rows = ctx.store.fx_rates(currency)
+        results.append({"currency": currency, "rows": len(rows),
+                        "first": rows[0][0].isoformat() if rows else None,
+                        "last": rows[-1][0].isoformat() if rows else None,
+                        "revised": [{"date": d.isoformat(), "old": f"{o:f}", "new": f"{n:f}"}
+                                    for d, o, n in stored.revised]})
+    if failed:
+        raise CliError("fx_failed", "some currencies could not be fetched: "
+                       + ", ".join(r["currency"] for r in results if "error" in r),
+                       currencies=results)
+    _emit({"currencies": results})
+
+
+def cmd_quote(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command. Without --price: ask Alpha Vantage for the close of the last completed session
+    and store it UNCHECKED (one source is not a quote). With --price: Josemi's own reading of that
+    close on an independent source, compared with the stored Alpha Vantage figure; if they agree it
+    is the quote. The read commands only read the latest stored quote."""
+    company = _resolve_stored(ctx, args.company)
+    adr = _decimal_arg(args.adr_ratio, "--adr-ratio") if args.adr_ratio is not None else None
+    stamp = market.now()
+    check: dict[str, Any] = {}
+    if args.price is None and any(v is not None for v in (args.date, args.currency, args.source)):
+        raise CliError("usage", "--date, --currency and --source only go with --price (the close "
+                                "you read on an independent source)")
+    try:
+        if args.price is not None:
+            absent = [o for o, v in (("--date", args.date), ("--currency", args.currency),
+                                     ("--source", args.source)) if not v]
+            if absent:
+                raise CliError("usage", "a price given by hand also needs " + ", ".join(absent)
+                               + " (--source is where you read it)")
+            try:
+                when = date.fromisoformat(args.date)
+            except ValueError:
+                raise CliError("usage", f"--date must be YYYY-MM-DD, not {args.date!r}") from None
+            if when > stamp.astimezone(market.EXCHANGE_TZ).date():
+                raise CliError("usage", f"--date {args.date} is in the future")
+            if re.sub(r"[^a-z]", "", args.source.lower()).find("alphavantage") >= 0:
+                raise CliError("usage", "Alpha Vantage is the source already stored: name an "
+                                        "independent one (Google Finance, your broker...)")
+            previous = ctx.store.latest_quote(company.company_id)
+            if (previous and previous.status in ("single_source", "disagree", "unavailable", "manual")
+                    and previous.adr_ratio is not None and adr != previous.adr_ratio):
+                raise CliError("usage", f"the previous step asked for --adr-ratio "
+                                        f"{previous.adr_ratio:f}: repeat it here (the close you read "
+                                        "is per ADS, and the price must be per ordinary share); "
+                                        "to change the ratio, run the first step again with it")
+            sources = dict(previous.detail.get("sources") or {}) if previous else {}
+            decision, check = market.confirm_by_hand(
+                _decimal_arg(args.price, "--price"), when, args.currency, args.source,
+                sources.get("alphavantage"), adr)
+            detail: dict[str, Any] = {"reason": decision.reason, "errors": {}, "notes": [],
+                                      "sources": sources, "given_by": "Josemi",
+                                      "confirmation": check}
+        else:
+            if not company.ticker:
+                raise CliError("no_ticker", f"{company.name} has no ticker to ask the source")
+            decision, detail = market.fetch_quote(
+                company.ticker, ctx.config.alpha_vantage_key, adr_ratio=adr,
+                offline=ctx.config.offline, at=stamp)
+    except market.QuoteError as exc:
+        raise CliError("usage", str(exc)) from exc
+    # microseconds: two runs within one second must not collide on the (company, fetched_at) key
+    row = QuoteRow(
+        company.company_id, stamp.isoformat(timespec="microseconds"), decision.status,
+        decision.price, decision.currency,
+        decision.price_date.isoformat() if decision.price_date else None,
+        decision.adr_ratio or adr,  # kept even without a price: the next step must repeat it
+        detail)
+    ctx.store.add_quote(row)
+    out: dict[str, Any] = {"company": company.name, "reporting_currency": company.currency,
+                           "quote": asdict(row)}
+    hint = _quote_hint(company, decision, detail, check, adr)
+    if hint:
+        out["hint"] = hint
+    _emit(out)
+
+
+def _fx_book(ctx: Context, company: Company, quote: QuoteRow | None) -> fx.FxBook:
+    wanted = {company.currency, quote.currency if quote else None} - {None}
+    return fx.FxBook.load(ctx.store, sorted(c for c in wanted if c))
+
+
+def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: every metric of the spec from the stored facts and the latest stored quote."""
+    company = _analysable(ctx, args.company)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = ctx.store.latest_quote(company.company_id)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(analyse(company, facts, quote, _fx_book(ctx, company, quote), years=args.years,
+                      today=today, fcf_window=args.fcf_window, lynch=args.lynch,
+                      cost_of_capital=_decimal_arg(args.cost_of_capital, "--cost-of-capital")))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: the latest interim period of a fetched company, from stored data only."""
+    company = _analysable(ctx, args.company)
+    annual = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+    quote = ctx.store.latest_quote(company.company_id)
+    try:
+        _emit(latest(company, annual, interim, quote, _fx_book(ctx, company, quote), ctx.chart,
+                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+def _entry(ctx: Context, company: Company) -> Entry:
+    quote = ctx.store.latest_quote(company.company_id)
+    return Entry(company, ctx.store.facts(company.company_id, source=Source.SEC_XBRL), quote,
+                 _fx_book(ctx, company, quote))
+
+
+def _peers(ctx: Context, own: Company, refs: Sequence[str]) -> tuple[list[Entry], list[dict[str, str]]]:
+    """The peers that are in the store and, for the others, the reason they are not covered. A peer
+    that is the company itself or is named twice is a duplicate; a ref given twice is listed once."""
+    entries: list[Entry] = []
+    not_covered: list[dict[str, str]] = []
+    seen = {own.company_id}
+    for ref in refs:
+        try:
+            peer = _analysable(ctx, ref)
+        except CliError as exc:
+            if exc.code == "ambiguous":  # a question for the user (exit code 2), not a gap
+                raise
+            if all(n["company"] != ref for n in not_covered):
+                not_covered.append({"company": ref, "reason": f"{exc.code}: {exc}"})
+            continue
+        if peer.company_id in seen:
+            not_covered.append({"company": ref, "reason": "duplicate"})
+            continue
+        seen.add(peer.company_id)
+        entries.append(_entry(ctx, peer))
+    return entries, not_covered
+
+
+def cmd_compare(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: the company and its peers side by side, from stored data only. A peer that
+    was never fetched (or that no stored data covers) appears as not covered, with the reason."""
+    own = _analysable(ctx, args.company)
+    peers, not_covered = _peers(ctx, own, args.peers)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(compare([_entry(ctx, own), *peers], not_covered, today=today))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+def _min_revenue(args: argparse.Namespace) -> Decimal:
+    minimum = _decimal_arg(args.min_revenue_eur, "--min-revenue-eur")
+    if minimum <= 0:
+        raise CliError("usage", f"--min-revenue-eur must be above zero, not {args.min_revenue_eur!r}")
+    return minimum
+
+
+def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: the seven defensive criteria of Graham from the stored figures, quote and
+    exchange rates. It never touches the network."""
+    company = _analysable(ctx, args.company)
+    minimum = _min_revenue(args)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    quote = ctx.store.latest_quote(company.company_id)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        _emit(graham(company, facts, quote, _fx_book(ctx, company, quote), today=today,
+                     min_revenue_eur=minimum))
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
+    """Read command: every table of the report as Markdown, from the same calls as ``metrics``,
+    ``graham``, ``latest`` and ``compare``, so that the note can be checked against it."""
+    company = _analysable(ctx, args.company)
+    minimum = _min_revenue(args)
+    main_entry = _entry(ctx, company)
+    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+    peers, not_covered = _peers(ctx, company, args.peers)
+    today = market.now().astimezone(market.EXCHANGE_TZ).date()
+    try:
+        analysis = analyse(company, main_entry.facts, main_entry.quote, main_entry.fx,
+                           years=args.years, today=today, fcf_window=args.fcf_window,
+                           lynch=args.lynch)
+        defensive = graham(company, main_entry.facts, main_entry.quote, main_entry.fx, today=today,
+                           min_revenue_eur=minimum)
+        recent = latest(company, main_entry.facts, interim, main_entry.quote, main_entry.fx,
+                        ctx.chart, ctx.mapping, today=today)
+        comparison = (compare([main_entry, *peers], not_covered, today=today)
+                      if args.peers else None)
+    except AnalysisError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
+    tables = report_tables(analysis, accounts, defensive, recent, comparison)
+    out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
+                           "markdown": "\n\n".join(tables.values())}
+    if not recent["available"]:
+        out["latest_note"] = recent["note"]
+    _emit(out)
+
+
 # ---- entry point -----------------------------------------------------------------------------
 
 
@@ -355,6 +680,54 @@ def build_parser() -> argparse.ArgumentParser:
                    help="-1 when the concept is tagged positive but is an outflow; default: the "
                         "sign convention of the chart line")
     s.set_defaults(func=cmd_override)
+    s = sub.add_parser("fx", help="fetch and store the ECB daily rates of some currencies")
+    s.add_argument("currencies", nargs="+")
+    s.add_argument("--from", dest="start", help="first day to fetch (default: eleven years back)")
+    s.set_defaults(func=cmd_fx)
+    s = sub.add_parser("quote", help="fetch and store the share price (one permitted source "
+                                     "today: confirm it with --price)")
+    s.add_argument("company")
+    s.add_argument("--price", help="the close you read on an independent source "
+                                   "(needs --date, --currency and --source)")
+    s.add_argument("--date", help="the date of that close, YYYY-MM-DD")
+    s.add_argument("--currency", help="its currency; GBp/GBX are read as pence")
+    s.add_argument("--source", help="where you read it, e.g. 'Google Finance' or your broker")
+    s.add_argument("--adr-ratio", help="ordinary shares per ADS: the price is divided by it")
+    s.set_defaults(func=cmd_quote)
+    s = sub.add_parser("metrics", help="the metrics of the spec, year by year, from stored data")
+    s.add_argument("company")
+    s.add_argument("--years", type=_years, default=10)
+    s.add_argument("--fcf-window", type=int,
+                   help="years of the normalised FCF chosen by judgement (7 or more); needs --lynch")
+    s.add_argument("--lynch", help="the Lynch category that justifies the window: "
+                                   + ", ".join(LYNCH_CATEGORIES))
+    s.add_argument("--cost-of-capital", default=format(COST_OF_CAPITAL, "f"),
+                   help=f"the rate the moat evidence is compared with, between 0 and 1 "
+                        f"(default {COST_OF_CAPITAL})")
+    s.set_defaults(func=cmd_metrics)
+    s = sub.add_parser("latest", help="the latest quarter, year to date and last twelve months")
+    s.add_argument("company")
+    s.set_defaults(func=cmd_latest)
+    s = sub.add_parser("compare", help="the company and its peers side by side, in euros")
+    s.add_argument("company")
+    s.add_argument("peers", nargs="+", help="companies already fetched")
+    s.set_defaults(func=cmd_compare)
+    s = sub.add_parser("graham", help="the seven defensive criteria of Graham, from stored data")
+    s.add_argument("company")
+    s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
+                   help="the size criterion, in millions of euros (default 2000)")
+    s.set_defaults(func=cmd_graham)
+    s = sub.add_parser("report-tables", help="every table of the report as deterministic Markdown")
+    s.add_argument("company")
+    s.add_argument("--peers", nargs="*", default=[],
+                   help="companies already fetched (an option here; `valor compare` takes them "
+                        "as arguments)")
+    s.add_argument("--years", type=_years, default=10)
+    s.add_argument("--fcf-window", type=int, help="as in `valor metrics`")
+    s.add_argument("--lynch", help="as in `valor metrics`")
+    s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
+                   help="as in `valor graham`")
+    s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     return p
@@ -365,35 +738,38 @@ def _is_on(value: str | None) -> bool:
 
 
 def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None],
-          **extra: Any) -> int:
-    _emit({"error": code, "message": redact(message, secrets), **extra})
+          tokens: Sequence[str | None] = (), **extra: Any) -> int:
+    _emit({"error": code, "message": redact(message, secrets, tokens), **extra})
     return exit_code
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
     environ = os.environ if env is None else env
     secrets: list[str | None] = [environ.get("VALOR_SEC_USER_AGENT")]
+    # exact tokens: seeded before the config is read, so an error raised while loading cannot leak
+    tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
     try:
         args = build_parser().parse_args(argv)
         config = load_config(env)
         secrets.append(config.sec_user_agent)
+        tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length
         ctx = build_context(config)
         try:
             args.func(ctx, args)
         finally:
             ctx.store.close()
     except CliError as exc:
-        return _fail(exc.code, str(exc), exc.exit_code, secrets, **exc.extra)
+        return _fail(exc.code, str(exc), exc.exit_code, secrets, tokens, **exc.extra)
     except OutOfScope as exc:
-        return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets)
+        return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets, tokens)
     except NoAnnualReports as exc:
-        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets)
+        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
     except tuple(ERROR_CODES) as exc:
-        return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets)
+        return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets, tokens)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
         if _is_on(environ.get("VALOR_DEBUG")):  # the usual JSON line, and the traceback beside it
-            print(redact(traceback.format_exc(), secrets), file=sys.stderr)
-        return _fail(INTERNAL, str(exc), EXIT_ERROR, secrets)
+            print(redact(traceback.format_exc(), secrets, tokens), file=sys.stderr)
+        return _fail(INTERNAL, str(exc), EXIT_ERROR, secrets, tokens)
     return EXIT_OK
 
 

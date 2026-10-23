@@ -1,15 +1,16 @@
 """The golden tables must be traceable to the filings: one SOURCES.md row per cell."""
 
+import json
 import os
 import re
 
 import pytest
-from golden_support import GOLDEN, golden_cache
+from golden_support import GOLDEN, cached_body, golden_cache
 from golden_tables import cells
 
 from valor.fixtures import find_statement_row
 from valor.http import CachedFetcher
-from valor.sec.client import SecClient
+from valor.sec.client import URL_FACTS, SecClient, pad_cik
 
 SOURCES = GOLDEN / "SOURCES.md"
 
@@ -102,28 +103,51 @@ def test_a_row_missing_not_found_or_stale_in_sources_md_fails():
 
 
 def frozen_filings(golden):
-    """ticker -> {(accession, period end)} of the 10-Ks in the frozen submissions (offline)."""
+    """ticker -> {(accession, period end)} of the 10-Ks in the frozen submissions (offline), and
+    "<ticker> 10-Q" -> the same for the 10-Qs. The frozen submissions list annual reports only
+    (``trim_submissions``), so a quarterly report is vouched for by the rows of the frozen company
+    facts, which keep the 10-Q ones."""
     out = {}
     for ticker, cik in sorted({(c.ticker, c.cik) for c in golden}):
-        client = SecClient(CachedFetcher(golden_cache(ticker), offline=True))
+        cache = golden_cache(ticker)
+        client = SecClient(CachedFetcher(cache, offline=True))
         out[ticker] = {(f.accession, str(f.report_date)) for f in client.submissions(cik).annual_filings()}
+        facts = json.loads(cached_body(cache, URL_FACTS.format(cik=pad_cik(cik))))
+        report_date: dict[str, str] = {}  # a 10-Q also tags comparatives: its period is the latest end
+        for concept in facts["facts"].get("us-gaap", {}).values():
+            for rows in concept["units"].values():
+                for row in rows:
+                    if row.get("form") == "10-Q":
+                        report_date[row["accn"]] = max(report_date.get(row["accn"], ""), row["end"])
+        out[f"{ticker} 10-Q"] = set(report_date.items())
     return out
 
 
 def provenance_problems(rows, golden, filings):
-    """What SOURCES.md claims about each cell that can be checked without the network: the 10-K
-    it names exists in the frozen submissions and is one the verifier may use for that cell (the
-    fiscal year's own, or a later one it allows: two years on for a restated figure), the
-    statement is one the line is read from, and the row is the one the table expects."""
+    """What SOURCES.md claims about each cell that can be checked without the network: the filing
+    it names exists in the frozen data (a 10-K in the submissions, a ``10-Q`` one in the company
+    facts) and is one the verifier may use for that cell (an annual cell: the fiscal year's own
+    10-K, or a later one it allows, two years on for a restated figure; a quarterly cell: the 10-Q
+    of its period end), the statement is one the line is read from, and the row is the one the
+    table expects."""
     by_key = {c.key: c for c in golden}
     out = []
     for key, parts in rows.items():
         cell = by_key.get(key)
-        match = re.fullmatch(r"(\d{10}-\d{2}-\d{6}) \((\d{4}-\d{2}-\d{2})\)", parts[4])
-        if not match or (match[1], match[2]) not in filings.get(key[0], set()):
-            out.append(f"{key}: the 10-K {parts[4]!r} is not in the frozen submissions")
-        elif cell and int(match[2][:4]) - cell.year not in cell.offsets:
-            out.append(f"{key}: the 10-K of {match[2]} is not one allowed for fiscal year "
+        match = re.fullmatch(r"(10-Q )?(\d{10}-\d{2}-\d{6}) \((\d{4}-\d{2}-\d{2})\)", parts[4])
+        quarterly = bool(match and match[1])
+        known = filings.get(f"{key[0]} 10-Q" if quarterly else key[0], set())
+        if not match or (match[2], match[3]) not in known:
+            what = ("10-Q {!r} is not in the frozen company facts" if quarterly
+                    else "10-K {!r} is not in the frozen submissions")
+            out.append(f"{key}: the " + what.format(parts[4]))
+        elif cell and bool(cell.period_end) != quarterly:
+            out.append(f"{key}: a {'quarterly' if cell.period_end else 'annual'} figure cannot "
+                       f"come from a {'10-Q' if quarterly else '10-K'}")
+        elif cell and quarterly and match[3] != cell.period_end:
+            out.append(f"{key}: the 10-Q of {match[3]} is not the one of {cell.period_end}")
+        elif cell and not quarterly and int(match[3][:4]) - cell.year not in cell.offsets:
+            out.append(f"{key}: the 10-K of {match[3]} is not one allowed for fiscal year "
                        f"{cell.year} (years after: {cell.offsets})")
         if cell and not re.search(cell.statement_heading, parts[5]):
             out.append(f"{key}: the statement {parts[5]!r} is not one of {cell.statement_heading}")
@@ -225,3 +249,81 @@ def test_a_restated_cell_accepts_only_the_report_two_years_on(offset, allowed):
     row = rows[cell.key]
     moved = {cell.key: [*row[:4], filing_of(filings, "KO", cell.year + offset), *row[5:]]}
     assert (provenance_problems(moved, golden, filings) == []) is allowed
+
+
+LEGACY_FILING = b"""<html><body>
+<p><font>The Company's loans and notes payable were 55,555 at the end of the year, as shown in
+the CONSOLIDATED BALANCE SHEETS and explained in the notes below.</font></p>
+<table><tr><td>Narrative table</td><td>66,666</td></tr></table>
+<p><font>CONSOLIDATED BALANCE SHEETS</font></p>
+<table><tr><td>Loans and notes payable</td><td>$</td><td>13,205</td></tr></table>
+</body></html>"""
+
+
+def test_find_statement_row_reads_a_heading_set_in_a_font_element():
+    # Pre-2019 filings are not inline XBRL: their headings sit in <font>, not in p/div/span
+    assert find_statement_row(LEGACY_FILING, "13,205") == (
+        "CONSOLIDATED BALANCE SHEETS", "Loans and notes payable")
+
+
+def test_find_statement_row_ignores_a_font_sentence_that_only_mentions_a_statement():
+    # a long narrative sentence in <font> is not a heading, so the table after it is not read
+    assert find_statement_row(LEGACY_FILING, "66,666") is None
+
+
+def test_find_statement_row_reads_a_heading_wrapped_in_bold_inside_a_font_element():
+    bold = (b"<html><body><p><font><b>CONSOLIDATED BALANCE SHEETS</b></font></p>"
+            b"<table><tr><td>Loans and notes payable</td><td>13,205</td></tr></table>"
+            b"</body></html>")
+    assert find_statement_row(bold, "13,205") == (
+        "CONSOLIDATED BALANCE SHEETS", "Loans and notes payable")
+    long_sentence = bold.replace(b"CONSOLIDATED BALANCE SHEETS", b"As shown in the CONSOLIDATED "
+                                 b"BALANCE SHEETS and explained at length in the notes "
+                                 b"to the statements that follow it")
+    assert find_statement_row(long_sentence, "13,205") is None
+
+
+def test_a_statement_heading_matches_whatever_its_case_or_a_condensed_prefix():
+    from golden_tables import STATEMENT_HEADINGS
+
+    for kind, printed in (("income", "Consolidated Statements of Income"),
+                          ("income", "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)"),
+                          ("balance", "Condensed Consolidated Balance Sheets (Unaudited)"),
+                          ("cash", "Consolidated Statements of Cash Flows")):
+        assert re.search(STATEMENT_HEADINGS[kind], printed), (kind, printed)
+    for printed in ("CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME",
+                    "CONSOLIDATED STATEMENTS OF STOCKHOLDERS EQUITY"):
+        assert not any(re.search(pattern, printed) for pattern in STATEMENT_HEADINGS.values())
+    assert not re.search(STATEMENT_HEADINGS["cash"], "CONSOLIDATED BALANCE SHEETS")
+
+
+def test_every_line_of_the_golden_tables_has_a_statement_to_be_read_from():
+    from golden_tables import STATEMENT_KIND
+
+    assert {c.line for c in cells()} <= set(STATEMENT_KIND)
+
+
+def test_an_invented_or_misplaced_10q_in_sources_md_is_caught():
+    golden = list(cells())
+    rows = sources_rows()
+    filings = frozen_filings(golden)
+    apple_q = {c.period_end: c for c in golden if c.period_end and c.ticker == "AAPL"
+               and c.line == "cfo"}
+    third, second = apple_q["2026-06-27"], apple_q["2026-03-28"]
+    assert rows[third.key][4].startswith("10-Q ")
+    assert provenance_problems({third.key: rows[third.key]}, golden, filings) == []
+    # a 10-Q that does not exist, the 10-Q of another period, and an annual report as a quarterly
+    # source are three different mistakes, each caught
+    invented = {third.key: [*rows[third.key][:4], f"10-Q 0000000000-00-000000 ({third.period_end})",
+                            *rows[third.key][5:]]}
+    assert any("not in the frozen company facts" in p
+               for p in provenance_problems(invented, golden, filings))
+    other = {second.key: [*rows[second.key][:4], rows[third.key][4], *rows[second.key][5:]]}
+    assert any("is not the one of" in p for p in provenance_problems(other, golden, filings))
+    annual = {third.key: [*rows[third.key][:4], filing_of(filings, "AAPL", 2025),
+                          *rows[third.key][5:]]}
+    assert any("cannot come from a 10-K" in p for p in provenance_problems(annual, golden, filings))
+    # ...and a 10-Q cannot vouch for an annual figure
+    plain = next(c for c in golden if c.key == ("AAPL", "revenue", 2021))
+    wrong = {plain.key: [*rows[plain.key][:4], rows[third.key][4], *rows[plain.key][5:]]}
+    assert any("cannot come from a 10-Q" in p for p in provenance_problems(wrong, golden, filings))

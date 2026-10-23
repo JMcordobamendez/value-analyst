@@ -87,3 +87,26 @@ agree) but is listed as `dissent`, and the Ficha says so.
   `spikes/quotes_probe.py`, moved into `src/valor/` with their tests. Plan 2 is not written until
   Josemi either provides the keys/second source or accepts `quote: null` for these markets.
 - The Ficha shows for each quote: price, currency, exchange, sources, date.
+
+## Implementation in Plan 2 (2026-10-21)
+
+- One source only (Alpha Vantage), by Josemi's decision: its close is stored unchecked
+  (`single_source`, no price) and becomes the quote only when he types the close he read, for the
+  same day and currency, on an independent source (Google Finance, his broker) and it agrees within
+  1 % (`confirm_by_hand`). The figure is never echoed back to be copied.
+- The price is the close of the last completed session from `TIME_SERIES_DAILY` (no `outputsize` is sent: compact is the documented default),
+  not `GLOBAL_QUOTE.price` (which can be intraday); `GLOBAL_QUOTE.previous close` is only the fallback
+  if the free key is refused the daily series. Whether the free plan serves the daily series is still
+  open: the first real `valor quote` settles it.
+- `decide` compares the first two sources that answered; a third is ignored (no `dissent` list yet): it
+  arrives with a second adapter in Plan 5.
+- `valor quote` sends no `outputsize` on `TIME_SERIES_DAILY` (compact is the documented default). On
+  2026-10-22 the public `demo` key refused the request with `outputsize=compact` spelled out, answering
+  with the "The **demo** API key is for demo purposes only…" text, and served the same compact series
+  without it; so production, the documentation example and the golden fixture are one request. This says
+  nothing about the free tier: whether a real free key is served the daily series is still settled only by
+  the first live `valor quote` with Josemi's key (if refused as a premium endpoint, the `GLOBAL_QUOTE`
+  fallback runs).
+- On that fallback the date is inferred (the weekday before the latest trading day): the stored row has
+  `date_inferred: true`, and a hand confirmation against it records the fact in `detail.confirmation`
+  (`date_inferred`, and `checked_against` says so); it is never presented as a plain same-date comparison.

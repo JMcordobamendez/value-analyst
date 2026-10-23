@@ -6,7 +6,8 @@ import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -104,7 +105,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS override_key
 """
 
 
-MIGRATIONS: list[str] = [SCHEMA_V1]
+# Plan 2: market data, written by `valor quote` and `valor fx` and read by the metrics. A quote row
+# is never updated: the latest fetch is the current quote, even when it failed (price NULL).
+SCHEMA_V2 = """
+CREATE TABLE IF NOT EXISTS quote (
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    fetched_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    price TEXT,
+    currency TEXT,
+    price_date TEXT,
+    adr_ratio TEXT,
+    detail TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (company_id, fetched_at)
+);
+-- ECB reference rates: units of ``currency`` per 1 EUR, one row per business day.
+CREATE TABLE IF NOT EXISTS fx_rate (
+    currency TEXT NOT NULL,
+    rate_date TEXT NOT NULL,
+    rate TEXT NOT NULL,
+    fetched_on TEXT NOT NULL,
+    PRIMARY KEY (currency, rate_date)
+);
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2]
 
 
 class StoreError(Exception):
@@ -161,6 +186,21 @@ def _writing() -> Iterator[None]:
         if "locked" in str(exc):
             raise StoreError("another valor command is writing; try again in a moment") from exc
         raise
+
+
+@dataclass(frozen=True)
+class QuoteRow:
+    """One fetch of a share price. ``price`` is per ordinary share, in major currency units
+    (pounds, not pence), after the ADR ratio; it is None when the fetch gave no checked price."""
+
+    company_id: str
+    fetched_at: str  # ISO timestamp, UTC
+    status: str  # agreed | manual | disagree | single_source | unavailable
+    price: Decimal | None = None
+    currency: str | None = None
+    price_date: str | None = None
+    adr_ratio: Decimal | None = None
+    detail: dict[str, Any] = field(default_factory=dict)
 
 
 class Store:
@@ -348,6 +388,55 @@ class Store:
             "SELECT * FROM gap WHERE company_id = ? ORDER BY concept, period_end", (company_id,)
         ).fetchall()
         return [dict(r) for r in rows]
+
+    # ---- fx rates --------------------------------------------------------------------------
+
+    def replace_fx(self, currency: str, rows: Iterable[tuple[date, Decimal]],
+                   fetched_on: str) -> list[tuple[date, Decimal, Decimal]]:
+        """Insert the daily rows of one currency (units per 1 EUR) and overwrite the ones whose rate
+        changed. A row that comes back with the same rate is left alone (it keeps its ``fetched_on``).
+        Returns the revisions, ``(date, old, new)``: the caller must say that a past rate moved."""
+        rows = list(rows)
+        old = dict(self.fx_rates(currency))
+        revised = [(d, old[d], r) for d, r in rows if d in old and old[d] != r]
+        data = [(currency, d.isoformat(), format(r, "f"), fetched_on)
+                for d, r in rows if d not in old or old[d] != r]
+        with self.transaction() as db:
+            db.executemany(
+                "INSERT OR REPLACE INTO fx_rate (currency, rate_date, rate, fetched_on) "
+                "VALUES (?,?,?,?)", data)
+        return revised
+
+    def fx_rates(self, currency: str) -> list[tuple[date, Decimal]]:
+        rows = self.conn.execute(
+            "SELECT rate_date, rate FROM fx_rate WHERE currency = ? ORDER BY rate_date",
+            (currency,)).fetchall()
+        return [(date.fromisoformat(r["rate_date"]), Decimal(r["rate"])) for r in rows]
+
+    # ---- quotes ----------------------------------------------------------------------------
+
+    def add_quote(self, q: QuoteRow) -> None:
+        with self.transaction() as db:
+            db.execute(
+                """INSERT INTO quote (company_id, fetched_at, status, price, currency,
+                       price_date, adr_ratio, detail) VALUES (?,?,?,?,?,?,?,?)""",
+                (q.company_id, q.fetched_at, q.status,
+                 None if q.price is None else format(q.price, "f"), q.currency, q.price_date,
+                 None if q.adr_ratio is None else format(q.adr_ratio, "f"),
+                 json.dumps(q.detail, default=str, sort_keys=True)))
+
+    def latest_quote(self, company_id: str) -> QuoteRow | None:
+        """The most recent fetch, whatever its outcome: a failed one is not skipped."""
+        row = self.conn.execute(
+            "SELECT * FROM quote WHERE company_id = ? ORDER BY fetched_at DESC LIMIT 1",
+            (company_id,)).fetchone()
+        if row is None:
+            return None
+        return QuoteRow(
+            row["company_id"], row["fetched_at"], row["status"],
+            None if row["price"] is None else Decimal(row["price"]), row["currency"],
+            row["price_date"], None if row["adr_ratio"] is None else Decimal(row["adr_ratio"]),
+            json.loads(row["detail"]))
 
 
 def _company(row: sqlite3.Row) -> Company:

@@ -1,0 +1,667 @@
+"""The tables of the report as Markdown, deterministic and in Spanish formatting.
+
+Everything here is a pure function of the engine's own answers (``analyse``, ``graham``,
+``latest``, ``compare`` and the accounts), so the same stored data always gives the same bytes:
+``check-note`` (Plan 3) compares the tables of a note against this output byte for byte. A
+table is wrapped in two HTML comments naming it (the anchors), carries its caption with the
+units, shows a mark beside every figure and a numbered footnote for every figure that is not
+there (``—``), with the reason.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection, Iterable, Sequence
+from decimal import ROUND_HALF_UP, Context, Decimal
+from typing import Any
+
+from valor.marks import BASIS_UNKNOWN, mark_of
+from valor.model import Status
+
+MILLION = Decimal(1_000_000)
+PERCENT = Decimal("0.01")  # a fraction is shown as a percentage by dividing by it
+NO_VALUE = "—"
+
+# ``restatements``, ``latest_*`` and ``compare`` exist only when there is something to show.
+TABLE_ORDER = (
+    "summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
+    "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
+    "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "graham",
+    "compare")
+
+ASC606_YEAR = 2018
+ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
+               "las cifras de ingresos, y las que se calculan con ellas, pueden no ser comparables "
+               "entre antes y después")
+STDEV_NOTE = ("Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
+              "muestra de la historia de la empresa")
+YEAR_IN_INPUT = re.compile(r"@(\d{4})")
+# An enterprise value at or below zero: ``denominator<=0:<name of the EV>`` (or the same reason
+# carried by a figure computed from it). The name of an EV has ``ev`` as a whole word of its own.
+EV_NOT_POSITIVE = re.compile(r"denominator<=0:(?:[a-z]+_)*ev(?:_[a-z]+)*(?![a-z])")
+# Reasons that say a year is not there, not why a whole line is: left out of the omitted-line note.
+PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year")
+
+
+def clean(text: str) -> str:
+    """A reason or a name from the engine as one line of Markdown that cannot close an anchor."""
+    return " ".join(str(text).split()).replace("<!--", "&lt;!--")
+
+
+def spanish(value: Decimal, places: int) -> str:
+    """1234567.891 with one place is ``1.234.567,9``: decimal comma, dot for thousands, ties up.
+    A value that is not zero but rounds to it is ``<0,1`` (``-<0,1``), never a false ``0,0``."""
+    quantum = Decimal(1).scaleb(-places)
+    rounded = value.quantize(quantum, rounding=ROUND_HALF_UP,
+                             context=Context(prec=max(28, value.adjusted() + places + 2)))
+    if value != 0 and rounded == 0:
+        return ("-" if value < 0 else "") + "<" + spanish(quantum, places)
+    sign = "-" if rounded < 0 else ""
+    digits = "".join(map(str, rounded.as_tuple().digits)).rjust(places + 1, "0")
+    whole, fraction = (digits[:-places], digits[-places:]) if places else (digits, "")
+    grouped = f"{int(whole):,}".replace(",", ".")  # exact for any size, unlike Decimal's formatting
+    return sign + grouped + ("," + fraction if places else "")
+
+
+def crosses_asc606(years: Iterable[int]) -> bool:
+    """True if the years start before ASC 606 (2018) and reach it; a window that starts in 2018
+    is already all on the new basis. Only the visible warning: whether a company adjusted its
+    figures is for the accounting-policy reading (Plan 4)."""
+    found = list(years)
+    return bool(found) and min(found) < ASC606_YEAR <= max(found)
+
+
+def asc606_extra(years: Iterable[int]) -> list[str]:
+    return [ASC606_NOTE] if crosses_asc606(years) else []
+
+
+def cell_years(cell: dict[str, Any] | None) -> set[int]:
+    """The fiscal years a figure draws on: its window (``detail.years_used``) and the ``@year`` of
+    the inputs it was computed from. A figure with no year in its trace (the price, the market
+    cap) or with no value has none."""
+    if cell is None or cell.get("value") is None:
+        return set()
+    years = {int(y) for y in (cell.get("detail") or {}).get("years_used", ())}
+    for text in cell.get("inputs", ()):
+        years.update(int(y) for y in YEAR_IN_INPUT.findall(text))
+    return years
+
+
+# How a figure is shown: (scale applied to the value, decimals, suffix).
+KINDS: dict[str, tuple[Decimal, int, str]] = {
+    "millions": (MILLION, 1, ""), "pct": (PERCENT, 1, " %"), "times": (Decimal(1), 1, "x"),
+    "plain": (Decimal(1), 2, ""), "int": (Decimal(1), 0, ""),
+    # a negative net debt is net cash: shown as such, with its absolute value
+    "net_millions": (MILLION, 1, ""), "net_times": (Decimal(1), 1, "x")}
+NET_CASH = "Caja neta"
+ASSUMED_ZERO = "assumed_zero:"
+DERIVED = "derived:"  # the note of an interim figure the engine computed (``latest``)
+DIFFERENCE = re.compile(r"derived:(\d+)m-(\d+)m")  # a quarter as one year-to-date less another
+NO_PRINCIPAL = "lease_principal_not_tagged"  # the note of ``capex.lease_principal``
+NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
+                     "arrendamientos financieros y se toma como 0")
+BY_IDENTITY = "calculada por identidad contable"
+BY_SUM = "calculada como suma de filas del balance"
+UNIT_KIND = {"currency": "millions", "per_share": "plain", "shares": "millions"}
+
+
+class Notes:
+    """The numbered footnotes of one table: one per distinct reason, in order of appearance."""
+
+    def __init__(self) -> None:
+        self.items: list[str] = []
+
+    def ref(self, reason: str | None) -> int:
+        text = clean(reason or "no_reason")
+        if EV_NOT_POSITIVE.search(text):
+            text += " (EV <= 0)"
+        if text not in self.items:
+            self.items.append(text)
+        return self.items.index(text) + 1
+
+
+def _computed(cell: dict[str, Any]) -> list[str]:
+    """What the engine itself computed in a figure that would otherwise look filed: a quarter taken
+    as a year-to-date less the previous one, or a line the filer does not print that its other
+    lines imply (an accounting identity, a sum of rows). Each kind once."""
+    texts = []
+    for note in cell.get("notes", ()):
+        if difference := DIFFERENCE.fullmatch(note):
+            texts.append(f"calculada: {difference[1]}M − {difference[2]}M")
+        elif note.startswith(DERIVED):
+            texts.append(BY_IDENTITY)
+    how = (cell.get("detail") or {}).get("derived")
+    if how:
+        texts.append(BY_IDENTITY if str(how).startswith("accounting identity") else BY_SUM)
+    return list(dict.fromkeys(texts))
+
+
+def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
+    """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
+    engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
+    one the engine computed (a difference of year-to-date figures, an identity, a sum)."""
+    if cell is None or cell.get("value") is None:
+        return f"{NO_VALUE} [{notes.ref(cell.get('reason') if cell else 'not_computed')}]"
+    scale, places, suffix = KINDS[kind]
+    value, prefix = Decimal(str(cell["value"])) / scale, ""
+    if kind.startswith("net_") and value < 0:
+        value, prefix = -value, f"{NET_CASH} "
+    text = f"{prefix}{spanish(value, places)}{suffix} {cell['mark']}"
+    zeros = list(dict.fromkeys(note[len(ASSUMED_ZERO):].split("@")[0]
+                               for note in cell.get("notes", ()) if note.startswith(ASSUMED_ZERO)))
+    if zeros:  # a zero the engine put in where the filer gave nothing: said, never plain
+        text += f" [{notes.ref('tratada como 0: ' + ', '.join(zeros))}]"
+    if NO_PRINCIPAL in cell.get("notes", ()):  # a zero that hides a payment: judged, and said
+        text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
+    if computed := _computed(cell):  # computed by the engine: not an official figure as printed
+        text += f" [{notes.ref('; '.join(computed))}]"
+    return text
+
+
+def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequence[str]],
+          notes: Notes, extra: Sequence[str] = (), text_columns: Collection[int] = ()) -> str:
+    """The first column and the ``text_columns`` (by index) are left-aligned (``---``); every
+    other column holds figures and is right-aligned (``---:``)."""
+    aligns = ["---" if i == 0 or i in text_columns else "---:" for i in range(len(header))]
+    out = [f"<!-- valor-table:{name} -->", f"**{caption}**", "",
+           "| " + " | ".join(header) + " |", "|" + "|".join(aligns) + "|"]
+    out += ["| " + " | ".join(row) + " |" for row in rows]
+    if notes.items or extra:
+        out.append("")
+        out += [f"- [{i}] {text}" for i, text in enumerate(notes.items, start=1)]
+        out += [f"- {text}" for text in extra]
+    out.append(f"<!-- /valor-table:{name} -->")
+    return "\n".join(out)
+
+
+# ---- the summary figures ---------------------------------------------------------------------
+
+WINDOW_NOMINAL = {"last5": "5 años", "full": "periodo completo", "judgement": "ventana por criterio"}
+
+
+def years_text(n: int) -> str:
+    return f"{n} año" if n == 1 else f"{n} años"
+
+
+def window_label(base: str, window: str, cell: dict[str, Any] | None) -> str:
+    """The label of a mean or a yield over a window, with the years it actually used: the last five
+    of a four-year history are four. A figure that is not there (or has no trace of its years)
+    shows the window by name."""
+    used = ((cell or {}).get("detail") or {}).get("years_used") if (
+        cell and cell.get("value") is not None) else None
+    if used is None:
+        return f"{base} ({WINDOW_NOMINAL[window]})"
+    span = years_text(len(used)) if used else "sin años"  # a figure with a value and no years
+    if window == "last5":
+        return f"{base} ({span})"
+    return f"{base} ({WINDOW_NOMINAL[window]}, {span})"
+
+
+def summary_figures(analysis: dict[str, Any]) -> str:
+    last = str(analysis["latest_balance"]["fiscal_year"])
+    series, market, avg = analysis["series"], analysis["market"], analysis["averages"]
+    roce, roic = avg["roce"]["last5"], avg["roic"]["last5"]
+    fcf_adj = market["yields"].get("fcf_yield_adjusted_last5")
+    fcf_con = market["yields"].get("fcf_yield_conservative_last5")
+    adjusted_row = (window_label("Rentabilidad FCF sobre VE ajustado", "last5", fcf_adj), fcf_adj)
+    conservative_row = (window_label("Rentabilidad FCF sobre VE conservador", "last5", fcf_con),
+                        fcf_con)
+    picks: list[tuple[str, str, dict[str, Any] | None]] = [
+        (window_label("ROCE medio", "last5", roce), "pct", roce),
+        (window_label("ROIC medio", "last5", roic), "pct", roic),
+        (adjusted_row[0], "pct", fcf_adj), (conservative_row[0], "pct", fcf_con),
+        ("Deuda financiera neta / EBIT", "net_times", series["solidity"]["net_debt_ebit"][last]),
+        ("Cobertura de intereses", "times", series["solidity"]["interest_cover"][last]),
+        ("Ventas, CAGR 10 años", "pct", series["growth"]["revenue_cagr10"][last]),
+        ("BPA diluido, CAGR 10 años", "pct", series["growth"]["eps_diluted_cagr10"][last])]
+    notes = Notes()
+    rows = [[label, figure(cell, kind, notes)] for label, kind, cell in picks]
+    years = set().union(*(cell_years(cell) for _, _, cell in picks))
+    ev_based = [adjusted_row, conservative_row]  # the two yields over an EV
+    extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
+               if any((c or {}).get("value") is not None for _, c in ev_based) else []),
+             *_balance_lines(ev_based), *asc606_extra(years)]
+    return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
+                 notes, extra)
+
+
+# ---- the accounts and the metrics, line by years ---------------------------------------------
+
+STATEMENTS = (("accounts_is", "is", "Cuenta de resultados"), ("accounts_bs", "bs", "Balance"),
+              ("accounts_cf", "cf", "Flujo de caja"))
+SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share count cannot rule out "
+                 "a split after the last annual report)")  # the line `valor accounts --table` prints
+
+
+def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
+    """The line named in the note of omitted lines; when the engine gave a reason other than a plain
+    absence (an ambiguous concept, say) the reason goes with it, so the gap is not silent."""
+    reasons = dict.fromkeys(clean(c["reason"]) for c in cells
+                            if c and c.get("reason") and c["reason"] not in PLAIN_ABSENCE)
+    return f"{item} ({'; '.join(reasons)})" if reasons else item
+
+
+def _units(accounts: dict[str, Any], lines: Iterable[dict[str, Any]]) -> str:
+    unit = f"millones de {accounts['currency']}, salvo por acción"
+    if any(line["unit"] == "shares" for line in lines):  # the shares are counted in millions too
+        unit += "; acciones en millones"
+    return unit
+
+
+def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
+    years = [str(y) for y in accounts["fiscal_years"]]
+    out = {}
+    for name, statement, title in STATEMENTS:
+        notes, rows, omitted = Notes(), [], []
+        shown = [line for line in accounts["lines"] if line["statement"] == statement]
+        for line in shown:
+            cells = [line["values"].get(y) for y in years]
+            if all(c is None or c["value"] is None for c in cells):
+                omitted.append(_omitted_name(line["label"], cells))
+                continue
+            kind = UNIT_KIND[line["unit"]]
+            rows.append([line["label"], *(figure(c, kind, notes) for c in cells)])
+        extra = [f"Sin dato en ningún año: {'; '.join(omitted)}"] if omitted else []
+        if statement == "is":  # the balance and the cash flow do not measure revenue
+            check = accounts.get("share_count_check", "ok")
+            if check != "ok":  # the ✓ of a per-share line would overstate it
+                extra.append(SPLIT_WARNING.format(check=clean(check)))
+            extra += asc606_extra(int(y) for y in years)
+        out[name] = table(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows,
+                          notes, extra)
+    return out
+
+
+def restatements_table(accounts: dict[str, Any]) -> str | None:
+    """One row per restated figure, with the original value and the two reports; ``None`` if no
+    figure was restated. What the record does not give is ``—`` with a footnote, like anywhere."""
+    notes, rows, shown = Notes(), [], []
+    for line in accounts["lines"]:
+        kind = UNIT_KIND[line["unit"]]
+        scale, places, _ = KINDS[kind]
+        for year in sorted(line["values"], key=int):
+            cell = line["values"][year]
+            if "restated" not in (cell.get("flags") or ()) or cell.get("value") is None:
+                continue
+            shown.append(line)
+            detail = cell.get("detail") or {}
+            original = detail.get("original_value")
+            as_printed = detail.get("original_as_printed")
+            if original is None and detail.get("original_basis_unknown") and as_printed is not None:
+                # the engine could not tell the per-share basis: the figure as the old report printed it
+                value = Decimal(str(as_printed))
+                original_text = (f"{spanish(value / scale, places)} "
+                                 f"{mark_of(value, Status.OFFICIAL, (BASIS_UNKNOWN,))} "
+                                 f"[{notes.ref('original_basis_unknown')}]")
+            elif original is None:
+                original_text = f"{NO_VALUE} [{notes.ref('original_value_not_recorded')}]"
+            else:
+                value = Decimal(str(original))
+                original_text = f"{spanish(value / scale, places)} {mark_of(value, Status.OFFICIAL, ())}"
+            rows.append([
+                line["label"], year, original_text, figure(cell, kind, notes),
+                clean(detail["original_document"]) if detail.get("original_document")
+                else f"{NO_VALUE} [{notes.ref('original_document_not_recorded')}]",
+                clean(detail["restated_in"]) if detail.get("restated_in")
+                else f"{NO_VALUE} [{notes.ref('restated_in_not_recorded')}]"])
+    if not rows:
+        return None
+    extra = ["Original: el valor del primer informe en que aparece; vigente: el del informe más "
+             "reciente, con su marca"]
+    return table("restatements",
+                 f"Cifras reexpresadas ({_units(accounts, shown)})",
+                 ["Línea", "Año", "Original", "Vigente", "Informe original", "Reexpresado en"],
+                 rows, notes, extra, text_columns=(4, 5))
+
+
+# (id in the answer of ``analyse``, label, how it is shown)
+METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
+    "metrics_returns": ("Rentabilidad", "returns", [
+        ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
+        ("roic_with_leases", "ROIC con arrendamientos", "pct"), ("tax_rate", "Tasa impositiva", "pct"),
+        ("gross_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct"),
+        ("net_margin", "Margen neto", "pct")]),
+    "metrics_cash": ("Caja", "cash", [
+        ("capex", "Capex", "millions"), ("maintenance_capex", "Capex de mantenimiento", "millions"),
+        ("fcf", "FCF", "millions"), ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
+        ("fcf_simple", "FCF simple", "millions"), ("fcf_minus_sbc", "FCF menos SBC", "millions"),
+        ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
+        ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
+    "metrics_solidity": ("Solidez", "solidity", [
+        ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
+        ("net_debt", "Deuda financiera neta", "net_millions"), ("leases", "Arrendamientos", "millions"),
+        ("net_debt_ebit", "Deuda neta / EBIT", "net_times"),
+        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "net_times"),
+        ("interest_cover", "Cobertura de intereses", "times"),
+        ("current_ratio", "Ratio corriente", "times"),
+        ("goodwill_equity", "Fondo de comercio / patrimonio", "pct"),
+        ("goodwill_assets", "Fondo de comercio / activos", "pct")]),
+    "metrics_growth": ("Crecimiento", "growth", [
+        ("revenue_yoy", "Ventas, variación anual", "pct"), ("ebit_yoy", "EBIT, variación anual", "pct"),
+        ("eps_diluted_yoy", "BPA, variación anual", "pct"), ("fcf_yoy", "FCF, variación anual", "pct"),
+        ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"), ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
+        ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
+        ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
+    "metrics_per_share": ("Por acción", "per_share", [
+        ("eps_diluted", "BPA diluido", "plain"), ("shares_diluted", "Acciones diluidas (M)", "millions"),
+        ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
+        ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
+}
+# The tables with a row that is revenue (margins, capex or SBC over sales, sales growth): the others
+# measure no revenue, so ASC 606 does not touch them.
+REVENUE_TABLES = ("metrics_returns", "metrics_cash", "metrics_growth")
+SHARES_WARNING = ("Por acción: {guard}; las cifras por acción de los informes no se mezclan con el "
+                  "precio y el PER se rechaza")
+
+
+def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
+    years = [str(y) for y in analysis["fiscal_years"]]
+    unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
+    guard = (analysis.get("market") or {}).get("per_share_guard")
+    out = {}
+    for name, (title, group, rows_def) in METRIC_GROUPS.items():
+        notes = Notes()
+        rows = [[label, *(figure(analysis["series"][group][key].get(y), kind, notes)
+                          for y in years)] for key, label, kind in rows_def]
+        extra = []
+        if name == "metrics_per_share" and guard:
+            extra.append(SHARES_WARNING.format(guard=clean(guard)))
+        if name in REVENUE_TABLES:
+            extra += asc606_extra(int(y) for y in years)
+        out[name] = table(name, f"{title} ({unit})", ["Métrica", *years], rows, notes, extra)
+    return out
+
+
+STABILITY_ROWS = (("revenue_growth", "Crecimiento de ventas"), ("ebit_margin", "Margen EBIT"),
+                  ("roic", "ROIC"))
+
+
+def stability_table(analysis: dict[str, Any]) -> str:
+    notes, rows, cells = Notes(), [], []
+    for key, label in STABILITY_ROWS:
+        parts = analysis["stability"][key]
+        cells += parts.values()
+        rows.append([label, *(figure(parts[part], "pct", notes) for part in ("stdev", "min", "max"))])
+    years = set().union(*(cell_years(c) for c in cells))
+    return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
+                 ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
+                 [STDEV_NOTE, *asc606_extra(years)])
+
+
+EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
+         "pension_associates": "con pensiones y asociadas", "conservative": "conservador"}
+YIELD_KIND_ES = {"adjusted": "ajustado", "adjusted_with_leases": "ajustado con arrendamientos",
+                 "conservative": "conservador"}
+PRICE_NOTES_ES = {
+    "price_given_by_hand": "precio dado a mano",
+    "price_checked": "contrastado con otra fuente",
+    "price_check_date_inferred": "contrastado con otra fuente, con la fecha inferida",
+    "price_not_checked": "sin contrastar con otra fuente",
+    "price_before_balance": "el precio es anterior al balance"}
+
+
+def _yield_label(key: str, cell: dict[str, Any] | None) -> str:
+    kind, window = key.removeprefix("fcf_yield_").rsplit("_", 1)
+    return window_label(f"Rentabilidad FCF sobre VE {YIELD_KIND_ES[kind]}", window, cell)
+
+
+def _price_line(analysis: dict[str, Any], cells: Iterable[dict[str, Any] | None]) -> list[str]:
+    """How the price was obtained and checked, the date of the quote and, if the latest filing is
+    not in the facts yet, that it is not."""
+    market = analysis["market"]
+    price, quote = market.get("price") or {}, market.get("quote") or {}
+    codes = [n for n in price.get("notes", ()) if n in PRICE_NOTES_ES]
+    if any("price_before_balance" in (c or {}).get("notes", ()) for c in cells):
+        codes.append("price_before_balance")
+    parts = [PRICE_NOTES_ES[n] for n in codes]
+    if quote.get("price_date"):
+        parts.insert(0, f"cotización del {quote['price_date']}")
+    out = [f"Precio: {'; '.join(parts)} ({', '.join(codes)})" if codes else
+           f"Precio: {'; '.join(parts)}"] if parts else []
+    lag = analysis.get("xbrl_lag")
+    if lag:
+        out.append(f"Datos pendientes: el {clean(lag['form'])} presentado el {clean(lag['filed'])} "
+                   "aún no está en los datos XBRL; las cifras "
+                   "de esta tabla parten del último informe cargado, anterior a ese")
+    return out
+
+
+def _balance_lines(ev_rows: Iterable[tuple[str, dict[str, Any] | None]]) -> list[str]:
+    """For each balance sheet date, the EV-based rows built on it and the lag in months between it
+    and the date of the quote."""
+    groups: dict[tuple[str, str | None], list[str]] = {}
+    for label, cell in ev_rows:
+        detail = (cell or {}).get("detail") or {}
+        if cell and cell.get("value") is not None and detail.get("balance_sheet_date"):
+            groups.setdefault((detail["balance_sheet_date"], detail.get("lag_months")),
+                              []).append(label)
+    out = []
+    for (date, lag), labels in groups.items():
+        lag_text = (f"desfase de {spanish(Decimal(lag), 1)} meses respecto al precio" if lag
+                    else "desfase respecto al precio no calculado")
+        out.append(f"Balance del {date} ({lag_text}): {'; '.join(labels)}")
+    return out
+
+
+def market_table(analysis: dict[str, Any]) -> str:
+    market, notes = analysis["market"], Notes()
+    last = analysis["latest_balance"]["fiscal_year"]
+    ev_rows = [(f"VE {EV_ES[key]} (M)", cell) for key, cell in market["ev"].items()]
+    ratio_rows = [(f"VE / EBIT ({last})", market["ratios"]["ev_ebit"])]
+    yield_rows = [(_yield_label(key, cell), cell) for key, cell in market["yields"].items()]
+    rows = [["Precio", figure(market["price"], "plain", notes)],
+            ["Capitalización (M)", figure(market["market_cap"], "millions", notes)],
+            *[[label, figure(cell, "millions", notes)] for label, cell in ev_rows],
+            [f"PER (BPA {last})", figure(market["ratios"]["per"], "times", notes)],
+            [ratio_rows[0][0], figure(ratio_rows[0][1], "times", notes)],
+            [f"Precio / valor contable ({last})", figure(market["ratios"]["price_book"], "times",
+                                                          notes)],
+            *[[label, figure(cell, "pct", notes)] for label, cell in yield_rows]]
+    cells = [market["price"], market["market_cap"], *market["ev"].values(),
+             *market["ratios"].values(), *market["yields"].values()]
+    years = set().union(*(cell_years(c) for c in cells))
+    ev_based = [*ev_rows, *ratio_rows, *yield_rows]
+    extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_balance_lines(ev_based),
+             *asc606_extra(years)]
+    return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
+                 rows, notes, extra)
+
+
+# ---- the latest period -----------------------------------------------------------------------
+
+LATEST_ROWS = (
+    ("revenue", "Ventas", "millions"), ("gross_profit", "Beneficio bruto", "millions"),
+    ("ebit", "EBIT", "millions"), ("net_profit_attrib", "Beneficio atribuible", "millions"),
+    ("cfo", "Caja operativa", "millions"), ("capex", "Capex", "millions"),
+    ("fcf_before_split", "FCF antes de la separación", "millions"),
+    ("gross_profit_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct"),
+    ("net_profit_attrib_margin", "Margen neto", "pct"))
+LTM_ROWS = 7  # the amounts: a margin is not built over the last twelve months
+
+
+def _span(period: dict[str, Any]) -> str:
+    return f"{period.get('start') or '?'}..{period.get('end') or '?'}"
+
+
+def _field(report: dict[str, Any], key: str) -> str:
+    """A datum of the interim report, or ``—`` if the record does not give it."""
+    return clean(report.get(key) or NO_VALUE)
+
+
+def _latest_comparison(name: str, title: str, block: dict[str, Any], report: dict[str, Any]) -> str:
+    notes = Notes()
+    rows = []
+    for key, label, kind in LATEST_ROWS:
+        cells = block["lines"][key]
+        change = cells.get("change")
+        rows.append([label, figure(cells["current"], kind, notes), figure(cells["prior"], kind, notes),
+                     figure(change, "pct", notes) if change else ""])
+    caption = (f"{title} {_span(block['period'])} frente a {_span(block['prior_period'])} "
+               f"(informe {_field(report, 'form')} {_field(report, 'filing_fp')}, presentado "
+               f"{_field(report, 'filed')}; cifras intermedias no auditadas)")
+    return table(name, caption, ["Línea", "Actual", "Año anterior", "Variación"], rows, notes)
+
+
+def latest_tables(latest: dict[str, Any]) -> dict[str, str]:
+    """The quarter, the year to date (if the report is not the first quarter) and the last twelve
+    months; none when there is no interim report."""
+    if not latest.get("available"):
+        return {}
+    report, notes = latest["report"], Notes()
+    out = {"latest_quarter": _latest_comparison("latest_quarter", "Trimestre",
+                                                latest["quarter"], report)}
+    if latest["year_to_date"]:
+        out["latest_ytd"] = _latest_comparison("latest_ytd", "Acumulado", latest["year_to_date"],
+                                               report)
+    ltm = latest["ltm"]
+    rows = [[label, figure(ltm["lines"][key], kind, notes)]
+            for key, label, kind in LATEST_ROWS[:LTM_ROWS]]
+    out["latest_ltm"] = table(
+        "latest_ltm", f"Últimos doce meses {_span(ltm['period'])} (millones de {latest['currency']})",
+        ["Línea", "LTM"], rows, notes)
+    return out
+
+
+# ---- Graham and the competition --------------------------------------------------------------
+
+VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido"}
+COVERED_VERDICT = "Cumple (cubierto)"
+# the figures each criterion rests on: (key in ``figures``, label, how it is shown); ``{c}`` is the
+# reporting currency
+GRAHAM_FIGURES: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "size": (("revenue_eur", "Ventas (M EUR)", "millions"),),
+    "liquidity": (("current_ratio", "Ratio corriente", "times"),
+                  ("long_term_debt", "Deuda a largo plazo (M {c})", "millions"),
+                  ("net_current_assets", "Activo corriente neto (M {c})", "millions")),
+    "eps_growth": (("eps_avg_start", "BPA medio inicial", "plain"),
+                   ("eps_avg_end", "BPA medio final", "plain")),
+    "per": (("per3", "PER sobre el BPA medio de 3 años", "times"),),
+    "price_book": (("price_book", "Precio / valor contable", "times"),
+                   ("per3", "PER sobre el BPA medio de 3 años", "times"))}
+PRICE_CRITERIA = ("per", "price_book")  # the verdicts that depend on the stored price
+PER_X_PB = re.compile(r"per_x_pb=(-?\d+(?:\.\d+)?)")
+
+
+def _verdict_text(criterion: dict[str, Any]) -> str:
+    """A criterion that asks for more years than there are and holds in all of those we have is
+    ``unknown`` for the engine and *covered* for the reader; it is not a pass."""
+    if criterion["verdict"] == "unknown" and (
+            criterion.get("figures") or {}).get("holds_in_available_years") is True:
+        return COVERED_VERDICT
+    return VERDICTS[criterion["verdict"]]
+
+
+def _years_text(years: Sequence[int]) -> str:
+    if not years:
+        return NO_VALUE
+    span = str(years[0]) if years[0] == years[-1] else f"{years[0]}-{years[-1]}"
+    return f"{span} ({len(years)})"
+
+
+def graham_table(result: dict[str, Any]) -> str:
+    notes, rows, price_valued = Notes(), [], False
+    for criterion in result["criteria"]:
+        shown = []
+        for key, label, kind in GRAHAM_FIGURES.get(criterion["id"], ()):
+            cell = (criterion.get("figures") or {}).get(key)
+            if cell is None:
+                continue
+            price_valued |= criterion["id"] in PRICE_CRITERIA and cell.get("value") is not None
+            shown.append(f"{label.format(c=result.get('currency'))} {figure(cell, kind, notes)}")
+        why = PER_X_PB.sub(lambda m: "per_x_pb=" + spanish(Decimal(m.group(1)), 1),
+                           criterion["why"] or "")  # the product, in Spanish format
+        rows.append([clean(criterion["label"]), _verdict_text(criterion),
+                     "; ".join(shown) or NO_VALUE, clean(why) or NO_VALUE,
+                     _years_text(criterion["years"])])
+    extra = [f"Superados {result['passed']} de {result['of']}; cubiertos {result['covered']}; "
+             f"no superados {result['failed']}; desconocidos {result['unknown']}"]
+    lag = result.get("xbrl_lag")
+    if price_valued or lag:  # PER and P/B rest on the stored price: say how it was obtained
+        price = result.get("price") or {}
+        quote = {"price_date": (price.get("detail") or {}).get("price_date")}
+        extra = [*_price_line({"market": {"price": price, "quote": quote}, "xbrl_lag": lag}, []),
+                 *extra]
+    return table("graham", "Criterios defensivos de Graham",
+                 ["Criterio", "Resultado", "Cifras", "Motivo", "Años"], rows, notes, extra,
+                 text_columns=(1, 2, 3, 4))
+
+
+COMPARE_KINDS = {"net_debt_ebit": "net_times", "interest_cover": "times", "current_ratio": "times",
+                 "per": "times", "ev_ebit": "times", "price_book": "times"}  # the rest: pct
+
+
+COMPARE_EV_ROWS = ("ev_ebit", "fcf_yield_adjusted", "fcf_yield_with_leases", "fcf_yield_conservative")
+COMPARE_AMOUNTS = {"net_debt": "net_millions"}  # a negative net debt is net cash
+
+
+def _window_cell(text: str, row: dict[str, Any], cell: dict[str, Any] | None) -> str:
+    """The figure of a window row followed by the years that company actually used: the label of a
+    row cannot say it, because each column can have used a different number."""
+    if cell is None or cell.get("value") is None:
+        return text
+    return f"{text} {window_label('', row['window'], cell).strip()}"
+
+
+def _compare_lines(result: dict[str, Any]) -> list[str]:
+    """For each company, the date of its quote and, for each balance sheet date, the EV-based rows
+    built on it with the lag between that date and the quote."""
+    ev_rows = [row for row in result["rows"] if row["id"] in COMPARE_EV_ROWS]
+    quotes = [f"Cotización de {clean(c['name'])}: {clean(c['quote']['price_date'])}"
+              for c in result["companies"] if (c.get("quote") or {}).get("price_date")]
+    balances = []
+    for i, company in enumerate(result["companies"]):
+        balances += [f"{clean(company['name'])}: {line}" for line in _balance_lines(
+            (row["label"], row["values"][i]) for row in ev_rows)]
+    return [*quotes, *balances]
+
+
+def compare_table(result: dict[str, Any]) -> str:
+    notes = Notes()
+    companies = result["companies"]
+    heads = [f"{clean(c['name'])} ({c['period_end']}; {years_text(c['years_with_data'])})"
+             for c in companies]
+    rows = []
+    for row in result["rows"]:
+        kind = (COMPARE_AMOUNTS.get(row["id"], "millions") if row["kind"] == "amount"
+                else COMPARE_KINDS.get(row["id"], "pct"))
+        shown = []
+        for company, cell in zip(companies, row["values"], strict=True):
+            text = figure(cell, kind, notes)
+            if row.get("window"):
+                text = _window_cell(text, row, cell)
+            elif row["id"] == "per" and company.get("last_fiscal_year") and cell.get("value") is not None:
+                text += f" (BPA FY{company['last_fiscal_year']})"  # spec: PER "on EPS FY<year>"
+            shown.append(text)
+        rows.append([row["label"], *shown])
+    extra = [*_compare_lines(result),
+             *(f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
+               for skipped in result["not_covered"])]
+    return table("compare", "Competencia (importes en millones de euros)", ["Cifra", *heads], rows,
+                 notes, extra)
+
+
+def restrict_years(accounts: dict[str, Any], years: Iterable[int | str]) -> dict[str, Any]:
+    """The accounts cut to the given fiscal years, so that the accounts tables and the metrics
+    tables of one report have the same columns: a year that only appears as a comparative figure
+    of the next report has accounts but no metrics (``Grid.years`` leaves it out)."""
+    keep = {str(y) for y in years}
+    return {**accounts,
+            "fiscal_years": [y for y in accounts["fiscal_years"] if str(y) in keep],
+            "lines": [{**line, "values": {y: v for y, v in line["values"].items() if y in keep}}
+                      for line in accounts["lines"]]}
+
+
+def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any],
+                  latest: dict[str, Any], comparison: dict[str, Any] | None) -> dict[str, str]:
+    """Every table of the report by name, in report order."""
+    built: dict[str, str] = {"summary_figures": summary_figures(analysis),
+                             **accounts_tables(accounts), **metrics_tables(analysis),
+                             "metrics_stability": stability_table(analysis),
+                             "market": market_table(analysis), **latest_tables(latest),
+                             "graham": graham_table(graham)}
+    restated = restatements_table(accounts)
+    if restated is not None:
+        built["restatements"] = restated
+    if comparison is not None:
+        built["compare"] = compare_table(comparison)
+    return {name: built[name] for name in TABLE_ORDER if name in built}

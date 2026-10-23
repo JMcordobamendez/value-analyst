@@ -1,0 +1,202 @@
+"""The price, the share count and what depends on them: market cap, EV, yields, current ratios.
+
+Everything built from the stored quote carries the market flag (mark Q). A figure that cannot be
+computed says why: no stored quote, two sources that disagreed, a share count that is not known,
+or a share count that jumped (a split) and so makes the filing's per-share figures incomparable with
+today's price.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from valor.calc import MARKET, Grid, NotMeaningful, Val, calc, div, missing
+from valor.fx import FxBook, convert
+from valor.metrics.blocks import financial_debt, leases, liquid
+from valor.model import Flag, Status
+from valor.store import Company, QuoteRow
+
+STALE_SHARE_DAYS = 183  # six months
+MONTH_DAYS = Decimal("30.4375")
+
+
+@dataclass(frozen=True)
+class Market:
+    price: Val  # per ordinary share, in the reporting currency
+    shares: Val
+    cap: Val
+    guard: str | None  # why a per-share figure must not be set against the price
+    price_date: date | None
+
+
+def shown_reason(status: str, reason: str | None) -> str | None:
+    """The reason of a stored quote as the output may print it. A disputed quote's reason carries
+    both closes (``price_mismatch:alphavantage=..,manual=..``); only its code is shown."""
+    if status == "disagree" and reason:
+        return reason.split(":", 1)[0]
+    return reason
+
+
+def _price(company: Company, quote: QuoteRow | None, fx: FxBook) -> Val:
+    if quote is None:
+        return missing("price", "quote_not_stored")
+    if quote.price is None:
+        why = shown_reason(quote.status, quote.detail.get("reason"))
+        return missing("price", f"quote_{quote.status}" + (f":{why}" if why else ""))
+    if company.currency is None:
+        return missing("price", "reporting_currency_unknown")
+    if quote.currency is None:
+        return missing("price", "quote_currency_missing")
+    if quote.price_date is None:
+        return missing("price", "quote_date_missing")
+    when, price, notes = date.fromisoformat(quote.price_date), quote.price, []
+    if quote.currency != company.currency:
+        source, target = fx.closing(quote.currency, when), fx.closing(company.currency, when)
+        converted = convert(price, source, target)
+        if converted is None:
+            return missing("price", source.reason or target.reason or "fx_unavailable")
+        price = converted
+        notes.append(f"converted_{quote.currency}_to_{company.currency}:"
+                     f"{source.basis}|{target.basis}")
+    detail = {"price_date": quote.price_date, "currency": company.currency,
+              "quote_status": quote.status}
+    if quote.status == "manual":
+        notes.append("price_given_by_hand")
+        check = quote.detail.get("confirmation") or {}
+        if check.get("read_from"):
+            detail["read_from"] = check["read_from"]
+        if check.get("checked_against"):  # read elsewhere and compared with the stored figure
+            notes.append("price_checked")
+            detail["checked_against"] = check["checked_against"]
+            if check.get("date_inferred"):  # the compared day was inferred, not dated by the source
+                notes.append("price_check_date_inferred")
+                detail["date_inferred"] = True
+        else:
+            notes.append("price_not_checked")
+            if check.get("why"):
+                detail["why"] = check["why"]
+    return Val("price", price, Status.OFFICIAL, flags=frozenset({MARKET}), notes=tuple(notes),
+               inputs=("quote_price",), detail=detail)
+
+
+def _shares(company: Company, reference: date) -> Val:
+    cover = (company.detail or {}).get("cover_count") or {"status": "not_available"}
+    if cover.get("status") == "unresolved_classes":
+        return missing("shares", "unresolved_share_classes")
+    if cover.get("status") != "ok":
+        return missing("shares", "cover_share_count_not_available")
+    detail = {k: cover[k] for k in ("as_of", "filed", "accession", "form") if k in cover}
+    stale = (reference - date.fromisoformat(cover["as_of"])).days > STALE_SHARE_DAYS
+    return Val("shares", Decimal(cover["shares"]), Status.OFFICIAL,
+               flags=frozenset({Flag.ESTIMATE}) if stale else frozenset(),
+               notes=("stale_share_count",) if stale else (), inputs=("cover_shares",),
+               detail=detail)
+
+
+def per_share_guard(company: Company) -> str | None:
+    """Why the per-share figures of the filings must not be mixed with the price, or None. The only
+    defence is Plan 1's share-count check (a jump of 1.4 or more between the latest cover and the
+    last annual report): a split after the latest filed document, or a ratio under 1.4, is not seen."""
+    check = (company.detail or {}).get("share_count_check")
+    if check != "ok":
+        return f"share_count_check:{check or 'not_recorded'}"
+    return None
+
+
+def _lagged(val: Val, lag: dict[str, str]) -> Val:
+    """The data of the latest filing are not in the facts yet: say so on the figure."""
+    if val.value is None:
+        return val
+    return replace(val, notes=(*val.notes, f"xbrl_lag:{lag['form']}:{lag['filed']}"),
+                   detail={**val.detail, "xbrl_lag": lag})
+
+
+def build_market(company: Company, quote: QuoteRow | None, fx: FxBook, today: date) -> Market:
+    price = _price(company, quote, fx)
+    when = date.fromisoformat(quote.price_date) if quote and quote.price_date else None
+    shares = _shares(company, when or today)
+    lag = (company.detail or {}).get("xbrl_lag")
+    if lag:
+        price, shares = _lagged(price, lag), _lagged(shares, lag)
+    cap = calc("market_cap", lambda p, s: p * s, price, shares,
+               detail={"xbrl_lag": lag} if lag else None)
+    return Market(price, shares, cap, per_share_guard(company), when)
+
+
+def _dated(ev: Val, g: Grid, y: int, m: Market) -> Val:
+    end = g.period_end(y)
+    detail: dict[str, Any] = {"balance_sheet_date": end}
+    notes = ev.notes
+    if end and m.price_date:
+        months = (m.price_date - date.fromisoformat(end)).days / MONTH_DAYS
+        detail["lag_months"] = format(months.quantize(Decimal("0.1")), "f")
+        if months < 0:  # a price older than the balance sheet: the EV mixes two moments backwards
+            notes = (*notes, "price_before_balance")
+    if "xbrl_lag" in m.cap.detail:
+        detail["xbrl_lag"] = m.cap.detail["xbrl_lag"]
+    return replace(ev, detail=detail, notes=notes)
+
+
+def adjusted_ev(g: Grid, y: int, m: Market) -> Val:
+    """Market cap + financial debt + minorities + temporary equity - cash - liquid investments."""
+    ev = calc(f"adjusted_ev@{y}", lambda cap, debt, mi, temp, cash: cap + debt + mi + temp - cash,
+              m.cap, financial_debt(g, y), g.opt("minorities_bs", y), g.opt("temporary_equity", y),
+              liquid(g, y))
+    return _dated(ev, g, y, m)
+
+
+def ev_with_leases(g: Grid, y: int, m: Market) -> Val:
+    """Judged (J) when the filer gives neither lease line: it would be the headline in disguise."""
+    ev = calc(f"ev_with_leases@{y}", lambda base, lease: base + lease, adjusted_ev(g, y, m),
+              leases(g, y))
+    return _dated(ev, g, y, m)
+
+
+def ev_pension_associates(g: Grid, y: int, m: Market) -> Val:
+    ev = calc(f"ev_pension_associates@{y}", lambda base, pension, assoc: base + pension - assoc,
+              adjusted_ev(g, y, m), g.opt("pension_deficit", y), g.opt("associates_investments", y))
+    return _dated(ev, g, y, m)
+
+
+def conservative_ev(g: Grid, y: int, m: Market) -> Val:
+    """Every liability counts as debt, except the obligations for client funds (the funds that
+    back them are not credited either); minorities and temporary equity are added."""
+    ev = calc(f"conservative_ev@{y}",
+              lambda cap, liabilities, clients, mi, temp, cash: (
+                  cap + liabilities - clients + mi + temp - cash),
+              m.cap, g.v("total_liabilities", y), g.opt("client_funds_obligations", y),
+              g.opt("minorities_bs", y), g.opt("temporary_equity", y), liquid(g, y))
+    return _dated(ev, g, y, m)
+
+
+def fcf_yield(name: str, normalised: Val, ev: Val) -> Val:
+    out = calc(name, lambda flow, value: div(flow, value, ev.name.split("@")[0]), normalised, ev)
+    if out.value is None:  # a null used no year, whatever the flow's window was
+        return replace(out, detail={"years_used": []})
+    return replace(out, detail={**normalised.detail, **ev.detail})
+
+
+def per(g: Grid, y: int, m: Market) -> Val:
+    """Price over the diluted EPS of fiscal year ``y``; refused when a split may separate them."""
+    if m.guard:
+        return missing(f"per@{y}", f"per_share_refused:{m.guard}")
+    return calc(f"per@{y}", lambda price, eps: div(price, eps, "eps_diluted"), m.price,
+                g.v("eps_diluted", y))
+
+
+def ev_ebit(g: Grid, y: int, ev: Val) -> Val:
+    def ratio(value: Decimal, ebit: Decimal) -> Decimal:
+        if value <= 0:  # a negative multiple would read as a bargain
+            raise NotMeaningful(f"denominator<=0:{ev.name.split('@')[0]}")
+        return div(value, ebit, "ebit")
+
+    out = calc(f"ev_ebit@{y}", ratio, ev, g.v("ebit", y))
+    return replace(out, detail=dict(ev.detail)) if out.value is not None else out
+
+
+def price_book(g: Grid, y: int, m: Market) -> Val:
+    return calc(f"price_book@{y}", lambda cap, equity: div(cap, equity, "equity_attrib"), m.cap,
+                g.v("equity_attrib", y))

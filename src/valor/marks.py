@@ -1,19 +1,25 @@
-"""The marks printed beside every figure (XBRL-era subset; PDF and market marks come later)."""
+"""The marks printed beside every figure (XBRL-era subset plus the market mark; PDF marks come later)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
+from decimal import Decimal
 
 from valor.model import Fact, Flag, Status
 
 NO_VALUE = "—"
+MARKET = "market"  # the flag of a figure that depends on a quote or a rate (not a ``Flag``)
+GATE_UNCHECKED = "gate_unchecked"  # the flag G travels in, from ``detail.gate_unchecked``
+BASIS_UNKNOWN = "basis_unknown"  # the flag S travels in, from ``_basis_unknown``
 # What each mark says, in the order the legend prints them (``valor accounts --table``).
 LEGEND = {
-    "✓": "official XBRL", "✓!": "official, its statement fails an identity", "E": "estimate",
+    "✓": "official XBRL", "✓!": "official, its statement fails an identity",
+    "Q": "market data (a quote, a rate, or a figure computed with one)", "E": "estimate",
     "J": "judgement (override or judged mapping)", "R": "restated by a later filing",
     "G": "minorities gate not checked", "S": "per-share basis of a restatement unknown",
     "N": "not re-reported, under this line's concepts, by the latest filing that presents this year: "
          "it may now sit inside another line, or be tagged under another concept",
+    "M": "average across a change of accounting basis (the opening balance is on the old basis)",
     NO_VALUE: "no value (the reason is in `valor gaps`)",
 }
 
@@ -26,32 +32,41 @@ def _basis_unknown(fact: Fact) -> bool:
                 or any(h.get("basis_unknown") for h in detail.get("history", ())))
 
 
-def mark(fact: Fact) -> str:
-    """✓ official XBRL · ✓! official but its statement fails an identity · — no value.
-
-    Letters after it say what the figure carries, in this order: E estimate · J judgement (an
-    override, or a mapping that is itself a judgement) · R restated by a later filing · G a
-    minorities gate that could not be looked up for the year (``detail.gate_unchecked``: most
-    filers have no minorities, so the figure is kept, but it may be the parent's share) · S a
-    restatement whose per-share basis is unknown (``detail.history``) · N the newest annual filing
-    that presents the year no longer reports the line (it may now sit inside another line)."""
-    if fact.value is None:
-        return NO_VALUE
-    base = {Status.OFFICIAL: "✓", Status.OFFICIAL_INCONSISTENT: "✓!"}.get(fact.status, NO_VALUE)
-    suffix = ""
-    if Flag.ESTIMATE in fact.flags:
-        suffix += "E"
-    if Flag.JUDGEMENT in fact.flags:
-        suffix += "J"
-    if Flag.RESTATED in fact.flags:
-        suffix += "R"
+def caveats(fact: Fact) -> frozenset[str]:
+    """What a figure carries toward whatever is computed from it: its flags, and the two caveats
+    that Plan 1 keeps in ``detail`` (G, S) as flags of their own."""
+    out: set[str] = set(fact.flags)
     if (fact.detail or {}).get("gate_unchecked"):
-        suffix += "G"
+        out.add(GATE_UNCHECKED)
     if _basis_unknown(fact):
-        suffix += "S"
-    if Flag.NOT_IN_LATEST_PRESENTATION in fact.flags:
-        suffix += "N"
-    return base + suffix
+        out.add(BASIS_UNKNOWN)
+    return frozenset(out)
+
+
+# The letters after the base, in this order (the order the legend prints them): E estimate · J
+# judgement · R restated · G minorities gate not checked · S per-share basis unknown · N not in the
+# latest presentation · M average across a basis break.
+_SUFFIX = ((Flag.ESTIMATE, "E"), (Flag.JUDGEMENT, "J"), (Flag.RESTATED, "R"),
+           (GATE_UNCHECKED, "G"), (BASIS_UNKNOWN, "S"), (Flag.NOT_IN_LATEST_PRESENTATION, "N"),
+           (Flag.BASIS_BREAK, "M"))
+
+
+def mark_of(value: Decimal | None, status: Status, flags: Collection[str]) -> str:
+    """The mark of a figure or of a metric: the base (✓ · ✓! · Q · Q! for a figure that depends on a
+    quote) then the letters its flags ask for. A metric's flags are the union of its inputs'."""
+    if value is None:
+        return NO_VALUE
+    inconsistent = status == Status.OFFICIAL_INCONSISTENT
+    if MARKET in flags:
+        base = "Q!" if inconsistent else "Q"
+    else:
+        base = {Status.OFFICIAL: "✓", Status.OFFICIAL_INCONSISTENT: "✓!"}.get(status, NO_VALUE)
+    return base + "".join(letter for flag, letter in _SUFFIX if flag in flags)
+
+
+def mark(fact: Fact) -> str:
+    """The mark of a stored figure (see ``mark_of``)."""
+    return mark_of(fact.value, fact.status, caveats(fact))
 
 
 def legend(marks: Iterable[str]) -> str:
@@ -61,9 +76,11 @@ def legend(marks: Iterable[str]) -> str:
         if m == NO_VALUE:
             used.add(NO_VALUE)
             continue
-        base = "✓!" if m.startswith("✓!") else "✓"
-        used.add(base)
-        used.update(m[len(base):])
+        inconsistent = m[1:2] == "!"
+        used.add("Q" if m[0] == "Q" else ("✓!" if inconsistent else "✓"))
+        if m[0] == "Q" and inconsistent:
+            used.add("✓!")  # a quote on a statement that fails an identity: explain both
+        used.update(m[2:] if inconsistent else m[1:])
     if not used:
         return ""
     return "Marks: " + " · ".join(f"{k} {v}" for k, v in LEGEND.items() if k in used)

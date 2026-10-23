@@ -137,3 +137,14 @@ def ascii_locale(monkeypatch) -> None:
         return real_open(file, mode, buffering, encoding, *args, **kwargs)
 
     monkeypatch.setattr(io, "open", locale_open)
+
+
+def stored_company(data_dir: Path, ref: str):
+    from valor.cli import build_context
+    from valor.config import load_config
+
+    ctx = build_context(load_config({"VALOR_DATA_DIR": str(data_dir), "VALOR_OFFLINE": "1"}))
+    try:
+        return ctx.store.company(ref)
+    finally:
+        ctx.store.close()

@@ -268,6 +268,8 @@ Every value carries:
 `missing`, `unverified`, `conflict` and `not_meaningful` values have
 `value: null` and a `reason` (`no_mapping`, `no_filing_for_year`,
 `pdf_check_failed:<which>`, `source_unavailable:<detail>`,
+`ambiguous_concept:<concept>` (the mapping marks a concept as possibly the line, its sibling or
+their sum, e.g. `MarketableSecurities`: a gap that names it until an override maps it),
 `denominator<=0`, …). There is no code path that fills a gap with an
 estimate.
 
@@ -453,8 +455,8 @@ Each metric's mark is the weakest of its inputs'.
   the average of the opening and closing balance (Josemi's choice was the
   conventional denominator; the averaging was agreed separately).
 - **ROIC** = EBIT × (1 − effective tax rate) / average invested capital,
-  invested capital = total equity + financial debt − cash − highly liquid
-  investments; variant with lease liabilities added (the comparable one
+  invested capital = total equity + financial debt + temporary (mezzanine)
+  equity − cash − highly liquid investments; variant with lease liabilities added (the comparable one
   when EBIT is post-IFRS 16). **Effective tax rate** = income tax / pre-tax
   profit; outside [0, 1] it is `not_meaningful` and so is ROIC that year.
 - **Margins:** gross, EBIT, net.
@@ -874,7 +876,7 @@ the engine's JSON and the check result beside it (same name, `.json` and
 `.check.json`).
 
 **Marks** on every figure: **✓** official XBRL · **✓!** official but its
-statement fails an identity · **P** PDF checked · **P½** PDF checked
+statement fails an identity · **Q** market data (**Q!** when the statement it rests on fails an identity) · **P** PDF checked · **P½** PDF checked
 without the ESEF overlap (Swiss) · **P¹** PDF checked without report N+1
 (`pdf_single`) · **E** estimate · **J** depends on a
 judgement (override, Lynch window) · **R** restated by a later filing ·
@@ -884,7 +886,7 @@ judgement (override, Lynch window) · **R** restated by a later filing ·
 filings of a split) · **N** the line is not re-reported by the latest filing that presents
 the year (rule N: that filing reports the statement's anchor, total assets, net
 profit or cash from operations, but not this line, so it may now sit inside
-another line; the value is kept as the older filing printed it) · **Q** market data · **—** not
+another line; the value is kept as the older filing printed it) · **M** average across a change of accounting basis (the opening balance of the average is on the old basis; the mark follows whatever is computed from it) · **—** not
 available, not verified, in conflict or not meaningful (the reason in a
 footnote). `valor accounts --table` ends with a legend of the marks it shows.
 

@@ -109,13 +109,17 @@ def test_the_only_condition_left_gates_net_income_for_the_profit():
 
 def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
     chart, mapping = load_us_gaap()
-    assert len(chart.lines) == 84
+    # 84 + commercial paper, two short-term borrowings, current LTD + the cash of a disposal group
+    assert len(chart.lines) == 89
     te = chart.line("temporary_equity")
     assert (te.statement, te.kind, te.unit) == ("bs", "instant", "currency")
     assert [c.concept for c in mapping.for_line("temporary_equity")] == [
         "us-gaap:TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
         "us-gaap:TemporaryEquityCarryingAmountAttributableToParent",
-        "us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount"]
+        "us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount",
+        "us-gaap:RedeemableNoncontrollingInterestEquityPreferredCarryingAmount",
+        "us-gaap:RedeemableNoncontrollingInterestEquityCommonCarryingAmount",
+        "us-gaap:RedeemableNoncontrollingInterestEquityOtherCarryingAmount"]
 
 
 def _mapping_of(monkeypatch, text):
@@ -175,7 +179,7 @@ CASH_OUTFLOWS = {"capex_ppe", "capex_intangibles", "acquisitions", "other_invest
     "da_total", "cfo", "sbc", "capex_ppe", "capex_intangibles", "acquisitions", "disposals",
     "other_investing", "cfi", "dividends_paid", "buybacks", "share_issuance", "debt_issued",
     "debt_repaid", "lease_principal_paid", "interest_paid", "cff", "fx_effect", "net_change_cash",
-    "cash_cf"])
+    "cash_cf", "cash_disposal_group"])
 def test_every_candidate_of_a_cash_flow_line_has_the_sign_of_its_direction(line_id):
     _, mapping = load_us_gaap()
     expected = -1 if line_id in CASH_OUTFLOWS else 1
@@ -186,7 +190,7 @@ def test_the_cash_flow_lines_are_exactly_the_ones_pinned_above():
     chart, mapping = load_us_gaap()
     cf = {x.id for x in chart.lines if x.statement == "cf"}
     negative = {x.id for x in chart.lines if any(c.sign == -1 for c in mapping.for_line(x.id))}
-    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 20
+    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 21
 
 
 def test_noncurrent_lease_liability_synonyms_are_tied_like_the_current_ones():
@@ -248,6 +252,9 @@ MAPPING_HEAD = 'version = "t"\ntaxonomy = "us-gaap"\n'
     '[line.a]\nrank = 3',                                                 # no candidates key
     '[line.a]\ncandidates = "X"',                                         # candidates not a list
     '[line.a]\ncandidates = [1]',                                        # candidate not a table
+    '[line.a]\ncandidates = []\nambiguous = "X"',                          # ambiguous not a list
+    '[line.a]\ncandidates = []\nambiguous = [1]',                          # ambiguous not strings
+    '[line.a]\ncandidates = [{ concept = "X" }]\nambiguous = ["X"]',       # also a candidate
     'line = 3',                                                           # [line] not a table
     'unrelated = 1',                                                      # no [line] table
 ])
@@ -318,3 +325,137 @@ def test_a_chart_line_the_mapping_omits_has_no_candidates_and_an_unknown_id_is_a
     assert [c.concept for c in m.for_line("a")] == ["us-gaap:X"]
     with pytest.raises(KeyError):
         m.for_line("zzz")
+
+
+def test_the_chart_is_closed_for_the_metrics_at_version_2026_3():
+    chart, mapping = load_us_gaap()
+    assert chart.version == mapping.version == "2026.3"
+    for line in ("commercial_paper", "st_borrowings_total", "st_borrowings_other",
+                 "lt_debt_current", "temporary_equity"):
+        assert chart.line(line).kind == "instant" and mapping.for_line(line), line
+
+
+def test_the_replacement_long_term_debt_concept_is_a_judgement_that_ranks_below_the_usual_one():
+    _, mapping = load_us_gaap()
+    usual, replacement = mapping.for_line("lt_debt")
+    assert usual.concept == "us-gaap:LongTermDebtNoncurrent" and not usual.judgement
+    assert replacement.concept == "us-gaap:LongTermDebtAndCapitalLeaseObligations"
+    assert replacement.judgement and (usual.rank, replacement.rank) == (0, 1)
+    assert replacement.unless_tagged == ()
+
+
+def test_older_coca_cola_loans_and_notes_payable_are_a_short_term_borrowings_candidate():
+    _, mapping = load_us_gaap()
+    concepts = [c.concept for c in mapping.for_line("st_borrowings_total")]
+    assert concepts == ["us-gaap:ShortTermBorrowings", "us-gaap:NotesAndLoansPayableCurrent"]
+
+
+def test_the_commercial_paper_is_a_candidate_of_no_total():
+    _, mapping = load_us_gaap()
+    totals = [c.concept for line in ("st_debt", "st_borrowings_total")
+              for c in mapping.for_line(line)]
+    assert "us-gaap:CommercialPaper" not in totals
+
+
+def test_the_dividends_per_share_fall_back_to_the_paid_figure_when_none_is_declared():
+    _, mapping = load_us_gaap()
+    assert [c.concept for c in mapping.for_line("dps")] == [
+        "us-gaap:CommonStockDividendsPerShareDeclared",
+        "us-gaap:CommonStockDividendsPerShareCashPaid"]
+
+
+def test_the_replacement_current_maturities_concept_is_a_judgement_and_the_other_borrowings_map():
+    _, mapping = load_us_gaap()
+    usual, replacement = mapping.for_line("lt_debt_current")
+    assert usual.concept == "us-gaap:LongTermDebtCurrent" and not usual.judgement
+    assert replacement.concept == "us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"
+    assert replacement.judgement and (usual.rank, replacement.rank) == (0, 1)
+    assert [c.concept for c in mapping.for_line("st_borrowings_other")] == [
+        "us-gaap:OtherShortTermBorrowings"]
+
+
+def test_the_marketable_securities_lines_also_read_the_pre_2018_concepts_as_judgements():
+    _, mapping = load_us_gaap()
+    for line, usual, legacy in (
+            ("marketable_current", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesCurrent"),
+            ("marketable_noncurrent", "MarketableSecuritiesNoncurrent",
+             "AvailableForSaleSecuritiesNoncurrent")):
+        found = {c.concept: c for c in mapping.for_line(line)}
+        assert found[f"us-gaap:{legacy}"].judgement, line
+        assert found[f"us-gaap:{legacy}"].rank > found[f"us-gaap:{usual}"].rank, line
+        # the pre-2018 concept is the unique last rank: never tied with the debt-only variant
+        # (a tie shares the previous rank, so uniqueness rules it out: a different value would be a
+        # conflict instead of a preference)
+        ranks = [c.rank for c in found.values()]
+        assert found[f"us-gaap:{legacy}"].rank == max(ranks) and ranks.count(max(ranks)) == 1, line
+
+
+def test_a_line_can_list_ambiguous_concepts_that_are_never_a_figure_by_themselves(monkeypatch):
+    m = _mapping_of(monkeypatch, MAPPING_HEAD + '[line.a]\ncandidates = [{ concept = "X" }]\n'
+                                                'ambiguous = ["Z"]')
+    assert m.ambiguous_for("a") == ("us-gaap:Z",) and [c.concept for c in m.for_line("a")] == [
+        "us-gaap:X"]
+    assert _mapping_of(monkeypatch, MAPPING_HEAD + '[line.a]\ncandidates = []').ambiguous_for(
+        "a") == ()
+
+
+def test_marketable_securities_is_ambiguous_for_both_lines_in_the_us_gaap_mapping():
+    _, mapping = load_us_gaap()
+    for line in ("marketable_current", "marketable_noncurrent"):
+        assert mapping.ambiguous_for(line) == ("us-gaap:MarketableSecurities",), line
+
+
+def test_the_four_concepts_that_measure_something_else_than_their_line_are_judgements():
+    _, mapping = load_us_gaap()
+
+    def candidate(line, concept):
+        return next(c for c in mapping.for_line(line) if c.concept == f"us-gaap:{concept}")
+
+    wide = [("other_intangibles", "FiniteLivedIntangibleAssetsNet"),
+            ("finance_income", "InterestAndOtherIncome"),
+            ("capex_ppe", "PaymentsToAcquireProductiveAssets"),
+            ("pretax_profit", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterest"
+                              "AndIncomeLossFromEquityMethodInvestments")]
+    for line, concept in wide:
+        assert candidate(line, concept).judgement, (line, concept)
+    # the usual concept of each line stays plain, and ranks first
+    for line, usual in [("other_intangibles", "IntangibleAssetsNetExcludingGoodwill"),
+                        ("finance_income", "InvestmentIncomeInterest"),
+                        ("capex_ppe", "PaymentsToAcquirePropertyPlantAndEquipment"),
+                        ("pretax_profit", "IncomeLossFromContinuingOperationsBeforeIncomeTaxes"
+                                          "ExtraordinaryItemsNoncontrollingInterest")]:
+        first = mapping.for_line(line)[0]
+        assert first.concept == f"us-gaap:{usual}" and not first.judgement and first.rank == 0
+
+
+def test_the_two_totals_of_interest_are_judgement_fallbacks_after_the_plain_concepts():
+    _, mapping = load_us_gaap()
+    got = [(c.concept, c.judgement) for c in mapping.for_line("interest_expense_debt")]
+    assert got == [("us-gaap:InterestExpense", False), ("us-gaap:InterestExpenseDebt", False),
+                   ("us-gaap:InterestExpenseNonoperating", True),
+                   ("us-gaap:InterestAndDebtExpense", True)]
+
+
+def test_the_disposal_group_cash_is_a_line_and_the_wider_concepts_walmart_needs_are_judgements():
+    chart, mapping = load_us_gaap()
+    line = chart.line("cash_disposal_group")
+    assert (line.statement, line.kind, line.unit) == ("cf", "instant", "currency")
+    assert line.label == "Cash of a disposal group (outside the cash-flow total)"
+    [only] = mapping.for_line("cash_disposal_group")
+    assert only.concept.endswith("IncludingDisposalGroupAndDiscontinuedOperations") and only.judgement
+    amortisation = [(c.concept, c.judgement) for c in mapping.for_line("da_total")]
+    assert amortisation[-1] == ("us-gaap:DepreciationAmortizationAndAccretionNet", True)
+    assert not any(judgement for _, judgement in amortisation[:-1])
+    assert [(c.concept, c.judgement) for c in mapping.for_line("sbc")] == [
+        ("us-gaap:ShareBasedCompensation", False),
+        ("us-gaap:AllocatedShareBasedCompensationExpense", True)]
+
+
+PPE_WITH_FINANCE_LEASES = ("us-gaap:PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAsset"
+                           "AfterAccumulatedDepreciationAndAmortization")
+
+
+def test_the_ppe_that_holds_the_finance_lease_assets_is_a_second_candidate_and_a_judgement():
+    _, mapping = load_us_gaap()
+    assert [(c.concept, c.judgement) for c in mapping.for_line("ppe_net")] == [
+        ("us-gaap:PropertyPlantAndEquipmentNet", False), (PPE_WITH_FINANCE_LEASES, True)]

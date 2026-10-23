@@ -73,7 +73,8 @@ class IdentityResult:
 
 def identities(mapping: Mapping) -> list[Identity]:
     cash_flow = [(1, "cfo", 0), (1, "cfi", 0), (1, "cff", 0)]
-    roll = [(1, "cash_cf", 0), (-1, "cash_cf", -1), (-1, "net_change_cash", 0)]
+    roll = [(1, "cash_cf", 0), (1, "cash_disposal_group", 0), (-1, "cash_cf", -1),
+            (-1, "cash_disposal_group", -1), (-1, "net_change_cash", 0)]
     if mapping.options.get("net_change_cash_includes_fx"):
         cash_flow.append((1, "fx_effect", 0))
     else:  # the net change leaves the FX effect out: opening + net change + FX = closing
@@ -105,7 +106,7 @@ def identities(mapping: Mapping) -> list[Identity]:
                  # a filer with no FX line has none: zero (it can pass on it, never fail), not unchecked
                  optional=("fx_effect",), assumed_zero=("fx_effect",)),
         Identity("cf_cash_roll", "cf", "closing cash = opening cash + net change in cash",
-                 tuple(roll), anchor="net_change_cash"),
+                 tuple(roll), anchor="net_change_cash", optional=("cash_disposal_group",)),
     ]
 
 

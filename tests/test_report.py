@@ -1,0 +1,1444 @@
+import io
+import json
+import re
+import shutil
+from contextlib import redirect_stdout
+from decimal import Decimal
+
+import pytest
+from golden_support import golden_cache
+
+from valor.cli import main
+from valor.report import (
+    ASC606_NOTE,
+    METRIC_GROUPS,
+    TABLE_ORDER,
+    Notes,
+    accounts_tables,
+    cell_years,
+    compare_table,
+    crosses_asc606,
+    figure,
+    graham_table,
+    latest_tables,
+    market_table,
+    metrics_tables,
+    report_tables,
+    restatements_table,
+    restrict_years,
+    spanish,
+    stability_table,
+    summary_figures,
+    window_label,
+)
+
+D = Decimal
+
+
+def test_a_very_large_figure_is_formatted_not_an_error():
+    assert spanish(D(10) ** 30, 0) == "1" + ".000" * 10
+    assert spanish(D("1" + "0" * 40 + ".55"), 1) == "10" + ".000" * 13 + ",6"
+
+
+def cell(value, mark="✓", reason=None):
+    out = {"value": None if value is None else D(str(value)), "mark": mark if value is not None else "—"}
+    if reason:
+        out["reason"] = reason
+    return out
+
+
+@pytest.mark.parametrize("value, places, text", [
+    ("1234567.891", 1, "1.234.567,9"),   # decimal comma, dot for thousands
+    ("0.25", 1, "0,3"),                  # a tie goes up
+    ("7.25", 1, "7,3"),
+    ("-0.0", 1, "0,0"),                  # no negative zero
+    ("-0.04", 1, "-<0,1"),               # not zero, but it would print as one
+    ("0.04", 1, "<0,1"), ("0.004", 2, "<0,01"), ("0.4", 0, "<1"),
+    ("0.05", 1, "0,1"),
+    ("-1234.5", 0, "-1.235"),            # a tie goes away from zero
+    ("0", 2, "0,00"),
+    ("999.995", 2, "1.000,00"),
+])
+def test_spanish_number_format(value, places, text):
+    assert spanish(D(value), places) == text
+
+
+def analysis_stub(last=2023):
+    y = str(last)
+    return {
+        "currency": "USD", "fiscal_years": [last], "latest_balance": {"fiscal_year": last},
+        "averages": {"roce": {"last5": cell("0.1534")}, "roic": {"last5": cell("0.12")}},
+        "series": {
+            "solidity": {"net_debt_ebit": {y: cell("1.25")}, "interest_cover": {y: cell("12.04")}},
+            "growth": {"revenue_cagr10": {y: cell("0.0834")},
+                       "eps_diluted_cagr10": {y: cell(None, reason="insufficient_history:eps_cagr10")}}},
+        "market": {"yields": {
+            "fcf_yield_adjusted_last5": cell("0.0725", "Q"),
+            "fcf_yield_conservative_last5": cell(None, reason="insufficient_history:eps_cagr10")}}}
+
+
+def test_the_summary_table_is_exactly_this_markdown():
+    assert summary_figures(analysis_stub()) == "\n".join([
+        "<!-- valor-table:summary_figures -->",
+        "**Cifras clave (ejercicio 2023)**",
+        "",
+        "| Cifra | Valor |",
+        "|---|---:|",
+        "| ROCE medio (5 años) | 15,3 % ✓ |",
+        "| ROIC medio (5 años) | 12,0 % ✓ |",
+        "| Rentabilidad FCF sobre VE ajustado (5 años) | 7,3 % Q |",
+        "| Rentabilidad FCF sobre VE conservador (5 años) | — [1] |",
+        "| Deuda financiera neta / EBIT | 1,3x ✓ |",
+        "| Cobertura de intereses | 12,0x ✓ |",
+        "| Ventas, CAGR 10 años | 8,3 % ✓ |",
+        "| BPA diluido, CAGR 10 años | — [1] |",
+        "",
+        "- [1] insufficient_history:eps_cagr10",
+        "<!-- /valor-table:summary_figures -->"])
+
+
+def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_adoption():
+    analysis = analysis_stub()
+    analysis["fiscal_years"] = [2013, 2023]  # a wide horizon alone does not trigger the note
+    assert "ASC 606" not in summary_figures(analysis)
+    cagr = analysis["series"]["growth"]["revenue_cagr10"]["2023"]
+    cagr["inputs"] = ["revenue@2013", "revenue@2023"]
+    assert summary_figures(analysis).endswith(
+        f"- [1] insufficient_history:eps_cagr10\n{ASC606_LINE}\n<!-- /valor-table:summary_figures -->")
+    cagr["inputs"] = ["revenue@2018", "revenue@2023"]
+    assert "ASC 606" not in summary_figures(analysis)
+
+
+ASC606_LINE = ("- ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
+               "las cifras de ingresos, y las que se calculan con ellas, pueden no ser comparables "
+               "entre antes y después")
+
+
+@pytest.mark.parametrize("years, crosses", [
+    ([2017, 2018], True), ([2013, 2023], True), ([2010], False), ([2018, 2019], False),
+    ([2019, 2023], False), ([], False)])
+def test_a_window_crosses_asc_606_only_if_it_starts_before_2018_and_reaches_it(years, crosses):
+    assert crosses_asc606(years) is crosses  # a window that starts in 2018 is all on the new basis
+
+
+def test_the_note_is_the_fixed_line_the_tables_print():
+    assert "- " + ASC606_NOTE == ASC606_LINE
+
+
+def test_the_years_of_a_figure_come_from_its_window_and_its_inputs():
+    assert cell_years(cell("1")) == set()  # the price, the market cap: no year in the trace
+    assert cell_years(cell("1") | {"inputs": ["revenue@2013", "price", "revenue@2023"]}) == {2013, 2023}
+    assert cell_years(cell("1") | {"detail": {"years_used": [2019, 2020]}}) == {2019, 2020}
+    assert cell_years(cell(None) | {"inputs": ["revenue@2013"]}) == set()  # no figure, no years
+    assert cell_years(None) == set()
+
+
+def accounts_stub():
+    def line(item, label, statement, unit, values):
+        return {"line_item": item, "label": label, "statement": statement, "unit": unit,
+                "values": {str(y): v for y, v in values.items()}}
+
+    return {"company": "Synth", "currency": "USD", "fiscal_years": [2022, 2023], "lines": [
+        line("revenue", "Revenue", "is", "currency",
+             {2022: cell(1_000_000_000), 2023: cell(1_234_500_000)}),
+        line("eps_diluted", "Diluted EPS", "is", "per_share",
+             {2022: cell("2.5"), 2023: cell(None, reason="not_tagged")}),
+        line("cash", "Cash", "bs", "currency", {2022: cell(50_000_000, "✓!"), 2023: cell(60_000_000)}),
+        line("st_debt", "Short-term debt", "bs", "currency",
+             {2022: cell(None, reason="not_tagged"), 2023: cell(None, reason="not_tagged")}),
+        line("cfo", "Cash from operations", "cf", "currency",
+             {2022: cell(-30_000_000), 2023: cell(40_000_000)})]}
+
+
+def test_an_accounts_table_has_the_marks_and_a_footnote_for_each_gap():
+    tables = accounts_tables(accounts_stub())
+    assert list(tables) == ["accounts_is", "accounts_bs", "accounts_cf"]
+    assert tables["accounts_is"] == "\n".join([
+        "<!-- valor-table:accounts_is -->",
+        "**Cuenta de resultados (millones de USD, salvo por acción)**",
+        "",
+        "| Línea | 2022 | 2023 |",
+        "|---|---:|---:|",
+        "| Revenue | 1.000,0 ✓ | 1.234,5 ✓ |",
+        "| Diluted EPS | 2,50 ✓ | — [1] |",
+        "",
+        "- [1] not_tagged",
+        "<!-- /valor-table:accounts_is -->"])
+    assert "| Cash | 50,0 ✓! | 60,0 ✓ |" in tables["accounts_bs"]
+    assert "| Short-term debt" not in tables["accounts_bs"]  # no figure in any year: named below
+    assert tables["accounts_bs"].endswith(
+        "- Sin dato en ningún año: Short-term debt\n<!-- /valor-table:accounts_bs -->")
+    assert "| Cash from operations | -30,0 ✓ | 40,0 ✓ |" in tables["accounts_cf"]
+    assert "ASC 606" not in tables["accounts_is"]  # 2022-2023 starts after the adoption
+
+
+def test_the_income_statement_of_a_window_that_crosses_2018_says_so_the_other_tables_do_not():
+    stub = accounts_stub()
+    stub["fiscal_years"] = [2017, 2018, 2019]
+    tables = accounts_tables(stub)
+    assert tables["accounts_is"].endswith(f"\n{ASC606_LINE}\n<!-- /valor-table:accounts_is -->")
+    assert "ASC 606" not in tables["accounts_bs"] and "ASC 606" not in tables["accounts_cf"]
+    stub["fiscal_years"] = [2018, 2019]
+    assert "ASC 606" not in accounts_tables(stub)["accounts_is"]
+
+
+def restated_accounts_stub():
+    stub = accounts_stub()
+    revenue, eps = stub["lines"][0]["values"]["2022"], stub["lines"][1]["values"]["2022"]
+    revenue.update(mark="✓R", flags=["restated"], detail={
+        "original_value": "980000000", "original_document": "A2022", "restated_in": "A2023"})
+    eps.update(mark="✓R", flags=["restated"], detail={
+        "original_value": "2.4", "original_document": "A2022", "restated_in": "A2023"})
+    return stub
+
+
+def test_the_restatements_table_gives_the_original_value_and_the_report_that_corrected_it():
+    assert restatements_table(restated_accounts_stub()) == "\n".join([
+        "<!-- valor-table:restatements -->",
+        "**Cifras reexpresadas (millones de USD, salvo por acción)**",
+        "",
+        "| Línea | Año | Original | Vigente | Informe original | Reexpresado en |",
+        "|---|---:|---:|---:|---|---|",
+        "| Revenue | 2022 | 980,0 ✓ | 1.000,0 ✓R | A2022 | A2023 |",
+        "| Diluted EPS | 2022 | 2,40 ✓ | 2,50 ✓R | A2022 | A2023 |",
+        "",
+        "- Original: el valor del primer informe en que aparece; vigente: el del informe más "
+        "reciente, con su marca",
+        "<!-- /valor-table:restatements -->"])
+    assert restatements_table(accounts_stub()) is None  # no restated figure: no table
+
+
+def test_a_restated_figure_with_no_original_on_record_still_has_its_row():
+    stub = restated_accounts_stub()
+    del stub["lines"][0]["values"]["2022"]["detail"]
+    text = restatements_table(stub)
+    assert "| Revenue | 2022 | — [1] | 1.000,0 ✓R | — [2] | — [3] |" in text
+    assert ("- [1] original_value_not_recorded\n- [2] original_document_not_recorded\n"
+            "- [3] restated_in_not_recorded") in text
+
+
+def test_the_accounts_tables_show_the_r_mark_beside_the_restated_figure():
+    assert "| Revenue | 1.000,0 ✓R | 1.234,5 ✓ |" in accounts_tables(
+        restated_accounts_stub())["accounts_is"]
+
+
+def metrics_stub():
+    sample = {"millions": 2_500_000, "pct": "0.5", "times": "2.5", "plain": "1.5",
+              "net_millions": 2_500_000, "net_times": "2.5"}
+    series = {group: {key: {"2023": cell(sample[kind])} for key, _, kind in rows}
+              for _, group, rows in METRIC_GROUPS.values()}
+    return {"currency": "USD", "fiscal_years": [2023], "series": series}
+
+
+def test_the_metric_tables_format_each_row_by_its_kind():
+    tables = metrics_tables(metrics_stub())
+    assert list(tables) == ["metrics_returns", "metrics_cash", "metrics_solidity",
+                            "metrics_growth", "metrics_per_share"]
+    assert "| ROE | 50,0 % ✓ |" in tables["metrics_returns"]
+    assert "| Capex | 2,5 ✓ |" in tables["metrics_cash"]
+    assert "| Ratio corriente | 2,5x ✓ |" in tables["metrics_solidity"]
+    assert "| BPA diluido | 1,50 ✓ |" in tables["metrics_per_share"]
+    assert tables["metrics_returns"].startswith(
+        "<!-- valor-table:metrics_returns -->\n**Rentabilidad (millones de USD, salvo ratios y por "
+        "acción)**\n\n| Métrica | 2023 |\n|---|---:|\n")
+
+
+def test_the_metric_tables_of_a_window_that_crosses_2018_carry_the_note():
+    stub = metrics_stub()
+    assert all("ASC 606" not in text for text in metrics_tables(stub).values())
+    stub["fiscal_years"] = [2017, 2018]
+    tables = metrics_tables(stub)
+    # only the tables with a revenue-based row: solidity and per-share measure no revenue
+    assert [name for name, text in tables.items() if "ASC 606" in text] == [
+        "metrics_returns", "metrics_cash", "metrics_growth"]
+    assert all(tables[name].endswith(f"\n{ASC606_LINE}\n<!-- /valor-table:{name} -->")
+               for name in ("metrics_returns", "metrics_cash", "metrics_growth"))
+
+
+def stability_stub():
+    def row(stdev, low, high):
+        return {"stdev": cell(stdev), "min": cell(low), "max": cell(high)}
+
+    return {"revenue_growth": row("0.0517", "-0.02", "0.18"),
+            "ebit_margin": row("0.0123", "0.2", "0.25"),
+            "roic": {"stdev": cell(None, reason="insufficient_history:needs_3_values"),
+                     "min": cell(None, reason="insufficient_history:needs_3_values"),
+                     "max": cell(None, reason="insufficient_history:needs_3_values")}}
+
+
+def test_the_stability_table_says_the_deviation_is_the_sample_one():
+    analysis = {**analysis_stub(), "stability": stability_stub()}
+    assert stability_table(analysis) == "\n".join([
+        "<!-- valor-table:metrics_stability -->",
+        "**Estabilidad (sobre los años que se muestran)**",
+        "",
+        "| Métrica | Desviación típica | Mínimo | Máximo |",
+        "|---|---:|---:|---:|",
+        "| Crecimiento de ventas | 5,2 % ✓ | -2,0 % ✓ | 18,0 % ✓ |",
+        "| Margen EBIT | 1,2 % ✓ | 20,0 % ✓ | 25,0 % ✓ |",
+        "| ROIC | — [1] | — [1] | — [1] |",
+        "",
+        "- [1] insufficient_history:needs_3_values",
+        "- Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
+        "muestra de la historia de la empresa",
+        "<!-- /valor-table:metrics_stability -->"])
+
+
+def test_the_stability_table_carries_the_asc_606_note_when_its_window_crosses_2018():
+    window = {"inputs": ["ebit_margin@2016", "ebit_margin@2023"]}
+    analysis = {**analysis_stub(), "stability": stability_stub()}
+    for row in analysis["stability"].values():
+        for part in row.values():
+            part.update(window)
+    assert ASC606_LINE in stability_table(analysis)
+    assert ASC606_LINE not in stability_table({**analysis_stub(), "stability": stability_stub()})
+
+
+def test_the_market_table_names_the_year_of_each_ratio():
+    analysis = analysis_stub()
+    analysis["market"] = {
+        "price": cell("10", "Q"), "market_cap": cell(1_000_000_000, "Q"),
+        "ev": {"adjusted": cell(1_050_000_000, "Q")},
+        "ratios": {"per": cell("12.5", "Q"), "ev_ebit": cell("9.5", "Q"),
+                   "price_book": cell(None, reason="missing_input:equity_attrib")},
+        "yields": {"fcf_yield_adjusted_last5": cell("0.0725", "Q")}}
+    text = market_table(analysis)
+    assert "| Precio | 10,00 Q |" in text and "| VE ajustado (M) | 1.050,0 Q |" in text
+    assert "| PER (BPA 2023) | 12,5x Q |" in text
+    assert "| Precio / valor contable (2023) | — [1] |" in text
+    assert "| Rentabilidad FCF sobre VE ajustado (5 años) | 7,3 % Q |" in text
+    assert "ASC 606" not in text  # the price and the market cap have no year in their trace
+
+
+def test_the_market_table_notes_asc_606_when_a_yield_window_spans_the_adoption():
+    analysis = analysis_stub()
+    window = {"years_used": [2017, 2018, 2019, 2020, 2021]}
+    analysis["market"] = {
+        "price": cell("10", "Q"), "market_cap": cell(1_000_000_000, "Q"), "ev": {},
+        "ratios": {"per": cell("12.5", "Q"), "ev_ebit": cell("9.5", "Q"), "price_book": cell("1.2", "Q")},
+        "yields": {"fcf_yield_adjusted_last5": cell("0.0725", "Q") | {"detail": window}}}
+    assert market_table(analysis).endswith(f"\n\n{ASC606_LINE}\n<!-- /valor-table:market -->")
+    window["years_used"] = [2019, 2020, 2021, 2022, 2023]
+    assert "ASC 606" not in market_table(analysis)
+
+
+# ---- the shapes the real engine gives (the stubs above are the plan's hand-written ones) -----------
+
+
+def test_a_line_omitted_for_a_reason_other_than_not_tagged_names_the_reason():
+    stub = accounts_stub()
+    stub["lines"].append({"line_item": "marketable_noncurrent", "label": "Marketable securities",
+                          "statement": "bs", "unit": "currency", "values": {
+                              "2022": cell(None, reason="ambiguous_concept:us-gaap:MarketableSecurities"),
+                              "2023": cell(None, reason="ambiguous_concept:us-gaap:MarketableSecurities")}})
+    stub["lines"].append({"line_item": "pension", "label": "Pension", "statement": "bs",
+                          "unit": "currency", "values": {"2022": cell(None, reason="not_tagged")}})
+    assert tables_bs_tail(stub) == (
+        "- Sin dato en ningún año: Short-term debt; Marketable securities "
+        "(ambiguous_concept:us-gaap:MarketableSecurities); Pension")
+
+
+def tables_bs_tail(stub):
+    lines = accounts_tables(stub)["accounts_bs"].splitlines()
+    return lines[-2]
+
+
+@pytest.mark.parametrize("reason, gloss", [
+    ("denominator<=0:adjusted_ev", True), ("denominator<=0:ev_with_leases", True),
+    ("denominator<=0:conservative_ev", True),
+    ("input_not_meaningful:adjusted_ev@2023(denominator<=0:adjusted_ev)", True),
+    ("denominator<=0:eps_diluted", False), ("denominator<=0:level", False)])
+def test_a_footnote_for_an_enterprise_value_at_or_below_zero_says_ev_le_0(reason, gloss):
+    analysis = analysis_stub()
+    analysis["market"] = {
+        "price": cell("10", "Q"), "market_cap": cell(1_000_000_000, "Q"), "ev": {},
+        "ratios": {"per": cell("12.5", "Q"), "price_book": cell("1.2", "Q"),
+                   "ev_ebit": cell(None, reason=reason) | {"status": "not_meaningful"}},
+        "yields": {}}
+    footnote = [line for line in market_table(analysis).splitlines() if line.startswith("- [1]")]
+    assert footnote == [f"- [1] {reason} (EV <= 0)" if gloss else f"- [1] {reason}"]
+
+
+GOLDEN_YEARS = 12
+
+
+def fetched(ticker, tmp_path_factory):
+    """The frozen cache of a real filer fetched offline into a data directory of its own."""
+    data = tmp_path_factory.mktemp(ticker)
+    shutil.copytree(golden_cache(ticker), data / "cache")
+    env = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
+
+    def run(*argv):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            assert main([*argv, ticker, "--years", str(GOLDEN_YEARS)], env=env) == 0
+        return json.loads(out.getvalue())
+
+    run("fetch")
+    return data, run
+
+
+def real_world(ticker, tmp_path_factory):
+    """`valor accounts` and `valor metrics` on the frozen cache of a real filer, as the command
+    prints them: JSON, so the figures are strings and the cells are exactly what the engine says."""
+    _, run = fetched(ticker, tmp_path_factory)
+    return run("accounts"), run("metrics")
+
+
+@pytest.fixture(scope="module", params=["AAPL", "KO"])
+def real(request, tmp_path_factory):
+    return real_world(request.param, tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def ko(tmp_path_factory):
+    return real_world("KO", tmp_path_factory)
+
+
+def every_table(accounts, analysis):
+    return {**accounts_tables(accounts), **metrics_tables(analysis),
+            "summary_figures": summary_figures(analysis), "metrics_stability": stability_table(analysis),
+            "market": market_table(analysis), "restatements": restatements_table(accounts)}
+
+
+def test_every_table_of_a_real_filer_has_its_anchors_and_a_footnote_for_every_gap(real):
+    accounts, analysis = real
+    for name, text in every_table(accounts, analysis).items():
+        assert text is not None, name
+        lines = text.splitlines()
+        assert lines[0] == f"<!-- valor-table:{name} -->" and lines[-1] == f"<!-- /valor-table:{name} -->"
+        rows = [line for line in lines if line.startswith("| ") and line != lines[3]]
+        cited = {int(n) for row in rows for n in re.findall(r"\[(\d+)\]", row)}  # "— [n]" and "✓ [n]"
+        defined = {int(m.group(1)) for line in lines if (m := re.match(r"- \[(\d+)\] \S", line))}
+        assert cited == defined, name  # no gap without its reason, no reason without a gap
+        assert "| |" not in text and "|  |" not in text, name  # never a blank cell
+
+
+def test_a_real_gap_keeps_the_engine_reason_to_the_letter(ko):
+    accounts, analysis = ko  # the ambiguous marketable securities are KO's
+    reason = "ambiguous_concept:us-gaap:MarketableSecurities"
+    solidity = metrics_tables(analysis)["metrics_solidity"]
+    liquid = next(line for line in solidity.splitlines() if line.startswith("| Liquidez"))
+    assert liquid.count("— [") == 5  # 2021 to 2025
+    assert f"missing_input:marketable_current@2021({reason})" in solidity
+    balance = accounts_tables(accounts)["accounts_bs"]
+    assert f"Marketable securities, non-current ({reason})" in balance  # a whole line of gaps is still said
+
+
+def test_a_real_filer_has_a_restatements_table_with_originals(real):
+    accounts, _ = real
+    text = restatements_table(accounts)
+    assert re.search(r"\| \d{4} \| -?[\d.]+,\d ✓ \| -?[\d.]+,\d ✓R \| \d{10}-\d\d-\d{6} \|", text)
+
+
+def test_the_real_market_block_without_a_quote_is_gaps_with_the_reason_not_zeros(real):
+    _, analysis = real
+    text = market_table(analysis)
+    assert "| Precio | — [1] |" in text and "- [1] quote_not_stored" in text
+    assert "0,0" not in text and "| 0,00" not in text
+
+
+# ---- fix round 1: assumed zeros, windows, price, balance, split check, net cash -----------------
+
+
+def test_the_same_reason_keeps_its_number_whenever_it_comes_back():
+    notes = Notes()
+    assert [notes.ref("a"), notes.ref("b"), notes.ref("a"), notes.ref(None), notes.ref(None)] == [
+        1, 2, 1, 3, 3]
+    assert notes.items == ["a", "b", "no_reason"]
+    gaps = Notes()
+    assert figure(None, "pct", gaps) == "— [1]" and gaps.items == ["not_computed"]
+
+
+def test_a_reason_is_one_line_that_cannot_close_an_anchor():
+    notes = Notes()
+    notes.ref("odd\n  reason <!-- /valor-table:x -->")
+    assert notes.items == ["odd reason &lt;!-- /valor-table:x -->"]
+
+
+def zero_cell(*lines):
+    return cell(0, "✓J") | {"notes": [f"assumed_zero:{line}@2023" for line in lines]}
+
+
+IDENTITY = "accounting identity: gross profit = revenue - cost of sales"
+NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
+                     "arrendamientos financieros y se toma como 0")
+
+
+def test_a_figure_the_engine_computed_says_so_beside_its_mark_never_a_plain_official_check():
+    notes = Notes()
+    totals = cell(3_000_000) | {"detail": {"derived": IDENTITY}}  # a total of the accounts
+    assert figure(totals, "millions", notes) == "3,0 ✓ [1]"
+    summed = cell(5_000_000) | {"detail": {
+        "derived": "sum of the reported short-term debt rows of the balance sheet"}}
+    assert figure(summed, "millions", notes) == "5,0 ✓ [2]"
+    quarter = cell(7_000_000) | {"notes": ["derived:9m-6m"]}  # the 10-Q prints the nine months only
+    assert figure(quarter, "millions", notes) == "7,0 ✓ [3]"
+    half = cell(8_000_000) | {"notes": ["derived:6m-3m"]}
+    assert figure(half, "millions", notes) == "8,0 ✓ [4]"
+    by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a quarter of a derived total
+    assert figure(by_identity, "millions", notes) == "9,0 ✓ [1]"
+    assert notes.items == ["calculada por identidad contable",
+                           "calculada como suma de filas del balance", "calculada: 9M − 6M",
+                           "calculada: 6M − 3M"]
+
+
+def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_one_neither():
+    both = cell(3_000_000, "✓J") | {"notes": ["derived:9m-6m", "assumed_zero:capex_intangibles@interim"]}
+    notes = Notes()
+    assert figure(both, "millions", notes) == "3,0 ✓J [1] [2]"
+    assert notes.items == ["tratada como 0: capex_intangibles", "calculada: 9M − 6M"]
+    twice = cell(3_000_000) | {"notes": ["derived:identity"], "detail": {"derived": IDENTITY}}
+    notes = Notes()  # the note and the detail say the same thing: said once
+    assert figure(twice, "millions", notes) == "3,0 ✓ [1]"
+    assert notes.items == ["calculada por identidad contable"]
+    assert figure(cell(3_000_000), "millions", Notes()) == "3,0 ✓"  # filed: nothing to say
+    assert figure(cell(None, reason="x") | {"notes": ["derived:9m-6m"]}, "millions",
+                  Notes()) == "— [1]"  # a gap has the reason, not the derivation
+
+
+def test_an_untagged_lease_principal_with_finance_leases_is_explained_beside_the_judgement():
+    fcf = cell(3_000_000, "✓EJ") | {"notes": ["assumed_zero:lease_principal_paid@2023",
+                                              "lease_principal_not_tagged"]}
+    notes = Notes()
+    assert figure(fcf, "millions", notes) == "3,0 ✓EJ [1] [2]"
+    assert notes.items == ["tratada como 0: lease_principal_paid", NO_PRINCIPAL_TEXT]
+    assert figure(cell(3_000_000, "✓EJ"), "millions", Notes()) == "3,0 ✓EJ"
+
+
+def test_a_figure_completed_with_an_assumed_zero_says_so_beside_its_mark():
+    notes = Notes()
+    both = figure(zero_cell("lease_current", "lease_noncurrent"), "millions", notes)
+    again = figure(zero_cell("lease_current", "lease_noncurrent"), "millions", notes)
+    other = figure(zero_cell("st_debt"), "millions", notes)
+    other_notes = figure(cell("5") | {"notes": ["price_not_checked"]}, "plain", notes)
+    assert (both, again, other, other_notes) == ("0,0 ✓J [1]", "0,0 ✓J [1]", "0,0 ✓J [2]", "5,00 ✓")
+    assert notes.items == ["tratada como 0: lease_current, lease_noncurrent", "tratada como 0: st_debt"]
+
+
+def test_a_tiny_figure_is_not_shown_as_a_zero():
+    assert figure(cell("0.0004"), "pct", Notes()) == "<0,1 % ✓"
+    assert figure(cell("-400"), "millions", Notes()) == "-<0,1 ✓"
+
+
+def test_the_leases_of_a_real_filer_that_gives_none_are_a_judged_zero_that_says_so(ko):
+    solidity = metrics_tables(ko[1])["metrics_solidity"]
+    leases = next(line for line in solidity.splitlines() if line.startswith("| Arrendamientos"))
+    assert re.fullmatch(r"\| Arrendamientos( \| 0,0 ✓J \[\d+\]){9} \|", leases), leases
+    assert "tratada como 0: lease_current, lease_noncurrent" in solidity
+
+
+def test_the_split_check_warning_of_accounts_table_goes_under_the_income_statement():
+    stub = accounts_stub()
+    assert "split check" not in accounts_tables(stub)["accounts_is"]
+    stub["share_count_check"] = "ok"
+    assert "split check" not in accounts_tables(stub)["accounts_is"]
+    stub["share_count_check"] = "jump_not_confirmed"
+    tables = accounts_tables(stub)
+    assert tables["accounts_is"].endswith(
+        "\n- Per-share lines: split check jump_not_confirmed (the cover-page share count cannot rule "
+        "out a split after the last annual report)\n<!-- /valor-table:accounts_is -->")
+    assert "split check" not in tables["accounts_bs"] and "split check" not in tables["accounts_cf"]
+    stub["share_count_check"] = None  # not recorded is not ok either
+    assert "split check None" in accounts_tables(stub)["accounts_is"]
+
+
+def test_the_per_share_table_says_when_the_per_share_figures_cannot_be_mixed_with_the_price():
+    stub = metrics_stub()
+    assert "Por acción:" not in metrics_tables(stub)["metrics_per_share"]
+    stub["market"] = {"per_share_guard": None}
+    assert "Por acción:" not in metrics_tables(stub)["metrics_per_share"]
+    stub["market"] = {"per_share_guard": "share_count_check:cover_jump"}
+    tables = metrics_tables(stub)
+    assert tables["metrics_per_share"].endswith(
+        "\n- Por acción: share_count_check:cover_jump; las cifras por acción de los informes no se "
+        "mezclan con el precio y el PER se rechaza\n<!-- /valor-table:metrics_per_share -->")
+    assert all("Por acción:" not in text for name, text in tables.items()
+               if name != "metrics_per_share")
+
+
+def test_a_negative_net_debt_is_net_cash_with_its_absolute_value():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["net_debt"]["2023"] = cell(-2_500_000)
+    stub["series"]["solidity"]["net_debt_ebit"]["2023"] = cell("-0.25")
+    assert "| Deuda financiera neta | Caja neta 2,5 ✓ |" in metrics_tables(stub)["metrics_solidity"]
+    assert "| Deuda neta / EBIT | Caja neta 0,3x ✓ |" in metrics_tables(stub)["metrics_solidity"]
+    stub["series"]["solidity"]["net_debt"]["2023"] = cell(2_500_000)
+    assert "| Deuda financiera neta | 2,5 ✓ |" in metrics_tables(stub)["metrics_solidity"]
+    analysis = analysis_stub()
+    analysis["series"]["solidity"]["net_debt_ebit"]["2023"] = cell("-1.25")
+    assert "| Deuda financiera neta / EBIT | Caja neta 1,3x ✓ |" in summary_figures(analysis)
+
+
+def test_the_shares_rows_say_they_are_in_millions_of_shares():
+    stub = accounts_stub()
+    stub["lines"].append({"line_item": "shares_basic", "label": "Weighted shares, basic",
+                          "statement": "is", "unit": "shares",
+                          "values": {"2022": cell(4_272_000_000), "2023": cell(4_259_000_000)}})
+    tables = accounts_tables(stub)
+    assert "| Weighted shares, basic | 4.272,0 ✓ | 4.259,0 ✓ |" in tables["accounts_is"]
+    assert "**Cuenta de resultados (millones de USD, salvo por acción; acciones en millones)**" in (
+        tables["accounts_is"])
+    assert "acciones en millones" not in tables["accounts_bs"]
+    assert "acciones en millones" not in accounts_tables(accounts_stub())["accounts_is"]
+
+
+def test_an_omitted_line_names_each_distinct_reason_once_in_order_of_appearance():
+    def line(item, *reasons):
+        return {"line_item": item, "label": item, "statement": "bs", "unit": "currency",
+                "values": {str(2022 + i): cell(None, reason=r) for i, r in enumerate(reasons)}}
+
+    stub = accounts_stub()
+    stub["lines"] += [line("one", "zeta", "alpha", "zeta", "not_tagged", "no_filing_for_year"),
+                      line("two", "not_tagged")]
+    stub["lines"].append({"line_item": "three", "label": "three", "statement": "bs", "unit": "currency",
+                          "values": {"2022": None, "2023": cell(None, reason="beta")}})
+    assert "- Sin dato en ningún año: Short-term debt; one (zeta; alpha); two; three (beta)\n" in (
+        accounts_tables(stub)["accounts_bs"])
+
+
+def test_the_omitted_lines_are_split_by_semicolons_because_labels_contain_commas():
+    stub = accounts_stub()
+    stub["lines"].append({"line_item": "capex_intangibles", "label": "Capex, intangibles",
+                          "statement": "bs", "unit": "currency", "values": {"2022": None, "2023": None}})
+    assert tables_bs_tail(stub) == "- Sin dato en ningún año: Short-term debt; Capex, intangibles"
+
+
+def test_the_income_statement_of_exactly_2017_and_2018_carries_the_asc_606_note():
+    stub = accounts_stub()
+    stub["fiscal_years"] = [2017, 2018]
+    assert ASC606_LINE in accounts_tables(stub)["accounts_is"]
+
+
+def test_a_year_in_a_trace_needs_its_at_sign():
+    assert cell_years(cell("1") | {"inputs": ["revenue_2013", "note1999x", "ebit@2020"]}) == {2020}
+
+
+def test_a_restated_figure_with_no_value_has_no_row():
+    stub = restated_accounts_stub()
+    stub["lines"][0]["values"]["2022"].update(value=None)
+    text = restatements_table(stub)
+    assert "| Revenue |" not in text and "| Diluted EPS | 2022 |" in text
+
+
+def test_a_restated_original_whose_per_share_basis_is_unknown_is_shown_as_printed_with_an_s():
+    stub = restated_accounts_stub()
+    detail = stub["lines"][1]["values"]["2022"]["detail"]  # the shape normalise.py gives
+    detail.update(original_value=None, original_basis_unknown=True, original_as_printed="2.4")
+    text = restatements_table(stub)
+    assert "| Diluted EPS | 2022 | 2,40 ✓S [1] | 2,50 ✓R | A2022 | A2023 |" in text
+    assert "- [1] original_basis_unknown" in text
+    assert "original_value_not_recorded" not in text
+
+
+def test_the_restatements_table_says_when_its_shares_are_in_millions():
+    stub = restated_accounts_stub()
+    stub["lines"].append({"line_item": "shares_basic", "label": "Shares", "statement": "is",
+                          "unit": "shares", "values": {"2022": cell(4_272_000_000) | {
+                              "flags": ["restated"], "detail": {
+                                  "original_value": "4000000000", "original_document": "A2022",
+                                  "restated_in": "A2023"}}}})
+    text = restatements_table(stub)
+    assert "(millones de USD, salvo por acción; acciones en millones)" in text
+    assert "| Shares | 2022 | 4.000,0 ✓ | 4.272,0 ✓ | A2022 | A2023 |" in text
+
+
+def market_world():
+    def at(value, mark="Q", years=None, lag="9.7"):
+        out = cell(value, mark)
+        out["detail"] = {"balance_sheet_date": "2025-12-31", "lag_months": lag}
+        if years is not None:
+            out["detail"]["years_used"] = years
+        return out
+
+    analysis = analysis_stub()
+    analysis["xbrl_lag"] = None
+    analysis["market"] = {
+        "quote": {"price_date": "2026-10-20"},
+        "price": cell("10", "Q") | {"notes": ["price_given_by_hand", "price_not_checked"]},
+        "market_cap": cell(1_000_000_000, "Q"),
+        "ev": {"adjusted": at(1_050_000_000), "with_leases": at(1_060_000_000),
+               "pension_associates": at(1_070_000_000), "conservative": at(1_080_000_000)},
+        "ratios": {"per": cell("12.5", "Q"), "ev_ebit": at("9.5"), "price_book": cell("1.2", "Q")},
+        "yields": {
+            "fcf_yield_adjusted_last5": at("0.05", years=[2021, 2022, 2023, 2024]),
+            "fcf_yield_adjusted_with_leases_last5": at("0.06", years=[2020, 2021, 2022, 2023, 2024]),
+            "fcf_yield_conservative_last5": at("0.07", years=[2024]),
+            "fcf_yield_adjusted_full": at("0.08", years=[2019, 2020, 2021]),
+            "fcf_yield_adjusted_with_leases_full": at("0.09", years=[2019, 2020, 2021, 2022]),
+            "fcf_yield_conservative_full": at("0.10", years=[2017, 2019]),
+            "fcf_yield_adjusted_judgement": at("0.11", years=list(range(2015, 2023))),
+            "fcf_yield_adjusted_with_leases_judgement": at("0.12", years=list(range(2014, 2023))),
+            "fcf_yield_conservative_judgement": cell(None, reason="insufficient_history:window")}}
+    return analysis
+
+
+MARKET_PIN = "\n".join([
+    "<!-- valor-table:market -->",
+    "**Ratios a precio de hoy (USD)**",
+    "",
+    "| Ratio | Valor |",
+    "|---|---:|",
+    "| Precio | 10,00 Q |",
+    "| Capitalización (M) | 1.000,0 Q |",
+    "| VE ajustado (M) | 1.050,0 Q |",
+    "| VE con arrendamientos (M) | 1.060,0 Q |",
+    "| VE con pensiones y asociadas (M) | 1.070,0 Q |",
+    "| VE conservador (M) | 1.080,0 Q |",
+    "| PER (BPA 2023) | 12,5x Q |",
+    "| VE / EBIT (2023) | 9,5x Q |",
+    "| Precio / valor contable (2023) | 1,2x Q |",
+    "| Rentabilidad FCF sobre VE ajustado (4 años) | 5,0 % Q |",
+    "| Rentabilidad FCF sobre VE ajustado con arrendamientos (5 años) | 6,0 % Q |",
+    "| Rentabilidad FCF sobre VE conservador (1 año) | 7,0 % Q |",
+    "| Rentabilidad FCF sobre VE ajustado (periodo completo, 3 años) | 8,0 % Q |",
+    "| Rentabilidad FCF sobre VE ajustado con arrendamientos (periodo completo, 4 años) | 9,0 % Q |",
+    "| Rentabilidad FCF sobre VE conservador (periodo completo, 2 años) | 10,0 % Q |",
+    "| Rentabilidad FCF sobre VE ajustado (ventana por criterio, 8 años) | 11,0 % Q |",
+    "| Rentabilidad FCF sobre VE ajustado con arrendamientos (ventana por criterio, 9 años) "
+    "| 12,0 % Q |",
+    "| Rentabilidad FCF sobre VE conservador (ventana por criterio) | — [1] |",
+    "",
+    "- [1] insufficient_history:window",
+    "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
+    "(price_given_by_hand, price_not_checked)",
+    "- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): VE ajustado (M); "
+    "VE con arrendamientos (M); VE con pensiones y asociadas (M); VE conservador (M); "
+    "VE / EBIT (2023); Rentabilidad FCF sobre VE ajustado (4 años); "
+    "Rentabilidad FCF sobre VE ajustado con arrendamientos (5 años); "
+    "Rentabilidad FCF sobre VE conservador (1 año); "
+    "Rentabilidad FCF sobre VE ajustado (periodo completo, 3 años); "
+    "Rentabilidad FCF sobre VE ajustado con arrendamientos (periodo completo, 4 años); "
+    "Rentabilidad FCF sobre VE conservador (periodo completo, 2 años); "
+    "Rentabilidad FCF sobre VE ajustado (ventana por criterio, 8 años); "
+    "Rentabilidad FCF sobre VE ajustado con arrendamientos (ventana por criterio, 9 años)",
+    ASC606_LINE,
+    "<!-- /valor-table:market -->"])
+
+
+def test_the_market_table_is_exactly_this_with_every_label_kind_window_and_balance_date():
+    assert market_table(market_world()) == MARKET_PIN
+
+
+def test_the_market_table_says_when_the_price_precedes_the_balance_sheet_and_the_filing_is_pending():
+    analysis = market_world()
+    analysis["market"]["ev"]["adjusted"] = analysis["market"]["ev"]["adjusted"] | {
+        "notes": ["price_before_balance"],
+        "detail": {"balance_sheet_date": "2025-12-31", "lag_months": "-0.5"}}
+    analysis["market"]["price"]["notes"] = ["price_checked"]
+    analysis["xbrl_lag"] = {"form": "10-K", "filed": "2026-02-01"}
+    lines = market_table(analysis).splitlines()
+    assert ("- Precio: cotización del 2026-10-20; contrastado con otra fuente; el precio es anterior "
+            "al balance (price_checked, price_before_balance)") in lines
+    assert ("- Datos pendientes: el 10-K presentado el 2026-02-01 aún no está en los datos XBRL; las cifras "
+            "de esta tabla parten del último informe cargado, anterior a ese") in lines
+    assert any(line.startswith("- Balance del 2025-12-31 (desfase de -0,5 meses respecto al precio): "
+                               "VE ajustado (M)") for line in lines)
+
+
+def test_the_market_table_without_a_quote_has_no_price_line_and_no_balance_line():
+    analysis = market_world()
+    del analysis["market"]["quote"]
+    analysis["market"]["price"] = cell(None, reason="quote_not_stored")
+    analysis["market"]["ev"] = {"adjusted": cell(None, reason="missing_input:price(quote_not_stored)")}
+    analysis["market"]["yields"] = {}
+    analysis["market"]["ratios"]["ev_ebit"] = cell(None, reason="missing_input:price")
+    text = market_table(analysis)
+    assert "- Precio:" not in text and "- Balance del" not in text
+
+
+def test_a_window_label_counts_the_years_the_window_really_used():
+    short = {"detail": {"years_used": [2022, 2023]}}
+    one = {"detail": {"years_used": [2023]}}
+    assert window_label("ROCE medio", "last5", cell("1") | short) == "ROCE medio (2 años)"
+    assert window_label("ROCE medio", "last5", cell("1") | one) == "ROCE medio (1 año)"
+    assert window_label("ROCE medio", "last5", cell("1")) == "ROCE medio (5 años)"  # no trace
+    assert window_label("ROCE medio", "last5", cell(None, reason="x") | short) == (
+        "ROCE medio (5 años)")  # a gap used no year
+    assert window_label("Y", "full", cell("1") | short) == "Y (periodo completo, 2 años)"
+    assert window_label("Y", "judgement", cell("1") | short) == "Y (ventana por criterio, 2 años)"
+    assert window_label("Y", "full", None) == "Y (periodo completo)"
+
+
+@pytest.fixture(scope="module", params=[3, 5])
+def aapl_history(request, tmp_path_factory):
+    """`analyse` on the real AAPL facts cut to the last 3 or 5 annual reports."""
+    from datetime import date
+
+    from valor.analysis import analyse
+    from valor.cli import build_context
+    from valor.config import load_config
+    from valor.fx import FxBook
+    from valor.model import Source
+
+    data, run = fetched("AAPL", tmp_path_factory)
+    ctx = build_context(load_config({"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}))
+    try:
+        company = ctx.store.company("AAPL")
+        facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    finally:
+        ctx.store.close()
+    reported = sorted({f.fiscal_year for f in facts if f.value is not None})
+    keep = set(reported[-request.param:])
+    kept = [f for f in facts if f.fiscal_year in keep]
+    out = analyse(company, kept, None, FxBook({}), today=date(2026, 10, 21))
+    return request.param, json.loads(json.dumps(out, default=str))
+
+
+def test_the_averages_of_a_short_real_history_say_how_many_years_they_used(aapl_history):
+    n, analysis = aapl_history
+    text = summary_figures(analysis)
+    if n == 5:  # five reports give four years of ROCE (each needs the balance before it)
+        assert len(analysis["averages"]["roce"]["last5"]["detail"]["years_used"]) == 4
+        assert "| ROCE medio (4 años) | " in text and "ROCE medio (5 años)" not in text
+    else:  # three reports give two: not enough for a mean, said by name
+        assert analysis["averages"]["roce"]["last5"]["value"] is None
+        assert "| ROCE medio (5 años) | — [" in text
+        assert "insufficient_history:needs_3_meaningful_years" in text
+
+
+def test_the_summary_with_every_figure_shows_each_one_in_its_kind():
+    analysis = analysis_stub()
+    analysis["market"]["yields"]["fcf_yield_conservative_last5"] = cell("0.0611", "Q")
+    analysis["series"]["growth"]["eps_diluted_cagr10"]["2023"] = cell("0.0512")
+    assert summary_figures(analysis) == "\n".join([
+        "<!-- valor-table:summary_figures -->",
+        "**Cifras clave (ejercicio 2023)**",
+        "",
+        "| Cifra | Valor |",
+        "|---|---:|",
+        "| ROCE medio (5 años) | 15,3 % ✓ |",
+        "| ROIC medio (5 años) | 12,0 % ✓ |",
+        "| Rentabilidad FCF sobre VE ajustado (5 años) | 7,3 % Q |",
+        "| Rentabilidad FCF sobre VE conservador (5 años) | 6,1 % Q |",
+        "| Deuda financiera neta / EBIT | 1,3x ✓ |",
+        "| Cobertura de intereses | 12,0x ✓ |",
+        "| Ventas, CAGR 10 años | 8,3 % ✓ |",
+        "| BPA diluido, CAGR 10 años | 5,1 % ✓ |",
+        "<!-- /valor-table:summary_figures -->"])
+
+
+PINNED_METRICS = {
+    "metrics_returns": ("Rentabilidad", "returns", [
+        ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
+        ("roic_with_leases", "ROIC con arrendamientos", "pct"),
+        ("tax_rate", "Tasa impositiva", "pct"), ("gross_margin", "Margen bruto", "pct"),
+        ("ebit_margin", "Margen EBIT", "pct"), ("net_margin", "Margen neto", "pct")]),
+    "metrics_cash": ("Caja", "cash", [
+        ("capex", "Capex", "millions"),
+        ("maintenance_capex", "Capex de mantenimiento", "millions"), ("fcf", "FCF", "millions"),
+        ("fcf_before_leases", "FCF antes de arrendamientos", "millions"),
+        ("fcf_simple", "FCF simple", "millions"), ("fcf_minus_sbc", "FCF menos SBC", "millions"),
+        ("cash_conversion", "Conversión en caja", "pct"), ("accruals", "Devengos", "millions"),
+        ("capex_revenue", "Capex / ventas", "pct"), ("sbc_revenue", "SBC / ventas", "pct")]),
+    "metrics_solidity": ("Solidez", "solidity", [
+        ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
+        ("net_debt", "Deuda financiera neta", "net_millions"),
+        ("leases", "Arrendamientos", "millions"), ("net_debt_ebit", "Deuda neta / EBIT", "net_times"),
+        ("net_debt_leases_ebit", "(Deuda neta + arrendamientos) / EBIT", "net_times"),
+        ("interest_cover", "Cobertura de intereses", "times"),
+        ("current_ratio", "Ratio corriente", "times"),
+        ("goodwill_equity", "Fondo de comercio / patrimonio", "pct"),
+        ("goodwill_assets", "Fondo de comercio / activos", "pct")]),
+    "metrics_growth": ("Crecimiento", "growth", [
+        ("revenue_yoy", "Ventas, variación anual", "pct"),
+        ("ebit_yoy", "EBIT, variación anual", "pct"), ("eps_diluted_yoy", "BPA, variación anual", "pct"),
+        ("fcf_yoy", "FCF, variación anual", "pct"), ("revenue_cagr5", "Ventas, CAGR 5 años", "pct"),
+        ("revenue_cagr10", "Ventas, CAGR 10 años", "pct"),
+        ("eps_diluted_cagr5", "BPA, CAGR 5 años", "pct"),
+        ("eps_diluted_cagr10", "BPA, CAGR 10 años", "pct")]),
+    "metrics_per_share": ("Por acción", "per_share", [
+        ("eps_diluted", "BPA diluido", "plain"),
+        ("shares_diluted", "Acciones diluidas (M)", "millions"),
+        ("shares_change", "Variación de acciones", "pct"), ("dps", "Dividendo por acción", "plain"),
+        ("payout", "Payout", "pct"), ("dps_over_eps", "Dividendo / BPA", "pct")]),
+}
+
+
+def test_every_row_of_the_metric_tables_is_pinned_by_id_label_and_kind():
+    assert METRIC_GROUPS == PINNED_METRICS
+
+
+def test_every_metric_id_of_the_tables_is_a_series_of_the_engine():
+    from valor.analysis import YEARLY
+
+    for _, group, rows in METRIC_GROUPS.values():
+        assert {key for key, _, _ in rows} <= set(YEARLY[group]), group
+
+
+def test_an_ev_ratio_with_no_lag_computed_says_so():
+    analysis = market_world()
+    for cell_ in analysis["market"]["ev"].values():
+        del cell_["detail"]["lag_months"]
+    text = market_table(analysis)
+    assert "- Balance del 2025-12-31 (desfase respecto al precio no calculado): VE ajustado (M)" in text
+    assert "- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): VE / EBIT (2023)" in text
+
+
+# ---- fix round 2 ---------------------------------------------------------------------------------
+
+DIRTY = "x\n  y <!-- z"
+CLEAN = "x y &lt;!-- z"
+
+
+def test_the_summary_carries_the_price_line_and_the_balance_date_of_its_ev_yields():
+    analysis = market_world()
+    analysis["market"]["yields"]["fcf_yield_conservative_last5"] = analysis["market"]["yields"][
+        "fcf_yield_conservative_last5"] | {"detail": {
+            "years_used": [2021, 2022, 2023], "balance_sheet_date": "2025-12-31", "lag_months": "9.7"}}
+    analysis["market"]["yields"]["fcf_yield_adjusted_last5"]["detail"]["years_used"] = [2022, 2023]
+    analysis["averages"]["roic"]["last5"] = cell("0.12") | {"detail": {"years_used": [2020, 2021, 2022]}}
+    analysis["latest_balance"] = {"fiscal_year": 2023}
+    lines = summary_figures(analysis).splitlines()
+    assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
+            "(price_given_by_hand, price_not_checked)") in lines
+    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+            "Rentabilidad FCF sobre VE ajustado (2 años); "
+            "Rentabilidad FCF sobre VE conservador (3 años)") in lines
+    assert "| ROIC medio (3 años) | 12,0 % ✓ |" in lines
+
+
+def test_the_summary_without_ev_yields_has_no_price_or_balance_line():
+    text = summary_figures(analysis_stub())
+    assert "- Precio:" not in text and "- Balance del" not in text
+
+
+def test_net_debt_with_leases_over_ebit_is_net_cash_when_negative():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["net_debt_leases_ebit"]["2023"] = cell("-0.4")
+    assert "| (Deuda neta + arrendamientos) / EBIT | Caja neta 0,4x ✓ |" in (
+        metrics_tables(stub)["metrics_solidity"])
+
+
+def test_an_exact_zero_net_debt_is_not_net_cash():
+    stub = metrics_stub()
+    stub["series"]["solidity"]["net_debt"]["2023"] = cell(0)
+    stub["series"]["solidity"]["net_debt_ebit"]["2023"] = cell(0)
+    text = metrics_tables(stub)["metrics_solidity"]
+    assert "| Deuda financiera neta | 0,0 ✓ |" in text and "| Deuda neta / EBIT | 0,0x ✓ |" in text
+
+
+def test_an_assumed_zero_names_each_line_once_whatever_the_years():
+    notes = Notes()
+    both = cell(0, "✓J") | {"notes": ["assumed_zero:st_debt@2022", "assumed_zero:st_debt@2023"]}
+    assert figure(both, "millions", notes) == "0,0 ✓J [1]"
+    assert notes.items == ["tratada como 0: st_debt"]
+
+
+def test_a_valued_window_with_no_years_listed_says_so_never_zero_years():
+    empty = cell("1") | {"detail": {"years_used": []}}
+    assert window_label("Y", "last5", empty) == "Y (sin años)"
+    assert window_label("Y", "full", empty) == "Y (periodo completo, sin años)"
+    assert window_label("Y", "judgement", empty) == "Y (ventana por criterio, sin años)"
+    assert window_label("Y", "last5", cell(None, reason="r") | {"detail": {"years_used": []}}) == (
+        "Y (5 años)")
+
+
+@pytest.mark.parametrize("note, sentence", [
+    ("price_checked", "contrastado con otra fuente"),
+    ("price_check_date_inferred", "contrastado con otra fuente, con la fecha inferida"),
+    ("price_not_checked", "sin contrastar con otra fuente"),
+    ("price_given_by_hand", "precio dado a mano")])
+def test_each_price_note_has_its_own_sentence(note, sentence):
+    analysis = market_world()
+    analysis["market"]["price"]["notes"] = [note]
+    assert f"- Precio: cotización del 2026-10-20; {sentence} ({note})" in market_table(analysis)
+
+
+def test_a_gap_ev_cell_with_a_balance_date_adds_no_balance_line():
+    analysis = market_world()
+    analysis["market"]["ev"] = {"adjusted": cell(None, reason="r") | {
+        "detail": {"balance_sheet_date": "2024-12-31", "lag_months": "1.0"}}}
+    analysis["market"]["yields"] = {}
+    analysis["market"]["ratios"]["ev_ebit"] = cell(None, reason="r")
+    assert "2024-12-31" not in market_table(analysis)
+
+
+def test_the_rounding_of_the_largest_figures_carries_into_a_new_digit():
+    assert spanish(D("9" * 30 + ".96"), 1) == "1" + ".000" * 10 + ",0"
+
+
+def test_every_free_text_from_the_engine_is_one_clean_line():
+    notes = Notes()
+    assert figure(cell(None, reason=DIRTY), "pct", notes) == "— [1]" and notes.items == [CLEAN]
+    stub = accounts_stub()
+    stub["lines"].append({"line_item": "gone", "label": "Gone", "statement": "bs", "unit": "currency",
+                          "values": {"2022": cell(None, reason=DIRTY)}})
+    assert f"Gone ({CLEAN})" in accounts_tables(stub)["accounts_bs"]
+    restated = restated_accounts_stub()
+    detail = restated["lines"][0]["values"]["2022"]["detail"]
+    detail.update(original_document=DIRTY, restated_in=DIRTY)
+    assert f"| {CLEAN} | {CLEAN} |" in restatements_table(restated)
+    metrics = metrics_stub()
+    metrics["market"] = {"per_share_guard": DIRTY}
+    assert f"- Por acción: {CLEAN};" in metrics_tables(metrics)["metrics_per_share"]
+    pending = market_world()
+    pending["xbrl_lag"] = {"form": DIRTY, "filed": DIRTY}
+    assert f"el {CLEAN} presentado el {CLEAN} aún" in market_table(pending)
+    split = accounts_stub()
+    split["share_count_check"] = DIRTY
+    assert f"split check {CLEAN} (" in accounts_tables(split)["accounts_is"]
+
+
+def test_the_summary_with_a_quote_but_no_ev_yield_has_no_price_line():
+    analysis = market_world()
+    analysis["market"]["yields"] = {}
+    text = summary_figures(analysis)
+    assert "- Precio:" not in text and "- Balance del" not in text
+
+
+# ---- fix round 3 ---------------------------------------------------------------------------------
+
+
+def summary_world(**gaps):
+    analysis = market_world()
+    analysis["latest_balance"] = {"fiscal_year": 2023}
+    for key in gaps:  # a gap EV yield still carries the balance date of its EV (as KO's does)
+        analysis["market"]["yields"][key] = cell(None, reason="r") | {
+            "detail": {"balance_sheet_date": "2025-12-31", "lag_months": "9.7"}}
+    return analysis
+
+
+def test_the_summary_price_line_needs_only_one_ev_yield_with_a_value():
+    only_adjusted = summary_figures(summary_world(fcf_yield_conservative_last5=1)).splitlines()
+    assert any(line.startswith("- Precio: cotización del 2026-10-20") for line in only_adjusted)
+    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+            "Rentabilidad FCF sobre VE ajustado (4 años)") in only_adjusted
+    only_conservative = summary_figures(summary_world(fcf_yield_adjusted_last5=1)).splitlines()
+    assert any(line.startswith("- Precio: cotización del 2026-10-20") for line in only_conservative)
+    assert ("- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+            "Rentabilidad FCF sobre VE conservador (1 año)") in only_conservative
+
+
+def test_the_summary_price_line_says_when_the_price_precedes_the_balance_sheet():
+    analysis = summary_world()
+    analysis["market"]["price"]["notes"] = ["price_checked"]
+    analysis["market"]["yields"]["fcf_yield_conservative_last5"]["notes"] = ["price_before_balance"]
+    assert ("- Precio: cotización del 2026-10-20; contrastado con otra fuente; el precio es "
+            "anterior al balance (price_checked, price_before_balance)") in summary_figures(
+                analysis).splitlines()
+
+
+def test_the_summary_notes_come_in_this_order_price_balance_asc_606():
+    analysis = summary_world()
+    analysis["market"]["yields"]["fcf_yield_adjusted_last5"]["detail"]["years_used"] = [2017, 2023]
+    text = summary_figures(analysis)
+    assert text[text.index("- Precio"):] == "\n".join([
+        "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
+        "(price_given_by_hand, price_not_checked)",
+        "- Balance del 2025-12-31 (desfase de 9,7 meses respecto al precio): "
+        "Rentabilidad FCF sobre VE ajustado (2 años); Rentabilidad FCF sobre VE conservador (1 año)",
+        ASC606_LINE,
+        "<!-- /valor-table:summary_figures -->"])
+
+
+def test_a_shares_original_of_unknown_basis_is_scaled_to_millions():
+    stub = restated_accounts_stub()
+    stub["lines"].append({"line_item": "shares_basic", "label": "Shares", "statement": "is",
+                          "unit": "shares", "values": {"2022": cell(4_272_000_000, "✓R") | {
+                              "flags": ["restated"], "detail": {
+                                  "original_value": None, "original_basis_unknown": True,
+                                  "original_as_printed": "380000000", "original_document": "A2022",
+                                  "restated_in": "A2023"}}}})
+    assert "| Shares | 2022 | 380,0 ✓S [1] | 4.272,0 ✓R | A2022 | A2023 |" in (
+        restatements_table(stub))
+
+
+def latest_stub(ytd=True):
+    keys = ("revenue", "gross_profit", "ebit", "net_profit_attrib", "cfo", "capex",
+            "fcf_before_split")
+    margins = ("gross_profit_margin", "ebit_margin", "net_profit_attrib_margin")
+    lines = {k: {"current": cell(120_000_000), "prior": cell(100_000_000), "change": cell("0.2")}
+             for k in keys}
+    lines.update({k: {"current": cell("0.4"), "prior": cell("0.45")} for k in margins})
+    block = {"period": {"months": 3, "start": "2022-07-01", "end": "2022-09-30"},
+             "prior_period": {"months": 3, "start": "2021-07-01", "end": "2021-09-30"},
+             "lines": lines}
+    return {"available": True, "currency": "USD",
+            "report": {"form": "10-Q", "filing_fp": "Q3", "filed": "2022-08-01"},
+            "quarter": block, "year_to_date": block if ytd else None,
+            "ltm": {"period": {"start": "2021-10-01", "end": "2022-09-30"},
+                    "lines": {k: cell(440_000_000) for k in keys}}}
+
+
+def test_the_latest_period_tables_say_which_report_and_that_it_is_unaudited():
+    tables = latest_tables(latest_stub())
+    assert list(tables) == ["latest_quarter", "latest_ytd", "latest_ltm"]
+    assert tables["latest_quarter"].splitlines()[1] == (
+        "**Trimestre 2022-07-01..2022-09-30 frente a 2021-07-01..2021-09-30 (informe 10-Q Q3, "
+        "presentado 2022-08-01; cifras intermedias no auditadas)**")
+    assert tables["latest_ytd"].splitlines()[1].startswith("**Acumulado 2022-07-01..2022-09-30")
+    assert "| Ventas | 120,0 ✓ | 100,0 ✓ | 20,0 % ✓ |" in tables["latest_quarter"]
+    assert "| Margen bruto | 40,0 % ✓ | 45,0 % ✓ |  |" in tables["latest_quarter"]
+    assert tables["latest_ltm"].splitlines()[1] == (
+        "**Últimos doce meses 2021-10-01..2022-09-30 (millones de USD)**")
+    assert "| Ventas | 440,0 ✓ |" in tables["latest_ltm"]
+    assert "| FCF antes de la separación | 440,0 ✓ |" in tables["latest_ltm"]
+    assert "Margen" not in tables["latest_ltm"]  # the LTM has no margins
+    assert list(latest_tables(latest_stub(ytd=False))) == ["latest_quarter", "latest_ltm"]
+    assert latest_tables({"available": False, "note": "no interim"}) == {}
+
+
+def test_a_latest_figure_that_is_missing_has_its_footnote_and_an_unknown_start_is_said():
+    stub = latest_stub()
+    stub["quarter"]["lines"]["ebit"]["current"] = cell(None, reason="not_reported_in_period")
+    stub["quarter"]["lines"]["ebit"]["change"] = cell(None, reason="input_missing:ebit[quarter]")
+    stub["quarter"]["prior_period"] = {"months": 3, "start": None, "end": None}
+    text = latest_tables(stub)["latest_quarter"]
+    assert "| EBIT | — [1] | 100,0 ✓ | — [2] |" in text
+    assert "- [1] not_reported_in_period" in text and "- [2] input_missing:ebit[quarter]" in text
+    assert "frente a ?..?" in text
+
+
+def test_the_accounts_are_cut_to_the_years_the_metrics_show():
+    full = accounts_stub()
+    cut = restrict_years(full, [2023])
+    assert cut["fiscal_years"] == [2023]
+    assert all(set(line["values"]) == {"2023"} for line in cut["lines"])
+    assert "2022" not in accounts_tables(cut)["accounts_is"]
+    assert full["fiscal_years"] == [2022, 2023] and "2022" in full["lines"][0]["values"]  # intact
+    assert restrict_years(full, ["2022", "2023"]) == full
+
+
+def graham_stub():
+    def crit(id_, label, verdict, why=None, years=(), holds=None, **figures):
+        if holds is not None:
+            figures["holds_in_available_years"] = holds
+        return {"id": id_, "label": label, "verdict": verdict, "why": why, "years": list(years),
+                "figures": figures}
+
+    short = "insufficient_history:"
+    criteria = [
+        crit("size", "Tamaño", "pass", years=[2023], revenue_eur=cell(2_500_000_000, "Q")),
+        crit("dividends", "Dividendos", "unknown", short + "12_of_20_years", range(2012, 2024),
+             holds=True),
+        crit("earnings", "Beneficios", "unknown", short + "9_of_10_years", range(2015, 2024),
+             holds=True),
+        crit("eps_growth", "Crecimiento", "fail", short + "9_of_12_years,fails_in:[2016]",
+             range(2015, 2024), holds=False, eps_avg_start=cell("3.2"), eps_avg_end=cell("4.9")),
+        crit("liquidity", "Liquidez", "fail", "fails:current_ratio>=2", [2023],
+             current_ratio=cell("1.5"), long_term_debt=cell(80_000_000, "✓J"),
+             net_current_assets=cell(-17_000_000)),
+        crit("price_book", "Valor contable", "fail", "per_x_pb=1886.751508939587470313872631",
+             [2023], price_book=cell("49.5", "Q"), per3=cell("38.1", "Q")),
+        crit("per", "PER", "unknown", "per_share_refused:share_count_check:jump", [2023],
+             per3=cell(None, reason="per_share_refused:share_count_check:jump")),
+        crit("gaps", "Huecos", "unknown", short + "4_of_10_years,no_figure_in:[2021]",
+             range(2020, 2024), holds=False),
+        crit("a", "A", "unknown", "cannot_check:a", [2023]),
+        crit("b", "B", "unknown", None, [2023])]
+    covered = sum(c["figures"].get("holds_in_available_years") is True for c in criteria)
+    count = {v: sum(c["verdict"] == v for c in criteria) for v in ("pass", "fail", "unknown")}
+    return {"criteria": criteria, "passed": count["pass"], "covered": covered,
+            "failed": count["fail"], "unknown": count["unknown"] - covered, "of": len(criteria),
+            "currency": "USD", "price": cell("10", "Q") | {"detail": {"price_date": "2023-12-29"}},
+            "xbrl_lag": None}
+
+
+def test_the_graham_table_lists_the_verdicts_the_figures_and_the_years():
+    text = graham_table(graham_stub())
+    lines = text.splitlines()
+    assert lines[1] == "**Criterios defensivos de Graham**"
+    assert lines[3:5] == ["| Criterio | Resultado | Cifras | Motivo | Años |", "|---|---|---|---|---|"]
+    assert "| Tamaño | Cumple | Ventas (M EUR) 2.500,0 Q | — | 2023 (1) |" in text
+    # only a criterion left unknown by a short history whose years all hold is covered
+    assert ("| Dividendos | Cumple (cubierto) | — | insufficient_history:12_of_20_years "
+            "| 2012-2023 (12) |") in text
+    assert ("| Beneficios | Cumple (cubierto) | — | insufficient_history:9_of_10_years "
+            "| 2015-2023 (9) |") in text
+    assert ("| Huecos | Desconocido | — | insufficient_history:4_of_10_years,no_figure_in:[2021] "
+            "| 2020-2023 (4) |") in text
+    assert ("| Crecimiento | No cumple | BPA medio inicial 3,20 ✓; BPA medio final 4,90 ✓ "
+            "| insufficient_history:9_of_12_years,fails_in:[2016] | 2015-2023 (9) |") in text
+    assert ("| Liquidez | No cumple | Ratio corriente 1,5x ✓; Deuda a largo plazo (M USD) 80,0 ✓J; "
+            "Activo corriente neto (M USD) -17,0 ✓ | fails:current_ratio>=2 | 2023 (1) |") in text
+    assert ("| PER | Desconocido | PER sobre el BPA medio de 3 años — [1] "
+            "| per_share_refused:share_count_check:jump | 2023 (1) |") in text
+    assert "| B | Desconocido | — | — | 2023 (1) |" in text
+    assert "- [1] per_share_refused:share_count_check:jump" in text
+    assert "- Superados 1 de 10; cubiertos 2; no superados 3; desconocidos 4" in text
+    empty = graham_stub()
+    empty["criteria"][0]["years"] = []
+    assert "| Tamaño | Cumple | Ventas (M EUR) 2.500,0 Q | — | — |" in graham_table(empty)
+
+
+def test_the_graham_figures_take_the_currency_of_the_data_and_the_kind_of_each_figure():
+    stub = graham_stub()
+    stub["currency"] = "EUR"
+    per = next(c for c in stub["criteria"] if c["id"] == "per")
+    per["figures"] = {"per3": cell("12.25", "Q")}
+    text = graham_table(stub)
+    assert "Deuda a largo plazo (M EUR) 80,0 ✓J; Activo corriente neto (M EUR) -17,0 ✓" in text
+    assert "USD" not in text
+    assert ("| PER | Desconocido | PER sobre el BPA medio de 3 años 12,3x Q "
+            "| per_share_refused:share_count_check:jump | 2023 (1) |") in text
+
+
+def test_the_graham_product_of_per_and_price_book_is_in_spanish_format_never_a_raw_decimal():
+    text = graham_table(graham_stub())
+    assert ("| Valor contable | No cumple | Precio / valor contable 49,5x Q; PER sobre el BPA medio "
+            "de 3 años 38,1x Q | per_x_pb=1.886,8 | 2023 (1) |") in text
+    assert "1886.75" not in text
+    whole = graham_stub()
+    next(c for c in whole["criteria"] if c["id"] == "price_book")["why"] = "per_x_pb=30"
+    assert "| per_x_pb=30,0 |" in graham_table(whole)
+
+
+def test_a_hand_price_is_said_under_the_graham_table_when_per_or_price_book_use_it():
+    stub = graham_stub()
+    stub["price"] = cell("10", "Q") | {
+        "notes": ["price_given_by_hand", "price_not_checked"],
+        "detail": {"price_date": "2023-12-29"}}
+    lines = graham_table(stub).splitlines()
+    assert ("- Precio: cotización del 2023-12-29; precio dado a mano; sin contrastar con otra "
+            "fuente (price_given_by_hand, price_not_checked)") in lines
+    assert lines.index(next(x for x in lines if x.startswith("- Precio"))) < lines.index(
+        next(x for x in lines if x.startswith("- Superados")))
+    for criterion in stub["criteria"]:  # no figure of those two criteria has a value
+        if criterion["id"] in ("per", "price_book"):
+            criterion["figures"] = {"per3": cell(None, reason="quote_disagree")}
+    assert not any(x.startswith("- Precio") for x in graham_table(stub).splitlines())
+    stub["xbrl_lag"] = {"form": "10-K", "filed": "2024-02-01"}  # a pending filing is said anyway
+    assert any(x.startswith("- Datos pendientes: el 10-K presentado el 2024-02-01")
+               for x in graham_table(stub).splitlines())
+
+
+def test_the_graham_text_cannot_close_an_anchor_or_break_a_row():
+    stub = graham_stub()
+    stub["criteria"][0]["label"] = "Ta\nmaño <!-- x"
+    stub["criteria"][0]["why"] = "a\nb <!-- y"
+    text = graham_table(stub)
+    assert "| Ta maño &lt;!-- x | Cumple |" in text and "| a b &lt;!-- y |" in text
+    assert text.count("<!--") == 2  # the two anchors only
+
+
+def test_only_an_unknown_criterion_can_be_covered():
+    stub = graham_stub()  # dividends and earnings hold in their years: both carry the figure
+    for criterion, verdict in zip(stub["criteria"][1:3], ("fail", "pass"), strict=True):
+        criterion["verdict"] = verdict  # a verdict of the engine wins over the figure beside it
+    lines = graham_table(stub).splitlines()
+    assert next(x for x in lines if x.startswith("| Dividendos")).startswith(
+        "| Dividendos | No cumple |")
+    assert next(x for x in lines if x.startswith("| Beneficios")).startswith(
+        "| Beneficios | Cumple |")
+
+
+def compare_stub():
+    return {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3},
+                          {"name": "BBB", "period_end": "2023-06-30", "years_with_data": 10}],
+            "rows": [{"id": "revenue", "label": "Ventas", "kind": "amount",
+                      "values": [cell(1_000_000_000, "Q"), cell(1_500_000_000)]},
+                     {"id": "roic", "label": "ROIC", "kind": "ratio",
+                      "values": [cell("0.12"), cell(None, reason="missing_input:ebit")]},
+                     {"id": "per", "label": "PER", "kind": "ratio",
+                      "values": [cell("12.5", "Q"), cell("9.5", "Q")]}],
+            "not_covered": [{"company": "CCC", "reason": "not_fetched: run `valor fetch CCC`"},
+                            {"company": "AAA", "reason": "duplicate"}]}
+
+
+def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
+    assert compare_table(compare_stub()) == "\n".join([
+        "<!-- valor-table:compare -->",
+        "**Competencia (importes en millones de euros)**",
+        "",
+        "| Cifra | AAA (2023-12-31; 3 años) | BBB (2023-06-30; 10 años) |",
+        "|---|---:|---:|",
+        "| Ventas | 1.000,0 Q | 1.500,0 ✓ |",
+        "| ROIC | 12,0 % ✓ | — [1] |",
+        "| PER | 12,5x Q | 9,5x Q |",
+        "",
+        "- [1] missing_input:ebit",
+        "- No cubierta: CCC (not_fetched: run `valor fetch CCC`)",
+        "- No cubierta: AAA (duplicate)",
+        "<!-- /valor-table:compare -->"])
+
+
+def test_the_comparison_shows_net_cash_as_net_cash_and_one_year_as_one_year():
+    stub = compare_stub()
+    stub["companies"][0]["years_with_data"] = 1
+    stub["rows"] = [
+        {"id": "net_debt", "label": "Deuda financiera neta", "kind": "amount",
+         "values": [cell(-5_000_000_000, "QJ"), cell(2_000_000_000)]},
+        {"id": "net_debt_ebit", "label": "Deuda neta / EBIT", "kind": "ratio",
+         "values": [cell("-0.4"), cell("0.5")]}]
+    text = compare_table(stub)
+    assert "| Cifra | AAA (2023-12-31; 1 año) | BBB (2023-06-30; 10 años) |" in text
+    assert "| Deuda financiera neta | Caja neta 5.000,0 QJ | 2.000,0 ✓ |" in text
+    assert "| Deuda neta / EBIT | Caja neta 0,4x ✓ | 0,5x ✓ |" in text
+
+
+def windowed_compare_stub():
+    stub = compare_stub()
+    stub["companies"][0] |= {"last_fiscal_year": 2023,
+                             "quote": {"status": "agreed", "price_date": "2023-12-29"}}
+    stub["companies"][1] |= {"last_fiscal_year": 2022, "quote": None}
+
+    def ev(value, mark, years=None, lag="9.5"):
+        detail = {"balance_sheet_date": "2023-12-31", "lag_months": lag}
+        if years is not None:
+            detail["years_used"] = years
+        return cell(value, mark) | {"detail": detail}
+
+    stub["rows"] = [
+        {"id": "roic_avg_last5", "label": "ROIC medio", "kind": "ratio", "window": "last5",
+         "values": [cell("0.36", "✓JN") | {"detail": {"years_used": [2022, 2024, 2025, 2026]}},
+                    cell("0.12") | {"detail": {"years_used": [2021, 2022, 2023, 2024, 2025]}}]},
+        {"id": "per", "label": "PER", "kind": "ratio",
+         "values": [cell("12.5", "Q"), cell("9.5", "Q")]},
+        {"id": "ev_ebit", "label": "VE / EBIT", "kind": "ratio",
+         "values": [ev("5", "Q"), cell(None, reason="missing_input:ebit")]},
+        {"id": "fcf_yield_adjusted", "label": "Rentabilidad FCF sobre VE ajustado",
+         "kind": "ratio", "window": "last5",
+         "values": [ev("0.143", "QE", [2022, 2023]), cell(None, reason="missing_input:cfo")]},
+        {"id": "fcf_yield_conservative", "label": "Rentabilidad FCF sobre VE conservador",
+         "kind": "ratio", "window": "last5", "values": [ev("0.05", "Q", [2023]), cell("0.06", "Q")]}]
+    return stub
+
+
+def test_a_window_cell_says_the_years_it_used_and_a_gap_says_none():
+    # a figure with no trace of its years shows the window by name, as ``window_label`` does
+    lines = compare_table(windowed_compare_stub()).splitlines()
+    assert "| ROIC medio | 36,0 % ✓JN (4 años) | 12,0 % ✓ (5 años) |" in lines
+    assert "| Rentabilidad FCF sobre VE ajustado | 14,3 % QE (2 años) | — [2] |" in lines
+    assert "| Rentabilidad FCF sobre VE conservador | 5,0 % Q (1 año) | 6,0 % Q (5 años) |" \
+        in lines
+
+
+def test_the_per_of_the_comparison_names_the_year_of_the_earnings_it_rests_on():
+    lines = compare_table(windowed_compare_stub()).splitlines()
+    assert "| PER | 12,5x Q (BPA FY2023) | 9,5x Q (BPA FY2022) |" in lines
+
+
+def test_the_comparison_says_the_quote_date_and_the_balance_lag_of_each_company():
+    lines = compare_table(windowed_compare_stub()).splitlines()
+    assert "- Cotización de AAA: 2023-12-29" in lines
+    assert not any(x.startswith("- Cotización de BBB") for x in lines)  # no quote, nothing to say
+    assert ("- AAA: Balance del 2023-12-31 (desfase de 9,5 meses respecto al precio): "
+            "VE / EBIT; Rentabilidad FCF sobre VE ajustado; "
+            "Rentabilidad FCF sobre VE conservador") in lines
+    assert not any(x.startswith("- BBB: Balance") for x in lines)  # its EV rows have no value
+
+
+def test_each_row_of_the_comparison_is_shown_in_its_own_kind():
+    ids = {"per": "x", "ev_ebit": "x", "price_book": "x", "net_debt_ebit": "x",
+           "interest_cover": "x", "current_ratio": "x", "roic": "%", "cash_conversion": "%",
+           "fcf_yield_conservative": "%", "ebit_margin": "%", "revenue_cagr5": "%"}
+    stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
+            "rows": [{"id": key, "label": key, "kind": "ratio", "values": [cell("1.5")]}
+                     for key in ids], "not_covered": []}
+    lines = compare_table(stub).splitlines()
+    for key, unit in ids.items():
+        shown = "1,5x ✓" if unit == "x" else "150,0 % ✓"
+        assert f"| {key} | {shown} |" in lines
+
+
+def test_a_negative_value_of_a_row_that_is_not_net_debt_keeps_its_sign_and_is_not_net_cash():
+    ids = ("per", "ev_ebit", "price_book", "interest_cover", "current_ratio")
+    rows = [{"id": key, "label": key, "kind": "ratio", "values": [cell("-1.5")]} for key in ids]
+    rows += [{"id": key, "label": key, "kind": "amount", "values": [cell(-5_000_000_000)]}
+             for key in ("revenue", "fcf", "ebit")]
+    rows.append({"id": "roic", "label": "roic", "kind": "ratio", "values": [cell("-0.015")]})
+    stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
+            "rows": rows, "not_covered": []}
+    lines = compare_table(stub).splitlines()
+    for key in ids:
+        assert f"| {key} | -1,5x ✓ |" in lines
+    for key in ("revenue", "fcf", "ebit"):
+        assert f"| {key} | -5.000,0 ✓ |" in lines
+    assert "| roic | -1,5 % ✓ |" in lines
+    assert "Caja neta" not in "\n".join(lines)
+
+
+def test_the_text_of_the_comparison_cannot_close_an_anchor_or_break_a_row():
+    stub = compare_stub()
+    stub["companies"][0]["name"] = "A\nAA <!-- x"
+    stub["not_covered"] = [{"company": "C\nCC <!-- y", "reason": "r\nr <!-- z"}]
+    text = compare_table(stub)
+    assert "| Cifra | A AA &lt;!-- x (2023-12-31; 3 años) |" in text
+    assert "- No cubierta: C CC &lt;!-- y (r r &lt;!-- z)" in text
+    assert text.count("<!--") == 2  # the two anchors only
+
+
+def distinct_latest():
+    """Every line with a value of its own, so that a swapped label or unit shows."""
+    keys = ("revenue", "gross_profit", "ebit", "net_profit_attrib", "cfo", "capex",
+            "fcf_before_split")
+    lines = {k: {"current": cell((i + 1) * 10_000_000), "prior": cell((i + 1) * 5_000_000),
+                 "change": cell("0.5")} for i, k in enumerate(keys)}
+    for i, k in enumerate(("gross_profit_margin", "ebit_margin", "net_profit_attrib_margin")):
+        lines[k] = {"current": cell(f"0.{3 - i}"), "prior": cell(f"0.{3 - i}5")}
+    block = {"period": {"months": 3, "start": "2022-07-01", "end": "2022-09-30"},
+             "prior_period": {"months": 3, "start": "2021-07-01", "end": "2021-09-30"},
+             "lines": lines}
+    return {"available": True, "currency": "USD",
+            "report": {"form": "10-Q", "filing_fp": "Q3", "filed": "2022-08-01"},
+            "quarter": block, "year_to_date": None,
+            "ltm": {"period": {"start": "2021-10-01", "end": "2022-09-30"},
+                    "lines": {k: cell((i + 1) * 100_000_000) for i, k in enumerate(keys)}}}
+
+
+def test_every_row_of_the_latest_tables_has_its_label_and_its_unit():
+    tables = latest_tables(distinct_latest())
+    assert tables["latest_quarter"].splitlines()[3:] == [
+        "| Línea | Actual | Año anterior | Variación |",
+        "|---|---:|---:|---:|",
+        "| Ventas | 10,0 ✓ | 5,0 ✓ | 50,0 % ✓ |",
+        "| Beneficio bruto | 20,0 ✓ | 10,0 ✓ | 50,0 % ✓ |",
+        "| EBIT | 30,0 ✓ | 15,0 ✓ | 50,0 % ✓ |",
+        "| Beneficio atribuible | 40,0 ✓ | 20,0 ✓ | 50,0 % ✓ |",
+        "| Caja operativa | 50,0 ✓ | 25,0 ✓ | 50,0 % ✓ |",
+        "| Capex | 60,0 ✓ | 30,0 ✓ | 50,0 % ✓ |",
+        "| FCF antes de la separación | 70,0 ✓ | 35,0 ✓ | 50,0 % ✓ |",
+        "| Margen bruto | 30,0 % ✓ | 35,0 % ✓ |  |",
+        "| Margen EBIT | 20,0 % ✓ | 25,0 % ✓ |  |",
+        "| Margen neto | 10,0 % ✓ | 15,0 % ✓ |  |",
+        "<!-- /valor-table:latest_quarter -->"]
+    assert tables["latest_ltm"].splitlines()[3:] == [
+        "| Línea | LTM |", "|---|---:|",
+        "| Ventas | 100,0 ✓ |", "| Beneficio bruto | 200,0 ✓ |", "| EBIT | 300,0 ✓ |",
+        "| Beneficio atribuible | 400,0 ✓ |", "| Caja operativa | 500,0 ✓ |",
+        "| Capex | 600,0 ✓ |", "| FCF antes de la separación | 700,0 ✓ |",
+        "<!-- /valor-table:latest_ltm -->"]
+
+
+def test_the_report_of_the_latest_period_is_named_with_dashes_for_what_the_record_lacks():
+    stub = distinct_latest()
+    stub["report"] = {"form": None, "filing_fp": "Q\n3 <!-- x", "filed": "2022\n-08 <!-- y"}
+    caption = latest_tables(stub)["latest_quarter"].splitlines()[1]
+    assert caption.endswith("(informe — Q 3 &lt;!-- x, presentado 2022 -08 &lt;!-- y; "
+                            "cifras intermedias no auditadas)**")
+    stub["report"] = {"form": "10\n-Q <!-- z", "filing_fp": "Q3", "filed": "2022-08-01"}
+    assert "(informe 10 -Q &lt;!-- z Q3, presentado 2022-08-01;" in latest_tables(
+        stub)["latest_quarter"]
+
+
+def full_analysis():
+    market = {"price": cell("10", "Q"), "market_cap": cell(1_000_000_000, "Q"), "ev": {},
+              "ratios": {"per": cell("12.5", "Q"), "ev_ebit": cell("9.5", "Q"),
+                         "price_book": cell("1.2", "Q")},
+              "yields": analysis_stub()["market"]["yields"]}
+    return {**analysis_stub(), "series": metrics_stub()["series"], "market": market,
+            "stability": stability_stub()}
+
+
+def test_the_tables_come_in_report_order_and_are_the_same_every_time():
+    args = (full_analysis(), accounts_stub(), graham_stub(), latest_stub(), compare_stub())
+    first, second = report_tables(*args), report_tables(*args)
+    assert first == second
+    assert list(first) == [n for n in TABLE_ORDER if n != "restatements"]  # none is restated here
+    assert list(report_tables(*args[:4], None)) == [
+        n for n in TABLE_ORDER if n not in ("compare", "restatements")]
+    no_interim = report_tables(args[0], args[1], args[2], {"available": False, "note": "x"}, None)
+    assert not any(n.startswith("latest_") for n in no_interim)
+
+
+def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
+    args = (full_analysis(), restated_accounts_stub(), graham_stub(), latest_stub(), compare_stub())
+    order = list(report_tables(*args))
+    assert order == list(TABLE_ORDER)
+    assert order[order.index("accounts_cf") + 1] == "restatements"
+
+
+def test_a_judgement_mark_is_printed_beside_the_figure_as_it_comes():
+    assert figure(cell(3000000, "✓J"), "millions", Notes()) == "3,0 ✓J"
+    assert figure(cell("0.0725", "QJ"), "pct", Notes()) == "7,3 % QJ"

@@ -1,0 +1,200 @@
+"""The answer of ``valor metrics``: every yearly series, the windows and the market block.
+
+Pure: it takes the stored company, its annual facts, the latest stored quote and the stored
+exchange rates, and returns a JSON-ready dict of ``Val`` records. It never touches the network.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
+from functools import partial
+from typing import Any
+
+from valor.calc import Grid, Val
+from valor.fx import FxBook
+from valor.metrics import blocks, capex, growth, ratios, returns
+from valor.metrics import market as mk
+from valor.metrics.windows import WINDOW_MIN, mean_meaningful, normalised
+from valor.model import Fact
+from valor.store import Company, QuoteRow
+
+COST_OF_CAPITAL = Decimal("0.08")  # the fixed rate of the moat evidence; --cost-of-capital changes it
+Yearly = Callable[[Grid, int], Val]
+# The six categories of the spec (Lynch), as the command line spells them.
+LYNCH_CATEGORIES = ("slow_grower", "stalwart", "fast_grower", "cyclical", "turnaround",
+                    "asset_play")
+
+
+class AnalysisError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _line(name: str) -> Yearly:
+    return lambda g, y: g.v(name, y)
+
+
+GROWTH_SERIES: dict[str, growth.Series] = {
+    "revenue": growth.revenue, "ebit": growth.ebit, "eps_diluted": growth.eps_diluted,
+    "fcf": capex.fcf}
+
+YEARLY: dict[str, dict[str, Yearly]] = {
+    "returns": {
+        "roe": returns.roe, "roce": returns.roce, "roic": returns.roic,
+        "roic_with_leases": partial(returns.roic, with_leases=True),
+        "tax_rate": returns.tax_rate, "gross_margin": returns.gross_margin,
+        "ebit_margin": returns.ebit_margin, "net_margin": returns.net_margin},
+    "cash": {
+        "capex": capex.total_capex, "growth_capex": capex.growth_capex,
+        "maintenance_capex": capex.maintenance_capex, "fcf": capex.fcf,
+        "fcf_before_leases": capex.fcf_before_leases, "fcf_simple": capex.fcf_simple,
+        "fcf_minus_sbc": capex.fcf_minus_sbc, "cash_conversion": ratios.cash_conversion,
+        "accruals": ratios.accruals, "capex_revenue": ratios.capex_revenue,
+        "sbc_revenue": ratios.sbc_revenue},
+    "solidity": {
+        "financial_debt": blocks.financial_debt, "liquid": blocks.liquid,
+        "net_debt": blocks.net_debt,
+        "net_debt_with_noncurrent_securities": blocks.net_debt_with_noncurrent_securities,
+        "leases": blocks.leases, "net_debt_ebit": ratios.net_debt_ebit,
+        "net_debt_leases_ebit": ratios.net_debt_leases_ebit,
+        "ebit_without_leases": ratios.ebit_without_leases,
+        "net_debt_ebit_ex_leases": ratios.net_debt_ebit_ex_leases,
+        "interest_cover": ratios.interest_cover, "current_ratio": ratios.current_ratio,
+        "goodwill_equity": ratios.goodwill_equity, "goodwill_assets": ratios.goodwill_assets,
+        "client_float": ratios.client_float},
+    "growth": {
+        **{f"{name}_yoy": partial(growth.yoy, series=series, name=name)
+           for name, series in GROWTH_SERIES.items()},
+        **{f"{name}_cagr{n}": partial(growth.cagr, years=n, series=series, name=name)
+           for name, series in GROWTH_SERIES.items() for n in (3, 5, 10)}},
+    "per_share": {
+        "eps_diluted": growth.eps_diluted, "shares_diluted": growth.shares_diluted,
+        "shares_change": partial(growth.yoy, series=growth.shares_diluted, name="shares"),
+        "dps": _line("dps"), "payout": ratios.payout, "dps_over_eps": ratios.dps_over_eps},
+}
+
+
+UNCONFIRMED = ("single_source", "disagree")
+
+
+def xbrl_lag_warnings(lag: dict[str, str] | None) -> list[str]:
+    """The sentence a command prints when the latest filing is not in the XBRL facts yet."""
+    return ([f"data from the latest filing are missing: the {lag['form']} filed on "
+             f"{lag['filed']} is not in the XBRL facts yet"] if lag else [])
+
+
+def _d(val: Val) -> dict[str, Any]:
+    return val.as_dict()
+
+
+def _quote_block(quote: QuoteRow | None) -> dict[str, Any] | None:
+    if quote is None:
+        return None
+    sources = quote.detail.get("sources") or {}
+    check = quote.detail.get("confirmation") or {}
+    # one source's close, two that disagree, or a hand price nothing was compared with: the
+    # Alpha Vantage close is not confirmed, so it is not a price to show
+    if quote.status in UNCONFIRMED or (quote.status == "manual" and not check.get("checked_against")):
+        sources = {name: {k: v for k, v in found.items() if k != "price"}
+                   for name, found in sources.items()}
+    return {"status": quote.status, "price": quote.price, "currency": quote.currency,
+            "price_date": quote.price_date, "fetched_at": quote.fetched_at,
+            "adr_ratio": quote.adr_ratio,
+            "reason": mk.shown_reason(quote.status, quote.detail.get("reason")),
+            "errors": quote.detail.get("errors") or {}, "notes": quote.detail.get("notes") or [],
+            "sources": sources}
+
+
+def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxBook, *,
+            years: int = 10, today: date, fcf_window: int | None = None,
+            lynch: str | None = None, cost_of_capital: Decimal = COST_OF_CAPITAL) -> dict[str, Any]:
+    if years < 1:
+        raise AnalysisError("usage", f"years must be at least 1, not {years}")
+    if not 0 < cost_of_capital < 1:
+        raise AnalysisError("usage", f"the cost of capital must be between 0 and 1 (0.08 is 8 %), "
+                                     f"not {cost_of_capital}")
+    if (fcf_window is None) != (lynch is None):
+        raise AnalysisError("usage", "--fcf-window needs --lynch, and --lynch needs --fcf-window: "
+                            "a window chosen by judgement is justified by the Lynch category")
+    if lynch is not None and lynch not in LYNCH_CATEGORIES:
+        raise AnalysisError("usage", f"{lynch!r} is not a Lynch category: "
+                                     + ", ".join(LYNCH_CATEGORIES))
+    if fcf_window is not None and fcf_window < WINDOW_MIN:
+        raise AnalysisError("usage", f"a window by judgement must be at least {WINDOW_MIN} years, "
+                                     f"not {fcf_window}")
+    g = Grid(facts, (company.detail or {}).get("basis_events", ()))
+    stored = g.years  # the windows, means, counts and stability look at all of them
+    if not stored:
+        raise AnalysisError("no_data", f"{company.name} has no annual figures stored")
+    shown = stored[-years:]  # --years only trims what is shown
+    last = shown[-1]
+    lag = (company.detail or {}).get("xbrl_lag")
+
+    series = {group: {name: {str(y): _d(fn(g, y)) for y in shown} for name, fn in metrics.items()}
+              for group, metrics in YEARLY.items()}
+
+    def per_year(fn: Yearly) -> dict[int, Val]:
+        return {y: fn(g, y) for y in stored}
+
+    norm = {"fcf": normalised("fcf", per_year(capex.fcf), judgement=fcf_window),
+            "fcf_before_leases": normalised("fcf_before_leases", per_year(capex.fcf_before_leases),
+                                            judgement=fcf_window)}
+    averages = {}
+    for name, fn in (("roce", returns.roce), ("roic", returns.roic)):
+        pairs = sorted(per_year(fn).items())
+        averages[name] = {
+            "last5": _d(mean_meaningful(f"{name}_avg_last5", pairs[-5:])),
+            "full": _d(mean_meaningful(f"{name}_avg_full", pairs))}
+
+    m = mk.build_market(company, quote, fx, today)
+    evs = {"adjusted": mk.adjusted_ev(g, last, m), "with_leases": mk.ev_with_leases(g, last, m),
+           "pension_associates": mk.ev_pension_associates(g, last, m),
+           "conservative": mk.conservative_ev(g, last, m)}
+    yields: dict[str, Val] = {}
+    for key in norm["fcf"]:
+        yields[f"fcf_yield_adjusted_{key}"] = mk.fcf_yield(
+            f"fcf_yield_adjusted_{key}", norm["fcf"][key], evs["adjusted"])
+        yields[f"fcf_yield_adjusted_with_leases_{key}"] = mk.fcf_yield(
+            f"fcf_yield_adjusted_with_leases_{key}", norm["fcf_before_leases"][key],
+            evs["with_leases"])
+        yields[f"fcf_yield_conservative_{key}"] = mk.fcf_yield(
+            f"fcf_yield_conservative_{key}", norm["fcf_before_leases"][key], evs["conservative"])
+
+    return {
+        "company": company.name, "ticker": company.ticker, "currency": company.currency,
+        "fetched_on": company.fetched_on, "fiscal_years": shown,
+        "history": {"first_year": g.first_year, "years_with_data": len(g.years)},
+        "latest_balance": {"fiscal_year": last, "period_end": g.period_end(last)},
+        "series": series,
+        "counts": {
+            "falling_revenue_years": _d(growth.falling_years(
+                g, stored, growth.revenue, "falling_revenue_years")),
+            "falling_eps_years": _d(growth.falling_years(
+                g, stored, growth.eps_diluted, "falling_eps_years"))},
+        "stability": {
+            "revenue_growth": {k: _d(v) for k, v in growth.stability("revenue_growth", [
+                (y, growth.yoy(g, y, growth.revenue, "revenue")) for y in stored]).items()},
+            "ebit_margin": {k: _d(v) for k, v in growth.stability("ebit_margin", [
+                (y, returns.ebit_margin(g, y)) for y in stored]).items()},
+            "roic": {k: _d(v) for k, v in growth.stability("roic", [
+                (y, returns.roic(g, y)) for y in stored]).items()}},
+        "averages": averages,
+        "normalised_fcf": {
+            **{name: {k: _d(v) for k, v in windows.items()} for name, windows in norm.items()},
+            "judgement": ({"window": fcf_window, "lynch": lynch} if fcf_window else None)},
+        "market": {
+            "quote": _quote_block(quote), "price": _d(m.price), "shares": _d(m.shares),
+            "market_cap": _d(m.cap), "per_share_guard": m.guard,
+            "ev": {k: _d(v) for k, v in evs.items()},
+            "yields": {k: _d(v) for k, v in yields.items()},
+            "ratios": {"per": _d(mk.per(g, last, m)),
+                       "ev_ebit": _d(mk.ev_ebit(g, last, evs["adjusted"])),
+                       "price_book": _d(mk.price_book(g, last, m))}},
+        "xbrl_lag": lag,
+        "warnings": xbrl_lag_warnings(lag),
+        "cost_of_capital": format(cost_of_capital, "f"),
+        "window_minimum_years": WINDOW_MIN,
+    }
