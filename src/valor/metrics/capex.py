@@ -22,10 +22,13 @@ CAPEX_DOUBLE_COUNT = "capex_ppe_includes_intangibles"
 
 def double_counts(ppe_concepts: Iterable[str | None], intangibles: Val) -> bool:
     """True when adding the capex of the intangibles to the PP&E capex would count it twice: the
-    PP&E capex was read (in any of the pieces of the figure) from a concept that already holds the
+    PP&E capex was read (in every piece of the figure) from a concept that already holds the
     intangibles, and the intangibles capex is a real, non-zero figure (a tagged 0 adds nothing).
+    Pieces on different concepts are not this case: the figure is a gap on its own, with the exact
+    basis reason (``derived_basis_differs`` / ``ltm_basis_differs``), which this must not hide.
     Shared by the annual series and by ``valor latest``."""
-    return any(c in BROAD_CAPEX for c in ppe_concepts) and bool(intangibles.value)
+    concepts = list(ppe_concepts)
+    return bool(concepts) and all(c in BROAD_CAPEX for c in concepts) and bool(intangibles.value)
 
 
 def _plain(amount: Decimal) -> str:

@@ -713,3 +713,25 @@ def test_an_interim_interest_read_from_a_total_of_finance_costs_also_blocks_the_
     got = financial_debt(run([*interim(), total], sheet=NO_DEBT))
     assert got["value"] is None and got.get("reason") == (
         "missing_input:st_debt+lt_debt@interim(not_tagged_but_interest_expense_reported)")
+
+
+def test_a_wide_capex_in_the_annual_and_the_interim_without_intangibles_has_a_judged_ltm_and_yield():
+    wide_year = [C(v, flags=(Flag.JUDGEMENT,), concept=WIDE) for v in (-18, -19, -20)]
+    out = run(wide_interim(), yearly=annual_with(capex_ppe=wide_year))
+    ltm = out["ltm"]["lines"]["capex"]
+    assert ltm["value"] == D(26) and ltm["mark"].endswith("J")  # 20 + 27 - 21: nothing counted twice
+    assert out["market"]["fcf_yield_ltm"]["value"] is not None
+
+
+def test_pieces_on_different_concepts_keep_their_exact_basis_reason_not_the_double_count_one():
+    rows = [*wide_interim(), *intangible_rows()]
+    plain_part = [replace(f, concept="us-gaap:capex_ppe", flags=(Flag.INTERIM,))
+                  if f.line_item == "capex_ppe" and f.detail.get("months") == 6 else f for f in rows]
+    derived = line(run(plain_part, yearly=annual_with(capex_intangibles=[-1, -2, -3])),
+                   "quarter", "capex")
+    assert derived["value"] is None and "derived_basis_differs:concept" in derived["reason"]
+    assert DOUBLE not in derived["reason"]
+    # a wide interim against a plain last fiscal year
+    mixed = run(rows, yearly=annual_with(capex_intangibles=[-1, -2, -3]))["ltm"]["lines"]["capex"]
+    assert mixed["value"] is None and "ltm_basis_differs:concept" in mixed["reason"]
+    assert DOUBLE not in mixed["reason"]

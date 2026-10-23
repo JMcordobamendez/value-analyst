@@ -5028,3 +5028,27 @@ old = 'self.v(line, year)  # a typo must fail loudly, never read as "no concept"
 new = 'pass'
 tests = ["tests/test_calc.py"]
 note = "the concept of a mistyped line reads as no concept"
+
+[[mutation]]
+task = 15
+file = "src/valor/latest.py"
+old = 'if double_counts([f.concept for f in pieces if f is not None], intangibles):'
+new = 'if double_counts([f.concept for f in pieces if f is not None], ppe):'
+tests = ["tests/test_latest.py"]
+note = "the last twelve months guard reads the PP&E figure where the intangibles go"
+
+[[mutation]]
+task = 15
+file = "src/valor/metrics/capex.py"
+old = 'all(c in BROAD_CAPEX for c in concepts)'
+new = 'any(c in BROAD_CAPEX for c in concepts)'
+tests = ["tests/test_latest.py"]
+note = "a wide piece among plain ones hides the exact basis reason behind the double-count one"
+
+[[mutation]]
+task = 15
+file = "src/valor/latest.py"
+old = 'found = list(self._pair(line))'
+new = 'found = [self._pair(line)[0]]'
+tests = ["tests/test_latest.py"]
+note = "a derived quarter looks at the concept of its whole only"

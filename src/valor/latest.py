@@ -135,10 +135,14 @@ class Slice:
         facts a derived quarter is the difference of."""
         found = [self.fact(line)]
         if found[0] is None and self.kind == "quarter" and self.ytd > QUARTER:
-            found = [self.ix.near(line, self.ytd, self.end, self.tolerance),
-                     self.ix.near(line, self.ytd - QUARTER, self.end - QUARTER_DAYS,
-                                  PREVIOUS_QUARTER_DAYS)]
+            found = list(self._pair(line))
         return [f.concept for f in found if f is not None]
+
+    def _pair(self, line: str) -> tuple[Fact | None, Fact | None]:
+        """The two year-to-date facts a derived quarter is the difference of."""
+        return (self.ix.near(line, self.ytd, self.end, self.tolerance),
+                self.ix.near(line, self.ytd - QUARTER, self.end - QUARTER_DAYS,
+                             PREVIOUS_QUARTER_DAYS))
 
     def get(self, line: str) -> Val:
         name = f"{line}[{self.kind}:{self.side}]"
@@ -151,11 +155,9 @@ class Slice:
 
     def _derived(self, line: str, name: str) -> Val:
         """The quarter as year-to-date minus the previous year-to-date, on one basis only."""
-        whole = self.ix.near(line, self.ytd, self.end, self.tolerance)
+        whole, part = self._pair(line)
         if whole is None:
             return missing(name, NOT_REPORTED)
-        part = self.ix.near(line, self.ytd - QUARTER, self.end - QUARTER_DAYS,
-                            PREVIOUS_QUARTER_DAYS)
         if part is None:
             return missing(name, f"derived_needs:{self.ytd - QUARTER}_months_to_date")
         role = ("prior_" if self.side == "prior" else "") + "ytd"
