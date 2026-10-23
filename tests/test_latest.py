@@ -22,7 +22,8 @@ PERIODS = {  # a calendar-year company in its third quarter of 2022
     "Q": ("2022-07-01", "2022-09-30"), "PQ": ("2021-07-01", "2021-09-30"),
     "H": ("2022-01-01", "2022-06-30"), "PH": ("2021-01-01", "2021-06-30"),
     "N": ("2022-01-01", "2022-09-30"), "PN": ("2021-01-01", "2021-09-30"),
-    "Q1": ("2022-01-01", "2022-03-31"), "PQ1": ("2021-01-01", "2021-03-31")}
+    "Q1": ("2022-01-01", "2022-03-31"), "PQ1": ("2021-01-01", "2021-03-31"),
+    "Q2": ("2022-04-01", "2022-06-30"), "PQ2": ("2021-04-01", "2021-06-30")}
 REPORTED = {  # line -> period -> value. Cash flows are year to date only, as in a 10-Q.
     "revenue": {"Q": 120, "PQ": 100, "N": 330, "PN": 290},
     "gross_profit": {"Q": 48, "PQ": 40, "N": 130, "PN": 110},
@@ -283,6 +284,26 @@ def test_a_first_quarter_checks_its_prior_year_once_not_as_two_periods():
     results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
     assert results[("prior_year_to_date", "is_gross_profit")] == "fail"
     assert not [p for p, _ in results if p in ("quarter", "prior_quarter")]
+    assert line(out, "quarter", "gross_profit", "prior")["mark"] == "✓!"
+
+
+def test_a_second_quarter_checks_the_prior_quarter_as_well_as_the_prior_half():
+    """Six months to date: the quarter of the prior year is a period of its own, not only at nine."""
+    def six(prior_quarter_profit):
+        return [flow("revenue", "Q2", 110), flow("cost_of_sales", "Q2", 65),
+                flow("gross_profit", "Q2", 45), flow("revenue", "H", 200),
+                flow("cost_of_sales", "H", 120), flow("gross_profit", "H", 80),
+                flow("revenue", "PQ2", 90), flow("cost_of_sales", "PQ2", 50),
+                flow("gross_profit", "PQ2", prior_quarter_profit), flow("revenue", "PH", 180),
+                flow("cost_of_sales", "PH", 100), flow("gross_profit", "PH", 80)]
+    clean = {(i["period"], i["identity"]): i["outcome"]
+             for i in run(six(40), balance=False)["identities"]}
+    assert clean[("prior_quarter", "is_gross_profit")] == "pass"  # 40 = 90 - 50
+    assert clean[("prior_year_to_date", "is_gross_profit")] == "pass"
+    out = run(six(55), balance=False)  # 90 - 50 is 40
+    results = {(i["period"], i["identity"]): i["outcome"] for i in out["identities"]}
+    assert results[("prior_quarter", "is_gross_profit")] == "fail"
+    assert results[("prior_year_to_date", "is_gross_profit")] == "pass"
     assert line(out, "quarter", "gross_profit", "prior")["mark"] == "✓!"
 
 

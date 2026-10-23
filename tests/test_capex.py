@@ -152,6 +152,25 @@ def test_either_lease_line_with_a_balance_makes_the_untagged_principal_a_judgeme
         assert "lease_principal_not_tagged" in fcf_simple(base(cfo=[140, 150], **lines), 2023).notes
 
 
+def conflicting(*values):
+    alternatives = [{"concept": f"us-gaap:Concept{i}", "value": str(v), "document": "DOC"}
+                    for i, v in enumerate(values)]
+    return C(None, Status.CONFLICT, reason="conflict:concepts", detail={"alternatives": alternatives})
+
+
+def test_a_lease_line_in_conflict_with_an_alternative_above_zero_counts_as_finance_leases():
+    """Walmart 2019: the finance lease concept says 0 and the capital lease one 729 M."""
+    for lines in ({"lease_current": [5, conflicting(0, 729)]},
+                  {"lease_noncurrent": [5, conflicting(729, 0)]}):
+        out = fcf_simple(base(cfo=[140, 150], **lines), 2023)
+        assert out.mark == "✓J" and "lease_principal_not_tagged" in out.notes
+
+
+def test_a_lease_line_in_conflict_whose_alternatives_are_all_zero_holds_no_leases():
+    g = base(cfo=[140, 150], lease_current=[0, conflicting(0, 0)])
+    assert fcf_simple(g, 2023).mark == "✓" and "lease_principal_not_tagged" not in fcf_simple(g, 2023).notes
+
+
 def test_the_judgement_is_the_one_year_that_has_the_leases_not_the_others():
     g = base(cfo=[140, 150], lease_noncurrent=[None, 40])
     assert "lease_principal_not_tagged" not in fcf_simple(g, 2022).notes

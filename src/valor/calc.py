@@ -194,6 +194,13 @@ class Grid:
     def tagged(self, line: str, year: int) -> bool:
         return self.v(line, year).value is not None
 
+    def alternatives(self, line: str, year: int) -> list[Decimal]:
+        """The values a figure in conflict chose between (none for any other figure)."""
+        self.v(line, year)  # a typo must fail loudly
+        fact = self._facts.get((line, year))
+        found = (fact.detail or {}).get("alternatives", []) if fact is not None else []
+        return [Decimal(a["value"]) for a in found]
+
     def concept(self, line: str, year: int) -> str | None:
         """The concept a figure was read from; None when there is no fact (a gap has no concept)."""
         self.v(line, year)  # a typo must fail loudly, never read as "no concept" (see ``v``)

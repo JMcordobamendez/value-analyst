@@ -22,7 +22,8 @@ leases? (Final review of Plan 2, finding I4; ruling of the controller after it.)
     896 M (2024), 1.230 M (2025). `lease_principal_paid` is not tagged in any year.
   - Walmart: 6.568 M (2017: 565 + 6.003) and 7.447 M (2018: 667 + 6.780) of capital leases, principal
     not tagged; from the 2020 report on the principal is tagged (485 M in 2020). The 2019 leases are
-    a conflict (no value), so nothing is said for that year.
+    a conflict (no value: the finance lease concept says 0, the capital lease one 729 M current and
+    6.683 M non-current), which counts as holding leases, so 2019 is judged like 2017-2018.
   - Micron: 2.387 M of leases in 2026 (491 + 1.896) and 591 M in 2019, principal not tagged those two
     years (it is tagged 2020-2025, 85-323 M).
 - Before the change the notes did say «tratada como 0: lease_principal_paid», but the mark was a plain
@@ -31,7 +32,7 @@ leases? (Final review of Plan 2, finding I4; ruling of the controller after it.)
 ## Decision
 
 `capex.lease_principal` keeps the assumed zero, and when the principal is not tagged and the year's
-balance holds finance leases (`lease_current` or `lease_noncurrent` with a value above zero) the
+balance holds finance leases (`lease_current` or `lease_noncurrent` with a value above zero, or in conflict with any alternative above zero) the
 result carries the judgement flag (J) and the note `lease_principal_not_tagged`, on top of the
 assumed-zero note. Every figure that charges the principal inherits both: the headline `fcf` (unless
 `blocks.leases_inside_debt` holds, where the principal is not an input at all, decisions/0005),
@@ -46,7 +47,7 @@ were repaid in that one year). J keeps the
 figure, says the zero is ours, and lets the reader weigh it.
 
 Effect on the frozen companies: Apple's headline FCF 2020-2025 goes from ✓E to ✓EJ and its simple FCF
-from ✓ to ✓J; Walmart's simple FCF of 2017-2018 and its headline of 2018 carry the note (its marks
+from ✓ to ✓J; Walmart's simple FCF of 2017-2019 and its headline of 2018-2019 carry the note (its marks
 already had J from the depreciation); Micron's simple FCF of 2019 and 2026 is ✓J.
 
 ## Consequences for Plan 3

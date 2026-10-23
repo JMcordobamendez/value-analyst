@@ -116,8 +116,10 @@ _FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")
 
 def _holds_finance_leases(g: Grid, y: int) -> bool:
     """The year's balance sheet shows lease liabilities (the chart's lease lines are the finance
-    leases of a US GAAP filer: its operating leases are costs, not debt)."""
-    return any((value := g.v(line, y).value) is not None and value > 0
+    leases of a US GAAP filer: its operating leases are costs, not debt). A line in conflict
+    counts when any of its alternatives is above zero (Walmart 2019: 0 or 729 M)."""
+    return any(((value := g.v(line, y).value) is not None and value > 0)
+               or any(alt > 0 for alt in g.alternatives(line, y))
                for line in _FINANCE_LEASE_LINES)
 
 

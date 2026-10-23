@@ -196,7 +196,8 @@ def test_walmart_capital_leases_without_a_tagged_principal_make_the_simple_fcf_a
     read(capsys, tmp_path)
     out = run_offline(capsys, tmp_path, "metrics", "WMT", "--years", "12")
     simple = out["series"]["cash"]["fcf_simple"]
-    for year in ("2017", "2018"):  # capital leases of 6,568 M and 7,447 M, no principal tagged
+    for year in ("2017", "2018", "2019"):  # capital leases of 6,568 M, 7,447 M and (2019, a conflict
+        # whose capital lease alternative is 729 M + 6,683 M) no principal tagged
         assert simple[year]["mark"].startswith("✓J") and "lease_principal_not_tagged" in simple[year]["notes"]
     for year in range(2020, 2027):  # the principal is tagged from the 2020 report on
         assert simple[str(year)]["mark"] == "✓", year

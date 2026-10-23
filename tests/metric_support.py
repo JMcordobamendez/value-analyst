@@ -20,6 +20,7 @@ class C:
     flags: tuple[Flag, ...] = ()
     reason: str | None = None
     concept: str | None = None  # the concept it was read from; by default ``us-gaap:<line>``
+    detail: Any = None  # the fact's detail (a conflict keeps its ``alternatives`` here)
 
 
 def one_fact(line: str, year: int, cell: Any, first: int) -> Fact:
@@ -30,7 +31,7 @@ def one_fact(line: str, year: int, cell: Any, first: int) -> Fact:
     if c.value is None:
         status = Status.MISSING if c.status == Status.OFFICIAL else c.status
         return Fact("t", line, year, end, Source.SEC_XBRL, status, reason=c.reason or NOT_TAGGED,
-                    flags=c.flags)
+                    flags=c.flags, detail=c.detail)
     return Fact("t", line, year, end, Source.SEC_XBRL, c.status, value=Decimal(str(c.value)),
                 unit="USD", currency="USD", document="DOC", concept=c.concept or f"us-gaap:{line}",
                 flags=c.flags)

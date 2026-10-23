@@ -6028,8 +6028,8 @@ note = "I4: an untagged principal is judged even with no finance leases on the b
 [[mutation]]
 task = "final"
 file = "src/valor/metrics/capex.py"
-old = '    return any((value := g.v(line, y).value) is not None and value > 0'
-new = '    return any((value := g.v(line, y).value) is not None and value >= 0'
+old = '    return any(((value := g.v(line, y).value) is not None and value > 0)'
+new = '    return any(((value := g.v(line, y).value) is not None and value >= 0)'
 tests = ["tests/test_capex.py"]
 note = "I4: a lease line tagged at zero counts as finance leases on the balance"
 
@@ -6104,3 +6104,27 @@ old = '                 else missing("ev_with_leases", "no_interim_balance_sheet
 new = '                 else missing("ev_with_leases", "no_balance"))'
 tests = ["tests/test_latest.py"]
 note = "m2: the EV with leases of the LTM has no reason without an interim balance sheet"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = "               or any(alt > 0 for alt in g.alternatives(line, y))"
+new = "               or False"
+tests = ["tests/test_capex.py", "tests/test_golden_walmart.py"]
+note = "final m2: a lease line in conflict never counts as finance leases"
+
+[[mutation]]
+task = "final"
+file = "src/valor/metrics/capex.py"
+old = "any(alt > 0 for alt in g.alternatives(line, y))"
+new = "any(alt >= 0 for alt in g.alternatives(line, y))"
+tests = ["tests/test_capex.py"]
+note = "final m2: a conflict whose alternatives are all zero counts as finance leases"
+
+[[mutation]]
+task = "final"
+file = "src/valor/latest.py"
+old = "(name == \"prior_year_to_date\" or ytd > QUARTER)"
+new = "(name == \"prior_year_to_date\" or ytd > 2 * QUARTER)"
+tests = ["tests/test_latest.py"]
+note = "final m1: the prior quarter is checked only from nine months on"
