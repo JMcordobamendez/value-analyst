@@ -6224,3 +6224,51 @@ old = "(=|%3d)[^&"
 new = "(=)[^&"
 tests = ["tests/test_http.py"]
 note = "a percent-encoded key is not redacted"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'if message.startswith(("assert ", "AssertionError", "Failed:")):'
+new = 'if message.startswith(("assert ", "AssertionError")):'
+tests = ["tests/test_mutate.py"]
+note = "a pytest.raises that saw nothing is read as an error, not as an assertion"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'return "error: " + ", ".join(dict.fromkeys(names))'
+new = 'return "error: " + names[0]'
+tests = ["tests/test_mutate.py"]
+note = "only the first exception is named"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'return f"KILLED  ({failure_kind(text)})"'
+new = 'return "KILLED  (assertion)"'
+tests = ["tests/test_mutate.py"]
+note = "every kill is called an assertion"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = "kinds[killed[\"kind\"]] += 1"
+new = 'kinds["assertion"] += 1'
+tests = ["tests/test_mutate.py"]
+note = "the summary counts every kill as an assertion"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = 'names.append(name["name"].rsplit(".", 1)[-1])'
+new = 'names.append(name["name"])'
+tests = ["tests/test_mutate.py"]
+note = "an exception is named with its module path"
+
+[[mutation]]
+task = "p3-1"
+file = "tools/mutate.py"
+old = "        message = inner[\"inner\"] if inner else message\n"
+new = ""
+tests = ["tests/test_mutate.py"]
+note = "an error in a fixture is read as its wrapper text, not as the exception"
