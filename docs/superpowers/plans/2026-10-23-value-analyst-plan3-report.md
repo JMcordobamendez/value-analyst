@@ -12,9 +12,9 @@
 
 **Lo que este plan no hace.** No planifica la skill ni la investigación cualitativa ni el interrogatorio (Plan 4): solo deja los comandos que la skill llama, con las interfaces de la spec. Tampoco la revisión visual del PDF (es de la skill: renderiza cada página a PNG y la mira), ni nada de IFRS/ESEF (Plan 5), ni el módulo de Hermes. «Lo que este plan deja fuera, y quién lo recoge» está al final.
 
-**Cómo se ha comprobado este plan.** Cada tarea se **reejecutó tal como está escrita** sobre una copia limpia del código que dejan las anteriores: se aplicaron los pasos «Fichero…», «sustituye… por…» y «añade al final…» con un programa, se corrieron las pruebas de la tarea (los pasos «que fallan» fallan por la razón que dice el texto y los demás pasan), `ruff check` salió limpio, y el árbol resultante se comparó fichero a fichero con el que se había usado para redactar. Con el texto ya ensamblado se repitió de punta a punta: las diecisiete tareas aplicadas en orden con el mismo programa sobre una copia limpia de `main` (`3cb11d2`) dieron un árbol idéntico (salvo el orden de las filas de `tools/mutations.toml`, que son las mismas), `ruff` limpio y la suite completa en verde con `VALOR_REQUIRE_GOLDEN=1` (2733 pruebas). Después se corrió `tools/mutate.py` con las filas de la tarea: **ninguna sobrevive**, y las pocas que mueren por una excepción y no por una aserción (lo que la Task 1 permite ver) están nombradas en el paso de mutaciones de su tarea, con la razón. Lo único que no se demostró aquí: (a) la suite en otra máquina (la medida de páginas depende de que DejaVu Sans sea la 2.37, y la Task 14 lo comprueba con `sha256sum` antes de seguir) y (b) una versión de WeasyPrint distinta de la 70.x. Quien obtenga otra cifra no la da por buena ni toca el código para que coincida: lee el hallazgo.
+**Cómo se ha comprobado este plan.** Cada tarea se **reejecutó tal como está escrita** sobre una copia limpia del código que dejan las anteriores: se aplicaron los pasos «Fichero…», «sustituye… por…» y «añade al final…» con un programa, se corrieron las pruebas de la tarea (los pasos «que fallan» fallan por la razón que dice el texto y los demás pasan), `ruff check` salió limpio, y el árbol resultante se comparó fichero a fichero con el que se había usado para redactar. Con el texto ya ensamblado se repitió de punta a punta: las diecisiete tareas aplicadas en orden con el mismo programa sobre una copia limpia de `main` (`3cb11d2`) dieron un árbol idéntico (salvo el orden de las filas de `tools/mutations.toml`, que son las mismas), `ruff` limpio y la suite completa en verde con `VALOR_REQUIRE_GOLDEN=1` (2781 pruebas). Después se corrió `tools/mutate.py` con las filas de la tarea: **ninguna sobrevive**, y las pocas que mueren por una excepción y no por una aserción (lo que la Task 1 permite ver) están nombradas en el paso de mutaciones de su tarea, con la razón. Lo único que no se demostró aquí: (a) la suite en otra máquina (la medida de páginas depende de que DejaVu Sans sea la 2.37, y la Task 14 lo comprueba con `sha256sum` antes de seguir) y (b) una versión de WeasyPrint distinta de la 70.x. Quien obtenga otra cifra no la da por buena ni toca el código para que coincida: lee el hallazgo.
 
-**Cómo se cuentan las pruebas.** La base es **2382**: `VALOR_REQUIRE_GOLDEN=1 .venv/bin/pytest -q -p no:cacheprovider` sobre `main` (`3cb11d2`). Los pasos que corren la suite entera dicen «ningún `failed`» y no una cifra, porque el número cambia con cada tarea que se inserte o se reordene; el recuento final del plan, tras la Task 17, es **2733** (suma de los `def test_` nuevos y las filas de `parametrize`; lo que un paso «sustituye» suma 0).
+**Cómo se cuentan las pruebas.** La base es **2382**: `VALOR_REQUIRE_GOLDEN=1 .venv/bin/pytest -q -p no:cacheprovider` sobre `main` (`3cb11d2`). Los pasos que corren la suite entera dicen «ningún `failed`» y no una cifra, porque el número cambia con cada tarea que se inserte o se reordene; el recuento final del plan, tras la Task 17, es 2781 (suma de los `def test_` nuevos y las filas de `parametrize`; lo que un paso «sustituye» suma 0).
 
 **Pasos solo del controlador.** Ninguno. Este plan no necesita red: los datos dorados (Apple, Coca-Cola, Walmart y Micron) ya están congelados en `tests/golden/` desde el Plan 2, y las páginas web de las pruebas son texto escrito dentro de las propias pruebas y sembrado en la caché. El implementador **no usa la red y no abre `~/.config/valor/config.toml`**.
 
@@ -48,6 +48,7 @@ Todas las tareas las cumplen implícitamente; las de los Planes 1 y 2 siguen vig
 - **Los comandos de ficheros** (`render-note`, `check-note`, `snapshot`, `render-pdf`, `check-pdf`) no abren el almacén ni exigen el User-Agent de la SEC. Los errores son JSON por stdout con la forma que ya usa `cli` (`{"error": <código>, "message": …}` más campos propios) y códigos estables; la salida es 1 si hay hallazgos.
 - **El PDF entregado es `<Empresa> (<TICKER>) <AAAA-MM-DD>.pdf` junto a la nota**; el comando lo escribe al lado de la nota con ese nombre.
 - **Una cifra del motor tecleada a mano falla aunque sea correcta:** la cifra tiene que venir de una referencia o de una tabla pegada sin cambios.
+- **Nada que `check-note` no vio llega al PDF, por ninguna puerta:** ni un número tecleado o inventado (también el que se cuela pegado a letras o a una marca de pie), ni una cita sin comprobar, ni una imagen o una entidad que escribe cifras sin que nadie las lea, ni una corrida que no es la que se comprobó, ni un juicio (override) que las cifras llevan y la Ficha calla. Cada una de esas puertas tiene su prueba y su fila de mutación.
 
 ## Decisiones fuera de la spec (o que la precisan)
 
@@ -56,28 +57,33 @@ Cada tarea detalla las suyas en su cabecera; estas son las que cambian algo que 
 1. **El fichero de la corrida lo crea `report-tables --run <nota>.json` (Task 9).** La spec fija `run.json` como argumento de cuatro comandos pero no dice quién lo escribe. Un fichero de otra empresa no se pisa; las instantáneas ya registradas sobreviven a una corrida nueva.
 2. **Las referencias llevan espacio de nombres** (`line.revenue`, `metric.roce`, `avg.roce.last5`, `market.per`, `latest.ltm.revenue`…) y se acepta el nombre sin espacio cuando es único (Task 9). La spec escribe `{{valor:<line_or_metric>:<FY>}}`, pero una línea y una métrica pueden llamarse igual (`eps_diluted`). Citar una cifra sin valor es un error (`reference_without_value`), no un «—» en la prosa.
 3. **La ancla es un comentario HTML alrededor del texto** (`<!--valor:line.revenue@2023-->383.285,0 M USD ✓<!--/valor-->`), en una sola línea. `render-note` escribe la nota en su sitio, de forma atómica, todo o nada, y volver a ejecutarlo refresca el texto de cada ancla (Task 10).
-4. **Un número del motor tecleado a mano falla aunque coincida** (Task 11), y los números de la plantilla son una lista corta y explícita (`tokens.TEMPLATE_NUMBERS`), no un patrón abierto. La regla 4 exige la URL del marcador `[externa, no verificada: <URL>]`; el nivel 3-4 de la fuente que pide la spec **no se comprueba** (lo da `snapshot`, y la skill decide).
+4. **Un número del motor tecleado a mano falla aunque coincida** (Task 11), y los números de la plantilla son una lista corta y explícita (`tokens.TEMPLATE_NUMBERS`), no un patrón abierto: cada patrón libera el número que nombra y nada más de su frase. Un número pegado a letras (`12B`, `30bps`) sigue siendo un número. La regla 4 exige la URL del marcador `[externa, no verificada: <URL>]`; el nivel 3-4 de la fuente que pide la spec **no se comprueba** (lo da `snapshot`, y la skill decide).
 5. **`valor snapshot` no está en la lista de interfaces de la spec y se añade (Task 12).** La spec manda guardar toda fuente web citada «en la corrida» pero no nombra el comando. Id `web-<12 hex>` del SHA-256; texto de un PDF página a página con `\f`; un texto de menos de 200 caracteres no es citable (`snapshot_not_storable`); el User-Agent de la web **no** es el de la SEC.
 6. **Una cita textual es `«texto» [cita: <documento>, <lugar>]` (Task 13).** La spec no define cómo se delimita lo citado ni cómo es el localizador web. Cinco palabras o más entre comillas sin su `[cita: …]` fallan.
 7. **El motor parte las tablas que no caben, con un presupuesto de líneas (`BLOCK_BUDGET = 40`) medido contra WeasyPrint (Task 8).** La decisión 0004 decía que lo haría el renderizador; la spec manda («by the engine, not by pagination») y gana la spec. Una página apaisada a 7 pt admite 43 líneas de tabla: el 40 deja tres de margen.
-8. **El resumen es la primera sección «Resumen» de la nota (Task 14).** La spec dice «pages 1–2» pero no cómo se reconoce. Sin él, `note_without_summary`; con la nota vacía, `empty_note`; sin nada tras el resumen, `note_without_report`.
+8. **El resumen es la primera sección «Resumen» de la nota (Task 14).** La spec dice «pages 1–2» pero no cómo se reconoce. Sin él, `note_without_summary`; con la nota vacía, `empty_note` (que `check-note` ya habría rechazado); sin nada tras el resumen, `note_without_report`.
 9. **Una tabla de 8 columnas o más va apaisada, a 7 pt; las demás, en vertical a 8 pt (Task 14).** «The 10-year tables go on landscape pages» no dice cuánto es ancho. Los encabezados que cierran un trozo de prosa se van con la tabla ancha que sigue.
-10. **El hash de la nota viaja en las palabras clave del PDF** (`valor-note-sha256=<hash>`), porque `check-pdf <report.pdf> <run.json>` no recibe la nota (Task 14). `render-pdf` se niega a imprimir una nota sin `check.json` con `ok: true` y el mismo hash (`note_not_checked`, `note_changed_since_check`); el maquetador en sí no tiene la puerta, para poder probar `check-pdf` contra PDF de otra nota.
+10. **El hash de la nota viaja en las palabras clave del PDF** (`valor-note-sha256=<hash>`), porque `check-pdf <report.pdf> <run.json>` no recibe la nota (Task 14). `render-pdf` se niega a imprimir una nota sin `check.json` con `ok: true`, el mismo hash de la nota y el mismo hash de la corrida (`note_not_checked`, `note_changed_since_check`, `run_changed_since_check`); el maquetador en sí no tiene la puerta, para poder probar `check-pdf` contra PDF de otra nota.
 11. **Las anclas de tabla se quedan en el PDF entregado,** como texto invisible a 0,1 pt (la decisión 0004 lo dejaba abierto). `check-pdf` las necesita para ser reejecutable sobre el fichero que se entrega. Lo mismo para los marcadores `⟦T:…⟧` (Tasks 14 y 16, decisión 0007).
 12. **La tipografía va dentro del paquete (DejaVu Sans 2.37) y WeasyPrint/PyMuPDF se importan al usarlos (Task 14).** El número de páginas depende de las métricas de la letra, y `import valor.cli` sigue costando lo mismo.
 13. **`check-pdf` usa la corrida para una regla que la geometría no ve (Task 15).** WeasyPrint no desborda una tabla de diez años en vertical: la comprime y parte las celdas. `wide_table_in_portrait` mira el número de columnas del texto de la corrida. Los demás códigos (`table_split`, `summary_too_long`, `heading_ends_page`, `footer_wrong`…) son estables para que la skill ramifique. El resultado va a `<nombre del PDF sin extensión>.pdfcheck.json` (la spec escribe `<report>.pdfcheck.json`).
-14. **La lista de overrides en vigor es una tabla del motor, `overrides` (Task 17).** La plantilla de la spec la pide en la Ficha («with justification, semantic flag…») y la hoja de ruta del Plan 1 se la asigna a este plan; tecleada a mano, sus números (el id de cada override, cuántas cifras tocó) caerían en la regla 6. Solo los overrides no retirados; el veredicto del interrogatorio es de la nota (Plan 4).
-15. **Los siete pendientes del Plan 2 (Tasks 1 a 8):** el tipo de fallo de `tools/mutate.py` (m7), los registros de `httpx` (clave y contacto), la nota de «cifra derivada» en las métricas anuales (m3), la base del LTM de las líneas derivadas (m1), el motivo `filing_missing` (m4), una sola guarda de «deuda con intereses sin etiquetar» (m6) y los ratios LTM y el balance intermedio en el informe (m5, m7). Cambian los bytes de algunas tablas ya fijadas y las tareas dicen cuáles.
+14. **La lista de overrides en vigor es una tabla del motor, `overrides` (Task 17).** La plantilla de la spec la pide en la Ficha («with justification, semantic flag…») y la hoja de ruta del Plan 1 se la asigna a este plan; tecleada a mano, sus números (el id de cada override, cuántas cifras tocó) caerían en la regla 6. Los overrides en vigor y, mientras las cifras guardadas los lleven (hasta el siguiente `fetch`), los retirados, marcados como tales; el veredicto del interrogatorio es de la nota (Plan 4).
+15. **Los siete pendientes del Plan 2 (Tasks 1 a 8):** el tipo de fallo de `tools/mutate.py` (m7), los registros de `httpx` (clave y contacto), la nota de «cifra derivada» en las métricas anuales (m3), la base del LTM de las líneas derivadas (m1), el motivo `filing_missing` (m4), una sola guarda de «deuda con intereses sin etiquetar» (m6) y los ratios LTM y el balance intermedio en el informe (m5, m7). Cambian los bytes de algunas tablas ya fijadas y las tareas dicen cuáles: la Task 3 añade una nota a toda cifra construida sobre la deuda a corto derivada, y con ella cambian (solo notas y numeración de pies) `summary_figures`, `metrics_returns`, `metrics_solidity`, `metrics_stability`, `market` y `compare` de Apple y de Coca-Cola; la Task 7 añade dos tablas y nombra de otro modo las dos filas de VE de `latest_market`.
+
+16. **`check-note` exige las tablas que la corrida marca como obligatorias** (`summary_figures` y, si hay, `overrides`; Task 9 y Task 11, `table_required`). La spec no dice cuáles son; sin ellas se imprimiría un informe sin las cifras clave o sin la lista de juicios.
+17. **`check.json` guarda el hash de la corrida y la lista de URL externas que ninguna instantánea guarda** (Task 11). El primero ata la comprobación a la corrida (`run_changed_since_check` en `render-pdf` y en `check-pdf`); la segunda es para que la skill juzgue la fuente, porque el motor no puede.
 
 ## Review Focus
 
-Cinco entradas que la spec implica, que ninguna tarea de «camino feliz» ejercita y que es más probable que le estallen a Josemi; cada una tiene su prueba en la tarea que posee el código (entre paréntesis).
+Siete entradas que la spec implica, que ninguna tarea de «camino feliz» ejercita y que es más probable que le estallen a Josemi; cada una tiene su prueba en la tarea que posee el código (entre paréntesis).
 
 1. **Una nota retocada después de comprobarse no se imprime ni se entrega, aunque el retoque sea inocente.** Si el PDF saliera de una nota que no es la que vio `check-note`, llevaría números que nadie comprobó. `render-pdf` compara el hash (Task 14: `test_a_note_edited_after_its_check_is_not_printed_even_if_the_edit_is_harmless`) y `check-pdf` lo compara con el del PDF y guarda el resultado aunque falle (Task 15: `test_a_pdf_printed_from_another_note_than_the_checked_one_is_refused_and_the_result_is_saved`).
 2. **Una cita con diferencias tipográficas pasa; una palabra cambiada, no.** Un copiar y pegar de una web trae comillas curvas, guiones largos, mayúsculas y saltos de línea; una cita que fallara por eso se acabaría saltando la comprobación, y una que pasara con una palabra cambiada la haría inútil (Task 13: `test_typography_case_and_line_breaks_are_not_differences`; y contra una página guardada, `test_a_quotation_of_a_stored_page_is_checked_against_the_snapshot`).
 3. **Una nota vacía, sin «Resumen» o con solo el resumen es un error con nombre, no una traza.** El primer borrador de una nota, o una a la que se le ha borrado la sección, llega a `render-pdf` (Task 14: `test_a_note_that_cannot_be_a_report_is_an_error_not_a_crash` y `test_a_note_without_a_summary_or_without_a_report_is_an_error_not_a_crash`).
 4. **El contacto de la SEC no se envía a una web cualquiera.** El User-Agent de la SEC lleva el correo de Josemi; si `snapshot` lo reutilizara, cada página citada lo recibiría, y un sitio que se niega a servir al motor tiene que decirse (Task 12: `test_a_site_that_refuses_is_said_so_and_never_gets_the_sec_contact`).
 5. **Volver a ejecutar `report-tables --run` sobre la corrida de otra empresa no la pisa.** Es el error de una ruta equivocada: la corrida de otra nota se perdería con sus instantáneas registradas (Task 9: `test_a_run_file_of_another_company_is_not_overwritten`).
+6. **Lo que `check-note` no leyó no se imprime, aunque el comprobador sea correcto.** Una imagen o una entidad numérica pintan cifras que nadie leyó (Task 11: `test_a_picture_and_a_numeric_entity_are_findings_but_not_inside_a_comment`; Task 14: `test_a_picture_and_an_entity_of_the_note_reach_the_page_as_the_text_that_was_typed` y `test_the_pdf_takes_nothing_from_the_network`), y una corrida regenerada o con una instantánea nueva cambia lo que la nota podía citar (Task 14: `test_a_run_file_made_again_after_the_check_is_not_printed`; Task 15: `test_a_run_file_changed_after_the_check_blocks_the_delivery`).
+7. **La Ficha no calla un juicio que las cifras aún llevan.** `valor override remove` solo surte efecto en el siguiente `fetch`; hasta entonces el override retirado sale marcado como tal (Task 17: `test_a_retired_override_is_not_hidden_while_figures_still_carry_it`), y una nota sin la tabla de overrides no pasa (Task 11: `test_a_table_the_run_requires_cannot_be_left_out_of_the_note`).
 
 ## Estado tras el Plan 2
 
@@ -113,7 +119,7 @@ Todo lo nuevo vive en `src/valor/` salvo las herramientas y las pruebas. La colu
 | `tests/test_pdf_golden.py`, `tests/test_report_e2e.py`, `docs/decisions/0007-pdf-report-contract.md`, `README.md` | la prueba de aceptación sobre cuatro empresas, el contrato que lee la skill y la documentación | 16 |
 | `report.py` (`overrides_tables`), `cli.py` (`_overrides_in_force`) | la tabla `overrides`: los overrides en vigor con su efecto y su justificación, para la Ficha | 17 |
 | `pyproject.toml` | dependencias (`weasyprint`, `pymupdf`, `markdown-it-py`) y la tipografía como datos del paquete | 12, 14 |
-| `tools/mutations.toml` | filas `p3-1` a `p3-17` (171 al final), solo se añade | todas |
+| `tools/mutations.toml` | filas `p3-1` a `p3-17` (221 al final), solo se añade | todas |
 
 **Orden y paralelismo.** El orden numérico es el validado. Cadena de `calc`/`latest`/`report`: 3, 4, 5, 6, 7, 8 (comparten ficheros; 4, 5 y 6 son disjuntas entre sí tras la 3, pero se validaron en este orden, así que quien las paralelice corre la suite completa al unir). Independientes de todo: 1 y 2. La 9 espera a la 8. Después, 10 y 12 pueden ir a la vez (se unen en `cli.py`); 11 espera a la 10; 13 espera a la 11 y a la 12; 14 espera a la 11 y a la 12; 15 espera a la 14; 16 espera a todas las anteriores salvo la 17. La 17 (la lista de overrides) solo necesita la 11 y la 14 (su última prueba imprime la tabla): puede ir a la vez que 12 a 16 y se une a mano en `report.py` y `cli.py`; las pruebas de la 16 pasan con ella y sin ella.
 
@@ -215,7 +221,7 @@ def test_a_run_with_no_kill_prints_no_kill_summary(tmp_path):
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_mutate.py -k "failure_kind or junit or labelled or which_error or long_test or no_kill or unreadable"
 ```
 
-Esperado: `FAILED` en todas (`AttributeError: module 'mutate_under_test' has no attribute 'failure_kind'`, y las líneas `KILLED  (assertion)` ausentes).
+Esperado: `20 failed, 1 passed`: `AttributeError: module 'mutate_under_test' has no attribute 'failure_kind'` en diecisiete; en otras tres faltan las líneas `KILLED  (assertion)` y `KILLED  (error: KeyError)` (sale `KILLED ` a secas).
 
 - [ ] **Step 3: Implementar**
 
@@ -296,10 +302,11 @@ por:
 def failure_kind(report_xml: str) -> str:
     """Why the tests failed, from pytest's ``--junitxml`` report. ``assertion``: some test failed on
     an ``assert``, on ``pytest.fail`` or on a ``pytest.raises`` that saw nothing (the test said the
-    behaviour was wrong). ``error: KeyError, TypeError``: every failure was an exception the mutant
-    raised somewhere else, a kill that proves little (the mutant broke the code and no test checked
-    what it did). ``unknown``: no readable report, no failure in it, or a failure with no message
-    (a collection error)."""
+    behaviour was wrong; an ``assert`` of the code under test that the mutant trips counts the same,
+    and so does a guard that raises ``AssertionError`` on purpose). ``error: KeyError, TypeError``:
+    every failure was an exception the mutant raised somewhere else, a kill that proves little (the
+    mutant broke the code and no test checked what it did). ``unknown``: no readable report, no
+    failure in it, or a failure with no message (a collection error)."""
     try:
         cases = ET.fromstring(report_xml).iter()
     except ET.ParseError:
@@ -497,10 +504,11 @@ Carry-over 7. `httpx` escribe, a nivel `INFO`, una línea `HTTP Request: GET <ur
 Decisiones fuera de la spec:
 
 1. **Dos defensas, no una:** el nivel de `httpx` y `httpcore` se fija en `WARNING` al importar `valor.http` y otra vez en cada petición (alguien puede bajarlo entre medias), y además el logger `httpx` lleva un filtro que tapa `apikey=`, `token=` y cualquier correo en lo que escriba aunque alguien suba el nivel. El filtro es el cinturón; el nivel, los tirantes.
-2. **El filtro cubre solo el logger `httpx`**, que es el único que escribe la URL. Un filtro en `httpcore` no alcanzaría a sus hijos (`httpcore.http11`), y no hace falta porque nunca escribe consultas.
+2. **`quote.http_get` también restablece el nivel.** Es la petición que lleva la clave y la hace `httpx.get` directamente, sin pasar por `valor.http`: un script que solo importe `valor.quote` con `logging.basicConfig(level=INFO)` imprimiría `apikey=...` sin que nadie hubiera instalado el filtro. Por el CLI no ocurre (`cli` importa `valor.http`); la defensa es para quien use el motor como biblioteca.
+3. **El filtro cubre solo el logger `httpx`**, que es el único que escribe la URL. Un filtro en `httpcore` no alcanzaría a sus hijos (`httpcore.http11`), y no hace falta porque nunca escribe consultas.
 
 **Files:**
-- Modify: `src/valor/http.py`, `tests/test_http.py`, `tools/mutations.toml`
+- Modify: `src/valor/http.py`, `src/valor/quote.py`, `tests/test_http.py`, `tools/mutations.toml`
 
 **Interfaces:**
 - Consumes: `valor.redact.redact(text, secrets, tokens=())`.
@@ -529,6 +537,7 @@ import pytest
 
 from valor import http as valor_http
 from valor.http import CachedFetcher, FetchError, OfflineMiss, SourceRefused, seed_cache
+from valor.quote import http_get
 ```
 
 En `tests/test_http.py`, añade al final:
@@ -553,6 +562,21 @@ def test_a_real_request_resets_the_level_somebody_lowered(monkeypatch):
     assert logging.getLogger("httpx").level == logging.WARNING
 
 
+def test_the_quote_request_resets_the_level_too(monkeypatch):
+    """``fetch_quote`` can be used without the CLI, hence without anyone having imported the fetcher
+    first: the request that carries the key keeps the libraries quiet on its own."""
+    seen = []
+
+    def get(url, **kwargs):
+        seen.append(logging.getLogger("httpx").level)
+        return httpx.Response(200, content=b"x")
+
+    monkeypatch.setattr(httpx, "get", get)
+    logging.getLogger("httpx").setLevel(logging.DEBUG)
+    assert http_get("https://example.test/query?apikey=SECRET123") == b"x"
+    assert seen == [logging.WARNING]
+
+
 def test_httpx_log_lines_never_carry_the_api_key_even_if_the_level_is_raised(caplog):
     valor_http.silence_http_logging()
     with caplog.at_level(logging.INFO, logger="httpx"):  # raises the level: the filter is the barrier
@@ -566,6 +590,7 @@ def test_httpx_log_lines_never_carry_an_email(caplog):
     valor_http.silence_http_logging()
     with caplog.at_level(logging.INFO, logger="httpx"):
         _mock_client().get("https://example.test/q?contact=jane@example.com")
+    assert "HTTP Request: GET https://example.test/q" in caplog.text  # it did log the request
     assert "jane@example.com" not in caplog.text
 
 
@@ -583,7 +608,7 @@ def test_silencing_twice_does_not_stack_filters():
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_http.py -k "quiet or lowered or log_lines or silencing"
 ```
 
-Esperado: `5 failed` (`AttributeError: module 'valor.http' has no attribute 'silence_http_logging'`).
+Esperado: `5 failed`: cuatro con `AttributeError: module 'valor.http' has no attribute 'silence_http_logging'` y una con `assert 10 == 30` (tras la petición de cotización el nivel del registro de `httpx` sigue en `DEBUG`).
 
 - [ ] **Step 3: Implementar**
 
@@ -647,6 +672,39 @@ def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
     try:
 ```
 
+En `src/valor/quote.py`, sustituye:
+
+```python
+import httpx
+
+TOLERANCE = Decimal("0.01")
+```
+
+por:
+
+```python
+import httpx
+
+from valor.http import silence_http_logging
+
+TOLERANCE = Decimal("0.01")
+```
+
+En `src/valor/quote.py`, sustituye:
+
+```python
+    try:
+        r = httpx.get(url, timeout=30.0)
+```
+
+por:
+
+```python
+    silence_http_logging()  # the URL holds the key: whoever lowered the log level cannot print it
+    try:
+        r = httpx.get(url, timeout=30.0)
+```
+
 - [ ] **Step 4: Ejecutar y ver que pasan**
 
 ```bash
@@ -700,13 +758,29 @@ old = "        record.args = ()\n"
 new = ""
 tests = ["tests/test_http.py"]
 note = "the original arguments are formatted again over the redacted message"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/quote.py"
+old = "    silence_http_logging()  # the URL holds the key: whoever lowered the log level cannot print it\n"
+new = ""
+tests = ["tests/test_http.py"]
+note = "the quote request does not reset the level somebody lowered"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = "record.msg = redact(_QUERY_SECRET.sub(r\"\\1=<redacted>\", record.getMessage()), [])"
+new = "record.msg = _QUERY_SECRET.sub(r\"\\1=<redacted>\", record.getMessage())"
+tests = ["tests/test_http.py"]
+note = "the filter leaves a contact e-mail in the line"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-2
 ```
 
-Esperado: cinco líneas `KILLED`, ninguna `SURVIVED`.
+Esperado: siete líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: TypeError)`: la de los argumentos originales; sin `record.args = ()`, `logging` vuelve a dar formato al mensaje ya redactado con los argumentos de antes, y formatear un texto sin marcadores con ellos lanza `TypeError` en la prueba, no una aserción.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -799,6 +873,19 @@ def test_a_derived_figure_the_engine_refused_has_no_value_and_so_no_derived_note
     assert from_fact(refused).notes == () and from_fact(refused).value is None
 
 
+def test_every_derivation_the_engine_has_is_classified_and_an_unknown_one_is_an_error():
+    from valor import derive
+
+    hows = [getattr(derive, name) for name in dir(derive) if name.endswith("_HOW")]
+    assert len(hows) == 4
+    for how in hows:
+        [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": how})}})
+        assert from_fact(fact).notes in ((DERIVED_IDENTITY,), (DERIVED_SUM,))
+    [odd] = facts_of({"st_debt": {2023: C(5, detail={"derived": "difference of two rows"})}})
+    with pytest.raises(ValueError, match="unknown derivation"):
+        from_fact(odd)  # a new derivation must say what it is, not be printed as a sum
+
+
 def test_a_derived_note_is_not_an_assumed_zero():
     assert assumed_zero("x", "line@2023").notes == ("assumed_zero:line@2023",)
     assert not any(note.startswith("assumed_zero:") for note in (DERIVED_IDENTITY, DERIVED_SUM))
@@ -878,7 +965,7 @@ por:
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_calc.py tests/test_blocks.py tests/test_report.py tests/test_report_golden.py tests/test_golden_peers.py -k "derived or sum_of_rows or euro_figures"
 ```
 
-Esperado: `FAILED` en las pruebas nuevas (`ImportError: cannot import name 'DERIVED_IDENTITY'` en `test_calc.py`, que arrastra a todo el fichero; `AssertionError` en el resto).
+Esperado: `1 error` de recogida: `ImportError: cannot import name 'DERIVED_IDENTITY' from 'valor.calc'` en `test_calc.py`. `pytest` se detiene ahí y no corre ninguna prueba.
 
 - [ ] **Step 3: Implementar**
 
@@ -915,8 +1002,7 @@ por:
 
 ```python
     how = (fact.detail or {}).get("derived")
-    derived = ((DERIVED_IDENTITY if str(how).startswith("accounting identity") else DERIVED_SUM,)
-               if how and fact.value is not None else ())
+    derived = (_derived_note(str(how)),) if how and fact.value is not None else ()
     return Val(name, fact.value, fact.status, fact.reason, caveats(fact), notes=derived,
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 ```
@@ -931,6 +1017,16 @@ por:
 
 ```python
     return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"{ASSUMED_ZERO}{what}",))
+
+
+def _derived_note(how: str) -> str:
+    """The note of a derived figure, from how the engine derived it. A derivation this does not know is
+    an error, not a guess: it would be printed as something it is not."""
+    if how.startswith("accounting identity"):
+        return DERIVED_IDENTITY
+    if how.startswith("sum of "):
+        return DERIVED_SUM
+    raise ValueError(f"unknown derivation: {how!r}")
 ```
 
 En `src/valor/metrics/blocks.py`, sustituye:
@@ -1049,22 +1145,6 @@ En `tools/mutations.toml`, añade al final:
 ```toml
 [[mutation]]
 task = "p3-3"
-file = "src/valor/calc.py"
-old = 'derived = ((DERIVED_IDENTITY if str(how).startswith("accounting identity") else DERIVED_SUM,)'
-new = 'derived = ((DERIVED_SUM if str(how).startswith("accounting identity") else DERIVED_IDENTITY,)'
-tests = ["tests/test_calc.py"]
-note = "an identity is called a sum and a sum an identity"
-
-[[mutation]]
-task = "p3-3"
-file = "src/valor/calc.py"
-old = "               if how and fact.value is not None else ())"
-new = "               if how else ())"
-tests = ["tests/test_calc.py"]
-note = "a derived figure the engine refused (no value) carries the note"
-
-[[mutation]]
-task = "p3-3"
 file = "src/valor/metrics/blocks.py"
 old = "    zero = any(note.startswith(ASSUMED_ZERO) for note in part.notes)"
 new = "    zero = bool(part.notes)"
@@ -1094,13 +1174,37 @@ old = "    return replace(val, inputs=(f\"{fact.line_item}@{role}{fact.fiscal_ye
 new = "    return replace(val, inputs=(f\"{fact.line_item}@{role}{fact.fiscal_year}\",), notes=(*val.notes, \"derived:identity\"),\n"
 tests = ["tests/test_latest.py", "tests/test_golden_latest.py"]
 note = "latest adds the derived note a second time, and to every figure"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/calc.py"
+old = "    if how.startswith(\"accounting identity\"):\n        return DERIVED_IDENTITY\n    if how.startswith(\"sum of \"):\n        return DERIVED_SUM\n"
+new = "    if how.startswith(\"accounting identity\"):\n        return DERIVED_SUM\n    if how.startswith(\"sum of \"):\n        return DERIVED_IDENTITY\n"
+tests = ["tests/test_calc.py"]
+note = "an identity is called a sum and a sum an identity"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/calc.py"
+old = "    derived = (_derived_note(str(how)),) if how and fact.value is not None else ()"
+new = "    derived = (_derived_note(str(how)),) if how else ()"
+tests = ["tests/test_calc.py"]
+note = "a derived figure the engine refused (no value) carries the note"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/calc.py"
+old = "    raise ValueError(f\"unknown derivation: {how!r}\")"
+new = "    return DERIVED_SUM"
+tests = ["tests/test_calc.py"]
+note = "a derivation the engine does not know is printed as a sum of rows"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-3
 ```
 
-Esperado: seis líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`.
+Esperado: siete líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, todas por aserción.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -1120,7 +1224,7 @@ Carry-over 2 (m1 de la revisión final). `latest._basis_difference` compara `con
 Decisiones fuera de la spec:
 
 1. **`derive._build` guarda `detail.component_concepts`**: `{componente: concepto}`. Se compara el diccionario entero; el motivo nombra el primer componente que difiere (`component:revenue:us-gaap:Revenues!=us-gaap:SalesRevenueNet`).
-2. **Un derivado antiguo, sin `component_concepts`, frente a uno nuevo, difiere** (`components:not_recorded`): es una base que no se puede comprobar y el motor prefiere el hueco. Dos antiguos entre sí siguen coincidiendo, como hasta ahora (una base de datos sin volver a bajar no se rompe). `valor fetch` los regenera todos a la vez, así que el caso mixto solo ocurre con un almacén a medias.
+2. **Un derivado antiguo, sin `component_concepts`, frente a uno nuevo, difiere** (`components:not_recorded`): es una base que no se puede comprobar y el motor prefiere el hueco. Dos antiguos entre sí siguen coincidiendo, como hasta ahora (una base de datos sin volver a bajar no se rompe). `valor fetch` los regenera todos a la vez, así que el caso mixto solo ocurre con un almacén a medias. **Un almacén bajado antes de este cambio no ve la base cambiada hasta que se vuelve a bajar:** la guarda `stale_data` compara solo las versiones del plan de cuentas y del mapeo, y subirlas obligaría a regenerar la caché dorada. Por eso el README (Task 16) dice «tras actualizar, `valor fetch` de nuevo».
 3. **La comprobación vale para las dos rutas que usan `_basis_difference`**: el LTM y el trimestre derivado como acumulado menos acumulado anterior.
 
 **Files:**
@@ -1212,7 +1316,7 @@ def test_a_derived_quarter_is_refused_when_its_two_year_to_date_figures_differ_i
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_derive.py tests/test_latest.py -k "records_the_concept or derived_line or two_derived or derived_quarter_is_refused"
 ```
 
-Esperado: `FAILED` (`KeyError: 'component_concepts'` y valores 180 donde se esperaba un hueco).
+Esperado: `4 failed, 2 passed`: `KeyError: 'component_concepts'` y tres `AssertionError` con un valor (`Decimal('180')`, `Decimal('48')`) donde se esperaba un hueco.
 
 - [ ] **Step 3: Implementar**
 
@@ -1317,7 +1421,7 @@ note = "a change of the revenue concept inside a derived line is not seen"
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-4
 ```
 
-Esperado: cuatro líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. La tercera puede salir `KILLED (error: ...)` (una excepción, no una aserción): es legítima, el mutante rompe el camino que la prueba cubre.
+Esperado: cuatro líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Dos salen `KILLED (error: …)`: la primera (`KeyError`, el mutante olvida `component_concepts` y la prueba lo pide) y la tercera (`AttributeError`, sin la guarda el código usa como diccionario el `None` de lo que no se guardó). Son legítimas: el mutante rompe el camino que la prueba cubre. El final dice `KILLS by assertion 2, by error 2, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -1430,7 +1534,7 @@ def test_a_missing_filing_voids_an_average_of_a_ratio_too():
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_calc.py tests/test_windows.py -k "no_filing or missing_filing"
 ```
 
-Esperado: `4 failed` (`assert 'no_filing_for_year' == 'filing_missing'`, y `insufficient_history:revenue@2021` en las ventanas).
+Esperado: `3 failed, 1 passed`: en dos, `insufficient_history:revenue@2021` donde se esperaba `filing_missing:revenue@2021` (las ventanas); en la otra, `no_filing_for_year` donde se esperaba `filing_missing`.
 
 - [ ] **Step 3: Implementar**
 
@@ -1687,7 +1791,7 @@ def test_the_financial_debt_guard_only_fires_when_both_debt_lines_are_untagged()
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_blocks.py
 ```
 
-Esperado: `ImportError: cannot import name 'debt_interest_reported'` (todo el fichero falla en la importación).
+Esperado: `1 error` de recogida: `ImportError: cannot import name 'debt_interest_reported' from 'valor.metrics.blocks'` (todo el fichero falla en la importación).
 
 - [ ] **Step 3: Implementar**
 
@@ -1848,7 +1952,7 @@ Esperado: ningún `failed` y `ruff` sin salida.
 
 ### Task 7: El balance intermedio y los ratios LTM en el informe (`latest_balance`, `latest_market`)
 
-Carry-over 6 (m5 y m7 de la revisión final). Hoy `valor latest` calcula el balance intermedio (deuda, liquidez, deuda neta, ratio corriente, activo total) y los ratios sobre los últimos doce meses (`per_cap_ltm`, `adjusted_ev`, `ev_ebit_ltm`, `ev_with_leases`, `fcf_yield_ltm`), pero `report-tables` solo pinta trimestre, acumulado y LTM de flujos: los ratios LTM y la rentabilidad FCF sobre el LTM, que la spec pide (líneas 548-549 y 545-546), no llegan a ninguna tabla y por tanto no pueden entrar en una nota. La **cobertura de intereses** ya se pinta (en `metrics_solidity` y en `summary_figures`); el motor no calcula una cobertura LTM, y la spec tampoco la pide. Lo que falta es fijarla con una prueba, para que nadie la quite sin que salte algo.
+Carry-over 6 (m5 y m7 de la revisión final). Hoy `valor latest` calcula el balance intermedio (deuda, liquidez, deuda neta, ratio corriente, activo total) y los ratios sobre los últimos doce meses (`per_cap_ltm`, `adjusted_ev`, `ev_ebit_ltm`, `ev_with_leases`, `fcf_yield_ltm`), pero `report-tables` solo pinta trimestre, acumulado y LTM de flujos: los ratios LTM y la rentabilidad FCF sobre el LTM, que la spec pide (líneas 555-556), no llegan a ninguna tabla y por tanto no pueden entrar en una nota. La **cobertura de intereses** ya se pinta (en `metrics_solidity` y en `summary_figures`); el motor no calcula una cobertura LTM, y la spec tampoco la pide. Lo que falta es fijarla con una prueba, para que nadie la quite sin que salte algo.
 
 Decisiones fuera de la spec:
 
@@ -1856,6 +1960,7 @@ Decisiones fuera de la spec:
 2. **Si el balance intermedio no existe** (`balance_sheet` trae solo `{date, reason}`), la tabla sale con todas las filas en `—` y una sola nota con el motivo, en lugar de desaparecer: un hueco se dice, no se esconde.
 3. **El aviso de `per_share_guard` no se repite** en `latest_market`: lo que rechaza es el PER de los informes, y el PER LTM se construye sobre la capitalización.
 4. **No se añade a esta tarea la explicación de las notas de juicio** (`floor_binds`, `left_out:YYYY`, `basis_break:...`...) bajo un ✓J: cambiaría los bytes de todas las tablas ya fijadas y el criterio de qué se explica pertenece a «Lo que no sé» (Plan 4). Queda en «Lo que este plan deja fuera».
+5. **Las dos filas de VE de `latest_market` dicen de qué balance son.** Se llaman «VE ajustado, balance intermedio (M)» y «VE con arrendamientos, balance intermedio (M)»: `market` imprime filas con los nombres «VE ajustado (M)» y «VE con arrendamientos (M)» y cifras distintas (la de `market` usa el último balance anual; la de `latest_market`, el intermedio), y la spec pide las dos variantes «both labelled». Que se llamen distinto evita que una cifra de una tabla se tome por la de la otra.
 
 **Files:**
 - Modify: `src/valor/report.py`, `tests/test_report.py`, `tests/test_report_golden.py`, `tests/test_golden_peers.py`, `tests/test_golden_latest.py`, `tools/mutations.toml`
@@ -1952,15 +2057,16 @@ LTM_MARKET_PIN = "\n".join([
     "| Acciones (M) | 100,0 ✓ |",
     "| Capitalización (M) | 1.000,0 Q |",
     "| PER (últimos doce meses) | 12,5x Q |",
-    "| VE ajustado (M) | 1.030,0 QJ |",
+    "| VE ajustado, balance intermedio (M) | 1.030,0 QJ |",
     "| VE / EBIT (últimos doce meses) | 9,5x QJ |",
-    "| VE con arrendamientos (M) | 1.060,0 QJ |",
+    "| VE con arrendamientos, balance intermedio (M) | 1.060,0 QJ |",
     "| Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses) | 5,0 % QJ |",
     "",
     "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
     "(price_given_by_hand, price_not_checked)",
-    "- Balance del 2026-06-27 (desfase de 3,8 meses respecto al precio): VE ajustado (M); "
-    "VE / EBIT (últimos doce meses); VE con arrendamientos (M); "
+    "- Balance del 2026-06-27 (desfase de 3,8 meses respecto al precio): "
+    "VE ajustado, balance intermedio (M); "
+    "VE / EBIT (últimos doce meses); VE con arrendamientos, balance intermedio (M); "
     "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)",
     "<!-- /valor-table:latest_market -->"])
 
@@ -1997,7 +2103,8 @@ def test_an_ev_that_is_a_gap_makes_its_ratios_gaps_and_leaves_no_balance_line():
     gap = cell(None, reason="missing_input:marketable_current@interim")
     latest["market"].update(adjusted_ev=gap, ev_ebit_ltm=gap, ev_with_leases=gap, fcf_yield_ltm=gap)
     text = latest_market_tables(latest, market_world())["latest_market"]
-    for label in ("VE ajustado (M)", "VE / EBIT (últimos doce meses)", "VE con arrendamientos (M)",
+    for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
+                  "VE con arrendamientos, balance intermedio (M)",
                   "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)"):
         assert f"| {label} | — [1] |" in text
     assert "- [1] missing_input:marketable_current@interim" in text
@@ -2060,7 +2167,8 @@ def test_apple_ltm_ratios_are_the_hand_calculation_on_the_interim_balance_sheet(
     assert f"| PER (últimos doce meses) | {spanish(cap / profit, 1)}x Q |" in market
     # the yield is the free cash flow of the last twelve months (136.683 M) over the EV that counts
     # the leases, which the same table prints
-    ev = number(re.search(r"\| VE con arrendamientos \(M\) \| ([\d.,]+) QJ", market)[1]) * M
+    leases_ev = re.search(r"\| VE con arrendamientos, balance intermedio \(M\) \| ([\d.,]+) QJ", market)
+    ev = number(leases_ev[1]) * M
     assert ev > cap
     assert (f"| Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses) | "
             f"{spanish(D(136_683) * M / ev * 100, 1)} % QJ") in market
@@ -2078,7 +2186,8 @@ def test_coca_cola_ltm_ratios_are_gaps_that_name_the_interim_concept_and_the_bal
     profit = (D(KO_FY2025["net_profit_attrib"][2025]) + 3_924 - 3_330) * M
     assert f"| PER (últimos doce meses) | {spanish(cap / profit, 1)}x Q |" in market
     reason = "missing_input:marketable_current@interim(ambiguous_concept:us-gaap:MarketableSecurities)"
-    for label in ("VE ajustado (M)", "VE / EBIT (últimos doce meses)", "VE con arrendamientos (M)",
+    for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
+                  "VE con arrendamientos, balance intermedio (M)",
                   "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)"):
         assert f"| {label} | — [1] |" in market
     assert f"- [1] {reason}" in market and "Balance del" not in market
@@ -2178,7 +2287,7 @@ def test_the_report_has_a_row_for_every_figure_of_the_interim_balance_and_the_lt
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_report.py tests/test_report_golden.py tests/test_golden_latest.py tests/test_golden_peers.py 2>&1 | tail -8
 ```
 
-Esperado: `ImportError: cannot import name 'latest_market_tables' from 'valor.report'` en `test_report.py`, y `ImportError ... 'BALANCE_ROWS'` en `test_golden_latest.py`.
+Esperado: `2 errors` de recogida: `ImportError: cannot import name 'latest_market_tables' from 'valor.report'` en `test_report.py` e `ImportError ... 'BALANCE_ROWS'` en `test_golden_latest.py`.
 
 - [ ] **Step 3: Implementar**
 
@@ -2211,9 +2320,10 @@ BALANCE_ROWS = (
     ("total_assets", "Activo total", "millions"))
 LATEST_MARKET_ROWS = (
     ("shares", "Acciones (M)", "millions"), ("market_cap", "Capitalización (M)", "millions"),
-    ("per_cap_ltm", "PER (últimos doce meses)", "times"), ("adjusted_ev", "VE ajustado (M)", "millions"),
+    ("per_cap_ltm", "PER (últimos doce meses)", "times"),
+    ("adjusted_ev", "VE ajustado, balance intermedio (M)", "millions"),
     ("ev_ebit_ltm", "VE / EBIT (últimos doce meses)", "times"),
-    ("ev_with_leases", "VE con arrendamientos (M)", "millions"),
+    ("ev_with_leases", "VE con arrendamientos, balance intermedio (M)", "millions"),
     ("fcf_yield_ltm", "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)", "pct"))
 EV_BASED_LATEST = ("adjusted_ev", "ev_ebit_ltm", "ev_with_leases", "fcf_yield_ltm")
 
@@ -2291,8 +2401,8 @@ En `tools/mutations.toml`, añade al final:
 [[mutation]]
 task = "p3-7"
 file = "src/valor/report.py"
-old = "    (\"ev_with_leases\", \"VE con arrendamientos (M)\", \"millions\"),\n    (\"fcf_yield_ltm\", \"Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)\", \"pct\"))\n"
-new = "    (\"ev_with_leases\", \"VE con arrendamientos (M)\", \"millions\"),\n)\n"
+old = "    (\"ev_with_leases\", \"VE con arrendamientos, balance intermedio (M)\", \"millions\"),\n    (\"fcf_yield_ltm\", \"Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)\", \"pct\"))\n"
+new = "    (\"ev_with_leases\", \"VE con arrendamientos, balance intermedio (M)\", \"millions\"),\n)\n"
 tests = ["tests/test_report.py", "tests/test_golden_latest.py"]
 note = "the free cash flow yield of the last twelve months is not rendered"
 
@@ -2335,13 +2445,29 @@ old = "\"latest_ltm\", \"latest_balance\",\n    \"latest_market\", \"graham\", \
 new = "\"latest_ltm\", \"latest_market\",\n    \"latest_balance\", \"graham\", \"compare\")"
 tests = ["tests/test_golden_peers.py", "tests/test_report.py"]
 note = "the LTM ratios come before the interim balance sheet they rest on"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "        (\"Cobertura de intereses\", \"times\", series[\"solidity\"][\"interest_cover\"][last]),\n"
+new = ""
+tests = ["tests/test_report_golden.py"]
+note = "the summary drops the interest cover of the last year"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "        (\"interest_cover\", \"Cobertura de intereses\", \"times\"),\n"
+new = ""
+tests = ["tests/test_report_golden.py"]
+note = "the solidity table drops the interest cover of every year"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-7
 ```
 
-Esperado: seis líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`.
+Esperado: ocho líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: StopIteration)`: la de la tabla de solidez que pierde la cobertura de intereses de cada año; la prueba busca esa fila con `next(...)` y, al faltar, lo que ve es la excepción, no una aserción.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -2356,7 +2482,7 @@ Esperado: ningún `failed` y `ruff` sin salida.
 
 ### Task 8: Tablas que caben en una página: el motor las parte
 
-La spec (líneas 833-838) dice que ninguna tabla se parte entre páginas y que, si una no cabe ni apaisada, **la parte el motor, no la paginación**, en límites contables fijos (el balance en activo / resto, el flujo de caja en explotación / inversión / financiación), y cada parte es una tabla completa con su pie, cabecera, unidades y marcas. El spike 0004 (línea «The renderer cuts any table longer than a page into sections») lo ponía en el renderizador: **manda la spec**, porque `check-note` compara las tablas de la nota byte a byte con `report-tables` y un corte hecho después del motor no estaría en la nota. Hoy el motor entrega la tabla entera: en los datos congelados, las reexpresiones de Coca-Cola son 55 filas y su balance (29 filas y notas largas) no cabe en una página apaisada.
+La spec (líneas 839-846) dice que ninguna tabla se parte entre páginas y que, si una no cabe ni apaisada, **la parte el motor, no la paginación**, en límites contables fijos (el balance en activo / resto, el flujo de caja en explotación / inversión / financiación), y cada parte es una tabla completa con su pie, cabecera, unidades y marcas. El spike 0004 (línea «The renderer cuts any table longer than a page into sections») lo ponía en el renderizador: **manda la spec**, porque `check-note` compara las tablas de la nota byte a byte con `report-tables` y un corte hecho después del motor no estaría en la nota. Hoy el motor entrega la tabla entera: en los datos congelados, las reexpresiones de Coca-Cola son 55 filas y su balance (29 filas y notas largas) no cabe en una página apaisada.
 
 Decisiones fuera de la spec:
 
@@ -2703,7 +2829,7 @@ def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_report_paging.py tests/test_report.py tests/test_report_golden.py 2>&1 | tail -8
 ```
 
-Esperado: `ImportError: cannot import name 'restatements_tables' from 'valor.report'`.
+Esperado: `3 errors` de recogida: `ImportError: cannot import name 'restatements_tables' from 'valor.report'` en `test_report.py` y en `test_report_golden.py`, y `... 'BLOCK_BUDGET'` en `test_report_paging.py`.
 
 - [ ] **Step 3: Implementar**
 
@@ -3157,19 +3283,21 @@ Decisiones fuera de la spec:
 
 1. **El fichero de la corrida es `<nota>.json`, a su lado**, y lo escribe `valor report-tables <empresa> --run <ruta>`. La spec dice «el JSON del motor y el resultado de la comprobación junto a la nota (mismo nombre, `.json` y `.check.json`)» y fija `run.json` como argumento de los comandos, pero no dice quién lo crea; `report-tables` es el único comando que ya calcula todo lo que contiene. Sin `--run` no escribe nada y su salida no cambia.
 2. **Un fichero de otra empresa en esa ruta no se pisa** (`run_of_another_company`): sería la corrida de otra nota. Un fichero que no es una corrida (basura, formato viejo) se reescribe. Las instantáneas ya registradas (tarea 12) **sobreviven** a una corrida nueva: lo guardado no es del motor para olvidarlo.
-3. **Las ids llevan espacio de nombres** (`line.revenue`, `metric.roce`, `avg.roce.last5`, `stability.roic.stdev`, `market.per`, `graham.passed`, `latest.quarter.revenue.current`, `latest.ltm.revenue`). La spec escribe `{{valor:<line_or_metric>:<FY>}}` sin espacio de nombres, pero una línea del balance y una métrica pueden llamarse igual (`eps_diluted` es las dos). Se acepta también el nombre sin espacio cuando es único (`{{valor:revenue:2023}}`); si no lo es, `ambiguous_reference` con las ids posibles. Una cifra por año exige año (`year_required`) y una de hoy lo rechaza (`year_not_applicable`), que es la distinción de la spec entre `{{valor:<id>:<FY>}}` y `{{valor:<id>}}`.
+3. **Las ids llevan espacio de nombres** (`line.revenue`, `metric.roce`, `avg.roce.last5`, `stability.roic.stdev`, `market.per`, `graham.passed`, `latest.quarter.revenue.current`, `latest.ltm.revenue`, `latest.balance.net_debt`, `latest.market.adjusted_ev`). La spec escribe `{{valor:<line_or_metric>:<FY>}}` sin espacio de nombres, pero una línea del balance y una métrica pueden llamarse igual (`eps_diluted` es las dos). Se acepta también el nombre sin espacio cuando es único (`{{valor:revenue:2023}}`); si no lo es, `ambiguous_reference` con las ids posibles. Una cifra por año exige año (`year_required`) y una de hoy lo rechaza (`year_not_applicable`), que es la distinción de la spec entre `{{valor:<id>:<FY>}}` y `{{valor:<id>}}`.
 4. **Citar una cifra sin valor es un error** (`reference_without_value`, con el motivo del motor), no un «—» en la frase: una nota que dice «el margen de 2019 fue —» esconde un hueco; el redactor tiene que decir en la prosa que falta y por qué.
 5. **El texto de una cifra en una frase es número, unidad y marca** (`383.285,0 M USD ✓`, `15,3 % ✓`, `Caja neta 12,0 M USD ✓`). Lo que el motor tiene que decir de ella (un cero supuesto, una cifra calculada) va aparte, en `caveats`, para quien redacta; la marca avisa de que hay algo que leer. Meterlo entre paréntesis hacía frases de 200 caracteres.
 6. **`documents`**: cada documento guardado de la empresa con su id (el accession de un filing, o `doc-<sha12>` si no lo tiene), su URL, el camino de su texto y el **hash del texto**. `check-note` (tarea 13) lo comprueba antes de buscar una cita, para que un texto cambiado en disco no valide nada.
-7. **El mundo de pruebas `aapl_world` es de sesión** (una sola carga de Apple para todas las tareas 9 a 16, unos 3 s) y solo se lee: quien necesite cambiar el fichero lo copia con `World.copy_to`.
+7. **Toda cifra que una tabla del motor imprime se puede citar.** Las dos tablas de la Task 7 (`latest_balance`, `latest_market`) tienen sus ids (`latest.balance.<fila>`, `latest.market.<fila>`, las mismas filas que imprimen `report.BALANCE_ROWS` y `LATEST_MARKET_ROWS`; las acciones en `shares`, no en dinero); sin ellas una nota que quisiera escribir en la prosa el VE del balance intermedio no tendría cómo y caería en la regla 6. Una prueba fija los doce ids, su texto y el hueco de la fila que el balance no trae.
+8. **La corrida dice qué tablas son obligatorias** (`required`: `summary_figures`, y `overrides` si la corrida la tiene). `check-note` (Task 11) falla una nota que no las trae: sin ellas se imprimiría un informe sin las cifras clave o sin la lista de juicios con que se leyeron. Lo decide el motor al escribir la corrida y no la nota.
+9. **El mundo de pruebas `aapl_world` es de sesión** (una sola carga de Apple para todas las tareas 9 a 16, unos 3 s) y solo se lee: quien necesite cambiar el fichero lo copia con `World.copy_to`.
 
 **Files:**
 - Create: `src/valor/references.py`, `src/valor/runfile.py`, `tests/run_support.py`, `tests/test_references.py`, `tests/test_run_cli.py`
 - Modify: `src/valor/cli.py`, `tests/conftest.py`, `tools/mutations.toml`
 
 **Interfaces:**
-- Consumes: `report.METRIC_GROUPS`, `STABILITY_ROWS`, `LATEST_ROWS`, `KINDS`, `UNIT_KIND`, `Notes`, `figure`, `spanish`; `store.Store.documents`; `report_tables` y `latest` tal como los llama `cmd_report_tables`.
-- Produces: `valor.references.build_references(analysis, accounts, graham, latest) -> dict[id, entry]` con `entry = {"label", "kind", "unit", "scale", "series", "values": {año o "current": {"value": str|None, "mark", "text", "caveats", "reason"}}}`; `resolve(references, name, year) -> (id, cell)` o `RefError(code)`; `inline_text(cell, kind, unit, currency)`; `CURRENT = "current"`. `valor.runfile`: `RUN_FORMAT = "valor-run/1"`, `build_run(...)`, `write_json(path, payload)` (atómico), `load_run(path)` (o `RunFileError`), `snapshots_of(path)`, `document_entries(documents)`, `document_id(doc)`, `check_path(run_path)` (`<stem>.check.json`), `sha256_file`. `valor report-tables ... --run PATH`. En las pruebas: la fixture de sesión `aapl_world` (`World.data_dir`, `.run_path`, `.answer`, `.run`, `.copy_to(folder)`) y `run_support.report_tables(data_dir, *args)`.
+- Consumes: `report.METRIC_GROUPS`, `STABILITY_ROWS`, `LATEST_ROWS`, `BALANCE_ROWS`, `LATEST_MARKET_ROWS`, `KINDS`, `UNIT_KIND`, `Notes`, `figure`, `spanish`; `store.Store.documents`; `report_tables` y `latest` tal como los llama `cmd_report_tables`.
+- Produces: `valor.references.build_references(analysis, accounts, graham, latest) -> dict[id, entry]` con `entry = {"label", "kind", "unit", "scale", "series", "values": {año o "current": {"value": str|None, "mark", "text", "caveats", "reason"}}}`; `resolve(references, name, year) -> (id, cell)` o `RefError(code)`; `inline_text(cell, kind, unit, currency)`; `CURRENT = "current"`. `valor.runfile`: `RUN_FORMAT = "valor-run/1"`, `REQUIRED_TABLES`, `build_run(...)` (la corrida lleva `required`), `write_json(path, payload)` (atómico), `load_run(path)` (o `RunFileError`), `snapshots_of(path)`, `document_entries(documents)`, `document_id(doc)`, `check_path(run_path)` (`<stem>.check.json`), `sha256_file`. `valor report-tables ... --run PATH`. En las pruebas: la fixture de sesión `aapl_world` (`World.data_dir`, `.run_path`, `.answer`, `.run`, `.copy_to(folder)`) y `run_support.report_tables(data_dir, *args)`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -3285,7 +3413,7 @@ from valor.references import (
     inline_text,
     resolve,
 )
-from valor.report import METRIC_GROUPS, STABILITY_ROWS
+from valor.report import BALANCE_ROWS, LATEST_MARKET_ROWS, METRIC_GROUPS, STABILITY_ROWS
 
 D = Decimal
 
@@ -3392,12 +3520,44 @@ def test_the_latest_period_is_quotable_when_there_is_one():
     line = {"revenue": {"current": cell("109417000000"), "prior": cell("94036000000"),
                         "change": cell("0.1635")}}
     latest = {"available": True, "currency": "USD", "quarter": {"lines": line}, "year_to_date": None,
-              "ltm": {"lines": {"revenue": cell("466823000000")}}}
+              "ltm": {"lines": {"revenue": cell("466823000000")}},
+              "balance_sheet": {"date": "2026-06-27", "reason": "no_balance_sheet"},
+              "market": {key: cell(None) for key, _, _ in LATEST_MARKET_ROWS}}
     refs = build_references(analysis, accounts, graham, latest)
     assert refs["latest.quarter.revenue.current"]["values"][CURRENT]["text"] == "109.417,0 M USD ✓"
     assert refs["latest.quarter.revenue.change"]["values"][CURRENT]["text"] == "16,4 % ✓"
     assert refs["latest.ltm.revenue"]["values"][CURRENT]["value"] == "466823000000"
     assert not [i for i in refs if i.startswith("latest.ytd")]
+
+
+def test_the_ltm_ratios_and_the_interim_balance_are_quotable_too():
+    analysis, accounts, graham, _ = stubs()
+    latest = {"available": True, "currency": "USD", "quarter": {"lines": {}}, "year_to_date": None,
+              "ltm": {"lines": {}},
+              "balance_sheet": {"date": "2026-06-27", "net_debt": cell("-12000000000"),
+                                "liquid": cell("48000000000"), "current_ratio": cell("1.1")},
+              "market": {"shares": cell("15000000000"), "market_cap": cell("3700000000000", "Q"),
+                         "per_cap_ltm": cell("33", "Q"), "adjusted_ev": cell("3690000000000", "Q"),
+                         "ev_ebit_ltm": cell("29", "Q"), "ev_with_leases": cell("3690000000000", "Q"),
+                         "fcf_yield_ltm": cell("0.05", "Q")}}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert refs["latest.market.fcf_yield_ltm"]["values"][CURRENT]["text"] == "5,0 % Q"
+    assert refs["latest.market.shares"]["values"][CURRENT]["text"] == "15.000,0 M acc. ✓"
+    assert refs["latest.balance.net_debt"]["values"][CURRENT]["text"] == "Caja neta 12.000,0 M USD ✓"
+    gap = refs["latest.balance.financial_debt"]["values"][CURRENT]  # the balance has no such row
+    assert gap["value"] is None and gap["reason"] == "not_computed"
+    assert {i for i in refs if i.startswith(("latest.balance.", "latest.market."))} == {
+        *(f"latest.balance.{key}" for key, _, _ in BALANCE_ROWS),
+        *(f"latest.market.{key}" for key, _, _ in LATEST_MARKET_ROWS)}
+
+
+def test_a_balance_the_record_does_not_have_gives_every_row_its_reason():
+    analysis, accounts, graham, _ = stubs()
+    latest = {"available": True, "currency": "USD", "quarter": {"lines": {}}, "year_to_date": None,
+              "ltm": {"lines": {}}, "balance_sheet": {"date": "2026-06-27", "reason": "no_balance_sheet"},
+              "market": {key: cell(None) for key, _, _ in LATEST_MARKET_ROWS}}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert refs["latest.balance.liquid"]["values"][CURRENT]["reason"] == "no_balance_sheet"
 
 
 def test_a_name_that_is_unique_without_its_namespace_stands_for_its_id():
@@ -3446,6 +3606,7 @@ from pathlib import Path
 from run_support import report_tables
 
 from valor.cli import main
+from valor.runfile import build_run
 
 
 def test_the_run_file_holds_the_tables_exactly_as_printed(aapl_world):
@@ -3520,6 +3681,15 @@ def test_a_file_that_is_not_a_run_is_replaced(aapl_world, tmp_path):
     assert json.loads(path.read_text(encoding="utf-8"))["format"] == "valor-run/1"
 
 
+def test_the_run_names_the_tables_a_note_cannot_go_without(aapl_world):
+    assert aapl_world.run["required"] == ["summary_figures"]  # Apple has no overrides: none is required
+    built = build_run(company="X", ticker=None, company_id="x", as_of="2026-10-22", params={},
+                      order=["summary_figures", "overrides", "accounts_is"],
+                      tables={"summary_figures": "a", "overrides": "b", "accounts_is": "c"},
+                      references={}, documents=[], snapshots=[], engine="test")
+    assert built["required"] == ["summary_figures", "overrides"]
+
+
 def test_without_run_nothing_is_written_and_the_answer_has_no_run_key(aapl_world, tmp_path):
     answer = report_tables(aapl_world.data_dir)
     assert "run" not in answer and answer["tables"] == aapl_world.answer["tables"]
@@ -3531,7 +3701,7 @@ def test_without_run_nothing_is_written_and_the_answer_has_no_run_key(aapl_world
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_references.py tests/test_run_cli.py
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.references'` en las primeras y, en las de `test_run_cli.py`, el error `usage` de `--run` (opción desconocida).
+Esperado: `2 errors` de recogida: `ModuleNotFoundError: No module named 'valor.references'` y `No module named 'valor.runfile'`.
 
 - [ ] **Step 3: Implementar**
 
@@ -3557,7 +3727,9 @@ from decimal import Decimal
 from typing import Any
 
 from valor.report import (
+    BALANCE_ROWS,
     KINDS,
+    LATEST_MARKET_ROWS,
     LATEST_ROWS,
     METRIC_GROUPS,
     NET_CASH,
@@ -3694,6 +3866,17 @@ def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham:
             refs[f"latest.ltm.{key}"] = _entry(
                 f"{key} (últimos doce meses)", LATEST_KIND.get(key, "millions"), "currency",
                 latest["currency"], {CURRENT: cell}, series=False)
+        balance = latest["balance_sheet"]
+        for key, label, kind in BALANCE_ROWS:
+            refs[f"latest.balance.{key}"] = _entry(
+                f"{label} (balance intermedio)", kind, "currency", latest["currency"],
+                {CURRENT: balance.get(key) or {"value": None,
+                                               "reason": balance.get("reason", "not_computed")}},
+                series=False)
+        for key, label, kind in LATEST_MARKET_ROWS:
+            refs[f"latest.market.{key}"] = _entry(
+                f"{label} (últimos doce meses)", kind, "shares" if key == "shares" else "currency",
+                latest["currency"], {CURRENT: latest["market"][key]}, series=False)
     return dict(sorted(refs.items()))
 
 
@@ -3756,6 +3939,9 @@ from typing import Any
 from valor.store import Document
 
 RUN_FORMAT = "valor-run/1"
+# The tables a note cannot go without: the key figures and the mapping overrides (a judgement, J) the
+# figures were read with. ``check-note`` fails a note that lacks one the run has.
+REQUIRED_TABLES = ("summary_figures", "overrides")
 CHECK_SUFFIX = ".check.json"
 
 
@@ -3791,6 +3977,7 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               snapshots: list[dict[str, Any]], engine: str) -> dict[str, Any]:
     return {"format": RUN_FORMAT, "engine": engine, "company": company, "ticker": ticker,
             "company_id": company_id, "as_of": as_of, "params": params, "order": order,
+            "required": [name for name in REQUIRED_TABLES if name in tables],
             "tables": tables, "references": references, "documents": documents,
             "snapshots": snapshots}
 
@@ -3951,7 +4138,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: todas pasan (35 pruebas nuevas) y `ruff` sin salida.
+Esperado: todas pasan (38 pruebas nuevas) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -4053,13 +4240,61 @@ old = "            unit = (\"shares\" if key.startswith(\"shares_\") and kind ==
 new = "            unit = (\"shares\" if False"
 tests = ["tests/test_references.py"]
 note = "a share count is quoted in money"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "for key, label, kind in BALANCE_ROWS:\n            refs[f\"latest.balance.{key}\"]"
+new = "for key, label, kind in ():\n            refs[f\"latest.balance.{key}\"]"
+tests = ["tests/test_references.py"]
+note = "the interim balance cannot be quoted"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "for key, label, kind in LATEST_MARKET_ROWS:\n            refs[f\"latest.market.{key}\"]"
+new = "for key, label, kind in ():\n            refs[f\"latest.market.{key}\"]"
+tests = ["tests/test_references.py"]
+note = "the ratios over the last twelve months cannot be quoted"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "\"shares\" if key == \"shares\" else \"currency\""
+new = "\"currency\""
+tests = ["tests/test_references.py"]
+note = "the share count of the last twelve months is quoted in money"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "\"reason\": balance.get(\"reason\", \"not_computed\")}"
+new = "\"reason\": \"not_computed\"}"
+tests = ["tests/test_references.py"]
+note = "a balance sheet the record lacks loses its reason"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "\"required\": [name for name in REQUIRED_TABLES if name in tables],"
+new = "\"required\": [],"
+tests = ["tests/test_run_cli.py"]
+note = "a run that names no required table lets a note without its figures through"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "REQUIRED_TABLES = (\"summary_figures\", \"overrides\")"
+new = "REQUIRED_TABLES = (\"summary_figures\",)"
+tests = ["tests/test_run_cli.py"]
+note = "the overrides table is not required: a note may leave out the judgements"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-9
 ```
 
-Esperado: doce líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`.
+Esperado: dieciocho líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Dos salen `KILLED (error: KeyError)`: las del balance intermedio y las de los ratios de los últimos doce meses, cuyo mutante quita las referencias y la prueba que las cita pide una que ya no está. El final dice `KILLS by assertion 16, by error 2, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -4271,7 +4506,7 @@ def test_rendering_twice_writes_nothing_the_second_time(aapl_world, tmp_path, ca
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_notes.py tests/test_note_cli.py
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.notes'` y, en las del comando, el error `usage` (`render-note` no existe).
+Esperado: `1 error` de recogida: `ModuleNotFoundError: No module named 'valor.notes'`; `pytest` se detiene ahí y no corre las del comando.
 
 - [ ] **Step 3: Implementar**
 
@@ -4667,11 +4902,14 @@ Decisiones fuera de la spec:
 1. **Orden de la pasada.** Primero se reclama lo que el motor escribió (tablas y anclas) y se **borra con espacios** del texto, de modo que las posiciones y las líneas no se mueven; luego los marcadores externos; luego se quitan los comentarios HTML y las URL; lo que queda se separa en números y cada uno es permitido por patrón, año, cubierto por un marcador externo o un fallo `uncited_number` con su línea. Una cifra del motor tecleada a mano **falla aunque sea correcta**: la spec exige que se escriba como referencia.
 2. **Ancla y cifra.** El texto de una ancla vale si es idéntico al del motor o si, leído, tiene la forma del motor (prefijo `Caja neta` solo si el neto es negativo, la unidad exacta, la marca exacta) y su número coincide con el valor del motor **a la precisión de los decimales escritos** (±medio dígito). Las cifras con `<0,1` se comparan con su cota. Si no coincide, el mensaje dice cuál de los dos fallos de la spec es: `anchor_wrong_year` (es el valor de esa línea en otro año), `anchor_wrong_line` (es el valor de otra línea con la misma unidad en ese año) o `anchor_value` (ninguno: un dígito cambiado).
 3. **Un año es un entero de cuatro cifras, entre 1990 y 2100, sin separador, signo, decimales ni unidad.** `2050` es un año; `2.050 M€` y `1.998` son importes y necesitan fuente. El punto antes de exactamente tres cifras es separador de miles, la coma es el decimal, y un punto tras otras cifras (`12.5`) es un decimal inglés.
-4. **Los números de la plantilla son una lista corta y explícita** en `tokens.TEMPLATE_NUMBERS` (`de 7`, `7 criterios`, `5 fuentes`, `15 puntos` y los `10 años` de un encabezado), más la numeración de listas y encabezados. Añadir uno es una decisión del que toca la plantilla, no una sorpresa del que redacta.
-5. **Un marcador `[externa, no verificada: <URL>]` cubre la frase en la que termina**, desde el final de la frase anterior de la misma línea (`.`, `!` o `?` seguidos de espacio) o el principio de la línea. Exige una URL; la spec pide además un tier 3-4 y eso no se comprueba aquí (el tier lo da `snapshot`, tarea 12).
-6. **Una tabla del motor ausente en la nota no es un fallo**: `tables.missing` las lista. Una nota puede ser corta; qué tablas son obligatorias para el PDF lo decide la tarea 14.
+4. **Los números de la plantilla son una lista corta y explícita** en `tokens.TEMPLATE_NUMBERS` (`de 7 criterios`, `7 pruebas`, `5 fuentes`, `15 puntos de Fisher` y el `10 años` de un encabezado), más la numeración de listas y encabezados y las marcas de pie `[n]` cuando la nota tiene esa línea de pie. **Cada patrón libera el número que nombra y nada más de su frase ni de su línea:** «subió 15 puntos» o «un 7 %» no son la plantilla, y un encabezado que acaba en «10 años» no libera las otras cifras de su línea. Añadir un patrón es una decisión del que toca la plantilla, no una sorpresa del que redacta.
+5. **Un marcador `[externa, no verificada: <URL>]` cubre la frase en la que termina**, desde el final de la frase anterior de la misma línea (`.`, `!` o `?` seguidos de espacio) o el principio de la línea. Exige una URL; la spec pide además un tier 3-4 y eso no se comprueba aquí (el tier lo da `snapshot`, tarea 12). Un marcador abierto y no cerrado en su línea, o mal escrito, es `external_malformed` (no cubre nada). La URL que **ninguna instantánea de la corrida guarda** no falla, pero `check.json` la lista en `external_unregistered`: el nivel y la fuente los juzga la skill, y esto es lo que necesita ver.
+6. **Una tabla del motor ausente en la nota no es un fallo, salvo las obligatorias**: `tables.missing` lista las que faltan, y una nota puede ser corta. Las que la corrida marca como `required` (Task 9: `summary_figures` y, si hay, `overrides`) sí tienen que estar: sin ellas el informe saldría sin las cifras clave o sin la lista de juicios con que se leyeron, y `check-note` da `table_required`. Una tabla presente pero alterada es `table_changed`, no además `table_required`.
 7. **El resultado se guarda siempre** junto a la corrida, `<nota>.check.json`, también cuando falla (con `ok: false` y los hallazgos), con el hash SHA-256 de la nota con saltos LF. El PDF (tarea 14) se niega a salir sin un `check.json` con `ok: true` y el mismo hash. El código de salida es 1 si hay hallazgos, y el error JSON `note_check_failed` los trae todos.
 8. **Referencias sin renderizar** (`{{valor:…}}`, `{{valor-table:…}}`) y anclas mal formadas (abiertas sin cerrar, partidas en dos líneas) son hallazgos, no se ignoran.
+9. **Un número pegado a letras sigue siendo un número** (`12B`, `30bps`, `250MM`, `$12K`): los nombres con cifras se distinguen por lo que los precede (`Q3`, `COVID-19`), por la forma que cierran (`10-K`, `20-F`) o por un patrón que los nombra (`Item 1A`, `1.º`). Sin esto, una cifra con sufijo se colaba como si fuera una etiqueta.
+10. **Una imagen (`![](…)`) y una entidad numérica (`&#x34;`) son hallazgos** (`image_not_allowed`, `entity_not_allowed`) fuera de los comentarios: una cifra pintada en una imagen o escrita con entidades no la leería nadie. `render-pdf` tampoco las interpreta (Task 14).
+11. **El resultado lleva el hash de la corrida** (`run_sha256`): la comprobación vale para esa corrida y no para otra con el mismo nombre (Task 14, Task 15).
 
 **Files:**
 - Create: `src/valor/tokens.py`, `src/valor/notecheck.py`, `tests/test_tokens.py`, `tests/test_notecheck.py`, `tests/test_check_cli.py`
@@ -4679,7 +4917,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `notes.ANCHOR`, `notes.line_of`; `references.CURRENT`; `runfile.load_run`, `write_json`, `check_path`; `cli._read_text`.
-- Produces: `valor.tokens`: `Token(start, end, text, value, places, grouped, unit)` con `is_year`, `parse_number(body)`, `numeric_tokens(text)`, `allowed_spans(text)`, `TEMPLATE_NUMBERS`. `valor.notecheck`: `CHECK_FORMAT = "valor-check/1"`, `note_hash(text) -> str`, `Finding(rule, code, line, token, message)`, `CheckResult` (`note_sha256`, `findings`, `counts`, `tables_matched`, `tables_missing`, `ok`, `as_dict()`), `check_anchor(...)` y `check_note(text, run) -> CheckResult`. Códigos de hallazgo: `unrendered_reference`, `table_unterminated`, `table_unknown`, `table_changed`, `anchor_unknown`, `anchor_shape`, `anchor_wrong_year`, `anchor_wrong_line`, `anchor_value`, `anchor_malformed`, `external_without_url`, `uncited_number`. En `cli`: el comando `check-note <note> <run>` (`on_files=True`) y el error JSON `note_check_failed`.
+- Produces: `valor.tokens`: `Token(start, end, text, value, places, grouped, unit)` con `is_year`, `parse_number(body)`, `numeric_tokens(text)`, `allowed_spans(text)`, `TEMPLATE_NUMBERS`. `valor.notecheck`: `CHECK_FORMAT = "valor-check/1"`, `note_hash(text) -> str`, `Finding(rule, code, line, token, message)`, `CheckResult` (`note_sha256`, `run_sha256`, `findings`, `counts`, `tables_matched`, `tables_missing`, `unregistered_urls`, `ok`, `as_dict()`), `check_anchor(...)` y `check_note(text, run) -> CheckResult`. Códigos de hallazgo: `unrendered_reference`, `table_unterminated`, `table_unknown`, `table_changed`, `anchor_unknown`, `anchor_shape`, `anchor_wrong_year`, `anchor_wrong_line`, `anchor_value`, `anchor_malformed`, `external_without_url`, `external_malformed`, `table_required`, `image_not_allowed`, `entity_not_allowed`, `uncited_number` (los de la regla 3 los añade la Task 13). En `cli`: el comando `check-note <note> <run>` (`on_files=True`) y el error JSON `note_check_failed`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -4730,31 +4968,66 @@ def test_only_a_bare_four_digit_integer_between_1990_and_2100_is_a_year(text, ye
     assert token.is_year is year
 
 
-@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el trimestre Q3", "COVID-19", "la clase 1A",
+@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el trimestre Q3", "COVID-19",
                                   "http://x.org/a1b2"])
 def test_names_that_contain_digits_are_not_numbers(text):
     assert [t.text for t in numeric_tokens(text) if t.text != "2023"] == []
 
 
+@pytest.mark.parametrize("text, found", [
+    ("una deuda de 12B USD", ["12"]), ("subió 30bps", ["30"]), ("unos 15pp", ["15"]),
+    ("250MM de ventas", ["250"]), ("$12K", ["12"]), ("la red 5G", ["5"]), ("a 30-day", ["30"]),
+    ("12B y 7M", ["12", "7"]),
+])
+def test_digits_touching_letters_are_still_a_number(text, found):
+    assert [t.text for t in numeric_tokens(text)] == found
+
+
+def free_numbers(text):
+    """The numeric tokens of ``text`` that no pattern frees."""
+    spans = allowed_spans(text)
+    return [t.text for t in numeric_tokens(text)
+            if not any(a <= t.start and t.end <= b for a, b, _ in spans)]
+
+
 def test_dates_pages_and_the_numbers_of_the_template_need_no_source():
     text = ("Cierre el 2023-09-30 y el 22 de octubre de 2026 (30/09/2023), p. 45 y págs. 3-4.\n"
-            "## 2. Foso\nEl negocio cumple 3 de 7 pruebas; mira 5 fuentes y 15 puntos.\n"
-            "## Cifras de 10 años\n1. Primero\n[3]\n")
-    spans = allowed_spans(text)
-    free = [t.text for t in numeric_tokens(text)
-            if not any(a <= t.start and t.end <= b for a, b, _ in spans)]
+            "## 2. Foso\nEl negocio cumple 3 de 7 pruebas; mira 5 fuentes y 15 puntos de Fisher.\n"
+            "## Cifras de 10 años\n1. Primero\nSegún la fuente [3].\n[3] Memoria anual\n")
     # left over: the year of the long date (a year needs no source on its own) and the engine's count
     # of "cumple 3 de 7", which must be a reference
-    assert free == ["2026", "3"]
-    assert {kind for _, _, kind in spans} == {"date", "page", "template"}
+    assert free_numbers(text) == ["2026", "3"]
+    assert {kind for _, _, kind in allowed_spans(text)} == {"date", "page", "template"}
 
 
 def test_a_number_outside_those_patterns_is_not_allowed():
-    text = "Compraron 120 acciones el 3 de marzo."
-    spans = allowed_spans(text)
-    free = [t.text for t in numeric_tokens(text)
-            if not any(a <= t.start and t.end <= b for a, b, _ in spans)]
-    assert free == ["120"]
+    assert free_numbers("Compraron 120 acciones el 3 de marzo.") == ["120"]
+
+
+def test_a_place_or_an_order_is_not_an_amount_but_only_up_to_two_digits():
+    text = "Ver la clase 1A, el Item 1A y la Nota 12; el 1.º trimestre y el 3.er año; la sección 450."
+    assert free_numbers(text) == ["450"]
+    assert {kind for _, _, kind in allowed_spans(text)} == {"label"}
+
+
+@pytest.mark.parametrize("text, left", [
+    ("## Ingresos de 394.328 M€ y ROCE 45 % en 10 años", ["394.328", "45"]),  # only the 10 is freed
+    ("El ROCE medio es de 7 %.", ["7"]),
+    ("La deuda es de 7 M€.", ["7"]),
+    ("El margen subió 15 puntos.", ["15"]),
+    ("Mira 5 empresas y 7 criterios nuevos de Graham.", ["5"]),
+    ("Ingresos [4500] M€ y [99].", ["4500", "99"]),  # no footnote has those numbers
+    ("El ROCE fue [42].", ["42"]),
+    ("450. El resto.", ["450"]),
+])
+def test_a_pattern_of_the_template_frees_its_number_and_no_more(text, left):
+    assert free_numbers(text) == left
+
+
+def test_a_footnote_mark_is_free_only_when_the_note_has_that_footnote():
+    assert free_numbers("Dato [2].\n\n[2] Informe anual, p. 10\n") == []
+    assert free_numbers("Dato [2].\n\n- [2] Informe anual\n") == []
+    assert free_numbers("Dato [2] y [3].\n\n[2] Informe anual\n") == ["3"]
 ```
 
 Fichero `tests/test_notecheck.py`:
@@ -4928,11 +5201,40 @@ def test_the_tables_of_the_run_that_the_note_does_not_have_are_listed_not_failed
     assert result.ok and result.tables_missing == ["summary_figures"] and result.tables_matched == []
 
 
+def test_a_table_the_run_requires_cannot_be_left_out_of_the_note():
+    required = {**run(), "required": ["summary_figures"]}
+    result = check_note("Una nota corta.\n", required)
+    assert [(f.code, f.token) for f in result.findings] == [("table_required", "summary_figures")]
+    assert check_note(TABLE + "\n", required).ok
+    # a table that is there but altered is the changed-table finding, not also a missing one
+    changed = TABLE.replace("120,0", "121,0")
+    assert [f.code for f in check_note(changed, required).findings] == ["table_changed"]
+
+
 def test_dates_pages_years_and_the_template_need_no_source():
     text = ("## 2. Foso\n\nEn 2023, el 22 de octubre de 2026 (2026-10-22), según el 10-K, p. 45.\n"
             "Cumple los 7 criterios del Graham y las 5 fuentes del foso.\n")
     result = check_note(text, run())
     assert result.ok and result.counts["years"] == 2
+
+
+@pytest.mark.parametrize("text, token", [
+    ("Una deuda de 12B USD.", "12"), ("Subió 30bps.", "30"), ("Subió 15pp.", "15"),
+    ("Vendió por 250MM.", "250"), ("Pagó $12K.", "12"),
+    ("## Ingresos de 394.328 M€ y ROCE 45 % en 10 años", "394.328"),
+    ("El ROCE medio es de 7 %.", "7"), ("El margen subió 15 puntos.", "15"),
+    ("Ingresos [4500] M€.", "4500"), ("El ROCE fue [42].", "42"),
+])
+def test_a_figure_cannot_get_past_the_check_by_touching_a_letter_or_borrowing_a_pattern(text, token):
+    assert token in [t for _, _, t in codes(text)]
+
+
+def test_a_picture_and_a_numeric_entity_are_findings_but_not_inside_a_comment():
+    assert [c for c, _, _ in codes("![gráfico](http://127.0.0.1:8765/chart.png)\n")] == ["image_not_allowed"]
+    assert [c for c, _, _ in codes("![gráfico][ref]\n\n[ref]: http://x.org/c.png\n")] == ["image_not_allowed"]
+    found = codes("El ROCE medio fue &#x34;&#x32;,7 % y &#52;&#50;.\n")
+    assert [c for c, _, _ in found] == ["entity_not_allowed"] * 4
+    assert codes("<!-- ![x](y) &#52; -->\nUn [enlace](http://x.org) y AT&T.\n") == []
 
 
 def test_2050_is_a_year_but_2_050_m_euros_is_an_amount():
@@ -4954,9 +5256,29 @@ def test_an_external_figure_with_its_url_covers_its_own_sentence_only():
     assert result.counts["external_markers"] == 1 and result.counts["numbers_in_external"] == 1
 
 
+def test_an_external_url_that_no_snapshot_holds_is_listed_for_the_skill_not_failed():
+    text = ("La cuota es del 31 % [externa, no verificada: https://example.com/x]. "
+            "Y 12 tiendas [externa, no verificada: https://stored.example/y]. "
+            "Y 9 más [externa, no verificada: https://example.com/x].\n")
+    held = {**run(), "snapshots": [{"id": "web-000000000001", "url": "https://stored.example/y"}]}
+    result = check_note(text, held)
+    assert result.ok and result.unregistered_urls == ["https://example.com/x"]  # once, in order
+    assert result.as_dict()["external_unregistered"] == ["https://example.com/x"]
+    assert check_note(text, run()).unregistered_urls == ["https://example.com/x", "https://stored.example/y"]
+
+
 def test_an_external_marker_covers_the_sentence_it_ends_not_the_one_before_it():
     text = "Tenía 12 tiendas. La cuota es del 31 % [externa, no verificada: https://example.com/x].\n"
     assert [(f.code, f.token) for f in check_note(text, run()).findings] == [("uncited_number", "12")]
+
+
+def test_an_external_marker_that_is_never_closed_covers_nothing_and_is_a_finding():
+    text = ("Ver [externa, no verificada: https://example.com/a\n\nEl ROCE fue 42,7 % y el margen "
+            "99,9 %.\n\nfin] ok.\n")
+    assert codes(text) == [("external_malformed", 1, "[externa, no verificada: https://example.com/a"),
+                           ("uncited_number", 3, "42,7"), ("uncited_number", 3, "99,9")]
+    assert codes("Cuota 31 % [externa: https://example.com/a].") == [
+        ("external_malformed", 1, "[externa: https://example.com/a]"), ("uncited_number", 1, "31")]
 
 
 def test_an_external_marker_without_a_url_fails_and_covers_nothing_extra():
@@ -5002,6 +5324,7 @@ import json
 from run_support import World
 
 from valor.cli import main
+from valor.runfile import sha256_file
 
 NOTE = ("# Apple\n\nLas ventas de 2023 fueron {{valor:line.revenue:2023}}; el PER es "
         "{{valor:market.per}}.\n\n{{valor-table:summary_figures}}\n")
@@ -5032,6 +5355,7 @@ def test_a_rendered_note_passes_and_the_result_is_saved_beside_the_run(aapl_worl
     others = [name for name in aapl_world.run["order"] if name != "summary_figures"]
     assert saved["tables"] == {"matched": ["summary_figures"], "missing": others} and others
     assert saved["note_sha256"] == out["note_sha256"] and saved["format"] == "valor-check/1"
+    assert saved["run_sha256"] == sha256_file(run) == out["run_sha256"]  # the run it was checked against
     assert not (tmp_path / NO_STORE).exists()  # no store, no user agent: the note and the run are enough
 
 
@@ -5089,12 +5413,20 @@ def test_a_run_file_that_is_not_one_and_a_missing_note_are_errors_not_crashes(aa
     assert not (tmp_path / "other.check.json").exists()
 
 
-def test_an_empty_note_passes_and_lists_every_table_as_missing(aapl_world, tmp_path, capsys):
+def test_an_empty_note_fails_for_lack_of_the_required_tables_but_a_short_one_may_omit_the_rest(
+        aapl_world, tmp_path, capsys):
+    assert aapl_world.run["required"] == ["summary_figures"]
     note, run = prepare(aapl_world, tmp_path, text="")
+    capsys.readouterr()
+    assert check(note, run, tmp_path) == 1
+    saved = json.loads(run.with_name(run.stem + ".check.json").read_text(encoding="utf-8"))
+    assert [(f["code"], f["token"]) for f in saved["findings"]] == [("table_required", "summary_figures")]
+    note, run = prepare(aapl_world, tmp_path, text="{{valor-table:summary_figures}}\n")
     capsys.readouterr()
     assert check(note, run, tmp_path) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["tables"]["matched"] == [] and out["tables"]["missing"] == aapl_world.run["order"]
+    others = [name for name in aapl_world.run["order"] if name != "summary_figures"]
+    assert out["tables"]["matched"] == ["summary_figures"] and out["tables"]["missing"] == others
 ```
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -5103,7 +5435,7 @@ def test_an_empty_note_passes_and_lists_every_table_as_missing(aapl_world, tmp_p
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_tokens.py tests/test_notecheck.py tests/test_check_cli.py
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.tokens'` y `'valor.notecheck'`; las del comando fallan con el error `usage` (`check-note` no existe).
+Esperado: `2 errors` de recogida: `ModuleNotFoundError: No module named 'valor.tokens'` y `'valor.notecheck'`.
 
 - [ ] **Step 3: Implementar**
 
@@ -5116,6 +5448,11 @@ Fichero `src/valor/tokens.py`:
 are allowed by pattern (spec, rule 5): dates, page numbers, the numbers of the template, and a
 year, which is only a bare four-digit integer between 1990 and 2100 with no separator and no unit
 (``2.050 M€`` and ``1.998`` are amounts, not years).
+
+A run of digits is a number whatever letters touch it (``12B``, ``30bps``, ``250MM``, ``$12K``): the
+names that hold digits are told apart by what is before them (``Q3``, ``COVID-19``), by the form they
+close (``10-K``) or by a pattern that names them (``Item 1A``, ``1.º``). Every allowed pattern frees
+the number it names and nothing else of its phrase or of its line.
 """
 
 from __future__ import annotations
@@ -5131,15 +5468,15 @@ MONTHS = ("enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembr
 UNIT = (r"(?:%|x(?![A-Za-z])|M€|M(?![A-Za-z])|mm(?![A-Za-z])|bn(?![A-Za-z])|k(?![A-Za-z])|€|\$|£|"
         r"USD|EUR|GBP|CHF|GBX|JPY|millones|miles|mil(?![A-Za-z])|veces)")
 NUMBER = re.compile(
-    rf"""
+    r"""
     (?<![\w.,])(?<![A-Za-z]-)           # not inside a word, another number or COVID-19
     (?P<sign>[-−+]?)
-    (?P<body>\d{{1,3}}(?:\.\d{{3}})+(?:,\d+)?   # 1.234.567,8 and 1.998
+    (?P<body>\d{1,3}(?:\.\d{3})+(?:,\d+)?   # 1.234.567,8 and 1.998
             |\d+,\d+                            # 12,5
             |\d+\.\d+                           # 12.5
             |\d+)
-    (?!-[A-Za-z])                       # 10-K, 20-F
-    (?:(?=[ \t]?{UNIT})|(?![\w]))       # 5x, 10M, 3 %, or not touching a letter (Q3, 1A)
+    (?!-[A-Z]{1,2}\b)                    # 10-K, 20-F: a form, not an amount
+    (?!\d)                              # the whole run of digits, whatever letters follow it
     """, re.X)
 THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
 UNIT_AFTER = re.compile(rf"[ \t]?({UNIT})")
@@ -5192,21 +5529,37 @@ def numeric_tokens(text: str) -> list[Token]:
 # ---- what needs no source -----------------------------------------------------------------------
 
 # The numbers of the template: the Graham criteria, the five sources of a moat, Fisher's points and
-# the ten years of the two headings. Anything else the template says is a word.
-TEMPLATE_NUMBERS = (r"\bde 7\b", r"\b7 criterios\b", r"\b5 fuentes\b", r"\b15 puntos\b",
-                    r"(?m)^#{1,6} .*\b10 años\b")
+# the ten years of the two headings. Each pattern is the exact phrase of the template and its group
+# marks the number alone: «subió 15 puntos» or «un 7 %» are not the template, and a heading that ends
+# in «10 años» frees that 10 and not the other figures of its line. Anything else the template says is
+# a word.
+TEMPLATE_NUMBERS = (r"\bde (7) (?:criterios|pruebas)\b", r"\b(7) (?:criterios|pruebas)\b",
+                    r"\b(5) fuentes\b", r"\b(15) puntos de Fisher\b",
+                    r"(?m)^#{1,6} [^\n]*?\b(10) años\b")
+# The numbers that name a place or an order, not an amount: «Item 1A», «clase 1A», «1.º», «3.er».
+LABELS = (r"(?i)\b(?:clase|class|[ií]tem|item|parte|part|nota|note|apartado|secci[oó]n|section|"
+          r"art[ií]culo|article|cap[ií]tulo|chapter|anexo|exhibit)[ \t]+(\d{1,2}[A-Za-z]?)\b",
+          r"\b(\d{1,2})(?:\.?[ºª]|\.?er\b)")
 ALLOWED = {
     "date": [r"\b\d{4}-\d{2}-\d{2}\b", r"\b\d{1,2}/\d{1,2}/\d{2,4}\b",
              rf"\b\d{{1,2}} de (?:{MONTHS})\b"],
-    "page": [r"\bpp?\. ?\d+(?:[-–]\d+)?", r"\bpágs?\. ?\d+(?:[-–]\d+)?", r"\bpágina \d+"],
-    "template": [*TEMPLATE_NUMBERS, r"(?m)^#{1,6} +\d+\.", r"(?m)^[ \t]*\d+[.)] ", r"\[\d+\]"],
+    "page": [r"\bpp?\. ?(\d+(?:[-–]\d+)?)", r"\bpágs?\. ?(\d+(?:[-–]\d+)?)", r"\bpágina (\d+)"],
+    "template": [*TEMPLATE_NUMBERS, r"(?m)^#{1,6} +(\d{1,2})\.", r"(?m)^[ \t]*(\d{1,2})[.)] "],
+    "label": [*LABELS],
 }
 ALLOWED_RE = {kind: [re.compile(p) for p in patterns] for kind, patterns in ALLOWED.items()}
+# A footnote mark ``[3]`` is a number only if the note has the line of that footnote (``[3] ...``).
+FOOTNOTE = re.compile(r"\[(\d{1,2})\]")
+FOOTNOTE_LINE = re.compile(r"(?m)^[ \t]*(?:[-*][ \t]+)?\[(\d{1,2})\]")
 
 
 def allowed_spans(text: str) -> list[tuple[int, int, str]]:
-    return sorted((m.start(), m.end(), kind)
-                  for kind, patterns in ALLOWED_RE.items() for p in patterns for m in p.finditer(text))
+    """``(start, end, kind)`` of what needs no source. A pattern with a group frees that group only."""
+    found = [(*m.span(1 if p.groups else 0), kind)
+             for kind, patterns in ALLOWED_RE.items() for p in patterns for m in p.finditer(text)]
+    defined = {m[1] for m in FOOTNOTE_LINE.finditer(text)}
+    found += [(*m.span(1), "template") for m in FOOTNOTE.finditer(text) if m[1] in defined]
+    return sorted(found)
 ```
 
 Fichero `src/valor/notecheck.py`:
@@ -5249,11 +5602,14 @@ TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
 TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
 PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
-EXTERNAL = re.compile(r"\[externa, no verificada:([^\]]*)\]")
+EXTERNAL = re.compile(r"\[externa, no verificada:([^\]\n]*)\]")
+STRAY_EXTERNAL = re.compile(r"\[externa\b[^\]\n]*(?:\]|$)", re.M)
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 URL = re.compile(r"https?://[^\s)\]>]+")
 SENTENCE_END = re.compile(r"[.!?](?=\s)")
 NET_PREFIX = "Caja neta"
+IMAGE = re.compile(r"!\[[^\]\n]*\](?:\(|\[)")  # ![alt](url) and ![alt][ref]
+ENTITY = re.compile(r"&#(?:[0-9]+|[xX][0-9a-fA-F]+);")  # a numeric character reference
 
 
 def note_hash(text: str) -> str:
@@ -5283,6 +5639,8 @@ class CheckResult:
     tables_missing: list[str] = field(default_factory=list)
     engine: str = ""
     as_of: str = ""
+    run_sha256: str = ""  # of the run file the check was made against (the command fills it)
+    unregistered_urls: list[str] = field(default_factory=list)  # external URLs no snapshot holds
 
     @property
     def ok(self) -> bool:
@@ -5290,8 +5648,9 @@ class CheckResult:
 
     def as_dict(self) -> dict[str, Any]:
         return {"format": CHECK_FORMAT, "ok": self.ok, "note_sha256": self.note_sha256,
-                "engine": self.engine, "run_as_of": self.as_of,
+                "run_sha256": self.run_sha256, "engine": self.engine, "run_as_of": self.as_of,
                 "findings": [f.as_dict() for f in self.findings], "counts": self.counts,
+                "external_unregistered": self.unregistered_urls,
                 "tables": {"matched": self.tables_matched, "missing": self.tables_missing}}
 
 
@@ -5403,9 +5762,10 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
-    clauses = _externals(live, result, counts)
+    clauses = _externals(live, run, result, counts)
     for comment in COMMENT.finditer(live.live()):  # invisible: it cannot carry a figure
         live.blank(comment.start(), comment.end())
+    _hidden_markup(live, result)
     for url in URL.finditer(live.live()):
         live.blank(url.start(), url.end())
     body = live.live()
@@ -5428,6 +5788,18 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     result.counts = counts
     result.findings.sort(key=lambda f: (f.line, f.rule))
     return result
+
+
+def _hidden_markup(live: _Text, result: CheckResult) -> None:
+    """Rule 6: what the PDF could show without ``check-note`` having read it. A picture may hold a
+    number as an image, and a numeric entity writes digits the tokenizer does not see."""
+    for pattern, code, message in (
+            (IMAGE, "image_not_allowed", "a picture is not part of a report: write the figure as a "
+             "reference or a table of the engine"),
+            (ENTITY, "entity_not_allowed", "write the character itself, not its numeric code")):
+        for m in pattern.finditer(live.live()):
+            result.findings.append(Finding(6, code, line_of(live.original, m.start()), m[0][:80], message))
+            live.blank(m.start(), m.end())
 
 
 def _placeholders(live: _Text, result: CheckResult) -> None:
@@ -5468,6 +5840,11 @@ def _tables(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[
             result.findings.append(Finding(1, "table_unterminated", line_of(text, closer.start()),
                                            closer[0], f"the table {closer[1]} is closed, never opened"))
     result.tables_missing = [n for n in run["order"] if n not in result.tables_matched]
+    named = {o[1] for o in opens}
+    for name in run.get("required", []):  # the note may be short, but not without these tables
+        if name not in named:
+            result.findings.append(Finding(1, "table_required", 1, name,
+                                           f"the note must carry the table {name} of the run"))
 
 
 def _table_difference(name: str, block: str, expected: str, line: int) -> Finding:
@@ -5496,17 +5873,28 @@ def _anchors(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict
         live.blank(m.start(), m.end())
 
 
-def _externals(live: _Text, result: CheckResult, counts: dict[str, int]) -> list[tuple[int, int]]:
-    """The spans of the sentences an external marker covers (rule 4)."""
+def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
+               counts: dict[str, int]) -> list[tuple[int, int]]:
+    """The spans of the sentences an external marker covers (rule 4). The URL of a marker that no
+    snapshot of the run holds is listed in the result, not failed: the tier and the source are for the
+    skill to judge, and this is what it needs to see."""
     text, clauses = live.live(), []
+    stored = {s.get("url") for s in run.get("snapshots", [])}
     for m in EXTERNAL.finditer(text):
         counts["external_markers"] += 1
-        if not URL.search(m[1]):
+        url = URL.search(m[1])
+        if not url:
             result.findings.append(Finding(4, "external_without_url", line_of(text, m.start()),
                                            m[0][:80], "an external figure needs the URL it came from"))
+        elif url[0] not in stored and url[0] not in result.unregistered_urls:
+            result.unregistered_urls.append(url[0])
         line_start = text.rfind("\n", 0, m.start()) + 1
         ends = [e.end() for e in SENTENCE_END.finditer(text, line_start, m.start())]
         clauses.append(((ends[-1] if ends else line_start), m.start()))
+        live.blank(m.start(), m.end())
+    for m in STRAY_EXTERNAL.finditer(live.live()):  # opened and never closed on its line, or misspelt
+        result.findings.append(Finding(4, "external_malformed", line_of(text, m.start()), m[0][:80],
+                                       "an external marker is [externa, no verificada: <URL>] on one line"))
         live.blank(m.start(), m.end())
     return clauses
 ```
@@ -5544,6 +5932,21 @@ por:
 En `src/valor/cli.py`, sustituye:
 
 ```python
+    load_run,
+    snapshots_of,
+```
+
+por:
+
+```python
+    load_run,
+    sha256_file,
+    snapshots_of,
+```
+
+En `src/valor/cli.py`, sustituye:
+
+```python
 
 # ---- entry point -----------------------------------------------------------------------------
 ```
@@ -5559,6 +5962,7 @@ def cmd_check_note(config: Config, args: argparse.Namespace) -> None:
     run_path = Path(args.run)
     run = load_run(run_path)
     result = check_note(_read_text(Path(args.note), "the note"), run)
+    result.run_sha256 = sha256_file(run_path)
     saved = check_path(run_path)
     write_json(saved, result.as_dict())
     if not result.ok:
@@ -5596,7 +6000,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: 64 pruebas nuevas pasan, las anteriores siguen pasando y `ruff` sin salida.
+Esperado: 95 pruebas nuevas pasan, las anteriores siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -5718,8 +6122,8 @@ note = "an external marker covers the whole line, not its sentence"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "if not URL.search(m[1]):"
-new = "if False:"
+old = "            result.findings.append(Finding(4, \"external_without_url\", line_of(text, m.start()),\n                                           m[0][:80], \"an external figure needs the URL it came from\"))\n"
+new = "            pass\n"
 tests = ["tests/test_notecheck.py"]
 note = "an external marker without a URL passes"
 
@@ -5781,14 +6185,6 @@ note = "2050 M€ is taken for a year"
 
 [[mutation]]
 task = "p3-11"
-file = "src/valor/tokens.py"
-old = "r\"\\bde 7\\b\", "
-new = ""
-tests = ["tests/test_tokens.py"]
-note = "\"de 7\" criteria need a source"
-
-[[mutation]]
-task = "p3-11"
 file = "src/valor/cli.py"
 old = "    write_json(saved, result.as_dict())\n    if not result.ok:"
 new = "    if result.ok:\n        write_json(saved, result.as_dict())\n    if not result.ok:"
@@ -5802,13 +6198,173 @@ old = "    if not result.ok:\n        raise CliError(\"note_check_failed\""
 new = "    if False:\n        raise CliError(\"note_check_failed\""
 tests = ["tests/test_check_cli.py"]
 note = "a note that fails the check exits 0"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    (?!\\d)                              # the whole run of digits, whatever letters follow it\n"
+new = "    (?![\\w])\n"
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "a number touching letters (12B, 30bps) is not a number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(?!-[A-Z]{1,2}\\b)"
+new = "(?!-[A-Za-z])"
+tests = ["tests/test_tokens.py"]
+note = "30-day is taken for the name of a form"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "m.span(1 if p.groups else 0)"
+new = "m.span()"
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "a pattern of the template frees the whole phrase around its number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "if m[1] in defined]"
+new = "if True]"
+tests = ["tests/test_tokens.py"]
+note = "a footnote mark with no footnote is free"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\bde (7) (?:criterios|pruebas)\\b\""
+new = "r\"\\bde (7)\\b\""
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "every \"de 7\" is the template"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\b(15) puntos de Fisher\\b\""
+new = "r\"\\b(15) puntos\\b\""
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "15 percentage points are Fisher's points"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"(?m)^#{1,6} [^\\n]*?\\b(10) años\\b\")"
+new = "r\"(?m)^#{1,6} [^\\n]*?\\b10 años\\b\")"
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "a heading that ends in \"10 años\" frees its other figures"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(\\d{1,2}[A-Za-z]?)\\b\","
+new = "(\\d+[A-Za-z]?)\\b\","
+tests = ["tests/test_tokens.py"]
+note = "\"sección 450\" is a label, not an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\b(\\d{1,2})(?:\\.?[ºª]|\\.?er\\b)\")"
+new = "r\"(?!x)x(\\d)\")"
+tests = ["tests/test_tokens.py"]
+note = "an ordinal (1.º) is an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "no verificada:([^\\]\\n]*)\\]\")"
+new = "no verificada:([^\\]]*)\\]\")"
+tests = ["tests/test_notecheck.py"]
+note = "an external marker reaches over lines and covers the figures in between"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "for m in STRAY_EXTERNAL.finditer(live.live()):"
+new = "for m in []:"
+tests = ["tests/test_notecheck.py"]
+note = "an external marker that is never closed is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "\"run_sha256\": self.run_sha256, "
+new = ""
+tests = ["tests/test_check_cli.py"]
+note = "the check result does not say which run file it saw"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/cli.py"
+old = "    result.run_sha256 = sha256_file(run_path)\n"
+new = ""
+tests = ["tests/test_check_cli.py"]
+note = "check-note does not record the run file it checked against"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    _hidden_markup(live, result)\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "a picture or an entity in a note is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "ENTITY = re.compile(r\"&#(?:[0-9]+|[xX][0-9a-fA-F]+);\")"
+new = "ENTITY = re.compile(r\"&#(?:[0-9]+);\")"
+tests = ["tests/test_notecheck.py"]
+note = "a hexadecimal entity writes digits unseen"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "for name in run.get(\"required\", []):"
+new = "for name in []:"
+tests = ["tests/test_notecheck.py", "tests/test_check_cli.py"]
+note = "a note without a required table passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if name not in named:\n            result.findings.append(Finding(1, \"table_required\""
+new = "        if name not in result.tables_matched:\n            result.findings.append(Finding(1, \"table_required\""
+tests = ["tests/test_notecheck.py"]
+note = "an altered required table is reported twice: as changed and as missing"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        elif url[0] not in stored and url[0] not in result.unregistered_urls:"
+new = "        elif url[0] not in result.unregistered_urls:"
+tests = ["tests/test_notecheck.py"]
+note = "a URL a snapshot holds is listed as unregistered"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    stored = {s.get(\"url\") for s in run.get(\"snapshots\", [])}\n"
+new = "    stored = set()\n"
+tests = ["tests/test_notecheck.py"]
+note = "the snapshots of the run are not looked at"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "                \"external_unregistered\": self.unregistered_urls,\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "the check result does not say which external URLs no snapshot holds"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-11
 ```
 
-Esperado: veinticinco líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Cuatro salen `KILLED (error: …)`: el mutante rompe un camino y la prueba que lo vigila lo ve como excepción (`ValueError` al desempaquetar el hallazgo que ya no sale, `FileNotFoundError` al no escribirse el `check.json`).
+Esperado: cuarenta y cuatro líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 38, by error 6, unknown 0`. Seis salen `KILLED (error: …)`: el mutante rompe un camino y la prueba que lo vigila lo ve como excepción. `ValueError` (tres: la unidad y la marca de una cifra anclada y el marcador externo sin URL) al desempaquetar el hallazgo que ya no sale; `FileNotFoundError` al no escribirse el `check.json` de una nota que falla; `KeyError` (dos) al pedir al `check.json` las claves `run_sha256` y `external_unregistered` que el mutante no escribe.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -6124,7 +6680,7 @@ def test_a_site_that_refuses_is_said_so_and_never_gets_the_sec_contact(aapl_worl
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_snapshots.py tests/test_snapshot_cli.py
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.snapshots'`.
+Esperado: `1 error` de recogida: `ModuleNotFoundError: No module named 'valor.snapshots'`.
 
 - [ ] **Step 3: Implementar**
 
@@ -6544,7 +7100,7 @@ Decisiones fuera de la spec:
 1. **La sintaxis de una cita textual** es `«texto» [cita: <documento>, <lugar>]`, con comillas angulares, curvas o rectas, y la cita a continuación de las comillas (se admite un `.`, `,` o `;` en medio). La spec no define cómo se delimita lo citado; estas tres formas cubren lo que escribe un redactor en español y la comprobación no tiene que adivinar dónde empieza una cita.
 2. **El documento es el id de la corrida**: la accesión de un documento de la SEC (`0000320193-23-000106`), o `web-<12 hex>` de un snapshot. El lugar es `p. N` / `pp. N-M` (si el texto tiene páginas, separadas por `\f`), una sección de un documento (`Item 1A`, `Parte II`, `Nota 5`) o el texto de un encabezado (`Risk Factors`). Para una fuente web el lugar es el propio id (como dice la spec: «el id del snapshot») o se omite; un documento de la SEC exige lugar.
 3. **Una sección `Item 1A` va de su línea hasta el siguiente `Item` de otro número**; la línea del índice del documento también cuenta como inicio, pero dura una línea y no contiene citas, así que no oculta la sección real. Un encabezado que no es de esa familia va hasta la siguiente línea con las mismas palabras o 40 000 caracteres; es una cota deliberada, no una afirmación sobre el documento: cuando es floja, la cita falla por el lado seguro con `citation_quote_elsewhere`.
-4. **La comparación usa `documents.normalise_for_match` en los dos lados** (mayúsculas, comillas y guiones tipográficos, espacios, saltos de línea): una diferencia tipográfica no es una diferencia; una palabra cambiada o quitada sí. Un puntos suspensivos (`...`, `…`, `[...]`) dentro de la cita permite que sus trozos estén separados, en orden: es lo que hace cualquiera al citar un párrafo largo.
+4. **La comparación usa `documents.normalise_for_match` en los dos lados** (mayúsculas, comillas y guiones tipográficos, espacios, saltos de línea): una diferencia tipográfica no es una diferencia; una palabra cambiada o quitada sí. Unos puntos suspensivos (`...`, `…`, `[...]`) dentro de la cita permiten que sus trozos estén separados, en orden: es lo que hace cualquiera al citar un párrafo largo. **Cada trozo tiene al menos tres palabras** (`MIN_PIECE_WORDS`; si no, `citation_malformed`): los puntos suspensivos unen frases, no palabras sueltas sacadas de ellas, y con un trozo de una palabra cualquier frase "estaría" en el documento. **Un trozo se busca como palabras enteras:** `8` no está en `8,5 %` ni `GAAP` en `non-GAAP`.
 5. **El texto guardado debe ser el que la corrida registró**: si su hash no coincide (`citation_text_changed`) o ya no está (`citation_text_missing`), falla. Una cita no vale contra un fichero que alguien retocó después.
 6. **Dos cosas más fallan**: un `[cita: …]` sin comillas delante (`citation_without_quote`) y una cita textual de **cinco palabras o más** sin su `[cita: …]` (`quote_without_citation`; la spec dice que toda cita lleva su cita, y las comillas de una o dos palabras («ventaja competitiva») son énfasis, no citas). Los números de dentro de una cita verificada no necesitan otra fuente; los de una cita sin marcador fallan además como `uncited_number`.
 7. **Un comentario HTML no se lee**: una cita dentro de `<!-- … -->` no cuenta ni falla.
@@ -6555,7 +7111,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `documents.normalise_for_match`; las entradas `documents` (`id`, `kind`, `text_path`, `text_sha256`) y `snapshots` de la corrida; `notecheck.Finding`, `COMMENT`, `line_of`.
-- Produces: `valor.citations`: `CITA`, `QUOTE`, `QUOTED`, `STRAY_CITA`, `QUOTE_WORDS`, `SECTION_CHARS`, `Source(id, kind, path, sha256)`, `SourceProblem(code)`, `sources_of(run)`, `split_cita(inner) -> (document, locator)`, `load_text(source)`, `occurs(pieces, haystack)`, `verify(quote, source, locator) -> (code, message) | None`. En `notecheck`: `_citations(live, run, result, counts)`, las cuentas `citations` y `citations_verified`, y los hallazgos de regla 3: `citation_unknown_document`, `citation_without_quote`, `citation_malformed`, `quote_without_citation`, `citation_text_missing`, `citation_text_changed`, `citation_locator_unsupported`, `citation_page_missing`, `citation_section_missing`, `citation_quote_elsewhere`, `citation_quote_not_found`.
+- Produces: `valor.citations`: `CITA`, `QUOTE`, `QUOTED`, `STRAY_CITA`, `QUOTE_WORDS`, `SECTION_CHARS`, `MIN_PIECE_WORDS`, `Source(id, kind, path, sha256)`, `SourceProblem(code)`, `sources_of(run)`, `split_cita(inner) -> (document, locator)`, `load_text(source)`, `occurs(pieces, haystack)`, `verify(quote, source, locator) -> (code, message) | None`. En `notecheck`: `_citations(live, run, result, counts)`, las cuentas `citations` y `citations_verified`, y los hallazgos de regla 3: `citation_unknown_document`, `citation_without_quote`, `citation_malformed`, `quote_without_citation`, `citation_text_missing`, `citation_text_changed`, `citation_locator_unsupported`, `citation_page_missing`, `citation_section_missing`, `citation_quote_elsewhere`, `citation_quote_not_found`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -6662,9 +7218,33 @@ def test_an_ellipsis_lets_the_pieces_be_apart_but_in_order(tmp_path):
     src = source(tmp_path, FILING)
     assert verify("The Company's business ... whether currently known", src, "Item 1A") is None
     assert verify("The Company's business [...] known or unknown", src, "Item 1A") is None
-    assert verify("The Company's business … unknown", src, "Item 1A") is None
+    assert verify("The Company's business … known or unknown", src, "Item 1A") is None
     assert code(verify("whether currently known ... The Company's business", src, "Item 1A")) \
         == "citation_quote_not_found"
+
+
+WEB = ("Our net sales increased 8.5% in 2023. The non-GAAP measures exclude one-off items.\n"
+       "Employees were 4500 at year end, up from 1,234,567 shares.")
+
+
+def test_a_quotation_is_found_as_whole_words_not_as_a_piece_of_a_number_or_a_word(tmp_path):
+    src = source(tmp_path, WEB, "web-0123456789ab", "web")
+    assert verify("our net sales increased 8.5% in 2023", src, "") is None
+    assert code(verify("our net sales increased 8", src, "")) == "citation_quote_not_found"
+    assert code(verify("net sales increased 8.5% in 20", src, "")) == "citation_quote_not_found"
+    assert code(verify("GAAP measures exclude one-off items", src, "")) == "citation_quote_not_found"
+    assert code(verify("5% in 2023. The non-GAAP measures", src, "")) == "citation_quote_not_found"
+    assert code(verify("ales increased 8.5% in 2023", src, "")) == "citation_quote_not_found"
+    assert code(verify("measures exclude one-off ite", src, "")) == "citation_quote_not_found"
+    assert code(verify("were 4500 at year end, up from 1,234", src, "")) == "citation_quote_not_found"
+    assert verify("the non-GAAP measures exclude one-off items", src, "") is None
+
+
+def test_the_pieces_around_an_ellipsis_are_sentences_not_words(tmp_path):
+    src = source(tmp_path, WEB, "web-0123456789ab", "web")
+    assert verify("our net sales increased 8.5% ... employees were 4500 at year end", src, "") is None
+    for quote in ("our net sales … 4500", "our net sales increased 8.5% … 1,234,567 shares … in"):
+        assert code(verify(quote, src, "")) == "citation_malformed", quote
 
 
 def test_a_page_is_checked_against_that_page_only(tmp_path):
@@ -6860,7 +7440,8 @@ def snapshot(world: World, tmp_path, url, body, run=None):
 
 def check(tmp_path, run, text, capsys):
     note = tmp_path / "nota.md"
-    note.write_text(text, encoding="utf-8")
+    note.write_text("{{valor-table:summary_figures}}\n\n" + text, encoding="utf-8")  # a note carries it
+    assert main(["render-note", str(note), str(run)], env=env(tmp_path)) == 0
     capsys.readouterr()
     code = main(["check-note", str(note), str(run)], env=env(tmp_path))
     return code, json.loads(capsys.readouterr().out)
@@ -6913,7 +7494,7 @@ def test_a_snapshot_whose_file_was_edited_after_the_run_is_caught(aapl_world, tm
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_citations.py tests/test_cite_check.py tests/test_citation_cli.py
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.citations'`; la del comando falla porque `check-note` no mira las citas (una cita con el texto cambiado pasa).
+Esperado: `1 error` de recogida: `ModuleNotFoundError: No module named 'valor.citations'`.
 
 - [ ] **Step 3: Implementar**
 
@@ -6930,7 +7511,9 @@ source, the snapshot id again or nothing at all. ``check-note`` calls ``verify``
 quoted words must occur, in order, in the text the engine stored, inside the cited page or section.
 Both sides go through ``normalise_for_match`` (case, quotes, dashes, spaces), so a typographic
 difference is not a difference; a missing word is. An ellipsis (``...``, ``…``, ``[...]``) inside a
-quotation lets its pieces be apart, in order.
+quotation lets its pieces be apart, in order; each piece has at least ``MIN_PIECE_WORDS`` words, so
+that the ellipsis joins sentences and not words picked out of them. A piece is found as whole words:
+``8`` is not in ``8.5 %`` and ``GAAP`` is not in ``non-GAAP``.
 """
 
 from __future__ import annotations
@@ -6949,6 +7532,7 @@ QUOTE = re.compile(rf'«{_PARAGRAPH % "»"}»|“{_PARAGRAPH % "”"}”|"[^"\n]
 QUOTED = re.compile(rf"(?P<quote>{QUOTE.pattern})[ \t]*[.,;]?[ \t]*(?P<cita>{CITA.pattern})")
 STRAY_CITA = re.compile(r"\[cita\b[^\]\n]*(?:\]|$)", re.M)
 QUOTE_WORDS = 5  # a quotation of this many words or more must carry its citation
+MIN_PIECE_WORDS = 3  # the pieces of a quotation with an ellipsis
 SECTION_CHARS = 40_000  # a section named by a heading of its own runs this far at most
 PAGE = re.compile(r"(?:pp?|págs?)\.?\s*(\d+)(?:\s*[-–]\s*(\d+))?", re.I)
 FAMILY = re.compile(r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
@@ -7005,13 +7589,14 @@ def _pieces(quote: str) -> list[str]:
 
 
 def occurs(pieces: list[str], haystack: str) -> bool:
-    """Every piece in ``haystack`` (already normalised), each after the end of the one before."""
+    """Every piece in ``haystack`` (already normalised), each after the end of the one before. A piece
+    does not start inside a word or a number and does not end inside one (``8`` is not in ``8.5``)."""
     position = 0
     for piece in pieces:
-        at = haystack.find(piece, position)
-        if at < 0:
+        found = re.compile(r"(?<![\w.,-])" + re.escape(piece) + r"(?!\w|[.,]\d)").search(haystack, position)
+        if found is None:
             return False
-        position = at + len(piece)
+        position = found.end()
     return True
 
 
@@ -7074,6 +7659,11 @@ def verify(quote: str, source: Source, locator: str) -> tuple[str, str] | None:
     pieces = _pieces(quote)
     if not pieces:
         return "citation_malformed", "the quotation has no words"
+    short = [p for p in pieces if len(p.split()) < MIN_PIECE_WORDS]
+    if len(pieces) > 1 and short:
+        return "citation_malformed", (f"each piece around an ellipsis needs {MIN_PIECE_WORDS} words at "
+                                      f"least ({short[0]!r} has fewer): quote the sentence, not words "
+                                      "picked out of it")
     try:
         text = load_text(source)
         whole = normalise_for_match(text.replace("\f", " "))
@@ -7145,7 +7735,7 @@ En `src/valor/notecheck.py`, sustituye:
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
-    clauses = _externals(live, result, counts)
+    clauses = _externals(live, run, result, counts)
 ```
 
 por:
@@ -7158,14 +7748,14 @@ por:
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
     _citations(live, run, result, counts)
-    clauses = _externals(live, result, counts)
+    clauses = _externals(live, run, result, counts)
 ```
 
 En `src/valor/notecheck.py`, sustituye:
 
 ```python
 
-def _externals(live: _Text, result: CheckResult, counts: dict[str, int]) -> list[tuple[int, int]]:
+def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
 ```
 
 por:
@@ -7218,7 +7808,7 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
                    "a quotation of five words or more needs its [cita: <documento>, <lugar>]")
 
 
-def _externals(live: _Text, result: CheckResult, counts: dict[str, int]) -> list[tuple[int, int]]:
+def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
 ```
 
 - [ ] **Step 4: Ejecutar y ver que pasan**
@@ -7228,7 +7818,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: las 34 pruebas nuevas pasan, los de las tareas 11 y 12 siguen pasando y `ruff` sin salida.
+Esperado: las 36 pruebas nuevas pasan, las de las tareas 11 y 12 siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -7270,7 +7860,7 @@ note = "a page citation covers every page after it"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "        position = at + len(piece)"
+old = "        position = found.end()"
 new = "        position = 0"
 tests = ["tests/test_citations.py"]
 note = "the pieces of an elided quotation may come in any order"
@@ -7354,13 +7944,45 @@ old = "    _citations(live, run, result, counts)\n"
 new = ""
 tests = ["tests/test_cite_check.py", "tests/test_citation_cli.py"]
 note = "citations are not checked"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "+ r\"(?!\\w|[.,]\\d)\")"
+new = "+ \"\")"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation may end in the middle of a word or of a number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "r\"(?<![\\w.,-])\" + "
+new = ""
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation may start in the middle of a word or of a number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "MIN_PIECE_WORDS = 3"
+new = "MIN_PIECE_WORDS = 1"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "an ellipsis may join words picked out of a text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if len(pieces) > 1 and short:"
+new = "if False:"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a short piece around an ellipsis passes"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-13
 ```
 
-Esperado: quince líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: AttributeError)`: sin la rama del documento desconocido, el código intenta usar `None` como fuente.
+Esperado: diecinueve líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: AttributeError)`: sin la rama del documento desconocido, el código intenta usar `None` como fuente.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -7379,16 +8001,17 @@ Es la parte de impresión de la spec («PDF report») y de la decisión 0004: el
 
 Decisiones fuera de la spec:
 
-1. **El resumen es la primera sección «Resumen» de la nota** (con o sin número o negrita en el encabezado: `## 0. Resumen`, `## **Resumen**`), hasta el siguiente encabezado de su nivel o superior; los encabezados dentro de un bloque de tabla no cuentan. Va primero, con la leyenda de las marcas al final, y el informe empieza en una página nueva. La spec dice «páginas 1-2» pero no cómo se reconoce; sin «Resumen» el comando falla con `note_without_summary`, con la nota vacía con `empty_note` y con solo el resumen con `note_without_report`: un error con nombre en vez de una traza.
+1. **El resumen es la primera sección «Resumen» de la nota** (con o sin número o negrita en el encabezado: `## 0. Resumen`, `## **Resumen**`), hasta el siguiente encabezado de su nivel o superior; los encabezados dentro de un bloque de tabla no cuentan. Va primero, con la leyenda de las marcas al final, y el informe empieza en una página nueva. La spec dice «páginas 1-2» pero no cómo se reconoce; sin «Resumen» el comando falla con `note_without_summary`, con la nota vacía con `empty_note` y con solo el resumen con `note_without_report`: un error con nombre en vez de una traza. (Una nota vacía ni siquiera llega: `check-note` la rechaza por falta de las tablas obligatorias; el error es del propio maquetador, que se prueba llamándolo directamente.)
 2. **Una tabla de 8 columnas o más (etiqueta y siete años) va en páginas apaisadas, a 7 pt; las demás, en vertical a 8 pt.** La spec manda «tablas anchas en páginas apaisadas» sin decir cuánto es ancha; las tablas de diez años del motor son las que no caben en vertical. Los encabezados que cierran un trozo de prosa se van con la tabla ancha que sigue: solos al pie de una página vertical serían su última línea, justo lo que `check-pdf` rechaza.
 3. **El presupuesto del motor deja holgura.** Medido con DejaVu Sans, una página apaisada a 7 pt admite 43 líneas de tabla (37 filas, la cabecera, el título y tres notas caben; con 38 filas ya se parte). `report.BLOCK_BUDGET` es 40: tres líneas de margen, que es lo que aguanta que una nota de pie se ajuste a más de una línea. Las pruebas fijan los dos extremos.
 4. **Los marcadores son texto invisible del PDF**: `⟦T:<tabla>:start⟧` y `⟦T:<tabla>:end⟧` dentro del envoltorio de cada tabla, `⟦S:summary:start/end⟧` y `⟦S:report:start⟧` alrededor del resumen y del informe. PyMuPDF los lee con `get_text()`; es lo que la decisión 0004 pide («anclas dentro del envoltorio apaisado») y evita comparar bytes: se comparan mapas de páginas.
 5. **El hash de la nota viaja en las palabras clave del PDF** (`valor-note-sha256=<hash>`). `check-pdf <report.pdf> <run.json>` no recibe la nota, y la spec quiere que el PDF sea de la nota comprobada; así `check-pdf` compara ese valor con el de `<stem>.check.json` sin tener que abrir el Markdown.
-6. **`render-pdf` se niega a imprimir una nota que no ha pasado `check-note`**: `note_not_checked` si falta el resultado, no es de este motor o dice `ok: false`; `note_changed_since_check` si el hash de la nota no es el que se comprobó. La spec dice que el PDF sale de la nota comprobada; aquí se hace cumplir. El maquetador (`render_pdf`) no tiene la puerta, para que las pruebas puedan imprimir cualquier nota y `check-pdf` se pruebe contra PDF de otra nota.
+6. **`render-pdf` se niega a imprimir una nota que no ha pasado `check-note`**: `note_not_checked` si falta el resultado, no es de este motor o dice `ok: false`; `note_changed_since_check` si el hash de la nota no es el que se comprobó, y `run_changed_since_check` si el fichero de la corrida no es el contra el que se comprobó (`check.json` guarda su `run_sha256`): una corrida nueva, o una instantánea registrada después, cambian lo que la nota puede citar, y la comprobación ya no vale. La spec dice que el PDF sale de la nota comprobada; aquí se hace cumplir. El maquetador (`render_pdf`) no tiene la puerta, para que las pruebas puedan imprimir cualquier nota y `check-pdf` se pruebe contra PDF de otra nota.
 7. **La tipografía va dentro del paquete** (`src/valor/data/fonts/`: DejaVu Sans normal y negrita, con su licencia), porque el número de páginas depende de las métricas de la letra (decisión 0004) y no puede depender de las fuentes de la máquina. WeasyPrint (`>=70,<71`) y `markdown-it-py` pasan a ser dependencias de ejecución; `spikes` queda vacío para no romper el comando de instalación de la fase 1.
 8. **WeasyPrint y PyMuPDF se importan al usarlos** (~2 s y ~1 s): `import valor.cli` sigue costando 0,25 s y los comandos que no imprimen no los cargan; una prueba lo fija con un subproceso. Para que `snapshots.py` no los cargue al importarse, su `import pymupdf` baja a `_pdf_text`.
-9. **El HTML de la nota no se interpreta**: un `<script>` o una etiqueta suelta en el Markdown sale como texto. Los comentarios (y con ellos los dos de cada ancla `<!--valor:...-->`) se quitan: lo que queda es la cifra.
-10. **WeasyPrint propaga el nombre de página a los hermanos sin nombre**, así que todo el informe va en `div.wide` (`page: wide`) o `div.port` (`page: port`); sin los dos, una tabla apaisada arrastraba el texto siguiente y el pie de la página vertical.
+9. **El HTML de la nota no se interpreta**: un `<script>` o una etiqueta suelta en el Markdown sale como texto, y tampoco se dibujan las imágenes ni se decodifican las entidades numéricas (`check-note` ya las rechaza; el maquetador no las hace posibles aunque se le llame con otra nota). Los comentarios (y con ellos los dos de cada ancla `<!--valor:...-->`) se quitan: lo que queda es la cifra.
+10. **El PDF no toca la red.** WeasyPrint recibe un `URLFetcher(allowed_protocols=("file",))`: solo lee las fuentes de su hoja de estilos. Una URL en la nota sale como texto y nunca se descarga (una imagen remota sería una cifra que nadie leyó).
+11. **WeasyPrint propaga el nombre de página a los hermanos sin nombre**, así que todo el informe va en `div.wide` (`page: wide`) o `div.port` (`page: port`); sin los dos, una tabla apaisada arrastraba el texto siguiente y el pie de la página vertical.
 
 **Files:**
 - Create: `src/valor/pdfreport.py`, `src/valor/pdfmap.py`, `src/valor/data/fonts/DejaVuSans.ttf`, `src/valor/data/fonts/DejaVuSans-Bold.ttf`, `src/valor/data/fonts/DejaVu-LICENSE.txt`, `tests/test_pdfreport.py`, `tests/test_render_pdf_cli.py`
@@ -7396,7 +8019,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `notecheck.CHECK_FORMAT`, `notecheck.note_hash`; `notes.TABLE_BLOCK`; `marks.LEGEND`; `runfile.load_run`, `check_path`; la corrida (`company`, `ticker`, `as_of`).
-- Produces: `valor.pdfreport`: `PdfError(code)`, `render_pdf(text, run) -> bytes`, `build_html(text, run) -> str`, `split_summary(text) -> (summary, report)`, `pieces`, `columns_of`, las constantes `WIDE_COLUMNS`, `WIDE_TABLE_PT`, `HASH_KEY`, `MARKER`. `valor.pdfmap`: `PageMap(pages, anchors, landscape, fonts_embedded, note_sha256)` con `page_of(kind, name, edge)` y `tables()`, `read_page_map(pdf: bytes)`, `note_hash_of(keywords)`. `runfile.write_bytes`. El comando `valor render-pdf <note.md> <run.json>`: escribe `<note>.pdf` y devuelve `pdf`, `pages`, `landscape_pages`, `tables` (tabla a página de inicio) y `note_sha256`; errores `note_not_checked`, `note_changed_since_check`, `empty_note`, `note_without_summary`, `note_without_report`, `run_file`, `io`.
+- Produces: `valor.pdfreport`: `PdfError(code)`, `render_pdf(text, run) -> bytes`, `url_fetcher()`, `build_html(text, run) -> str`, `split_summary(text) -> (summary, report)`, `pieces`, `columns_of`, las constantes `WIDE_COLUMNS`, `WIDE_TABLE_PT`, `HASH_KEY`, `MARKER`. `valor.pdfmap`: `PageMap(pages, anchors, landscape, fonts_embedded, note_sha256)` con `page_of(kind, name, edge)` y `tables()`, `read_page_map(pdf: bytes)`, `note_hash_of(keywords)`. `runfile.write_bytes`. El comando `valor render-pdf <note.md> <run.json>`: escribe `<note>.pdf` y devuelve `pdf`, `pages`, `landscape_pages`, `tables` (tabla a página de inicio) y `note_sha256`; errores `note_not_checked`, `note_changed_since_check`, `run_changed_since_check`, `empty_note`, `note_without_summary`, `note_without_report`, `run_file`, `io`.
 
 - [ ] **Step 1: Instalar las dependencias nuevas y copiar la tipografía**
 
@@ -7420,6 +8043,7 @@ Fichero `tests/test_pdfreport.py`:
 
 import pytest
 
+from valor import pdfreport
 from valor.notecheck import note_hash
 from valor.pdfmap import note_hash_of, read_page_map
 from valor.pdfreport import (
@@ -7533,6 +8157,34 @@ def test_raw_html_in_a_note_is_text_not_markup():
     assert "<script>" not in html and "&lt;script&gt;" in html
 
 
+def test_a_picture_and_an_entity_of_the_note_reach_the_page_as_the_text_that_was_typed():
+    html = build_html(note("Ver ![gráfico](http://127.0.0.1:9/c.png) y &#x34;&#x32;,7 % de AT&amp;T."), RUN)
+    assert "<img" not in html and "&amp;#x34;&amp;#x32;,7 %" in html and "AT&amp;amp;T" in html
+    assert "<a href=" in html  # the picture is a link to nothing that is fetched
+
+
+def test_the_pdf_takes_nothing_from_the_network():
+    from valor.pdfreport import url_fetcher
+    for url in ("http://127.0.0.1:9/chart.png", "https://example.com/a.css", "data:image/png;base64,AAAA"):
+        with pytest.raises(ValueError):
+            url_fetcher().fetch(url)
+
+
+def test_render_pdf_goes_through_the_fetcher_that_refuses_the_network(monkeypatch):
+    from weasyprint.urls import URLFetcher
+
+    seen = []
+
+    class Spy(URLFetcher):
+        def fetch(self, url, headers=None):
+            seen.append(url)
+            return super().fetch(url, headers)
+
+    monkeypatch.setattr(pdfreport, "url_fetcher", lambda: Spy(allowed_protocols=("file",)))
+    render_pdf(note("Un texto."), RUN)
+    assert seen and all(url.startswith("file:") for url in seen)  # the fonts, and nothing else
+
+
 def test_anchors_and_comments_of_the_note_are_not_printed_but_their_text_is():
     text = note("Ventas <!--valor:line.revenue@2023-->120,0 M USD ✓<!--/valor--> y <!-- nota -->más.")
     html = build_html(text, RUN)
@@ -7641,12 +8293,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from run_support import World
 
 import valor
 from valor.cli import main
 from valor.notecheck import note_hash
 from valor.pdfmap import read_page_map
+from valor.pdfreport import PdfError, render_pdf
 
 NO_STORE = "no-store"
 SUMMARY = ("# Apple (AAPL)\n\n## Resumen\n\nLas ventas de 2023 fueron {{valor:line.revenue:2023}}.\n\n"
@@ -7724,6 +8378,18 @@ def test_a_note_edited_after_its_check_is_not_printed_even_if_the_edit_is_harmle
     assert not note.with_suffix(".pdf").exists()
 
 
+def test_a_run_file_made_again_after_the_check_is_not_printed(aapl_world, tmp_path, capsys):
+    """A new `report-tables --run` (other data, other date) or a `snapshot` changes the run file; the
+    note would be printed with the footer of the new run and the tables of the old one."""
+    note, run = prepare(aapl_world, tmp_path)
+    again = json.loads(run.read_text(encoding="utf-8"))
+    again["as_of"] = "2026-11-30"
+    run.write_text(json.dumps(again, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    code, out = render(note, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "run_changed_since_check"
+    assert not note.with_suffix(".pdf").exists()
+
+
 def test_a_check_result_that_is_not_one_is_the_same_as_none(aapl_world, tmp_path, capsys):
     note, run = prepare(aapl_world, tmp_path)
     (tmp_path / f"{run.stem}.check.json").write_text("[1, 2]", encoding="utf-8")
@@ -7732,15 +8398,21 @@ def test_a_check_result_that_is_not_one_is_the_same_as_none(aapl_world, tmp_path
 
 def test_a_note_without_a_summary_or_without_a_report_is_an_error_not_a_crash(
         aapl_world, tmp_path, capsys):
-    note, run = prepare(aapl_world, tmp_path, "# Apple\n\nSolo texto, sin resumen.\n")
+    table = "{{valor-table:summary_figures}}\n"
+    note, run = prepare(aapl_world, tmp_path, "# Apple\n\nSolo texto, sin resumen.\n\n" + table)
     assert render(note, run, tmp_path, capsys)[1]["error"] == "note_without_summary"
-    note, run = prepare(aapl_world, tmp_path, "# Apple\n\n## Resumen\n\nSolo el resumen.\n")
+    note, run = prepare(aapl_world, tmp_path, "# Apple\n\n## Resumen\n\nSolo el resumen.\n\n" + table)
     assert render(note, run, tmp_path, capsys)[1]["error"] == "note_without_report"
 
 
-def test_an_empty_note_is_an_error_not_a_crash(aapl_world, tmp_path, capsys):
-    note, run = prepare(aapl_world, tmp_path, "\n")
-    assert render(note, run, tmp_path, capsys)[1]["error"] == "empty_note"
+def test_an_empty_note_never_reaches_the_printer(aapl_world, tmp_path, capsys):
+    note, run = prepare(aapl_world, tmp_path, "\n", check=False)
+    capsys.readouterr()
+    assert main(["check-note", str(note), str(run)], env=env(tmp_path)) == 1  # it lacks the key figures
+    assert render(note, run, tmp_path, capsys)[1]["error"] == "note_not_checked"
+    with pytest.raises(PdfError) as raised:  # and the printer would refuse it on its own
+        render_pdf("\n", aapl_world.run)
+    assert raised.value.code == "empty_note"
 
 
 def test_a_run_file_that_is_not_one_is_an_error(aapl_world, tmp_path, capsys):
@@ -7762,7 +8434,7 @@ def test_the_heavy_libraries_load_only_when_a_pdf_is_made():
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_pdfreport.py tests/test_render_pdf_cli.py
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.pdfreport'` en la colección de la primera; en la segunda, el comando `render-pdf` no existe.
+Esperado: `2 errors` de recogida: `ImportError: cannot import name 'pdfreport' from 'valor'` y `ModuleNotFoundError: No module named 'valor.pdfmap'`.
 
 - [ ] **Step 4: Implementar**
 
@@ -7917,7 +8589,18 @@ main > div.port {{ page: port; }}
 
 
 def _md() -> MarkdownIt:
-    return MarkdownIt("commonmark", {"html": False}).enable("table")
+    """The Markdown of the note: CommonMark with tables, and nothing that shows what ``check-note`` did
+    not read. Raw HTML is off; a picture (``![](url)``) is not drawn, because a number painted in it
+    would be one nobody read; an entity (``&#x34;``) is not decoded, because it could write a digit
+    that the tokenizer did not see. Both come out as the text that was typed."""
+    return MarkdownIt("commonmark", {"html": False}).enable("table").disable(["image", "entity"])
+
+
+def url_fetcher():
+    """The PDF reads files (the bundled fonts of its stylesheet) and takes nothing from the network."""
+    from weasyprint.urls import URLFetcher
+
+    return URLFetcher(allowed_protocols=("file",))
 
 
 def prose_html(markdown: str) -> str:
@@ -8049,7 +8732,7 @@ def render_pdf(text: str, run: dict[str, Any]) -> bytes:
     from weasyprint import HTML  # two seconds to load: only this command needs it
     from weasyprint.text.fonts import FontConfiguration
 
-    return HTML(string=build_html(text, run), base_url=str(FONT_DIR)).write_pdf(
+    return HTML(string=build_html(text, run), base_url=str(FONT_DIR), url_fetcher=url_fetcher()).write_pdf(
         font_config=FontConfiguration())
 ```
 
@@ -8241,6 +8924,10 @@ def _checked(run_path: Path, text: str) -> None:
     if result.get("note_sha256") != note_hash(text):
         raise CliError("note_changed_since_check", "the note is not the one check-note passed (its hash "
                        "differs): run check-note again before printing")
+    if result.get("run_sha256") != sha256_file(run_path):
+        raise CliError("run_changed_since_check", "the run file is not the one check-note checked the "
+                       "note against (its hash differs, as after a new `report-tables --run` or a "
+                       "`snapshot`): run check-note again before printing")
 
 
 def cmd_render_pdf(config: Config, args: argparse.Namespace) -> None:
@@ -8290,7 +8977,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: las 30 + 10 pruebas nuevas pasan (con un aviso de WeasyPrint sobre `HarfBuzz-Subset`, que es de la instalación y no afecta al resultado), las de `snapshots` siguen pasando y `ruff` sin salida.
+Esperado: las 44 pruebas nuevas pasan (con un aviso de WeasyPrint sobre `HarfBuzz-Subset`, que es de la instalación y no afecta al resultado), las de `snapshots` siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 6: Mutaciones**
 
@@ -8456,13 +9143,53 @@ old = "target = note.with_suffix(\".pdf\")"
 new = "target = note.with_name(\"report.pdf\")"
 tests = ["tests/test_render_pdf_cli.py"]
 note = "the PDF is not beside the note under its name"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "if result.get(\"run_sha256\") != sha256_file(run_path):"
+new = "if False:"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a note is printed against a run file made after its check"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = ".enable(\"table\").disable([\"image\", \"entity\"])"
+new = ".enable(\"table\").disable([\"entity\"])"
+tests = ["tests/test_pdfreport.py"]
+note = "a picture of the note is drawn in the PDF"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = ".enable(\"table\").disable([\"image\", \"entity\"])"
+new = ".enable(\"table\").disable([\"image\"])"
+tests = ["tests/test_pdfreport.py"]
+note = "a numeric entity of the note is decoded in the PDF"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "URLFetcher(allowed_protocols=(\"file\",))"
+new = "URLFetcher()"
+tests = ["tests/test_pdfreport.py"]
+note = "the PDF may fetch from the network"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = ", url_fetcher=url_fetcher()"
+new = ""
+tests = ["tests/test_pdfreport.py"]
+note = "the PDF is made with the default fetcher"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-14
 ```
 
-Esperado: veinte líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Tardan unos cuatro minutos: cada una imprime varios PDF.
+Esperado: veinticinco líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: URLError)`: la que deja al PDF pedir recursos a la red: la prueba pone una imagen en `http://127.0.0.1:9/…`, donde no escucha nadie, y la petición que el mutante deja pasar lanza `URLError`; es la prueba de que lo intentó. Tardan unos cuatro minutos: cada una imprime varios PDF.
 
 - [ ] **Step 7: Suite completa y commit**
 
@@ -8481,7 +9208,7 @@ Es la verificación determinista del PDF (spec, «PDF report», `valor check-pdf
 
 Decisiones fuera de la spec:
 
-1. **Reglas y códigos.** La spec enumera las comprobaciones; aquí cada una tiene un código estable que el skill puede ramificar: `note_not_checked`, `pdf_without_note_hash`, `note_hash_differs`, `summary_missing`, `summary_not_first_page`, `summary_too_long`, `report_missing`, `report_not_on_fresh_page`, `legend_missing`, `table_split`, `table_anchor_missing`, `wide_table_in_portrait`, `fonts_not_embedded`, `text_outside_margins`, `blank_page`, `heading_ends_page`, `footer_wrong`. Un marcador que falta es un hallazgo, no una excepción (la decisión 0004 avisaba de `KeyError` y `ValueError`).
+1. **Reglas y códigos.** La spec enumera las comprobaciones; aquí cada una tiene un código estable que el skill puede ramificar: `note_not_checked`, `pdf_without_note_hash`, `note_hash_differs`, `run_changed_since_check`, `summary_missing`, `summary_not_first_page`, `summary_too_long`, `report_missing`, `report_not_on_fresh_page`, `legend_missing`, `table_split`, `table_anchor_missing`, `wide_table_in_portrait`, `fonts_not_embedded`, `text_outside_margins`, `blank_page`, `heading_ends_page`, `footer_wrong`. Un marcador que falta es un hallazgo, no una excepción (la decisión 0004 avisaba de `KeyError` y `ValueError`). `run_changed_since_check` es el de la corrida: el hash de `<stem>.json` tal como está ahora tiene que ser el que `check-note` guardó (`run_sha256`); si se volvió a escribir la corrida o se registró una instantánea después de comprobar la nota, el PDF puede citar lo que la comprobación no vio.
 2. **`wide_table_in_portrait` usa el texto de la tabla en la corrida.** WeasyPrint no desborda una tabla de diez años en vertical: la comprime y parte las celdas en dos líneas, y el resultado cabe en la página. No hay un desbordamiento que medir; lo que sí se sabe es cuántas columnas tiene la tabla, porque `run.tables` guarda su texto. Por eso `check-pdf` recibe la corrida, y por eso la regla es: una tabla de 8 columnas o más (`WIDE_COLUMNS`, importado por nombre en el comprobador, de modo que un renderizador que lo cambie no engaña a quien lo vigila) debe empezar en una página apaisada.
 3. **El pie se comprueba.** La spec pide compañía, fecha y número de página en el pie; `footer_wrong` dice qué página no lo cumple. El pie se reconoce por su tamaño (7,5 pt, que ningún otro texto del informe usa) y por estar en el margen inferior.
 4. **Un encabezado es una línea en negrita de 9,5 pt o más** (`HEADING_PT`, el h4); los pies de tabla y los títulos de tabla (9 pt) no lo son. El «último renglón» de la página es el de más abajo, sin contar el pie ni los marcadores.
@@ -8496,7 +9223,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `pdfmap.read_page_map`, `PageMap`; `pdfreport.WIDE_COLUMNS`, `columns_of`, `FOOTER_PT`, `HEADING_PT`, `LEGEND_TITLE`, `MARGIN_MM`; `runfile.load_run`, `check_path`, `write_json`.
-- Produces: `valor.pdfmap.Line(page, x0, y0, x1, y1, size, bold, text)` y `read_lines(pdf) -> (sizes, lines)`. `valor.pdfcheck`: `CHECK_FORMAT = "valor-pdfcheck/1"`, `SUMMARY_PAGES = 2`, `PdfCheckError(code)`, `PdfFinding(code, message, page, table)` con `as_json()`, `PdfCheck` (`findings`, `ok`, `pages`, `landscape_pages`, `summary_pages`, `report_start`, `tables`, `fonts_embedded`, `note_sha256`, `as_json()`), `check_pdf(pdf: bytes, check: dict | None, run: dict) -> PdfCheck`. El comando `valor check-pdf <report.pdf> <run.json>`: guarda `<report stem>.pdfcheck.json`, imprime el mismo JSON con `check` (la ruta) y sale con 1 y `error: pdf_check_failed` (más `findings`) si hay algún hallazgo; `pdf_unreadable`, `io` y `run_file` son errores sin resultado guardado.
+- Produces: `valor.pdfmap.Line(page, x0, y0, x1, y1, size, bold, text)` y `read_lines(pdf) -> (sizes, lines)`. `valor.pdfcheck`: `CHECK_FORMAT = "valor-pdfcheck/1"`, `SUMMARY_PAGES = 2`, `PdfCheckError(code)`, `PdfFinding(code, message, page, table)` con `as_json()`, `PdfCheck` (`findings`, `ok`, `pages`, `landscape_pages`, `summary_pages`, `report_start`, `tables`, `fonts_embedded`, `note_sha256`, `as_json()`), `check_pdf(pdf: bytes, check: dict | None, run: dict, run_sha256: str | None = None) -> PdfCheck` (el comando pasa el hash de la corrida). El comando `valor check-pdf <report.pdf> <run.json>`: guarda `<report stem>.pdfcheck.json`, imprime el mismo JSON con `check` (la ruta) y sale con 1 y `error: pdf_check_failed` (más `findings`) si hay algún hallazgo; `pdf_unreadable`, `io` y `run_file` son errores sin resultado guardado.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -8605,6 +9332,15 @@ def test_a_table_is_wide_from_eight_columns_on(monkeypatch, columns, flagged):
     monkeypatch.setattr(pdfreport, "WIDE_COLUMNS", 99)
     codes = [f.code for f in check_pdf(render_pdf(text, run), passed(text), run).findings]
     assert ("wide_table_in_portrait" in codes) is flagged
+
+
+def test_a_check_made_against_another_run_file_is_found_when_the_hash_of_the_run_is_given():
+    pdf = render_pdf(GOOD, RUN)
+    check = {**passed(GOOD), "run_sha256": "a" * 64}
+    assert check_pdf(pdf, check, RUN, "a" * 64).ok
+    assert [f.code for f in check_pdf(pdf, check, RUN, "b" * 64).findings] == ["run_changed_since_check"]
+    assert [f.code for f in check_pdf(pdf, passed(GOOD), RUN, "b" * 64).findings] \
+        == ["run_changed_since_check"]  # a check that does not say which run it saw
 
 
 def test_a_pdf_made_from_another_note_than_the_checked_one_is_found():
@@ -8780,6 +9516,15 @@ def test_a_pdf_printed_from_another_note_than_the_checked_one_is_refused_and_the
     assert saved["ok"] is False and saved["findings"] == out["findings"]
 
 
+def test_a_run_file_changed_after_the_check_blocks_the_delivery(aapl_world, tmp_path, capsys):
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    again = json.loads(run.read_text(encoding="utf-8"))
+    again["as_of"] = "2026-11-30"
+    run.write_text(json.dumps(again, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    code, out = check(pdf, run, tmp_path, capsys)
+    assert code == 1 and "run_changed_since_check" in [f["code"] for f in out["findings"]]
+
+
 def test_with_the_note_check_failed_or_missing_no_report_is_delivered(aapl_world, tmp_path, capsys):
     note, run, pdf = printed(aapl_world, tmp_path, capsys)
     check_json = tmp_path / f"{run.stem}.check.json"
@@ -8827,7 +9572,7 @@ def test_a_file_that_is_not_a_pdf_a_missing_file_and_a_bad_run_are_errors_with_a
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_pdfcheck.py tests/test_check_pdf_cli.py
 ```
 
-Esperado: `ModuleNotFoundError: No module named 'valor.pdfcheck'`, y el comando `check-pdf` no existe.
+Esperado: `1 error` de recogida: `ModuleNotFoundError: No module named 'valor.pdfcheck'`.
 
 - [ ] **Step 3: Implementar**
 
@@ -8981,7 +9726,8 @@ the renderer wrote, the lines of each page, the fonts, the keywords) and says, r
 wrong. Any finding blocks delivery. The rules, with their codes:
 
 * the note: the hash in the PDF is the one ``check.json`` recorded, and that check passed
-  (``pdf_without_note_hash``, ``note_not_checked``, ``note_hash_differs``);
+  (``pdf_without_note_hash``, ``note_not_checked``, ``note_hash_differs``), and the run file is the
+  one that check was made against (``run_changed_since_check``);
 * the summary: it starts on page 1, ends on page 2 at the latest, and the report starts after it on
   a page of its own (``summary_missing``, ``summary_not_first_page``, ``summary_too_long``,
   ``report_missing``, ``report_not_on_fresh_page``); the marks legend is in it (``legend_missing``);
@@ -9052,7 +9798,8 @@ class PdfCheck:
                 "findings": [f.as_json() for f in self.findings]}
 
 
-def _note_findings(pages: PageMap, check: dict[str, Any] | None) -> list[PdfFinding]:
+def _note_findings(pages: PageMap, check: dict[str, Any] | None,
+                   run_sha256: str | None) -> list[PdfFinding]:
     if not isinstance(check, dict) or not check.get("ok") or not check.get("note_sha256"):
         return [PdfFinding("note_not_checked", "there is no passing check-note result for this run: the "
                            "PDF cannot be delivered until the note it prints has passed it")]
@@ -9063,6 +9810,9 @@ def _note_findings(pages: PageMap, check: dict[str, Any] | None) -> list[PdfFind
         return [PdfFinding("note_hash_differs", "the PDF was made from another note than the one "
                            f"check-note passed (PDF {pages.note_sha256[:12]}, "
                            f"check {check['note_sha256'][:12]})")]
+    if run_sha256 is not None and check.get("run_sha256") != run_sha256:
+        return [PdfFinding("run_changed_since_check", "the run file is not the one check-note checked the "
+                           "note against (its hash differs): run check-note again and print again")]
     return []
 
 
@@ -9159,9 +9909,11 @@ def _margins(number: int, width: float, height: float, body: list[Line], footer:
     return out
 
 
-def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any]) -> PdfCheck:
+def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
+              run_sha256: str | None = None) -> PdfCheck:
     """The verdict on ``pdf`` against ``check`` (the content of ``<stem>.check.json``, or ``None`` if
-    there is none) and ``run`` (the company and date that the footer has to say)."""
+    there is none) and ``run`` (the company and date that the footer has to say). With ``run_sha256``,
+    the hash of the run file as it is now, the check must have been made against that very file."""
     if not pdf.startswith(b"%PDF-"):
         raise PdfCheckError("pdf_unreadable", "the file is not a PDF")
     try:
@@ -9175,7 +9927,7 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any]) -> 
     first, last = pages.page_of("S", "summary", "start"), pages.page_of("S", "summary", "end")
     if first is not None and last is not None:
         result.summary_pages = [first, last]
-    result.findings += _note_findings(pages, check)
+    result.findings += _note_findings(pages, check, run_sha256)
     result.findings += _summary_findings(pages, lines)
     result.tables, table_findings = _table_findings(pages, run)
     result.findings += table_findings
@@ -9225,7 +9977,7 @@ def cmd_check_pdf(config: Config, args: argparse.Namespace) -> None:
     except (OSError, ValueError):
         checked = None  # check_pdf says it: there is no check-note result to compare with
     try:
-        result = check_pdf(pdf, checked, run)
+        result = check_pdf(pdf, checked, run, sha256_file(run_path))
     except PdfCheckError as exc:
         raise CliError(exc.code, str(exc)) from exc
     saved = report.with_name(report.stem + ".pdfcheck.json")
@@ -9265,7 +10017,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: las 19 + 5 pruebas nuevas pasan, las de la tarea 14 siguen pasando y `ruff` sin salida.
+Esperado: las 26 pruebas nuevas pasan, las de la tarea 14 siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -9447,13 +10199,29 @@ old = "saved = report.with_name(report.stem + \".pdfcheck.json\")"
 new = "saved = report.with_name(\"pdfcheck.json\")"
 tests = ["tests/test_check_pdf_cli.py"]
 note = "the result is not beside the report under its name"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/cli.py"
+old = "check_pdf(pdf, checked, run, sha256_file(run_path))"
+new = "check_pdf(pdf, checked, run)"
+tests = ["tests/test_check_pdf_cli.py"]
+note = "check-pdf does not look at the run file"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if run_sha256 is not None and check.get(\"run_sha256\") != run_sha256:"
+new = "if False:"
+tests = ["tests/test_pdfcheck.py", "tests/test_check_pdf_cli.py"]
+note = "a PDF is delivered for a check made against another run file"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-15
 ```
 
-Esperado: veintidós líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Tres dicen `error:` (`ValueError`, `ValueError`, `TypeError`): quitan una guarda (la tabla con un solo marcador, la página en blanco, el PDF sin hash) y el código que queda falla sobre el dato que la guarda apartaba.
+Esperado: veinticuatro líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Tres dicen `error:` (`ValueError`, `ValueError`, `TypeError`): quitan una guarda (la tabla con un solo marcador, la página en blanco, el PDF sin hash) y el código que queda falla sobre el dato que la guarda apartaba.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -9722,10 +10490,14 @@ the stylesheet of `pdfreport.py` (7 pt tables, 18 mm top and 20 mm bottom margin
   `HEADING_PT`, `LEGEND_TITLE`) and the marker syntax (`⟦T:<table>:start|end⟧`, `⟦S:summary:start|end⟧`,
   `⟦S:report:start⟧`); the checker imports them by name, so a renderer that changes one cannot hide it
   from the check (`tests/test_check_pdf_cli.py` seeds exactly that).
-- `render-pdf` refuses a note `check-note` has not passed (`note_not_checked`) or that changed since
-  (`note_changed_since_check`); `check-pdf` repeats the comparison on the PDF (`note_hash_differs`).
-  Two gates, because the first stops a bad PDF being made and the second stops a bad one being
-  delivered.
+- `render-pdf` refuses a note `check-note` has not passed (`note_not_checked`), that changed since
+  (`note_changed_since_check`), or whose run file is not the one the check was made against
+  (`run_changed_since_check`: `check.json` keeps the hash of the run); `check-pdf` repeats the
+  comparison on the PDF (`note_hash_differs`, `run_changed_since_check`). Two gates, because the first
+  stops a bad PDF being made and the second stops a bad one being delivered.
+- Nothing the check did not read reaches the page: the Markdown is rendered without raw HTML, without
+  pictures and without numeric entities, and WeasyPrint is given a fetcher that only reads the bundled
+  fonts, so a URL in a note is text and never a download.
 - The engine cuts the tables (spec; 0004 said the renderer would), the PDF keeps each whole
   (`break-inside: avoid`), and the check reports a table that was cut anyway.
 - DejaVu Sans is part of the package. WeasyPrint and PyMuPDF are loaded when a PDF is made or read,
@@ -9796,8 +10568,12 @@ turns them into anchors `<!--valor:ID@YEAR-->text<!--/valor-->` and the tables o
 stored text of the filing or snapshot it cites with `«...» [cita: <document>, <place>]`, a date, a page,
 a year) and every figure typed in by hand. The run file `report-tables --run` writes (`valor-run/1`)
 holds what the checks compare with, so none of these commands needs the database or the network.
+A note cannot go without the key figures (`summary_figures`) or, when the run has any, the list of
+overrides (`overrides`, the judgements the figures were read with). After upgrading from an earlier
+version run `valor fetch` again: a derived figure now records the concepts of its components, and a
+store downloaded before cannot tell that the basis of a quarterly figure changed.
 `render-pdf` prints the note with WeasyPrint only if it is the one `check-note` passed (errors
-`note_not_checked`, `note_changed_since_check`): the first section, «Resumen», is the summary (pages
+`note_not_checked`, `note_changed_since_check`, `run_changed_since_check`): the first section, «Resumen», is the summary (pages
 1-2, with the marks legend), the report starts on a new page, a table is never cut across pages, and
 tables of eight columns or more go on landscape pages. `check-pdf` reads the PDF back (invisible
 markers, fonts, margins, footer) and lists what is wrong by `code`; any finding is exit code 1. See
@@ -9883,11 +10659,12 @@ La plantilla de la spec (sección 1, «Ficha») pide los «overrides used (with 
 
 Decisiones fuera de la spec:
 
-1. **Solo los overrides en vigor** (no retirados): la spec dice «used». Uno retirado deja sus cifras como estaban antes (`valor override remove`) y no tiene nada que decir en el informe. Lo que cada uno hizo a las cifras guardadas viene de `overrides.override_effects`, el mismo cálculo que ya usa `valor accounts`: `aplicado en N cifras`, o `sin efecto` con el motivo exacto del motor en una nota al pie (una errata en el concepto, un rango sin informes, un `fetch` pendiente). Nunca se dice «aplicado» sin una cifra que lo use.
+1. **Los overrides en vigor y, mientras sus cifras sigan guardadas, los retirados.** La spec dice «the Ficha lists them all». `valor override remove` solo surte efecto en el siguiente `valor fetch`: hasta entonces las cifras guardadas llevan el valor que dio el override, con su marca `J`, y la Ficha no puede callarlo. Un retirado cuyas cifras aún lo llevan sale como `retirado: N cifras lo llevan aún`, con una nota que manda volver a bajar los datos antes de imprimir; desaparece solo cuando el `fetch` las devuelve al valor mapeado. Lo que cada uno hizo a las cifras guardadas viene de `overrides.override_effects`, el mismo cálculo que ya usa `valor accounts`: `aplicado en N cifras`, o `sin efecto` con el motivo exacto del motor en una nota al pie (una errata en el concepto, un rango sin informes, un `fetch` pendiente). Nunca se dice «aplicado» sin una cifra que lo use.
 2. **El veredicto del interrogatorio no está en la tabla.** Es de la skill (Plan 4) y se escribe en la nota; la tabla lo dice en su última línea para que nadie lo busque aquí.
 3. **La tabla va entre `summary_figures` y las cuentas** (la Ficha es la sección 1) y solo existe si hay algún override: ninguna salida de las que ya hay cambia, y las tablas doradas de Apple, Coca-Cola, Walmart y Micron no se tocan. Lleva siete columnas, así que va en vertical, y pasa por `paged` como las demás (una lista muy larga se corta por filas en tablas completas).
 4. **La justificación es texto libre de una persona:** una barra vertical rompería la tabla (`\|`) y un `<!--` abriría un comentario HTML (lo neutraliza `clean`, como en las demás tablas). Una prueba imprime la tabla con una barra y comprueba que sale en una sola celda.
-5. **Las columnas de texto van alineadas a la izquierda** y las celdas no llevan marcas: no son cifras. El título lleva la `J`, que es lo que son.
+5. **Una justificación larga se pesa por las líneas que ocupa** (`OVERRIDE_WRAP`, 28 caracteres por línea en la columna): `paged` corta la tabla por líneas impresas y no por filas, o una lista de justificaciones largas se desbordaría de la página aunque tuviera pocas filas. Una prueba lo fija con sesenta overrides y otra con una justificación de tres líneas.
+6. **Las columnas de texto van alineadas a la izquierda** y las celdas no llevan marcas: no son cifras. El título lleva la `J`, que es lo que son.
 
 **Files:**
 - Create: `tests/test_report_overrides.py`, `tests/test_overrides_table_cli.py`
@@ -9895,7 +10672,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `overrides.overrides_for`, `override_effects`, `Override`; `report.paged`, `Row`, `Notes`, `clean`; `run_support.build_world`, `report_tables`; `pdfreport.build_html` (Task 14); `render-note` y `check-note` (Tasks 10 y 11).
-- Produces: `report.overrides_tables(overrides: Sequence[dict]) -> dict[str, str]` (vacío sin overrides; los elementos llevan `id`, `key`, `line`, `from`, `to`, `semantic`, `reason`, `figures`, `effect`, `why`), `report.cell_text`, `EFFECT_TEXT`, el nombre `overrides` en `TABLE_ORDER` (segundo) y un parámetro `overrides=()` en `report_tables`; `cli._overrides_in_force(ctx, company, facts)`. `report-tables` y su fichero de corrida llevan la tabla `overrides` cuando hay alguno.
+- Produces: `report.overrides_tables(overrides: Sequence[dict]) -> dict[str, str]` (vacío sin overrides; los elementos llevan `id`, `key`, `line`, `from`, `to`, `semantic`, `reason`, `figures`, `effect`, `why`), `report.cell_text`, `EFFECT_TEXT` (con `removed`), `OVERRIDE_WRAP`, `report.row_lines` y el parámetro `wrap` de `paged` y `block_lines` (la Task 8 los dejó sin él), el nombre `overrides` en `TABLE_ORDER` (segundo) y un parámetro `overrides=()` en `report_tables`; `cli._overrides_in_force(ctx, company, facts)`. `report-tables` y su fichero de corrida llevan la tabla `overrides` cuando hay alguno.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -9968,7 +10745,14 @@ import re
 
 from test_report import accounts_stub, compare_stub, full_analysis, graham_stub, latest_stub
 
-from valor.report import BLOCK_BUDGET, TABLE_ORDER, block_lines, overrides_tables, report_tables
+from valor.report import (
+    BLOCK_BUDGET,
+    OVERRIDE_WRAP,
+    TABLE_ORDER,
+    block_lines,
+    overrides_tables,
+    report_tables,
+)
 
 APPLIED = {"id": 3, "key": "acme:SubscriptionRevenue", "line": "Revenue", "from": "2019-09-30",
            "to": "2023-09-30", "semantic": False, "reason": "Tagged as an extension of us-gaap",
@@ -9979,7 +10763,7 @@ CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
 PINNED = "\n".join([
     "<!-- valor-table:overrides -->",
-    "**Overrides de mapeo en vigor (J)**",
+    "**Overrides de mapeo (J)**",
     "",
     "| Id | Clave | Línea | Periodo | Semántico | Efecto | Justificación |",
     "|---|---|---|---|---|---|---|",
@@ -9988,8 +10772,9 @@ PINNED = "\n".join([
     "| 4 | acme:Typo | Revenue | 2019-09-30 a 2023-09-30 | sí | sin efecto [1] | Wrong spelling |",
     "",
     "- [1] no figure uses it: check its spelling",
-    "- Solo los overrides vigentes; «semántico» es el que cambia lo que significa la cifra, no solo su "
-    "nombre; el veredicto del interrogatorio va en la nota, no aquí",
+    "- Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
+    "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el veredicto "
+    "del interrogatorio va en la nota, no aquí",
     "<!-- /valor-table:overrides -->"])
 
 
@@ -10001,9 +10786,22 @@ def test_an_override_is_a_row_with_its_range_its_effect_and_its_justification():
     assert overrides_tables([APPLIED, IDLE]) == {"overrides": PINNED}
 
 
+RETIRED = {**APPLIED, "id": 5, "figures": 3, "effect": "removed",
+           "why": "undone, but the stored figures keep the value it gave"}
+
+
+def test_a_retired_override_whose_figures_still_carry_it_is_listed_as_retired():
+    table = overrides_tables([APPLIED, RETIRED])["overrides"]
+    assert "| 5 | acme:SubscriptionRevenue | Revenue | 2019-09-30 a 2023-09-30 | no " \
+           "| retirado: 3 cifras lo llevan aún [1] | Tagged as an extension of us-gaap |" in table
+    assert "- [1] undone, but the stored figures keep the value it gave" in table
+    one = overrides_tables([{**RETIRED, "figures": 1}])["overrides"]
+    assert "retirado: 1 cifra lo lleva aún [1]" in one
+
+
 def test_one_figure_is_not_written_in_the_plural():
     table = overrides_tables([{**APPLIED, "figures": 1}])["overrides"]
-    assert "aplicado en 1 cifra |" in table and "cifras" not in table
+    assert "aplicado en 1 cifra |" in table and "en 1 cifras" not in table
 
 
 def test_a_pipe_in_the_justification_does_not_add_a_column():
@@ -10021,10 +10819,22 @@ def test_a_justification_cannot_open_an_html_comment():
 def test_a_long_list_is_cut_into_complete_tables_that_fit_a_page():
     many = [{**APPLIED, "id": n} for n in range(1, 61)]
     tables = overrides_tables(many)
-    assert list(tables) == ["overrides_1", "overrides_2"]
-    assert all(block_lines(block) <= BLOCK_BUDGET for block in tables.values())
+    assert list(tables) == ["overrides_1", "overrides_2", "overrides_3", "overrides_4"]  # two lines a row
+    assert all(block_lines(block, OVERRIDE_WRAP) <= BLOCK_BUDGET for block in tables.values())
     assert sum(block.count("| acme:SubscriptionRevenue |") for block in tables.values()) == 60
     assert all(block.count("| Id |") == 1 for block in tables.values())  # each part has its header
+
+
+def test_a_long_justification_weighs_by_the_lines_it_takes_and_cuts_the_table_before_a_page_overflows():
+    long = " ".join(f"palabra{n:03d}" for n in range(140))  # 1.400 characters
+    items = [{**APPLIED, "id": n, "reason": long} for n in range(1, 4)]
+    tables = overrides_tables(items)
+    assert list(tables) == ["overrides_1", "overrides_2", "overrides_3"]  # one each: 50 lines apiece
+    assert all(block.count("| acme:SubscriptionRevenue |") == 1 for block in tables.values())
+    short = overrides_tables([{**APPLIED, "id": n, "reason": "corta"} for n in range(1, 4)])
+    assert list(short) == ["overrides"]  # a short one is a row, as before
+    one = tables["overrides_1"]
+    assert block_lines(one) < BLOCK_BUDGET < block_lines(one, OVERRIDE_WRAP)  # the old count saw a row
 
 
 def test_the_table_comes_right_after_the_summary_figures_when_there_are_overrides():
@@ -10047,7 +10857,10 @@ from run_support import build_world, report_tables
 from test_compare_golden import run_cli
 
 from valor.cli import main
-from valor.pdfreport import build_html
+from valor.notecheck import CHECK_FORMAT, note_hash
+from valor.pdfcheck import check_pdf
+from valor.pdfreport import build_html, render_pdf
+from valor.report import overrides_tables
 
 NO_STORE = "no-store"
 
@@ -10092,17 +10905,41 @@ def test_a_removed_override_is_no_longer_listed(with_override, tmp_path):
     assert "us-gaap:SecondTry" not in one and "us-gaap:NoSuchConcept" in one
 
 
+def test_a_retired_override_is_not_hidden_while_figures_still_carry_it(tmp_path):
+    root = tmp_path / "world"
+    build_world(root)
+    run_cli(root, "override", "AAPL", "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "revenue", "--from", "2019-09-28", "--to", "2023-09-30", "--reason", "Same concept, pinned")
+    run_cli(root, "fetch", "AAPL", "--years", "12")  # the figures are read with the override
+    run_cli(root, "override", "remove", "1")  # taken back, but nothing has been fetched again
+    kept = report_tables(root, "--run", str(tmp_path / "kept.json"))["tables"]["overrides"]
+    assert re.search(r"\| retirado: [1-9]\d* cifras lo llevan aún \[1\] \|", kept)
+    assert "- [1] undone, but the stored figures keep the value it gave" in kept
+    run_cli(root, "fetch", "AAPL", "--years", "12")  # now the figures are back to the mapped value
+    assert "overrides" not in report_tables(root, "--run", str(tmp_path / "gone.json"))["tables"]
+
+
 def test_the_table_pasted_in_a_note_passes_check_note_and_a_changed_one_does_not(
         with_override, tmp_path, capsys):
     _, run, path = with_override
     env = {"VALOR_DATA_DIR": str(tmp_path / NO_STORE)}
     note, copy = tmp_path / "Apple (AAPL) 2026-10-22.md", tmp_path / "with.json"
     copy.write_bytes(path.read_bytes())
-    note.write_text("# Apple\n\n{{valor-table:overrides}}\n", encoding="utf-8")
+    both = "# Apple\n\n{{valor-table:summary_figures}}\n\n{{valor-table:overrides}}\n"
+    note.write_text(both, encoding="utf-8")
     assert main(["render-note", str(note), str(copy)], env=env) == 0
     capsys.readouterr()
     assert main(["check-note", str(note), str(copy)], env=env) == 0
-    assert json.loads(capsys.readouterr().out)["tables"]["matched"] == ["overrides"]
+    assert json.loads(capsys.readouterr().out)["tables"]["matched"] == ["summary_figures", "overrides"]
+    note.write_text(both.replace("\n\n{{valor-table:overrides}}", ""), encoding="utf-8")
+    assert main(["render-note", str(note), str(copy)], env=env) == 0
+    capsys.readouterr()
+    assert main(["check-note", str(note), str(copy)], env=env) == 1  # the judgements cannot be left out
+    (missing,) = json.loads(capsys.readouterr().out)["findings"]
+    assert (missing["code"], missing["token"]) == ("table_required", "overrides")
+    note.write_text(both, encoding="utf-8")
+    assert main(["render-note", str(note), str(copy)], env=env) == 0
+    capsys.readouterr()
     note.write_text(note.read_text(encoding="utf-8").replace("2019-09-28", "2019-09-27"), encoding="utf-8")
     assert main(["check-note", str(note), str(copy)], env=env) == 1
     (found,) = json.loads(capsys.readouterr().out)["findings"]
@@ -10121,6 +10958,20 @@ def test_an_override_that_a_figure_uses_says_how_many_after_the_next_fetch(tmp_p
     assert re.search(r"\| aplicado en [1-9]\d* cifras? \|", after) and "sin efecto" not in after
 
 
+def test_long_justifications_are_printed_in_tables_that_each_fit_their_page(with_override):
+    _, run, _ = with_override
+    long = " ".join(f"palabra{n:03d}" for n in range(140))  # 1.400 characters a justification
+    item = {"id": 1, "key": "acme:Revenue", "line": "Revenue", "from": "2019-09-30", "to": "2023-09-30",
+            "semantic": True, "reason": long, "figures": 5, "effect": "applied", "why": None}
+    tables = overrides_tables([{**item, "id": n} for n in range(1, 4)])
+    assert len(tables) == 3
+    text = "## Resumen\n\nx\n\n## Ficha\n\n" + "\n\n".join(tables.values()) + "\n"
+    printed = {**run, "tables": {**run["tables"], **tables}}
+    checked = {"format": CHECK_FORMAT, "ok": True, "note_sha256": note_hash(text), "findings": []}
+    result = check_pdf(render_pdf(text, printed), checked, printed)
+    assert result.ok, [(f.code, f.message) for f in result.findings]
+
+
 def test_a_pipe_in_the_justification_is_one_cell_of_the_printed_page(with_override):
     _, run, _ = with_override
     html = build_html("## Resumen\n\nx\n\n## Ficha\n\n" + run["tables"]["overrides"] + "\n", run)
@@ -10134,13 +10985,13 @@ def test_a_pipe_in_the_justification_is_one_cell_of_the_printed_page(with_overri
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_report_overrides.py
 ```
 
-Esperado: un error de recogida: `ImportError: cannot import name 'overrides_tables' from 'valor.report'`.
+Esperado: `1 error` de recogida: `ImportError: cannot import name 'OVERRIDE_WRAP' from 'valor.report'`.
 
 ```bash
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_overrides_table_cli.py
 ```
 
-Esperado: `5 failed, 1 passed`: los cinco que miran la tabla `overrides` fallan con `KeyError: 'overrides'`; pasa `test_a_company_without_overrides_has_no_overrides_table`, que es la prueba de que nada cambia donde no hay overrides. (Tarda unos seis segundos: Apple se carga de la caché congelada.)
+Esperado: `1 error` de recogida: `ImportError: cannot import name 'overrides_tables' from 'valor.report'`. Una vez escrita la tabla, estas pruebas comprueban que una empresa sin overrides no tiene tabla `overrides` y que las demás la tienen. (Tardan unos seis segundos: Apple se carga de la caché congelada.)
 
 - [ ] **Step 3: La tabla y su conexión con el comando**
 
@@ -10179,7 +11030,11 @@ por:
 
 # ---- the overrides in use, for the sheet of the note ------------------------------------------
 
-EFFECT_TEXT = {"applied": "aplicado", "no_effect": "sin efecto", "inactive": "inactivo"}
+EFFECT_TEXT = {"applied": "aplicado", "no_effect": "sin efecto", "inactive": "inactivo",
+               "removed": "retirado"}
+# Characters of a justification per printed line of its column, measured on the portrait page (30):
+# the table is cut by the lines the text takes, not by the rows, or a long justification overflows.
+OVERRIDE_WRAP = 28
 
 
 def cell_text(text: str) -> str:
@@ -10190,8 +11045,12 @@ def cell_text(text: str) -> str:
 def _override_row(item: dict[str, Any]) -> Row:
     def row(notes: Notes) -> list[str]:
         effect = EFFECT_TEXT.get(item["effect"], cell_text(item["effect"]))
+        count = f"{item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
         if item["effect"] == "applied":
-            effect = f"{effect} en {item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
+            effect = f"{effect} en {count}"
+        elif item["effect"] == "removed":  # taken back, but figures not fetched again still carry it
+            carry = "lo lleva" if item["figures"] == 1 else "lo llevan"
+            effect = f"{effect}: {count} {carry} aún [{notes.ref(item['why'])}]"
         elif item.get("why"):
             effect = f"{effect} [{notes.ref(item['why'])}]"
         return [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
@@ -10203,14 +11062,17 @@ def _override_row(item: dict[str, Any]) -> Row:
 def overrides_tables(overrides: Sequence[dict[str, Any]]) -> dict[str, str]:
     """The mapping overrides in force (a judgement, J), one row each with its key, line, range of
     periods, whether it changes what the figure means, what it did to the stored figures and the
-    justification the person gave. Nothing if there are none. A long list is cut between rows."""
+    justification the person gave; and a retired one while the stored figures still carry it (it
+    stops mattering at the next ``fetch``). Nothing if there are none. A long list is cut between rows."""
     if not overrides:
         return {}
-    extra = ["Solo los overrides vigentes; «semántico» es el que cambia lo que significa la cifra, no "
-             "solo su nombre; el veredicto del interrogatorio va en la nota, no aquí"]
-    return paged("overrides", "Overrides de mapeo en vigor (J)",
+    extra = ["Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
+             "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el "
+             "veredicto del interrogatorio va en la nota, no aquí"]
+    return paged("overrides", "Overrides de mapeo (J)",
                  ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"],
-                 [_override_row(item) for item in overrides], extra, text_columns=range(1, 7))
+                 [_override_row(item) for item in overrides], extra, text_columns=range(1, 7),
+                 wrap=OVERRIDE_WRAP)
 ```
 
 En `src/valor/report.py`, sustituye:
@@ -10292,14 +11154,97 @@ por:
     _emit(out)
 
 
+RETIRED_WHY = ("undone, but the stored figures keep the value it gave until the next `valor fetch`: "
+               "fetch again before the report is printed")
+
+
 def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -> list[dict[str, Any]]:
-    """The overrides not removed, with what each did to the stored figures: the rows of the
-    ``overrides`` table of the report."""
-    active = overrides_for(ctx.store, company.company_id)
-    effects = override_effects(active, facts)
-    return [{"id": o.id, "key": o.key, "line": ctx.chart.line(o.line_item).label,
-             "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
-             "reason": o.reason, **effects[o.id]} for o in active]
+    """The overrides not removed, with what each did to the stored figures, and the removed ones whose
+    figures still carry them (``valor override remove`` takes effect at the next ``fetch``): the rows of
+    the ``overrides`` table of the report. A retired override is never hidden while it shows."""
+    every = overrides_for(ctx.store, company.company_id, include_removed=True)
+    effects = override_effects([o for o in every if o.active], facts)
+    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], facts)
+    rows = []
+    for o in every:
+        if o.active:
+            effect = effects[o.id]
+        elif pending[o.id]["figures"]:
+            effect = {"figures": pending[o.id]["figures"], "effect": "removed", "why": RETIRED_WHY}
+        else:
+            continue
+        rows.append({"id": o.id, "key": o.key, "line": ctx.chart.line(o.line_item).label,
+                     "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
+                     "reason": o.reason, **effect})
+    return rows
+```
+
+En `src/valor/report.py`, sustituye:
+
+```python
+def block_lines(block: str) -> int:
+    """The lines a rendered table takes on a page: the caption, the header, one per row, and each
+    note or extra line at the length it is printed at."""
+    return BLOCK_OVERHEAD + sum(1 if line.startswith("| ") else text_lines(line) if line.startswith("- ")
+                                else 0 for line in block.splitlines())
+```
+
+por:
+
+```python
+def row_lines(row: str, wrap: int | None) -> int:
+    """The lines a table row takes: one, or with ``wrap`` (the characters of a cell per printed line)
+    as many as its longest cell needs. Only a table that holds free text asks for it."""
+    if wrap is None:
+        return 1
+    cells = re.split(r"(?<!\\)\|", row)[1:-1]
+    return max([1, *(-(-len(cell.strip()) // wrap) for cell in cells)])
+
+
+def block_lines(block: str, wrap: int | None = None) -> int:
+    """The lines a rendered table takes on a page: the caption, the header, one per row (more if its
+    text wraps, see ``row_lines``), and each note or extra line at the length it is printed at."""
+    return BLOCK_OVERHEAD + sum(row_lines(line, wrap) if line.startswith("| ")
+                                else text_lines(line) if line.startswith("- ") else 0
+                                for line in block.splitlines())
+```
+
+En `src/valor/report.py`, sustituye:
+
+```python
+          text_columns: Collection[int] = ()) -> dict[str, str]:
+    """The table, or its parts when it would not fit one page:
+```
+
+por:
+
+```python
+          text_columns: Collection[int] = (), wrap: int | None = None) -> dict[str, str]:
+    """The table, or its parts when it would not fit one page:
+```
+
+En `src/valor/report.py`, sustituye:
+
+```python
+        return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET
+```
+
+por:
+
+```python
+        return block_lines(render(part, name, caption, extra), wrap) <= BLOCK_BUDGET
+```
+
+En `src/valor/cli.py`, sustituye:
+
+```python
+from dataclasses import asdict, dataclass
+```
+
+por:
+
+```python
+from dataclasses import asdict, dataclass, replace
 ```
 
 - [ ] **Step 4: Ejecutar las pruebas**
@@ -10309,7 +11254,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: todas pasan (13 pruebas nuevas) y `ruff` sin salida.
+Esperado: todas pasan (17 pruebas nuevas) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -10367,33 +11312,105 @@ note = "the overrides come after the accounts, not before them"
 [[mutation]]
 task = "p3-17"
 file = "src/valor/report.py"
-old = "extra, text_columns=range(1, 7))"
-new = "extra)"
+old = "extra, text_columns=range(1, 7),"
+new = "extra,"
 tests = ["tests/test_report_overrides.py"]
 note = "the text columns are right-aligned like figures"
 
 [[mutation]]
 task = "p3-17"
+file = "src/valor/report.py"
+old = "text_columns=range(1, 7),\n                 wrap=OVERRIDE_WRAP)"
+new = "text_columns=range(1, 7))"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "the overrides table is cut by rows, whatever its justifications take"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "OVERRIDE_WRAP = 28"
+new = "OVERRIDE_WRAP = 1000"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "a long justification weighs one line"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "return max([1, *(-(-len(cell.strip()) // wrap) for cell in cells)])"
+new = "return 1"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "a row weighs one line whatever its cells hold"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "return block_lines(render(part, name, caption, extra), wrap) <= BLOCK_BUDGET"
+new = "return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "paged() does not pass the wrap on"
+
+[[mutation]]
+task = "p3-17"
 file = "src/valor/cli.py"
-old = "    effects = override_effects(active, facts)\n    return [{\"id\": o.id,"
-new = "    effects = override_effects(active, [])\n    return [{\"id\": o.id,"
+old = "        elif pending[o.id][\"figures\"]:\n"
+new = "        elif False:\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "a retired override whose figures still carry it is left out of the Ficha"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "\"effect\": \"removed\", \"why\": RETIRED_WHY}"
+new = "\"effect\": \"applied\", \"why\": RETIRED_WHY}"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "a retired override is listed as if it were in force"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "            carry = \"lo lleva\" if item[\"figures\"] == 1 else \"lo llevan\"\n"
+new = "            carry = \"lo llevan\"\n"
+tests = ["tests/test_report_overrides.py"]
+note = "a retired override with one figure is said in the plural"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "    effects = override_effects([o for o in every if o.active], facts)\n"
+new = "    effects = override_effects([o for o in every if o.active], [])\n"
 tests = ["tests/test_overrides_table_cli.py"]
 note = "the effect of an override is computed over no figures"
 
 [[mutation]]
 task = "p3-17"
 file = "src/valor/cli.py"
-old = "    active = overrides_for(ctx.store, company.company_id)\n    effects"
-new = "    active = overrides_for(ctx.store, company.company_id, include_removed=True)\n    effects"
+old = "    every = overrides_for(ctx.store, company.company_id, include_removed=True)\n"
+new = "    every = overrides_for(ctx.store, company.company_id)\n"
 tests = ["tests/test_overrides_table_cli.py"]
-note = "a removed override is listed as in force"
+note = "the retired overrides are not even asked for"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "        elif pending[o.id][\"figures\"]:\n"
+new = "        elif True:\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "a retired override that no figure carries any more is still listed"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], facts)\n"
+new = "    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], [])\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "the figures a retired override still touches are looked for in no figures"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-17
 ```
 
-Esperado: nueve líneas `KILLED (assertion)`, ninguna `SURVIVED` ni `BROKEN`.
+Esperado: dieciocho líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 15, by error 3, unknown 0`. Tres salen `KILLED (error: KeyError)`: las que hacen desaparecer de la Ficha al override retirado que aún llevan las cifras (no se pide, se omite o se busca en cero cifras); la prueba pide la tabla `overrides` y, sin ese override, la empresa de la prueba no tiene ninguna (`KeyError: 'overrides'`), que es justo lo que el mutante esconde.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -10424,6 +11441,13 @@ Esperado: ningún `failed` y `ruff` sin salida.
 | Empresas fuera de la SEC (IFRS, ESEF, páginas de un informe en PDF de la UE, `snapshot` de fuentes europeas), la moneda que no es USD en el informe. | Planes 5 y 6 |
 | El servidor MCP de solo lectura (`render-note` y `check-note` entre sus operaciones) y Pluxee como prueba final con la comparación ciega. | Plan 7 |
 | Hermes (fase 2): usa solo `check-pdf`; su revisión visual es de su propia spec. | Fase 2 |
+| Tres punteros del libro del Plan 2 que no son de los siete: si las series de ganancias y dividendos de Graham se muestran, que la nota lea `latest_note` (`report-tables` ya la emite y nada la traslada a la nota) y que `leases_inside_debt` tiene dos significados. | Plan 4, al escribir la plantilla |
+| Un año suelto (`Emplea a 2000 empleados`, `El beneficio fue 2050`) pasa como año: es lo que define la spec (un entero de cuatro cifras entre 1990 y 2100 sin unidad). Se podría exigir una preposición de fecha delante. | Plan 4 (la revisión de la skill mira los años que no son fechas) |
+| Un número de página (`p. 1200`) no se acota con el número de páginas del documento citado. | Plan 4 |
+| `_section` toma como principio de sección cualquier línea que empiece por «Item N»: una referencia cruzada («Item 1A. Risk Factors») en mitad del Item 7 abre una sección falsa. El efecto es pequeño (la cita sí está en el documento) y la sección citada puede ser la equivocada. | Quien endurezca la regla 3 (exigir que el encabezado sea la línea entera) |
+| Las tablas escritas a mano en la prosa (sin cifras, que las cifras no pasarían) no se protegen: ni van enteras ni se ponen apaisadas por ancho, así que una de 30 filas puede partirse entre páginas. Envolverlas exige decidir cómo se agrupan los encabezados en las páginas apaisadas, que hoy solo sabe hacer el motor con las suyas. | Plan 4 (la skill no las escribe: las tablas son del motor) |
+| `snapshot` guarda la URL pedida, no la final tras las redirecciones, y no pone tope al tamaño de lo que descarga; arreglarlo toca `http.py`, que usa también la SEC. | El plan que toque `http.py` (Plan 5) |
+| La Task 3 cambia los bytes de seis tablas de Apple y de Coca-Cola (solo notas y pies), y la suite no las fija celda a celda: una aserción dorada sobre la nota de «ROIC medio» y de «Deuda financiera neta / EBIT» la dejaría fija. | Quien toque `summary_figures` |
 
 ## Autorrevisión
 
@@ -10436,7 +11460,7 @@ Esperado: ningún `failed` y `ruff` sin salida.
 | Regla 3 (cita literal en la página o sección citada) | 12 (snapshots), 13 |
 | Regla 4 (`[externa, no verificada: …]` permitida y contada) | 11 (el nivel de la fuente queda fuera: «Lo que este plan deja fuera») |
 | Regla 5 (fechas, páginas, números de la plantilla; un año es un entero de cuatro cifras entre 1990 y 2100) | 11 (`tokens.py`) |
-| Regla 6 (todo lo demás falla, con el token y su línea) | 11 |
+| Regla 6 (todo lo demás falla, con el token y su línea); sin imágenes ni entidades que escriban cifras sin leerse, y con las tablas obligatorias | 11 |
 | El resultado se guarda junto a la nota y cuenta cuando se ha visto rechazar | 11 (`<nota>.check.json`, notas sembradas), 13, 16 |
 | `render-note`: sustituir cada referencia por el valor y la marca, dejando un ancla | 10 |
 | Instantáneas web («Snapshots»: texto normalizado, URL, fecha, fecha de publicación, nivel; lo no almacenable no se cita) | 12 |
@@ -10448,12 +11472,12 @@ Esperado: ningún `failed` y `ruff` sin salida.
 | Los cuatro fallos sembrados del PDF (tabla a caballo, resumen una línea de más, tabla de diez años en vertical, PDF de otra nota) y su versión arreglada | 15 |
 | Los siete fallos sembrados de la nota (número inventado, el correcto en otro año o en otra línea, un dígito traspuesto, cita que no está, número sin citar, «2.050 M€» como año) | 11 y 13 |
 | Interfaces (`render-note`, `check-note`, `render-pdf`, `check-pdf` con esos argumentos) | 10, 11, 14, 15 (más `snapshot` y `report-tables --run`, que la spec no lista: 9 y 12) |
-| La Ficha: overrides usados con su justificación y su marca `semantic` | 17 |
+| La Ficha: overrides usados con su justificación y su marca `semantic` (también los retirados cuyas cifras aún los llevan) | 17 |
 | Último periodo en el informe (spec «Latest period») | 7 (`latest_balance`, `latest_market`; el resto ya estaba) |
 | Los siete pendientes del Plan 2 | 1 a 8 |
 
 **2. Búsqueda de huecos.** Sobre el texto ensamblado se buscaron las marcas de relleno habituales (pendientes sin rellenar, «igual que la tarea N», los huecos de cifras que dejaba esta redacción) y no queda ninguna; ningún paso dice «escribe las pruebas» sin el código, y cada bloque de código de cada tarea se aplicó con un programa estricto (un ancla que no aparece exactamente una vez es un error) sobre el árbol que dejan las anteriores. La única parte que una persona hace a mano es copiar los dos `.ttf` del paquete `fonts-dejavu-core` (Task 14, paso 3), con su `sha256sum` para comprobarlos: un binario no cabe en un plan.
 
-**3. Coherencia de nombres y tipos entre tareas.** Cada nombre que una tarea consume lo define una anterior y aparece una sola vez como definición: `paged`, `block_lines`, `BLOCK_BUDGET` (8) → `overrides_tables` (17) y las pruebas de la 16; `load_run`, `write_json`, `check_path`, `RUN_FORMAT` (9) → 10 a 15; `ANCHOR`, `TABLE_BLOCK`, `line_of` (10) → 11, 13, 14; `CHECK_FORMAT`, `note_hash`, `Finding` (11) → 13, 14, 15; `Source`, `occurs`, `verify` (13) → `notecheck._citations`; `PageMap`, `read_page_map`, `Line`, `read_lines` (14) → 15; `WIDE_COLUMNS`, `columns_of`, `FOOTER_PT`, `HEADING_PT`, `MARGIN_MM` (14) → 15; `build_html` (14) → 17. Los códigos de error y de hallazgo que una tarea cita de otra están en la tabla de su tarea. Como cada tarea se reejecutó sobre el código de las anteriores y la suite completa quedó en verde al final, un nombre mal escrito entre tareas habría roto una importación.
+**3. Coherencia de nombres y tipos entre tareas.** Cada nombre que una tarea consume lo define una anterior y aparece una sola vez como definición: `paged`, `block_lines`, `BLOCK_BUDGET` (8) → `overrides_tables` (17) y las pruebas de la 16; `load_run`, `write_json`, `check_path`, `RUN_FORMAT` (9) → 10 a 15; `ANCHOR`, `TABLE_BLOCK`, `line_of` (10) → 11, 13, 14; `CHECK_FORMAT`, `note_hash`, `Finding` (11) → 13, 14, 15; `Source`, `occurs`, `verify` (13) → `notecheck._citations`; `PageMap`, `read_page_map`, `Line`, `read_lines` (14) → 15; `WIDE_COLUMNS`, `columns_of`, `FOOTER_PT`, `HEADING_PT`, `MARGIN_MM` (14) → 15; `build_html` (14) → 17; `REQUIRED_TABLES` (9) → `notecheck` (11); `run_sha256` (11) → `_checked` (14) y `check_pdf` (15). Los códigos de error y de hallazgo que una tarea cita de otra están en la tabla de su tarea. Como cada tarea se reejecutó sobre el código de las anteriores y la suite completa quedó en verde al final, un nombre mal escrito entre tareas habría roto una importación.
 
-**4. Review Focus.** Las cinco entradas tienen su prueba en la tarea que posee el código, con el nombre exacto de la función (comprobado: las ocho existen en los fragmentos de las Tasks 9, 12, 13, 14 y 15). Cuatro de las cinco tienen además una fila de mutación que las hace morir: la 1, «a note edited after its check is printed» y «a note whose check failed is printed» (Task 14); la 3, «an empty note is reported as having no summary» y «a note that is only its summary is printed» (Task 14); la 4, «the SEC contact address goes to any website» (Task 12); la 5, «a run file of another company is overwritten» (Task 9). La 2 (tipografía de una cita) la fijan las pruebas de la Task 13 y sus quince filas de mutación cubren el resto de la regla 3 (documento desconocido, página inexistente, texto cambiado, secciones, comentarios).
+**4. Review Focus.** Las siete entradas tienen su prueba en la tarea que posee el código, con el nombre exacto de la función (comprobado: existen en los fragmentos de las Tasks 9, 11, 12, 13, 14, 15 y 17). Seis de las siete tienen además una fila de mutación que las hace morir: la 1, «a note edited after its check is printed» y «a note whose check failed is printed» (Task 14); la 3, «an empty note is reported as having no summary» y «a note that is only its summary is printed» (Task 14); la 4, «the SEC contact address goes to any website» (Task 12); la 5, «a run file of another company is overwritten» (Task 9); la 6, «a picture of the note is drawn in the PDF», «a numeric entity of the note is decoded in the PDF», «the PDF may fetch from the network» y «a note is printed against a run file made after its check» (Tasks 11 y 14); la 7, «a retired override whose figures still carry it is left out of the Ficha» (Task 17) y «a note without a required table passes» (Task 11). La 2 (tipografía de una cita) la fijan las pruebas de la Task 13 y sus quince filas de mutación cubren el resto de la regla 3 (documento desconocido, página inexistente, texto cambiado, secciones, comentarios).
