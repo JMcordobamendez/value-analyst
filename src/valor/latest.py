@@ -29,7 +29,9 @@ from valor.store import Company, QuoteRow
 
 NO_INTERIM = "no interim report after the last annual report"
 NOT_REPORTED = "not_reported_in_period"
-NO_LENGTH = "period_length_unknown"  # a flow that does not say how many months it covers
+# a flow that does not say how many months it covers (data stored by an older version): the reason
+# tells the reader the way out
+NO_LENGTH = "period_length_unknown: run valor fetch again (data stored by an older version)"
 QUARTER = 3  # months
 YEAR = timedelta(days=365)
 QUARTER_DAYS = timedelta(days=91)
@@ -260,6 +262,8 @@ def ltm_line(line: str, annual: Fact | None, annual_val: Val, current: Slice, pr
     pieces = [("last_fiscal_year", annual), ("year_to_date", now), ("prior_year_to_date", before)]
     present = [f for _, f in pieces if f is not None]
     if optional and not present:
+        if any(s.ix.unplaced(line, s.end, s.tolerance) for s in (current, prior)):
+            return missing(name, NO_LENGTH)  # the line has a figure whose length is unknown: not a zero
         return assumed_zero(name, name)
     if follows:
         return missing(name, follows)

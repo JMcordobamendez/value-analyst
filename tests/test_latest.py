@@ -749,5 +749,39 @@ def test_a_flow_without_its_length_is_a_gap_with_a_reason_never_an_error_or_a_gu
     assert out["available"] is True
     for name in ("gross_profit", "net_profit_attrib"):
         cell = line(out, "quarter", name)
-        assert cell.get("value") is None and cell.get("reason") == "period_length_unknown", name
+        assert cell.get("value") is None and cell["reason"].startswith("period_length_unknown"), name
+        assert "valor fetch" in cell["reason"], name  # the way out for data stored by an older version
     assert line(out, "quarter", "revenue").get("value") == D(100)
+
+
+def nameless(line, period, value=None, **kw):
+    """A flow of ``period`` that does not say its length: a gap, or a valued figure."""
+    start, end = PERIODS[period]
+    base = dict(period_start=start, flags=(Flag.INTERIM,))
+    if value is None:
+        return Fact("c", line, 2022, end, Source.SEC_XBRL, Status.MISSING, reason="gap", **base, **kw)
+    return replace(flow(line, period, value), detail={})
+
+
+def test_a_flow_without_its_length_names_only_its_own_line_and_period_in_a_nine_month_report():
+    # gross profit: the year to date has no length and the quarter is the difference of two year-to-date
+    # figures, so the quarter cannot be derived and says why. EBIT is not reported at all, and a gap
+    # of EBIT without a length belongs to a period years ago: neither is the gross profit's problem.
+    patch = {("gross_profit", "Q"): None, ("gross_profit", "N"): None,
+             ("ebit", "Q"): None, ("ebit", "N"): None}
+    far = Fact("c", "ebit", 2020, "2020-09-30", Source.SEC_XBRL, Status.MISSING,
+               period_start="2020-01-01", reason="gap", flags=(Flag.INTERIM,))
+    out = run([*interim(patch), nameless("gross_profit", "N"), far], balance=False)
+    assert line(out, "quarter", "gross_profit")["reason"].startswith("period_length_unknown")
+    assert line(out, "quarter", "ebit").get("reason") == "not_reported_in_period"
+    assert line(out, "year_to_date", "ebit").get("reason") == "not_reported_in_period"
+
+
+def test_an_optional_line_with_a_figure_of_unknown_length_makes_the_last_twelve_months_a_gap():
+    # capex_intangibles has a value but no length: it is not an absent line (zero) in the LTM
+    rows = [*interim(), nameless("capex_intangibles", "N", -9), nameless("capex_intangibles", "PN", -8)]
+    out = run(rows)  # nothing in the annual series: the line looks absent, but the interim has it
+    capex = out["ltm"]["lines"]["capex"]
+    assert capex.get("value") is None and capex["reason"].startswith("missing_input:capex_intangibles")
+    assert "period_length_unknown" in capex["reason"]
+    assert out["ltm"]["lines"]["cfo"].get("value") is not None  # the rest stands

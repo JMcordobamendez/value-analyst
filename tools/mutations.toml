@@ -5172,3 +5172,48 @@ old = 'label = "Cash of a disposal group (outside the cash-flow total)"'
 new = 'label = "Cash of a disposal group, outside the cash-flow total"'
 tests = ["tests/test_chart.py"]
 note = "the label of the disposal group cash gets a comma again"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = 'detail={k: v for k, v in template.detail.items() if k == "months"})'
+new = 'detail=dict(template.detail))'
+tests = ["tests/test_derive.py"]
+note = "a refused derived flow inherits the whole detail of its template, not only the months"
+
+[[mutation]]
+task = 16
+file = "src/valor/latest.py"
+old = '''        return any(abs((_day(f.period_end) - target).days) <= tolerance
+                   for f in self.nameless.get(line, []))'''
+new = '''        return any(abs((_day(f.period_end) - target).days) <= tolerance
+                   for fs in self.nameless.values() for f in fs)'''
+tests = ["tests/test_latest.py"]
+note = "a flow of another line without its length blames this line"
+
+[[mutation]]
+task = 16
+file = "src/valor/latest.py"
+old = '''        return any(abs((_day(f.period_end) - target).days) <= tolerance
+                   for f in self.nameless.get(line, []))'''
+new = '''        return any(True for f in self.nameless.get(line, []))'''
+tests = ["tests/test_latest.py"]
+note = "a flow without its length of another period blames this period"
+
+[[mutation]]
+task = 16
+file = "src/valor/latest.py"
+old = '''        if whole is None:
+            return missing(name, self._absent(line))'''
+new = '''        if whole is None:
+            return missing(name, NOT_REPORTED)'''
+tests = ["tests/test_latest.py"]
+note = "a quarter derived from a year-to-date without its length says not reported"
+
+[[mutation]]
+task = 16
+file = "src/valor/latest.py"
+old = '        if any(s.ix.unplaced(line, s.end, s.tolerance) for s in (current, prior)):'
+new = '        if False:'
+tests = ["tests/test_latest.py"]
+note = "an optional line with a figure of unknown length counts as zero in the last twelve months"

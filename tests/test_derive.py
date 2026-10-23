@@ -495,7 +495,9 @@ def test_a_refused_derivation_of_an_interim_flow_still_carries_its_months():
     assert (gross.status, gross.reason) == (Status.MISSING, "component_unusable:cost_of_sales")
     assert gross.detail == {"months": 3}
     six = dict(start="2023-04-01", end="2023-09-30", flags=(Flag.INTERIM,))
-    template = replace(flow("revenue", 1, **six), detail={"months": 6})
+    # only the length travels: whatever else the template carried (a gate, other values) stays behind
+    template = replace(flow("revenue", 1, **six),
+                       detail={"months": 6, "gate_unchecked": ["x"], "shadowed": [{"why": "y"}]})
     refused = _refused_for_test(template)
     assert refused.detail == {"months": 6}
     plain = _refused_for_test(flow("revenue", 1))  # an annual flow has no months to copy
