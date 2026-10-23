@@ -5,6 +5,8 @@ import pytest
 from metric_support import C, facts_of, grid
 
 from valor.calc import (
+    DERIVED_IDENTITY,
+    DERIVED_SUM,
     LABEL_COLLISION,
     MARKET,
     Grid,
@@ -296,3 +298,44 @@ def test_the_concept_of_a_line_that_is_not_in_the_chart_raises_like_every_other_
     g = Grid(facts_of({"capex_ppe": {2023: -5}}))
     with pytest.raises(KeyError):
         g.concept("capex_pp", 2023)  # a typo must never read as "no concept"
+
+
+IDENTITY = "accounting identity: gross profit = revenue - cost of sales"
+SUM = "sum of the reported short-term debt rows of the balance sheet"
+
+
+def test_a_figure_the_engine_derived_carries_its_kind_as_a_note_that_calc_passes_on():
+    [by_identity] = facts_of({"gross_profit": {2023: C(60, detail={"derived": IDENTITY})}})
+    [by_sum] = facts_of({"st_debt": {2023: C(5, detail={"derived": SUM})}})
+    [filed] = facts_of({"revenue": {2023: C(100)}})
+    assert from_fact(by_identity).notes == (DERIVED_IDENTITY,)
+    assert from_fact(by_sum).notes == (DERIVED_SUM,)
+    assert from_fact(filed).notes == ()
+    margin = calc("margin", lambda a, b: a / b, from_fact(by_identity), from_fact(filed))
+    assert margin.notes == (DERIVED_IDENTITY,)  # a metric built on it says so
+    both = calc("both", lambda a, b: a + b, from_fact(by_identity), from_fact(by_sum))
+    assert both.notes == (DERIVED_IDENTITY, DERIVED_SUM)
+
+
+def test_a_derived_figure_the_engine_refused_has_no_value_and_so_no_derived_note():
+    [refused] = facts_of({"st_debt": {2023: C(None, Status.MISSING, reason="component_unusable:x",
+                                              detail={"derived": SUM})}})
+    assert from_fact(refused).notes == () and from_fact(refused).value is None
+
+
+def test_every_derivation_the_engine_has_is_classified_and_an_unknown_one_is_an_error():
+    from valor import derive
+
+    hows = [getattr(derive, name) for name in dir(derive) if name.endswith("_HOW")]
+    assert len(hows) == 4
+    for how in hows:
+        [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": how})}})
+        assert from_fact(fact).notes in ((DERIVED_IDENTITY,), (DERIVED_SUM,))
+    [odd] = facts_of({"st_debt": {2023: C(5, detail={"derived": "difference of two rows"})}})
+    with pytest.raises(ValueError, match="unknown derivation"):
+        from_fact(odd)  # a new derivation must say what it is, not be printed as a sum
+
+
+def test_a_derived_note_is_not_an_assumed_zero():
+    assert assumed_zero("x", "line@2023").notes == ("assumed_zero:line@2023",)
+    assert not any(note.startswith("assumed_zero:") for note in (DERIVED_IDENTITY, DERIVED_SUM))

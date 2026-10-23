@@ -45,9 +45,6 @@ SYNTHETIC_YEAR = 9999
 INTERIM_LABEL = "interim"
 # Closing cash of the previous year is not among the interim figures: not run, and said so.
 NEVER_CHECKED = "cf_cash_roll"
-# A figure the engine computed from an accounting identity (Walmart's gross profit) is not one the
-# report prints: it must not look filed.
-DERIVED_NOTE = "derived:identity"
 DEBT_LINES = ("st_debt", "lt_debt")
 DEBT_UNTAGGED = "debt_untagged_in_interim"
 
@@ -78,8 +75,7 @@ def _piece(fact: Fact, role: str, name: str | None = None) -> Val:
     val = from_fact(fact, name)
     if not val.inputs:
         return val
-    notes = (*val.notes, DERIVED_NOTE) if "derived" in fact.detail else val.notes
-    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",), notes=notes,
+    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",),
                    detail={"sources": [_source(fact)]})
 
 

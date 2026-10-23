@@ -6336,3 +6336,59 @@ old = 'message.startswith(("assert ", "Failed:", "AssertionError: assert "))'
 new = 'message.startswith(("assert ", "Failed:"))'
 tests = ["tests/test_mutate.py"]
 note = "an assertion whose message pytest prefixes with AssertionError is read as an error"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/metrics/blocks.py"
+old = "    zero = any(note.startswith(ASSUMED_ZERO) for note in part.notes)"
+new = "    zero = bool(part.notes)"
+tests = ["tests/test_blocks.py"]
+note = "any note, a derived one included, is read as an assumed zero"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/report.py"
+old = "        elif note == DERIVED_SUM:\n            texts.append(BY_SUM)"
+new = "        elif note == DERIVED_SUM:\n            texts.append(BY_IDENTITY)"
+tests = ["tests/test_report.py"]
+note = "a sum of rows is footnoted as an identity"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/report.py"
+old = "        elif note == DERIVED_IDENTITY:\n            texts.append(BY_IDENTITY)\n"
+new = ""
+tests = ["tests/test_report.py"]
+note = "the identity note of a quarter of a derived total is no longer footnoted"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/latest.py"
+old = "    return replace(val, inputs=(f\"{fact.line_item}@{role}{fact.fiscal_year}\",),\n"
+new = "    return replace(val, inputs=(f\"{fact.line_item}@{role}{fact.fiscal_year}\",), notes=(*val.notes, \"derived:identity\"),\n"
+tests = ["tests/test_latest.py", "tests/test_golden_latest.py"]
+note = "latest adds the derived note a second time, and to every figure"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/calc.py"
+old = "    if how.startswith(\"accounting identity\"):\n        return DERIVED_IDENTITY\n    if how.startswith(\"sum of \"):\n        return DERIVED_SUM\n"
+new = "    if how.startswith(\"accounting identity\"):\n        return DERIVED_SUM\n    if how.startswith(\"sum of \"):\n        return DERIVED_IDENTITY\n"
+tests = ["tests/test_calc.py"]
+note = "an identity is called a sum and a sum an identity"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/calc.py"
+old = "    derived = (_derived_note(str(how)),) if how and fact.value is not None else ()"
+new = "    derived = (_derived_note(str(how)),) if how else ()"
+tests = ["tests/test_calc.py"]
+note = "a derived figure the engine refused (no value) carries the note"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/calc.py"
+old = "    raise ValueError(f\"unknown derivation: {how!r}\")"
+new = "    return DERIVED_SUM"
+tests = ["tests/test_calc.py"]
+note = "a derivation the engine does not know is printed as a sum of rows"

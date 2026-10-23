@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
-from valor.calc import Grid, Val, calc, missing
+from valor.calc import ASSUMED_ZERO, Grid, Val, calc, missing
 from valor.chart import load_chart
 from valor.model import NOT_TAGGED, Flag
 
@@ -29,7 +29,9 @@ def invested_capital_lines(*, with_leases: bool = False) -> tuple[str, ...]:
 
 
 def _judged(part: Val) -> Val:
-    return replace(part, flags=part.flags | {Flag.JUDGEMENT}) if part.notes else part
+    # only an assumed zero is a judgement; a note that the figure was derived is not
+    zero = any(note.startswith(ASSUMED_ZERO) for note in part.notes)
+    return replace(part, flags=part.flags | {Flag.JUDGEMENT}) if zero else part
 
 
 def financial_debt(g: Grid, y: int) -> Val:

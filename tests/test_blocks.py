@@ -228,3 +228,14 @@ def test_the_current_debt_that_holds_the_leases_also_keeps_them_from_being_added
     got = leases(g, 2023)
     assert got.value == 0 and "leases_inside_debt" in got.notes and Flag.JUDGEMENT in got.flags
     assert leases(g, 2022).value == 20  # the year before, the usual concept
+
+
+def test_a_derived_debt_component_is_not_a_judgement_but_an_assumed_zero_still_is():
+    sum_of_rows = "sum of the reported short-term debt rows of the balance sheet"
+    g = grid({"st_debt": {2023: C(20, detail={"derived": sum_of_rows})}, "lt_debt": {2023: C(80)}},
+             years=[2023])
+    debt = financial_debt(g, 2023)
+    assert debt.value == 100 and Flag.JUDGEMENT not in debt.flags
+    assert debt.notes == ("derived:sum",)  # said, but it is no guess
+    zero = grid({"st_debt": {2023: C(None)}, "lt_debt": {2023: C(80)}}, years=[2023])
+    assert Flag.JUDGEMENT in financial_debt(zero, 2023).flags

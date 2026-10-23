@@ -478,9 +478,13 @@ def test_a_figure_the_engine_computed_says_so_beside_its_mark_never_a_plain_offi
     assert figure(half, "millions", notes) == "8,0 ✓ [4]"
     by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a quarter of a derived total
     assert figure(by_identity, "millions", notes) == "9,0 ✓ [1]"
+    by_sum = cell(4_000_000) | {"notes": ["derived:sum"]}  # a metric built on a sum of rows
+    assert figure(by_sum, "millions", notes) == "4,0 ✓ [2]"
     assert notes.items == ["calculada por identidad contable",
                            "calculada como suma de filas del balance", "calculada: 9M − 6M",
                            "calculada: 6M − 3M"]
+    mixed = cell(2_000_000) | {"notes": ["derived:identity", "derived:sum"]}
+    assert figure(mixed, "millions", Notes()) == "2,0 ✓ [1]"  # one footnote that says both
 
 
 def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_one_neither():

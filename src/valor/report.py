@@ -15,6 +15,7 @@ from collections.abc import Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
+from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM
 from valor.marks import BASIS_UNKNOWN, mark_of
 from valor.model import Status
 
@@ -94,8 +95,6 @@ KINDS: dict[str, tuple[Decimal, int, str]] = {
     # a negative net debt is net cash: shown as such, with its absolute value
     "net_millions": (MILLION, 1, ""), "net_times": (Decimal(1), 1, "x")}
 NET_CASH = "Caja neta"
-ASSUMED_ZERO = "assumed_zero:"
-DERIVED = "derived:"  # the note of an interim figure the engine computed (``latest``)
 DIFFERENCE = re.compile(r"derived:(\d+)m-(\d+)m")  # a quarter as one year-to-date less another
 NO_PRINCIPAL = "lease_principal_not_tagged"  # the note of ``capex.lease_principal``
 NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
@@ -128,8 +127,10 @@ def _computed(cell: dict[str, Any]) -> list[str]:
     for note in cell.get("notes", ()):
         if difference := DIFFERENCE.fullmatch(note):
             texts.append(f"calculada: {difference[1]}M − {difference[2]}M")
-        elif note.startswith(DERIVED):
+        elif note == DERIVED_IDENTITY:
             texts.append(BY_IDENTITY)
+        elif note == DERIVED_SUM:
+            texts.append(BY_SUM)
     how = (cell.get("detail") or {}).get("derived")
     if how:
         texts.append(BY_IDENTITY if str(how).startswith("accounting identity") else BY_SUM)

@@ -19,8 +19,16 @@ from valor.chart import Chart, load_chart
 from valor.marks import MARKET, caveats, mark_of
 from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
 
-__all__ = ["LABEL_COLLISION", "MARKET", "Grid", "NotMeaningful", "Val", "assumed_zero", "calc",
-           "div", "from_fact", "missing", "weakest"]
+__all__ = ["ASSUMED_ZERO", "DERIVED_IDENTITY", "DERIVED_SUM", "LABEL_COLLISION", "MARKET", "Grid",
+           "NotMeaningful", "Val", "assumed_zero", "calc", "div", "from_fact", "missing", "weakest"]
+
+# The note of a line the filer does not tag, taken as 0 (``Grid.opt``).
+ASSUMED_ZERO = "assumed_zero:"
+# The notes of a figure the engine computed from the filer's other lines (``detail.derived`` of the
+# stored fact): by an accounting identity (total liabilities, gross profit, net profit) or as a sum
+# of balance-sheet rows (short-term debt). Every figure built from one inherits the note.
+DERIVED_IDENTITY = "derived:identity"
+DERIVED_SUM = "derived:sum"
 
 # The year a label collision displaced (Plan 1 leaves it ``missing``/``no_filing_for_year`` with
 # ``detail.label_collision``): a hole in the middle of the series, not a short history.
@@ -92,7 +100,9 @@ def from_fact(fact: Fact, name: str | None = None) -> Val:
     if _displaced(fact):
         return Val(name, None, fact.status, LABEL_COLLISION, caveats(fact),
                    detail={LABEL_COLLISION: fact.detail[LABEL_COLLISION]})
-    return Val(name, fact.value, fact.status, fact.reason, caveats(fact),
+    how = (fact.detail or {}).get("derived")
+    derived = (_derived_note(str(how)),) if how and fact.value is not None else ()
+    return Val(name, fact.value, fact.status, fact.reason, caveats(fact), notes=derived,
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 
 
@@ -101,7 +111,17 @@ def missing(name: str, reason: str, status: Status = Status.MISSING) -> Val:
 
 
 def assumed_zero(name: str, what: str) -> Val:
-    return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"assumed_zero:{what}",))
+    return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"{ASSUMED_ZERO}{what}",))
+
+
+def _derived_note(how: str) -> str:
+    """The note of a derived figure, from how the engine derived it. A derivation this does not know is
+    an error, not a guess: it would be printed as something it is not."""
+    if how.startswith("accounting identity"):
+        return DERIVED_IDENTITY
+    if how.startswith("sum of "):
+        return DERIVED_SUM
+    raise ValueError(f"unknown derivation: {how!r}")
 
 
 def _null_from(name: str, culprit: Val) -> Val:
