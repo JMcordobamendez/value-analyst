@@ -6128,3 +6128,59 @@ old = "(name == \"prior_year_to_date\" or ytd > QUARTER)"
 new = "(name == \"prior_year_to_date\" or ytd > 2 * QUARTER)"
 tests = ["tests/test_latest.py"]
 note = "final m1: the prior quarter is checked only from nine months on"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = 'record.msg = redact(_QUERY_SECRET.sub(r"\1=<redacted>", record.getMessage()), [])'
+new = 'record.msg = redact(record.getMessage(), [])'
+tests = ["tests/test_http.py"]
+note = "the filter leaves the api key in the line"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = "    silence_http_logging()  # somebody may have lowered the level since the import\n"
+new = ""
+tests = ["tests/test_http.py"]
+note = "a real request does not reset the level"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = "        logging.getLogger(name).setLevel(logging.WARNING)"
+new = "        logging.getLogger(name).setLevel(logging.INFO)"
+tests = ["tests/test_http.py"]
+note = "the libraries are left at INFO"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = "    if not any(isinstance(f, RedactingFilter) for f in log.filters):\n        log.addFilter(RedactingFilter())"
+new = "    log.addFilter(RedactingFilter())"
+tests = ["tests/test_http.py"]
+note = "a filter is added on every call"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = "        record.args = ()\n"
+new = ""
+tests = ["tests/test_http.py"]
+note = "the original arguments are formatted again over the redacted message"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/quote.py"
+old = "    silence_http_logging()  # the URL holds the key: whoever lowered the log level cannot print it\n"
+new = ""
+tests = ["tests/test_http.py"]
+note = "the quote request does not reset the level somebody lowered"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = "record.msg = redact(_QUERY_SECRET.sub(r\"\\1=<redacted>\", record.getMessage()), [])"
+new = "record.msg = _QUERY_SECRET.sub(r\"\\1=<redacted>\", record.getMessage())"
+tests = ["tests/test_http.py"]
+note = "the filter leaves a contact e-mail in the line"

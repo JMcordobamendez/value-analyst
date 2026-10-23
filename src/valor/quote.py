@@ -36,6 +36,8 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from valor.http import silence_http_logging
+
 TOLERANCE = Decimal("0.01")
 MAX_DATE_GAP_DAYS = 3
 URL_AV = "https://www.alphavantage.co/query"
@@ -296,6 +298,7 @@ def confirm_by_hand(price: Decimal, price_date: date, currency: str, source: str
 def http_get(url: str) -> bytes:
     """GET with no cache: a quote must be of now, and the URL holds the key, which a cache file
     would keep. Only the kind of failure and the HTTP status are reported, never the URL."""
+    silence_http_logging()  # the URL holds the key: whoever lowered the log level cannot print it
     try:
         r = httpx.get(url, timeout=30.0)
     except httpx.HTTPError as exc:

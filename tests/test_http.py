@@ -1,8 +1,12 @@
+import logging
 from datetime import date, timedelta
 
+import httpx
 import pytest
 
+from valor import http as valor_http
 from valor.http import CachedFetcher, FetchError, OfflineMiss, SourceRefused, seed_cache
+from valor.quote import http_get
 
 
 class FakeNet:
@@ -272,3 +276,62 @@ def test_a_refusal_raised_by_the_transport_stays_a_source_refused(tmp_path):
     with pytest.raises(SourceRefused) as info:  # the pipeline stops on the class, not the text
         f.get("https://x/a")
     assert "jane@example.com" not in str(info.value) and "<redacted>" in str(info.value)
+
+
+def _mock_client():
+    return httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b"x")))
+
+
+def test_importing_the_fetcher_keeps_the_http_libraries_quiet():
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.DEBUG)  # what a verbose configuration does
+    valor_http.silence_http_logging()
+    assert logging.getLogger("httpx").level == logging.WARNING
+    assert logging.getLogger("httpcore").level == logging.WARNING
+
+
+def test_a_real_request_resets_the_level_somebody_lowered(monkeypatch):
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, content=b"x"))
+    logging.getLogger("httpx").setLevel(logging.DEBUG)
+    valor_http._httpx_transport("https://example.test/q", {})
+    assert logging.getLogger("httpx").level == logging.WARNING
+
+
+def test_the_quote_request_resets_the_level_too(monkeypatch):
+    """``fetch_quote`` can be used without the CLI, hence without anyone having imported the fetcher
+    first: the request that carries the key keeps the libraries quiet on its own."""
+    seen = []
+
+    def get(url, **kwargs):
+        seen.append(logging.getLogger("httpx").level)
+        return httpx.Response(200, content=b"x")
+
+    monkeypatch.setattr(httpx, "get", get)
+    logging.getLogger("httpx").setLevel(logging.DEBUG)
+    assert http_get("https://example.test/query?apikey=SECRET123") == b"x"
+    assert seen == [logging.WARNING]
+
+
+def test_httpx_log_lines_never_carry_the_api_key_even_if_the_level_is_raised(caplog):
+    valor_http.silence_http_logging()
+    with caplog.at_level(logging.INFO, logger="httpx"):  # raises the level: the filter is the barrier
+        _mock_client().get("https://example.test/q?function=X&apikey=SECRET123&symbol=KO")
+    assert "HTTP Request: GET https://example.test/q" in caplog.text  # it did log the request
+    assert "SECRET123" not in caplog.text
+    assert "apikey=<redacted>&symbol=KO" in caplog.text  # the rest of the line stays readable
+
+
+def test_httpx_log_lines_never_carry_an_email(caplog):
+    valor_http.silence_http_logging()
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        _mock_client().get("https://example.test/q?contact=jane@example.com")
+    assert "HTTP Request: GET https://example.test/q" in caplog.text  # it did log the request
+    assert "jane@example.com" not in caplog.text
+
+
+def test_silencing_twice_does_not_stack_filters():
+    valor_http.silence_http_logging()
+    valor_http.silence_http_logging()
+    mine = [f for f in logging.getLogger("httpx").filters
+            if isinstance(f, valor_http.RedactingFilter)]
+    assert len(mine) == 1

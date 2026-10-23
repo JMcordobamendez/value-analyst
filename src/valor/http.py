@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -47,7 +49,33 @@ def cache_key(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:40]
 
 
+_QUERY_SECRET = re.compile(r"(?i)\b(apikey|api_key|access_token|token)=[^&\s\"']+")
+
+
+class RedactingFilter(logging.Filter):
+    """httpx logs the full URL of every request at INFO, and the Alpha Vantage URL carries the key in
+    its query. Whatever the level somebody sets, the line that leaves has no key and no e-mail."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = redact(_QUERY_SECRET.sub(r"\1=<redacted>", record.getMessage()), [])
+        record.args = ()
+        return True
+
+
+def silence_http_logging() -> None:
+    """Keep httpx and httpcore at WARNING and put the redacting filter on httpx (once)."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    log = logging.getLogger("httpx")
+    if not any(isinstance(f, RedactingFilter) for f in log.filters):
+        log.addFilter(RedactingFilter())
+
+
+silence_http_logging()
+
+
 def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
+    silence_http_logging()  # somebody may have lowered the level since the import
     try:
         r = httpx.get(url, headers=headers, timeout=60.0, follow_redirects=True)
     except httpx.HTTPError as exc:
