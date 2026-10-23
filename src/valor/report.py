@@ -15,7 +15,7 @@ from collections.abc import Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
-from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM
+from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
 from valor.marks import BASIS_UNKNOWN, mark_of
 from valor.model import Status
 
@@ -101,6 +101,7 @@ NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el 
                      "arrendamientos financieros y se toma como 0")
 BY_IDENTITY = "calculada por identidad contable"
 BY_SUM = "calculada como suma de filas del balance"
+USES = "usa una cifra "  # a metric that rests on a derived line is not itself derived
 UNIT_KIND = {"currency": "millions", "per_share": "plain", "shares": "millions"}
 
 
@@ -124,16 +125,17 @@ def _computed(cell: dict[str, Any]) -> list[str]:
     as a year-to-date less the previous one, or a line the filer does not print that its other
     lines imply (an accounting identity, a sum of rows). Each kind once."""
     texts = []
+    how = (cell.get("detail") or {}).get("derived")
+    own = derived_note(str(how)) if how else None  # the derived line itself
     for note in cell.get("notes", ()):
         if difference := DIFFERENCE.fullmatch(note):
             texts.append(f"calculada: {difference[1]}M − {difference[2]}M")
-        elif note == DERIVED_IDENTITY:
-            texts.append(BY_IDENTITY)
-        elif note == DERIVED_SUM:
-            texts.append(BY_SUM)
-    how = (cell.get("detail") or {}).get("derived")
-    if how:
-        texts.append(BY_IDENTITY if str(how).startswith("accounting identity") else BY_SUM)
+        elif note == DERIVED_IDENTITY and note != own:
+            texts.append(USES + BY_IDENTITY)
+        elif note == DERIVED_SUM and note != own:
+            texts.append(USES + BY_SUM)
+    if own:
+        texts.append(BY_IDENTITY if own == DERIVED_IDENTITY else BY_SUM)
     return list(dict.fromkeys(texts))
 
 

@@ -374,7 +374,7 @@ def test_the_report_comparison_shows_the_euro_figures_of_the_hand_calculation(bu
         if ticker == "WMT":  # Walmart prints no gross profit: the engine computed it
             assert shown.startswith(margin + " ["), ticker
             assert note_text(compare, "Margen bruto", HEADERS[ticker]) == (
-                "calculada por identidad contable")
+                "usa una cifra calculada por identidad contable")
         else:
             assert shown == margin, ticker
     assert footnote_of(compare, "PER", HEADERS["KO"]) == "missing_input:price(quote_not_stored)"

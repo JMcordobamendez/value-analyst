@@ -555,8 +555,8 @@ note = "a company with no debt and zero interest is treated as a gap"
 [[mutation]]
 task = 7
 file = "src/valor/metrics/blocks.py"
-old = 'return replace(part, flags=part.flags | {Flag.JUDGEMENT}) if part.notes else part'
-new = 'return part'
+old = '    return replace(part, flags=part.flags | {Flag.JUDGEMENT}) if zero else part'
+new = '    return part'
 tests = ["tests/test_blocks.py"]
 note = "an assumed-zero debt component loses its judgement flag"
 
@@ -5334,9 +5334,9 @@ note = "the 10-Q of another period is accepted as the source of a quarterly figu
 
 [[mutation]]
 task = 18
-file = "src/valor/latest.py"
-old = '    notes = (*val.notes, DERIVED_NOTE) if "derived" in fact.detail else val.notes'
-new = '    notes = val.notes'
+file = "src/valor/calc.py"
+old = '    derived = (derived_note(str(how)),) if how and fact.value is not None else ()'
+new = '    derived = ()'
 tests = ["tests/test_latest.py", "tests/test_golden_latest.py"]
 note = "a derived interim figure looks filed: no derived note on the cell"
 
@@ -5972,7 +5972,7 @@ note = "I5: the year-to-date difference names its months the wrong way round"
 [[mutation]]
 task = "final"
 file = "src/valor/report.py"
-old = '        elif note.startswith(DERIVED):'
+old = '        elif note == DERIVED_IDENTITY and note != own:'
 new = '        elif False:'
 tests = ["tests/test_report.py", "tests/test_report_golden.py"]
 note = "I5: the derived:identity note of an interim figure is not read"
@@ -5988,7 +5988,7 @@ note = "I5: detail.derived of an account is not read"
 [[mutation]]
 task = "final"
 file = "src/valor/report.py"
-old = '        texts.append(BY_IDENTITY if str(how).startswith("accounting identity") else BY_SUM)'
+old = '        texts.append(BY_IDENTITY if own == DERIVED_IDENTITY else BY_SUM)'
 new = '        texts.append(BY_IDENTITY)'
 tests = ["tests/test_report.py", "tests/test_report_golden.py"]
 note = "I5: a sum of rows is called an identity"
@@ -6348,15 +6348,15 @@ note = "any note, a derived one included, is read as an assumed zero"
 [[mutation]]
 task = "p3-3"
 file = "src/valor/report.py"
-old = "        elif note == DERIVED_SUM:\n            texts.append(BY_SUM)"
-new = "        elif note == DERIVED_SUM:\n            texts.append(BY_IDENTITY)"
+old = "            texts.append(USES + BY_SUM)"
+new = "            texts.append(USES + BY_IDENTITY)"
 tests = ["tests/test_report.py"]
 note = "a sum of rows is footnoted as an identity"
 
 [[mutation]]
 task = "p3-3"
 file = "src/valor/report.py"
-old = "        elif note == DERIVED_IDENTITY:\n            texts.append(BY_IDENTITY)\n"
+old = "        elif note == DERIVED_IDENTITY and note != own:\n            texts.append(USES + BY_IDENTITY)\n"
 new = ""
 tests = ["tests/test_report.py"]
 note = "the identity note of a quarter of a derived total is no longer footnoted"
@@ -6380,8 +6380,8 @@ note = "an identity is called a sum and a sum an identity"
 [[mutation]]
 task = "p3-3"
 file = "src/valor/calc.py"
-old = "    derived = (_derived_note(str(how)),) if how and fact.value is not None else ()"
-new = "    derived = (_derived_note(str(how)),) if how else ()"
+old = "    derived = (derived_note(str(how)),) if how and fact.value is not None else ()"
+new = "    derived = (derived_note(str(how)),) if how else ()"
 tests = ["tests/test_calc.py"]
 note = "a derived figure the engine refused (no value) carries the note"
 
@@ -6392,3 +6392,35 @@ old = "    raise ValueError(f\"unknown derivation: {how!r}\")"
 new = "    return DERIVED_SUM"
 tests = ["tests/test_calc.py"]
 note = "a derivation the engine does not know is printed as a sum of rows"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/report.py"
+old = "            texts.append(USES + BY_IDENTITY)"
+new = "            texts.append(BY_IDENTITY)"
+tests = ["tests/test_report.py", "tests/test_golden_peers.py"]
+note = "a metric that uses an identity-derived line says it is itself calculated by identity"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/report.py"
+old = "        elif note == DERIVED_SUM and note != own:"
+new = "        elif note == DERIVED_SUM:"
+tests = ["tests/test_report.py"]
+note = "a derived line says it uses a sum of rows as well as being one"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/report.py"
+old = "    return list(dict.fromkeys(texts))"
+new = "    return list(dict.fromkeys(texts))[:1]"
+tests = ["tests/test_report.py"]
+note = "a cell with two kinds of derived figure keeps only the first footnote text"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/report.py"
+old = "    own = derived_note(str(how)) if how else None  # the derived line itself"
+new = "    own = (DERIVED_SUM if how else None)  # the derived line itself"
+tests = ["tests/test_report.py"]
+note = "the report classifies a derivation on its own, so an unknown one prints as a sum"

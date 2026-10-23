@@ -186,7 +186,8 @@ def test_the_price_ratios_are_those_of_valor_metrics(report):
 
 
 @pytest.mark.parametrize("name", ["AAPL", "KO"])
-def test_the_financial_debt_metric_says_it_is_a_sum_of_rows_in_every_year(report, name):
+def test_the_financial_debt_metric_says_it_uses_a_sum_of_rows_in_every_year(report, name):
     solidity = report[0][name]["tables"]["metrics_solidity"]
     debt = footnotes(solidity, "| Deuda financiera |")
-    assert len(debt) == 9 and set(debt) == {"calculada como suma de filas del balance"}
+    assert len(debt) == 9 and set(debt) == {
+        "usa una cifra calculada como suma de filas del balance"}

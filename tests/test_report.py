@@ -461,6 +461,7 @@ def zero_cell(*lines):
 
 
 IDENTITY = "accounting identity: gross profit = revenue - cost of sales"
+SUM_ROWS = "sum of the reported short-term debt rows of the balance sheet"
 NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
                      "arrendamientos financieros y se toma como 0")
 
@@ -477,14 +478,35 @@ def test_a_figure_the_engine_computed_says_so_beside_its_mark_never_a_plain_offi
     half = cell(8_000_000) | {"notes": ["derived:6m-3m"]}
     assert figure(half, "millions", notes) == "8,0 ✓ [4]"
     by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a quarter of a derived total
-    assert figure(by_identity, "millions", notes) == "9,0 ✓ [1]"
+    assert figure(by_identity, "millions", notes) == "9,0 ✓ [5]"
     by_sum = cell(4_000_000) | {"notes": ["derived:sum"]}  # a metric built on a sum of rows
-    assert figure(by_sum, "millions", notes) == "4,0 ✓ [2]"
+    assert figure(by_sum, "millions", notes) == "4,0 ✓ [6]"
     assert notes.items == ["calculada por identidad contable",
                            "calculada como suma de filas del balance", "calculada: 9M − 6M",
-                           "calculada: 6M − 3M"]
+                           "calculada: 6M − 3M",
+                           "usa una cifra calculada por identidad contable",
+                           "usa una cifra calculada como suma de filas del balance"]
     mixed = cell(2_000_000) | {"notes": ["derived:identity", "derived:sum"]}
-    assert figure(mixed, "millions", Notes()) == "2,0 ✓ [1]"  # one footnote that says both
+    both = Notes()
+    assert figure(mixed, "millions", both) == "2,0 ✓ [1]"  # one footnote that says both
+    assert both.items == ["usa una cifra calculada por identidad contable; "
+                          "usa una cifra calculada como suma de filas del balance"]
+
+
+def test_a_derived_line_says_it_is_calculated_and_a_metric_built_on_it_only_says_it_uses_it():
+    notes = Notes()
+    line = cell(3_000_000) | {"notes": ["derived:sum"], "detail": {"derived": SUM_ROWS}}
+    assert figure(line, "millions", notes) == "3,0 ✓ [1]"  # the line itself, with its own note too
+    assert notes.items == ["calculada como suma de filas del balance"]
+    metric = cell(3_000_000) | {"notes": ["derived:sum"]}
+    assert figure(metric, "millions", notes) == "3,0 ✓ [2]"
+    assert notes.items[1] == "usa una cifra calculada como suma de filas del balance"
+
+
+def test_a_derivation_the_engine_does_not_know_is_an_error_in_the_report_too():
+    odd = cell(3_000_000) | {"detail": {"derived": "difference of two rows"}}
+    with pytest.raises(ValueError, match="unknown derivation"):
+        figure(odd, "millions", Notes())
 
 
 def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_one_neither():
@@ -496,6 +518,10 @@ def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_on
     notes = Notes()  # the note and the detail say the same thing: said once
     assert figure(twice, "millions", notes) == "3,0 ✓ [1]"
     assert notes.items == ["calculada por identidad contable"]
+    repeated = cell(3_000_000) | {"notes": ["derived:identity", "derived:identity"]}
+    notes = Notes()
+    assert figure(repeated, "millions", notes) == "3,0 ✓ [1]"
+    assert notes.items == ["usa una cifra calculada por identidad contable"]  # said once
     assert figure(cell(3_000_000), "millions", Notes()) == "3,0 ✓"  # filed: nothing to say
     assert figure(cell(None, reason="x") | {"notes": ["derived:9m-6m"]}, "millions",
                   Notes()) == "— [1]"  # a gap has the reason, not the derivation

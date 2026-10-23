@@ -5,6 +5,7 @@ import pytest
 from metric_support import C, facts_of, grid
 
 from valor.calc import (
+    ASSUMED_ZERO,
     DERIVED_IDENTITY,
     DERIVED_SUM,
     LABEL_COLLISION,
@@ -14,6 +15,7 @@ from valor.calc import (
     Val,
     assumed_zero,
     calc,
+    derived_note,
     div,
     from_fact,
     missing,
@@ -326,16 +328,20 @@ def test_a_derived_figure_the_engine_refused_has_no_value_and_so_no_derived_note
 def test_every_derivation_the_engine_has_is_classified_and_an_unknown_one_is_an_error():
     from valor import derive
 
-    hows = [getattr(derive, name) for name in dir(derive) if name.endswith("_HOW")]
+    hows = {name: getattr(derive, name) for name in dir(derive) if name.endswith("_HOW")}
     assert len(hows) == 4
-    for how in hows:
+    kinds = {name: derived_note(how) for name, how in hows.items()}
+    assert sorted(kinds.values()) == [DERIVED_IDENTITY] * 3 + [DERIVED_SUM]
+    for name, how in hows.items():
         [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": how})}})
-        assert from_fact(fact).notes in ((DERIVED_IDENTITY,), (DERIVED_SUM,))
+        assert from_fact(fact).notes == (kinds[name],)
+    assert [kinds[n] for n in hows if "DEBT" in n] == [DERIVED_SUM]  # the sum of rows is the debt
     [odd] = facts_of({"st_debt": {2023: C(5, detail={"derived": "difference of two rows"})}})
     with pytest.raises(ValueError, match="unknown derivation"):
         from_fact(odd)  # a new derivation must say what it is, not be printed as a sum
 
 
-def test_a_derived_note_is_not_an_assumed_zero():
+def test_a_derived_figure_carries_no_assumed_zero_and_an_assumed_zero_no_derived_note():
+    [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": SUM})}})
+    assert not any(note.startswith(ASSUMED_ZERO) for note in from_fact(fact).notes)
     assert assumed_zero("x", "line@2023").notes == ("assumed_zero:line@2023",)
-    assert not any(note.startswith("assumed_zero:") for note in (DERIVED_IDENTITY, DERIVED_SUM))
