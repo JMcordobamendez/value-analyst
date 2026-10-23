@@ -48,7 +48,9 @@ candidates = [{ concept = "AmortizationOfIntangibleAssets" }]
 [line.amort_other]
 candidates = []
 [line.da_total]
-candidates = [{ concept = "DepreciationDepletionAndAmortization" }, { concept = "DepreciationAndAmortization" }]
+# The last one (Walmart from 2020) also holds accretion: slightly wider, so a judgement (J).
+candidates = [{ concept = "DepreciationDepletionAndAmortization" }, { concept = "DepreciationAndAmortization" },
+              { concept = "DepreciationAmortizationAndAccretionNet", judgement = true }]
 [line.other_operating]
 candidates = [{ concept = "OtherOperatingIncomeExpenseNet" }]
 [line.ebit]
@@ -224,7 +226,9 @@ candidates = [{ concept = "TreasuryStockCommonShares" }, { concept = "TreasurySt
 [line.cfo]
 candidates = [{ concept = "NetCashProvidedByUsedInOperatingActivities" }, { concept = "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations" }]
 [line.sbc]
-candidates = [{ concept = "ShareBasedCompensation" }]
+# The expense of the remuneration note stands in for the cash-flow add-back when that is not
+# tagged (Walmart): a judgement (J).
+candidates = [{ concept = "ShareBasedCompensation" }, { concept = "AllocatedShareBasedCompensationExpense", judgement = true }]
 [line.capex_ppe]
 # The second one covers PP&E and intangibles together: a judgement (J), and the capex of the
 # intangibles is not added to it again (metrics/capex.py, BROAD_CAPEX).
@@ -263,3 +267,8 @@ candidates = [{ concept = "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCa
 candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect" }, { concept = "CashAndCashEquivalentsPeriodIncreaseDecrease" }]
 [line.cash_cf]
 candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents" }]
+# Walmart tags with it the cash it moved to assets held for sale, which is outside the closing
+# total above (the cash roll adds it on the side where it sits). The name says "including", so a
+# filer using it as a total would fail the identity visibly: a judgement (J).
+[line.cash_disposal_group]
+candidates = [{ concept = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations", judgement = true }]

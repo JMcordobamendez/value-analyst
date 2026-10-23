@@ -399,3 +399,44 @@ def test_a_year_before_the_first_filing_is_not_a_tag_so_it_does_not_make_a_judge
              for f in debt_lines()]
     debt = get(derive([*early, *debt_lines(lt_debt_current=500)]), "st_debt")
     assert debt.value == 500 * M and Flag.JUDGEMENT not in debt.flags
+
+
+def gross_lines(**given):
+    return [flow(name, given.get(name)) for name in ("gross_profit", "revenue", "cost_of_sales")]
+
+
+def test_gross_profit_is_revenue_less_cost_of_sales_when_the_filer_tags_no_gross_profit():
+    gross = get(derive(gross_lines(revenue=567_762, cost_of_sales=429_000)), "gross_profit")
+    assert (gross.status, gross.value, gross.concept) == (Status.OFFICIAL, 138_762 * M, None)
+    assert gross.detail["components"] == {"revenue": "567762000000", "cost_of_sales": "429000000000"}
+    assert "gross profit = revenue - cost of sales" in gross.detail["derived"]
+    assert (gross.period_start, gross.period_end) == ("2022-10-01", "2023-09-30")
+
+
+def test_a_gross_profit_the_filer_tags_is_never_replaced_or_derived_without_both_parts():
+    tagged = get(derive(gross_lines(gross_profit=9_000, revenue=567_762, cost_of_sales=429_000)),
+                 "gross_profit")
+    assert tagged.value == 9_000 * M and "derived" not in tagged.detail
+    for given in ({"revenue": 100}, {"cost_of_sales": 60}, {}):
+        gross = get(derive(gross_lines(**given)), "gross_profit")
+        assert (gross.status, gross.value, gross.reason) == (Status.MISSING, None, "not_tagged")
+
+
+def test_a_part_in_conflict_refuses_the_derived_gross_profit():
+    lines = gross_lines(revenue=100)
+    lines[2] = Fact("c", "cost_of_sales", 2023, "2023-09-30", Source.SEC_XBRL, Status.CONFLICT,
+                    period_start="2022-10-01", reason="conflict:concepts")
+    gross = get(derive(lines), "gross_profit")
+    assert (gross.status, gross.value) == (Status.MISSING, None)
+    assert gross.reason == "component_unusable:cost_of_sales"
+
+
+def test_a_derived_flow_replaces_the_untagged_gap_instead_of_sitting_beside_it():
+    # the real gap carries no start date (nothing was read), the derived figure has its period
+    gap = flow("gross_profit", None, start=None)
+    out = derive([gap, flow("revenue", 100), flow("cost_of_sales", 60)])
+    rows = [f for f in out if f.line_item == "gross_profit"]
+    assert len(rows) == 1 and rows[0].value == 40 * M
+    # an untouched gap stays: nothing to derive from, nothing replaced
+    alone = [f for f in derive([gap, flow("revenue", 100)]) if f.line_item == "gross_profit"]
+    assert len(alone) == 1 and alone[0].reason == "not_tagged"

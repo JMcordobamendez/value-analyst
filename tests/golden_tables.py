@@ -90,7 +90,48 @@ COCA_COLA_DEBT = {
     "total_equity": {2023: "27480", 2022: "25826", 2021: "24860", 2020: "21284", 2019: "21098"},
 }
 
-AAPL_CIK, KO_CIK = "320193", "21344"
+# USD millions, fiscal years ended 31 January (fiscal 2023 = the year to 31-01-2023). Walmart Inc.
+# Form 10-K. "Net sales" is the revenue the engine uses (total revenues add membership income).
+WALMART = {
+    "revenue": {2023: "605881", 2022: "567762", 2021: "555233", 2020: "519926", 2019: "510329"},
+    "cost_of_sales": {2023: "463721", 2022: "429000", 2021: "420315", 2020: "394605",
+                      2019: "385301"},
+    "net_profit": {2023: "11292", 2022: "13940", 2021: "13706", 2020: "15201", 2019: "7179"},
+    "net_profit_attrib": {2023: "11680", 2022: "13673", 2021: "13510", 2020: "14881",
+                          2019: "6670"},
+    "total_assets": {2023: "243197", 2022: "244860", 2021: "252496", 2020: "236495",
+                     2019: "219295"},
+    "equity_attrib": {2023: "76693", 2022: "83253", 2021: "80925", 2020: "74669", 2019: "72496"},
+    "total_equity": {2023: "83754", 2022: "91891", 2021: "87531", 2020: "81552", 2019: "79634"},
+    "temporary_equity": {2023: "237"},
+    "cfo": {2023: "28841", 2022: "24181", 2021: "36074", 2020: "25255", 2019: "27753"},
+    "capex_ppe": {2023: "-16857", 2022: "-13106", 2021: "-10264", 2020: "-10705", 2019: "-10344"},
+    "da_total": {2023: "10945", 2022: "10658", 2021: "11152", 2020: "10987", 2019: "10678"},
+}
+# Printed as three rows: Walmart has no single short-term debt line, nor total liabilities.
+WALMART_DEBT = {
+    "st_borrowings_total": {2023: "372", 2022: "410", 2021: "224", 2020: "575", 2019: "5225"},
+    "lt_debt_current": {2023: "4191", 2022: "2803", 2021: "3115", 2020: "5362", 2019: "1876"},
+    "lt_debt": {2023: "34649", 2022: "34864", 2021: "41194", 2020: "43714", 2019: "43520"},
+}
+# 2019 is printed as capital leases (729, 6,683) and, in the same report, a dash on the finance
+# lease rows: two concepts of the same rank with two values, resolved by an override in the test.
+WALMART_LEASES = {
+    "lease_current": {2020: "511", 2019: "729"},
+    "lease_noncurrent": {2020: "4307", 2019: "6683"},
+}
+WALMART_CASH = {
+    "cash_cf": {2023: "8841", 2022: "14834", 2021: "17788", 2020: "9515", 2019: "7756"},
+    "net_change_cash": {2023: "-5993", 2022: "-4802", 2021: "10121", 2020: "1759"},
+}
+# The row that closes the cash roll in 2021 and 2022: cash moved to (from) assets held for sale.
+WALMART_RECLASS = {"cash_reclassified_held_for_sale": {2022: "1848", 2021: "-1848"}}
+# Diluted EPS as the latest report prints it (after the 3-for-1 split of February 2024) and as
+# the reports before the split printed it (the engine divides these by 3).
+WALMART_EPS = {2024: "1.91", 2023: "1.42", 2022: "1.62"}
+WALMART_EPS_PRINTED = {2020: "5.19", 2019: "2.26"}
+
+AAPL_CIK, KO_CIK, WMT_CIK = "320193", "21344", "104169"
 
 # The row label each line carries in the statements, so a figure cannot be "found" in another
 # row that happens to print the same number. (ticker, line) first, then the line alone.
@@ -121,6 +162,28 @@ ROW_LABELS = {
     ("KO", "other_investing"): r"^other investing activities$",
     ("KO", "cfi"): r"^net cash provided by \(used in\) investing activities$",
     ("AAPL", "other_investing"): r"^other$",
+    ("WMT", "net_profit"): r"^consolidated net income$",
+    ("WMT", "net_profit_attrib"): r"^consolidated net income attributable to walmart$",
+    ("WMT", "cost_of_sales"): r"^cost of sales$",
+    ("WMT", "equity_attrib"): r"^total walmart shareholders.? equity$",
+    ("WMT", "temporary_equity"): r"^redeemable noncontrolling interest$",
+    ("WMT", "cfo"): r"^net cash provided by operating activities$",
+    ("WMT", "capex_ppe"): r"^payments for property and equipment$",
+    ("WMT", "da_total"): r"^depreciation and amortization$",
+    ("WMT", "st_borrowings_total"): r"^short-term borrowings$",
+    ("WMT", "lt_debt_current"): r"^long-term debt due within one year$",
+    ("WMT", "lt_debt"): r"^long-term debt$",
+    ("WMT", "lease_current"):
+        r"^(capital lease and financing|finance lease) obligations due within one year$",
+    ("WMT", "lease_noncurrent"):
+        r"^long-term (capital lease and financing|finance lease) obligations$",
+    ("WMT", "cash_cf"): r"^cash, cash equivalents and restricted cash at end of year$",
+    ("WMT", "net_change_cash"):
+        r"^net increase \(decrease\) in cash, cash equivalents and restricted cash$",
+    ("WMT", "cash_reclassified_held_for_sale"): r"^change in cash and cash equivalents reclassified",
+    ("WMT", "eps_diluted"): r"^diluted net income per common share attributable to walmart$",
+    ("WMT", "eps_diluted_as_printed"):
+        r"^diluted net income per common share attributable to walmart$",
 }
 
 # The statement each line is read from, and the headings the verifier can find it under.
@@ -136,10 +199,21 @@ STATEMENT_KIND.update({
     "term_debt_noncurrent": "balance", "loans_and_notes_payable": "balance",
     "current_maturities": "balance", "long_term_debt": "balance", "total_equity": "balance",
 })
+STATEMENT_KIND.update({  # Walmart (task 16): the lines the Apple and Coca-Cola tables did not bring
+    "total_equity": "balance", "temporary_equity": "balance", "st_borrowings_total": "balance",
+    "lt_debt_current": "balance", "lt_debt": "balance", "lease_current": "balance",
+    "lease_noncurrent": "balance",
+    "da_total": "cash", "cash_cf": "cash", "net_change_cash": "cash",
+    "cash_reclassified_held_for_sale": "cash",
+    "eps_diluted_as_printed": "income",
+})
 STATEMENT_HEADINGS = {
-    "income": r"^CONSOLIDATED STATEMENTS? OF (OPERATIONS|INCOME|EARNINGS)$",
-    "balance": r"^CONSOLIDATED BALANCE SHEETS?$",
-    "cash": r"^CONSOLIDATED STATEMENTS? OF CASH FLOWS$",
+    # Case-insensitive and open at both ends: Walmart and Micron print "Consolidated Statements of
+    # Income" in mixed case, and a 10-Q "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)".
+    # "...OF COMPREHENSIVE INCOME" and "...OF STOCKHOLDERS EQUITY" still do not match.
+    "income": r"(?i)CONSOLIDATED STATEMENTS? OF (OPERATIONS|INCOME|EARNINGS)",
+    "balance": r"(?i)CONSOLIDATED BALANCE SHEETS?",
+    "cash": r"(?i)CONSOLIDATED STATEMENTS? OF CASH FLOWS",
 }
 
 
@@ -190,3 +264,10 @@ def cells() -> Iterator[Cell]:
     for line, by_year in APPLE_RESTATED.items():
         for year, value in by_year.items():
             yield Cell("AAPL", AAPL_CIK, line, year, value, False, restated=True)
+    for table in (WALMART, WALMART_DEBT, WALMART_LEASES, WALMART_CASH, WALMART_RECLASS):
+        for line, by_year in table.items():
+            for year, value in by_year.items():
+                yield Cell("WMT", WMT_CIK, line, year, value, False)
+    for line, by_year in (("eps_diluted", WALMART_EPS), ("eps_diluted_as_printed", WALMART_EPS_PRINTED)):
+        for year, value in by_year.items():
+            yield Cell("WMT", WMT_CIK, line, year, value, True)

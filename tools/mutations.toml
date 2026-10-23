@@ -5052,3 +5052,43 @@ old = 'found = list(self._pair(line))'
 new = 'found = [self._pair(line)[0]]'
 tests = ["tests/test_latest.py"]
 note = "a derived quarter looks at the concept of its whole only"
+
+[[mutation]]
+task = 16
+file = "src/valor/integrity.py"
+old = '(-1, "cash_disposal_group", -1), '
+new = ''
+tests = ["tests/test_integrity.py"]
+note = "the disposal-group cash of the opening balance is forgotten"
+
+[[mutation]]
+task = 16
+file = "src/valor/integrity.py"
+old = 'optional=("cash_disposal_group",)),'
+new = 'optional=()),'
+tests = ["tests/test_integrity.py"]
+note = "a filer without a disposal group can no longer have its cash roll checked"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = '_GROSS_PROFIT_HOW, revenue.value - cost.value)'
+new = '_GROSS_PROFIT_HOW, revenue.value + cost.value)'
+tests = ["tests/test_derive.py"]
+note = "gross profit adds the cost of sales"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = 'elif _needs(f) and (key[0], f.period_end, f.line_item) in derived_lines:'
+new = 'elif False:'
+tests = ["tests/test_derive.py"]
+note = "a derived flow leaves its untagged gap behind"
+
+[[mutation]]
+task = 16
+file = "src/valor/data/mapping_us_gaap.toml"
+old = '{ concept = "DepreciationAmortizationAndAccretionNet", judgement = true }'
+new = '{ concept = "DepreciationAmortizationAndAccretionNet" }'
+tests = ["tests/test_chart.py"]
+note = "the wider amortisation concept loses its judgement mark"

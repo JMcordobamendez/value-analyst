@@ -257,3 +257,23 @@ def test_find_statement_row_reads_a_heading_wrapped_in_bold_inside_a_font_elemen
                                  b"BALANCE SHEETS and explained at length in the notes "
                                  b"to the statements that follow it")
     assert find_statement_row(long_sentence, "13,205") is None
+
+
+def test_a_statement_heading_matches_whatever_its_case_or_a_condensed_prefix():
+    from golden_tables import STATEMENT_HEADINGS
+
+    for kind, printed in (("income", "Consolidated Statements of Income"),
+                          ("income", "CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)"),
+                          ("balance", "Condensed Consolidated Balance Sheets (Unaudited)"),
+                          ("cash", "Consolidated Statements of Cash Flows")):
+        assert re.search(STATEMENT_HEADINGS[kind], printed), (kind, printed)
+    for printed in ("CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME",
+                    "CONSOLIDATED STATEMENTS OF STOCKHOLDERS EQUITY"):
+        assert not any(re.search(pattern, printed) for pattern in STATEMENT_HEADINGS.values())
+    assert not re.search(STATEMENT_HEADINGS["cash"], "CONSOLIDATED BALANCE SHEETS")
+
+
+def test_every_line_of_the_golden_tables_has_a_statement_to_be_read_from():
+    from golden_tables import STATEMENT_KIND
+
+    assert {c.line for c in cells()} <= set(STATEMENT_KIND)

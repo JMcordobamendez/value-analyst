@@ -94,4 +94,5 @@ lines = [
   { id = "fx_effect", statement = "cf", kind = "flow", unit = "currency", label = "FX effect on cash" },
   { id = "net_change_cash", statement = "cf", kind = "flow", unit = "currency", label = "Net change in cash" },
   { id = "cash_cf", statement = "cf", kind = "instant", unit = "currency", label = "Cash incl. restricted (cash-flow statement)" },
+  { id = "cash_disposal_group", statement = "cf", kind = "instant", unit = "currency", label = "Cash of a disposal group, outside the cash-flow total" },
 ]

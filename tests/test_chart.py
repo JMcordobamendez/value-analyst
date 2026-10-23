@@ -109,7 +109,8 @@ def test_the_only_condition_left_gates_net_income_for_the_profit():
 
 def test_the_chart_has_the_mezzanine_line_and_maps_it_total_first():
     chart, mapping = load_us_gaap()
-    assert len(chart.lines) == 88  # 84 + commercial paper, two short-term borrowings, current LTD
+    # 84 + commercial paper, two short-term borrowings, current LTD + the cash of a disposal group
+    assert len(chart.lines) == 89
     te = chart.line("temporary_equity")
     assert (te.statement, te.kind, te.unit) == ("bs", "instant", "currency")
     assert [c.concept for c in mapping.for_line("temporary_equity")] == [
@@ -175,7 +176,7 @@ CASH_OUTFLOWS = {"capex_ppe", "capex_intangibles", "acquisitions", "other_invest
     "da_total", "cfo", "sbc", "capex_ppe", "capex_intangibles", "acquisitions", "disposals",
     "other_investing", "cfi", "dividends_paid", "buybacks", "share_issuance", "debt_issued",
     "debt_repaid", "lease_principal_paid", "interest_paid", "cff", "fx_effect", "net_change_cash",
-    "cash_cf"])
+    "cash_cf", "cash_disposal_group"])
 def test_every_candidate_of_a_cash_flow_line_has_the_sign_of_its_direction(line_id):
     _, mapping = load_us_gaap()
     expected = -1 if line_id in CASH_OUTFLOWS else 1
@@ -186,7 +187,7 @@ def test_the_cash_flow_lines_are_exactly_the_ones_pinned_above():
     chart, mapping = load_us_gaap()
     cf = {x.id for x in chart.lines if x.statement == "cf"}
     negative = {x.id for x in chart.lines if any(c.sign == -1 for c in mapping.for_line(x.id))}
-    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 20
+    assert negative == CASH_OUTFLOWS and CASH_OUTFLOWS <= cf and len(cf) == 21
 
 
 def test_noncurrent_lease_liability_synonyms_are_tied_like_the_current_ones():
@@ -430,3 +431,17 @@ def test_the_two_totals_of_interest_are_judgement_fallbacks_after_the_plain_conc
     assert got == [("us-gaap:InterestExpense", False), ("us-gaap:InterestExpenseDebt", False),
                    ("us-gaap:InterestExpenseNonoperating", True),
                    ("us-gaap:InterestAndDebtExpense", True)]
+
+
+def test_the_disposal_group_cash_is_a_line_and_the_wider_concepts_walmart_needs_are_judgements():
+    chart, mapping = load_us_gaap()
+    line = chart.line("cash_disposal_group")
+    assert (line.statement, line.kind, line.unit) == ("cf", "instant", "currency")
+    [only] = mapping.for_line("cash_disposal_group")
+    assert only.concept.endswith("IncludingDisposalGroupAndDiscontinuedOperations") and only.judgement
+    amortisation = [(c.concept, c.judgement) for c in mapping.for_line("da_total")]
+    assert amortisation[-1] == ("us-gaap:DepreciationAmortizationAndAccretionNet", True)
+    assert not any(judgement for _, judgement in amortisation[:-1])
+    assert [(c.concept, c.judgement) for c in mapping.for_line("sbc")] == [
+        ("us-gaap:ShareBasedCompensation", False),
+        ("us-gaap:AllocatedShareBasedCompensationExpense", True)]

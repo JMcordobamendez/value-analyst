@@ -640,3 +640,33 @@ def test_rechecking_corrected_inputs_drops_the_mark_a_previous_run_left():
     assert outcome(results, "bs_balance") == PASS
     assert {f.status for f in again} == {Status.OFFICIAL}
     assert all("failed_identities" not in f.detail for f in again)
+
+
+def walmart_cash(*, disposal=1_848):
+    """Walmart in USD millions: 9,515 + 10,121 less 1,848 reclassified to held for sale = 17,788,
+    then 17,788 - 4,802 + 1,848 back = 14,834. The 1,848 is outside the total it tags as closing."""
+    facts = (statement(2020, cash_cf=9_515 * M)
+             + statement(2021, cash_cf=17_788 * M, net_change_cash=10_121 * M)
+             + statement(2022, cash_cf=14_834 * M, net_change_cash=-4_802 * M)
+             + [untagged("cash_disposal_group", 2020), untagged("cash_disposal_group", 2022)])
+    if disposal is not None:
+        facts += statement(2021, cash_disposal_group=disposal * M)
+    else:
+        facts += [untagged("cash_disposal_group", 2021)]
+    return facts
+
+
+def test_cash_that_sat_in_a_disposal_group_closes_the_roll_on_the_side_where_it_is():
+    marked, results = check_integrity(walmart_cash(), CHART, MAPPING)
+    assert outcome(results, "cf_cash_roll", 2021) == PASS
+    assert outcome(results, "cf_cash_roll", 2022) == PASS  # the group is in the opening balance
+    assert {f.status for f in marked if f.value is not None} == {Status.OFFICIAL}
+
+
+def test_without_that_cash_both_years_fail_and_a_wrong_amount_fails_too():
+    for facts in (walmart_cash(disposal=None), walmart_cash(disposal=1_000)):
+        marked, results = check_integrity(facts, CHART, MAPPING)
+        assert outcome(results, "cf_cash_roll", 2021) == FAIL
+        assert outcome(results, "cf_cash_roll", 2022) == FAIL
+        assert {f.status for f in marked if f.fiscal_year == 2022 and f.value is not None} == {
+            Status.OFFICIAL_INCONSISTENT}

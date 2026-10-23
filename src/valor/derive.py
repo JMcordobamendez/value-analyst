@@ -1,6 +1,6 @@
 """Lines the filer does not tag but that its own reported lines imply.
 
-Three derivations, all recorded on the figure (``detail.derived`` and ``detail.components``) and
+Four derivations, all recorded on the figure (``detail.derived`` and ``detail.components``) and
 all run AFTER the integrity checks, so a derived total can never count as passing an identity:
 
 * ``st_debt``: the short-term borrowings plus the current maturities of long-term debt, the rows
@@ -14,6 +14,8 @@ all run AFTER the integrity checks, so a derived total can never count as passin
   minorities, an accounting identity, only when the filer tags both parts but no consolidated
   total (``ProfitLoss``), which is what a filer with minorities that reports only the two shares
   looks like (Walmart).
+* ``gross_profit``: revenue minus cost of sales, an accounting identity, when the filer tags both
+  but no gross profit (Walmart prints no such row).
 
 A component the filer does not tag in ANY period of its data (annual and interim together: a
 tagging habit is one fact) is simply not part of the sum. One it tags in other periods but not
@@ -46,6 +48,7 @@ _LIABILITIES_HOW = ("accounting identity: total liabilities and equity - total e
                     " - temporary equity")
 _NET_PROFIT_HOW = ("accounting identity: net profit attributable + profit attributable to"
                    " minorities")
+_GROSS_PROFIT_HOW = "accounting identity: gross profit = revenue - cost of sales"
 
 
 def _state(fact: Fact | None) -> str:
@@ -189,6 +192,17 @@ def _net_profit(by_line: dict[str, Fact], template: Fact) -> Fact | None:
                   attributable.value + minorities.value)  # type: ignore[union-attr, operator]
 
 
+def _gross_profit(by_line: dict[str, Fact], template: Fact) -> Fact | None:
+    revenue, cost = by_line.get("revenue"), by_line.get("cost_of_sales")
+    if _state(revenue) == "absent" or _state(cost) == "absent":
+        return None
+    for name, part in (("revenue", revenue), ("cost_of_sales", cost)):
+        if _state(part) == "unusable":
+            return _refused("gross_profit", template, f"component_unusable:{name}")
+    return _build("gross_profit", [("revenue", revenue), ("cost_of_sales", cost)],  # type: ignore[list-item]
+                  _GROSS_PROFIT_HOW, revenue.value - cost.value)  # type: ignore[union-attr, operator]
+
+
 def derive(facts: Iterable[Fact], elsewhere: Iterable[Fact] = ()) -> list[Fact]:
     """The same facts with the derivable gaps filled in. A period is one group (its start and
     end), so annual and interim figures, balances and flows are derived apart. ``elsewhere`` are
@@ -208,7 +222,8 @@ def derive(facts: Iterable[Fact], elsewhere: Iterable[Fact] = ()) -> list[Fact]:
         template = next(iter(by_line.values()))
         for line, build in (("st_debt", lambda b, t=template: _short_term_debt(b, t, tagged)),
                             ("total_liabilities", lambda b, t=template: _total_liabilities(b, t)),
-                            ("net_profit", lambda b, t=template: _net_profit(b, t))):
+                            ("net_profit", lambda b, t=template: _net_profit(b, t)),
+                            ("gross_profit", lambda b, t=template: _gross_profit(b, t))):
             if not _needs(by_line.get(line)):
                 continue
             derived = build(by_line)
@@ -218,11 +233,14 @@ def derive(facts: Iterable[Fact], elsewhere: Iterable[Fact] = ()) -> list[Fact]:
 
     out: list[Fact] = []
     placed: set[tuple[bool, str | None, str, str]] = set()
+    derived_lines = {(interim, end, line) for interim, _, end, line in made}
     for f in facts:
         key = (Flag.INTERIM in f.flags, f.period_start, f.period_end, f.line_item)
         if key in made:
             out.append(made[key])
             placed.add(key)
+        elif _needs(f) and (key[0], f.period_end, f.line_item) in derived_lines:
+            continue  # the gap of a flow has no start date: the derived figure replaces it
         else:
             out.append(f)
     out.extend(fact for key, fact in made.items() if key not in placed)
