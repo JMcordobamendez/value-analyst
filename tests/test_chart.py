@@ -437,6 +437,7 @@ def test_the_disposal_group_cash_is_a_line_and_the_wider_concepts_walmart_needs_
     chart, mapping = load_us_gaap()
     line = chart.line("cash_disposal_group")
     assert (line.statement, line.kind, line.unit) == ("cf", "instant", "currency")
+    assert line.label == "Cash of a disposal group (outside the cash-flow total)"
     [only] = mapping.for_line("cash_disposal_group")
     assert only.concept.endswith("IncludingDisposalGroupAndDiscontinuedOperations") and only.judgement
     amortisation = [(c.concept, c.judgement) for c in mapping.for_line("da_total")]

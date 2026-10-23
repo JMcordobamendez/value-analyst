@@ -334,8 +334,8 @@ def test_a_line_omitted_for_a_reason_other_than_not_tagged_names_the_reason():
     stub["lines"].append({"line_item": "pension", "label": "Pension", "statement": "bs",
                           "unit": "currency", "values": {"2022": cell(None, reason="not_tagged")}})
     assert tables_bs_tail(stub) == (
-        "- Sin dato en ningún año: Short-term debt, Marketable securities "
-        "(ambiguous_concept:us-gaap:MarketableSecurities), Pension")
+        "- Sin dato en ningún año: Short-term debt; Marketable securities "
+        "(ambiguous_concept:us-gaap:MarketableSecurities); Pension")
 
 
 def tables_bs_tail(stub):
@@ -547,8 +547,15 @@ def test_an_omitted_line_names_each_distinct_reason_once_in_order_of_appearance(
                       line("two", "not_tagged")]
     stub["lines"].append({"line_item": "three", "label": "three", "statement": "bs", "unit": "currency",
                           "values": {"2022": None, "2023": cell(None, reason="beta")}})
-    assert "- Sin dato en ningún año: Short-term debt, one (zeta; alpha), two, three (beta)\n" in (
+    assert "- Sin dato en ningún año: Short-term debt; one (zeta; alpha); two; three (beta)\n" in (
         accounts_tables(stub)["accounts_bs"])
+
+
+def test_the_omitted_lines_are_split_by_semicolons_because_labels_contain_commas():
+    stub = accounts_stub()
+    stub["lines"].append({"line_item": "capex_intangibles", "label": "Capex, intangibles",
+                          "statement": "bs", "unit": "currency", "values": {"2022": None, "2023": None}})
+    assert tables_bs_tail(stub) == "- Sin dato en ningún año: Short-term debt; Capex, intangibles"
 
 
 def test_the_income_statement_of_exactly_2017_and_2018_carries_the_asc_606_note():

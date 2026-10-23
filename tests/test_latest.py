@@ -735,3 +735,19 @@ def test_pieces_on_different_concepts_keep_their_exact_basis_reason_not_the_doub
     mixed = run(rows, yearly=annual_with(capex_intangibles=[-1, -2, -3]))["ltm"]["lines"]["capex"]
     assert mixed["value"] is None and "ltm_basis_differs:concept" in mixed["reason"]
     assert DOUBLE not in mixed["reason"]
+
+
+def test_a_flow_without_its_length_is_a_gap_with_a_reason_never_an_error_or_a_guessed_quarter():
+    # a refused derivation of the gross profit used to leave a gap with a period and no `months`
+    nameless = Fact("c", "gross_profit", 2022, "2022-03-31", Source.SEC_XBRL, Status.MISSING,
+                    period_start="2022-01-01", reason="component_unusable:cost_of_sales",
+                    flags=(Flag.INTERIM,))
+    # a valued flow without its length cannot be placed either: not read as three months
+    valued = replace(flow("net_profit_attrib", "Q1", 7), detail={})
+    rows = [flow("revenue", "Q1", 100), flow("revenue", "PQ1", 90), nameless, valued]
+    out = run(rows, balance=False)
+    assert out["available"] is True
+    for name in ("gross_profit", "net_profit_attrib"):
+        cell = line(out, "quarter", name)
+        assert cell.get("value") is None and cell.get("reason") == "period_length_unknown", name
+    assert line(out, "quarter", "revenue").get("value") == D(100)

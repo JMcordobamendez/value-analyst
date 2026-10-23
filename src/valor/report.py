@@ -233,7 +233,7 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
                 continue
             kind = UNIT_KIND[line["unit"]]
             rows.append([line["label"], *(figure(c, kind, notes) for c in cells)])
-        extra = [f"Sin dato en ningún año: {', '.join(omitted)}"] if omitted else []
+        extra = [f"Sin dato en ningún año: {'; '.join(omitted)}"] if omitted else []
         if statement == "is":  # the balance and the cash flow do not measure revenue
             check = accounts.get("share_count_check", "ok")
             if check != "ok":  # the ✓ of a per-share line would overstate it

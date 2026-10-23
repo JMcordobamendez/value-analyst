@@ -5124,3 +5124,51 @@ old = 'omitted.append(_omitted_name(line["label"], cells))'
 new = 'omitted.append(_omitted_name(line["line_item"], cells))'
 tests = ["tests/test_report.py"]
 note = "the note of omitted lines prints the raw line id"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = 'detail={k: v for k, v in template.detail.items() if k == "months"})'
+new = 'detail={})'
+tests = ["tests/test_derive.py"]
+note = "a refused derived interim flow loses its months"
+
+[[mutation]]
+task = 16
+file = "src/valor/derive.py"
+old = '        detail["months"] = first.detail["months"]'
+new = '        detail["months"] = 3'
+tests = ["tests/test_derive.py"]
+note = "a derived interim flow is always a quarter"
+
+[[mutation]]
+task = 16
+file = "src/valor/latest.py"
+old = 'return NO_LENGTH if self.ix.unplaced(line, self.end, self.tolerance) else NOT_REPORTED'
+new = 'return NOT_REPORTED'
+tests = ["tests/test_latest.py"]
+note = "a flow without its length is said not reported instead of its own reason"
+
+[[mutation]]
+task = 16
+file = "src/valor/latest.py"
+old = '              and "months" in f.detail]'
+new = '              and True]'
+tests = ["tests/test_latest.py"]
+note = "a valued flow without its length is read as if it were placed"
+
+[[mutation]]
+task = 16
+file = "src/valor/report.py"
+old = '''f"Sin dato en ningún año: {'; '.join(omitted)}"'''
+new = '''f"Sin dato en ningún año: {', '.join(omitted)}"'''
+tests = ["tests/test_report.py"]
+note = "omitted lines are split by commas that labels contain"
+
+[[mutation]]
+task = 16
+file = "src/valor/data/chart.toml"
+old = 'label = "Cash of a disposal group (outside the cash-flow total)"'
+new = 'label = "Cash of a disposal group, outside the cash-flow total"'
+tests = ["tests/test_chart.py"]
+note = "the label of the disposal group cash gets a comma again"

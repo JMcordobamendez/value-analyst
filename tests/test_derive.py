@@ -470,3 +470,39 @@ def test_a_tagged_figure_of_another_period_with_the_same_end_survives_a_derived_
                   flow("revenue", 300, **quarter), flow("cost_of_sales", 200, **quarter)])
     values = sorted(f.value for f in out if f.line_item == "gross_profit")
     assert values == [100 * M, 500 * M]
+
+
+def test_a_derived_interim_flow_keeps_a_six_month_length_not_a_quarter():
+    half = dict(start="2023-04-01", end="2023-09-30", flags=(Flag.INTERIM,))
+
+    def six(line, millions):
+        return replace(flow(line, millions, **half), detail={"months": 6})
+
+    [gross] = [f for f in derive([six("gross_profit", None), six("revenue", 500), six("cost_of_sales", 300)])
+               if f.line_item == "gross_profit"]
+    assert gross.value == 200 * M and gross.detail["months"] == 6
+
+
+def test_a_refused_derivation_of_an_interim_flow_still_carries_its_months():
+    quarter = dict(start="2023-07-01", end="2023-09-30", flags=(Flag.INTERIM,))
+
+    def part(line, millions):
+        return replace(flow(line, millions, **quarter), detail={"months": 3})
+
+    conflict = replace(part("cost_of_sales", None), status=Status.CONFLICT, reason="conflict:concepts")
+    out = derive([part("gross_profit", None), part("revenue", 300), conflict])
+    [gross] = [f for f in out if f.line_item == "gross_profit"]
+    assert (gross.status, gross.reason) == (Status.MISSING, "component_unusable:cost_of_sales")
+    assert gross.detail == {"months": 3}
+    six = dict(start="2023-04-01", end="2023-09-30", flags=(Flag.INTERIM,))
+    template = replace(flow("revenue", 1, **six), detail={"months": 6})
+    refused = _refused_for_test(template)
+    assert refused.detail == {"months": 6}
+    plain = _refused_for_test(flow("revenue", 1))  # an annual flow has no months to copy
+    assert plain.detail == {}
+
+
+def _refused_for_test(template):
+    from valor.derive import _refused
+
+    return _refused("gross_profit", template, "component_unusable:x")

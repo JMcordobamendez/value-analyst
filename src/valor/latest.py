@@ -29,6 +29,7 @@ from valor.store import Company, QuoteRow
 
 NO_INTERIM = "no interim report after the last annual report"
 NOT_REPORTED = "not_reported_in_period"
+NO_LENGTH = "period_length_unknown"  # a flow that does not say how many months it covers
 QUARTER = 3  # months
 YEAR = timedelta(days=365)
 QUARTER_DAYS = timedelta(days=91)
@@ -99,9 +100,19 @@ class Index:
 
     def __init__(self, facts: list[Fact]):
         self.flows: dict[tuple[str, int], list[Fact]] = defaultdict(list)
+        self.nameless: dict[str, list[Fact]] = defaultdict(list)  # flows with no length: unplaceable
         for f in facts:
-            if f.period_start is not None:
+            if f.period_start is None:
+                continue
+            if "months" in f.detail:
                 self.flows[(f.line_item, f.detail["months"])].append(f)
+            else:
+                self.nameless[f.line_item].append(f)
+
+    def unplaced(self, line: str, target: date, tolerance: int) -> bool:
+        """Is there a flow of this line near the period whose length nobody gave?"""
+        return any(abs((_day(f.period_end) - target).days) <= tolerance
+                   for f in self.nameless.get(line, []))
 
     def near(self, line: str, months: int, target: date, tolerance: int) -> Fact | None:
         found = [f for f in self.flows.get((line, months), [])
@@ -151,13 +162,16 @@ class Slice:
             return _piece(found, self.role, name)
         if self.kind == "quarter" and self.ytd > QUARTER:
             return self._derived(line, name)
-        return missing(name, NOT_REPORTED)
+        return missing(name, self._absent(line))
+
+    def _absent(self, line: str) -> str:
+        return NO_LENGTH if self.ix.unplaced(line, self.end, self.tolerance) else NOT_REPORTED
 
     def _derived(self, line: str, name: str) -> Val:
         """The quarter as year-to-date minus the previous year-to-date, on one basis only."""
         whole, part = self._pair(line)
         if whole is None:
-            return missing(name, NOT_REPORTED)
+            return missing(name, self._absent(line))
         if part is None:
             return missing(name, f"derived_needs:{self.ytd - QUARTER}_months_to_date")
         role = ("prior_" if self.side == "prior" else "") + "ytd"
@@ -369,7 +383,8 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     head: dict[str, Any] = {"company": company.name, "currency": company.currency}
     lag = (company.detail or {}).get("xbrl_lag")
     interim = [f for f in interim if Flag.INTERIM in f.flags]
-    valued = [f for f in interim if f.period_start is not None and f.value is not None]
+    valued = [f for f in interim if f.period_start is not None and f.value is not None
+              and "months" in f.detail]  # a figure that does not say its length cannot be placed
     if not valued:
         return {**head, "available": False, "note": NO_INTERIM,
                 **({"xbrl_lag": lag, "warnings": _warnings(company, None)} if lag else {})}

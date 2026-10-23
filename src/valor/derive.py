@@ -106,7 +106,8 @@ def _refused(line: str, template: Fact, why: str) -> Fact:
     return Fact(company_id=template.company_id, line_item=line, fiscal_year=template.fiscal_year,
                 period_end=template.period_end, source=template.source, status=Status.MISSING,
                 period_start=template.period_start, reason=why,
-                flags=tuple(f for f in template.flags if f == Flag.INTERIM))
+                flags=tuple(f for f in template.flags if f == Flag.INTERIM),
+                detail={k: v for k, v in template.detail.items() if k == "months"})
 
 
 BORROWINGS = ("st_borrowings_total", "commercial_paper", "st_borrowings_other")
