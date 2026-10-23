@@ -45,6 +45,9 @@ SYNTHETIC_YEAR = 9999
 INTERIM_LABEL = "interim"
 # Closing cash of the previous year is not among the interim figures: not run, and said so.
 NEVER_CHECKED = "cf_cash_roll"
+# A figure the engine computed from an accounting identity (Walmart's gross profit) is not one the
+# report prints: it must not look filed.
+DERIVED_NOTE = "derived:identity"
 DEBT_LINES = ("st_debt", "lt_debt")
 DEBT_UNTAGGED = "debt_untagged_in_interim"
 
@@ -75,7 +78,8 @@ def _piece(fact: Fact, role: str, name: str | None = None) -> Val:
     val = from_fact(fact, name)
     if not val.inputs:
         return val
-    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",),
+    notes = (*val.notes, DERIVED_NOTE) if "derived" in fact.detail else val.notes
+    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",), notes=notes,
                    detail={"sources": [_source(fact)]})
 
 
@@ -290,6 +294,21 @@ def _rekeyed(facts: list[Fact]) -> list[Fact]:
                     flags=tuple(x for x in f.flags if x != Flag.INTERIM)) for f in facts]
 
 
+def _say_derived(detail: str, derived: set[str]) -> str:
+    """``missing input: gross_profit (interim)`` for a line left out because it is derived reads
+    ``derived, not read: gross_profit``: the figure is there, it just proves nothing."""
+    head = "missing input: "
+    if not detail.startswith(head):
+        return detail
+    entries = detail[len(head):].split(", ")
+    lines = [entry.split(" (")[0] for entry in entries]
+    parts = [head + ", ".join(e for e, ln in zip(entries, lines, strict=True) if ln not in derived)
+             ] if any(ln not in derived for ln in lines) else []
+    if any(ln in derived for ln in lines):
+        parts.append("derived, not read: " + ", ".join(ln for ln in lines if ln in derived))
+    return "; ".join(parts)
+
+
 def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
                  ) -> tuple[dict[int, Fact], list[dict[str, Any]]]:
     """The accounting identities of one interim period; a statement that fails marks its
@@ -301,8 +320,9 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
             for f, m in zip(facts, marked, strict=True) if m.status != f.status}
     _, results = check_integrity(_rekeyed([f for f in facts if "derived" not in f.detail]),
                                  chart, mapping)
+    derived = {f.line_item for f in facts if "derived" in f.detail}
     return swap, [_relabel({"period": name, "identity": r.identity, "outcome": r.outcome,
-                            "detail": r.detail}) for r in results
+                            "detail": _say_derived(r.detail, derived)}) for r in results
                            if r.identity != NEVER_CHECKED]
 
 
@@ -420,7 +440,7 @@ def latest(company: Company, annual: list[Fact], interim: list[Fact], quote: Quo
     now_q, before_q = slices["quarter", "current"], slices["quarter", "prior"]
     now_y, before_y = slices["ytd", "current"], slices["ytd", "prior"]
     of_period = [f for f in valued if _day(f.period_end) == end]
-    reported = [f for f in of_period if "derived" not in f.detail] or of_period  # not a derived one
+    reported = [f for f in of_period if "derived" not in f.detail]  # never a derived figure
     report = max(reported, key=lambda f: (f.detail.get("filed") or "", f.document or ""))
 
     last = g.years[-1]

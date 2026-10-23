@@ -93,6 +93,11 @@ def test_the_hand_sums_follow_from_the_printed_columns():
            - printed(WMT_Q2, line, "6M prior")
            for line in ("revenue", "cost_of_sales", "ebit", "net_profit_attrib", "cfo")}
     assert WALMART_LTM["revenue"] * M == wmt["revenue"]
+    assert WALMART_LTM["ebit"] * M == wmt["ebit"]
+    assert WALMART_LTM["net_profit_attrib"] * M == wmt["net_profit_attrib"]
+    capex = -(annual(WALMART_FY2026, "capex_ppe", 2026) + printed(WMT_Q2, "capex_ppe", "6M")
+              - printed(WMT_Q2, "capex_ppe", "6M prior"))
+    assert WALMART_LTM["capex"] * M == capex
     assert WALMART_LTM["gross_profit"] * M == wmt["revenue"] - wmt["cost_of_sales"]
     assert WALMART_LTM["cfo"] * M == wmt["cfo"]
     assert WALMART_LTM["fcf_before_split"] == WALMART_LTM["cfo"] - WALMART_LTM["capex"]
@@ -229,6 +234,7 @@ def test_coca_cola_has_a_first_quarter_and_no_year_to_date(capsys, tmp_path):
     assert "derived:" not in " ".join(cell(out, "quarter", "cfo").get("notes", []))
     for line, millions in KO_LTM.items():
         assert ltm(out, line) == millions * M, line
+    assert value(out["balance_sheet"]["total_assets"]) == printed(KO_Q1, "total_assets", "end")
 
 
 def test_a_negative_prior_quarter_makes_the_change_not_meaningful_and_the_ltm_still_adds(
@@ -248,3 +254,18 @@ def test_micron_has_no_report_after_its_last_annual_one(capsys, tmp_path):
     assert out["available"] is False
     assert out["note"] == "no interim report after the last annual report"
     assert "quarter" not in out and "ltm" not in out
+
+
+def test_walmart_gross_profit_says_it_is_derived_wherever_it_is_shown(capsys, tmp_path):
+    out = latest_of(capsys, tmp_path, "WMT")
+    # revenue less cost of sales is not a figure the 10-Q prints: it must not look filed
+    for part, side in (("quarter", "current"), ("quarter", "prior"), ("year_to_date", "current"),
+                       ("year_to_date", "prior")):
+        assert "derived:identity" in cell(out, part, "gross_profit", side)["notes"], (part, side)
+        assert "derived:identity" not in cell(out, part, "revenue", side).get("notes", [])
+    assert "derived:identity" in out["ltm"]["lines"]["gross_profit"]["notes"]
+    assert "derived:identity" not in out["ltm"]["lines"]["revenue"].get("notes", [])
+    # ...and the identity names the input as derived, not as missing
+    detail = {(i["period"], i["identity"]): i["detail"] for i in out["identities"]}
+    for period in ("quarter", "year_to_date"):
+        assert detail[(period, "is_gross_profit")] == "derived, not read: gross_profit"

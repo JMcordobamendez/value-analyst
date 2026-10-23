@@ -37,7 +37,10 @@ Every figure of `tests/golden_tables.py`, with the filing it was read from. Gene
 filing itself; do not edit by hand. "Fiscal-year 10-K" is the report for that year; a comparative
 column of a later 10-K is used only when the original is not found there (restated or re-based);
 a cell marked restated is looked up only two years on, where the latest report prints it. A line
-`name@period-end/column` is a quarterly figure, read in the 10-Q of that period end.
+`name@period-end/column` is a quarterly figure, read in the 10-Q of that period end. In the filing
+column an annual row names no form (`accession (period end)`) and a quarterly row starts with
+`10-Q `; the FY of a quarterly row is the calendar year of its period end (Walmart's 10-Q to
+31-07-2026 shows 2026 although the engine calls that fiscal 2027).
 
 | Ticker | Line | FY | Value | Filing (form, accession, period end) | Statement | Row |
 |---|---|---|---|---|---|---|

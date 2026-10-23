@@ -829,3 +829,27 @@ def test_the_report_is_never_a_derived_figure_that_names_several_documents():
     rows = [f for f in interim() if (f.line_item, f.period_start) != ("gross_profit", "2022-01-01")]
     out = run([*rows, mixed])
     assert out["report"]["document"] == "0000000000-22-000003"
+
+
+def test_a_derived_figure_carries_the_note_and_the_identity_names_it_as_derived_not_missing():
+    rows = [f for f in interim() if f.line_item != "gross_profit"]
+    rows += [flow("gross_profit", "N", 130, **DERIVED), flow("gross_profit", "Q", 48, **DERIVED)]
+    out = run(rows)
+    assert "derived:identity" in line(out, "quarter", "gross_profit")["notes"]
+    assert "derived:identity" in line(out, "year_to_date", "gross_profit")["notes"]
+    assert "derived:identity" not in line(out, "quarter", "revenue").get("notes", [])
+    detail = {(i["period"], i["identity"]): i["detail"] for i in out["identities"]}
+    assert detail[("quarter", "is_gross_profit")] == "derived, not read: gross_profit"
+    # a line that is really missing keeps the old wording
+    gone = run([f for f in interim() if f.line_item != "gross_profit"])
+    said = {(i["period"], i["identity"]): i["detail"] for i in gone["identities"]}
+    assert said[("quarter", "is_gross_profit")].startswith("missing input: gross_profit")
+
+
+def test_two_filings_of_the_same_date_the_greater_accession_is_the_report():
+    a = replace(flow("revenue", "N", 330), document="0000000000-22-000005")
+    b = replace(flow("ebit", "N", 50), document="0000000000-22-000009")
+    rows = [f for f in interim() if (f.line_item, f.period_start) not in (
+        ("revenue", "2022-01-01"), ("ebit", "2022-01-01"))]
+    assert run([*rows, a, b])["report"]["document"] == "0000000000-22-000009"
+    assert run([*rows, b, a])["report"]["document"] == "0000000000-22-000009"

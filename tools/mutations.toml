@@ -5107,7 +5107,7 @@ file = "src/valor/derive.py"
 old = '_PERIOD_KEYS = ("months", "cumulative", "form", "filing_fp", "filed")'
 new = '_PERIOD_KEYS = ("cumulative", "form", "filing_fp", "filed")'
 tests = ["tests/test_derive.py"]
-note = "a derived interim flow loses its months and valor latest raises KeyError"
+note = "a derived interim flow loses its months: the period is no longer placed by its length"
 
 [[mutation]]
 task = 16
@@ -5271,7 +5271,7 @@ note = "a derived figure of a failing statement is left looking clean"
 [[mutation]]
 task = 18
 file = "src/valor/latest.py"
-old = '    reported = [f for f in of_period if "derived" not in f.detail] or of_period  # not a derived one'
+old = '    reported = [f for f in of_period if "derived" not in f.detail]  # never a derived figure'
 new = '    reported = of_period'
 tests = ["tests/test_latest.py"]
 note = "a figure derived from two filings can become the report of the period"
@@ -5347,3 +5347,35 @@ old = '        elif cell and quarterly and match[3] != cell.period_end:'
 new = '        elif False:'
 tests = ["tests/test_golden_sources.py"]
 note = "the 10-Q of another period is accepted as the source of a quarterly figure"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = '    notes = (*val.notes, DERIVED_NOTE) if "derived" in fact.detail else val.notes'
+new = '    notes = val.notes'
+tests = ["tests/test_latest.py", "tests/test_golden_latest.py"]
+note = "a derived interim figure looks filed: no derived note on the cell"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = '        parts.append("derived, not read: " + ", ".join(ln for ln in lines if ln in derived))'
+new = '        parts.append("missing input: " + ", ".join(ln for ln in lines if ln in derived))'
+tests = ["tests/test_latest.py", "tests/test_golden_latest.py"]
+note = "the identity calls a derived input missing instead of derived, not read"
+
+[[mutation]]
+task = 18
+file = "src/valor/latest.py"
+old = 'report = max(reported, key=lambda f: (f.detail.get("filed") or "", f.document or ""))'
+new = 'report = max(reported, key=lambda f: (f.detail.get("filed") or "",))'
+tests = ["tests/test_latest.py"]
+note = "two filings of one date: the report depends on the order of the rows"
+
+[[mutation]]
+task = 18
+file = "tools/verify_golden_sources.py"
+old = 'the FY of a quarterly row is the calendar year of its period end'
+new = 'the FY of a quarterly row is its fiscal year'
+tests = ["tests/test_verify_golden_sources.py"]
+note = "the SOURCES.md header no longer says what FY means for a quarterly row"

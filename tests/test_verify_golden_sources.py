@@ -157,3 +157,11 @@ def test_a_quarterly_figure_is_looked_up_only_in_the_10q_of_its_period_end_and_i
     # an annual row of the same run keeps the plain form `accession (date)`
     _, annual, _ = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")], sec)
     assert annual[("revenue", 2021)][4] == "0000999999-21-000001 (2021-09-30)"
+
+
+def test_the_header_says_what_the_form_and_fy_columns_hold_for_annual_and_quarterly_rows(
+        tmp_path, monkeypatch):
+    _, _, out = verify(tmp_path, monkeypatch, [cell("revenue", 2021, "120")])
+    text = out.read_text(encoding="utf-8")
+    assert "an annual row names no form" in text
+    assert "calendar year of its period end" in text
