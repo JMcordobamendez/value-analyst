@@ -121,3 +121,89 @@ a cell marked restated is looked up only two years on, where the latest report p
 | KO | other_investing | 2017 | -80 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Other investing activities |
 | KO | cfi | 2017 | -2312 | 0000021344-20-000006 (2019-12-31) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Net Cash Provided by (Used in) Investing Activities |
 | AAPL | other_investing | 2021 | -385 | 0000320193-23-000106 (2023-09-30) | CONSOLIDATED STATEMENTS OF CASH FLOWS | Other |
+| WMT | revenue | 2023 | 605881 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Income | Net sales |
+| WMT | revenue | 2022 | 567762 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Income | Net sales |
+| WMT | revenue | 2021 | 555233 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Income | Net sales |
+| WMT | revenue | 2020 | 519926 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Income | Net sales |
+| WMT | revenue | 2019 | 510329 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Income | Net sales |
+| WMT | cost_of_sales | 2023 | 463721 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Income | Cost of sales |
+| WMT | cost_of_sales | 2022 | 429000 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Income | Cost of sales |
+| WMT | cost_of_sales | 2021 | 420315 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Income | Cost of sales |
+| WMT | cost_of_sales | 2020 | 394605 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Income | Cost of sales |
+| WMT | cost_of_sales | 2019 | 385301 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Income | Cost of sales |
+| WMT | net_profit | 2023 | 11292 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Income | Consolidated net income |
+| WMT | net_profit | 2022 | 13940 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Income | Consolidated net income |
+| WMT | net_profit | 2021 | 13706 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Income | Consolidated net income |
+| WMT | net_profit | 2020 | 15201 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Income | Consolidated net income |
+| WMT | net_profit | 2019 | 7179 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Income | Consolidated net income |
+| WMT | net_profit_attrib | 2023 | 11680 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Income | Consolidated net income attributable to Walmart |
+| WMT | net_profit_attrib | 2022 | 13673 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Income | Consolidated net income attributable to Walmart |
+| WMT | net_profit_attrib | 2021 | 13510 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Income | Consolidated net income attributable to Walmart |
+| WMT | net_profit_attrib | 2020 | 14881 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Income | Consolidated net income attributable to Walmart |
+| WMT | net_profit_attrib | 2019 | 6670 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Income | Consolidated net income attributable to Walmart |
+| WMT | total_assets | 2023 | 243197 | 0000104169-23-000020 (2023-01-31) | Consolidated Balance Sheets | Total assets |
+| WMT | total_assets | 2022 | 244860 | 0000104169-22-000012 (2022-01-31) | Consolidated Balance Sheets | Total assets |
+| WMT | total_assets | 2021 | 252496 | 0000104169-21-000033 (2021-01-31) | Consolidated Balance Sheets | Total assets |
+| WMT | total_assets | 2020 | 236495 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Total assets |
+| WMT | total_assets | 2019 | 219295 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Total assets |
+| WMT | equity_attrib | 2023 | 76693 | 0000104169-23-000020 (2023-01-31) | Consolidated Balance Sheets | Total Walmart shareholders' equity |
+| WMT | equity_attrib | 2022 | 83253 | 0000104169-22-000012 (2022-01-31) | Consolidated Balance Sheets | Total Walmart shareholders' equity |
+| WMT | equity_attrib | 2021 | 80925 | 0000104169-21-000033 (2021-01-31) | Consolidated Balance Sheets | Total Walmart shareholders' equity |
+| WMT | equity_attrib | 2020 | 74669 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Total Walmart shareholders' equity |
+| WMT | equity_attrib | 2019 | 72496 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Total Walmart shareholders' equity |
+| WMT | total_equity | 2023 | 83754 | 0000104169-23-000020 (2023-01-31) | Consolidated Balance Sheets | Total equity |
+| WMT | total_equity | 2022 | 91891 | 0000104169-22-000012 (2022-01-31) | Consolidated Balance Sheets | Total equity |
+| WMT | total_equity | 2021 | 87531 | 0000104169-21-000033 (2021-01-31) | Consolidated Balance Sheets | Total equity |
+| WMT | total_equity | 2020 | 81552 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Total equity |
+| WMT | total_equity | 2019 | 79634 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Total equity |
+| WMT | temporary_equity | 2023 | 237 | 0000104169-23-000020 (2023-01-31) | Consolidated Balance Sheets | Redeemable noncontrolling interest |
+| WMT | cfo | 2023 | 28841 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| WMT | cfo | 2022 | 24181 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| WMT | cfo | 2021 | 36074 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| WMT | cfo | 2020 | 25255 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| WMT | cfo | 2019 | 27753 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Cash Flows | Net cash provided by operating activities |
+| WMT | capex_ppe | 2023 | -16857 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Cash Flows | Payments for property and equipment |
+| WMT | capex_ppe | 2022 | -13106 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Payments for property and equipment |
+| WMT | capex_ppe | 2021 | -10264 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Cash Flows | Payments for property and equipment |
+| WMT | capex_ppe | 2020 | -10705 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Cash Flows | Payments for property and equipment |
+| WMT | capex_ppe | 2019 | -10344 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Cash Flows | Payments for property and equipment |
+| WMT | da_total | 2023 | 10945 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Cash Flows | Depreciation and amortization |
+| WMT | da_total | 2022 | 10658 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Depreciation and amortization |
+| WMT | da_total | 2021 | 11152 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Cash Flows | Depreciation and amortization |
+| WMT | da_total | 2020 | 10987 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Cash Flows | Depreciation and amortization |
+| WMT | da_total | 2019 | 10678 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Cash Flows | Depreciation and amortization |
+| WMT | st_borrowings_total | 2023 | 372 | 0000104169-23-000020 (2023-01-31) | Consolidated Balance Sheets | Short-term borrowings |
+| WMT | st_borrowings_total | 2022 | 410 | 0000104169-22-000012 (2022-01-31) | Consolidated Balance Sheets | Short-term borrowings |
+| WMT | st_borrowings_total | 2021 | 224 | 0000104169-21-000033 (2021-01-31) | Consolidated Balance Sheets | Short-term borrowings |
+| WMT | st_borrowings_total | 2020 | 575 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Short-term borrowings |
+| WMT | st_borrowings_total | 2019 | 5225 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Short-term borrowings |
+| WMT | lt_debt_current | 2023 | 4191 | 0000104169-23-000020 (2023-01-31) | Consolidated Balance Sheets | Long-term debt due within one year |
+| WMT | lt_debt_current | 2022 | 2803 | 0000104169-22-000012 (2022-01-31) | Consolidated Balance Sheets | Long-term debt due within one year |
+| WMT | lt_debt_current | 2021 | 3115 | 0000104169-21-000033 (2021-01-31) | Consolidated Balance Sheets | Long-term debt due within one year |
+| WMT | lt_debt_current | 2020 | 5362 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Long-term debt due within one year |
+| WMT | lt_debt_current | 2019 | 1876 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Long-term debt due within one year |
+| WMT | lt_debt | 2023 | 34649 | 0000104169-23-000020 (2023-01-31) | Consolidated Balance Sheets | Long-term debt |
+| WMT | lt_debt | 2022 | 34864 | 0000104169-22-000012 (2022-01-31) | Consolidated Balance Sheets | Long-term debt |
+| WMT | lt_debt | 2021 | 41194 | 0000104169-21-000033 (2021-01-31) | Consolidated Balance Sheets | Long-term debt |
+| WMT | lt_debt | 2020 | 43714 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Long-term debt |
+| WMT | lt_debt | 2019 | 43520 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Long-term debt |
+| WMT | lease_current | 2020 | 511 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Finance lease obligations due within one year |
+| WMT | lease_current | 2019 | 729 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Capital lease and financing obligations due within one year |
+| WMT | lease_noncurrent | 2020 | 4307 | 0000104169-20-000011 (2020-01-31) | Consolidated Balance Sheets | Long-term finance lease obligations |
+| WMT | lease_noncurrent | 2019 | 6683 | 0000104169-19-000016 (2019-01-31) | Consolidated Balance Sheets | Long-term capital lease and financing obligations |
+| WMT | cash_cf | 2023 | 8841 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Cash Flows | Cash, cash equivalents and restricted cash at end of year |
+| WMT | cash_cf | 2022 | 14834 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Cash, cash equivalents and restricted cash at end of year |
+| WMT | cash_cf | 2021 | 17788 | 0000104169-21-000033 (2021-01-31) | Consolidated Statements of Cash Flows | Cash, cash equivalents and restricted cash at end of year |
+| WMT | cash_cf | 2020 | 9515 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Cash Flows | Cash, cash equivalents and restricted cash at end of year |
+| WMT | cash_cf | 2019 | 7756 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Cash Flows | Cash, cash equivalents and restricted cash at end of year |
+| WMT | net_change_cash | 2023 | -5993 | 0000104169-23-000020 (2023-01-31) | Consolidated Statements of Cash Flows | Net increase (decrease) in cash, cash equivalents and restricted cash |
+| WMT | net_change_cash | 2022 | -4802 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Net increase (decrease) in cash, cash equivalents and restricted cash |
+| WMT | net_change_cash | 2021 | 10121 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Net increase (decrease) in cash, cash equivalents and restricted cash |
+| WMT | net_change_cash | 2020 | 1759 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Cash Flows | Net increase (decrease) in cash, cash equivalents and restricted cash |
+| WMT | cash_reclassified_held_for_sale | 2022 | 1848 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Change in cash and cash equivalents reclassified from (to) assets held for sale |
+| WMT | cash_reclassified_held_for_sale | 2021 | -1848 | 0000104169-22-000012 (2022-01-31) | Consolidated Statements of Cash Flows | Change in cash and cash equivalents reclassified from (to) assets held for sale |
+| WMT | eps_diluted | 2024 | 1.91 | 0000104169-24-000056 (2024-01-31) | Consolidated Statements of Income | Diluted net income per common share attributable to Walmart |
+| WMT | eps_diluted | 2023 | 1.42 | 0000104169-24-000056 (2024-01-31) | Consolidated Statements of Income | Diluted net income per common share attributable to Walmart |
+| WMT | eps_diluted | 2022 | 1.62 | 0000104169-24-000056 (2024-01-31) | Consolidated Statements of Income | Diluted net income per common share attributable to Walmart |
+| WMT | eps_diluted_as_printed | 2020 | 5.19 | 0000104169-20-000011 (2020-01-31) | Consolidated Statements of Income | Diluted net income per common share attributable to Walmart |
+| WMT | eps_diluted_as_printed | 2019 | 2.26 | 0000104169-19-000016 (2019-01-31) | Consolidated Statements of Income | Diluted net income per common share attributable to Walmart |
