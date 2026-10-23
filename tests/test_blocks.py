@@ -1,8 +1,14 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
 from metric_support import C, grid
 
-from valor.chart import load_chart
+from valor.chart import load_chart, load_us_gaap
+from valor.latest import SYNTHETIC_YEAR, _balance
 from valor.metrics.blocks import (
     capital_employed,
+    debt_interest_reported,
     financial_debt,
     invested_capital,
     leases,
@@ -11,7 +17,8 @@ from valor.metrics.blocks import (
     net_debt_with_noncurrent_securities,
     total_equity,
 )
-from valor.model import Flag, Status
+from valor.metrics.graham import _long_term_debt
+from valor.model import Fact, Flag, Source, Status
 
 Y = [2022, 2023]
 
@@ -239,3 +246,48 @@ def test_a_derived_debt_component_is_not_a_judgement_but_an_assumed_zero_still_i
     assert debt.notes == ("derived:sum",)  # said, but it is no guess
     zero = grid({"st_debt": {2023: C(None)}, "lt_debt": {2023: C(80)}}, years=[2023])
     assert Flag.JUDGEMENT in financial_debt(zero, 2023).flags
+
+
+# interest on debt: a positive amount, a zero, not tagged at all, tagged but unusable (a conflict)
+INTEREST_CASES = [
+    pytest.param(C(7), True, id="interest paid"),
+    pytest.param(C(0), False, id="zero interest"),
+    pytest.param(C(None), False, id="not tagged"),
+    pytest.param(C(None, Status.CONFLICT, reason="conflict:concepts"), True, id="unusable"),
+]
+
+
+@pytest.mark.parametrize("interest, reported", INTEREST_CASES)
+def test_the_filer_reports_interest_on_debt_when_it_is_paid_or_cannot_be_read(interest, reported):
+    g = grid({"revenue": [1, 1], "interest_expense_debt": [interest, interest]}, years=Y)
+    assert debt_interest_reported(g, 2023) is reported
+
+
+def interim_financial_debt(interest):
+    """The debt of an interim balance sheet that tags none, with the last fiscal year's interest."""
+    end = date(2022, 9, 30)
+    at = [Fact("c", "cash", 2022, end.isoformat(), Source.SEC_XBRL, Status.OFFICIAL,
+               value=Decimal(5), unit="USD", currency="USD", concept="us-gaap:Cash",
+               flags=(Flag.INTERIM,))]
+    last_year = {}
+    if interest.value is not None or interest.status != Status.OFFICIAL:
+        last_year["interest_expense_debt"] = Fact(
+            "c", "interest_expense_debt", 2021, "2021-12-31", Source.SEC_XBRL, interest.status,
+            value=None if interest.value is None else Decimal(str(interest.value)),
+            reason=interest.reason, unit="USD", currency="USD")
+    grid_ = _balance(at, end, load_us_gaap()[0], 9, last_year)
+    return financial_debt(grid_, SYNTHETIC_YEAR)
+
+
+@pytest.mark.parametrize("interest, reported", INTEREST_CASES)
+def test_annual_interim_and_graham_debt_agree_on_whether_untagged_debt_is_a_gap(interest, reported):
+    annual = grid({"revenue": [1, 1], "interest_expense_debt": [interest, interest]}, years=Y)
+    assert (financial_debt(annual, 2023).value is None) is reported
+    assert (_long_term_debt(annual, 2023).value is None) is reported
+    assert (interim_financial_debt(interest).value is None) is reported
+
+
+def test_the_financial_debt_guard_only_fires_when_both_debt_lines_are_untagged():
+    g = grid({"st_debt": [None, None], "lt_debt": [80, 70], "interest_expense_debt": [5, 5]}, years=Y)
+    debt = financial_debt(g, 2023)
+    assert debt.value == 70 and Flag.JUDGEMENT in debt.flags  # the missing line is a judged zero

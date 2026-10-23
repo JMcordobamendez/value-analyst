@@ -34,23 +34,30 @@ def _judged(part: Val) -> Val:
     return replace(part, flags=part.flags | {Flag.JUDGEMENT}) if zero else part
 
 
+def debt_interest_reported(g: Grid, y: int) -> bool:
+    """Does the filer report interest on debt, or in a way that cannot be read? Then an untagged
+    debt line is a gap ("no lo sé"), never an assumed zero. The one guard ``financial_debt``, the
+    Graham liquidity test and the interim balance sheet (``latest._balance`` supplies the interest
+    fact, this reads it) all use.
+
+    Interest read from a total of finance costs (a judgement candidate: InterestExpenseNonoperating,
+    InterestAndDebtExpense) counts as evidence of debt interest too: a total that may hold debt
+    interest cannot rule debt out. The cost: a debt-free filer whose total holds other finance
+    costs gets a gap (pinned in tests/test_interest_totals.py). Unusable (a conflict, an unmapped
+    concept) is not "no interest" either."""
+    interest = g.v("interest_expense_debt", y)
+    return (interest.value is not None and interest.value > 0) or (
+        interest.value is None and interest.reason != NOT_TAGGED)
+
+
 def financial_debt(g: Grid, y: int) -> Val:
     """A component the filer does not tag is taken as 0 with a judgement flag and a note; with
     no component tagged at all and interest expense on debt reported, it is a gap, not a zero."""
     name = f"financial_debt@{y}"
     short, long_ = g.v("st_debt", y), g.v("lt_debt", y)
-    if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED:
-        interest = g.v("interest_expense_debt", y)
-        # Interest read from a total of finance costs (a judgement candidate: InterestExpenseNonoperating,
-        # InterestAndDebtExpense) counts as evidence of debt interest too: a total that may hold debt
-        # interest cannot rule debt out, and a gap ("no lo sé") beats an assumed-zero debt. The cost: a
-        # debt-free filer whose total holds other finance costs gets a gap here (pinned in
-        # tests/test_interest_totals.py).
-        # reported, or unusable (a conflict, an unmapped concept): either way not "no interest"
-        if (interest.value is not None and interest.value > 0) or (
-                interest.value is None and interest.reason != NOT_TAGGED):
-            return missing(name, f"missing_input:st_debt+lt_debt@{y}"
-                                 "(not_tagged_but_interest_expense_reported)")
+    if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):
+        return missing(name, f"missing_input:st_debt+lt_debt@{y}"
+                             "(not_tagged_but_interest_expense_reported)")
     return calc(name, lambda a, b: a + b, _judged(g.opt("st_debt", y)),
                 _judged(g.opt("lt_debt", y)))
 

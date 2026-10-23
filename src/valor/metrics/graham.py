@@ -21,7 +21,7 @@ from valor.calc import Grid, Val, calc, div, missing
 from valor.fx import FxBook
 from valor.metrics import eur
 from valor.metrics import market as mk
-from valor.metrics.blocks import _judged
+from valor.metrics.blocks import _judged, debt_interest_reported
 from valor.metrics.ratios import current_ratio
 from valor.model import INSUFFICIENT_HISTORY, NOT_TAGGED, Fact, Status
 from valor.store import Company, QuoteRow
@@ -77,17 +77,9 @@ def _long_term_debt(g: Grid, y: int) -> Val:
     found = g.v("lt_debt", y)
     # Like ``blocks.financial_debt``, but more conservative: that one only fires when both the
     # short and the long-term debt are untagged, this one fires on lt_debt alone.
-    if found.reason == NOT_TAGGED:
-        interest = g.v("interest_expense_debt", y)
-        # Interest read from a total of finance costs (a judgement candidate: InterestExpenseNonoperating,
-        # InterestAndDebtExpense) counts as evidence of debt interest too: a total that may hold debt
-        # interest cannot rule debt out, and a gap ("no lo sé") beats an assumed-zero debt. The cost: a
-        # debt-free filer whose total holds other finance costs gets a gap here (pinned in
-        # tests/test_interest_totals.py).
-        if (interest.value is not None and interest.value > 0) or (
-                interest.value is None and interest.reason != NOT_TAGGED):
-            return missing(f"lt_debt@{y}", f"missing_input:lt_debt@{y}"
-                                           "(not_tagged_but_interest_expense_reported)")
+    if found.reason == NOT_TAGGED and debt_interest_reported(g, y):
+        return missing(f"lt_debt@{y}", f"missing_input:lt_debt@{y}"
+                                       "(not_tagged_but_interest_expense_reported)")
     return _judged(g.opt("lt_debt", y))
 
 

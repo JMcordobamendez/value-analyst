@@ -6552,3 +6552,35 @@ old = "for y in range(years[0] - 1, years[-1] + 1)])"
 new = "for y in [years[0] - 1, *years]])"
 tests = ["tests/test_growth.py", "tests/test_analysis.py"]
 note = "the count of falling years compares across a year with no report"
+
+[[mutation]]
+task = "p3-6"
+file = "src/valor/metrics/blocks.py"
+old = "    return (interest.value is not None and interest.value > 0) or (\n        interest.value is None and interest.reason != NOT_TAGGED)"
+new = "    return interest.value is not None and interest.value > 0"
+tests = ["tests/test_blocks.py"]
+note = "an unusable interest (a conflict) is read as no interest"
+
+[[mutation]]
+task = "p3-6"
+file = "src/valor/metrics/blocks.py"
+old = "    return (interest.value is not None and interest.value > 0) or (\n        interest.value is None and interest.reason != NOT_TAGGED)"
+new = "    return (interest.value is not None and interest.value >= 0) or (\n        interest.value is None and interest.reason != NOT_TAGGED)"
+tests = ["tests/test_blocks.py"]
+note = "a zero interest counts as interest paid"
+
+[[mutation]]
+task = "p3-6"
+file = "src/valor/metrics/graham.py"
+old = "    if found.reason == NOT_TAGGED and debt_interest_reported(g, y):"
+new = "    if found.reason == NOT_TAGGED and not debt_interest_reported(g, y):"
+tests = ["tests/test_blocks.py"]
+note = "Graham's liquidity test reads the guard the wrong way round"
+
+[[mutation]]
+task = "p3-6"
+file = "src/valor/metrics/blocks.py"
+old = "    if short.reason == NOT_TAGGED and long_.reason == NOT_TAGGED and debt_interest_reported(g, y):"
+new = "    if short.reason == NOT_TAGGED and debt_interest_reported(g, y):"
+tests = ["tests/test_blocks.py", "tests/test_interest_totals.py"]
+note = "the financial-debt guard fires on the short-term line alone"
