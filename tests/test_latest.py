@@ -957,20 +957,22 @@ def test_two_filings_of_the_same_date_the_greater_accession_is_the_report():
 REVENUE_CONCEPT, COST_CONCEPT = "us-gaap:Revenues", "us-gaap:CostOfRevenue"
 
 
-def derived_gross(period, value, revenue_concept=REVENUE_CONCEPT, *, record=True):
+def derived_gross(period, value, revenue_concept=REVENUE_CONCEPT, *, record=True, cost_concept=COST_CONCEPT):
     """A gross profit the engine computed as revenue less cost of sales (no concept of its own)."""
     detail = {"derived": "accounting identity: gross profit = revenue - cost of sales"}
     if record:
-        detail["component_concepts"] = {"revenue": revenue_concept, "cost_of_sales": COST_CONCEPT}
+        detail["component_concepts"] = {"revenue": revenue_concept, "cost_of_sales": cost_concept}
     return replace(flow("gross_profit", period, value, **detail), concept=None)
 
 
-def derived_world(revenue_now=REVENUE_CONCEPT, *, record=True):
+def derived_world(revenue_now=REVENUE_CONCEPT, *, record=True, record_annual=None, cost_now=COST_CONCEPT):
     rows = [f for f in interim() if f.line_item != "gross_profit"]
-    rows += [derived_gross("N", 130, revenue_now, record=record), derived_gross("PN", 110, record=record)]
+    rows += [derived_gross("N", 130, revenue_now, record=record, cost_concept=cost_now),
+             derived_gross("PN", 110, record=record)]
+    record_annual = record if record_annual is None else record_annual
     detail = {"derived": "accounting identity: gross profit = revenue - cost of sales",
               **({"component_concepts": {"revenue": REVENUE_CONCEPT, "cost_of_sales": COST_CONCEPT}}
-                 if record else {})}
+                 if record_annual else {})}
     yearly = [replace(f, concept=None, detail=detail)
               if (f.line_item, f.fiscal_year) == ("gross_profit", 2021) else f for f in annual()]
     return rows, yearly
@@ -1011,3 +1013,26 @@ def test_a_derived_quarter_is_refused_when_its_two_year_to_date_figures_differ_i
     got = line(run(rows), "quarter", "gross_profit")
     assert got["value"] is None
     assert got["reason"].startswith("derived_basis_differs:component:revenue:")
+
+
+def test_a_derived_line_is_refused_when_the_cost_of_sales_changed_concept_in_one_piece():
+    rows, yearly = derived_world(cost_now="us-gaap:CostOfGoodsSold")
+    got = run(rows, yearly=yearly)["ltm"]["lines"]["gross_profit"]
+    assert got["value"] is None
+    assert got["reason"] == ("ltm_basis_differs:component:cost_of_sales:"
+                             "us-gaap:CostOfRevenue!=us-gaap:CostOfGoodsSold")
+
+
+def test_a_derived_line_unrecorded_in_the_year_cannot_be_checked_against_a_recorded_year_to_date():
+    rows, yearly = derived_world(record_annual=False)
+    got = run(rows, yearly=yearly)["ltm"]["lines"]["gross_profit"]
+    assert got["value"] is None and got["reason"] == "ltm_basis_differs:components:not_recorded"
+
+
+@pytest.mark.parametrize("old_period", ["N", "H"])
+def test_a_derived_quarter_cannot_be_checked_when_one_year_to_date_figure_is_unrecorded(old_period):
+    rows = [f for f in interim() if f.line_item != "gross_profit"]
+    rows += [derived_gross(p, v, record=p != old_period) for p, v in (("N", 130), ("H", 82))]
+    got = line(run(rows), "quarter", "gross_profit")
+    assert got["value"] is None
+    assert got["reason"] == "derived_basis_differs:components:not_recorded"

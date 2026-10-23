@@ -6464,3 +6464,19 @@ old = "        if mine.get(name) != theirs.get(name):\n            return f\"com
 new = "        if mine.get(name) != theirs.get(name) and name != \"revenue\":\n            return f\"component:{name}:{mine.get(name)}!={theirs.get(name)}\""
 tests = ["tests/test_latest.py"]
 note = "a change of the revenue concept inside a derived line is not seen"
+
+[[mutation]]
+task = "p3-4"
+file = "src/valor/latest.py"
+old = "    if mine is None or theirs is None:  # recorded before"
+new = "    if theirs is None:  # recorded before"
+tests = ["tests/test_latest.py"]
+note = "an unrecorded year against a recorded year to date is not told apart"
+
+[[mutation]]
+task = "p3-4"
+file = "src/valor/latest.py"
+old = "        if mine.get(name) != theirs.get(name):\n            return f\"component:{name}:{mine.get(name)}!={theirs.get(name)}\""
+new = "        if mine.get(name) != theirs.get(name) and name != \"cost_of_sales\":\n            return f\"component:{name}:{mine.get(name)}!={theirs.get(name)}\""
+tests = ["tests/test_latest.py"]
+note = "a change of the cost-of-sales concept inside a derived line is not seen"
