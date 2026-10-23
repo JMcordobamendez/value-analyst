@@ -139,7 +139,12 @@ WALMART_EPS_PRINTED = {2020: "5.19", 2019: "2.26"}
 APPLE_FY2025 = {
     "revenue": {2025: "416161"}, "gross_profit": {2025: "195201"}, "ebit": {2025: "133050"},
     "net_profit_attrib": {2025: "112010"}, "cfo": {2025: "111482"}, "capex_ppe": {2025: "-12715"},
+    "total_current_assets": {2025: "147957"}, "total_current_liabilities": {2025: "165631"},
+    "lt_debt": {2025: "78328"},
 }
+# Diluted EPS of the last two years (the FY2025 10-K prints 7.46, 6.08 and 6.13): the Graham PER
+# averages three years, and APPLE_EPS holds 2019-2023.
+APPLE_EPS_RECENT = {2025: "7.46", 2024: "6.08"}
 KO_FY2025 = {
     "revenue": {2025: "47941"}, "gross_profit": {2025: "29544"}, "ebit": {2025: "13762"},
     "net_profit_attrib": {2025: "13107"}, "cfo": {2025: "7408"}, "capex_ppe": {2025: "-2112"},
@@ -291,6 +296,9 @@ ROW_LABELS = {
     ("KO", "cfo"): r"^net cash provided by (\(used in\) )?operating activities$",
     ("KO", "capex_ppe"): r"^purchases of property, plant and equipment$",
     ("AAPL", "net_profit_attrib"): r"^net income$",
+    ("AAPL", "lt_debt"): r"^term debt$",
+    "total_current_assets": r"^total current assets$",
+    "total_current_liabilities": r"^total current liabilities$",
     ("KO", "other_investing"): r"^other investing activities$",
     ("KO", "cfi"): r"^net cash provided by \(used in\) investing activities$",
     ("AAPL", "other_investing"): r"^other$",
@@ -443,6 +451,8 @@ def cells() -> Iterator[Cell]:
     for line, by_year in (("eps_diluted", WALMART_EPS), ("eps_diluted_as_printed", WALMART_EPS_PRINTED)):
         for year, value in by_year.items():
             yield Cell("WMT", WMT_CIK, line, year, value, True)
+    for year, value in APPLE_EPS_RECENT.items():
+        yield Cell("AAPL", AAPL_CIK, "eps_diluted", year, value, True)
     for ticker, base in (("AAPL", APPLE_FY2025), ("KO", KO_FY2025), ("WMT", WALMART_FY2026)):
         for line, by_year in base.items():
             for year, value in by_year.items():
