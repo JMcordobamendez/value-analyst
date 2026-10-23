@@ -8,7 +8,9 @@ How the roles are found: every ``.py`` under ``src/valor`` is parsed and the str
 (not docstrings, not comments) that are a line id, or start ``"line@"``, are collected. A
 module outside READERS and SUPPORTERS that names a line fails the test: say which group it
 belongs to. Reads the scan cannot see are written in ``DYNAMIC``, and an f-string that starts
-with a prefix of a line id (``f"shares_{k}"``) fails unless the prefix is listed there.
+with the start of a line id (``f"shares_{k}"``) fails unless that exact prefix is in
+``DYNAMIC_PREFIXES`` (an exact match: ``f"liquid_{k}"`` does not pass because the lines of the
+liquid flag are listed).
 
 Known limits: a line id built some other way (a ``.format``, a concatenation, an f-string that
 starts with its variable, a loop over the chart's lines by statement) is not seen; a string that
@@ -22,6 +24,7 @@ from pathlib import Path
 import valor
 from valor.chart import load_us_gaap
 from valor.integrity import identities
+from valor.metrics.blocks import _liquid_lines
 
 # role: "metric" = read by the metrics, compare, latest or the report; "support" = read only by
 # derive, the accounting basis, the identities or the ingestion anchors (normalise, interim);
@@ -140,7 +143,9 @@ DYNAMIC = {
     "the `liquid` flag of the chart, read by metrics/blocks.py `_liquid_lines`":
         frozenset({"liquid_investments", "marketable_current"}),
 }
-MIN_PREFIX = 3  # an f-string starting with fewer characters than this is not a line-id prefix
+# The exact literal prefixes of f-strings that build a line id, each one for the entry of DYNAMIC
+# that lists the lines it can read. None today.
+DYNAMIC_PREFIXES: frozenset[str] = frozenset()
 
 
 def modules_of(patterns):
@@ -174,7 +179,7 @@ def line_prefixes(path: Path, ids) -> list[tuple[str, int]]:
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.JoinedStr) and len(node.values) > 1:
             first = node.values[0]
-            if (isinstance(first, ast.Constant) and len(first.value) >= MIN_PREFIX
+            if (isinstance(first, ast.Constant) and first.value
                     and any(i.startswith(first.value) for i in ids)):
                 found.append((first.value, node.lineno))
     return found
@@ -217,19 +222,19 @@ def test_the_role_of_each_line_matches_who_reads_it():
 
 def test_no_f_string_builds_the_prefix_of_a_line_id():
     ids = set(ROLES)
-    listed = {i for lines in DYNAMIC.values() for i in lines}  # a family is listed by its lines
     built = [f"{path.relative_to(SRC)}:{lineno} f\"{prefix}...\""
              for path in sorted(SRC.rglob("*.py"))
              for prefix, lineno in line_prefixes(path, ids)
-             if not any(i.startswith(prefix) for i in listed)]
+             if prefix not in DYNAMIC_PREFIXES]
     assert not built, f"add the lines these read to DYNAMIC: {built}"
 
 
 def test_the_dynamic_reads_are_lines_of_the_chart_and_the_liquid_flag_is_listed_whole():
     chart, _ = load_us_gaap()
     assert set().union(*DYNAMIC.values()) <= set(ROLES)
-    [liquid] = DYNAMIC.values()
-    assert liquid == {line.id for line in chart.lines if line.liquid}
+    liquid = {line.id for line in chart.lines if line.liquid}
+    assert DYNAMIC["the `liquid` flag of the chart, read by metrics/blocks.py `_liquid_lines`"] == liquid
+    assert set(_liquid_lines()) == liquid  # and the code reads exactly the flagged lines
 
 
 def test_the_lines_without_a_us_gaap_candidate_are_four_and_each_has_an_owner():

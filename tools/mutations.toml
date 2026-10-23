@@ -5691,3 +5691,19 @@ old = '"chart_version": chart.version, "mapping_version": mapping.version,'
 new = ''
 tests = ["tests/test_pipeline_cli.py"]
 note = "fetch stops storing the versions of the chart and the mapping"
+
+[[mutation]]
+task = 20
+file = "src/valor/cli.py"
+old = 'f"{option} must be a number'
+new = 'f"sg{option} must be a number'
+tests = ["tests/test_chart_closure.py"]
+note = "a short unlisted f-string family starts like the line sga"
+
+[[mutation]]
+task = 20
+file = "src/valor/metrics/blocks.py"
+old = 'return tuple(line.id for line in load_chart().lines if line.liquid)'
+new = 'return ()'
+tests = ["tests/test_chart_closure.py"]
+note = "the liquid lines stop being read while the table still calls them read"

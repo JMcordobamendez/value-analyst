@@ -32,8 +32,8 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
 `valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`, or a top-level
 `alpha_vantage_key` in `~/.config/valor/config.toml`; never print it) and covers US tickers of one
 to five letters. The price is the **close of the last completed session** with its date (from the
-daily series, whose default `outputsize` is compact; if the free plan refuses that endpoint, the previous close of
-the quote endpoint, said in the notes), never the intraday price. A single source is `single_source`
+daily series, whose default `outputsize` is compact; if the free plan refuses that endpoint, the
+previous close of the quote endpoint, said in the notes), never the intraday price. A single source is `single_source`
 at most and gives no quote: read the close of that date on an **independent** source (Google
 Finance or your broker) and give it with `--price`, `--date`, `--currency` and `--source`; the
 quote is what you typed, if it is within 1 % of Alpha Vantage's close for the same date and
@@ -44,8 +44,8 @@ in `quote.detail.sources`.
 Whether the free plan serves the daily series has not been confirmed with a real free key: the
 first live `valor quote` settles it. The data is for personal use only and nothing it returns is
 published. Any ticker that is not one to five capital letters (Spanish, French, Dutch, British or
-German listings, `BRK-B`) has no quote (`quote: null`, `symbol_not_mapped`): market ratios say
-`missing_input:price`, they are never filled in.
+German listings, `BRK-B`) has no quote (`quote: null`; with a key the reason is
+`symbol_not_mapped`): market ratios say `missing_input:price`, they are never filled in.
 
 JSON on stdout. Exit codes: 0 ok, 1 error, 2 ambiguous company, 3 out of scope. `--years` takes
 1 to 100. `VALOR_DEBUG=1` also prints a redacted traceback on stderr for an unexpected failure
@@ -94,8 +94,9 @@ The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-a
 
 Known limits of plan 1: the `N` mark also appears when a filer only changes the concept of a line
 and keeps the same value (Coca-Cola's `lt_debt` 2023 was the example until plan 2 mapped
-`LongTermDebtAndCapitalLeaseObligations`; its `other_intangibles` 2023 still carries N, `✓JN`, pinned
-in `tests/test_golden_real.py`), and it misses a reclassification when the
+`LongTermDebtAndCapitalLeaseObligations`; its `other_intangibles` 2023 still carries N, `✓JN`,
+pinned in `tests/test_golden_real.py`, because the latest filing no longer tags the concept), and
+it misses a reclassification when the
 newer filing still tags the absorbed concept in a note (the company data do not say which statement
 a fact belongs to); a filing presents a year only within its own primary window (two balance dates,
 three annual periods), so an anchor tagged in a note for an older date does not count; the split check on cover pages does not see multi-class issuers (GOOGL: two
@@ -113,7 +114,8 @@ consolidated net profit) are reported as such; plan 2 derives its total liabilit
 none), reads its consolidated net profit from `ProfitLoss` (tagged, not derived) and closes the cash
 roll with the cash of a disposal group. What is left is the lease conflict of FY2019 and the
 identities that have a derived total as an input, which stay `not_checked` because a derived total
-never counts as passing a check (`pipeline.py`).
+never counts as passing a check (`pipeline.py`); the cash roll of the first year (2017) is also
+`not_checked`, for lack of an opening balance.
 
 Known limits of plan 2: the chart has 89 lines (`tests/test_chart_closure.py` says who reads each
 one) and four of them have no US GAAP candidate yet (IFRS, plan 5); the interest cover falls back to

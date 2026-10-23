@@ -62,11 +62,13 @@ def test_fetch_stores_the_versions_of_the_chart_and_the_mapping_it_ran_with(caps
     from valor.config import load_config
 
     assert run(capsys, env, "fetch", "ACME", "--years", "5")[0] == 0
-    ctx = build_context(load_config(env))
+    ctx = build_context(load_config(env, Path(env["VALOR_DATA_DIR"]) / "no-config.toml"))
     try:
         detail = ctx.store.company("ACME").detail
     finally:
         ctx.store.close()
+    # Both versions are equal today, so swapping chart.version and mapping.version in the
+    # pipeline cannot be detected until they differ.
     assert detail["chart_version"] == detail["mapping_version"] == "2026.3"
 
 
