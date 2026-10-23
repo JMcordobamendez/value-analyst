@@ -30,7 +30,8 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor report-tables AAPL --peers KO WMT             # every table of the report, in Markdown
 
 `valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`, or a top-level
-`alpha_vantage_key` in `~/.config/valor/config.toml`; never print it) and covers US tickers of one
+`alpha_vantage_key` in `~/.config/valor/config.toml`; never print it, and keep the file private with
+`chmod 600 ~/.config/valor/config.toml`) and covers US tickers of one
 to five letters. The price is the **close of the last completed session** with its date (from the
 daily series, whose default `outputsize` is compact; if the free plan refuses that endpoint, the
 previous close of the quote endpoint, said in the notes), never the intraday price. A single source is `single_source`
