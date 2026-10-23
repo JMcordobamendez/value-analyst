@@ -76,6 +76,9 @@ APPLE_DEBT = {
     "term_debt_noncurrent": {2023: "95281", 2022: "98959", 2021: "109106", 2020: "98667",
                              2019: "91807"},
 }
+# Apple goodwill, FY2017 only (the one year the filing tags it): 5,717 in the FY2017 10-K, read as
+# the "Goodwill" row. tests/test_golden_real.py pins the engine side.
+APPLE_GOODWILL = {"goodwill": {2017: "5717"}}
 # Coca-Cola 2018 is the figure the FY2019 10-K prints (13,835 and 5,003); the FY2018 10-K printed
 # 13,194 and 4,997. It is deliberately NOT in COCA_COLA_RESTATED: that mechanism looks only in the
 # latest report (two years on), but a balance sheet carries two year-ends, so the 2018 column
@@ -297,6 +300,7 @@ ROW_LABELS = {
     ("KO", "capex_ppe"): r"^purchases of property, plant and equipment$",
     ("AAPL", "net_profit_attrib"): r"^net income$",
     ("AAPL", "lt_debt"): r"^term debt$",
+    "goodwill": r"^goodwill$",
     "total_current_assets": r"^total current assets$",
     "total_current_liabilities": r"^total current liabilities$",
     ("KO", "other_investing"): r"^other investing activities$",
@@ -356,6 +360,7 @@ STATEMENT_KIND.update({
     "commercial_paper": "balance", "term_debt_current": "balance",
     "term_debt_noncurrent": "balance", "loans_and_notes_payable": "balance",
     "current_maturities": "balance", "long_term_debt": "balance", "total_equity": "balance",
+    "goodwill": "balance",
 })
 STATEMENT_KIND.update({  # Walmart (task 16): the lines the Apple and Coca-Cola tables did not bring
     "temporary_equity": "balance", "st_borrowings_total": "balance",
@@ -428,7 +433,7 @@ class Cell:
 
 
 def cells() -> Iterator[Cell]:
-    for table in (APPLE, APPLE_DEBT):
+    for table in (APPLE, APPLE_DEBT, APPLE_GOODWILL):
         for line, by_year in table.items():
             for year, value in by_year.items():
                 yield Cell("AAPL", AAPL_CIK, line, year, value, False)
