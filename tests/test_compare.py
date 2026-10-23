@@ -318,13 +318,13 @@ LABELS = {
     "revenue": "Ventas", "ebit": "EBIT", "net_profit_attrib": "Beneficio atribuible",
     "fcf": "FCF del año", "net_debt": "Deuda financiera neta", "market_cap": "Capitalización",
     "adjusted_ev": "VE ajustado", "roic": "ROIC", "roce": "ROCE",
-    "roic_avg_last5": "ROIC medio 5 años", "gross_margin": "Margen bruto",
+    "roic_avg_last5": "ROIC medio", "gross_margin": "Margen bruto",
     "ebit_margin": "Margen EBIT", "net_margin": "Margen neto",
     "revenue_cagr5": "Ventas CAGR 5 años", "net_debt_ebit": "Deuda neta / EBIT",
     "interest_cover": "Cobertura de intereses", "current_ratio": "Ratio corriente",
     "cash_conversion": "Conversión en caja", "per": "PER", "ev_ebit": "VE / EBIT",
     "price_book": "Precio / valor contable",
-    "fcf_yield_adjusted": "Rentabilidad FCF sobre VE ajustado (5 años)",
+    "fcf_yield_adjusted": "Rentabilidad FCF sobre VE ajustado",
     "fcf_yield_with_leases":
         "Rentabilidad FCF antes de arrendamientos sobre VE + arrendamientos",
     "fcf_yield_conservative": "Rentabilidad FCF sobre VE conservador"}
@@ -336,5 +336,28 @@ def test_every_row_has_its_exact_label_and_the_table_its_note():
     assert out["notes"] == [
         "Amounts in euros: flows at the average rate of each fiscal year, balances at the closing "
         "rate of the balance sheet date, market data at the price date. Ratios are not converted. "
-        "Each company is at its own last fiscal year; the FCF yields use the last-5-years "
-        "normalised FCF."]
+        "Each company is at its own last fiscal year; the average ROIC and the FCF yields use the "
+        "last-5-years window, and each cell says the years it actually used."]
+
+
+def test_a_window_row_is_not_labelled_five_years_and_is_marked_as_a_window_for_the_report():
+    out, _ = table()
+    windowed = {row["id"] for row in out["rows"] if row.get("window")}
+    assert windowed == {"roic_avg_last5", "fcf_yield_adjusted", "fcf_yield_with_leases",
+                        "fcf_yield_conservative"}
+    assert all(row["window"] == "last5" for row in out["rows"] if row.get("window"))
+    assert not any("5 años" in row["label"] for row in out["rows"] if row.get("window"))
+
+
+def test_the_rendered_window_cells_say_the_years_they_used_not_a_fixed_five():
+    from valor.report import compare_table
+
+    out, rows = table()  # three exercises: the first one has no prior year, so two years of FCF
+    assert rows["fcf_yield_adjusted"][0]["detail"]["years_used"] == [2022, 2023]
+    lines = compare_table(out).splitlines()
+    adjusted = next(x for x in lines if x.startswith("| Rentabilidad FCF sobre VE ajustado |"))
+    assert adjusted.count("(2 años)") == 2 and "5 años" not in adjusted
+    with_leases = next(x for x in lines if x.startswith("| Rentabilidad FCF antes de arrendamientos"))
+    assert with_leases.count("(2 años)") == 2
+    roic = next(x for x in lines if x.startswith("| ROIC medio |"))
+    assert "(" not in roic  # a gap has no years to say

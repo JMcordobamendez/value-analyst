@@ -25,7 +25,7 @@ from valor.store import Company, QuoteRow
 RATIOS = (
     ("roic", "ROIC", ("series", "returns", "roic"), True),
     ("roce", "ROCE", ("series", "returns", "roce"), True),
-    ("roic_avg_last5", "ROIC medio 5 años", ("averages", "roic", "last5"), False),
+    ("roic_avg_last5", "ROIC medio", ("averages", "roic", "last5"), False),
     ("gross_margin", "Margen bruto", ("series", "returns", "gross_margin"), True),
     ("ebit_margin", "Margen EBIT", ("series", "returns", "ebit_margin"), True),
     ("net_margin", "Margen neto", ("series", "returns", "net_margin"), True),
@@ -37,13 +37,17 @@ RATIOS = (
     ("per", "PER", ("market", "ratios", "per"), False),
     ("ev_ebit", "VE / EBIT", ("market", "ratios", "ev_ebit"), False),
     ("price_book", "Precio / valor contable", ("market", "ratios", "price_book"), False),
-    ("fcf_yield_adjusted", "Rentabilidad FCF sobre VE ajustado (5 años)",
+    ("fcf_yield_adjusted", "Rentabilidad FCF sobre VE ajustado",
      ("market", "yields", "fcf_yield_adjusted_last5"), False),
     ("fcf_yield_with_leases", "Rentabilidad FCF antes de arrendamientos sobre VE + arrendamientos",
      ("market", "yields", "fcf_yield_adjusted_with_leases_last5"), False),
     ("fcf_yield_conservative", "Rentabilidad FCF sobre VE conservador",
      ("market", "yields", "fcf_yield_conservative_last5"), False),
 )
+# The rows that are an average or a yield over a window of years: each company can have used a
+# different number of them, so the report says it in the cell (``window_label``), never in the label.
+WINDOWED = {"roic_avg_last5": "last5", "fcf_yield_adjusted": "last5",
+            "fcf_yield_with_leases": "last5", "fcf_yield_conservative": "last5"}
 AMOUNTS = (
     ("revenue", "Ventas"), ("ebit", "EBIT"), ("net_profit_attrib", "Beneficio atribuible"),
     ("fcf", "FCF del año"), ("net_debt", "Deuda financiera neta"),
@@ -121,6 +125,7 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
          "values": [shown[key].as_dict() for _, _, shown in covered]} for key, label in AMOUNTS]
     rows += [
         {"id": key, "label": label, "kind": "ratio",
+         **({"window": WINDOWED[key]} if key in WINDOWED else {}),
          "values": [_walk(analysis, path, analysis["latest_balance"]["fiscal_year"], yearly)
                     for _, analysis, _ in covered]} for key, label, path, yearly in RATIOS]
     return {
@@ -130,4 +135,5 @@ def compare(entries: list[Entry], not_covered: list[dict[str, str]], *, today: d
         "notes": ["Amounts in euros: flows at the average rate of each fiscal year, balances at "
                   "the closing rate of the balance sheet date, market data at the price date. "
                   "Ratios are not converted. Each company is at its own last fiscal year; the "
-                  "FCF yields use the last-5-years normalised FCF."]}
+                  "average ROIC and the FCF yields use the last-5-years window, and each cell "
+                  "says the years it actually used."]}

@@ -2896,8 +2896,8 @@ note = "the conservative yield reads the adjusted one"
 [[mutation]]
 task = 13
 file = "src/valor/compare.py"
-old = '("roic_avg_last5", "ROIC medio 5 años", ("averages", "roic", "last5"), False)'
-new = '("roic_avg_last5", "ROIC medio 5 años", ("averages", "roic", "full"), False)'
+old = '("roic_avg_last5", "ROIC medio", ("averages", "roic", "last5"), False)'
+new = '("roic_avg_last5", "ROIC medio", ("averages", "roic", "full"), False)'
 tests = ["tests/test_compare.py"]
 note = "the 5-year ROIC mean reads the full mean"
 
@@ -4182,8 +4182,8 @@ note = "the tables do not come in report order, the restatements go last"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''for skipped in result["not_covered"]]'''
-new = '''for skipped in result["not_covered"][:0]]'''
+old = '''for skipped in result["not_covered"])'''
+new = '''for skipped in result["not_covered"][:0])'''
 tests = ["tests/test_report.py"]
 note = "the comparison does not say which companies it could not cover"
 
@@ -4670,8 +4670,8 @@ note = "a Graham reason is not cleaned"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = "clean(c['name'])"
-new = "c['name']"
+old = "f\"{clean(c['name'])} ({c['period_end']}"
+new = "f\"{c['name']} ({c['period_end']}"
 tests = ["tests/test_report.py"]
 note = "a company name of the comparison is not cleaned"
 
@@ -5807,3 +5807,100 @@ new = '''    company = _resolve_stored(ctx, args.company)
     main_entry'''
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: report-tables reads stale data"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '''            if row.get("window"):
+                text = _window_cell(text, row, cell)'''
+new = '''            if False:
+                text = _window_cell(text, row, cell)'''
+tests = ["tests/test_report.py", "tests/test_compare.py"]
+note = "I2: the window cells stop saying the years they used"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = """    return f"{text} {window_label('', row['window'], cell).strip()}""""
+new = '    return f"{text} (5 años)"'
+tests = ["tests/test_report.py", "tests/test_compare.py"]
+note = "I2: the window cell prints a fixed five years"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '''    if cell is None or cell.get("value") is None:
+        return text
+    return f"{text} {window_label'''
+new = '''    if cell is None:
+        return text
+    return f"{text} {window_label'''
+tests = ["tests/test_report.py"]
+note = "I2: a gap in a window row gets years too"
+
+[[mutation]]
+task = "final"
+file = "src/valor/compare.py"
+old = '''WINDOWED = {"roic_avg_last5": "last5", "fcf_yield_adjusted": "last5",
+            "fcf_yield_with_leases": "last5", "fcf_yield_conservative": "last5"}'''
+new = '''WINDOWED = {"roic_avg_last5": "last5", "fcf_yield_adjusted": "last5",
+            "fcf_yield_conservative": "last5"}'''
+tests = ["tests/test_compare.py"]
+note = "I2: the with-leases yield is not marked as a window row"
+
+[[mutation]]
+task = "final"
+file = "src/valor/compare.py"
+old = 'WINDOWED = {"roic_avg_last5": "last5", "fcf_yield_adjusted": "last5",'
+new = 'WINDOWED = {"fcf_yield_adjusted": "last5",'
+tests = ["tests/test_compare.py"]
+note = "I2: the average ROIC is not marked as a window row"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '            elif row["id"] == "per" and company.get("last_fiscal_year") and cell.get("value") is not None:'
+new = '            elif False:'
+tests = ["tests/test_report.py"]
+note = "m3: the PER stops naming the year of the earnings"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = """                text += f" (BPA FY{company['last_fiscal_year']})""""
+new = """                text += f" (BPA FY{company['last_fiscal_year'] - 1})""""
+tests = ["tests/test_report.py"]
+note = "m3: the PER names the wrong year of earnings"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '''    quotes = [f"Cotización de {clean(c['name'])}: {clean(c['quote']['price_date'])}"
+              for c in result["companies"] if (c.get("quote") or {}).get("price_date")]'''
+new = '    quotes = []'
+tests = ["tests/test_report.py"]
+note = "m3: the comparison drops the quote date of each company"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = '    ev_rows = [row for row in result["rows"] if row["id"] in COMPARE_EV_ROWS]'
+new = '    ev_rows = []'
+tests = ["tests/test_report.py"]
+note = "m3: the comparison drops the balance date and lag of the EV rows"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = 'COMPARE_EV_ROWS = ("ev_ebit", "fcf_yield_adjusted", "fcf_yield_with_leases", "fcf_yield_conservative")'
+new = 'COMPARE_EV_ROWS = ("ev_ebit", "fcf_yield_adjusted", "fcf_yield_with_leases")'
+tests = ["tests/test_report.py"]
+note = "m3: the conservative yield is left out of the balance-lag line"
+
+[[mutation]]
+task = "final"
+file = "src/valor/report.py"
+old = """        balances += [f"{clean(company['name'])}: {line}" for line in _balance_lines("""
+new = '        balances += [f"{line}" for line in _balance_lines('
+tests = ["tests/test_report.py"]
+note = "m3: the balance line does not say which company it is for"

@@ -562,20 +562,52 @@ COMPARE_KINDS = {"net_debt_ebit": "net_times", "interest_cover": "times", "curre
                  "per": "times", "ev_ebit": "times", "price_book": "times"}  # the rest: pct
 
 
+COMPARE_EV_ROWS = ("ev_ebit", "fcf_yield_adjusted", "fcf_yield_with_leases", "fcf_yield_conservative")
 COMPARE_AMOUNTS = {"net_debt": "net_millions"}  # a negative net debt is net cash
+
+
+def _window_cell(text: str, row: dict[str, Any], cell: dict[str, Any] | None) -> str:
+    """The figure of a window row followed by the years that company actually used: the label of a
+    row cannot say it, because each column can have used a different number."""
+    if cell is None or cell.get("value") is None:
+        return text
+    return f"{text} {window_label('', row['window'], cell).strip()}"
+
+
+def _compare_lines(result: dict[str, Any]) -> list[str]:
+    """For each company, the date of its quote and, for each balance sheet date, the EV-based rows
+    built on it with the lag between that date and the quote."""
+    ev_rows = [row for row in result["rows"] if row["id"] in COMPARE_EV_ROWS]
+    quotes = [f"Cotización de {clean(c['name'])}: {clean(c['quote']['price_date'])}"
+              for c in result["companies"] if (c.get("quote") or {}).get("price_date")]
+    balances = []
+    for i, company in enumerate(result["companies"]):
+        balances += [f"{clean(company['name'])}: {line}" for line in _balance_lines(
+            (row["label"], row["values"][i]) for row in ev_rows)]
+    return [*quotes, *balances]
 
 
 def compare_table(result: dict[str, Any]) -> str:
     notes = Notes()
+    companies = result["companies"]
     heads = [f"{clean(c['name'])} ({c['period_end']}; {years_text(c['years_with_data'])})"
-             for c in result["companies"]]
+             for c in companies]
     rows = []
     for row in result["rows"]:
         kind = (COMPARE_AMOUNTS.get(row["id"], "millions") if row["kind"] == "amount"
                 else COMPARE_KINDS.get(row["id"], "pct"))
-        rows.append([row["label"], *(figure(cell, kind, notes) for cell in row["values"])])
-    extra = [f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
-             for skipped in result["not_covered"]]
+        shown = []
+        for company, cell in zip(companies, row["values"], strict=True):
+            text = figure(cell, kind, notes)
+            if row.get("window"):
+                text = _window_cell(text, row, cell)
+            elif row["id"] == "per" and company.get("last_fiscal_year") and cell.get("value") is not None:
+                text += f" (BPA FY{company['last_fiscal_year']})"  # spec: PER "on EPS FY<year>"
+            shown.append(text)
+        rows.append([row["label"], *shown])
+    extra = [*_compare_lines(result),
+             *(f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
+               for skipped in result["not_covered"])]
     return table("compare", "Competencia (importes en millones de euros)", ["Cifra", *heads], rows,
                  notes, extra)
 
