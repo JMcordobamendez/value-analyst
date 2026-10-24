@@ -33,6 +33,7 @@ from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
 from valor.normalise import NormaliseError
+from valor.notes import RenderError, render_note
 from valor.overrides import (
     Override,
     OverrideError,
@@ -52,6 +53,7 @@ from valor.runfile import (
     load_run,
     snapshots_of,
     write_json,
+    write_text,
 )
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
@@ -65,6 +67,7 @@ MAX_YEARS = 100
 ERROR_CODES: dict[type[BaseException], str] = {
     ConfigError: "config", OverrideError: "override", UnsupportedQuery: "unsupported_query",
     FetchError: "fetch", NormaliseError: "normalise", StoreError: "store", ChartError: "chart",
+    RunFileError: "run_file",
     sqlite3.Error: "database", OSError: "io",
 }
 INTERNAL = "internal"
@@ -668,6 +671,35 @@ def _guard_run_path(path: Path, company: Company) -> None:
                                                  f"{company.company_id}: use another path")
 
 
+# ---- the commands on files: the note and the run file, no store, no network -------------------
+
+
+def _read_text(path: Path, what: str) -> str:
+    """A note or a run file as text with LF line ends, whatever editor saved it."""
+    try:
+        return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except OSError as exc:
+        raise CliError("io", f"{what} {path} cannot be read ({exc.strerror or exc})") from exc
+    except UnicodeDecodeError as exc:
+        raise CliError("io", f"{what} {path} is not UTF-8 text ({exc.reason})") from exc
+
+
+def cmd_render_note(config: Config, args: argparse.Namespace) -> None:
+    """Write the note again with every ``{{valor:...}}`` reference an anchor and the engine's text,
+    every anchor refreshed from the run and every ``{{valor-table:...}}`` the table of the run.
+    All or nothing: if one reference cannot be resolved the note is not touched."""
+    note, run = Path(args.note), load_run(Path(args.run))
+    text = _read_text(note, "the note")
+    try:
+        rendered = render_note(text, run)
+    except RenderError as exc:
+        raise CliError("render_failed", str(exc), issues=[i.as_dict() for i in exc.issues]) from exc
+    if rendered.text != text:
+        write_text(note, rendered.text)
+    _emit({"note": str(note), "references_rendered": rendered.references,
+           "anchors_refreshed": rendered.refreshed, "tables_inserted": rendered.tables})
+
+
 # ---- entry point -----------------------------------------------------------------------------
 
 
@@ -771,6 +803,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
+    s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")
+    s.add_argument("note", help="the Markdown note, rewritten in place")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_render_note, on_files=True)
     return p
 
 
@@ -794,11 +830,14 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         config = load_config(env)
         secrets.append(config.sec_user_agent)
         tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length
-        ctx = build_context(config)
-        try:
-            args.func(ctx, args)
-        finally:
-            ctx.store.close()
+        if getattr(args, "on_files", False):  # a note and a run file: no store, no network
+            args.func(config, args)
+        else:
+            ctx = build_context(config)
+            try:
+                args.func(ctx, args)
+            finally:
+                ctx.store.close()
     except CliError as exc:
         return _fail(exc.code, str(exc), exc.exit_code, secrets, tokens, **exc.extra)
     except OutOfScope as exc:
