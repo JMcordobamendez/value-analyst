@@ -385,3 +385,22 @@ def test_a_name_a_footnote_or_a_page_frees_nothing_that_a_unit_or_a_noun_follows
                                   "Margen[45].\n\n[45] Informe anual\n"])
 def test_a_name_a_footnote_or_a_page_followed_by_punctuation_or_a_short_word_is_still_free(text):
     assert [n for n in free_numbers(text) if n not in ("2023", "14")] == []
+
+
+# Round 3: with a year told by what follows it, these guards are what still tells the case apart.
+def test_a_space_nfkc_keeps_as_it_is_still_parts_a_year_from_the_word_after_it():
+    assert numeric_tokens("En 2023 de marzo")[0].is_year
+
+
+@pytest.mark.parametrize("text", ["Pagó USD \n 2050.", "Pagó USD**\n**2050."])
+def test_a_currency_at_the_end_of_the_line_before_keeps_a_number_from_being_a_year(text):
+    assert not numeric_tokens(text)[0].is_year
+
+
+def test_a_glued_dot_before_four_digits_keeps_them_from_being_a_year():
+    assert not numeric_tokens("Ver .2023.")[0].is_year
+
+
+def test_a_page_number_with_a_unit_on_the_next_line_is_an_amount():
+    from valor.tokens import allowed_spans
+    assert [kind for *_, kind in allowed_spans("Ver p. 12\nM€.")] == []
