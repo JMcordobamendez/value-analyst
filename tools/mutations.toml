@@ -6858,7 +6858,7 @@ note = "a figure with no value is quoted"
 [[mutation]]
 task = "p3-9"
 file = "src/valor/runfile.py"
-old = "return list(load_run(path)[\"snapshots\"])"
+old = "return list(_checked_snapshots(run.get(\"snapshots\", []), path))"
 new = "return []"
 tests = ["tests/test_run_cli.py"]
 note = "a new run forgets the stored snapshots"
@@ -6874,7 +6874,7 @@ note = "a document is listed without the hash of its text"
 [[mutation]]
 task = "p3-9"
 file = "src/valor/cli.py"
-old = "if other != company.company_id:"
+old = "if found.get(\"company_id\") != company.company_id:"
 new = "if False:"
 tests = ["tests/test_run_cli.py"]
 note = "a run file of another company is overwritten"
@@ -7886,3 +7886,107 @@ old = "\"value\": format(Decimal(str(cell[\"value\"])), \"f\") if has else None,
 new = "\"value\": format(Decimal(str(cell[\"value\"])).quantize(Decimal(\"1\")), \"f\") if has else None,"
 tests = ["tests/test_references.py"]
 note = "the stored value is rounded to an integer"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = "if path.suffix.lower() != \".json\":"
+new = "if False:"
+tests = ["tests/test_run_cli.py"]
+note = "--run can name the Markdown note and replace it"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = "if path.is_dir() or not path.exists():"
+new = "if True:"
+tests = ["tests/test_run_cli.py"]
+note = "a text file that is not JSON is replaced by the run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = "if found.get(\"company_id\") != company.company_id:"
+new = "if found.get(\"company_id\", company.company_id) != company.company_id:"
+tests = ["tests/test_run_cli.py"]
+note = "a run without company id is taken for this company"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "if not isinstance(run, dict) or run.get(\"format\") != RUN_FORMAT:\n        found ="
+new = "if not isinstance(run, dict):\n        found ="
+tests = ["tests/test_run_cli.py"]
+note = "a JSON of another format loads as a run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "if not isinstance(snapshots, list) or not all(isinstance(item, dict) for item in snapshots):"
+new = "if not snapshots and False:"
+tests = ["tests/test_run_cli.py"]
+note = "a string of snapshots is exploded into characters"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise"
+new = "    except BaseException:\n        raise"
+tests = ["tests/test_run_cli.py"]
+note = "a failed write leaves its temp file behind"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = "\"lynch\": args.lynch, \"min_revenue_eur\""
+new = "\"lynch\": None, \"min_revenue_eur\""
+tests = ["tests/test_run_cli.py"]
+note = "the run forgets the Lynch category it was run with"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "return sorted(out, key=lambda entry: entry[\"id\"])"
+new = "return out"
+tests = ["tests/test_run_cli.py"]
+note = "the documents of a run are not in a fixed order"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "return doc.accession or f\"doc-{hashlib.sha256(doc.url.encode()).hexdigest()[:12]}\""
+new = "return doc.accession or \"doc\""
+tests = ["tests/test_run_cli.py"]
+note = "documents without accession share one name"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "\"text_sha256\": sha256_file(path) if path.is_file() else None}"
+new = "\"text_sha256\": sha256_file(path) if path.is_file() else \"\"}"
+tests = ["tests/test_run_cli.py"]
+note = "a text that is gone gets an empty hash instead of none"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "if not isinstance(run, dict) or run.get(\"format\") != RUN_FORMAT:\n        return []"
+new = "if not isinstance(run, dict):\n        return []"
+tests = ["tests/test_run_cli.py"]
+note = "the snapshots of a JSON that is not a run are kept"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/notes.py"
+old = "(?<!\\{)\\{\\{valor:"
+new = "\\{\\{valor:"
+tests = ["tests/test_notes.py"]
+note = "a brace too many before a good reference is accepted"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/notes.py"
+old = "\\}\\}(?!\\})\")"
+new = "\\}\\}\")"
+tests = ["tests/test_notes.py"]
+note = "a brace too many after a good reference is accepted"
