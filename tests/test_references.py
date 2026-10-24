@@ -1,0 +1,194 @@
+"""The quotable figures of a run: ids, the text a sentence gets, and the refusals."""
+
+from decimal import Decimal
+
+import pytest
+
+from valor.references import (
+    CURRENT,
+    RefError,
+    build_references,
+    candidates,
+    caveats,
+    inline_text,
+    resolve,
+)
+from valor.report import BALANCE_ROWS, LATEST_MARKET_ROWS, METRIC_GROUPS, STABILITY_ROWS
+
+D = Decimal
+
+
+def cell(value, mark="✓", reason=None, **extra):
+    if value is None:
+        return {"value": None, "mark": "—", "reason": reason or "not_tagged"}
+    return {"value": D(str(value)), "mark": mark, **extra}
+
+
+@pytest.mark.parametrize("value, kind, unit, text", [
+    ("394328000000", "millions", "currency", "394.328,0 M USD ✓"),
+    ("0.1534", "pct", "", "15,3 % ✓"),
+    ("1.25", "times", "", "1,3x ✓"),
+    ("6.11", "plain", "per_share", "6,11 USD ✓"),
+    ("15552752000", "millions", "shares", "15.552,8 M acc. ✓"),
+    ("-12000000", "net_millions", "currency", "Caja neta 12,0 M USD ✓"),
+    ("12000000", "net_millions", "currency", "12,0 M USD ✓"),
+    ("0.0004", "pct", "", "<0,1 % ✓"),
+])
+def test_a_figure_reads_as_number_unit_and_mark(value, kind, unit, text):
+    assert inline_text(cell(value), kind, unit, "USD") == text
+
+
+def test_a_figure_without_a_value_has_no_text():
+    assert inline_text(cell(None), "millions", "currency", "USD") is None
+    assert inline_text(None, "millions", "currency", "USD") is None
+
+
+def test_a_count_has_neither_unit_nor_mark():
+    assert inline_text({"value": D(3), "mark": ""}, "int", "", "USD") == "3"
+
+
+def test_what_the_engine_says_about_a_figure_is_beside_it_not_inside_the_sentence():
+    zero = cell("5000000", "✓J", notes=["assumed_zero:minorities_bs@2023"])
+    assert inline_text(zero, "millions", "currency", "USD") == "5,0 M USD ✓J"
+    assert caveats(zero, "millions") == ["tratada como 0: minorities_bs"]
+    assert caveats(cell("5000000"), "millions") == []
+    assert caveats(cell(None), "millions") == []
+
+
+def stubs(years=(2022, 2023)):
+    ys = [str(y) for y in years]
+    accounts = {"currency": "USD", "fiscal_years": list(years), "lines": [
+        {"line_item": "revenue", "label": "Ventas", "statement": "is", "unit": "currency",
+         "values": {"2022": cell("100000000"), "2023": cell("120000000")}},
+        {"line_item": "eps_diluted", "label": "BPA diluido", "statement": "is", "unit": "per_share",
+         "values": {"2022": cell("1.5"), "2023": cell(None, reason="not_tagged")}}]}
+    series = {group: {key: {y: cell("0.1") for y in ys} for key, _, _ in rows}
+              for _, (_, group, rows) in METRIC_GROUPS.items()}
+    series["per_share"]["eps_diluted"]["2023"] = cell("1.6")
+    analysis = {
+        "currency": "USD", "fiscal_years": list(years), "series": series,
+        "averages": {"roce": {"last5": cell("0.2"), "full": cell("0.18")},
+                     "roic": {"last5": cell("0.15"), "full": cell(None)}},
+        "stability": {key: {part: cell("0.05") for part in ("stdev", "min", "max")}
+                      for key, _ in STABILITY_ROWS},
+        "market": {"price": cell("250", "Q"), "market_cap": cell("3500000000000", "Q"),
+                   "ev": {"adjusted": cell("3600000000000", "Q")},
+                   "ratios": {"per": cell("30", "Q"), "ev_ebit": cell("25", "Q"),
+                              "price_book": cell("40", "Q")},
+                   "yields": {"fcf_yield_adjusted_last5": cell("0.03", "Q")}}}
+    graham = {"passed": 3, "covered": 1, "failed": 2, "unknown": 1, "of": 7}
+    return analysis, accounts, graham, {"available": False}
+
+
+def test_every_kind_of_figure_has_an_id_with_its_namespace():
+    refs = build_references(*stubs())
+    assert {"line.revenue", "metric.roce", "avg.roce.last5", "stability.roic.stdev", "market.price",
+            "market.ev_adjusted", "market.per", "market.fcf_yield_adjusted_last5",
+            "graham.passed", "graham.of"} <= set(refs)
+    assert list(refs) == sorted(refs)  # the same data always gives the same file
+    assert not [i for i in refs if i.startswith("latest.")]  # no interim report, no latest
+
+
+def test_a_figure_per_year_has_a_column_for_each_year_and_the_others_one_current_value():
+    refs = build_references(*stubs())
+    assert refs["line.revenue"]["series"] and list(refs["line.revenue"]["values"]) == ["2022", "2023"]
+    assert not refs["market.price"]["series"] and list(refs["market.price"]["values"]) == [CURRENT]
+    assert refs["line.revenue"]["values"]["2023"] == {
+        "value": "120000000", "mark": "✓", "text": "120,0 M USD ✓", "caveats": [], "reason": None}
+    assert refs["line.revenue"]["scale"] == "1000000" and refs["line.revenue"]["unit"] == "M USD"
+
+
+def test_a_missing_figure_keeps_the_reason_of_the_engine():
+    gap = build_references(*stubs())["line.eps_diluted"]["values"]["2023"]
+    assert gap["value"] is None and gap["text"] is None and gap["reason"] == "not_tagged"
+
+
+def test_a_share_count_is_quoted_in_shares_and_not_in_money():
+    refs = build_references(*stubs())
+    assert refs["metric.shares_diluted"]["unit"] == "M acc."
+    assert refs["metric.eps_diluted"]["unit"] == "USD"
+    assert refs["metric.shares_change"]["unit"] == "%"
+
+
+def test_the_metrics_of_the_report_have_one_id_each():
+    keys = [key for _, (_, _, rows) in METRIC_GROUPS.items() for key, _, _ in rows]
+    assert len(keys) == len(set(keys))  # `metric.<key>` would otherwise hide one of two figures
+
+
+def test_the_latest_period_is_quotable_when_there_is_one():
+    analysis, accounts, graham, _ = stubs()
+    line = {"revenue": {"current": cell("109417000000"), "prior": cell("94036000000"),
+                        "change": cell("0.1635")}}
+    latest = {"available": True, "currency": "USD", "quarter": {"lines": line}, "year_to_date": None,
+              "ltm": {"lines": {"revenue": cell("466823000000")}},
+              "balance_sheet": {"date": "2026-06-27", "reason": "no_balance_sheet"},
+              "market": {key: cell(None) for key, _, _ in LATEST_MARKET_ROWS}}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert refs["latest.quarter.revenue.current"]["values"][CURRENT]["text"] == "109.417,0 M USD ✓"
+    assert refs["latest.quarter.revenue.change"]["values"][CURRENT]["text"] == "16,4 % ✓"
+    assert refs["latest.ltm.revenue"]["values"][CURRENT]["value"] == "466823000000"
+    assert not [i for i in refs if i.startswith("latest.ytd")]
+
+
+def test_the_ltm_ratios_and_the_interim_balance_are_quotable_too():
+    analysis, accounts, graham, _ = stubs()
+    latest = {"available": True, "currency": "USD", "quarter": {"lines": {}}, "year_to_date": None,
+              "ltm": {"lines": {}},
+              "balance_sheet": {"date": "2026-06-27", "net_debt": cell("-12000000000"),
+                                "liquid": cell("48000000000"), "current_ratio": cell("1.1")},
+              "market": {"shares": cell("15000000000"), "market_cap": cell("3700000000000", "Q"),
+                         "per_cap_ltm": cell("33", "Q"), "adjusted_ev": cell("3690000000000", "Q"),
+                         "ev_ebit_ltm": cell("29", "Q"), "ev_with_leases": cell("3690000000000", "Q"),
+                         "fcf_yield_ltm": cell("0.05", "Q")}}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert refs["latest.market.fcf_yield_ltm"]["values"][CURRENT]["text"] == "5,0 % Q"
+    assert refs["latest.market.shares"]["values"][CURRENT]["text"] == "15.000,0 M acc. ✓"
+    assert refs["latest.balance.net_debt"]["values"][CURRENT]["text"] == "Caja neta 12.000,0 M USD ✓"
+    gap = refs["latest.balance.financial_debt"]["values"][CURRENT]  # the balance has no such row
+    assert gap["value"] is None and gap["reason"] == "not_computed"
+    assert {i for i in refs if i.startswith(("latest.balance.", "latest.market."))} == {
+        *(f"latest.balance.{key}" for key, _, _ in BALANCE_ROWS),
+        *(f"latest.market.{key}" for key, _, _ in LATEST_MARKET_ROWS)}
+
+
+def test_a_balance_the_record_does_not_have_gives_every_row_its_reason():
+    analysis, accounts, graham, _ = stubs()
+    latest = {"available": True, "currency": "USD", "quarter": {"lines": {}}, "year_to_date": None,
+              "ltm": {"lines": {}}, "balance_sheet": {"date": "2026-06-27", "reason": "no_balance_sheet"},
+              "market": {key: cell(None) for key, _, _ in LATEST_MARKET_ROWS}}
+    refs = build_references(analysis, accounts, graham, latest)
+    assert refs["latest.balance.liquid"]["values"][CURRENT]["reason"] == "no_balance_sheet"
+
+
+def test_a_name_that_is_unique_without_its_namespace_stands_for_its_id():
+    refs = build_references(*stubs())
+    assert candidates(refs, "revenue") == ["line.revenue"]
+    assert candidates(refs, "line.revenue") == ["line.revenue"]
+    assert candidates(refs, "roce.last5") == ["avg.roce.last5"]
+    assert candidates(refs, "per") == ["market.per"]
+    assert candidates(refs, "nothing") == []
+    assert resolve(refs, "revenue", "2023")[0] == "line.revenue"
+    assert resolve(refs, "per", None)[1]["text"] == "30,0x Q"
+
+
+@pytest.mark.parametrize("name, year, code", [
+    ("nothing", "2023", "unknown_reference"),
+    ("eps_diluted", "2023", "ambiguous_reference"),   # a line and a metric of the same name
+    ("line.revenue", None, "year_required"),
+    ("market.price", "2023", "year_not_applicable"),
+    ("line.revenue", "2031", "year_not_available"),
+    ("line.eps_diluted", "2023", "reference_without_value"),
+    ("avg.roic.full", None, "reference_without_value"),
+])
+def test_a_reference_that_cannot_be_resolved_says_why_with_a_code(name, year, code):
+    with pytest.raises(RefError) as err:
+        resolve(build_references(*stubs()), name, year)
+    assert err.value.code == code
+
+
+def test_the_message_of_an_ambiguous_name_lists_the_ids_and_that_of_a_gap_gives_the_reason():
+    refs = build_references(*stubs())
+    with pytest.raises(RefError, match=r"line\.eps_diluted, metric\.eps_diluted"):
+        resolve(refs, "eps_diluted", "2023")
+    with pytest.raises(RefError, match=r"not_tagged.*missing in the text"):
+        resolve(refs, "line.eps_diluted", "2023")

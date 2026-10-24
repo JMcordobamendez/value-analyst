@@ -1,0 +1,206 @@
+"""The figures a note may quote: every one has an id, a year (or none) and the text the engine writes.
+
+A note never types an engine figure: it writes ``{{valor:<id>:<FY>}}`` (``{{valor:<id>}}`` for a
+figure of today, such as a price ratio) and ``valor render-note`` puts in the text kept here, with
+its mark. ``valor check-note`` reads the same entries back to see that a number is the one the
+engine gave for that line and that year. Pure: it only reads the answers of ``analyse``,
+``graham``, ``latest`` and the accounts, the same ones ``report_tables`` reads.
+
+Ids have a namespace (``line.revenue``, ``metric.roce``, ``avg.roce.last5``, ``stability.roic.stdev``,
+``market.per``, ``graham.passed``, ``latest.quarter.revenue.current``). The spec writes the id
+without it; a name that is unique without its namespace (``{{valor:revenue:2023}}``) also works.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+from valor.report import (
+    BALANCE_ROWS,
+    KINDS,
+    LATEST_MARKET_ROWS,
+    LATEST_ROWS,
+    METRIC_GROUPS,
+    NET_CASH,
+    STABILITY_ROWS,
+    UNIT_KIND,
+    Notes,
+    figure,
+    spanish,
+)
+
+CURRENT = "current"  # the key of the only value of a figure that has no year
+SHARES_UNIT = " M acc."
+LATEST_KIND = {key: kind for key, _, kind in LATEST_ROWS}
+LATEST_BLOCKS = (("quarter", "latest.quarter"), ("year_to_date", "latest.ytd"))
+
+
+class RefError(Exception):
+    """A reference that cannot be resolved; ``code`` is the vocabulary of the JSON error."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def unit_text(kind: str, unit: str, currency: str) -> str:
+    """What follows the number: ``%`` and ``x`` come with the kind; an amount says its currency."""
+    suffix = KINDS[kind][2]
+    if suffix:
+        return suffix
+    if unit == "shares":
+        return SHARES_UNIT
+    if kind in ("millions", "net_millions"):
+        return f" M {currency}"
+    if kind == "plain":
+        return f" {currency}"
+    return ""
+
+
+def inline_text(cell: dict[str, Any] | None, kind: str, unit: str, currency: str) -> str | None:
+    """The figure as it reads inside a sentence: number, unit and mark. ``None`` when there is no
+    value. What the engine had to say about it (a zero it assumed, a figure it computed) is in
+    ``caveats``, for whoever writes the sentence; the mark says there is something to read."""
+    if cell is None or cell.get("value") is None:
+        return None
+    scale, places, _ = KINDS[kind]
+    value = Decimal(str(cell["value"])) / scale
+    prefix = ""
+    if kind.startswith("net_") and value < 0:
+        value, prefix = -value, f"{NET_CASH} "
+    text = f"{prefix}{spanish(value, places)}{unit_text(kind, unit, currency)}"
+    if cell.get("mark"):
+        text += f" {cell['mark']}"
+    return text
+
+
+def caveats(cell: dict[str, Any] | None, kind: str) -> list[str]:
+    """What the tables would footnote beside this figure, worded as they word it."""
+    if cell is None or cell.get("value") is None:
+        return []
+    notes = Notes()
+    figure(cell, kind, notes)
+    return notes.items
+
+
+def _entry(label: str, kind: str, unit: str, currency: str, cells: dict[str, dict[str, Any] | None],
+           *, series: bool) -> dict[str, Any]:
+    values: dict[str, dict[str, Any]] = {}
+    for key, cell in cells.items():
+        has = cell is not None and cell.get("value") is not None
+        values[key] = {
+            "value": format(Decimal(str(cell["value"])), "f") if has else None,
+            "mark": cell["mark"] if has and cell.get("mark") else None,
+            "text": inline_text(cell, kind, unit, currency), "caveats": caveats(cell, kind),
+            "reason": None if has else (cell or {}).get("reason") or "not_computed"}
+    return {"label": label, "kind": kind, "unit": unit_text(kind, unit, currency).strip(),
+            "scale": format(KINDS[kind][0], "f"), "series": series, "values": values}
+
+
+def _count(value: int) -> dict[str, Any]:
+    return {"value": Decimal(value), "mark": ""}
+
+
+def build_references(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any],
+                     latest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every figure of the run a note can quote, by id. Sorted by id, so the same stored data
+    always gives the same file."""
+    refs: dict[str, dict[str, Any]] = {}
+    currency = accounts["currency"]
+    years = [str(y) for y in accounts["fiscal_years"]]
+    for line in accounts["lines"]:
+        refs[f"line.{line['line_item']}"] = _entry(
+            line["label"], UNIT_KIND[line["unit"]], line["unit"], currency,
+            {y: line["values"].get(y) for y in years}, series=True)
+    metric_years = [str(y) for y in analysis["fiscal_years"]]
+    for _, (_, group, rows) in METRIC_GROUPS.items():
+        for key, label, kind in rows:
+            # a share count is the one "millions" row of the metrics that is not money
+            unit = ("shares" if key.startswith("shares_") and kind == "millions"
+                    else "per_share" if kind == "plain" else "currency")
+            refs[f"metric.{key}"] = _entry(
+                label, kind, unit, analysis["currency"],
+                {y: analysis["series"][group][key].get(y) for y in metric_years}, series=True)
+    for name, windows in analysis["averages"].items():
+        for window, cell in windows.items():
+            refs[f"avg.{name}.{window}"] = _entry(
+                f"{name.upper()} medio ({window})", "pct", "", currency, {CURRENT: cell}, series=False)
+    for key, label in STABILITY_ROWS:
+        for part, cell in analysis["stability"][key].items():
+            refs[f"stability.{key}.{part}"] = _entry(
+                f"{label}, {part}", "pct", "", currency, {CURRENT: cell}, series=False)
+    market = analysis["market"]
+    market_rows = [("price", "Precio", "plain", "per_share", market["price"]),
+                   ("market_cap", "Capitalización", "millions", "currency", market["market_cap"]),
+                   *[(f"ev_{k}", f"VE {k}", "millions", "currency", c) for k, c in market["ev"].items()],
+                   *[(k, k, "times", "", c) for k, c in market["ratios"].items()],
+                   *[(k, k, "pct", "", c) for k, c in market["yields"].items()]]
+    for key, label, kind, unit, cell in market_rows:
+        refs[f"market.{key}"] = _entry(label, kind, unit, analysis["currency"], {CURRENT: cell},
+                                       series=False)
+    for key in ("passed", "covered", "failed", "unknown", "of"):
+        refs[f"graham.{key}"] = _entry(f"Graham: {key}", "int", "", currency,
+                                       {CURRENT: _count(graham[key])}, series=False)
+    if latest.get("available"):
+        for block, prefix in LATEST_BLOCKS:
+            if latest.get(block):
+                for key, cells in latest[block]["lines"].items():
+                    for side in ("current", "prior", "change"):
+                        if cells.get(side) is not None:
+                            kind = "pct" if side == "change" else LATEST_KIND.get(key, "millions")
+                            refs[f"{prefix}.{key}.{side}"] = _entry(
+                                f"{key} ({prefix}, {side})", kind, "currency", latest["currency"],
+                                {CURRENT: cells[side]}, series=False)
+        for key, cell in latest["ltm"]["lines"].items():
+            refs[f"latest.ltm.{key}"] = _entry(
+                f"{key} (últimos doce meses)", LATEST_KIND.get(key, "millions"), "currency",
+                latest["currency"], {CURRENT: cell}, series=False)
+        balance = latest["balance_sheet"]
+        for key, label, kind in BALANCE_ROWS:
+            refs[f"latest.balance.{key}"] = _entry(
+                f"{label} (balance intermedio)", kind, "currency", latest["currency"],
+                {CURRENT: balance.get(key) or {"value": None,
+                                               "reason": balance.get("reason", "not_computed")}},
+                series=False)
+        for key, label, kind in LATEST_MARKET_ROWS:
+            refs[f"latest.market.{key}"] = _entry(
+                f"{label} (últimos doce meses)", kind, "shares" if key == "shares" else "currency",
+                latest["currency"], {CURRENT: latest["market"][key]}, series=False)
+    return dict(sorted(refs.items()))
+
+
+def candidates(references: dict[str, dict[str, Any]], name: str) -> list[str]:
+    """The ids a name stands for: the id itself, or the ids that are ``name`` once the namespace
+    is taken off."""
+    if name in references:
+        return [name]
+    return [i for i in references if i.partition(".")[2] == name]
+
+
+def resolve(references: dict[str, dict[str, Any]], name: str, year: str | None) -> tuple[str, dict[str, Any]]:
+    """``(id, cell)`` of ``{{valor:name:year}}``. Every refusal is a ``RefError`` with a code
+    a caller can branch on; one that cannot be told apart from another is a bug of the caller."""
+    found = candidates(references, name)
+    if not found:
+        raise RefError("unknown_reference", f"{name!r} is not a figure of this run")
+    if len(found) > 1:
+        raise RefError("ambiguous_reference",
+                              f"{name!r} could be {', '.join(found)}: write the namespace")
+    entry = references[found[0]]
+    if entry["series"] and year is None:
+        raise RefError("year_required", f"{found[0]} is a figure per year: "
+                                               f"write {{{{valor:{found[0]}:<FY>}}}}")
+    if not entry["series"] and year is not None:
+        raise RefError("year_not_applicable", f"{found[0]} has no year: write "
+                                                     f"{{{{valor:{found[0]}}}}}")
+    key = year if entry["series"] else CURRENT
+    cell = entry["values"].get(str(key))
+    if cell is None:
+        raise RefError("year_not_available", f"{found[0]} has no column for {year}: "
+                                                    f"{', '.join(entry['values'])}")
+    if cell["value"] is None:
+        raise RefError("reference_without_value", f"{found[0]} has no value"
+                              f"{f' for {year}' if year else ''} ({cell['reason']}): say it is "
+                              "missing in the text instead")
+    return found[0], cell
