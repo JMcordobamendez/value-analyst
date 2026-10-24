@@ -8602,8 +8602,8 @@ note = "the digits of a code span, which the PDF prints, are not read"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "|[A-Za-z][A-Za-z0-9]{1,31});"
-new = ");"
+old = '|(?:" + "|".join(NAMED_ENTITIES) + ")'
+new = ''
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "a named entity, printed as typed with its digits, is not a finding"
 
@@ -10374,14 +10374,6 @@ old = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|(?:" + "|".join(NAMED
 new = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]{1,31});")'
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "any word between & and ; is an entity: S&P500; is a false finding (m-8)"
-
-[[mutation]]
-task = "p3-11"
-file = "src/valor/notecheck.py"
-old = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|(?:" + "|".join(NAMED_ENTITIES) + "));")'
-new = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+);")'
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
-note = "a named entity is not a finding (m-8)"
 
 [[mutation]]
 task = "p3-11"
