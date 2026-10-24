@@ -6877,3 +6877,75 @@ old = "REQUIRED_TABLES = (\"summary_figures\", \"overrides\")"
 new = "REQUIRED_TABLES = (\"summary_figures\",)"
 tests = ["tests/test_run_cli.py"]
 note = "the overrides table is not required: a note may leave out the judgements"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "out = _pass(ANCHOR, text, figure(\"refreshed\"))"
+new = "out = text"
+tests = ["tests/test_notes.py"]
+note = "an anchor that went stale is never refreshed"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "    out = _pass(ANCHOR, text, figure(\"refreshed\"))  # before the new ones: those are fresh already\n    out = _pass(REFERENCE, out, figure(\"references\"))"
+new = "    out = _pass(REFERENCE, text, figure(\"references\"))\n    out = _pass(ANCHOR, out, figure(\"refreshed\"))"
+tests = ["tests/test_notes.py"]
+note = "the anchors just written are counted as refreshed"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "raise RenderError(sorted(issues, key=lambda i: i.line))"
+new = "raise RenderError(issues)"
+tests = ["tests/test_notes.py"]
+note = "the issues are not in the order of the note"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "if not (REFERENCE.fullmatch(stray[0]) or TABLE_PLACEHOLDER.fullmatch(stray[0])):"
+new = "if False:"
+tests = ["tests/test_notes.py"]
+note = "a malformed reference is left in the note"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "return text.count(\"\\n\", 0, position) + 1"
+new = "return text.count(\"\\n\", 0, position)"
+tests = ["tests/test_notes.py"]
+note = "the lines are counted from zero"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "if match[1] not in tables:"
+new = "if match[1] not in tables and False:"
+tests = ["tests/test_notes.py"]
+note = "an unknown table placeholder fails with a KeyError"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/cli.py"
+old = "if rendered.text != text:\n        write_text(note, rendered.text)"
+new = "if True:\n        write_text(note, rendered.text)"
+tests = ["tests/test_note_cli.py"]
+note = "a note that did not change is written again"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/cli.py"
+old = "if getattr(args, \"on_files\", False):"
+new = "if False:"
+tests = ["tests/test_note_cli.py"]
+note = "render-note opens the store and asks for the SEC user agent"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/cli.py"
+old = ".decode(\"utf-8\").replace(\"\\r\\n\", \"\\n\")"
+new = ".decode(\"utf-8\")"
+tests = ["tests/test_note_cli.py"]
+note = "a note with Windows line ends keeps them"
