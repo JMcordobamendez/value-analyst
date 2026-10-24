@@ -7042,8 +7042,8 @@ note = "a table name with digits (accounts_bs_2) is not a marker"
 [[mutation]]
 task = "p3-10"
 file = "src/valor/notes.py"
-old = "(?::(\\d{4}))?\\}\\}\")"
-new = "(?::(\\d+))?\\}\\}\")"
+old = "(?::(\\d{4}))?\\}\\}(?!\\})\")"
+new = "(?::(\\d+))?\\}\\}(?!\\})\")"
 tests = ["tests/test_notes.py"]
 note = "a year of five digits is a reference"
 
@@ -7178,32 +7178,32 @@ note = "the file loses its mode"
 [[mutation]]
 task = "p3-10"
 file = "src/valor/runfile.py"
-old = "    tmp.write_text(text, encoding=\"utf-8\", newline=\"\")\n    if path.exists():\n        shutil.copymode(path, tmp)\n    os.replace(tmp, path)"
-new = "    path.write_text(text, encoding=\"utf-8\", newline=\"\")"
+old = "        os.replace(tmp, path)"
+new = "        path.write_text(text, encoding=\"utf-8\", newline=\"\")"
 tests = ["tests/test_run_cli.py"]
 note = "the file is written in place, not whole or not at all"
 
 [[mutation]]
 task = "p3-10"
 file = "src/valor/runfile.py"
-old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
-new = "NOTE_KEYS = (\"tables\", \"order\")"
+old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
+new = "NOTE_KEYS = {\"tables\": dict, \"order\": list}"
 tests = ["tests/test_note_cli.py"]
 note = "a run file without references is accepted"
 
 [[mutation]]
 task = "p3-10"
 file = "src/valor/runfile.py"
-old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
-new = "NOTE_KEYS = (\"references\", \"order\")"
+old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
+new = "NOTE_KEYS = {\"references\": dict, \"order\": list}"
 tests = ["tests/test_note_cli.py"]
 note = "a run file without tables is accepted"
 
 [[mutation]]
 task = "p3-10"
 file = "src/valor/runfile.py"
-old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
-new = "NOTE_KEYS = (\"references\", \"tables\")"
+old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
+new = "NOTE_KEYS = {\"references\": dict, \"tables\": dict}"
 tests = ["tests/test_note_cli.py"]
 note = "a run file without order is accepted"
 

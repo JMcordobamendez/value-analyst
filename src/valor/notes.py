@@ -29,7 +29,7 @@ ANCHOR_CLOSE = "<!--/valor-->"
 TABLE_BLOCK = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n.*?\n<!-- /valor-table:\1 -->", re.S)
 TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
 # anything that looks like a placeholder or an anchor, however badly typed: braces, case, no close
-STRAY = re.compile(r"\{\{\s*valor[^}\n]*\}*|\{\s*valor[^}\n]*\}*|\{\{|\}\}"
+STRAY = re.compile(r"\{\{+\s*valor[^}\n]*\}*|\{\s*valor[^}\n]*\}*|\{\{|\}\}"
                    r"|<!--/?valor[^\n]*?(?:-->|$)", re.I | re.M)
 
 
