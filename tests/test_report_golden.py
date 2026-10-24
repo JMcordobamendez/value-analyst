@@ -16,7 +16,7 @@ from test_compare_golden import APPLE, COCA_COLA, ECB, PRICE_DATE, average, run_
 
 import valor.quote as market
 from valor.fx import parse_ecb
-from valor.report import TABLE_ORDER, spanish
+from valor.report import BLOCK_BUDGET, TABLE_ORDER, block_lines, spanish, table_base
 from valor.store import QuoteRow, Store
 
 D = Decimal
@@ -70,7 +70,7 @@ def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
     out, again = report[:2]
     assert out["AAPL"] == again
     for answer in (out[name] for name in ("AAPL", "KO")):
-        assert [n for n in TABLE_ORDER if n in answer["order"]] == answer["order"]
+        assert sorted(answer["order"], key=lambda n: TABLE_ORDER.index(table_base(n))) == answer["order"]
         assert answer["markdown"] == "\n\n".join(answer["tables"][n] for n in answer["order"])
         assert answer["order"][-2:] == ["graham", "compare"]
         assert "latest_note" not in answer
@@ -110,7 +110,8 @@ def test_apple_cash_from_operations_of_the_quarter_says_it_is_nine_months_less_s
 
 
 def test_coca_cola_total_liabilities_and_short_term_debt_say_they_are_computed(report):
-    balance = report[0]["KO"]["tables"]["accounts_bs"]
+    tables = report[0]["KO"]["tables"]
+    balance = tables["accounts_bs_1"] + tables["accounts_bs_2"]  # too tall for one page: two parts
     assert set(footnotes(balance, "| Total liabilities |")) == {"calculada por identidad contable"}
     assert set(footnotes(balance, "| Total assets |")) == set()
     debt = footnotes(balance, "| Short-term financial debt |")
@@ -284,3 +285,24 @@ def test_the_interest_cover_of_every_year_is_in_the_solidity_table_and_the_last_
         last = next(x for x in shown["metrics_solidity"].splitlines()
                     if x.startswith("| Cobertura de intereses |")).strip("|").split("|")[-1].strip()
         assert f"| Cobertura de intereses | {last.split(' [')[0]}" in shown["summary_figures"]  # [n]: own
+
+
+def parts_of(answer, base):
+    return [answer["tables"][n] for n in answer["order"] if table_base(n) == base]
+
+
+def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_in_parts(report):
+    for name in ("AAPL", "KO"):
+        answer = report[0][name]
+        for base in ("accounts_is", "accounts_bs", "accounts_cf", "restatements", "metrics_returns",
+                     "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share"):
+            assert all(block_lines(b) <= BLOCK_BUDGET for b in parts_of(answer, base)), (name, base)
+    apple, coca = report[0]["AAPL"], report[0]["KO"]
+    assert len(parts_of(apple, "accounts_bs")) == 1  # 29 lines and 3 notes: one page
+    first, second = parts_of(coca, "accounts_bs")  # 29 lines and notes that wrap: two
+    assert first.count("\n| ") and "| Total assets |" in first and "| Total assets |" not in second
+    assert "parte 1 de 2" in first.splitlines()[1] and "parte 2 de 2" in second.splitlines()[1]
+    restated = parts_of(coca, "restatements")
+    assert len(restated) >= 2  # 55 restated figures
+    rows = [x for b in restated for x in b.splitlines() if re.match(r"\| .* \| \d{4} \| ", x)]
+    assert len(rows) == 55

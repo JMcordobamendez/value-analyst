@@ -6694,3 +6694,75 @@ old = "             *([f\"Acciones: recuento de la portada del {clean(count_date
 new = "             *([f\"Acciones: recuento de la portada del {clean(count_date)}\"] if True else []),\n"
 tests = ["tests/test_report.py"]
 note = "a missing cover share count prints a count date of None"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "BLOCK_BUDGET = 40"
+new = "BLOCK_BUDGET = 400"
+tests = ["tests/test_report_paging.py"]
+note = "no table is ever cut, whatever its height"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "            if line.get(\"line_item\") in SECTION_ENDS[name]:\n                ends.append(len(rows))\n"
+new = ""
+tests = ["tests/test_report_paging.py"]
+note = "a statement is cut by rows, not at its accounting boundary"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "\"accounts_bs\": (\"total_assets\",)"
+new = "\"accounts_bs\": (\"total_liabilities\",)"
+tests = ["tests/test_report_paging.py"]
+note = "the balance is cut after the wrong line"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "extra if i == len(parts) else ()"
+new = "extra"
+tests = ["tests/test_report_paging.py"]
+note = "the closing lines are repeated in every part"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "text_lines(line) if line.startswith(\"- \")"
+new = "1 if line.startswith(\"- \")"
+tests = ["tests/test_report_paging.py"]
+note = "a long note counts as one line"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "NOTE_CHARS = 110"
+new = "NOTE_CHARS = 1100"
+tests = ["tests/test_report_paging.py"]
+note = "a note weighs one line however long it is"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET"
+new = "return block_lines(render(part, name, caption, ())) <= BLOCK_BUDGET"
+tests = ["tests/test_report_paging.py"]
+note = "the closing lines do not count toward the page"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "        if len(rows) > before:\n            ends.append(len(rows))\n"
+new = ""
+tests = ["tests/test_report_paging.py"]
+note = "a restated line is cut between its years"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "key=lambda item: rank[table_base(item[0])]"
+new = "key=lambda item: rank.get(item[0], 0)"
+tests = ["tests/test_report_paging.py"]
+note = "the parts of a table jump to the top of the report"
