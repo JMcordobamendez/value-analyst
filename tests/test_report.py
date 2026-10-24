@@ -25,11 +25,12 @@ from valor.report import (
     market_table,
     metrics_tables,
     report_tables,
-    restatements_table,
+    restatements_tables,
     restrict_years,
     spanish,
     stability_table,
     summary_figures,
+    table_base,
     window_label,
 )
 
@@ -134,6 +135,13 @@ def test_the_years_of_a_figure_come_from_its_window_and_its_inputs():
     assert cell_years(None) == set()
 
 
+def restated_one(accounts):
+    """The one table of restatements, or None when nothing was restated."""
+    tables = restatements_tables(accounts)
+    assert list(tables) in ([], ["restatements"])
+    return tables.get("restatements")
+
+
 def accounts_stub():
     def line(item, label, statement, unit, values):
         return {"line_item": item, "label": label, "statement": statement, "unit": unit,
@@ -194,7 +202,7 @@ def restated_accounts_stub():
 
 
 def test_the_restatements_table_gives_the_original_value_and_the_report_that_corrected_it():
-    assert restatements_table(restated_accounts_stub()) == "\n".join([
+    assert restated_one(restated_accounts_stub()) == "\n".join([
         "<!-- valor-table:restatements -->",
         "**Cifras reexpresadas (millones de USD, salvo por acción)**",
         "",
@@ -206,13 +214,13 @@ def test_the_restatements_table_gives_the_original_value_and_the_report_that_cor
         "- Original: el valor del primer informe en que aparece; vigente: el del informe más "
         "reciente, con su marca",
         "<!-- /valor-table:restatements -->"])
-    assert restatements_table(accounts_stub()) is None  # no restated figure: no table
+    assert restated_one(accounts_stub()) is None  # no restated figure: no table
 
 
 def test_a_restated_figure_with_no_original_on_record_still_has_its_row():
     stub = restated_accounts_stub()
     del stub["lines"][0]["values"]["2022"]["detail"]
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "| Revenue | 2022 | — [1] | 1.000,0 ✓R | — [2] | — [3] |" in text
     assert ("- [1] original_value_not_recorded\n- [2] original_document_not_recorded\n"
             "- [3] restated_in_not_recorded") in text
@@ -399,7 +407,7 @@ def ko(tmp_path_factory):
 def every_table(accounts, analysis):
     return {**accounts_tables(accounts), **metrics_tables(analysis),
             "summary_figures": summary_figures(analysis), "metrics_stability": stability_table(analysis),
-            "market": market_table(analysis), "restatements": restatements_table(accounts)}
+            "market": market_table(analysis), **restatements_tables(accounts)}
 
 
 def test_every_table_of_a_real_filer_has_its_anchors_and_a_footnote_for_every_gap(real):
@@ -422,13 +430,14 @@ def test_a_real_gap_keeps_the_engine_reason_to_the_letter(ko):
     liquid = next(line for line in solidity.splitlines() if line.startswith("| Liquidez"))
     assert liquid.count("— [") == 5  # 2021 to 2025
     assert f"missing_input:marketable_current@2021({reason})" in solidity
-    balance = accounts_tables(accounts)["accounts_bs"]
+    balance = "\n".join(text for name, text in accounts_tables(accounts).items()
+                        if table_base(name) == "accounts_bs")  # the balance may come in two parts
     assert f"Marketable securities, non-current ({reason})" in balance  # a whole line of gaps is still said
 
 
 def test_a_real_filer_has_a_restatements_table_with_originals(real):
     accounts, _ = real
-    text = restatements_table(accounts)
+    text = "\n".join(restatements_tables(accounts).values())  # a long list comes in parts
     assert re.search(r"\| \d{4} \| -?[\d.]+,\d ✓ \| -?[\d.]+,\d ✓R \| \d{10}-\d\d-\d{6} \|", text)
 
 
@@ -648,7 +657,7 @@ def test_a_year_in_a_trace_needs_its_at_sign():
 def test_a_restated_figure_with_no_value_has_no_row():
     stub = restated_accounts_stub()
     stub["lines"][0]["values"]["2022"].update(value=None)
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "| Revenue |" not in text and "| Diluted EPS | 2022 |" in text
 
 
@@ -656,7 +665,7 @@ def test_a_restated_original_whose_per_share_basis_is_unknown_is_shown_as_printe
     stub = restated_accounts_stub()
     detail = stub["lines"][1]["values"]["2022"]["detail"]  # the shape normalise.py gives
     detail.update(original_value=None, original_basis_unknown=True, original_as_printed="2.4")
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "| Diluted EPS | 2022 | 2,40 ✓S [1] | 2,50 ✓R | A2022 | A2023 |" in text
     assert "- [1] original_basis_unknown" in text
     assert "original_value_not_recorded" not in text
@@ -669,7 +678,7 @@ def test_the_restatements_table_says_when_its_shares_are_in_millions():
                               "flags": ["restated"], "detail": {
                                   "original_value": "4000000000", "original_document": "A2022",
                                   "restated_in": "A2023"}}}})
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "(millones de USD, salvo por acción; acciones en millones)" in text
     assert "| Shares | 2022 | 4.000,0 ✓ | 4.272,0 ✓ | A2022 | A2023 |" in text
 
@@ -999,7 +1008,7 @@ def test_every_free_text_from_the_engine_is_one_clean_line():
     restated = restated_accounts_stub()
     detail = restated["lines"][0]["values"]["2022"]["detail"]
     detail.update(original_document=DIRTY, restated_in=DIRTY)
-    assert f"| {CLEAN} | {CLEAN} |" in restatements_table(restated)
+    assert f"| {CLEAN} | {CLEAN} |" in restated_one(restated)
     metrics = metrics_stub()
     metrics["market"] = {"per_share_guard": DIRTY}
     assert f"- Por acción: {CLEAN};" in metrics_tables(metrics)["metrics_per_share"]
@@ -1072,7 +1081,7 @@ def test_a_shares_original_of_unknown_basis_is_scaled_to_millions():
                                   "original_as_printed": "380000000", "original_document": "A2022",
                                   "restated_in": "A2023"}}}})
     assert "| Shares | 2022 | 380,0 ✓S [1] | 4.272,0 ✓R | A2022 | A2023 |" in (
-        restatements_table(stub))
+        restated_one(stub))
 
 
 def interim_cell(value, mark="QJ"):
