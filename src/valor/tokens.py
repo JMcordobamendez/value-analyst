@@ -5,37 +5,97 @@ are allowed by pattern (spec, rule 5): dates, page numbers, the numbers of the t
 year, which is only a bare four-digit integer between 1990 and 2100 with no separator and no unit
 (``2.050 M€`` and ``1.998`` are amounts, not years).
 
-A run of digits is a number whatever letters touch it (``12B``, ``30bps``, ``250MM``, ``$12K``): the
-names that hold digits are told apart by what is before them (``Q3``, ``COVID-19``), by the form they
-close (``10-K``) or by a pattern that names them (``Item 1A``, ``1.º``). Every allowed pattern frees
-the number it names and nothing else of its phrase or of its line.
+The reading is default-deny. The text is first read as a reader sees its digits (``normalise``):
+superscripts, circled digits, fractions and digits of other scripts become plain digits, every kind of
+space becomes a space, and the invisible characters (zero-width space, soft hyphen, word joiner) are
+dropped. Then every maximal run of digits, with the ``.`` and ``,`` between them and the emphasis and
+code marks the printer drops (``*``, ``_``, `````), is a number, whatever touches it: a letter
+(``12B``, ``x25``, ``USD450``), an underscore, a dot or a dash. Nothing next to the digits hides them.
+The names that hold digits (``10-K``, ``Q3``, ``COVID-19``) are numbers to the tokenizer and are freed
+by a closed list, like every other exemption: each pattern frees the number it names, only when the
+value is one it could be (a real date, a page of a report, a list that counts in order), and nothing
+else of its phrase or of its line.
 """
 
 from __future__ import annotations
 
+import calendar
 import re
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
 YEAR_MIN, YEAR_MAX = 1990, 2100
 MONTHS = ("enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|"
           "diciembre")
-# What may follow a number to make it an amount (a unit) rather than a bare count or year.
-UNIT = (r"(?:%|x(?![A-Za-z])|M€|M(?![A-Za-z])|mm(?![A-Za-z])|bn(?![A-Za-z])|k(?![A-Za-z])|€|\$|£|"
-        r"USD|EUR|GBP|CHF|GBX|JPY|millones|miles|mil(?![A-Za-z])|veces)")
-NUMBER = re.compile(
-    r"""
-    (?<![\w.,])(?<![A-Za-z]-)           # not inside a word, another number or COVID-19
-    (?P<sign>[-−+]?)
-    (?P<body>\d{1,3}(?:\.\d{3})+(?:,\d+)?   # 1.234.567,8 and 1.998
-            |\d+,\d+                            # 12,5
-            |\d+\.\d+                           # 12.5
-            |\d+)
-    (?!-[A-Z]{1,2}\b)                    # 10-K, 20-F: a form, not an amount
-    (?!\d)                              # the whole run of digits, whatever letters follow it
-    """, re.X)
+MONTH_NUMBER = {name: number for number, name in enumerate(
+    ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+     "noviembre", "diciembre"), start=1)} | {"setiembre": 9}
+MAX_HEADING = 20  # the sections of the template
+
+# What turns a number into an amount, a count or a rate rather than a bare year: every spelling of a
+# unit, a currency or a magnitude, compared without case. One spelling per entry, so that dropping one
+# is seen (``tests/test_tokens.py`` lists them all again, literally).
+UNITS = (
+    "%", "‰", "€", "$", "£", "¥", "×", "°", "x", "m", "mm", "mn", "mill", "k", "b", "bn",
+    "m€", "k€", "mm€", "bn€", "m$", "us$", "usd", "eur", "gbp", "chf", "jpy", "gbx", "cny",
+    "euro", "euros", "dólar", "dólares", "dolar", "dolares", "dollar", "dollars", "libra", "libras",
+    "yen", "yenes", "mil", "miles", "millar", "millares", "millón", "millon", "millones", "million",
+    "millions", "billón", "billon", "billones", "billion", "billions", "trillion", "trillions",
+    "thousand", "thousands", "veces", "pb", "pbs", "bp", "bps", "pp", "punto", "puntos", "por ciento",
+    "percent", "acciones", "títulos", "empleados", "unidades", "tiendas", "clientes",
+)
+
+
+def _units(units: tuple[str, ...]) -> str:
+    """One alternative per unit, longest first; a unit that ends in a letter ends a word."""
+    out = []
+    for unit in sorted(units, key=len, reverse=True):
+        alternative = r"\s+".join(re.escape(part) for part in unit.split(" "))
+        out.append(alternative + (r"(?![^\W\d_])" if unit[-1].isalpha() else ""))
+    return "(?:" + "|".join(out) + ")"
+
+
+UNIT = re.compile(_units(UNITS), re.I)
+# Before the number a lone letter is too common a word to be a unit (``a) 2023``); glued, it counts.
+UNIT_BEFORE = re.compile(r"(?<![^\W\d_])" + _units(tuple(u for u in UNITS if len(u) > 1 or not u.isalpha()))
+                         + r"$", re.I)
+MARKS = "*_`"  # emphasis and code: the printer drops them, so they cannot part two runs of digits
+RUN = re.compile(r"[0-9](?:[*_`]*(?:[.,][*_`]*)?[0-9])*")
+GAP_AFTER = re.compile(r"[ \t*_`]*\n?[ \t*_`]*")  # what may stand between a number and its unit
+LETTERS = re.compile(r"[^\W\d_]+")
+SIGNS = "-−+"
 THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
-UNIT_AFTER = re.compile(rf"[ \t]?({UNIT})")
+KEEP = frozenset("ºª")  # the ordinal marks: NFKC would make them the letters o and a
+
+
+def normalise(text: str) -> tuple[str, list[int]]:
+    """``text`` as a reader sees its digits, and for each character of it the index of ``text`` it comes
+    from. NFKC (``⁴⁵``, ``④``, ``１２`` are digits; ``½`` is ``1⁄2``), any other digit or numeric
+    character as its digit, every space as a space, and no invisible format character."""
+    out: list[str] = []
+    origin: list[int] = []
+    for i, c in enumerate(text):
+        if c.isascii():
+            out.append(c)
+            origin.append(i)
+            continue
+        for ch in c if c in KEEP else unicodedata.normalize("NFKC", c):
+            category = unicodedata.category(ch)
+            if category == "Cf":
+                continue
+            if category == "Zs":
+                ch = " "
+            elif category == "Nd":
+                ch = str(unicodedata.decimal(ch))
+            elif category in ("No", "Nl"):
+                digit = unicodedata.digit(ch, None)
+                number = unicodedata.numeric(ch, 0)
+                ch = str(digit) if digit is not None else str(int(number)) if number == int(number) else "0"
+            for piece in ch:
+                out.append(piece)
+                origin.append(i)
+    return "".join(out), origin
 
 
 @dataclass(frozen=True)
@@ -47,38 +107,96 @@ class Token:
     places: int  # digits after the decimal comma, as written
     grouped: bool  # written with thousands separators
     unit: str  # the unit that follows it, "" if none
+    before: str = ""  # a currency, a unit or letters right before it, "" if none
 
     @property
     def is_year(self) -> bool:
-        """A bare four-digit integer between 1990 and 2100: no sign, separator, decimals or unit."""
-        body = self.text.lstrip("-−+")
-        return (body == self.text and re.fullmatch(r"\d{4}", body) is not None
-                and YEAR_MIN <= int(body) <= YEAR_MAX and not self.unit)
+        """A bare four-digit integer between 1990 and 2100: no sign, separator, decimals or unit, and no
+        currency, unit or letter before it."""
+        body = self.text.lstrip(SIGNS)
+        return (body == self.text and re.fullmatch(r"[0-9]{4}", body) is not None
+                and YEAR_MIN <= int(body) <= YEAR_MAX and not self.unit and not self.before)
 
 
 def parse_number(body: str) -> tuple[Decimal, int, bool]:
     """``(value, places, grouped)`` of a number written Spanish style: a dot before exactly three
     digits is a thousands separator (``1.998`` is 1998), the comma is the decimal mark, and a dot
-    after other digits (``12.5``) is an English decimal."""
+    after other digits (``12.5``) is an English decimal. Any other arrangement (``1.2.3``, ``1,234.5``)
+    is not a number a note writes: ``ValueError``."""
     if THOUSANDS.fullmatch(body):
         whole, _, fraction = body.partition(",")
         return Decimal(whole.replace(".", "") + ("." + fraction if fraction else "")), len(fraction), True
-    if "," in body:
+    if re.fullmatch(r"[0-9]+,[0-9]+", body):
         fraction = body.partition(",")[2]
         return Decimal(body.replace(",", ".")), len(fraction), False
-    if "." in body:
+    if re.fullmatch(r"[0-9]+\.[0-9]+", body):
         return Decimal(body), len(body.partition(".")[2]), False
-    return Decimal(body), 0, False
+    if re.fullmatch(r"[0-9]+", body):
+        return Decimal(body), 0, False
+    raise ValueError(f"{body!r} is not a number written the way a note writes one")
+
+
+def unit_after(text: str, end: int) -> str:
+    """The unit that follows position ``end`` of a normalised text: across spaces, one line end and
+    emphasis, or letters glued to it (``12B``, ``2023a``). ``""`` if none."""
+    gap = GAP_AFTER.match(text, end)
+    found = UNIT.match(text, gap.end())
+    if found:
+        return found[0]
+    if not any(c.isspace() for c in gap[0]):
+        letters = LETTERS.match(text, gap.end())
+        if letters:
+            return letters[0]
+    return ""
+
+
+def _before(text: str, start: int) -> str:
+    """What stands right before the number at ``start``: a currency or a unit (across spaces, one line
+    end and emphasis), letters glued to it (``x25``, ``USD-2000``) or a glued ``.`` or ``,``."""
+    p = start
+    while p > 0 and text[p - 1] in " \t" + MARKS:
+        p -= 1
+    if p > 0 and text[p - 1] == "\n":
+        p -= 1
+        while p > 0 and text[p - 1] in " \t" + MARKS:
+            p -= 1
+    found = UNIT_BEFORE.search(text, max(0, p - 16), p)
+    if found:
+        return found[0]
+    q = start
+    while q > 0 and text[q - 1] in MARKS:
+        q -= 1
+    if q > 1 and text[q - 1] in "-–" and text[q - 2].isalpha():
+        q -= 1
+    if q > 0 and text[q - 1] in ".,":
+        return text[q - 1]
+    if q > 0 and text[q - 1].isalpha():
+        p = q
+        while p > 0 and text[p - 1].isalpha():
+            p -= 1
+        return text[p:q]
+    return ""
 
 
 def numeric_tokens(text: str) -> list[Token]:
+    """Every number of ``text``, placed on ``text`` itself (``start``, ``end``) but read from its
+    normalised form (``text``, ``value``)."""
+    shown, origin = normalise(text)
     found = []
-    for m in NUMBER.finditer(text):
-        value, places, grouped = parse_number(m["body"])
-        unit = UNIT_AFTER.match(text, m.end())
-        negative = m["sign"] in ("-", "−")
-        found.append(Token(m.start(), m.end(), m[0], -value if negative else value, places, grouped,
-                           unit[1] if unit else ""))
+    for m in RUN.finditer(shown):
+        start, end = m.span()
+        sign = ""
+        if start and shown[start - 1] in SIGNS and (start == 1 or not (shown[start - 2].isalnum()
+                                                                         or shown[start - 2] == "_")):
+            sign, start = shown[start - 1], start - 1
+        body = "".join(c for c in m[0] if c not in MARKS)
+        try:
+            value, places, grouped = parse_number(body)
+        except ValueError:
+            value, places, grouped = Decimal("".join(c for c in body if c.isdigit())), 0, True
+        found.append(Token(origin[start], origin[end - 1] + 1, sign + body,
+                           -value if sign in ("-", "−") else value, places, grouped,
+                           unit_after(shown, end), _before(shown, start)))
     return found
 
 
@@ -94,25 +212,84 @@ TEMPLATE_NUMBERS = (r"\bde (7) (?:criterios|pruebas)\b", r"\b(7) (?:criterios|pr
                     r"(?m)^#{1,6} [^\n]*?\b(10) años\b")
 # The numbers that name a place or an order, not an amount: «Item 1A», «clase 1A», «1.º», «3.er».
 LABELS = (r"(?i)\b(?:clase|class|[ií]tem|item|parte|part|nota|note|apartado|secci[oó]n|section|"
-          r"art[ií]culo|article|cap[ií]tulo|chapter|anexo|exhibit)[ \t]+(\d{1,2}[A-Za-z]?)\b",
-          r"\b(\d{1,2})(?:\.?[ºª]|\.?er\b)")
-ALLOWED = {
-    "date": [r"\b\d{4}-\d{2}-\d{2}\b", r"\b\d{1,2}/\d{1,2}/\d{2,4}\b",
-             rf"\b\d{{1,2}} de (?:{MONTHS})\b"],
-    "page": [r"\bpp?\. ?(\d+(?:[-–]\d+)?)", r"\bpágs?\. ?(\d+(?:[-–]\d+)?)", r"\bpágina (\d+)"],
-    "template": [*TEMPLATE_NUMBERS, r"(?m)^#{1,6} +(\d{1,2})\.", r"(?m)^[ \t]*(\d{1,2})[.)] "],
-    "label": [*LABELS],
-}
-ALLOWED_RE = {kind: [re.compile(p) for p in patterns] for kind, patterns in ALLOWED.items()}
+          r"art[ií]culo|article|cap[ií]tulo|chapter|anexo|exhibit)[ \t]+(\d{1,2}(?-i:[A-C])?)(?![^\W_])",
+          r"(?<![0-9.,])(\d{1,2})(\.?[ºª]|\.?er)(?![^\W_])")
+# The names that hold digits, a closed list: the SEC forms, the quarters and halves, the fiscal year and
+# the pandemic. Anything else with digits in its name (``S&P 500``, ``3M``, ``7203.T``) is a number.
+NAMES = (r"\b(10)-[KQ]\b", r"\b(20|40)-F\b", r"\b([68])-K\b", r"\b[SF]-(1)\b", r"\b[QT]([1-4])\b",
+         r"\bH([12])\b", r"\bCOVID-(19)\b", r"\bFY ?(\d{2}|199\d|20\d\d|2100)\b")
+PAGES = (  # up to three digits: no report a note cites has a thousand pages
+         r"\b(?:pp?|págs?)\. ?(\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])",
+         r"\bpáginas? (\d{1,3})(?:[-–](\d{1,3}))?(?![0-9])")
+DATES = (r"(?<![0-9.,])(\d{4})-(\d{2})-(\d{2})(?![0-9])",
+         r"(?<![0-9.,/])(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?![0-9/])",
+         rf"(?i)(?<![0-9.,])(\d{{1,2}}) de ({MONTHS})\b")
+HEADING = re.compile(r"(?m)^#{1,6} +(\d{1,2})\.(?= )")
+LIST_ITEM = re.compile(r"(?m)^([ \t]*)(\d{1,2})([.)]) ")
+DEGREES = re.compile(r"\s*(?:[CF]\b|grados?\b)")
 # A footnote mark ``[3]`` is a number only if the note has the line of that footnote (``[3] ...``).
 FOOTNOTE = re.compile(r"\[(\d{1,2})\]")
 FOOTNOTE_LINE = re.compile(r"(?m)^[ \t]*(?:[-*][ \t]+)?\[(\d{1,2})\]")
 
 
+def _real_date(year: int, month: int, day: int) -> bool:
+    return 1900 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]
+
+
+def _date(m: re.Match[str], index: int) -> bool:
+    if index == 0:
+        return _real_date(int(m[1]), int(m[2]), int(m[3]))
+    if index == 1:
+        year = int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+        return _real_date(year, int(m[2]), int(m[1]))
+    return 1 <= int(m[1]) <= calendar.monthrange(2024, MONTH_NUMBER[m[2].lower()])[1]  # a leap year
+
+
+def _page(m: re.Match[str], text: str) -> bool:
+    first, last = int(m[1]), int(m[2]) if m[2] else None
+    return 1 <= first and (last is None or first < last) and not unit_after(text, m.end())
+
+
+def _label(m: re.Match[str], text: str, index: int) -> bool:
+    if index == 0:
+        return not unit_after(text, m.end())
+    number, mark = int(m[1]), m[2]
+    if number < 1 or DEGREES.match(text, m.end()):
+        return False
+    return number % 10 in (1, 3) if mark.endswith("er") else True
+
+
+def _list_items(text: str) -> list[tuple[int, int]]:
+    """The numbers of an ordered list that count in order: the first item is 1, or the one after the
+    last item of the same indent and delimiter."""
+    last: dict[tuple[str, str], int] = {}
+    out = []
+    for m in LIST_ITEM.finditer(text):
+        key, number = (m[1], m[3]), int(m[2])
+        if number == 1 or last.get(key) == number - 1:
+            last[key] = number
+            out.append(m.span(2))
+    return out
+
+
 def allowed_spans(text: str) -> list[tuple[int, int, str]]:
-    """``(start, end, kind)`` of what needs no source. A pattern with a group frees that group only."""
-    found = [(*m.span(1 if p.groups else 0), kind)
-             for kind, patterns in ALLOWED_RE.items() for p in patterns for m in p.finditer(text)]
-    defined = {m[1] for m in FOOTNOTE_LINE.finditer(text)}
-    found += [(*m.span(1), "template") for m in FOOTNOTE.finditer(text) if m[1] in defined]
-    return sorted(found)
+    """``(start, end, kind)`` of what needs no source, placed on ``text``. A pattern with a group frees
+    that group only, and only when its value is one it could be."""
+    shown, origin = normalise(text)
+    found: list[tuple[int, int, str]] = []
+    for pattern in TEMPLATE_NUMBERS:
+        found += [(*m.span(1), "template") for m in re.finditer(pattern, shown)]
+    found += [(*m.span(1), "template") for m in HEADING.finditer(shown) if 1 <= int(m[1]) <= MAX_HEADING]
+    found += [(*span, "template") for span in _list_items(shown)]
+    defined = {m[1] for m in FOOTNOTE_LINE.finditer(shown)}
+    found += [(*m.span(1), "template") for m in FOOTNOTE.finditer(shown) if m[1] in defined]
+    for index, pattern in enumerate(LABELS):
+        found += [(*m.span(1), "label") for m in re.finditer(pattern, shown) if _label(m, shown, index)]
+    for pattern in NAMES:
+        found += [(*m.span(1), "label") for m in re.finditer(pattern, shown)]
+    for pattern in PAGES:
+        found += [(m.start(1), m.end(2) if m[2] else m.end(1), "page") for m in re.finditer(pattern, shown)
+                  if _page(m, shown)]
+    for index, pattern in enumerate(DATES):
+        found += [(*m.span(), "date") for m in re.finditer(pattern, shown) if _date(m, index)]
+    return sorted((origin[a], origin[b - 1] + 1, kind) for a, b, kind in found)

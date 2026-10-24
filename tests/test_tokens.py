@@ -42,10 +42,13 @@ def test_only_a_bare_four_digit_integer_between_1990_and_2100_is_a_year(text, ye
     assert token.is_year is year
 
 
-@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el trimestre Q3", "COVID-19",
-                                  "http://x.org/a1b2"])
-def test_names_that_contain_digits_are_not_numbers(text):
-    assert [t.text for t in numeric_tokens(text) if t.text != "2023"] == []
+@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el trimestre Q3", "COVID-19", "el FY23",
+                                  "el FY2024", "el 8-K", "el H1"])
+def test_names_that_contain_digits_are_numbers_that_a_closed_list_frees(text):
+    # default deny: the tokenizer sees every run of digits; only the closed list of names frees them
+    assert [t.text for t in numeric_tokens(text) if t.text != "2023"]
+    assert [n for n in free_numbers(text) if n != "2023"] == []
+    assert {kind for _, _, kind in allowed_spans(text)} == {"label"}
 
 
 @pytest.mark.parametrize("text, found", [
@@ -102,3 +105,188 @@ def test_a_footnote_mark_is_free_only_when_the_note_has_that_footnote():
     assert free_numbers("Dato [2].\n\n[2] Informe anual, p. 10\n") == []
     assert free_numbers("Dato [2].\n\n- [2] Informe anual\n") == []
     assert free_numbers("Dato [2] y [3].\n\n[2] Informe anual\n") == ["3"]
+
+
+# ---- round 1: every run of digits is a number; each exemption is narrow ---------------------------
+
+
+@pytest.mark.parametrize("text, found", [
+    ("El ROCE fue _45 %_ ahora.", ["45"]), ("El ROCE fue __45 %__ ahora.", ["45"]), ("(_45_)", ["45"]),
+    ("ROCE_45", ["45"]), ("*45 %*", ["45"]), ("`45 %`", ["45"]),
+    ("El margen es .5 % ahora.", ["5"]), ("Total.450 M€ ahora.", ["450"]),
+    ("Total,450 millones ahora.", ["450"]), ("El margen es ,5 %", ["5"]),
+    ("Cotiza a x25 beneficios.", ["25"]), ("Pagó USD450 en total.", ["450"]), ("ROCE45 en total.", ["45"]),
+    ("El ROCE-45 % es alto.", ["45"]), ("Deuda de 450-M€.", ["450"]), ("450-MM", ["450"]),
+    ("45-B USD", ["45"]), ("Ventas 450-K.", ["450"]), ("el 10-K", ["10"]),
+])
+def test_no_letter_mark_or_separator_next_to_the_digits_hides_them(text, found):
+    assert [t.text for t in numeric_tokens(text)] == found
+
+
+@pytest.mark.parametrize("text, found", [
+    ("Vendió ⁴⁵ unidades.", ["45"]), ("Cayó ¾ del total.", ["3", "4"]), ("Hay ④⑤ casos.", ["45"]),
+    ("Hay ❶ caso.", ["1"]), ("Son １２０ M€.", ["120"]), ("Son ١٢٠ M€.", ["120"]),
+    ("Vendió 2000​2000 unidades.", ["20002000"]), ("Vendió 2000­2000.", ["20002000"]),
+    ("Son 1 234 y 5 678.", ["1", "234", "5", "678"]),
+])
+def test_digits_in_any_script_or_split_by_an_invisible_character_are_read_as_shown(text, found):
+    assert [t.text for t in numeric_tokens(text)] == found
+
+
+def test_a_token_is_placed_on_the_text_it_was_read_from():
+    text = "a ⁴⁵ b 2000​2000 c"
+    first, second = numeric_tokens(text)
+    assert text[first.start:first.end] == "⁴⁵" and first.value == D(45)
+    assert text[second.start:second.end] == "2000​2000" and second.value == D(20002000)
+
+
+def test_two_years_joined_by_a_comma_are_one_number_and_not_a_year():
+    (token,) = numeric_tokens("en 2022,2023")
+    assert token.text == "2022,2023" and not token.is_year
+
+
+def test_the_minus_signs_and_a_dash_inside_a_word_or_a_range():
+    assert values("cayó −12,5 % y -3 y +4") == [D("-12.5"), D(-3), D(4)]
+    assert values("del 10-12 % y COVID-19") == [D(10), D(12), D(19)]  # a range and a name: no sign
+
+
+@pytest.mark.parametrize("body", ["1.2.3", "12,5,5", "1,234.5", "1.234,5,6"])
+def test_a_number_written_no_known_way_is_still_a_token(body):
+    (token,) = numeric_tokens(f"a {body} b")
+    assert token.text == body and not token.is_year
+    with pytest.raises(ValueError):
+        parse_number(body)
+
+
+# Every spelling of a unit, currency or magnitude that turns a four-digit number into an amount. The
+# list is literal on purpose: dropping one spelling from ``tokens.UNITS`` must fail here.
+UNIT_SPELLINGS = [
+    "%", "‰", "€", "$", "£", "¥", "×", "°", "x", "X", "m", "M", "mm", "MM", "mn", "Mn", "mill", "k",
+    "K", "b", "B", "bn", "BN", "M€", "m€", "k€", "MM€", "bn€", "M$", "US$", "USD", "EUR", "GBP",
+    "CHF", "JPY", "GBX", "CNY", "euro", "euros", "dólar", "dólares", "dolar", "dolares", "dollar",
+    "dollars", "libra", "libras", "yen", "yenes", "mil", "miles", "millar", "millares", "millón",
+    "millon", "millones", "Millones", "million", "millions", "billón", "billon", "billones",
+    "billion", "billions", "trillion", "trillions", "thousand", "thousands", "veces", "pb", "pbs",
+    "bp", "bps", "pp", "punto", "puntos", "por ciento", "percent", "acciones", "títulos",
+    "empleados", "unidades", "tiendas", "clientes",
+]
+
+
+@pytest.mark.parametrize("unit", UNIT_SPELLINGS)
+def test_a_four_digit_number_with_a_unit_after_it_is_not_a_year(unit):
+    (token,) = numeric_tokens(f"Deuda de 2050 {unit} ahora.")
+    assert not token.is_year and token.unit.casefold() == unit.casefold()
+
+
+@pytest.mark.parametrize("unit", [u for u in UNIT_SPELLINGS if not u[0].isalpha() or len(u) > 1])
+def test_a_four_digit_number_with_a_currency_or_a_unit_before_it_is_not_a_year(unit):
+    (token,) = numeric_tokens(f"Pagó {unit} 2050 ahora.")
+    assert not token.is_year
+
+
+@pytest.mark.parametrize("text", [
+    "Deuda de 2050 M€.", "Deuda de 2050 M€.", "Deuda de 2050  M€.", "Deuda de 2050\nM€.",
+    "Deuda de 2050\tM€.", "Deuda de 2050 **M€**.", "Deuda de **2050** M€.", "Deuda de _2050_ M€.",
+    "Deuda de 2000K.", "Deuda de 2000B.", "Deuda de 2000MM.", "Deuda de 2000bps.", "Deuda de 2000×.",
+    "Deuda de 2000%.", "Deuda de 2000€.", "Pagó $2000.", "Pagó €2050.", "Pagó EUR 2000.", "Pagó USD2000.",
+    "Cotiza a x2025.", "El ROCE2023.", "Un .2023 raro.", "Un ,2023 raro.", "Son 2023a.",
+    "Deuda de 2050\u1680M€.", "Pagó USD-2000.", "Pagó USD \n2050 ahora.",
+])
+def test_a_four_digit_number_touching_a_unit_a_currency_or_a_letter_is_not_a_year(text):
+    (token,) = numeric_tokens(text)
+    assert not token.is_year
+
+
+@pytest.mark.parametrize("text", [
+    "En 2050 veremos.", "en 2023, el año", "(2023)", "entre 2022 y 2023.", "## 2023\n", "**2023**",
+    "_2023_", "del 2022-2023", "el 2022/2023", "Ventas 2023: buenas.", "año 2100.", "en 1990.",
+    "En 2023 Mercadona ganó.", "Lo dijo Philipp 2023.", "En 2023 bajó.",
+    "El plan B 2023.", "En 2023 kilos de papel",
+])
+def test_a_bare_year_with_words_or_punctuation_around_it_is_a_year(text):
+    assert all(t.is_year for t in numeric_tokens(text))
+
+
+def test_a_year_inside_a_range_keeps_both_ends_as_years_and_a_sign_still_breaks_one():
+    assert [t.is_year for t in numeric_tokens("del 2022-2023 y −2023 y +2023")] == [True, True, False, False]
+
+
+# ---- the exemptions, each with the near miss that must stay a number ------------------------------
+
+
+@pytest.mark.parametrize("text, left", [
+    ("Ver p. 45 del informe.", []), ("Ver pp. 45-47.", []), ("Ver págs. 3–4.", []), ("Ver pág. 999.", []),
+    ("Ver página 12.", []), ("Ver p.45.", []),
+    ("Vendió p. 450 unidades.", ["450"]),       # a count after the page number
+    ("Ver p. 1000.", ["1000"]),                  # no report has a thousand pages
+    ("Ver p. 0.", ["0"]),
+    ("Ver pp. 47-45.", ["47", "45"]),           # a range runs forwards
+    ("Ver p. 45,5 %.", ["45,5"]), ("Ver p. 4.500.", ["4.500"]),
+    ("Ver página 45 %.", ["45"]),
+])
+def test_a_page_number_is_free_only_when_it_could_be_a_page(text, left):
+    assert free_numbers(text) == left
+
+
+@pytest.mark.parametrize("text, left", [
+    ("Cierre el 2023-09-30.", []), ("Cierre el 2024-02-29.", []), ("Cierre el 30/09/2023.", []),
+    ("Cierre el 1/1/24.", []), ("El 31 de marzo.", []), ("El 29 de febrero.", []), ("El 1 de enero.", []),
+    ("Ganó 99/99/9999.", ["99", "99", "9999"]), ("Ganó 4500-12-34.", ["4500", "12", "34"]),
+    ("Cierre el 2023-02-30.", ["2023", "02", "30"]), ("Cierre el 2023-13-01.", ["2023", "13", "01"]),
+    ("Cierre el 31/02/2023.", ["31", "02", "2023"]), ("Cierre el 30/13/2023.", ["30", "13", "2023"]),
+    ("El 99 de marzo.", ["99"]), ("El 31 de abril.", ["31"]), ("El 30 de febrero.", ["30"]),
+    ("El 0 de mayo.", ["0"]),
+])
+def test_a_date_is_free_only_when_it_is_a_real_date(text, left):
+    assert free_numbers(text) == left
+
+
+@pytest.mark.parametrize("text, left", [
+    ("Ver la Nota 12.", []), ("El Item 1A y el Item 7A.", []), ("La parte 2 del informe.", []),
+    ("Una parte 45 % más.", ["45"]), ("La nota 45 % más.", ["45"]), ("La Nota 12 M€.", ["12"]),
+    ("La Nota 12M.", ["12"]), ("La sección 450.", ["450"]), ("El Item 1Z.", ["1"]),
+])
+def test_a_label_frees_its_number_only_when_no_unit_follows(text, left):
+    assert free_numbers(text) == left
+
+
+@pytest.mark.parametrize("text, left", [
+    ("El 1.º trimestre.", []), ("El 2º año.", []), ("La 3.ª vez.", []), ("El 3.er año.", []),
+    ("El 1er año.", []), ("El 21.er puesto.", []),
+    ("Subió 30º grados.", ["30"]), ("Hace 30º C.", ["30"]), ("Subió 45er.", ["45"]), ("El 2er año.", ["2"]),
+    ("Subió 30° grados.", ["30"]), ("El 100.º día.", ["100"]), ("El 0.º puesto.", ["0"]),
+])
+def test_an_ordinal_is_free_only_when_it_is_written_as_one(text, left):
+    assert free_numbers(text) == left
+
+
+@pytest.mark.parametrize("text, left", [
+    ("1. Primero\n2. Segundo\n3) Tercero", ["3"]),   # a list keeps its own delimiter
+    ("1. Primero\n2. Segundo\n3. Tercero", []),
+    ("1) Primero\n2) Segundo", []),
+    ("  1. Dentro\n  2. Dentro", []),
+    ("42. Vendió algo.", ["42"]), ("99) Vendió algo.", ["99"]),
+    ("1. Primero\n3. Tercero", ["3"]),
+    ("1. Primero\n  2. Otra sangría", ["2"]),
+    ("## 2. Foso\n", []), ("## 12. Riesgos\n", []), ("## 45. Ventas\n", ["45"]),
+    ("## 2.5 % de margen\n", ["2.5"]),
+])
+def test_a_list_or_heading_number_is_free_only_when_it_counts_in_order(text, left):
+    assert free_numbers(text) == left
+
+
+@pytest.mark.parametrize("text, left", [
+    ("el 10-K", []), ("el 10-Q", []), ("el 20-F", []), ("el 40-F", []), ("el 8-K", []), ("el 6-K", []),
+    ("el S-1", []), ("el F-1", []), ("Q1 y Q4", []), ("T2", []), ("H2", []), ("COVID-19", []), ("FY24", []),
+    ("FY2024", []),
+    ("el 10-M", ["10"]), ("el 30-K", ["30"]), ("Q5", ["5"]), ("H3", ["3"]), ("COVID-20", ["20"]),
+    ("FY2200", ["2200"]), ("FY123", ["123"]), ("Q12", ["12"]), ("10-KK", ["10"]),
+])
+def test_the_names_with_digits_are_a_closed_list(text, left):
+    assert free_numbers(text) == left
+
+
+@pytest.mark.parametrize("text, token", [("Son 2*0*00 unidades.", "2000"), ("Son 12`3`4,5 M€.", "1234,5"),
+                                         ("Son 4_5_,2 %.", "45,2")])
+def test_emphasis_or_code_marks_between_digits_do_not_part_the_number(text, token):
+    assert [t.text for t in numeric_tokens(text)] == [token]

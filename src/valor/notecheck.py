@@ -2,10 +2,14 @@
 needs no source (spec, "Note check").
 
 The note is read once. What the engine rendered is claimed first and blanked out of the text (the
-tables, the anchored figures), then what is sourced (a quotation with its citation, a figure marked as
-external), and every numeric token still left is classified: allowed by pattern, a bare year, or a
-failure with the token and its line. Nothing here reaches the store or the network: the note and the
-run file are all it reads.
+tables, the anchored figures), then what is sourced (a figure marked as external; the quotations with
+their citations are Task 13's), and then the note is read as the printer shows it: without its
+comments, with the Markdown escapes, entities and link brackets undone, so that nothing the printer
+joins can be read apart here. Every numeric token of that reading is classified: inside what was
+claimed, allowed by pattern, a bare year, covered by an external marker, or a failure with the token
+and its line; a token that runs across what was claimed and what was not (``2000`` typed against an
+anchored ``120,0``) is nobody's. Nothing here reaches the store or the network: the note and the run
+file are all it reads.
 
 The rules, numbered as the spec numbers them:
 
@@ -21,7 +25,9 @@ The rules, numbered as the spec numbers them:
 
 from __future__ import annotations
 
+import bisect
 import hashlib
+import html
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -39,7 +45,7 @@ from valor.citations import (
 )
 from valor.notes import ANCHOR, line_of
 from valor.references import CURRENT
-from valor.tokens import Token, allowed_spans, numeric_tokens
+from valor.tokens import Token, allowed_spans, numeric_tokens, parse_number
 
 CHECK_FORMAT = "valor-check/1"
 TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
@@ -54,6 +60,28 @@ SENTENCE_END = re.compile(r"[.!?](?=\s)")
 NET_PREFIX = "Caja neta"
 IMAGE = re.compile(r"!\[[^\]\n]*\](?:\(|\[)")  # ![alt](url) and ![alt][ref]
 ENTITY = re.compile(r"&#(?:[0-9]+|[xX][0-9a-fA-F]+);")  # a numeric character reference
+# The body of an external marker is one URL with a dotted host, and nothing else: no room for figures.
+EXTERNAL_URL = re.compile(r"https?://[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?(?:[/?#][^\s\]]*)?")
+# What the printer undoes before it prints: a backslash escape, a named entity, a link's brackets.
+ESCAPE = re.compile(r"\\[!-/:-@\[-`{-~]")
+NAMED_ENTITY = re.compile(r"&[A-Za-z][A-Za-z0-9]{1,31};")
+INLINE_LINK = re.compile(r"\[([^\[\]\n]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+\"[^\"\n]*\")?\)")
+REF_LINK = re.compile(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?")
+LINK_LABEL = re.compile(r"(?m)^ {0,3}\[([^\]\n]+)\]:")
+
+
+def comment_spans(text: str) -> tuple[list[tuple[int, int]], int | None]:
+    """The comments of ``text`` paired as the printer pairs them (each ``<!--`` with the first ``-->``
+    after it), and where the first ``<!--`` that is never closed starts (``None`` if every one is). One
+    pass: a note full of unclosed comments costs what its length costs."""
+    spans, at = [], 0
+    while (start := text.find("<!--", at)) != -1:
+        end = text.find("-->", start + 4)
+        if end == -1:
+            return spans, start
+        spans.append((start, end + 3))
+        at = end + 3
+    return spans, None
 
 
 def note_hash(text: str) -> str:
@@ -99,18 +127,91 @@ class CheckResult:
 
 
 class _Text:
-    """The note as it is blanked: a claimed span becomes spaces, so offsets and lines never move."""
+    """The note as it is blanked: a claimed span becomes spaces, so offsets and lines never move, and
+    each claimed character remembers which claim took it (``owner``). The comments are found once, as
+    the printer pairs them; a ``<!--`` that is never closed is not a comment (the printer shows it), so
+    it is blanked at once and hides nothing from the claims that follow."""
 
     def __init__(self, text: str):
         self.original, self.chars = text, list(text)
+        self.owner: list[int | None] = [None] * len(text)
+        self.claims = 0
+        self.comments, self.unclosed = comment_spans(text)
+        self._starts = [start for start, _ in self.comments]
+        at = self.unclosed
+        while at is not None and at != -1:
+            self.blank(at, at + 4)
+            at = text.find("<!--", at + 4)
 
     def live(self) -> str:
         return "".join(self.chars)
 
     def blank(self, start: int, end: int) -> None:
+        self.claims += 1
         for i in range(start, end):
+            self.owner[i] = self.claims
             if self.chars[i] != "\n":
                 self.chars[i] = " "
+
+    def in_comment(self, position: int) -> bool:
+        i = bisect.bisect_right(self._starts, position) - 1
+        return i >= 0 and position < self.comments[i][1]
+
+
+class _Shown:
+    """The note as the printer shows it: without its comments, and for each character its place in the
+    note (``origin``) and the claim that took it (``owner``; ``None``: nobody's yet)."""
+
+    def __init__(self, live: _Text):
+        hidden = bytearray(len(live.original))
+        for start, end in live.comments:
+            hidden[start:end] = b"\x01" * (end - start)
+        self.origin = [i for i, gone in enumerate(hidden) if not gone]
+        self.chars = [live.original[i] for i in self.origin]
+        self.owner = [live.owner[i] for i in self.origin]
+        self.claims = live.claims
+
+    def text(self) -> str:
+        return "".join(self.chars)
+
+    def claim(self, start: int, end: int) -> None:
+        self.claims += 1
+        self.owner[start:end] = [self.claims] * (end - start)
+
+    def edit(self, edits: list[tuple[int, int, str]]) -> None:
+        """Replace each ``(start, end)`` by its text, which takes the place and the owner of ``start``."""
+        chars: list[str] = []
+        origin: list[int] = []
+        owner: list[int | None] = []
+        at = 0
+        for start, end, new in sorted(edits):
+            if start < at:
+                continue
+            chars += self.chars[at:start] + list(new)
+            origin += self.origin[at:start] + [self.origin[start]] * len(new)
+            owner += self.owner[at:start] + [self.owner[start]] * len(new)
+            at = end
+        self.chars, self.origin, self.owner = (chars + self.chars[at:], origin + self.origin[at:],
+                                               owner + self.owner[at:])
+
+    def undo_markdown(self) -> None:
+        """What the printer undoes before it prints, so that what it joins is read joined: a backslash
+        escape (``2000\\,2000``), a named entity (``2000&comma;2000``), the brackets and the destination
+        of a link (``2000[2000](url)``, and ``[2000]`` when the note defines ``[2000]: url``)."""
+        self.edit([(m.start(), m.start() + 1, "") for m in ESCAPE.finditer(self.text())])
+        self.edit([(m.start(), m.end(), html.unescape(m[0])) for m in NAMED_ENTITY.finditer(self.text())
+                   if html.unescape(m[0]) != m[0]])
+        self.edit([edit for m in INLINE_LINK.finditer(self.text())
+                   for edit in ((m.start(), m.start() + 1, ""), (m.end(1), m.end(), ""))])
+        text = self.text()
+        labels = {" ".join(m[1].split()).casefold() for m in LINK_LABEL.finditer(text)}
+        edits = []
+        for m in REF_LINK.finditer(text):
+            label = " ".join((m[2] or m[1]).split()).casefold()
+            definition = m[2] is None and text.startswith((":", "("), m.end())
+            if label in labels and not definition:
+                edits += [(m.start(), m.start() + 1, ""), (m.end(1), m.end(), "")]
+        self.edit(edits)
 
 
 def _tolerance(places: int) -> Decimal:
@@ -122,17 +223,24 @@ def _expected(entry: dict[str, Any], cell: dict[str, Any]) -> Decimal:
     return abs(value) if entry["kind"].startswith("net_") else value
 
 
-def _shown(entry: dict[str, Any], cell: dict[str, Any], text: str) -> tuple[str | None, Token | None, bool]:
-    """``(problem, number, tiny)`` of an anchored text: what is wrong with its shape (``None`` if
-    nothing), the number it shows and whether it is the ``<0,1`` of a figure too small for its digits."""
+def _shown(entry: dict[str, Any], cell: dict[str, Any], text: str) -> tuple[str | None, Token | None, str]:
+    """``(problem, number, bound)`` of an anchored text: what is wrong with its shape (``None`` if
+    nothing), the number it shows and, for the ``<0,1`` of a figure too small for its digits, the bound
+    as it reads (``"<"``, or ``"-<"`` below zero; ``""`` for any other figure)."""
     tokens = numeric_tokens(text)
     if len(tokens) != 1:
-        return f"expected one number, found {len(tokens)}", None, False
+        return f"expected one number, found {len(tokens)}", None, ""
     token = tokens[0]
     prefix = text[:token.start].strip()
-    tiny = prefix.endswith("<")
-    if tiny:
-        prefix = prefix.removesuffix("<").removesuffix("-").strip()
+    tiny = ""
+    if prefix.endswith("<"):
+        prefix, tiny = prefix.removesuffix("<").rstrip(), "<"
+        if prefix.endswith(("-", "−")):
+            prefix, tiny = prefix[:-1].rstrip(), "-<"
+    try:
+        parse_number(token.text.lstrip("-−+"))
+    except ValueError:
+        return f"{token.text!r} is not written the way the engine writes a number", token, tiny
     net = entry["kind"].startswith("net_") and Decimal(cell["value"]) < 0
     if prefix != (NET_PREFIX if net else ""):
         return f"unexpected text {prefix!r} before the number", token, tiny
@@ -146,12 +254,16 @@ def _shown(entry: dict[str, Any], cell: dict[str, Any], text: str) -> tuple[str 
     return None, token, tiny
 
 
-def _matches(entry: dict[str, Any], cell: dict[str, Any], token: Token, tiny: bool) -> bool:
+def _matches(entry: dict[str, Any], cell: dict[str, Any], token: Token, tiny: str) -> bool:
     if cell["value"] is None:
         return False
     expected = _expected(entry, cell)
-    if tiny:  # "<0,1": the engine's value is not zero and is below the digit shown
-        return expected != 0 and abs(expected) < Decimal(1).scaleb(-token.places)
+    if tiny:  # "<0,1": the bound the engine wrote, with its sign, for a value that is not zero
+        _, theirs, their_bound = _shown(entry, cell, cell["text"] or "")
+        return (theirs is not None and (tiny, token.text) == (their_bound, theirs.text)
+                and expected != 0 and abs(expected) < token.value)
+    if token.value == 0 and expected != 0:  # never a false zero: the engine writes "<0,1" for it
+        return False
     return abs(token.value - expected) <= _tolerance(token.places)
 
 
@@ -160,11 +272,11 @@ def _elsewhere(references: dict[str, Any], ref_id: str, year: str | None, token:
     two mistakes the spec asks to see rejected. ``(code, how it reads in the message)``."""
     entry = references[ref_id]
     for other, cell in entry["values"].items():
-        if other != (year or CURRENT) and _matches(entry, cell, token, False):
+        if other != (year or CURRENT) and _matches(entry, cell, token, ""):
             return "anchor_wrong_year", f"; it is the value of {ref_id} in {other}"
     key = year or CURRENT
     same = [i for i, e in references.items() if i != ref_id and e["unit"] == entry["unit"]
-            and key in e["values"] and _matches(e, e["values"][key], token, False)]
+            and key in e["values"] and _matches(e, e["values"][key], token, "")]
     if same:
         return "anchor_wrong_line", f"; it is the value of {', '.join(same[:3])}"
     return "anchor_value", ""
@@ -208,43 +320,56 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _anchors(live, run, result, counts)
     _citations(live, run, result, counts)
     clauses = _externals(live, run, result, counts)
-    for comment in COMMENT.finditer(live.live()):  # invisible: it cannot carry a figure
-        live.blank(comment.start(), comment.end())
-    _hidden_markup(live, result)
-    for url in URL.finditer(live.live()):
-        live.blank(url.start(), url.end())
-    body = live.live()
+    if live.unclosed is not None:
+        result.findings.append(Finding(6, "comment_unterminated", line_of(text, live.unclosed), "<!--",
+                                       "a comment that is never closed: the PDF prints it and what follows"))
+    shown = _Shown(live)  # invisible: a comment cannot carry a figure, nor part two runs of digits
+    _hidden_markup(shown, result, text)
+    shown.undo_markdown()
+    for url in URL.finditer(shown.text()):
+        shown.claim(url.start(), url.end())
+    body = shown.text()
     allowed = allowed_spans(body)
     for token in numeric_tokens(body):
-        if any(a <= token.start and token.end <= b for a, b, _ in allowed):
+        owners = set(shown.owner[token.start:token.end])
+        if None not in owners and len(owners) == 1:
+            continue  # all of it inside one claim: a table, an anchor, a marker, a URL
+        start, end = shown.origin[token.start], shown.origin[token.end - 1] + 1
+        if len(owners) > 1:
+            message = ("digits that the PDF prints joined to a figure of the engine or of a source, "
+                       "with nothing between them: part them, or write the whole figure as a reference")
+        elif any(a <= token.start and token.end <= b for a, b, _ in allowed):
             counts["numbers_allowed_by_pattern"] += 1
+            continue
         elif token.is_year:
             counts["years"] += 1
-        elif any(a <= token.start and token.end <= b for a, b in clauses):
+            continue
+        elif any(a <= start and end <= b for a, b in clauses):
             counts["numbers_in_external"] += 1
+            continue
         else:
-            counts["uncited"] += 1
-            line = line_of(text, token.start)
-            result.findings.append(Finding(
-                6, "uncited_number", line, token.text,
-                "a number with no source: write it as {{valor:<id>:<FY>}}, cite it with "
-                "[cita: <documento>, <lugar>] after its quotation, or mark it "
-                "[externa, no verificada: <URL>]"))
+            message = ("a number with no source: write it as {{valor:<id>:<FY>}}, cite it with "
+                       "[cita: <documento>, <lugar>] after its quotation, or mark it "
+                       "[externa, no verificada: <URL>]")
+        counts["uncited"] += 1
+        result.findings.append(Finding(6, "uncited_number", line_of(text, start), token.text, message))
     result.counts = counts
     result.findings.sort(key=lambda f: (f.line, f.rule))
     return result
 
 
-def _hidden_markup(live: _Text, result: CheckResult) -> None:
+def _hidden_markup(shown: _Shown, result: CheckResult, note: str) -> None:
     """Rule 6: what the PDF could show without ``check-note`` having read it. A picture may hold a
     number as an image, and a numeric entity writes digits the tokenizer does not see."""
     for pattern, code, message in (
             (IMAGE, "image_not_allowed", "a picture is not part of a report: write the figure as a "
              "reference or a table of the engine"),
             (ENTITY, "entity_not_allowed", "write the character itself, not its numeric code")):
-        for m in pattern.finditer(live.live()):
-            result.findings.append(Finding(6, code, line_of(live.original, m.start()), m[0][:80], message))
-            live.blank(m.start(), m.end())
+        for m in pattern.finditer(shown.text()):
+            if shown.owner[m.start()] is None:
+                result.findings.append(Finding(6, code, line_of(note, shown.origin[m.start()]), m[0][:80],
+                                               message))
+                shown.claim(m.start(), m.end())
 
 
 def _placeholders(live: _Text, result: CheckResult) -> None:
@@ -278,7 +403,7 @@ def _tables(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[
                                            f"{name!r} is not a table of this run"))
         elif block != expected:
             result.findings.append(_table_difference(name, block, expected, line))
-        else:
+        elif name not in result.tables_matched:  # pasted twice, it is still one table of the run
             result.tables_matched.append(name)
     for closer in closes:
         if closer.start() not in used:
@@ -372,18 +497,26 @@ def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
     text, clauses = live.live(), []
     stored = {s.get("url") for s in run.get("snapshots", [])}
     for m in EXTERNAL.finditer(text):
+        if live.in_comment(m.start()):  # invisible: it covers nothing and is not counted
+            continue
         counts["external_markers"] += 1
-        url = URL.search(m[1])
-        if not url:
+        url = m[1].strip()  # the whole body: one URL and nothing else, parentheses included
+        if "://" not in url:
             result.findings.append(Finding(4, "external_without_url", line_of(text, m.start()),
                                            m[0][:80], "an external figure needs the URL it came from"))
-        elif url[0] not in stored and url[0] not in result.unregistered_urls:
-            result.unregistered_urls.append(url[0])
-        line_start = text.rfind("\n", 0, m.start()) + 1
-        ends = [e.end() for e in SENTENCE_END.finditer(text, line_start, m.start())]
-        clauses.append(((ends[-1] if ends else line_start), m.start()))
+        elif not EXTERNAL_URL.fullmatch(url):
+            result.findings.append(Finding(4, "external_malformed", line_of(text, m.start()), m[0][:80],
+                                           "the body of an external marker is its URL and nothing else"))
+        else:
+            if url not in stored and url not in result.unregistered_urls:
+                result.unregistered_urls.append(url)
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            ends = [e.end() for e in SENTENCE_END.finditer(text, line_start, m.start())]
+            clauses.append(((ends[-1] if ends else line_start), m.start()))
         live.blank(m.start(), m.end())
     for m in STRAY_EXTERNAL.finditer(live.live()):  # opened and never closed on its line, or misspelt
+        if live.in_comment(m.start()):
+            continue
         result.findings.append(Finding(4, "external_malformed", line_of(text, m.start()), m[0][:80],
                                        "an external marker is [externa, no verificada: <URL>] on one line"))
         live.blank(m.start(), m.end())

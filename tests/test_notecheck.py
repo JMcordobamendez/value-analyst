@@ -198,7 +198,10 @@ def test_a_picture_and_a_numeric_entity_are_findings_but_not_inside_a_comment():
     assert [c for c, _, _ in codes("![gráfico](http://127.0.0.1:8765/chart.png)\n")] == ["image_not_allowed"]
     assert [c for c, _, _ in codes("![gráfico][ref]\n\n[ref]: http://x.org/c.png\n")] == ["image_not_allowed"]
     found = codes("El ROCE medio fue &#x34;&#x32;,7 % y &#52;&#50;.\n")
-    assert [c for c, _, _ in found] == ["entity_not_allowed"] * 4
+    # and the ",7" the PDF prints after the first two is a visible digit that nobody owns
+    assert [(c, t) for c, _, t in found] == [
+        ("entity_not_allowed", "&#x34;"), ("entity_not_allowed", "&#x32;"), ("entity_not_allowed", "&#52;"),
+        ("entity_not_allowed", "&#50;"), ("uncited_number", "7")]
     assert codes("<!-- ![x](y) &#52; -->\nUn [enlace](http://x.org) y AT&T.\n") == []
 
 

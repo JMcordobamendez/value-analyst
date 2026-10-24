@@ -757,9 +757,19 @@ def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
     when it does not, with the findings in the JSON line."""
     run_path = Path(args.run)
+    try:
+        read = sha256_file(run_path)
+    except OSError:
+        read = None  # load_run says why it cannot be read
     run = load_run(run_path)
+    missing = [key for key in ("engine", "as_of", "tables", "order", "references") if key not in run]
+    if missing:
+        raise CliError("run_file", f"{run_path}: a run file without {', '.join(missing)}: run "
+                       f"`valor report-tables ... --run {run_path}` again")
     result = check_note(_read_text(Path(args.note), "the note"), run)
     result.run_sha256 = sha256_file(run_path)
+    if result.run_sha256 != read:  # the hash saved must be of the run that was read
+        raise CliError("run_file", f"{run_path} changed while the note was checked against it: check again")
     saved = check_path(run_path)
     write_json(saved, result.as_dict())
     if not result.ok:

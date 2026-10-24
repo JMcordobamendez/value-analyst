@@ -7258,9 +7258,9 @@ note = "the right number of another line is not told from a wrong one"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "return expected != 0 and abs(expected) < Decimal(1).scaleb(-token.places)"
-new = "return expected != 0"
-tests = ["tests/test_notecheck.py"]
+old = "and expected != 0 and abs(expected) < token.value)"
+new = "and expected != 0)"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
 note = "a \"<0,1\" is accepted for any value"
 
 [[mutation]]
@@ -7346,17 +7346,17 @@ note = "an external marker without a URL passes"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "for comment in COMMENT.finditer(live.live()):"
-new = "for comment in []:"
-tests = ["tests/test_notecheck.py"]
+old = "        for start, end in live.comments:\n            hidden[start:end]"
+new = "        for start, end in []:\n            hidden[start:end]"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
 note = "the numbers of a comment count"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "for url in URL.finditer(live.live()):"
+old = "for url in URL.finditer(shown.text()):"
 new = "for url in []:"
-tests = ["tests/test_notecheck.py"]
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
 note = "the digits of a URL count"
 
 [[mutation]]
@@ -7394,8 +7394,8 @@ note = "1.998 is read as a decimal"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "and not self.unit)"
-new = ")"
+old = "and not self.unit and not self.before)"
+new = "and not self.before)"
 tests = ["tests/test_tokens.py"]
 note = "2050 M€ is taken for a year"
 
@@ -7418,24 +7418,24 @@ note = "a note that fails the check exits 0"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "    (?!\\d)                              # the whole run of digits, whatever letters follow it\n"
-new = "    (?![\\w])\n"
-tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+old = "        sign = \"\"\n"
+new = "        if shown[end:end + 1].isalpha() or shown[start - 1:start].isalpha():\n            continue\n        sign = \"\"\n"
+tests = ["tests/test_tokens.py", "tests/test_check_bypasses.py"]
 note = "a number touching letters (12B, 30bps) is not a number"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "(?!-[A-Z]{1,2}\\b)"
-new = "(?!-[A-Za-z])"
+old = "r\"\\b([68])-K\\b\""
+new = "r\"\\b(\\d+)-[A-Za-z]+\\b\""
 tests = ["tests/test_tokens.py"]
 note = "30-day is taken for the name of a form"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "m.span(1 if p.groups else 0)"
-new = "m.span()"
+old = "found += [(*m.span(1), \"template\") for m in re.finditer(pattern, shown)]"
+new = "found += [(*m.span(), \"template\") for m in re.finditer(pattern, shown)]"
 tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
 note = "a pattern of the template frees the whole phrase around its number"
 
@@ -7474,16 +7474,16 @@ note = "a heading that ends in \"10 años\" frees its other figures"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "(\\d{1,2}[A-Za-z]?)\\b\","
-new = "(\\d+[A-Za-z]?)\\b\","
+old = "(\\d{1,2}(?-i:[A-C])?)(?![^\\W_])\","
+new = "(\\d+(?-i:[A-C])?)(?![^\\W_])\","
 tests = ["tests/test_tokens.py"]
 note = "\"sección 450\" is a label, not an amount"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "r\"\\b(\\d{1,2})(?:\\.?[ºª]|\\.?er\\b)\")"
-new = "r\"(?!x)x(\\d)\")"
+old = "r\"(?<![0-9.,])(\\d{1,2})(\\.?[ºª]|\\.?er)(?![^\\W_])\")"
+new = "r\"(?!x)x(\\d)(x)\")"
 tests = ["tests/test_tokens.py"]
 note = "an ordinal (1.º) is an amount"
 
@@ -7522,9 +7522,9 @@ note = "check-note does not record the run file it checked against"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "    _hidden_markup(live, result)\n"
+old = "    _hidden_markup(shown, result, text)\n"
 new = ""
-tests = ["tests/test_notecheck.py"]
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
 note = "a picture or an entity in a note is not a finding"
 
 [[mutation]]
@@ -7554,9 +7554,9 @@ note = "an altered required table is reported twice: as changed and as missing"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "        elif url[0] not in stored and url[0] not in result.unregistered_urls:"
-new = "        elif url[0] not in result.unregistered_urls:"
-tests = ["tests/test_notecheck.py"]
+old = "            if url not in stored and url not in result.unregistered_urls:"
+new = "            if url not in result.unregistered_urls:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
 note = "a URL a snapshot holds is listed as unregistered"
 
 [[mutation]]
@@ -7574,6 +7574,1206 @@ old = "                \"external_unregistered\": self.unregistered_urls,\n"
 new = ""
 tests = ["tests/test_notecheck.py"]
 note = "the check result does not say which external URLs no snapshot holds"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"%\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "% is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"‰\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "‰ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"€\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "€ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"€\", \"$\","
+new = "\"€\","
+tests = ["tests/test_tokens.py"]
+note = "$ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"£\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "£ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"¥\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "¥ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"×\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "× is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"°\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "° is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"x\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "x is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"m\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "m is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"mm\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "mm is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"mn\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "mn is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"mill\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "mill is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"k\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "k is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"b\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "b is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"bn\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "bn is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"m€\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "m€ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"k€\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "k€ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"mm€\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "mm€ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"bn€\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "bn€ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"m$\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "m$ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"us$\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "us$ is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"usd\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "usd is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"eur\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "eur is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"gbp\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "gbp is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"chf\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "chf is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"jpy\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "jpy is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"gbx\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "gbx is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"cny\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "cny is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"euro\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "euro is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"euros\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "euros is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"dólar\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "dólar is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"dólares\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "dólares is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"dolar\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "dolar is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"dolares\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "dolares is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"dollar\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "dollar is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"dollars\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "dollars is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"libra\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "libra is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"libras\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "libras is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"yen\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "yen is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"yenes\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "yenes is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"mil\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "mil is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"miles\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "miles is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"millar\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "millar is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"millares\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "millares is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"millón\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "millón is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"millon\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "millon is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"millones\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "millones is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"million\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "million is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"millions\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "millions is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"billón\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "billón is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"billon\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "billon is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"billones\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "billones is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"billion\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "billion is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"billions\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "billions is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"trillion\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "trillion is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"trillions\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "trillions is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"thousand\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "thousand is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"thousands\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "thousands is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"veces\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "veces is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"pb\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "pb is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"pbs\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "pbs is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"bp\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "bp is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"bps\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "bps is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"pp\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "pp is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"punto\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "punto is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"puntos\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "puntos is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"por ciento\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "por ciento is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"percent\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "percent is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"acciones\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "acciones is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"títulos\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "títulos is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"empleados\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "empleados is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"unidades\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "unidades is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"tiendas\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "tiendas is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\"clientes\","
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "clientes is not a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "and not self.unit and not self.before)"
+new = "and not self.unit)"
+tests = ["tests/test_tokens.py"]
+note = "a currency before a number does not keep it from being a year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "            if category == \"Cf\":\n                continue\n"
+new = ""
+tests = ["tests/test_tokens.py"]
+note = "an invisible character parts two runs of digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "                ch = \" \"\n"
+new = "                pass\n"
+tests = ["tests/test_tokens.py"]
+note = "a non-breaking space parts a number from its unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "                ch = str(unicodedata.decimal(ch))\n"
+new = "                pass\n"
+tests = ["tests/test_tokens.py"]
+note = "digits of other scripts are not digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "                ch = str(digit) if digit is not None else str(int(number)) if number == int(number) else \"0\"\n"
+new = "                pass\n"
+tests = ["tests/test_tokens.py"]
+note = "a numeric character that is not a digit is not read as one"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "KEEP = frozenset(\"ºª\")"
+new = "KEEP = frozenset()"
+tests = ["tests/test_tokens.py"]
+note = "the ordinal marks become letters"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "RUN = re.compile(r\"[0-9](?:[*_`]*(?:[.,][*_`]*)?[0-9])*\")"
+new = "RUN = re.compile(r\"[0-9](?:(?:[.,])?[0-9])*\")"
+tests = ["tests/test_tokens.py"]
+note = "emphasis or code marks part a run of digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "            sign, start = shown[start - 1], start - 1\n"
+new = "            pass\n"
+tests = ["tests/test_tokens.py"]
+note = "the sign is not part of the number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(start == 1 or not (shown[start - 2].isalnum()"
+new = "(start == 1 or not (False"
+tests = ["tests/test_tokens.py"]
+note = "a hyphen after a word is taken for a sign"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    raise ValueError(f\"{body!r} is not a number written the way a note writes one\")"
+new = "    return Decimal(0), 0, False"
+tests = ["tests/test_tokens.py"]
+note = "an odd form is taken for a number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if not any(c.isspace() for c in gap[0]):\n"
+new = "    if False:\n"
+tests = ["tests/test_tokens.py"]
+note = "letters glued after a number are not its unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    found = UNIT_BEFORE.search(text, max(0, p - 16), p)\n"
+new = "    found = None\n"
+tests = ["tests/test_tokens.py"]
+note = "a currency before a number is not seen"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if p > 0 and text[p - 1] == \"\\n\":\n"
+new = "    if False:\n"
+tests = ["tests/test_tokens.py"]
+note = "a currency at the end of the line before is not seen"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if q > 1 and text[q - 1] in \"-–\" and text[q - 2].isalpha():\n"
+new = "    if False:\n"
+tests = ["tests/test_tokens.py"]
+note = "USD-2000 is a year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if q > 0 and text[q - 1] in \".,\":\n"
+new = "    if False:\n"
+tests = ["tests/test_tokens.py"]
+note = ".2023 is a year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if q > 0 and text[q - 1].isalpha():\n"
+new = "    if False:\n"
+tests = ["tests/test_tokens.py"]
+note = "ROCE2023 is a year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(r\"(?![^\\W\\d_])\" if unit[-1].isalpha() else \"\")"
+new = "\"\""
+tests = ["tests/test_tokens.py"]
+note = "the first letter of a word is taken for a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "tuple(u for u in UNITS if len(u) > 1 or not u.isalpha())"
+new = "UNITS"
+tests = ["tests/test_tokens.py"]
+note = "a lone letter before a number is taken for a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "UNIT_BEFORE = re.compile(r\"(?<![^\\W\\d_])\" + "
+new = "UNIT_BEFORE = re.compile(r\"\" + "
+tests = ["tests/test_tokens.py"]
+note = "the end of a word before a number is taken for a unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    return 1 <= first and (last is None or first < last) and not unit_after(text, m.end())"
+new = "    return 0 <= first and (last is None or first < last) and not unit_after(text, m.end())"
+tests = ["tests/test_tokens.py"]
+note = "page 0 is a page"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    return 1 <= first and (last is None or first < last) and not unit_after(text, m.end())"
+new = "    return 1 <= first and not unit_after(text, m.end())"
+tests = ["tests/test_tokens.py"]
+note = "a backward range of pages is a range"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    return 1 <= first and (last is None or first < last) and not unit_after(text, m.end())"
+new = "    return 1 <= first and (last is None or first < last)"
+tests = ["tests/test_tokens.py"]
+note = "p. 12 M€ is a page"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\b(?:pp?|págs?)\\. ?(\\d{1,3})(?:[-–](\\d{1,3}))?(?![0-9])\""
+new = "r\"\\b(?:pp?|págs?)\\. ?(\\d+)(?:[-–](\\d+))?(?![0-9])\""
+tests = ["tests/test_tokens.py"]
+note = "p. 4500 is a page"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\bpáginas? (\\d{1,3})(?:[-–](\\d{1,3}))?(?![0-9])\""
+new = "r\"(?!x)x(\\d)()\""
+tests = ["tests/test_tokens.py"]
+note = "\"página 12\" is an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(m.start(1), m.end(2) if m[2] else m.end(1), \"page\")"
+new = "(m.start(1), m.end(1), \"page\")"
+tests = ["tests/test_tokens.py"]
+note = "the end of a range of pages is an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "1 <= day <= calendar.monthrange(year, month)[1]"
+new = "1 <= day <= 31"
+tests = ["tests/test_tokens.py"]
+note = "31/02/2024 is a date"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    return 1 <= int(m[1]) <= calendar.monthrange(2024, MONTH_NUMBER[m[2].lower()])[1]"
+new = "    return True"
+tests = ["tests/test_tokens.py"]
+note = "\"31 de febrero\" is a date"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(2000 if len(m[3]) == 2 else 0)"
+new = "0"
+tests = ["tests/test_tokens.py"]
+note = "a date with a two-digit year is an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "        return not unit_after(text, m.end())\n"
+new = "        return True\n"
+tests = ["tests/test_tokens.py"]
+note = "\"Nota 12 M€\" is a label"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    return number % 10 in (1, 3) if mark.endswith(\"er\") else True"
+new = "    return True"
+tests = ["tests/test_tokens.py"]
+note = "\"2.er\" is an ordinal"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if number < 1 or DEGREES.match(text, m.end()):"
+new = "    if number < 1:"
+tests = ["tests/test_tokens.py"]
+note = "30º C is an ordinal"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if number < 1 or DEGREES.match(text, m.end()):"
+new = "    if number < 0 or DEGREES.match(text, m.end()):"
+tests = ["tests/test_tokens.py"]
+note = "0.º is an ordinal"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "if 1 <= int(m[1]) <= MAX_HEADING]"
+new = "if True]"
+tests = ["tests/test_tokens.py"]
+note = "any number that opens a heading is free"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "MAX_HEADING = 20"
+new = "MAX_HEADING = 99"
+tests = ["tests/test_tokens.py"]
+note = "a heading numbered 45 is a section of the template"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "        if number == 1 or last.get(key) == number - 1:\n"
+new = "        if True:\n"
+tests = ["tests/test_tokens.py"]
+note = "a list item numbered 450 is free"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "LIST_ITEM = re.compile(r\"(?m)^([ \\t]*)(\\d{1,2})([.)]) \")"
+new = "LIST_ITEM = re.compile(r\"(?m)^([ \\t]*)(\\d{1,2})([.]) \")"
+tests = ["tests/test_tokens.py"]
+note = "a list numbered 1) is an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "        key, number = (m[1], m[3]), int(m[2])\n"
+new = "        key, number = m[3], int(m[2])\n"
+tests = ["tests/test_tokens.py"]
+note = "a nested list counts on from its parent"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\b(10)-[KQ]\\b\""
+new = "r\"\\b(\\d+)-[KQ]\\b\""
+tests = ["tests/test_tokens.py"]
+note = "any number before -K is a form"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\bFY ?(\\d{2}|199\\d|20\\d\\d|2100)\\b\""
+new = "r\"\\bFY ?(\\d+)\\b\""
+tests = ["tests/test_tokens.py"]
+note = "FY 450 is a fiscal year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\b[QT]([1-4])\\b\""
+new = "r\"\\b[QT](\\d)\\b\""
+tests = ["tests/test_tokens.py"]
+note = "Q7 is a quarter"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\bCOVID-(19)\\b\""
+new = "r\"\\bCOVID-(\\d+)\\b\""
+tests = ["tests/test_tokens.py"]
+note = "COVID-450 is the pandemic"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if None not in owners and len(owners) == 1:\n"
+new = "        if None not in owners:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "two claims glued are read apart"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if len(owners) > 1:\n"
+new = "        if False:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "digits glued to an anchor are told as plain uncited"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        end = text.find(\"-->\", start + 4)\n        if end == -1:\n            return spans, start\n"
+new = "        end = text.find(\"-->\", start + 4)\n        if end == -1:\n            spans.append((start, len(text)))\n            return spans, start\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an unclosed comment hides the rest of the note"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            self.blank(at, at + 4)\n"
+new = "            pass\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an unclosed comment is left in the live text"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    if live.unclosed is not None:\n"
+new = "    if False:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an unclosed comment is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if live.in_comment(m.start()):  # invisible"
+new = "        if False:  # invisible"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an external marker inside a comment covers figures"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if live.in_comment(m.start()):\n            continue\n"
+new = "        if False:\n            continue\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a malformed external marker inside a comment is a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        return i >= 0 and position < self.comments[i][1]"
+new = "        return i >= 0"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "everything after a comment is in it"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        elif not EXTERNAL_URL.fullmatch(url):\n"
+new = "        elif False:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "the body of an external marker may hold figures"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "https?://[\\w-]+(?:\\.[\\w-]+)+"
+new = "https?://[\\w-]+(?:\\.[\\w-]+)*"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an external URL needs no dotted host"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        url = m[1].strip()"
+new = "        url = m[1].strip().split(\")\")[0]"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a URL with parentheses is cut"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        self.edit([(m.start(), m.start() + 1, \"\") for m in ESCAPE.finditer(self.text())])\n"
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a backslash escape parts two runs of digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        self.edit([(m.start(), m.end(), html.unescape(m[0])) for m in NAMED_ENTITY.finditer(self.text())\n"
+new = "        self.edit([(m.start(), m.end(), m[0]) for m in NAMED_ENTITY.finditer(self.text())\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a named entity parts two runs of digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "                   for edit in ((m.start(), m.start() + 1, \"\"), (m.end(1), m.end(), \"\"))])\n"
+new = "                   for edit in ()])\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a link parts two runs of digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "                edits += [(m.start(), m.start() + 1, \"\"), (m.end(1), m.end(), \"\")]\n"
+new = "                pass\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a reference link parts two runs of digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            definition = m[2] is None and text.startswith((\":\", \"(\"), m.end())\n"
+new = "            definition = False\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "the definition of a reference link is read as a link"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    shown.undo_markdown()\n"
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "the Markdown the printer undoes is read as written"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            prefix, tiny = prefix[:-1].rstrip(), \"-<\"\n"
+new = "            prefix = prefix[:-1].rstrip()\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "-<0,1 is read as <0,1"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "if prefix.endswith((\"-\", \"−\")):"
+new = "if prefix.endswith((\"-\",)):"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "−<0,1 with a unicode minus is not a bound"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "(tiny, token.text) == (their_bound, theirs.text)"
+new = "token.text == theirs.text"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a bound with the wrong sign passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "(tiny, token.text) == (their_bound, theirs.text)"
+new = "tiny == their_bound"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a bound other than the engine's passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    if token.value == 0 and expected != 0:"
+new = "    if False:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a figure that is not zero may be written 0"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    try:\n        parse_number(token.text.lstrip(\"-−+\"))\n    except ValueError:"
+new = "    try:\n        pass\n    except ValueError:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an anchored figure of no known shape is compared by its digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        elif name not in result.tables_matched:"
+new = "        else:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a table pasted twice is listed twice"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            if shown.owner[m.start()] is None:\n"
+new = "            if True:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a picture inside what the engine rendered is a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            line_start = text.rfind(\"\\n\", 0, m.start()) + 1\n"
+new = "            line_start = 0\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an external marker covers the lines before it"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "SENTENCE_END = re.compile(r\"[.!?](?=\\s)\")"
+new = "SENTENCE_END = re.compile(r\"[.!?]\")"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "the dot of 4.500 ends the sentence of an external marker"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    return abs(value) if entry[\"kind\"].startswith(\"net_\") else value"
+new = "    return value"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "net cash is compared with its sign"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            counts[\"numbers_allowed_by_pattern\"] += 1\n"
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "the numbers allowed by pattern are not counted"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "\"engine\": self.engine, "
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_cli.py"]
+note = "the check result does not say which engine ran"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "\"run_as_of\": self.as_of,"
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_cli.py"]
+note = "the check result does not say the date of the run"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "result.findings.sort(key=lambda f: (f.line, f.rule))"
+new = "result.findings.sort(key=lambda f: f.line)"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "findings of one line are not in the order of the rules"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/cli.py"
+old = "    if missing:\n        raise CliError(\"run_file\""
+new = "    if False:\n        raise CliError(\"run_file\""
+tests = ["tests/test_check_cli.py", "tests/test_check_bypasses.py"]
+note = "an incomplete run file fails as an engine error"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/cli.py"
+old = "    if result.run_sha256 != read:"
+new = "    if False:"
+tests = ["tests/test_check_cli.py", "tests/test_check_bypasses.py"]
+note = "the hash saved may be of a run other than the one read"
 
 [[mutation]]
 task = "p3-12"
