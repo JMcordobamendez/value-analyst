@@ -8946,26 +8946,10 @@ note = "a page citation covers every page after it"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "readings.append(patterns[len(readings)].finditer(haystack, found.end()))"
-new = "readings.append(patterns[len(readings)].finditer(haystack, 0))"
-tests = ["tests/test_citations.py"]
-note = "the pieces of an elided quotation may come in any order"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
 old = "    if occurs(pieces, whole):"
 new = "    if False:"
 tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
 note = "a quotation from elsewhere is reported as missing"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "m[1] == own[1] and m[2] != own[2]]"
-new = "False]"
-tests = ["tests/test_citations.py"]
-note = "an item runs to the end of the document"
 
 [[mutation]]
 task = "p3-13"
@@ -9030,22 +9014,6 @@ old = "    _citations(live, run, result, counts)\n"
 new = ""
 tests = ["tests/test_cite_check.py", "tests/test_citation_cli.py"]
 note = "citations are not checked"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "+ r\"(?![\\w'%-]|[.,]\\d)\") for piece in pieces]"
-new = "+ \"\") for piece in pieces]"
-tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
-note = "a quotation may end in the middle of a word or of a number"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "r\"(?<![\\w.,'-])\" + "
-new = ""
-tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
-note = "a quotation may start in the middle of a word or of a number"
 
 [[mutation]]
 task = "p3-13"
@@ -9538,62 +9506,6 @@ note = "the pieces of an ellipsis may come from two sections"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "(?![\\w'%-]|[.,]\\d)"
-new = "(?![\\w%-]|[.,]\\d)"
-tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
-note = "a quotation may end before an apostrophe"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "(?![\\w'%-]|[.,]\\d)"
-new = "(?![\\w'-]|[.,]\\d)"
-tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
-note = "a quotation may end before a percent sign"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "(?![\\w'%-]|[.,]\\d)"
-new = "(?![\\w'%]|[.,]\\d)"
-tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
-note = "a quotation may end before a hyphen"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "(?<![\\w.,'-])"
-new = "(?<![\\w.,-])"
-tests = ["tests/test_citations.py"]
-note = "a quotation may start after an apostrophe"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "own = FAMILY.match(line) if len(line) <= HEADING_CHARS else None"
-new = "own = FAMILY.match(line)"
-tests = ["tests/test_citations.py"]
-note = "a long paragraph that begins with Item is a heading"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "HEADING_CHARS = 100"
-new = "HEADING_CHARS = 99"
-tests = ["tests/test_citations.py"]
-note = "a heading of a hundred characters is prose"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "HEADING_CHARS = 100"
-new = "HEADING_CHARS = 101"
-tests = ["tests/test_citations.py"]
-note = "a line of a hundred and one characters is a heading"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
 old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
 new = "\\b(?:\\s*[.:,-]\\s*(.*))?\")"
 tests = ["tests/test_citations.py"]
@@ -9654,22 +9566,6 @@ old = "return title.startswith(wanted) and not title[len(wanted):len(wanted) + 1
 new = "return title.startswith(wanted)"
 tests = ["tests/test_citations.py"]
 note = "a heading matches half a word"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "elif not family[3] or _starts_with_words(title, family[3]):"
-new = "else:"
-tests = ["tests/test_citations.py"]
-note = "the title after an item is not read"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/citations.py"
-old = "if own and own[1] == family[1]:"
-new = "if own:"
-tests = ["tests/test_citations.py"]
-note = "a part is an item of the same number"
 
 [[mutation]]
 task = "p3-13"
@@ -10470,3 +10366,379 @@ old = '("Zs", "Cc", "Zl", "Zp") or ch in BLANKS:'
 new = '("Zs", "Cc", "Zl", "Zp"):'
 tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
 note = "a Hangul filler is kept as a letter, not a space: it parts a number from its unit (m-11)"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
+new = "patterns[len(readings)].finditer(haystack, 0, window)"
+tests = ["tests/test_citations.py"]
+note = "the pieces of an elided quotation may come in any order"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "m[0] == own[0] and m[1] != own[1]]"
+new = "False]"
+tests = ["tests/test_citations.py"]
+note = "an item runs to the end of the document"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if len(norm) > HEADING_CHARS:\n        return None, norm"
+new = "    if False:\n        return None, norm"
+tests = ["tests/test_citations.py"]
+note = "a long paragraph that begins with Item is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "HEADING_CHARS = 200"
+new = "HEADING_CHARS = 199"
+tests = ["tests/test_citations.py"]
+note = "a heading of a hundred characters is prose"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "HEADING_CHARS = 200"
+new = "HEADING_CHARS = 201"
+tests = ["tests/test_citations.py"]
+note = "a line of a hundred and one characters is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "elif not family[2] or _starts_with_words(title, family[2]):"
+new = "elif True:"
+tests = ["tests/test_citations.py"]
+note = "the title after an item is not read"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if own and own[0] == family[0]:"
+new = "if own:"
+tests = ["tests/test_citations.py"]
+note = "a part is an item of the same number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![^\\s(\\[\\\"])\" + re.escape(piece)"
+new = "\" + re.escape(piece)"
+tests = ["tests/test_citations.py"]
+note = "a quotation may start in the middle of a word or of a number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![^\\s(\\[\\\"])"
+new = "(?<![^\\s(\\[\\\"/])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may start after a slash"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![^\\s(\\[\\\"])"
+new = "(?<![^\\s\\[\\\"])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not start after an opening bracket"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![^\\s(\\[\\\"])"
+new = "(?<![^\\s(\\\"])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not start after a square bracket"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![^\\s(\\[\\\"])"
+new = "(?<![^\\s(\\[])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not start after a quotation mark"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![^\\s(\\[\\\"])"
+new = "(?<![^(\\[\\\"])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not start after a space"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not end at the end of the text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=$|[)\\]\\\"]|[.,;:!?](?!\\w))"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not end before a space"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=$|[\\s\\]\\\"]|[.,;:!?](?!\\w))"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not end before a bracket"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=$|[\\s)\\\"]|[.,;:!?](?!\\w))"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not end before a square bracket"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=$|[\\s)\\]]|[.,;:!?](?!\\w))"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not end before a quotation mark"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=$|[\\s)\\]\\\"/]|[.,;:!?](?!\\w))"
+tests = ["tests/test_citations.py"]
+note = "a quotation may end before a slash"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=$|[\\s)\\]\\\"]|[.,;:!?])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may end before a dotted letter or a decimal"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+new = "(?=$|[\\s)\\]\\\"])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may not end before a full stop"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "+ len(pieces[len(readings)]) + 2"
+new = "+ len(pieces[len(readings)])"
+tests = ["tests/test_citations.py"]
+note = "the window of a piece cuts off what follows it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "+ len(pieces[len(readings)]) + 2"
+new = "+ len(pieces[len(readings)]) + 1"
+tests = ["tests/test_citations.py"]
+note = "the window of a piece cuts off the second character that follows it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
+new = "patterns[len(readings)].finditer(haystack, found.start(), window)"
+tests = ["tests/test_citations.py"]
+note = "the pieces of an ellipsis may overlap"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
+new = "patterns[len(readings)].finditer(haystack, found.end())"
+tests = ["tests/test_citations.py"]
+note = "the search for each piece runs to the end of the text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "        position = found.end()\n    return True"
+new = "        position = found.start()\n    return True"
+tests = ["tests/test_citations.py"]
+note = "the pieces of a quotation too far apart may overlap"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if len(pieces) > 1 and in_order(pieces, whole):"
+new = "if len(pieces) > 1:"
+tests = ["tests/test_citations.py"]
+note = "pieces out of order are called too far apart"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "sum(1 for word in p.split() if word != \"-\")"
+new = "sum(1 for word in p.split() if True)"
+tests = ["tests/test_citations.py"]
+note = "a dash is a word of a piece"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "return title.startswith(wanted) and not"
+new = "return wanted in title and not"
+tests = ["tests/test_citations.py"]
+note = "a heading is named by any word in it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if len(norm) > HEADING_CHARS:\n        return None, norm"
+new = "    if False:\n        return None, norm"
+tests = ["tests/test_citations.py"]
+note = "a paragraph of any length is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if m and m[4] and (m[1] != \"item\" or not CAPITALISED.match(line)):"
+new = "    if False:"
+tests = ["tests/test_citations.py"]
+note = "an Item followed by lower-case text is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if title and norm[-1] in \".;:,\":"
+new = "    if False:"
+tests = ["tests/test_citations.py"]
+note = "an Item line that ends as a sentence is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if title and norm[-1] in \".;:,\":"
+new = "    if title and norm[-1] in \".;:\":"
+tests = ["tests/test_citations.py"]
+note = "an Item line that ends in a comma is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if title and norm[-1] in \".;:,\":"
+new = "    if title and norm[-1] in \".;,\":"
+tests = ["tests/test_citations.py"]
+note = "an Item line that ends in a colon is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if title and norm[-1] in \".;:,\":"
+new = "    if title and norm[-1] in \".:,\":"
+tests = ["tests/test_citations.py"]
+note = "an Item line that ends in a semicolon is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?:\\s*[.:-]\\s*(.*)|\\s+(.+))?$\")"
+new = "(?:\\s*[:-]\\s*(.*)|\\s+(.+))?$\")"
+tests = ["tests/test_citations.py"]
+note = "a full stop does not separate an item from its title in the text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?:\\s*[.:-]\\s*(.*)|\\s+(.+))?$\")"
+new = "(?:\\s*[.-]\\s*(.*)|\\s+(.+))?$\")"
+tests = ["tests/test_citations.py"]
+note = "a colon does not separate an item from its title in the text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?:\\s*[.:-]\\s*(.*)|\\s+(.+))?$\")"
+new = "(?:\\s*[.:]\\s*(.*)|\\s+(.+))?$\")"
+tests = ["tests/test_citations.py"]
+note = "a dash does not separate an item from its title in the text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?:\\s*[.:-]\\s*(.*)|\\s+(.+))?$\")"
+new = "(?:\\s*[.:-]\\s*(.*))?$\")"
+tests = ["tests/test_citations.py"]
+note = "an Item with no punctuation before its title is not a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?:\\s*[.:-]\\s*(.*)|\\s+(.+))?$\")"
+new = "(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
+tests = ["tests/test_citations.py"]
+note = "a comma separates an item from its title in the text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "itemised = any(own and own[0] == \"item\" for _, own, _ in lines)"
+new = "itemised = False"
+tests = ["tests/test_citations.py"]
+note = "a bullet that names a heading opens a section"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "itemised = any(own and own[0] == \"item\" for _, own, _ in lines)"
+new = "itemised = any(own for _, own, _ in lines)"
+tests = ["tests/test_citations.py"]
+note = "a part makes the headings of a text Items"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "            other_title = True"
+new = "            pass"
+tests = ["tests/test_citations.py"]
+note = "a title that is not the one of the item says nothing"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "elif problem := verify(m[\"quote\"][1:-1], source, locator, cache):"
+new = "elif problem := verify(m[\"quote\"][1:-1], source, locator):"
+tests = ["tests/test_cite_check.py"]
+note = "each citation of a note reads the stored text again"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    line = PART_PREFIX.sub(\"\", fold_typography(line).strip(), count=1)"
+new = "    line = fold_typography(line).strip()"
+tests = ["tests/test_citations.py"]
+note = "a part before an item hides the heading of the item"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(m[1] != \"item\" or not CAPITALISED.match(line))"
+new = "(not CAPITALISED.match(line))"
+tests = ["tests/test_citations.py"]
+note = "a section or a note with no punctuation before its title is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(m[1] != \"item\" or not CAPITALISED.match(line))"
+new = "(m[1] != \"item\")"
+tests = ["tests/test_citations.py"]
+note = "a lower-case sentence after an Item is its title"
