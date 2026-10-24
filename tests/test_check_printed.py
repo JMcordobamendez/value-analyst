@@ -7,6 +7,8 @@ spans and ordered lists are what that parser says they are. The reproductions ar
 """
 
 
+import unicodedata
+
 import pytest
 from test_notecheck import anchored, run
 
@@ -295,3 +297,100 @@ def test_the_digits_of_an_autolink_are_its_address_and_need_no_source():
 @pytest.mark.parametrize("glue", ["\ufff9", "\u0600", "\U000110bd"])
 def test_a_format_character_glues_the_digits_around_it_even_if_unicode_does_not_ignore_it(glue):
     assert [t.text for t in numeric_tokens(f"Ventas 2000{glue}2000 hoy.")] == ["20002000"]
+
+
+# ---- round 4 (re-review round 3): N3-1 to N3-4, m-6, m-8 -------------------------------------------
+
+
+@pytest.mark.parametrize("rtl", ["א", "ا", "ܐ", "ހ", "ߊ"])
+@pytest.mark.parametrize("between", ["", "\n"])
+def test_a_right_to_left_letter_between_two_numbers_is_a_finding(rtl, between):
+    # the PDF's bidi algorithm prints the digits on either side of a strong RTL letter side by side
+    codes = [code for code, _, _ in found(f"Ventas 2023-01-15{rtl}{between}2024-01-15 hoy.\n")]
+    assert "bidi_control" in codes
+
+
+def test_spanish_text_has_no_right_to_left_character():
+    assert check_note("¿Ganó «más»? Sí: en 2023, año de cambios, la compañía ganó.\n", run()).ok
+
+
+@pytest.mark.parametrize("text", ["Ventas <ab:4500M€> hoy.\n", "Ventas <ab:ROCE=45%> hoy.\n",
+                                  "Ventas <ab:4.500M€> hoy.\n", "Ventas <tel:+4500> hoy.\n",
+                                  "Ventas <ab:$4500M> hoy.\n"])
+def test_an_autolink_of_a_scheme_other_than_http_frees_no_digit(text):
+    assert "uncited_number" in [code for code, _, _ in found(text)]
+
+
+def test_an_autolink_in_capitals_is_still_an_address():
+    assert check_note("Ver <HTTPS://a.example/v1/2024/45> hoy.\n", run()).ok
+
+
+@pytest.mark.parametrize("blank", ["⠀", "ㅤ", "ﾠ", "ᅟ"])
+def test_a_plain_url_ends_at_a_character_the_pdf_draws_blank(blank):
+    assert flagged(f"Ventas https://a.example/x{blank}4500 M€ en total.\n") == ["4500"]
+
+
+def test_a_plain_url_still_holds_its_ascii_digits():
+    assert check_note("Ver https://a.example/v1/2024/45?a=1&b=2#x-3 hoy.\n", run()).ok
+
+
+SYMBOL_DIGITS = [chr(c) for c in range(0x80, 0x110000)
+                 if unicodedata.category(chr(c)) == "So"
+                 and any(d.isdecimal() for d in unicodedata.normalize("NFKC", chr(c)))]
+
+
+def test_eighty_symbols_hold_digits_in_their_nfkc():
+    assert len(SYMBOL_DIGITS) == 80  # the re-review's fuzz: the whole set, from ㋀ to ㏾
+
+
+@pytest.mark.parametrize("symbol", SYMBOL_DIGITS)
+def test_a_symbol_whose_nfkc_holds_digits_is_a_number_and_never_a_crash(symbol):
+    assert "uncited_number" in [code for code, _, _ in found(f"Ventas {symbol} hoy.\n")]
+
+
+def test_a_symbol_with_digits_after_a_figure_is_two_numbers():
+    assert len(flagged("Tiene 4500㎡ hoy.\n")) == 2
+
+
+def test_a_symbol_with_digits_glued_to_an_anchor_is_a_number_nobody_checked():
+    text = "Pasan " + anchored("graham.of", None, "7") + "㋀ hoy.\n"
+    assert ("uncited_number", 1, "71") in found(text)
+
+
+# m-6: one test per branch the reviewer's mutants found unguarded
+
+
+@pytest.mark.parametrize("container", ["* ", "> ", "- ", "+ "])
+def test_an_anchor_in_an_ordered_list_inside_a_container_is_placed(container):
+    text = container + "1. Pasan " + anchored("graham.of", None, "7") + " hoy.\n"
+    assert check_note(text, run()).ok
+
+
+def test_an_anchor_in_a_list_numbered_with_a_parenthesis_is_placed():
+    assert check_note("1) Pasan " + anchored("graham.of", None, "7") + " hoy.\n", run()).ok
+
+
+def test_a_comment_at_the_very_end_of_the_note_is_not_printed():
+    result = check_note("Hola.<!-- 45 -->", run())
+    assert result.ok and result.printed == {}
+
+
+def test_a_url_in_a_heading_is_read_from_the_start_of_its_text():
+    assert check_note("## Ver https://a.example/x/2024/10\n", run()).ok
+
+
+def test_a_part_with_no_digit_that_cannot_be_placed_is_not_a_finding():
+    # a private-use character breaks the second reading, but with no digit there is nothing to own
+    assert check_note("Hola  mundo.\n", run()).ok
+
+
+def test_an_ampersand_word_that_is_not_an_entity_is_not_one():
+    # m-8: «S&P500;» has the shape of an entity, but &P500; names none: the PDF prints it, digits and all
+    codes = [code for code, _, _ in found("El S&P500; sube.\n")]
+    assert "entity_not_allowed" not in codes
+    assert "uncited_number" in codes
+
+
+@pytest.mark.parametrize("entity", ["&amp;", "&frac12;", "&blk14;", "&sup2;", "&#52;", "&#x34;"])
+def test_a_real_entity_is_still_a_finding(entity):
+    assert "entity_not_allowed" in [code for code, _, _ in found(f"Ventas {entity} hoy.\n")]

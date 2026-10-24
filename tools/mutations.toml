@@ -10250,8 +10250,8 @@ note = "an external marker the page does not print covers its sentence"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "    for m in BIDI.finditer(view.text):"
-new = "    for m in []:"
+old = "    for at, c in enumerate(view.text):"
+new = "    for at, c in []:"
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "a bidi control is not a finding"
 
@@ -10318,3 +10318,115 @@ old = "        for a, b in comments[bisect.bisect_left(opens, start):bisect.bise
 new = "        for a, b in comments[bisect.bisect_left(opens, start) + 1:bisect.bisect_left(opens, end)]:\n"
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "the first comment of a piece is printed"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        if BIDI.match(c) or not c.isascii() and unicodedata.bidirectional(c) in RTL:'
+new = '        if BIDI.match(c):'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a right-to-left letter between two numbers is not a finding (N3-1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        if BIDI.match(c) or not c.isascii() and unicodedata.bidirectional(c) in RTL:'
+new = '        if BIDI.match(c) or not c.isascii() and unicodedata.bidirectional(c) in RTL - {"AL"}:'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "an Arabic letter between two numbers is not a finding (N3-1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = '                    autolink = child.markup == "autolink" and href.startswith(("http://", "https://"))'
+new = '                    autolink = child.markup == "autolink"'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "an autolink of any scheme frees its digits (N3-2)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = '                    href = str(child.attrGet("href") or "").lower()'
+new = '                    href = str(child.attrGet("href") or "")'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "an autolink in capitals is not an address (N3-2)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = 'URL = re.compile(r"https?://(?:(?![)\]>])[!-~])+")'
+new = 'URL = re.compile(r"https?://[^\s)\]>]+")'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a plain URL runs over what the PDF draws blank and swallows the figure after it (N3-3)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    return numeric(c) or any(d.isdecimal() for d in unicodedata.normalize("NFKC", c))'
+new = '    return numeric(c)'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the digits a symbol holds in its NFKC are not read: IndexError, or a figure glued to an anchor passes (N3-4)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|(?:" + "|".join(NAMED_ENTITIES) + "));")'
+new = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]{1,31});")'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "any word between & and ; is an entity: S&P500; is a false finding (m-8)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|(?:" + "|".join(NAMED_ENTITIES) + "));")'
+new = 'ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+);")'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a named entity is not a finding (m-8)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = 'CONTAINER = re.compile(r"[ \t]*(?:>[ \t]?|[-+*][ \t]+|[0-9]{1,9}[.)][ \t]+)")'
+new = 'CONTAINER = re.compile(r"[ \t]*(?:>[ \t]?|[-+][ \t]+|[0-9]{1,9}[.)][ \t]+)")'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the number of an ordered list inside a * list is tagged and the anchor in it is unplaced (m-6 a)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = 'CONTAINER = re.compile(r"[ \t]*(?:>[ \t]?|[-+*][ \t]+|[0-9]{1,9}[.)][ \t]+)")'
+new = 'CONTAINER = re.compile(r"[ \t]*(?:[-+*][ \t]+|[0-9]{1,9}[.)][ \t]+)")'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the number of an ordered list inside a quote is tagged and the anchor in it is unplaced (m-6 b)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = 'ITEM_NUMBER = re.compile(r"[ \t]*([0-9]{1,9})[.)](?=[ \t\n]|\Z)")'
+new = 'ITEM_NUMBER = re.compile(r"[ \t]*([0-9]{1,9})[.](?=[ \t\n]|\Z)")'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the number of a 1) list item is tagged and the anchor in it is unplaced (m-6 c)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = '            if b <= end:'
+new = '            if b < end:'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a comment that ends the note is printed (m-6 d)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = '                at = level + 1'
+new = '                at = level'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the spans of a heading's text are one character off: its URL is cut (m-6 e)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = '            if not placed and any(numeric(c) for c in leaf.text):'
+new = '            if not placed:'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a part with no digit that cannot be placed is a finding (m-6 f)"

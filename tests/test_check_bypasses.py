@@ -247,12 +247,12 @@ def test_a_comment_closed_after_an_unclosed_one_is_paired_as_the_printer_pairs_i
 
 def test_the_live_text_has_no_unclosed_comment_left_for_a_later_pass_to_scan():
     # Task 13 pairs comments on the live text with COMMENT: with no unclosed opener left there, that
-    # costs what the note's length costs
+    # costs what the note's length costs. Told by what is left, not by a clock: every opener after the
+    # first unclosed one is blanked, so only the closed comment's opener remains
     from valor.notecheck import COMMENT, _Text
     live = _Text("a <!-- b --> c <!-- d <!-- e\n" + "<!-- x\n" * 10000)
-    started = time.perf_counter()
+    assert live.live().count("<!--") == 1
     assert [m[0] for m in COMMENT.finditer(live.live())] == ["<!-- b -->"]
-    assert time.perf_counter() - started < 10  # quadratic: minutes; linear: a hundredth of this
 
 
 def test_many_unclosed_comments_take_linear_time():

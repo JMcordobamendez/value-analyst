@@ -33,7 +33,9 @@ from __future__ import annotations
 
 import bisect
 import hashlib
+import html.entities
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -62,14 +64,21 @@ PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
 EXTERNAL = "[externa, no verificada:"  # closed by the first ] of its line
 STRAY_EXTERNAL = re.compile(r"\[externa\b[^\]\n]*(?:\]|$)", re.M)
 COMMENT = re.compile(r"<!--.*?-->", re.S)
-URL = re.compile(r"https?://[^\s)\]>]+")
+# A plain URL is printable ASCII: it ends at the first other character, so nothing the PDF draws blank
+# (U+2800, the Hangul fillers) or as nothing can stretch it over the figure after it.
+URL = re.compile(r"https?://(?:(?![)\]>])[!-~])+")
 SENTENCE_END = re.compile(r"[.!?](?=\s)")
 NET_PREFIX = "Caja neta"
 IMAGE = re.compile(r"!\[[^\]\n]*\](?:\(|\[)")  # ![alt](url) and ![alt][ref]
 # A character reference, numeric or named: the printer does not decode it (``entity`` is off), so it
 # prints what was typed, ``&#52;`` and ``&blk14;`` with their digits, and that is never what was meant.
-ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]{1,31});")
+# A named one is one of HTML's names (``&P500;`` of «S&P500;» names nothing: it is text, read as text).
+NAMED_ENTITIES = sorted(name[:-1] for name in html.entities.html5 if name.endswith(";"))
+ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|(?:" + "|".join(NAMED_ENTITIES) + "));")
 BIDI = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # they reorder what the PDF shows
+# So does a right-to-left character (a Hebrew or Arabic letter, an Arabic digit): next to it the PDF's
+# bidi algorithm prints the digits on either side together. A report in Spanish holds none.
+RTL = frozenset({"R", "AL", "AN", "LRE", "LRO", "RLE", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"})
 # The body of an external marker is one URL with a dotted host, and nothing else: no room for figures.
 EXTERNAL_URL = re.compile(r"https?://[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?(?:[/?#][^\s\]]*)?")
 
@@ -349,10 +358,12 @@ def _printing(view: View, live: _Text, result: CheckResult) -> None:
         result.findings.append(Finding(6, "comment_across_parts", live.line_of(start), "<!--",
                                        "a comment across the end of the «Resumen» or a table: the PDF "
                                        "prints each part apart, and the comment with them"))
-    for m in BIDI.finditer(view.text):
-        result.findings.append(Finding(6, "bidi_control", view.line[m.start()], f"U+{ord(m[0]):04X}",
-                                       "a bidi control changes the order in which the PDF shows what "
-                                       "follows it, digits included: take it out"))
+    for at, c in enumerate(view.text):
+        if BIDI.match(c) or not c.isascii() and unicodedata.bidirectional(c) in RTL:
+            result.findings.append(Finding(6, "bidi_control", view.line[at], f"U+{ord(c):04X}",
+                                           "a bidi control or a right-to-left character changes the order "
+                                           "in which the PDF shows what is around it, digits included: "
+                                           "take it out"))
     for marker in view.markers:
         if marker.written not in (None, 1, marker.printed):
             result.findings.append(Finding(
@@ -381,7 +392,7 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
     allowed = _Spans((a, b) for a, b, _ in allowed_spans(body) + _machine_ids(body, run))
     covered = _Spans(clauses)
     for token in numeric_tokens(body):
-        digits = [i for i in range(token.start, token.end) if numeric(body[i])]
+        digits = [i for i in range(token.start, token.end) if _prints_digits(body[i])]
         owners = {owner[i] for i in digits}
         if None not in owners and len(owners) == 1:
             continue  # all of it inside one claim: a table, an anchor, a marker, a URL
@@ -407,6 +418,11 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
                 message += YEAR_HINT
         counts["uncited"] += 1
         result.findings.append(Finding(6, "uncited_number", line, token.text, message))
+
+
+def _prints_digits(c: str) -> bool:
+    """Whether ``c`` is read as digits: a digit, or a symbol whose NFKC holds one (``㎡`` is m2)."""
+    return numeric(c) or any(d.isdecimal() for d in unicodedata.normalize("NFKC", c))
 
 
 class _Spans:

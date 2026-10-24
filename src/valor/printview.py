@@ -172,7 +172,9 @@ def _leaves(tokens) -> tuple[list[_Leaf], list[tuple[int, int | None, int]]]:
                 at = level + 1
             for child in token.children or []:
                 if child.type == "link_open":
-                    autolink = child.markup == "autolink"
+                    # <ab:4500> is text the PDF prints, not an address: only http and https are addresses
+                    href = str(child.attrGet("href") or "").lower()
+                    autolink = child.markup == "autolink" and href.startswith(("http://", "https://"))
                 elif child.type == "link_close":
                     autolink = False
                 elif child.type in ("text", "code_inline"):
