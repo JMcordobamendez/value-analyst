@@ -59,7 +59,7 @@ def test_every_problem_is_reported_on_its_line_and_none_is_rendered():
             "dos {{valor:nothing:2023}}\n"
             "tres {{valor:line.revenue}}\n"
             "cuatro {{valor:line.eps_diluted:2023}}\n"
-            "cinco {{valor-table:nope}}\n"
+            "{{valor-table:nope}}\n"
             "seis {{valor:Revenue:2023}}\n"
             "siete {{ valor:line.revenue:2023 }}\n")
     with pytest.raises(RenderError) as err:
@@ -80,3 +80,130 @@ def test_the_lines_reported_are_those_of_the_note_even_after_a_table_was_inserte
 def test_an_anchor_is_a_single_line_so_a_stray_close_cannot_swallow_a_paragraph():
     text = "<!--valor:line.revenue@2023-->\n120,0 M USD ✓<!--/valor-->"
     assert not ANCHOR.search(text)
+
+
+# ---- round 1: near-misses, the shape of the ids, anchors without a close, table markers -------
+
+def issues_of(text, the_run=None):
+    with pytest.raises(RenderError) as err:
+        render_note(text, the_run or run())
+    return [(i.line, i.code) for i in err.value.issues]
+
+
+@pytest.mark.parametrize("text", [
+    "ventas {{valor:line.revenue:2023 fueron altas",  # no close at all, with prose after
+    "{{valor:line.revenue:2023",  # no close, end of line
+    "ventas {valor:line.revenue:2023} fueron",  # one brace to open
+    "{{valor:line.revenue:2023}",  # one brace to close
+    "{{Valor:line.revenue:2023}}",  # wrong case
+    "{{VALOR:line.revenue:2023}}",
+    "{{valor-table:summary_figures",  # the same for the tables
+    "{valor-table:summary_figures}",
+    "{{valor-table:summary_figures}",
+    "{{Valor-table:summary_figures}}",
+    "{{valor-table:Summary_Figures}}",
+    "una llave doble {{ suelta sin nombre",
+    "un cierre }} suelto",
+])
+def test_a_near_miss_of_a_placeholder_is_an_error_never_left_in_the_note(text):
+    assert issues_of("uno\n" + text + "\ntres\n") == [(2, "malformed_reference")]
+
+
+def test_a_near_miss_is_not_counted_twice_when_the_reference_is_also_unknown():
+    assert issues_of("{{valor:nothing:2023}}\n{valor:nothing:2023}") == [
+        (1, "unknown_reference"), (2, "malformed_reference")]
+
+
+def figure_of(refs, ref_id):
+    entry = refs[ref_id]
+    for key, cell in entry["values"].items():
+        if cell["value"] is not None:
+            return (None if not entry["series"] else key), cell
+    return None, None  # a figure the stubs leave empty
+
+
+def test_every_id_of_the_run_is_a_valid_placeholder_and_the_anchor_reads_back_with_the_same_id():
+    the_run = run()
+    refs = the_run["references"]
+    clone = refs["line.revenue"]
+    for odd in ("latest.quarter.revenue.current", "x2.y2.z2", "a1b2.c3d4.e5f6.g7"):
+        refs[odd] = {**clone, "series": False, "values": {"current": clone["values"]["2023"]}}
+    assert any(i.count(".") >= 3 for i in refs) and any(i.split(".")[-1][-1].isdigit() for i in refs)
+    for ref_id in refs:
+        year, cell = figure_of(refs, ref_id)
+        if cell is None:
+            continue
+        placeholder = "{{valor:" + ref_id + (f":{year}" if year else "") + "}}"
+        out = render_note(placeholder, the_run)
+        found = ANCHOR.fullmatch(out.text)
+        assert found and found[1] == ref_id and found[3] == cell["text"], ref_id
+
+
+def test_a_year_is_exactly_four_digits():
+    for year in ("202", "20233"):
+        assert issues_of("{{valor:line.revenue:" + year + "}}") == [(1, "malformed_reference")]
+
+
+def test_a_table_with_digits_in_its_name_is_inserted():
+    the_run = run()
+    the_run["tables"]["accounts_bs_2"] = (
+        "<!-- valor-table:accounts_bs_2 -->\nx\n<!-- /valor-table:accounts_bs_2 -->")
+    the_run["order"].append("accounts_bs_2")
+    out = render_note("{{valor-table:accounts_bs_2}}", the_run)
+    assert out.tables == ["accounts_bs_2"] and out.text == the_run["tables"]["accounts_bs_2"]
+
+
+def test_an_anchor_open_without_its_close_is_an_error_and_swallows_nothing():
+    note = ("<!--valor:line.revenue@2022-->abc y <!--valor:line.revenue@2023-->120,0 M USD ✓"
+            "<!--/valor--> fin")
+    assert issues_of(note) == [(1, "malformed_reference")]
+    assert issues_of("uno\nhola <!--valor:line.revenue@2023-->120,0 M USD ✓ fin") == [
+        (2, "malformed_reference")]
+
+
+def test_a_close_without_its_open_is_an_error():
+    assert issues_of("ventas 120,0 M USD ✓<!--/valor-->") == [(1, "malformed_reference")]
+
+
+def test_an_anchor_that_cannot_be_refreshed_is_one_issue_not_two():
+    assert issues_of("<!--valor:nothing@2023-->1<!--/valor-->") == [(1, "unknown_reference")]
+
+
+def test_a_table_marker_twice_is_an_error():
+    note = "{{valor-table:summary_figures}}\n\n{{valor-table:summary_figures}}\n"
+    assert issues_of(note) == [(3, "duplicate_table")]
+
+
+def test_a_marker_whose_table_is_already_in_the_note_is_an_error():
+    assert issues_of(f"{TABLE}\n\n{{{{valor-table:summary_figures}}}}\n") == [
+        (len(TABLE.splitlines()) + 2, "duplicate_table")]
+
+
+def test_a_table_pasted_twice_is_an_error_even_without_a_marker():
+    assert issues_of(f"{TABLE}\n\n{TABLE}\n") == [(len(TABLE.splitlines()) + 2, "duplicate_table")]
+
+
+def test_a_table_marker_must_be_alone_on_its_line():
+    assert issues_of("Texto {{valor-table:summary_figures}} más") == [(1, "table_not_alone")]
+    assert issues_of("{{valor-table:summary_figures}} más") == [(1, "table_not_alone")]
+    assert issues_of("antes {{valor-table:summary_figures}}") == [(1, "table_not_alone")]
+    assert render_note("a\n{{valor-table:summary_figures}}\n", run()).tables == ["summary_figures"]
+    assert render_note("{{valor-table:summary_figures}}", run()).tables == ["summary_figures"]
+
+
+def test_the_issue_of_a_near_miss_quotes_all_of_what_was_typed():
+    def quoted(text):
+        with pytest.raises(RenderError) as err:
+            render_note(text, run())
+        return [i.text for i in err.value.issues]
+
+    assert quoted("a {valor:line.revenue:2023} b") == ["{valor:line.revenue:2023}"]
+    assert quoted("a {{valor:line.revenue:2023} b") == ["{{valor:line.revenue:2023}"]
+    assert quoted("a {{valor:line.revenue:2023 b") == ["{{valor:line.revenue:2023 b"]
+    assert quoted("a <!--valor:line.revenue@2023-->120 b") == ["<!--valor:line.revenue@2023-->"]
+
+
+def test_the_line_of_a_near_miss_is_counted_in_the_note_as_it_was_written_after_anchors():
+    note = ("{{valor:line.revenue:2022}}\n{{valor:line.revenue:2023}}\n"
+            "<!--valor:line.revenue@2022-->1<!--/valor-->\n{valor:line.revenue:2023}\n")
+    assert issues_of(note) == [(4, "malformed_reference")]
