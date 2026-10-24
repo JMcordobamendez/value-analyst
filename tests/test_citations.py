@@ -4,7 +4,7 @@ import hashlib
 
 import pytest
 
-from valor.citations import Source, split_cita, verify
+from valor.citations import Source, _heading, split_cita, verify
 
 FILING = """Item 1. Business
 Apple designs, manufactures and markets smartphones.
@@ -698,3 +698,72 @@ def test_a_place_that_goes_on_after_its_number_is_not_that_item(tmp_path):
     src = source(tmp_path, FILING)
     result = verify("whether currently known or unknown", src, "Item 1A(b)")
     assert code(result) == "citation_section_missing"
+
+
+TEN_K_ITEMS = [
+    ("1", "Business"),
+    ("1A", "Risk Factors"),
+    ("1B", "Unresolved Staff Comments"),
+    ("1C", "Cybersecurity"),
+    ("2", "Properties"),
+    ("3", "Legal Proceedings"),
+    ("4", "Mine Safety Disclosures"),
+    ("5", "Market for Registrant's Common Equity, Related Stockholder Matters and Issuer Purchases of "
+          "Equity Securities"),
+    ("6", "[Reserved]"),
+    ("7", "Management's Discussion and Analysis of Financial Condition and Results of Operations"),
+    ("7A", "Quantitative and Qualitative Disclosures About Market Risk"),
+    ("8", "Financial Statements and Supplementary Data"),
+    ("9", "Changes in and Disagreements With Accountants on Accounting and Financial Disclosure"),
+    ("9A", "Controls and Procedures"),
+    ("9B", "Other Information"),
+    ("9C", "Disclosure Regarding Foreign Jurisdictions that Prevent Inspections"),
+    ("10", "Directors, Executive Officers and Corporate Governance"),
+    ("11", "Executive Compensation"),
+    ("12", "Security Ownership of Certain Beneficial Owners and Management and Related Stockholder Matters"),
+    ("13", "Certain Relationships and Related Transactions, and Director Independence"),
+    ("14", "Principal Accountant Fees and Services"),
+    ("15", "Exhibits and Financial Statement Schedules"),
+    ("16", "Form 10-K Summary"),
+]
+# how filers write the small words of some titles
+TEN_K_VARIANTS = [
+    ("7A", "Quantitative and Qualitative Disclosures about Market Risk"),
+    ("9", "Changes in and Disagreements with Accountants on Accounting and Financial Disclosure"),
+]
+
+
+@pytest.mark.parametrize("number,title", TEN_K_ITEMS + TEN_K_VARIANTS)
+@pytest.mark.parametrize("ending", ["", "."])
+@pytest.mark.parametrize("case", [str, str.upper])
+def test_every_standard_10k_item_title_is_a_heading(number, title, ending, case):
+    line = case(f"Item {number}. {title}{ending}")
+    heading, _ = _heading(line)
+    assert heading is not None and heading[1] == number.lower(), line
+
+
+@pytest.mark.parametrize("line", [
+    "Item 1A. See the risk factors described here.",
+    "Item 7. The discussion that follows is about our results.",
+    "Item 9. There were no changes with our accountants this year.",
+    "Item 8. Refer to the financial statements from page 40 onwards.",
+    "Item 7A. Our exposure to market risk is discussed within Item 7.",
+    "Item 3. We are not party to any proceedings through the courts.",
+    "Item 8. Results understated.",  # a word that only begins like a small word of a title
+])
+def test_a_sentence_after_an_item_is_not_a_heading(line):
+    assert _heading(line)[0] is None, line
+
+
+def test_a_quote_of_item_9_with_a_period_after_its_title_is_not_in_item_8(tmp_path):
+    contents = "".join(f"Item {n}. {t}\n" for n, t in TEN_K_ITEMS + TEN_K_VARIANTS[1:]) + "\f"
+    body = ("Item 8. Financial Statements and Supplementary Data.\n"
+            "The audit report is on the next page of this filing.\n"
+            "Item 9. Changes in and Disagreements with Accountants on Accounting and Financial Disclosure.\n"
+            "There have been no disagreements with our accountants at all.\n"
+            "Item 9A. Controls and Procedures.\nOur controls were effective at the end of the year.\n")
+    src = source(tmp_path, contents + body)
+    quote = "There have been no disagreements with our accountants"
+    assert verify(quote, src, "Item 9") is None
+    assert code(verify(quote, src, "Item 8")) == "citation_quote_elsewhere"
+    assert code(verify(quote, src, "Item 9A")) == "citation_quote_elsewhere"
