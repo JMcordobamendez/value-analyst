@@ -9854,3 +9854,235 @@ old = "engine=run.get(\"engine\", \"\"), as_of=run.get(\"as_of\", \"\")"
 new = "engine=run[\"engine\"], as_of=run[\"as_of\"]"
 tests = ["tests/test_cite_check.py"]
 note = "a run without engine crashes the check"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "WIDE_COLUMNS = 8"
+new = "WIDE_COLUMNS = 99"
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "a ten-year table is printed in portrait"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "div.tbl {{ break-inside: avoid; margin: 0 0 8pt; }}"
+new = "div.tbl {{ margin: 0 0 8pt; }}"
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "a table may be cut across two pages"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "elif not inside and (m := HEADING.match(line)):"
+new = "elif (m := HEADING.match(line)):"
+tests = ["tests/test_pdfreport.py"]
+note = "a heading inside a table block ends the summary"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "elif len(m[1]) <= level:"
+new = "elif len(m[1]) < level:"
+tests = ["tests/test_pdfreport.py"]
+note = "the summary runs through the next section of its own level"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "{\"html\": False}"
+new = "{\"html\": True}"
+tests = ["tests/test_pdfreport.py"]
+note = "raw HTML of the note reaches the page"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "chunks += [(\"port\", rendered[:tail.start()]), (\"wide\", tail[0])]"
+new = "chunks += [(\"port\", rendered)]"
+tests = ["tests/test_pdfreport.py"]
+note = "a heading is left at the foot of a portrait page, away from its landscape table"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "runs[0][1] = lead + runs[0][1]"
+new = "pass"
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "the marker of the start of the report is lost"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "if not report.strip():"
+new = "if False:"
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "a note that is only its summary is printed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "    if not text.strip():\n        raise PdfError(\"empty_note\""
+new = "    if False:\n        raise PdfError(\"empty_note\""
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "an empty note is reported as having no summary"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "content=\"{HASH_KEY}{note_hash(text)}\""
+new = "content=\"{HASH_KEY}{note_hash(report)}\""
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "the PDF carries the hash of a part of the note"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "{legend_html()}{marker(\"S\", \"summary\", \"end\")}"
+new = "{marker(\"S\", \"summary\", \"end\")}{legend_html()}"
+tests = ["tests/test_pdfreport.py"]
+note = "the legend of the marks is outside the summary"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "(FONT_DIR / 'DejaVuSans.ttf').as_uri()"
+new = "(FONT_DIR / 'Missing.ttf').as_uri()"
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "the page falls back to a font of the machine"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "WIDE_TABLE_PT = 7"
+new = "WIDE_TABLE_PT = 9"
+tests = ["tests/test_pdfreport.py"]
+note = "a wide table at the budget no longer fits one page"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "main > div.wide {{ page: wide; }}"
+new = "main > div.wide {{ page: auto; }}"
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "wide tables stay on portrait pages"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfmap.py"
+old = "if page.rect.width > page.rect.height:"
+new = "if False:"
+tests = ["tests/test_pdfreport.py", "tests/test_render_pdf_cli.py"]
+note = "no page is ever landscape"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfmap.py"
+old = "if font[0] == 0 or not font[1] or font[1] == \"n/a\":"
+new = "if False:"
+tests = ["tests/test_pdfreport.py"]
+note = "a font that is not embedded is not noticed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfmap.py"
+old = "(keywords or \"\").replace(\",\", \" \").split()"
+new = "(keywords or \"\").split()"
+tests = ["tests/test_pdfreport.py"]
+note = "a hash after a comma is not found"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "if result.get(\"note_sha256\") != note_hash(text):"
+new = "if False:"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a note edited after its check is printed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if not result.get(\"ok\"):\n        raise CliError(\"note_not_checked\""
+new = "    if False:\n        raise CliError(\"note_not_checked\""
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a note whose check failed is printed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "target = note.with_suffix(\".pdf\")"
+new = "target = note.with_name(\"report.pdf\")"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "the PDF is not beside the note under its name"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "if result.get(\"run_sha256\") != sha256_file(run_path):"
+new = "if False:"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a note is printed against a run file made after its check"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = ".enable(\"table\").disable([\"image\", \"entity\"])"
+new = ".enable(\"table\").disable([\"entity\"])"
+tests = ["tests/test_pdfreport.py"]
+note = "a picture of the note is drawn in the PDF"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = ".enable(\"table\").disable([\"image\", \"entity\"])"
+new = ".enable(\"table\").disable([\"image\"])"
+tests = ["tests/test_pdfreport.py"]
+note = "a numeric entity of the note is decoded in the PDF"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "URLFetcher(allowed_protocols=(\"file\",))"
+new = "URLFetcher()"
+tests = ["tests/test_pdfreport.py"]
+note = "the PDF may fetch from the network"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = ", url_fetcher=url_fetcher()"
+new = ""
+tests = ["tests/test_pdfreport.py"]
+note = "the PDF is made with the default fetcher"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "td.long, th.long {{ overflow-wrap: anywhere; }}"
+new = ""
+tests = ["tests/test_pdfreport.py"]
+note = "a word wider than its column leaves the page"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "LONG_WORD = 30"
+new = "LONG_WORD = 99"
+tests = ["tests/test_pdfreport.py"]
+note = "the key of an override is not long enough to be allowed to break"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "        if any(len(word) >= LONG_WORD and not re.search(r\"\\d\", word) for word in words):\n"
+new = "        if True:\n"
+tests = ["tests/test_pdfreport.py"]
+note = "every cell may break its words, the figures of the narrow ones too"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    target.with_name(target.stem + \".pdfcheck.json\").unlink(missing_ok=True)  # it judged the old PDF\n"
+new = ""
+tests = ["tests/test_render_pdf_cli.py"]
+note = "the verdict on a PDF outlives the PDF it judged"

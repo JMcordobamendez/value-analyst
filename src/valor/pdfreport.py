@@ -1,0 +1,266 @@
+"""The PDF report: the checked note, printed (spec, "PDF report").
+
+``render_pdf(text, run)`` turns the note into HTML with a fixed stylesheet and prints it with
+WeasyPrint (decision 0004). What the spec asks of the page is built in, and ``check-pdf`` (tarea 15)
+reads it back:
+
+* the first section of the note, «Resumen», is the summary: pages 1-2, followed by a page break, with
+  the marks legend at its end; the rest of the report starts on a fresh page;
+* every engine table (the block between ``<!-- valor-table:NAME -->`` and its closing comment) is one
+  ``div.tbl`` with its caption and footnotes, never broken across pages (``break-inside: avoid``);
+  the engine already cut the ones that would not fit a page (``report.BLOCK_BUDGET``);
+* a table of ``WIDE_COLUMNS`` columns or more (the ten-year tables) goes on landscape pages, with the
+  headings that introduce it;
+* an invisible marker ``⟦T:<name>:start⟧`` / ``⟦T:<name>:end⟧`` is written inside each table's wrapper,
+  and ``⟦S:summary:start/end⟧`` and ``⟦S:report:start⟧`` around the summary and the report, so
+  PyMuPDF can say on which page each begins and ends;
+* the hash of the note travels in the PDF's keywords, so ``check-pdf`` can tell the PDF was made from
+  the note the check saw.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from markdown_it import MarkdownIt
+
+from valor import __version__
+from valor.marks import LEGEND
+from valor.notecheck import note_hash
+from valor.notes import TABLE_BLOCK
+
+FONT_DIR = Path(__file__).parent / "data" / "fonts"
+WIDE_COLUMNS = 8  # a table with this many columns or more (label + seven years) goes landscape
+WIDE_TABLE_PT = 7  # their type size: a landscape page holds 43 lines of it (see report.BLOCK_BUDGET)
+LONG_WORD = 30  # a word this long, with no digit in it, may break anywhere: no column can hold it
+CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
+HASH_KEY = "valor-note-sha256="
+MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
+HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+TRAILING_HEADINGS = re.compile(r"(?:<h[1-6]>.*?</h[1-6]>\s*)+\Z", re.S)
+COMMENT = re.compile(r"<!--.*?-->", re.S)
+TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
+TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
+
+
+class PdfError(Exception):
+    """The note cannot be printed; ``code`` is the vocabulary of the JSON error."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def marker(kind: str, name: str, edge: str) -> str:
+    return f'<span class="anchor">⟦{kind}:{name}:{edge}⟧</span>'
+
+
+def css_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
+
+
+def stylesheet(run: dict[str, Any], footer_date: str) -> str:
+    left = f"{run['company']}" + (f" ({run['ticker']})" if run.get("ticker") else "")
+    return f"""
+@font-face {{ font-family: "ValorSans"; src: url("{(FONT_DIR / 'DejaVuSans.ttf').as_uri()}"); }}
+@font-face {{ font-family: "ValorSans"; font-weight: bold;
+              src: url("{(FONT_DIR / 'DejaVuSans-Bold.ttf').as_uri()}"); }}
+@page {{ size: A4; margin: 18mm 16mm 20mm 16mm;
+        @bottom-left {{ content: {css_string(left)}; font: 7.5pt "ValorSans"; color: #555; }}
+        @bottom-center {{ content: {css_string(footer_date)}; font: 7.5pt "ValorSans"; color: #555; }}
+        @bottom-right {{ content: "pág. " counter(page) " de " counter(pages);
+                         font: 7.5pt "ValorSans"; color: #555; }} }}
+@page wide {{ size: A4 landscape; margin: 18mm 16mm 20mm 16mm; }}
+@page port {{ size: A4; margin: 18mm 16mm 20mm 16mm; }}
+body {{ font-family: "ValorSans"; font-size: 9pt; line-height: 1.4; color: #111; }}
+h1 {{ font-size: 16pt; margin: 0 0 6pt; }}
+h2 {{ font-size: 13pt; margin: 14pt 0 5pt; }}
+h3 {{ font-size: 11pt; margin: 11pt 0 4pt; }}
+h4, h5, h6 {{ font-size: 9.5pt; margin: 9pt 0 3pt; }}
+h1, h2, h3, h4, h5, h6 {{ break-after: avoid; break-inside: avoid; }}
+p {{ margin: 0 0 5pt; orphans: 2; widows: 2; }}
+ul, ol {{ margin: 0 0 5pt; padding-left: 14pt; }}
+blockquote {{ margin: 0 0 5pt 8pt; padding-left: 8pt; border-left: 1.5pt solid #bbb; color: #333; }}
+code {{ font-family: "ValorSans"; background: #f2f2f2; }}
+a {{ color: inherit; text-decoration: none; }}
+section.summary {{ break-after: page; }}
+.legend {{ margin-top: 8pt; font-size: 7pt; line-height: 1.3; color: #444; }}
+.anchor {{ font-size: 0.1pt; color: transparent; }}
+div.tbl {{ break-inside: avoid; margin: 0 0 8pt; }}
+main > div.wide {{ page: wide; }}
+div.tbl > p:first-of-type {{ font-weight: bold; margin: 0 0 3pt; break-after: avoid; }}
+table {{ border-collapse: collapse; width: 100%; font-size: 8pt; line-height: 1.2; }}
+div.wide table {{ font-size: {WIDE_TABLE_PT}pt; }}
+th, td {{ padding: 1pt 2pt; border-bottom: 0.4pt solid #bbb; }}
+td.long, th.long {{ overflow-wrap: anywhere; }}
+th {{ border-bottom: 0.8pt solid #444; text-align: left; }}
+div.tbl ul {{ margin: 3pt 0 0; padding-left: 10pt; font-size: 7pt; line-height: 1.2; color: #333; }}
+main > div.port {{ page: port; }}
+"""
+
+
+def _md() -> MarkdownIt:
+    """The Markdown of the note: CommonMark with tables, and nothing that shows what ``check-note`` did
+    not read. Raw HTML is off; a picture (``![](url)``) is not drawn, because a number painted in it
+    would be one nobody read; an entity (``&#x34;``) is not decoded, because it could write a digit
+    that the tokenizer did not see. Both come out as the text that was typed."""
+    return MarkdownIt("commonmark", {"html": False}).enable("table").disable(["image", "entity"])
+
+
+def url_fetcher():
+    """The PDF reads files (the bundled fonts of its stylesheet) and takes nothing from the network."""
+    from weasyprint.urls import URLFetcher
+
+    return URLFetcher(allowed_protocols=("file",))
+
+
+def prose_html(markdown: str) -> str:
+    """A piece of the note as HTML. The comments go, and with them the two that make an anchor, so what
+    is left of ``<!--valor:...-->120 M USD ✓<!--/valor-->`` is the text between them."""
+    return _md().render(COMMENT.sub("", markdown))
+
+
+def columns_of(block: str) -> int:
+    for line in block.splitlines():
+        if line.startswith("|"):
+            return len(line.strip().strip("|").split("|"))
+    return 0
+
+
+def mark_long_cells(rendered: str) -> str:
+    """A cell that holds a word of ``LONG_WORD`` characters or more and no digit gets ``class="long"``,
+    and only in those may a word break anywhere (the stylesheet). A figure never breaks, however narrow
+    its column, and neither does a word that has one inside (``insufficient_history:9_of_10_years``, in
+    the comparison table): ``check-pdf`` reads the numbers back from the page, and half a number is not
+    the number."""
+    def mark(match: re.Match[str]) -> str:
+        words = html.unescape(re.sub(r"<[^>]*>", "", match[3])).split()
+        if any(len(word) >= LONG_WORD and not re.search(r"\d", word) for word in words):
+            return f'<{match[1]}{match[2]} class="long">{match[3]}</{match[1]}>'
+        return match[0]
+
+    return CELL.sub(mark, rendered)
+
+
+def table_html(name: str, block: str) -> str:
+    inner = "\n".join(block.splitlines()[1:-1])
+    return (f'<div class="tbl">{marker("T", name, "start")}'
+            f'{mark_long_cells(_md().render(inner))}{marker("T", name, "end")}</div>')
+
+
+@dataclass(frozen=True)
+class Piece:
+    kind: str  # "prose" | "table"
+    text: str  # the Markdown, or the table block
+    name: str = ""
+
+
+def pieces(text: str) -> list[Piece]:
+    out, last = [], 0
+    for m in TABLE_BLOCK.finditer(text):
+        if text[last:m.start()].strip():
+            out.append(Piece("prose", text[last:m.start()]))
+        out.append(Piece("table", m[0], m[1]))
+        last = m.end()
+    if text[last:].strip():
+        out.append(Piece("prose", text[last:]))
+    return out
+
+
+def body_html(text: str, *, allow_wide: bool, lead: str = "") -> str:
+    """The pieces of a part of the note as HTML, in runs: a run of wide tables (and the headings that
+    introduce them) is one ``div.wide``, on landscape pages, and everything else one ``div.port``.
+    The headings that end a prose piece go with a wide table that follows: left alone at the foot
+    of a portrait page they would be its last line. ``lead`` (the marker where the report starts) goes
+    inside the first run: outside it, it would be a page of its own."""
+    parts = pieces(text)
+    chunks: list[tuple[str, str]] = []  # (orientation, html)
+    for i, piece in enumerate(parts):
+        nxt = parts[i + 1] if i + 1 < len(parts) else None
+        if piece.kind == "prose":
+            rendered = prose_html(piece.text)
+            if allow_wide and nxt and nxt.kind == "table" and columns_of(nxt.text) >= WIDE_COLUMNS:
+                tail = TRAILING_HEADINGS.search(rendered)
+                if tail:
+                    chunks += [("port", rendered[:tail.start()]), ("wide", tail[0])]
+                    continue
+            chunks.append(("port", rendered))
+        else:
+            wide = allow_wide and columns_of(piece.text) >= WIDE_COLUMNS
+            chunks.append(("wide" if wide else "port", table_html(piece.name, piece.text)))
+    runs: list[list[Any]] = []
+    for orientation, chunk in chunks:
+        if runs and runs[-1][0] == orientation:
+            runs[-1][1] += chunk
+        elif chunk.strip():
+            runs.append([orientation, chunk])
+    if not allow_wide:
+        return lead + "".join(chunk for _, chunk in runs)
+    if not runs:
+        runs.append(["port", ""])
+    runs[0][1] = lead + runs[0][1]
+    return "".join(f'<div class="{orientation}">{chunk}</div>' for orientation, chunk in runs)
+
+
+def title_of(line: str) -> str:
+    return re.sub(r"^[\d.\s)-]+", "", re.sub(r"[*_`]", "", line)).strip().casefold()
+
+
+def split_summary(text: str) -> tuple[str, str]:
+    """``(summary, report)``: the note up to the end of its «Resumen» section, and the rest. The
+    headings inside a table block are not headings of the note."""
+    lines = text.split("\n")
+    inside, start, level, end = False, None, 0, len(lines)
+    for i, line in enumerate(lines):
+        if TABLE_OPEN.match(line):
+            inside = True
+        elif TABLE_CLOSE.match(line):
+            inside = False
+        elif not inside and (m := HEADING.match(line)):
+            if start is None:
+                if title_of(m[2]) == "resumen":
+                    start, level = i, len(m[1])
+            elif len(m[1]) <= level:
+                end = i
+                break
+    if start is None:
+        raise PdfError("note_without_summary", "the note has no «Resumen» section: its first section "
+                       "is the summary, pages 1-2 of the report")
+    return "\n".join(lines[:end]), "\n".join(lines[end:])
+
+
+def legend_html() -> str:
+    items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in LEGEND.items())
+    return f'<div class="legend"><b>Marcas.</b> {items}</div>'
+
+
+def build_html(text: str, run: dict[str, Any]) -> str:
+    if not text.strip():
+        raise PdfError("empty_note", "the note is empty")
+    summary, report = split_summary(text)
+    if not report.strip():
+        raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")
+    title = f"{run['company']} ({run['ticker']}) {run['as_of']}" if run.get("ticker") else \
+        f"{run['company']} {run['as_of']}"
+    css = stylesheet(run, f"datos a {run['as_of']}")
+    return (f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
+            f'<meta name="keywords" content="{HASH_KEY}{note_hash(text)}">'
+            f'<meta name="generator" content="valor {__version__}"><style>{css}</style></head><body>'
+            f'<section class="summary">{marker("S", "summary", "start")}'
+            f'{body_html(summary, allow_wide=False)}{legend_html()}{marker("S", "summary", "end")}</section>'
+            f'<main>{body_html(report, allow_wide=True, lead=marker("S", "report", "start"))}</main>'
+            "</body></html>")
+
+
+def render_pdf(text: str, run: dict[str, Any]) -> bytes:
+    """The PDF of ``text`` (LF line ends). No gate here: ``render-pdf`` refuses a note that has not
+    passed ``check-note``; this function only prints, so a test can print a note that was changed."""
+    from weasyprint import HTML  # two seconds to load: only this command needs it
+    from weasyprint.text.fonts import FontConfiguration
+
+    return HTML(string=build_html(text, run), base_url=str(FONT_DIR), url_fetcher=url_fetcher()).write_pdf(
+        font_config=FontConfiguration())
