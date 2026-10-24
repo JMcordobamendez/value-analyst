@@ -8145,8 +8145,8 @@ note = "a note whose check failed is printed"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/cli.py"
-old = "target = note.with_suffix(\".pdf\")"
-new = "target = note.with_name(\"report.pdf\")"
+old = "    target = _pdf_of(note)"
+new = "    target = note.with_name(\"report.pdf\")"
 tests = ["tests/test_render_pdf_cli.py"]
 note = "the PDF is not beside the note under its name"
 
@@ -8361,7 +8361,7 @@ note = "a check result with ok as a truthy string opens the gate"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/cli.py"
-old = "    if target.resolve() == note.resolve():"
+old = "    if target.exists() and note.exists() and os.path.samefile(target, note):"
 new = "    if False:"
 tests = ["tests/test_render_pdf_cli.py"]
 note = "a note named x.pdf is replaced by its own PDF"
@@ -8449,15 +8449,15 @@ note = "the PDF fetches any file: URL"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "    for comment in COMMENT.finditer(blanked):"
-new = "    for comment in COMMENT.finditer(text):"
+old = "        parts.append(\" \" * (end - start))"
+new = "        parts.append(text[start:end])"
 tests = ["tests/test_pdfreport.py"]
 note = "a comment may not cross a table block, so one that does prints its text"
 
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = '    if "<!--" in COMMENT.sub("", blanked):'
+old = "    if \"<!--\" in \"\".join(outside):"
 new = "    if False:"
 tests = ["tests/test_pdfreport.py"]
 note = "an unclosed comment prints the rest of the note"
@@ -8465,7 +8465,7 @@ note = "an unclosed comment prints the rest of the note"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = '    if "⟦T:" in text or "⟦S:" in text:'
+old = "    if \"⟦\" in text or \"⟧\" in text:"
 new = "    if False:"
 tests = ["tests/test_pdfreport.py"]
 note = "a note can forge the anchors of a table"
@@ -8473,8 +8473,8 @@ note = "a note can forge the anchors of a table"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "        elif not inside and (f := FENCE.match(line)):\n            fence = f[1]"
-new = "        elif not inside and (f := FENCE.match(line)):\n            pass"
+old = "        elif not inside and (f := FENCE.match(line)) and not (f[1][0] == \"`\" and \"`\" in f[2]):\n            fence = f[1]"
+new = "        elif not inside and (f := FENCE.match(line)) and not (f[1][0] == \"`\" and \"`\" in f[2]):\n            pass"
 tests = ["tests/test_pdfreport.py"]
 note = "a heading inside a fenced code block ends the summary"
 
@@ -8485,3 +8485,123 @@ old = "                anchors.setdefault((kind, name, edge), number)"
 new = "                anchors[(kind, name, edge)] = number"
 tests = ["tests/test_pdfreport.py"]
 note = "the last appearance of a marker wins over the first"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if target.exists() and note.exists() and os.path.samefile(target, note):"
+new = "    if False:"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a hard link to the note, under the name of the output, is overwritten by the PDF (comparing paths is not enough)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "target.name.casefold() == note.name.casefold()"
+new = "target.name == note.name"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "Informe.PDF and Informe.pdf are two files"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if target.is_symlink() or (target.exists() and not is_valor_pdf(target)):"
+new = "    if target.exists() and not is_valor_pdf(target):"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a link in the place of the PDF is removed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if target.is_symlink() or (target.exists() and not is_valor_pdf(target)):"
+new = "    if target.is_symlink():"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a PDF of someone else is removed or replaced"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfmap.py"
+old = "            return note_hash_of((doc.metadata or {}).get(\"keywords\")) is not None"
+new = "            return True"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "any PDF is taken for valor's"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if note.suffix.lower() == \".md\":"
+new = "    if True:"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a note without extension loses the end of its name"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if note.suffix.lower() == \".md\":"
+new = "    if note.suffix == \".md\":"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "x.MD gets a .MD.pdf"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "            if closing and closing[1][0] == fence[0] and len(closing[1]) >= len(fence) \\\n"
+new = "            if closing and True and len(closing[1]) >= len(fence) \\\n"
+tests = ["tests/test_pdfreport.py"]
+note = "tildes close a backtick fence"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "                    and not closing[2].strip():"
+new = "                    and True:"
+tests = ["tests/test_pdfreport.py"]
+note = "a line with an info string closes a fence"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "FENCE = re.compile(r\"^ {0,3}(`{3,}|~{3,})(.*)$\")"
+new = "FENCE = re.compile(r\"^ *(`{3,}|~{3,})(.*)$\")"
+tests = ["tests/test_pdfreport.py"]
+note = "an indented code block opens a fence"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = " and not (f[1][0] == \"`\" and \"`\" in f[2]):\n            fence = f[1]"
+new = ":\n            fence = f[1]"
+tests = ["tests/test_pdfreport.py"]
+note = "inline code opens a fence"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "re.sub(r\"[\\r\\n\\f]\", \" \", out)"
+new = "re.sub(r\"[\\n]\", \" \", out)"
+tests = ["tests/test_pdfreport.py"]
+note = "a CR or FF in the company name stays in the CSS string"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "        if _blocks_between(blocks, a, b):"
+new = "        if False:"
+tests = ["tests/test_pdfreport.py"]
+note = "a comment that swallows a table is printed without it"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "    last = bisect_left(blocks, (b, -1, \"\"))"
+new = "    last = len(blocks)"
+tests = ["tests/test_pdfreport.py"]
+note = "a table after a comment is taken for swallowed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "    first = bisect_left(blocks, (a, -1, \"\"))"
+new = "    first = 0"
+tests = ["tests/test_pdfreport.py"]
+note = "a table before a comment is taken for swallowed"
