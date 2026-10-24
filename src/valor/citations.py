@@ -13,7 +13,7 @@ quotation lets its pieces be apart, in order, each starting at most ``GAP_CHARS`
 one before, in the same section; each piece has at least ``MIN_PIECE_WORDS`` words, so that the
 ellipsis joins sentences and not words picked out of them. A piece is found as whole words: ``8`` is
 not in ``8.5 %``, ``GAAP`` is not in ``non-GAAP`` and ``can`` is not in ``can't``. An em dash
-separates words (the comparison turns it into `` - ``).
+separates words (the stored text and the quotation both have it as `` - ``).
 """
 
 from __future__ import annotations
@@ -42,14 +42,17 @@ SECTION_CHARS = 40_000  # a section named by a heading of its own runs this far 
 PAGE = re.compile(r"(?:pp?|págs?)\.?\s*(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?", re.I)
 _KIND = r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
 _NUMBER = r"([0-9]+[a-z]?|[ivxlc]+)"
-# the place asked for: "Item 1A", "Item 1A.", "Item 1A: Risk Factors", "Item 1A, Risk Factors"
-FAMILY = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:,-]\s*(.*))?$")
+# the place asked for: "Item 1A", "Item 1A.", "Item 1A: Risk Factors", "Item 1A, Risk Factors" (and, for an
+# item only, "Item 1A Risk Factors")
+FAMILY = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:,-]\s*(.*)|\s+(.+))?$")
 # a line of the text: "Item 1A." or "Item 1A - Risk Factors" (no comma: ``Item 1A, "Risk Factors," of this
 # report`` is a sentence), or with no punctuation at all: "Item 1A Risk Factors"
 HEADING = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:-]\s*(.*)|\s+(.+))?$")
 # "Part I, Item 1. Business" and "PART II Item 7 ...": the part is a prefix of the heading of the item
 PART_PREFIX = re.compile(r"(?i:parte?)\s+(?i:[ivxlc]+|[0-9]+)\s*[,.:-]?\s+(?=(?i:item)\b)")
 CAPITALISED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b\s+[A-Z0-9]")
+NUMBERED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b")
+LOWERCASE_WORD = re.compile(r"(?<![\w'])[^\W\d_A-Z]{4,}(?![\w'])")  # a sentence has words like "described"
 ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
 
 
@@ -121,17 +124,27 @@ def occurs(pieces: list[str], haystack: str) -> bool:
     patterns = [_whole_words(piece) for piece in pieces]
     readings = [patterns[0].finditer(haystack)]
     limits = [len(haystack)]
+    chosen: list[re.Match[str]] = []  # the match taken at each level below the last reading
+    failed: set[tuple[int, int]] = set()  # (level, start) of a match after which the rest cannot follow
     while readings:
+        level = len(readings) - 1
         found = next(readings[-1], None)
         if found is None or found.start() > limits[-1]:
             readings.pop()
             limits.pop()
+            if chosen:  # every reading after it failed: so does this one, wherever it was reached from
+                failed.add((level - 1, chosen.pop().start()))
             continue
-        if len(readings) == len(patterns):
+        if level + 1 == len(patterns):
             return True
+        if (level, found.start()) in failed:
+            continue
+        # what follows a match depends only on its level and where it ends, so each (level, start) is
+        # tried once: the search costs at most pieces x starts x window, not starts ** pieces
+        chosen.append(found)
         # +2: the look ahead of the match at the end of the window reads the two characters after it
-        window = found.end() + GAP_CHARS + len(pieces[len(readings)]) + 2
-        readings.append(patterns[len(readings)].finditer(haystack, found.end(), window))
+        window = found.end() + GAP_CHARS + len(pieces[level + 1]) + 2
+        readings.append(patterns[level + 1].finditer(haystack, found.end(), window))
         limits.append(found.end() + GAP_CHARS)
     return False
 
@@ -169,7 +182,8 @@ def _heading(line: str) -> tuple[tuple[str, str, str] | None, str]:
     sentence does. ``Item 1A of this report describes...``, ``Item 1A, "Risk Factors," of this report``
     and ``Item 1A. See the risk factors described here.`` are not. ``words`` is the title of a heading,
     or the whole normalised line."""
-    line = PART_PREFIX.sub("", fold_typography(line).strip(), count=1)
+    # the spaces first: a long run of them would make the prefix pattern quadratic
+    line = PART_PREFIX.sub("", re.sub(r"\s+", " ", fold_typography(line)).strip(), count=1)
     norm = normalise_for_match(line)
     if len(norm) > HEADING_CHARS:
         return None, norm
@@ -180,7 +194,9 @@ def _heading(line: str) -> tuple[tuple[str, str, str] | None, str]:
         return None, norm
     title = m[3] or m[4] or ""
     if title and norm[-1] in ".;:,":
-        return None, norm
+        # a sentence; but a title in capitals that ends in a period ("Legal Proceedings.") is not
+        if norm[-1] != "." or LOWERCASE_WORD.search(NUMBERED.sub("", line)):
+            return None, norm
     return (m[1], m[2], title), title
 
 
@@ -200,14 +216,22 @@ def _section(text: str, locator: str) -> list[str]:
     a paragraph that begins ``Item 1A of this report`` does neither."""
     wanted = normalise_for_match(locator)
     flat = text.replace("\f", "\n")
-    asked = FAMILY.match(wanted)
-    family = (asked[1], asked[2], asked[3] or "") if asked else None
+    asked = FAMILY.match(PART_PREFIX.sub("", wanted, count=1))
+    if asked and asked[4] and asked[1] != "item":
+        asked = None  # a title with no separator: only after "Item N"
+    family = (asked[1], asked[2], asked[3] or asked[4] or "") if asked else None
     if not family and len(wanted) < MIN_HEADING_CHARS:
         raise SourceProblem("citation_section_missing", f"{locator!r} is too short to be a heading: "
                             f"name an Item or a heading of {MIN_HEADING_CHARS} characters at least")
+    raw = flat.split("\n")
+    rows = [_heading(line) for line in raw]
     lines, offset = [], 0
-    for line in flat.split("\n"):
-        lines.append((offset, *_heading(line)))
+    for i, line in enumerate(raw):
+        own, title = rows[i]
+        if own and not own[2] and i + 1 < len(rows) and not rows[i + 1][0] \
+                and len(rows[i + 1][1]) <= HEADING_CHARS:
+            title = rows[i + 1][1]  # "Item 1A." and its title on the next line
+        lines.append((offset, own, title))
         offset += len(line) + 1
     # a text with Item headings names a section by them: a line of two words in the middle of an item
     # (a bullet, a reference to "Risk Factors") is not the heading of one
@@ -232,6 +256,9 @@ def _section(text: str, locator: str) -> list[str]:
     if not found and other_title:
         raise SourceProblem("citation_section_missing", f"{locator!r}: the text has {family[0]} "
                             f"{family[1]}, but under another title: cite it by its number alone")
+    if not found and itemised and not family:
+        raise SourceProblem("citation_section_missing", f"{locator!r}: this text is divided in Items, and "
+                            "a title is found only after its Item: cite the Item (Item 1A, Risk Factors)")
     if not found:
         raise SourceProblem("citation_section_missing",
                             f"{locator!r} is not the start of a line of this text")
