@@ -72,14 +72,16 @@ def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
     for answer in (out[name] for name in ("AAPL", "KO")):
         assert sorted(answer["order"], key=lambda n: TABLE_ORDER.index(table_base(n))) == answer["order"]
         assert answer["markdown"] == "\n\n".join(answer["tables"][n] for n in answer["order"])
-        assert answer["order"][-2:] == ["graham", "compare"]
+        after = answer["order"][answer["order"].index("graham") + 1:]
+        assert after and {table_base(n) for n in after} == {"compare"}  # the last table, maybe in parts
         assert "latest_note" not in answer
 
 
 def test_apple_quarter_is_the_third_fiscal_quarter_with_the_year_to_date_too(report):
     answer = report[0]["AAPL"]
-    assert answer["order"][-7:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
-                                    "latest_market", "graham", "compare"]
+    bases = list(dict.fromkeys(table_base(n) for n in answer["order"]))  # compare comes in parts
+    assert bases[-7:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
+                          "latest_market", "graham", "compare"]
     quarter = answer["tables"]["latest_quarter"]
     assert quarter.splitlines()[1] == (
         "**Trimestre 2026-03-29..2026-06-27 frente a 2025-03-30..2025-06-28 (informe 10-Q Q3, "
@@ -146,7 +148,7 @@ def test_graham_has_nine_years_of_history_so_two_criteria_are_covered_not_passed
 
 
 def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(report):
-    apple = report[0]["AAPL"]["tables"]["compare"]
+    apple = "\n".join(parts_of(report[0]["AAPL"], "compare"))  # in parts: the figures are in any
     one = average(date(2024, 9, 29), date(2025, 9, 27))
     two = average(date(2025, 1, 1), date(2025, 12, 31))
     assert (f"| Ventas | {spanish(D(416_161_000_000) / one / 1_000_000, 1)} Q "
@@ -156,7 +158,7 @@ def test_the_comparison_converts_each_company_at_the_average_of_its_own_year(rep
     assert "| Deuda financiera neta |" in apple and "— [" in apple
     assert "missing_input:marketable_current@2025(ambiguous_concept:us-gaap:MarketableSecurities)" in apple
     assert "- No cubierta: NOPE (not_fetched:" in apple
-    assert "- No cubierta: KO (duplicate)" in report[0]["KO"]["tables"]["compare"]
+    assert "- No cubierta: KO (duplicate)" in "\n".join(parts_of(report[0]["KO"], "compare"))
 
 
 def test_graham_shows_the_figures_of_the_engine_in_spanish_format_with_their_marks(report):
@@ -295,7 +297,8 @@ def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_
     for name in ("AAPL", "KO"):
         answer = report[0][name]
         for base in ("accounts_is", "accounts_bs", "accounts_cf", "restatements", "metrics_returns",
-                     "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share"):
+                     "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
+                     "compare"):
             assert all(block_lines(b) <= BLOCK_BUDGET for b in parts_of(answer, base)), (name, base)
     apple, coca = report[0]["AAPL"], report[0]["KO"]
     assert len(parts_of(apple, "accounts_bs")) == 1  # 29 lines and 3 notes: one page
@@ -306,3 +309,15 @@ def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_
     assert len(restated) >= 2  # 55 restated figures
     rows = [x for b in restated for x in b.splitlines() if re.match(r"\| .* \| \d{4} \| ", x)]
     assert len(rows) == 55
+
+
+def test_every_part_of_a_split_real_table_says_its_own_gaps_and_its_legend(report):
+    coca = report[0]["KO"]
+    assert all("Original: el valor del primer informe" in b for b in parts_of(coca, "restatements"))
+    assert all("Sin dato en ningún año:" in b for b in parts_of(coca, "accounts_bs"))
+
+
+def test_the_comparison_is_never_taller_than_a_page(report):
+    for name in ("AAPL", "KO"):
+        parts = parts_of(report[0][name], "compare")
+        assert parts and all(block_lines(b) <= BLOCK_BUDGET for b in parts), name

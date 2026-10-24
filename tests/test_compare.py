@@ -350,11 +350,11 @@ def test_a_window_row_is_not_labelled_five_years_and_is_marked_as_a_window_for_t
 
 
 def test_the_rendered_window_cells_say_the_years_they_used_not_a_fixed_five():
-    from valor.report import compare_table
+    from valor.report import compare_tables
 
     out, rows = table()  # three exercises: the first one has no prior year, so two years of FCF
     assert rows["fcf_yield_adjusted"][0]["detail"]["years_used"] == [2022, 2023]
-    lines = compare_table(out).splitlines()
+    lines = "\n".join(compare_tables(out).values()).splitlines()  # a tall table comes in parts
     adjusted = next(x for x in lines if x.startswith("| Rentabilidad FCF sobre VE ajustado |"))
     assert adjusted.count("(2 años)") == 2 and "5 años" not in adjusted
     with_leases = next(x for x in lines if x.startswith("| Rentabilidad FCF antes de arrendamientos"))

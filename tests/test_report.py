@@ -16,7 +16,7 @@ from valor.report import (
     Notes,
     accounts_tables,
     cell_years,
-    compare_table,
+    compare_tables,
     crosses_asc606,
     figure,
     graham_table,
@@ -1293,7 +1293,7 @@ def compare_stub():
 
 
 def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
-    assert compare_table(compare_stub()) == "\n".join([
+    assert compare_tables(compare_stub())["compare"] == "\n".join([
         "<!-- valor-table:compare -->",
         "**Competencia (importes en millones de euros)**",
         "",
@@ -1317,7 +1317,7 @@ def test_the_comparison_shows_net_cash_as_net_cash_and_one_year_as_one_year():
          "values": [cell(-5_000_000_000, "QJ"), cell(2_000_000_000)]},
         {"id": "net_debt_ebit", "label": "Deuda neta / EBIT", "kind": "ratio",
          "values": [cell("-0.4"), cell("0.5")]}]
-    text = compare_table(stub)
+    text = compare_tables(stub)["compare"]
     assert "| Cifra | AAA (2023-12-31; 1 año) | BBB (2023-06-30; 10 años) |" in text
     assert "| Deuda financiera neta | Caja neta 5.000,0 QJ | 2.000,0 ✓ |" in text
     assert "| Deuda neta / EBIT | Caja neta 0,4x ✓ | 0,5x ✓ |" in text
@@ -1353,7 +1353,7 @@ def windowed_compare_stub():
 
 def test_a_window_cell_says_the_years_it_used_and_a_gap_says_none():
     # a figure with no trace of its years shows the window by name, as ``window_label`` does
-    lines = compare_table(windowed_compare_stub()).splitlines()
+    lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
     assert "| ROIC medio | 36,0 % ✓JN (4 años) | 12,0 % ✓ (5 años) |" in lines
     assert "| Rentabilidad FCF sobre VE ajustado | 14,3 % QE (2 años) | — [2] |" in lines
     assert "| Rentabilidad FCF sobre VE conservador | 5,0 % Q (1 año) | 6,0 % Q (5 años) |" \
@@ -1361,12 +1361,12 @@ def test_a_window_cell_says_the_years_it_used_and_a_gap_says_none():
 
 
 def test_the_per_of_the_comparison_names_the_year_of_the_earnings_it_rests_on():
-    lines = compare_table(windowed_compare_stub()).splitlines()
+    lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
     assert "| PER | 12,5x Q (BPA FY2023) | 9,5x Q (BPA FY2022) |" in lines
 
 
 def test_the_comparison_says_the_quote_date_and_the_balance_lag_of_each_company():
-    lines = compare_table(windowed_compare_stub()).splitlines()
+    lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
     assert "- Cotización de AAA: 2023-12-29" in lines
     assert not any(x.startswith("- Cotización de BBB") for x in lines)  # no quote, nothing to say
     assert ("- AAA: Balance del 2023-12-31 (desfase de 9,5 meses respecto al precio): "
@@ -1382,7 +1382,7 @@ def test_each_row_of_the_comparison_is_shown_in_its_own_kind():
     stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
             "rows": [{"id": key, "label": key, "kind": "ratio", "values": [cell("1.5")]}
                      for key in ids], "not_covered": []}
-    lines = compare_table(stub).splitlines()
+    lines = compare_tables(stub)["compare"].splitlines()
     for key, unit in ids.items():
         shown = "1,5x ✓" if unit == "x" else "150,0 % ✓"
         assert f"| {key} | {shown} |" in lines
@@ -1396,7 +1396,7 @@ def test_a_negative_value_of_a_row_that_is_not_net_debt_keeps_its_sign_and_is_no
     rows.append({"id": "roic", "label": "roic", "kind": "ratio", "values": [cell("-0.015")]})
     stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
             "rows": rows, "not_covered": []}
-    lines = compare_table(stub).splitlines()
+    lines = compare_tables(stub)["compare"].splitlines()
     for key in ids:
         assert f"| {key} | -1,5x ✓ |" in lines
     for key in ("revenue", "fcf", "ebit"):
@@ -1409,7 +1409,7 @@ def test_the_text_of_the_comparison_cannot_close_an_anchor_or_break_a_row():
     stub = compare_stub()
     stub["companies"][0]["name"] = "A\nAA <!-- x"
     stub["not_covered"] = [{"company": "C\nCC <!-- y", "reason": "r\nr <!-- z"}]
-    text = compare_table(stub)
+    text = compare_tables(stub)["compare"]
     assert "| Cifra | A AA &lt;!-- x (2023-12-31; 3 años) |" in text
     assert "- No cubierta: C CC &lt;!-- y (r r &lt;!-- z)" in text
     assert text.count("<!--") == 2  # the two anchors only

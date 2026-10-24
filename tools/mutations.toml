@@ -6722,10 +6722,10 @@ note = "the balance is cut after the wrong line"
 [[mutation]]
 task = "p3-8"
 file = "src/valor/report.py"
-old = "extra if i == len(parts) else ()"
-new = "extra"
+old = "len(parts)}\",\n                                  extra)"
+new = "len(parts)}\",\n                                  extra if i == len(parts) else ())"
 tests = ["tests/test_report_paging.py"]
-note = "the closing lines are repeated in every part"
+note = "the closing lines go only in the last part, so the others cannot be read alone"
 
 [[mutation]]
 task = "p3-8"
@@ -6766,3 +6766,27 @@ old = "key=lambda item: rank[table_base(item[0])]"
 new = "key=lambda item: rank.get(item[0], 0)"
 tests = ["tests/test_report_paging.py"]
 note = "the parts of a table jump to the top of the report"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "\"accounts_cf\": (\"sbc\", \"cfi\", \"cff\")"
+new = "\"accounts_cf\": (\"sbcX\", \"cfiX\", \"cffX\")"
+tests = ["tests/test_report_paging.py"]
+note = "the cash flow is cut at no accounting boundary"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "\"accounts_is\": (\"ebit\", \"net_profit_attrib\")"
+new = "\"accounts_is\": (\"ebitX\", \"net_profit_attribX\")"
+tests = ["tests/test_report_paging.py"]
+note = "the income statement is cut at no accounting boundary"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "    if not fits(()):\n        return {name: render(rows, name, caption, extra)}\n"
+new = ""
+tests = ["tests/test_report_paging.py"]
+note = "closing lines that fill a page make a part per row"

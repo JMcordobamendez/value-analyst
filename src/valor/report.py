@@ -266,7 +266,8 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     """The table, or its parts when it would not fit one page: each part a complete table with its
     caption (``— parte i de n``), header and its own footnotes, numbered again. ``ends`` are the
     numbers of rows after which a fixed boundary falls: the parts are cut there if they can be, by
-    rows if a section alone is too long. ``extra`` closes the last part. Parts are named
+    rows if a section alone is too long. ``extra`` closes every part, so each reads alone; if it
+    alone fills a page the table is left whole (``check-pdf`` rejects it). Parts are named
     ``<name>_1``, ``<name>_2``..."""
 
     def render(part: Sequence[Row], label: str, text: str, closing: Sequence[str]) -> str:
@@ -277,6 +278,8 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     def fits(part: Sequence[Row]) -> bool:  # the extra lines counted in every part: on the safe side
         return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET
 
+    if not fits(()):
+        return {name: render(rows, name, caption, extra)}
     units, start = [], 0
     for stop in sorted({*ends, len(rows)}):
         if stop > start:
@@ -304,7 +307,7 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     if len(parts) <= 1:
         return {name: render(rows, name, caption, extra)}
     return {f"{name}_{i}": render(part, f"{name}_{i}", f"{caption} — parte {i} de {len(parts)}",
-                                  extra if i == len(parts) else ())
+                                  extra)
             for i, part in enumerate(parts, start=1)}
 
 
@@ -766,13 +769,22 @@ def _compare_lines(result: dict[str, Any]) -> list[str]:
     return [*quotes, *balances]
 
 
-def compare_table(result: dict[str, Any]) -> str:
-    notes = Notes()
+def compare_tables(result: dict[str, Any]) -> dict[str, str]:
     companies = result["companies"]
     heads = [f"{clean(c['name'])} ({c['period_end']}; {years_text(c['years_with_data'])})"
              for c in companies]
-    rows = []
-    for row in result["rows"]:
+    rows = [_compare_row(result, row) for row in result["rows"]]
+    extra = [*_compare_lines(result),
+             *(f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
+               for skipped in result["not_covered"])]
+    return paged("compare", "Competencia (importes en millones de euros)", ["Cifra", *heads], rows,
+                 extra)
+
+
+def _compare_row(result: dict[str, Any], row: dict[str, Any]) -> Row:
+    companies = result["companies"]
+
+    def build(notes: Notes) -> list[str]:
         kind = (COMPARE_AMOUNTS.get(row["id"], "millions") if row["kind"] == "amount"
                 else COMPARE_KINDS.get(row["id"], "pct"))
         shown = []
@@ -783,12 +795,8 @@ def compare_table(result: dict[str, Any]) -> str:
             elif row["id"] == "per" and company.get("last_fiscal_year") and cell.get("value") is not None:
                 text += f" (BPA FY{company['last_fiscal_year']})"  # spec: PER "on EPS FY<year>"
             shown.append(text)
-        rows.append([row["label"], *shown])
-    extra = [*_compare_lines(result),
-             *(f"No cubierta: {clean(skipped['company'])} ({clean(skipped['reason'])})"
-               for skipped in result["not_covered"])]
-    return table("compare", "Competencia (importes en millones de euros)", ["Cifra", *heads], rows,
-                 notes, extra)
+        return [row["label"], *shown]
+    return build
 
 
 def restrict_years(accounts: dict[str, Any], years: Iterable[int | str]) -> dict[str, Any]:
@@ -813,6 +821,6 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
     if comparison is not None:
-        built["compare"] = compare_table(comparison)
+        built.update(compare_tables(comparison))
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))

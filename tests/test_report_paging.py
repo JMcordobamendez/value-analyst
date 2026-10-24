@@ -80,10 +80,15 @@ def test_a_long_note_weighs_by_its_length():
     assert block_lines(block) == 2 + 1 + 1 + 3  # caption, header, row, 306 characters in three lines
 
 
-def test_the_closing_lines_go_in_the_last_part_only():
+def test_the_closing_lines_go_in_every_part_so_that_a_part_reads_alone():
     out = paged("t", "Cuenta (M)", HEADER, [plain(f"r{i}") for i in range(60)], ["Nota final"])
-    assert [b.count("- Nota final") for b in out.values()] == [0, 1]
+    assert [b.count("- Nota final") for b in out.values()] == [1, 1]
     assert all(block_lines(b) <= BLOCK_BUDGET for b in out.values())
+
+
+def test_closing_lines_that_alone_fill_a_page_leave_the_table_whole_not_one_row_per_part():
+    out = paged("t", "Cuenta (M)", HEADER, [plain(f"r{i}") for i in range(45)], ["x" * 4400])
+    assert list(out) == ["t"] and len(labels(out["t"])) == 45
 
 
 def test_the_closing_lines_count_toward_the_page_of_the_part_that_carries_them():
@@ -156,3 +161,32 @@ def test_the_parts_come_in_the_order_of_the_table_they_belong_to():
                                                     key=TABLE_ORDER.index)
     assert order[order.index("accounts_bs_1") + 1] == "accounts_bs_2"
     assert order.index("restatements_1") == order.index("accounts_cf") + 1
+
+
+def statement_lines(statement, n, ends):
+    """``n`` lines of a statement, the ids of ``ends`` (a dict: position -> id) in their place."""
+    return [line(ends.get(i, f"{statement}{i}"), f"Linea {i}", statement,
+                 {"2017": 1_000_000 * (i + 1), "2019": 2_000_000 * (i + 1)}) for i in range(n)]
+
+
+def synthetic(statement, n, ends):
+    return {"company": "Synth", "currency": "USD", "fiscal_years": [2017, 2019],
+            "lines": statement_lines(statement, n, ends)}
+
+
+def test_a_cash_flow_too_tall_for_a_page_is_cut_after_sbc_investing_and_financing():
+    tables = accounts_tables(synthetic("cf", 90, {9: "sbc", 39: "cfi", 69: "cff"}))
+    parts = [labels(tables[n])[-1] for n in tables if n.startswith("accounts_cf_")]
+    assert parts == ["Linea 9", "Linea 39", "Linea 69", "Linea 89"]
+
+
+def test_an_income_statement_too_tall_for_a_page_is_cut_after_ebit_and_after_the_profit():
+    tables = accounts_tables(synthetic("is", 90, {29: "ebit", 59: "net_profit_attrib"}))
+    parts = [labels(tables[n])[-1] for n in tables if n.startswith("accounts_is_")]
+    assert parts == ["Linea 29", "Linea 59", "Linea 89"]
+
+
+def test_every_part_of_a_split_income_statement_keeps_the_asc_606_note():
+    tables = accounts_tables(synthetic("is", 90, {29: "ebit", 59: "net_profit_attrib"}))
+    mine = [t for n, t in tables.items() if n.startswith("accounts_is_")]
+    assert len(mine) == 3 and all("ASC 606" in t for t in mine)

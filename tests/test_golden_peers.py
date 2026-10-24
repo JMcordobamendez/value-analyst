@@ -49,10 +49,11 @@ PEERS = ("AAPL", "KO", "WMT")
 CLOCK = datetime(2026, 10, 21, 10, 0, 0, tzinfo=UTC)
 # a different instant and a different time of day: nothing a report prints may depend on it
 OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
+# the comparison is two pages
 TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
                "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
                "metrics_per_share", "metrics_stability", "market", "latest_quarter", "latest_ytd",
-               "latest_ltm", "latest_balance", "latest_market", "graham", "compare"]
+               "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1", "compare_2"]
 
 
 def run_cli(data_dir, *argv) -> dict:
@@ -366,19 +367,23 @@ def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expec
 
 
 def test_the_report_comparison_shows_the_euro_figures_of_the_hand_calculation(built):
-    compare = built["tables"]["tables"]["compare"]
+    tables = built["tables"]["tables"]
+
+    def part(label):  # the comparison comes in parts, each with its own footnotes
+        return next(b for n, b in tables.items() if n.startswith("compare") and f"| {label} |" in b)
+
     for ticker in PEERS:
-        assert cell(compare, "Ventas", HEADERS[ticker]) == (
+        assert cell(part("Ventas"), "Ventas", HEADERS[ticker]) == (
             f"{es(REVENUE[ticker] / mean_rate(ticker))} Q"), ticker
         margin = f"{es(GROSS[ticker] / REVENUE[ticker] * 100)} % ✓"
-        shown = cell(compare, "Margen bruto", HEADERS[ticker])
+        shown = cell(part("Margen bruto"), "Margen bruto", HEADERS[ticker])
         if ticker == "WMT":  # Walmart prints no gross profit: the engine computed it
             assert shown.startswith(margin + " ["), ticker
-            assert note_text(compare, "Margen bruto", HEADERS[ticker]) == (
+            assert note_text(part("Margen bruto"), "Margen bruto", HEADERS[ticker]) == (
                 "usa una cifra calculada por identidad contable")
         else:
             assert shown == margin, ticker
-    assert footnote_of(compare, "PER", HEADERS["KO"]) == "missing_input:price(quote_not_stored)"
+    assert footnote_of(part("PER"), "PER", HEADERS["KO"]) == "missing_input:price(quote_not_stored)"
 
 
 def closing_rate(day: date) -> tuple[date, Decimal]:
