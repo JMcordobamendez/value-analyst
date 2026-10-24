@@ -34,6 +34,10 @@ class Config:
     def docs_dir(self) -> Path:
         return self.data_dir / "documents"
 
+    @property
+    def snapshots_dir(self) -> Path:
+        return self.data_dir / "snapshots"
+
 
 def default_config_file() -> Path:
     return Path.home() / ".config" / "valor" / "config.toml"

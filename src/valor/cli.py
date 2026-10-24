@@ -27,7 +27,7 @@ from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
-from valor.http import CachedFetcher, FetchError
+from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
@@ -59,6 +59,16 @@ from valor.runfile import (
     write_text,
 )
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
+from valor.snapshots import (
+    TIERS,
+    WEB_USER_AGENT,
+    SnapshotError,
+    check_url,
+    extract,
+    parse_published,
+    register,
+    store,
+)
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
@@ -703,6 +713,32 @@ def cmd_render_note(config: Config, args: argparse.Namespace) -> None:
            "anchors_refreshed": rendered.refreshed, "tables_inserted": rendered.tables})
 
 
+def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
+    """Fetch a web page or document, keep it, and register it in the run file so a note can quote
+    it with ``[cita: <id>, ...]``. The run file is read first: nothing is fetched or stored for a
+    run that is not one."""
+    if args.tier not in TIERS:
+        raise CliError("usage", f"--tier must be one of {', '.join(TIERS)}, not {args.tier!r}")
+    run_path = Path(args.run)
+    run = load_run(run_path)
+    try:
+        published = parse_published(args.published)
+        url = check_url(args.url)
+        fetcher = CachedFetcher(config.cache_dir, user_agent=WEB_USER_AGENT, offline=config.offline)
+        try:
+            got = fetcher.get(url, max_age_days=0)
+        except SourceRefused as exc:
+            raise SnapshotError(
+                "snapshot_refused", f"{url}: the site refused the request (HTTP 403 or 429); it cannot "
+                "be stored, so it cannot be quoted: link it as context") from exc
+        entry = store(config.snapshots_dir, url, got.body, extract(got.body), tier=args.tier,
+                      published=published, fetched_on=got.fetched_on)
+    except SnapshotError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    write_json(run_path, register(run, entry))
+    _emit({**entry, "run": str(run_path)})
+
+
 def cmd_check_note(config: Config, args: argparse.Namespace) -> None:
     """Check every number of a rendered note against the run (spec, "Note check"). The result is
     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
@@ -827,6 +863,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("note", help="the Markdown note, rewritten in place")
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.set_defaults(func=cmd_render_note, on_files=True)
+    s = sub.add_parser("snapshot", help="store a web page or document so a note can quote it")
+    s.add_argument("url", help="the page or document to fetch and store")
+    s.add_argument("--run", required=True, help="the run file written by `report-tables --run`")
+    s.add_argument("--tier", required=True, help="source tier: A official, B company, C independent, "
+                                                  "D voices of customers and employees")
+    s.add_argument("--published", help="publication date, YYYY-MM-DD, when the page states it")
+    s.set_defaults(func=cmd_snapshot, on_files=True)
     s = sub.add_parser("check-note", help="check every number of a rendered note against the run")
     s.add_argument("note", help="the rendered Markdown note")
     s.add_argument("run", help="the run file written by `report-tables --run`")
