@@ -13,11 +13,12 @@ The Company's business, reputation, results of operations, financial condition a
 affected by a number of factors, whether currently known or unknown.
 The Company depends on component and product manufacturing provided by outsourcing partners.
 Item 1B. Unresolved Staff Comments
-None at this time.
+None at this time, and the Company has no unresolved staff comments.
 """
 FILING_WITH_CONTENTS = ("Item 1. Business\nItem 1A. Risk Factors\nItem 1B. Unresolved Staff Comments\n\f"
                         + FILING)
-PAPER = "Primera pagina: la caja neta crecio.\fSegunda pagina: la deuda bajo.\fTercera: sin cambios."
+PAPER = ("Primera pagina: la caja neta crecio con fuerza este año.\fSegunda pagina: la deuda financiera "
+         "bajo de forma clara.\fTercera: sin cambios en absoluto durante todo el año.")
 
 
 def source(tmp_path, text, ident="0000320193-23-000106", kind="sec_filing", sha=None):
@@ -52,7 +53,7 @@ def test_typography_case_and_line_breaks_are_not_differences(tmp_path):
 
 def test_one_word_changed_or_missing_is_not_the_quotation(tmp_path):
     src = source(tmp_path, FILING)
-    assert code(verify("whether currently known", src, "Item 1A")) is None
+    assert code(verify("whether currently known or unknown", src, "Item 1A")) is None
     for altered in ("whether currently unknown or known", "whether not currently known or unknown",
                     "whether currently known and unknown"):
         assert code(verify(altered, src, "Item 1A")) == "citation_quote_not_found", altered
@@ -60,38 +61,41 @@ def test_one_word_changed_or_missing_is_not_the_quotation(tmp_path):
 
 def test_a_quotation_from_another_section_is_there_but_not_where_it_says(tmp_path):
     src = source(tmp_path, FILING)
-    result = verify("markets smartphones", src, "Item 1A")
+    result = verify("designs, manufactures and markets smartphones", src, "Item 1A")
     assert code(result) == "citation_quote_elsewhere" and "Item 1A" in result[1]
-    assert code(verify("markets smartphones", src, "Item 1")) is None
+    assert code(verify("designs, manufactures and markets smartphones", src, "Item 1")) is None
 
 
 def test_an_item_ends_where_the_next_item_begins(tmp_path):
     src = source(tmp_path, FILING)
-    assert verify("none at this time", src, "Item 1B") is None
-    assert code(verify("none at this time", src, "Item 1A")) == "citation_quote_elsewhere"
-    assert code(verify("whether currently known", src, "Item 1B")) == "citation_quote_elsewhere"
+    assert verify("none at this time, and the Company has no", src, "Item 1B") is None
+    assert code(verify("none at this time, and the Company has no", src, "Item 1A")) \
+        == "citation_quote_elsewhere"
+    assert code(verify("whether currently known or unknown", src, "Item 1B")) == "citation_quote_elsewhere"
 
 
 def test_a_heading_that_is_no_item_covers_a_bounded_stretch(tmp_path):
     far = "Resumen ejecutivo\n" + "relleno de texto. " * 3000 + "\nfrase lejana del final del documento\n"
-    src = source(tmp_path, "Resumen ejecutivo\nfrase cercana al principio\n" + far)
-    assert verify("frase cercana al principio", src, "Resumen ejecutivo") is None
-    assert code(verify("frase lejana del final", source(tmp_path, far), "Resumen ejecutivo")) \
+    src = source(tmp_path, "Resumen ejecutivo\nfrase cercana al principio del documento\n" + far)
+    assert verify("frase cercana al principio del documento", src, "Resumen ejecutivo") is None
+    assert code(verify("frase lejana del final del documento", source(tmp_path, far), "Resumen ejecutivo")) \
         == "citation_quote_elsewhere"
 
 
 def test_the_section_of_the_contents_does_not_hide_the_real_one(tmp_path):
     src = source(tmp_path, FILING_WITH_CONTENTS)
     assert verify("whether currently known or unknown", src, "Item 1A") is None
-    assert code(verify("markets smartphones", src, "Item 1A")) == "citation_quote_elsewhere"
+    assert code(verify("designs, manufactures and markets smartphones", src, "Item 1A")) \
+        == "citation_quote_elsewhere"
 
 
 def test_a_section_may_be_named_by_its_heading(tmp_path):
     src = source(tmp_path, FILING)
     assert verify("whether currently known or unknown", src, "Risk Factors") is None
-    assert code(verify("whether currently known", src, "Business")) == "citation_quote_elsewhere"
-    assert code(verify("whether currently known", src, "Item 9")) == "citation_section_missing"
-    assert code(verify("whether currently known", src, "Legal Proceedings")) == "citation_section_missing"
+    quote = "whether currently known or unknown"
+    assert code(verify(quote, src, "Business")) == "citation_quote_elsewhere"
+    assert code(verify(quote, src, "Item 9")) == "citation_section_missing"
+    assert code(verify(quote, src, "Legal Proceedings")) == "citation_section_missing"
 
 
 def test_an_ellipsis_lets_the_pieces_be_apart_but_in_order(tmp_path):
@@ -103,67 +107,270 @@ def test_an_ellipsis_lets_the_pieces_be_apart_but_in_order(tmp_path):
         == "citation_quote_not_found"
 
 
-WEB = ("Our net sales increased 8.5% in 2023. The non-GAAP measures exclude one-off items.\n"
+WEB = ("Our reported net sales for the full year increased 8.5% in 2023. The non-GAAP measures exclude "
+       "one-off items.\n"
        "Employees were 4500 at year end, up from 1,234,567 shares.")
 
 
 def test_a_quotation_is_found_as_whole_words_not_as_a_piece_of_a_number_or_a_word(tmp_path):
     src = source(tmp_path, WEB, "web-0123456789ab", "web")
-    assert verify("our net sales increased 8.5% in 2023", src, "") is None
-    assert code(verify("our net sales increased 8", src, "")) == "citation_quote_not_found"
-    assert code(verify("net sales increased 8.5% in 20", src, "")) == "citation_quote_not_found"
+    year = "our reported net sales for the full year increased"
+    assert verify(f"{year} 8.5% in 2023", src, "") is None
+    assert code(verify(f"{year} 8", src, "")) == "citation_quote_not_found"
+    assert code(verify(f"{year} 8.5% in 20", src, "")) == "citation_quote_not_found"
     assert code(verify("GAAP measures exclude one-off items", src, "")) == "citation_quote_not_found"
-    assert code(verify("5% in 2023. The non-GAAP measures", src, "")) == "citation_quote_not_found"
-    assert code(verify("ales increased 8.5% in 2023", src, "")) == "citation_quote_not_found"
-    assert code(verify("measures exclude one-off ite", src, "")) == "citation_quote_not_found"
-    assert code(verify("were 4500 at year end, up from 1,234", src, "")) == "citation_quote_not_found"
+    assert code(verify("5% in 2023. The non-GAAP measures exclude one-off items", src, "")) \
+        == "citation_quote_not_found"
+    assert code(verify("ales for the full year increased 8.5% in 2023", src, "")) \
+        == "citation_quote_not_found"
+    assert code(verify("the non-GAAP measures exclude one-off ite", src, "")) == "citation_quote_not_found"
+    assert code(verify("employees were 4500 at year end, up from 1,234", src, "")) \
+        == "citation_quote_not_found"
     assert verify("the non-GAAP measures exclude one-off items", src, "") is None
+
+
+def test_an_em_dash_without_spaces_separates_words_and_a_hyphen_still_joins_them(tmp_path):
+    text = "The company grew sales strongly\u2014driven by services revenue\u2014and margins improved.\n"
+    src = source(tmp_path, text, "web-0123456789ab", "web")
+    for quote in ("the company grew sales strongly", "driven by services revenue\u2014and margins improved",
+                  "grew sales strongly\u2014driven by services revenue",
+                  "grew sales strongly - driven by services", "services revenue - and margins improved"):
+        assert verify(quote, src, "") is None, quote
+    hyphen = source(tmp_path, "The non-GAAP measures exclude one-off items.\n", "web-0123456789ac", "web")
+    assert code(verify("GAAP measures exclude one-off items", hyphen, "")) == "citation_quote_not_found"
 
 
 def test_the_pieces_around_an_ellipsis_are_sentences_not_words(tmp_path):
     src = source(tmp_path, WEB, "web-0123456789ab", "web")
-    assert verify("our net sales increased 8.5% ... employees were 4500 at year end", src, "") is None
-    for quote in ("our net sales … 4500", "our net sales increased 8.5% … 1,234,567 shares … in"):
+    year = "our reported net sales for the full year increased 8.5%"
+    assert verify(f"{year} ... employees were 4500 at year end", src, "") is None
+    for quote in (f"{year} … 4500", f"{year} … 1,234,567 shares … in", f"{year} … of 4500"):
         assert code(verify(quote, src, "")) == "citation_malformed", quote
 
 
 def test_a_page_is_checked_against_that_page_only(tmp_path):
     src = source(tmp_path, PAPER, "doc-0123456789ab", "pdf")
-    assert verify("la caja neta crecio", src, "p. 1") is None
-    assert verify("la deuda bajo", src, "p. 2") is None
-    assert code(verify("la deuda bajo", src, "p. 1")) == "citation_quote_elsewhere"
-    assert verify("la caja neta crecio. Segunda pagina", src, "pp. 1-2") is None
-    assert verify("sin cambios", src, "pág. 3") is None
+    assert verify("la caja neta crecio con fuerza", src, "p. 1") is None
+    assert verify("la deuda financiera bajo de forma", src, "p. 2") is None
+    assert code(verify("la deuda financiera bajo de forma", src, "p. 1")) == "citation_quote_elsewhere"
+    assert verify("la caja neta crecio con fuerza este año. Segunda pagina", src, "pp. 1-2") is None
+    assert verify("sin cambios en absoluto durante todo", src, "pág. 3") is None
+    assert code(verify("la caja neta crecio con fuerza este año. Segunda pagina", src, "p. 2")) \
+        == "citation_quote_elsewhere"
 
 
 def test_a_page_that_does_not_exist_or_a_text_without_pages(tmp_path):
     src = source(tmp_path, PAPER, "doc-0123456789ab", "pdf")
-    assert code(verify("la caja", src, "p. 4")) == "citation_page_missing"
-    assert code(verify("la caja", src, "p. 0")) == "citation_page_missing"
-    assert code(verify("la caja", src, "pp. 3-2")) == "citation_page_missing"
+    quote = "la caja neta crecio con fuerza"
+    assert code(verify(quote, src, "p. 4")) == "citation_page_missing"
+    assert code(verify(quote, src, "p. 0")) == "citation_page_missing"
+    assert code(verify(quote, src, "pp. 3-2")) == "citation_page_missing"
     flat = source(tmp_path, FILING)
-    assert code(verify("whether currently known", flat, "p. 3")) == "citation_locator_unsupported"
+    assert code(verify("whether currently known or unknown", flat, "p. 3")) == "citation_locator_unsupported"
 
 
 def test_the_stored_text_must_be_the_one_the_run_recorded(tmp_path):
+    quote = "whether currently known or unknown"
     src = source(tmp_path, FILING, sha="0" * 64)
-    assert code(verify("whether currently known", src, "Item 1A")) == "citation_text_changed"
+    assert code(verify(quote, src, "Item 1A")) == "citation_text_changed"
     gone = Source("0000320193-23-000106", "sec_filing", str(tmp_path / "none.txt"), "0" * 64)
-    assert code(verify("whether currently known", gone, "Item 1A")) == "citation_text_missing"
+    assert code(verify(quote, gone, "Item 1A")) == "citation_text_missing"
     nothing = Source("x", "sec_filing", None, None)
-    assert code(verify("whether currently known", nothing, "Item 1A")) == "citation_text_missing"
+    assert code(verify(quote, nothing, "Item 1A")) == "citation_text_missing"
+    no_hash = Source("x", "sec_filing", str(source(tmp_path, FILING).path), None)
+    assert code(verify(quote, no_hash, "Item 1A")) == "citation_text_missing"
+    folder = Source("x", "sec_filing", str(tmp_path), "0" * 64)  # a path that is not a file
+    assert code(verify(quote, folder, "Item 1A")) == "citation_text_missing"
 
 
 def test_a_filing_is_cited_with_a_place_and_a_web_source_with_its_id_or_nothing(tmp_path):
+    quote, other = "whether currently known or unknown", "designs, manufactures and markets smartphones"
     filing = source(tmp_path, FILING)
-    assert code(verify("whether currently known", filing, "")) == "citation_malformed"
+    assert code(verify(quote, filing, "")) == "citation_malformed"
     web = source(tmp_path, FILING, "web-0123456789ab", "web")
-    assert verify("whether currently known", web, "") is None
-    assert verify("whether currently known", web, "web-0123456789ab") is None
-    assert verify("markets smartphones", web, "Item 1") is None
-    assert code(verify("markets smartphones", web, "Item 1A")) == "citation_quote_elsewhere"
+    assert verify(quote, web, "") is None
+    assert verify(quote, web, "web-0123456789ab") is None
+    assert verify(other, web, "Item 1") is None
+    assert code(verify(other, web, "Item 1A")) == "citation_quote_elsewhere"
 
 
 @pytest.mark.parametrize("quote", ["", "...", "[...]", " … "])
 def test_a_quotation_with_no_words_is_malformed(tmp_path, quote):
     assert code(verify(quote, source(tmp_path, FILING), "Item 1A")) == "citation_malformed"
+
+
+CROSS_REFERENCE = """Item 7. MD&A
+Management's discussion starts here and it is long enough.
+Item 1A of this Form 10-K describes the risks we face in more detail.
+Our biggest customer is leaving us next year and nobody can replace it.
+Item 1A. See the risk factors that are described in this report and in the other filings of the Company, here.
+The warehouse in the north of the country burned down last winter completely.
+Item 8. Financial Statements
+Revenue grew twelve percent during the year according to the auditors.
+"""
+
+
+def test_a_line_of_prose_that_begins_with_item_is_not_a_heading(tmp_path):
+    src = source(tmp_path, CROSS_REFERENCE)
+    assert verify("Our biggest customer is leaving us next year", src, "Item 7") is None
+    assert verify("The warehouse in the north of the country burned", src, "Item 7") is None
+    assert code(verify("Our biggest customer is leaving us next year", src, "Item 1A")) \
+        == "citation_section_missing"
+    assert verify("Revenue grew twelve percent during the year", src, "Item 8") is None
+    assert code(verify("Revenue grew twelve percent during the year", src, "Item 7")) \
+        == "citation_quote_elsewhere"
+
+
+def test_a_short_line_with_a_separator_and_a_title_is_a_heading(tmp_path):
+    for heading in ("Item 7. MD&A", "Item 7: MD&A", "Item 7 - MD&A", "Item 7—MD&A", "Item 7", "ITEM 7."):
+        src = source(tmp_path, f"{heading}\nThe discussion of the year is written right here.\n"
+                               "Item 8. Statements\nThe notes follow after the statements.\n")
+        assert verify("The discussion of the year is written", src, "Item 7") is None, heading
+        assert code(verify("The notes follow after the statements", src, "Item 7")) \
+            == "citation_quote_elsewhere", heading
+
+
+def test_a_quotation_of_less_than_five_words_of_text_is_too_short(tmp_path):
+    src = source(tmp_path, FILING + "Net debt rose to 45 days of inventory and $1.2 billion in 2023.\n")
+    for quote in ("45", "$1.2 billion", "1.2 billion", "the", "net debt rose", "net debt rose to 45",
+                  "$1.2 billion in 2023", "45 days of inventory"):
+        result = verify(quote, src, "Item 1B")
+        assert code(result) == "citation_quote_too_short", quote
+    assert verify("net debt rose to 45 days", src, "Item 1B") is None
+    assert verify("net debt rose ... to 45 days", src, "Item 1B") is None  # five, over both pieces
+    assert verify("debt rose to 45 days of inventory", src, "Item 1B") is None
+
+
+def test_the_pieces_of_an_ellipsis_are_near_each_other(tmp_path):
+    def apart(gap):
+        filler = " " + "w" * (gap - 2) + " "
+        return source(tmp_path, f"Item 1A. Risk Factors\nalpha beta gamma{filler}delta epsilon zeta\n"
+                                f"Item 1B. Other\n", f"{gap:010d}-23-000106")
+    assert verify("alpha beta gamma ... delta epsilon zeta", apart(400), "Item 1A") is None
+    for gap in (401, 5000):
+        assert code(verify("alpha beta gamma ... delta epsilon zeta", apart(gap), "Item 1A")) \
+            == "citation_quote_not_found", gap
+
+
+def test_the_nearest_reading_of_a_piece_is_not_the_only_one(tmp_path):
+    filler = "w" * 300
+    later = "w" * 200
+    text = (f"Item 1A. Risk Factors\nalpha beta gamma delta epsilon zeta {filler} delta epsilon zeta {later} "
+            "eta theta iota\n")
+    src = source(tmp_path, text)
+    assert verify("alpha beta gamma ... delta epsilon zeta ... eta theta iota", src, "Item 1A") is None
+
+
+def test_the_pieces_of_an_ellipsis_are_in_one_section(tmp_path):
+    text = ("Risk Factors\nalpha beta gamma delta epsilon\nitem 2. Other\n"
+            "Risk Factors\nzeta eta theta iota kappa\nItem 3. Last\n")
+    src = source(tmp_path, text)
+    assert verify("alpha beta gamma delta epsilon", src, "Risk Factors") is None
+    assert verify("zeta eta theta iota kappa", src, "Risk Factors") is None
+    assert code(verify("alpha beta gamma ... zeta eta theta", src, "Risk Factors")) \
+        == "citation_quote_elsewhere"
+
+
+def test_a_heading_is_a_whole_token_of_at_least_four_characters(tmp_path):
+    src = source(tmp_path, FILING)
+    quote = "whether currently known or unknown"
+    for place in ("e", ".", "n", "r", "ris", "Ris", "isk Factors", "Risk Fact"):
+        assert code(verify(quote, src, place)) == "citation_section_missing", place
+    assert verify(quote, src, "Risk") is None
+    assert verify(quote, src, "risk factors") is None
+
+
+def test_an_item_with_its_title_after_a_comma_is_that_item(tmp_path):
+    src = source(tmp_path, FILING)
+    quote = "whether currently known or unknown"
+    assert verify(quote, src, "Item 1A, Risk Factors") is None
+    assert verify(quote, src, "Item 1A. Risk Factors") is None
+    assert code(verify(quote, src, "Item 1A, Legal Proceedings")) == "citation_section_missing"
+    assert code(verify(quote, src, "Item 1B, Unresolved Staff Comments")) == "citation_quote_elsewhere"
+
+
+def test_a_part_is_not_an_item_of_the_same_number(tmp_path):
+    text = ("Part 1. Financial Information\nItem 1. Business\nThe business is writing software for shops.\n"
+            "Part 2. Other Information\nItem 1. Legal Proceedings\n"
+            "The lawsuit against the Company was dismissed.\n")
+    src = source(tmp_path, text)
+    assert verify("The business is writing software for shops", src, "Part 1") is None
+    assert code(verify("The lawsuit against the Company was dismissed", src, "Part 1")) \
+        == "citation_quote_elsewhere"
+
+
+def test_a_quotation_does_not_end_inside_a_word_a_hyphen_a_percent_or_an_apostrophe(tmp_path):
+    text = ("The Company has said that it can't guarantee future profits. We expect strong operating "
+            "cash-flow in 2024. Net sales for the year increased 8% in total. The Company's business is "
+            "large and diverse here.\n")
+    src = source(tmp_path, text, "web-0123456789ab", "web")
+    for quote in ("the company has said that it can", "we expect strong operating cash",
+                  "net sales for the year increased 8", "s business is large and diverse here"):
+        assert code(verify(quote, src, "")) == "citation_quote_not_found", quote
+    for quote in ("the company has said that it can't guarantee", "we expect strong operating cash-flow",
+                  "net sales for the year increased 8% in total", "the company's business is large"):
+        assert verify(quote, src, "") is None, quote
+
+
+def test_a_huge_page_number_is_a_finding_not_a_crash(tmp_path):
+    src = source(tmp_path, PAPER, "doc-0123456789ab", "pdf")
+    result = verify("la caja neta crecio con fuerza", src, "p. " + "9" * 5000)
+    assert result is not None and result[0].startswith("citation_")
+
+
+def test_the_stored_text_is_read_and_normalised_once_for_a_run(tmp_path, monkeypatch):
+    import valor.citations as citations
+    src = source(tmp_path, FILING)
+    reads, sections = [], []
+    real_load, real_section = citations.load_text, citations._section
+    monkeypatch.setattr(citations, "load_text", lambda s: reads.append(s.id) or real_load(s))
+    monkeypatch.setattr(citations, "_section", lambda t, loc: sections.append(loc) or real_section(t, loc))
+    cache: dict = {}
+    for _ in range(3):
+        assert verify("whether currently known or unknown", src, "Item 1A", cache) is None
+    assert verify("designs, manufactures and markets smartphones", src, "Item 1", cache) is None
+    assert len(reads) == 1 and sections == ["Item 1A", "Item 1"]
+    verify("whether currently known or unknown", src, "Item 1A")
+    verify("whether currently known or unknown", src, "Item 1A")
+    assert len(reads) == 3  # without a cache, each one reads it
+
+
+def test_a_text_that_cannot_be_trusted_is_reported_every_time_it_is_cited_in_a_run(tmp_path, monkeypatch):
+    import valor.citations as citations
+    src = source(tmp_path, FILING, sha="0" * 64)
+    cache: dict = {}
+    reads = []
+    real_load = citations.load_text
+    monkeypatch.setattr(citations, "load_text", lambda s: reads.append(s.id) or real_load(s))
+    for _ in range(2):
+        assert code(verify("whether currently known or unknown", src, "Item 1A", cache)) \
+            == "citation_text_changed"
+    assert len(reads) == 1
+    web = source(tmp_path, "Page without pages in any way.\n", "web-0123456789ab", "web")
+    for _ in range(2):
+        assert code(verify("these words are not there at all", web, "p. 2", cache)) \
+            == "citation_locator_unsupported"
+
+
+def test_a_line_is_a_heading_up_to_one_hundred_characters(tmp_path):
+    def text(width):
+        long_line = "Item 8. " + "a" * (width - len("Item 8. "))
+        return ("Item 7. MD&A\nManagement discussion of the year runs here and goes on.\n" + long_line
+                + "\nThe quote below the long line sits here quietly.\nItem 9. Last\n")
+    quote = "The quote below the long line sits here"
+    assert code(verify(quote, source(tmp_path, text(100)), "Item 7")) == "citation_quote_elsewhere"
+    assert verify(quote, source(tmp_path, text(100)), "Item 8") is None
+    assert verify(quote, source(tmp_path, text(101)), "Item 7") is None
+
+
+def test_a_heading_of_three_characters_is_too_short_to_name_a_section(tmp_path):
+    src = source(tmp_path, "FAQ\nThe answers to the questions are written down here.\nItem 2. Last\n")
+    result = verify("The answers to the questions are written", src, "FAQ")
+    assert code(result) == "citation_section_missing" and "4" in result[1]
+
+
+def test_a_long_line_that_begins_with_the_heading_words_is_not_the_heading(tmp_path):
+    src = source(tmp_path, "Resumen ejecutivo seguido de una frase larga que no es un encabezado de nada\n"
+                           "frase uno dos tres cuatro cinco\n")
+    assert code(verify("frase uno dos tres cuatro cinco", src, "Resumen ejecutivo")) \
+        == "citation_section_missing"

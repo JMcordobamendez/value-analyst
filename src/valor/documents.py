@@ -53,7 +53,9 @@ def fold_typography(text: str) -> str:
 
 def normalise_for_match(text: str) -> str:
     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
-    return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
+    # an em dash is a break between words, not a hyphen joining them (``non-GAAP`` stays one word); only
+    # the comparison does this: ``fold_typography`` also cleans the text that is stored
+    return re.sub(r"\s+", " ", fold_typography(text.replace("\u2014", " - "))).strip().casefold()
 
 
 def _clean(text: str | None) -> str | None:

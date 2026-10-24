@@ -36,6 +36,7 @@ import hashlib
 import html
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -335,7 +336,7 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
 
 
 def check_note(text: str, run: dict[str, Any]) -> CheckResult:
-    result = CheckResult(note_hash(text), engine=run["engine"], as_of=run["as_of"])
+    result = CheckResult(note_hash(text), engine=run.get("engine", ""), as_of=run.get("as_of", ""))
     live = _Text(text)
     counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
               "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0}
@@ -475,15 +476,34 @@ def _anchors(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict
         live.blank(m.start(), m.end())
 
 
+INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")  # `code`: the printer shows what is inside
+
+
+def _within(spans: list[tuple[int, int]]) -> Callable[[int], bool]:
+    """Whether a position is in one of ``spans`` (sorted, not overlapping)."""
+    starts = [start for start, _ in spans]
+
+    def inside(position: int) -> bool:
+        i = bisect.bisect_right(starts, position) - 1
+        return i >= 0 and position < spans[i][1]
+    return inside
+
+
 def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
     """Rule 3: each quotation with its ``[cita: ...]`` is in the cited page or section of the stored text.
-    A claimed quotation is blanked, with its marker, so the numbers inside it need no other source."""
+    A quotation that is verified, and long enough, is blanked with its marker: the numbers inside it need
+    no other source. One that is not keeps its numbers, which are then uncited like any other; only its
+    marker is blanked, so that the failure is reported once. A comment hides what is in it, unless the
+    ``<!--`` is written inside a code span (the printer shows that as it is)."""
     sources = sources_of(run)
     text = live.live()
-    hidden = [(c.start(), c.end()) for c in COMMENT.finditer(text)]
+    in_code = _within([(m.start(), m.end()) for m in INLINE_CODE.finditer(live.original)])
+    hides = _within([(a, b) for a, b in live.comments if not in_code(a)])
+    cache: dict = {}  # what each source needs reading and normalising: once for the whole note
+    judged: set[int] = set()  # the quotations that have a citation, whatever came of it
 
     def visible(position: int) -> bool:
-        return not any(a <= position < b for a, b in hidden)
+        return not hides(position)
 
     def report(code: str, position: int, token: str, message: str) -> None:
         result.findings.append(Finding(3, code, line_of(live.original, position), token[:80], message))
@@ -492,16 +512,19 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         if not visible(m.start()):
             continue
         counts["citations"] += 1
+        judged.add(m.start("quote"))
         document, locator = split_cita(CITA.fullmatch(m["cita"])[1])
         source = sources.get(document)
         if source is None:
             report("citation_unknown_document", m.start(), m["cita"],
                    f"{document or '(nothing)'!r} is neither a document nor a snapshot of this run")
-        elif problem := verify(m["quote"][1:-1], source, locator):
+        elif problem := verify(m["quote"][1:-1], source, locator, cache):
             report(problem[0], m.start(), m["cita"], problem[1])
         else:
             counts["citations_verified"] += 1
-        live.blank(m.start(), m.end())
+            live.blank(m.start(), m.end())
+            continue
+        live.blank(m.start("cita"), m.end("cita"))
     text = live.live()
     for m in CITA.finditer(text):
         if visible(m.start()):
@@ -516,9 +539,15 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
             live.blank(m.start(), m.end())
     text = live.live()
     for m in QUOTE.finditer(text):
-        if visible(m.start()) and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
+        if visible(m.start()) and m.start() not in judged and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
             report("quote_without_citation", m.start(), m[0],
                    "a quotation of five words or more needs its [cita: <documento>, <lugar>]")
+
+
+def _addresses(snapshot: dict[str, Any]) -> list[Any]:
+    """Every address that gave the bytes of a snapshot (``urls``; ``url`` is the first of them)."""
+    urls = snapshot.get("urls")
+    return urls if isinstance(urls, list) else []
 
 
 def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
@@ -527,7 +556,7 @@ def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
     snapshot of the run holds is listed in the result, not failed: the tier and the source are for the
     skill to judge, and this is what it needs to see."""
     text, clauses = live.live(), []
-    stored = {s.get("url") for s in run.get("snapshots", [])}
+    stored = {url for s in run.get("snapshots", []) for url in (s.get("url"), *_addresses(s))}
     for m in EXTERNAL.finditer(text):
         if live.in_comment(m.start()):  # invisible: it covers nothing and is not counted
             continue

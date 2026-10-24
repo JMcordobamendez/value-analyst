@@ -8962,8 +8962,8 @@ note = "a page citation covers every page after it"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "        position = found.end()"
-new = "        position = 0"
+old = "readings.append(patterns[len(readings)].finditer(haystack, found.end()))"
+new = "readings.append(patterns[len(readings)].finditer(haystack, 0))"
 tests = ["tests/test_citations.py"]
 note = "the pieces of an elided quotation may come in any order"
 
@@ -8994,16 +8994,16 @@ note = "a heading's section has no bound"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "len(norm) <= len(wanted) + 15"
-new = "len(norm) <= len(wanted) + 1500"
+old = "len(title) <= len(wanted) + 15"
+new = "len(title) <= len(wanted) + 1500"
 tests = ["tests/test_citations.py"]
 note = "any long line that mentions the heading starts a section"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/notecheck.py"
-old = "            counts[\"citations_verified\"] += 1\n        live.blank(m.start(), m.end())"
-new = "            counts[\"citations_verified\"] += 1"
+old = "            counts[\"citations_verified\"] += 1\n            live.blank(m.start(), m.end())\n            continue"
+new = "            counts[\"citations_verified\"] += 1\n            continue"
 tests = ["tests/test_cite_check.py"]
 note = "the numbers of a verified quotation need another source"
 
@@ -9034,8 +9034,8 @@ note = "a citation of an unknown document passes"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/notecheck.py"
-old = "if visible(m.start()) and len(re.findall"
-new = "if len(re.findall"
+old = "if visible(m.start()) and m.start() not in judged and len(re.findall"
+new = "if m.start() not in judged and len(re.findall"
 tests = ["tests/test_cite_check.py"]
 note = "a quotation inside a comment is read"
 
@@ -9050,15 +9050,15 @@ note = "citations are not checked"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "+ r\"(?!\\w|[.,]\\d)\")"
-new = "+ \"\")"
+old = "+ r\"(?![\\w'%-]|[.,]\\d)\") for piece in pieces]"
+new = "+ \"\") for piece in pieces]"
 tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
 note = "a quotation may end in the middle of a word or of a number"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "r\"(?<![\\w.,-])\" + "
+old = "r\"(?<![\\w.,'-])\" + "
 new = ""
 tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
 note = "a quotation may start in the middle of a word or of a number"
@@ -9462,3 +9462,395 @@ old = "where = (folder / ident).resolve()"
 new = "where = folder / ident"
 tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
 note = "a relative data folder gives a relative text path"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/documents.py"
+old = "fold_typography(text.replace(\"\\u2014\", \" - \"))"
+new = "fold_typography(text)"
+tests = ["tests/test_citations.py"]
+note = "an em dash without spaces glues the words it separates"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if _text_words(pieces) < MIN_QUOTE_WORDS:"
+new = "if False:"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a number or one word passes as a quotation"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "MIN_QUOTE_WORDS = 5"
+new = "MIN_QUOTE_WORDS = 4"
+tests = ["tests/test_citations.py"]
+note = "four words of text is a quotation"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "MIN_QUOTE_WORDS = 5"
+new = "MIN_QUOTE_WORDS = 6"
+tests = ["tests/test_citations.py"]
+note = "five words of text is not enough"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if re.search(r\"[^\\W\\d_]\", word))"
+new = "if re.search(r\"\\w\", word))"
+tests = ["tests/test_citations.py"]
+note = "a figure counts as a word of text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "GAP_CHARS = 400"
+new = "GAP_CHARS = 401"
+tests = ["tests/test_citations.py"]
+note = "a piece may start 401 characters after the one before"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "GAP_CHARS = 400"
+new = "GAP_CHARS = 399"
+tests = ["tests/test_citations.py"]
+note = "a piece may not start 400 characters after the one before"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "found.start() > limits[-1]:"
+new = "found.start() >= limits[-1]:"
+tests = ["tests/test_citations.py"]
+note = "a piece exactly at the limit is too far"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "limits.append(found.end() + GAP_CHARS)"
+new = "limits.append(len(haystack))"
+tests = ["tests/test_citations.py"]
+note = "the pieces of an ellipsis may be any distance apart"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "            readings.pop()\n            limits.pop()\n            continue"
+new = "            return False"
+tests = ["tests/test_citations.py"]
+note = "the first reading of a piece is the only one tried"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if any(occurs(pieces, span) for span in place):"
+new = "if occurs(pieces, \"\\n\".join(place)):"
+tests = ["tests/test_citations.py"]
+note = "the pieces of an ellipsis may come from two sections"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?![\\w'%-]|[.,]\\d)"
+new = "(?![\\w%-]|[.,]\\d)"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation may end before an apostrophe"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?![\\w'%-]|[.,]\\d)"
+new = "(?![\\w'-]|[.,]\\d)"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation may end before a percent sign"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?![\\w'%-]|[.,]\\d)"
+new = "(?![\\w'%]|[.,]\\d)"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation may end before a hyphen"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![\\w.,'-])"
+new = "(?<![\\w.,-])"
+tests = ["tests/test_citations.py"]
+note = "a quotation may start after an apostrophe"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "own = FAMILY.match(line) if len(line) <= HEADING_CHARS else None"
+new = "own = FAMILY.match(line)"
+tests = ["tests/test_citations.py"]
+note = "a long paragraph that begins with Item is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "HEADING_CHARS = 100"
+new = "HEADING_CHARS = 99"
+tests = ["tests/test_citations.py"]
+note = "a heading of a hundred characters is prose"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "HEADING_CHARS = 100"
+new = "HEADING_CHARS = 101"
+tests = ["tests/test_citations.py"]
+note = "a line of a hundred and one characters is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+new = "\\b(?:\\s*[.:,-]\\s*(.*))?\")"
+tests = ["tests/test_citations.py"]
+note = "an Item followed by a sentence is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+new = "\\b(?:\\s*[.:-]\\s*(.*))?$\")"
+tests = ["tests/test_citations.py"]
+note = "a comma does not separate an item from its title"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+new = "\\b(?:\\s*[.,-]\\s*(.*))?$\")"
+tests = ["tests/test_citations.py"]
+note = "a colon does not separate an item from its title"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+new = "\\b(?:\\s*[.:,]\\s*(.*))?$\")"
+tests = ["tests/test_citations.py"]
+note = "a dash does not separate an item from its title"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if not family and len(wanted) < MIN_HEADING_CHARS:"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a heading of any length names a section"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "MIN_HEADING_CHARS = 4"
+new = "MIN_HEADING_CHARS = 5"
+tests = ["tests/test_citations.py"]
+note = "a heading of four characters is too short"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "MIN_HEADING_CHARS = 4"
+new = "MIN_HEADING_CHARS = 3"
+tests = ["tests/test_citations.py"]
+note = "a heading of three characters names a section"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "return title.startswith(wanted) and not title[len(wanted):len(wanted) + 1].isalnum()"
+new = "return title.startswith(wanted)"
+tests = ["tests/test_citations.py"]
+note = "a heading matches half a word"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "elif not family[3] or _starts_with_words(title, family[3]):"
+new = "else:"
+tests = ["tests/test_citations.py"]
+note = "the title after an item is not read"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if own and own[1] == family[1]:"
+new = "if own:"
+tests = ["tests/test_citations.py"]
+note = "a part is an item of the same number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if key not in cache:"
+new = "    if True:"
+tests = ["tests/test_citations.py"]
+note = "nothing is kept between citations"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "            cache[key] = (False, exc)"
+new = "            raise"
+tests = ["tests/test_citations.py"]
+note = "a text that cannot be trusted is read again at each citation"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "lambda: _place(text, locator))"
+new = "lambda: _place(text, locator)) if False else _place(text, locator)"
+tests = ["tests/test_citations.py"]
+note = "a section is found again at each citation"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "except OSError as exc:"
+new = "except FileNotFoundError as exc:"
+tests = ["tests/test_citations.py"]
+note = "a stored path that is not a file crashes"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if not source.path or not source.sha256:"
+new = "if not source.path:"
+tests = ["tests/test_citations.py"]
+note = "a source with no recorded hash is read"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "MIN_PIECE_WORDS = 3"
+new = "MIN_PIECE_WORDS = 2"
+tests = ["tests/test_citations.py"]
+note = "a piece of two words may be apart"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(\\d{1,6})(?:\\s*[-–]\\s*(\\d{1,6}))?"
+new = "(\\d+)(?:\\s*[-–]\\s*(\\d+))?"
+tests = ["tests/test_citations.py"]
+note = "a page number has any number of digits"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "_PARAGRAPH = r\"(?:(?!\\n[ \\t]*\\n)[^%s])+\""
+new = "_PARAGRAPH = r\"(?:[^%s])+\""
+tests = ["tests/test_cite_check.py"]
+note = "a quotation goes across a blank line"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "[ \\t]*[.,;]?[ \\t]*(?P<cita>"
+new = "[ \\t]*(?P<cita>"
+tests = ["tests/test_cite_check.py"]
+note = "a dot between a quotation and its citation unbinds them"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "[ \\t]*[.,;]?[ \\t]*(?P<cita>"
+new = "[ \\t]*[.,]?[ \\t]*(?P<cita>"
+tests = ["tests/test_cite_check.py"]
+note = "a semicolon between a quotation and its citation unbinds them"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "d.get(\"kind\", \"document\")"
+new = "d.get(\"kind\", \"web\")"
+tests = ["tests/test_cite_check.py"]
+note = "a document without a kind is cited without a place"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "        if not visible(m.start()):\n            continue\n        counts[\"citations\"] += 1"
+new = "        if False:\n            continue\n        counts[\"citations\"] += 1"
+tests = ["tests/test_cite_check.py"]
+note = "a quotation with a citation inside a comment is checked"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "        if visible(m.start()):\n            report(\"citation_without_quote\""
+new = "        if True:\n            report(\"citation_without_quote\""
+tests = ["tests/test_cite_check.py"]
+note = "a citation alone inside a comment is reported"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "        if visible(m.start()):\n            report(\"citation_malformed\""
+new = "        if True:\n            report(\"citation_malformed\""
+tests = ["tests/test_cite_check.py"]
+note = "an unclosed citation inside a comment is reported"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "if not in_code(a)])"
+new = "])"
+tests = ["tests/test_cite_check.py"]
+note = "a comment written as code hides a quotation"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "        judged.add(m.start(\"quote\"))"
+new = "        judged.add(-1)"
+tests = ["tests/test_cite_check.py"]
+note = "a quotation that failed is reported again as one with no citation"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "        live.blank(m.start(\"cita\"), m.end(\"cita\"))"
+new = "        live.blank(m.start(), m.end())"
+tests = ["tests/test_cite_check.py"]
+note = "the numbers of a quotation that failed need no source"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "    return i >= 0 and position < spans[i][1]"
+new = "    return i > 0 and position < spans[i][1]"
+tests = ["tests/test_cite_check.py"]
+note = "a comment at the start of the note hides nothing"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "    return i >= 0 and position < spans[i][1]"
+new = "    return i >= 0 and position <= spans[i][1]"
+tests = ["tests/test_cite_check.py"]
+note = "a comment hides the character after it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "for url in (s.get(\"url\"), *_addresses(s))"
+new = "for url in (s.get(\"url\"),)"
+tests = ["tests/test_cite_check.py"]
+note = "only the first address of a snapshot is registered"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "engine=run.get(\"engine\", \"\"), as_of=run.get(\"as_of\", \"\")"
+new = "engine=run[\"engine\"], as_of=run[\"as_of\"]"
+tests = ["tests/test_cite_check.py"]
+note = "a run without engine crashes the check"
