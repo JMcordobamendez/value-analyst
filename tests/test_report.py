@@ -1538,6 +1538,14 @@ def test_the_interim_balance_and_the_ltm_ratios_are_two_tables_after_the_ltm_flo
     assert latest_market_tables({"available": False, "note": "no interim"}, market_world()) == {}
 
 
+def test_without_a_cover_share_count_no_count_date_is_printed():
+    latest = latest_stub()
+    latest["market"]["shares"] = cell(None, "—", "cover_share_count_not_available")
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    assert "Acciones: recuento" not in text
+    assert "None" not in text
+
+
 def test_a_negative_interim_net_debt_is_net_cash():
     latest = latest_stub()
     latest["balance_sheet"]["net_debt"] = cell(-10_000_000)

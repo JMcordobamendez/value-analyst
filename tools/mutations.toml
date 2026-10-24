@@ -6686,3 +6686,11 @@ old = "             *([f\"Acciones: recuento de la portada del {clean(count_date
 new = ""
 tests = ["tests/test_report.py"]
 note = "the date of the share count is not printed under the LTM ratios"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "             *([f\"Acciones: recuento de la portada del {clean(count_date)}\"] if count_date else []),\n"
+new = "             *([f\"Acciones: recuento de la portada del {clean(count_date)}\"] if True else []),\n"
+tests = ["tests/test_report.py"]
+note = "a missing cover share count prints a count date of None"
