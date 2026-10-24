@@ -33,7 +33,7 @@ from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
 from valor.normalise import NormaliseError
-from valor.notecheck import check_note
+from valor.notecheck import CHECK_FORMAT, check_note, note_hash
 from valor.notes import RenderError, render_note
 from valor.overrides import (
     Override,
@@ -43,6 +43,8 @@ from valor.overrides import (
     overrides_for,
     remove_override,
 )
+from valor.pdfmap import read_page_map
+from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
 from valor.references import build_references
@@ -57,6 +59,7 @@ from valor.runfile import (
     read_json_file,
     sha256_file,
     snapshots_of,
+    write_bytes,
     write_json,
     write_text,
 )
@@ -752,6 +755,48 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
     _emit({**entry, "run": str(run_path)})
 
 
+def _checked(run_path: Path, text: str) -> None:
+    """The gate of the PDF: the note in hand is the one ``check-note`` passed."""
+    saved = check_path(run_path)
+    try:
+        result = json.loads(saved.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        result = None
+    if not isinstance(result, dict) or result.get("format") != CHECK_FORMAT:
+        raise CliError("note_not_checked", f"{saved} is missing or is not a check result: run "
+                       "`valor check-note <note> <run>` first")
+    if not result.get("ok"):
+        raise CliError("note_not_checked", f"the last check-note of this run failed ({saved}): fix the "
+                       "note, run check-note again and print only when it passes")
+    if result.get("note_sha256") != note_hash(text):
+        raise CliError("note_changed_since_check", "the note is not the one check-note passed (its hash "
+                       "differs): run check-note again before printing")
+    if result.get("run_sha256") != sha256_file(run_path):
+        raise CliError("run_changed_since_check", "the run file is not the one check-note checked the "
+                       "note against (its hash differs, as after a new `report-tables --run` or a "
+                       "`snapshot`): run check-note again before printing")
+
+
+def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
+    """Print the note as a PDF beside it, only if it is the one ``check-note`` passed. The result
+    says where the tables landed, so the skill can look at the pages; ``check-pdf`` decides."""
+    note, run_path = Path(args.note), Path(args.run)
+    run = load_run(run_path)
+    text = _read_text(note, "the note")
+    _checked(run_path, text)
+    try:
+        pdf = render_pdf(text, run)
+    except PdfError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    target = note.with_suffix(".pdf")
+    write_bytes(target, pdf)
+    target.with_name(target.stem + ".pdfcheck.json").unlink(missing_ok=True)  # it judged the old PDF
+    pages = read_page_map(pdf)
+    _emit({"pdf": str(target), "pages": pages.pages, "landscape_pages": list(pages.landscape),
+           "tables": {name: pages.page_of("T", name, "start") for name in pages.tables()},
+           "note_sha256": pages.note_sha256})
+
+
 def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
     """Check every number of a rendered note against the run (spec, "Note check"). The result is
     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
@@ -883,6 +928,10 @@ def build_parser() -> argparse.ArgumentParser:
                                                   "D voices of customers and employees")
     s.add_argument("--published", help="publication date, YYYY-MM-DD, when the page states it")
     s.set_defaults(func=cmd_snapshot, on_files=True)
+    s = sub.add_parser("render-pdf", help="print the checked note as the PDF report")
+    s.add_argument("note", help="the note, as check-note passed it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_render_pdf, on_files=True)
     s = sub.add_parser("check-note", help="check every number of a rendered note against the run")
     s.add_argument("note", help="the rendered Markdown note")
     s.add_argument("run", help="the run file written by `report-tables --run`")

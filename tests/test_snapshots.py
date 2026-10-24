@@ -220,7 +220,7 @@ def test_the_text_of_a_pdf_is_folded_and_has_no_blank_lines_or_runs_of_spaces(mo
     """No bundled font draws curly quotes, so the page text comes from a stand-in for pymupdf."""
     doc = FakeDoc([FakePage("Dijo \u201chola\u201d  y\t \u00a0 se fue.\n\n  \n\r\nSegunda l\u00ednea.\n"),
                    FakePage("Otra pagina. " + "Relleno de texto. " * 15)])
-    monkeypatch.setattr("valor.snapshots.pymupdf.open", lambda **kw: doc)
+    monkeypatch.setattr("pymupdf.open", lambda **kw: doc)
     first, second = extract(b"%PDF-1.7 stand-in").text.split("\f")
     assert first == 'Dijo "hola" y se fue.\nSegunda l\u00ednea.' and second.startswith("Otra pagina.")
 

@@ -20,8 +20,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import pymupdf
-
 from valor.documents import DocumentTooLarge, fold_typography, html_to_text
 from valor.http import _QUERY_SECRET
 from valor.runfile import RunFileError
@@ -91,6 +89,8 @@ def is_stale(published: date | None, fetched_on: date) -> bool | None:
 
 
 def _pdf_text(raw: bytes) -> Extracted:
+    import pymupdf  # a second to load: only a PDF needs it, not every command
+
     try:
         with pymupdf.open(stream=raw, filetype="pdf") as doc:
             if doc.needs_pass:
