@@ -7050,8 +7050,8 @@ note = "a year of five digits is a reference"
 [[mutation]]
 task = "p3-10"
 file = "src/valor/notes.py"
-old = "\\{\\{\\s*valor[^}\\n]*\\}*|"
-new = "\\{\\{\\s*valor[^}\\n]*|"
+old = "\\{\\{+\\s*valor[^}\\n]*\\}*|"
+new = "\\{\\{+\\s*valor[^}\\n]*|"
 tests = ["tests/test_notes.py"]
 note = "a near-miss is quoted without its closing braces"
 
@@ -7172,7 +7172,7 @@ task = "p3-10"
 file = "src/valor/runfile.py"
 old = "        shutil.copymode(path, tmp)"
 new = "        pass"
-tests = ["tests/test_note_cli.py"]
+tests = ["tests/test_note_cli.py", "tests/test_run_cli.py"]
 note = "the file loses its mode"
 
 [[mutation]]

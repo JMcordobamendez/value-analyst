@@ -194,6 +194,17 @@ def test_a_new_file_gets_the_usual_mode_not_the_private_mode_of_a_temp_file(tmp_
     assert (tmp_path / "n.json").stat().st_mode & 0o777 == 0o666 & ~mask
 
 
+def test_an_existing_file_keeps_its_own_mode_when_it_is_rewritten(tmp_path):
+    from valor import runfile
+
+    target = tmp_path / "n.json"
+    target.write_text("old", encoding="utf-8")
+    target.chmod(0o640)  # not the private 0600 of a fresh temp file, nor the default 0644
+    runfile.write_text(target, "new")
+    assert target.read_text(encoding="utf-8") == "new"
+    assert target.stat().st_mode & 0o777 == 0o640
+
+
 def write_run(tmp_path, **changes):
     run = {"format": "valor-run/1", "references": {}, "tables": {}, "order": [], **changes}
     path = tmp_path / "r.json"
