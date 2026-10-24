@@ -1,0 +1,279 @@
+"""``check-note``: what the engine gave, what is sourced, what needs no source, and the rest."""
+
+import copy
+
+import pytest
+from test_references import stubs
+
+from valor.notecheck import CHECK_FORMAT, check_note, note_hash
+from valor.notes import render_note
+from valor.references import build_references
+
+TABLE = ("<!-- valor-table:summary_figures -->\n**Cifras**\n\n| Ventas | 120,0 |\n| EBIT | 30,0 |\n"
+         "<!-- /valor-table:summary_figures -->")
+
+
+def run():
+    refs = build_references(*stubs())
+    ebit = copy.deepcopy(refs["line.revenue"])  # another line in the same unit: 25 and 30
+    ebit["label"] = "EBIT"
+    for year, value in (("2022", "25000000"), ("2023", "30000000")):
+        ebit["values"][year] = {"value": value, "mark": "✓", "text": f"{int(value) // 10**6},0 M USD ✓",
+                                "caveats": [], "reason": None}
+    refs["line.ebit"] = ebit
+    return {"references": dict(sorted(refs.items())), "tables": {"summary_figures": TABLE},
+            "order": ["summary_figures"], "engine": "valor test", "as_of": "2026-10-22"}
+
+
+def anchored(ref_id, year, text):
+    where = f"{ref_id}@{year}" if year else ref_id
+    return f"<!--valor:{where}-->{text}<!--/valor-->"
+
+
+def codes(text):
+    return [(f.code, f.line, f.token) for f in check_note(text, run()).findings]
+
+
+def test_a_note_made_of_references_and_words_passes_and_says_what_it_counted():
+    source = ("# Apple\n\nLas ventas de 2023 fueron {{valor:line.revenue:2023}} y el PER "
+              "{{valor:market.per}}.\n\n{{valor-table:summary_figures}}\n")
+    text = render_note(source, run()).text
+    result = check_note(text, run())
+    assert result.ok and result.findings == []
+    assert result.tables_matched == ["summary_figures"] and result.tables_missing == []
+    assert result.counts["anchors"] == 2 and result.counts["tables"] == 1
+    assert result.counts["years"] == 1 and result.counts["uncited"] == 0
+    assert result.as_dict()["format"] == CHECK_FORMAT and result.as_dict()["ok"] is True
+    assert result.note_sha256 == note_hash(text)
+
+
+def test_an_invented_number_fails_with_its_line():
+    assert codes("Hola.\n\nLa empresa gana 4,2 M USD al año.\n") == [("uncited_number", 3, "4,2")]
+
+
+def test_an_engine_figure_typed_by_hand_fails_even_when_it_is_right():
+    assert codes("Las ventas fueron 120,0 M USD en 2023.") == [("uncited_number", 1, "120,0")]
+
+
+def test_the_right_number_of_another_year_is_named_as_such():
+    text = "Ventas: " + anchored("line.revenue", "2023", "100,0 M USD ✓")  # 100,0 is 2022
+    (found,) = check_note(text, run()).findings
+    assert (found.rule, found.code) == (2, "anchor_wrong_year")
+    assert "line.revenue in 2022" in found.message
+
+
+def test_the_right_number_of_another_line_is_named_as_such():
+    text = "EBIT: " + anchored("line.ebit", "2023", "120,0 M USD ✓")  # 120,0 is revenue 2023
+    (found,) = check_note(text, run()).findings
+    assert (found.rule, found.code) == (2, "anchor_wrong_line")
+    assert "line.revenue" in found.message
+
+
+def test_a_transposed_digit_is_a_wrong_value():
+    text = "Ventas: " + anchored("line.revenue", "2023", "210,0 M USD ✓")
+    (found,) = check_note(text, run()).findings
+    assert found.code == "anchor_value" and "120,0 M USD ✓" in found.message
+
+
+def test_the_digits_shown_may_be_fewer_but_must_round_to_the_engine():
+    ok = "Ventas: " + anchored("line.revenue", "2023", "120 M USD ✓")
+    off = "Ventas: " + anchored("line.revenue", "2023", "121 M USD ✓")
+    assert check_note(ok, run()).ok
+    assert [f.code for f in check_note(off, run()).findings] == ["anchor_value"]
+
+
+@pytest.mark.parametrize("shown", ["120,0 M USD", "120,0 M EUR ✓", "120,0 ✓", "unas 120,0 M USD ✓"])
+def test_the_unit_and_the_mark_of_the_engine_are_part_of_the_figure(shown):
+    (found,) = check_note("V " + anchored("line.revenue", "2023", shown), run()).findings
+    assert found.code == "anchor_shape"
+
+
+def test_an_anchor_for_a_figure_the_run_does_not_have_fails():
+    for ref, year in (("line.nothing", "2023"), ("line.revenue", "1999"), ("line.eps_diluted", "2023"),
+                      ("market.per", "2023"), ("line.revenue", None)):
+        found = check_note("x " + anchored(ref, year, "1,0"), run()).findings
+        assert [f.code for f in found] == ["anchor_unknown"], (ref, year)
+
+
+def test_a_figure_too_small_for_its_digits_is_checked_against_its_bound():
+    refs = run()
+    refs["references"]["avg.roce.last5"]["values"]["current"].update(value="0.0004", text="<0,1 % ✓")
+    assert check_note("x " + anchored("avg.roce.last5", None, "<0,1 % ✓"), refs).ok
+    refs["references"]["avg.roce.last5"]["values"]["current"].update(value="0.04", text="4,0 % ✓")
+    assert not check_note("x " + anchored("avg.roce.last5", None, "<0,1 % ✓"), refs).ok
+
+
+def test_net_cash_is_shown_without_sign_and_with_its_prefix():
+    refs = run()
+    cash = {"label": "Caja neta", "kind": "net_millions", "unit": "M USD", "scale": "1000000",
+            "series": False, "values": {"current": {"value": "-12000000", "mark": "✓", "reason": None,
+                                                     "text": "Caja neta 12,0 M USD ✓", "caveats": []}}}
+    refs["references"]["market.net_cash"] = cash
+    def check(shown):
+        return [f.code for f in check_note("x " + anchored("market.net_cash", None, shown), refs).findings]
+
+    assert check("Caja neta 12,0 M USD ✓") == []
+    assert check("Caja neta 12,5 M USD ✓") == ["anchor_value"]
+    assert check("12,0 M USD ✓") == ["anchor_shape"]
+
+
+def test_an_anchor_that_is_not_closed_on_its_line_is_malformed():
+    text = "a <!--valor:line.revenue@2023-->120,0 M USD ✓\n<!--/valor--> b"
+    # its figure is then nobody's: it is reported as uncited too
+    assert [f.code for f in check_note(text, run()).findings] == [
+        "anchor_malformed", "uncited_number", "anchor_malformed"]
+
+
+def test_a_reference_that_was_not_rendered_fails():
+    assert codes("Ventas {{valor:line.revenue:2023}}.\nOtra {{valor-table:summary_figures}}") == [
+        ("unrendered_reference", 1, "{{valor:line.revenue:2023}}"),
+        ("unrendered_reference", 2, "{{valor-table:summary_figures}}")]
+
+
+def test_a_table_pasted_with_one_changed_character_fails_on_its_line():
+    changed = TABLE.replace("| Ventas | 120,0 |", "| Ventas | 120,5 |")
+    (found,) = check_note("# Nota\n\n" + changed + "\n", run()).findings
+    assert (found.rule, found.code, found.line) == (1, "table_changed", 6)
+    assert "| Ventas | 120,0 |" in found.message and found.token == "| Ventas | 120,5 |"
+
+
+def test_a_table_with_an_extra_or_a_missing_line_fails():
+    more = TABLE.replace("| EBIT | 30,0 |\n", "| EBIT | 30,0 |\n| Otra | 1 |\n")
+    fewer = TABLE.replace("| EBIT | 30,0 |\n", "")
+    assert [f.code for f in check_note(more, run()).findings] == ["table_changed"]
+    assert [f.code for f in check_note(fewer, run()).findings] == ["table_changed"]
+
+
+def test_a_table_that_is_never_closed_fails_and_hides_nothing_after_it():
+    text = "<!-- valor-table:summary_figures -->\n**Cifras**\n\nAdemás ganó 99,9 M USD."
+    assert [f.code for f in check_note(text, run()).findings] == ["table_unterminated", "uncited_number"]
+
+
+def test_a_table_opened_again_before_it_is_closed_fails_on_the_first_opening():
+    text = "<!-- valor-table:summary_figures -->\nIntro\n" + TABLE
+    assert [(f.code, f.line) for f in check_note(text, run()).findings] == [("table_unterminated", 1)]
+
+
+def test_a_table_closed_but_never_opened_and_a_table_the_run_does_not_have_fail():
+    assert [f.code for f in check_note("x\n<!-- /valor-table:summary_figures -->", run()).findings] \
+        == ["table_unterminated"]
+    other = "<!-- valor-table:nothing -->\n| 1 |\n<!-- /valor-table:nothing -->"
+    assert [f.code for f in check_note(other, run()).findings] == ["table_unknown"]
+
+
+def test_the_tables_of_the_run_that_the_note_does_not_have_are_listed_not_failed():
+    result = check_note("Una nota corta.\n", run())
+    assert result.ok and result.tables_missing == ["summary_figures"] and result.tables_matched == []
+
+
+def test_a_table_the_run_requires_cannot_be_left_out_of_the_note():
+    required = {**run(), "required": ["summary_figures"]}
+    result = check_note("Una nota corta.\n", required)
+    assert [(f.code, f.token) for f in result.findings] == [("table_required", "summary_figures")]
+    assert check_note(TABLE + "\n", required).ok
+    # a table that is there but altered is the changed-table finding, not also a missing one
+    changed = TABLE.replace("120,0", "121,0")
+    assert [f.code for f in check_note(changed, required).findings] == ["table_changed"]
+
+
+def test_dates_pages_years_and_the_template_need_no_source():
+    text = ("## 2. Foso\n\nEn 2023, el 22 de octubre de 2026 (2026-10-22), según el 10-K, p. 45.\n"
+            "Cumple los 7 criterios del Graham y las 5 fuentes del foso.\n")
+    result = check_note(text, run())
+    assert result.ok and result.counts["years"] == 2
+
+
+@pytest.mark.parametrize("text, token", [
+    ("Una deuda de 12B USD.", "12"), ("Subió 30bps.", "30"), ("Subió 15pp.", "15"),
+    ("Vendió por 250MM.", "250"), ("Pagó $12K.", "12"),
+    ("## Ingresos de 394.328 M€ y ROCE 45 % en 10 años", "394.328"),
+    ("El ROCE medio es de 7 %.", "7"), ("El margen subió 15 puntos.", "15"),
+    ("Ingresos [4500] M€.", "4500"), ("El ROCE fue [42].", "42"),
+])
+def test_a_figure_cannot_get_past_the_check_by_touching_a_letter_or_borrowing_a_pattern(text, token):
+    assert token in [t for _, _, t in codes(text)]
+
+
+def test_a_picture_and_a_numeric_entity_are_findings_but_not_inside_a_comment():
+    assert [c for c, _, _ in codes("![gráfico](http://127.0.0.1:8765/chart.png)\n")] == ["image_not_allowed"]
+    assert [c for c, _, _ in codes("![gráfico][ref]\n\n[ref]: http://x.org/c.png\n")] == ["image_not_allowed"]
+    found = codes("El ROCE medio fue &#x34;&#x32;,7 % y &#52;&#50;.\n")
+    assert [c for c, _, _ in found] == ["entity_not_allowed"] * 4
+    assert codes("<!-- ![x](y) &#52; -->\nUn [enlace](http://x.org) y AT&T.\n") == []
+
+
+def test_2050_is_a_year_but_2_050_m_euros_is_an_amount():
+    assert check_note("En 2050 veremos.", run()).ok
+    assert codes("Deuda de 2.050 M€.") == [("uncited_number", 1, "2.050")]
+    assert codes("Compró 1.998 acciones.") == [("uncited_number", 1, "1.998")]
+
+
+def test_numbers_hidden_in_comments_and_urls_do_not_count_but_do_not_hide_others():
+    text = "<!-- borrador 4,2 -->\nVer https://example.com/a/12345 y 7,7 M USD.\n"
+    assert codes(text) == [("uncited_number", 2, "7,7")]
+
+
+def test_an_external_figure_with_its_url_covers_its_own_sentence_only():
+    text = ("La cuota es del 31 % según el mercado [externa, no verificada: https://example.com/x]. "
+            "Y 12 tiendas más.\n")
+    result = check_note(text, run())
+    assert [(f.code, f.token) for f in result.findings] == [("uncited_number", "12")]
+    assert result.counts["external_markers"] == 1 and result.counts["numbers_in_external"] == 1
+
+
+def test_an_external_url_that_no_snapshot_holds_is_listed_for_the_skill_not_failed():
+    text = ("La cuota es del 31 % [externa, no verificada: https://example.com/x]. "
+            "Y 12 tiendas [externa, no verificada: https://stored.example/y]. "
+            "Y 9 más [externa, no verificada: https://example.com/x].\n")
+    held = {**run(), "snapshots": [{"id": "web-000000000001", "url": "https://stored.example/y"}]}
+    result = check_note(text, held)
+    assert result.ok and result.unregistered_urls == ["https://example.com/x"]  # once, in order
+    assert result.as_dict()["external_unregistered"] == ["https://example.com/x"]
+    assert check_note(text, run()).unregistered_urls == ["https://example.com/x", "https://stored.example/y"]
+
+
+def test_an_external_marker_covers_the_sentence_it_ends_not_the_one_before_it():
+    text = "Tenía 12 tiendas. La cuota es del 31 % [externa, no verificada: https://example.com/x].\n"
+    assert [(f.code, f.token) for f in check_note(text, run()).findings] == [("uncited_number", "12")]
+
+
+def test_an_external_marker_that_is_never_closed_covers_nothing_and_is_a_finding():
+    text = ("Ver [externa, no verificada: https://example.com/a\n\nEl ROCE fue 42,7 % y el margen "
+            "99,9 %.\n\nfin] ok.\n")
+    assert codes(text) == [("external_malformed", 1, "[externa, no verificada: https://example.com/a"),
+                           ("uncited_number", 3, "42,7"), ("uncited_number", 3, "99,9")]
+    assert codes("Cuota 31 % [externa: https://example.com/a].") == [
+        ("external_malformed", 1, "[externa: https://example.com/a]"), ("uncited_number", 1, "31")]
+
+
+def test_an_external_marker_without_a_url_fails_and_covers_nothing_extra():
+    (found,) = [f for f in check_note("Cuota 31 % [externa, no verificada: web].", run()).findings
+                if f.rule == 4]
+    assert found.code == "external_without_url"
+
+
+def test_findings_come_in_the_order_of_the_note():
+    text = "a 1,5 b\n" + anchored("line.revenue", "2023", "210,0 M USD ✓") + "\nc 2,5\n"
+    assert [(f.line, f.code) for f in check_note(text, run()).findings] == [
+        (1, "uncited_number"), (2, "anchor_value"), (3, "uncited_number")]
+
+
+def test_the_hash_is_of_the_text_and_changes_with_a_character():
+    assert note_hash("a\n") == note_hash("a\n") != note_hash("b\n")
+    assert len(note_hash("a")) == 64
+    assert check_note("a", run()).note_sha256 == note_hash("a")
+
+
+def test_a_figure_inside_an_anchor_is_not_counted_again_as_uncited():
+    text = "V " + anchored("line.revenue", "2023", "120,0 M USD ✓")
+    result = check_note(text, run())
+    assert result.ok and result.counts["uncited"] == 0 and result.counts["anchors"] == 1
+
+
+def test_a_run_with_a_gap_year_cannot_be_anchored():
+    # eps_diluted has no value in 2023 in this run: an anchor to it is unknown, not a crash
+    refs = run()
+    refs["references"]["line.eps_diluted"]["values"]["2023"] = {
+        "value": None, "mark": "—", "text": None, "caveats": [], "reason": "not_tagged"}
+    (found,) = check_note("x " + anchored("line.eps_diluted", "2023", "1,6 USD"), refs).findings
+    assert found.code == "anchor_unknown" and "not_tagged" in found.message
