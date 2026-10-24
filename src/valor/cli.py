@@ -697,7 +697,7 @@ def _read_text(path: Path, what: str) -> str:
         raise CliError("io", f"{what} {path} is not UTF-8 text ({exc.reason})") from exc
 
 
-def cmd_render_note(config: Config, args: argparse.Namespace) -> None:
+def cmd_render_note(config: Config | None, args: argparse.Namespace) -> None:
     """Write the note again with every ``{{valor:...}}`` reference an anchor and the engine's text,
     every anchor refreshed from the run and every ``{{valor-table:...}}`` the table of the run.
     All or nothing: if one reference cannot be resolved the note is not touched."""
@@ -739,7 +739,7 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
     _emit({**entry, "run": str(run_path)})
 
 
-def cmd_check_note(config: Config, args: argparse.Namespace) -> None:
+def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
     """Check every number of a rendered note against the run (spec, "Note check"). The result is
     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
     when it does not, with the findings in the JSON line."""
@@ -862,7 +862,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")
     s.add_argument("note", help="the Markdown note, rewritten in place")
     s.add_argument("run", help="the run file written by `report-tables --run`")
-    s.set_defaults(func=cmd_render_note, on_files=True)
+    s.set_defaults(func=cmd_render_note, on_files=True, no_config=True)
     s = sub.add_parser("snapshot", help="store a web page or document so a note can quote it")
     s.add_argument("url", help="the page or document to fetch and store")
     s.add_argument("--run", required=True, help="the run file written by `report-tables --run`")
@@ -873,7 +873,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("check-note", help="check every number of a rendered note against the run")
     s.add_argument("note", help="the rendered Markdown note")
     s.add_argument("run", help="the run file written by `report-tables --run`")
-    s.set_defaults(func=cmd_check_note, on_files=True)
+    s.set_defaults(func=cmd_check_note, on_files=True, no_config=True)
     return p
 
 
@@ -894,6 +894,9 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
     try:
         args = build_parser().parse_args(argv)
+        if getattr(args, "no_config", False):  # only files: not even the configuration is read
+            args.func(None, args)
+            return EXIT_OK
         config = load_config(env)
         secrets.append(config.sec_user_agent)
         tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length

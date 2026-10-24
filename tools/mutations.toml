@@ -6937,10 +6937,10 @@ note = "a note that did not change is written again"
 [[mutation]]
 task = "p3-10"
 file = "src/valor/cli.py"
-old = "if getattr(args, \"on_files\", False):"
+old = "if getattr(args, \"no_config\", False):"
 new = "if False:"
 tests = ["tests/test_note_cli.py"]
-note = "render-note opens the store and asks for the SEC user agent"
+note = "render-note reads the configuration, opens the store and asks for the SEC user agent"
 
 [[mutation]]
 task = "p3-10"
@@ -6949,6 +6949,222 @@ old = ".decode(\"utf-8\").replace(\"\\r\\n\", \"\\n\")"
 new = ".decode(\"utf-8\")"
 tests = ["tests/test_note_cli.py"]
 note = "a note with Windows line ends keeps them"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "ID = r\"[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*\""
+new = "ID = r\"[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)?\""
+tests = ["tests/test_notes.py"]
+note = "an id with more than two levels is not a reference"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "ID = r\"[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*\""
+new = "ID = r\"[a-z][a-z_]*(?:\\.[a-z0-9_]+)*\""
+tests = ["tests/test_notes.py"]
+note = "the first level of an id has no digits"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "ID = r\"[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*\""
+new = "ID = r\"[a-z][a-z0-9_]*(?:\\.[a-z_]+)*\""
+tests = ["tests/test_notes.py"]
+note = "the later levels of an id have no digits (avg.roce.last5)"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "TABLE_PLACEHOLDER = re.compile(r\"\\{\\{valor-table:([a-z0-9_]+)\\}\\}\")"
+new = "TABLE_PLACEHOLDER = re.compile(r\"\\{\\{valor-table:([a-z_]+)\\}\\}\")"
+tests = ["tests/test_notes.py"]
+note = "a table name with digits (accounts_bs_2) is not a marker"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "(?::(\\d{4}))?\\}\\}\")"
+new = "(?::(\\d+))?\\}\\}\")"
+tests = ["tests/test_notes.py"]
+note = "a year of five digits is a reference"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "\\{\\{\\s*valor[^}\\n]*\\}*|"
+new = "\\{\\{\\s*valor[^}\\n]*|"
+tests = ["tests/test_notes.py"]
+note = "a near-miss is quoted without its closing braces"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "|\\{\\s*valor[^}\\n]*\\}*|"
+new = "|\\{\\s*valor[^}\\n]*|"
+tests = ["tests/test_notes.py"]
+note = "a single-brace near-miss is quoted without its closing brace"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "re.I | re.M)"
+new = "re.M)"
+tests = ["tests/test_notes.py"]
+note = "{{Valor:...}} is left in the note"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "|\\{\\{|\\}\\}\""
+new = "\""
+tests = ["tests/test_notes.py"]
+note = "a loose {{ or }} is left in the note"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "r\"|<!--/?valor[^\\n]*?(?:-->|$)\""
+new = "r\"|(?!)\""
+tests = ["tests/test_notes.py"]
+note = "an anchor without its close or a close without its open is left in the note"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "((?:(?!<!--).)*?)<!--/valor-->"
+new = "(.*?)<!--/valor-->"
+tests = ["tests/test_notes.py"]
+note = "an anchor without its close swallows the text up to the next close"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "bare = ANCHOR.sub(\"\", out)"
+new = "bare = out"
+tests = ["tests/test_notes.py"]
+note = "the anchors that are whole are reported as strays"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "RenderIssue(line_of(bare, stray.start())"
+new = "RenderIssue(line_of(out, stray.start())"
+tests = ["tests/test_notes.py"]
+note = "the line of a near-miss is counted on the wrong text"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "    _tables_once(out, issues)\n"
+new = ""
+tests = ["tests/test_notes.py"]
+note = "a table can be in the note twice"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "if match[1] in seen:"
+new = "if False:"
+tests = ["tests/test_notes.py"]
+note = "a repeated table is never reported"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "found = [*TABLE_PLACEHOLDER.finditer(text), *TABLE_OPEN.finditer(text)]"
+new = "found = [*TABLE_PLACEHOLDER.finditer(text)]"
+tests = ["tests/test_notes.py"]
+note = "a table already pasted is not counted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "found = [*TABLE_PLACEHOLDER.finditer(text), *TABLE_OPEN.finditer(text)]"
+new = "found = [*TABLE_OPEN.finditer(text)]"
+tests = ["tests/test_notes.py"]
+note = "a marker is not counted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "(start == 0 or text[start - 1] == \"\\n\")"
+new = "True"
+tests = ["tests/test_notes.py"]
+note = "a marker after text on its line is accepted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = "(end == len(text) or text[end] == \"\\n\")"
+new = "True"
+tests = ["tests/test_notes.py"]
+note = "a marker before text on its line is accepted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/runfile.py"
+old = "    path = path.resolve()\n"
+new = ""
+tests = ["tests/test_note_cli.py"]
+note = "a symlink is replaced by a file"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/runfile.py"
+old = "        shutil.copymode(path, tmp)"
+new = "        pass"
+tests = ["tests/test_note_cli.py"]
+note = "the file loses its mode"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/runfile.py"
+old = "    tmp.write_text(text, encoding=\"utf-8\", newline=\"\")\n    if path.exists():\n        shutil.copymode(path, tmp)\n    os.replace(tmp, path)"
+new = "    path.write_text(text, encoding=\"utf-8\", newline=\"\")"
+tests = ["tests/test_run_cli.py"]
+note = "the file is written in place, not whole or not at all"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/runfile.py"
+old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
+new = "NOTE_KEYS = (\"tables\", \"order\")"
+tests = ["tests/test_note_cli.py"]
+note = "a run file without references is accepted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/runfile.py"
+old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
+new = "NOTE_KEYS = (\"references\", \"order\")"
+tests = ["tests/test_note_cli.py"]
+note = "a run file without tables is accepted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/runfile.py"
+old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
+new = "NOTE_KEYS = (\"references\", \"tables\")"
+tests = ["tests/test_note_cli.py"]
+note = "a run file without order is accepted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/cli.py"
+old = "    except UnicodeDecodeError as exc:\n        raise CliError(\"io\", f\"{what} {path} is not UTF-8 text ({exc.reason})\") from exc\n"
+new = ""
+tests = ["tests/test_note_cli.py"]
+note = "a note that is not UTF-8 is an internal error"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/cli.py"
+old = "write_text(note, rendered.text)"
+new = "write_text(note, rendered.text.rstrip(\"\\n\"))"
+tests = ["tests/test_note_cli.py"]
+note = "the note loses its final newline"
 
 [[mutation]]
 task = "p3-11"

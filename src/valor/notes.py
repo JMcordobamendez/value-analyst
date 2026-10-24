@@ -23,11 +23,14 @@ from valor.references import RefError, resolve
 ID = r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*"
 REFERENCE = re.compile(r"\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}")
 TABLE_PLACEHOLDER = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
-ANCHOR = re.compile(r"<!--valor:(" + ID + r")(?:@(\d{4}))?-->(.*?)<!--/valor-->")
+ANCHOR = re.compile(r"<!--valor:(" + ID + r")(?:@(\d{4}))?-->((?:(?!<!--).)*?)<!--/valor-->")
 ANCHOR_OPEN = "<!--valor:{id}{at}-->"
 ANCHOR_CLOSE = "<!--/valor-->"
 TABLE_BLOCK = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n.*?\n<!-- /valor-table:\1 -->", re.S)
-ANY_PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}\}?")  # anything that looks like one
+TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
+# anything that looks like a placeholder or an anchor, however badly typed: braces, case, no close
+STRAY = re.compile(r"\{\{\s*valor[^}\n]*\}*|\{\s*valor[^}\n]*\}*|\{\{|\}\}"
+                   r"|<!--/?valor[^\n]*?(?:-->|$)", re.I | re.M)
 
 
 @dataclass(frozen=True)
@@ -93,16 +96,21 @@ def render_note(text: str, run: dict[str, Any]) -> Rendered:
                                       f"{match[1]!r} is not a table of this run: "
                                       f"{', '.join(run['order'])}"))
             return match[0]
+        text, start, end = match.string, match.start(), match.end()
+        if not ((start == 0 or text[start - 1] == "\n") and (end == len(text) or text[end] == "\n")):
+            issues.append(RenderIssue(line, match[0], "table_not_alone",
+                                      "a table marker goes alone on its line, between blank lines"))
         inserted.append(match[1])
         return tables[match[1]]
 
     out = _pass(ANCHOR, text, figure("refreshed"))  # before the new ones: those are fresh already
     out = _pass(REFERENCE, out, figure("references"))
-    for stray in ANY_PLACEHOLDER.finditer(out):
+    bare = ANCHOR.sub("", out)  # the anchors that are whole are not strays; the lines stay
+    for stray in STRAY.finditer(bare):
         if not (REFERENCE.fullmatch(stray[0]) or TABLE_PLACEHOLDER.fullmatch(stray[0])):
-            issues.append(RenderIssue(line_of(out, stray.start()), stray[0], "malformed_reference",
-                                      "a reference is {{valor:<id>:<FY>}}, {{valor:<id>}} or "
-                                      "{{valor-table:<name>}}, all in lower case"))
+            issues.append(RenderIssue(line_of(bare, stray.start()), stray[0], "malformed_reference",
+                                      _MALFORMED_ANCHOR if stray[0].startswith("<!--") else _MALFORMED))
+    _tables_once(out, issues)
     out = _pass(TABLE_PLACEHOLDER, out, table)
     if issues:
         raise RenderError(sorted(issues, key=lambda i: i.line))
@@ -111,3 +119,22 @@ def render_note(text: str, run: dict[str, Any]) -> Rendered:
 
 def _pass(pattern: re.Pattern[str], text: str, handle) -> str:
     return pattern.sub(lambda m: handle(m, line_of(text, m.start())), text)
+
+
+_MALFORMED = ("a reference is {{valor:<id>:<FY>}}, {{valor:<id>}} or {{valor-table:<name>}}, "
+              "all in lower case and with both braces at each end")
+_MALFORMED_ANCHOR = ("an anchor is <!--valor:<id>@<FY>-->text<!--/valor--> on a single line: "
+                     "one of its two ends is missing or damaged")
+
+
+def _tables_once(text: str, issues: list[RenderIssue]) -> None:
+    """A table is in the note once: a marker twice, a marker beside the table already pasted and a
+    table pasted twice would all give two blocks with the same anchors, and ``check-pdf`` finds a
+    table by its anchor."""
+    seen: set[str] = set()
+    found = [*TABLE_PLACEHOLDER.finditer(text), *TABLE_OPEN.finditer(text)]
+    for match in sorted(found, key=lambda m: m.start()):
+        if match[1] in seen:
+            issues.append(RenderIssue(line_of(text, match.start()), match[0], "duplicate_table",
+                                      f"the table {match[1]} is in the note more than once"))
+        seen.add(match[1])

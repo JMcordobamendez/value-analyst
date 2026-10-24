@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
 from run_support import report_tables
 
 from valor.cli import main
@@ -94,3 +95,20 @@ def test_the_run_names_the_tables_a_note_cannot_go_without(aapl_world):
 def test_without_run_nothing_is_written_and_the_answer_has_no_run_key(aapl_world, tmp_path):
     answer = report_tables(aapl_world.data_dir)
     assert "run" not in answer and answer["tables"] == aapl_world.answer["tables"]
+
+
+def test_write_text_leaves_the_file_as_it_was_if_it_cannot_replace_it(tmp_path, monkeypatch):
+    import os
+
+    from valor import runfile
+
+    target = tmp_path / "n.md"
+    target.write_text("old", encoding="utf-8")
+
+    def fail(*_):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        runfile.write_text(target, "new")
+    assert target.read_text(encoding="utf-8") == "old"

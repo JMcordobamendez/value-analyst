@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 from valor.store import Document
 
 RUN_FORMAT = "valor-run/1"
+NOTE_KEYS = ("references", "tables", "order")  # what the commands on a note read from the run
 # The tables a note cannot go without: the key figures and the mapping overrides (a judgement, J) the
 # figures were read with. ``check-note`` fails a note that lacks one the run has.
 REQUIRED_TABLES = ("summary_figures", "overrides")
@@ -62,10 +64,14 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
 
 
 def write_text(path: Path, text: str) -> None:
-    """Whole or not at all: a reader never sees half a file."""
+    """Whole or not at all: a reader never sees half a file. A symlink is followed (the file it
+    points to is the one that changes) and the file keeps its mode."""
+    path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8", newline="")
+    if path.exists():
+        shutil.copymode(path, tmp)
     os.replace(tmp, path)
 
 
@@ -84,6 +90,10 @@ def load_run(path: Path) -> dict[str, Any]:
         found = run.get("format") if isinstance(run, dict) else type(run).__name__
         raise RunFileError(f"{path}: not a run file of this engine (format {found!r}, "
                            f"expected {RUN_FORMAT!r}): run `valor report-tables ... --run {path}`")
+    missing = [key for key in NOTE_KEYS if key not in run]
+    if missing:
+        raise RunFileError(f"{path}: the run file lacks {', '.join(missing)}: run "
+                           f"`valor report-tables ... --run {path}` again")
     return run
 
 
