@@ -4172,7 +4172,7 @@ note = "an interest of exactly zero blocks the assumed zero debt"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = "return {name: built[name] for name in TABLE_ORDER if name in built}"
+old = "return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))"
 new = "return built"
 tests = ["tests/test_report.py"]
 note = "the tables do not come in report order, the restatements go last"
