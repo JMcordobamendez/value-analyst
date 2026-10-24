@@ -33,6 +33,11 @@ def test_a_sign_a_unit_and_the_digits_after_the_comma_are_kept():
 @pytest.mark.parametrize("text, year", [
     ("en 2050", True), ("en 2023", True), ("en 1990", True), ("en 2100", True),
     ("en 1989", False), ("en 2101", False),
+    # 85ab361 has ("en FY2023", True); round 1 is stricter: letters glued before make it no year, and
+    # the closed list of names frees FY2023 as a label instead (test_the_names_with_digits_are_a_closed_list)
+    ("en FY2023", False),
+    ("2000\u00a0M€", False), ("2000\u202fM€", False), ("2000\u00a0%", False),  # a no-break space is a space
+    ("2000 m€", False), ("2000 MM USD", False), ("2000 mn", False),
     ("2.050 M€", False),                      # an amount: a separator and a unit
     ("1.998", False),                         # an amount with a thousands mark
     ("2050 M€", False), ("2023,5", False), ("-2023", False),
@@ -42,8 +47,8 @@ def test_only_a_bare_four_digit_integer_between_1990_and_2100_is_a_year(text, ye
     assert token.is_year is year
 
 
-@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el trimestre Q3", "COVID-19", "el FY23",
-                                  "el FY2024", "el 8-K", "el H1"])
+@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el 10-Q", "el trimestre Q3", "COVID-19",
+                                  "el FY23", "el FY2024", "el 8-K", "el H1", "el S-1", "el COVID-19 en Q3"])
 def test_names_that_contain_digits_are_numbers_that_a_closed_list_frees(text):
     # default deny: the tokenizer sees every run of digits; only the closed list of names frees them
     assert [t.text for t in numeric_tokens(text) if t.text != "2023"]
@@ -55,6 +60,16 @@ def test_names_that_contain_digits_are_numbers_that_a_closed_list_frees(text):
     ("una deuda de 12B USD", ["12"]), ("subió 30bps", ["30"]), ("unos 15pp", ["15"]),
     ("250MM de ventas", ["250"]), ("$12K", ["12"]), ("la red 5G", ["5"]), ("a 30-day", ["30"]),
     ("12B y 7M", ["12", "7"]),
+    # the same thing from the other side: what is before the figure does not hide it
+    ("_394.328 M€_ de ventas", ["394.328"]), ("__12 %__", ["12"]), ("Deuda USD394 millones", ["394"]),
+    # 85ab361 reads "-45" and "-10" here; round 1 takes a dash glued to a word for a hyphen, not a sign.
+    # Either way the digits are a number that fails; check-pdf compares digits alone.
+    ("ROCE42,7 %", ["42,7"]), ("margen-45 %", ["45"]), ("ROCE-45%", ["45"]), ("top-10 %", ["10"]),
+    ("394-MM", ["394"]), ("12-M", ["12"]), ("SP500", ["500"]),
+    # 85ab361 frees a short bare number that closes a name (H2O, H-1B, overrides_1); round 1 is default
+    # deny: off the closed list of names, those digits are numbers like any other
+    ("H2O y H-1B", ["2", "1"]), ("### overrides_1", ["1"]), ("### latest_ltm_2", ["2"]),
+    ("http://x.org/a1b2", ["1", "2"]),  # a URL is claimed by check-note, not by the tokenizer
 ])
 def test_digits_touching_letters_are_still_a_number(text, found):
     assert [t.text for t in numeric_tokens(text)] == found
@@ -94,6 +109,9 @@ def test_a_place_or_an_order_is_not_an_amount_but_only_up_to_two_digits():
     ("El margen subió 15 puntos.", ["15"]),
     ("Mira 5 empresas y 7 criterios nuevos de Graham.", ["5"]),
     ("Ingresos [4500] M€ y [99].", ["4500", "99"]),  # no footnote has those numbers
+    ("La parte 40 % del negocio.", ["40"]),  # a label or a page frees no amount: a unit follows it
+    ("En la nota 12 M€ de deuda.", ["12"]), ("Sección 87 %.", ["87"]), ("Apartado 3 mil millones.", ["3"]),
+    ("En la página 394328 millones.", ["394328"]), ("Mira p. 394328 y págs. 12345.", ["394328", "12345"]),
     ("El ROCE fue [42].", ["42"]),
     ("450. El resto.", ["450"]),
 ])

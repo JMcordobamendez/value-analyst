@@ -228,7 +228,8 @@ def test_an_unclosed_comment_is_a_finding_and_hides_nothing():
 
 def test_a_comment_closed_after_an_unclosed_one_is_paired_as_the_printer_pairs_it():
     assert codes("a <!-- x <!-- 4,2 --> b 7,7 <!-- c\n") == [
-        ("comment_unterminated", 1, "<!--"), ("uncited_number", 1, "7,7")]
+        ("comment_unterminated", 1, "<!--"), ("comment_nested", 1, "<!-- x <!-- 4,2 -->"),
+        ("uncited_number", 1, "7,7")]
 
 
 def test_the_live_text_has_no_unclosed_comment_left_for_a_later_pass_to_scan():
@@ -344,3 +345,17 @@ def test_the_definition_of_a_reference_link_is_not_printed():
 
 def test_what_one_claim_holds_is_reported_once():
     assert [c for c, _, _ in codes("Ver {{valor:x&#52;}}.")] == ["unrendered_reference"]
+
+
+def test_a_long_line_of_unclosed_anchors_takes_linear_time():
+    from valor.notes import ANCHOR
+    line = "<!--valor:line.revenue-->x " * 8000
+    started = time.perf_counter()
+    assert list(ANCHOR.finditer(line)) == []
+    assert time.perf_counter() - started < 1
+
+
+def test_an_anchor_ends_at_its_own_closing_tag_and_holds_no_comment():
+    from valor.notes import ANCHOR
+    text = "<!--valor:line.revenue-->a<!--valor:line.ebit-->120,0 M USD ✓<!--/valor-->"
+    assert [m[1] for m in ANCHOR.finditer(text)] == ["line.ebit"]

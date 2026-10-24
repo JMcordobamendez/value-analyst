@@ -33,6 +33,7 @@ def test_a_rendered_note_passes_and_the_result_is_saved_beside_the_run(aapl_worl
     saved = json.loads((tmp_path / f"{run.stem}.check.json").read_text(encoding="utf-8"))
     assert code == 0 and out["ok"] is True and out["check"] == str(tmp_path / f"{run.stem}.check.json")
     assert saved["ok"] is True and saved["findings"] == []
+    assert saved["printed_numbers"] and out["printed_numbers"] == saved["printed_numbers"]
     others = [name for name in aapl_world.run["order"] if name != "summary_figures"]
     assert saved["tables"] == {"matched": ["summary_figures"], "missing": others} and others
     assert saved["note_sha256"] == out["note_sha256"] and saved["format"] == "valor-check/1"

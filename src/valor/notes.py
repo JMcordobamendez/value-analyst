@@ -23,6 +23,8 @@ from valor.references import RefError, resolve
 ID = r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*"
 REFERENCE = re.compile(r"(?<!\{)\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}(?!\})")
 TABLE_PLACEHOLDER = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
+# The text of an anchor holds no comment: it ends at the first <!--, which is its closing tag or not an
+# anchor at all; and a long line of unclosed anchors costs what its length costs.
 ANCHOR = re.compile(r"<!--valor:(" + ID + r")(?:@(\d{4}))?-->((?:(?!<!--).)*?)<!--/valor-->")
 ANCHOR_OPEN = "<!--valor:{id}{at}-->"
 ANCHOR_CLOSE = "<!--/valor-->"

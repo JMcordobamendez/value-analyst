@@ -5,7 +5,7 @@ import copy
 import pytest
 from test_references import stubs
 
-from valor.notecheck import CHECK_FORMAT, check_note, note_hash
+from valor.notecheck import CHECK_FORMAT, check_note, note_hash, printed_numbers
 from valor.notes import render_note
 from valor.references import build_references
 
@@ -280,3 +280,66 @@ def test_a_run_with_a_gap_year_cannot_be_anchored():
         "value": None, "mark": "—", "text": None, "caveats": [], "reason": "not_tagged"}
     (found,) = check_note("x " + anchored("line.eps_diluted", "2023", "1,6 USD"), refs).findings
     assert found.code == "anchor_unknown" and "not_tagged" in found.message
+
+
+# ---- 85ab361: nested comments and the numbers the PDF prints ---------------------------------------
+
+
+def test_a_comment_that_swallows_a_reference_is_a_finding():
+    text = render_note("<!-- draft: {{valor:line.revenue:2023}}; ROCE del 87,3 % -->\n", run()).text
+    # 85ab361 expects only comment_nested and printed == {}. Round 1 reads the note the way the printer
+    # pairs comments: the comment ends at the anchor's first -->, so the anchor is claimed and the
+    # 87,3 after the anchor's closing tag is printed and has no source. printed says what the PDF prints.
+    assert [c for c, _, _ in codes(text)] == ["comment_nested", "uncited_number"]
+    assert codes(text)[1][2] == "87,3"
+    assert check_note(text, run()).printed == {"120,0": 1, "87,3": 1}
+
+
+def test_a_comment_that_swallows_a_table_is_a_finding():
+    text = f"<!-- borrador\n\n{TABLE}\n\ncon un ROCE del 87,3 % -->\n"
+    # 85ab361 expects comment_nested alone; round 1 also flags the 87,3 the printer shows
+    found = [(c, t) for c, _, t in codes(text)]
+    assert found[0] == ("comment_nested", "<!-- borrador\n\n<!-- valor-table:summary_")
+    assert ("uncited_number", "87,3") in found
+    assert [c for c, _, _ in codes("<!-- a <!-- b -->\n")] == ["comment_nested"]
+    assert codes("<!-- a -->\nTexto <!-- b -->\n") == []
+
+
+def test_a_marker_inside_a_comment_covers_nothing():
+    text = "Margen operativo 45 % <!-- [externa, no verificada: https://example.com/x] -->\n"
+    assert codes(text) == [("uncited_number", 1, "45")]
+    assert check_note(text, run()).counts["external_markers"] == 0
+
+
+def test_the_result_counts_the_numbers_the_pdf_prints_and_not_those_of_tags_and_comments():
+    source = ("# Apple\n\nLas ventas de 2023 fueron {{valor:line.revenue:2023}} (p. 7).\n\n"
+              "<!-- nota 99 -->\n\n{{valor-table:summary_figures}}\n")
+    result = check_note(render_note(source, run()).text, run())
+    assert result.ok
+    # 2023 once: the anchor's @2023 is a tag; 120,0 twice (the anchor and the table), 99 not at all
+    assert result.printed == {"120,0": 2, "2023": 1, "30,0": 1, "7": 1}
+    assert result.as_dict()["printed_numbers"] == result.printed
+
+
+def test_the_tags_of_a_table_are_not_printed_but_its_rows_are():
+    block = "<!-- valor-table:fy_2023 -->\n**Cifras**\n\n| Ventas | 120,0 |\n<!-- /valor-table:fy_2023 -->"
+    held = {**run(), "tables": {"fy_2023": block}, "order": ["fy_2023"]}
+    assert check_note(block + "\n", held).printed == {"120,0": 1}
+
+
+def test_printed_numbers_pairs_comments_as_the_printer_does_and_undoes_the_escapes():
+    assert printed_numbers("a 1,5 <!-- 2,5 --> b 3\\.5\n") == {"1,5": 1, "3.5": 1}
+    # from each <!-- to the first -->: what is left of this one is " 5 -->", and the 5 is printed
+    assert printed_numbers("<!-- a <!-- 4 --> 5 -->") == {"5": 1}
+    assert printed_numbers("margen -45 % y 45 y +7") == {"45": 2, "7": 1}  # by the digits alone
+
+
+def test_printed_numbers_reads_what_the_printer_joins_and_drops_what_it_does_not_print():
+    # round 1's reading: a removed comment joins the digits around it, an escape or an entity is undone,
+    # a link prints its text and not its destination; an unclosed <!-- is printed, and so is what follows
+    assert printed_numbers("Vendió 2000<!-- -->2000.") == {"20002000": 1}
+    assert printed_numbers("2000\\,2000 y 3&comma;5 y [45 %](https://x.org/a12)") == {
+        "2000,2000": 1, "3,5": 1, "45": 1}
+    assert printed_numbers("a <!-- 7") == {"7": 1}
+    assert printed_numbers("Son &#52;5.") == {"45": 1}  # check-note flags the entity; the page prints a 4
+    assert printed_numbers("a 1 <!-- 2 -->", unprinted=[]) == {"1": 1, "2": 1}

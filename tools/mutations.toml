@@ -7346,7 +7346,7 @@ note = "an external marker without a URL passes"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "        for start, end in live.comments:\n            hidden[start:end]"
+old = "        for start, end in unprinted:\n            hidden[start:end]"
 new = "        for start, end in []:\n            hidden[start:end]"
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
 note = "the numbers of a comment count"
@@ -8634,8 +8634,8 @@ note = "the definition of a reference link is read as a link"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "    shown.undo_markdown()\n"
-new = ""
+old = "    shown.undo_markdown()\n    for url in URL"
+new = "    for url in URL"
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
 note = "the Markdown the printer undoes is read as written"
 
@@ -8774,6 +8774,70 @@ old = "    if result.run_sha256 != read:"
 new = "    if False:"
 tests = ["tests/test_check_cli.py", "tests/test_check_bypasses.py"]
 note = "the hash saved may be of a run other than the one read"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if \"<!--\" in text[start + 4:end]:\n"
+new = "        if False:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a comment that holds the opening of another is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "comment_spans(text)[0] if unprinted is None else unprinted"
+new = "[] if unprinted is None else unprinted"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "the comments of a bare note are printed"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "result.printed = printed_numbers(text, live.comments)"
+new = "result.printed = printed_numbers(text, [])"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a figure in a comment counts among the numbers the PDF prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "Counter(t.text.lstrip(\"-−+\") for"
+new = "Counter(t.text for"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "the sign of a printed number tells it from the same number unsigned"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    shown = _Shown(text, comment_spans(text)[0] if unprinted is None else unprinted)\n    shown.undo_markdown()\n"
+new = "    shown = _Shown(text, comment_spans(text)[0] if unprinted is None else unprinted)\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "an escaped dot (1\\.5) is not the number the page prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "html.unescape(m[0])) for m in ENTITY.finditer(shown.text())])"
+new = "m[0]) for m in ENTITY.finditer(shown.text())])"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+note = "a numeric entity is not the digit the page prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "                \"printed_numbers\": self.printed,\n"
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_cli.py"]
+note = "the check result does not say which numbers the PDF prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notes.py"
+old = "-->((?:(?!<!--).)*?)<!--/valor-->"
+new = "-->(.*?)<!--/valor-->"
+tests = ["tests/test_check_bypasses.py"]
+note = "an anchor swallows a comment, and a line of unclosed anchors costs its square"
 
 [[mutation]]
 task = "p3-12"

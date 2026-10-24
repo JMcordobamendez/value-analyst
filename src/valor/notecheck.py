@@ -11,6 +11,12 @@ and its line; a token that runs across what was claimed and what was not (``2000
 anchored ``120,0``) is nobody's. Nothing here reaches the store or the network: the note and the run
 file are all it reads.
 
+The result also says which numbers the PDF will print of the note (``printed_numbers``, counted by
+their digits): the note read the same way, without the comments (the anchor and table tags among
+them). ``check-pdf`` reads the printed page back and fails on any number that is not in that count, so
+a way of writing a note that ``check-note`` and the printer read differently cannot put a figure in the
+report.
+
 The rules, numbered as the spec numbers them:
 
 1. a table between its anchors equals the table of the run, byte for byte;
@@ -29,6 +35,7 @@ import bisect
 import hashlib
 import html
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -84,6 +91,19 @@ def comment_spans(text: str) -> tuple[list[tuple[int, int]], int | None]:
     return spans, None
 
 
+def printed_numbers(text: str, unprinted: list[tuple[int, int]] | None = None) -> dict[str, int]:
+    """The numbers the PDF prints of ``text``, each counted: the numeric tokens of the note without the
+    spans the printer drops (``unprinted``; by default every comment, paired the way the printer pairs
+    them, from each ``<!--`` to the first ``-->``), read the way ``check_note`` reads it (escapes,
+    entities and link destinations undone). Counted by the digits alone, because a sign can come out of
+    the page glued to a word or apart from it."""
+    shown = _Shown(text, comment_spans(text)[0] if unprinted is None else unprinted)
+    shown.undo_markdown()
+    shown.edit([(m.start(), m.end(), html.unescape(m[0])) for m in ENTITY.finditer(shown.text())])
+    counts = Counter(t.text.lstrip("-−+") for t in numeric_tokens(shown.text()))
+    return dict(sorted(counts.items()))
+
+
 def note_hash(text: str) -> str:
     """The hash the check and the PDF agree on: of the note as text with LF line ends."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -113,6 +133,7 @@ class CheckResult:
     as_of: str = ""
     run_sha256: str = ""  # of the run file the check was made against (the command fills it)
     unregistered_urls: list[str] = field(default_factory=list)  # external URLs no snapshot holds
+    printed: dict[str, int] = field(default_factory=dict)  # the numbers the PDF prints of the note
 
     @property
     def ok(self) -> bool:
@@ -123,6 +144,7 @@ class CheckResult:
                 "run_sha256": self.run_sha256, "engine": self.engine, "run_as_of": self.as_of,
                 "findings": [f.as_dict() for f in self.findings], "counts": self.counts,
                 "external_unregistered": self.unregistered_urls,
+                "printed_numbers": self.printed,
                 "tables": {"matched": self.tables_matched, "missing": self.tables_missing}}
 
 
@@ -159,17 +181,19 @@ class _Text:
 
 
 class _Shown:
-    """The note as the printer shows it: without its comments, and for each character its place in the
-    note (``origin``) and the claim that took it (``owner``; ``None``: nobody's yet)."""
+    """The note as the printer shows it: without what it drops (``unprinted``: the comments), and for
+    each character its place in the note (``origin``) and the claim that took it (``owner``; ``None``:
+    nobody's yet)."""
 
-    def __init__(self, live: _Text):
-        hidden = bytearray(len(live.original))
-        for start, end in live.comments:
+    def __init__(self, original: str, unprinted: list[tuple[int, int]], owner: list[int | None] | None = None,
+                 claims: int = 0):
+        hidden = bytearray(len(original))
+        for start, end in unprinted:
             hidden[start:end] = b"\x01" * (end - start)
         self.origin = [i for i, gone in enumerate(hidden) if not gone]
-        self.chars = [live.original[i] for i in self.origin]
-        self.owner = [live.owner[i] for i in self.origin]
-        self.claims = live.claims
+        self.chars = [original[i] for i in self.origin]
+        self.owner = [owner[i] if owner is not None else None for i in self.origin]
+        self.claims = claims
 
     def text(self) -> str:
         return "".join(self.chars)
@@ -323,7 +347,14 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", line_of(text, live.unclosed), "<!--",
                                        "a comment that is never closed: the PDF prints it and what follows"))
-    shown = _Shown(live)  # invisible: a comment cannot carry a figure, nor part two runs of digits
+    for start, end in live.comments:  # the printer ends it at the first -->: what it swallowed is printed
+        if "<!--" in text[start + 4:end]:
+            result.findings.append(Finding(
+                6, "comment_nested", line_of(text, start), text[start:end][:40],
+                "a comment holds the opening of another (a reference, a table, an anchor): the PDF "
+                "ends it at the first -->, and what follows is printed"))
+    # invisible: a comment cannot carry a figure, nor part two runs of digits
+    shown = _Shown(live.original, live.comments, live.owner, live.claims)
     _hidden_markup(shown, result, text)
     shown.undo_markdown()
     for url in URL.finditer(shown.text()):
@@ -354,6 +385,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
         counts["uncited"] += 1
         result.findings.append(Finding(6, "uncited_number", line_of(text, start), token.text, message))
     result.counts = counts
+    result.printed = printed_numbers(text, live.comments)
     result.findings.sort(key=lambda f: (f.line, f.rule))
     return result
 
