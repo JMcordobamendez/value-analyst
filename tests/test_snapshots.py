@@ -387,3 +387,58 @@ def test_each_write_goes_through_its_own_temporary_file(tmp_path, monkeypatch):
     _write_bytes(tmp_path / "a" / "text.txt", b"two")
     assert len(set(map(str, seen))) == 2 and (tmp_path / "a" / "text.txt").read_bytes() == b"two"
     assert sorted(p.name for p in (tmp_path / "a").iterdir()) == ["text.txt"]
+
+
+# ---- round 3 ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["api_token", "bearer_token", "private_key", "subscription_key", "app_key",
+                                  "consumer_key", "csrf_token", "x-session-token", "private_token",
+                                  "sas_token", "authkey", "x-functions-key", "apikey",
+                                  "Ocp-Apim-Subscription-Key",
+                                  "github_token", "signing_key"])
+def test_any_name_that_ends_in_key_or_token_is_hidden_in_the_url_kept(name):
+    assert check_url(f"https://e.com/doc?page=2&{name}=SUPERSECRET&x=1") == (
+        f"https://e.com/doc?page=2&{name}=<redacted>&x=1")
+
+
+@pytest.mark.parametrize("name", ["sortkey", "monkey", "pageToken", "nextPageToken", "next_page_token",
+                                  "page_token", "continuation_token", "cursor_token"])
+def test_the_short_list_of_benign_names_that_end_in_key_or_token_is_left_alone(name):
+    url = f"https://e.com/doc?{name}=abc"
+    assert check_url(url) == url
+
+
+@pytest.mark.parametrize("url", ["https://e.com/a\udcffb", "https://e.com/\ud800", "https://e.com/?k=\udc80"])
+def test_a_lone_surrogate_in_a_url_is_a_usage_error_not_a_crash(url):
+    with pytest.raises(SnapshotError) as caught:
+        check_url(url)
+    assert caught.value.code == "usage" and "e.com" not in str(caught.value)
+
+
+@pytest.mark.parametrize("url", ["https://user:pa55w0rd/doc", "https://e.com:SUPERSECRET/x"])
+def test_the_error_for_a_bad_port_never_repeats_what_was_typed(url):
+    with pytest.raises(SnapshotError) as caught:
+        check_url(url)
+    assert caught.value.code == "usage"
+    assert "pa55w0rd" not in str(caught.value) and "SUPERSECRET" not in str(caught.value)
+
+
+def test_a_failed_write_leaves_no_temporary_file(tmp_path, monkeypatch):
+    def broken(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", broken)
+    with pytest.raises(OSError):
+        _write_bytes(tmp_path / "s" / "text.txt", b"abc")
+    assert list((tmp_path / "s").iterdir()) == []
+
+
+def test_the_lock_of_a_run_is_the_one_of_its_resolved_path(tmp_path):
+    from valor.snapshots import lock_path
+
+    real = tmp_path / "run.json"
+    real.write_text("{}")
+    link = tmp_path / "link.json"
+    link.symlink_to(real)
+    assert lock_path(link) == lock_path(real) == tmp_path / "run.lock"

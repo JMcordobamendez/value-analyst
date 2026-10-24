@@ -7,6 +7,7 @@ import time
 from datetime import date
 
 import pymupdf
+import pytest
 from run_support import World
 
 import valor.cli
@@ -297,13 +298,15 @@ def test_a_url_that_is_not_http_does_not_leak_its_secret_in_the_error(aapl_world
     assert (code, json.loads(shown)["error"]) == (1, "snapshot_url") and "SUPERSECRET" not in shown
 
 
-def test_a_registration_waits_while_somebody_else_holds_the_lock_of_the_run(aapl_world, tmp_path, capsys):
+@pytest.mark.parametrize("mode", [fcntl.LOCK_EX, fcntl.LOCK_SH])
+def test_a_registration_waits_while_somebody_else_holds_the_lock_of_the_run(aapl_world, tmp_path, capsys,
+                                                                            mode):
     seed(tmp_path)
     run = aapl_world.copy_to(tmp_path)
     before = run.read_text(encoding="utf-8")
     result = []
     with open(run.with_suffix(".lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        fcntl.flock(lock, mode)
         worker = threading.Thread(target=lambda: result.append(
             main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))))
         worker.start()
@@ -313,3 +316,66 @@ def test_a_registration_waits_while_somebody_else_holds_the_lock_of_the_run(aapl
     worker.join(30)
     capsys.readouterr()
     assert result == [0] and len(load_run(run)["snapshots"]) == 1
+
+
+def test_the_run_is_read_after_the_lock_so_an_entry_added_while_waiting_survives(aapl_world, tmp_path,
+                                                                                 capsys):
+    seed(tmp_path)
+    run = aapl_world.copy_to(tmp_path)
+    other = {"id": "web-aaaaaaaaaaaa", "url": "https://e.com/other", "urls": ["https://e.com/other"],
+             "tier": "A", "published": None, "fetched_on": "2026-10-22", "stale": None}
+    result = []
+    with open(run.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        worker = threading.Thread(target=lambda: result.append(
+            main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))))
+        worker.start()
+        time.sleep(1.0)
+        data = load_run(run)
+        data["snapshots"] = [other]  # somebody else registered an entry while the command waits
+        run.write_text(json.dumps(data), encoding="utf-8")
+        fcntl.flock(lock, fcntl.LOCK_UN)
+    worker.join(30)
+    capsys.readouterr()
+    assert result == [0] and sorted(s["url"] for s in load_run(run)["snapshots"]) == sorted(
+        ["https://e.com/other", URL])
+
+
+def test_the_run_file_is_written_while_the_lock_is_still_held(aapl_world, tmp_path, capsys, monkeypatch):
+    seed(tmp_path)
+    run = aapl_world.copy_to(tmp_path)
+    real = valor.cli.write_json
+    held = []
+
+    def write(path, data):
+        with open(run.with_suffix(".lock"), "a") as probe:
+            try:
+                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held.append(False)
+            except BlockingIOError:
+                held.append(True)
+        real(path, data)
+
+    monkeypatch.setattr(valor.cli, "write_json", write)
+    assert main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path)) == 0
+    capsys.readouterr()
+    assert held == [True]
+
+
+def test_a_symlink_to_the_run_waits_on_the_same_lock(aapl_world, tmp_path, capsys):
+    seed(tmp_path)
+    run = aapl_world.copy_to(tmp_path)
+    link = tmp_path / "link.json"
+    link.symlink_to(run)
+    result = []
+    with open(run.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        worker = threading.Thread(target=lambda: result.append(
+            main(["snapshot", URL, "--run", str(link), "--tier", "B"], env=env(tmp_path))))
+        worker.start()
+        time.sleep(1.0)
+        assert worker.is_alive()
+        fcntl.flock(lock, fcntl.LOCK_UN)
+    worker.join(30)
+    capsys.readouterr()
+    assert result == [0]

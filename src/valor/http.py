@@ -51,32 +51,42 @@ def cache_key(url: str) -> str:
 
 
 # One rule for "this parameter is a secret", shared by the log filter and by `valor snapshot`. The
-# name is read after percent-decoding (``api_ke%79`` is ``api_key``) and must be the whole name, not
-# a word inside it: ``api_key``, ``x-api-key``, ``access_token`` and ``Signature`` are hidden,
-# ``sortkey``, ``pageToken`` and ``monkey`` are not.
-_PARAM_NAME = re.compile(r"((?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+)(=|%3[dD])")
+# name is read after percent-decoding (``api_ke%79`` is ``api_key``), lower-cased and without ``_ . -``.
+# The FLOOR: any name that ends in ``key`` or ``token`` is a secret (``api_key``, ``x-api-key``,
+# ``subscription_key``, ``csrf_token``, ``x-functions-key``...), whoever invented it. On top of that, a
+# closed list of other words (``password``, ``secret``, ``sig``, ``signature``, ``auth``...).
+_PARAM_NAME = re.compile(r"(?<![A-Za-z0-9_.\-%])((?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+)(=|%3[dD])")
 _VALUE_END = re.compile(r"[&\s\"']")
 _SECRET_NAMES = frozenset({
-    "key", "apikey", "accesskey", "secretkey", "token", "accesstoken", "authtoken", "idtoken",
-    "refreshtoken", "securitytoken", "sessiontoken", "tokenid", "password", "passwd", "pwd", "secret",
-    "clientsecret", "sig", "signature", "auth", "authorization"})
-_SECRET_ENDINGS = ("apikey", "accesstoken", "securitytoken", "authtoken", "secret", "password", "signature")
+    "password", "passwd", "pwd", "secret", "clientsecret", "sig", "signature", "auth", "authorization",
+    "tokenid"})
+_SECRET_ENDINGS = ("key", "token", "secret", "password", "signature")
+
+# Names that end in ``key`` or ``token`` and are no secret: sort keys and pagination cursors. Only
+# ``valor snapshot`` (the URL it prints and writes into the run file) may let them through, so a
+# page can still be told apart by them; the log filter has NO exceptions (hiding too much in a log
+# costs nothing). Lower-case, without ``_ . -``.
+BENIGN_PARAMETERS = frozenset({
+    "sortkey", "monkey", "pagetoken", "nextpagetoken", "continuationtoken", "cursortoken"})
 
 
-def _is_secret_name(raw_name: str) -> bool:
+def _is_secret_name(raw_name: str, allow: frozenset[str]) -> bool:
     decoded = unquote(raw_name)
     last = re.split(r"[^A-Za-z0-9_.\-]", decoded)[-1]  # ``next%3Fkey`` is the parameter ``key``
     name = re.sub(r"[_.\-]", "", last.lower())
+    if name in allow:
+        return False
     return name in _SECRET_NAMES or name.endswith(_SECRET_ENDINGS)
 
 
-def redact_url_secrets(text: str) -> str:
+def redact_url_secrets(text: str, *, allow: frozenset[str] = frozenset()) -> str:
     """``text`` with the value of every parameter named like a secret replaced by ``<redacted>``,
-    wherever a URL appears in it (query, fragment, or inside another parameter's value)."""
+    wherever a URL appears in it (query, fragment, or inside another parameter's value). ``allow`` are
+    names (lower-case, without ``_ . -``) that are not to be hidden; by default there are none."""
     out: list[str] = []
     pos = 0
     for m in _PARAM_NAME.finditer(text):
-        if m.start() < pos or not _is_secret_name(m.group(1)):
+        if m.start() < pos or not _is_secret_name(m.group(1), allow):
             continue
         end = _VALUE_END.search(text, m.end())
         stop = end.start() if end else len(text)
@@ -90,9 +100,10 @@ def redact_url_secrets(text: str) -> str:
 
 class RedactingFilter(logging.Filter):
     """httpx logs the full URL of every request at INFO, and the Alpha Vantage URL carries the key in
-    its query. Whatever the level somebody sets, the value of a query parameter whose name ends in
-    ``key`` or ``token`` (also percent-encoded after ``%3D``) and anything that looks like an e-mail
-    are hidden. Other parameter names are not recognised."""
+    its query. Whatever the level somebody sets, the value of a parameter whose name ends in ``key`` or
+    ``token`` (``sortkey`` and ``pageToken`` too: no exceptions here), or is ``password``, ``secret``,
+    ``sig``, ``signature``, ``auth``..., is hidden, also percent-encoded (``%3D``, ``api_ke%79``), and
+    so is anything that looks like an e-mail. Other parameter names are not recognised."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         record.msg = redact(redact_url_secrets(record.getMessage()), [])

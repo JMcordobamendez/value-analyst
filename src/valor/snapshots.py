@@ -11,7 +11,6 @@ text (a paywall, a page built by scripts, a scan) is refused: it can be linked, 
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import os
 import re
@@ -25,7 +24,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from valor.documents import DocumentTooLarge, fold_typography, html_to_text
-from valor.http import redact_url_secrets
+from valor.http import BENIGN_PARAMETERS, redact_url_secrets
 from valor.runfile import RunFileError
 from valor.text_encoding import bom_codec
 
@@ -58,22 +57,29 @@ def snapshot_id(raw: bytes) -> str:
 
 def check_url(url: str) -> str:
     """The URL to fetch and to keep: http(s) with a host, no credentials in it, and the value of a
-    query parameter named like a key or a token hidden (the repo's one rule for such a secret). A page
+    query parameter named like a key or a token hidden (the repo's one rule for such a secret: any name
+    that ends in ``key`` or ``token``, except the few benign ones of ``BENIGN_PARAMETERS``). A page
     that needs a key in its address cannot be snapshotted: the key would be stored with it. No error
     repeats the URL: what a person mistyped may well be the secret."""
     if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url):
         raise SnapshotError("usage", "the URL has a space or a control character in it (a line break from "
                                      "an e-mail?)")
     try:
+        url.encode("utf-8")  # a lone surrogate (bytes that are not UTF-8 on the command line) cannot
+    except UnicodeEncodeError:
+        raise SnapshotError("usage", "the URL has characters that are not valid text (bytes that are "
+                                     "not UTF-8?)") from None
+    try:
         parts = urlsplit(url)
         parts.port  # noqa: B018  (raises ValueError for 'e.com:abc' and for a port over 65535)
-    except ValueError as exc:
-        raise SnapshotError("usage", f"the URL is not well formed ({exc})") from exc
+    except ValueError:  # its message repeats what was typed: a password missing its '@host' is a "port"
+        raise SnapshotError("usage", "the URL is not well formed (a port that is not a number, an "
+                                     "unclosed '[', ...)") from None
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise SnapshotError("snapshot_url", "the URL is not an http(s) URL with a host")
     if parts.username is not None or parts.password is not None:
         raise SnapshotError("snapshot_url", "the URL carries a user name or password: leave them out")
-    return redact_url_secrets(url)
+    return redact_url_secrets(url, allow=BENIGN_PARAMETERS)
 
 
 def parse_published(text: str | None) -> date | None:
@@ -193,11 +199,20 @@ def register(run: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
     return {**run, "snapshots": sorted([*kept, _merged(old, entry) if old else entry], key=lambda s: s["id"])}
 
 
+def lock_path(run_path: Path) -> Path:
+    """The lock file of a run: beside the file the run path leads to (a symbolic link is followed, so
+    two paths to the same run share one lock). ``<run>.lock`` stays there after use: it is empty and
+    harmless, and removing it while somebody waits on it would split the lock in two."""
+    return run_path.resolve().with_suffix(".lock")
+
+
 @contextmanager
 def locked(run_path: Path) -> Iterator[None]:
-    """Hold the lock of a run file (``<run>.lock``) while its snapshots are read, changed and written
+    """Hold the lock of a run file (``lock_path``) while its snapshots are read, changed and written
     back, so that several ``valor snapshot`` at once cannot overwrite one another's entry."""
-    with open(run_path.with_suffix(".lock"), "a") as handle:
+    import fcntl  # POSIX only: imported here so that the rest of valor still imports elsewhere
+
+    with open(lock_path(run_path), "a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
             yield
