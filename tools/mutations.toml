@@ -7562,7 +7562,7 @@ note = "a URL a snapshot holds is listed as unregistered"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "    stored = {s.get(\"url\") for s in run.get(\"snapshots\", [])}\n"
+old = "    stored = {url for s in run.get(\"snapshots\", []) for url in (s.get(\"url\"), *_addresses(s))}\n"
 new = "    stored = set()\n"
 tests = ["tests/test_notecheck.py"]
 note = "the snapshots of the run are not looked at"
