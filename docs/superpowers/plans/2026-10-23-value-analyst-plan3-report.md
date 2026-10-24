@@ -4,7 +4,7 @@
 
 **Goal:** Dejar hechas, deterministas y sin red al leer, las piezas que separan unas tablas del motor de un informe entregable: `valor render-note` (las referencias `{{valor:…}}` de una nota se vuelven cifras del motor con su marca y un ancla invisible), `valor check-note` (cada número de la nota es del motor, está citado, está marcado como externo o no necesita fuente; todo lo demás falla), `valor snapshot` (la fuente web que una nota puede citar), la lista de overrides en vigor como tabla del motor (la Ficha) y el informe en PDF (`valor render-pdf` y `valor check-pdf`, con WeasyPrint según `docs/decisions/0004-weasyprint.md`). Además cierra los siete pendientes que la revisión final del Plan 2 dejó apuntados para este plan.
 
-**Architecture:** Sobre el paquete `valor` de los Planes 1 y 2. El motor escribe, junto a la nota, un **fichero de corrida** (`<nota>.json`, `report-tables --run`) con lo que dijo en esa corrida: las tablas tal cual, cada cifra que una frase puede citar con su año, los documentos guardados con el hash de su texto y las instantáneas web. Los cuatro comandos nuevos leen solo ese fichero y la nota (comandos «de ficheros»: sin almacén y sin el User-Agent de la SEC), así que una nota se comprueba contra las cifras con que se escribió aunque el almacén haya cambiado después. `notes` renderiza, `tokens` y `notecheck` clasifican los números, `citations` verifica las citas literales, `snapshots` guarda las páginas web, `pdfreport` maqueta (HTML con hoja de estilos fija, impreso con WeasyPrint y tipografía empaquetada), `pdfmap` lee el PDF (PyMuPDF) y `pdfcheck` lo juzga. El hash de la nota comprobada viaja dentro del PDF: el PDF no puede llevar un número que las comprobaciones no vieran. Para que ninguna tabla se parta entre páginas, el motor parte las que no caben (`report.paged`) y el maquetador pone las anchas en páginas apaisadas.
+**Architecture:** Sobre el paquete `valor` de los Planes 1 y 2. El motor escribe, junto a la nota, un **fichero de corrida** (`<nota>.json`, `report-tables --run`) con lo que dijo en esa corrida: las tablas tal cual, cada cifra que una frase puede citar con su año, los documentos guardados con el hash de su texto y las instantáneas web. Los cuatro comandos nuevos leen solo ese fichero y la nota (comandos «de ficheros»: sin almacén y sin el User-Agent de la SEC), así que una nota se comprueba contra las cifras con que se escribió aunque el almacén haya cambiado después. `notes` renderiza, `tokens` y `notecheck` clasifican los números, `citations` verifica las citas literales, `snapshots` guarda las páginas web, `pdfreport` maqueta (HTML con hoja de estilos fija, impreso con WeasyPrint y tipografía empaquetada), `pdfmap` lee el PDF (PyMuPDF) y `pdfcheck` lo juzga. El hash de la nota comprobada viaja dentro del PDF, y `check-pdf` vuelve a leer los números de la página con el tokenizador de `check-note` y los compara con los que `check-note` contó que se imprimen: el PDF no puede llevar un número que las comprobaciones no vieran, ni aunque `check-note` y la impresora lean la nota de forma distinta. Para que ninguna tabla se parta entre páginas, el motor parte las que no caben (`report.paged`) y el maquetador pone las anchas en páginas apaisadas.
 
 **Tech Stack:** el de los Planes 1 y 2 (Python >= 3.11, `httpx`, `lxml`, SQLite, `pytest`, `ruff`) más tres dependencias de ejecución nuevas, todas en la Task 12 o la 14: `weasyprint>=70,<71`, `pymupdf>=2,<3` (hasta ahora solo en el extra `spikes`) y `markdown-it-py>=3`; y la tipografía DejaVu Sans 2.37, empaquetada en `src/valor/data/fonts/`. WeasyPrint necesita Pango en la máquina.
 
@@ -12,9 +12,9 @@
 
 **Lo que este plan no hace.** No planifica la skill ni la investigación cualitativa ni el interrogatorio (Plan 4): solo deja los comandos que la skill llama, con las interfaces de la spec. Tampoco la revisión visual del PDF (es de la skill: renderiza cada página a PNG y la mira), ni nada de IFRS/ESEF (Plan 5), ni el módulo de Hermes. «Lo que este plan deja fuera, y quién lo recoge» está al final.
 
-**Cómo se ha comprobado este plan.** Cada tarea se **reejecutó tal como está escrita** sobre una copia limpia del código que dejan las anteriores: se aplicaron los pasos «Fichero…», «sustituye… por…» y «añade al final…» con un programa, se corrieron las pruebas de la tarea (los pasos «que fallan» fallan por la razón que dice el texto y los demás pasan), `ruff check` salió limpio, y el árbol resultante se comparó fichero a fichero con el que se había usado para redactar. Con el texto ya ensamblado se repitió de punta a punta: las diecisiete tareas aplicadas en orden con el mismo programa sobre una copia limpia de `main` (`3cb11d2`) dieron un árbol idéntico (salvo el orden de las filas de `tools/mutations.toml`, que son las mismas), `ruff` limpio y la suite completa en verde con `VALOR_REQUIRE_GOLDEN=1` (2781 pruebas). Después se corrió `tools/mutate.py` con las filas de la tarea: **ninguna sobrevive**, y las pocas que mueren por una excepción y no por una aserción (lo que la Task 1 permite ver) están nombradas en el paso de mutaciones de su tarea, con la razón. Lo único que no se demostró aquí: (a) la suite en otra máquina (la medida de páginas depende de que DejaVu Sans sea la 2.37, y la Task 14 lo comprueba con `sha256sum` antes de seguir) y (b) una versión de WeasyPrint distinta de la 70.x. Quien obtenga otra cifra no la da por buena ni toca el código para que coincida: lee el hallazgo.
+**Cómo se ha comprobado este plan.** Cada tarea se **reejecutó tal como está escrita** sobre una copia limpia del código que dejan las anteriores: se aplicaron los pasos «Fichero…», «sustituye… por…» y «añade al final…» con un programa, se corrieron las pruebas de la tarea (los pasos «que fallan» fallan por la razón que dice el texto y los demás pasan), `ruff check` salió limpio, y el árbol resultante se comparó fichero a fichero con el que se había usado para redactar. Con el texto ya ensamblado se repitió de punta a punta: las diecisiete tareas aplicadas en orden con el mismo programa sobre una copia limpia de `main` (`3cb11d2`) dieron un árbol idéntico (salvo el orden de las filas de `tools/mutations.toml`, que son las mismas), `ruff` limpio y la suite completa en verde con `VALOR_REQUIRE_GOLDEN=1` (2837 pruebas). Después se corrió `tools/mutate.py` con las filas de la tarea: **ninguna sobrevive**, y las pocas que mueren por una excepción y no por una aserción (lo que la Task 1 permite ver) están nombradas en el paso de mutaciones de su tarea, con la razón. Lo único que no se demostró aquí: (a) la suite en otra máquina (la medida de páginas depende de que DejaVu Sans sea la 2.37, y la Task 14 lo comprueba con `sha256sum` antes de seguir) y (b) una versión de WeasyPrint distinta de la 70.x. Quien obtenga otra cifra no la da por buena ni toca el código para que coincida: lee el hallazgo. El plan se ha enmendado dos veces tras otras tantas revisiones ciegas; lo que encontraron (un comentario que se cierra donde `check-note` no lo cierra, una raya sin espacios en una cita, una clave larga que se sale de la página, un nombre pegado a una cifra) tiene cada uno su prueba, que falla sin el arreglo, y su fila de mutación. La segunda enmienda añadió además una segunda puerta para los números en `check-pdf`, que se vio fallar contra una `check-note` ciega a propósito y se probó contra los PDF de las cuatro empresas doradas (de ahí que una celda solo pueda partir palabras largas sin cifras, Task 14).
 
-**Cómo se cuentan las pruebas.** La base es **2382**: `VALOR_REQUIRE_GOLDEN=1 .venv/bin/pytest -q -p no:cacheprovider` sobre `main` (`3cb11d2`). Los pasos que corren la suite entera dicen «ningún `failed`» y no una cifra, porque el número cambia con cada tarea que se inserte o se reordene; el recuento final del plan, tras la Task 17, es 2781 (suma de los `def test_` nuevos y las filas de `parametrize`; lo que un paso «sustituye» suma 0).
+**Cómo se cuentan las pruebas.** La base es **2382**: `VALOR_REQUIRE_GOLDEN=1 .venv/bin/pytest -q -p no:cacheprovider` sobre `main` (`3cb11d2`). Los pasos que corren la suite entera dicen «ningún `failed`» y no una cifra, porque el número cambia con cada tarea que se inserte o se reordene; el recuento final del plan, tras la Task 17, es 2837 (suma de los `def test_` nuevos y las filas de `parametrize`; lo que un paso «sustituye» suma 0).
 
 **Pasos solo del controlador.** Ninguno. Este plan no necesita red: los datos dorados (Apple, Coca-Cola, Walmart y Micron) ya están congelados en `tests/golden/` desde el Plan 2, y las páginas web de las pruebas son texto escrito dentro de las propias pruebas y sembrado en la caché. El implementador **no usa la red y no abre `~/.config/valor/config.toml`**.
 
@@ -48,7 +48,7 @@ Todas las tareas las cumplen implícitamente; las de los Planes 1 y 2 siguen vig
 - **Los comandos de ficheros** (`render-note`, `check-note`, `snapshot`, `render-pdf`, `check-pdf`) no abren el almacén ni exigen el User-Agent de la SEC. Los errores son JSON por stdout con la forma que ya usa `cli` (`{"error": <código>, "message": …}` más campos propios) y códigos estables; la salida es 1 si hay hallazgos.
 - **El PDF entregado es `<Empresa> (<TICKER>) <AAAA-MM-DD>.pdf` junto a la nota**; el comando lo escribe al lado de la nota con ese nombre.
 - **Una cifra del motor tecleada a mano falla aunque sea correcta:** la cifra tiene que venir de una referencia o de una tabla pegada sin cambios.
-- **Nada que `check-note` no vio llega al PDF, por ninguna puerta:** ni un número tecleado o inventado (también el que se cuela pegado a letras o a una marca de pie), ni una cita sin comprobar, ni una imagen o una entidad que escribe cifras sin que nadie las lea, ni una corrida que no es la que se comprobó, ni un juicio (override) que las cifras llevan y la Ficha calla. Cada una de esas puertas tiene su prueba y su fila de mutación.
+- **Nada que `check-note` no vio llega al PDF, y si llegara, `check-pdf` lo ve:** ni un número tecleado o inventado (también el que se cuela pegado a letras o a una marca de pie, o dentro de un comentario que la impresora cierra donde `check-note` no lo cierra), ni una cita sin comprobar, ni una imagen o una entidad que escribe cifras sin que nadie las lea, ni una corrida que no es la que se comprobó, ni un juicio (override) que las cifras llevan y la Ficha calla. Cada una de esas puertas tiene su prueba y su fila de mutación. Y hay una segunda puerta que no depende de la primera: `check-pdf` lee el texto del PDF y falla (`pdf_number_unowned`) con cualquier número que la nota no muestra, tantas veces como lo muestra, según lo que `check-note` contó a partir de la nota y de la corrida (nunca del PDF); sus pruebas dejan ciego a `check-note` a propósito y comprueban que el PDF se rechaza igual.
 
 ## Decisiones fuera de la spec (o que la precisan)
 
@@ -72,6 +72,8 @@ Cada tarea detalla las suyas en su cabecera; estas son las que cambian algo que 
 
 16. **`check-note` exige las tablas que la corrida marca como obligatorias** (`summary_figures` y, si hay, `overrides`; Task 9 y Task 11, `table_required`). La spec no dice cuáles son; sin ellas se imprimiría un informe sin las cifras clave o sin la lista de juicios.
 17. **`check.json` guarda el hash de la corrida y la lista de URL externas que ninguna instantánea guarda** (Task 11). El primero ata la comprobación a la corrida (`run_changed_since_check` en `render-pdf` y en `check-pdf`); la segunda es para que la skill juzgue la fuente, porque el motor no puede.
+18. **`check-pdf` es una segunda puerta para los números (Tasks 11 y 15).** `check-note` y la impresora leen la nota cada uno a su manera, y cada hueco que se ha encontrado era una diferencia entre las dos lecturas (un comentario que abre antes de un ancla, una entidad, una imagen). Para no depender de que no haya otra, `check-note` guarda en `check.json` los números que la nota imprime (`printed_numbers`: los de la nota sin los comentarios que él da por ocultos ni las etiquetas de ancla y de tabla, contados por sus dígitos) y `check-pdf` exige que cada número del texto del PDF, salvo el pie, esté ahí tantas veces como se imprime. Un `check.json` sin ese campo es `note_not_checked`; una imagen en el PDF es `pdf_image_found`. Residuos conocidos, todos del lado seguro, en «Lo que este plan deja fuera».
+19. **Un comentario que abre antes de un ancla o de una tabla es un hallazgo (`comment_nested`, Task 11).** La impresora cierra un comentario en el primer `-->`; `check-note` lo cerraba en el último, tras reclamar las anclas. Un comentario de borrador con una referencia dentro dejaba pasar a la página lo que viniera después del ancla. Ahora cualquier `<!--` dentro de un comentario falla, y los comentarios se ocultan antes de buscar citas y marcadores externos.
 
 ## Review Focus
 
@@ -82,7 +84,7 @@ Siete entradas que la spec implica, que ninguna tarea de «camino feliz» ejerci
 3. **Una nota vacía, sin «Resumen» o con solo el resumen es un error con nombre, no una traza.** El primer borrador de una nota, o una a la que se le ha borrado la sección, llega a `render-pdf` (Task 14: `test_a_note_that_cannot_be_a_report_is_an_error_not_a_crash` y `test_a_note_without_a_summary_or_without_a_report_is_an_error_not_a_crash`).
 4. **El contacto de la SEC no se envía a una web cualquiera.** El User-Agent de la SEC lleva el correo de Josemi; si `snapshot` lo reutilizara, cada página citada lo recibiría, y un sitio que se niega a servir al motor tiene que decirse (Task 12: `test_a_site_that_refuses_is_said_so_and_never_gets_the_sec_contact`).
 5. **Volver a ejecutar `report-tables --run` sobre la corrida de otra empresa no la pisa.** Es el error de una ruta equivocada: la corrida de otra nota se perdería con sus instantáneas registradas (Task 9: `test_a_run_file_of_another_company_is_not_overwritten`).
-6. **Lo que `check-note` no leyó no se imprime, aunque el comprobador sea correcto.** Una imagen o una entidad numérica pintan cifras que nadie leyó (Task 11: `test_a_picture_and_a_numeric_entity_are_findings_but_not_inside_a_comment`; Task 14: `test_a_picture_and_an_entity_of_the_note_reach_the_page_as_the_text_that_was_typed` y `test_the_pdf_takes_nothing_from_the_network`), y una corrida regenerada o con una instantánea nueva cambia lo que la nota podía citar (Task 14: `test_a_run_file_made_again_after_the_check_is_not_printed`; Task 15: `test_a_run_file_changed_after_the_check_blocks_the_delivery`).
+6. **Lo que `check-note` no leyó no se imprime, aunque el comprobador sea correcto.** Una imagen o una entidad numérica pintan cifras que nadie leyó (Task 11: `test_a_picture_and_a_numeric_entity_are_findings_but_not_inside_a_comment` y `test_a_comment_that_swallows_a_reference_is_a_finding`; Task 15: `test_what_check_note_misread_is_stopped_at_the_pdf_even_when_check_note_is_blind`; Task 14: `test_a_picture_and_an_entity_of_the_note_reach_the_page_as_the_text_that_was_typed` y `test_the_pdf_takes_nothing_from_the_network`), y una corrida regenerada o con una instantánea nueva cambia lo que la nota podía citar (Task 14: `test_a_run_file_made_again_after_the_check_is_not_printed`; Task 15: `test_a_run_file_changed_after_the_check_blocks_the_delivery`).
 7. **La Ficha no calla un juicio que las cifras aún llevan.** `valor override remove` solo surte efecto en el siguiente `fetch`; hasta entonces el override retirado sale marcado como tal (Task 17: `test_a_retired_override_is_not_hidden_while_figures_still_carry_it`), y una nota sin la tabla de overrides no pasa (Task 11: `test_a_table_the_run_requires_cannot_be_left_out_of_the_note`).
 
 ## Estado tras el Plan 2
@@ -119,7 +121,7 @@ Todo lo nuevo vive en `src/valor/` salvo las herramientas y las pruebas. La colu
 | `tests/test_pdf_golden.py`, `tests/test_report_e2e.py`, `docs/decisions/0007-pdf-report-contract.md`, `README.md` | la prueba de aceptación sobre cuatro empresas, el contrato que lee la skill y la documentación | 16 |
 | `report.py` (`overrides_tables`), `cli.py` (`_overrides_in_force`) | la tabla `overrides`: los overrides en vigor con su efecto y su justificación, para la Ficha | 17 |
 | `pyproject.toml` | dependencias (`weasyprint`, `pymupdf`, `markdown-it-py`) y la tipografía como datos del paquete | 12, 14 |
-| `tools/mutations.toml` | filas `p3-1` a `p3-17` (221 al final), solo se añade | todas |
+| `tools/mutations.toml` | filas `p3-1` a `p3-17` (252 al final), solo se añade | todas |
 
 **Orden y paralelismo.** El orden numérico es el validado. Cadena de `calc`/`latest`/`report`: 3, 4, 5, 6, 7, 8 (comparten ficheros; 4, 5 y 6 son disjuntas entre sí tras la 3, pero se validaron en este orden, así que quien las paralelice corre la suite completa al unir). Independientes de todo: 1 y 2. La 9 espera a la 8. Después, 10 y 12 pueden ir a la vez (se unen en `cli.py`); 11 espera a la 10; 13 espera a la 11 y a la 12; 14 espera a la 11 y a la 12; 15 espera a la 14; 16 espera a todas las anteriores salvo la 17. La 17 (la lista de overrides) solo necesita la 11 y la 14 (su última prueba imprime la tabla): puede ir a la vez que 12 a 16 y se une a mano en `report.py` y `cli.py`; las pruebas de la 16 pasan con ella y sin ella.
 
@@ -4958,18 +4960,21 @@ def test_a_sign_a_unit_and_the_digits_after_the_comma_are_kept():
 
 @pytest.mark.parametrize("text, year", [
     ("en 2050", True), ("en 2023", True), ("en 1990", True), ("en 2100", True),
-    ("en 1989", False), ("en 2101", False),
+    ("en 1989", False), ("en 2101", False), ("en FY2023", True),
     ("2.050 M€", False),                      # an amount: a separator and a unit
     ("1.998", False),                         # an amount with a thousands mark
     ("2050 M€", False), ("2023,5", False), ("-2023", False),
+    ("2000\u00a0M€", False), ("2000\u202fM€", False), ("2000\u00a0%", False),  # a no-break space is a space
+    ("2000 m€", False), ("2000 MM USD", False), ("2000 mn", False),
 ])
 def test_only_a_bare_four_digit_integer_between_1990_and_2100_is_a_year(text, year):
     (token,) = numeric_tokens(text)
     assert token.is_year is year
 
 
-@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el trimestre Q3", "COVID-19",
-                                  "http://x.org/a1b2"])
+@pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el 10-Q", "el trimestre Q3", "COVID-19",
+                                  "http://x.org/a1b2", "H2O y H-1B y S-1", "el FY23", "### overrides_1",
+                                  "### latest_ltm_2", "el COVID-19 en Q3"])
 def test_names_that_contain_digits_are_not_numbers(text):
     assert [t.text for t in numeric_tokens(text) if t.text != "2023"] == []
 
@@ -4978,6 +4983,10 @@ def test_names_that_contain_digits_are_not_numbers(text):
     ("una deuda de 12B USD", ["12"]), ("subió 30bps", ["30"]), ("unos 15pp", ["15"]),
     ("250MM de ventas", ["250"]), ("$12K", ["12"]), ("la red 5G", ["5"]), ("a 30-day", ["30"]),
     ("12B y 7M", ["12", "7"]),
+    # the same thing from the other side: what is before the figure does not hide it
+    ("_394.328 M€_ de ventas", ["394.328"]), ("__12 %__", ["12"]), ("Deuda USD394 millones", ["394"]),
+    ("ROCE42,7 %", ["42,7"]), ("margen-45 %", ["-45"]), ("ROCE-45%", ["-45"]), ("top-10 %", ["-10"]),
+    ("394-MM", ["394"]), ("12-M", ["12"]), ("SP500", ["500"]),
 ])
 def test_digits_touching_letters_are_still_a_number(text, found):
     assert [t.text for t in numeric_tokens(text)] == found
@@ -5017,6 +5026,9 @@ def test_a_place_or_an_order_is_not_an_amount_but_only_up_to_two_digits():
     ("El margen subió 15 puntos.", ["15"]),
     ("Mira 5 empresas y 7 criterios nuevos de Graham.", ["5"]),
     ("Ingresos [4500] M€ y [99].", ["4500", "99"]),  # no footnote has those numbers
+    ("La parte 40 % del negocio.", ["40"]),  # a label or a page frees no amount: a unit follows it
+    ("En la nota 12 M€ de deuda.", ["12"]), ("Sección 87 %.", ["87"]), ("Apartado 3 mil millones.", ["3"]),
+    ("En la página 394328 millones.", ["394328"]), ("Mira p. 394328 y págs. 12345.", ["394328", "12345"]),
     ("El ROCE fue [42].", ["42"]),
     ("450. El resto.", ["450"]),
 ])
@@ -5040,7 +5052,7 @@ import copy
 import pytest
 from test_references import stubs
 
-from valor.notecheck import CHECK_FORMAT, check_note, note_hash
+from valor.notecheck import CHECK_FORMAT, check_note, note_hash, printed_numbers
 from valor.notes import render_note
 from valor.references import build_references
 
@@ -5248,6 +5260,50 @@ def test_numbers_hidden_in_comments_and_urls_do_not_count_but_do_not_hide_others
     assert codes(text) == [("uncited_number", 2, "7,7")]
 
 
+def test_a_comment_that_swallows_a_reference_is_a_finding():
+    text = render_note("<!-- draft: {{valor:line.revenue:2023}}; ROCE del 87,3 % -->\n", run()).text
+    assert [c for c, _, _ in codes(text)] == ["comment_nested"]
+    # the PDF ends that comment at the anchor's first --> and prints the figures that follow it:
+    # none of them is among the numbers the result says the PDF will print
+    assert check_note(text, run()).printed == {}
+
+
+def test_a_comment_that_swallows_a_table_is_a_finding():
+    text = f"<!-- borrador\n\n{TABLE}\n\ncon un ROCE del 87,3 % -->\n"
+    assert [c for c, _, _ in codes(text)] == ["comment_nested"]
+    assert [c for c, _, _ in codes("<!-- a <!-- b -->\n")] == ["comment_nested"]
+    assert codes("<!-- a -->\nTexto <!-- b -->\n") == []
+
+
+def test_a_marker_inside_a_comment_covers_nothing():
+    text = "Margen operativo 45 % <!-- [externa, no verificada: https://example.com/x] -->\n"
+    assert codes(text) == [("uncited_number", 1, "45")]
+    assert check_note(text, run()).counts["external_markers"] == 0
+
+
+def test_the_result_counts_the_numbers_the_pdf_prints_and_not_those_of_tags_and_comments():
+    source = ("# Apple\n\nLas ventas de 2023 fueron {{valor:line.revenue:2023}} (p. 7).\n\n"
+              "<!-- nota 99 -->\n\n{{valor-table:summary_figures}}\n")
+    result = check_note(render_note(source, run()).text, run())
+    assert result.ok
+    # 2023 once: the anchor's @2023 is a tag; 120,0 twice (the anchor and the table), 99 not at all
+    assert result.printed == {"120,0": 2, "2023": 1, "30,0": 1, "7": 1}
+    assert result.as_dict()["printed_numbers"] == result.printed
+
+
+def test_the_tags_of_a_table_are_not_printed_but_its_rows_are():
+    block = "<!-- valor-table:fy_2023 -->\n**Cifras**\n\n| Ventas | 120,0 |\n<!-- /valor-table:fy_2023 -->"
+    held = {**run(), "tables": {"fy_2023": block}, "order": ["fy_2023"]}
+    assert check_note(block + "\n", held).printed == {"120,0": 1}
+
+
+def test_printed_numbers_pairs_comments_as_the_printer_does_and_undoes_the_escapes():
+    assert printed_numbers("a 1,5 <!-- 2,5 --> b 3\\.5\n") == {"1,5": 1, "3.5": 1}
+    # from each <!-- to the first -->: what is left of this one is " 5 -->", and the 5 is printed
+    assert printed_numbers("<!-- a <!-- 4 --> 5 -->") == {"5": 1}
+    assert printed_numbers("margen -45 % y 45 y +7") == {"45": 2, "7": 1}  # by the digits alone
+
+
 def test_an_external_figure_with_its_url_covers_its_own_sentence_only():
     text = ("La cuota es del 31 % según el mercado [externa, no verificada: https://example.com/x]. "
             "Y 12 tiendas más.\n")
@@ -5352,6 +5408,7 @@ def test_a_rendered_note_passes_and_the_result_is_saved_beside_the_run(aapl_worl
     saved = json.loads((tmp_path / f"{run.stem}.check.json").read_text(encoding="utf-8"))
     assert code == 0 and out["ok"] is True and out["check"] == str(tmp_path / f"{run.stem}.check.json")
     assert saved["ok"] is True and saved["findings"] == []
+    assert saved["printed_numbers"] and out["printed_numbers"] == saved["printed_numbers"]
     others = [name for name in aapl_world.run["order"] if name != "summary_figures"]
     assert saved["tables"] == {"matched": ["summary_figures"], "missing": others} and others
     assert saved["note_sha256"] == out["note_sha256"] and saved["format"] == "valor-check/1"
@@ -5449,10 +5506,11 @@ are allowed by pattern (spec, rule 5): dates, page numbers, the numbers of the t
 year, which is only a bare four-digit integer between 1990 and 2100 with no separator and no unit
 (``2.050 M€`` and ``1.998`` are amounts, not years).
 
-A run of digits is a number whatever letters touch it (``12B``, ``30bps``, ``250MM``, ``$12K``): the
-names that hold digits are told apart by what is before them (``Q3``, ``COVID-19``), by the form they
-close (``10-K``) or by a pattern that names them (``Item 1A``, ``1.º``). Every allowed pattern frees
-the number it names and nothing else of its phrase or of its line.
+A run of digits is a number whatever letters touch it, before or after (``12B``, ``30bps``, ``250MM``,
+``$12K``, ``USD394``, ``_394.328 M€_``): the names that hold digits are told apart by a short bare
+number that closes a name (``Q3``, ``H2O``, ``COVID-19``, ``overrides_1``), by the form they close
+(``10-K``) or by a pattern that names them (``Item 1A``, ``1.º``). Every allowed pattern frees the
+number it names and nothing else of its phrase or of its line.
 """
 
 from __future__ import annotations
@@ -5465,21 +5523,26 @@ YEAR_MIN, YEAR_MAX = 1990, 2100
 MONTHS = ("enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|"
           "diciembre")
 # What may follow a number to make it an amount (a unit) rather than a bare count or year.
-UNIT = (r"(?:%|x(?![A-Za-z])|M€|M(?![A-Za-z])|mm(?![A-Za-z])|bn(?![A-Za-z])|k(?![A-Za-z])|€|\$|£|"
-        r"USD|EUR|GBP|CHF|GBX|JPY|millones|miles|mil(?![A-Za-z])|veces)")
+UNIT = (r"(?:%|x(?![A-Za-z])|[Mm]€|M(?![A-Za-z])|MM(?![A-Za-z])|[Mm]n(?![A-Za-z])|mm(?![A-Za-z])|"
+        r"bn(?![A-Za-z])|k(?![A-Za-z])|€|\$|£|USD|EUR|GBP|CHF|GBX|JPY|millones|miles|mil(?![A-Za-z])|"
+        r"veces)")
 NUMBER = re.compile(
     r"""
-    (?<![\w.,])(?<![A-Za-z]-)           # not inside a word, another number or COVID-19
+    (?<![.,\d])                         # not the tail of another number (a letter before is judged below)
     (?P<sign>[-−+]?)
     (?P<body>\d{1,3}(?:\.\d{3})+(?:,\d+)?   # 1.234.567,8 and 1.998
             |\d+,\d+                            # 12,5
             |\d+\.\d+                           # 12.5
             |\d+)
-    (?!-[A-Z]{1,2}\b)                    # 10-K, 20-F: a form, not an amount
+    (?!-(?:K|Q|F|KT)\b)                  # 10-K, 10-Q, 20-F: a form, not an amount
     (?!\d)                              # the whole run of digits, whatever letters follow it
     """, re.X)
 THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
-UNIT_AFTER = re.compile(rf"[ \t]?({UNIT})")
+# A name that ends in digits (Q3, H2O, COVID-19, overrides_1): one letter, or a letter and a dash or an
+# underscore, right before the number. The underscore alone is the italic of Markdown (``_394 M€_``).
+NAMED = re.compile(r"(?:[^\W\d_]|[^\W\d_][-_])\Z")
+# A unit follows its figure after a space, a tab or a no-break space (the thin one included).
+UNIT_AFTER = re.compile(rf"[ \t\u00a0\u202f]?({UNIT})")
 
 
 @dataclass(frozen=True)
@@ -5520,6 +5583,9 @@ def numeric_tokens(text: str) -> list[Token]:
     for m in NUMBER.finditer(text):
         value, places, grouped = parse_number(m["body"])
         unit = UNIT_AFTER.match(text, m.end())
+        if NAMED.search(text, max(0, m.start() - 2), m.start()) and not (
+                unit or places or grouped or len(m["body"]) > 2):
+            continue  # a short bare number that closes a name: Q3, H2O, COVID-19 (USD394 is an amount)
         negative = m["sign"] in ("-", "−")
         found.append(Token(m.start(), m.end(), m[0], -value if negative else value, places, grouped,
                            unit[1] if unit else ""))
@@ -5543,7 +5609,8 @@ LABELS = (r"(?i)\b(?:clase|class|[ií]tem|item|parte|part|nota|note|apartado|sec
 ALLOWED = {
     "date": [r"\b\d{4}-\d{2}-\d{2}\b", r"\b\d{1,2}/\d{1,2}/\d{2,4}\b",
              rf"\b\d{{1,2}} de (?:{MONTHS})\b"],
-    "page": [r"\bpp?\. ?(\d+(?:[-–]\d+)?)", r"\bpágs?\. ?(\d+(?:[-–]\d+)?)", r"\bpágina (\d+)"],
+    "page": [r"\bpp?\. ?(\d{1,4}(?:[-–]\d{1,4})?)", r"\bpágs?\. ?(\d{1,4}(?:[-–]\d{1,4})?)",
+             r"\bpágina (\d{1,4})"],
     "template": [*TEMPLATE_NUMBERS, r"(?m)^#{1,6} +(\d{1,2})\.", r"(?m)^[ \t]*(\d{1,2})[.)] "],
     "label": [*LABELS],
 }
@@ -5553,10 +5620,16 @@ FOOTNOTE = re.compile(r"\[(\d{1,2})\]")
 FOOTNOTE_LINE = re.compile(r"(?m)^[ \t]*(?:[-*][ \t]+)?\[(\d{1,2})\]")
 
 
+# A place or a page is not an amount: «la nota 12 M€ de deuda» and «sección 87 %» borrow the words of a label.
+NO_UNIT_AFTER = ("page", "label")
+
+
 def allowed_spans(text: str) -> list[tuple[int, int, str]]:
-    """``(start, end, kind)`` of what needs no source. A pattern with a group frees that group only."""
+    """``(start, end, kind)`` of what needs no source. A pattern with a group frees that group only, and
+    a page or a label frees nothing that a unit follows."""
     found = [(*m.span(1 if p.groups else 0), kind)
-             for kind, patterns in ALLOWED_RE.items() for p in patterns for m in p.finditer(text)]
+             for kind, patterns in ALLOWED_RE.items() for p in patterns for m in p.finditer(text)
+             if not (kind in NO_UNIT_AFTER and UNIT_AFTER.match(text, m.end(1 if p.groups else 0)))]
     defined = {m[1] for m in FOOTNOTE_LINE.finditer(text)}
     found += [(*m.span(1), "template") for m in FOOTNOTE.finditer(text) if m[1] in defined]
     return sorted(found)
@@ -5574,6 +5647,11 @@ external), and every numeric token still left is classified: allowed by pattern,
 failure with the token and its line. Nothing here reaches the store or the network: the note and the
 run file are all it reads.
 
+The result also says which numbers the PDF will print of the note (``printed_numbers``, counted): the
+note without the comments and the anchor tags that the PDF drops, and nothing else. ``check-pdf``
+reads the printed page back and fails on any number that is not in that count, so a way of writing a
+note that ``check-note`` and the printer read differently cannot put a figure in the report.
+
 The rules, numbered as the spec numbers them:
 
 1. a table between its anchors equals the table of the run, byte for byte;
@@ -5589,6 +5667,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -5610,11 +5689,26 @@ SENTENCE_END = re.compile(r"[.!?](?=\s)")
 NET_PREFIX = "Caja neta"
 IMAGE = re.compile(r"!\[[^\]\n]*\](?:\(|\[)")  # ![alt](url) and ![alt][ref]
 ENTITY = re.compile(r"&#(?:[0-9]+|[xX][0-9a-fA-F]+);")  # a numeric character reference
+ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")  # a Markdown backslash escape: the PDF prints the character alone
 
 
 def note_hash(text: str) -> str:
     """The hash the check and the PDF agree on: of the note as text with LF line ends."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def printed_numbers(text: str, unprinted: list[tuple[int, int]] | None = None) -> dict[str, int]:
+    """The numbers the PDF prints of ``text``, each counted: the numeric tokens of the note without the
+    spans the printer drops (``unprinted``; by default every comment, paired the way the printer pairs
+    them, from each ``<!--`` to the first ``-->``) and with the Markdown escapes undone. Counted by the
+    digits alone, because a sign can come out of the page glued to a word or apart from it."""
+    chars = list(text)
+    for start, end in unprinted if unprinted is not None else [m.span() for m in COMMENT.finditer(text)]:
+        for i in range(start, end):
+            if chars[i] != "\n":
+                chars[i] = " "
+    counts = Counter(t.text.lstrip("-−+") for t in numeric_tokens(ESCAPE.sub(r"\1", "".join(chars))))
+    return dict(sorted(counts.items()))
 
 
 @dataclass(frozen=True)
@@ -5641,6 +5735,7 @@ class CheckResult:
     as_of: str = ""
     run_sha256: str = ""  # of the run file the check was made against (the command fills it)
     unregistered_urls: list[str] = field(default_factory=list)  # external URLs no snapshot holds
+    printed: dict[str, int] = field(default_factory=dict)  # the numbers the PDF prints of the note
 
     @property
     def ok(self) -> bool:
@@ -5651,6 +5746,7 @@ class CheckResult:
                 "run_sha256": self.run_sha256, "engine": self.engine, "run_as_of": self.as_of,
                 "findings": [f.as_dict() for f in self.findings], "counts": self.counts,
                 "external_unregistered": self.unregistered_urls,
+                "printed_numbers": self.printed,
                 "tables": {"matched": self.tables_matched, "missing": self.tables_missing}}
 
 
@@ -5659,9 +5755,13 @@ class _Text:
 
     def __init__(self, text: str):
         self.original, self.chars = text, list(text)
+        self.unprinted: list[tuple[int, int]] = []  # what the PDF drops: comments and the engine's tags
 
     def live(self) -> str:
         return "".join(self.chars)
+
+    def unprint(self, start: int, end: int) -> None:
+        self.unprinted.append((start, end))
 
     def blank(self, start: int, end: int) -> None:
         for i in range(start, end):
@@ -5760,11 +5860,13 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     counts = {"anchors": 0, "tables": 0, "external_markers": 0, "numbers_allowed_by_pattern": 0,
               "years": 0, "numbers_in_external": 0, "uncited": 0}
     _placeholders(live, result)
+    _nested_comments(text, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
-    clauses = _externals(live, run, result, counts)
-    for comment in COMMENT.finditer(live.live()):  # invisible: it cannot carry a figure
+    for comment in COMMENT.finditer(live.live()):  # invisible: it carries no figure and no marker
+        live.unprint(comment.start(), comment.end())
         live.blank(comment.start(), comment.end())
+    clauses = _externals(live, run, result, counts)
     _hidden_markup(live, result)
     for url in URL.finditer(live.live()):
         live.blank(url.start(), url.end())
@@ -5786,8 +5888,21 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
                 "[cita: <documento>, <lugar>] after its quotation, or mark it "
                 "[externa, no verificada: <URL>]"))
     result.counts = counts
+    result.printed = printed_numbers(text, live.unprinted)
     result.findings.sort(key=lambda f: (f.line, f.rule))
     return result
+
+
+def _nested_comments(text: str, result: CheckResult) -> None:
+    """Rule 6: a comment that holds the opening of another one (a reference, a table, an anchor). The
+    printer ends a comment at its first ``-->`` and prints what follows; the claiming of the anchors
+    would read the whole as one comment, and a figure after the first ``-->`` would be printed unread."""
+    for comment in COMMENT.finditer(text):
+        if "<!--" in comment[0][4:]:
+            result.findings.append(Finding(
+                6, "comment_nested", line_of(text, comment.start()), comment[0][:40],
+                "a comment holds the opening of another (a reference, a table, an anchor): the PDF "
+                "ends it at the first -->, and what follows is printed"))
 
 
 def _hidden_markup(live: _Text, result: CheckResult) -> None:
@@ -5826,6 +5941,8 @@ def _tables(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[
         used.add(closer.start())
         block = text[opener.start():closer.end()]
         live.blank(opener.start(), closer.end())
+        live.unprint(opener.start(), opener.end())  # the two lines of tags are not printed, the table is
+        live.unprint(closer.start(), closer.end())
         counts["tables"] += 1
         expected = run["tables"].get(name)
         if expected is None:
@@ -5866,6 +5983,8 @@ def _anchors(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict
         if found:
             result.findings.append(found)
         live.blank(m.start(), m.end())
+        live.unprint(m.start(), m.start(3))  # the two tags are not printed, the text between them is
+        live.unprint(m.end(3), m.end())
     for m in STRAY_ANCHOR.finditer(live.live()):
         result.findings.append(Finding(2, "anchor_malformed", line_of(live.original, m.start()), m[0],
                                        "an anchor that is not <!--valor:id@year-->text<!--/valor--> "
@@ -6000,7 +6119,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: 95 pruebas nuevas pasan, las anteriores siguen pasando y `ruff` sin salida.
+Esperado: 130 pruebas nuevas pasan, las anteriores siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -6210,7 +6329,7 @@ note = "a number touching letters (12B, 30bps) is not a number"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "(?!-[A-Z]{1,2}\\b)"
+old = "(?!-(?:K|Q|F|KT)\\b)"
 new = "(?!-[A-Za-z])"
 tests = ["tests/test_tokens.py"]
 note = "30-day is taken for the name of a form"
@@ -6358,13 +6477,141 @@ old = "                \"external_unregistered\": self.unregistered_urls,\n"
 new = ""
 tests = ["tests/test_notecheck.py"]
 note = "the check result does not say which external URLs no snapshot holds"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if \"<!--\" in comment[0][4:]:\n"
+new = "        if False:\n"
+tests = ["tests/test_notecheck.py"]
+note = "a comment that holds the opening of another is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    for comment in COMMENT.finditer(live.live()):  # invisible: it carries no figure and no marker\n        live.unprint(comment.start(), comment.end())\n        live.blank(comment.start(), comment.end())\n    clauses = _externals(live, run, result, counts)\n"
+new = "    clauses = _externals(live, run, result, counts)\n    for comment in COMMENT.finditer(live.live()):\n        live.unprint(comment.start(), comment.end())\n        live.blank(comment.start(), comment.end())\n"
+tests = ["tests/test_notecheck.py"]
+note = "an external marker inside a comment still covers the figure of its sentence"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        live.unprint(m.start(), m.start(3))  # the two tags are not printed, the text between them is\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "the tag of an anchor counts among the numbers the PDF prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        live.unprint(opener.start(), opener.end())  # the two lines of tags are not printed, the table is\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "the opening tag of a table counts among the numbers the PDF prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        live.unprint(closer.start(), closer.end())\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "the closing tag of a table counts among the numbers the PDF prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        live.unprint(comment.start(), comment.end())\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "a figure in a comment counts among the numbers the PDF prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "ESCAPE.sub(r\"\\1\", \"\".join(chars))"
+new = "\"\".join(chars)"
+tests = ["tests/test_notecheck.py"]
+note = "an escaped dot (1\\.5) is not the number the page prints"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "t.text.lstrip(\"-−+\")"
+new = "t.text"
+tests = ["tests/test_notecheck.py"]
+note = "the sign of a printed number tells it from the same number unsigned"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "[m.span() for m in COMMENT.finditer(text)]"
+new = "[]"
+tests = ["tests/test_notecheck.py"]
+note = "the comments of a bare note are printed"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    (?<![.,\\d])                         # not the tail of another number (a letter before is judged below)\n"
+new = "    (?<![\\w.,])(?<![A-Za-z]-)\n"
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "a figure right after a letter, an underscore or a dash (USD394, _394 M€_, margen-45 %) is not a number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "        if NAMED.search(text, max(0, m.start() - 2), m.start()) and not (\n                unit or places or grouped or len(m[\"body\"]) > 2):\n"
+new = "        if False and not (\n                unit or places or grouped or len(m[\"body\"]) > 2):\n"
+tests = ["tests/test_tokens.py"]
+note = "Q3, H2O and COVID-19 are numbers"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "unit or places or grouped or len(m[\"body\"]) > 2):"
+new = "unit or places or grouped):"
+tests = ["tests/test_tokens.py"]
+note = "SP500 closes a name like Q3"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "UNIT_AFTER = re.compile(rf\"[ \\t\\u00a0\\u202f]?({UNIT})\")"
+new = "UNIT_AFTER = re.compile(rf\"[ \\t]?({UNIT})\")"
+tests = ["tests/test_tokens.py"]
+note = "a no-break space between a figure and its unit hides the unit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "|[Mm]€|M(?![A-Za-z])|MM(?![A-Za-z])|[Mm]n(?![A-Za-z])|"
+new = "|M€|M(?![A-Za-z])|"
+tests = ["tests/test_tokens.py"]
+note = "2000 m€, 2000 MM and 2000 mn are taken for the year 2000"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "\n             if not (kind in NO_UNIT_AFTER and UNIT_AFTER.match(text, m.end(1 if p.groups else 0)))]"
+new = "]"
+tests = ["tests/test_tokens.py"]
+note = "a label or a page frees an amount that a unit follows"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\bpp?\\. ?(\\d{1,4}(?:[-–]\\d{1,4})?)\""
+new = "r\"\\bpp?\\. ?(\\d+(?:[-–]\\d+)?)\""
+tests = ["tests/test_tokens.py"]
+note = "a page number has any number of digits"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-11
 ```
 
-Esperado: cuarenta y cuatro líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 38, by error 6, unknown 0`. Seis salen `KILLED (error: …)`: el mutante rompe un camino y la prueba que lo vigila lo ve como excepción. `ValueError` (tres: la unidad y la marca de una cifra anclada y el marcador externo sin URL) al desempaquetar el hallazgo que ya no sale; `FileNotFoundError` al no escribirse el `check.json` de una nota que falla; `KeyError` (dos) al pedir al `check.json` las claves `run_sha256` y `external_unregistered` que el mutante no escribe.
+Esperado: sesenta líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 54, by error 6, unknown 0`. Seis salen `KILLED (error: …)`: el mutante rompe un camino y la prueba que lo vigila lo ve como excepción. `ValueError` (tres: la unidad y la marca de una cifra anclada y el marcador externo sin URL) al desempaquetar el hallazgo que ya no sale; `FileNotFoundError` al no escribirse el `check.json` de una nota que falla; `KeyError` (dos) al pedir al `check.json` las claves `run_sha256` y `external_unregistered` que el mutante no escribe.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -7100,17 +7347,17 @@ Decisiones fuera de la spec:
 1. **La sintaxis de una cita textual** es `«texto» [cita: <documento>, <lugar>]`, con comillas angulares, curvas o rectas, y la cita a continuación de las comillas (se admite un `.`, `,` o `;` en medio). La spec no define cómo se delimita lo citado; estas tres formas cubren lo que escribe un redactor en español y la comprobación no tiene que adivinar dónde empieza una cita.
 2. **El documento es el id de la corrida**: la accesión de un documento de la SEC (`0000320193-23-000106`), o `web-<12 hex>` de un snapshot. El lugar es `p. N` / `pp. N-M` (si el texto tiene páginas, separadas por `\f`), una sección de un documento (`Item 1A`, `Parte II`, `Nota 5`) o el texto de un encabezado (`Risk Factors`). Para una fuente web el lugar es el propio id (como dice la spec: «el id del snapshot») o se omite; un documento de la SEC exige lugar.
 3. **Una sección `Item 1A` va de su línea hasta el siguiente `Item` de otro número**; la línea del índice del documento también cuenta como inicio, pero dura una línea y no contiene citas, así que no oculta la sección real. Un encabezado que no es de esa familia va hasta la siguiente línea con las mismas palabras o 40 000 caracteres; es una cota deliberada, no una afirmación sobre el documento: cuando es floja, la cita falla por el lado seguro con `citation_quote_elsewhere`.
-4. **La comparación usa `documents.normalise_for_match` en los dos lados** (mayúsculas, comillas y guiones tipográficos, espacios, saltos de línea): una diferencia tipográfica no es una diferencia; una palabra cambiada o quitada sí. Unos puntos suspensivos (`...`, `…`, `[...]`) dentro de la cita permiten que sus trozos estén separados, en orden: es lo que hace cualquiera al citar un párrafo largo. **Cada trozo tiene al menos tres palabras** (`MIN_PIECE_WORDS`; si no, `citation_malformed`): los puntos suspensivos unen frases, no palabras sueltas sacadas de ellas, y con un trozo de una palabra cualquier frase "estaría" en el documento. **Un trozo se busca como palabras enteras:** `8` no está en `8,5 %` ni `GAAP` en `non-GAAP`.
+4. **La comparación usa `documents.normalise_for_match` en los dos lados** (mayúsculas, comillas y guiones tipográficos, espacios, saltos de línea): una diferencia tipográfica no es una diferencia; una palabra cambiada o quitada sí. **La raya larga `—` separa palabras** (la comparación la cambia por ` - `), porque los 10-K la escriben sin espacios (`strongly—driven by services`) y el guion que une (`non-GAAP`) no puede volverse un separador: la cita `driven by services` es de esa frase, y `GAAP` no es de `non-GAAP`. Unos puntos suspensivos (`...`, `…`, `[...]`) dentro de la cita permiten que sus trozos estén separados, en orden: es lo que hace cualquiera al citar un párrafo largo. **Cada trozo tiene al menos tres palabras** (`MIN_PIECE_WORDS`; si no, `citation_malformed`): los puntos suspensivos unen frases, no palabras sueltas sacadas de ellas, y con un trozo de una palabra cualquier frase "estaría" en el documento. **Un trozo se busca como palabras enteras:** `8` no está en `8,5 %` ni `GAAP` en `non-GAAP`.
 5. **El texto guardado debe ser el que la corrida registró**: si su hash no coincide (`citation_text_changed`) o ya no está (`citation_text_missing`), falla. Una cita no vale contra un fichero que alguien retocó después.
 6. **Dos cosas más fallan**: un `[cita: …]` sin comillas delante (`citation_without_quote`) y una cita textual de **cinco palabras o más** sin su `[cita: …]` (`quote_without_citation`; la spec dice que toda cita lleva su cita, y las comillas de una o dos palabras («ventaja competitiva») son énfasis, no citas). Los números de dentro de una cita verificada no necesitan otra fuente; los de una cita sin marcador fallan además como `uncited_number`.
 7. **Un comentario HTML no se lee**: una cita dentro de `<!-- … -->` no cuenta ni falla.
 
 **Files:**
 - Create: `src/valor/citations.py`, `tests/test_citations.py`, `tests/test_cite_check.py`, `tests/test_citation_cli.py`
-- Modify: `src/valor/notecheck.py`, `tools/mutations.toml`
+- Modify: `src/valor/documents.py`, `src/valor/notecheck.py`, `tools/mutations.toml`
 
 **Interfaces:**
-- Consumes: `documents.normalise_for_match`; las entradas `documents` (`id`, `kind`, `text_path`, `text_sha256`) y `snapshots` de la corrida; `notecheck.Finding`, `COMMENT`, `line_of`.
+- Consumes: `documents.normalise_for_match` (que esta tarea ajusta para la raya larga); las entradas `documents` (`id`, `kind`, `text_path`, `text_sha256`) y `snapshots` de la corrida; `notecheck.Finding`, `COMMENT`, `line_of`.
 - Produces: `valor.citations`: `CITA`, `QUOTE`, `QUOTED`, `STRAY_CITA`, `QUOTE_WORDS`, `SECTION_CHARS`, `MIN_PIECE_WORDS`, `Source(id, kind, path, sha256)`, `SourceProblem(code)`, `sources_of(run)`, `split_cita(inner) -> (document, locator)`, `load_text(source)`, `occurs(pieces, haystack)`, `verify(quote, source, locator) -> (code, message) | None`. En `notecheck`: `_citations(live, run, result, counts)`, las cuentas `citations` y `citations_verified`, y los hallazgos de regla 3: `citation_unknown_document`, `citation_without_quote`, `citation_malformed`, `quote_without_citation`, `citation_text_missing`, `citation_text_changed`, `citation_locator_unsupported`, `citation_page_missing`, `citation_section_missing`, `citation_quote_elsewhere`, `citation_quote_not_found`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
@@ -7168,6 +7415,16 @@ def test_typography_case_and_line_breaks_are_not_differences(tmp_path):
     src = source(tmp_path, FILING)
     assert verify("The Company’s business, reputation, RESULTS OF OPERATIONS", src, "Item 1A") is None
     assert verify("stock price can be affected by a number", src, "Item 1A") is None  # across a line end
+
+
+def test_an_em_dash_without_spaces_separates_words_and_a_hyphen_still_joins_them(tmp_path):
+    text = "The company grew sales strongly\u2014driven by services revenue\u2014and margins improved.\n"
+    src = source(tmp_path, text, "web-0123456789ab", "web")
+    for quote in ("grew sales strongly", "driven by services revenue", "and margins improved",
+                  "sales strongly\u2014driven by services revenue", "sales strongly - driven by services"):
+        assert verify(quote, src, "") is None, quote
+    hyphen = source(tmp_path, "The non-GAAP measures exclude one-off items.\n", "web-0123456789ac", "web")
+    assert code(verify("GAAP measures exclude one-off items", hyphen, "")) == "citation_quote_not_found"
 
 
 def test_one_word_changed_or_missing_is_not_the_quotation(tmp_path):
@@ -7685,6 +7942,22 @@ def verify(quote: str, source: Source, locator: str) -> tuple[str, str] | None:
     return "citation_quote_not_found", f"the quotation does not occur in {source.id}"
 ```
 
+En `src/valor/documents.py`, sustituye:
+
+```python
+    """The one normalisation applied to BOTH a quote and a stored text before comparing."""
+    return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
+```
+
+por:
+
+```python
+    """The one normalisation applied to BOTH a quote and a stored text before comparing."""
+    # an em dash is a break between words, not a hyphen joining them (``non-GAAP`` stays one word); only
+    # the comparison does this: ``fold_typography`` also cleans the text that is stored
+    return re.sub(r"\s+", " ", fold_typography(text.replace("\u2014", " - "))).strip().casefold()
+```
+
 En `src/valor/notecheck.py`, sustituye:
 
 ```python
@@ -7729,24 +8002,29 @@ from valor.notes import ANCHOR, line_of
 En `src/valor/notecheck.py`, sustituye:
 
 ```python
-    live = _Text(text)
     counts = {"anchors": 0, "tables": 0, "external_markers": 0, "numbers_allowed_by_pattern": 0,
               "years": 0, "numbers_in_external": 0, "uncited": 0}
-    _placeholders(live, result)
-    _tables(live, run, result, counts)
-    _anchors(live, run, result, counts)
+```
+
+por:
+
+```python
+    counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
+              "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0}
+```
+
+En `src/valor/notecheck.py`, sustituye:
+
+```python
+        live.blank(comment.start(), comment.end())
     clauses = _externals(live, run, result, counts)
 ```
 
 por:
 
 ```python
-    live = _Text(text)
-    counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
-              "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0}
-    _placeholders(live, result)
-    _tables(live, run, result, counts)
-    _anchors(live, run, result, counts)
+        live.blank(comment.start(), comment.end())
+    # after the comments (a quotation in one is not read) and before the marks
     _citations(live, run, result, counts)
     clauses = _externals(live, run, result, counts)
 ```
@@ -7767,17 +8045,11 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
     A claimed quotation is blanked, with its marker, so the numbers inside it need no other source."""
     sources = sources_of(run)
     text = live.live()
-    hidden = [(c.start(), c.end()) for c in COMMENT.finditer(text)]
-
-    def visible(position: int) -> bool:
-        return not any(a <= position < b for a, b in hidden)
 
     def report(code: str, position: int, token: str, message: str) -> None:
         result.findings.append(Finding(3, code, line_of(live.original, position), token[:80], message))
 
     for m in QUOTED.finditer(text):
-        if not visible(m.start()):
-            continue
         counts["citations"] += 1
         document, locator = split_cita(CITA.fullmatch(m["cita"])[1])
         source = sources.get(document)
@@ -7791,19 +8063,17 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         live.blank(m.start(), m.end())
     text = live.live()
     for m in CITA.finditer(text):
-        if visible(m.start()):
-            report("citation_without_quote", m.start(), m[0],
-                   "a [cita: ...] must come right after the quotation it supports, in «...»")
-            live.blank(m.start(), m.end())
+        report("citation_without_quote", m.start(), m[0],
+               "a [cita: ...] must come right after the quotation it supports, in «...»")
+        live.blank(m.start(), m.end())
     text = live.live()
     for m in STRAY_CITA.finditer(text):
-        if visible(m.start()):
-            report("citation_malformed", m.start(), m[0],
-                   "a citation is [cita: <documento>, <lugar>] on one line")
-            live.blank(m.start(), m.end())
+        report("citation_malformed", m.start(), m[0],
+               "a citation is [cita: <documento>, <lugar>] on one line")
+        live.blank(m.start(), m.end())
     text = live.live()
     for m in QUOTE.finditer(text):
-        if visible(m.start()) and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
+        if len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
             report("quote_without_citation", m.start(), m[0],
                    "a quotation of five words or more needs its [cita: <documento>, <lugar>]")
 
@@ -7818,7 +8088,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: las 36 pruebas nuevas pasan, las de las tareas 11 y 12 siguen pasando y `ruff` sin salida.
+Esperado: las 37 pruebas nuevas pasan, las de las tareas 11 y 12 siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -7932,8 +8202,8 @@ note = "a citation of an unknown document passes"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/notecheck.py"
-old = "if visible(m.start()) and len(re.findall"
-new = "if len(re.findall"
+old = "    for comment in COMMENT.finditer(live.live()):  # invisible: it carries no figure and no marker\n"
+new = "    for comment in []:\n"
 tests = ["tests/test_cite_check.py"]
 note = "a quotation inside a comment is read"
 
@@ -7976,13 +8246,21 @@ old = "if len(pieces) > 1 and short:"
 new = "if False:"
 tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
 note = "a short piece around an ellipsis passes"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/documents.py"
+old = "fold_typography(text.replace(\"\\u2014\", \" - \"))"
+new = "fold_typography(text)"
+tests = ["tests/test_citations.py"]
+note = "an em dash without spaces glues the words it separates"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-13
 ```
 
-Esperado: diecinueve líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: AttributeError)`: sin la rama del documento desconocido, el código intenta usar `None` como fuente.
+Esperado: veinte líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: AttributeError)`: sin la rama del documento desconocido, el código intenta usar `None` como fuente.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -8012,6 +8290,7 @@ Decisiones fuera de la spec:
 9. **El HTML de la nota no se interpreta**: un `<script>` o una etiqueta suelta en el Markdown sale como texto, y tampoco se dibujan las imágenes ni se decodifican las entidades numéricas (`check-note` ya las rechaza; el maquetador no las hace posibles aunque se le llame con otra nota). Los comentarios (y con ellos los dos de cada ancla `<!--valor:...-->`) se quitan: lo que queda es la cifra.
 10. **El PDF no toca la red.** WeasyPrint recibe un `URLFetcher(allowed_protocols=("file",))`: solo lee las fuentes de su hoja de estilos. Una URL en la nota sale como texto y nunca se descarga (una imagen remota sería una cifra que nadie leyó).
 11. **WeasyPrint propaga el nombre de página a los hermanos sin nombre**, así que todo el informe va en `div.wide` (`page: wide`) o `div.port` (`page: port`); sin los dos, una tabla apaisada arrastraba el texto siguiente y el pie de la página vertical.
+12. **Una palabra más ancha que su columna se parte, pero solo esa celda** (`td.long`, `overflow-wrap: anywhere`): la clave de un override del motor (`us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax`, 59 caracteres) no tiene dónde cortarse, y sin esto la Ficha de overrides se sale por la derecha y `check-pdf` bloquea la entrega de toda la nota. El arreglo obvio (`anywhere` en todas las celdas) se probó y es peor: deja la anchura mínima de cada columna en un carácter, la maquetación automática las aprieta y parte `2017` en `201` y `7` y los números de registro de la SEC de la tabla de reexpresiones; con la puerta de los números de la Task 15 serían cifras sin dueño en el informe de Apple. Por eso `mark_long_cells` marca solo las celdas con una palabra de 30 caracteres o más (`LONG_WORD`) **sin ninguna cifra**: ni una cifra ni un número de registro (20 caracteres) ni `insufficient_history:9_of_10_years` (34, de la tabla `compare` de Apple, Coca-Cola y Walmart, donde una primera versión de este arreglo partía el `10` en `1` y `0` y `check-pdf` lo veía como una cifra sin dueño). Una palabra larga con cifras en una celda estrecha no se parte y puede salirse de la página: `text_outside_margins`, que bloquea la entrega, que es el lado seguro.
 
 **Files:**
 - Create: `src/valor/pdfreport.py`, `src/valor/pdfmap.py`, `src/valor/data/fonts/DejaVuSans.ttf`, `src/valor/data/fonts/DejaVuSans-Bold.ttf`, `src/valor/data/fonts/DejaVu-LICENSE.txt`, `tests/test_pdfreport.py`, `tests/test_render_pdf_cli.py`
@@ -8191,6 +8470,14 @@ def test_anchors_and_comments_of_the_note_are_not_printed_but_their_text_is():
     assert "120,0 M USD ✓" in html and "valor:line" not in html and "nota -->" not in html
 
 
+def test_a_comment_ends_at_its_first_closing_mark_and_what_follows_is_printed():
+    """What ``check-note`` forbids (``comment_nested``): the printer pairs each ``<!--`` with the first
+    ``-->``, so a comment that holds an anchor leaves its tail on the page."""
+    html = build_html(note("<!-- borrador: <!--valor:line.revenue@2023-->120,0 M USD ✓<!--/valor-->; "
+                           "ROCE 87,3 % -->"), RUN)
+    assert "120,0 M USD ✓" in html and "87,3 %" in html and "borrador" not in html
+
+
 # ---- the PDF ----------------------------------------------------------------------------------
 
 
@@ -8238,6 +8525,32 @@ def test_a_table_that_would_straddle_a_page_moves_whole_to_the_next_one():
     for name in "abc":
         assert pages.page_of("T", name, "start") == pages.page_of("T", name, "end")
     assert [pages.page_of("T", name, "start") for name in "abc"] == [2, 3, 4]
+
+
+def test_a_word_wider_than_its_column_breaks_instead_of_leaving_the_page():
+    """The key of a mapping override is 59 characters without a place to cut it: in a table of seven
+    columns it used to push the table out of the right margin."""
+    import pymupdf
+
+    key = "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    row = ["1", key, "revenue", "2019-2023", "no", "ventas sube",
+           "Aumentado tras revisar el contrato marco de servicios con el principal cliente"]
+    header = ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
+    text = note(table("ficha", "Ficha", header, [row], Notes()))
+    with pymupdf.open(stream=render_pdf(text, RUN), filetype="pdf") as doc:
+        right = max(block[2] for page in doc for block in page.get_text("blocks"))
+        assert right <= doc[1].rect.width - 16 * 72 / 25.4 + 1, right  # the right margin of the page, 16 mm
+        page = doc[1].get_text()
+        assert key in "".join(page.split())  # broken over lines, none of it lost
+        assert {"Línea", "Semántico", "Periodo"} <= set(page.split())  # the other cells keep theirs
+
+
+def test_only_a_cell_with_a_long_word_that_has_no_digit_may_break_it():
+    marked = pdfreport.mark_long_cells(
+        "<tr><td>us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax</td>"
+        "<td>insufficient_history:9_of_10_years</td><td style=\"text-align:right\">103,9 %</td>"
+        "<td>una <em>justificación</em> normal</td></tr>")
+    assert marked.count('class="long"') == 1 and marked.startswith('<tr><td class="long">us-gaap')
 
 
 def test_the_pdf_carries_its_note_its_fonts_and_the_same_page_map_every_time():
@@ -8343,6 +8656,14 @@ def test_a_checked_note_is_printed_beside_itself_and_the_output_says_where_the_t
     assert out["tables"]["summary_figures"] == 1 and out["pages"] >= 5
     assert set(out["tables"]) == set(aapl_world.run["order"]) and out["landscape_pages"]
     assert not (tmp_path / NO_STORE).exists()  # the note, the check and the run are enough
+
+
+def test_printing_again_removes_the_verdict_on_the_pdf_it_replaces(aapl_world, tmp_path, capsys):
+    note, run = prepare(aapl_world, tmp_path)
+    old_verdict = note.with_name(note.stem + ".pdfcheck.json")
+    old_verdict.write_text('{"ok": true}', encoding="utf-8")  # what check-pdf left for the first PDF
+    assert render(note, run, tmp_path, capsys)[0] == 0
+    assert note.with_suffix(".pdf").is_file() and not old_verdict.exists()
 
 
 def test_no_table_of_apple_is_cut_across_two_pages(aapl_world, tmp_path, capsys):
@@ -8524,6 +8845,8 @@ from valor.notes import TABLE_BLOCK
 FONT_DIR = Path(__file__).parent / "data" / "fonts"
 WIDE_COLUMNS = 8  # a table with this many columns or more (label + seven years) goes landscape
 WIDE_TABLE_PT = 7  # their type size: a landscape page holds 43 lines of it (see report.BLOCK_BUDGET)
+LONG_WORD = 30  # a word this long, with no digit in it, may break anywhere: no column can hold it
+CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
 HASH_KEY = "valor-note-sha256="
 MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
@@ -8582,6 +8905,7 @@ div.tbl > p:first-of-type {{ font-weight: bold; margin: 0 0 3pt; break-after: av
 table {{ border-collapse: collapse; width: 100%; font-size: 8pt; line-height: 1.2; }}
 div.wide table {{ font-size: {WIDE_TABLE_PT}pt; }}
 th, td {{ padding: 1pt 2pt; border-bottom: 0.4pt solid #bbb; }}
+td.long, th.long {{ overflow-wrap: anywhere; }}
 th {{ border-bottom: 0.8pt solid #444; text-align: left; }}
 div.tbl ul {{ margin: 3pt 0 0; padding-left: 10pt; font-size: 7pt; line-height: 1.2; color: #333; }}
 main > div.port {{ page: port; }}
@@ -8616,10 +8940,25 @@ def columns_of(block: str) -> int:
     return 0
 
 
+def mark_long_cells(rendered: str) -> str:
+    """A cell that holds a word of ``LONG_WORD`` characters or more and no digit gets ``class="long"``,
+    and only in those may a word break anywhere (the stylesheet). A figure never breaks, however narrow
+    its column, and neither does a word that has one inside (``insufficient_history:9_of_10_years``, in
+    the comparison table): ``check-pdf`` reads the numbers back from the page, and half a number is not
+    the number."""
+    def mark(match: re.Match[str]) -> str:
+        words = html.unescape(re.sub(r"<[^>]*>", "", match[3])).split()
+        if any(len(word) >= LONG_WORD and not re.search(r"\d", word) for word in words):
+            return f'<{match[1]}{match[2]} class="long">{match[3]}</{match[1]}>'
+        return match[0]
+
+    return CELL.sub(mark, rendered)
+
+
 def table_html(name: str, block: str) -> str:
     inner = "\n".join(block.splitlines()[1:-1])
     return (f'<div class="tbl">{marker("T", name, "start")}'
-            f'{_md().render(inner)}{marker("T", name, "end")}</div>')
+            f'{mark_long_cells(_md().render(inner))}{marker("T", name, "end")}</div>')
 
 
 @dataclass(frozen=True)
@@ -8943,6 +9282,7 @@ def cmd_render_pdf(config: Config, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
     target = note.with_suffix(".pdf")
     write_bytes(target, pdf)
+    target.with_name(target.stem + ".pdfcheck.json").unlink(missing_ok=True)  # it judged the old PDF
     pages = read_page_map(pdf)
     _emit({"pdf": str(target), "pages": pages.pages, "landscape_pages": list(pages.landscape),
            "tables": {name: pages.page_of("T", name, "start") for name in pages.tables()},
@@ -8977,7 +9317,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: las 44 pruebas nuevas pasan (con un aviso de WeasyPrint sobre `HarfBuzz-Subset`, que es de la instalación y no afecta al resultado), las de `snapshots` siguen pasando y `ruff` sin salida.
+Esperado: las 48 pruebas nuevas pasan (con un aviso de WeasyPrint sobre `HarfBuzz-Subset`, que es de la instalación y no afecta al resultado), las de `snapshots` siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 6: Mutaciones**
 
@@ -9183,13 +9523,45 @@ old = ", url_fetcher=url_fetcher()"
 new = ""
 tests = ["tests/test_pdfreport.py"]
 note = "the PDF is made with the default fetcher"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "td.long, th.long {{ overflow-wrap: anywhere; }}"
+new = ""
+tests = ["tests/test_pdfreport.py"]
+note = "a word wider than its column leaves the page"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "LONG_WORD = 30"
+new = "LONG_WORD = 99"
+tests = ["tests/test_pdfreport.py"]
+note = "the key of an override is not long enough to be allowed to break"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "        if any(len(word) >= LONG_WORD and not re.search(r\"\\d\", word) for word in words):\n"
+new = "        if True:\n"
+tests = ["tests/test_pdfreport.py"]
+note = "every cell may break its words, the figures of the narrow ones too"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    target.with_name(target.stem + \".pdfcheck.json\").unlink(missing_ok=True)  # it judged the old PDF\n"
+new = ""
+tests = ["tests/test_render_pdf_cli.py"]
+note = "the verdict on a PDF outlives the PDF it judged"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-14
 ```
 
-Esperado: veinticinco líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: URLError)`: la que deja al PDF pedir recursos a la red: la prueba pone una imagen en `http://127.0.0.1:9/…`, donde no escucha nadie, y la petición que el mutante deja pasar lanza `URLError`; es la prueba de que lo intentó. Tardan unos cuatro minutos: cada una imprime varios PDF.
+Esperado: veintinueve líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: URLError)`: la que deja al PDF pedir recursos a la red: la prueba pone una imagen en `http://127.0.0.1:9/…`, donde no escucha nadie, y la petición que el mutante deja pasar lanza `URLError`; es la prueba de que lo intentó. Tardan unos cuatro minutos: cada una imprime varios PDF.
 
 - [ ] **Step 7: Suite completa y commit**
 
@@ -9216,14 +9588,17 @@ Decisiones fuera de la spec:
 6. **El resultado se guarda siempre** en `<informe>.pdfcheck.json` (con el mapa de tablas a páginas, las páginas apaisadas, el resumen, el hash) y el código de salida es 1 si hay algún hallazgo, como `check-note`. La spec dice `<report>.pdfcheck.json`; se toma el nombre del PDF sin la extensión, igual que `<stem>.check.json`.
 7. **Un fichero que no es un PDF** (o uno que PyMuPDF no puede abrir) es el error `pdf_unreadable`; uno que falta, `io`. Un PDF recortado que PyMuPDF logra reparar se juzga como cualquier otro, y falla por lo que le falte.
 8. **El resultado del `check-note` de la corrida es parte de la entrada.** Si `<stem>.check.json` no existe o dice `ok: false`, es `note_not_checked` en el propio informe de `check-pdf`, no un error aparte: el skill recibe una sola lista de lo que impide entregar.
+9. **La segunda puerta: los números de la página.** `check-note` y la impresora leen la nota por separado (uno con sus expresiones regulares, la otra con Markdown), y cada vez que se ha encontrado un hueco ha sido una diferencia entre las dos lecturas: un comentario que abre antes de un ancla, una entidad, una imagen. `check-pdf` ya no se fía de que no haya más: lee el texto del PDF, lo separa en números con el mismo tokenizador que `check-note` y exige que **cada número que la página imprime, tantas veces como lo imprime, esté en `printed_numbers`** del `check.json` (`pdf_number_unowned`, con la página). `printed_numbers` lo calcula `check-note` **a partir de la nota y de la corrida, nunca del PDF**: los números de la nota sin los comentarios que él mismo da por ocultos y sin las etiquetas de ancla y de tabla, con los escapes de Markdown deshechos y contados por sus dígitos (el signo puede salir de la página pegado a la palabra o separado de ella). No cuenta el pie. Cubre los números del motor (tablas y anclas, que están en la nota), los de las referencias, los de la plantilla, los de dentro de una cita verificada y los de un marcador externo, porque todos están escritos en la nota. Un `check.json` sin ese campo (de un `check-note` anterior) es `note_not_checked`. Además, `pdf_image_found` si alguna página lleva una imagen: sus cifras no se leen del texto.
+10. **Residuos conocidos de esa puerta, todos del lado seguro (fallan, no pasan).** Una lista ordenada que numera todos sus elementos con `1.` se imprime como 1., 2., 3.: la página tiene números que la nota no escribió y `check-pdf` lo dice (hay que numerar la lista). Una celda tan estrecha que parta una cifra a medias (`overflow-wrap: anywhere`) da una cifra sin dueño. Y un hueco que no es de esta puerta: ni `check-note` ni `check-pdf` pueden saber si la nota usa bien un número que sí está en ella (eso es la regla de la fuente, de `check-note`).
+11. **`check_pdf` exige el hash de la corrida y `check-pdf` guarda el hash del PDF.** Quien use `check_pdf` como biblioteca sin pasar `run_sha256` fallaba abierto; ahora es obligatorio. `pdf_sha256` en el `.pdfcheck.json` dice de qué PDF es el veredicto, y `render-pdf` borra el veredicto anterior al imprimir (Task 14), de modo que un `.pdfcheck.json` que sobrevive es siempre de un PDF que existe.
 
 **Files:**
 - Create: `src/valor/pdfcheck.py`, `tests/test_pdfcheck.py`, `tests/test_check_pdf_cli.py`
 - Modify: `src/valor/pdfreport.py` (constantes compartidas), `src/valor/pdfmap.py` (`Line`, `read_lines`), `src/valor/cli.py`, `tools/mutations.toml`
 
 **Interfaces:**
-- Consumes: `pdfmap.read_page_map`, `PageMap`; `pdfreport.WIDE_COLUMNS`, `columns_of`, `FOOTER_PT`, `HEADING_PT`, `LEGEND_TITLE`, `MARGIN_MM`; `runfile.load_run`, `check_path`, `write_json`.
-- Produces: `valor.pdfmap.Line(page, x0, y0, x1, y1, size, bold, text)` y `read_lines(pdf) -> (sizes, lines)`. `valor.pdfcheck`: `CHECK_FORMAT = "valor-pdfcheck/1"`, `SUMMARY_PAGES = 2`, `PdfCheckError(code)`, `PdfFinding(code, message, page, table)` con `as_json()`, `PdfCheck` (`findings`, `ok`, `pages`, `landscape_pages`, `summary_pages`, `report_start`, `tables`, `fonts_embedded`, `note_sha256`, `as_json()`), `check_pdf(pdf: bytes, check: dict | None, run: dict, run_sha256: str | None = None) -> PdfCheck` (el comando pasa el hash de la corrida). El comando `valor check-pdf <report.pdf> <run.json>`: guarda `<report stem>.pdfcheck.json`, imprime el mismo JSON con `check` (la ruta) y sale con 1 y `error: pdf_check_failed` (más `findings`) si hay algún hallazgo; `pdf_unreadable`, `io` y `run_file` son errores sin resultado guardado.
+- Consumes: `notecheck.printed_numbers` (en las pruebas) y el campo `printed_numbers` del `check.json`; `tokens.numeric_tokens`; `pdfmap.read_page_map`, `PageMap`; `pdfreport.WIDE_COLUMNS`, `columns_of`, `FOOTER_PT`, `HEADING_PT`, `LEGEND_TITLE`, `MARGIN_MM`; `runfile.load_run`, `check_path`, `write_json`.
+- Produces: `valor.pdfmap.Line(page, x0, y0, x1, y1, size, bold, text)` y `read_lines(pdf) -> (sizes, lines)`. `valor.pdfcheck`: `CHECK_FORMAT = "valor-pdfcheck/1"`, `SUMMARY_PAGES = 2`, `PdfCheckError(code)`, `PdfFinding(code, message, page, table)` con `as_json()`, `PdfCheck` (`findings`, `ok`, `pages`, `landscape_pages`, `summary_pages`, `report_start`, `tables`, `fonts_embedded`, `note_sha256`, `pdf_sha256`, `as_json()`), `check_pdf(pdf: bytes, check: dict | None, run: dict, run_sha256: str) -> PdfCheck` (el comando pasa el hash de la corrida; es obligatorio), y `PdfCheck.pdf_sha256`. `pdfmap.PageMap` gana `images` (las páginas con una imagen). El comando `valor check-pdf <report.pdf> <run.json>`: guarda `<report stem>.pdfcheck.json`, imprime el mismo JSON con `check` (la ruta) y sale con 1 y `error: pdf_check_failed` (más `findings`) si hay algún hallazgo; `pdf_unreadable`, `io` y `run_file` son errores sin resultado guardado.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -9234,32 +9609,46 @@ Fichero `tests/test_pdfcheck.py`:
 
 import pymupdf
 import pytest
+from markdown_it import MarkdownIt
+from test_notecheck import TABLE
+from test_notecheck import run as engine_run
 from test_pdfreport import RUN, block, note
 
-from valor import pdfreport
-from valor.notecheck import CHECK_FORMAT, note_hash
+from valor import notecheck, pdfreport
+from valor.notecheck import CHECK_FORMAT, check_note, note_hash, printed_numbers
+from valor.notes import render_note
 from valor.pdfcheck import CHECK_FORMAT as PDF_CHECK_FORMAT
 from valor.pdfcheck import check_pdf
 from valor.pdfmap import read_lines
 from valor.pdfreport import FONT_DIR as FONTS
 from valor.pdfreport import render_pdf
+from valor.report import Notes, table
+
+RUN_SHA = "a" * 64
 
 
 def passed(text):
-    """What ``check.json`` says of a note that passed ``check-note``."""
-    return {"format": CHECK_FORMAT, "ok": True, "note_sha256": note_hash(text), "findings": []}
+    """What ``check.json`` says of a note that passed ``check-note``: the hash of the note and of the
+    run, and the numbers that the note prints (counted the way ``check-note`` counts them)."""
+    return {"format": CHECK_FORMAT, "ok": True, "note_sha256": note_hash(text), "run_sha256": RUN_SHA,
+            "printed_numbers": printed_numbers(text), "findings": []}
+
+
+def judge(pdf, check, run):
+    """``check_pdf`` against the run file whose hash ``passed`` carries."""
+    return check_pdf(pdf, check, run, RUN_SHA)
 
 
 def verdict(text, *, printed=None, check="passed"):
     """check-pdf on the PDF of ``printed`` (the note itself unless said otherwise), against the check
     of ``text``. Returns the codes found and the whole result."""
     pdf = render_pdf(text if printed is None else printed, RUN)
-    result = check_pdf(pdf, passed(text) if check == "passed" else check, RUN)
+    result = judge(pdf, passed(text) if check == "passed" else check, RUN)
     return [f.code for f in result.findings], result
 
 
 def codes_of(pdf, text="x"):
-    return [f.code for f in check_pdf(pdf, passed(text), RUN).findings]
+    return [f.code for f in judge(pdf, passed(text), RUN).findings]
 
 
 GOOD = note(block("a", 5), block("w", 6, columns=10), block("b", 5), "Texto final.")
@@ -9288,8 +9677,9 @@ def test_a_table_that_straddles_a_page_break_is_found_and_the_fixed_version_pass
                                                                                     monkeypatch):
     text = note(block("a", 30), block("b", 30), block("c", 30))
     codes, result = verdict(text)
-    assert codes == ["table_split"]
-    (finding,) = result.findings
+    # the header of a table that goes on to the next page is repeated there, and its years are printed twice
+    assert codes == ["table_split", "pdf_number_unowned", "pdf_number_unowned"]
+    finding = result.findings[0]
     assert finding.table == "b" and result.tables["b"][0] != result.tables["b"][1]
     monkeypatch.undo()  # the stylesheet of the engine: the tables move whole
     assert verdict(text)[0] == []
@@ -9318,9 +9708,9 @@ def test_a_summary_one_line_too_long_is_found_and_one_line_shorter_passes():
 def test_a_ten_year_table_printed_in_portrait_is_found_and_in_landscape_passes(monkeypatch):
     wide = block("w", 12, columns=11)
     text, run = note(wide), {**RUN, "tables": {"w": wide}}
-    assert check_pdf(render_pdf(text, run), passed(text), run).ok
+    assert judge(render_pdf(text, run), passed(text), run).ok
     monkeypatch.setattr(pdfreport, "WIDE_COLUMNS", 99)  # the renderer forgets that it is wide
-    result = check_pdf(render_pdf(text, run), passed(text), run)
+    result = judge(render_pdf(text, run), passed(text), run)
     (finding,) = [f for f in result.findings if f.code == "wide_table_in_portrait"]
     assert finding.table == "w" and finding.page == result.tables["w"][0] not in result.landscape_pages
 
@@ -9330,17 +9720,20 @@ def test_a_table_is_wide_from_eight_columns_on(monkeypatch, columns, flagged):
     table = block("t", 6, columns=columns)
     text, run = note(table), {**RUN, "tables": {"t": table}}
     monkeypatch.setattr(pdfreport, "WIDE_COLUMNS", 99)
-    codes = [f.code for f in check_pdf(render_pdf(text, run), passed(text), run).findings]
+    codes = [f.code for f in judge(render_pdf(text, run), passed(text), run).findings]
     assert ("wide_table_in_portrait" in codes) is flagged
 
 
-def test_a_check_made_against_another_run_file_is_found_when_the_hash_of_the_run_is_given():
+def test_a_check_made_against_another_run_file_is_found():
     pdf = render_pdf(GOOD, RUN)
-    check = {**passed(GOOD), "run_sha256": "a" * 64}
-    assert check_pdf(pdf, check, RUN, "a" * 64).ok
-    assert [f.code for f in check_pdf(pdf, check, RUN, "b" * 64).findings] == ["run_changed_since_check"]
+    assert check_pdf(pdf, passed(GOOD), RUN, RUN_SHA).ok
     assert [f.code for f in check_pdf(pdf, passed(GOOD), RUN, "b" * 64).findings] \
+        == ["run_changed_since_check"]
+    unsaid = {key: value for key, value in passed(GOOD).items() if key != "run_sha256"}
+    assert [f.code for f in check_pdf(pdf, unsaid, RUN, RUN_SHA).findings] \
         == ["run_changed_since_check"]  # a check that does not say which run it saw
+    with pytest.raises(TypeError):  # the hash of the run is not optional: nothing fails open
+        check_pdf(pdf, passed(GOOD), RUN)
 
 
 def test_a_pdf_made_from_another_note_than_the_checked_one_is_found():
@@ -9348,6 +9741,137 @@ def test_a_pdf_made_from_another_note_than_the_checked_one_is_found():
     codes, result = verdict(GOOD, printed=other)
     assert codes == ["note_hash_differs"] and result.note_sha256 == note_hash(other)
     assert verdict(GOOD)[0] == []
+
+
+# ---- the second door: the numbers of the page ---------------------------------------------------
+
+PROSE = """Un párrafo con **FY2023**, _p. 7_ y `10-K`, y una nota [3]. Ver https://example.com/a/12345 y el
+[enlace](https://example.com/p/678).
+
+> Una cita: nada de 99.
+
+- Primero: 2024.
+- Segundo: 15 de marzo.
+
+1. Uno
+2. Dos
+3. Tres
+
+### 3. Riesgos
+
+| Autor | Línea |
+| --- | --- |
+| Equipo | un margen de -45 % y 3\\.5 |
+"""
+
+
+def test_ordinary_markdown_is_not_a_false_positive():
+    assert verdict(note(PROSE))[0] == []
+
+
+def test_a_number_printed_more_often_than_the_check_counted_it_is_found_once_per_number():
+    text = note("Margen 45 % y de nuevo 45 %; también 77 y 77 y 77.")
+    assert verdict(text)[0] == []
+    short = {**passed(text), "printed_numbers": {"45": 1, "77": 3}}
+    codes, result = verdict(text, check=short)
+    assert codes == ["pdf_number_unowned"] and "'45'" in result.findings[0].message
+    assert result.findings[0].page == 2  # the report starts on a fresh page
+    none = {**passed(text), "printed_numbers": {}}
+    assert verdict(text, check=none)[0] == ["pdf_number_unowned"] * 2
+    # the sign is not part of the key: a minus comes out of the page glued to a word or apart from it
+    signed = note("Margen -45 % y 45 %.")
+    assert verdict(signed, check={**passed(signed), "printed_numbers": {"45": 2}})[0] == []
+
+
+def test_the_footer_and_the_legend_are_not_numbers_of_the_note():
+    codes, result = verdict(note("Sin ninguna cifra."))
+    assert codes == [] and result.ok
+
+
+def test_a_check_that_does_not_count_the_printed_numbers_is_not_a_check():
+    old = {key: value for key, value in passed(GOOD).items() if key != "printed_numbers"}
+    assert verdict(GOOD, check=old)[0] == ["note_not_checked"]
+    assert verdict(GOOD, check={**old, "printed_numbers": []})[0] == ["note_not_checked"]
+
+
+ENGINE = {**engine_run(), "company": "Acme Corp", "ticker": "ACM"}
+
+
+def engine_note(source):
+    """A note as the engine leaves it: the references resolved into anchors, the tables pasted in."""
+    return render_note(note(source), ENGINE).text
+
+
+def blind(monkeypatch):
+    """``check-note`` blind to nested comments and to hidden markup, and a renderer that decodes
+    entities and draws pictures: the two readings of the note as far apart as they can be."""
+    monkeypatch.setattr(notecheck, "_nested_comments", lambda text, result: None)
+    monkeypatch.setattr(notecheck, "_hidden_markup", lambda live, result: None)
+    monkeypatch.setattr(pdfreport, "_md", lambda: MarkdownIt("commonmark", {"html": False}).enable("table"))
+
+
+def whole_chain(text):
+    """What ``check-note`` says of ``text`` and what ``check-pdf`` says of its PDF, given that answer."""
+    checked = check_note(text, ENGINE)
+    result = judge(render_pdf(text, ENGINE), {**checked.as_dict(), "run_sha256": RUN_SHA}, ENGINE)
+    return checked, result
+
+
+def unowned_by(result):
+    """The numbers that the findings of ``pdf_number_unowned`` name, and nothing else found."""
+    assert {f.code for f in result.findings} == {"pdf_number_unowned"}
+    return sorted(f.message.split("'")[1] for f in result.findings)
+
+
+MISREAD = [
+    # (what the author writes, what an honest check-note says of it, what the PDF prints that nobody read)
+    ("<!-- draft: {{valor:line.revenue:2023}}; ROCE del 87,3 % -->\n", {"comment_nested"}, ["120,0", "87,3"]),
+    (f"<!-- borrador\n\n{TABLE}\n\ncon un ROCE del 87,3 % -->\n", {"comment_nested"},
+     ["120,0", "30,0", "87,3"]),  # the table opens with the comment's end: its rows are printed
+    ("El ROCE medio fue &#x34;&#x32;,7 % [externa, no verificada: https://example.com/x].\n",
+     {"entity_not_allowed"}, ["42,7"]),
+]
+
+
+@pytest.mark.parametrize("source, honest, unowned", MISREAD)
+def test_what_check_note_misread_is_stopped_at_the_pdf_even_when_check_note_is_blind(
+        monkeypatch, source, honest, unowned):
+    text = engine_note(source)
+    assert honest <= {f.code for f in check_note(text, ENGINE).findings}  # as it is, it refuses the note
+    blind(monkeypatch)
+    checked, result = whole_chain(text)
+    assert checked.ok  # blind, it lets the note through...
+    assert unowned_by(result) == unowned  # ...and the page gives the numbers away
+
+
+HONESTLY_PASSED = [
+    ("Cuota 1<!-- x -->2 % [externa, no verificada: https://example.com/x].\n", ["12"]),
+    ("1. Uno\n1. Dos\n1. Tres\n", ["2", "3"]),
+]
+
+
+@pytest.mark.parametrize("source, unowned", HONESTLY_PASSED)
+def test_what_the_printer_reads_otherwise_than_check_note_is_found_with_check_note_as_it_is(source, unowned):
+    checked, result = whole_chain(engine_note(source))
+    assert checked.ok
+    assert unowned_by(result) == unowned
+
+
+def test_a_picture_is_found_in_the_pdf_even_when_check_note_let_it_through(monkeypatch, tmp_path):
+    folder = tmp_path / "base"  # the renderer resolves a relative address against its fonts folder
+    folder.mkdir()
+    for font in FONTS.iterdir():
+        (folder / font.name).symlink_to(font)
+    pixels = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20))
+    pixels.clear_with(180)
+    pixels.save(str(folder / "grafico.png"))
+    monkeypatch.setattr(pdfreport, "FONT_DIR", folder)
+    text = engine_note("![gráfico](grafico.png)\n")
+    assert "image_not_allowed" in {f.code for f in check_note(text, ENGINE).findings}
+    blind(monkeypatch)
+    checked, result = whole_chain(text)
+    (found,) = [f for f in result.findings if f.code == "pdf_image_found"]
+    assert checked.ok and found.page == 2 and not result.ok
 
 
 # ---- the rest of the rules --------------------------------------------------------------------
@@ -9386,6 +9910,18 @@ def test_the_lines_read_from_a_report_are_the_visible_ones():
     assert len(sizes) == max(line.page for line in lines) and all(line.size > 5 for line in lines)
     assert not [line for line in lines if "⟦" in line.text]
     assert {"Acme Corp (ACM)", "Resumen corto de la empresa."} <= {line.text for line in lines}
+
+
+def test_two_cells_of_a_row_are_not_run_together():
+    """PyMuPDF puts the next cell on the line of the last one, and a blank span between them: if that
+    were dropped, the end of one registry number and the start of the next would read as one number."""
+    row = ["Depreciation and amortisation (combined)", "2017", "8.200,0 ✓", "10.157,0 ✓R",
+           "0000320193-17-000070", "0000320193-19-000119"]
+    header = ["Línea", "Año", "Original", "Vigente", "Informe original", "Reexpresado en"]
+    text = note(table("restatements", "Cifras", header, [row], Notes()))
+    _, lines = read_lines(render_pdf(text, RUN))
+    assert any(line.text.endswith("✓R 0000320193-17-000070 0000320193-19-000119") for line in lines)
+    assert verdict(text)[0] == []
 
 
 def test_text_outside_the_margins_is_found():
@@ -9435,7 +9971,7 @@ def test_a_summary_that_does_not_start_on_page_one_or_shares_its_page_with_the_r
 
 def test_a_table_with_one_marker_missing_is_a_finding_not_a_crash():
     start = ("⟦T:lost:start⟧", 0.1, False, 60, 90)
-    (finding,) = [f for f in check_pdf(synthetic([[start, BODY, FOOT]]), passed("x"), RUN).findings
+    (finding,) = [f for f in judge(synthetic([[start, BODY, FOOT]]), passed("x"), RUN).findings
                   if f.code == "table_anchor_missing"]
     assert finding.table == "lost" and finding.page == 1
 
@@ -9444,9 +9980,9 @@ def test_the_footer_must_name_the_company_the_date_and_the_page():
     codes, _ = verdict(GOOD)
     assert "footer_wrong" not in codes
     pdf = render_pdf(GOOD, {**RUN, "company": "Otra SA"})
-    assert "footer_wrong" in [f.code for f in check_pdf(pdf, passed(GOOD), RUN).findings]
+    assert "footer_wrong" in [f.code for f in judge(pdf, passed(GOOD), RUN).findings]
     pdf = render_pdf(GOOD, {**RUN, "as_of": "2020-01-01"})
-    assert "footer_wrong" in [f.code for f in check_pdf(pdf, passed(GOOD), RUN).findings]
+    assert "footer_wrong" in [f.code for f in judge(pdf, passed(GOOD), RUN).findings]
 
 
 def test_the_page_number_of_the_footer_must_be_the_page_and_the_total():
@@ -9468,6 +10004,7 @@ Fichero `tests/test_check_pdf_cli.py`:
 ```python
 """``valor check-pdf`` on Apple: the PDF that ``render-pdf`` makes passes; each way to spoil it is refused."""
 
+import hashlib
 import json
 
 from run_support import World
@@ -9502,6 +10039,23 @@ def test_the_report_that_render_pdf_made_passes_and_the_page_map_is_saved_beside
     for name in ("accounts_is", "accounts_bs", "accounts_cf"):
         assert out["tables"][name][0] in out["landscape_pages"]
     assert not (tmp_path / "no-store").exists()
+
+
+def test_the_result_names_the_pdf_it_judged(aapl_world, tmp_path, capsys):
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    code, out = check(pdf, run, tmp_path, capsys)
+    assert code == 0 and out["pdf_sha256"] == hashlib.sha256(pdf.read_bytes()).hexdigest()
+
+
+def test_a_check_that_does_not_count_the_printed_numbers_blocks_the_delivery(aapl_world, tmp_path, capsys):
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    check_json = tmp_path / f"{run.stem}.check.json"
+    saved = json.loads(check_json.read_text(encoding="utf-8"))
+    assert saved["printed_numbers"]  # check-note counted them
+    del saved["printed_numbers"]  # a check made by a check-note that did not
+    check_json.write_text(json.dumps(saved), encoding="utf-8")
+    code, out = check(pdf, run, tmp_path, capsys)
+    assert code == 1 and [f["code"] for f in out["findings"]] == ["note_not_checked"]
 
 
 def test_a_pdf_printed_from_another_note_than_the_checked_one_is_refused_and_the_result_is_saved(
@@ -9687,13 +10241,50 @@ class Line:
 En `src/valor/pdfmap.py`, sustituye:
 
 ```python
+    fonts_embedded: bool
+    note_sha256: str | None
+```
+
+por:
+
+```python
+    fonts_embedded: bool
+    note_sha256: str | None
+    images: tuple[int, ...] = ()  # the pages that hold a picture
+```
+
+En `src/valor/pdfmap.py`, sustituye:
+
+```python
+        embedded = True
+        for number, page in enumerate(doc, start=1):
+            for kind, name, edge in MARKER.findall(page.get_text()):
+                anchors.setdefault((kind, name, edge), number)
+```
+
+por:
+
+```python
+        embedded = True
+        images: list[int] = []
+        for number, page in enumerate(doc, start=1):
+            for kind, name, edge in MARKER.findall(page.get_text()):
+                anchors.setdefault((kind, name, edge), number)
+            if page.get_image_info():  # the pictures drawn on it, not the resources it lists
+                images.append(number)
+```
+
+En `src/valor/pdfmap.py`, sustituye:
+
+```python
         return PageMap(len(doc), anchors, tuple(landscape), embedded, note_hash_of(meta.get("keywords")))
 ```
 
 por:
 
 ```python
-        return PageMap(len(doc), anchors, tuple(landscape), embedded, note_hash_of(meta.get("keywords")))
+        return PageMap(len(doc), anchors, tuple(landscape), embedded, note_hash_of(meta.get("keywords")),
+                       tuple(images))
 
 
 def read_lines(pdf: bytes) -> tuple[list[tuple[float, float]], list[Line]]:
@@ -9707,11 +10298,12 @@ def read_lines(pdf: bytes) -> tuple[list[tuple[float, float]], list[Line]]:
             sizes.append((page.rect.width, page.rect.height))
             for block in page.get_text("dict")["blocks"]:
                 for line in block.get("lines", []):
-                    spans = [s for s in line["spans"] if s["size"] >= MIN_VISIBLE_PT and s["text"].strip()]
-                    if spans:
+                    spans = [s for s in line["spans"] if s["size"] >= MIN_VISIBLE_PT]
+                    shown = [s for s in spans if s["text"].strip()]  # the blank spans between two cells stay
+                    if shown:
                         x0, y0, x1, y1 = line["bbox"]
-                        lines.append(Line(number, x0, y0, x1, y1, max(s["size"] for s in spans),
-                                          all(s["flags"] & BOLD_FLAG for s in spans),
+                        lines.append(Line(number, x0, y0, x1, y1, max(s["size"] for s in shown),
+                                          all(s["flags"] & BOLD_FLAG for s in shown),
                                           "".join(s["text"] for s in spans).strip()))
     return sizes, lines
 ```
@@ -9737,16 +10329,22 @@ wrong. Any finding blocks delivery. The rules, with their codes:
 * the pages: fonts embedded (``fonts_not_embedded``), no text outside the margins
   (``text_outside_margins``), no blank page (``blank_page``), no heading as the last line of a page
   (``heading_ends_page``), and in the footer the company, the date of the data and the page number
-  (``footer_wrong``).
+  (``footer_wrong``);
+* the numbers: the page is read back and every number it prints is one that ``check-note`` counted
+  among the numbers of the note, as many times (``pdf_number_unowned``), and it holds no picture
+  (``pdf_image_found``). This is the second door: whatever way of writing a note ``check-note`` and the
+  printer read differently, a figure that nobody read cannot come out in the report.
 """
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from typing import Any
 
 from valor.pdfmap import Line, PageMap, read_lines, read_page_map
 from valor.pdfreport import FOOTER_PT, HEADING_PT, LEGEND_TITLE, MARGIN_MM, WIDE_COLUMNS, columns_of
+from valor.tokens import numeric_tokens
 
 CHECK_FORMAT = "valor-pdfcheck/1"
 SUMMARY_PAGES = 2
@@ -9785,6 +10383,7 @@ class PdfCheck:
     tables: dict[str, list[int]] = field(default_factory=dict)  # name -> [start page, end page]
     fonts_embedded: bool = False
     note_sha256: str | None = None
+    pdf_sha256: str = ""  # of the file judged: a verdict that is not of the PDF in hand proves nothing
 
     @property
     def ok(self) -> bool:
@@ -9795,13 +10394,14 @@ class PdfCheck:
                 "landscape_pages": self.landscape_pages, "summary_pages": self.summary_pages,
                 "report_start": self.report_start, "tables": self.tables,
                 "fonts_embedded": self.fonts_embedded, "note_sha256": self.note_sha256,
-                "findings": [f.as_json() for f in self.findings]}
+                "pdf_sha256": self.pdf_sha256, "findings": [f.as_json() for f in self.findings]}
 
 
-def _note_findings(pages: PageMap, check: dict[str, Any] | None,
-                   run_sha256: str | None) -> list[PdfFinding]:
-    if not isinstance(check, dict) or not check.get("ok") or not check.get("note_sha256"):
-        return [PdfFinding("note_not_checked", "there is no passing check-note result for this run: the "
+def _note_findings(pages: PageMap, check: dict[str, Any] | None, run_sha256: str) -> list[PdfFinding]:
+    if (not isinstance(check, dict) or not check.get("ok") or not check.get("note_sha256")
+            or not isinstance(check.get("printed_numbers"), dict)):
+        return [PdfFinding("note_not_checked", "there is no passing check-note result for this run (one "
+                           "that does not count the printed numbers is from an older check-note): the "
                            "PDF cannot be delivered until the note it prints has passed it")]
     if pages.note_sha256 is None:
         return [PdfFinding("pdf_without_note_hash", "the PDF does not say which note it was made from "
@@ -9810,7 +10410,7 @@ def _note_findings(pages: PageMap, check: dict[str, Any] | None,
         return [PdfFinding("note_hash_differs", "the PDF was made from another note than the one "
                            f"check-note passed (PDF {pages.note_sha256[:12]}, "
                            f"check {check['note_sha256'][:12]})")]
-    if run_sha256 is not None and check.get("run_sha256") != run_sha256:
+    if check.get("run_sha256") != run_sha256:
         return [PdfFinding("run_changed_since_check", "the run file is not the one check-note checked the "
                            "note against (its hash differs): run check-note again and print again")]
     return []
@@ -9909,11 +10509,41 @@ def _margins(number: int, width: float, height: float, body: list[Line], footer:
     return out
 
 
+def _number_findings(lines: list[Line], sizes: list[tuple[float, float]],
+                     printed: dict[str, int]) -> list[PdfFinding]:
+    """The second door. The numbers of the page, read back from the PDF with the tokenizer of
+    ``check-note``, against ``printed`` (what ``check-note`` counted among the numbers the printer
+    prints, from the note and the run alone, not from the PDF): a number the page prints more often
+    than that is a figure no one read. The footer is left out; the digits are compared without their
+    sign, because a sign can come out of the page glued to a word or apart from it."""
+    left, seen, out = dict(printed), set(), []
+    for number, (_, height) in enumerate(sizes, start=1):
+        page = "\n".join(line.text for line in lines if line.page == number and not _is_footer(line, height))
+        for token in numeric_tokens(page):
+            digits = token.text.lstrip("-−+")
+            if left.get(digits, 0) > 0:
+                left[digits] -= 1
+            elif digits not in seen:
+                seen.add(digits)
+                out.append(PdfFinding(
+                    "pdf_number_unowned", f"page {number} prints {digits!r} more often than the note shows "
+                    "it, as check-note read it: the printer and the checker read the note differently "
+                    "(a comment that holds an anchor, a numeric entity, a list that renumbers itself, "
+                    "digits split by a comment)", page=number))
+    return out
+
+
+def _image_findings(pages: PageMap) -> list[PdfFinding]:
+    return [PdfFinding("pdf_image_found", f"page {number} holds a picture: a report is text and the tables "
+                       "of the engine, and the digits of a picture are ones nobody read", page=number)
+            for number in pages.images]
+
+
 def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
-              run_sha256: str | None = None) -> PdfCheck:
+              run_sha256: str) -> PdfCheck:
     """The verdict on ``pdf`` against ``check`` (the content of ``<stem>.check.json``, or ``None`` if
-    there is none) and ``run`` (the company and date that the footer has to say). With ``run_sha256``,
-    the hash of the run file as it is now, the check must have been made against that very file."""
+    there is none) and ``run`` (the company and date that the footer has to say). ``run_sha256`` is the
+    hash of the run file as it is now: the check must have been made against that very file."""
     if not pdf.startswith(b"%PDF-"):
         raise PdfCheckError("pdf_unreadable", "the file is not a PDF")
     try:
@@ -9923,17 +10553,23 @@ def check_pdf(pdf: bytes, check: dict[str, Any] | None, run: dict[str, Any],
         raise PdfCheckError("pdf_unreadable", f"the PDF cannot be read ({exc})") from exc
     result = PdfCheck(pages=pages.pages, landscape_pages=list(pages.landscape),
                       fonts_embedded=pages.fonts_embedded, note_sha256=pages.note_sha256,
+                      pdf_sha256=hashlib.sha256(pdf).hexdigest(),
                       report_start=pages.page_of("S", "report", "start"))
     first, last = pages.page_of("S", "summary", "start"), pages.page_of("S", "summary", "end")
     if first is not None and last is not None:
         result.summary_pages = [first, last]
-    result.findings += _note_findings(pages, check, run_sha256)
+    note_findings = _note_findings(pages, check, run_sha256)
+    result.findings += note_findings
     result.findings += _summary_findings(pages, lines)
     result.tables, table_findings = _table_findings(pages, run)
     result.findings += table_findings
     if not pages.fonts_embedded:
         result.findings.append(PdfFinding("fonts_not_embedded", "some font of the PDF is not embedded"))
     result.findings += _page_findings(pages, lines, sizes, run)
+    if not note_findings:  # with no valid check there is nothing to compare the page with
+        assert check is not None
+        result.findings += _number_findings(lines, sizes, check["printed_numbers"])
+    result.findings += _image_findings(pages)
     return result
 ```
 
@@ -10017,7 +10653,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: las 26 pruebas nuevas pasan, las de la tarea 14 siguen pasando y `ruff` sin salida.
+Esperado: las 39 pruebas nuevas pasan, las de la tarea 14 siguen pasando y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -10211,17 +10847,89 @@ note = "check-pdf does not look at the run file"
 [[mutation]]
 task = "p3-15"
 file = "src/valor/pdfcheck.py"
-old = "if run_sha256 is not None and check.get(\"run_sha256\") != run_sha256:"
+old = "if check.get(\"run_sha256\") != run_sha256:"
 new = "if False:"
 tests = ["tests/test_pdfcheck.py", "tests/test_check_pdf_cli.py"]
 note = "a PDF is delivered for a check made against another run file"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "    if not note_findings:"
+new = "    if False:"
+tests = ["tests/test_pdfcheck.py"]
+note = "the numbers of the page are never compared with the check"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "    if not note_findings:"
+new = "    if True:"
+tests = ["tests/test_pdfcheck.py"]
+note = "the numbers of the page are compared with a check that does not exist"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if left.get(digits, 0) > 0:"
+new = "if digits in left:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a number may be printed any number of times if the note shows it once"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "digits = token.text.lstrip(\"-−+\")"
+new = "digits = token.text"
+tests = ["tests/test_pdfcheck.py"]
+note = "the sign of a number on the page is part of the number"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = " and not _is_footer(line, height))"
+new = ")"
+tests = ["tests/test_pdfcheck.py"]
+note = "the footer is read as numbers of the note"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = " or not isinstance(check.get(\"printed_numbers\"), dict)"
+new = ""
+tests = ["tests/test_pdfcheck.py"]
+note = "a check that counts no printed numbers is accepted"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfmap.py"
+old = "if page.get_image_info():"
+new = "if False:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a picture in the PDF is not looked for"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfmap.py"
+old = "\"\".join(s[\"text\"] for s in spans).strip()"
+new = "\"\".join(s[\"text\"] for s in shown).strip()"
+tests = ["tests/test_pdfcheck.py"]
+note = "the blank span between two cells is dropped and their numbers run together"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "pdf_sha256=hashlib.sha256(pdf).hexdigest(),"
+new = "pdf_sha256=\"\","
+tests = ["tests/test_check_pdf_cli.py"]
+note = "the result does not say which PDF it judged"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-15
 ```
 
-Esperado: veinticuatro líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Tres dicen `error:` (`ValueError`, `ValueError`, `TypeError`): quitan una guarda (la tabla con un solo marcador, la página en blanco, el PDF sin hash) y el código que queda falla sobre el dato que la guarda apartaba.
+Esperado: treinta y tres líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 28, by error 5, unknown 0`. Cinco dicen `error:` (`ValueError`, `ValueError`, `ValueError`, `TypeError`, `KeyError`): quitan una guarda (la tabla con un solo marcador, la página en blanco, la imagen que el PDF lleva, el PDF sin hash, el `check.json` sin `printed_numbers`) y el código que queda falla sobre el dato que la guarda apartaba.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -10497,7 +11205,19 @@ the stylesheet of `pdfreport.py` (7 pt tables, 18 mm top and 20 mm bottom margin
   stops a bad PDF being made and the second stops a bad one being delivered.
 - Nothing the check did not read reaches the page: the Markdown is rendered without raw HTML, without
   pictures and without numeric entities, and WeasyPrint is given a fetcher that only reads the bundled
-  fonts, so a URL in a note is text and never a download.
+  fonts, so a URL in a note is text and never a download. A comment ends at its first `-->`, which is
+  where the printer ends it, and `check-note` refuses a comment that holds another `<!--` (an anchor,
+  a table) so that both read the note the same way.
+- `check-pdf` does not trust that. `check-note` saves in `check.json` the numbers the note prints
+  (`printed_numbers`, counted by their digits, from the note and the run alone), and `check-pdf` reads
+  the numbers of the PDF text back with the tokenizer of `check-note` and fails (`pdf_number_unowned`)
+  with any that the note does not show, as many times as it shows it. The footer is left out, and so are
+  the comments and the tags of anchors and tables that never reach the page. A picture in the PDF is
+  `pdf_image_found`. Known false positives, all on the safe side: an ordered list numbered `1. 1. 1.`
+  (the printer writes 1. 2. 3.), a table of the engine cut between pages (its header is repeated) and a
+  number that a narrow cell splits over two lines.
+- `check-pdf` needs the hash of the run file (it is not optional) and saves the hash of the PDF it
+  judged; `render-pdf` removes the verdict of the PDF it replaces.
 - The engine cuts the tables (spec; 0004 said the renderer would), the PDF keeps each whole
   (`break-inside: avoid`), and the check reports a table that was cut anyway.
 - DejaVu Sans is part of the package. WeasyPrint and PyMuPDF are loaded when a PDF is made or read,
@@ -10857,12 +11577,19 @@ from run_support import build_world, report_tables
 from test_compare_golden import run_cli
 
 from valor.cli import main
-from valor.notecheck import CHECK_FORMAT, note_hash
+from valor.notecheck import CHECK_FORMAT, note_hash, printed_numbers
 from valor.pdfcheck import check_pdf
 from valor.pdfreport import build_html, render_pdf
 from valor.report import overrides_tables
 
 NO_STORE = "no-store"
+RUN_SHA = "a" * 64
+
+
+def passing(text):
+    """What ``check.json`` says of a note that passed ``check-note``, as ``check-pdf`` reads it."""
+    return {"format": CHECK_FORMAT, "ok": True, "note_sha256": note_hash(text), "run_sha256": RUN_SHA,
+            "printed_numbers": printed_numbers(text), "findings": []}
 
 
 @pytest.fixture(scope="module")
@@ -10967,8 +11694,23 @@ def test_long_justifications_are_printed_in_tables_that_each_fit_their_page(with
     assert len(tables) == 3
     text = "## Resumen\n\nx\n\n## Ficha\n\n" + "\n\n".join(tables.values()) + "\n"
     printed = {**run, "tables": {**run["tables"], **tables}}
-    checked = {"format": CHECK_FORMAT, "ok": True, "note_sha256": note_hash(text), "findings": []}
-    result = check_pdf(render_pdf(text, printed), checked, printed)
+    result = check_pdf(render_pdf(text, printed), passing(text), printed, RUN_SHA)
+    assert result.ok, [(f.code, f.message) for f in result.findings]
+
+
+@pytest.mark.parametrize("count, length", [(1, 100), (12, 200), (6, 600)])
+def test_the_real_key_of_the_engine_does_not_take_the_table_off_the_page(with_override, count, length):
+    """``us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax`` is 59 characters with nowhere to
+    cut: it is the key of Apple's revenue, and the tests above only used a short one."""
+    _, run, _ = with_override
+    reason = " ".join(["Se ajusta la línea de ingresos porque el contrato marco lo pide así."] * 9)[:length]
+    item = {"id": 1, "key": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "line": "Revenue", "from": "2019-09-30", "to": "2023-09-30", "semantic": True,
+            "reason": reason, "figures": 5, "effect": "applied", "why": None}
+    tables = overrides_tables([{**item, "id": n} for n in range(1, count + 1)])
+    text = "## Resumen\n\nx\n\n## Ficha\n\n" + "\n\n".join(tables.values()) + "\n"
+    printed = {**run, "tables": {**run["tables"], **tables}}
+    result = check_pdf(render_pdf(text, printed), passing(text), printed, RUN_SHA)
     assert result.ok, [(f.code, f.message) for f in result.findings]
 
 
@@ -11254,7 +11996,7 @@ VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/t
 .venv/bin/ruff check -q .
 ```
 
-Esperado: todas pasan (17 pruebas nuevas) y `ruff` sin salida.
+Esperado: todas pasan (20 pruebas nuevas) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones**
 
@@ -11404,13 +12146,21 @@ old = "    pending = override_effects([replace(o, removed_at=None) for o in ever
 new = "    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], [])\n"
 tests = ["tests/test_overrides_table_cli.py"]
 note = "the figures a retired override still touches are looked for in no figures"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/pdfreport.py"
+old = "td.long, th.long {{ overflow-wrap: anywhere; }}"
+new = ""
+tests = ["tests/test_overrides_table_cli.py"]
+note = "the real key of an override takes the table off the page"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p3-17
 ```
 
-Esperado: dieciocho líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 15, by error 3, unknown 0`. Tres salen `KILLED (error: KeyError)`: las que hacen desaparecer de la Ficha al override retirado que aún llevan las cifras (no se pide, se omite o se busca en cero cifras); la prueba pide la tabla `overrides` y, sin ese override, la empresa de la prueba no tiene ninguna (`KeyError: 'overrides'`), que es justo lo que el mutante esconde.
+Esperado: diecinueve líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 16, by error 3, unknown 0`. Tres salen `KILLED (error: KeyError)`: las que hacen desaparecer de la Ficha al override retirado que aún llevan las cifras (no se pide, se omite o se busca en cero cifras); la prueba pide la tabla `overrides` y, sin ese override, la empresa de la prueba no tiene ninguna (`KeyError: 'overrides'`), que es justo lo que el mutante esconde.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -11448,6 +12198,13 @@ Esperado: ningún `failed` y `ruff` sin salida.
 | Las tablas escritas a mano en la prosa (sin cifras, que las cifras no pasarían) no se protegen: ni van enteras ni se ponen apaisadas por ancho, así que una de 30 filas puede partirse entre páginas. Envolverlas exige decidir cómo se agrupan los encabezados en las páginas apaisadas, que hoy solo sabe hacer el motor con las suyas. | Plan 4 (la skill no las escribe: las tablas son del motor) |
 | `snapshot` guarda la URL pedida, no la final tras las redirecciones, y no pone tope al tamaño de lo que descarga; arreglarlo toca `http.py`, que usa también la SEC. | El plan que toque `http.py` (Plan 5) |
 | La Task 3 cambia los bytes de seis tablas de Apple y de Coca-Cola (solo notas y pies), y la suite no las fija celda a celda: una aserción dorada sobre la nota de «ROIC medio» y de «Deuda financiera neta / EBIT» la dejaría fija. | Quien toque `summary_figures` |
+| Los números de la plantilla (`5 fuentes`, `7 pruebas`, `7 criterios`, `15 puntos de Fisher`) se liberan en cualquier contexto: `Los 5 fuentes de ingresos crecieron` pasa (Task 11, decisión 4). Atarlos a las líneas exactas de la plantilla exige que la skill las fije. | Plan 4 (la plantilla) |
+| `check-note` y `check-pdf` leen la corrida dos veces (`load_run` y `sha256_file`): si el fichero cambia entre las dos lecturas, el hash no es el de lo que se comprobó. No es del modelo de amenazas (el siguiente `render-pdf` y el siguiente `check-pdf` vuelven a calcular el hash y lo comparan), pero se arregla calculándolo sobre los bytes que se parsearon. | Quien toque `runfile.py` |
+| Las cifras de una URL desnuda (`Ver https://example.com/ventas-394328-M`) no se comprueban, porque `check-note` blanquea las URL, pero se imprimen: entran en `printed_numbers`. Es la regla de las URL, no un hueco de `check-pdf`. | Plan 4 (decide si la plantilla prohíbe las URL desnudas) |
+| Las entidades con nombre (`&amp;`) salen en el PDF como se teclean, sin decodificar: es el precio de no decodificar las numéricas (Task 14, `_md()`). No llevan cifras. | Plan 4: que la plantilla le diga a la skill que escriba el carácter |
+| Un nombre que lleva una o dos cifras tras una letra (`ROCE45`, `top-10`, `USD39`) no es un número para `check-note` ni para `check-pdf`; tres o más (`USD394`) sí lo son. Un año seguido de una unidad que no está en la lista pasa como año. | Plan 4 (la revisión de la skill mira estas frases) |
+| `check-pdf` da falsos positivos, del lado seguro, en tres casos que ninguna nota del plan produce: una lista ordenada que numera todos sus elementos con `1.` (la impresora escribe 1., 2., 3.: hay que numerarla), una tabla del motor que se parte entre páginas (WeasyPrint repite el encabezado y sus años salen dos veces; ya es `table_split`) y una cifra que una celda estrecha parta en dos líneas (`overflow-wrap`; solo las palabras largas sin cifras pueden partirse). | Quien los encuentre en una nota real |
+| Una palabra larga en un párrafo (una URL de 120 caracteres) se sale del margen derecho: es `text_outside_margins`, no un número sin dueño. | Plan 4 (la skill la pone en un enlace) |
 
 ## Autorrevisión
 
@@ -11470,6 +12227,7 @@ Esperado: ningún `failed` y `ruff` sin salida.
 | Ninguna tabla se parte; las de diez años, apaisadas; la que no cabe, partida por el motor en límites contables, cada parte completa | 8 (el motor), 14 (CSS y páginas apaisadas), 15 (`table_split`, `wide_table_in_portrait`), 16 (sobre cuatro empresas reales) |
 | `check-pdf`: anclas de inicio y fin en la misma página; nada fuera de márgenes; ninguna página en blanco; ningún encabezado como última línea; el mapa tabla → página en `.pdfcheck.json` | 14 (anclas), 15 |
 | Los cuatro fallos sembrados del PDF (tabla a caballo, resumen una línea de más, tabla de diez años en vertical, PDF de otra nota) y su versión arreglada | 15 |
+| La segunda puerta: `check-pdf` falla con un número del PDF que `check-note` no contó (`pdf_number_unowned`), aunque `check-note` esté ciego | 11 (`printed_numbers`), 15 |
 | Los siete fallos sembrados de la nota (número inventado, el correcto en otro año o en otra línea, un dígito traspuesto, cita que no está, número sin citar, «2.050 M€» como año) | 11 y 13 |
 | Interfaces (`render-note`, `check-note`, `render-pdf`, `check-pdf` con esos argumentos) | 10, 11, 14, 15 (más `snapshot` y `report-tables --run`, que la spec no lista: 9 y 12) |
 | La Ficha: overrides usados con su justificación y su marca `semantic` (también los retirados cuyas cifras aún los llevan) | 17 |
@@ -11478,6 +12236,6 @@ Esperado: ningún `failed` y `ruff` sin salida.
 
 **2. Búsqueda de huecos.** Sobre el texto ensamblado se buscaron las marcas de relleno habituales (pendientes sin rellenar, «igual que la tarea N», los huecos de cifras que dejaba esta redacción) y no queda ninguna; ningún paso dice «escribe las pruebas» sin el código, y cada bloque de código de cada tarea se aplicó con un programa estricto (un ancla que no aparece exactamente una vez es un error) sobre el árbol que dejan las anteriores. La única parte que una persona hace a mano es copiar los dos `.ttf` del paquete `fonts-dejavu-core` (Task 14, paso 3), con su `sha256sum` para comprobarlos: un binario no cabe en un plan.
 
-**3. Coherencia de nombres y tipos entre tareas.** Cada nombre que una tarea consume lo define una anterior y aparece una sola vez como definición: `paged`, `block_lines`, `BLOCK_BUDGET` (8) → `overrides_tables` (17) y las pruebas de la 16; `load_run`, `write_json`, `check_path`, `RUN_FORMAT` (9) → 10 a 15; `ANCHOR`, `TABLE_BLOCK`, `line_of` (10) → 11, 13, 14; `CHECK_FORMAT`, `note_hash`, `Finding` (11) → 13, 14, 15; `Source`, `occurs`, `verify` (13) → `notecheck._citations`; `PageMap`, `read_page_map`, `Line`, `read_lines` (14) → 15; `WIDE_COLUMNS`, `columns_of`, `FOOTER_PT`, `HEADING_PT`, `MARGIN_MM` (14) → 15; `build_html` (14) → 17; `REQUIRED_TABLES` (9) → `notecheck` (11); `run_sha256` (11) → `_checked` (14) y `check_pdf` (15). Los códigos de error y de hallazgo que una tarea cita de otra están en la tabla de su tarea. Como cada tarea se reejecutó sobre el código de las anteriores y la suite completa quedó en verde al final, un nombre mal escrito entre tareas habría roto una importación.
+**3. Coherencia de nombres y tipos entre tareas.** Cada nombre que una tarea consume lo define una anterior y aparece una sola vez como definición: `paged`, `block_lines`, `BLOCK_BUDGET` (8) → `overrides_tables` (17) y las pruebas de la 16; `load_run`, `write_json`, `check_path`, `RUN_FORMAT` (9) → 10 a 15; `ANCHOR`, `TABLE_BLOCK`, `line_of` (10) → 11, 13, 14; `CHECK_FORMAT`, `note_hash`, `Finding` (11) → 13, 14, 15; `Source`, `occurs`, `verify` (13) → `notecheck._citations`; `PageMap`, `read_page_map`, `Line`, `read_lines` (14) → 15; `WIDE_COLUMNS`, `columns_of` (14) → 15; `FOOTER_PT`, `HEADING_PT`, `MARGIN_MM`, `LEGEND_TITLE` (15, en `pdfreport`); `printed_numbers` y `numeric_tokens` (11) → 15 (y el campo `printed_numbers` de `check.json`); `mark_long_cells` (14), que la prueba de la clave real de la 17 ejerce a través de `render_pdf`; `build_html` (14) → 17; `REQUIRED_TABLES` (9) → `notecheck` (11); `run_sha256` (11) → `_checked` (14) y `check_pdf` (15). Los códigos de error y de hallazgo que una tarea cita de otra están en la tabla de su tarea. Como cada tarea se reejecutó sobre el código de las anteriores y la suite completa quedó en verde al final, un nombre mal escrito entre tareas habría roto una importación.
 
 **4. Review Focus.** Las siete entradas tienen su prueba en la tarea que posee el código, con el nombre exacto de la función (comprobado: existen en los fragmentos de las Tasks 9, 11, 12, 13, 14, 15 y 17). Seis de las siete tienen además una fila de mutación que las hace morir: la 1, «a note edited after its check is printed» y «a note whose check failed is printed» (Task 14); la 3, «an empty note is reported as having no summary» y «a note that is only its summary is printed» (Task 14); la 4, «the SEC contact address goes to any website» (Task 12); la 5, «a run file of another company is overwritten» (Task 9); la 6, «a picture of the note is drawn in the PDF», «a numeric entity of the note is decoded in the PDF», «the PDF may fetch from the network» y «a note is printed against a run file made after its check» (Tasks 11 y 14); la 7, «a retired override whose figures still carry it is left out of the Ficha» (Task 17) y «a note without a required table passes» (Task 11). La 2 (tipografía de una cita) la fijan las pruebas de la Task 13 y sus quince filas de mutación cubren el resto de la regla 3 (documento desconocido, página inexistente, texto cambiado, secciones, comentarios).
