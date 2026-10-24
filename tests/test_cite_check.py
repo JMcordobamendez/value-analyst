@@ -187,3 +187,15 @@ def test_a_run_with_only_references_tables_and_order_is_checked_not_a_crash():
     run = {"references": {}, "tables": {}, "order": []}
     result = check_note("Texto sin cifras.\n", run)
     assert result.ok and result.engine == "" and result.as_of == ""
+
+
+def test_a_note_with_many_quotations_reads_each_stored_text_once(tmp_path, monkeypatch):
+    import valor.citations as citations
+    run = run_with(tmp_path)
+    reads = []
+    real = citations.load_text
+    monkeypatch.setattr(citations, "load_text", lambda source: reads.append(source.id) or real(source))
+    note = "".join(f"Cita {name}: «{QUOTE}» [cita: {DOC}, Item 1A].\n\n" for name in "abcd")
+    result = check_note(note, run)
+    assert result.ok and result.counts["citations_verified"] == 4
+    assert reads == [DOC]

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from valor.documents import normalise_for_match
+from valor.documents import fold_typography, normalise_for_match
 
 CITA = re.compile(r"\[cita:([^\]\n]*)\]")
 _PARAGRAPH = r"(?:(?!\n[ \t]*\n)[^%s])+"
@@ -36,13 +36,20 @@ QUOTE_WORDS = 5  # a quotation of this many words or more must carry its citatio
 MIN_PIECE_WORDS = 3  # the pieces of a quotation with an ellipsis
 MIN_QUOTE_WORDS = 5  # words with a letter in them, in all the pieces: a number is not a quotation
 GAP_CHARS = 400  # a piece after an ellipsis starts this far at most from the end of the one before
-HEADING_CHARS = 100  # a line longer than this is prose, not a heading
+HEADING_CHARS = 200  # a line longer than this is prose, not a heading (Item 5 of a 10-K has 116)
 MIN_HEADING_CHARS = 4  # a heading named by its words has at least this many characters
 SECTION_CHARS = 40_000  # a section named by a heading of its own runs this far at most
 PAGE = re.compile(r"(?:pp?|págs?)\.?\s*(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?", re.I)
-# "Item 1A", "Item 1A.", "Item 1A: Risk Factors", "Item 1A, Risk Factors": the item, and its title if any
-FAMILY = re.compile(r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
-                    r"\s+([0-9]+[a-z]?|[ivxlc]+)\b(?:\s*[.:,-]\s*(.*))?$")
+_KIND = r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
+_NUMBER = r"([0-9]+[a-z]?|[ivxlc]+)"
+# the place asked for: "Item 1A", "Item 1A.", "Item 1A: Risk Factors", "Item 1A, Risk Factors"
+FAMILY = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:,-]\s*(.*))?$")
+# a line of the text: "Item 1A." or "Item 1A - Risk Factors" (no comma: ``Item 1A, "Risk Factors," of this
+# report`` is a sentence), or with no punctuation at all: "Item 1A Risk Factors"
+HEADING = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:-]\s*(.*)|\s+(.+))?$")
+# "Part I, Item 1. Business" and "PART II Item 7 ...": the part is a prefix of the heading of the item
+PART_PREFIX = re.compile(r"(?i:parte?)\s+(?i:[ivxlc]+|[0-9]+)\s*[,.:-]?\s+(?=(?i:item)\b)")
+CAPITALISED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b\s+[A-Z0-9]")
 ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
 
 
@@ -99,12 +106,19 @@ def _text_words(pieces: list[str]) -> int:
     return sum(1 for piece in pieces for word in piece.split() if re.search(r"[^\W\d_]", word))
 
 
+def _whole_words(piece: str) -> re.Pattern[str]:
+    return re.compile(r"(?<![^\s(\[\"])" + re.escape(piece) + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
+
+
 def occurs(pieces: list[str], haystack: str) -> bool:
     """Every piece in ``haystack`` (already normalised), in order, each starting after the end of the one
-    before and at most ``GAP_CHARS`` from it. A piece does not start inside a word or a number and does
-    not end inside one (``8`` is not in ``8.5`` or ``8%``, ``can`` is not in ``can't``, ``non`` is not in
-    ``non-GAAP``). A piece may occur more than once: any of its readings that lets the rest follow will do."""
-    patterns = [re.compile(r"(?<![\w.,'-])" + re.escape(piece) + r"(?![\w'%-]|[.,]\d)") for piece in pieces]
+    before and at most ``GAP_CHARS`` from it. A piece starts after a space or an opening mark and ends
+    before a space or a closing mark: it does not start or end inside a word or a number (``8`` is not
+    in ``8.5``, ``8%`` or ``$8``, ``can`` is not in ``can't`` or ``and/or``, ``non`` is not in
+    ``non-GAAP``, ``U`` is not in ``U.S.``). A piece may occur more than once: any of its readings that
+    lets the rest follow will do. The search for each piece is bounded to its window, so a phrase that
+    occurs a thousand times costs a thousand windows, not a thousand passes over the text."""
+    patterns = [_whole_words(piece) for piece in pieces]
     readings = [patterns[0].finditer(haystack)]
     limits = [len(haystack)]
     while readings:
@@ -115,9 +129,22 @@ def occurs(pieces: list[str], haystack: str) -> bool:
             continue
         if len(readings) == len(patterns):
             return True
-        readings.append(patterns[len(readings)].finditer(haystack, found.end()))
+        # +2: the look ahead of the match at the end of the window reads the two characters after it
+        window = found.end() + GAP_CHARS + len(pieces[len(readings)]) + 2
+        readings.append(patterns[len(readings)].finditer(haystack, found.end(), window))
         limits.append(found.end() + GAP_CHARS)
     return False
+
+
+def in_order(pieces: list[str], haystack: str) -> bool:
+    """Every piece in ``haystack``, in order and however far apart (the first reading of each will do)."""
+    position = 0
+    for piece in pieces:
+        found = _whole_words(piece).search(haystack, position)
+        if found is None:
+            return False
+        position = found.end()
+    return True
 
 
 def _pages(text: str, locator: str) -> list[str] | None:
@@ -135,12 +162,26 @@ def _pages(text: str, locator: str) -> list[str] | None:
     return [normalise_for_match(" ".join(pages[first - 1:last]))]
 
 
-def _heading(line: str) -> tuple[Any, str]:
-    """``(item, title)`` of a normalised line: the ``Item 1A`` it opens with, if it is a heading (short,
-    and the number followed by a separator and a title, or nothing: not a sentence that begins
-    ``Item 1A of this report``) or ``None``; and the words of the heading with the item taken off."""
-    own = FAMILY.match(line) if len(line) <= HEADING_CHARS else None
-    return own, (own[3] or "") if own else line
+def _heading(line: str) -> tuple[tuple[str, str, str] | None, str]:
+    """``((kind, number, title) or None, words)`` of a line of the text. It is a heading if it is short
+    (``HEADING_CHARS``), opens with ``Item 1A`` (or ``Part``, ``Nota``...) and goes on with a separator
+    and a title, or with a title that begins in a capital, or with nothing; and does not end as a
+    sentence does. ``Item 1A of this report describes...``, ``Item 1A, "Risk Factors," of this report``
+    and ``Item 1A. See the risk factors described here.`` are not. ``words`` is the title of a heading,
+    or the whole normalised line."""
+    line = PART_PREFIX.sub("", fold_typography(line).strip(), count=1)
+    norm = normalise_for_match(line)
+    if len(norm) > HEADING_CHARS:
+        return None, norm
+    m = HEADING.match(norm)
+    if m and m[4] and (m[1] != "item" or not CAPITALISED.match(line)):
+        m = None  # a title with no separator: only after "Item N", and it must begin in a capital
+    if not m:
+        return None, norm
+    title = m[3] or m[4] or ""
+    if title and norm[-1] in ".;:,":
+        return None, norm
+    return (m[1], m[2], title), title
 
 
 def _starts_with_words(title: str, wanted: str) -> bool:
@@ -159,34 +200,45 @@ def _section(text: str, locator: str) -> list[str]:
     a paragraph that begins ``Item 1A of this report`` does neither."""
     wanted = normalise_for_match(locator)
     flat = text.replace("\f", "\n")
-    family = FAMILY.match(wanted)
+    asked = FAMILY.match(wanted)
+    family = (asked[1], asked[2], asked[3] or "") if asked else None
     if not family and len(wanted) < MIN_HEADING_CHARS:
         raise SourceProblem("citation_section_missing", f"{locator!r} is too short to be a heading: "
                             f"name an Item or a heading of {MIN_HEADING_CHARS} characters at least")
-    found: list[tuple[int, Any]] = []  # (offset, the family match of that line, if any)
-    others: list[tuple[int, Any]] = []
-    offset = 0
+    lines, offset = [], 0
     for line in flat.split("\n"):
-        norm = normalise_for_match(line)
-        own, title = _heading(norm)
+        lines.append((offset, *_heading(line)))
+        offset += len(line) + 1
+    # a text with Item headings names a section by them: a line of two words in the middle of an item
+    # (a bullet, a reference to "Risk Factors") is not the heading of one
+    itemised = any(own and own[0] == "item" for _, own, _ in lines)
+    found: list[tuple[int, Any]] = []  # (offset, the (kind, number, title) of that line, if any)
+    others: list[tuple[int, Any]] = []
+    other_title = False
+    for offset, own, title in lines:
         if family:
-            if own and own[1] == family[1]:
-                if own[2] != family[2]:
+            if own and own[0] == family[0]:
+                if own[1] != family[1]:
                     others.append((offset, own))
-                elif not family[3] or _starts_with_words(title, family[3]):
+                elif not family[2] or _starts_with_words(title, family[2]):
                     found.append((offset, own))
-        elif norm and _starts_with_words(title, wanted) and len(title) <= len(wanted) + 15:
+                else:
+                    other_title = True
+        elif (own or not itemised) and title and _starts_with_words(title, wanted) \
+                and len(title) <= len(wanted) + 15:
             found.append((offset, own))
         elif own:
             others.append((offset, own))
-        offset += len(line) + 1
+    if not found and other_title:
+        raise SourceProblem("citation_section_missing", f"{locator!r}: the text has {family[0]} "
+                            f"{family[1]}, but under another title: cite it by its number alone")
     if not found:
         raise SourceProblem("citation_section_missing",
                             f"{locator!r} is not the start of a line of this text")
     spans = []
     for start, own in found:
         if own:  # the line says "Item 1A": the section is the item
-            stops = [o for o, m in [*others, *found] if o > start and m and m[1] == own[1] and m[2] != own[2]]
+            stops = [o for o, m in [*others, *found] if o > start and m and m[0] == own[0] and m[1] != own[1]]
             limit = len(flat)
         else:
             stops = [o for o, _ in found if o > start]
@@ -226,7 +278,7 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None) 
     pieces = _pieces(quote)
     if not pieces:
         return "citation_malformed", "the quotation has no words"
-    short = [p for p in pieces if len(p.split()) < MIN_PIECE_WORDS]
+    short = [p for p in pieces if sum(1 for word in p.split() if word != "-") < MIN_PIECE_WORDS]
     if len(pieces) > 1 and short:
         return "citation_malformed", (f"each piece around an ellipsis needs {MIN_PIECE_WORDS} words at "
                                       f"least ({short[0]!r} has fewer): quote the sentence, not words "
@@ -250,4 +302,8 @@ def verify(quote: str, source: Source, locator: str, cache: dict | None = None) 
     if occurs(pieces, whole):
         return ("citation_quote_elsewhere",
                 f"the quotation is in {source.id}, but not in {locator}: cite where it is")
+    if len(pieces) > 1 and in_order(pieces, whole):
+        return ("citation_pieces_far_apart",
+                f"every piece of the quotation is in {source.id}, but not within {GAP_CHARS} characters "
+                "of the one before: quote one passage, or make one citation for each")
     return "citation_quote_not_found", f"the quotation does not occur in {source.id}"
