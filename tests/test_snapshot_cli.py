@@ -1,13 +1,14 @@
 """``valor snapshot``: from a cached page to an entry in the run file, offline."""
 
 import json
+from datetime import date
 
 import pymupdf
 from run_support import World
 
 import valor.cli
 from valor.cli import main
-from valor.http import SourceRefused, seed_cache
+from valor.http import Fetched, SourceRefused, seed_cache
 from valor.runfile import load_run
 
 URL = "https://example.com/results"
@@ -137,3 +138,128 @@ def test_a_site_that_refuses_is_said_so_and_never_gets_the_sec_contact(aapl_worl
     assert code == 1 and out["error"] == "snapshot_refused" and "link it as context" in out["message"]
     assert "VALOR_SEC_USER_AGENT" not in out["message"]
     assert Refusing.agents and all(a and "@" not in a and "jane" not in a.lower() for a in Refusing.agents)
+
+
+# ---- round 1 ----------------------------------------------------------------------------------
+
+
+class Busy:
+    """A fetcher that, while it downloads, lets something else change the run file, and that records
+    how fresh a cached copy may be (a snapshot is always fetched again)."""
+
+    during = None
+    ages: list = []
+    body = BODY
+
+    def __init__(self, cache_dir, *, user_agent=None, offline=False):
+        pass
+
+    def get(self, url, *, max_age_days=7):
+        self.ages.append(max_age_days)
+        if Busy.during:
+            Busy.during()
+        return Fetched(url, Busy.body, date(2026, 10, 22), False)
+
+
+def test_what_another_process_registered_during_the_download_is_not_lost(aapl_world, tmp_path, capsys,
+                                                                         monkeypatch):
+    monkeypatch.setattr(valor.cli, "CachedFetcher", Busy)
+    run = aapl_world.copy_to(tmp_path)
+    other = {"id": "web-0123456789ab", "url": "https://e.com/other", "tier": "A"}
+
+    def meanwhile():
+        data = json.loads(run.read_text(encoding="utf-8"))
+        data["snapshots"].append(other)
+        run.write_text(json.dumps(data), encoding="utf-8")
+
+    monkeypatch.setattr(Busy, "during", meanwhile)
+    code = main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert [s["id"] for s in load_run(run)["snapshots"]] == sorted([other["id"], out["id"]])
+
+
+def test_a_snapshot_is_always_fetched_again_not_served_from_an_old_cache(aapl_world, tmp_path, capsys,
+                                                                         monkeypatch):
+    monkeypatch.setattr(valor.cli, "CachedFetcher", Busy)
+    monkeypatch.setattr(Busy, "during", None)
+    monkeypatch.setattr(Busy, "ages", [])
+    run = aapl_world.copy_to(tmp_path)
+    assert main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path)) == 0
+    capsys.readouterr()
+    assert Busy.ages == [0]
+
+
+def test_registering_the_same_page_again_without_a_date_keeps_the_date(aapl_world, tmp_path, capsys):
+    seed(tmp_path)
+    run, _ = snapshot(aapl_world, tmp_path, "--tier", "B", "--published", "2019-01-01")
+    assert main(["snapshot", URL, "--run", str(run), "--tier", "A"], env=env(tmp_path)) == 0
+    capsys.readouterr()
+    (entry,) = load_run(run)["snapshots"]
+    assert (entry["tier"], entry["published"], entry["stale"]) == ("A", "2019-01-01", True)
+
+
+def test_two_urls_with_the_same_bytes_leave_one_entry_that_knows_both(aapl_world, tmp_path, capsys):
+    seed(tmp_path)
+    seed(tmp_path, "https://mirror.com/results")
+    run, _ = snapshot(aapl_world, tmp_path, "--tier", "B")
+    assert main(["snapshot", "https://mirror.com/results", "--run", str(run), "--tier", "B"],
+                env=env(tmp_path)) == 0
+    capsys.readouterr()
+    (entry,) = load_run(run)["snapshots"]
+    assert entry["url"] == URL and entry["urls"] == [URL, "https://mirror.com/results"]
+
+
+def test_credentials_in_the_url_are_refused_and_never_printed(aapl_world, tmp_path, capsys):
+    run, code = snapshot(aapl_world, tmp_path, "--tier", "B", url="https://user:pa55w0rd@example.com/r")
+    shown = capsys.readouterr().out
+    assert code == 1 and json.loads(shown)["error"] == "snapshot_url" and "pa55w0rd" not in shown
+    assert load_run(run)["snapshots"] == []
+
+
+def test_a_secret_in_the_query_is_hidden_in_the_entry_and_in_the_output(aapl_world, tmp_path, capsys):
+    safe = "https://example.com/r?id=7&api_key=<redacted>"
+    seed(tmp_path, safe)
+    run, code = snapshot(aapl_world, tmp_path, "--tier", "B", url="https://example.com/r?id=7&api_key=SUPERSECRET")
+    shown = capsys.readouterr().out
+    assert code == 0 and "SUPERSECRET" not in shown and "SUPERSECRET" not in run.read_text(encoding="utf-8")
+    assert json.loads(shown)["url"] == safe
+
+
+def test_a_malformed_url_is_a_usage_error_not_an_internal_one(aapl_world, tmp_path, capsys):
+    for url in ("http://[bad", "https://example.com:abc/x"):
+        run, code = snapshot(aapl_world, tmp_path, "--tier", "B", url=url)
+        assert (code, json.loads(capsys.readouterr().out)["error"]) == (1, "usage"), url
+        assert load_run(run)["snapshots"] == []
+
+
+def test_a_run_file_without_a_snapshots_list_or_with_an_entry_without_id_is_a_run_file_error(
+        aapl_world, tmp_path, capsys):
+    seed(tmp_path)
+    for damaged in ({k: v for k, v in aapl_world.run.items() if k != "snapshots"},
+                    {**aapl_world.run, "snapshots": [{"tier": "B"}]}):
+        run = aapl_world.copy_to(tmp_path)
+        run.write_text(json.dumps(damaged), encoding="utf-8")
+        before = run.read_text(encoding="utf-8")
+        code = main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))
+        assert (code, json.loads(capsys.readouterr().out)["error"]) == (1, "run_file")
+        assert run.read_text(encoding="utf-8") == before
+    assert not (tmp_path / "data" / "snapshots").exists()
+
+
+def test_a_publication_date_in_the_future_is_a_usage_error_and_stores_nothing(aapl_world, tmp_path, capsys):
+    seed(tmp_path)
+    run, code = snapshot(aapl_world, tmp_path, "--tier", "B", "--published", "2026-10-23")
+    assert (code, json.loads(capsys.readouterr().out)["error"]) == (1, "usage")
+    assert load_run(run)["snapshots"] == [] and not (tmp_path / "data" / "snapshots").exists()
+
+
+def test_a_relative_data_folder_gives_an_absolute_text_path(aapl_world, tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    seed(tmp_path)
+    run = aapl_world.copy_to(tmp_path)
+    code = main(["snapshot", URL, "--run", str(run), "--tier", "B"],
+                env={"VALOR_DATA_DIR": "data", "VALOR_OFFLINE": "1"})
+    out = json.loads(capsys.readouterr().out)
+    expected = (tmp_path / "data" / "snapshots" / out["id"] / "text.txt").resolve()
+    assert code == 0 and out["text_path"] == str(expected)

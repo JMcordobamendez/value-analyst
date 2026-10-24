@@ -23,6 +23,9 @@ from urllib.parse import urlsplit
 import pymupdf
 
 from valor.documents import DocumentTooLarge, fold_typography, html_to_text
+from valor.http import _QUERY_SECRET
+from valor.runfile import RunFileError
+from valor.text_encoding import bom_codec
 
 TIERS = ("A", "B", "C", "D")
 MIN_TEXT = 200  # characters: under this there is nothing worth quoting
@@ -52,10 +55,19 @@ def snapshot_id(raw: bytes) -> str:
 
 
 def check_url(url: str) -> str:
-    parts = urlsplit(url)
+    """The URL to fetch and to keep: http(s) with a host, no credentials in it, and the value of a
+    query parameter named like a key or a token hidden (the repo's one rule for such a secret). A page
+    that needs a key in its address cannot be snapshotted: the key would be stored with it."""
+    try:
+        parts = urlsplit(url)
+        parts.port  # noqa: B018  (raises ValueError for 'e.com:abc' and for a port over 65535)
+    except ValueError as exc:
+        raise SnapshotError("usage", f"the URL is not well formed ({exc})") from exc
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise SnapshotError("snapshot_url", f"{url!r} is not an http(s) URL")
-    return url
+    if parts.username is not None or parts.password is not None:
+        raise SnapshotError("snapshot_url", "the URL carries a user name or password: leave them out")
+    return _QUERY_SECRET.sub(r"\1\2<redacted>", url)
 
 
 def parse_published(text: str | None) -> date | None:
@@ -97,8 +109,11 @@ def _pdf_text(raw: bytes) -> Extracted:
 
 def extract(raw: bytes) -> Extracted:
     """The text of what was fetched, and refuse what has none worth quoting."""
+    is_pdf = raw.lstrip()[:5] == b"%PDF-"
+    if not is_pdf and not bom_codec(raw) and b"\x00" in raw[:8192]:
+        raise SnapshotError("snapshot_unreadable", "binary content (not text or PDF)")
     try:
-        found = _pdf_text(raw) if raw.lstrip()[:5] == b"%PDF-" else Extracted("html", html_to_text(raw), None)
+        found = _pdf_text(raw) if is_pdf else Extracted("html", html_to_text(raw), None)
     except DocumentTooLarge as exc:
         raise SnapshotError("snapshot_not_storable", f"the document is too large to store ({exc})") from exc
     if len(found.text.replace("\f", "").strip()) < MIN_TEXT:
@@ -119,19 +134,47 @@ def _write_bytes(path: Path, data: bytes) -> None:
 def store(folder: Path, url: str, raw: bytes, found: Extracted, *, tier: str, published: date | None,
           fetched_on: date) -> dict[str, Any]:
     """Write ``<folder>/<id>/raw.<ext>`` and ``text.txt``; the entry to register in the run."""
+    if published is not None and published > fetched_on:
+        raise SnapshotError("usage", f"--published {published.isoformat()} is after the day of the fetch "
+                                     f"({fetched_on.isoformat()})")
     ident = snapshot_id(raw)
-    where = folder / ident
+    where = (folder / ident).resolve()
     _write_bytes(where / f"raw.{'pdf' if found.kind == 'pdf' else 'html'}", raw)
     text = found.text.encode("utf-8")
     _write_bytes(where / "text.txt", text)
-    return {"id": ident, "url": url, "tier": tier,
+    return {"id": ident, "url": url, "urls": [url], "tier": tier,
             "published": published.isoformat() if published else None,
             "fetched_on": fetched_on.isoformat(), "kind": found.kind, "pages": found.pages,
             "text_path": str(where / "text.txt"), "text_sha256": hashlib.sha256(text).hexdigest(),
             "text_chars": len(found.text), "stale": is_stale(published, fetched_on)}
 
 
+def entries_of(run: dict[str, Any]) -> list[dict[str, Any]]:
+    """The snapshots of a run file, which must be a list of entries that each have an id."""
+    entries = run.get("snapshots")
+    if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get("id"), str)
+                                                for e in entries):
+        raise RunFileError("the run file has no 'snapshots' list of entries with an id: run "
+                           "`valor report-tables ... --run` again, or fix it by hand")
+    return entries
+
+
+def _merged(old: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
+    """The entry for a page registered before: what is new wins, but not what the new command did not
+    say (the publication date) and every address that gave these bytes is kept."""
+    before = old.get("urls") or [old.get("url")]
+    now = entry.get("urls") or [entry.get("url")]
+    merged = {**entry, "url": old.get("url"), "urls": [*before, *(u for u in now if u not in before)]}
+    if entry.get("published") is None and old.get("published"):
+        merged["published"] = old["published"]
+        merged["stale"] = is_stale(date.fromisoformat(old["published"]),
+                                   date.fromisoformat(entry["fetched_on"]))
+    return merged
+
+
 def register(run: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
     """The run with ``entry`` in its snapshots: replacing the one with its id, never duplicating."""
-    kept = [s for s in run["snapshots"] if s["id"] != entry["id"]]
-    return {**run, "snapshots": sorted([*kept, entry], key=lambda s: s["id"])}
+    entries = entries_of(run)
+    old = next((s for s in entries if s["id"] == entry["id"]), None)
+    kept = [s for s in entries if s["id"] != entry["id"]]
+    return {**run, "snapshots": sorted([*kept, _merged(old, entry) if old else entry], key=lambda s: s["id"])}
