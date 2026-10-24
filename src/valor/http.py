@@ -55,8 +55,14 @@ def cache_key(url: str) -> str:
 # The FLOOR: any name that ends in ``key`` or ``token`` is a secret (``api_key``, ``x-api-key``,
 # ``subscription_key``, ``csrf_token``, ``x-functions-key``...), whoever invented it. On top of that, a
 # closed list of other words (``password``, ``secret``, ``sig``, ``signature``, ``auth``...).
-_PARAM_NAME = re.compile(r"(?<![A-Za-z0-9_.\-%])((?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+)(=|%3[dD])")
+# A name is a run of name characters (a lone or malformed ``%`` ends it) followed by ``=``, or the part
+# of such a run before each ``%3D`` in it. The text is read as it is and then once per percent-decoding,
+# up to ``_DECODINGS`` times: what any reading shows as a secret is hidden in the text as written.
+_NAME_RUN = re.compile(r"(?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+")
+_ENCODED_EQUALS = re.compile(r"%3[dD]")
+_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
 _VALUE_END = re.compile(r"[&\s\"']")
+_DECODINGS = 4
 _SECRET_NAMES = frozenset({
     "password", "passwd", "pwd", "secret", "clientsecret", "sig", "signature", "auth", "authorization",
     "tokenid"})
@@ -79,21 +85,79 @@ def _is_secret_name(raw_name: str, allow: frozenset[str]) -> bool:
     return name in _SECRET_NAMES or name.endswith(_SECRET_ENDINGS)
 
 
+def _assignments(text: str):
+    """``(name, start of its value)`` for every ``name=`` and ``name%3D`` in ``text``."""
+    for run in _NAME_RUN.finditer(text):
+        start, end = run.span()
+        for eq in _ENCODED_EQUALS.finditer(text, start, end):
+            yield text[start:eq.start()], eq.end()
+            start = eq.end()
+        if text.startswith("=", end):
+            yield text[start:end], end + 1
+
+
+def _secret_values(text: str, allow: frozenset[str]):
+    """``(start, end)`` of the value of every secret parameter in ``text``, in increasing order."""
+    end_found = -1  # the first value end at or after the last value start: values never search twice
+    for name, after in _assignments(text):
+        if not _is_secret_name(name, allow):
+            continue
+        if end_found < after:
+            end = _VALUE_END.search(text, after)
+            end_found = end.start() if end else len(text)
+        if end_found > after:
+            yield after, end_found
+
+
+def _decode(text: str, starts: list[int], ends: list[int]) -> tuple[str, list[int], list[int]]:
+    """One percent-decoding of ``text`` (each ``%XX`` is one character), with, for each character of
+    the result, where it starts and ends in the text as written."""
+    chars: list[str] = []
+    new_starts: list[int] = []
+    new_ends: list[int] = []
+    pos = 0
+    for m in _ESCAPE.finditer(text):
+        chars.append(text[pos:m.start()])
+        new_starts += starts[pos:m.start()]
+        new_ends += ends[pos:m.start()]
+        chars.append(chr(int(m.group()[1:], 16)))
+        new_starts.append(starts[m.start()])
+        new_ends.append(ends[m.end() - 1])
+        pos = m.end()
+    chars.append(text[pos:])
+    new_starts += starts[pos:]
+    new_ends += ends[pos:]
+    return "".join(chars), new_starts, new_ends
+
+
 def redact_url_secrets(text: str, *, allow: frozenset[str] = frozenset()) -> str:
     """``text`` with the value of every parameter named like a secret replaced by ``<redacted>``,
-    wherever a URL appears in it (query, fragment, or inside another parameter's value). ``allow`` are
-    names (lower-case, without ``_ . -``) that are not to be hidden; by default there are none."""
+    wherever a URL appears in it (query, fragment, or inside another parameter's value), however many
+    times it is percent-encoded. ``allow`` are names (lower-case, without ``_ . -``) that are not to be
+    hidden; by default there are none. Where a reading after ``_DECODINGS`` decodings could still be
+    decoded again, everything from its first escape on is hidden: too deep to tell, so hide."""
+    spans = list(_secret_values(text, allow))
+    reading, starts, ends = text, list(range(len(text))), list(range(1, len(text) + 1))
+    for _ in range(_DECODINGS):
+        if not _ESCAPE.search(reading):
+            break
+        reading, starts, ends = _decode(reading, starts, ends)
+        spans += [(starts[a], ends[b - 1]) for a, b in _secret_values(reading, allow)]
+    else:
+        deeper = _ESCAPE.search(reading)
+        if deeper:
+            spans.append((starts[deeper.start()], len(text)))
+    merged: list[list[int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
     out: list[str] = []
     pos = 0
-    for m in _PARAM_NAME.finditer(text):
-        if m.start() < pos or not _is_secret_name(m.group(1), allow):
-            continue
-        end = _VALUE_END.search(text, m.end())
-        stop = end.start() if end else len(text)
-        if stop == m.end():
-            continue
-        out += [text[pos:m.end()], "<redacted>"]
-        pos = stop
+    for start, end in merged:
+        out += [text[pos:start], "<redacted>"]
+        pos = end
     out.append(text[pos:])
     return "".join(out)
 
@@ -102,8 +166,9 @@ class RedactingFilter(logging.Filter):
     """httpx logs the full URL of every request at INFO, and the Alpha Vantage URL carries the key in
     its query. Whatever the level somebody sets, the value of a parameter whose name ends in ``key`` or
     ``token`` (``sortkey`` and ``pageToken`` too: no exceptions here), or is ``password``, ``secret``,
-    ``sig``, ``signature``, ``auth``..., is hidden, also percent-encoded (``%3D``, ``api_ke%79``), and
-    so is anything that looks like an e-mail. Other parameter names are not recognised."""
+    ``sig``, ``signature``, ``auth``..., is hidden, also percent-encoded however many times (``%3D``,
+    ``%253D``, ``api_ke%79``), and so is anything that looks like an e-mail. Other parameter names are
+    not recognised."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         record.msg = redact(redact_url_secrets(record.getMessage()), [])

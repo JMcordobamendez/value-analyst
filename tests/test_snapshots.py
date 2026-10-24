@@ -9,6 +9,7 @@ from datetime import date
 
 import pymupdf
 import pytest
+from secret_urls import LEAKY_URLS
 
 import valor.documents
 from valor.runfile import RunFileError
@@ -442,3 +443,12 @@ def test_the_lock_of_a_run_is_the_one_of_its_resolved_path(tmp_path):
     link = tmp_path / "link.json"
     link.symlink_to(real)
     assert lock_path(link) == lock_path(real) == tmp_path / "run.lock"
+
+
+# ---- round 4: the URL kept never carries a secret, whatever its encoding --------------------------
+
+
+@pytest.mark.parametrize("url", LEAKY_URLS)
+def test_the_url_kept_hides_a_secret_behind_any_encoding(url):
+    kept = check_url(url)
+    assert "SUPERSECRET" not in kept and "<redacted>" in kept and kept.startswith("https://e.com/doc")

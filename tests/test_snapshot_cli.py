@@ -1,6 +1,7 @@
 """``valor snapshot``: from a cached page to an entry in the run file, offline."""
 
 import fcntl
+import functools
 import json
 import threading
 import time
@@ -9,10 +10,11 @@ from datetime import date
 import pymupdf
 import pytest
 from run_support import World
+from secret_urls import LEAKY_URLS
 
 import valor.cli
 from valor.cli import main
-from valor.http import Fetched, SourceRefused, seed_cache
+from valor.http import CachedFetcher, Fetched, SourceRefused, seed_cache
 from valor.runfile import load_run
 
 URL = "https://example.com/results"
@@ -379,3 +381,28 @@ def test_a_symlink_to_the_run_waits_on_the_same_lock(aapl_world, tmp_path, capsy
     worker.join(30)
     capsys.readouterr()
     assert result == [0]
+
+
+# ---- round 4: neither the output, nor the run file, nor the cache, whatever the encoding ----------
+
+
+@pytest.mark.parametrize("url", LEAKY_URLS)
+def test_a_secret_behind_any_encoding_reaches_neither_output_nor_run_file_nor_cache(
+        aapl_world, tmp_path, capsys, monkeypatch, url):
+    asked = []
+
+    def net(address, headers):
+        asked.append(address)
+        return 200, BODY
+
+    monkeypatch.setattr(valor.cli, "CachedFetcher", functools.partial(CachedFetcher, transport=net))
+    run = aapl_world.copy_to(tmp_path)
+    online = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "0",
+              "VALOR_SEC_USER_AGENT": "Jane Doe jane@example.org"}
+    code = main(["snapshot", url, "--run", str(run), "--tier", "B"], env=online)
+    shown = capsys.readouterr().out
+    assert code == 0 and "<redacted>" in json.loads(shown)["url"]
+    assert len(asked) == 1 and "SUPERSECRET" not in asked[0]
+    assert "SUPERSECRET" not in shown and "SUPERSECRET" not in run.read_text(encoding="utf-8")
+    cached = list((tmp_path / "data" / "cache").glob("*.meta.json"))
+    assert cached and all("SUPERSECRET" not in p.read_text(encoding="utf-8") for p in cached)
