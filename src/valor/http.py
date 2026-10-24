@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 
@@ -49,7 +50,42 @@ def cache_key(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:40]
 
 
-_QUERY_SECRET = re.compile(r"(?i)(key|token)(=|%3d)[^&\s\"']+")
+# One rule for "this parameter is a secret", shared by the log filter and by `valor snapshot`. The
+# name is read after percent-decoding (``api_ke%79`` is ``api_key``) and must be the whole name, not
+# a word inside it: ``api_key``, ``x-api-key``, ``access_token`` and ``Signature`` are hidden,
+# ``sortkey``, ``pageToken`` and ``monkey`` are not.
+_PARAM_NAME = re.compile(r"((?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+)(=|%3[dD])")
+_VALUE_END = re.compile(r"[&\s\"']")
+_SECRET_NAMES = frozenset({
+    "key", "apikey", "accesskey", "secretkey", "token", "accesstoken", "authtoken", "idtoken",
+    "refreshtoken", "securitytoken", "sessiontoken", "tokenid", "password", "passwd", "pwd", "secret",
+    "clientsecret", "sig", "signature", "auth", "authorization"})
+_SECRET_ENDINGS = ("apikey", "accesstoken", "securitytoken", "authtoken", "secret", "password", "signature")
+
+
+def _is_secret_name(raw_name: str) -> bool:
+    decoded = unquote(raw_name)
+    last = re.split(r"[^A-Za-z0-9_.\-]", decoded)[-1]  # ``next%3Fkey`` is the parameter ``key``
+    name = re.sub(r"[_.\-]", "", last.lower())
+    return name in _SECRET_NAMES or name.endswith(_SECRET_ENDINGS)
+
+
+def redact_url_secrets(text: str) -> str:
+    """``text`` with the value of every parameter named like a secret replaced by ``<redacted>``,
+    wherever a URL appears in it (query, fragment, or inside another parameter's value)."""
+    out: list[str] = []
+    pos = 0
+    for m in _PARAM_NAME.finditer(text):
+        if m.start() < pos or not _is_secret_name(m.group(1)):
+            continue
+        end = _VALUE_END.search(text, m.end())
+        stop = end.start() if end else len(text)
+        if stop == m.end():
+            continue
+        out += [text[pos:m.end()], "<redacted>"]
+        pos = stop
+    out.append(text[pos:])
+    return "".join(out)
 
 
 class RedactingFilter(logging.Filter):
@@ -59,7 +95,7 @@ class RedactingFilter(logging.Filter):
     are hidden. Other parameter names are not recognised."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg = redact(_QUERY_SECRET.sub(r"\1\2<redacted>", record.getMessage()), [])
+        record.msg = redact(redact_url_secrets(record.getMessage()), [])
         record.args = ()
         return True
 
@@ -81,7 +117,7 @@ def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
     silence_http_logging()  # somebody may have lowered the level since the import
     try:
         r = httpx.get(url, headers=headers, timeout=60.0, follow_redirects=True)
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
         raise FetchError(redact(f"{url}: {exc}", [headers.get("User-Agent")])) from exc
     return r.status_code, r.content
 

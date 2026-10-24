@@ -71,6 +71,7 @@ from valor.snapshots import (
     check_url,
     entries_of,
     extract,
+    locked,
     parse_published,
     register,
     store,
@@ -751,8 +752,10 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
                       published=published, fetched_on=got.fetched_on)
     except SnapshotError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    write_json(run_path, register(load_run(run_path), entry))  # read again: a download takes a while
-    _emit({**entry, "run": str(run_path)})
+    with locked(run_path):  # read again under the lock: a download takes a while
+        registered = register(load_run(run_path), entry)
+        write_json(run_path, registered)
+    _emit({**next(s for s in registered["snapshots"] if s["id"] == entry["id"]), "run": str(run_path)})
 
 
 def _checked(run_path: Path, text: str) -> None:
