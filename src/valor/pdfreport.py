@@ -24,14 +24,15 @@ import html
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
-
-from markdown_it import MarkdownIt
+from typing import TYPE_CHECKING, Any
 
 from valor import __version__
 from valor.marks import LEGEND
 from valor.notecheck import note_hash
 from valor.notes import TABLE_BLOCK
+
+if TYPE_CHECKING:
+    from markdown_it import MarkdownIt
 
 FONT_DIR = Path(__file__).parent / "data" / "fonts"
 WIDE_COLUMNS = 8  # a table with this many columns or more (label + seven years) goes landscape
@@ -40,6 +41,7 @@ LONG_WORD = 30  # a word this long, with no digit in it, may break anywhere: no 
 CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
 HASH_KEY = "valor-note-sha256="
 MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 TRAILING_HEADINGS = re.compile(r"(?:<h[1-6]>.*?</h[1-6]>\s*)+\Z", re.S)
 COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -60,7 +62,10 @@ def marker(kind: str, name: str, edge: str) -> str:
 
 
 def css_string(text: str) -> str:
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
+    """``text`` as a CSS string that cannot end early: quotes, backslashes, line ends and ``<`` (so
+    that no ``</style>`` can be written in it) are escaped."""
+    out = text.replace("\\", "\\\\").replace('"', '\\"').replace("<", "\\3C ")
+    return '"' + re.sub(r"[\r\n\f]", " ", out) + '"'
 
 
 def stylesheet(run: dict[str, Any], footer_date: str) -> str:
@@ -108,20 +113,55 @@ def _md() -> MarkdownIt:
     not read. Raw HTML is off; a picture (``![](url)``) is not drawn, because a number painted in it
     would be one nobody read; an entity (``&#x34;``) is not decoded, because it could write a digit
     that the tokenizer did not see. Both come out as the text that was typed."""
+    from markdown_it import MarkdownIt  # 0.25 s: the commands that do not print never load it
+
     return MarkdownIt("commonmark", {"html": False}).enable("table").disable(["image", "entity"])
 
 
 def url_fetcher():
-    """The PDF reads files (the bundled fonts of its stylesheet) and takes nothing from the network."""
+    """The PDF reads the two bundled fonts of its stylesheet, by their exact addresses, and nothing
+    else: no other ``file:`` URL, no network."""
     from weasyprint.urls import URLFetcher
 
-    return URLFetcher(allowed_protocols=("file",))
+    allowed = {(FONT_DIR / name).as_uri() for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")}
+
+    class FontsOnly(URLFetcher):
+        def fetch(self, url, headers=None):
+            if url not in allowed:
+                raise ValueError(f"the PDF fetches nothing but its own fonts: {url}")
+            return super().fetch(url, headers)
+
+    return FontsOnly(allowed_protocols=("file",))
+
+
+def strip_comments(text: str) -> str:
+    """The note without its HTML comments, as ``check-note`` reads it: the table blocks (the engine's
+    ``<!-- valor-table:NAME -->`` ... ``<!-- /valor-table:NAME -->``) are set aside first, then each
+    comment runs from its ``<!--`` to the first ``-->``, so a comment may cross a table block and takes
+    it with it. What is left of ``<!--valor:...-->120 M USD ✓<!--/valor-->`` is the text between its
+    two comments. A ``<!--`` that is never closed raises ``PdfError("unclosed_comment")``: the rest of
+    the note would be invisible to a reader of the source and visible on the page. Applying it twice
+    gives the same text. The printer uses only this to drop comments, from the whole note, before it
+    cuts it into summary, report and tables."""
+    live = list(text)
+    for block in TABLE_BLOCK.finditer(text):
+        for i in range(block.start(), block.end()):
+            live[i] = " "
+    blanked = "".join(live)
+    out, last = [], 0
+    for comment in COMMENT.finditer(blanked):
+        out.append(text[last:comment.start()])
+        last = comment.end()
+    out.append(text[last:])
+    if "<!--" in COMMENT.sub("", blanked):
+        raise PdfError("unclosed_comment", "the note has a comment (<!--) that is never closed (-->): "
+                       "close it or remove it before printing")
+    return "".join(out)
 
 
 def prose_html(markdown: str) -> str:
-    """A piece of the note as HTML. The comments go, and with them the two that make an anchor, so what
-    is left of ``<!--valor:...-->120 M USD ✓<!--/valor-->`` is the text between them."""
-    return _md().render(COMMENT.sub("", markdown))
+    """A piece of the note as HTML (the comments are already gone: ``strip_comments``)."""
+    return _md().render(markdown)
 
 
 def columns_of(block: str) -> int:
@@ -213,13 +253,20 @@ def title_of(line: str) -> str:
 def split_summary(text: str) -> tuple[str, str]:
     """``(summary, report)``: the note up to the end of its «Resumen» section, and the rest. The
     headings inside a table block are not headings of the note."""
-    lines = text.split("\n")
-    inside, start, level, end = False, None, 0, len(lines)
+    lines = strip_comments(text).split("\n")
+    inside, fence, start, level, end = False, None, None, 0, len(lines)
     for i, line in enumerate(lines):
-        if TABLE_OPEN.match(line):
+        if fence is not None:  # inside a fenced code block: it ends on a line of the same fence
+            closing = FENCE.match(line)
+            if closing and closing[1][0] == fence[0] and len(closing[1]) >= len(fence) \
+                    and not closing[2].strip():
+                fence = None
+        elif TABLE_OPEN.match(line):
             inside = True
         elif TABLE_CLOSE.match(line):
             inside = False
+        elif not inside and (f := FENCE.match(line)):
+            fence = f[1]
         elif not inside and (m := HEADING.match(line)):
             if start is None:
                 if title_of(m[2]) == "resumen":
@@ -241,7 +288,11 @@ def legend_html() -> str:
 def build_html(text: str, run: dict[str, Any]) -> str:
     if not text.strip():
         raise PdfError("empty_note", "the note is empty")
-    summary, report = split_summary(text)
+    if "⟦T:" in text or "⟦S:" in text:
+        raise PdfError("reserved_marker", "the note contains ⟦T: or ⟦S:, the marks the PDF writes to say "
+                       "where things landed: remove them")
+    shown = strip_comments(text)
+    summary, report = split_summary(shown)
     if not report.strip():
         raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")
     title = f"{run['company']} ({run['ticker']}) {run['as_of']}" if run.get("ticker") else \

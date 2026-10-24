@@ -763,12 +763,12 @@ def _checked(run_path: Path, text: str) -> None:
     saved = check_path(run_path)
     try:
         result = json.loads(saved.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):  # not JSON, or nested past what the parser reads
         result = None
     if not isinstance(result, dict) or result.get("format") != CHECK_FORMAT:
         raise CliError("note_not_checked", f"{saved} is missing or is not a check result: run "
                        "`valor check-note <note> <run>` first")
-    if not result.get("ok"):
+    if result.get("ok") is not True:  # JSON true and nothing else: "false" and 1 are not a pass
         raise CliError("note_not_checked", f"the last check-note of this run failed ({saved}): fix the "
                        "note, run check-note again and print only when it passes")
     if result.get("note_sha256") != note_hash(text):
@@ -786,14 +786,21 @@ def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
     note, run_path = Path(args.note), Path(args.run)
     run = load_run(run_path)
     text = _read_text(note, "the note")
+    target = note.with_suffix(".pdf")
+    if target.resolve() == note.resolve():
+        raise CliError("output_is_note", f"{note} would be replaced by its own PDF: give the note a "
+                       "name that does not end in .pdf")
+    verdict = target.with_name(target.stem + ".pdfcheck.json")
+    # A PDF (and the verdict on it) from an earlier print never stays beside a note that is refused,
+    # and the verdict never outlives the PDF it judged.
+    target.unlink(missing_ok=True)
+    verdict.unlink(missing_ok=True)
     _checked(run_path, text)
     try:
         pdf = render_pdf(text, run)
     except PdfError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    target = note.with_suffix(".pdf")
     write_bytes(target, pdf)
-    target.with_name(target.stem + ".pdfcheck.json").unlink(missing_ok=True)  # it judged the old PDF
     pages = read_page_map(pdf)
     _emit({"pdf": str(target), "pages": pages.pages, "landscape_pages": list(pages.landscape),
            "tables": {name: pages.page_of("T", name, "start") for name in pages.tables()},
