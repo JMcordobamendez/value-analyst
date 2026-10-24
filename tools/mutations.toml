@@ -3542,8 +3542,8 @@ note = "the summary net debt ratio never shows net cash"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '("net_debt", "Deuda financiera neta", "net_millions")'
-new = '("net_debt", "Deuda financiera neta", "millions")'
+old = '("net_debt", "Deuda financiera neta", "net_millions"), ("leases"'
+new = '("net_debt", "Deuda financiera neta", "millions"), ("leases"'
 tests = ["tests/test_report.py"]
 note = "the net debt row never shows net cash"
 
@@ -6598,3 +6598,67 @@ old = "    return (interest.value is not None and interest.value > 0) or ("
 new = "    return (interest.value is not None and interest.value != 0) or ("
 tests = ["tests/test_blocks.py"]
 note = "a negative interest expense counts as interest paid"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "    (\"ev_with_leases\", \"VE con arrendamientos, balance intermedio (M)\", \"millions\"),\n    (\"fcf_yield_ltm\", \"Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)\", \"pct\"))\n"
+new = "    (\"ev_with_leases\", \"VE con arrendamientos, balance intermedio (M)\", \"millions\"),\n)\n"
+tests = ["tests/test_report.py", "tests/test_golden_latest.py"]
+note = "the free cash flow yield of the last twelve months is not rendered"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "(\"net_debt\", \"Deuda financiera neta\", \"net_millions\"), (\"current_ratio\""
+new = "(\"net_debt\", \"Deuda financiera neta\", \"millions\"), (\"current_ratio\""
+tests = ["tests/test_report.py"]
+note = "a negative interim net debt is shown as a negative figure, not as net cash"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "balance.get(key) or _gap(balance.get(\"reason\", \"not_computed\"))"
+new = "balance.get(key)"
+tests = ["tests/test_report.py"]
+note = "a missing interim balance sheet loses its reason"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "             *_balance_lines(ev_based)]\n    return table(\"latest_market\""
+new = "             ]\n    return table(\"latest_market\""
+tests = ["tests/test_report.py", "tests/test_report_golden.py"]
+note = "the balance sheet date and its lag behind the quote are not said under the LTM ratios"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "\"xbrl_lag\": latest.get(\"xbrl_lag\")}"
+new = "\"xbrl_lag\": None}"
+tests = ["tests/test_report.py"]
+note = "the pending-filing warning is lost under the LTM ratios"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "\"latest_ltm\", \"latest_balance\",\n    \"latest_market\", \"graham\", \"compare\")"
+new = "\"latest_ltm\", \"latest_market\",\n    \"latest_balance\", \"graham\", \"compare\")"
+tests = ["tests/test_golden_peers.py", "tests/test_report.py"]
+note = "the LTM ratios come before the interim balance sheet they rest on"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "        (\"Cobertura de intereses\", \"times\", series[\"solidity\"][\"interest_cover\"][last]),\n"
+new = ""
+tests = ["tests/test_report_golden.py"]
+note = "the summary drops the interest cover of the last year"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "        (\"interest_cover\", \"Cobertura de intereses\", \"times\"),\n"
+new = ""
+tests = ["tests/test_report_golden.py"]
+note = "the solidity table drops the interest cover of every year"

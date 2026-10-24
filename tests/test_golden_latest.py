@@ -10,8 +10,11 @@ done by hand from them, never read from the engine.
 import shutil
 from decimal import Decimal
 
+import pytest
 from golden_support import M, golden_cache, run_offline
 from golden_tables import APPLE_FY2025, INTERIM, KO_FY2025, WALMART_FY2026
+
+from valor.report import BALANCE_ROWS, LATEST_MARKET_ROWS
 
 D = Decimal
 AAPL_Q3, AAPL_Q2 = ("AAPL", "2026-06-27"), ("AAPL", "2026-03-28")
@@ -269,3 +272,12 @@ def test_walmart_gross_profit_says_it_is_derived_wherever_it_is_shown(capsys, tm
     detail = {(i["period"], i["identity"]): i["detail"] for i in out["identities"]}
     for period in ("quarter", "year_to_date"):
         assert detail[(period, "is_gross_profit")] == "derived, not read: gross_profit"
+
+
+@pytest.mark.parametrize("ticker", ["AAPL", "KO", "WMT"])
+def test_the_report_has_a_row_for_every_figure_of_the_interim_balance_and_the_ltm_ratios(
+        capsys, tmp_path, ticker):
+    out = latest_of(capsys, tmp_path, ticker)
+    assert {k for k in out["balance_sheet"] if k != "date"} == {k for k, _, _ in BALANCE_ROWS}
+    assert {k for k in out["market"] if k != "per_share_guard"} == {
+        k for k, _, _ in LATEST_MARKET_ROWS}

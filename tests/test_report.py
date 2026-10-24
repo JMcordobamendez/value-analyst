@@ -20,6 +20,7 @@ from valor.report import (
     crosses_asc606,
     figure,
     graham_table,
+    latest_market_tables,
     latest_tables,
     market_table,
     metrics_tables,
@@ -1074,6 +1075,12 @@ def test_a_shares_original_of_unknown_basis_is_scaled_to_millions():
         restatements_table(stub))
 
 
+def interim_cell(value, mark="QJ"):
+    out = cell(value, mark)
+    out["detail"] = {"balance_sheet_date": "2026-06-27", "lag_months": "3.8"}
+    return out
+
+
 def latest_stub(ytd=True):
     keys = ("revenue", "gross_profit", "ebit", "net_profit_attrib", "cfo", "capex",
             "fcf_before_split")
@@ -1084,11 +1091,20 @@ def latest_stub(ytd=True):
     block = {"period": {"months": 3, "start": "2022-07-01", "end": "2022-09-30"},
              "prior_period": {"months": 3, "start": "2021-07-01", "end": "2021-09-30"},
              "lines": lines}
-    return {"available": True, "currency": "USD",
+    return {"available": True, "currency": "USD", "xbrl_lag": None,
             "report": {"form": "10-Q", "filing_fp": "Q3", "filed": "2022-08-01"},
             "quarter": block, "year_to_date": block if ytd else None,
             "ltm": {"period": {"start": "2021-10-01", "end": "2022-09-30"},
-                    "lines": {k: cell(440_000_000) for k in keys}}}
+                    "lines": {k: cell(440_000_000) for k in keys}},
+            "balance_sheet": {"date": "2026-06-27", "financial_debt": cell(80_000_000),
+                              "liquid": cell(50_000_000), "net_debt": cell(30_000_000),
+                              "current_ratio": cell("1.4"), "total_assets": cell(900_000_000)},
+            "market": {"per_share_guard": None, "shares": cell(100_000_000, "✓"),
+                       "market_cap": cell(1_000_000_000, "Q"), "per_cap_ltm": cell("12.5", "Q"),
+                       "adjusted_ev": interim_cell(1_030_000_000),
+                       "ev_ebit_ltm": interim_cell("9.5"),
+                       "ev_with_leases": interim_cell(1_060_000_000),
+                       "fcf_yield_ltm": interim_cell("0.05")}}
 
 
 def test_the_latest_period_tables_say_which_report_and_that_it_is_unaudited():
@@ -1472,3 +1488,85 @@ def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
 def test_a_judgement_mark_is_printed_beside_the_figure_as_it_comes():
     assert figure(cell(3000000, "✓J"), "millions", Notes()) == "3,0 ✓J"
     assert figure(cell("0.0725", "QJ"), "pct", Notes()) == "7,3 % QJ"
+
+
+BALANCE_PIN = "\n".join([
+    "<!-- valor-table:latest_balance -->",
+    "**Balance intermedio del 2026-06-27 (millones de USD; cifras intermedias no auditadas)**",
+    "",
+    "| Línea | Valor |",
+    "|---|---:|",
+    "| Deuda financiera | 80,0 ✓ |",
+    "| Liquidez | 50,0 ✓ |",
+    "| Deuda financiera neta | 30,0 ✓ |",
+    "| Ratio corriente | 1,4x ✓ |",
+    "| Activo total | 900,0 ✓ |",
+    "<!-- /valor-table:latest_balance -->"])
+LTM_MARKET_PIN = "\n".join([
+    "<!-- valor-table:latest_market -->",
+    "**Ratios a precio de hoy sobre los últimos doce meses (USD)**",
+    "",
+    "| Ratio | Valor |",
+    "|---|---:|",
+    "| Acciones (M) | 100,0 ✓ |",
+    "| Capitalización (M) | 1.000,0 Q |",
+    "| PER (últimos doce meses) | 12,5x Q |",
+    "| VE ajustado, balance intermedio (M) | 1.030,0 QJ |",
+    "| VE / EBIT (últimos doce meses) | 9,5x QJ |",
+    "| VE con arrendamientos, balance intermedio (M) | 1.060,0 QJ |",
+    "| Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses) | 5,0 % QJ |",
+    "",
+    "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
+    "(price_given_by_hand, price_not_checked)",
+    "- Balance del 2026-06-27 (desfase de 3,8 meses respecto al precio): "
+    "VE ajustado, balance intermedio (M); "
+    "VE / EBIT (últimos doce meses); VE con arrendamientos, balance intermedio (M); "
+    "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)",
+    "<!-- /valor-table:latest_market -->"])
+
+
+def test_the_interim_balance_and_the_ltm_ratios_are_two_tables_after_the_ltm_flows():
+    tables = latest_market_tables(latest_stub(), market_world())
+    assert list(tables) == ["latest_balance", "latest_market"]
+    assert tables["latest_balance"] == BALANCE_PIN
+    assert tables["latest_market"] == LTM_MARKET_PIN
+    order = list(TABLE_ORDER)
+    assert order[order.index("latest_ltm") + 1:order.index("latest_ltm") + 3] == [
+        "latest_balance", "latest_market"]
+    assert latest_market_tables({"available": False, "note": "no interim"}, market_world()) == {}
+
+
+def test_a_negative_interim_net_debt_is_net_cash():
+    latest = latest_stub()
+    latest["balance_sheet"]["net_debt"] = cell(-10_000_000)
+    assert "| Deuda financiera neta | Caja neta 10,0 ✓ |" in latest_market_tables(
+        latest, market_world())["latest_balance"]
+
+
+def test_without_an_interim_balance_sheet_every_row_is_a_gap_with_the_one_reason():
+    latest = latest_stub()
+    latest["balance_sheet"] = {"date": "2026-06-27", "reason": "no_interim_balance_sheet"}
+    text = latest_market_tables(latest, market_world())["latest_balance"]
+    rows = [x for x in text.splitlines() if x.startswith("| ") and "Línea" not in x]
+    assert len(rows) == 5 and all(x.endswith("| — [1] |") for x in rows)
+    assert text.count("- [1] no_interim_balance_sheet") == 1 and "[2]" not in text
+
+
+def test_an_ev_that_is_a_gap_makes_its_ratios_gaps_and_leaves_no_balance_line():
+    latest = latest_stub()
+    gap = cell(None, reason="missing_input:marketable_current@interim")
+    latest["market"].update(adjusted_ev=gap, ev_ebit_ltm=gap, ev_with_leases=gap, fcf_yield_ltm=gap)
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
+                  "VE con arrendamientos, balance intermedio (M)",
+                  "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)"):
+        assert f"| {label} | — [1] |" in text
+    assert "- [1] missing_input:marketable_current@interim" in text
+    assert "| Capitalización (M) | 1.000,0 Q |" in text and "Balance del" not in text
+
+
+def test_the_ltm_ratios_say_when_the_latest_filing_is_not_in_the_data_yet():
+    latest = latest_stub()
+    latest["xbrl_lag"] = {"form": "10-Q", "filed": "2026-08-01"}
+    assert "- Datos pendientes: el 10-Q presentado el 2026-08-01 aún no está en los datos XBRL" in (
+        latest_market_tables(latest, market_world())["latest_market"])
