@@ -6424,3 +6424,11 @@ old = "    own = derived_note(str(how)) if how else None  # the derived line its
 new = "    own = (DERIVED_SUM if how else None)  # the derived line itself"
 tests = ["tests/test_report.py"]
 note = "the report classifies a derivation on its own, so an unknown one prints as a sum"
+
+[[mutation]]
+task = "p3-3"
+file = "src/valor/latest.py"
+old = "                   detail={\"sources\": [_source(fact)], **own})  # the line itself keeps its derivation"
+new = "                   detail={\"sources\": [_source(fact)]})"
+tests = ["tests/test_golden_peers.py"]
+note = "an interim derived line loses its derivation and reads as a figure that merely uses one"

@@ -75,8 +75,9 @@ def _piece(fact: Fact, role: str, name: str | None = None) -> Val:
     val = from_fact(fact, name)
     if not val.inputs:
         return val
+    own = {"derived": fact.detail["derived"]} if "derived" in (fact.detail or {}) else {}
     return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",),
-                   detail={"sources": [_source(fact)]})
+                   detail={"sources": [_source(fact)], **own})  # the line itself keeps its derivation
 
 
 def _source(fact: Fact) -> dict[str, Any]:

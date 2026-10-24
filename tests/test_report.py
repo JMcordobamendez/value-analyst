@@ -477,7 +477,7 @@ def test_a_figure_the_engine_computed_says_so_beside_its_mark_never_a_plain_offi
     assert figure(quarter, "millions", notes) == "7,0 ✓ [3]"
     half = cell(8_000_000) | {"notes": ["derived:6m-3m"]}
     assert figure(half, "millions", notes) == "8,0 ✓ [4]"
-    by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a quarter of a derived total
+    by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a ratio on a derived total
     assert figure(by_identity, "millions", notes) == "9,0 ✓ [5]"
     by_sum = cell(4_000_000) | {"notes": ["derived:sum"]}  # a metric built on a sum of rows
     assert figure(by_sum, "millions", notes) == "4,0 ✓ [6]"

@@ -94,6 +94,7 @@ def built(tmp_path_factory):
                 "--currency", "USD", "--source", "Google Finance")
         got["graham"] = run_cli(tmp_path, "graham", "AAPL")
         got["tables"] = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
+        got["tables_WMT"] = run_cli(tmp_path, "report-tables", "WMT")
         patch.setattr(market, "now", lambda: OTHER_CLOCK)
         got["tables_again"] = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
     finally:
@@ -422,3 +423,19 @@ def test_net_debt_is_converted_at_the_closing_rate_and_free_cash_flow_at_the_ave
     before_leases = (D(WALMART_FY2026["cfo"][2026]) + D(WALMART_FY2026["capex_ppe"][2026])) * M
     assert "lease_principal_paid@2026" in simple["inputs"]
     assert before_leases - 2_000 * M < D(simple["value"]) < before_leases
+
+
+def test_walmarts_gross_profit_of_the_interim_tables_is_the_derived_line_and_says_it_is_computed(built):
+    """Walmart prints no gross profit: the cells of the quarter and the year to date ARE the figure
+    the engine computed, while what rests on them (change, margin) only uses it."""
+    tables = built["tables_WMT"]["tables"]
+    for name in ("latest_quarter", "latest_ytd"):
+        table = tables[name]
+        header = [c.strip() for c in table.splitlines()[3].strip("|").split("|")]
+        for column in header[1:3]:  # the current and the prior period
+            assert note_text(table, "Beneficio bruto", column) == (
+                "calculada por identidad contable"), (name, column)
+        assert note_text(table, "Beneficio bruto", header[3]) == (
+            "usa una cifra calculada por identidad contable"), name
+        assert note_text(table, "Margen bruto", header[1]) == (
+            "usa una cifra calculada por identidad contable"), name
