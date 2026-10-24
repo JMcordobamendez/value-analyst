@@ -52,7 +52,13 @@ HEADING = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:-]\s*(.*)|\s+(.+))?$")
 PART_PREFIX = re.compile(r"(?i:parte?)\s+(?i:[ivxlc]+|[0-9]+)\s*[,.:-]?\s+(?=(?i:item)\b)")
 CAPITALISED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b\s+[A-Z0-9]")
 NUMBERED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b")
-LOWERCASE_WORD = re.compile(r"(?<![\w'])[^\W\d_A-Z]{4,}(?![\w'])")  # a sentence has words like "described"
+# the small words a title keeps in lower case ("Disagreements with Accountants", "Disclosures about Market
+# Risk", "Jurisdictions that Prevent Inspections"): they do not make a sentence of it
+TITLE_CONNECTORS = ("with|about|from|into|onto|upon|over|under|between|through|throughout|without|within|"
+                    "that|among|against|during|regarding|including|concerning|toward|towards|across|after|"
+                    "before|since|than|versus")
+# a sentence has words like "described"
+LOWERCASE_WORD = re.compile(r"(?<![\w'])(?!(?:" + TITLE_CONNECTORS + r")(?![\w']))[^\W\d_A-Z]{4,}(?![\w'])")
 ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
 
 
@@ -216,6 +222,8 @@ def _section(text: str, locator: str) -> list[str]:
     a paragraph that begins ``Item 1A of this report`` does neither."""
     wanted = normalise_for_match(locator)
     flat = text.replace("\f", "\n")
+    # the part of the place is dropped unchecked: in a 10-Q, whose Items repeat across parts,
+    # "Part II, Item 2" would also take a quote of Part I, Item 2 (parked: only 10-Ks are stored; M-H)
     asked = FAMILY.match(PART_PREFIX.sub("", wanted, count=1))
     if asked and asked[4] and asked[1] != "item":
         asked = None  # a title with no separator: only after "Item N"

@@ -10162,8 +10162,8 @@ note = "a title that begins with a figure is a title"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "(?<![\\w'])[^\\W\\d_A-Z]{4,}(?![\\w'])"
-new = "(?<![\\w'])[^\\W\\d_A-Z]{1,}(?![\\w'])"
+old = "[^\\W\\d_A-Z]{4,}(?![\\w'])\")"
+new = "[^\\W\\d_A-Z]{1,}(?![\\w'])\")"
 tests = ["tests/test_citations.py"]
 note = "a title in capitals may end in a period: only a word like 'described' makes a sentence"
 
@@ -10270,3 +10270,35 @@ old = "\"\\u2014\": \" - \","
 new = "\"\\u2014\": \"-\","
 tests = ["tests/test_citations.py"]
 note = "the stored text keeps the em dash as a separator"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![\\w'])(?!(?:\" + TITLE_CONNECTORS + r\")(?![\\w']))"
+new = "(?<![\\w'])"
+tests = ["tests/test_citations.py"]
+note = "a small word of a title (with, about, that) does not make a sentence of it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(\"with|about|"
+new = "(\"about|"
+tests = ["tests/test_citations.py"]
+note = "with is a small word of a title: Disagreements with Accountants"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "\"that|among|"
+new = "\"among|"
+tests = ["tests/test_citations.py"]
+note = "that is a small word of a title: Jurisdictions that Prevent Inspections"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "TITLE_CONNECTORS + r\")(?![\\w']))"
+new = "TITLE_CONNECTORS + r\"))"
+tests = ["tests/test_citations.py"]
+note = "a small word of a title is a whole word: understated is not under"
