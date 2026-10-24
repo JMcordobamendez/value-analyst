@@ -104,6 +104,8 @@ def issues_of(text, the_run=None):
     "{{valor-table:Summary_Figures}}",
     "una llave doble {{ suelta sin nombre",
     "un cierre }} suelto",
+    "ventas {{valor:line.revenue:2023}}} altas",  # a brace too many glued to a good reference
+    "ventas {{{valor:line.revenue:2023}} altas",
 ])
 def test_a_near_miss_of_a_placeholder_is_an_error_never_left_in_the_note(text):
     assert issues_of("uno\n" + text + "\ntres\n") == [(2, "malformed_reference")]

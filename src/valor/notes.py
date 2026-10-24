@@ -21,7 +21,7 @@ from typing import Any
 from valor.references import RefError, resolve
 
 ID = r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*"
-REFERENCE = re.compile(r"\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}")
+REFERENCE = re.compile(r"(?<!\{)\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}(?!\})")
 TABLE_PLACEHOLDER = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
 ANCHOR = re.compile(r"<!--valor:(" + ID + r")(?:@(\d{4}))?-->((?:(?!<!--).)*?)<!--/valor-->")
 ANCHOR_OPEN = "<!--valor:{id}{at}-->"

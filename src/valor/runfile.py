@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import shutil
+import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ from typing import Any
 from valor.store import Document
 
 RUN_FORMAT = "valor-run/1"
-NOTE_KEYS = ("references", "tables", "order")  # what the commands on a note read from the run
+NOTE_KEYS = {"references": dict, "tables": dict, "order": list}  # what the commands on a note read from the run
 # The tables a note cannot go without: the key figures and the mapping overrides (a judgement, J) the
 # figures were read with. ``check-note`` fails a note that lacks one the run has.
 REQUIRED_TABLES = ("summary_figures", "overrides")
@@ -65,14 +66,25 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
 
 def write_text(path: Path, text: str) -> None:
     """Whole or not at all: a reader never sees half a file. A symlink is followed (the file it
-    points to is the one that changes) and the file keeps its mode."""
+    points to is the one that changes) and the file keeps its mode. The temporary file has a name
+    of its own, so two writes to one path do not meet, and none is left behind if the write fails."""
     path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8", newline="")
-    if path.exists():
-        shutil.copymode(path, tmp)
-    os.replace(tmp, path)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        if path.exists():
+            shutil.copymode(path, tmp)
+        else:  # mkstemp makes it private; a new file gets the mode any other file would
+            mask = os.umask(0)
+            os.umask(mask)
+            tmp.chmod(0o666 & ~mask)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def write_json(path: Path, payload: object) -> None:
@@ -90,20 +102,43 @@ def load_run(path: Path) -> dict[str, Any]:
         found = run.get("format") if isinstance(run, dict) else type(run).__name__
         raise RunFileError(f"{path}: not a run file of this engine (format {found!r}, "
                            f"expected {RUN_FORMAT!r}): run `valor report-tables ... --run {path}`")
-    missing = [key for key in NOTE_KEYS if key not in run]
+    missing = [key for key, kind in NOTE_KEYS.items() if not isinstance(run.get(key), kind)]
     if missing:
-        raise RunFileError(f"{path}: the run file lacks {', '.join(missing)}: run "
+        raise RunFileError(f"{path}: the run file lacks (or has damaged) {', '.join(missing)}: run "
                            f"`valor report-tables ... --run {path}` again")
+    if "snapshots" in run:
+        _checked_snapshots(run["snapshots"], path)
     return run
+
+
+def _checked_snapshots(snapshots: object, path: Path) -> list[dict[str, Any]]:
+    if not isinstance(snapshots, list) or not all(isinstance(item, dict) for item in snapshots):
+        raise RunFileError(f"{path}: 'snapshots' must be a list of entries, not "
+                           f"{type(snapshots).__name__}: fix or remove it by hand")
+    return snapshots
 
 
 def snapshots_of(path: Path) -> list[dict[str, Any]]:
     """The snapshots already registered in the run file at ``path``, if there is one: a new
-    ``report-tables --run`` keeps them, because what was stored is not the engine's to forget."""
-    try:
-        return list(load_run(path)["snapshots"])
-    except (RunFileError, KeyError):
+    ``report-tables --run`` keeps them, because what was stored is not the engine's to forget. A
+    run whose snapshots are not a list is an error, not something to rewrite."""
+    run = read_json_file(path)
+    if not isinstance(run, dict) or run.get("format") != RUN_FORMAT:
         return []
+    return list(_checked_snapshots(run.get("snapshots", []), path))
+
+
+def read_json_file(path: Path) -> object:
+    """The JSON in the file, or ``None`` if there is no file; a file that is not JSON raises
+    ``RunFileError``."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise RunFileError(f"{path}: cannot be read ({exc.strerror or exc})") from exc
+    except ValueError as exc:
+        raise RunFileError(f"{path}: not valid JSON ({exc})") from exc
 
 
 def check_path(run_path: Path) -> Path:

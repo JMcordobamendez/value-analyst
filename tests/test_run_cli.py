@@ -76,9 +76,10 @@ def test_a_run_file_of_another_company_is_not_overwritten(aapl_world, tmp_path, 
     assert path.read_bytes() == before
 
 
-def test_a_file_that_is_not_a_run_is_replaced(aapl_world, tmp_path):
+@pytest.mark.parametrize("old", ['{"format": "valor-run/0", "x": 1}', "[1, 2]", '{"a": 1}'])
+def test_a_json_file_that_is_not_a_run_of_this_engine_is_replaced(aapl_world, tmp_path, old):
     path = tmp_path / "x.json"
-    path.write_text("not json", encoding="utf-8")
+    path.write_text(old, encoding="utf-8")
     report_tables(aapl_world.data_dir, "--run", str(path))
     assert json.loads(path.read_text(encoding="utf-8"))["format"] == "valor-run/1"
 
@@ -112,3 +113,272 @@ def test_write_text_leaves_the_file_as_it_was_if_it_cannot_replace_it(tmp_path, 
     with pytest.raises(OSError):
         runfile.write_text(target, "new")
     assert target.read_text(encoding="utf-8") == "old"
+
+
+# ---- round 1 -------------------------------------------------------------------------------
+
+ENV = lambda world: {"VALOR_DATA_DIR": str(world.data_dir), "VALOR_OFFLINE": "1"}  # noqa: E731
+
+
+def run_main(world, path, capsys, *extra):
+    code = main(["report-tables", "AAPL", "--years", "10", *extra, "--run", str(path)],
+                env=ENV(world))
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_the_run_file_must_be_a_json_file(aapl_world, tmp_path, capsys):
+    note = tmp_path / "Apple.md"  # the note sits beside its run: a mistaken path must not eat it
+    code, out = run_main(aapl_world, note, capsys)
+    assert code != 0 and out["error"] == "usage"
+    assert ".json" in out["message"] and not note.exists()
+
+
+@pytest.mark.parametrize("content", ["# Mi nota\n\nHoras de trabajo, no es JSON.\n", "", "{broken"])
+def test_a_file_that_is_not_json_is_never_replaced(aapl_world, tmp_path, capsys, content):
+    path = tmp_path / "nota.json"
+    path.write_text(content, encoding="utf-8")
+    code, out = run_main(aapl_world, path, capsys)
+    assert code != 0 and out["error"] == "run_file"
+    assert "no es un fichero de ejecución" in out["message"]
+    assert path.read_text(encoding="utf-8") == content
+
+
+def test_a_failed_write_leaves_neither_the_old_file_changed_nor_a_temp_file(tmp_path, monkeypatch):
+    import os
+
+    from valor import runfile
+
+    target = tmp_path / "n.json"
+    target.write_text("old", encoding="utf-8")
+
+    def fail(*_):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        runfile.write_text(target, "new")
+    assert target.read_text(encoding="utf-8") == "old"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["n.json"]
+
+
+def test_writing_over_a_folder_leaves_no_temp_file_behind(tmp_path):
+    from valor import runfile
+
+    (tmp_path / "adir").mkdir()
+    with pytest.raises(OSError):
+        runfile.write_text(tmp_path / "adir", "x")
+    assert [p.name for p in tmp_path.iterdir()] == ["adir"]
+
+
+def test_two_writes_to_one_path_do_not_share_a_temp_name(tmp_path, monkeypatch):
+    import os
+
+    from valor import runfile
+
+    seen = []
+    real = os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (seen.append(str(a)), real(a, b))[1])
+    runfile.write_text(tmp_path / "n.json", "1")
+    runfile.write_text(tmp_path / "n.json", "2")
+    assert len(set(seen)) == 2 and not any(p.name == "n.json.tmp" for p in tmp_path.iterdir())
+
+
+def test_a_new_file_gets_the_usual_mode_not_the_private_mode_of_a_temp_file(tmp_path):
+    import os
+
+    from valor import runfile
+
+    mask = os.umask(0)
+    os.umask(mask)
+    runfile.write_text(tmp_path / "n.json", "1")
+    assert (tmp_path / "n.json").stat().st_mode & 0o777 == 0o666 & ~mask
+
+
+def write_run(tmp_path, **changes):
+    run = {"format": "valor-run/1", "references": {}, "tables": {}, "order": [], **changes}
+    path = tmp_path / "r.json"
+    path.write_text(json.dumps(run), encoding="utf-8")
+    return path
+
+
+def test_a_json_with_another_format_is_not_a_run(tmp_path):
+    from valor.runfile import RunFileError, load_run
+
+    for run in ({"format": "valor-run/0", "references": {}, "tables": {}, "order": []}, [1], 3):
+        path = tmp_path / "r.json"
+        path.write_text(json.dumps(run), encoding="utf-8")
+        with pytest.raises(RunFileError, match="not a run file"):
+            load_run(path)
+
+
+def test_a_run_without_the_parts_a_note_reads_says_which(tmp_path):
+    from valor.runfile import RunFileError, load_run
+
+    path = tmp_path / "r.json"
+    path.write_text('{"format": "valor-run/1", "tables": {}}', encoding="utf-8")
+    with pytest.raises(RunFileError, match="references, order"):
+        load_run(path)
+
+
+def test_a_run_that_is_complete_loads(tmp_path):
+    from valor.runfile import load_run
+
+    assert load_run(write_run(tmp_path))["format"] == "valor-run/1"
+
+
+@pytest.mark.parametrize("bad", ["abc", {"a": 1}, [1, 2], [{"id": "x"}, "y"]])
+def test_snapshots_must_be_a_list_of_entries(tmp_path, bad):
+    from valor.runfile import RunFileError, load_run, snapshots_of
+
+    path = write_run(tmp_path, snapshots=bad)
+    with pytest.raises(RunFileError, match="snapshots"):
+        load_run(path)
+    with pytest.raises(RunFileError, match="snapshots"):
+        snapshots_of(path)
+
+
+def test_a_new_run_refuses_a_run_whose_snapshots_are_broken(aapl_world, tmp_path, capsys):
+    path = aapl_world.copy_to(tmp_path)
+    run = json.loads(path.read_text(encoding="utf-8"))
+    run["snapshots"] = "abc"
+    path.write_text(json.dumps(run), encoding="utf-8")
+    before = path.read_bytes()
+    code, out = run_main(aapl_world, path, capsys)
+    assert code != 0 and out["error"] == "run_file" and "snapshots" in out["message"]
+    assert path.read_bytes() == before
+
+
+def test_the_snapshots_of_a_file_that_is_not_a_run_are_none(tmp_path):
+    from valor.runfile import snapshots_of
+
+    assert snapshots_of(tmp_path / "nothing.json") == []
+    path = tmp_path / "x.json"
+    path.write_text('{"snapshots": [{"id": "a"}]}', encoding="utf-8")
+    assert snapshots_of(path) == []
+    assert snapshots_of(write_run(tmp_path, snapshots=[{"id": "a"}])) == [{"id": "a"}]
+    assert snapshots_of(write_run(tmp_path)) == []
+
+
+def test_a_run_without_company_id_is_not_taken_for_this_company(aapl_world, tmp_path, capsys):
+    path = aapl_world.copy_to(tmp_path)
+    run = json.loads(path.read_text(encoding="utf-8"))
+    del run["company_id"]
+    path.write_text(json.dumps(run), encoding="utf-8")
+    before = path.read_bytes()
+    code, out = run_main(aapl_world, path, capsys)
+    assert code != 0 and out["error"] == "run_of_another_company"
+    assert path.read_bytes() == before
+
+
+def test_a_document_without_accession_is_named_after_its_url(tmp_path):
+    import hashlib
+
+    from valor.runfile import document_entries, document_id
+    from valor.store import Document
+
+    text = tmp_path / "t.txt"
+    text.write_text("hola", encoding="utf-8")
+    url = "https://example.test/a.pdf"
+    doc = Document(url=url, company_id="x", kind="pdf", raw_path=str(tmp_path / "r"),
+                   text_path=str(text), sha256="0" * 64, fetched_on="2026-10-22")
+    expected = "doc-" + hashlib.sha256(url.encode()).hexdigest()[:12]
+    assert document_id(doc) == expected
+    assert document_entries([doc])[0]["id"] == expected
+    with_accession = Document(url=url, company_id="x", kind="sec_filing", raw_path="r",
+                              text_path=str(text), sha256="0" * 64, fetched_on="d",
+                              accession="0000320193-23-000106")
+    assert document_id(with_accession) == "0000320193-23-000106"
+
+
+def test_a_document_whose_text_is_gone_has_no_hash_and_the_list_is_sorted(tmp_path):
+    from valor.runfile import document_entries
+    from valor.store import Document
+
+    def doc(acc, text):
+        return Document(url=f"https://e.test/{acc}", company_id="x", kind="sec_filing",
+                        raw_path="r", text_path=str(text), sha256="0" * 64, fetched_on="d",
+                        accession=acc)
+
+    here = tmp_path / "t.txt"
+    here.write_text("x", encoding="utf-8")
+    entries = document_entries([doc("b", tmp_path / "gone.txt"), doc("a", here)])
+    assert [e["id"] for e in entries] == ["a", "b"]
+    assert entries[0]["text_sha256"] is not None and entries[1]["text_sha256"] is None
+
+
+def test_the_check_file_sits_beside_the_run(tmp_path):
+    from valor.runfile import check_path
+
+    assert check_path(tmp_path / "Apple.json") == tmp_path / "Apple.check.json"
+
+
+def test_the_choices_of_the_run_are_in_its_params(aapl_world, tmp_path):
+    path = tmp_path / "p.json"
+    report_tables(aapl_world.data_dir, "--fcf-window", "7", "--lynch", "stalwart",
+                  "--min-revenue-eur", "5000000", "--run", str(path))
+    params = json.loads(path.read_text(encoding="utf-8"))["params"]
+    assert params == {"years": 10, "peers": [], "fcf_window": 7, "lynch": "stalwart",
+                      "min_revenue_eur": "5000000"}
+
+
+def test_the_run_file_carries_no_user_agent_address_or_token(aapl_world, tmp_path, monkeypatch, capsys):
+    import re
+
+    from run_support import NOW
+
+    import valor.quote as market
+    from valor.redact import _EMAIL
+
+    agent = "Persona Prueba persona.prueba@ejemplo.test"
+    monkeypatch.setattr(market, "now", lambda: NOW)
+    path = tmp_path / "ua.json"
+    env = {**ENV(aapl_world), "VALOR_SEC_USER_AGENT": agent, "VALOR_API_TOKEN": "tok-secreto-123"}
+    code = main(["report-tables", "AAPL", "--years", "10", "--run", str(path)], env=env)
+    capsys.readouterr()
+    assert code == 0
+    text = path.read_text(encoding="utf-8")
+    for secret in (agent, "persona.prueba", "ejemplo.test", "tok-secreto-123", "User-Agent"):
+        assert secret not in text
+    assert not _EMAIL.search(text) and not re.search(r"Bearer|apikey", text, re.I)
+
+
+def _damaged_run_of_another_company(world, tmp_path, drop):
+    path = world.copy_to(tmp_path)
+    run = json.loads(path.read_text(encoding="utf-8"))
+    run["company_id"] = "sec:0000021344"
+    run["snapshots"] = [{"id": "web-0123456789ab", "url": "https://example.test/a", "tier": "B"}]
+    for key in drop:
+        del run[key]
+    path.write_text(json.dumps(run), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("drop", [("order",), ("tables",), ("references",), ("order", "tables")])
+def test_a_damaged_run_of_another_company_is_still_protected(aapl_world, tmp_path, capsys, drop):
+    path = _damaged_run_of_another_company(aapl_world, tmp_path, drop)
+    before = path.read_bytes()
+    code, out = run_main(aapl_world, path, capsys)
+    assert code == 1 and out["error"] == "run_of_another_company"
+    assert path.read_bytes() == before
+
+
+def test_a_damaged_run_of_this_company_keeps_its_snapshots(aapl_world, tmp_path):
+    path = _damaged_run_of_another_company(aapl_world, tmp_path, ("order",))
+    run = json.loads(path.read_text(encoding="utf-8"))
+    run["company_id"] = aapl_world.run["company_id"]
+    path.write_text(json.dumps(run), encoding="utf-8")
+    report_tables(aapl_world.data_dir, "--run", str(path))
+    again = json.loads(path.read_text(encoding="utf-8"))
+    assert again["snapshots"] == run["snapshots"] and "order" in again
+
+
+@pytest.mark.parametrize("key", ["references", "tables", "order"])
+def test_a_run_key_that_is_null_or_of_the_wrong_type_is_a_run_file_error(tmp_path, key):
+    from valor.cli import error_code
+    from valor.runfile import RunFileError, load_run
+
+    for bad in (None, 3, "x"):
+        path = write_run(tmp_path, **{key: bad})
+        with pytest.raises(RunFileError, match=key) as err:
+            load_run(path)
+        assert error_code(err.value) == "run_file"

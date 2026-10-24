@@ -48,11 +48,13 @@ from valor.redact import redact
 from valor.references import build_references
 from valor.report import report_tables, restrict_years
 from valor.runfile import (
+    RUN_FORMAT,
     RunFileError,
     build_run,
     check_path,
     document_entries,
     load_run,
+    read_json_file,
     sha256_file,
     snapshots_of,
     write_json,
@@ -672,16 +674,25 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
 
 
 def _guard_run_path(path: Path, company: Company) -> None:
-    """A run file of another company at that path is somebody else's note: never overwritten."""
-    if not path.exists():
-        return
+    """``--run`` writes ``<note>.json`` beside the note: a path that is not a ``.json`` is a mistake
+    (it could be the note itself), and a file that is not JSON is somebody's text, never replaced. A
+    JSON that is not a run of this engine (an old format) is written afresh; the run of another
+    company is somebody else's note."""
+    if path.suffix.lower() != ".json":
+        raise CliError("usage", f"--run debe ser un fichero .json (el de la ejecución, junto a la "
+                                f"nota), no {path}: la nota no se toca")
     try:
-        other = load_run(path)["company_id"]
-    except (RunFileError, KeyError):
-        return  # not a run file (or a broken one): this command writes it afresh
-    if other != company.company_id:
-        raise CliError("run_of_another_company", f"{path} holds the run of {other}, not of "
-                                                 f"{company.company_id}: use another path")
+        found = read_json_file(path)
+    except RunFileError as exc:
+        if path.is_dir() or not path.exists():
+            return  # a folder is the write's own error; nothing at all is nothing to protect
+        raise CliError("run_file", f"{path} no es un fichero de ejecución de valor (no es JSON "
+                                   f"legible): no lo sobrescribo, usa otra ruta") from exc
+    if not isinstance(found, dict) or found.get("format") != RUN_FORMAT:
+        return  # JSON of another format: this command writes it afresh
+    if found.get("company_id") != company.company_id:
+        raise CliError("run_of_another_company", f"{path} holds the run of {found.get('company_id')}, "
+                                                 f"not of {company.company_id}: use another path")
 
 
 # ---- the commands on files: the note and the run file, no store, no network -------------------
