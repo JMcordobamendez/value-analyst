@@ -29,5 +29,27 @@ ENCODED_SEVERAL_TIMES = [
     "next=%253Fapi_key%25253DSUPERSECRET%252526b%25253D2",
     "api%25255Fkey%2525253DSUPERSECRET",
 ]
+# I-1 of the round-4 review: the name or its '=' encoded more times than a delimiter inside the value.
+VALUE_DELIMITER_ENCODED_FEWER_TIMES = [
+    "api_key%253Dab%20SUPERSECRET&z=1",
+    "api_ke%2579=ab%20SUPERSECRET&z=1",
+    "password%253Dab%26SUPERSECRET&z=1",
+    "api_ke%2579=ab%22SUPERSECRET",
+    "sig%253D%0ASUPERSECRET",
+    "s%2569g=%27SUPERSECRET",
+    "p%2577d=%20SUPERSECRET",
+]
+# M-2 of the round-4 review: bracketed names are real query syntax (PHP, Rails, qs).
+BRACKETED_NAMES = [
+    "token[]=SUPERSECRET",
+    "api_key[0]=SUPERSECRET",
+    "filter[api_key]=SUPERSECRET",
+    "auth[token]=SUPERSECRET",
+    "user[password]=SUPERSECRET&x=1",
+    "filter%5Bapi_key%5D=SUPERSECRET",
+    "next=%3Ffilter%5Bapi_key%5D%3DSUPERSECRET",
+    "a[b][sig]=SUPERSECRET",
+]
 LEAKY_URLS = ([f"https://e.com/doc?{q}" for q in ENCODED_DELIMITER_TWICE + LONE_PERCENT_BEFORE_THE_NAME
-               + ENCODED_SEVERAL_TIMES] + ["https://e.com/doc#a=%zzaccess_token=SUPERSECRET"])
+               + ENCODED_SEVERAL_TIMES + VALUE_DELIMITER_ENCODED_FEWER_TIMES + BRACKETED_NAMES]
+              + ["https://e.com/doc#a=%zzaccess_token=SUPERSECRET"])

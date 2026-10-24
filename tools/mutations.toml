@@ -6218,8 +6218,8 @@ note = "a key parameter is not redacted"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = '_ENCODED_EQUALS = re.compile(r"%3[dD]")'
-new = '_ENCODED_EQUALS = re.compile(r"(?!)")'
+old = "        values += [starts[a] for a in _secret_values(reading, allow) if a < len(reading)]"
+new = "        values += []"
 tests = ["tests/test_http.py"]
 note = "a percent-encoded key is not redacted"
 
@@ -8345,8 +8345,8 @@ note = "a secret inside a hidden value garbles the text"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "if end_found > after:"
-new = "if True:"
+old = "(end := _value_end(delimiters, start, len(text))) > start]"
+new = "(end := _value_end(delimiters, start, len(text))) >= start]"
 tests = ["tests/test_http.py"]
 note = "an empty value is reported as redacted"
 
@@ -8425,8 +8425,8 @@ note = "the floor is gone: only a closed list of key and token names is hidden"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "        if end_found < after:"
-new = "        if True:"
+old = "    spans = [(start, end) for start in values if (end := _value_end(delimiters, start, len(text))) > start]"
+new = "    spans = [(start, end) for start in values if (end := (m.start() if (m := _VALUE_END.search(text, start)) else len(text))) > start]"
 tests = ["tests/test_http.py"]
 note = "the end of a value is searched again for every name inside it: quadratic time"
 
@@ -8505,26 +8505,18 @@ note = "a value encoded four times is hidden with the rest of the text"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "            spans.append((starts[deeper.start()], len(text)))"
-new = "            pass"
+old = "        spans.append((starts[deeper.start()], len(text)))"
+new = "        pass"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "a delimiter encoded too many times lets the secret through"
 
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "        spans += [(starts[a], ends[b - 1]) for a, b in _secret_values(reading, allow)]"
+old = "        values += [starts[a] for a in _secret_values(reading, allow) if a < len(reading)]"
 new = "        pass"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "a delimiter encoded twice lets the secret through"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
-old = "        new_ends.append(ends[m.end() - 1])"
-new = "        new_ends.append(ends[m.start()])"
-tests = ["tests/test_http.py", "tests/test_snapshots.py"]
-note = "a value found after decoding is hidden only in part"
 
 [[mutation]]
 task = "p3-12"
@@ -8537,23 +8529,55 @@ note = "a value found after decoding leaves part of its escape"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "_NAME_RUN = re.compile(r\"(?:[A-Za-z0-9_.\\-]|%[0-9A-Fa-f]{2})+\")"
-new = "_NAME_RUN = re.compile(r\"(?:[A-Za-z0-9_.\\-])+\")"
-tests = ["tests/test_http.py", "tests/test_snapshots.py"]
-note = "a name with an escape in it is only read once decoded"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
-old = "            merged[-1][1] = max(merged[-1][1], end)"
-new = "            merged[-1][1] = end"
-tests = ["tests/test_http.py", "tests/test_snapshots.py"]
-note = "a shorter value inside a hidden one cuts the hiding short"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
-old = "            yield text[start:eq.start()], eq.end()\n            start = eq.end()"
-new = "            yield text[start:eq.start()], eq.end()"
+old = "            yield [text[start:eq.start()]], eq.end()\n            start = eq.end()"
+new = "            yield [text[start:eq.start()]], eq.end()"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "the name before a second %3D starts at the run"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "_ESCAPE = re.compile(r\"%[0-9A-Fa-f]{2}\")"
+new = "_ESCAPE = re.compile(r\"%[0-9A-F]{2}\")"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a lower-case escape left after the last decoding is not hidden"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "for a in _secret_values(reading, allow) if"
+new = "for a in _secret_values(reading, frozenset()) if"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a benign name inside a nested URL is hidden"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "if a < len(reading)]"
+new = "if a < len(reading) and not _VALUE_END.match(reading, a)]"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a value that is empty once decoded is not hidden"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "elif text.startswith(\"[\", end) and (brackets := _BRACKETS.match(text, end)):"
+new = "elif False:"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a bracketed name is not read"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "                yield [text[start:end], *parts], brackets.end() + 1"
+new = "                yield [text[start:end]], brackets.end() + 1"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "the parts inside the brackets are not looked at"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "if any(_is_secret_name(name, allow) for name in names):"
+new = "if _is_secret_name(names[-1], allow):"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "the base of a bracketed name is not looked at"
