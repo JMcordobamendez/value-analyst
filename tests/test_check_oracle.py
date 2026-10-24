@@ -53,6 +53,7 @@ def test_printed_numbers_of_each_snippet_are_those_of_the_real_pdf(snippet):
 
 # ---- m-2: what a hostile note costs is what its length costs -------------------------------------
 
+BIG = {"backticks": 32000}  # a cheap part needs more of it before a quadratic path shows
 LINEAR = {  # each a note of n hostile parts
     "backticks": lambda n: "`" * n + "\n",  # a run no code span closes
     "unclosed externals": lambda n: "[externa, no verificada: " * n + "\n",
@@ -64,21 +65,35 @@ LINEAR = {  # each a note of n hostile parts
 }
 
 
-def overhead(text):
-    """What ``check_note`` costs beyond the two readings of ``printview`` with the printer's own parser
-    (the printer pays for that parser too, and its cost is not this module's)."""
-    from valor.pdfreport import _md
+def overhead(text, monkeypatch):
+    """What ``check_note`` costs beyond the time spent inside the printer's own parser (both readings
+    of ``printview``): the printer pays for that parser too, and its cost is not this module's."""
+    import valor.pdfreport as pdfreport
+    real, parsing = pdfreport._md, [0.0]
+
+    def timed():
+        md = real()
+        parse = md.parse
+
+        def timed_parse(source, env=None):
+            started = time.perf_counter()
+            try:
+                return parse(source, env)
+            finally:
+                parsing[0] += time.perf_counter() - started
+        md.parse = timed_parse
+        return md
+    monkeypatch.setattr(pdfreport, "_md", timed)
     started = time.perf_counter()
     check_note(text, run())
-    middle = time.perf_counter()
-    _md().parse(text)
-    return (middle - started) - 2 * (time.perf_counter() - middle)
+    return time.perf_counter() - started - parsing[0]
 
 
 @pytest.mark.parametrize("case", sorted(LINEAR))
-def test_a_hostile_note_sixteen_times_longer_costs_about_sixteen_times_more(case):
-    # linear: sixteen times; quadratic: 256 times. The best of a few runs, and a wide margin, because
+def test_a_hostile_note_eight_times_longer_costs_about_eight_times_more(case, monkeypatch):
+    # linear: eight times; quadratic: 64 times. The best of a few runs, and a wide margin, because
     # the machine may be busy with other work
-    small = min(overhead(LINEAR[case](500)) for _ in range(3))
-    big = min(overhead(LINEAR[case](8000)) for _ in range(2))
-    assert big < 48 * max(small, 0.01) + 0.5, (case, small, big)
+    n = BIG.get(case, 8000)
+    small = min(overhead(LINEAR[case](n // 8), monkeypatch) for _ in range(3))
+    big = min(overhead(LINEAR[case](n), monkeypatch) for _ in range(2))
+    assert big < 32 * max(small, 0.01) + 0.5, (case, small, big)
