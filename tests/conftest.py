@@ -23,3 +23,12 @@ def _isolated_session_home(tmp_path_factory):
 def _isolated_home(tmp_path_factory, monkeypatch):
     """No test may ever reach the real ~/.config/valor/config.toml."""
     _isolate(monkeypatch, tmp_path_factory.mktemp("home"))
+
+
+@pytest.fixture(scope="session")
+def aapl_world(tmp_path_factory):
+    """Apple fetched once for the whole session (see ``run_support``): read it, never change it;
+    copy the run file (``World.copy_to``) to try a change."""
+    from run_support import build_world
+
+    return build_world(tmp_path_factory.mktemp("aapl-world"))

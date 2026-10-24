@@ -16,10 +16,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any
 
 import valor.fx as fx
 import valor.quote as market
+from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
@@ -41,7 +43,16 @@ from valor.overrides import (
 )
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
+from valor.references import build_references
 from valor.report import report_tables, restrict_years
+from valor.runfile import (
+    RunFileError,
+    build_run,
+    document_entries,
+    load_run,
+    snapshots_of,
+    write_json,
+)
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 
@@ -627,7 +638,34 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:
         out["latest_note"] = recent["note"]
+    if args.run:
+        path = Path(args.run)
+        _guard_run_path(path, company)
+        write_json(path, build_run(
+            company=company.name, ticker=company.ticker, company_id=company.company_id,
+            as_of=today.isoformat(),
+            params={"years": args.years, "peers": list(args.peers), "fcf_window": args.fcf_window,
+                    "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
+            order=list(tables), tables=tables,
+            references=build_references(analysis, accounts, defensive, recent),
+            documents=document_entries(ctx.store.documents(company.company_id)),
+            snapshots=snapshots_of(path),
+            engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
+        out["run"] = str(path)
     _emit(out)
+
+
+def _guard_run_path(path: Path, company: Company) -> None:
+    """A run file of another company at that path is somebody else's note: never overwritten."""
+    if not path.exists():
+        return
+    try:
+        other = load_run(path)["company_id"]
+    except (RunFileError, KeyError):
+        return  # not a run file (or a broken one): this command writes it afresh
+    if other != company.company_id:
+        raise CliError("run_of_another_company", f"{path} holds the run of {other}, not of "
+                                                 f"{company.company_id}: use another path")
 
 
 # ---- entry point -----------------------------------------------------------------------------
@@ -727,6 +765,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--lynch", help="as in `valor metrics`")
     s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
                    help="as in `valor graham`")
+    s.add_argument("--run", metavar="PATH",
+                   help="also write the run file (<note>.json) the note commands read: tables, "
+                        "quotable figures and stored documents")
     s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)

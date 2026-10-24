@@ -6790,3 +6790,147 @@ old = "    if not fits(()):\n        return {name: render(rows, name, caption, e
 new = ""
 tests = ["tests/test_report_paging.py"]
 note = "closing lines that fill a page make a part per row"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "if entry[\"series\"] and year is None:"
+new = "if False:"
+tests = ["tests/test_references.py"]
+note = "a figure per year can be quoted without a year"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "if not entry[\"series\"] and year is not None:"
+new = "if False:"
+tests = ["tests/test_references.py"]
+note = "a figure of today can be quoted with a year"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "return [i for i in references if i.partition(\".\")[2] == name]"
+new = "return [i for i in references if name in i]"
+tests = ["tests/test_references.py"]
+note = "a name matches every id that contains it"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "if len(found) > 1:"
+new = "if len(found) > 5:"
+tests = ["tests/test_references.py"]
+note = "an ambiguous name picks the first id"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "    if cell.get(\"mark\"):\n        text += f\" {cell['mark']}\"\n    return text"
+new = "    return text"
+tests = ["tests/test_references.py"]
+note = "the text of a figure has no mark"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "if kind.startswith(\"net_\") and value < 0:"
+new = "if False and value < 0:"
+tests = ["tests/test_references.py"]
+note = "a net cash is shown as a negative debt"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "return dict(sorted(refs.items()))"
+new = "return refs"
+tests = ["tests/test_references.py"]
+note = "the ids are not in a fixed order"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "if cell[\"value\"] is None:\n        raise"
+new = "if False:\n        raise"
+tests = ["tests/test_references.py"]
+note = "a figure with no value is quoted"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "return list(load_run(path)[\"snapshots\"])"
+new = "return []"
+tests = ["tests/test_run_cli.py"]
+note = "a new run forgets the stored snapshots"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "\"text_sha256\": sha256_file(path) if path.is_file() else None"
+new = "\"text_sha256\": None"
+tests = ["tests/test_run_cli.py"]
+note = "a document is listed without the hash of its text"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = "if other != company.company_id:"
+new = "if False:"
+tests = ["tests/test_run_cli.py"]
+note = "a run file of another company is overwritten"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "            unit = (\"shares\" if key.startswith(\"shares_\") and kind == \"millions\""
+new = "            unit = (\"shares\" if False"
+tests = ["tests/test_references.py"]
+note = "a share count is quoted in money"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "for key, label, kind in BALANCE_ROWS:\n            refs[f\"latest.balance.{key}\"]"
+new = "for key, label, kind in ():\n            refs[f\"latest.balance.{key}\"]"
+tests = ["tests/test_references.py"]
+note = "the interim balance cannot be quoted"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "for key, label, kind in LATEST_MARKET_ROWS:\n            refs[f\"latest.market.{key}\"]"
+new = "for key, label, kind in ():\n            refs[f\"latest.market.{key}\"]"
+tests = ["tests/test_references.py"]
+note = "the ratios over the last twelve months cannot be quoted"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "\"shares\" if key == \"shares\" else \"currency\""
+new = "\"currency\""
+tests = ["tests/test_references.py"]
+note = "the share count of the last twelve months is quoted in money"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "\"reason\": balance.get(\"reason\", \"not_computed\")}"
+new = "\"reason\": \"not_computed\"}"
+tests = ["tests/test_references.py"]
+note = "a balance sheet the record lacks loses its reason"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "\"required\": [name for name in REQUIRED_TABLES if name in tables],"
+new = "\"required\": [],"
+tests = ["tests/test_run_cli.py"]
+note = "a run that names no required table lets a note without its figures through"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "REQUIRED_TABLES = (\"summary_figures\", \"overrides\")"
+new = "REQUIRED_TABLES = (\"summary_figures\",)"
+tests = ["tests/test_run_cli.py"]
+note = "the overrides table is not required: a note may leave out the judgements"
