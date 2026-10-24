@@ -7301,3 +7301,91 @@ old = "                \"external_unregistered\": self.unregistered_urls,\n"
 new = ""
 tests = ["tests/test_notecheck.py"]
 note = "the check result does not say which external URLs no snapshot holds"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "hashlib.sha256(raw).hexdigest()[:12]"
+new = "hashlib.sha256(raw).hexdigest()[:11]"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "the id is one digit short"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "if len(found.text.replace(\"\\f\", \"\").strip()) < MIN_TEXT:"
+new = "if False:"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a page with no text is stored"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "\"\\f\".join(pages)"
+new = "\"\\n\".join(pages)"
+tests = ["tests/test_snapshots.py"]
+note = "the pages of a PDF are not told apart"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "return fetched_on > limit"
+new = "return fetched_on >= limit"
+tests = ["tests/test_snapshots.py"]
+note = "a source of exactly three years is flagged"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "limit = published.replace(year=published.year + STALE_YEARS, day=28)"
+new = "limit = published.replace(year=published.year + STALE_YEARS, day=29)"
+tests = ["tests/test_snapshots.py"]
+note = "a leap day crashes three years later"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "kept = [s for s in run[\"snapshots\"] if s[\"id\"] != entry[\"id\"]]"
+new = "kept = list(run[\"snapshots\"])"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "the same snapshot is registered twice"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "if parts.scheme not in (\"http\", \"https\") or not parts.netloc:"
+new = "if not parts.netloc and False:"
+tests = ["tests/test_snapshots.py"]
+note = "any scheme is fetched"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "    run = load_run(run_path)\n    try:\n        published = parse_published(args.published)"
+new = "    run = {\"snapshots\": []}\n    try:\n        published = parse_published(args.published)"
+tests = ["tests/test_snapshot_cli.py"]
+note = "a file that is not a run is fetched for and overwritten"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "if args.tier not in TIERS:"
+new = "if False:"
+tests = ["tests/test_snapshot_cli.py"]
+note = "any tier is accepted"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "except SourceRefused as exc:"
+new = "except KeyError as exc:"
+tests = ["tests/test_snapshot_cli.py"]
+note = "a refusing site is reported as a plain fetch error"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "user_agent=WEB_USER_AGENT"
+new = "user_agent=config.sec_user_agent"
+tests = ["tests/test_snapshot_cli.py"]
+note = "the SEC contact address goes to any website"
