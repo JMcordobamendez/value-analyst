@@ -7561,8 +7561,8 @@ note = "a leap day crashes three years later"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/snapshots.py"
-old = "kept = [s for s in run[\"snapshots\"] if s[\"id\"] != entry[\"id\"]]"
-new = "kept = list(run[\"snapshots\"])"
+old = "kept = [s for s in entries if s[\"id\"] != entry[\"id\"]]"
+new = "kept = list(entries)"
 tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
 note = "the same snapshot is registered twice"
 
@@ -7577,8 +7577,8 @@ note = "any scheme is fetched"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/cli.py"
-old = "    run = load_run(run_path)\n    try:\n        published = parse_published(args.published)"
-new = "    run = {\"snapshots\": []}\n    try:\n        published = parse_published(args.published)"
+old = "    run = load_run(run_path)\n    entries_of(run)"
+new = "    run = {\"snapshots\": []}\n    entries_of(run)"
 tests = ["tests/test_snapshot_cli.py"]
 note = "a file that is not a run is fetched for and overwritten"
 
@@ -7781,3 +7781,211 @@ old = "\\}\\}(?!\\})\")"
 new = "\\}\\}\")"
 tests = ["tests/test_notes.py"]
 note = "a brace too many after a good reference is accepted"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "got = fetcher.get(url, max_age_days=0)"
+new = "got = fetcher.get(url, max_age_days=7)"
+tests = ["tests/test_snapshot_cli.py"]
+note = "a snapshot may be served from a week-old cache"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "register(load_run(run_path), entry))  # read again"
+new = "register(run, entry))  # read again"
+tests = ["tests/test_snapshot_cli.py"]
+note = "the run file read before the download is written back: a concurrent entry is lost"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "    entries_of(run)  # fail before"
+new = "    pass  # fail before"
+tests = ["tests/test_snapshot_cli.py"]
+note = "a run file with no snapshots list is only noticed after the download"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "\"text_sha256\": hashlib.sha256(text).hexdigest()"
+new = "\"text_sha256\": hashlib.sha256(raw).hexdigest()"
+tests = ["tests/test_snapshots.py"]
+note = "the text hash is that of the bytes, not of the stored text"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = ".strip()) < MIN_TEXT:"
+new = ".strip()) <= MIN_TEXT:"
+tests = ["tests/test_snapshots.py"]
+note = "exactly 200 characters are refused"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "len(found.text.replace(\"\\f\", \"\").strip())"
+new = "len(found.text.strip())"
+tests = ["tests/test_snapshots.py"]
+note = "the page breaks of a PDF count as text"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "raw.lstrip()[:5] == b\"%PDF-\""
+new = "raw[:5] == b\"%PDF-\""
+tests = ["tests/test_snapshots.py"]
+note = "a PDF with blank space before its header is read as html"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "if doc.needs_pass:"
+new = "if False:"
+tests = ["tests/test_snapshots.py"]
+note = "an encrypted PDF is not named as such"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "except DocumentTooLarge as exc:"
+new = "except KeyError as exc:"
+tests = ["tests/test_snapshots.py"]
+note = "a document over the size limit is an internal error"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "re.sub(r\"[ \\t\\r\\v]+\", \" \", fold_typography(line))"
+new = "re.sub(r\"[ \\t\\r\\v]+\", \" \", line)"
+tests = ["tests/test_snapshots.py"]
+note = "the text of a PDF keeps curly quotes and odd spaces"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "for line in lines if line)"
+new = "for line in lines)"
+tests = ["tests/test_snapshots.py"]
+note = "the text of a PDF keeps its blank lines"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "re.sub(r\"[ \\t\\r\\v]+\", \" \""
+new = "re.sub(r\"[ ]+\", \" \""
+tests = ["tests/test_snapshots.py"]
+note = "tabs and returns inside a PDF line are kept"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "b\"\\x00\" in raw[:8192]"
+new = "False"
+tests = ["tests/test_snapshots.py"]
+note = "binary content is read as html"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "raw[:8192]"
+new = "raw"
+tests = ["tests/test_snapshots.py"]
+note = "a NUL anywhere makes a page binary"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "not bom_codec(raw) and"
+new = "True and"
+tests = ["tests/test_snapshots.py"]
+note = "a UTF-16 page is called binary"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "if entry.get(\"published\") is None and old.get(\"published\"):"
+new = "if False:"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "registering again without a date erases the date"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "\"urls\": [*before, *(u for u in now if u not in before)]"
+new = "\"urls\": now"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a second address for the same bytes replaces the first"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "\"url\": old.get(\"url\"),"
+new = "\"url\": entry.get(\"url\"),"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "the citable address changes to the last one registered"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "if parts.username is not None or parts.password is not None:"
+new = "if False:"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "credentials in a URL are stored"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "return _QUERY_SECRET.sub(r\"\\1\\2<redacted>\", url)"
+new = "return url"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a key in the query is stored"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "parts.port  # noqa: B018"
+new = "pass  # noqa: B018"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a bad port is an internal error"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "if published is not None and published > fetched_on:"
+new = "if False:"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a publication date in the future is stored"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "published > fetched_on"
+new = "published >= fetched_on"
+tests = ["tests/test_snapshots.py"]
+note = "a page published the day it is fetched is refused"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "isinstance(e.get(\"id\"), str)"
+new = "True"
+tests = ["tests/test_snapshot_cli.py", "tests/test_snapshots.py"]
+note = "an entry without an id is an internal error"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "if not isinstance(entries, list) or not all("
+new = "if not all("
+tests = ["tests/test_snapshots.py"]
+note = "a run without a snapshots list is an internal error"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "where = (folder / ident).resolve()"
+new = "where = folder / ident"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a relative data folder gives a relative text path"

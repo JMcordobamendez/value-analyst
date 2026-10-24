@@ -66,6 +66,7 @@ from valor.snapshots import (
     WEB_USER_AGENT,
     SnapshotError,
     check_url,
+    entries_of,
     extract,
     parse_published,
     register,
@@ -732,6 +733,7 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
         raise CliError("usage", f"--tier must be one of {', '.join(TIERS)}, not {args.tier!r}")
     run_path = Path(args.run)
     run = load_run(run_path)
+    entries_of(run)  # fail before downloading anything
     try:
         published = parse_published(args.published)
         url = check_url(args.url)
@@ -746,7 +748,7 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
                       published=published, fetched_on=got.fetched_on)
     except SnapshotError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    write_json(run_path, register(run, entry))
+    write_json(run_path, register(load_run(run_path), entry))  # read again: a download takes a while
     _emit({**entry, "run": str(run_path)})
 
 
