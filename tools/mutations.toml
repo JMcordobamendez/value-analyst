@@ -7662,3 +7662,155 @@ old = "user_agent=WEB_USER_AGENT"
 new = "user_agent=config.sec_user_agent"
 tests = ["tests/test_snapshot_cli.py"]
 note = "the SEC contact address goes to any website"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if len(pages) == 1:"
+new = "    if False:"
+tests = ["tests/test_citations.py"]
+note = "a page is cited in a text that has no pages"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if not 1 <= first <= last <= len(pages):"
+new = "if not first <= last:"
+tests = ["tests/test_citations.py"]
+note = "a page that does not exist is an empty page"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if hashlib.sha256(data).hexdigest() != source.sha256:"
+new = "if False:"
+tests = ["tests/test_citations.py", "tests/test_citation_cli.py"]
+note = "a stored text that changed is trusted"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "pages[first - 1:last]"
+new = "pages[first - 1:]"
+tests = ["tests/test_citations.py"]
+note = "a page citation covers every page after it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "        position = found.end()"
+new = "        position = 0"
+tests = ["tests/test_citations.py"]
+note = "the pieces of an elided quotation may come in any order"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "    if occurs(pieces, whole):"
+new = "    if False:"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation from elsewhere is reported as missing"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "m[1] == own[1] and m[2] != own[2]]"
+new = "False]"
+tests = ["tests/test_citations.py"]
+note = "an item runs to the end of the document"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "limit = min(len(flat), start + SECTION_CHARS)"
+new = "limit = len(flat)"
+tests = ["tests/test_citations.py"]
+note = "a heading's section has no bound"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "len(norm) <= len(wanted) + 15"
+new = "len(norm) <= len(wanted) + 1500"
+tests = ["tests/test_citations.py"]
+note = "any long line that mentions the heading starts a section"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "            counts[\"citations_verified\"] += 1\n        live.blank(m.start(), m.end())"
+new = "            counts[\"citations_verified\"] += 1"
+tests = ["tests/test_cite_check.py"]
+note = "the numbers of a verified quotation need another source"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "len(re.findall(r\"\\w+\", m[0])) >= QUOTE_WORDS"
+new = "len(re.findall(r\"\\w+\", m[0])) > QUOTE_WORDS"
+tests = ["tests/test_cite_check.py"]
+note = "five words is not yet a quotation"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "for m in STRAY_CITA.finditer(text):"
+new = "for m in []:"
+tests = ["tests/test_cite_check.py"]
+note = "an unclosed citation is ignored"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "        if source is None:\n            report(\"citation_unknown_document\""
+new = "        if False:\n            report(\"citation_unknown_document\""
+tests = ["tests/test_cite_check.py"]
+note = "a citation of an unknown document passes"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "if visible(m.start()) and len(re.findall"
+new = "if len(re.findall"
+tests = ["tests/test_cite_check.py"]
+note = "a quotation inside a comment is read"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/notecheck.py"
+old = "    _citations(live, run, result, counts)\n"
+new = ""
+tests = ["tests/test_cite_check.py", "tests/test_citation_cli.py"]
+note = "citations are not checked"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "+ r\"(?!\\w|[.,]\\d)\")"
+new = "+ \"\")"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation may end in the middle of a word or of a number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "r\"(?<![\\w.,-])\" + "
+new = ""
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a quotation may start in the middle of a word or of a number"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "MIN_PIECE_WORDS = 3"
+new = "MIN_PIECE_WORDS = 1"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "an ellipsis may join words picked out of a text"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if len(pieces) > 1 and short:"
+new = "if False:"
+tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+note = "a short piece around an ellipsis passes"

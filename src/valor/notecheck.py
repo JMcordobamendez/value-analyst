@@ -12,7 +12,8 @@ The rules, numbered as the spec numbers them:
 1. a table between its anchors equals the table of the run, byte for byte;
 2. an anchored figure (``render-note``) carries the value the engine gave for that line and year,
    within the rounding of the digits shown, and the unit and the mark of the engine;
-3. a quotation with ``[cita: ...]`` occurs in the cited text (``citations``, when the run has any);
+3. a quotation with ``[cita: ...]`` occurs in the cited page or section of the stored text of a
+   document or snapshot of the run (``citations``);
 4. ``[externa, no verificada: <URL>]`` covers the numbers of its sentence, and is counted;
 5. dates, page numbers, the numbers of the template and bare years need no source;
 6. anything else fails.
@@ -26,6 +27,16 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from valor.citations import (
+    CITA,
+    QUOTE,
+    QUOTE_WORDS,
+    QUOTED,
+    STRAY_CITA,
+    sources_of,
+    split_cita,
+    verify,
+)
 from valor.notes import ANCHOR, line_of
 from valor.references import CURRENT
 from valor.tokens import Token, allowed_spans, numeric_tokens
@@ -190,11 +201,12 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
 def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     result = CheckResult(note_hash(text), engine=run["engine"], as_of=run["as_of"])
     live = _Text(text)
-    counts = {"anchors": 0, "tables": 0, "external_markers": 0, "numbers_allowed_by_pattern": 0,
-              "years": 0, "numbers_in_external": 0, "uncited": 0}
+    counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
+              "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0}
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
+    _citations(live, run, result, counts)
     clauses = _externals(live, run, result, counts)
     for comment in COMMENT.finditer(live.live()):  # invisible: it cannot carry a figure
         live.blank(comment.start(), comment.end())
@@ -304,6 +316,52 @@ def _anchors(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict
                                        "an anchor that is not <!--valor:id@year-->text<!--/valor--> "
                                        "on one line"))
         live.blank(m.start(), m.end())
+
+
+def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
+    """Rule 3: each quotation with its ``[cita: ...]`` is in the cited page or section of the stored text.
+    A claimed quotation is blanked, with its marker, so the numbers inside it need no other source."""
+    sources = sources_of(run)
+    text = live.live()
+    hidden = [(c.start(), c.end()) for c in COMMENT.finditer(text)]
+
+    def visible(position: int) -> bool:
+        return not any(a <= position < b for a, b in hidden)
+
+    def report(code: str, position: int, token: str, message: str) -> None:
+        result.findings.append(Finding(3, code, line_of(live.original, position), token[:80], message))
+
+    for m in QUOTED.finditer(text):
+        if not visible(m.start()):
+            continue
+        counts["citations"] += 1
+        document, locator = split_cita(CITA.fullmatch(m["cita"])[1])
+        source = sources.get(document)
+        if source is None:
+            report("citation_unknown_document", m.start(), m["cita"],
+                   f"{document or '(nothing)'!r} is neither a document nor a snapshot of this run")
+        elif problem := verify(m["quote"][1:-1], source, locator):
+            report(problem[0], m.start(), m["cita"], problem[1])
+        else:
+            counts["citations_verified"] += 1
+        live.blank(m.start(), m.end())
+    text = live.live()
+    for m in CITA.finditer(text):
+        if visible(m.start()):
+            report("citation_without_quote", m.start(), m[0],
+                   "a [cita: ...] must come right after the quotation it supports, in «...»")
+            live.blank(m.start(), m.end())
+    text = live.live()
+    for m in STRAY_CITA.finditer(text):
+        if visible(m.start()):
+            report("citation_malformed", m.start(), m[0],
+                   "a citation is [cita: <documento>, <lugar>] on one line")
+            live.blank(m.start(), m.end())
+    text = live.live()
+    for m in QUOTE.finditer(text):
+        if visible(m.start()) and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
+            report("quote_without_citation", m.start(), m[0],
+                   "a quotation of five words or more needs its [cita: <documento>, <lugar>]")
 
 
 def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
