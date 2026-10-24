@@ -3,19 +3,19 @@ needs no source (spec, "Note check").
 
 The note is read once. What the engine rendered is claimed first and blanked out of the text (the
 tables, the anchored figures), then what is sourced (a figure marked as external; the quotations with
-their citations are Task 13's), and then the note is read as the printer shows it: without its
-comments, with the Markdown escapes, entities and link brackets undone, so that nothing the printer
-joins can be read apart here. Every numeric token of that reading is classified: inside what was
-claimed, allowed by pattern, a bare year, covered by an external marker, or a failure with the token
-and its line; a token that runs across what was claimed and what was not (``2000`` typed against an
-anchored ``120,0``) is nobody's. Nothing here reaches the store or the network: the note and the run
-file are all it reads.
+their citations are Task 13's), and then the note is read as the printer prints it: the view of
+``printview``, made with the printer's own Markdown (``pdfreport._md``), so that links, definitions,
+entities, autolinks and lists are what the printer makes of them and nothing the printer joins can be
+read apart here. Every numeric token of that view is classified: inside what was claimed, allowed by
+pattern, a bare year, covered by an external marker, or a failure with the token and its line; a token
+that runs across what was claimed and what was not (``2000`` typed against an anchored ``120,0``) is
+nobody's, and so is one whose digits the view could not place on the note. Nothing here reaches the
+store or the network: the note and the run file are all it reads.
 
 The result also says which numbers the PDF will print of the note (``printed_numbers``, counted by
-their digits): the note read the same way, without the comments (the anchor and table tags among
-them). ``check-pdf`` reads the printed page back and fails on any number that is not in that count, so
-a way of writing a note that ``check-note`` and the printer read differently cannot put a figure in the
-report.
+their digits, and the numbers of the ordered lists as the PDF numbers them): the same view, so the
+count is what the printer prints by construction. ``check-pdf`` reads the printed page back and fails
+on any number that is not in that count.
 
 The rules, numbered as the spec numbers them:
 
@@ -33,9 +33,7 @@ from __future__ import annotations
 
 import bisect
 import hashlib
-import html
 import re
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -51,31 +49,29 @@ from valor.citations import (
     split_cita,
     verify,
 )
-from valor.notes import ANCHOR, line_of
+from valor.notes import ANCHOR
+from valor.printview import View, numeric, printed_view
 from valor.references import CURRENT
-from valor.tokens import Token, allowed_spans, numeric_tokens, parse_number
+from valor.tokens import YEAR_MAX, YEAR_MIN, Token, allowed_spans, numeric_tokens, parse_number
 
 CHECK_FORMAT = "valor-check/1"
 TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
 TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
 PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
-EXTERNAL = re.compile(r"\[externa, no verificada:([^\]\n]*)\]")
+EXTERNAL = "[externa, no verificada:"  # closed by the first ] of its line
 STRAY_EXTERNAL = re.compile(r"\[externa\b[^\]\n]*(?:\]|$)", re.M)
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 URL = re.compile(r"https?://[^\s)\]>]+")
 SENTENCE_END = re.compile(r"[.!?](?=\s)")
 NET_PREFIX = "Caja neta"
 IMAGE = re.compile(r"!\[[^\]\n]*\](?:\(|\[)")  # ![alt](url) and ![alt][ref]
-ENTITY = re.compile(r"&#(?:[0-9]+|[xX][0-9a-fA-F]+);")  # a numeric character reference
+# A character reference, numeric or named: the printer does not decode it (``entity`` is off), so it
+# prints what was typed, ``&#52;`` and ``&blk14;`` with their digits, and that is never what was meant.
+ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]{1,31});")
+BIDI = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # they reorder what the PDF shows
 # The body of an external marker is one URL with a dotted host, and nothing else: no room for figures.
 EXTERNAL_URL = re.compile(r"https?://[\w-]+(?:\.[\w-]+)+(?::[0-9]+)?(?:[/?#][^\s\]]*)?")
-# What the printer undoes before it prints: a backslash escape, a named entity, a link's brackets.
-ESCAPE = re.compile(r"\\[!-/:-@\[-`{-~]")
-NAMED_ENTITY = re.compile(r"&[A-Za-z][A-Za-z0-9]{1,31};")
-INLINE_LINK = re.compile(r"\[([^\[\]\n]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+\"[^\"\n]*\")?\)")
-REF_LINK = re.compile(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?")
-LINK_LABEL = re.compile(r"(?m)^ {0,3}\[([^\]\n]+)\]:")
 
 
 def comment_spans(text: str) -> tuple[list[tuple[int, int]], int | None]:
@@ -93,16 +89,12 @@ def comment_spans(text: str) -> tuple[list[tuple[int, int]], int | None]:
 
 
 def printed_numbers(text: str, unprinted: list[tuple[int, int]] | None = None) -> dict[str, int]:
-    """The numbers the PDF prints of ``text``, each counted: the numeric tokens of the note without the
-    spans the printer drops (``unprinted``; by default every comment, paired the way the printer pairs
-    them, from each ``<!--`` to the first ``-->``), read the way ``check_note`` reads it (escapes,
-    entities and link destinations undone). Counted by the digits alone, because a sign can come out of
-    the page glued to a word or apart from it."""
-    shown = _Shown(text, comment_spans(text)[0] if unprinted is None else unprinted)
-    shown.undo_markdown()
-    shown.edit([(m.start(), m.end(), html.unescape(m[0])) for m in ENTITY.finditer(shown.text())])
-    counts = Counter(t.text.lstrip("-−+") for t in numeric_tokens(shown.text()))
-    return dict(sorted(counts.items()))
+    """The numbers the PDF prints of ``text``, each counted: the numeric tokens of the printed view of
+    the note (``printview``) without the spans the printer drops (``unprinted``; by default every
+    comment, paired the way the printer pairs them, from each ``<!--`` to the first ``-->``), and the
+    numbers of its ordered lists as the PDF numbers them. Counted by the digits alone, because a sign
+    can come out of the page glued to a word or apart from it."""
+    return printed_view(text, comment_spans(text)[0] if unprinted is None else unprinted).numbers()
 
 
 def note_hash(text: str) -> str:
@@ -157,6 +149,7 @@ class _Text:
 
     def __init__(self, text: str):
         self.original, self.chars = text, list(text)
+        self._lines = [m.start() for m in re.finditer("\n", text)]
         self.owner: list[int | None] = [None] * len(text)
         self.claims = 0
         self.comments, self.unclosed = comment_spans(text)
@@ -168,6 +161,10 @@ class _Text:
 
     def live(self) -> str:
         return "".join(self.chars)
+
+    def line_of(self, position: int) -> int:
+        """The line of the note ``position`` is on: one search, however many findings a note has."""
+        return bisect.bisect_left(self._lines, position) + 1
 
     def blank(self, start: int, end: int) -> None:
         self.claims += 1
@@ -202,41 +199,6 @@ class _Shown:
     def claim(self, start: int, end: int) -> None:
         self.claims += 1
         self.owner[start:end] = [self.claims] * (end - start)
-
-    def edit(self, edits: list[tuple[int, int, str]]) -> None:
-        """Replace each ``(start, end)`` by its text, which takes the place and the owner of ``start``."""
-        chars: list[str] = []
-        origin: list[int] = []
-        owner: list[int | None] = []
-        at = 0
-        for start, end, new in sorted(edits):
-            if start < at:
-                continue
-            chars += self.chars[at:start] + list(new)
-            origin += self.origin[at:start] + [self.origin[start]] * len(new)
-            owner += self.owner[at:start] + [self.owner[start]] * len(new)
-            at = end
-        self.chars, self.origin, self.owner = (chars + self.chars[at:], origin + self.origin[at:],
-                                               owner + self.owner[at:])
-
-    def undo_markdown(self) -> None:
-        """What the printer undoes before it prints, so that what it joins is read joined: a backslash
-        escape (``2000\\,2000``), a named entity (``2000&comma;2000``), the brackets and the destination
-        of a link (``2000[2000](url)``, and ``[2000]`` when the note defines ``[2000]: url``)."""
-        self.edit([(m.start(), m.start() + 1, "") for m in ESCAPE.finditer(self.text())])
-        self.edit([(m.start(), m.end(), html.unescape(m[0])) for m in NAMED_ENTITY.finditer(self.text())
-                   if html.unescape(m[0]) != m[0]])
-        self.edit([edit for m in INLINE_LINK.finditer(self.text())
-                   for edit in ((m.start(), m.start() + 1, ""), (m.end(1), m.end(), ""))])
-        text = self.text()
-        labels = {" ".join(m[1].split()).casefold() for m in LINK_LABEL.finditer(text)}
-        edits = []
-        for m in REF_LINK.finditer(text):
-            label = " ".join((m[2] or m[1]).split()).casefold()
-            definition = m[2] is None and text.startswith((":", "("), m.end())
-            if label in labels and not definition:
-                edits += [(m.start(), m.start() + 1, ""), (m.end(1), m.end(), "")]
-        self.edit(edits)
 
 
 def _tolerance(places: int) -> Decimal:
@@ -336,6 +298,7 @@ def check_anchor(references: dict[str, Any], ref_id: str, year: str | None, show
 
 
 def check_note(text: str, run: dict[str, Any]) -> CheckResult:
+    run = {"tables": {}, "order": [], "references": {}, **run}  # a run without a part has none of it
     result = CheckResult(note_hash(text), engine=run.get("engine", ""), as_of=run.get("as_of", ""))
     live = _Text(text)
     counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
@@ -344,70 +307,155 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
     _citations(live, run, result, counts)
-    clauses = _externals(live, run, result, counts)
+    markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
-        result.findings.append(Finding(6, "comment_unterminated", line_of(text, live.unclosed), "<!--",
+        result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
                                        "a comment that is never closed: the PDF prints it and what follows"))
     for start, end in live.comments:  # the printer ends it at the first -->: what it swallowed is printed
         if "<!--" in text[start + 4:end]:
             result.findings.append(Finding(
-                6, "comment_nested", line_of(text, start), text[start:end][:40],
+                6, "comment_nested", live.line_of(start), text[start:end][:40],
                 "a comment holds the opening of another (a reference, a table, an anchor): the PDF "
                 "ends it at the first -->, and what follows is printed"))
     # invisible: a comment cannot carry a figure, nor part two runs of digits
-    shown = _Shown(live.original, live.comments, live.owner, live.claims)
-    _hidden_markup(shown, result, text)
-    shown.undo_markdown()
-    for url in URL.finditer(shown.text()):
-        shown.claim(url.start(), url.end())
-    body = shown.text()
-    allowed = allowed_spans(body)
+    _hidden_markup(_Shown(live.original, live.comments, live.owner, live.claims), live, result)
+    view = printed_view(text, live.comments, [probe for _, _, probe in markers])
+    clauses = []
+    for start, end, probe in markers:  # a marker the page does not show covers nothing
+        if probe in view.printed:
+            clauses.append((start, end))
+        else:
+            result.findings.append(Finding(4, "external_not_printed", live.line_of(probe), EXTERNAL,
+                                           "the PDF does not print this external marker (it is inside a "
+                                           "link's address or title): write it in the text"))
+    _printing(view, live, result)
+    _scan(view, live, run, result, counts, clauses)
+    result.counts = counts
+    result.printed = view.numbers()
+    result.findings.sort(key=lambda f: (f.line, f.rule))
+    return result
+
+
+def _printing(view: View, live: _Text, result: CheckResult) -> None:
+    """Rule 6: what the printer prints that ``check-note`` cannot vouch for: a part of the note the two
+    readings of ``printview`` place differently, a comment across two pieces the printer prints apart,
+    a bidi control, and an ordered list whose numbers the PDF does not print as the note writes them."""
+    for line in dict.fromkeys(view.unplaced):
+        result.findings.append(Finding(
+            6, "markup_unplaced", line, "", "check-note cannot tell which figure of this part of the note "
+            "the PDF prints where (a link label or an address with digits?): its numbers have no owner; "
+            "write it without that Markdown"))
+    for start in view.crossing:
+        result.findings.append(Finding(6, "comment_across_parts", live.line_of(start), "<!--",
+                                       "a comment across the end of the «Resumen» or a table: the PDF "
+                                       "prints each part apart, and the comment with them"))
+    for m in BIDI.finditer(view.text):
+        result.findings.append(Finding(6, "bidi_control", view.line[m.start()], f"U+{ord(m[0]):04X}",
+                                       "a bidi control changes the order in which the PDF shows what "
+                                       "follows it, digits included: take it out"))
+    for marker in view.markers:
+        if marker.written not in (None, 1, marker.printed):
+            result.findings.append(Finding(
+                6, "list_numbering", marker.line, str(marker.written),
+                f"the PDF numbers every list from 1 and prints {marker.printed} here, not "
+                f"{marker.written}: number the list from 1, or write the number in the text"))
+
+
+YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word like «de», «y», «en» "
+             "(see tokens.FOLLOWERS)")
+
+
+def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int],
+          clauses: list[tuple[int, int]]) -> None:
+    """Every numeric token of the printed view: whose it is, or what frees it, or a finding."""
+    body = view.text
+    owner = [live.owner[at] if at is not None else None for at in view.origin]
+    claims = live.claims
+    for a, b in view.autolinks:  # the digits of an address are not a figure (Task 15 reads them)
+        claims += 1
+        owner[a:b] = [claims] * (b - a)
+    for a, b in view.prose:
+        for url in URL.finditer(body, a, b):
+            claims += 1
+            owner[url.start():url.end()] = [claims] * (url.end() - url.start())
+    allowed = _Spans((a, b) for a, b, _ in allowed_spans(body) + _machine_ids(body, run))
+    covered = _Spans(clauses)
     for token in numeric_tokens(body):
-        owners = set(shown.owner[token.start:token.end])
+        digits = [i for i in range(token.start, token.end) if numeric(body[i])]
+        owners = {owner[i] for i in digits}
         if None not in owners and len(owners) == 1:
             continue  # all of it inside one claim: a table, an anchor, a marker, a URL
-        start, end = shown.origin[token.start], shown.origin[token.end - 1] + 1
+        places = [view.origin[i] for i in digits]
+        line = view.line[digits[0]]
         if len(owners) > 1:
             message = ("digits that the PDF prints joined to a figure of the engine or of a source, "
                        "with nothing between them: part them, or write the whole figure as a reference")
-        elif any(a <= token.start and token.end <= b for a, b, _ in allowed):
+        elif allowed.holds(token.start, token.end):
             counts["numbers_allowed_by_pattern"] += 1
             continue
         elif token.is_year:
             counts["years"] += 1
             continue
-        elif any(a <= start and end <= b for a, b in clauses):
+        elif None not in places and covered.holds(min(places), max(places) + 1):
             counts["numbers_in_external"] += 1
             continue
         else:
             message = ("a number with no source: write it as {{valor:<id>:<FY>}}, cite it with "
                        "[cita: <documento>, <lugar>] after its quotation, or mark it "
                        "[externa, no verificada: <URL>]")
+            if re.fullmatch(r"[0-9]{4}", token.text) and YEAR_MIN <= int(token.text) <= YEAR_MAX:
+                message += YEAR_HINT
         counts["uncited"] += 1
-        result.findings.append(Finding(6, "uncited_number", line_of(text, start), token.text, message))
-    result.counts = counts
-    result.printed = printed_numbers(text, live.comments)
-    result.findings.sort(key=lambda f: (f.line, f.rule))
-    return result
+        result.findings.append(Finding(6, "uncited_number", line, token.text, message))
 
 
-def _hidden_markup(shown: _Shown, result: CheckResult, note: str) -> None:
+class _Spans:
+    """Whether a span is inside one of a set of spans: one search each, however many there are."""
+
+    def __init__(self, spans):
+        ordered = sorted(spans)
+        self.starts = [a for a, _ in ordered]
+        self.reach, furthest = [], -1
+        for _, b in ordered:
+            furthest = max(furthest, b)
+            self.reach.append(furthest)
+
+    def holds(self, start: int, end: int) -> bool:
+        i = bisect.bisect_right(self.starts, start) - 1
+        return i >= 0 and self.reach[i] >= end
+
+
+def _machine_ids(body: str, run: dict[str, Any]) -> list[tuple[int, int, str]]:
+    """The names of the run's tables and references that hold digits (``accounts_bs_1``,
+    ``avg.roce.last5``), wherever the view prints them whole: words of the engine, not figures. A closed
+    list, taken from the run itself; any other word with digits is a number."""
+    names = {*run["order"], *run["tables"], *run["references"]}
+    names = sorted((n for n in names if isinstance(n, str) and re.search(r"[0-9]", n)), key=len, reverse=True)
+    if not names:
+        return []
+    pattern = re.compile(r"(?<![\w.])(?:" + "|".join(map(re.escape, names)) + r")(?![\w]|\.\w)")
+    return [(*m.span(), "name") for m in pattern.finditer(body)]
+
+
+def _hidden_markup(shown: _Shown, live: _Text, result: CheckResult) -> None:
     """Rule 6: what the PDF could show without ``check-note`` having read it. A picture may hold a
-    number as an image, and a numeric entity writes digits the tokenizer does not see."""
+    number as an image, and an entity is printed as typed, digits and all."""
     for pattern, code, message in (
             (IMAGE, "image_not_allowed", "a picture is not part of a report: write the figure as a "
              "reference or a table of the engine"),
-            (ENTITY, "entity_not_allowed", "write the character itself, not its numeric code")):
+            (ENTITY, "entity_not_allowed", "write the character itself, not its code: the PDF prints "
+             "the code as it is typed")):
         for m in pattern.finditer(shown.text()):
             if shown.owner[m.start()] is None:
-                result.findings.append(Finding(6, code, line_of(note, shown.origin[m.start()]), m[0][:80],
-                                               message))
+                start = shown.origin[m.start()]
+                result.findings.append(Finding(6, code, live.line_of(start), m[0][:80], message))
+                live.blank(start, shown.origin[m.end() - 1] + 1)  # what it holds is reported once, here
                 shown.claim(m.start(), m.end())
 
 
 def _placeholders(live: _Text, result: CheckResult) -> None:
     for m in PLACEHOLDER.finditer(live.live()):
-        result.findings.append(Finding(2, "unrendered_reference", line_of(live.original, m.start()),
+        result.findings.append(Finding(2, "unrendered_reference", live.line_of(m.start()),
                                        m[0], "a reference that render-note has not rendered"))
         live.blank(m.start(), m.end())
 
@@ -415,13 +463,17 @@ def _placeholders(live: _Text, result: CheckResult) -> None:
 def _tables(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
     text = live.original
     opens, closes = list(TABLE_OPEN.finditer(text)), list(TABLE_CLOSE.finditer(text))
+    by_name: dict[str, list[re.Match[str]]] = {}
+    for closer in closes:
+        by_name.setdefault(closer[1], []).append(closer)
     used: set[int] = set()
-    for opener in opens:
+    for i, opener in enumerate(opens):
         name = opener[1]
-        line = line_of(text, opener.start())
-        closer = next((c for c in closes if c.start() > opener.end() and c[1] == name
-                       and c.start() not in used), None)
-        nxt = next((o for o in opens if o.start() > opener.start()), None)
+        line = live.line_of(opener.start())
+        mine = by_name.get(name, [])  # its first closing after it: one search, not a walk of the note
+        at = bisect.bisect_right([c.start() for c in mine], opener.end()) if mine else 0
+        closer = mine[at] if at < len(mine) else None
+        nxt = opens[i + 1] if i + 1 < len(opens) else None
         if closer is None or (nxt is not None and nxt.start() < closer.start()):
             result.findings.append(Finding(1, "table_unterminated", line, opener[0],
                                            f"the table {name} is never closed"))
@@ -440,7 +492,7 @@ def _tables(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[
             result.tables_matched.append(name)
     for closer in closes:
         if closer.start() not in used:
-            result.findings.append(Finding(1, "table_unterminated", line_of(text, closer.start()),
+            result.findings.append(Finding(1, "table_unterminated", live.line_of(closer.start()),
                                            closer[0], f"the table {closer[1]} is closed, never opened"))
     result.tables_missing = [n for n in run["order"] if n not in result.tables_matched]
     named = {o[1] for o in opens}
@@ -465,18 +517,46 @@ def _anchors(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict
     text = live.live()
     for m in ANCHOR.finditer(text):
         counts["anchors"] += 1
-        found = check_anchor(run["references"], m[1], m[2], m[3], line_of(live.original, m.start()), m[3])
+        found = check_anchor(run["references"], m[1], m[2], m[3], live.line_of(m.start()), m[3])
         if found:
             result.findings.append(found)
         live.blank(m.start(), m.end())
     for m in STRAY_ANCHOR.finditer(live.live()):
-        result.findings.append(Finding(2, "anchor_malformed", line_of(live.original, m.start()), m[0],
+        result.findings.append(Finding(2, "anchor_malformed", live.line_of(m.start()), m[0],
                                        "an anchor that is not <!--valor:id@year-->text<!--/valor--> "
                                        "on one line"))
         live.blank(m.start(), m.end())
 
 
 INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")  # `code`: the printer shows what is inside
+BACKTICKS = re.compile(r"`+")
+
+
+def inline_code_spans(text: str) -> list[tuple[int, int]]:
+    """The spans ``INLINE_CODE.finditer`` finds, in one pass. The pattern tries each run of backticks,
+    and each tail of one, as an opener, and looks for the next run of exactly its length on the line:
+    a line of runs no span closes made that quadratic. Here each run learns once, from the end of the
+    line back, where the next run of each length up to its own is."""
+    spans: list[tuple[int, int]] = []
+    for line in re.finditer(r"[^\n]+", text):
+        runs = [m.span() for m in BACKTICKS.finditer(text, line.start(), line.end())]
+        following: list[dict[int, int]] = [{}] * len(runs)  # for each run: length -> the next run of it
+        nearest: dict[int, int] = {}
+        for i in range(len(runs) - 1, -1, -1):
+            start, end = runs[i]
+            following[i] = {k: nearest[k] for k in range(1, end - start + 1) if k in nearest}
+            nearest[end - start] = i
+        cursor = line.start()
+        for i, (start, end) in enumerate(runs):
+            if start < cursor:
+                continue
+            for k in range(end - start, 0, -1):  # the whole run first, then its shorter tails
+                j = following[i].get(k)
+                if j is not None:
+                    spans.append((end - k, runs[j][1]))
+                    cursor = runs[j][1]
+                    break
+    return spans
 
 
 def _within(spans: list[tuple[int, int]]) -> Callable[[int], bool]:
@@ -497,7 +577,7 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
     ``<!--`` is written inside a code span (the printer shows that as it is)."""
     sources = sources_of(run)
     text = live.live()
-    in_code = _within([(m.start(), m.end()) for m in INLINE_CODE.finditer(live.original)])
+    in_code = _within(inline_code_spans(live.original))
     hides = _within([(a, b) for a, b in live.comments if not in_code(a)])
     cache: dict = {}  # what each source needs reading and normalising: once for the whole note
     judged: set[int] = set()  # the quotations that have a citation, whatever came of it
@@ -506,7 +586,7 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         return not hides(position)
 
     def report(code: str, position: int, token: str, message: str) -> None:
-        result.findings.append(Finding(3, code, line_of(live.original, position), token[:80], message))
+        result.findings.append(Finding(3, code, live.line_of(position), token[:80], message))
 
     for m in QUOTED.finditer(text):
         if not visible(m.start()):
@@ -550,35 +630,62 @@ def _addresses(snapshot: dict[str, Any]) -> list[Any]:
     return urls if isinstance(urls, list) else []
 
 
+def _closed_markers(text: str):
+    """Each ``[externa, no verificada: ...]`` closed on its line: ``(start, end, body)``. One pass: the
+    next ``]`` and the next line end are looked for once and kept, so a line full of markers that are
+    never closed costs what its length costs."""
+    close = end_of_line = -2  # where the last search found them; -1: nowhere after it
+    at = 0
+    while (start := text.find(EXTERNAL, at)) != -1:
+        body = start + len(EXTERNAL)
+        if close != -1 and close < body:
+            close = text.find("]", body)
+        if end_of_line != -1 and end_of_line < body:
+            end_of_line = text.find("\n", body)
+        if close != -1 and (end_of_line == -1 or close < end_of_line):
+            yield start, close + 1, text[body:close]
+            at = close + 1
+        else:
+            at = body
+
+
 def _externals(live: _Text, run: dict[str, Any], result: CheckResult,
-               counts: dict[str, int]) -> list[tuple[int, int]]:
-    """The spans of the sentences an external marker covers (rule 4). The URL of a marker that no
+               counts: dict[str, int]) -> list[tuple[int, int, int]]:
+    """The spans of the sentences an external marker covers (rule 4), each with the place of its marker
+    (``check_note`` covers nothing with a marker the page does not print). The URL of a marker that no
     snapshot of the run holds is listed in the result, not failed: the tier and the source are for the
     skill to judge, and this is what it needs to see."""
     text, clauses = live.live(), []
     stored = {url for s in run.get("snapshots", []) for url in (s.get("url"), *_addresses(s))}
-    for m in EXTERNAL.finditer(text):
-        if live.in_comment(m.start()):  # invisible: it covers nothing and is not counted
+    line_start, scanned, last_end = 0, 0, None  # the sentence ends of the line, read once
+    for start, end, body in _closed_markers(text):
+        if live.in_comment(start):  # invisible: it covers nothing and is not counted
             continue
         counts["external_markers"] += 1
-        url = m[1].strip()  # the whole body: one URL and nothing else, parentheses included
+        marker = text[start:end]
+        url = body.strip()  # the whole body: one URL and nothing else, parentheses included
         if "://" not in url:
-            result.findings.append(Finding(4, "external_without_url", line_of(text, m.start()),
-                                           m[0][:80], "an external figure needs the URL it came from"))
+            result.findings.append(Finding(4, "external_without_url", live.line_of(start),
+                                           marker[:80], "an external figure needs the URL it came from"))
         elif not EXTERNAL_URL.fullmatch(url):
-            result.findings.append(Finding(4, "external_malformed", line_of(text, m.start()), m[0][:80],
+            result.findings.append(Finding(4, "external_malformed", live.line_of(start), marker[:80],
                                            "the body of an external marker is its URL and nothing else"))
         else:
             if url not in stored and url not in result.unregistered_urls:
                 result.unregistered_urls.append(url)
-            line_start = text.rfind("\n", 0, m.start()) + 1
-            ends = [e.end() for e in SENTENCE_END.finditer(text, line_start, m.start())]
-            clauses.append(((ends[-1] if ends else line_start), m.start()))
-        live.blank(m.start(), m.end())
+            newline = text.rfind("\n", scanned, start)
+            if newline != -1:  # a line after the last marker's: its sentences are read from its start
+                line_start = scanned = newline + 1
+                last_end = None
+            for e in SENTENCE_END.finditer(text, scanned, start):
+                last_end = e.end()
+            scanned = start
+            clauses.append(((last_end if last_end is not None else line_start), start, start + 1))
+        live.blank(start, end)
     for m in STRAY_EXTERNAL.finditer(live.live()):  # opened and never closed on its line, or misspelt
         if live.in_comment(m.start()):
             continue
-        result.findings.append(Finding(4, "external_malformed", line_of(text, m.start()), m[0][:80],
+        result.findings.append(Finding(4, "external_malformed", live.line_of(m.start()), m[0][:80],
                                        "an external marker is [externa, no verificada: <URL>] on one line"))
         live.blank(m.start(), m.end())
     return clauses

@@ -31,6 +31,9 @@ def codes(note, run):
 
 
 QUOTE = "The Company expects to spend $1.2 billion in 2024 on new facilities"
+# A quotation that fails leaves its two figures to be cited: the 1.2 and, since round 3 (a year is told
+# by what follows it, and «on» is not on the list), the 2024
+TWO_UNCITED = [(6, "uncited_number", 1)] * 2
 
 
 def test_a_quotation_in_its_section_passes_and_its_numbers_need_no_other_source(tmp_path):
@@ -50,22 +53,22 @@ def test_the_three_kinds_of_quotation_marks_are_quotations(tmp_path):
 def test_a_quotation_that_is_not_in_the_cited_section_fails_on_its_line(tmp_path):
     run = run_with(tmp_path)
     note = f"Intro.\n\n«{QUOTE}» [cita: {DOC}, Item 1]\n"
-    assert codes(note, run) == [(3, "citation_quote_elsewhere", 3), (6, "uncited_number", 3)]
+    assert codes(note, run) == [(3, "citation_quote_elsewhere", 3)] + [(6, "uncited_number", 3)] * 2
 
 
 def test_a_quotation_with_a_changed_figure_fails_even_if_the_citation_is_right(tmp_path):
     run = run_with(tmp_path)
     altered = QUOTE.replace("$1.2 billion", "$1.5 billion")
     assert codes(f"«{altered}» [cita: {DOC}, Item 1A]\n", run) == [
-        (3, "citation_quote_not_found", 1), (6, "uncited_number", 1)]
+        (3, "citation_quote_not_found", 1)] + TWO_UNCITED
 
 
 def test_a_citation_of_a_document_the_run_does_not_have_fails(tmp_path):
     run = run_with(tmp_path)
     assert codes(f"«{QUOTE}» [cita: 0000000000-00-000000, Item 1A]\n", run) == [
-        (3, "citation_unknown_document", 1), (6, "uncited_number", 1)]
+        (3, "citation_unknown_document", 1)] + TWO_UNCITED
     assert codes(f"«{QUOTE}» [cita: , Item 1A]\n", run) == [
-        (3, "citation_unknown_document", 1), (6, "uncited_number", 1)]
+        (3, "citation_unknown_document", 1)] + TWO_UNCITED
 
 
 def test_a_citation_without_its_quotation_fails(tmp_path):
@@ -106,7 +109,7 @@ def test_the_text_the_run_recorded_must_still_be_the_stored_one(tmp_path):
     run = run_with(tmp_path)
     (tmp_path / "doc.txt").write_text(TEXT + "Item 2.\n", encoding="utf-8")
     assert codes(f"«{QUOTE}» [cita: {DOC}, Item 1A]\n", run) == [
-        (3, "citation_text_changed", 1), (6, "uncited_number", 1)]
+        (3, "citation_text_changed", 1)] + TWO_UNCITED
 
 
 def test_a_snapshot_is_cited_by_its_id(tmp_path):
@@ -131,7 +134,8 @@ def test_a_quotation_that_fails_leaves_its_numbers_to_be_cited_and_is_not_report
     run = run_with(tmp_path)
     result = check_note(f"«{QUOTE.replace('Company', 'Firm')}» [cita: {DOC}, Item 1A]\n", run)
     assert [(f.code, f.token) for f in result.findings] == [
-        ("citation_quote_not_found", f"[cita: {DOC}, Item 1A]"), ("uncited_number", "1.2")]
+        ("citation_quote_not_found", f"[cita: {DOC}, Item 1A]"), ("uncited_number", "1.2"),
+        ("uncited_number", "2024")]
 
 
 def test_a_comment_hides_a_quotation_and_a_citation_but_not_when_it_is_written_as_code(tmp_path):
@@ -148,7 +152,7 @@ def test_a_comment_hides_a_quotation_and_a_citation_but_not_when_it_is_written_a
     wrong = shown.replace("Company", "Firm").replace("[cita: ", "[cita: nada, ")
     assert [f.code for f in check_note(wrong, run).findings] == ["citation_unknown_document"]
     assert [f.code for f in check_note(f"`<!-- x --> «{QUOTE}»`\n", run).findings] == [
-        "quote_without_citation", "uncited_number"]
+        "quote_without_citation", "uncited_number", "uncited_number"]
 
 
 def test_a_quotation_does_not_go_across_a_blank_line(tmp_path):
@@ -167,7 +171,7 @@ def test_a_document_without_a_kind_is_a_filing_and_is_cited_with_a_place(tmp_pat
     run = run_with(tmp_path)
     del run["documents"][0]["kind"]
     assert codes(f"«{QUOTE}» [cita: {DOC}]\n", run) == [
-        (3, "citation_malformed", 1), (6, "uncited_number", 1)]
+        (3, "citation_malformed", 1)] + TWO_UNCITED
     assert codes(f"«{QUOTE}» [cita: {DOC}, Item 1A]\n", run) == []
 
 

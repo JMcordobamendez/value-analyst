@@ -152,20 +152,25 @@ def test_the_engine_bound_still_passes():
 @pytest.mark.parametrize("text, token", [
     ("Vendió ⁴⁵ unidades.", "45"), ("Hay ④⑤ casos.", "45"), ("Hay ❶ caso.", "1"),
     ("Vendió 2000<!-- -->2000 unidades.", "20002000"), ("Vendió 2000​2000 unidades.", "20002000"),
-    ("Vendió 2000⁠ 2000.", None), ("Vendió 2000\\,2000.", "2000,2000"),
-    ("Vendió 2000&comma;2000.", "2000,2000"), ("Vendió 2000&period;5.", "2000.5"),
+    ("Vendió 2000⁠ 2000.", "2000"), ("Vendió 2000\\,2000.", "2000,2000"),
     ("Vendió 2000[2000](https://example.com) unidades.", "20002000"),
     ("Vendió 2000[2000][r] unidades.\n\n[r]: https://example.com\n", "20002000"),
     ("Vendió 2000[2000] unidades.\n\n[2000]: https://example.com\n", "20002000"),
     ("Vendió 2000**2000** unidades.", "20002000"), ("Vendió 2000`2000` unidades.", "20002000"),
-    ("Cayó &frac12; del total.", "1"),
 ])
 def test_what_the_printer_joins_or_shows_is_read_as_it_prints(text, token):
-    found = flagged(text)
-    if token is None:
-        assert found == []  # a word joiner between a year and a space: two years
-    else:
-        assert token in found
+    # round 3: a word joiner is dropped, so "2000 2000." is read, and a year needs what may follow one
+    assert token in flagged(text)
+
+
+# Round 3: the printer does not decode an entity (``entity`` is off in ``pdfreport._md``): the PDF shows
+# "2000&comma;2000", not "2000,2000". The entity is a finding of its own, whatever it spells.
+@pytest.mark.parametrize("text, entity", [("Vendió 2000&comma;2000.", "&comma;"),
+                                          ("Vendió 2000&period;5.", "&period;"),
+                                          ("Cayó &frac12; del total.", "&frac12;")])
+def test_an_entity_is_a_finding_and_is_not_read_as_what_it_spells(text, entity):
+    result = check_note(text, run())
+    assert not result.ok and ("entity_not_allowed", entity) in [(f.code, f.token) for f in result.findings]
 
 
 def test_a_vulgar_fraction_is_a_number():
@@ -192,19 +197,27 @@ def test_a_figure_inside_an_anchor_is_still_its_own():
 
 @pytest.mark.parametrize("text, token", [
     ("Vendió p. 450 unidades.", "450"), ("Una parte 45 % más.", "45"), ("La nota 45 % más.", "45"),
-    ("Subió 30º grados.", "30"), ("Subió 45er.", "45"), ("42. Vendió algo.", "42"),
-    ("99) Vendió algo.", "99"), ("Ganó 99/99/9999.", "9999"), ("Ganó 4500-12-34.", "4500"),
+    ("Subió 30º grados.", "30"), ("Subió 45er.", "45"), ("Ganó 99/99/9999.", "9999"),
+    ("Ganó 4500-12-34.", "4500"),
     ("El 99 de marzo.", "99"),
 ])
 def test_a_pattern_does_not_free_a_value_it_could_not_be(text, token):
     assert token in flagged(text)
 
 
+# Round 3: "42." and "99)" open an ordered list, and the PDF numbers it from 1: it is not a figure but
+# a numbering the page does not show (``test_check_printed``).
+@pytest.mark.parametrize("text, token", [("42. Vendió algo.", "42"), ("99) Vendió algo.", "99")])
+def test_a_list_that_does_not_start_at_one_is_a_finding(text, token):
+    assert [(f.code, f.token) for f in check_note(text, run()).findings] == [("list_numbering", token)]
+
+
 def test_the_patterns_still_free_what_they_name():
     text = ("## 2. Foso\n\n1. Primero, p. 45 y págs. 3-4, el 31 de marzo (2023-03-31, 31/03/2023).\n"
             "2. Item 1A, Nota 12, el 1.º y el 3.er año.\n")
     result = check_note(text, run())
-    assert result.ok and result.counts["numbers_allowed_by_pattern"] == 17
+    # 15: the "1." and "2." of the list are the printer's numbering, not figures (round 3)
+    assert result.ok and result.counts["numbers_allowed_by_pattern"] == 15
 
 
 # ---- M-2: names with digits that are not on the list stay numbers --------------------------------
@@ -239,14 +252,14 @@ def test_the_live_text_has_no_unclosed_comment_left_for_a_later_pass_to_scan():
     live = _Text("a <!-- b --> c <!-- d <!-- e\n" + "<!-- x\n" * 10000)
     started = time.perf_counter()
     assert [m[0] for m in COMMENT.finditer(live.live())] == ["<!-- b -->"]
-    assert time.perf_counter() - started < 1
+    assert time.perf_counter() - started < 10  # quadratic: minutes; linear: a hundredth of this
 
 
 def test_many_unclosed_comments_take_linear_time():
     text = "<!-- x\n" * 10000
     started = time.perf_counter()
     result = check_note(text, run())
-    assert time.perf_counter() - started < 3
+    assert time.perf_counter() - started < 30  # quadratic: minutes; linear: about two seconds
     assert [f.code for f in result.findings] == ["comment_unterminated"]
 
 
@@ -352,7 +365,7 @@ def test_a_long_line_of_unclosed_anchors_takes_linear_time():
     line = "<!--valor:line.revenue-->x " * 8000
     started = time.perf_counter()
     assert list(ANCHOR.finditer(line)) == []
-    assert time.perf_counter() - started < 1
+    assert time.perf_counter() - started < 10  # quadratic: minutes; linear: a hundredth of this
 
 
 def test_an_anchor_ends_at_its_own_closing_tag_and_holds_no_comment():

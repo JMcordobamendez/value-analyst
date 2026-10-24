@@ -206,7 +206,7 @@ def test_a_picture_and_a_numeric_entity_are_findings_but_not_inside_a_comment():
 
 
 def test_2050_is_a_year_but_2_050_m_euros_is_an_amount():
-    assert check_note("En 2050 veremos.", run()).ok
+    assert check_note("En 2050 se verá.", run()).ok  # round 3: a year needs what may follow one
     assert codes("Deuda de 2.050 M€.") == [("uncited_number", 1, "2.050")]
     assert codes("Compró 1.998 acciones.") == [("uncited_number", 1, "1.998")]
 
@@ -335,11 +335,12 @@ def test_printed_numbers_pairs_comments_as_the_printer_does_and_undoes_the_escap
 
 
 def test_printed_numbers_reads_what_the_printer_joins_and_drops_what_it_does_not_print():
-    # round 1's reading: a removed comment joins the digits around it, an escape or an entity is undone,
-    # a link prints its text and not its destination; an unclosed <!-- is printed, and so is what follows
+    # a removed comment joins the digits around it, an escape is undone, a link prints its text and not
+    # its destination; an unclosed <!-- is printed, and so is what follows. An entity is printed as it
+    # is written (round 3: ``entity`` is off in the printer's parser)
     assert printed_numbers("Vendió 2000<!-- -->2000.") == {"20002000": 1}
     assert printed_numbers("2000\\,2000 y 3&comma;5 y [45 %](https://x.org/a12)") == {
-        "2000,2000": 1, "3,5": 1, "45": 1}
+        "2000,2000": 1, "3": 1, "5": 1, "45": 1}
     assert printed_numbers("a <!-- 7") == {"7": 1}
-    assert printed_numbers("Son &#52;5.") == {"45": 1}  # check-note flags the entity; the page prints a 4
+    assert printed_numbers("Son &#52;5.") == {"52": 1, "5": 1}  # check-note flags the entity
     assert printed_numbers("a 1 <!-- 2 -->", unprinted=[]) == {"1": 1, "2": 1}
