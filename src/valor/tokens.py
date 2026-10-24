@@ -64,25 +64,52 @@ MARKS = "*_`"  # emphasis and code: the printer drops them, so they cannot part 
 RUN = re.compile(r"[0-9](?:[*_`]*(?:[.,][*_`]*)?[0-9])*")
 GAP_AFTER = re.compile(r"[ \t*_`]*\n?[ \t*_`]*")  # what may stand between a number and its unit
 LETTERS = re.compile(r"[^\W\d_]+")
-SIGNS = "-−+"
+SIGNS = "-−+–—"  # the hyphen, the minus, the plus and the two dashes a sign may be typed with
+NEGATIVE = "-−–—"
 THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
 KEEP = frozenset("ºª")  # the ordinal marks: NFKC would make them the letters o and a
+# Default_Ignorable_Code_Point (Unicode DerivedCoreProperties) beyond the format characters: nothing is
+# drawn for them, so the digits on either side are printed side by side.
+IGNORABLE = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5),
+             (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164),
+             (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3),
+             (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
+# What may follow a year: the end of its line, a closing mark, a range to another number, or one of these
+# words. Anything else after four bare digits (``2050 pesos``, ``2050 filiales``) leaves them a number.
+CLOSERS = frozenset(".,;:)]}!?»”’\"'…")
+FOLLOWERS = frozenset("""y e o u ni a al de del en hasta desde frente vs contra con sin se el la los las lo
+    un una unos unas su sus fue fueron era eran es son será serán ha han había habían hubo que cuando
+    para por según sobre tras entre como durante mientras no ya""".split())
+
+
+def _ignorable(c: str) -> bool:
+    code = ord(c)
+    return any(low <= code <= high for low, high in IGNORABLE)
 
 
 def normalise(text: str) -> tuple[str, list[int]]:
     """``text`` as a reader sees its digits, and for each character of it the index of ``text`` it comes
     from. NFKC (``⁴⁵``, ``④``, ``１２`` are digits; ``½`` is ``1⁄2``), any other digit or numeric
-    character as its digit, every space as a space, and no invisible format character."""
+    character as its digit, every space as a space, a carriage return as a line end, and no invisible
+    character: no format or control character, no line or paragraph separator, nothing that Unicode
+    says is ignorable by default. The printer draws those as nothing, so the digits around them are
+    read joined, as the page shows them (``2000\u034f2000`` is 20002000, ``2050\x0cM€`` is 2050M€)."""
     out: list[str] = []
     origin: list[int] = []
     for i, c in enumerate(text):
         if c.isascii():
+            if c == "\r":
+                c = "\n"
+            elif c < " " and c not in "\t\n" or c == "\x7f":
+                continue
             out.append(c)
             origin.append(i)
             continue
+        if _ignorable(c):
+            continue
         for ch in c if c in KEEP else unicodedata.normalize("NFKC", c):
             category = unicodedata.category(ch)
-            if category == "Cf":
+            if category in ("Cf", "Cc", "Zl", "Zp") or _ignorable(ch):
                 continue
             if category == "Zs":
                 ch = " "
@@ -108,14 +135,16 @@ class Token:
     grouped: bool  # written with thousands separators
     unit: str  # the unit that follows it, "" if none
     before: str = ""  # a currency, a unit or letters right before it, "" if none
+    after: str | None = None  # what follows it (``followed``): "" when that frees a year; None: unknown
 
     @property
     def is_year(self) -> bool:
-        """A bare four-digit integer between 1990 and 2100: no sign, separator, decimals or unit, and no
-        currency, unit or letter before it."""
+        """A bare four-digit integer between 1990 and 2100: no sign, separator, decimals or unit, no
+        currency, unit or letter before it, and followed by what may follow a year (``FOLLOWERS``)."""
         body = self.text.lstrip(SIGNS)
         return (body == self.text and re.fullmatch(r"[0-9]{4}", body) is not None
-                and YEAR_MIN <= int(body) <= YEAR_MAX and not self.unit and not self.before)
+                and YEAR_MIN <= int(body) <= YEAR_MAX and not self.unit and not self.before
+                and (self.after == "" or self.after in FOLLOWERS))
 
 
 def parse_number(body: str) -> tuple[Decimal, int, bool]:
@@ -150,6 +179,36 @@ def unit_after(text: str, end: int) -> str:
     return ""
 
 
+def followed(text: str, end: int) -> str:
+    """What follows position ``end`` of a normalised text, across spaces and emphasis: ``""`` for the end
+    of the line, a closing mark, a dash or slash to another number or an aside that opens with a figure;
+    else the word that follows, in lower case, or the character."""
+    p = end
+    while p < len(text) and text[p] in " \t" + MARKS:
+        p += 1
+    if p == len(text) or text[p] == "\n" or text[p] in CLOSERS:
+        return ""
+    if text[p] in "-–—/":
+        q = p + 1
+        while q < len(text) and text[q] == " ":
+            q += 1
+        return "" if q < len(text) and text[q].isdigit() else text[p]
+    if text[p] == "(":  # an aside that opens with a figure: the figure is read on its own
+        q = p + 1
+        while q < len(text) and text[q] == " ":
+            q += 1
+        if q < len(text) and text[q].isdigit():
+            return ""
+    word = LETTERS.match(text, p)
+    return word[0].casefold() if word else text[p]
+
+
+def free_after(text: str, end: int) -> bool:
+    """Whether what follows ``end`` lets a year or a page stand alone (``followed``)."""
+    after = followed(text, end)
+    return after == "" or after in FOLLOWERS
+
+
 def _before(text: str, start: int) -> str:
     """What stands right before the number at ``start``: a currency or a unit (across spaces, one line
     end and emphasis), letters glued to it (``x25``, ``USD-2000``) or a glued ``.`` or ``,``."""
@@ -166,7 +225,7 @@ def _before(text: str, start: int) -> str:
     q = start
     while q > 0 and text[q - 1] in MARKS:
         q -= 1
-    if q > 1 and text[q - 1] in "-–" and text[q - 2].isalpha():
+    if q > 1 and text[q - 1] in "-–—" and text[q - 2].isalpha():
         q -= 1
     if q > 0 and text[q - 1] in ".,":
         return text[q - 1]
@@ -195,8 +254,8 @@ def numeric_tokens(text: str) -> list[Token]:
         except ValueError:
             value, places, grouped = Decimal("".join(c for c in body if c.isdigit())), 0, True
         found.append(Token(origin[start], origin[end - 1] + 1, sign + body,
-                           -value if sign in ("-", "−") else value, places, grouped,
-                           unit_after(shown, end), _before(shown, start)))
+                           -value if sign and sign in NEGATIVE else value, places, grouped,
+                           unit_after(shown, end), _before(shown, start), followed(shown, end)))
     return found
 
 
@@ -247,7 +306,8 @@ def _date(m: re.Match[str], index: int) -> bool:
 
 def _page(m: re.Match[str], text: str) -> bool:
     first, last = int(m[1]), int(m[2]) if m[2] else None
-    return 1 <= first and (last is None or first < last) and not unit_after(text, m.end())
+    return 1 <= first and (last is None or first < last) and not unit_after(text, m.end()) \
+        and free_after(text, m.end())
 
 
 def _label(m: re.Match[str], text: str, index: int) -> bool:
@@ -282,11 +342,13 @@ def allowed_spans(text: str) -> list[tuple[int, int, str]]:
     found += [(*m.span(1), "template") for m in HEADING.finditer(shown) if 1 <= int(m[1]) <= MAX_HEADING]
     found += [(*span, "template") for span in _list_items(shown)]
     defined = {m[1] for m in FOOTNOTE_LINE.finditer(shown)}
-    found += [(*m.span(1), "template") for m in FOOTNOTE.finditer(shown) if m[1] in defined]
+    found += [(*m.span(1), "template") for m in FOOTNOTE.finditer(shown) if m[1] in defined
+              and not unit_after(shown, m.end())]
     for index, pattern in enumerate(LABELS):
         found += [(*m.span(1), "label") for m in re.finditer(pattern, shown) if _label(m, shown, index)]
-    for pattern in NAMES:
-        found += [(*m.span(1), "label") for m in re.finditer(pattern, shown)]
+    for pattern in NAMES:  # a name frees nothing a unit follows: «FY 45 %» and «T3%» are amounts
+        found += [(*m.span(1), "label") for m in re.finditer(pattern, shown)
+                  if not unit_after(shown, m.end())]
     for pattern in PAGES:
         found += [(m.start(1), m.end(2) if m[2] else m.end(1), "page") for m in re.finditer(pattern, shown)
                   if _page(m, shown)]

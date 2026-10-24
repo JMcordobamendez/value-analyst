@@ -216,13 +216,69 @@ def test_a_four_digit_number_touching_a_unit_a_currency_or_a_letter_is_not_a_yea
 
 
 @pytest.mark.parametrize("text", [
-    "En 2050 veremos.", "en 2023, el año", "(2023)", "entre 2022 y 2023.", "## 2023\n", "**2023**",
+    "en 2023, el año", "(2023)", "entre 2022 y 2023.", "## 2023\n", "**2023**",
     "_2023_", "del 2022-2023", "el 2022/2023", "Ventas 2023: buenas.", "año 2100.", "en 1990.",
-    "En 2023 Mercadona ganó.", "Lo dijo Philipp 2023.", "En 2023 bajó.",
-    "El plan B 2023.", "En 2023 kilos de papel",
+    "Lo dijo Philipp 2023.", "El plan B 2023.", "Las ventas de 2023 fueron buenas.", "En 2023 la empresa",
+    "de 2023 a 2024", "del 2022 al 2023", "en 2023 y en 2024", "En 2023 se vendió", "«en 2023»",
+    "en 2019 – 2023", "En 2023", "en 2023\nel año",
 ])
-def test_a_bare_year_with_words_or_punctuation_around_it_is_a_year(text):
+def test_a_bare_year_followed_by_punctuation_the_end_or_a_closed_list_of_words_is_a_year(text):
     assert all(t.is_year for t in numeric_tokens(text))
+
+
+# Round 3 (N-1): a year is told by what follows it, not by the absence of a known unit. A word off the
+# closed list after it (a currency nobody listed, a count of anything) leaves it a number.
+@pytest.mark.parametrize("text", [
+    "En 2050 pesos.", "En 2050 reales.", "En 2050 francos.", "En 2050 rublos.", "En 2050 coronas.",
+    "En 2050 won.", "Tiene 2050 filiales.", "Abrió 2050 sucursales.", "En 2023 kilos de papel",
+    "En 2050 veremos.", "En 2023 Mercadona ganó.", "En 2023 bajó.", "Ventas 2023 450 M€",
+    "Ventas 2050-M€.", "Ventas 2050&euro;.",
+])
+def test_a_four_digit_number_followed_by_a_word_off_the_list_is_not_a_year(text):
+    assert not numeric_tokens(text)[0].is_year
+
+
+# An aside after a year that opens with a figure (a date, an amount) is a year's aside: the figure in it
+# is read on its own. An aside that opens with anything else may be the year's unit, and frees nothing.
+@pytest.mark.parametrize("text, year", [
+    ("de octubre de 2026 (2026-10-22), según", True), ("en 2023 (12 M€)", True), ("en 2023 ( 45 %)", True),
+    ("Vendió 2026 (M€).", False), ("Vendió 2026 (pesos).", False), ("Vendió 2026 (", False),
+])
+def test_a_year_may_be_followed_by_an_aside_that_opens_with_a_figure(text, year):
+    assert numeric_tokens(text)[0].is_year is year
+
+
+@pytest.mark.parametrize("separator", ["\r", "\x0c", "\x0b", "\x85", "\u2028", "\u2029", "\x1c", "\x00"])
+def test_a_line_separator_or_a_control_character_does_not_part_a_number_from_its_unit(separator):
+    (token,) = numeric_tokens(f"Deuda 2050{separator}M€.")
+    assert not token.is_year and token.unit == "M€"
+
+
+@pytest.mark.parametrize("separator", ["\x0c", "\x0b", "\x85", "\u2028", "\u2029", "\x1c"])
+def test_a_line_separator_that_the_pdf_prints_as_nothing_glues_the_digits_it_parts(separator):
+    # the printer shows these as a glyph of no width (PyMuPDF reads it back as \x00): 20002000
+    assert [t.text for t in numeric_tokens(f"Ventas 2000{separator}2000 hoy.")] == ["20002000"]
+
+
+def test_a_carriage_return_is_a_line_end():
+    assert [t.is_year for t in numeric_tokens("En 2022\r2023.")] == [True, True]
+
+
+@pytest.mark.parametrize("dash", ["–", "—"])
+def test_an_en_or_em_dash_before_a_number_is_its_sign(dash):
+    (token,) = numeric_tokens(f"Deuda {dash}2050.")
+    assert token.text == dash + "2050" and token.value == D(-2050) and not token.is_year
+
+
+@pytest.mark.parametrize("ignorable", ["\u034f", "\ufe00", "\ufe0f", "\u180b", "\u180d", "\u17b4",
+                                       "\u17b5", "\U000e0100", "\u115f", "\u3164", "\uffa0", "\u2065",
+                                       "\u202e", "\u2066", "\u2069", "\u200e", "\u200f", "\u061c"])
+def test_a_default_ignorable_or_bidi_character_between_digits_glues_them(ignorable):
+    assert [t.text for t in numeric_tokens(f"Ventas 2000{ignorable}2000 hoy.")] == ["20002000"]
+
+
+def test_a_numeric_letter_is_a_number():
+    assert [t.text for t in numeric_tokens("Ventas 〇 y 〡 y 〩.")] == ["0", "1", "9"]  # category Nl
 
 
 def test_a_year_inside_a_range_keeps_both_ends_as_years_and_a_sign_still_breaks_one():
@@ -308,3 +364,24 @@ def test_the_names_with_digits_are_a_closed_list(text, left):
                                          ("Son 4_5_,2 %.", "45,2")])
 def test_emphasis_or_code_marks_between_digits_do_not_part_the_number(text, token):
     assert [t.text for t in numeric_tokens(text)] == [token]
+
+
+# ---- round 3 (N-2): every name, footnote and page exemption looks at what follows it ----------------
+
+
+@pytest.mark.parametrize("text, left", [
+    ("El ROCE fue FY 45 %.", ["45"]), ("Margen T3%.", ["3"]), ("Margen Q3 M€.", ["3"]), ("El H1 %.", ["1"]),
+    ("El 10-K %.", ["10"]), ("La COVID-19 %.", ["19"]), ("El FY23 M€.", ["23"]),
+    ("Margen[45] %.\n\n[45] Informe anual\n", ["45"]), ("Margen[45]x.\n\n[45] Informe anual\n", ["45"]),
+    ("Ver p. 12 filiales.", ["12"]), ("Ver página 12 tiendas nuevas.", ["12"]),
+    ("Ver págs. 3-4 sucursales.", ["3", "4"]),
+])
+def test_a_name_a_footnote_or_a_page_frees_nothing_that_a_unit_or_a_noun_follows(text, left):
+    assert free_numbers(text) == left
+
+
+@pytest.mark.parametrize("text", ["En el Q3, ventas.", "En el T3 2023.", "Ver p. 12 del 10-K.", "(p. 7)",
+                                  "[cita: 10-K, p. 12]", "Dato[2], x.\n\n[2] y\n", "Ver p. 12 y la 14.",
+                                  "Margen[45].\n\n[45] Informe anual\n"])
+def test_a_name_a_footnote_or_a_page_followed_by_punctuation_or_a_short_word_is_still_free(text):
+    assert [n for n in free_numbers(text) if n not in ("2023", "14")] == []
