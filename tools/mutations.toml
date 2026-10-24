@@ -8962,8 +8962,8 @@ note = "a page citation covers every page after it"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
-new = "patterns[len(readings)].finditer(haystack, 0, window)"
+old = "patterns[level + 1].finditer(haystack, found.end(), window)"
+new = "patterns[level + 1].finditer(haystack, 0, window)"
 tests = ["tests/test_citations.py"]
 note = "the pieces of an elided quotation may come in any order"
 
@@ -9449,14 +9449,6 @@ note = "a relative data folder gives a relative text path"
 
 [[mutation]]
 task = "p3-13"
-file = "src/valor/documents.py"
-old = "fold_typography(text.replace(\"\\u2014\", \" - \"))"
-new = "fold_typography(text)"
-tests = ["tests/test_citations.py"]
-note = "an em dash without spaces glues the words it separates"
-
-[[mutation]]
-task = "p3-13"
 file = "src/valor/citations.py"
 old = "if _text_words(pieces) < MIN_QUOTE_WORDS:"
 new = "if False:"
@@ -9522,8 +9514,8 @@ note = "the pieces of an ellipsis may be any distance apart"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "            readings.pop()\n            limits.pop()\n            continue"
-new = "            return False"
+old = "            readings.pop()\n            limits.pop()\n"
+new = "            return False\n"
 tests = ["tests/test_citations.py"]
 note = "the first reading of a piece is the only one tried"
 
@@ -9562,32 +9554,32 @@ note = "a line of a hundred and one characters is a heading"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
-new = "\\b(?:\\s*[.:,-]\\s*(.*))?\")"
+old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
+new = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?\")"
 tests = ["tests/test_citations.py"]
 note = "an Item followed by a sentence is a heading"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
-new = "\\b(?:\\s*[.:-]\\s*(.*))?$\")"
+old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
+new = "\\b(?:\\s*[.:-]\\s*(.*)|\\s+(.+))?$\")"
 tests = ["tests/test_citations.py"]
 note = "a comma does not separate an item from its title"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
-new = "\\b(?:\\s*[.,-]\\s*(.*))?$\")"
+old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
+new = "\\b(?:\\s*[.,-]\\s*(.*)|\\s+(.+))?$\")"
 tests = ["tests/test_citations.py"]
 note = "a colon does not separate an item from its title"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
-new = "\\b(?:\\s*[.:,]\\s*(.*))?$\")"
+old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
+new = "\\b(?:\\s*[.:,]\\s*(.*)|\\s+(.+))?$\")"
 tests = ["tests/test_citations.py"]
 note = "a dash does not separate an item from its title"
 
@@ -9922,32 +9914,32 @@ note = "a quotation may not end before a full stop"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "+ len(pieces[len(readings)]) + 2"
-new = "+ len(pieces[len(readings)])"
+old = "+ len(pieces[level + 1]) + 2"
+new = "+ len(pieces[level + 1])"
 tests = ["tests/test_citations.py"]
 note = "the window of a piece cuts off what follows it"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "+ len(pieces[len(readings)]) + 2"
-new = "+ len(pieces[len(readings)]) + 1"
+old = "+ len(pieces[level + 1]) + 2"
+new = "+ len(pieces[level + 1]) + 1"
 tests = ["tests/test_citations.py"]
 note = "the window of a piece cuts off the second character that follows it"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
-new = "patterns[len(readings)].finditer(haystack, found.start(), window)"
+old = "patterns[level + 1].finditer(haystack, found.end(), window)"
+new = "patterns[level + 1].finditer(haystack, found.start(), window)"
 tests = ["tests/test_citations.py"]
 note = "the pieces of an ellipsis may overlap"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
-new = "patterns[len(readings)].finditer(haystack, found.end())"
+old = "patterns[level + 1].finditer(haystack, found.end(), window)"
+new = "patterns[level + 1].finditer(haystack, found.end())"
 tests = ["tests/test_citations.py"]
 note = "the search for each piece runs to the end of the text"
 
@@ -10106,8 +10098,8 @@ note = "each citation of a note reads the stored text again"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/citations.py"
-old = "    line = PART_PREFIX.sub(\"\", fold_typography(line).strip(), count=1)"
-new = "    line = fold_typography(line).strip()"
+old = "    line = PART_PREFIX.sub(\"\", re.sub(r\"\\s+\", \" \", fold_typography(line)).strip(), count=1)"
+new = "    line = re.sub(r\"\\s+\", \" \", fold_typography(line)).strip()"
 tests = ["tests/test_citations.py"]
 note = "a part before an item hides the heading of the item"
 
@@ -10126,3 +10118,155 @@ old = "(m[1] != \"item\" or not CAPITALISED.match(line))"
 new = "(m[1] != \"item\")"
 tests = ["tests/test_citations.py"]
 note = "a lower-case sentence after an Item is its title"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "m and m[0] == own[0] and m[1] != own[1]"
+new = "m and m[1] != own[1]"
+tests = ["tests/test_citations.py"]
+note = "a Note inside an Item does not end it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if not found and other_title:"
+new = "if other_title:"
+tests = ["tests/test_citations.py"]
+note = "an Item line with no title does not hide the one with a title"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "flat = text.replace(\"\\f\", \"\\n\")"
+new = "flat = text.replace(\"\\f\", \"\")"
+tests = ["tests/test_citations.py"]
+note = "a page break ends a line: an Item at the top of a page is a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?i:parte?)"
+new = "part"
+tests = ["tests/test_citations.py"]
+note = "the Spanish Parte is a part prefix"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "\\s+[A-Z0-9]\")"
+new = "\\s+[A-Z]\")"
+tests = ["tests/test_citations.py"]
+note = "a title that begins with a figure is a title"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "(?<![\\w'])[^\\W\\d_A-Z]{4,}(?![\\w'])"
+new = "(?<![\\w'])[^\\W\\d_A-Z]{1,}(?![\\w'])"
+tests = ["tests/test_citations.py"]
+note = "a title in capitals may end in a period: only a word like 'described' makes a sentence"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "norm[-1] != \".\" or LOWERCASE_WORD.search(NUMBERED.sub(\"\", line))"
+new = "LOWERCASE_WORD.search(NUMBERED.sub(\"\", line))"
+tests = ["tests/test_citations.py"]
+note = "a sentence that ends in a semicolon or a comma is prose even with capitals"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "norm[-1] != \".\" or LOWERCASE_WORD.search(NUMBERED.sub(\"\", line))"
+new = "norm[-1] != \".\""
+tests = ["tests/test_citations.py"]
+note = "a sentence ending in a period is prose"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "re.sub(r\"\\s+\", \" \", fold_typography(line)).strip(), count=1)"
+new = "fold_typography(line).strip(), count=1)"
+tests = ["tests/test_citations.py"]
+note = "the spaces are collapsed before the part prefix, which would be slow on a long run"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "PART_PREFIX.sub(\"\", wanted, count=1)"
+new = "wanted"
+tests = ["tests/test_citations.py"]
+note = "the place may carry its part"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if asked and asked[4] and asked[1] != \"item\":"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a bare title in the place is for items only"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "asked[3] or asked[4] or \"\""
+new = "asked[3] or \"\""
+tests = ["tests/test_citations.py"]
+note = "the place Item 1A Risk Factors names a title with a space"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "and not rows[i + 1][0]"
+new = "and rows[i + 1][0]"
+tests = ["tests/test_citations.py"]
+note = "the title on the next line is a line that is not a heading"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "and len(rows[i + 1][1]) <= HEADING_CHARS:"
+new = "and len(rows[i + 1][1]) <= 3:"
+tests = ["tests/test_citations.py"]
+note = "the title on the next line is a short line"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "title = rows[i + 1][1]  #"
+new = "title = \"\"  #"
+tests = ["tests/test_citations.py"]
+note = "an Item with its title on the next line is found by it"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if not found and itemised and not family:"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a title without an Item in a text with Items says to cite the Item"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "if (level, found.start()) in failed:"
+new = "if False:"
+tests = ["tests/test_citations.py"]
+note = "a reading that failed once is not tried again"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/citations.py"
+old = "failed.add((level - 1, chosen.pop().start()))"
+new = "chosen.pop()"
+tests = ["tests/test_citations.py"]
+note = "a failed reading is remembered"
+
+[[mutation]]
+task = "p3-13"
+file = "src/valor/documents.py"
+old = "\"\\u2014\": \" - \","
+new = "\"\\u2014\": \"-\","
+tests = ["tests/test_citations.py"]
+note = "the stored text keeps the em dash as a separator"

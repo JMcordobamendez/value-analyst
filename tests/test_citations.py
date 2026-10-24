@@ -556,3 +556,145 @@ def test_the_form_with_no_punctuation_is_for_an_item_only(tmp_path):
     quote = "The fines for the shops are written down"
     assert code(verify(quote, src, "Section Civil")) == "citation_section_missing"
     assert verify(quote, src, "Item 1") is None  # a section is no item: it does not end the item
+
+
+# ---- round 3 ----
+
+def test_an_em_dash_in_a_stored_html_text_still_separates_words(tmp_path):
+    from valor.documents import html_to_text
+
+    stored = html_to_text(
+        "<p>Services grew strongly\u2014driven by iPhone sales across all regions this year.</p>".encode())
+    assert "strongly - driven" in stored
+    web = source(tmp_path, stored, ident="web-0123456789ab", kind="web")
+    assert verify("driven by iPhone sales across all regions this year", web, "") is None
+    assert verify("Services grew strongly—driven by iPhone sales across all regions", web, "") is None
+    assert verify("Services grew strongly - driven by iPhone sales across all regions", web, "") is None
+
+
+def test_a_heading_ending_in_a_period_is_a_heading_unless_it_reads_as_a_sentence(tmp_path):
+    text = ("Item 1. Business.\nWe sell phones to people in many countries around the world.\n"
+            "Item 3. Legal Proceedings.\nNothing material is pending against the company today.\n"
+            "Item 4. Mine Safety Disclosures.\nNot applicable to this registrant in any way.\n"
+            "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations.\n"
+            "Sales rose during the year under review by a lot.\n")
+    src = source(tmp_path, text)
+    assert verify("We sell phones to people in many countries", src, "Item 1") is None
+    other = verify("Nothing material is pending against the company", src, "Item 1")
+    assert code(other) == "citation_quote_elsewhere"
+    assert verify("Nothing material is pending against the company", src, "Item 3") is None
+    assert verify("Nothing material is pending against the company", src, "Legal Proceedings") is None
+    assert verify("Sales rose during the year under review", src, "Item 7") is None
+    for ending in (";", ",", ":"):  # a title in capitals that ends otherwise is not a heading either
+        capital = text.replace("Item 3. Legal Proceedings.", f"Item 3. Legal Proceedings{ending}")
+        assert code(verify("Nothing material is pending against the company", source(tmp_path, capital),
+                           "Item 3")) == "citation_section_missing", ending
+    prose = text.replace("Item 3. Legal Proceedings.", "Item 3. See the risk factors described here.")
+    result = verify("Nothing material is pending against the company", source(tmp_path, prose), "Item 3")
+    assert code(result) == "citation_section_missing"
+
+
+def test_the_last_item_of_the_contents_does_not_swallow_the_document(tmp_path):
+    text = ("Item 1. Business\nItem 8. Financial Statements\n\f"
+            "Item 1. Business.\nWe sell phones to people in many countries around the world.\n"
+            "Item 8. Financial Statements.\nThe audit report is on the next page of this filing.\n")
+    src = source(tmp_path, text)
+    assert verify("We sell phones to people in many countries", src, "Item 1") is None
+    result = verify("We sell phones to people in many countries", src, "Item 8")
+    assert code(result) == "citation_quote_elsewhere"
+
+
+def test_the_place_may_carry_its_part_and_may_name_the_title_with_a_space(tmp_path):
+    src = source(tmp_path, FILING)
+    for place in ("Part I, Item 1A", "PART I, ITEM 1A", "Part I Item 1A", "Part I, Item 1A, Risk Factors",
+                  "Item 1A Risk Factors", "Parte I, Item 1A"):
+        assert verify("whether currently known or unknown", src, place) is None, place
+    assert code(verify("Apple designs, manufactures and markets smartphones", src, "Part I, Item 1A")) \
+        == "citation_quote_elsewhere"
+    missing = verify("whether currently known or unknown", src, "Part I, Item 9")
+    assert code(missing) == "citation_section_missing"
+
+
+def test_a_bare_title_in_the_place_is_for_items_only(tmp_path):
+    text = "Section Civil Penalties\nThe court may impose a penalty of any size it sees fit.\n"
+    src = source(tmp_path, text)
+    assert verify("The court may impose a penalty of any size", src, "Section Civil Penalties") is None
+
+
+def test_the_part_prefix_is_not_slow_on_a_long_run_of_unicode_spaces(tmp_path):
+    import time
+
+    text = "Part I" + " " * 40_000 + "x\nItem 1A. Risk Factors\nWhether currently known or unknown to us.\n"
+    src = source(tmp_path, text)
+    start = time.process_time()
+    verify("whether currently known or unknown to us", src, "Item 1A")
+    assert time.process_time() - start < 1
+
+
+def test_a_note_inside_an_item_does_not_end_it(tmp_path):
+    text = ("Item 8. Financial Statements\nNote 1. Basis of presentation\n"
+            "The statements are prepared under the usual accounting rules.\nItem 9. Changes in Accountants\n"
+            "There were none of those during the period covered by it.\n")
+    src = source(tmp_path, text)
+    assert verify("The statements are prepared under the usual accounting rules", src,
+                  "Financial Statements") is None
+    assert verify("The statements are prepared under the usual accounting rules", src, "Item 8") is None
+
+
+def test_a_bare_item_line_does_not_hide_the_item_with_a_title(tmp_path):
+    text = ("Item 1A.\nItem 1A. Risk Factors\nWhether currently known or unknown to the company.\n"
+            "Item 1B. Unresolved Staff Comments\nNone at this time at all.\n")
+    src = source(tmp_path, text)
+    assert verify("Whether currently known or unknown to the company", src, "Item 1A, Risk Factors") is None
+
+
+def test_an_item_that_begins_a_page_is_a_heading(tmp_path):
+    text = ("Item 7. Management's Discussion\nSales rose during the year under review by a lot.\f"
+            "Item 8. Financial Statements\nThe audit report is on the next page of this filing.\n")
+    src = source(tmp_path, text)
+    assert code(verify("The audit report is on the next page", src, "Item 7")) == "citation_quote_elsewhere"
+    assert verify("The audit report is on the next page", src, "Item 8") is None
+
+
+def test_the_spanish_part_and_a_title_with_a_figure_are_headings(tmp_path):
+    text = ("Parte II, Item 7. Informe\nLas ventas subieron durante todo el ejercicio analizado.\n"
+            "Item 5 2023 Annual Report\nThe shares trade on the exchange named in this filing.\n"
+            "Item 6. Reserved\nNothing is reported under this item of the form at all.\n")
+    src = source(tmp_path, text)
+    assert verify("Las ventas subieron durante todo el ejercicio", src, "Item 7") is None
+    assert verify("The shares trade on the exchange named", src, "Item 5, 2023 Annual Report") is None
+
+
+def test_a_title_without_an_item_in_a_text_with_items_says_so(tmp_path):
+    text = FILING + "Liquidity and Capital Resources\nWe hold cash and marketable securities of some size.\n"
+    result = verify("We hold cash and marketable securities", source(tmp_path, text),
+                    "Liquidity and Capital Resources")
+    assert code(result) == "citation_section_missing"
+    assert "item" in result[1].lower() and "not the start of a line" not in result[1]
+
+
+def test_a_title_on_the_line_after_the_item_is_found_by_it(tmp_path):
+    text = ("Item 1A. Risk Factors 8\nItem 1B. Unresolved Staff Comments 9\n\f"
+            "Item 1A.\nRisk Factors\nWhether currently known or unknown to the company.\n"
+            "Item 1B.\nUnresolved Staff Comments\nNone at this time at all.\n")
+    src = source(tmp_path, text)
+    for place in ("Item 1A", "Item 1A, Risk Factors", "Item 1A. Risk Factors", "Risk Factors"):
+        assert verify("Whether currently known or unknown to the company", src, place) is None, place
+
+
+def test_many_dense_pieces_do_not_make_the_search_explode(tmp_path):
+    import time
+
+    text = "a a a " * 1500 + "\n"
+    src = source(tmp_path, text, ident="web-0123456789ab", kind="web")
+    quote = " ... ".join(["a a a a a a"] * 5 + ["zzz zzz zzz"])
+    start = time.process_time()
+    result = verify(quote, src, "")
+    assert time.process_time() - start < 5
+    assert code(result) == "citation_quote_not_found"
+
+
+def test_a_place_that_goes_on_after_its_number_is_not_that_item(tmp_path):
+    src = source(tmp_path, FILING)
+    result = verify("whether currently known or unknown", src, "Item 1A(b)")
+    assert code(result) == "citation_section_missing"
