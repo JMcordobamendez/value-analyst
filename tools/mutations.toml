@@ -6949,3 +6949,355 @@ old = ".decode(\"utf-8\").replace(\"\\r\\n\", \"\\n\")"
 new = ".decode(\"utf-8\")"
 tests = ["tests/test_note_cli.py"]
 note = "a note with Windows line ends keeps them"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "elif token.is_year:"
+new = "elif token.is_year or True:"
+tests = ["tests/test_notecheck.py"]
+note = "every number is taken for a year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "return Decimal(1).scaleb(-places) / 2"
+new = "return Decimal(1).scaleb(-places)"
+tests = ["tests/test_notecheck.py"]
+note = "a figure off by a whole unit of its last digit passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "return \"anchor_wrong_year\", f\"; it is the value of {ref_id} in {other}\""
+new = "return \"anchor_value\", \"\""
+tests = ["tests/test_notecheck.py"]
+note = "the right number of another year is not told from a wrong one"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    if same:\n"
+new = "    if False:\n"
+tests = ["tests/test_notecheck.py"]
+note = "the right number of another line is not told from a wrong one"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "return expected != 0 and abs(expected) < Decimal(1).scaleb(-token.places)"
+new = "return expected != 0"
+tests = ["tests/test_notecheck.py"]
+note = "a \"<0,1\" is accepted for any value"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "if prefix != (NET_PREFIX if net else \"\"):"
+new = "if False:"
+tests = ["tests/test_notecheck.py"]
+note = "net cash may lose its prefix"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "if unit and not rest.startswith(unit):"
+new = "if False:"
+tests = ["tests/test_notecheck.py"]
+note = "the unit of an anchored figure is not checked"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "if after != (cell[\"mark\"] or \"\"):"
+new = "if False:"
+tests = ["tests/test_notecheck.py"]
+note = "the mark of an anchored figure is not checked"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    if shown == cell[\"text\"]:\n        return None"
+new = "    if True:\n        return None"
+tests = ["tests/test_notecheck.py"]
+note = "every anchored text passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "elif block != expected:"
+new = "elif False:"
+tests = ["tests/test_notecheck.py", "tests/test_check_cli.py"]
+note = "a changed table passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "return Finding(1, \"table_changed\", line + i, a[:120],"
+new = "return Finding(1, \"table_changed\", line, a[:120],"
+tests = ["tests/test_notecheck.py"]
+note = "a changed table is reported on its first line, not on the line that changed"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "if closer is None or (nxt is not None and nxt.start() < closer.start()):"
+new = "if closer is None:"
+tests = ["tests/test_notecheck.py"]
+note = "a table opened twice is taken for one"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "result.tables_missing = [n for n in run[\"order\"] if n not in result.tables_matched]"
+new = "result.tables_missing = []"
+tests = ["tests/test_notecheck.py", "tests/test_check_cli.py"]
+note = "the tables that the note lacks are not listed"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "clauses.append(((ends[-1] if ends else line_start), m.start()))"
+new = "clauses.append((line_start, m.start()))"
+tests = ["tests/test_notecheck.py"]
+note = "an external marker covers the whole line, not its sentence"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            result.findings.append(Finding(4, \"external_without_url\", line_of(text, m.start()),\n                                           m[0][:80], \"an external figure needs the URL it came from\"))\n"
+new = "            pass\n"
+tests = ["tests/test_notecheck.py"]
+note = "an external marker without a URL passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "for comment in COMMENT.finditer(live.live()):"
+new = "for comment in []:"
+tests = ["tests/test_notecheck.py"]
+note = "the numbers of a comment count"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "for url in URL.finditer(live.live()):"
+new = "for url in []:"
+tests = ["tests/test_notecheck.py"]
+note = "the digits of a URL count"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "result.findings.sort(key=lambda f: (f.line, f.rule))"
+new = "result.findings.sort(key=lambda f: 0)"
+tests = ["tests/test_notecheck.py"]
+note = "the findings are not in the order of the note"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = ".hexdigest()"
+new = ".hexdigest()[:63]"
+tests = ["tests/test_notecheck.py"]
+note = "the hash of the note is cut"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "YEAR_MIN, YEAR_MAX = 1990, 2100"
+new = "YEAR_MIN, YEAR_MAX = 1991, 2099"
+tests = ["tests/test_tokens.py"]
+note = "the range of years shrinks"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "if THOUSANDS.fullmatch(body):"
+new = "if False:"
+tests = ["tests/test_tokens.py"]
+note = "1.998 is read as a decimal"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "and not self.unit)"
+new = ")"
+tests = ["tests/test_tokens.py"]
+note = "2050 M€ is taken for a year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/cli.py"
+old = "    write_json(saved, result.as_dict())\n    if not result.ok:"
+new = "    if result.ok:\n        write_json(saved, result.as_dict())\n    if not result.ok:"
+tests = ["tests/test_check_cli.py"]
+note = "a failed check leaves no result file"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/cli.py"
+old = "    if not result.ok:\n        raise CliError(\"note_check_failed\""
+new = "    if False:\n        raise CliError(\"note_check_failed\""
+tests = ["tests/test_check_cli.py"]
+note = "a note that fails the check exits 0"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    (?!\\d)                              # the whole run of digits, whatever letters follow it\n"
+new = "    (?![\\w])\n"
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "a number touching letters (12B, 30bps) is not a number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(?!-[A-Z]{1,2}\\b)"
+new = "(?!-[A-Za-z])"
+tests = ["tests/test_tokens.py"]
+note = "30-day is taken for the name of a form"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "m.span(1 if p.groups else 0)"
+new = "m.span()"
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "a pattern of the template frees the whole phrase around its number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "if m[1] in defined]"
+new = "if True]"
+tests = ["tests/test_tokens.py"]
+note = "a footnote mark with no footnote is free"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\bde (7) (?:criterios|pruebas)\\b\""
+new = "r\"\\bde (7)\\b\""
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "every \"de 7\" is the template"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\b(15) puntos de Fisher\\b\""
+new = "r\"\\b(15) puntos\\b\""
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "15 percentage points are Fisher's points"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"(?m)^#{1,6} [^\\n]*?\\b(10) años\\b\")"
+new = "r\"(?m)^#{1,6} [^\\n]*?\\b10 años\\b\")"
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "a heading that ends in \"10 años\" frees its other figures"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(\\d{1,2}[A-Za-z]?)\\b\","
+new = "(\\d+[A-Za-z]?)\\b\","
+tests = ["tests/test_tokens.py"]
+note = "\"sección 450\" is a label, not an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "r\"\\b(\\d{1,2})(?:\\.?[ºª]|\\.?er\\b)\")"
+new = "r\"(?!x)x(\\d)\")"
+tests = ["tests/test_tokens.py"]
+note = "an ordinal (1.º) is an amount"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "no verificada:([^\\]\\n]*)\\]\")"
+new = "no verificada:([^\\]]*)\\]\")"
+tests = ["tests/test_notecheck.py"]
+note = "an external marker reaches over lines and covers the figures in between"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "for m in STRAY_EXTERNAL.finditer(live.live()):"
+new = "for m in []:"
+tests = ["tests/test_notecheck.py"]
+note = "an external marker that is never closed is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "\"run_sha256\": self.run_sha256, "
+new = ""
+tests = ["tests/test_check_cli.py"]
+note = "the check result does not say which run file it saw"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/cli.py"
+old = "    result.run_sha256 = sha256_file(run_path)\n"
+new = ""
+tests = ["tests/test_check_cli.py"]
+note = "check-note does not record the run file it checked against"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    _hidden_markup(live, result)\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "a picture or an entity in a note is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "ENTITY = re.compile(r\"&#(?:[0-9]+|[xX][0-9a-fA-F]+);\")"
+new = "ENTITY = re.compile(r\"&#(?:[0-9]+);\")"
+tests = ["tests/test_notecheck.py"]
+note = "a hexadecimal entity writes digits unseen"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "for name in run.get(\"required\", []):"
+new = "for name in []:"
+tests = ["tests/test_notecheck.py", "tests/test_check_cli.py"]
+note = "a note without a required table passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if name not in named:\n            result.findings.append(Finding(1, \"table_required\""
+new = "        if name not in result.tables_matched:\n            result.findings.append(Finding(1, \"table_required\""
+tests = ["tests/test_notecheck.py"]
+note = "an altered required table is reported twice: as changed and as missing"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        elif url[0] not in stored and url[0] not in result.unregistered_urls:"
+new = "        elif url[0] not in result.unregistered_urls:"
+tests = ["tests/test_notecheck.py"]
+note = "a URL a snapshot holds is listed as unregistered"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    stored = {s.get(\"url\") for s in run.get(\"snapshots\", [])}\n"
+new = "    stored = set()\n"
+tests = ["tests/test_notecheck.py"]
+note = "the snapshots of the run are not looked at"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "                \"external_unregistered\": self.unregistered_urls,\n"
+new = ""
+tests = ["tests/test_notecheck.py"]
+note = "the check result does not say which external URLs no snapshot holds"

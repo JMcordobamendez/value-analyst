@@ -33,6 +33,7 @@ from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
 from valor.normalise import NormaliseError
+from valor.notecheck import check_note
 from valor.notes import RenderError, render_note
 from valor.overrides import (
     Override,
@@ -49,8 +50,10 @@ from valor.report import report_tables, restrict_years
 from valor.runfile import (
     RunFileError,
     build_run,
+    check_path,
     document_entries,
     load_run,
+    sha256_file,
     snapshots_of,
     write_json,
     write_text,
@@ -700,6 +703,23 @@ def cmd_render_note(config: Config, args: argparse.Namespace) -> None:
            "anchors_refreshed": rendered.refreshed, "tables_inserted": rendered.tables})
 
 
+def cmd_check_note(config: Config, args: argparse.Namespace) -> None:
+    """Check every number of a rendered note against the run (spec, "Note check"). The result is
+    saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
+    when it does not, with the findings in the JSON line."""
+    run_path = Path(args.run)
+    run = load_run(run_path)
+    result = check_note(_read_text(Path(args.note), "the note"), run)
+    result.run_sha256 = sha256_file(run_path)
+    saved = check_path(run_path)
+    write_json(saved, result.as_dict())
+    if not result.ok:
+        raise CliError("note_check_failed", f"{len(result.findings)} problem(s) in the note; "
+                       f"the first, on line {result.findings[0].line}: {result.findings[0].message}",
+                       check=str(saved), findings=[f.as_dict() for f in result.findings])
+    _emit({**result.as_dict(), "check": str(saved)})
+
+
 # ---- entry point -----------------------------------------------------------------------------
 
 
@@ -807,6 +827,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("note", help="the Markdown note, rewritten in place")
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.set_defaults(func=cmd_render_note, on_files=True)
+    s = sub.add_parser("check-note", help="check every number of a rendered note against the run")
+    s.add_argument("note", help="the rendered Markdown note")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_check_note, on_files=True)
     return p
 
 
