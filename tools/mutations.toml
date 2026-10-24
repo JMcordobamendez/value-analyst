@@ -6202,16 +6202,16 @@ note = "the key parameter match is case sensitive"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "\"secretkey\", \"token\", "
-new = "\"secretkey\", "
+old = "_SECRET_ENDINGS = (\"key\", \"token\","
+new = "_SECRET_ENDINGS = (\"key\","
 tests = ["tests/test_http.py"]
 note = "a token parameter is not redacted"
 
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "\"key\", \"apikey\", \"accesskey\""
-new = "\"apikey\", \"accesskey\""
+old = "_SECRET_ENDINGS = (\"key\", \"token\","
+new = "_SECRET_ENDINGS = (\"token\","
 tests = ["tests/test_http.py"]
 note = "a key parameter is not redacted"
 
@@ -7937,7 +7937,7 @@ note = "credentials in a URL are stored"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/snapshots.py"
-old = "return redact_url_secrets(url)"
+old = "return redact_url_secrets(url, allow=BENIGN_PARAMETERS)"
 new = "return url"
 tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
 note = "a key in the query is stored"
@@ -8337,8 +8337,8 @@ note = "a secret inside an encoded value is not recognised"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "if m.start() < pos or not _is_secret_name(m.group(1)):"
-new = "if not _is_secret_name(m.group(1)):"
+old = "if m.start() < pos or not _is_secret_name(m.group(1), allow):"
+new = "if not _is_secret_name(m.group(1), allow):"
 tests = ["tests/test_http.py"]
 note = "a secret inside a hidden value garbles the text"
 
@@ -8349,3 +8349,91 @@ old = "if stop == m.end():"
 new = "if False:"
 tests = ["tests/test_http.py"]
 note = "an empty value is reported as redacted"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "fcntl.flock(handle, fcntl.LOCK_EX)"
+new = "fcntl.flock(handle, fcntl.LOCK_SH)"
+tests = ["tests/test_snapshot_cli.py"]
+note = "two writers share the lock of the run and lose entries"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "    with locked(run_path):  # read again under the lock: a download takes a while\n        registered = register(load_run(run_path), entry)"
+new = "    early = load_run(run_path)\n    with locked(run_path):\n        registered = register(early, entry)"
+tests = ["tests/test_snapshot_cli.py"]
+note = "the run is read before the lock and an entry added meanwhile is lost"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "        write_json(run_path, registered)\n    _emit("
+new = "    write_json(run_path, registered)\n    _emit("
+tests = ["tests/test_snapshot_cli.py"]
+note = "the run file is written after the lock is released"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "        tmp.unlink(missing_ok=True)\n        raise"
+new = "        raise"
+tests = ["tests/test_snapshots.py"]
+note = "a failed write leaves its temporary file behind"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "run_path.resolve().with_suffix(\".lock\")"
+new = "run_path.with_suffix(\".lock\")"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a symbolic link to the run does not wait for the lock of the run"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "        url.encode(\"utf-8\")  # a lone"
+new = "        pass  # a lone"
+tests = ["tests/test_snapshots.py"]
+note = "a lone surrogate in a URL crashes as an internal error"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "redact_url_secrets(url, allow=BENIGN_PARAMETERS)"
+new = "redact_url_secrets(url)"
+tests = ["tests/test_snapshots.py"]
+note = "a sort key or a page token in a URL is hidden"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "    if name in allow:\n        return False\n"
+new = ""
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "the allowed names are hidden too"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "_SECRET_ENDINGS = (\"key\", \"token\","
+new = "_SECRET_ENDINGS = (\"apikey\", \"accesstoken\","
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "the floor is gone: only a closed list of key and token names is hidden"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "(?<![A-Za-z0-9_.\\-%])"
+new = ""
+tests = ["tests/test_http.py"]
+note = "a long run of name characters without an equals sign takes quadratic time"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "redact(redact_url_secrets(record.getMessage()), [])"
+new = "redact(redact_url_secrets(record.getMessage(), allow=BENIGN_PARAMETERS), [])"
+tests = ["tests/test_http.py"]
+note = "the log filter lets the benign names through"

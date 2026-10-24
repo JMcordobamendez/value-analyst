@@ -417,9 +417,10 @@ def test_httpx_log_lines_hide_a_percent_encoded_key(caplog, separator):
 @pytest.mark.parametrize("text, expected", [
     ("GET https://x.test/q?apikey=S3&symbol=KO", "GET https://x.test/q?apikey=<redacted>&symbol=KO"),
     ("GET https://x.test/q?api_ke%79=S3", "GET https://x.test/q?api_ke%79=<redacted>"),
-    ("GET https://x.test/q?sortkey=date&pageToken=abc", "GET https://x.test/q?sortkey=date&pageToken=abc"),
+    ("GET https://x.test/q?keyword=date&author=abc", "GET https://x.test/q?keyword=date&author=abc"),
     ("https://x.test/q?password=S3&Signature=S4&x=1", "https://x.test/q?password=<redacted>&Signature=<redacted>&x=1"),
     ("https://x.test/q?next=%2F%3Fkey%3DS3", "https://x.test/q?next=%2F%3Fkey%3D<redacted>"),
+    ("https://x.test/q?next=%2F%3Fsig%3DS3&x=1", "https://x.test/q?next=%2F%3Fsig%3D<redacted>&x=1"),
     ("https://x.test/q?API_KEY=S3&Token=S4", "https://x.test/q?API_KEY=<redacted>&Token=<redacted>"),
     ("https://x.test/q?key=&x=1", "https://x.test/q?key=&x=1"),  # nothing to hide
     ("https://x.test/q?token=key=S3&x=1", "https://x.test/q?token=<redacted>&x=1"),
@@ -430,12 +431,51 @@ def test_one_rule_hides_the_secrets_of_a_url(text, expected):
 
 
 def test_the_log_filter_uses_that_rule():
-    line = "GET https://x.test/q?%6Bey=S3&sortkey=a"
+    line = "GET https://x.test/q?%6Bey=S3&keyword=a"
     record = logging.LogRecord("httpx", logging.INFO, "", 0, line, (), None)
     valor_http.RedactingFilter().filter(record)
-    assert record.msg == "GET https://x.test/q?%6Bey=<redacted>&sortkey=a"
+    assert record.msg == "GET https://x.test/q?%6Bey=<redacted>&keyword=a"
 
 
 def test_a_url_httpx_calls_invalid_is_a_fetch_error_not_a_crash():
     with pytest.raises(FetchError):
         valor_http._httpx_transport("http://example.com/a\nb", {})
+
+
+# ---- round 3: the floor is any name that ends in key or token --------------------------------------
+
+LEAKED_BY_ROUND_2 = ["api_token", "bearer_token", "private_key", "subscription_key", "app_key",
+                     "consumer_key", "csrf_token", "x-session-token", "private_token", "sas_token",
+                     "authkey", "x-functions-key", "apikey"]
+
+
+@pytest.mark.parametrize("name", LEAKED_BY_ROUND_2)
+def test_the_log_filter_hides_any_name_that_ends_in_key_or_token(name):
+    line = f"HTTP Request: GET https://x.test/q?a=1&{name}=SUPERSECRET&b=2"
+    record = logging.LogRecord("httpx", logging.INFO, "", 0, line, (), None)
+    valor_http.RedactingFilter().filter(record)
+    assert record.msg == f"HTTP Request: GET https://x.test/q?a=1&{name}=<redacted>&b=2"
+
+
+@pytest.mark.parametrize("name", ["sortkey", "monkey", "pageToken", "nextPageToken", "next_page_token",
+                                  "page_token", "continuation_token", "cursor_token"])
+def test_the_rule_hides_them_all_unless_a_listed_name_is_allowed(name):
+    text = f"https://x.test/q?{name}=abc"
+    assert valor_http.redact_url_secrets(text) == f"https://x.test/q?{name}=<redacted>"
+    assert valor_http.redact_url_secrets(text, allow=valor_http.BENIGN_PARAMETERS) == text
+
+
+def test_the_log_filter_has_no_exceptions():
+    record = logging.LogRecord("httpx", logging.INFO, "", 0, "https://x.test/?sortkey=abc", (), None)
+    valor_http.RedactingFilter().filter(record)
+    assert record.msg == "https://x.test/?sortkey=<redacted>"
+
+
+@pytest.mark.parametrize("filler", ["a", "%41"])
+def test_twenty_thousand_characters_without_an_equals_sign_take_no_time(filler):
+    import time
+
+    text = "https://x.test/q?" + filler * 20_000
+    start = time.perf_counter()
+    assert valor_http.redact_url_secrets(text) == text
+    assert time.perf_counter() - start < 2.0
