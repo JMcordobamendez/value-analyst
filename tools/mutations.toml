@@ -7330,17 +7330,17 @@ note = "the tables that the note lacks are not listed"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "clauses.append(((ends[-1] if ends else line_start), m.start()))"
-new = "clauses.append((line_start, m.start()))"
-tests = ["tests/test_notecheck.py"]
+old = "clauses.append(((last_end if last_end is not None else line_start), start, start + 1))"
+new = "clauses.append((line_start, start, start + 1))"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "an external marker covers the whole line, not its sentence"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "            result.findings.append(Finding(4, \"external_without_url\", line_of(text, m.start()),\n                                           m[0][:80], \"an external figure needs the URL it came from\"))\n"
+old = "            result.findings.append(Finding(4, \"external_without_url\", live.line_of(start),\n                                           marker[:80], \"an external figure needs the URL it came from\"))\n"
 new = "            pass\n"
-tests = ["tests/test_notecheck.py"]
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "an external marker without a URL passes"
 
 [[mutation]]
@@ -7354,9 +7354,9 @@ note = "the numbers of a comment count"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "for url in URL.finditer(shown.text()):"
+old = "for url in URL.finditer(body, a, b):"
 new = "for url in []:"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "the digits of a URL count"
 
 [[mutation]]
@@ -7394,10 +7394,10 @@ note = "1.998 is read as a decimal"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "and not self.unit and not self.before)"
-new = "and not self.before)"
-tests = ["tests/test_tokens.py"]
-note = "2050 M€ is taken for a year"
+old = "<= YEAR_MAX and not self.unit and not self.before"
+new = "<= YEAR_MAX and not self.before"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "2050 M€ across a line end is taken for a year"
 
 [[mutation]]
 task = "p3-11"
@@ -7442,9 +7442,9 @@ note = "a pattern of the template frees the whole phrase around its number"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "if m[1] in defined]"
-new = "if True]"
-tests = ["tests/test_tokens.py"]
+old = "FOOTNOTE.finditer(shown) if m[1] in defined\n"
+new = "FOOTNOTE.finditer(shown) if True\n"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
 note = "a footnote mark with no footnote is free"
 
 [[mutation]]
@@ -7490,9 +7490,9 @@ note = "an ordinal (1.º) is an amount"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "no verificada:([^\\]\\n]*)\\]\")"
-new = "no verificada:([^\\]]*)\\]\")"
-tests = ["tests/test_notecheck.py"]
+old = "if close != -1 and (end_of_line == -1 or close < end_of_line):"
+new = "if close != -1:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "an external marker reaches over lines and covers the figures in between"
 
 [[mutation]]
@@ -7522,17 +7522,17 @@ note = "check-note does not record the run file it checked against"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "    _hidden_markup(shown, result, text)\n"
+old = "    _hidden_markup(_Shown(live.original, live.comments, live.owner, live.claims), live, result)\n"
 new = ""
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "a picture or an entity in a note is not a finding"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "ENTITY = re.compile(r\"&#(?:[0-9]+|[xX][0-9a-fA-F]+);\")"
-new = "ENTITY = re.compile(r\"&#(?:[0-9]+);\")"
-tests = ["tests/test_notecheck.py"]
+old = "#[xX][0-9a-fA-F]+|"
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "a hexadecimal entity writes digits unseen"
 
 [[mutation]]
@@ -8178,18 +8178,18 @@ note = "clientes is not a unit"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "and not self.unit and not self.before)"
-new = "and not self.unit)"
-tests = ["tests/test_tokens.py"]
+old = "<= YEAR_MAX and not self.unit and not self.before"
+new = "<= YEAR_MAX and not self.unit"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
 note = "a currency before a number does not keep it from being a year"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "            if category == \"Cf\":\n                continue\n"
-new = ""
-tests = ["tests/test_tokens.py"]
-note = "an invisible character parts two runs of digits"
+old = "if category in (\"Cf\", \"Cc\", \"Zl\", \"Zp\") or _ignorable(ch):"
+new = "if category in (\"Cc\", \"Zl\", \"Zp\") or _ignorable(ch):"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "an invisible format character that is not ignorable by default parts two runs of digits"
 
 [[mutation]]
 task = "p3-11"
@@ -8282,9 +8282,9 @@ note = "a currency at the end of the line before is not seen"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "    if q > 1 and text[q - 1] in \"-–\" and text[q - 2].isalpha():\n"
+old = "    if q > 1 and text[q - 1] in \"-–—\" and text[q - 2].isalpha():\n"
 new = "    if False:\n"
-tests = ["tests/test_tokens.py"]
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
 note = "USD-2000 is a year"
 
 [[mutation]]
@@ -8546,9 +8546,9 @@ note = "an unclosed comment is not a finding"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "        if live.in_comment(m.start()):  # invisible"
+old = "        if live.in_comment(start):  # invisible"
 new = "        if False:  # invisible"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "an external marker inside a comment covers figures"
 
 [[mutation]]
@@ -8586,58 +8586,58 @@ note = "an external URL needs no dotted host"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "        url = m[1].strip()"
-new = "        url = m[1].strip().split(\")\")[0]"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+old = "        url = body.strip()  # the whole body"
+new = "        url = body.strip().split(\")\")[0]  # the whole body"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "a URL with parentheses is cut"
 
 [[mutation]]
 task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "        self.edit([(m.start(), m.start() + 1, \"\") for m in ESCAPE.finditer(self.text())])\n"
-new = ""
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "a backslash escape parts two runs of digits"
+file = "src/valor/printview.py"
+old = "                elif child.type in (\"text\", \"code_inline\"):"
+new = "                elif child.type == \"text\":"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the digits of a code span, which the PDF prints, are not read"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "        self.edit([(m.start(), m.end(), html.unescape(m[0])) for m in NAMED_ENTITY.finditer(self.text())\n"
-new = "        self.edit([(m.start(), m.end(), m[0]) for m in NAMED_ENTITY.finditer(self.text())\n"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "a named entity parts two runs of digits"
+old = "|[A-Za-z][A-Za-z0-9]{1,31});"
+new = ");"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a named entity, printed as typed with its digits, is not a finding"
 
 [[mutation]]
 task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "                   for edit in ((m.start(), m.start() + 1, \"\"), (m.end(1), m.end(), \"\"))])\n"
-new = "                   for edit in ()])\n"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "a link parts two runs of digits"
+file = "src/valor/printview.py"
+old = "            placed = read is not None and read[0] == leaf.text\n"
+new = "            placed = read is not None\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a part the two readings place differently (a link label with digits) is placed anyway"
 
 [[mutation]]
 task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "                edits += [(m.start(), m.start() + 1, \"\"), (m.end(1), m.end(), \"\")]\n"
+file = "src/valor/printview.py"
+old = "                self.out.unplaced.append(line)\n"
 new = "                pass\n"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "a reference link parts two runs of digits"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a part of the note whose digits cannot be placed is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = "    for place in sorted(wanted - keep):"
+new = "    for place in sorted(wanted):"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the number of a list item is tagged, and the list read twice is not the same list"
 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "            definition = m[2] is None and text.startswith((\":\", \"(\"), m.end())\n"
-new = "            definition = False\n"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "the definition of a reference link is read as a link"
-
-[[mutation]]
-task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "    shown.undo_markdown()\n    for url in URL"
-new = "    for url in URL"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "the Markdown the printer undoes is read as written"
+old = "    view = printed_view(text, live.comments, [probe for _, _, probe in markers])\n"
+new = "    view = printed_view(text, [], [probe for _, _, probe in markers])\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a figure in a comment counts among the numbers the PDF prints"
 
 [[mutation]]
 task = "p3-11"
@@ -8706,9 +8706,9 @@ note = "a picture inside what the engine rendered is a finding"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/notecheck.py"
-old = "            line_start = text.rfind(\"\\n\", 0, m.start()) + 1\n"
-new = "            line_start = 0\n"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+old = "                line_start = scanned = newline + 1\n"
+new = "                scanned = newline + 1\n                line_start = 0\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "an external marker covers the lines before it"
 
 [[mutation]]
@@ -8793,35 +8793,19 @@ note = "the comments of a bare note are printed"
 
 [[mutation]]
 task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "result.printed = printed_numbers(text, live.comments)"
-new = "result.printed = printed_numbers(text, [])"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "a figure in a comment counts among the numbers the PDF prints"
+file = "src/valor/printview.py"
+old = "    view.crossing = [a for a, b in unprinted  # an edge strictly inside the comment\n"
+new = "    view.crossing = [a for a, b in []  # an edge strictly inside the comment\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a comment across two pieces the printer prints apart is not a finding"
 
 [[mutation]]
 task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "Counter(t.text.lstrip(\"-−+\") for"
-new = "Counter(t.text for"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
+file = "src/valor/printview.py"
+old = "Counter(t.text.lstrip(SIGNS) for t in numeric_tokens(self.text))"
+new = "Counter(t.text for t in numeric_tokens(self.text))"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "the sign of a printed number tells it from the same number unsigned"
-
-[[mutation]]
-task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "    shown = _Shown(text, comment_spans(text)[0] if unprinted is None else unprinted)\n    shown.undo_markdown()\n"
-new = "    shown = _Shown(text, comment_spans(text)[0] if unprinted is None else unprinted)\n"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "an escaped dot (1\\.5) is not the number the page prints"
-
-[[mutation]]
-task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "html.unescape(m[0])) for m in ENTITY.finditer(shown.text())])"
-new = "m[0]) for m in ENTITY.finditer(shown.text())])"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py"]
-note = "a numeric entity is not the digit the page prints"
 
 [[mutation]]
 task = "p3-11"
@@ -10086,3 +10070,251 @@ old = "    target.with_name(target.stem + \".pdfcheck.json\").unlink(missing_ok=
 new = ""
 tests = ["tests/test_render_pdf_cli.py"]
 note = "the verdict on a PDF outlives the PDF it judged"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "elif category in (\"No\", \"Nl\"):"
+new = "elif category == \"No\":"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a letter numeral (〇, 〡) is not read as a digit"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "text[q - 1] in \"-–—\" and text[q - 2].isalpha()"
+new = "text[q - 1] in \"-\" and text[q - 2].isalpha()"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "USD–2000 with an en dash is a year"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "(last is None or first < last)"
+new = "(last is None or first <= last)"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a page range that does not go up (págs. 45-45) is free"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "return 1900 <= year <= 2100"
+new = "return 1800 <= year <= 2100"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a date of 1850 is free"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    return abs(token.value - expected) <= _tolerance(token.places)"
+new = "    return abs(token.value - expected) < _tolerance(token.places)"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a figure rounded half up from the engine's value is rejected"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "and expected != 0 and abs(expected) < token.value)"
+new = "and expected != 0 and abs(expected) <= token.value)"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a \"<0,1\" holds a value equal to its bound"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "if \"<!--\" in text[start + 4:end]:"
+new = "if \"<!--\" in text[start + 5:end]:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a comment that opens right after another (<!--<!--) is not nested"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "SIGNS = \"-−+–—\""
+new = "SIGNS = \"-−+\""
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a dash before a figure is not its sign"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "NEGATIVE = \"-−–—\""
+new = "NEGATIVE = \"-−\""
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a figure after a dash is read as positive"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "            if c == \"\\r\":\n                c = \"\\n\"\n"
+new = "            if False:\n                c = \"\\n\"\n"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a carriage return glues the lines it parts"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "            elif c < \" \" and c not in \"\\t\\n\" or c == \"\\x7f\":\n"
+new = "            elif False:\n"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a control character parts two runs of digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "    if text[p] == \"(\":"
+new = "    if False:"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "an aside after a year that opens with a figure leaves the year a number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "and (self.after == \"\" or self.after in FOLLOWERS))"
+new = "and True)"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a year is any four digits no unit follows"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "                  if not unit_after(shown, m.end())]\n"
+new = "                  if True]\n"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a name (FY, T3) frees the figure a unit follows"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "              and not unit_after(shown, m.end())]\n"
+new = "              ]\n"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a footnote mark frees the figure a unit follows"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "        and free_after(text, m.end())\n"
+new = "        and True\n"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a page number followed by a noun is free"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = "            lists[-1][1] += 1\n"
+new = "            lists[-1][1] = 1\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "every item of a list is printed as 1"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if marker.written not in (None, 1, marker.printed):\n"
+new = "        if marker.written not in (None, 1):\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a list numbered 1, 2, 3 is a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if marker.written not in (None, 1, marker.printed):\n"
+new = "        if False:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a list the PDF numbers otherwise than the note is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = "                text.append(\"#\" * level + \" \")\n"
+new = "                text.append(\"\")\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a heading is read without its hashes, and its number is a figure"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = "CELL if in_cell else BLOCK"
+new = "\"\""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "two cells or two blocks are read glued"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "        if probe in view.printed:\n"
+new = "        if True:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "an external marker the page does not print covers its sentence"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    for m in BIDI.finditer(view.text):"
+new = "    for m in []:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a bidi control is not a finding"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    for a, b in view.autolinks:"
+new = "    for a, b in []:"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the digits of an autolink's address count"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "    names = {*run[\"order\"], *run[\"tables\"], *run[\"references\"]}"
+new = "    names = set()"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the name of a table of the run in a heading is a number"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "pattern = re.compile(r\"(?<![\\w.])(?:\""
+new = "pattern = re.compile(r\"(?:\""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a name of the run inside a longer word frees its digits"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "+ r\")(?![\\w]|\\.\\w)\")"
+new = "+ r\")\")"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a name of the run followed by more digits frees them"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = "            if place >= len(source):\n                return None\n"
+new = ""
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "a private-use character of the note is read as a tag"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            for k in range(end - start, 0, -1):  # the whole run first, then its shorter tails\n"
+new = "            for k in range(end - start, end - start - 1, -1):  # the whole run first, then its shorter tails\n"
+tests = ["tests/test_cite_check.py", "tests/test_check_printed.py"]
+note = "a code span that opens inside a longer run of backticks is missed"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = "            if start < cursor:\n                continue\n"
+new = ""
+tests = ["tests/test_cite_check.py", "tests/test_check_printed.py"]
+note = "a run of backticks inside a code span opens another"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = "        for a, b in comments[bisect.bisect_left(opens, start):bisect.bisect_left(opens, end)]:\n"
+new = "        for a, b in comments[bisect.bisect_left(opens, start) + 1:bisect.bisect_left(opens, end)]:\n"
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "the first comment of a piece is printed"

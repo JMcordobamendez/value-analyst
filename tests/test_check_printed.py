@@ -3,12 +3,9 @@
 The uncited scan and ``printed_numbers`` are computed from the token stream of the ``MarkdownIt`` that
 ``pdfreport`` prints with, not from a model of it: links, link definitions, entities, autolinks, code
 spans and ordered lists are what that parser says they are. The reproductions are the re-review's
-(N-1 to N-7, m-1), and the last tests compare ``printed_numbers`` with the numbers of a real PDF.
+(N-1 to N-7, m-1); ``test_check_oracle`` compares ``printed_numbers`` with the numbers of a real PDF.
 """
 
-import re
-import time
-from collections import Counter
 
 import pytest
 from test_notecheck import anchored, run
@@ -208,78 +205,6 @@ def test_check_note_on_a_run_without_one_of_its_parts_does_not_raise(missing):
     assert result.ok is (missing not in ("references",))
 
 
-# ---- the printer is the oracle -------------------------------------------------------------------
-
-
-CORPUS = [
-    "Ventas 2000[](u 'x')2000 hoy.", "Ventas &blk14; y &#52; y 2000&emsp13;2000.", "Ver [7].\n\n[7]: u/2",
-    "1. a\n1. b\n1. c", "5. a\n5. b", "3. a\n7. b", "- [1]: u\n\nVentas 2000[1]2000 hoy.",
-    "Ver 2000<https://a.example/x1>2000 hoy.", "Ventas `<!-- 2000 -->` y `12 %` y **3**4.",
-    "| A | 2023 |\n|---|---|\n| B | 4,5 |", "## 2. Foso\n\nEn 2023, 7 % y 2050\\,2050.",
-    "> cita 99\n\n```\n12 34\n```\n\n    56 78", "Ventas 2000\\\n2000 y 1\\. 2.",
-    "Ventas *45* % y _3_,5 y [x](https://a.example/9 \"t 8\").", "1. uno\n   1. dentro\n   2. dentro\n2. dos",
-]
-
-
-def pdf_numbers(note):
-    """The numbers of the page, read back from a real PDF of ``note``: without the footer, the legend
-    and the invisible markers, which are not the note's."""
-    pymupdf = pytest.importorskip("pymupdf")
-    from valor.pdfreport import render_pdf
-    pdf = render_pdf(note, {"company": "Acme", "as_of": "2026-10-22"})
-    counts = Counter()
-    with pymupdf.open(stream=pdf) as document:
-        for page in document:
-            text = page.get_text()
-            text = re.sub(r"Marcas\..*?⟦S:summary:end⟧", "", text, flags=re.S)
-            text = re.sub(r"Acme\ndatos a 2026-10-22\npág\. \d+ de \d+\n$", "", text)
-            counts.update(t.text.lstrip("-−+–—") for t in numeric_tokens(text))
-    return dict(sorted(counts.items()))
-
-
-def test_printed_numbers_are_the_numbers_of_the_real_pdf():
-    note = "# Acme\n\n## Resumen\n\nHola.\n\n## Informe\n\n" + "\n\n<p>\n\n".join(CORPUS) + "\n"
-    assert printed_numbers(note) == pdf_numbers(note)
-
-
-@pytest.mark.parametrize("snippet", CORPUS)
-def test_printed_numbers_of_each_snippet_are_those_of_the_real_pdf(snippet):
-    note = "# Acme\n\n## Resumen\n\nHola.\n\n## Informe\n\n" + snippet + "\n"
-    assert printed_numbers(note) == pdf_numbers(note)
-
-
-# ---- m-2: what a hostile note costs is what its length costs -------------------------------------
-
-LINEAR = {  # each a note of n hostile parts
-    "backticks": lambda n: "`" * n + "\n",  # a run no code span closes
-    "unclosed externals": lambda n: "[externa, no verificada: " * n + "\n",
-    "closed externals": lambda n: " ".join(["Dato [externa, no verificada: https://x.org/a]"] * n) + "\n",
-    "list items": lambda n: "".join(f"{i}. a\n" for i in range(1, n + 1)),
-    "findings": lambda n: " ".join(f"{i % 997 + 3},5" for i in range(n)) + "\n",
-    "comments": lambda n: "<!-- " * n + "\n",
-    "links": lambda n: "[a](" * n + "\n",
-}
-
-
-def overhead(text):
-    """What ``check_note`` costs beyond the two readings of ``printview`` with the printer's own parser
-    (the printer pays for that parser too, and its cost is not this module's)."""
-    from valor.pdfreport import _md
-    started = time.perf_counter()
-    check_note(text, run())
-    middle = time.perf_counter()
-    _md().parse(text)
-    return (middle - started) - 2 * (time.perf_counter() - middle)
-
-
-@pytest.mark.parametrize("case", sorted(LINEAR))
-def test_a_hostile_note_sixteen_times_longer_costs_about_sixteen_times_more(case):
-    # a quadratic path costs 256 times more; the margin is for a loaded machine
-    small, big = overhead(LINEAR[case](500)), overhead(LINEAR[case](8000))
-    print(case, small, big)
-    assert big < 40 * max(small, 0.01) + 0.3, (case, small, big)
-
-
 def test_the_code_spans_a_citation_is_read_in_are_found_in_one_pass_as_the_old_pattern_found_them():
     # Task 13's INLINE_CODE, read in one pass: a run of backticks no span closes made it quadratic
     import random
@@ -289,3 +214,84 @@ def test_the_code_spans_a_citation_is_read_in_are_found_in_one_pass_as_the_old_p
     for _ in range(4000):
         text = "".join(rng.choice("``a \n") for _ in range(rng.randrange(0, 24)))
         assert inline_code_spans(text) == [m.span() for m in INLINE_CODE.finditer(text)], repr(text)
+
+
+# ---- m-4: one test per branch the reviewer's mutants found unguarded -------------------------------
+
+
+@pytest.mark.parametrize("text", ["Pagó USD–2000.", "Pagó USD—2000.", "Pagó USD-2000."])
+def test_letters_and_a_dash_of_any_length_before_four_digits_keep_them_from_being_a_year(text):
+    assert not numeric_tokens(text)[0].is_year
+
+
+def test_a_page_range_must_go_up():
+    assert "45" in flagged("Ver págs. 45-45 del informe.")
+    assert flagged("Ver págs. 45-46 del informe.") == []
+
+
+def test_a_date_before_1900_is_not_a_date():
+    assert flagged("El 1850-03-31 cerró.") != []
+    assert flagged("El 1900-03-31 cerró.") == []
+
+
+def test_a_figure_exactly_half_a_unit_of_its_last_digit_away_is_the_engine_s():
+    held = run()
+    # the engine's text is another, so the figure is read and compared, not taken as the engine's own
+    held["references"]["line.ebit"]["values"]["2023"].update(value="30050000", text="30,05 M USD ✓")
+    assert check_note("x " + anchored("line.ebit", "2023", "30,1 M USD ✓") + ".\n", held).ok
+    assert not check_note("x " + anchored("line.ebit", "2023", "30,2 M USD ✓") + ".\n", held).ok
+
+
+def test_a_bound_holds_only_a_value_below_it():
+    held = run()
+    held["references"]["avg.roce.last5"]["values"]["current"].update(value="0.001", text="<0,1 % ✓")
+    # written with a space, so it is read and compared rather than taken as the engine's own text
+    assert not check_note("x " + anchored("avg.roce.last5", None, "< 0,1 % ✓") + "\n", held).ok
+    held["references"]["avg.roce.last5"]["values"]["current"]["value"] = "0.000999"
+    assert check_note("x " + anchored("avg.roce.last5", None, "< 0,1 % ✓") + "\n", held).ok
+
+
+def test_a_comment_that_opens_right_after_another_is_nested():
+    assert [f.code for f in check_note("<!--<!-- 4 -->\n", run()).findings][:1] == ["comment_nested"]
+
+
+# ---- N-6 in small: the names of the run's own tables and references -------------------------------
+
+
+def named(*names):
+    held = run()
+    held["order"] = [*held["order"], *names]
+    return held
+
+
+def test_the_name_of_a_table_of_the_run_is_a_word_and_any_other_is_a_number():
+    held = named("accounts_bs_1", "restatements_2")
+    assert check_note("### accounts_bs_1\n\nY restatements_2.\n", held).ok
+    assert flagged("### accounts_bs_3\n", held) == ["3"]
+    assert flagged("### accounts_bs_1\n", run()) == ["1"]  # a name of another run
+
+
+@pytest.mark.parametrize("text", ["### xaccounts_bs_1\n", "### accounts_bs_12\n", "### v.accounts_bs_1\n",
+                                  "### accounts_bs_1.5\n", "### accounts_bs_1a\n"])
+def test_a_name_of_the_run_inside_a_longer_word_or_number_frees_nothing(text):
+    assert flagged(text, named("accounts_bs_1")) != []
+
+
+def test_a_private_use_character_in_the_note_is_never_read_as_a_place():
+    # the tags of the second reading are private-use characters: one the note writes cannot pass for one
+    for text in ("Ventas  hoy 5.\n", "Ventas 5.\n", " 45 %\n"):
+        assert "markup_unplaced" in [f.code for f in check_note(text, run()).findings], repr(text)
+
+
+def test_a_comment_across_the_end_of_the_summary_is_a_finding():
+    found = check_note("## Resumen\n\nA <!-- x\n\n## Informe\n\nb --> c.\n", run()).findings
+    assert [(f.code, f.line) for f in found] == [("comment_across_parts", 3)]
+
+
+def test_the_digits_of_an_autolink_are_its_address_and_need_no_source():
+    assert check_note("Ver <https://a.example/v1/2024/45> hoy.\n", run()).ok
+
+
+@pytest.mark.parametrize("glue", ["\ufff9", "\u0600", "\U000110bd"])
+def test_a_format_character_glues_the_digits_around_it_even_if_unicode_does_not_ignore_it(glue):
+    assert [t.text for t in numeric_tokens(f"Ventas 2000{glue}2000 hoy.")] == ["20002000"]
