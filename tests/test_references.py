@@ -1,5 +1,6 @@
 """The quotable figures of a run: ids, the text a sentence gets, and the refusals."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -13,7 +14,14 @@ from valor.references import (
     inline_text,
     resolve,
 )
-from valor.report import BALANCE_ROWS, LATEST_MARKET_ROWS, METRIC_GROUPS, STABILITY_ROWS
+from valor.report import (
+    BALANCE_ROWS,
+    KINDS,
+    LATEST_MARKET_ROWS,
+    METRIC_GROUPS,
+    STABILITY_ROWS,
+    spanish,
+)
 
 D = Decimal
 
@@ -192,3 +200,59 @@ def test_the_message_of_an_ambiguous_name_lists_the_ids_and_that_of_a_gap_gives_
         resolve(refs, "eps_diluted", "2023")
     with pytest.raises(RefError, match=r"not_tagged.*missing in the text"):
         resolve(refs, "line.eps_diluted", "2023")
+
+
+# ---- the references are the cells of the tables (round 1, I1) ---------------------------------
+
+UNITS = (" M USD", " M acc.", " USD")
+NOT_IN_A_TABLE = ("graham.",)  # counts the tables write as a sentence, not as a cell
+
+
+def _cells(tables: dict) -> set[str]:
+    cells = set()
+    for table in tables.values():
+        for line in table.split("\n"):
+            if not line.startswith("|") or set(line) <= set("|- :"):
+                continue
+            for cell in line.strip().strip("|").split("|"):
+                cells.add(re.sub(r"\s*\[\d+\]", "", cell).strip())
+    return cells
+
+
+def test_every_quotable_text_is_a_cell_of_the_printed_tables(aapl_world):
+    run = aapl_world.run
+    cells = _cells(run["tables"])
+    checked, bad = 0, []
+    for ref_id, entry in run["references"].items():
+        if ref_id.startswith(NOT_IN_A_TABLE) or (ref_id.startswith("avg.") and ref_id.endswith(".full")):
+            continue  # no table prints a count of Graham tests or a full-window average
+        for year, value in entry["values"].items():
+            if value["text"] is None:
+                continue
+            text = value["text"]
+            for unit in UNITS:
+                text = text.replace(unit, "")
+            checked += 1
+            if text not in cells:
+                bad.append((ref_id, year, value["text"]))
+    assert checked > 900 and not bad, bad[:5]
+
+
+def test_the_stored_value_is_the_figure_the_text_rounds(aapl_world):
+    bad = []
+    for ref_id, entry in aapl_world.run["references"].items():
+        places = KINDS[entry["kind"]][1]
+        for year, value in entry["values"].items():
+            if value["value"] is None:
+                continue
+            shown = spanish(abs(Decimal(value["value"]) / Decimal(entry["scale"])), places)
+            if shown not in value["text"]:
+                bad.append((ref_id, year, value["value"], value["text"]))
+    assert not bad, bad[:5]
+
+
+def test_apple_has_the_year_to_date_block_and_both_sides_of_a_change(aapl_world):
+    ids = aapl_world.run["references"]
+    assert any(i.startswith("latest.ytd.") for i in ids)
+    assert any(i.startswith("latest.quarter.") and i.endswith(".prior") for i in ids)
+    assert any(i.startswith("latest.ytd.") and i.endswith(".prior") for i in ids)
