@@ -10,7 +10,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from golden_support import golden_cache
+from golden_support import M, golden_cache
+from golden_tables import APPLE_FY2025, KO_FY2025
 from test_compare_golden import APPLE, COCA_COLA, ECB, PRICE_DATE, average, run_cli
 
 import valor.quote as market
@@ -72,7 +73,8 @@ def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
 
 def test_apple_quarter_is_the_third_fiscal_quarter_with_the_year_to_date_too(report):
     answer = report[0]["AAPL"]
-    assert answer["order"][-5:] == ["latest_quarter", "latest_ytd", "latest_ltm", "graham", "compare"]
+    assert answer["order"][-7:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
+                                    "latest_market", "graham", "compare"]
     quarter = answer["tables"]["latest_quarter"]
     assert quarter.splitlines()[1] == (
         "**Trimestre 2026-03-29..2026-06-27 frente a 2025-03-30..2025-06-28 (informe 10-Q Q3, "
@@ -191,3 +193,67 @@ def test_the_financial_debt_metric_says_it_uses_a_sum_of_rows_in_every_year(repo
     debt = footnotes(solidity, "| Deuda financiera |")
     assert len(debt) == 9 and set(debt) == {
         "usa una cifra calculada como suma de filas del balance"}
+
+
+def number(text):
+    """A figure printed in Spanish format, read back."""
+    return D(text.replace(".", "").replace(",", "."))
+
+
+def test_apple_ltm_ratios_are_the_hand_calculation_on_the_interim_balance_sheet(report):
+    tables = report[0]["AAPL"]["tables"]
+    market, balance = tables["latest_market"], tables["latest_balance"]
+    cap = D(250) * D(14_594_180_000)  # the price against the share count of the 10-Q cover
+    assert f"| Capitalización (M) | {spanish(cap / M, 1)} Q |" in market
+    # profit of the last twelve months: FY2025 + nine months - the same nine months a year ago
+    profit = (D(APPLE_FY2025["net_profit_attrib"][2025]) + 101_464 - 84_544) * M
+    assert f"| PER (últimos doce meses) | {spanish(cap / profit, 1)}x Q |" in market
+    # the yield is the free cash flow of the last twelve months (136.683 M) over the EV that counts
+    # the leases, which the same table prints
+    leases_ev = re.search(r"\| VE con arrendamientos, balance intermedio \(M\) \| ([\d.,]+) QJ", market)
+    ev = number(leases_ev[1]) * M
+    assert ev > cap
+    assert (f"| Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses) | "
+            f"{spanish(D(136_683) * M / ev * 100, 1)} % QJ") in market
+    assert "- Balance del 2026-06-27 (desfase de" in market
+    assert balance.splitlines()[1] == (
+        "**Balance intermedio del 2026-06-27 (millones de USD; cifras intermedias no auditadas)**")
+    assert "| Activo total | 383.266,0 ✓ |" in balance  # printed in the 10-Q
+
+
+def test_coca_cola_ltm_ratios_are_gaps_that_name_the_interim_concept_and_the_balance_too(report):
+    tables = report[0]["KO"]["tables"]
+    market, balance = tables["latest_market"], tables["latest_balance"]
+    cap = D(70) * D(4_302_482_418)
+    assert f"| Capitalización (M) | {spanish(cap / M, 1)} Q |" in market
+    profit = (D(KO_FY2025["net_profit_attrib"][2025]) + 3_924 - 3_330) * M
+    assert f"| PER (últimos doce meses) | {spanish(cap / profit, 1)}x Q |" in market
+    reason = "missing_input:marketable_current@interim(ambiguous_concept:us-gaap:MarketableSecurities)"
+    for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
+                  "VE con arrendamientos, balance intermedio (M)",
+                  "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)"):
+        assert f"| {label} | — [1] |" in market
+    assert f"- [1] {reason}" in market and "Balance del" not in market
+    assert "| Activo total | 104.217,0 ✓ |" in balance
+    assert "| Liquidez | — [2] |" in balance and "| Deuda financiera neta | — [2] |" in balance
+    assert f"- [2] {reason}" in balance
+
+
+def test_the_interest_cover_of_every_year_is_in_the_solidity_table_and_the_last_in_the_summary(report):
+    tables, metrics = report[0]["AAPL"]["tables"], report[3]
+    series = metrics["series"]["solidity"]["interest_cover"]
+    row = next(x for x in tables["metrics_solidity"].splitlines()
+               if x.startswith("| Cobertura de intereses |"))
+    cells = [c.strip() for c in row.strip("|").split("|")[1:]]
+    assert len(cells) == len(metrics["fiscal_years"])
+    for text, year in zip(cells, metrics["fiscal_years"], strict=True):
+        cover = series[str(year)]
+        if cover["value"] is None:
+            assert text.startswith("— ["), year
+        else:
+            assert text == f"{spanish(D(cover['value']), 1)}x {cover['mark']}", year
+    for name in ("AAPL", "KO"):  # the summary shows the last year's, the same as the table
+        shown = report[0][name]["tables"]
+        last = next(x for x in shown["metrics_solidity"].splitlines()
+                    if x.startswith("| Cobertura de intereses |")).strip("|").split("|")[-1].strip()
+        assert f"| Cobertura de intereses | {last.split(' [')[0]}" in shown["summary_figures"]  # [n]: own

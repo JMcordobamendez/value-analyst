@@ -27,8 +27,8 @@ NO_VALUE = "—"
 TABLE_ORDER = (
     "summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
-    "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "graham",
-    "compare")
+    "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
+    "latest_market", "graham", "compare")
 
 ASC606_YEAR = 2018
 ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
@@ -525,6 +525,58 @@ def latest_tables(latest: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+BALANCE_ROWS = (
+    ("financial_debt", "Deuda financiera", "millions"), ("liquid", "Liquidez", "millions"),
+    ("net_debt", "Deuda financiera neta", "net_millions"), ("current_ratio", "Ratio corriente", "times"),
+    ("total_assets", "Activo total", "millions"))
+LATEST_MARKET_ROWS = (
+    ("shares", "Acciones (M)", "millions"), ("market_cap", "Capitalización (M)", "millions"),
+    ("per_cap_ltm", "PER (últimos doce meses)", "times"),
+    ("adjusted_ev", "VE ajustado, balance intermedio (M)", "millions"),
+    ("ev_ebit_ltm", "VE / EBIT (últimos doce meses)", "times"),
+    ("ev_with_leases", "VE con arrendamientos, balance intermedio (M)", "millions"),
+    ("fcf_yield_ltm", "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)", "pct"))
+EV_BASED_LATEST = ("adjusted_ev", "ev_ebit_ltm", "ev_with_leases", "fcf_yield_ltm")
+
+
+def _gap(reason: str) -> dict[str, Any]:
+    return {"value": None, "reason": reason}
+
+
+def latest_balance_table(latest: dict[str, Any]) -> str:
+    """The interim balance sheet: debt, liquidity and assets at the date of the report. When the
+    record has no balance sheet of that date, every row is a gap with the one reason."""
+    balance, notes = latest["balance_sheet"], Notes()
+    rows = [[label, figure(balance.get(key) or _gap(balance.get("reason", "not_computed")), kind,
+                           notes)] for key, label, kind in BALANCE_ROWS]
+    return table("latest_balance",
+                 f"Balance intermedio del {clean(balance['date'])} (millones de {latest['currency']}; "
+                 "cifras intermedias no auditadas)", ["Línea", "Valor"], rows, notes)
+
+
+def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str:
+    """The current-price ratios on the last twelve months, the variant of the ``market`` table
+    (which is on the last fiscal year); the price is the one of ``analysis``, the same quote. The
+    per-share guard is not repeated: it refuses the PER of the reports, and this one is built over
+    the market capitalization."""
+    market, notes = latest["market"], Notes()
+    rows = [[label, figure(market[key], kind, notes)] for key, label, kind in LATEST_MARKET_ROWS]
+    ev_based = [(label, market[key]) for key, label, _ in LATEST_MARKET_ROWS if key in EV_BASED_LATEST]
+    extra = [*_price_line({"market": analysis["market"], "xbrl_lag": latest.get("xbrl_lag")},
+                          [cell for _, cell in ev_based]),
+             *_balance_lines(ev_based)]
+    return table("latest_market", f"Ratios a precio de hoy sobre los últimos doce meses "
+                                  f"({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
+
+
+def latest_market_tables(latest: dict[str, Any], analysis: dict[str, Any]) -> dict[str, str]:
+    """The interim balance sheet and the LTM ratios; none when there is no interim report."""
+    if not latest.get("available"):
+        return {}
+    return {"latest_balance": latest_balance_table(latest),
+            "latest_market": latest_market_table(latest, analysis)}
+
+
 # ---- Graham and the competition --------------------------------------------------------------
 
 VERDICTS = {"pass": "Cumple", "fail": "No cumple", "unknown": "Desconocido"}
@@ -661,6 +713,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              **accounts_tables(accounts), **metrics_tables(analysis),
                              "metrics_stability": stability_table(analysis),
                              "market": market_table(analysis), **latest_tables(latest),
+                             **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}
     restated = restatements_table(accounts)
     if restated is not None:

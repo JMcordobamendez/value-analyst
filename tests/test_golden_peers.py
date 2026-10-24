@@ -52,7 +52,7 @@ OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
 TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
                "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
                "metrics_per_share", "metrics_stability", "market", "latest_quarter", "latest_ytd",
-               "latest_ltm", "graham", "compare"]
+               "latest_ltm", "latest_balance", "latest_market", "graham", "compare"]
 
 
 def run_cli(data_dir, *argv) -> dict:
@@ -312,11 +312,11 @@ def test_graham_on_apple_is_honest_about_a_short_history(built):
     assert D(by_id["price_book"]["figures"]["price_book"]["value"]) > D("22.5") / per3
 
 
-def test_the_report_tables_are_seventeen_anchored_blocks_and_the_same_every_time(built):
+def test_the_report_tables_are_nineteen_anchored_blocks_and_the_same_every_time(built):
     got, again = built["tables"], built["tables_again"]
     assert got == again
     # the second answer was built under another clock: a date or time stamp would differ
-    assert got["order"] == TABLE_NAMES  # the sixteen of every report plus `restatements`
+    assert got["order"] == TABLE_NAMES  # the eighteen of every report plus `restatements`
     assert list(got["tables"]) == TABLE_NAMES
     at = -1
     for name in got["order"]:
