@@ -20,7 +20,8 @@ from typing import Any
 from valor.store import Document
 
 RUN_FORMAT = "valor-run/1"
-NOTE_KEYS = {"references": dict, "tables": dict, "order": list}  # what the commands on a note read from the run
+# what the commands on a note read from the run, and the type each must have
+NOTE_KEYS = {"references": dict, "tables": dict, "order": list}
 # The tables a note cannot go without: the key figures and the mapping overrides (a judgement, J) the
 # figures were read with. ``check-note`` fails a note that lacks one the run has.
 REQUIRED_TABLES = ("summary_figures", "overrides")
