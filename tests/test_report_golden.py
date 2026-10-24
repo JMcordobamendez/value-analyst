@@ -20,6 +20,7 @@ from valor.report import TABLE_ORDER, spanish
 from valor.store import QuoteRow, Store
 
 D = Decimal
+WALMART = "sec:0000104169"
 
 
 @pytest.fixture(scope="module")
@@ -30,9 +31,12 @@ def report(tmp_path_factory):
     shutil.rmtree(tmp_path / "cache")
     shutil.copytree(golden_cache("KO"), tmp_path / "cache")
     run_cli(tmp_path, "fetch", "KO", "--years", "12")
+    shutil.rmtree(tmp_path / "cache")
+    shutil.copytree(golden_cache("WMT"), tmp_path / "cache")
+    run_cli(tmp_path, "fetch", "WMT", "--years", "12")
     store = Store(tmp_path / "valor.sqlite")
     store.replace_fx("USD", parse_ecb(ECB.read_bytes()), "2026-10-22")
-    for company_id, price in ((APPLE, "250"), (COCA_COLA, "70")):
+    for company_id, price in ((APPLE, "250"), (COCA_COLA, "70"), (WALMART, "100")):
         store.add_quote(QuoteRow(company_id, "2026-10-22T09:00:00", "agreed", D(price), "USD",
                                  PRICE_DATE.isoformat(), None, {"reason": None}))
     store.close()
@@ -48,6 +52,7 @@ def report(tmp_path_factory):
         out = {name: run_cli(tmp_path, "report-tables", name, "--peers", peer, name, "NOPE",
                              "--years", "12")
                for name, peer in (("AAPL", "KO"), ("KO", "AAPL"))}
+        out["WMT"] = run_cli(tmp_path, "report-tables", "WMT", "--years", "12")
         graham = run_cli(tmp_path, "graham", "AAPL")
         metrics = run_cli(tmp_path, "metrics", "AAPL", "--years", "12")
         again = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "AAPL", "NOPE",
@@ -64,7 +69,7 @@ def report(tmp_path_factory):
 def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
     out, again = report[:2]
     assert out["AAPL"] == again
-    for answer in out.values():
+    for answer in (out[name] for name in ("AAPL", "KO")):
         assert [n for n in TABLE_ORDER if n in answer["order"]] == answer["order"]
         assert answer["markdown"] == "\n\n".join(answer["tables"][n] for n in answer["order"])
         assert answer["order"][-2:] == ["graham", "compare"]
@@ -213,12 +218,33 @@ def test_apple_ltm_ratios_are_the_hand_calculation_on_the_interim_balance_sheet(
     leases_ev = re.search(r"\| VE con arrendamientos, balance intermedio \(M\) \| ([\d.,]+) QJ", market)
     ev = number(leases_ev[1]) * M
     assert ev > cap
-    assert (f"| Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses) | "
+    assert (f"| Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses) | "
             f"{spanish(D(136_683) * M / ev * 100, 1)} % QJ") in market
     assert "- Balance del 2026-06-27 (desfase de" in market
+    assert "- Acciones: recuento de la portada del 2026-07-17" in market  # the date of the 10-Q cover
     assert balance.splitlines()[1] == (
         "**Balance intermedio del 2026-06-27 (millones de USD; cifras intermedias no auditadas)**")
     assert "| Activo total | 383.266,0 ✓ |" in balance  # printed in the 10-Q
+    # debt 1.997 + 11.007 + 71.340 and liquidity 39.544 + 22.855 from the frozen 10-Q, so the EV is
+    # the capitalization plus 84.344 M less 62.399 M, none of it read from the engine
+    assert "| Deuda financiera | 84.344,0 ✓" in balance and "| Liquidez | 62.399,0 ✓" in balance
+    assert f"| VE ajustado, balance intermedio (M) | {spanish(cap / M + 84_344 - 62_399, 1)} QJ" in market
+
+
+def test_walmart_ltm_ratios_count_minorities_redeemable_equity_and_leases_in_the_interim_ev(report):
+    tables = report[0]["WMT"]["tables"]
+    market, balance = tables["latest_market"], tables["latest_balance"]
+    # debt 10.479 + 3.470 + 36.462, cash 11.529 and no liquid investments (said to be taken as 0),
+    # minorities 6.268 and redeemable equity 293, finance leases 880 + 5.952 (frozen 10-Q)
+    assert "| Deuda financiera | 50.411,0 ✓ [1] |" in balance
+    assert "| Liquidez | 11.529,0 ✓ [2] |" in balance
+    cap = D(100) * D(7_933_746_000)  # the price against the share count of the 10-Q cover
+    ev = cap / M + 50_411 + 6_268 + 293 - 11_529
+    assert f"| VE ajustado, balance intermedio (M) | {spanish(ev, 1)} Q [1] [2] |" in market
+    leases_ev = ev + 880 + 5_952
+    assert f"| VE con arrendamientos, balance intermedio (M) | {spanish(leases_ev, 1)} Q [1] [2] |" in market
+    label = "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)"
+    assert f"| {label} | {spanish(D(13_509) / leases_ev * 100, 1)} % Q [3] [2] |" in market
 
 
 def test_coca_cola_ltm_ratios_are_gaps_that_name_the_interim_concept_and_the_balance_too(report):
@@ -231,9 +257,10 @@ def test_coca_cola_ltm_ratios_are_gaps_that_name_the_interim_concept_and_the_bal
     reason = "missing_input:marketable_current@interim(ambiguous_concept:us-gaap:MarketableSecurities)"
     for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
                   "VE con arrendamientos, balance intermedio (M)",
-                  "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)"):
+                  "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)"):
         assert f"| {label} | — [1] |" in market
     assert f"- [1] {reason}" in market and "Balance del" not in market
+    assert "- Acciones: recuento de la portada del 2026-04-28" in market
     assert "| Activo total | 104.217,0 ✓ |" in balance
     assert "| Liquidez | — [2] |" in balance and "| Deuda financiera neta | — [2] |" in balance
     assert f"- [2] {reason}" in balance

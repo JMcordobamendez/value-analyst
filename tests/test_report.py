@@ -1099,7 +1099,8 @@ def latest_stub(ytd=True):
             "balance_sheet": {"date": "2026-06-27", "financial_debt": cell(80_000_000),
                               "liquid": cell(50_000_000), "net_debt": cell(30_000_000),
                               "current_ratio": cell("1.4"), "total_assets": cell(900_000_000)},
-            "market": {"per_share_guard": None, "shares": cell(100_000_000, "✓"),
+            "market": {"per_share_guard": None,
+                       "shares": cell(100_000_000, "✓") | {"detail": {"as_of": "2026-07-17"}},
                        "market_cap": cell(1_000_000_000, "Q"), "per_cap_ltm": cell("12.5", "Q"),
                        "adjusted_ev": interim_cell(1_030_000_000),
                        "ev_ebit_ltm": interim_cell("9.5"),
@@ -1514,14 +1515,15 @@ LTM_MARKET_PIN = "\n".join([
     "| VE ajustado, balance intermedio (M) | 1.030,0 QJ |",
     "| VE / EBIT (últimos doce meses) | 9,5x QJ |",
     "| VE con arrendamientos, balance intermedio (M) | 1.060,0 QJ |",
-    "| Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses) | 5,0 % QJ |",
+    "| Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses) | 5,0 % QJ |",
     "",
     "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
     "(price_given_by_hand, price_not_checked)",
+    "- Acciones: recuento de la portada del 2026-07-17",
     "- Balance del 2026-06-27 (desfase de 3,8 meses respecto al precio): "
     "VE ajustado, balance intermedio (M); "
     "VE / EBIT (últimos doce meses); VE con arrendamientos, balance intermedio (M); "
-    "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)",
+    "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)",
     "<!-- /valor-table:latest_market -->"])
 
 
@@ -1559,10 +1561,19 @@ def test_an_ev_that_is_a_gap_makes_its_ratios_gaps_and_leaves_no_balance_line():
     text = latest_market_tables(latest, market_world())["latest_market"]
     for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
                   "VE con arrendamientos, balance intermedio (M)",
-                  "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)"):
+                  "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)"):
         assert f"| {label} | — [1] |" in text
     assert "- [1] missing_input:marketable_current@interim" in text
     assert "| Capitalización (M) | 1.000,0 Q |" in text and "Balance del" not in text
+
+
+def test_a_price_older_than_the_interim_balance_is_said_under_the_ltm_ratios():
+    latest = latest_stub()
+    latest["market"]["adjusted_ev"] = interim_cell(1_030_000_000) | {"notes": ["price_before_balance"]}
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente; "
+            "el precio es anterior al balance (price_given_by_hand, price_not_checked, "
+            "price_before_balance)") in text
 
 
 def test_the_ltm_ratios_say_when_the_latest_filing_is_not_in_the_data_yet():

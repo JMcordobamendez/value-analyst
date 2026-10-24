@@ -6602,7 +6602,7 @@ note = "a negative interest expense counts as interest paid"
 [[mutation]]
 task = "p3-7"
 file = "src/valor/report.py"
-old = "    (\"ev_with_leases\", \"VE con arrendamientos, balance intermedio (M)\", \"millions\"),\n    (\"fcf_yield_ltm\", \"Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)\", \"pct\"))\n"
+old = "    (\"ev_with_leases\", \"VE con arrendamientos, balance intermedio (M)\", \"millions\"),\n    (\"fcf_yield_ltm\",\n     \"Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)\", \"pct\"))\n"
 new = "    (\"ev_with_leases\", \"VE con arrendamientos, balance intermedio (M)\", \"millions\"),\n)\n"
 tests = ["tests/test_report.py", "tests/test_golden_latest.py"]
 note = "the free cash flow yield of the last twelve months is not rendered"
@@ -6662,3 +6662,27 @@ old = "        (\"interest_cover\", \"Cobertura de intereses\", \"times\"),\n"
 new = ""
 tests = ["tests/test_report_golden.py"]
 note = "the solidity table drops the interest cover of every year"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "                          [cell for _, cell in ev_based]),\n             *([f\""
+new = "                          []),\n             *([f\""
+tests = ["tests/test_report.py"]
+note = "the warning that the price is older than the interim balance sheet is lost"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/latest.py"
+old = "        \"adjusted_ev\": ev,\n        \"ev_ebit_ltm\""
+new = "        \"adjusted_ev\": calc(\"adjusted_ev\", lambda value: value + 1_000_000_000, ev),\n        \"ev_ebit_ltm\""
+tests = ["tests/test_report_golden.py"]
+note = "the interim EV of the real companies is off by 1.000 M and no golden test notices"
+
+[[mutation]]
+task = "p3-7"
+file = "src/valor/report.py"
+old = "             *([f\"Acciones: recuento de la portada del {clean(count_date)}\"] if count_date else []),\n"
+new = ""
+tests = ["tests/test_report.py"]
+note = "the date of the share count is not printed under the LTM ratios"

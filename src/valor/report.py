@@ -535,7 +535,8 @@ LATEST_MARKET_ROWS = (
     ("adjusted_ev", "VE ajustado, balance intermedio (M)", "millions"),
     ("ev_ebit_ltm", "VE / EBIT (últimos doce meses)", "times"),
     ("ev_with_leases", "VE con arrendamientos, balance intermedio (M)", "millions"),
-    ("fcf_yield_ltm", "Rentabilidad FCF sobre VE con arrendamientos (últimos doce meses)", "pct"))
+    ("fcf_yield_ltm",
+     "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)", "pct"))
 EV_BASED_LATEST = ("adjusted_ev", "ev_ebit_ltm", "ev_with_leases", "fcf_yield_ltm")
 
 
@@ -562,8 +563,10 @@ def latest_market_table(latest: dict[str, Any], analysis: dict[str, Any]) -> str
     market, notes = latest["market"], Notes()
     rows = [[label, figure(market[key], kind, notes)] for key, label, kind in LATEST_MARKET_ROWS]
     ev_based = [(label, market[key]) for key, label, _ in LATEST_MARKET_ROWS if key in EV_BASED_LATEST]
+    count_date = ((market["shares"].get("detail") or {}).get("as_of"))
     extra = [*_price_line({"market": analysis["market"], "xbrl_lag": latest.get("xbrl_lag")},
                           [cell for _, cell in ev_based]),
+             *([f"Acciones: recuento de la portada del {clean(count_date)}"] if count_date else []),
              *_balance_lines(ev_based)]
     return table("latest_market", f"Ratios a precio de hoy sobre los últimos doce meses "
                                   f"({latest['currency']})", ["Ratio", "Valor"], rows, notes, extra)
