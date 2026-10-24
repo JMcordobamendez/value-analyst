@@ -7130,14 +7130,6 @@ note = "the file loses its mode"
 [[mutation]]
 task = "p3-10"
 file = "src/valor/runfile.py"
-old = "        os.replace(tmp, path)"
-new = "        path.write_text(text, encoding=\"utf-8\", newline=\"\")"
-tests = ["tests/test_run_cli.py"]
-note = "the file is written in place, not whole or not at all"
-
-[[mutation]]
-task = "p3-10"
-file = "src/valor/runfile.py"
 old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
 new = "NOTE_KEYS = {\"tables\": dict, \"order\": list}"
 tests = ["tests/test_note_cli.py"]
@@ -9097,14 +9089,6 @@ note = "a string of snapshots is exploded into characters"
 
 [[mutation]]
 task = "p3-9"
-file = "src/valor/runfile.py"
-old = "    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise"
-new = "    except BaseException:\n        raise"
-tests = ["tests/test_run_cli.py"]
-note = "a failed write leaves its temp file behind"
-
-[[mutation]]
-task = "p3-9"
 file = "src/valor/cli.py"
 old = "\"lynch\": args.lynch, \"min_revenue_eur\""
 new = "\"lynch\": None, \"min_revenue_eur\""
@@ -9770,14 +9754,6 @@ note = "a note edited after its check is printed"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/cli.py"
-old = "    if not result.get(\"ok\"):\n        raise CliError(\"note_not_checked\""
-new = "    if False:\n        raise CliError(\"note_not_checked\""
-tests = ["tests/test_render_pdf_cli.py"]
-note = "a note whose check failed is printed"
-
-[[mutation]]
-task = "p3-14"
-file = "src/valor/cli.py"
 old = "target = note.with_suffix(\".pdf\")"
 new = "target = note.with_name(\"report.pdf\")"
 tests = ["tests/test_render_pdf_cli.py"]
@@ -9810,14 +9786,6 @@ note = "a numeric entity of the note is decoded in the PDF"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "URLFetcher(allowed_protocols=(\"file\",))"
-new = "URLFetcher()"
-tests = ["tests/test_pdfreport.py"]
-note = "the PDF may fetch from the network"
-
-[[mutation]]
-task = "p3-14"
-file = "src/valor/pdfreport.py"
 old = ", url_fetcher=url_fetcher()"
 new = ""
 tests = ["tests/test_pdfreport.py"]
@@ -9846,14 +9814,6 @@ old = "        if any(len(word) >= LONG_WORD and not re.search(r\"\\d\", word) f
 new = "        if True:\n"
 tests = ["tests/test_pdfreport.py"]
 note = "every cell may break its words, the figures of the narrow ones too"
-
-[[mutation]]
-task = "p3-14"
-file = "src/valor/cli.py"
-old = "    target.with_name(target.stem + \".pdfcheck.json\").unlink(missing_ok=True)  # it judged the old PDF\n"
-new = ""
-tests = ["tests/test_render_pdf_cli.py"]
-note = "the verdict on a PDF outlives the PDF it judged"
 
 [[mutation]]
 task = "p3-11"
@@ -11046,3 +11006,179 @@ old = "if stop == m.end():"
 new = "if False:"
 tests = ["tests/test_http.py"]
 note = "an empty value is reported as redacted"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/runfile.py"
+old = "            handle.write(text)\n        _give_mode(path, tmp)\n        os.replace(tmp, path)"
+new = "            handle.write(text)\n        _give_mode(path, tmp)\n        path.write_text(text, encoding=\"utf-8\", newline=\"\")"
+tests = ["tests/test_run_cli.py"]
+note = "the file is written in place, not whole or not at all"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/runfile.py"
+old = "    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise\n\n\ndef write_bytes"
+new = "    except BaseException:\n        raise\n\n\ndef write_bytes"
+tests = ["tests/test_run_cli.py"]
+note = "a failed write leaves its temp file behind"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if result.get(\"ok\") is not True:  # JSON true and nothing else: \"false\" and 1 are not a pass\n        raise CliError(\"note_not_checked\""
+new = "    if False:\n        raise CliError(\"note_not_checked\""
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a note whose check failed is printed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = ' or result.get("format") != CHECK_FORMAT:'
+new = ':'
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a check result of another format with the right hashes opens the gate"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    except (OSError, ValueError, RecursionError):"
+new = "    except OSError:"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a check result that is not JSON crashes the gate instead of closing it"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = '    if result.get("ok") is not True:'
+new = '    if not result.get("ok"):'
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a check result with ok as a truthy string opens the gate"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if target.resolve() == note.resolve():"
+new = "    if False:"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a note named x.pdf is replaced by its own PDF"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    target.unlink(missing_ok=True)\n    verdict.unlink(missing_ok=True)\n"
+new = "    verdict.unlink(missing_ok=True)\n"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a refused reprint leaves the old PDF beside the note"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    target.unlink(missing_ok=True)\n    verdict.unlink(missing_ok=True)\n"
+new = "    target.unlink(missing_ok=True)\n"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a refused reprint leaves the verdict of the old PDF"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/runfile.py"
+old = "    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f\".{path.name}.\", suffix=\".tmp\")\n    tmp = Path(name)\n    try:\n        with os.fdopen(fd, \"wb\") as handle:"
+new = "    name = str(path.with_name(path.name + \".tmp\"))\n    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)\n    tmp = Path(name)\n    try:\n        with os.fdopen(fd, \"wb\") as handle:"
+tests = ["tests/test_runfile_bytes.py"]
+note = "the PDF is written through a name that can be guessed and that follows a link"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/runfile.py"
+old = "        _give_mode(path, tmp)\n        os.replace(tmp, path)\n    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise\n\n\ndef write_json"
+new = "        _give_mode(path, tmp)\n        os.replace(tmp, path)\n    except BaseException:\n        raise\n\n\ndef write_json"
+tests = ["tests/test_runfile_bytes.py"]
+note = "a failed write of the PDF leaves its temporary behind"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/runfile.py"
+old = "        with os.fdopen(fd, \"wb\") as handle:\n            handle.write(data)\n        _give_mode(path, tmp)\n        os.replace(tmp, path)"
+new = "        with os.fdopen(fd, \"wb\") as handle:\n            handle.write(data)\n        _give_mode(path, tmp)\n        path.write_bytes(data)"
+tests = ["tests/test_runfile_bytes.py"]
+note = "the PDF is written in place instead of replaced whole"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/runfile.py"
+old = "        shutil.copymode(path, tmp)\n    else:  # mkstemp makes it private; a new file gets the mode any other file would\n        mask = os.umask(0)\n        os.umask(mask)\n        tmp.chmod(0o666 & ~mask)\n\n\ndef write_text"
+new = "        pass\n    else:  # mkstemp makes it private; a new file gets the mode any other file would\n        mask = os.umask(0)\n        os.umask(mask)\n        tmp.chmod(0o666 & ~mask)\n\n\ndef write_text"
+tests = ["tests/test_runfile_bytes.py"]
+note = "an existing file loses its mode when it is rewritten"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "<title>{html.escape(title)}</title>"
+new = "<title>{title}</title>"
+tests = ["tests/test_pdfreport.py"]
+note = "a company name writes markup into the title"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = """.replace('"', '\\\\"').replace("<", "\\\\3C ")"""
+new = """.replace("<", "\\\\3C ")"""
+tests = ["tests/test_pdfreport.py"]
+note = "a quote in the company name ends the footer string early"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = """.replace("<", "\\\\3C ")"""
+new = ""
+tests = ["tests/test_pdfreport.py"]
+note = "a </style> in the company name ends the stylesheet"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "            if url not in allowed:"
+new = "            if False:"
+tests = ["tests/test_pdfreport.py"]
+note = "the PDF fetches any file: URL"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "    for comment in COMMENT.finditer(blanked):"
+new = "    for comment in COMMENT.finditer(text):"
+tests = ["tests/test_pdfreport.py"]
+note = "a comment may not cross a table block, so one that does prints its text"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = '    if "<!--" in COMMENT.sub("", blanked):'
+new = "    if False:"
+tests = ["tests/test_pdfreport.py"]
+note = "an unclosed comment prints the rest of the note"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = '    if "⟦T:" in text or "⟦S:" in text:'
+new = "    if False:"
+tests = ["tests/test_pdfreport.py"]
+note = "a note can forge the anchors of a table"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "        elif not inside and (f := FENCE.match(line)):\n            fence = f[1]"
+new = "        elif not inside and (f := FENCE.match(line)):\n            pass"
+tests = ["tests/test_pdfreport.py"]
+note = "a heading inside a fenced code block ends the summary"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfmap.py"
+old = "                anchors.setdefault((kind, name, edge), number)"
+new = "                anchors[(kind, name, edge)] = number"
+tests = ["tests/test_pdfreport.py"]
+note = "the last appearance of a marker wins over the first"

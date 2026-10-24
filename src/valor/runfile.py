@@ -65,6 +65,15 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
             "snapshots": snapshots}
 
 
+def _give_mode(path: Path, tmp: Path) -> None:
+    if path.exists():
+        shutil.copymode(path, tmp)
+    else:  # mkstemp makes it private; a new file gets the mode any other file would
+        mask = os.umask(0)
+        os.umask(mask)
+        tmp.chmod(0o666 & ~mask)
+
+
 def write_text(path: Path, text: str) -> None:
     """Whole or not at all: a reader never sees half a file. A symlink is followed (the file it
     points to is the one that changes) and the file keeps its mode. The temporary file has a name
@@ -76,12 +85,7 @@ def write_text(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
-        if path.exists():
-            shutil.copymode(path, tmp)
-        else:  # mkstemp makes it private; a new file gets the mode any other file would
-            mask = os.umask(0)
-            os.umask(mask)
-            tmp.chmod(0o666 & ~mask)
+        _give_mode(path, tmp)
         os.replace(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -89,11 +93,19 @@ def write_text(path: Path, text: str) -> None:
 
 
 def write_bytes(path: Path, data: bytes) -> None:
-    """Whole or not at all, for a file that is not text (the PDF)."""
+    """Whole or not at all, for a file that is not text (the PDF): a temporary of its own beside it
+    (created new, never through a link), then ``os.replace``; none is left behind if it fails."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        _give_mode(path, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def write_json(path: Path, payload: object) -> None:

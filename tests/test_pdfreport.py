@@ -273,3 +273,105 @@ def test_a_font_that_is_not_embedded_is_seen_as_such():
     doc.new_page().insert_text((72, 72), "sin fuente propia", fontname="helv")
     assert read_page_map(doc.tobytes()).fonts_embedded is False
     assert read_page_map(doc.tobytes()).pages == 1 and read_page_map(doc.tobytes()).anchors == {}
+
+
+# ---- round 1 of the review: comments, markers, fetcher, summary -------------------------------
+
+
+def test_a_comment_that_crosses_a_table_block_is_removed_with_the_table_and_its_digits():
+    from valor.pdfreport import strip_comments
+    text = note("Antes.\n\n<!-- nota privada con 99,9 M USD\n\n" + block("t", 2) + "\n\nfin -->\n\nDespués.")
+    stripped = strip_comments(text)
+    assert "99,9" not in stripped and "valor-table" not in stripped
+    assert "Antes." in stripped and "Después." in stripped
+    assert "99,9" not in build_html(text, RUN)
+
+
+def test_a_comment_that_crosses_the_summary_report_boundary_prints_nothing_of_it():
+    text = ("# Acme\n\n## Resumen\n\nTexto. <!-- borrador con 66,6 M USD\n\n## Informe\n\n"
+            "fin --> Fin del resumen.\n\n## Informe\n\nResto del informe.\n")
+    html = build_html(text, RUN)
+    assert "66,6" not in html and "borrador" not in html and "Resto del informe." in html
+    assert "Fin del resumen." in html
+
+
+def test_a_comment_without_its_closing_mark_is_refused_not_printed():
+    from valor.pdfreport import strip_comments
+    for text in (note("Hola <!-- 77,7 M USD sin cierre"), note("a <!-- b --> c <!-- d")):
+        with pytest.raises(PdfError) as raised:
+            strip_comments(text)
+        assert raised.value.code == "unclosed_comment"
+        with pytest.raises(PdfError):
+            build_html(text, RUN)
+
+
+def test_strip_comments_keeps_the_table_blocks_that_are_not_inside_a_comment():
+    from valor.pdfreport import strip_comments
+    text = note("Va <!-- fuera --> bien.\n\n" + block("t", 2))
+    stripped = strip_comments(text)
+    assert "<!-- valor-table:t -->" in stripped and "fuera" not in stripped
+    assert strip_comments(stripped) == stripped
+
+
+def test_a_literal_table_marker_in_the_note_is_refused_because_it_would_forge_an_anchor():
+    for forged in ("⟦T:t:start⟧ ⟦T:t:end⟧", "⟦S:report:start⟧"):
+        with pytest.raises(PdfError) as raised:
+            build_html(note(forged), RUN)
+        assert raised.value.code == "reserved_marker"
+
+
+def test_the_summary_ignores_headings_inside_comments_and_code_blocks():
+    text = ("# Acme\n\n<!--\n## Resumen\nviejo\n-->\n\n## Resumen\n\nbueno\n\n```\n## Ejemplo\n```\n\n"
+            "~~~~\n## Otro\n~~~\n## aún dentro\n~~~~\n\nfin del resumen\n\n## Informe\n\ncuerpo\n")
+    summary, report = split_summary(text)
+    assert "bueno" in summary and "fin del resumen" in summary and "aún dentro" in summary
+    assert "viejo" not in summary and report.startswith("## Informe")
+
+
+def test_the_fetcher_serves_only_the_two_bundled_fonts():
+    from valor.pdfreport import FONT_DIR, url_fetcher
+    for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"):
+        assert url_fetcher().fetch((FONT_DIR / name).as_uri()) is not None
+    for url in ("file:///etc/hostname", (FONT_DIR / "LICENSE").as_uri(),
+                (FONT_DIR / ".." / "fonts" / "DejaVuSans.ttf").as_uri() + "x",
+                "http://127.0.0.1:9/x", "data:text/plain,hi"):
+        with pytest.raises(ValueError):
+            url_fetcher().fetch(url)
+
+
+def test_a_company_name_cannot_break_out_of_the_stylesheet_or_fetch_a_file(monkeypatch):
+    from weasyprint.urls import URLFetcher
+    seen = []
+
+    class Spy(pdfreport.url_fetcher().__class__):
+        def fetch(self, url, headers=None):
+            seen.append(url)
+            return super().fetch(url, headers)
+
+    monkeypatch.setattr(pdfreport, "url_fetcher", lambda: Spy())
+    assert isinstance(Spy(), URLFetcher)
+    run = {**RUN, "company": 'A"B\\C</style><img src=file:///etc/hostname>'}
+    html = build_html(note("Texto."), run)
+    assert "</style><img" not in html and "<img" not in html.split("</style>")[1]
+    pdf = render_pdf(note("Texto."), run)
+    assert seen and all(url.rsplit("/", 1)[-1] in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf") for url in seen)
+    import pymupdf
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        assert 'A"B\\C</style><img src=file:///etc/hostname>' in doc[0].get_text().replace("\n", "")
+        assert not doc[0].get_images()
+
+
+def test_the_title_and_the_footer_are_escaped():
+    html = build_html(note("Texto."), {**RUN, "company": "A&B <i>"})
+    assert "<title>A&amp;B &lt;i&gt; (ACM) 2026-10-22</title>" in html
+
+
+def test_the_first_appearance_of_a_marker_is_the_page_it_is_on():
+    import pymupdf
+    doc = pymupdf.open()
+    for _ in range(2):
+        doc.new_page().insert_text((72, 72), "⟦T:t:start⟧", fontname="dv",
+                                   fontfile=str(pdfreport.FONT_DIR / "DejaVuSans.ttf"))
+    pdf = doc.tobytes()
+    doc.close()
+    assert read_page_map(pdf).anchors[("T", "t", "start")] == 1
