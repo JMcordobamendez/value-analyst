@@ -11,9 +11,13 @@ text (a paywall, a page built by scripts, a scan) is refused: it can be linked, 
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import re
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -21,7 +25,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from valor.documents import DocumentTooLarge, fold_typography, html_to_text
-from valor.http import _QUERY_SECRET
+from valor.http import redact_url_secrets
 from valor.runfile import RunFileError
 from valor.text_encoding import bom_codec
 
@@ -55,17 +59,21 @@ def snapshot_id(raw: bytes) -> str:
 def check_url(url: str) -> str:
     """The URL to fetch and to keep: http(s) with a host, no credentials in it, and the value of a
     query parameter named like a key or a token hidden (the repo's one rule for such a secret). A page
-    that needs a key in its address cannot be snapshotted: the key would be stored with it."""
+    that needs a key in its address cannot be snapshotted: the key would be stored with it. No error
+    repeats the URL: what a person mistyped may well be the secret."""
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url):
+        raise SnapshotError("usage", "the URL has a space or a control character in it (a line break from "
+                                     "an e-mail?)")
     try:
         parts = urlsplit(url)
         parts.port  # noqa: B018  (raises ValueError for 'e.com:abc' and for a port over 65535)
     except ValueError as exc:
         raise SnapshotError("usage", f"the URL is not well formed ({exc})") from exc
     if parts.scheme not in ("http", "https") or not parts.netloc:
-        raise SnapshotError("snapshot_url", f"{url!r} is not an http(s) URL")
+        raise SnapshotError("snapshot_url", "the URL is not an http(s) URL with a host")
     if parts.username is not None or parts.password is not None:
         raise SnapshotError("snapshot_url", "the URL carries a user name or password: leave them out")
-    return _QUERY_SECRET.sub(r"\1\2<redacted>", url)
+    return redact_url_secrets(url)
 
 
 def parse_published(text: str | None) -> date | None:
@@ -126,9 +134,14 @@ def extract(raw: bytes) -> Extracted:
 
 def _write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    # two writers (two processes on the same page) never share a temporary file
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def store(folder: Path, url: str, raw: bytes, found: Extracted, *, tier: str, published: date | None,
@@ -178,3 +191,15 @@ def register(run: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
     old = next((s for s in entries if s["id"] == entry["id"]), None)
     kept = [s for s in entries if s["id"] != entry["id"]]
     return {**run, "snapshots": sorted([*kept, _merged(old, entry) if old else entry], key=lambda s: s["id"])}
+
+
+@contextmanager
+def locked(run_path: Path) -> Iterator[None]:
+    """Hold the lock of a run file (``<run>.lock``) while its snapshots are read, changed and written
+    back, so that several ``valor snapshot`` at once cannot overwrite one another's entry."""
+    with open(run_path.with_suffix(".lock"), "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)

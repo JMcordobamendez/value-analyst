@@ -1,6 +1,9 @@
 """``valor snapshot``: from a cached page to an entry in the run file, offline."""
 
+import fcntl
 import json
+import threading
+import time
 from datetime import date
 
 import pymupdf
@@ -263,3 +266,50 @@ def test_a_relative_data_folder_gives_an_absolute_text_path(aapl_world, tmp_path
     out = json.loads(capsys.readouterr().out)
     expected = (tmp_path / "data" / "snapshots" / out["id"] / "text.txt").resolve()
     assert code == 0 and out["text_path"] == str(expected)
+
+
+# ---- round 2 ----------------------------------------------------------------------------------
+
+
+def test_the_output_of_a_second_snapshot_is_the_entry_that_is_in_the_file(aapl_world, tmp_path, capsys):
+    seed(tmp_path)
+    seed(tmp_path, "https://mirror.com/results")
+    run, _ = snapshot(aapl_world, tmp_path, "--tier", "B", "--published", "2019-01-01")
+    capsys.readouterr()
+    code = main(["snapshot", "https://mirror.com/results", "--run", str(run), "--tier", "A"],
+                env=env(tmp_path))
+    out = json.loads(capsys.readouterr().out)
+    (entry,) = load_run(run)["snapshots"]
+    assert code == 0 and {k: v for k, v in out.items() if k != "run"} == entry
+    assert (out["published"], out["stale"], out["urls"]) == ("2019-01-01", True, [URL, "https://mirror.com/results"])
+
+
+def test_a_url_with_a_line_break_is_a_usage_error_and_the_error_does_not_repeat_it(aapl_world, tmp_path,
+                                                                                  capsys):
+    run, code = snapshot(aapl_world, tmp_path, "--tier", "B", url="https://example.com/a\nb?key=SUPERSECRET")
+    shown = capsys.readouterr().out
+    assert (code, json.loads(shown)["error"]) == (1, "usage") and "SUPERSECRET" not in shown
+
+
+def test_a_url_that_is_not_http_does_not_leak_its_secret_in_the_error(aapl_world, tmp_path, capsys):
+    _, code = snapshot(aapl_world, tmp_path, "--tier", "B", url="example.com/doc?api_key=SUPERSECRET")
+    shown = capsys.readouterr().out
+    assert (code, json.loads(shown)["error"]) == (1, "snapshot_url") and "SUPERSECRET" not in shown
+
+
+def test_a_registration_waits_while_somebody_else_holds_the_lock_of_the_run(aapl_world, tmp_path, capsys):
+    seed(tmp_path)
+    run = aapl_world.copy_to(tmp_path)
+    before = run.read_text(encoding="utf-8")
+    result = []
+    with open(run.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        worker = threading.Thread(target=lambda: result.append(
+            main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))))
+        worker.start()
+        time.sleep(1.0)
+        assert worker.is_alive() and run.read_text(encoding="utf-8") == before
+        fcntl.flock(lock, fcntl.LOCK_UN)
+    worker.join(30)
+    capsys.readouterr()
+    assert result == [0] and len(load_run(run)["snapshots"]) == 1

@@ -409,3 +409,33 @@ def test_httpx_log_lines_hide_a_percent_encoded_key(caplog, separator):
         _get(f"https://example.test/q?next=/p?apikey{separator}SECRET123")
     assert "HTTP Request: GET https://example.test/q" in caplog.text
     assert "SECRET123" not in caplog.text
+
+
+# ---- the one rule for a secret in a URL, shared by the log filter and by `valor snapshot` ------------
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("GET https://x.test/q?apikey=S3&symbol=KO", "GET https://x.test/q?apikey=<redacted>&symbol=KO"),
+    ("GET https://x.test/q?api_ke%79=S3", "GET https://x.test/q?api_ke%79=<redacted>"),
+    ("GET https://x.test/q?sortkey=date&pageToken=abc", "GET https://x.test/q?sortkey=date&pageToken=abc"),
+    ("https://x.test/q?password=S3&Signature=S4&x=1", "https://x.test/q?password=<redacted>&Signature=<redacted>&x=1"),
+    ("https://x.test/q?next=%2F%3Fkey%3DS3", "https://x.test/q?next=%2F%3Fkey%3D<redacted>"),
+    ("https://x.test/q?API_KEY=S3&Token=S4", "https://x.test/q?API_KEY=<redacted>&Token=<redacted>"),
+    ("https://x.test/q?key=&x=1", "https://x.test/q?key=&x=1"),  # nothing to hide
+    ("https://x.test/q?token=key=S3&x=1", "https://x.test/q?token=<redacted>&x=1"),
+    ("https://x.test/q?key=S3&token=S4", "https://x.test/q?key=<redacted>&token=<redacted>"),
+])
+def test_one_rule_hides_the_secrets_of_a_url(text, expected):
+    assert valor_http.redact_url_secrets(text) == expected
+
+
+def test_the_log_filter_uses_that_rule():
+    line = "GET https://x.test/q?%6Bey=S3&sortkey=a"
+    record = logging.LogRecord("httpx", logging.INFO, "", 0, line, (), None)
+    valor_http.RedactingFilter().filter(record)
+    assert record.msg == "GET https://x.test/q?%6Bey=<redacted>&sortkey=a"
+
+
+def test_a_url_httpx_calls_invalid_is_a_fetch_error_not_a_crash():
+    with pytest.raises(FetchError):
+        valor_http._httpx_transport("http://example.com/a\nb", {})

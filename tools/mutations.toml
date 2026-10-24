@@ -6130,7 +6130,7 @@ note = "final m1: the prior quarter is checked only from nine months on"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = 'record.msg = redact(_QUERY_SECRET.sub(r"\1\2<redacted>", record.getMessage()), [])'
+old = 'record.msg = redact(redact_url_secrets(record.getMessage()), [])'
 new = 'record.msg = redact(record.getMessage(), [])'
 tests = ["tests/test_http.py"]
 note = "the filter leaves the api key in the line"
@@ -6178,8 +6178,8 @@ note = "the quote request does not reset the level somebody lowered"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "record.msg = redact(_QUERY_SECRET.sub(r\"\\1\\2<redacted>\", record.getMessage()), [])"
-new = "record.msg = _QUERY_SECRET.sub(r\"\\1\\2<redacted>\", record.getMessage())"
+old = "record.msg = redact(redact_url_secrets(record.getMessage()), [])"
+new = "record.msg = redact_url_secrets(record.getMessage())"
 tests = ["tests/test_http.py"]
 note = "the filter leaves a contact e-mail in the line"
 
@@ -6194,32 +6194,32 @@ note = "importing valor.http does not silence the libraries"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "(?i)(key|token)(=|%3d)"
-new = "(key|token)(=|%3d)"
+old = "last.lower()"
+new = "last"
 tests = ["tests/test_http.py"]
 note = "the key parameter match is case sensitive"
 
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "(?i)(key|token)(=|%3d)[^"
-new = "(?i)(key)(=|%3d)[^"
+old = "\"secretkey\", \"token\", "
+new = "\"secretkey\", "
 tests = ["tests/test_http.py"]
 note = "a token parameter is not redacted"
 
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "(?i)(key|token)(=|%3d)[^"
-new = "(?i)(token)(=|%3d)[^"
+old = "\"key\", \"apikey\", \"accesskey\""
+new = "\"apikey\", \"accesskey\""
 tests = ["tests/test_http.py"]
 note = "a key parameter is not redacted"
 
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "(=|%3d)[^&"
-new = "(=)[^&"
+old = "(=|%3[dD])\")"
+new = "(=)\")"
 tests = ["tests/test_http.py"]
 note = "a percent-encoded key is not redacted"
 
@@ -7793,8 +7793,8 @@ note = "a snapshot may be served from a week-old cache"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/cli.py"
-old = "register(load_run(run_path), entry))  # read again"
-new = "register(run, entry))  # read again"
+old = "register(load_run(run_path), entry)"
+new = "register(run, entry)"
 tests = ["tests/test_snapshot_cli.py"]
 note = "the run file read before the download is written back: a concurrent entry is lost"
 
@@ -7937,7 +7937,7 @@ note = "credentials in a URL are stored"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/snapshots.py"
-old = "return _QUERY_SECRET.sub(r\"\\1\\2<redacted>\", url)"
+old = "return redact_url_secrets(url)"
 new = "return url"
 tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
 note = "a key in the query is stored"
@@ -8221,3 +8221,131 @@ old = "    target.with_name(target.stem + \".pdfcheck.json\").unlink(missing_ok=
 new = ""
 tests = ["tests/test_render_pdf_cli.py"]
 note = "the verdict on a PDF outlives the PDF it judged"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "before = old.get(\"urls\") or [old.get(\"url\")]"
+new = "before = [old.get(\"url\")]"
+tests = ["tests/test_snapshots.py"]
+note = "a third address for the same bytes forgets the second"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "raw[:8192]"
+new = "raw[:4096]"
+tests = ["tests/test_snapshots.py"]
+note = "a NUL after the first 4 KB is not noticed"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "raw[:8192]"
+new = "raw[:8191]"
+tests = ["tests/test_snapshots.py"]
+note = "a NUL at byte 8191 is not noticed"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)"
+new = "False"
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "a URL with a line break reaches the downloader"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = " or ord(c) == 127 for c in url"
+new = " or False for c in url"
+tests = ["tests/test_snapshots.py"]
+note = "a DEL character in a URL is accepted"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = "\"the URL is not an http(s) URL with a host\""
+new = "f\"{url!r} is not an http(s) URL\""
+tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+note = "the error repeats the mistyped URL and its secret"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/snapshots.py"
+old = ".{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+new = ".tmp"
+tests = ["tests/test_snapshots.py"]
+note = "two writers share one temporary file"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "    with locked(run_path):"
+new = "    if True:"
+tests = ["tests/test_snapshot_cli.py"]
+note = "the run file is changed without its lock"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/cli.py"
+old = "{**next(s for s in registered[\"snapshots\"] if s[\"id\"] == entry[\"id\"]), \"run\""
+new = "{**entry, \"run\""
+tests = ["tests/test_snapshot_cli.py"]
+note = "the output shows the entry before the merge"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "except (httpx.HTTPError, httpx.InvalidURL) as exc:"
+new = "except httpx.HTTPError as exc:"
+tests = ["tests/test_http.py"]
+note = "an invalid URL crashes the fetch"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "name.endswith(_SECRET_ENDINGS)"
+new = "name.endswith(\"key\")"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "every parameter that ends in key is a secret"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "name in _SECRET_NAMES or"
+new = "False or"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "sig, auth and token_id are not secrets"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "decoded = unquote(raw_name)"
+new = "decoded = raw_name"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a percent-encoded parameter name hides a secret"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "re.split(r\"[^A-Za-z0-9_.\\-]\", decoded)[-1]"
+new = "decoded"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a secret inside an encoded value is not recognised"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "if m.start() < pos or not _is_secret_name(m.group(1)):"
+new = "if not _is_secret_name(m.group(1)):"
+tests = ["tests/test_http.py"]
+note = "a secret inside a hidden value garbles the text"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "if stop == m.end():"
+new = "if False:"
+tests = ["tests/test_http.py"]
+note = "an empty value is reported as redacted"

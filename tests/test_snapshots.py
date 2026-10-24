@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import os
 import random
 import zipfile
 from datetime import date
@@ -13,6 +14,7 @@ import valor.documents
 from valor.runfile import RunFileError
 from valor.snapshots import (
     SnapshotError,
+    _write_bytes,
     check_url,
     extract,
     is_stale,
@@ -312,3 +314,76 @@ def test_two_urls_with_the_same_bytes_are_both_remembered_under_one_entry():
 def test_a_run_without_a_list_of_entries_with_ids_is_a_run_file_error(run):
     with pytest.raises(RunFileError):
         register(run, entry_of())
+
+
+# ---- round 2 ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("url", ["e.com/doc?api_key=SUPERSECRET", "htps://e.com/doc?access_token=SUPERSECRET",
+                                 "ftp://u:pa55w0rd@host/doc", "https://"])
+def test_the_error_for_a_url_that_is_not_http_never_repeats_it(url):
+    with pytest.raises(SnapshotError) as caught:
+        check_url(url)
+    assert caught.value.code == "snapshot_url"
+    assert "SUPERSECRET" not in str(caught.value) and "pa55w0rd" not in str(caught.value)
+
+
+@pytest.mark.parametrize("url", ["https://e.com/a\nb", "https://e.com/a b", "https://e.com/a\x01b",
+                                 " https://e.com/a", "https://e.com/a\x7f", "https://e.com/a\tb"])
+def test_spaces_and_control_characters_in_a_url_are_a_usage_error(url):
+    with pytest.raises(SnapshotError) as caught:
+        check_url(url)
+    assert caught.value.code == "usage" and "e.com" not in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["api_ke%79", "%6Bey", "%61pi_key", "API_KEY", "x-api-key", "apikey",
+                                  "access_token", "Security-Token", "X-Amz-Signature", "password", "secret",
+                                  "sig", "signature", "auth", "token_id", "token", "key", "client_secret"])
+def test_a_parameter_named_like_a_secret_is_hidden_even_percent_encoded(name):
+    assert check_url(f"https://e.com/doc?page=2&{name}=SUPERSECRET&x=1") == (
+        f"https://e.com/doc?page=2&{name}=<redacted>&x=1")
+
+
+@pytest.mark.parametrize("name", ["sortkey", "pageToken", "monkey", "keyword", "tokenizer", "author",
+                                  "signal", "design", "page", "id"])
+def test_a_parameter_that_only_contains_the_word_is_left_alone(name):
+    url = f"https://e.com/doc?{name}=abc"
+    assert check_url(url) == url
+
+
+def test_a_secret_hidden_inside_another_value_is_still_hidden():
+    assert check_url("https://e.com/go?next=https://x.com/?key=SUPERSECRET&p=1") == (
+        "https://e.com/go?next=https://x.com/?key=<redacted>&p=1")
+    assert "SUPERSECRET" not in check_url("https://e.com/go?next=%2F%3Fkey%3DSUPERSECRET")
+    assert "SUPERSECRET" not in check_url("https://e.com/go#access_token=SUPERSECRET")
+
+
+def test_three_addresses_for_the_same_bytes_are_all_kept_in_order():
+    run = {"snapshots": []}
+    for n in "abc":
+        run = register(run, entry_of(url=f"https://{n}.com/x", urls=[f"https://{n}.com/x"]))
+    (kept,) = run["snapshots"]
+    assert kept["url"] == "https://a.com/x"
+    assert kept["urls"] == ["https://a.com/x", "https://b.com/x", "https://c.com/x"]
+
+
+@pytest.mark.parametrize("at, kind", [(5000, None), (8191, None), (8192, "html")])
+def test_the_nul_check_covers_exactly_the_first_8192_bytes(at, kind):
+    raw = page(LONG).replace(b"</p>", b" " * 9000 + b"</p>")
+    raw = raw[:at] + b"\x00" + raw[at + 1:]
+    if kind:
+        assert extract(raw).kind == "html"
+        return
+    with pytest.raises(SnapshotError) as caught:
+        extract(raw)
+    assert caught.value.code == "snapshot_unreadable"
+
+
+def test_each_write_goes_through_its_own_temporary_file(tmp_path, monkeypatch):
+    seen = []
+    real = os.replace
+    monkeypatch.setattr("valor.snapshots.os.replace", lambda src, dst: (seen.append(src), real(src, dst))[1])
+    _write_bytes(tmp_path / "a" / "text.txt", b"one")
+    _write_bytes(tmp_path / "a" / "text.txt", b"two")
+    assert len(set(map(str, seen))) == 2 and (tmp_path / "a" / "text.txt").read_bytes() == b"two"
+    assert sorted(p.name for p in (tmp_path / "a").iterdir()) == ["text.txt"]
