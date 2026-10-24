@@ -7605,3 +7605,75 @@ old = "user_agent=WEB_USER_AGENT"
 new = "user_agent=config.sec_user_agent"
 tests = ["tests/test_snapshot_cli.py"]
 note = "the SEC contact address goes to any website"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "*[(k, k, \"pct\", \"\", c) for k, c in market[\"yields\"].items()]]"
+new = "*[(k, k, \"times\", \"\", c) for k, c in market[\"yields\"].items()]]"
+tests = ["tests/test_references.py"]
+note = "a yield is written as a multiple"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "(\"market_cap\", \"Capitalización\", \"millions\", \"currency\", market[\"market_cap\"])"
+new = "(\"market_cap\", \"Capitalización\", \"plain\", \"currency\", market[\"market_cap\"])"
+tests = ["tests/test_references.py"]
+note = "the market cap loses its millions"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "f\"VE {k}\", \"millions\", \"currency\", c)"
+new = "f\"VE {k}\", \"plain\", \"currency\", c)"
+tests = ["tests/test_references.py"]
+note = "the enterprise values lose their millions"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "f\"{name.upper()} medio ({window})\", \"pct\""
+new = "f\"{name.upper()} medio ({window})\", \"times\""
+tests = ["tests/test_references.py"]
+note = "a window average is written as a multiple"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "f\"{label}, {part}\", \"pct\""
+new = "f\"{label}, {part}\", \"times\""
+tests = ["tests/test_references.py"]
+note = "a stability figure is written as a multiple"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "LATEST_KIND = {key: kind for key, _, kind in LATEST_ROWS}"
+new = "LATEST_KIND = {}"
+tests = ["tests/test_references.py"]
+note = "every interim margin reads as millions"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "(\"year_to_date\", \"latest.ytd\")"
+new = "(\"year_to_date\", \"latest.ytd_\")"
+tests = ["tests/test_references.py"]
+note = "the year-to-date block gets another namespace"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "for side in (\"current\", \"prior\", \"change\"):"
+new = "for side in (\"current\", \"change\"):"
+tests = ["tests/test_references.py"]
+note = "the prior side of an interim line is dropped"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/references.py"
+old = "\"value\": format(Decimal(str(cell[\"value\"])), \"f\") if has else None,"
+new = "\"value\": format(Decimal(str(cell[\"value\"])).quantize(Decimal(\"1\")), \"f\") if has else None,"
+tests = ["tests/test_references.py"]
+note = "the stored value is rounded to an integer"
