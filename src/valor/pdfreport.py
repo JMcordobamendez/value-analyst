@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import html
 import re
+from bisect import bisect_left
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -29,7 +31,6 @@ from typing import TYPE_CHECKING, Any
 from valor import __version__
 from valor.marks import LEGEND
 from valor.notecheck import note_hash
-from valor.notes import TABLE_BLOCK
 
 if TYPE_CHECKING:
     from markdown_it import MarkdownIt
@@ -41,11 +42,12 @@ LONG_WORD = 30  # a word this long, with no digit in it, may break anywhere: no 
 CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
 HASH_KEY = "valor-note-sha256="
 MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # a backtick fence carries no backtick in its info
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 TRAILING_HEADINGS = re.compile(r"(?:<h[1-6]>.*?</h[1-6]>\s*)+\Z", re.S)
-COMMENT = re.compile(r"<!--.*?-->", re.S)
 TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
+BLOCK_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n")
+BLOCK_CLOSE = re.compile(r"\n<!-- /valor-table:([a-z0-9_]+) -->")
 TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
 
 
@@ -134,29 +136,64 @@ def url_fetcher():
     return FontsOnly(allowed_protocols=("file",))
 
 
+def table_blocks(text: str) -> Iterator[tuple[int, int, str]]:
+    """``(start, end, name)`` of each engine table block, in order: what ``notes.TABLE_BLOCK`` finds
+    (an opening comment, the lines of the table, the closing comment of the same name), in time
+    proportional to the note: a block is looked for only where its closing comment exists."""
+    last_close: dict[str, int] = {}
+    for close in BLOCK_CLOSE.finditer(text):
+        last_close[close[1]] = close.start()
+    pos = 0
+    while opening := BLOCK_OPEN.search(text, pos):
+        name = opening[1]
+        if last_close.get(name, -1) < opening.end():  # nothing closes it: not a block
+            pos = opening.start() + 1
+            continue
+        closing = f"\n<!-- /valor-table:{name} -->"
+        end = text.find(closing, opening.end()) + len(closing)
+        yield opening.start(), end, name
+        pos = end
+
+
 def strip_comments(text: str) -> str:
-    """The note without its HTML comments, as ``check-note`` reads it: the table blocks (the engine's
-    ``<!-- valor-table:NAME -->`` ... ``<!-- /valor-table:NAME -->``) are set aside first, then each
-    comment runs from its ``<!--`` to the first ``-->``, so a comment may cross a table block and takes
-    it with it. What is left of ``<!--valor:...-->120 M USD ✓<!--/valor-->`` is the text between its
-    two comments. A ``<!--`` that is never closed raises ``PdfError("unclosed_comment")``: the rest of
-    the note would be invisible to a reader of the source and visible on the page. Applying it twice
-    gives the same text. The printer uses only this to drop comments, from the whole note, before it
-    cuts it into summary, report and tables."""
-    live = list(text)
-    for block in TABLE_BLOCK.finditer(text):
-        for i in range(block.start(), block.end()):
-            live[i] = " "
-    blanked = "".join(live)
-    out, last = [], 0
-    for comment in COMMENT.finditer(blanked):
-        out.append(text[last:comment.start()])
-        last = comment.end()
-    out.append(text[last:])
-    if "<!--" in COMMENT.sub("", blanked):
+    """The note without its HTML comments: the table blocks (the engine's ``<!-- valor-table:NAME -->``
+    ... ``<!-- /valor-table:NAME -->``) are set aside first, then each comment runs from its ``<!--``
+    to the first ``-->``. What is left of ``<!--valor:...-->120 M USD ✓<!--/valor-->`` is the text
+    between its two comments. Refused with a ``PdfError``: a comment that holds a table block
+    (``table_in_comment``: the table would vanish from the report without a word) and a ``<!--``
+    that is never closed (``unclosed_comment``: the rest of the note would be invisible to a reader
+    of the source and visible on the page). Applying it twice gives the same text. The printer uses
+    only this to drop comments, from the whole note, before it cuts it into summary, report and
+    tables. Time proportional to the note."""
+    blocks = list(table_blocks(text))
+    parts, last = [], 0
+    for start, end, _ in blocks:
+        parts.append(text[last:start])
+        parts.append(" " * (end - start))
+        last = end
+    parts.append(text[last:])
+    blanked = "".join(parts)
+    kept, outside, last, i = [], [], 0, 0
+    while (a := blanked.find("<!--", i)) >= 0 and (b := blanked.find("-->", a + 4)) >= 0:
+        if _blocks_between(blocks, a, b):
+            raise PdfError("table_in_comment", "a comment (<!-- ... -->) holds an engine table: the "
+                           "table would be missing from the report; remove the comment or the table")
+        kept.append(text[last:a])
+        outside.append(blanked[last:a])
+        last = i = b + 3
+    kept.append(text[last:])
+    outside.append(blanked[last:])
+    if "<!--" in "".join(outside):
         raise PdfError("unclosed_comment", "the note has a comment (<!--) that is never closed (-->): "
                        "close it or remove it before printing")
-    return "".join(out)
+    return "".join(kept)
+
+
+def _blocks_between(blocks: list[tuple[int, int, str]], a: int, b: int) -> list[tuple[int, int, str]]:
+    """The table blocks that start inside ``blanked[a:b]``."""
+    first = bisect_left(blocks, (a, -1, ""))
+    last = bisect_left(blocks, (b, -1, ""))
+    return blocks[first:last]
 
 
 def prose_html(markdown: str) -> str:
@@ -201,11 +238,11 @@ class Piece:
 
 def pieces(text: str) -> list[Piece]:
     out, last = [], 0
-    for m in TABLE_BLOCK.finditer(text):
-        if text[last:m.start()].strip():
-            out.append(Piece("prose", text[last:m.start()]))
-        out.append(Piece("table", m[0], m[1]))
-        last = m.end()
+    for start, end, name in table_blocks(text):
+        if text[last:start].strip():
+            out.append(Piece("prose", text[last:start]))
+        out.append(Piece("table", text[start:end], name))
+        last = end
     if text[last:].strip():
         out.append(Piece("prose", text[last:]))
     return out
@@ -265,7 +302,7 @@ def split_summary(text: str) -> tuple[str, str]:
             inside = True
         elif TABLE_CLOSE.match(line):
             inside = False
-        elif not inside and (f := FENCE.match(line)):
+        elif not inside and (f := FENCE.match(line)) and not (f[1][0] == "`" and "`" in f[2]):
             fence = f[1]
         elif not inside and (m := HEADING.match(line)):
             if start is None:
@@ -288,11 +325,10 @@ def legend_html() -> str:
 def build_html(text: str, run: dict[str, Any]) -> str:
     if not text.strip():
         raise PdfError("empty_note", "the note is empty")
-    if "⟦T:" in text or "⟦S:" in text:
-        raise PdfError("reserved_marker", "the note contains ⟦T: or ⟦S:, the marks the PDF writes to say "
-                       "where things landed: remove them")
-    shown = strip_comments(text)
-    summary, report = split_summary(shown)
+    if "⟦" in text or "⟧" in text:
+        raise PdfError("reserved_marker", "the note contains ⟦ or ⟧, the brackets of the marks the PDF "
+                       "writes to say where things landed: remove them")
+    summary, report = split_summary(text)
     if not report.strip():
         raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")
     title = f"{run['company']} ({run['ticker']}) {run['as_of']}" if run.get("ticker") else \

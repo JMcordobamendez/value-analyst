@@ -182,15 +182,99 @@ def test_a_check_result_that_is_not_json_is_the_same_as_none(aapl_world, tmp_pat
     assert render(note, run, tmp_path, capsys)[1]["error"] == "note_not_checked"
 
 
+def lone(world, tmp_path, name="Informe.md"):
+    """A note that never passed any check, and its run: enough for what is decided before the gate."""
+    note = tmp_path / name
+    note.write_text("# Acme\n\n## Resumen\n\nTexto.\n\n## Informe\n\nMás.\n", encoding="utf-8")
+    return note, world.copy_to(tmp_path)
+
+
+def valor_pdf(path, keywords=f"valor-note-sha256={'0' * 64}"):
+    import pymupdf
+    with pymupdf.open() as doc:
+        doc.new_page()
+        doc.set_metadata({"keywords": keywords})
+        doc.save(path)
+
+
 def test_the_pdf_never_replaces_the_note_itself(aapl_world, tmp_path, capsys):
-    note = tmp_path / "x.pdf"
-    note.write_text(full_note(aapl_world), encoding="utf-8")
-    run = aapl_world.copy_to(tmp_path)
-    assert main(["render-note", str(note), str(run)], env=env(tmp_path)) == 0
-    assert main(["check-note", str(note), str(run)], env=env(tmp_path)) == 0
+    note, run = lone(aapl_world, tmp_path)
+    os.link(note, tmp_path / "Informe.pdf")  # the note under the name of its output
     before = note.read_bytes()
     code, out = render(note, run, tmp_path, capsys)
-    assert code == 1 and out["error"] == "output_is_note" and note.read_bytes() == before
+    assert code == 1 and out["error"] == "output_is_note"
+    assert note.read_bytes() == before and (tmp_path / "Informe.pdf").exists()
+
+
+def test_two_names_that_differ_only_in_case_are_the_same_output():
+    from valor.cli import _is_note
+    assert _is_note(Path("a/Informe.pdf"), Path("a/INFORME.PDF"))
+    assert not _is_note(Path("a/Informe.pdf"), Path("b/Informe.pdf"))
+    assert not _is_note(Path("a/Informe.pdf"), Path("a/Informe.md"))
+
+
+def test_the_output_name_is_the_name_of_the_note_plus_pdf_unless_it_is_markdown():
+    from valor.cli import _pdf_of
+    assert _pdf_of(Path("d/Apple Inc. 2026")) == Path("d/Apple Inc. 2026.pdf")
+    assert _pdf_of(Path("d/Apple (AAPL) 2026-10-22.md")) == Path("d/Apple (AAPL) 2026-10-22.pdf")
+    assert _pdf_of(Path("d/x.MD")) == Path("d/x.pdf") and _pdf_of(Path("d/x.pdf")) == Path("d/x.pdf.pdf")
+
+
+def foreign(path, kind):
+    import pymupdf
+    if kind == "other_pdf":
+        valor_pdf(path, keywords="informe anual")
+    elif kind == "no_keywords":
+        with pymupdf.open() as doc:
+            doc.new_page()
+            doc.save(path)
+    elif kind == "corrupt":
+        path.write_bytes(b"%PDF-1.7\nnot a pdf at all")
+    elif kind == "text":
+        path.write_text("mis apuntes", encoding="utf-8")
+    elif kind == "directory":
+        path.mkdir()
+        (path / "dentro.txt").write_text("x", encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["other_pdf", "no_keywords", "corrupt", "text", "directory"])
+def test_a_file_valor_did_not_write_is_never_removed_or_replaced(aapl_world, tmp_path, capsys, kind):
+    note, run = lone(aapl_world, tmp_path)
+    target = tmp_path / "Informe.pdf"
+    foreign(target, kind)
+    verdict = tmp_path / "Informe.pdfcheck.json"
+    verdict.write_text("{}", encoding="utf-8")
+    snapshot = target.read_bytes() if target.is_file() else sorted(p.name for p in target.iterdir())
+    code, out = render(note, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "output_not_ours" and verdict.exists()
+    assert (target.read_bytes() if target.is_file() else sorted(p.name for p in target.iterdir())) == snapshot
+
+
+def test_a_link_in_the_place_of_the_output_is_left_alone(aapl_world, tmp_path, capsys):
+    note, run = lone(aapl_world, tmp_path)
+    precious = tmp_path / "precious.pdf"
+    valor_pdf(precious)  # even one of valor's own: the link is not ours to remove
+    (tmp_path / "Informe.pdf").symlink_to(precious)
+    code, out = render(note, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "output_not_ours"
+    assert (tmp_path / "Informe.pdf").is_symlink() and precious.exists()
+
+
+def test_a_dangling_link_in_the_place_of_the_output_is_left_alone(aapl_world, tmp_path, capsys):
+    note, run = lone(aapl_world, tmp_path)
+    (tmp_path / "Informe.pdf").symlink_to(tmp_path / "nowhere.pdf")
+    code, out = render(note, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "output_not_ours" and (tmp_path / "Informe.pdf").is_symlink()
+
+
+def test_a_pdf_valor_wrote_goes_with_its_verdict_when_the_print_is_refused(aapl_world, tmp_path, capsys):
+    note, run = lone(aapl_world, tmp_path)
+    valor_pdf(tmp_path / "Informe.pdf")
+    verdict = tmp_path / "Informe.pdfcheck.json"
+    verdict.write_text("{}", encoding="utf-8")
+    code, out = render(note, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "note_not_checked"
+    assert not (tmp_path / "Informe.pdf").exists() and not verdict.exists()
 
 
 def test_a_refused_reprint_leaves_neither_the_old_pdf_nor_its_verdict(aapl_world, tmp_path, capsys):

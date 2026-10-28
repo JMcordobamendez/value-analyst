@@ -43,7 +43,7 @@ from valor.overrides import (
     overrides_for,
     remove_override,
 )
-from valor.pdfmap import read_page_map
+from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
@@ -780,19 +780,39 @@ def _checked(run_path: Path, text: str) -> None:
                        "`snapshot`): run check-note again before printing")
 
 
+def _pdf_of(note: Path) -> Path:
+    """Where the PDF of a note goes: beside it, ``Name.md`` -> ``Name.pdf``; any other name gets
+    ``.pdf`` added (``Apple Inc. 2026`` -> ``Apple Inc. 2026.pdf``, not ``Apple Inc.pdf``)."""
+    if note.suffix.lower() == ".md":
+        return note.with_suffix(".pdf")
+    return note.with_name(note.name + ".pdf")
+
+
+def _is_note(target: Path, note: Path) -> bool:
+    """Would ``target`` be the note itself: the same file (a link, a hard link) or the same name in the
+    same folder up to case (a folder that does not tell ``Informe.PDF`` from ``Informe.pdf``)."""
+    if target.exists() and note.exists() and os.path.samefile(target, note):
+        return True
+    return (target.parent.resolve() == note.parent.resolve()
+            and target.name.casefold() == note.name.casefold())
+
+
 def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
     """Print the note as a PDF beside it, only if it is the one ``check-note`` passed. The result
     says where the tables landed, so the skill can look at the pages; ``check-pdf`` decides."""
     note, run_path = Path(args.note), Path(args.run)
     run = load_run(run_path)
     text = _read_text(note, "the note")
-    target = note.with_suffix(".pdf")
-    if target.resolve() == note.resolve():
-        raise CliError("output_is_note", f"{note} would be replaced by its own PDF: give the note a "
-                       "name that does not end in .pdf")
+    target = _pdf_of(note)
+    if _is_note(target, note):
+        raise CliError("output_is_note", f"{target} is the note itself: it would be replaced by its own "
+                       "PDF; rename the note")
     verdict = target.with_name(target.stem + ".pdfcheck.json")
-    # A PDF (and the verdict on it) from an earlier print never stays beside a note that is refused,
-    # and the verdict never outlives the PDF it judged.
+    if target.is_symlink() or (target.exists() and not is_valor_pdf(target)):
+        raise CliError("output_not_ours", f"{target} exists and is not a PDF that render-pdf wrote: move "
+                       "it or rename the note; nothing was touched")
+    # A PDF of valor's own (and the verdict on it) from an earlier print never stays beside a note
+    # that is refused, and the verdict never outlives the PDF it judged.
     target.unlink(missing_ok=True)
     verdict.unlink(missing_ok=True)
     _checked(run_path, text)

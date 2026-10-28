@@ -9,6 +9,7 @@ rule about what is right lives here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from valor.pdfreport import HASH_KEY, MARKER
 
@@ -55,3 +56,18 @@ def read_page_map(pdf: bytes) -> PageMap:
                     embedded = False
         meta = doc.metadata or {}
         return PageMap(len(doc), anchors, tuple(landscape), embedded, note_hash_of(meta.get("keywords")))
+
+
+def is_valor_pdf(path: Path) -> bool:
+    """Is ``path`` a regular file that opens as a PDF and carries the hash of a note in its keywords,
+    that is, one that ``render-pdf`` wrote? Anything else (a PDF of someone else, a damaged file, a
+    folder, a link to any of them) is not."""
+    import pymupdf
+
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        with pymupdf.open(path) as doc:
+            return note_hash_of((doc.metadata or {}).get("keywords")) is not None
+    except Exception:  # pymupdf raises its own errors for what is not a PDF
+        return False
