@@ -11360,14 +11360,6 @@ tests = ["tests/test_http.py"]
 note = "the log filter lets the benign names through"
 
 [[mutation]]
-task = "p3-2"
-file = "src/valor/http.py"
-old = '_ENCODED_EQUALS = re.compile(r"%3[dD]")'
-new = '_ENCODED_EQUALS = re.compile(r"(?!)")'
-tests = ["tests/test_http.py"]
-note = "a percent-encoded key is not redacted"
-
-[[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
 old = "if merged and start <= merged[-1][1]:"
@@ -11558,3 +11550,11 @@ old = "            if text.startswith(\"=\", brackets.end()):"
 new = "            if True:"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "a bracketed name without '=' after it is taken as an assignment"
+
+[[mutation]]
+task = "p3-2"
+file = "src/valor/http.py"
+old = "        values += [starts[a] for a in _secret_values(reading, allow) if a < len(reading)]"
+new = "        values += []"
+tests = ["tests/test_http.py"]
+note = "a percent-encoded key is not redacted"

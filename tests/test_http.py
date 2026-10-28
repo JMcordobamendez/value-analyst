@@ -681,6 +681,11 @@ def test_a_bracketed_name_is_a_secret_if_its_base_or_a_part_is(text, expected):
     assert valor_http.redact_url_secrets(text) == expected
 
 
+def test_a_shallow_value_after_a_too_deep_escape_does_not_cut_its_hiding_short():
+    text = "https://x.test/q?a=%252525256b&key=S3&next=%25252525253Fapi_key%25252525253DSUPERSECRET"
+    assert valor_http.redact_url_secrets(text) == "https://x.test/q?a=<redacted>"
+
+
 def _escaped(c, depth, rng):
     """``c`` percent-encoded ``depth`` times, the last escape in upper- or lower-case hex."""
     hexa = f"{ord(c):02X}" if rng.random() < 0.5 else f"{ord(c):02x}"
