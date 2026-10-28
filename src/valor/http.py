@@ -8,7 +8,8 @@ import logging
 import os
 import re
 import time
-from collections.abc import Callable
+from bisect import bisect_left
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -57,7 +58,8 @@ def cache_key(url: str) -> str:
 # closed list of other words (``password``, ``secret``, ``sig``, ``signature``, ``auth``...).
 # A name is a run of name characters (a lone or malformed ``%`` ends it) followed by ``=``, or the part
 # of such a run before each ``%3D`` in it. The text is read as it is and then once per percent-decoding,
-# up to ``_DECODINGS`` times: what any reading shows as a secret is hidden in the text as written.
+# up to ``_DECODINGS`` times: what any reading shows as a secret is hidden in the text as written, up to
+# the first delimiter (``& space " '``) that is one AS WRITTEN, never one that only decoding shows.
 _NAME_RUN = re.compile(r"(?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+")
 _ENCODED_EQUALS = re.compile(r"%3[dD]")
 _ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
@@ -85,7 +87,7 @@ def _is_secret_name(raw_name: str, allow: frozenset[str]) -> bool:
     return name in _SECRET_NAMES or name.endswith(_SECRET_ENDINGS)
 
 
-def _assignments(text: str):
+def _assignments(text: str) -> Iterator[tuple[str, int]]:
     """``(name, start of its value)`` for every ``name=`` and ``name%3D`` in ``text``."""
     for run in _NAME_RUN.finditer(text):
         start, end = run.span()
@@ -96,38 +98,34 @@ def _assignments(text: str):
             yield text[start:end], end + 1
 
 
-def _secret_values(text: str, allow: frozenset[str]):
-    """``(start, end)`` of the value of every secret parameter in ``text``, in increasing order."""
-    end_found = -1  # the first value end at or after the last value start: values never search twice
+def _secret_values(text: str, allow: frozenset[str]) -> Iterator[int]:
+    """Where the value of every secret parameter in ``text`` starts."""
     for name, after in _assignments(text):
-        if not _is_secret_name(name, allow):
-            continue
-        if end_found < after:
-            end = _VALUE_END.search(text, after)
-            end_found = end.start() if end else len(text)
-        if end_found > after:
-            yield after, end_found
+        if _is_secret_name(name, allow):
+            yield after
 
 
-def _decode(text: str, starts: list[int], ends: list[int]) -> tuple[str, list[int], list[int]]:
+def _value_end(delimiters: list[int], start: int, length: int) -> int:
+    """The first delimiter as written at or after ``start`` (``delimiters`` is sorted)."""
+    i = bisect_left(delimiters, start)
+    return delimiters[i] if i < len(delimiters) else length
+
+
+def _decode(text: str, starts: list[int]) -> tuple[str, list[int]]:
     """One percent-decoding of ``text`` (each ``%XX`` is one character), with, for each character of
-    the result, where it starts and ends in the text as written."""
+    the result, where it starts in the text as written."""
     chars: list[str] = []
     new_starts: list[int] = []
-    new_ends: list[int] = []
     pos = 0
     for m in _ESCAPE.finditer(text):
         chars.append(text[pos:m.start()])
         new_starts += starts[pos:m.start()]
-        new_ends += ends[pos:m.start()]
         chars.append(chr(int(m.group()[1:], 16)))
         new_starts.append(starts[m.start()])
-        new_ends.append(ends[m.end() - 1])
         pos = m.end()
     chars.append(text[pos:])
     new_starts += starts[pos:]
-    new_ends += ends[pos:]
-    return "".join(chars), new_starts, new_ends
+    return "".join(chars), new_starts
 
 
 def redact_url_secrets(text: str, *, allow: frozenset[str] = frozenset()) -> str:
@@ -136,17 +134,18 @@ def redact_url_secrets(text: str, *, allow: frozenset[str] = frozenset()) -> str
     times it is percent-encoded. ``allow`` are names (lower-case, without ``_ . -``) that are not to be
     hidden; by default there are none. Where a reading after ``_DECODINGS`` decodings could still be
     decoded again, everything from its first escape on is hidden: too deep to tell, so hide."""
-    spans = list(_secret_values(text, allow))
-    reading, starts, ends = text, list(range(len(text))), list(range(1, len(text) + 1))
+    delimiters = [m.start() for m in _VALUE_END.finditer(text)]  # once: a value never searches again
+    reading, starts = text, list(range(len(text)))
+    values = [after for after in _secret_values(text, allow) if after < len(text)]
     for _ in range(_DECODINGS):
         if not _ESCAPE.search(reading):
             break
-        reading, starts, ends = _decode(reading, starts, ends)
-        spans += [(starts[a], ends[b - 1]) for a, b in _secret_values(reading, allow)]
-    else:
-        deeper = _ESCAPE.search(reading)
-        if deeper:
-            spans.append((starts[deeper.start()], len(text)))
+        reading, starts = _decode(reading, starts)
+        values += [starts[a] for a in _secret_values(reading, allow) if a < len(reading)]
+    spans = [(start, end) for start in values if (end := _value_end(delimiters, start, len(text))) > start]
+    deeper = _ESCAPE.search(reading)  # still escaped after the last decoding: too deep to tell, hide
+    if deeper:
+        spans.append((starts[deeper.start()], len(text)))
     merged: list[list[int]] = []
     for start, end in sorted(spans):
         if merged and start <= merged[-1][1]:

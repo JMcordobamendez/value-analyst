@@ -11378,22 +11378,6 @@ note = "a secret inside a hidden value garbles the text"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "if end_found > after:"
-new = "if True:"
-tests = ["tests/test_http.py"]
-note = "an empty value is reported as redacted"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
-old = "        if end_found < after:"
-new = "        if True:"
-tests = ["tests/test_http.py"]
-note = "the end of a value is searched again for every name inside it: quadratic time"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
 old = "\"auth\", \"authorization\","
 new = "\"auth\","
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
@@ -11458,30 +11442,6 @@ note = "a value encoded four times is hidden with the rest of the text"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "            spans.append((starts[deeper.start()], len(text)))"
-new = "            pass"
-tests = ["tests/test_http.py", "tests/test_snapshots.py"]
-note = "a delimiter encoded too many times lets the secret through"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
-old = "        spans += [(starts[a], ends[b - 1]) for a, b in _secret_values(reading, allow)]"
-new = "        pass"
-tests = ["tests/test_http.py", "tests/test_snapshots.py"]
-note = "a delimiter encoded twice lets the secret through"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
-old = "        new_ends.append(ends[m.end() - 1])"
-new = "        new_ends.append(ends[m.start()])"
-tests = ["tests/test_http.py", "tests/test_snapshots.py"]
-note = "a value found after decoding is hidden only in part"
-
-[[mutation]]
-task = "p3-12"
-file = "src/valor/http.py"
 old = "        new_starts.append(starts[m.start()])"
 new = "        new_starts.append(starts[m.end() - 1])"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
@@ -11510,3 +11470,43 @@ old = "            yield text[start:eq.start()], eq.end()\n            start = e
 new = "            yield text[start:eq.start()], eq.end()"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "the name before a second %3D starts at the run"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "(end := _value_end(delimiters, start, len(text))) > start]"
+new = "(end := _value_end(delimiters, start, len(text))) >= start]"
+tests = ["tests/test_http.py"]
+note = "an empty value is reported as redacted"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "    spans = [(start, end) for start in values if (end := _value_end(delimiters, start, len(text))) > start]"
+new = "    spans = [(start, end) for start in values if (end := (m.start() if (m := _VALUE_END.search(text, start)) else len(text))) > start]"
+tests = ["tests/test_http.py"]
+note = "the end of a value is searched again for every name inside it: quadratic time"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "        spans.append((starts[deeper.start()], len(text)))"
+new = "        pass"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a delimiter encoded too many times lets the secret through"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "        values += [starts[a] for a in _secret_values(reading, allow) if a < len(reading)]"
+new = "        pass"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a delimiter encoded twice lets the secret through"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "    values = [after for after in _secret_values(text, allow) if after < len(text)]"
+new = "    values = []"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a value as written is only found once decoded"
