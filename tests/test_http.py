@@ -628,16 +628,62 @@ def test_twenty_thousand_characters_of_any_shape_take_no_time(filler):
     assert time.perf_counter() - start < 2.0
 
 
-def test_the_end_of_a_value_is_looked_for_once_per_value_not_once_per_name_in_it(monkeypatch):
+def test_the_ends_of_the_values_are_looked_for_once_not_once_per_name(monkeypatch):
     real = valor_http._VALUE_END
-    searched = []
+    scans = []
 
     class Counting:
-        def search(self, text, pos):
-            searched.append(pos)
-            return real.search(text, pos)
+        def search(self, text, *pos):
+            scans.append("search")
+            return real.search(text, *pos)
+
+        def finditer(self, text, *pos):
+            scans.append("finditer")
+            return real.finditer(text, *pos)
 
     monkeypatch.setattr(valor_http, "_VALUE_END", Counting())
     text = "https://x.test/q?" + "key=" * 5_000 + "&b=2"  # 5,000 names, one value: linear, not quadratic
     assert valor_http.redact_url_secrets(text) == "https://x.test/q?key=<redacted>&b=2"
-    assert len(searched) == 1
+    assert scans == ["finditer"]
+
+
+@pytest.mark.parametrize("url", LEAKY_URLS)
+def test_the_real_httpx_log_line_hides_a_secret_behind_any_encoding(caplog, url):
+    valor_http.silence_http_logging()
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        _get(url)
+    assert "HTTP Request: GET https://e.com/doc" in caplog.text
+    assert "SUPERSECRET" not in caplog.text
+
+
+# ---- round 5: a value ends at the first delimiter AS WRITTEN, whatever reading showed its name ------
+
+@pytest.mark.parametrize("text, expected", [
+    ("https://x.test/q?api_key%253Dab%20S3&z=1", "https://x.test/q?api_key%253D<redacted>&z=1"),
+    ("https://x.test/q?api_ke%2579=ab%22S3", "https://x.test/q?api_ke%2579=<redacted>"),
+    ("https://x.test/q?sig%253D%0AS3&z=1", "https://x.test/q?sig%253D<redacted>&z=1"),
+    ("https://x.test/q?key%253D&z=1", "https://x.test/q?key%253D&z=1"),  # empty: nothing to hide
+])
+def test_a_value_ends_at_a_delimiter_as_written(text, expected):
+    assert valor_http.redact_url_secrets(text) == expected
+
+
+def _escaped(c, depth, rng):
+    """``c`` percent-encoded ``depth`` times, the last escape in upper- or lower-case hex."""
+    hexa = f"{ord(c):02X}" if rng.random() < 0.5 else f"{ord(c):02x}"
+    return c if depth == 0 else "%" + "25" * (depth - 1) + hexa
+
+
+@pytest.mark.parametrize("allow", [frozenset(), valor_http.BENIGN_PARAMETERS])
+def test_no_mix_of_encoding_depths_lets_a_secret_through(allow):
+    rng = random.Random(51)
+    for _ in range(4000):
+        name = "".join(_escaped(c, rng.randint(0, 4), rng) for c in rng.choice(SECRET_NAMES))
+        equals = _escaped("=", rng.randint(0, 3), rng)
+        delimiter = _escaped(rng.choice(" &\"'\n\xa0#"), rng.randint(1, 4), rng)
+        value = rng.choice(["", "ab"]) + delimiter + "SUPERSECRET"
+        text = rng.choice(["https://e.com/q?", "https://e.com/q?next=", "https://e.com/q?x=1&"])
+        text += name + equals + value + rng.choice(["", "&z=1", " \"HTTP/1.1 200 OK\""])
+        assert not _shows(valor_http.redact_url_secrets(text, allow=allow)), text
+        if not allow:
+            assert not _shows(_filtered(text)), text
