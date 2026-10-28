@@ -57,10 +57,15 @@ def cache_key(url: str) -> str:
 # ``subscription_key``, ``csrf_token``, ``x-functions-key``...), whoever invented it. On top of that, a
 # closed list of other words (``password``, ``secret``, ``sig``, ``signature``, ``auth``...).
 # A name is a run of name characters (a lone or malformed ``%`` ends it) followed by ``=``, or the part
-# of such a run before each ``%3D`` in it. The text is read as it is and then once per percent-decoding,
-# up to ``_DECODINGS`` times: what any reading shows as a secret is hidden in the text as written, up to
-# the first delimiter (``& space " '``) that is one AS WRITTEN, never one that only decoding shows.
+# of such a run before each ``%3D`` in it; a run may carry bracketed parts (``filter[api_key]=``,
+# ``token[]=``), and the name is a secret if its base or any part is. The text is read as it is and then
+# once per percent-decoding, up to ``_DECODINGS`` times: what any reading shows as a secret is hidden in
+# the text as written, up to the first delimiter (``& space " '``) that is one AS WRITTEN, never one
+# that only decoding shows. Out of scope, because no reading turns them into ``=``: HTML entities
+# (``&#61;``), ``%u003d``, a full-width ``=``, and the colon form ``api_key:S``.
 _NAME_RUN = re.compile(r"(?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+")
+_BRACKETS = re.compile(r"(?:\[[^\[\]=&\s\"']*\])+")
+_BRACKET_PART = re.compile(r"\[([^\[\]]*)\]")
 _ENCODED_EQUALS = re.compile(r"%3[dD]")
 _ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
 _VALUE_END = re.compile(r"[&\s\"']")
@@ -87,21 +92,26 @@ def _is_secret_name(raw_name: str, allow: frozenset[str]) -> bool:
     return name in _SECRET_NAMES or name.endswith(_SECRET_ENDINGS)
 
 
-def _assignments(text: str) -> Iterator[tuple[str, int]]:
-    """``(name, start of its value)`` for every ``name=`` and ``name%3D`` in ``text``."""
+def _assignments(text: str) -> Iterator[tuple[list[str], int]]:
+    """``(names, start of its value)`` for every ``name=`` and ``name%3D`` in ``text``; ``names`` is the
+    name and, for ``name[a][b]=``, its bracketed parts too."""
     for run in _NAME_RUN.finditer(text):
         start, end = run.span()
         for eq in _ENCODED_EQUALS.finditer(text, start, end):
-            yield text[start:eq.start()], eq.end()
+            yield [text[start:eq.start()]], eq.end()
             start = eq.end()
         if text.startswith("=", end):
-            yield text[start:end], end + 1
+            yield [text[start:end]], end + 1
+        elif text.startswith("[", end) and (brackets := _BRACKETS.match(text, end)):
+            if text.startswith("=", brackets.end()):  # ``[...]%3D`` is read once decoded
+                parts = _BRACKET_PART.findall(text, end, brackets.end())
+                yield [text[start:end], *parts], brackets.end() + 1
 
 
 def _secret_values(text: str, allow: frozenset[str]) -> Iterator[int]:
     """Where the value of every secret parameter in ``text`` starts."""
-    for name, after in _assignments(text):
-        if _is_secret_name(name, allow):
+    for names, after in _assignments(text):
+        if any(_is_secret_name(name, allow) for name in names):
             yield after
 
 
@@ -133,7 +143,9 @@ def redact_url_secrets(text: str, *, allow: frozenset[str] = frozenset()) -> str
     wherever a URL appears in it (query, fragment, or inside another parameter's value), however many
     times it is percent-encoded. ``allow`` are names (lower-case, without ``_ . -``) that are not to be
     hidden; by default there are none. Where a reading after ``_DECODINGS`` decodings could still be
-    decoded again, everything from its first escape on is hidden: too deep to tell, so hide."""
+    decoded again, everything from its first escape on is hidden: too deep to tell, so hide. Bracketed
+    names (``token[]=``, ``filter[api_key]=``) are read too. Out of scope: HTML entities (``&#61;``),
+    ``%u003d``, a full-width ``=`` and ``api_key:S``."""
     delimiters = [m.start() for m in _VALUE_END.finditer(text)]  # once: a value never searches again
     reading, starts = text, list(range(len(text)))
     values = [after for after in _secret_values(text, allow) if after < len(text)]
