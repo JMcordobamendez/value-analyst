@@ -618,7 +618,7 @@ def test_no_encoding_of_a_secret_parameter_lets_its_value_through(allow):
 
 
 @pytest.mark.parametrize("filler", ["key=", "%3D", "a%3D", "key%3D", "a%253D", "%25", "%2525", "%",
-                                    "key=&", "%41%4", "a=", "%253Fkey%253D"])
+                                    "key=&", "%41%4", "a=", "%253Fkey%253D", "a[", "k[a]", "[a]="])
 def test_twenty_thousand_characters_of_any_shape_take_no_time(filler):
     import time
 
@@ -669,6 +669,18 @@ def test_a_value_ends_at_a_delimiter_as_written(text, expected):
     assert valor_http.redact_url_secrets(text) == expected
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("https://x.test/q?token[]=S3&z=1", "https://x.test/q?token[]=<redacted>&z=1"),
+    ("https://x.test/q?filter[api_key]=S3&z=1", "https://x.test/q?filter[api_key]=<redacted>&z=1"),
+    ("https://x.test/q?filter[name]=S3&z=1", "https://x.test/q?filter[name]=S3&z=1"),
+    ("https://x.test/q?token[a]bc&z=1", "https://x.test/q?token[a]bc&z=1"),  # no '=': no assignment
+    ("https://x.test/q?filter%5Bapi_key%5D=S3&z=1", "https://x.test/q?filter%5Bapi_key%5D=<redacted>&z=1"),
+    ("https://x.test/q?a[key]%3DS3&z=1", "https://x.test/q?a[key]%3D<redacted>&z=1"),
+])
+def test_a_bracketed_name_is_a_secret_if_its_base_or_a_part_is(text, expected):
+    assert valor_http.redact_url_secrets(text) == expected
+
+
 def _escaped(c, depth, rng):
     """``c`` percent-encoded ``depth`` times, the last escape in upper- or lower-case hex."""
     hexa = f"{ord(c):02X}" if rng.random() < 0.5 else f"{ord(c):02x}"
@@ -680,6 +692,8 @@ def test_no_mix_of_encoding_depths_lets_a_secret_through(allow):
     rng = random.Random(51)
     for _ in range(4000):
         name = "".join(_escaped(c, rng.randint(0, 4), rng) for c in rng.choice(SECRET_NAMES))
+        if rng.random() < 0.2:
+            name += rng.choice(["[]", "[0]", "%5B%5D", "%255B0%255D"])
         equals = _escaped("=", rng.randint(0, 3), rng)
         delimiter = _escaped(rng.choice(" &\"'\n\xa0#"), rng.randint(1, 4), rng)
         value = rng.choice(["", "ab"]) + delimiter + "SUPERSECRET"

@@ -8553,8 +8553,8 @@ note = "a shorter value inside a hidden one cuts the hiding short"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/http.py"
-old = "            yield text[start:eq.start()], eq.end()\n            start = eq.end()"
-new = "            yield text[start:eq.start()], eq.end()"
+old = "            yield [text[start:eq.start()]], eq.end()\n            start = eq.end()"
+new = "            yield [text[start:eq.start()]], eq.end()"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "the name before a second %3D starts at the run"
 
@@ -8573,3 +8573,35 @@ old = "for a in _secret_values(reading, allow) if"
 new = "for a in _secret_values(reading, frozenset()) if"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "a benign name inside a nested URL is hidden"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "elif text.startswith(\"[\", end) and (brackets := _BRACKETS.match(text, end)):"
+new = "elif False:"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a bracketed name is not read"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "                yield [text[start:end], *parts], brackets.end() + 1"
+new = "                yield [text[start:end]], brackets.end() + 1"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "the parts inside the brackets are not looked at"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "if any(_is_secret_name(name, allow) for name in names):"
+new = "if _is_secret_name(names[-1], allow):"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "the base of a bracketed name is not looked at"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "            if text.startswith(\"=\", brackets.end()):"
+new = "            if True:"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a bracketed name without '=' after it is taken as an assignment"
