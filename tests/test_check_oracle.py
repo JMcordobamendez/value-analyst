@@ -51,6 +51,35 @@ def test_printed_numbers_of_each_snippet_are_those_of_the_real_pdf(snippet):
     assert printed_numbers(note) == pdf_numbers(note)
 
 
+# m-11: PyMuPDF reads a .notdef box back as U+0000, which the tokenizer drops, so comparing numbers
+# would glue the digits again. The oracle here is where the glyphs stand: a line break or a gap between
+# the 0 and the 3 is two numbers on the page, and two numbers to the tokenizer.
+BETWEEN = ["\u200b", "\u2060", "\u00ad", "\ufeff", "\x01", "\x0b", "\x0c", "\x1f", "\x7f", "\x85",
+           "\x9f", "\u2028", "\u2029", "\u115f", "\u1160", "\u3164", "\uffa0", " "]
+
+
+def pdf_parts(between):
+    """Whether the real PDF of ``En 20<between>30,`` shows 20 and 30 apart: on two lines, or with a gap
+    of a point or more between the 0 and the 3."""
+    pymupdf = pytest.importorskip("pymupdf")
+    from valor.pdfreport import render_pdf
+    note = f"# Acme\n\n## Resumen\n\nHola.\n\n## Informe\n\nEn 20{between}30, la empresa ganó.\n"
+    with pymupdf.open(stream=render_pdf(note, {"company": "Acme", "as_of": "2026-10-22"})) as document:
+        for page in document:
+            for block in page.get_text("rawdict")["blocks"]:
+                for line in block.get("lines", []):
+                    chars = [c for span in line["spans"] for c in span["chars"]]
+                    if "".join(c["c"] for c in chars).startswith("En 20"):
+                        three = next((c for c in chars[5:] if c["c"] == "3"), None)
+                        return three is None or three["bbox"][0] - chars[4]["bbox"][2] >= 1
+    raise AssertionError("the line is not in the PDF")
+
+
+@pytest.mark.parametrize("between", BETWEEN)
+def test_the_tokenizer_parts_two_digits_where_the_real_pdf_draws_something_between_them(between):
+    assert (len(numeric_tokens(f"En 20{between}30, la empresa ganó.")) == 2) is pdf_parts(between)
+
+
 # ---- m-2: what a hostile note costs is what its length costs -------------------------------------
 
 BIG = {"backticks": 32000}  # a cheap part needs more of it before a quadratic path shows
