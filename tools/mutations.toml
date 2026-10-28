@@ -8557,3 +8557,19 @@ old = "            yield text[start:eq.start()], eq.end()\n            start = e
 new = "            yield text[start:eq.start()], eq.end()"
 tests = ["tests/test_http.py", "tests/test_snapshots.py"]
 note = "the name before a second %3D starts at the run"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "_ESCAPE = re.compile(r\"%[0-9A-Fa-f]{2}\")"
+new = "_ESCAPE = re.compile(r\"%[0-9A-F]{2}\")"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a lower-case escape left after the last decoding is not hidden"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = "for a in _secret_values(reading, allow) if"
+new = "for a in _secret_values(reading, frozenset()) if"
+tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+note = "a benign name inside a nested URL is hidden"

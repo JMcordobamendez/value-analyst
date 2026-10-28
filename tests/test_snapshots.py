@@ -452,3 +452,8 @@ def test_the_lock_of_a_run_is_the_one_of_its_resolved_path(tmp_path):
 def test_the_url_kept_hides_a_secret_behind_any_encoding(url):
     kept = check_url(url)
     assert "SUPERSECRET" not in kept and "<redacted>" in kept and kept.startswith("https://e.com/doc")
+
+
+def test_a_benign_name_inside_a_nested_url_is_left_alone():
+    url = "https://e.com/go?next=https%3A%2F%2Fa.b%2F%3Fsortkey%3Dasc%26p%3D2"
+    assert check_url(url) == url
