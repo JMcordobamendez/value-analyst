@@ -10422,3 +10422,19 @@ old = '            if not placed and any(numeric(c) for c in leaf.text):'
 new = '            if not placed:'
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "a part with no digit that cannot be placed is a finding (m-6 f)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        for url in AUTOLINK_URL.finditer(body, a, b):'
+new = '        for url in re.compile(r"[^<>]+").finditer(body, a, b):'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "an autolink claims all of its span, blanks included, and frees the figure inside it (N4-1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = 'AUTOLINK_URL = re.compile(URL.pattern, re.I)'
+new = 'AUTOLINK_URL = re.compile(URL.pattern)'
+tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
+note = "an autolink in capitals is not an address (N4-1)"

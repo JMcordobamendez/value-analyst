@@ -330,6 +330,20 @@ def test_a_plain_url_ends_at_a_character_the_pdf_draws_blank(blank):
     assert flagged(f"Ventas https://a.example/x{blank}4500 M€ en total.\n") == ["4500"]
 
 
+# N4-1: an autolink claims only what a plain URL claims, so a blank inside it ends the address there
+def test_an_autolink_with_a_no_break_space_frees_no_figure():
+    assert flagged("Las ventas fueron <https://a.example/\u00a04500\u00a0M€> hoy.\n") == ["4500"]
+
+
+@pytest.mark.parametrize("blank", ["\u00a0", "\u202f", "\u2003", "\u3000", "\u2800", "\u3164"])
+def test_an_autolink_ends_at_a_character_the_pdf_draws_blank(blank):
+    assert flagged(f"Ventas <https://a.example/x{blank}4500{blank}M€> en total.\n") == ["4500"]
+
+
+def test_an_autolink_still_holds_its_ascii_digits():
+    assert check_note("Ver <https://a.example/v1/2024/45?a=1&b=2#x-3> hoy.\n", run()).ok
+
+
 def test_a_plain_url_still_holds_its_ascii_digits():
     assert check_note("Ver https://a.example/v1/2024/45?a=1&b=2#x-3 hoy.\n", run()).ok
 

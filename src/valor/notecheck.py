@@ -67,6 +67,7 @@ COMMENT = re.compile(r"<!--.*?-->", re.S)
 # A plain URL is printable ASCII: it ends at the first other character, so nothing the PDF draws blank
 # (U+2800, the Hangul fillers) or as nothing can stretch it over the figure after it.
 URL = re.compile(r"https?://(?:(?![)\]>])[!-~])+")
+AUTOLINK_URL = re.compile(URL.pattern, re.I)  # an autolink's scheme may be in capitals
 SENTENCE_END = re.compile(r"[.!?](?=\s)")
 NET_PREFIX = "Caja neta"
 IMAGE = re.compile(r"!\[[^\]\n]*\](?:\(|\[)")  # ![alt](url) and ![alt][ref]
@@ -383,8 +384,9 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
     owner = [live.owner[at] if at is not None else None for at in view.origin]
     claims = live.claims
     for a, b in view.autolinks:  # the digits of an address are not a figure (Task 15 reads them)
-        claims += 1
-        owner[a:b] = [claims] * (b - a)
+        for url in AUTOLINK_URL.finditer(body, a, b):  # as much of it as a plain URL would hold (N4-1)
+            claims += 1
+            owner[url.start():url.end()] = [claims] * (url.end() - url.start())
     for a, b in view.prose:
         for url in URL.finditer(body, a, b):
             claims += 1
