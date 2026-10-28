@@ -248,16 +248,19 @@ def test_a_year_may_be_followed_by_an_aside_that_opens_with_a_figure(text, year)
     assert numeric_tokens(text)[0].is_year is year
 
 
-@pytest.mark.parametrize("separator", ["\r", "\x0c", "\x0b", "\x85", "\u2028", "\u2029", "\x1c", "\x00"])
+@pytest.mark.parametrize("separator", ["\r", "\x0c", "\x0b", "\x85", "\u2028", "\u2029", "\x1c", "\x00",
+                                       "\x7f", "\u3164", "\uffa0"])
 def test_a_line_separator_or_a_control_character_does_not_part_a_number_from_its_unit(separator):
     (token,) = numeric_tokens(f"Deuda 2050{separator}M€.")
     assert not token.is_year and token.unit == "M€"
 
 
-@pytest.mark.parametrize("separator", ["\x0c", "\x0b", "\x85", "\u2028", "\u2029", "\x1c"])
-def test_a_line_separator_that_the_pdf_prints_as_nothing_glues_the_digits_it_parts(separator):
-    # the printer shows these as a glyph of no width (PyMuPDF reads it back as \x00): 20002000
-    assert [t.text for t in numeric_tokens(f"Ventas 2000{separator}2000 hoy.")] == ["20002000"]
+# m-11: the PDF draws a control character as a .notdef box wider than a space, a line or paragraph
+# separator as a line break, and a Hangul filler as a blank: the digits on either side are two numbers
+@pytest.mark.parametrize("separator", ["\x01", "\x0c", "\x0b", "\x1c", "\x1f", "\x7f", "\x85", "\x9f",
+                                       "\u2028", "\u2029", "\u115f", "\u1160", "\u3164", "\uffa0"])
+def test_a_character_the_pdf_draws_as_a_box_a_break_or_a_blank_parts_the_digits(separator):
+    assert [t.text for t in numeric_tokens(f"Ventas 2000{separator}2000 hoy.")] == ["2000", "2000"]
 
 
 def test_a_carriage_return_is_a_line_end():
@@ -271,7 +274,7 @@ def test_an_en_or_em_dash_before_a_number_is_its_sign(dash):
 
 
 @pytest.mark.parametrize("ignorable", ["\u034f", "\ufe00", "\ufe0f", "\u180b", "\u180d", "\u17b4",
-                                       "\u17b5", "\U000e0100", "\u115f", "\u3164", "\uffa0", "\u2065",
+                                       "\u17b5", "\U000e0100", "\u2065",
                                        "\u202e", "\u2066", "\u2069", "\u200e", "\u200f", "\u061c"])
 def test_a_default_ignorable_or_bidi_character_between_digits_glues_them(ignorable):
     assert [t.text for t in numeric_tokens(f"Ventas 2000{ignorable}2000 hoy.")] == ["20002000"]

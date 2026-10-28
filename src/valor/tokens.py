@@ -69,11 +69,14 @@ NEGATIVE = "-−–—"
 THOUSANDS = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
 KEEP = frozenset("ºª")  # the ordinal marks: NFKC would make them the letters o and a
 # Default_Ignorable_Code_Point (Unicode DerivedCoreProperties) beyond the format characters: nothing is
-# drawn for them, so the digits on either side are printed side by side.
-IGNORABLE = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5),
-             (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164),
-             (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3),
+# drawn for them, so the digits on either side are printed side by side. The Hangul fillers are not here:
+# the PDF draws them as a blank (m-11).
+IGNORABLE = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x17B4, 0x17B5),
+             (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F),
+             (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3),
              (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
+# What the PDF draws between two digits and so parts them: a Hangul filler is a blank (m-11).
+BLANKS = frozenset("\u115f\u1160\u3164\uffa0")
 # What may follow a year: the end of its line, a closing mark, a range to another number, or one of these
 # words. Anything else after four bare digits (``2050 pesos``, ``2050 filiales``) leaves them a number.
 CLOSERS = frozenset(".,;:)]}!?»”’\"'…")
@@ -91,9 +94,11 @@ def normalise(text: str) -> tuple[str, list[int]]:
     """``text`` as a reader sees its digits, and for each character of it the index of ``text`` it comes
     from. NFKC (``⁴⁵``, ``④``, ``１２`` are digits; ``½`` is ``1⁄2``), any other digit or numeric
     character as its digit, every space as a space, a carriage return as a line end, and no invisible
-    character: no format or control character, no line or paragraph separator, nothing that Unicode
-    says is ignorable by default. The printer draws those as nothing, so the digits around them are
-    read joined, as the page shows them (``2000\u034f2000`` is 20002000, ``2050\x0cM€`` is 2050M€)."""
+    character: no format character, nothing that Unicode says is ignorable by default. The printer draws
+    those as nothing, so the digits around them are read joined, as the page shows them
+    (``2000\u034f2000`` is 20002000). A control character (C0, DEL, C1), a line or paragraph separator
+    and a Hangul filler are a space: the PDF draws a box, a line break or a blank there, so
+    ``20\x0130`` is 20 and 30, as the page shows them (m-11)."""
     out: list[str] = []
     origin: list[int] = []
     for i, c in enumerate(text):
@@ -101,7 +106,7 @@ def normalise(text: str) -> tuple[str, list[int]]:
             if c == "\r":
                 c = "\n"
             elif c < " " and c not in "\t\n" or c == "\x7f":
-                continue
+                c = " "
             out.append(c)
             origin.append(i)
             continue
@@ -109,9 +114,9 @@ def normalise(text: str) -> tuple[str, list[int]]:
             continue
         for ch in c if c in KEEP else unicodedata.normalize("NFKC", c):
             category = unicodedata.category(ch)
-            if category in ("Cf", "Cc", "Zl", "Zp") or _ignorable(ch):
+            if category == "Cf" or _ignorable(ch):
                 continue
-            if category == "Zs":
+            if category in ("Zs", "Cc", "Zl", "Zp") or ch in BLANKS:
                 ch = " "
             elif category == "Nd":
                 ch = str(unicodedata.decimal(ch))

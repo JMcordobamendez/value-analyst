@@ -8186,8 +8186,8 @@ note = "a currency before a number does not keep it from being a year"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/tokens.py"
-old = "if category in (\"Cf\", \"Cc\", \"Zl\", \"Zp\") or _ignorable(ch):"
-new = "if category in (\"Cc\", \"Zl\", \"Zp\") or _ignorable(ch):"
+old = "if category == \"Cf\" or _ignorable(ch):"
+new = "if _ignorable(ch):"
 tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
 note = "an invisible format character that is not ignorable by default parts two runs of digits"
 
@@ -10157,7 +10157,7 @@ file = "src/valor/tokens.py"
 old = "            elif c < \" \" and c not in \"\\t\\n\" or c == \"\\x7f\":\n"
 new = "            elif False:\n"
 tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
-note = "a control character parts two runs of digits"
+note = "an ASCII control character is kept as it is, not as a space: it parts a number from its unit"
 
 [[mutation]]
 task = "p3-11"
@@ -10438,3 +10438,35 @@ old = 'AUTOLINK_URL = re.compile(URL.pattern, re.I)'
 new = 'AUTOLINK_URL = re.compile(URL.pattern)'
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "an autolink in capitals is not an address (N4-1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = "elif c < \" \" and c not in \"\\t\\n\" or c == \"\\x7f\":\n                c = \" \""
+new = "elif c < \" \" and c not in \"\\t\\n\" or c == \"\\x7f\":\n                continue"
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "an ASCII control character the PDF draws as a box glues the digits it parts (m-11)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = '            if category == "Cf" or _ignorable(ch):'
+new = '            if category in ("Cf", "Cc", "Zl", "Zp") or _ignorable(ch):'
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a C1 control or a line separator the PDF draws as a box or a break glues the digits it parts (m-11)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = '            if category == "Cf" or _ignorable(ch):'
+new = '            if category == "Cf" or _ignorable(ch) or ch in BLANKS:'
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a Hangul filler the PDF draws as a blank glues the digits it parts (m-11)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = '("Zs", "Cc", "Zl", "Zp") or ch in BLANKS:'
+new = '("Zs", "Cc", "Zl", "Zp"):'
+tests = ["tests/test_tokens.py", "tests/test_check_printed.py"]
+note = "a Hangul filler is kept as a letter, not a space: it parts a number from its unit (m-11)"

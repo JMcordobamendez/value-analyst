@@ -348,6 +348,17 @@ def test_a_plain_url_still_holds_its_ascii_digits():
     assert check_note("Ver https://a.example/v1/2024/45?a=1&b=2#x-3 hoy.\n", run()).ok
 
 
+# m-11: the PDF prints 20 and 30 apart (a box, a line break, a blank), so «2030» is no year to free them
+@pytest.mark.parametrize("parter", ["\x01", "\x0b", "\x0c", "\x1f", "\x7f", "\x85", "\x9f", "\u2028",
+                                    "\u2029", "\u115f", "\u1160", "\u3164", "\uffa0"])
+def test_a_character_the_pdf_draws_between_two_digits_leaves_two_numbers(parter):
+    assert flagged(f"En 20{parter}30, la empresa ganó.\n") == ["20", "30"]
+
+
+def test_an_invisible_character_still_glues_a_year():
+    assert check_note("En 20\u200b30, la empresa ganó.\n", run()).ok
+
+
 SYMBOL_DIGITS = [chr(c) for c in range(0x80, 0x110000)
                  if unicodedata.category(chr(c)) == "So"
                  and any(d.isdecimal() for d in unicodedata.normalize("NFKC", chr(c)))]
