@@ -457,3 +457,8 @@ def test_the_url_kept_hides_a_secret_behind_any_encoding(url):
 def test_a_benign_name_inside_a_nested_url_is_left_alone():
     url = "https://e.com/go?next=https%3A%2F%2Fa.b%2F%3Fsortkey%3Dasc%26p%3D2"
     assert check_url(url) == url
+
+
+def test_a_benign_name_behind_an_escape_as_written_is_left_alone():
+    url = "https://e.com/p?ref=%3Fsortkey=asc&x=1"
+    assert check_url(url) == url

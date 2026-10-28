@@ -6218,8 +6218,8 @@ note = "a key parameter is not redacted"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = '_ENCODED_EQUALS = re.compile(r"%3[dD]")'
-new = '_ENCODED_EQUALS = re.compile(r"(?!)")'
+old = "        values += [starts[a] for a in _secret_values(reading, allow) if a < len(reading)]"
+new = "        values += []"
 tests = ["tests/test_http.py"]
 note = "a percent-encoded key is not redacted"
 
