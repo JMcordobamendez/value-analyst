@@ -663,6 +663,7 @@ def test_the_real_httpx_log_line_hides_a_secret_behind_any_encoding(caplog, url)
     ("https://x.test/q?api_ke%2579=ab%22S3", "https://x.test/q?api_ke%2579=<redacted>"),
     ("https://x.test/q?sig%253D%0AS3&z=1", "https://x.test/q?sig%253D<redacted>&z=1"),
     ("https://x.test/q?key%253D&z=1", "https://x.test/q?key%253D&z=1"),  # empty: nothing to hide
+    ("https://x.test/q?a=%252525256bS3", "https://x.test/q?a=<redacted>"),  # lower-case hex, too deep
 ])
 def test_a_value_ends_at_a_delimiter_as_written(text, expected):
     assert valor_http.redact_url_secrets(text) == expected
