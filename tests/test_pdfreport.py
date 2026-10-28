@@ -278,13 +278,13 @@ def test_a_font_that_is_not_embedded_is_seen_as_such():
 # ---- round 1 of the review: comments, markers, fetcher, summary -------------------------------
 
 
-def test_a_comment_that_crosses_a_table_block_is_removed_with_the_table_and_its_digits():
+def test_a_comment_that_swallows_an_engine_table_is_refused_not_printed_without_it():
     from valor.pdfreport import strip_comments
     text = note("Antes.\n\n<!-- nota privada con 99,9 M USD\n\n" + block("t", 2) + "\n\nfin -->\n\nDespués.")
-    stripped = strip_comments(text)
-    assert "99,9" not in stripped and "valor-table" not in stripped
-    assert "Antes." in stripped and "Después." in stripped
-    assert "99,9" not in build_html(text, RUN)
+    for call in (strip_comments, lambda t: build_html(t, RUN)):
+        with pytest.raises(PdfError) as raised:
+            call(text)
+        assert raised.value.code == "table_in_comment"
 
 
 def test_a_comment_that_crosses_the_summary_report_boundary_prints_nothing_of_it():
@@ -307,9 +307,10 @@ def test_a_comment_without_its_closing_mark_is_refused_not_printed():
 
 def test_strip_comments_keeps_the_table_blocks_that_are_not_inside_a_comment():
     from valor.pdfreport import strip_comments
-    text = note("Va <!-- fuera --> bien.\n\n" + block("t", 2))
+    text = note(block("u", 2) + "\n\nVa <!-- fuera --> bien.\n\n" + block("t", 2))
     stripped = strip_comments(text)
-    assert "<!-- valor-table:t -->" in stripped and "fuera" not in stripped
+    assert "<!-- valor-table:t -->" in stripped and "<!-- valor-table:u -->" in stripped
+    assert "fuera" not in stripped
     assert strip_comments(stripped) == stripped
 
 
@@ -375,3 +376,109 @@ def test_the_first_appearance_of_a_marker_is_the_page_it_is_on():
     pdf = doc.tobytes()
     doc.close()
     assert read_page_map(pdf).anchors[("T", "t", "start")] == 1
+
+
+# ---- round 2 of the review ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("forged", ["⟦**T**:t:start⟧", "⟦*T*:t:end⟧", "⟦T<!-- x -->:t:start⟧", "⟧", "⟦"])
+def test_the_anchor_brackets_are_refused_wherever_and_however_they_are_written(forged):
+    with pytest.raises(PdfError) as raised:
+        build_html(note(f"Texto {forged} más."), RUN)
+    assert raised.value.code == "reserved_marker"
+
+
+def test_inline_code_made_of_three_backticks_is_not_a_fence():
+    text = "# Acme\n\n## Resumen\n\n```x``` aquí.\n\n## Informe\n\ncuerpo\n"
+    summary, report = split_summary(text)
+    assert "```x```" in summary and report.startswith("## Informe")
+
+
+def test_a_fence_is_closed_only_by_its_own_kind_bare_and_at_most_three_spaces_in():
+    def split(*lines):
+        return split_summary("## Resumen\n\n" + "\n".join(lines) + "\n\nfin\n\n## Informe\n\ncuerpo\n")
+
+    for fence_lines in (
+            ("```", "~~~", "## dentro", "```"),            # tildes do not close backticks
+            ("```", "```python", "## dentro", "```"),      # a closing fence has no info string
+            ("```", "    ```", "## dentro", "```")):       # four spaces in is code, not a fence
+        summary, report = split(*fence_lines)
+        assert "## dentro" in summary and report.startswith("## Informe"), fence_lines
+    summary, report = split("    ```", "## fuera")  # four spaces in does not open one either
+    assert report.startswith("## fuera")
+
+
+def test_css_strings_lose_every_line_end():
+    from valor.pdfreport import css_string
+    assert css_string("A\rB\fC\nD") == '"A B C D"'
+
+
+def test_a_hostile_note_does_not_take_quadratic_time():
+    import time
+
+    from valor.pdfreport import strip_comments
+    for hostile in ("<!-- valor-table:a -->\n" * 20000, "<!-- 5\n" * 20000):
+        start = time.perf_counter()
+        try:
+            strip_comments(hostile)
+        except PdfError:
+            pass
+        assert len(pieces(hostile)) <= 1
+        assert time.perf_counter() - start < 5  # the quadratic version took half a minute
+
+
+def _old_blocks(text):
+    from valor.notes import TABLE_BLOCK
+    return [(m.start(), m.end(), m[1]) for m in TABLE_BLOCK.finditer(text)]
+
+
+def _old_strip(text):
+    """The first version: regular expressions, quadratic on hostile notes, the same on any other."""
+    import re
+    live = list(text)
+    blocks = _old_blocks(text)
+    for start, end, _ in blocks:
+        for i in range(start, end):
+            live[i] = " "
+    blanked = "".join(live)
+    comment = re.compile(r"<!--.*?-->", re.S)
+    out, last = [], 0
+    for c in comment.finditer(blanked):
+        if any(c.start() <= s and e <= c.end() for s, e, _ in blocks):
+            return "table_in_comment"
+        out.append(text[last:c.start()])
+        last = c.end()
+    out.append(text[last:])
+    if "<!--" in comment.sub("", blanked):
+        return "unclosed_comment"
+    return "".join(out)
+
+
+def test_the_linear_scanners_give_what_the_regular_expressions_gave():
+    import random
+
+    from valor.pdfreport import strip_comments
+    rng = random.Random(20261024)
+    tokens = ["<!--", "-->", "\n", "\n", "<!-- valor-table:a -->", "<!-- /valor-table:a -->",
+              "<!-- valor-table:b -->", "<!-- /valor-table:b -->", "<!-- valor-table:ab -->", "x", " ",
+              "<!---->", "<!--valor:x-->", "<!--/valor-->"]
+    for _ in range(4000):
+        text = "".join(rng.choice(tokens) for _ in range(rng.randrange(0, 26)))
+        assert [(p.kind, p.name, p.text) for p in pieces(text)] == _expected_pieces(text), text
+        try:
+            got = strip_comments(text)
+        except PdfError as exc:
+            got = exc.code
+        assert got == _old_strip(text), text
+
+
+def _expected_pieces(text):
+    out, last = [], 0
+    for start, end, name in _old_blocks(text):
+        if text[last:start].strip():
+            out.append(("prose", "", text[last:start]))
+        out.append(("table", name, text[start:end]))
+        last = end
+    if text[last:].strip():
+        out.append(("prose", "", text[last:]))
+    return out
