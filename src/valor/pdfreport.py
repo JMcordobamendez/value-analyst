@@ -44,7 +44,7 @@ HASH_KEY = "valor-note-sha256="
 MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # a backtick fence carries no backtick in its info
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
-TRAILING_HEADINGS = re.compile(r"(?:<h[1-6]>.*?</h[1-6]>\s*)+\Z", re.S)
+HEADING_ELEMENT = re.compile(r"<h([1-6])>.*?</h\1>", re.S)
 TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
 BLOCK_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n")
 BLOCK_CLOSE = re.compile(r"\n<!-- /valor-table:([a-z0-9_]+) -->")
@@ -250,6 +250,16 @@ def pieces(text: str) -> list[Piece]:
     return out
 
 
+def trailing_headings_start(rendered: str) -> int | None:
+    """Where the run of headings that closes ``rendered`` begins (only white space between them), or None."""
+    end, start = len(rendered.rstrip()), None
+    for m in reversed(list(HEADING_ELEMENT.finditer(rendered))):
+        if rendered[m.end():end].strip():
+            break
+        start = end = m.start()
+    return start
+
+
 def body_html(text: str, *, allow_wide: bool, lead: str = "") -> str:
     """The pieces of a part of the note as HTML, in runs: a run of wide tables (and the headings that
     introduce them) is one ``div.wide``, on landscape pages, and everything else one ``div.port``.
@@ -263,9 +273,9 @@ def body_html(text: str, *, allow_wide: bool, lead: str = "") -> str:
         if piece.kind == "prose":
             rendered = prose_html(piece.text)
             if allow_wide and nxt and nxt.kind == "table" and columns_of(nxt.text) >= WIDE_COLUMNS:
-                tail = TRAILING_HEADINGS.search(rendered)
-                if tail:
-                    chunks += [("port", rendered[:tail.start()]), ("wide", tail[0])]
+                cut = trailing_headings_start(rendered)
+                if cut is not None:
+                    chunks += [("port", rendered[:cut]), ("wide", rendered[cut:])]
                     continue
             chunks.append(("port", rendered))
         else:

@@ -11598,3 +11598,19 @@ old = "        if i < 0 or a >= blocks[i][1]:  # the two tags of a table"
 new = "        if True:  # the two tags of a table"
 tests = ["tests/test_check_printed.py", "tests/test_check_oracle.py", "tests/test_notecheck.py"]
 note = "the tags of a table are read as comments by the view, so its cells lose their places"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "        if rendered[m.end():end].strip():\n            break\n"
+new = "        if False:\n            break\n"
+tests = ["tests/test_pdfreport.py"]
+note = "the text between two headings at the end of a piece goes to the landscape page with the table"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "        start = end = m.start()\n    return start"
+new = "        start = m.start()\n    return start"
+tests = ["tests/test_pdfreport.py"]
+note = "only the last of two closing headings goes with the wide table"

@@ -179,6 +179,35 @@ def test_a_ten_year_table_is_on_a_landscape_page_and_the_text_before_it_is_not()
     assert pages.page_of("T", "w", "start") == pages.page_of("T", "w", "end")
 
 
+def _page_texts(pdf):
+    import pymupdf
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        return [page.get_text() for page in doc]
+
+
+def test_text_between_headings_stays_on_the_portrait_page_and_only_the_closing_headings_go_wide():
+    text = note("Texto de introducción.\n\n#### Detalle", block("w", 5, columns=10), summary="Resumen.")
+    html = build_html(text, RUN)
+    wide = html.index('<div class="wide">')
+    assert html.index("Texto de introducción.") < wide < html.index("<h4>Detalle</h4>")
+    pdf = render_pdf(text, RUN)
+    pages = read_page_map(pdf)
+    texts = _page_texts(pdf)
+    first = pages.page_of("S", "report", "start")
+    assert first not in pages.landscape and "Texto de introducción." in texts[first - 1]
+    wide_page = pages.page_of("T", "w", "start")
+    assert wide_page in pages.landscape and "Detalle" in texts[wide_page - 1]
+    assert "Texto de introducción." not in texts[wide_page - 1]
+
+
+def test_two_closing_headings_without_text_between_them_both_go_wide():
+    from valor.pdfreport import trailing_headings_start
+    assert trailing_headings_start("<p>a</p><h3>x</h3> <h4>y</h4>\n") == len("<p>a</p>")
+    assert trailing_headings_start("<h3>x</h3><p>a</p><h4>y</h4>") == len("<h3>x</h3><p>a</p>")
+    assert trailing_headings_start("<h3>x</h3><p>a</p>") is None
+    assert trailing_headings_start("<p>a</p>") is None
+
+
 def test_prose_after_a_landscape_table_goes_back_to_a_portrait_page():
     text = note(block("w", 6, columns=10), "Texto final del informe.\n\n" + block("n", 4))
     pages = read_page_map(render_pdf(text, RUN))
