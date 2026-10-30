@@ -511,3 +511,23 @@ def _expected_pieces(text):
     if text[last:].strip():
         out.append(("prose", "", text[last:]))
     return out
+
+
+def test_heading_of_gives_what_the_heading_pattern_gave_and_takes_linear_time():
+    import random
+    import re
+    import time
+
+    from valor.pdfreport import heading_of
+    old = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+    rng = random.Random(20261030)
+    tokens = ["#", "##", "######", "#######", " ", "  ", "\t", "\r", "\x0b", "\u00a0", "\u3000", "a", "Resumen",
+              "*", "1."]
+    for _ in range(20000):
+        line = "".join(rng.choice(tokens) for _ in range(rng.randrange(0, 14)))
+        m = old.match(line)
+        assert heading_of(line) == ((m[1], m[2]) if m else None), repr(line)
+    for hostile in ("## a" + " " * 50000 + "b", "##" + "\t " * 25000, "# a" + " #" * 25000 + "x"):
+        start = time.perf_counter()
+        heading_of(hostile)
+        assert time.perf_counter() - start < 1

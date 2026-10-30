@@ -9618,16 +9618,16 @@ note = "a table may be cut across two pages"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "elif not inside and (m := HEADING.match(line)):"
-new = "elif (m := HEADING.match(line)):"
+old = "elif not inside and (m := heading_of(line)):"
+new = "elif (m := heading_of(line)):"
 tests = ["tests/test_pdfreport.py"]
 note = "a heading inside a table block ends the summary"
 
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "elif len(m[1]) <= level:"
-new = "elif len(m[1]) < level:"
+old = "elif len(m[0]) <= level:"
+new = "elif len(m[0]) < level:"
 tests = ["tests/test_pdfreport.py"]
 note = "the summary runs through the next section of its own level"
 
@@ -9642,7 +9642,7 @@ note = "raw HTML of the note reaches the page"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "chunks += [(\"port\", rendered[:tail.start()]), (\"wide\", tail[0])]"
+old = "chunks += [(\"port\", rendered[:cut]), (\"wide\", rendered[cut:])]"
 new = "chunks += [(\"port\", rendered)]"
 tests = ["tests/test_pdfreport.py"]
 note = "a heading is left at the foot of a portrait page, away from its landscape table"
@@ -11614,3 +11614,35 @@ old = "        start = end = m.start()\n    return start"
 new = "        start = m.start()\n    return start"
 tests = ["tests/test_pdfreport.py"]
 note = "only the last of two closing headings goes with the wide table"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = 'rest[:max(cut, 1)]'
+new = 'rest[:cut]'
+tests = ["tests/test_pdfreport.py"]
+note = "a heading made only of hashes has an empty title"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = 'if m.end() - len(m[1]) >= 2 else None'
+new = 'if True else None'
+tests = ["tests/test_pdfreport.py"]
+note = "a hash followed by one blank and nothing is a heading"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = 'rest.rstrip(" \t").rstrip("#").rstrip(" \t")'
+new = 'rest.rstrip(" \t").rstrip("#")'
+tests = ["tests/test_pdfreport.py"]
+note = "the blanks before the closing hashes stay in the title"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = 'HEADING_OPEN = re.compile(r"(#{1,6})[ \t]+")'
+new = 'HEADING_OPEN = re.compile(r"(#{1,7})[ \t]+")'
+tests = ["tests/test_pdfreport.py"]
+note = "seven hashes make a heading"

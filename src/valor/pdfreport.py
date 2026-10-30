@@ -43,7 +43,7 @@ CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
 HASH_KEY = "valor-note-sha256="
 MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # a backtick fence carries no backtick in its info
-HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+HEADING_OPEN = re.compile(r"(#{1,6})[ \t]+")
 HEADING_ELEMENT = re.compile(r"<h([1-6])>.*?</h\1>", re.S)
 TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
 BLOCK_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n")
@@ -295,6 +295,19 @@ def body_html(text: str, *, allow_wide: bool, lead: str = "") -> str:
     return "".join(f'<div class="{orientation}">{chunk}</div>' for orientation, chunk in runs)
 
 
+def heading_of(line: str) -> tuple[str, str] | None:
+    """``(hashes, title)`` of an ATX heading line, as ``^(#{1,6})[ \\t]+(.+?)[ \\t]*#*[ \\t]*$`` gave them: the
+    title is the rest of the line without the closing run (blanks, hashes, blanks) and never empty. Linear."""
+    m = HEADING_OPEN.match(line)
+    if not m:
+        return None
+    rest = line[m.end():]
+    if not rest:  # only blanks after the hashes: the old pattern gave back the last blank as the title
+        return (m[1], line[-1]) if m.end() - len(m[1]) >= 2 else None
+    cut = len(rest.rstrip(" \t").rstrip("#").rstrip(" \t"))
+    return m[1], rest[:max(cut, 1)]
+
+
 def title_of(line: str) -> str:
     return re.sub(r"^[\d.\s)-]+", "", re.sub(r"[*_`]", "", line)).strip().casefold()
 
@@ -316,11 +329,11 @@ def split_summary(text: str) -> tuple[str, str]:
             inside = False
         elif not inside and (f := FENCE.match(line)) and not (f[1][0] == "`" and "`" in f[2]):
             fence = f[1]
-        elif not inside and (m := HEADING.match(line)):
+        elif not inside and (m := heading_of(line)):
             if start is None:
-                if title_of(m[2]) == "resumen":
-                    start, level = i, len(m[1])
-            elif len(m[1]) <= level:
+                if title_of(m[1]) == "resumen":
+                    start, level = i, len(m[0])
+            elif len(m[0]) <= level:
                 end = i
                 break
     if start is None:
