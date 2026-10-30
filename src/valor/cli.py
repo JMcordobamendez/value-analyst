@@ -713,15 +713,15 @@ def _guard_run_path(path: Path, company: Company) -> None:
     JSON that is not a run of this engine (an old format) is written afresh; the run of another
     company is somebody else's note."""
     if path.suffix.lower() != ".json":
-        raise CliError("usage", f"--run debe ser un fichero .json (el de la ejecución, junto a la "
-                                f"nota), no {path}: la nota no se toca")
+        raise CliError("usage", f"--run must be a .json file (the run file, beside the note), not "
+                                f"{path}: the note is not touched")
     try:
         found = read_json_file(path)
     except RunFileError as exc:
         if path.is_dir() or not path.exists():
             return  # a folder is the write's own error; nothing at all is nothing to protect
-        raise CliError("run_file", f"{path} no es un fichero de ejecución de valor (no es JSON "
-                                   f"legible): no lo sobrescribo, usa otra ruta") from exc
+        raise CliError("run_file", f"{path} is not a valor run file (not readable JSON): it is not "
+                                   "overwritten; use another path") from exc
     if not isinstance(found, dict) or found.get("format") != RUN_FORMAT:
         return  # JSON of another format: this command writes it afresh
     if found.get("company_id") != company.company_id:

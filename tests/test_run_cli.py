@@ -131,6 +131,7 @@ def test_the_run_file_must_be_a_json_file(aapl_world, tmp_path, capsys):
     code, out = run_main(aapl_world, note, capsys)
     assert code != 0 and out["error"] == "usage"
     assert ".json" in out["message"] and not note.exists()
+    assert out["message"].startswith("--run must be a .json file")  # the CLI speaks English (R1)
 
 
 @pytest.mark.parametrize("content", ["# Mi nota\n\nHoras de trabajo, no es JSON.\n", "", "{broken"])
@@ -139,7 +140,7 @@ def test_a_file_that_is_not_json_is_never_replaced(aapl_world, tmp_path, capsys,
     path.write_text(content, encoding="utf-8")
     code, out = run_main(aapl_world, path, capsys)
     assert code != 0 and out["error"] == "run_file"
-    assert "no es un fichero de ejecución" in out["message"]
+    assert "is not a valor run file" in out["message"]  # the CLI speaks English (R1)
     assert path.read_text(encoding="utf-8") == content
 
 

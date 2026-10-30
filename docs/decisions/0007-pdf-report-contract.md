@@ -95,7 +95,9 @@ Related details of the contract: the verdict format is `valor-pdfcheck/1` (the n
 `valor-check/1`); markers are trusted only at `MARKER_PT` (0.1 pt); a table the engine paged
 (`compare_1`, `compare_2`...) is found in the run through its base name (`table_base`); `check-pdf`
 also checks the footer and the marks legend; the Hangul filler characters that mark an empty cell are
-printed as blanks.
+printed as blanks. Languages: the command line speaks English (every `message` of a JSON error or
+finding, which Plan 4 reads as text, and the codes); the note, the engine's tables and the PDF are in
+Spanish.
 
 Table-block syntax is defined once, in `notes.TABLE_BLOCK`, and mirrored by the parsers in `notecheck`
 and `pdfreport`; a change to it has to be made in the three places (the tests of each seed it).
