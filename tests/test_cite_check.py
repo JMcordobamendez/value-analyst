@@ -138,7 +138,7 @@ def test_a_quotation_that_fails_leaves_its_numbers_to_be_cited_and_is_not_report
         ("uncited_number", "2024")]
 
 
-def test_a_comment_hides_a_quotation_and_a_citation_but_not_when_it_is_written_as_code(tmp_path):
+def test_a_comment_hides_a_quotation_and_a_citation_even_when_it_is_written_as_code(tmp_path):
     run = run_with(tmp_path)
     for hidden in (f"<!-- «{QUOTE}» [cita: 0000000000-00-000000, Item 1A] -->", "<!-- [cita: x, y] -->",
                    "<!-- [cita: x, y -->", f"<!-- «{QUOTE}» sin cita -->"):
@@ -146,11 +146,13 @@ def test_a_comment_hides_a_quotation_and_a_citation_but_not_when_it_is_written_a
         assert result.ok and result.counts["citations"] == 0, hidden
     after = check_note(f"<!-- nota -->«{QUOTE}» [cita: {DOC}, Item 1A]\n", run)
     assert after.counts["citations_verified"] == 1
+    # the printer drops the comments of the whole note before the Markdown (strip_comments), so a
+    # comment between backticks prints nothing either: what it holds is not judged (m5)
     shown = f"`<!-- «{QUOTE}» [cita: {DOC}, Item 1A] -->`\n"
     result = check_note(shown, run)
-    assert result.ok and result.counts["citations_verified"] == 1
+    assert result.ok and result.counts["citations"] == 0
     wrong = shown.replace("Company", "Firm").replace("[cita: ", "[cita: nada, ")
-    assert [f.code for f in check_note(wrong, run).findings] == ["citation_unknown_document"]
+    assert check_note(wrong, run).ok
     assert [f.code for f in check_note(f"`<!-- x --> «{QUOTE}»`\n", run).findings] == [
         "quote_without_citation", "uncited_number", "uncited_number"]
 

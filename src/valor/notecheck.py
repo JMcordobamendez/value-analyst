@@ -2,8 +2,8 @@
 needs no source (spec, "Note check").
 
 The note is read once. What the engine rendered is claimed first and blanked out of the text (the
-tables, the anchored figures), then what is sourced (a figure marked as external; the quotations with
-their citations are Task 13's), and then the note is read as the printer prints it: the view of
+tables, the anchored figures), then what is sourced (the quotations with their citations, a figure
+marked as external), and then the note is read as the printer prints it: the view of
 ``printview``, made with the printer's own Markdown (``pdfreport._md``), so that links, definitions,
 entities, autolinks and lists are what the printer makes of them and nothing the printer joins can be
 read apart here. Every numeric token of that view is classified: inside what was claimed, allowed by
@@ -36,7 +36,6 @@ import hashlib
 import html.entities
 import re
 import unicodedata
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -71,7 +70,6 @@ STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
 PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
 EXTERNAL = "[externa, no verificada:"  # closed by the first ] of its line
 STRAY_EXTERNAL = re.compile(r"\[externa\b[^\]\n]*(?:\]|$)", re.M)
-COMMENT = re.compile(r"<!--.*?-->", re.S)
 # A plain URL is printable ASCII: it ends at the first other character, so nothing the PDF draws blank
 # (U+2800, the Hangul fillers) or as nothing can stretch it over the figure after it.
 URL = re.compile(r"https?://(?:(?![)\]>])[!-~])+")
@@ -423,7 +421,7 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
     body = view.text
     owner = [live.owner[at] if at is not None else None for at in view.origin]
     claims = live.claims
-    for a, b in view.autolinks:  # the digits of an address are not a figure (Task 15 reads them)
+    for a, b in view.autolinks:  # the digits of an address are not a figure (check-pdf reads them)
         for url in AUTOLINK_URL.finditer(body, a, b):  # as much of it as a plain URL would hold (N4-1)
             claims += 1
             owner[url.start():url.end()] = [claims] * (url.end() - url.start())
@@ -609,62 +607,19 @@ def _sign_before(text: str, start: int) -> str:
     return "" if before[-1:].isalnum() or before[-1:] == "_" else text[at - 1]
 
 
-INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")  # `code`: the printer shows what is inside
-BACKTICKS = re.compile(r"`+")
-
-
-def inline_code_spans(text: str) -> list[tuple[int, int]]:
-    """The spans ``INLINE_CODE.finditer`` finds, in one pass. The pattern tries each run of backticks,
-    and each tail of one, as an opener, and looks for the next run of exactly its length on the line:
-    a line of runs no span closes made that quadratic. Here each run learns once, from the end of the
-    line back, where the next run of each length up to its own is."""
-    spans: list[tuple[int, int]] = []
-    for line in re.finditer(r"[^\n]+", text):
-        runs = [m.span() for m in BACKTICKS.finditer(text, line.start(), line.end())]
-        following: list[dict[int, int]] = [{}] * len(runs)  # for each run: length -> the next run of it
-        nearest: dict[int, int] = {}
-        for i in range(len(runs) - 1, -1, -1):
-            start, end = runs[i]
-            following[i] = {k: nearest[k] for k in range(1, end - start + 1) if k in nearest}
-            nearest[end - start] = i
-        cursor = line.start()
-        for i, (start, end) in enumerate(runs):
-            if start < cursor:
-                continue
-            for k in range(end - start, 0, -1):  # the whole run first, then its shorter tails
-                j = following[i].get(k)
-                if j is not None:
-                    spans.append((end - k, runs[j][1]))
-                    cursor = runs[j][1]
-                    break
-    return spans
-
-
-def _within(spans: list[tuple[int, int]]) -> Callable[[int], bool]:
-    """Whether a position is in one of ``spans`` (sorted, not overlapping)."""
-    starts = [start for start, _ in spans]
-
-    def inside(position: int) -> bool:
-        i = bisect.bisect_right(starts, position) - 1
-        return i >= 0 and position < spans[i][1]
-    return inside
-
-
 def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
     """Rule 3: each quotation with its ``[cita: ...]`` is in the cited page or section of the stored text.
     A quotation that is verified, and long enough, is blanked with its marker: the numbers inside it need
     no other source. One that is not keeps its numbers, which are then uncited like any other; only its
-    marker is blanked, so that the failure is reported once. A comment hides what is in it, unless the
-    ``<!--`` is written inside a code span (the printer shows that as it is)."""
+    marker is blanked, so that the failure is reported once. A comment hides what is in it, written
+    inside a code span or not: the printer drops the comments of the whole note first."""
     sources = sources_of(run)
     text = live.live()
-    in_code = _within(inline_code_spans(live.original))
-    hides = _within([(a, b) for a, b in live.comments if not in_code(a)])
     cache: dict = {}  # what each source needs reading and normalising: once for the whole note
     judged: set[int] = set()  # the quotations that have a citation, whatever came of it
 
     def visible(position: int) -> bool:
-        return not hides(position)
+        return not live.in_comment(position)
 
     def report(code: str, position: int, token: str, message: str) -> None:
         result.findings.append(Finding(3, code, live.line_of(position), token[:80], message))

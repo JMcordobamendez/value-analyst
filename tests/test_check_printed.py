@@ -207,17 +207,6 @@ def test_check_note_on_a_run_without_one_of_its_parts_does_not_raise(missing):
     assert result.ok is (missing not in ("references",))
 
 
-def test_the_code_spans_a_citation_is_read_in_are_found_in_one_pass_as_the_old_pattern_found_them():
-    # Task 13's INLINE_CODE, read in one pass: a run of backticks no span closes made it quadratic
-    import random
-
-    from valor.notecheck import INLINE_CODE, inline_code_spans
-    rng = random.Random(11)
-    for _ in range(4000):
-        text = "".join(rng.choice("``a \n") for _ in range(rng.randrange(0, 24)))
-        assert inline_code_spans(text) == [m.span() for m in INLINE_CODE.finditer(text)], repr(text)
-
-
 # ---- m-4: one test per branch the reviewer's mutants found unguarded -------------------------------
 
 

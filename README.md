@@ -60,8 +60,9 @@ The report. A note is Markdown with the engine's figures written as `{{valor:<li
 (or `{{valor:<id>}}` for a figure of today) and its tables as `{{valor-table:<name>}}`; `render-note`
 turns them into anchors `<!--valor:ID@YEAR-->text<!--/valor-->` and the tables of the run, and
 `check-note` finds every number that has no owner (an engine figure, a quotation checked against the
-stored text of the filing or snapshot it cites with `«...» [cita: <document>, <place>]`, a date, a page,
-a year) and every figure typed in by hand. The run file `report-tables --run` writes (`valor-run/1`)
+stored text of the filing or snapshot it cites with `«...» [cita: <document>, <place>]`, a figure of a
+sentence marked `[externa, no verificada: <URL>]`, a date, a page, a year) and every figure typed in by
+hand, or with a sign typed against an engine figure (`anchor_signed`). The run file `report-tables --run` writes (`valor-run/1`)
 holds what the checks compare with, so none of these commands needs the database or the network.
 A note cannot go without the key figures (`summary_figures`) or, when the run has any, the list of
 overrides (`overrides`, the judgements the figures were read with). After upgrading from an earlier

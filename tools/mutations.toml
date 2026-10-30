@@ -9538,14 +9538,6 @@ note = "an unclosed citation inside a comment is reported"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/notecheck.py"
-old = "if not in_code(a)])"
-new = "])"
-tests = ["tests/test_cite_check.py"]
-note = "a comment written as code hides a quotation"
-
-[[mutation]]
-task = "p3-13"
-file = "src/valor/notecheck.py"
 old = "        judged.add(m.start(\"quote\"))"
 new = "        judged.add(-1)"
 tests = ["tests/test_cite_check.py"]
@@ -9562,16 +9554,16 @@ note = "the numbers of a quotation that failed need no source"
 [[mutation]]
 task = "p3-13"
 file = "src/valor/notecheck.py"
-old = "    return i >= 0 and position < spans[i][1]"
-new = "    return i > 0 and position < spans[i][1]"
+old = "        return i >= 0 and position < self.comments[i][1]"
+new = "        return i > 0 and position < self.comments[i][1]"
 tests = ["tests/test_cite_check.py"]
 note = "a comment at the start of the note hides nothing"
 
 [[mutation]]
 task = "p3-13"
 file = "src/valor/notecheck.py"
-old = "    return i >= 0 and position < spans[i][1]"
-new = "    return i >= 0 and position <= spans[i][1]"
+old = "        return i >= 0 and position < self.comments[i][1]"
+new = "        return i >= 0 and position <= self.comments[i][1]"
 tests = ["tests/test_cite_check.py"]
 note = "a comment hides the character after it"
 
@@ -10014,22 +10006,6 @@ old = "            if place >= len(source):\n                return None\n"
 new = ""
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
 note = "a private-use character of the note is read as a tag"
-
-[[mutation]]
-task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "            for k in range(end - start, 0, -1):  # the whole run first, then its shorter tails\n"
-new = "            for k in range(end - start, end - start - 1, -1):  # the whole run first, then its shorter tails\n"
-tests = ["tests/test_cite_check.py", "tests/test_check_printed.py"]
-note = "a code span that opens inside a longer run of backticks is missed"
-
-[[mutation]]
-task = "p3-11"
-file = "src/valor/notecheck.py"
-old = "            if start < cursor:\n                continue\n"
-new = ""
-tests = ["tests/test_cite_check.py", "tests/test_check_printed.py"]
-note = "a run of backticks inside a code span opens another"
 
 [[mutation]]
 task = "p3-11"
