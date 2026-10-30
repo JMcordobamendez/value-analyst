@@ -457,3 +457,10 @@ def test_a_code_line_wider_than_the_page_is_refused_and_never_passed():
     assert codes == ["text_outside_margins", "pdf_number_unowned"] and result.findings[0].page == 2
     short = " ".join(str(1000 + i) for i in range(6))
     assert verdict(note(f"```\n{short}\n```"))[0] == []
+
+
+def test_tiny_text_that_is_not_a_marker_is_page_text_and_its_digits_are_counted():
+    hidden = [BODY, ("cifra escondida 88", 0.1, False, 60, 120), FOOT]
+    result = judge(synthetic([hidden], note_text="x"), passed("x"), RUN)
+    unowned = [f.message.split("'")[1] for f in result.findings if f.code == "pdf_number_unowned"]
+    assert unowned == ["88"]
