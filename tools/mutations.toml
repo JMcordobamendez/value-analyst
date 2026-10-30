@@ -12422,3 +12422,19 @@ old = '"writes to say where things landed: remove them", min(reserved))'
 new = '"writes to say where things landed: remove them")'
 tests = ["tests/test_notecheck.py"]
 note = "the bracket refusal has no place, so check-note reports it on line 1 (m8)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = 's.set_defaults(func=cmd_render_pdf, on_files=True, no_config=True)'
+new = 's.set_defaults(func=cmd_render_pdf, on_files=True)'
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a broken configuration stops a checked note being printed (m7)"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/cli.py"
+old = 's.set_defaults(func=cmd_check_pdf, on_files=True, no_config=True)'
+new = 's.set_defaults(func=cmd_check_pdf, on_files=True)'
+tests = ["tests/test_render_pdf_cli.py"]
+note = "a broken configuration stops a printed report being checked (m7)"

@@ -309,3 +309,15 @@ def test_a_refused_reprint_leaves_neither_the_old_pdf_nor_its_verdict(aapl_world
     assert code == 1 and out["error"] == "note_changed_since_check"
     assert not pdf.exists() and not verdict.exists()
 
+
+
+def test_render_pdf_and_check_pdf_do_not_read_the_configuration(aapl_world, tmp_path, capsys):
+    """Files only, like render-note and check-note (T10 M6): a broken configuration cannot stop a
+    checked report being printed and checked (m7)."""
+    note, run = prepare(aapl_world, tmp_path)
+    broken = {**env(tmp_path), "VALOR_OFFLINE": "maybe", "VALOR_ALPHAVANTAGE_KEY": "k k"}
+    capsys.readouterr()
+    assert main(["render-pdf", str(note), str(run)], env=broken) == 0, capsys.readouterr().out
+    capsys.readouterr()
+    assert main(["check-pdf", str(note.with_suffix(".pdf")), str(run)], env=broken) == 0, \
+        capsys.readouterr().out
