@@ -327,6 +327,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
                 6, "comment_nested", live.line_of(start), text[start:end][:40],
                 "a comment holds the opening of another (a reference, a table, an anchor): the PDF "
                 "ends it at the first -->, and what follows is printed"))
+    _printer_refusal(text, live, result)
     # invisible: a comment cannot carry a figure, nor part two runs of digits
     _hidden_markup(_Shown(live.original, live.comments, live.owner, live.claims), live, result)
     view = printed_view(text, live.comments, [probe for _, _, probe in markers])
@@ -344,6 +345,19 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     result.printed = view.numbers()
     result.findings.sort(key=lambda f: (f.line, f.rule))
     return result
+
+
+def _printer_refusal(text: str, live: _Text, result: CheckResult) -> None:
+    """Rule 6: what the printer refuses over comments, from the printer's own ``strip_comments``: a
+    note that passes here must not come back refused by ``render-pdf``. A comment that is never closed
+    was already reported, with its line."""
+    from valor.pdfreport import PdfError, strip_comments  # pdfreport imports this module
+
+    try:
+        strip_comments(text)
+    except PdfError as exc:
+        if exc.code != "unclosed_comment" or live.unclosed is None:
+            result.findings.append(Finding(6, exc.code, live.line_of(exc.at), "<!--", str(exc)))
 
 
 def _printing(view: View, live: _Text, result: CheckResult) -> None:

@@ -663,17 +663,19 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         out["latest_note"] = recent["note"]
     if args.run:
         path = Path(args.run)
-        _guard_run_path(path, company)
-        write_json(path, build_run(
-            company=company.name, ticker=company.ticker, company_id=company.company_id,
-            as_of=today.isoformat(),
-            params={"years": args.years, "peers": list(args.peers), "fcf_window": args.fcf_window,
-                    "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
-            order=list(tables), tables=tables,
-            references=build_references(analysis, accounts, defensive, recent),
-            documents=document_entries(ctx.store.documents(company.company_id)),
-            snapshots=snapshots_of(path),
-            engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with locked(path):  # a `valor snapshot` at the same time must not lose its entry
+            _guard_run_path(path, company)
+            write_json(path, build_run(
+                company=company.name, ticker=company.ticker, company_id=company.company_id,
+                as_of=today.isoformat(),
+                params={"years": args.years, "peers": list(args.peers), "fcf_window": args.fcf_window,
+                        "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
+                order=list(tables), tables=tables,
+                references=build_references(analysis, accounts, defensive, recent),
+                documents=document_entries(ctx.store.documents(company.company_id)),
+                snapshots=snapshots_of(path),
+                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
         out["run"] = str(path)
     _emit(out)
 

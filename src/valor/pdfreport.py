@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from valor import __version__
 from valor.marks import LEGEND
-from valor.notecheck import note_hash
+from valor.notecheck import comment_spans, note_hash
 
 if TYPE_CHECKING:
     from markdown_it import MarkdownIt
@@ -52,11 +52,12 @@ TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
 
 
 class PdfError(Exception):
-    """The note cannot be printed; ``code`` is the vocabulary of the JSON error."""
+    """The note cannot be printed; ``code`` is the vocabulary of the JSON error, ``at`` the place in
+    the note, when there is one."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, at: int = 0):
         super().__init__(message)
-        self.code = code
+        self.code, self.at = code, at
 
 
 def marker(kind: str, name: str, edge: str) -> str:
@@ -164,7 +165,8 @@ def strip_comments(text: str) -> str:
     that is never closed (``unclosed_comment``: the rest of the note would be invisible to a reader
     of the source and visible on the page). Applying it twice gives the same text. The printer uses
     only this to drop comments, from the whole note, before it cuts it into summary, report and
-    tables. Time proportional to the note."""
+    tables, and ``check-note`` asks it what the printer would refuse. Time proportional to the
+    note."""
     blocks = list(table_blocks(text))
     parts, last = [], 0
     for start, end, _ in blocks:
@@ -173,14 +175,14 @@ def strip_comments(text: str) -> str:
         last = end
     parts.append(text[last:])
     blanked = "".join(parts)
-    kept, outside, last, i = [], [], 0, 0
-    while (a := blanked.find("<!--", i)) >= 0 and (b := blanked.find("-->", a + 4)) >= 0:
-        if _blocks_between(blocks, a, b):
+    kept, outside, last = [], [], 0
+    for a, b in comment_spans(blanked)[0]:  # one pairing of <!-- and -->, the checker's too
+        if _blocks_between(blocks, a, b - 3):
             raise PdfError("table_in_comment", "a comment (<!-- ... -->) holds an engine table: the "
-                           "table would be missing from the report; remove the comment or the table")
+                           "table would be missing from the report; remove the comment or the table", a)
         kept.append(text[last:a])
         outside.append(blanked[last:a])
-        last = i = b + 3
+        last = b
     kept.append(text[last:])
     outside.append(blanked[last:])
     if "<!--" in "".join(outside):

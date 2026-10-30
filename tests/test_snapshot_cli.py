@@ -9,7 +9,7 @@ from datetime import date
 
 import pymupdf
 import pytest
-from run_support import World
+from run_support import World, report_tables
 from secret_urls import LEAKY_URLS
 
 import valor.cli
@@ -406,3 +406,31 @@ def test_a_secret_behind_any_encoding_reaches_neither_output_nor_run_file_nor_ca
     assert "SUPERSECRET" not in shown and "SUPERSECRET" not in run.read_text(encoding="utf-8")
     cached = list((tmp_path / "data" / "cache").glob("*.meta.json"))
     assert cached and all("SUPERSECRET" not in p.read_text(encoding="utf-8") for p in cached)
+
+
+def test_report_tables_writes_the_run_under_the_lock_a_snapshot_takes(aapl_world, tmp_path, monkeypatch):
+    run = aapl_world.copy_to(tmp_path)
+    real_read, real_write = valor.cli.snapshots_of, valor.cli.write_json
+    held = []
+
+    def probing(call):
+        def wrapped(*args):
+            with open(run.with_suffix(".lock"), "a") as probe:
+                try:
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    held.append(False)
+                except BlockingIOError:
+                    held.append(True)
+            return call(*args)
+        return wrapped
+
+    monkeypatch.setattr(valor.cli, "snapshots_of", probing(real_read))
+    monkeypatch.setattr(valor.cli, "write_json", probing(real_write))
+    report_tables(aapl_world.data_dir, "--run", str(run))
+    assert held == [True, True]  # the entries read and the run written, one lock around both
+
+
+def test_report_tables_makes_the_folder_of_a_new_run_before_it_locks(aapl_world, tmp_path):
+    run = tmp_path / "new" / "folder" / "run.json"
+    assert report_tables(aapl_world.data_dir, "--run", str(run))["run"] == str(run)
+    assert load_run(run)["company_id"] == aapl_world.run["company_id"]

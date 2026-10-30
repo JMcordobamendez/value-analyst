@@ -11234,7 +11234,7 @@ note = "a CR or FF in the company name stays in the CSS string"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "        if _blocks_between(blocks, a, b):"
+old = "        if _blocks_between(blocks, a, b - 3):"
 new = "        if False:"
 tests = ["tests/test_pdfreport.py"]
 note = "a comment that swallows a table is printed without it"
@@ -11558,3 +11558,43 @@ old = "        values += [starts[a] for a in _secret_values(reading, allow) if a
 new = "        values += []"
 tests = ["tests/test_http.py"]
 note = "a percent-encoded key is not redacted"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/notecheck.py"
+old = "    _printer_refusal(text, live, result)\n"
+new = "    \n"
+tests = ["tests/test_notecheck.py"]
+note = "check-note does not ask the printer what it refuses"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/notecheck.py"
+old = "if exc.code != \"unclosed_comment\" or live.unclosed is None:"
+new = "if True:"
+tests = ["tests/test_notecheck.py"]
+note = "a comment never closed is reported twice"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/notecheck.py"
+old = "live.line_of(exc.at), \"<!--\", str(exc)"
+new = "1, \"<!--\", str(exc)"
+tests = ["tests/test_notecheck.py"]
+note = "a printer refusal has no line of its own"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "        path.parent.mkdir(parents=True, exist_ok=True)\n        with locked(path):"
+new = "        with locked(path):"
+tests = ["tests/test_snapshot_cli.py"]
+note = "the lock of a run in a new folder cannot be taken"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "        with locked(path):  # a `valor snapshot`"
+new = "        if True:  # a `valor snapshot`"
+tests = ["tests/test_snapshot_cli.py"]
+note = "report-tables --run rewrites the run without the lock of snapshot"

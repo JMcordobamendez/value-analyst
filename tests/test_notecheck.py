@@ -344,3 +344,33 @@ def test_printed_numbers_reads_what_the_printer_joins_and_drops_what_it_does_not
     assert printed_numbers("a <!-- 7") == {"7": 1}
     assert printed_numbers("Son &#52;5.") == {"52": 1, "5": 1}  # check-note flags the entity
     assert printed_numbers("a 1 <!-- 2 -->", unprinted=[]) == {"1": 1, "2": 1}
+
+
+# ---- one reading of comments: the printer's ------------------------------------------------------
+
+
+def test_a_comment_cut_short_by_a_url_does_not_hide_what_the_printer_shows():
+    text = "<!-- oculto [externa, no verificada: https://x.com/a-->b] 55,5 M USD -->\n"
+    result = check_note(text, run())
+    assert ("uncited_number", "55,5") in [(f.code, f.token) for f in result.findings]
+    assert result.printed == {"55,5": 1}
+
+
+def test_an_empty_comment_between_two_years_does_not_part_them():
+    result = check_note("Entre 2023<!-- -->2024 fin.\n", run())
+    assert "uncited_number" in [f.code for f in result.findings]
+    assert result.printed == {"20232024": 1}
+
+
+def test_check_note_refuses_what_the_printer_refuses():
+    text = "Antes.\n\n<!-- nota privada\n\n" + TABLE + "\n\nfin -->\n\nDespues.\n"
+    assert "table_in_comment" in [code for code, _, _ in codes(text)]
+
+
+def test_a_never_closed_comment_is_reported_once():
+    found = [code for code, _, _ in codes("Hola <!-- sin cierre\n")]
+    assert found.count("comment_unterminated") == 1 and "unclosed_comment" not in found
+
+
+def test_a_comment_opening_that_only_appears_once_a_comment_is_gone_is_refused():
+    assert "unclosed_comment" in [code for code, _, _ in codes("Hola <!<!-- c -->-- fin\n")]
