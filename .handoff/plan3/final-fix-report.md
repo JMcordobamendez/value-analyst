@@ -93,3 +93,80 @@ Cada punto: prueba roja primero, un commit pequeño, filas de mutación para la 
 - 0007: el párrafo de la sintaxis dice ahora dónde vive y quién la usa.
 - Ninguna fila previa apuntaba al código movido de `table_blocks` (lo comprobé con un script sobre el toml).
 
+## Menores
+
+### m6 — una tabla pegada dos veces (`duplicate_table` en `check-note`)
+
+- Commit: `16fee58`.
+- Prueba: `tests/test_check_bypasses.py::test_a_table_pasted_twice_is_matched_once_and_is_a_finding`.
+  **Prueba fijada que cambia:** antes `test_a_table_pasted_twice_is_matched_once` exigía `ok`; ahora exige
+  un único hallazgo regla 1 `duplicate_table` en la línea de la segunda copia (y `table_matched` sigue con
+  una sola entrada). Con una segunda copia alterada salen `duplicate_table` y `table_changed`.
+- Arreglo: `_tables` recuerda los nombres ya pegados; mismo código y motivo que `render-note`.
+- Mutación: 1 fila `p3-11`, KILLED. 0007: fila nueva del catálogo.
+
+### m8 — lo que `render-pdf` rechaza de la forma de la nota, `check-note` lo rechaza con el mismo código
+
+- Commits: `37d218c` (arreglo) y `36df9a2` (re-anclaje de tres filas `p3-14`).
+- `pdfreport.preflight(text)` reúne las negativas de la nota misma (vacía, `⟦`/`⟧`, sin «Resumen», sin
+  informe); `build_html` y `check-note` la llaman. `check-note` da, con línea: `reserved_marker` (línea del
+  corchete), `note_without_report`, `table_in_comment`/`unclosed_comment` (como antes) y
+  `note_without_summary` **solo** cuando hay un encabezado que empieza por «Resumen» y no es «Resumen»
+  (`## Resumen ejecutivo`).
+- **Decisión de alcance (desviación consciente):** aplicar `note_without_summary` a toda nota sin encabezado
+  «Resumen» rompía 168 pruebas de `check-note`, que leen notas de cualquier forma; no es «barato». Una nota
+  sin ningún encabezado de resumen, o vacía, sigue pasando `check-note` y la rechaza `render-pdf` con el
+  mismo código (falla cerrado). Queda escrito en 0007.
+- Pruebas nuevas: `test_notecheck.py::test_a_summary_heading_that_is_not_resumen_is_the_printers_refusal`
+  y `::test_the_brackets_of_the_pdf_marks_are_the_printers_refusal` (rojas antes).
+- **Pruebas fijadas que cambian:**
+  - `test_check_printed.py::test_a_comment_across_the_end_of_the_summary_is_gone_as_the_printer_drops_it`:
+    el comentario se traga el `## Informe`, así que ahora da `note_without_report` (correcto: el impresor
+    la rechaza); se añade la misma nota con un segundo «Informe», que pasa limpia y sin números impresos.
+  - `test_render_pdf_cli.py::test_a_note_without_a_summary_or_without_a_report_is_an_error_not_a_crash`: la
+    nota solo-resumen ya no pasa `check-note` (da `note_without_report`), `render-pdf` dice
+    `note_not_checked` y `render_pdf` directo sigue dando `note_without_report`.
+  - `test_check_cli.py::test_an_empty_note_fails_...` fija los hallazgos exactos de la nota vacía; por eso
+    `empty_note` no se informa en `check-note` (probado: la incluía y fallaba).
+- No hice que `cmd_render_pdf` pase `line` en su JSON (no estaba en el fallo de la ronda).
+- Mutación: 3 filas `p3-11` y 2 `p3-14` nuevas, 5 KILLED. Re-anclé tres filas `p3-14` cuyo código movió
+  m8 («a note can forge the anchors of a table» → `if reserved:`; «a comment never closed is reported
+  twice» y «a printer refusal has no line of its own» → el nuevo `_printer_refusal`), 3 KILLED.
+- 0007: el catálogo dice qué comando da cada código (`comment_unterminated`, `unclosed_comment`,
+  `table_in_comment`, `reserved_marker`, `note_without_summary`, `note_without_report`, `empty_note`).
+
+### m7 — `render-pdf` y `check-pdf` no cargan la configuración
+
+- Commit: `960d09f`.
+- Prueba: `test_render_pdf_cli.py::test_render_pdf_and_check_pdf_do_not_read_the_configuration`
+  (`VALOR_OFFLINE=maybe`; roja antes con `error: config`).
+- Arreglo: `no_config=True` en los dos subcomandos. Mutación: 1 fila `p3-14` y 1 `p3-15`, 2 KILLED.
+
+### m10 — el veredicto de `check-pdf` con la guarda de `render-pdf`; `RecursionError`
+
+- Commits: `3433554` (arreglo) y `8836985` (re-anclaje de la fila «a check result that is not JSON crashes
+  the gate instead of closing it», cuyo `except` ahora aparecía tres veces; misma intención, sobre `_checked`).
+- Pruebas nuevas en `test_check_pdf_cli.py`: veredicto ajeno no se sobrescribe (`output_not_ours`), enlace en
+  su lugar se deja (y su destino intacto), un veredicto de valor se reemplaza, `check.json` anidado en
+  exceso da `note_not_checked` (antes `internal`), veredicto anidado en exceso da `output_not_ours` (antes
+  `internal`, también en `render-pdf`: `_is_valor_verdict` no capturaba `RecursionError`).
+- Mutación: 2 filas `p3-15` y 1 `p3-14`, 3 KILLED.
+
+### m5 / m11 — código muerto y docstrings
+
+- Commit: `4b6d29f`.
+- Fuera: `notecheck.COMMENT`, `INLINE_CODE`, `BACKTICKS`, `inline_code_spans`, `_within`; `_citations`
+  oculta con `live.in_comment` (ya hay una sola implementación de «¿dentro de estos tramos?» para
+  comentarios, más `_Spans`, que mide tramos y no posiciones).
+- **Pruebas fijadas que cambian:** `test_cite_check.py::test_a_comment_hides_a_quotation_and_a_citation_but_not_when_it_is_written_as_code`
+  pasa a `..._even_when_it_is_written_as_code`: el comentario entre comillas invertidas oculta la cita, como
+  la oculta el impresor (antes `citation_unknown_document` por una cita que no se imprime). La prueba
+  diferencial de `inline_code_spans` (`test_check_printed.py`) se borra con el código; la de
+  `test_check_bypasses.py` que usaba `COMMENT` conserva su afirmación con `comment_spans`.
+- Filas: borradas 3 (código que ya no existe: «a comment written as code hides a quotation», «a code span
+  that opens inside a longer run…», «a run of backticks inside a code span…»); re-ancladas 2 `p3-13` de
+  `_within` a `_Text.in_comment` (misma frontera), 2 KILLED.
+- Docstrings sin historia de tareas (notecheck cabecera y `_scan`, pdfreport cabecera, que además mezclaba
+  idioma). README: la marca `[externa, no verificada: <URL>]` como dueña de un número, y `anchor_signed`.
+- Aparcado según el fallo: m9 (`10-K de 2023 (Item 1A)`, falla cerrado) y `printed_numbers` se queda.
+
