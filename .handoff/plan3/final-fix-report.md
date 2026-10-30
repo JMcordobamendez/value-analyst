@@ -170,3 +170,27 @@ Cada punto: prueba roja primero, un commit pequeño, filas de mutación para la 
   idioma). README: la marca `[externa, no verificada: <URL>]` como dueña de un número, y `anchor_signed`.
 - Aparcado según el fallo: m9 (`10-K de 2023 (Item 1A)`, falla cerrado) y `printed_numbers` se queda.
 
+## Puerta final (sobre `4b6d29f`, el último commit de código; después solo cambia este informe)
+
+- Suite completa (`PYTHONPATH=$PWD/src PYTEST_DEBUG_TEMPROOT=/home/user/tmp-fin VALOR_REQUIRE_GOLDEN=1 … pytest -q -p no:cacheprovider`):
+  **4488 passed in 433.01s** (en la base `7d4dc2f`… `b7f8306`: 4453 passed).
+- `ruff check -q --extend-exclude .handoff .`: limpio.
+- `tools/mutate.py --task <etiqueta>` en cada etiqueta con filas añadidas o re-ancladas:
+  - `17`: 34/34 KILLED (34 por aserción).
+  - `p3-10`: 41/41 KILLED (36 por aserción, 5 por error).
+  - `p3-11`: 259/259 KILLED (244 por aserción, 15 por error).
+  - `p3-13`: 121 KILLED (116 aserción, 5 error) + 2 TIMEOUT, ambas filas de la memoización de
+    `citations.occurs` («a reading that failed once is not tried again», «a failed reading is remembered»),
+    las permitidas.
+  - `p3-14`: 90/90 KILLED (89 aserción, 1 error).
+  - `p3-15`: 40/40 KILLED (34 aserción, 6 error).
+- `anchors.py HEAD`: 1526 filas, 0 malas. `git status` limpio tras la mutación.
+
+## Observaciones
+
+- `table_blocks` cambió su búsqueda interna (bisect en vez de `find`) para que ningún mutante pueda colgarla;
+  el diferencial con la expresión regular vieja lo cubre.
+- m8 se aplicó con alcance reducido (ver arriba): una nota sin ningún encabezado «Resumen» sigue llegando a
+  `render-pdf`, que la rechaza con `note_without_summary` sin línea.
+- Las filas de `tablesyntax` corren solo `tests/test_tablesyntax.py` (y `test_report.py` las de etiquetas):
+  con `test_pdfreport.py` cada mutante tardaba minutos sin matar más.
