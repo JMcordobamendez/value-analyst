@@ -12653,14 +12653,6 @@ note = "two auditors on the same model"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '        if not low <= len(SENTENCE.findall(thesis)) <= high:'
-new = '        if not low <= len(SENTENCE.findall(thesis)):'
-tests = ["tests/test_interrogation_record.py"]
-note = "a thesis of four sentences"
-
-[[mutation]]
-task = "p4-7"
-file = "src/valor/interrogation.py"
 old = 'TURN_OFFSET = {"override": 0, "basis_reading": 1}'
 new = 'TURN_OFFSET = {"override": 0, "basis_reading": 0}'
 tests = ["tests/test_interrogation_record.py"]
@@ -12701,26 +12693,6 @@ note = "a «sostenida» in prose alone"
 [[mutation]]
 task = "p4-8"
 file = "src/valor/interrogation.py"
-old = '''    if last["verdict"] == "disputada":
-        return "disputada", "disputada"'''
-new = '''    if last["verdict"] == "disputada":
-        return last["outcome"], "disputada"'''
-tests = ["tests/test_interrogation_answers.py"]
-note = "a disputed ruling leaves the analyst's «sostenida»"
-
-[[mutation]]
-task = "p4-8"
-file = "src/valor/interrogation.py"
-old = '''    if last["verdict"] == "no_respaldada":
-        return "no_lo_se", "no_respaldada"'''
-new = '''    if last["verdict"] == "no_respaldada":
-        return last["outcome"], "no_respaldada"'''
-tests = ["tests/test_interrogation_answers.py"]
-note = "two «no respaldada» leave the claim standing"
-
-[[mutation]]
-task = "p4-8"
-file = "src/valor/interrogation.py"
 old = '                and len(rounds) < MAX_ROUNDS:'
 new = '                and len(rounds) < 1:'
 tests = ["tests/test_interrogation_answers.py"]
@@ -12738,26 +12710,10 @@ note = "the output of a command that writes backs an answer"
 [[mutation]]
 task = "p4-8"
 file = "src/valor/interrogation.py"
-old = '        if item and (item["kind"], item.get("id")) not in present and finals[q["id"]][0] != "no_lo_se":'
-new = '        if False:'
-tests = ["tests/test_interrogation_answers.py"]
-note = "a question about a judgement gone from the run stands"
-
-[[mutation]]
-task = "p4-8"
-file = "src/valor/interrogation.py"
 old = '        if hashlib.sha256(data).hexdigest() != item.get("sha256"):'
 new = '        if False:'
 tests = ["tests/test_interrogation_answers.py"]
 note = "an output changed after the answer still backs it"
-
-[[mutation]]
-task = "p4-8"
-file = "src/valor/interrogation.py"
-old = '        if finals[q["id"]][0] == "no_lo_se" and len((q.get("withdrawn") or "").split()) < MIN_WITHDRAWN_WORDS:'
-new = '        if finals[q["id"]][0] == "no_lo_se" and not q.get("withdrawn"):'
-tests = ["tests/test_interrogation_answers.py"]
-note = "a withdrawal of a word or two"
 
 [[mutation]]
 task = "p4-2"
@@ -12922,3 +12878,241 @@ old = '            if held and not wide:'
 new = '            if False:'
 tests = ["tests/test_unknowns.py"]
 note = "a heading is left behind by the portrait table it introduces"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not low <= count_sentences(thesis) <= high:'
+new = '        if not low <= count_sentences(thesis):'
+tests = ["tests/test_interrogation_record.py"]
+note = "a thesis of four sentences"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last.get("verdict") == "disputada":
+        return "disputada", "disputada"'''
+new = '''    if last.get("verdict") == "disputada":
+        return last.get("outcome"), "disputada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "a disputed ruling leaves the analyst's «sostenida»"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last.get("verdict") == "no_respaldada":
+        return "no_lo_se", "no_respaldada"'''
+new = '''    if last.get("verdict") == "no_respaldada":
+        return last.get("outcome"), "no_respaldada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "two «no respaldada» leave the claim standing"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if item and key not in present and finals[q.get("id")][0] != "no_lo_se":'
+new = '        if False:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a question about a judgement gone from the run stands"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if finals[q.get("id")][0] == "no_lo_se" and words < MIN_WITHDRAWN_WORDS:'
+new = '        if finals[q.get("id")][0] == "no_lo_se" and words < 1:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a withdrawal of a word or two"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MAX_QUESTIONS = 10 '
+new = 'MAX_QUESTIONS = 11 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the cap of questions is eleven"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MAX_DATO = 2 '
+new = 'MAX_DATO = 3 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the cap of dato is three"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MAX_ROUNDS = 2 '
+new = 'MAX_ROUNDS = 3 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a third round is allowed"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MIN_ANCHOR_CHARS = 12 '
+new = 'MIN_ANCHOR_CHARS = 5 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "an anchor of five characters"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif len(q["rounds"]) > MAX_ROUNDS:'
+new = '        elif len(q["rounds"]) > 9:'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the structure allows nine rounds"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "dato")] > MAX_DATO:'
+new = '        if asked[(a, "dato")] >= MAX_DATO:'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "two dato questions are too many"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '            if (item["kind"], item.get("id")) not in present:  # gone'
+new = '            if False:  # gone'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a question about a gone judgement is outside the cap"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '''
+    if shape := check_shape(record):
+        return shape
+    out: list[Problem] = []
+    auditors'''
+new = '''
+    out: list[Problem] = []
+    auditors'''
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a record of another shape is not checked"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    return sum(1 for part in re.split(r"[.!?]+", plain) if part.strip())'
+new = '    return len(re.findall(r"[.!?]+", plain))'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a last sentence without a full stop is not counted"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    plain = ABBREVIATIONS.sub(lambda m: m.group(0).replace(".", ""), text)'
+new = '    plain = text'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "EE. UU. ends a sentence"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '            for key in ("answer", "change", "reason"):'
+new = '            for key in ("answer", "change"):'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the reason of the judge may carry figures"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif found[0].get("askers") != [ids[turn]]:'
+new = '        elif ids[turn] not in (found[0].get("askers") or []):'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a mandatory question may have extra askers"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = 'MIN_WITHDRAWN_WORDS = 4 '
+new = 'MIN_WITHDRAWN_WORDS = 3 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a withdrawal of three words"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''
+        if len(rounds) > MAX_ROUNDS:
+            out.append(Problem("too_many_rounds"'''
+new = '''
+        if len(rounds) > 9:
+            out.append(Problem("too_many_rounds"'''
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the answers allow nine rounds"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''
+    if shape := check_shape(record):
+        return shape
+    out: list[Problem] = []
+    cache'''
+new = '''
+    out: list[Problem] = []
+    cache'''
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the answers of a record of another shape"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        problem = verify('
+new = '        problem = None and verify('
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a quotation is never verified"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '            if not path.resolve().is_relative_to(folder.resolve()):'
+new = '            if False:'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a symlink out of the folder is an output"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = ' and argv[0] == "valor" and argv[1] in READ_ONLY'
+new = ' and argv[1] in READ_ONLY'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "any program is a read-only command"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = 'isinstance(a, str) and a.startswith("--r") for a in argv'
+new = 'a == "--run" for a in argv'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "--run=path passes as read-only"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = 'if (outcome == "disputada" or verdict == "disputada") and not ('
+new = 'if (verdict == "disputada") and not ('
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "positions asked only by the ruling"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '(positions.get("nota") or "").strip() and (positions.get("contraria") or "").strip()'
+new = '(positions.get("nota") or "").strip() or (positions.get("contraria") or "").strip()'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "one position is both"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''            json.loads(data)
+        except (OSError'''
+new = '''            pass
+        except (OSError'''
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "an output that is not JSON backs an answer"

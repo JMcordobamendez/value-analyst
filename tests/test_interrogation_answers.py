@@ -115,3 +115,172 @@ def test_a_question_about_a_judgement_gone_from_the_run_stands_only_if_it_ended_
                                       withdrawn="El override no se sostuvo.")])
     assert check_finals(gone, run_with(aapl_world.run))[1] == []
     assert check_finals(rec, run_with(aapl_world.run, overrides=(7,)))[1] == []
+
+
+# ---- the fix round: the checks the first review showed nothing held ----------------------------------
+
+import copy  # noqa: E402
+
+from valor.interrogation import MAX_ROUNDS, MIN_WITHDRAWN_WORDS  # noqa: E402
+
+NO = {"outcome": "sostenida", "answer": "La cifra de ventas del motor lo muestra.",
+      "evidence": [{"kind": "valor", "ref": "line.revenue", "year": "2023"}], "change": None,
+      "positions": None, "verdict": "no_respaldada", "reason": "No basta."}
+PAGE = ("The company designs and markets smartphones and personal computers for consumers around the "
+        "world, and it sells them through its own stores and through resellers in many countries.")
+
+
+def with_page(run, tmp_path):
+    """The run with a stored web page the answers may quote."""
+    import hashlib as _h
+    text = tmp_path / "page.txt"
+    text.write_text(PAGE, encoding="utf-8")
+    run = copy.deepcopy(run)
+    run["snapshots"] = [{"id": "web-aaaaaaaaaaaa", "text_path": str(text),
+                         "text_sha256": _h.sha256(PAGE.encode()).hexdigest()}]
+    return run
+
+
+def cita(quote, source="web-aaaaaaaaaaaa", locator=""):
+    return {"kind": "cita", "quote": quote, "source": source, "locator": locator}
+
+
+def test_a_quotation_of_a_stored_source_backs_an_answer_only_if_it_is_there(aapl_world, tmp_path):
+    run = with_page(aapl_world.run, tmp_path)
+    good = "designs and markets smartphones and personal computers for consumers around the world"
+    assert codes(one(backed(evidence=[cita(good)])), run, tmp_path) == []
+    (problem,) = check_answers(one(backed(evidence=[cita("sells cars and trucks to businesses across "
+                                                         "every continent of the planet")])), run, tmp_path)
+    assert problem.code == "evidence_not_backed" and "citation_quote_not_found" in problem.message
+    # a good quotation next to a bad one is still a problem
+    mixed = [cita(good), cita("sells cars and trucks to businesses across every continent of the planet")]
+    assert codes(one(backed(evidence=mixed)), run, tmp_path) == ["evidence_not_backed"]
+
+
+def test_there_is_no_third_round_in_the_answers_either(aapl_world, tmp_path):
+    assert MAX_ROUNDS == 2
+    rec = one(NO, NO, backed())
+    assert codes(rec, aapl_world.run, tmp_path) == ["too_many_rounds"]
+    assert codes(one(NO, backed()), aapl_world.run, tmp_path) == []
+
+
+def folder_with(tmp_path, name, body=b'{"a": 1}'):
+    import hashlib as _h
+    folder = tmp_path / "rec"
+    folder.mkdir(exist_ok=True)
+    target = folder / name if not name.startswith(("/", "..")) else None
+    return folder, target, _h.sha256(body).hexdigest()
+
+
+def command(argv, output, sha):
+    return {"kind": "command", "argv": argv, "output": output, "sha256": sha}
+
+
+def test_an_output_outside_the_folder_of_the_record_is_refused_even_if_it_exists(aapl_world, tmp_path):
+    folder = tmp_path / "rec"
+    folder.mkdir()
+    outside = tmp_path / "x.json"
+    outside.write_bytes(b'{"a": 1}')
+    sha = hashlib.sha256(b'{"a": 1}').hexdigest()
+    for output in ("../x.json", str(outside)):
+        (problem,) = check_answers(one(backed(evidence=[command(["valor", "gaps", "AAPL"], output, sha)])),
+                                   aapl_world.run, folder)
+        assert problem.code == "evidence_not_backed" and "relative path" in problem.message
+    link = folder / "link.json"
+    link.symlink_to(outside)
+    (problem,) = check_answers(one(backed(evidence=[command(["valor", "gaps", "AAPL"], "link.json", sha)])),
+                               aapl_world.run, folder)
+    assert "relative path" in problem.message
+
+
+def test_a_saved_output_must_be_json_and_the_command_must_be_valor(aapl_world, tmp_path):
+    (tmp_path / "bad.json").write_bytes(b"not json")
+    (tmp_path / "ok.json").write_bytes(b"{}")
+    sha_bad = hashlib.sha256(b"not json").hexdigest()
+    sha_ok = hashlib.sha256(b"{}").hexdigest()
+    (p,) = check_answers(one(backed(evidence=[command(["valor", "gaps", "A"], "bad.json", sha_bad)])),
+                         aapl_world.run, tmp_path)
+    assert "not a saved JSON" in p.message
+    for argv in (["other", "gaps", "A"], ["valor"], ["valor", "gaps", "A", "--run=r.json"],
+                 ["valor", "report-tables", "A", "--ru", "r.json"]):
+        rec = one(backed(evidence=[command(argv, "ok.json", sha_ok)]))
+        (p,) = check_answers(rec, aapl_world.run, tmp_path)
+        assert "read-only" in p.message, argv
+
+
+def test_a_disputed_claim_keeps_both_positions_and_a_stated_change(aapl_world, tmp_path):
+    one_side = backed("disputada", "disputada", positions={"nota": "amplio", "contraria": ""})
+    assert codes(one(one_side), aapl_world.run, tmp_path) == ["positions_missing"]
+    only_note = backed("disputada", "disputada", positions={"nota": "amplio"})
+    assert codes(one(only_note), aapl_world.run, tmp_path) == ["positions_missing"]
+    # the analyst disputes and the judge backs it: the positions are still asked for
+    assert codes(one(backed("disputada", "respaldada")), aapl_world.run, tmp_path) == ["positions_missing"]
+
+
+def test_the_reason_of_the_judge_carries_no_figures(aapl_world, tmp_path):
+    from interrogation_support import AUDITED
+
+    from valor.interrogation import check_structure
+    no = {**NO, "reason": "La cifra de 2023 no está."}
+    rec = one(no, backed())
+    assert [p.code for p in check_structure(rec, aapl_world.run, AUDITED)] == ["digits_in_text"]
+
+
+def test_a_withdrawal_needs_four_words(aapl_world):
+    no = {**NO}
+    assert MIN_WITHDRAWN_WORDS == 4
+    _, problems = check_finals(one(no, no, withdrawn="Si el foso."), aapl_world.run)
+    assert [p.code for p in problems] == ["withdrawn_missing"]
+    assert check_finals(one(no, no, withdrawn="Si el foso dura."), aapl_world.run)[1] == []
+
+
+SHAPES = [
+    lambda r: r["auditors"].__setitem__(0, "x"),
+    lambda r: r["auditors"][0].update(thesis=5),
+    lambda r: r["auditors"][0].update(model=["a"]),
+    lambda r: r["auditors"][0].update(id=["a"]),
+    lambda r: r.update(questions="x"),
+    lambda r: r["questions"].__setitem__(0, "x"),
+    lambda r: r["questions"][0].update(text=5),
+    lambda r: r["questions"][0].update(type=["dato"]),
+    lambda r: r["questions"][0].update(askers=[[1]]),
+    lambda r: r["questions"][0].update(askers="A"),
+    lambda r: r["questions"][0].update(mandatory={"kind": "override", "id": [1]}),
+    lambda r: r["questions"][0].update(mandatory="x"),
+    lambda r: r["questions"][0].update(rounds="x"),
+    lambda r: r["questions"][0]["rounds"].__setitem__(0, "x"),
+    lambda r: r["questions"][0]["rounds"][0].update(change=5),
+    lambda r: r["questions"][0]["rounds"][0].update(positions=[]),
+    lambda r: r["questions"][0]["rounds"][0].update(positions="x"),
+    lambda r: r["questions"][0]["rounds"][0].update(positions={"nota": 5}),
+    lambda r: r["questions"][0]["rounds"][0].update(verdict="no_respaldada", reason=5),
+    lambda r: r["questions"][0]["rounds"][0].update(evidence=3),
+    lambda r: r["questions"][0]["rounds"][0].update(evidence=[3]),
+    lambda r: r["questions"][0]["rounds"][0].update(outcome=["x"]),
+    lambda r: r["questions"][0]["rounds"][0].update(verdict=["x"]),
+]
+
+
+@pytest.mark.parametrize("change", SHAPES)
+def test_a_record_of_another_shape_is_a_problem_never_an_exception(aapl_world, tmp_path, change):
+    from interrogation_support import AUDITED
+
+    from valor.interrogation import check_structure
+    rec = record()
+    change(rec)
+    assert "record_shape" in [p.code for p in check_structure(rec, aapl_world.run, AUDITED)]
+    assert "record_shape" in codes(rec, aapl_world.run, tmp_path)
+    finals, problems = check_finals(rec, aapl_world.run)
+    assert "record_shape" in [p.code for p in problems]
+
+
+def test_a_round_without_an_outcome_or_a_question_without_rounds_does_not_break_the_outcome(aapl_world):
+    rec = record()
+    del rec["questions"][0]["rounds"][0]["outcome"]
+    check_finals(rec, aapl_world.run)
+    rec = record()
+    rec["questions"][0]["rounds"] = []
+    check_finals(rec, aapl_world.run)
+    rec = record()
+    rec["questions"][0]["mandatory"] = {"id": 1}
+    check_finals(rec, aapl_world.run)

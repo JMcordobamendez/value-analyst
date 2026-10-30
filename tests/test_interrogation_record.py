@@ -116,3 +116,63 @@ def test_a_name_with_digits_is_a_figure_too():
     rec = record()
     rec["questions"][0]["text"] = "¿Dónde dice el informe que adoptó ASC 606?"
     assert codes(rec, {"judgements": {}}) == ["digits_in_text"]
+
+
+# ---- the fix round --------------------------------------------------------------------------------
+
+from interrogation_support import backed  # noqa: E402
+
+from valor.interrogation import (  # noqa: E402
+    MAX_ROUNDS,
+    MIN_ANCHOR_CHARS,
+)
+
+NO_ROUND = backed("sostenida", "no_respaldada", reason="No basta.")
+
+
+def test_the_caps_of_the_spec_are_those_numbers():
+    assert (MAX_QUESTIONS, MAX_DATO, MAX_ROUNDS, MIN_ANCHOR_CHARS) == (10, 2, 2, 12)
+
+
+def test_no_third_round(aapl_world):
+    rec = record(questions=[question("q1", ["A"], rounds=[NO_ROUND, NO_ROUND, backed()])])
+    assert codes(rec, aapl_world.run) == ["too_many_rounds"]
+    rec = record(questions=[question("q1", ["A"], rounds=[NO_ROUND, backed()])])
+    assert codes(rec, aapl_world.run) == []
+
+
+def test_exactly_two_dato_questions_are_allowed(aapl_world):
+    two = [question(f"d{i}", ["B"], qtype="dato") for i in range(2)]
+    assert codes(record(questions=two), aapl_world.run) == []
+
+
+def test_an_anchor_of_eleven_characters_is_short_and_of_twelve_is_not(aapl_world):
+    assert codes(record(questions=[question("q", ["A"], anchor="un foso amp")]),
+                 aapl_world.run) == ["anchor_too_short"]
+    assert codes(record(questions=[question("q", ["A"], anchor="un foso ampl")]), aapl_world.run) == []
+
+
+def test_a_question_about_a_judgement_gone_from_the_run_still_counts_for_the_cap(aapl_world):
+    ten = [question(f"q{i}", ["A"]) for i in range(MAX_QUESTIONS)]
+    stale = question("o50", ["A"], mandatory={"kind": "override", "id": 50})
+    assert codes(record(questions=[*ten, stale]), aapl_world.run) == ["too_many_questions"]
+
+
+def test_a_mandatory_question_has_one_asker_only(aapl_world):
+    run = run_with(aapl_world.run, overrides=(1,))
+    both = question("o1", ["A", "B"], mandatory={"kind": "override", "id": 1})
+    assert codes(record(questions=[both]), run) == ["mandatory_asker"]
+
+
+@pytest.mark.parametrize("thesis, ok", [
+    ("Los ingresos de EE. UU. caen. Otra frase.", True),
+    ("Es p. ej. así. Y así.", True),
+    ("La sociedad S. A. cae. Otra frase. Y otra.", True),
+    ("Una. Dos. Tres. Cuatro sin punto", False),
+    ("Una sola frase sin punto", False),
+    ("Una. Dos sin punto", True),
+])
+def test_the_sentences_of_a_thesis_are_counted_as_a_reader_would(aapl_world, thesis, ok):
+    rec = record()
+    rec["auditors"][0]["thesis"] = thesis
+    assert ("thesis_length" not in codes(rec, aapl_world.run)) is ok
