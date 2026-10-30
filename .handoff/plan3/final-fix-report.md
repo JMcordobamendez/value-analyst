@@ -18,3 +18,22 @@ Cada punto: prueba roja primero, un commit pequeño, filas de mutación para la 
 - `render-note` no avisa; el código está en el catálogo de 0007.
 - Mutación: 6 filas `p3-11` nuevas, 6 KILLED (assertion).
 
+## I2 — «los 7 criterios de Graham» ya no es plantilla
+
+- Commit: `b7f8306`.
+- Pruebas rojas nuevas: `test_tokens.py::test_a_pattern_of_the_template_frees_its_number_and_no_more`
+  con «Apple cumple los 7 criterios defensivos de Graham.» y «Apple supera 7 pruebas de Graham.»
+  (el 7 queda sin dueño), y los mismos dos casos en
+  `test_notecheck.py::test_a_figure_cannot_get_past_the_check_by_touching_a_letter_or_borrowing_a_pattern`
+  (`uncited_number 7`). Caso de control «Cumple 1 de 7 criterios.» (el 7 libre, el 1 no).
+- **Pruebas fijadas que cambian** (el comportamiento debía cambiar):
+  - `test_tokens.py`, caso «Mira 5 empresas y 7 criterios nuevos de Graham.»: antes dejaba `["5"]`, ahora
+    `["5", "7"]`.
+  - `test_notecheck.py::test_dates_pages_years_and_the_template_need_no_source`: la frase
+    «Cumple los 7 criterios del Graham…» pasa a «Se mide cada uno de 7 criterios del Graham…» (la
+    plantilla sigue libre como denominador).
+- Arreglo: `tokens.TEMPLATE_NUMBERS` pierde `\b(7) (?:criterios|pruebas)\b`; queda
+  `\bde (7) (?:criterios|pruebas)\b`. «5 fuentes» y «15 puntos de Fisher» siguen aparcados (Plan 4).
+- Mutación: 1 fila `p3-11` nueva (volver a aceptar el 7 sin «de»), KILLED. La fila previa
+  «every "de 7" is the template» sigue anclada.
+
