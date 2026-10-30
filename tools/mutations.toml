@@ -11990,3 +11990,19 @@ old = "tables_of_run.get(name, tables_of_run.get(table_base(name), \"\"))"
 new = "tables_of_run.get(name, \"\")"
 tests = ["tests/test_pdfcheck.py"]
 note = "a paged table is not matched to the table of the run by its base name"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = '''        if not all(re.search(rf"(?<!\d){re.escape(piece)}(?!\d)", text) for piece in wanted):'''
+new = '''        if not all(piece in text for piece in wanted):'''
+tests = ["tests/test_pdfcheck.py"]
+note = "review m-1: pág. 1 de 30 passes as pág. 1 de 3"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = '''        if " ".join(LEGEND_LINE.split()) not in " ".join(shown.split()):'''
+new = '''        if LEGEND_TITLE not in shown:'''
+tests = ["tests/test_pdfcheck.py"]
+note = "review m-2: any line with Marcas. is taken for the legend"

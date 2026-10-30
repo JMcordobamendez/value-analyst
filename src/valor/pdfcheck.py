@@ -36,9 +36,11 @@ the author shortens the line.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from valor.marks import LEGEND
 from valor.pdfmap import Line, PageMap, read_lines, read_page_map
 from valor.pdfreport import FOOTER_PT, HEADING_PT, LEGEND_TITLE, MARGIN_MM, WIDE_COLUMNS, columns_of
 from valor.report import table_base
@@ -48,6 +50,9 @@ CHECK_FORMAT = "valor-pdfcheck/1"
 SUMMARY_PAGES = 2
 MM = 72 / 25.4
 TOLERANCE_PT = 1.0  # rounding of the layout engine, not a licence to overflow
+
+# The legend as the renderer writes it (``pdfreport.legend_html``): a line that only says «Marcas.» is not it.
+LEGEND_LINE = f"{LEGEND_TITLE} " + " · ".join(f"{k} {v}" for k, v in LEGEND.items())
 
 
 class PdfCheckError(Exception):
@@ -131,7 +136,9 @@ def _summary_findings(pages: PageMap, lines: list[Line]) -> list[PdfFinding]:
         if report is not None and report <= last:
             out.append(PdfFinding("report_not_on_fresh_page", f"the report starts on page {report}, "
                                   f"where the summary ends (page {last})", page=report))
-        if not any(LEGEND_TITLE in line.text for line in lines if first <= line.page <= last):
+        shown = " ".join(line.text for line in sorted(lines, key=lambda line: (line.page, line.y0, line.x0))
+                         if first <= line.page <= last and abs(line.size - FOOTER_PT) > 0.05)
+        if " ".join(LEGEND_LINE.split()) not in " ".join(shown.split()):  # the whole legend, however wrapped
             out.append(PdfFinding("legend_missing", "the marks legend is not on the summary pages"))
     if report is None:
         out.append(PdfFinding("report_missing", "the PDF has no report: its start marker is not there"))
@@ -183,7 +190,7 @@ def _page_findings(pages: PageMap, lines: list[Line], sizes: list[tuple[float, f
                                       f"«{last.text[:60]}», away from what it introduces", page=number))
         text = " ".join(line.text for line in sorted(footer, key=lambda line: line.x0))
         wanted = [run["company"], f"datos a {run['as_of']}", f"pág. {number} de {pages.pages}"]
-        if not all(piece in text for piece in wanted):
+        if not all(re.search(rf"(?<!\d){re.escape(piece)}(?!\d)", text) for piece in wanted):
             out.append(PdfFinding("footer_wrong", f"the footer of page {number} should say "
                                   f"{' / '.join(wanted)}; it says «{text}»", page=number))
     return out

@@ -407,10 +407,18 @@ def test_the_page_number_of_the_footer_must_be_the_page_and_the_total():
     assert "footer_wrong" not in codes_of(synthetic([[BODY, *footer(1, 2)], [BODY, *footer(2, 2)]]))
     assert "footer_wrong" in codes_of(synthetic([[BODY, *footer(1, 2)], [BODY, *footer(1, 2)]]))
     assert "footer_wrong" in codes_of(synthetic([[BODY, *footer(1, 3)], [BODY, *footer(2, 3)]]))
+    # "pág. 1 de 2" is inside "pág. 1 de 20" and "pág. 11 de 2": the numbers must be whole
+    assert "footer_wrong" in codes_of(synthetic([[BODY, *footer(1, 20)], [BODY, *footer(2, 20)]]))
+    assert "footer_wrong" in codes_of(synthetic([[BODY, *footer(11, 2)], [BODY, *footer(12, 2)]]))
 
 
 def test_the_legend_of_the_marks_must_be_on_the_summary_pages(monkeypatch):
     monkeypatch.setattr(pdfreport, "legend_html", lambda: "")
+    assert "legend_missing" in verdict(GOOD)[0]
+
+
+def test_a_line_that_only_says_marcas_is_not_the_legend(monkeypatch):
+    monkeypatch.setattr(pdfreport, "legend_html", lambda: f"<p>{pdfreport.LEGEND_TITLE} Ninguna.</p>")
     assert "legend_missing" in verdict(GOOD)[0]
 
 
