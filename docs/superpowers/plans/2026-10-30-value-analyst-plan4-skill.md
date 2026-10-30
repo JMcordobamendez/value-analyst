@@ -5204,9 +5204,10 @@ Esperado: ningún `failed` y `ruff` sin salida.
 Decisiones fuera de la spec:
 
 1. **Qué lleva:** la nota, la corrida con la ruta de cada texto guardado reescrita a la copia (`sources/<id>.txt`), su `check.json`, el texto de cada documento y cada instantánea (comprobado contra el hash que guardó la corrida: `audit_copy_source_changed` si no casa) y, con `--store`, una copia de la base de datos hecha con la copia en caliente de SQLite, para que las órdenes de solo lectura funcionen sobre ella (`VALOR_DATA_DIR=<copia>/data VALOR_OFFLINE=1`). `MANIFEST.json` dice qué hay y cómo usarlo.
-2. **Una carpeta nueva o vacía** (`audit_copy_not_empty`): nunca escribe sobre nada de nadie. Hace falta un `check.json` (`note_not_checked`): el interrogatorio empieza cuando la nota pasa.
-3. **Antes de responder vuelve a pasar `check-note` sobre la copia:** si la nota pasaba y en la copia no, la copia no es lo que se comprobó (`audit_copy_check_failed`).
-4. **Una copia por auditor** (la guía del interrogatorio, Task 15): ciegos entre sí, cada uno escribe en la suya.
+2. **Una carpeta nueva o vacía** (`audit_copy_not_empty`): nunca escribe sobre nada de nadie. Hace falta un `check.json` (`note_not_checked`) de esta nota tal como está (`note_changed_since_check`, por su `note_sha256`): el interrogatorio empieza cuando la nota pasa, y una nota editada después no es la que se comprobó.
+3. **Fuera de la carpeta del análisis** (`audit_copy_inside_analysis`): la spec dice «in a scratch directory», y un auditor con su copia dentro de la carpeta llegaría por `..` a la nota de trabajo, al registro con las tesis de los otros y a lo que haya al lado. La guía del interrogatorio (Task 15) la pone en un directorio de `mktemp -d`, una raíz por auditor y otra para el juez.
+4. **Antes de responder vuelve a pasar `check-note` sobre la copia:** si la nota pasaba y en la copia no, la copia no es lo que se comprobó (`audit_copy_check_failed`).
+5. **Una copia por auditor y otra para el juez** (la guía del interrogatorio, Task 15): ciegos entre sí, cada uno escribe en la suya; la del juez sin almacén y sin el registro. Que un subagente no salga de su copia es de convención (su encargo; ver la decisión 0008): Claude Code no deja limitar `Bash` a una carpeta. Cada salvaguarda de esta orden tiene una prueba que la ve rechazar y una fila de mutación.
 
 **Files:**
 - Create: `src/valor/auditcopy.py`, `tests/test_audit_copy.py`
@@ -5305,7 +5306,7 @@ def test_a_text_that_changed_since_the_run_is_not_copied(aapl_world, tmp_path, c
     with open(stored, "a", encoding="utf-8") as handle:
         handle.write("una frase añadida después")
     code, out = copy(note, run, tmp_path / "copy", capsys)
-    assert code == 1 and out["error"] == "audit_copy_source_changed"
+    assert code == 1 and out.get("error") == "audit_copy_source_changed"
 
 
 def test_the_copy_goes_to_a_new_or_empty_folder_and_needs_a_checked_note(aapl_world, tmp_path, capsys):
@@ -5313,10 +5314,44 @@ def test_the_copy_goes_to_a_new_or_empty_folder_and_needs_a_checked_note(aapl_wo
     busy = tmp_path / "busy"
     busy.mkdir()
     (busy / "x.txt").write_text("someone's")
-    assert copy(note, run, busy, capsys)[1]["error"] == "audit_copy_not_empty"
+    assert copy(note, run, busy, capsys)[1].get("error") == "audit_copy_not_empty"
     assert (busy / "x.txt").read_text() == "someone's"
     run.with_name(run.stem + ".check.json").unlink()
-    assert copy(note, run, tmp_path / "new", capsys)[1]["error"] == "note_not_checked"
+    assert copy(note, run, tmp_path / "new", capsys)[1].get("error") == "note_not_checked"
+
+
+def test_the_copy_goes_outside_the_folder_of_the_analysis(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    code, out = copy(note, run, note.parent / "audit-A", capsys)
+    assert code == 1 and out.get("error") == "audit_copy_inside_analysis"
+    assert not (note.parent / "audit-A").exists()
+
+
+def test_a_note_edited_after_its_check_is_not_copied(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    note.write_text(note.read_text(encoding="utf-8") + "Otra frase.\n", encoding="utf-8")
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "note_changed_since_check"
+
+
+def test_a_copy_that_does_not_pass_where_the_original_passed_is_refused(aapl_world, tmp_path, capsys):
+    """A check result that says the note passes when it does not (stale, forged): the copy checks again."""
+    import hashlib
+
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    note.write_text(note.read_text(encoding="utf-8") + "Un número sin fuente: 12.345.\n", encoding="utf-8")
+    saved = run.with_name(run.stem + ".check.json")
+    forged = json.loads(saved.read_text(encoding="utf-8"))
+    forged["note_sha256"] = hashlib.sha256(note.read_bytes()).hexdigest()
+    saved.write_text(json.dumps(forged), encoding="utf-8")
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_check_failed"
+
+
+def test_a_stored_text_that_is_gone_is_not_copied(aapl_world, tmp_path, capsys):
+    from pathlib import Path
+
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    Path(json.loads(run.read_text(encoding="utf-8"))["snapshots"][0]["text_path"]).unlink()
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_source_missing"
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -5325,7 +5360,7 @@ def test_the_copy_goes_to_a_new_or_empty_folder_and_needs_a_checked_note(aapl_wo
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_audit_copy.py
 ```
 
-Esperado: `5 failed`; el primer error: `assert (1 == 0)`. La orden `audit-copy` no existe: `main` devuelve 1 con `usage`.
+Esperado: `9 failed`; el primer error: `assert (1 == 0)`. La orden `audit-copy` no existe: `main` devuelve 1 con `usage`.
 
 - [ ] **Step 3: Implementar**
 
@@ -5336,13 +5371,14 @@ Fichero `src/valor/auditcopy.py`:
 copy of the run in a scratch directory (the note, run.json, check.json and the stored documents'
 text) and the read-only valor commands … They never get vault access»).
 
-The copy holds the note, the run with the paths of every stored text rewritten to the copy, the
-note's check result, the text of every document and snapshot the run lists (each checked against the
-hash the run recorded) and, if asked, a copy of the database for the read-only commands
-(``VALOR_DATA_DIR=<copy>/data VALOR_OFFLINE=1 valor metrics ...``). It never reads the configuration
-and never writes outside the folder it is given, which must be new or empty. Before it answers it
-checks the copied note against the copied run: a quotation that verifies in the original verifies in
-the copy, or the copy is refused.
+The copy holds the note, the run with the paths of every stored text rewritten to the copy, the note's
+check result, the text of every document and snapshot the run lists (each checked against the hash the
+run recorded) and, if asked, a copy of the database for the read-only commands
+(``VALOR_DATA_DIR=<copy>/data VALOR_OFFLINE=1 valor metrics ...``). It never reads the configuration and
+never writes outside the folder it is given, which must be new or empty and outside the folder of the
+analysis (the auditors must not reach the record of the interrogation or each other's copies). Before it
+answers it checks the copied note against the copied run: a quotation that verifies in the original
+verifies in the copy, or the copy is refused.
 """
 
 from __future__ import annotations
@@ -5354,7 +5390,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from valor.notecheck import check_note
+from valor.notecheck import check_note, note_hash
 from valor.runfile import check_path, load_run, write_json
 
 MANIFEST = "MANIFEST.json"
@@ -5392,12 +5428,20 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise AuditCopyError("audit_copy_not_empty", f"{out} exists and is not an empty folder: the copy "
                              "goes in a new one")
+    if out.resolve().is_relative_to(note.parent.resolve()):
+        raise AuditCopyError("audit_copy_inside_analysis", f"{out} is inside the folder of the analysis: "
+                             "the copy goes in a scratch folder of its own (mktemp -d), where an auditor "
+                             "cannot reach the note's record or the other copies")
     run = load_run(run_path)
     text = note.read_bytes().decode("utf-8")
     checked = check_path(run_path)
-    if not checked.is_file():
+    original = json.loads(checked.read_text(encoding="utf-8")) if checked.is_file() else None
+    if not isinstance(original, dict):
         raise AuditCopyError("note_not_checked", f"{checked} is missing: run check-note before the "
                              "interrogation (the auditors read its result)")
+    if original.get("note_sha256") != note_hash(text):
+        raise AuditCopyError("note_changed_since_check", "the note is not the one check-note checked (its "
+                             "hash differs): run check-note again before the interrogation")
     out.mkdir(parents=True, exist_ok=True)
     texts = out / "sources"
     texts.mkdir()
@@ -5412,7 +5456,6 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
         with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as source, \
                 sqlite3.connect(out / "data" / "valor.sqlite") as target:
             source.backup(target)  # a consistent copy, even while valor writes
-    original = json.loads(checked.read_text(encoding="utf-8"))
     again = check_note(text, copied)
     if original.get("ok") is True and not again.ok:
         first = again.findings[0]
@@ -5496,7 +5539,7 @@ por:
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `5 passed` (la tarea añade 5 funciones de prueba) y `ruff` sin salida.
+Esperado: `9 passed` (la tarea añade 9 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -5526,13 +5569,45 @@ old = '    return {**entry, "text_path": str(target)}'
 new = '    return dict(entry)'
 tests = ["tests/test_audit_copy.py"]
 note = "the copy reads the original texts"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if out.resolve().is_relative_to(note.parent.resolve()):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy goes inside the folder of the analysis"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if original.get("note_sha256") != note_hash(text):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a note edited after its check is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if original.get("ok") is True and not again.ok:'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a copy that no longer passes check-note"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    except OSError as exc:'
+new = '    except NotImplementedError as exc:'
+tests = ["tests/test_audit_copy.py"]
+note = "a stored text gone is an internal error"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-10
 ```
 
-Esperado: 3 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 2, by error 1, unknown 0`. La fila «the copy is made over somebody's folder» muere por `KeyError`: sin la guarda, la orden escribe la copia y su respuesta no tiene `error`, que es lo que la prueba lee; muere por la razón que importa (la copia se hizo).
+Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 7, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -5540,7 +5615,7 @@ Esperado: 3 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/auditcopy.py src/valor/cli.py tests/test_audit_copy.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(audit-copy): the copy of the run the auditors work on, never the configuration"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(audit-copy): the copy of the run the auditors work on, never the configuration" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -5885,7 +5960,7 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/pdfpages.py src/valor/cli.py tests/test_pdf_pages.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(pdf-pages): the pages of the report as images, and the record of the visual review"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(pdf-pages): the pages of the report as images, and the record of the visual review" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -5899,6 +5974,7 @@ Decisiones fuera de la spec:
 1. **La plantilla:** las doce secciones (`template.SECTIONS`) en su orden; las tablas que exige si la corrida las tiene (`summary_figures`, `overrides`, `unknowns`, `sources`) y siempre la del interrogatorio; un marcador de cada juicio obligatorio (las cinco fuentes de foso, el foso y su confianza, Lynch, los quince puntos de Fisher, los cinco aspectos de la dirección, la propiedad y las cuatro virtudes; «no_lo_se» vale); ningún hueco `<<…>>`; ninguna tabla escrita a mano (`hand_table`, del Plan 3: «la skill no las escribe»); ninguna URL desnuda (`bare_url`, del Plan 3: sus cifras no se comprueban y una larga se sale del margen); la línea «Sin precio objetivo ni veredicto: la decisión es tuya» en el resumen; y cada informe que reexpresa una cifra de la corrida citado en la nota (`restatement_not_cited`: la «cited restatement note» de la spec).
 2. **La cadena:** `check.json` de esta nota y esta corrida con `ok: true`; ninguna URL externa sin instantánea (`external_without_tier`: sin ella no hay nivel, lo que el Plan 3 dejó a este); la sección 11 escrita desde el registro tal como está; el PDF de esta nota; su `pdfcheck.json` con `ok: true` y el hash de ese PDF; la revisión visual de todas sus páginas; y el nombre `<Empresa> (<TICKER>) <AAAA-MM-DD>.md` con el ticker de la corrida.
 3. **Sin PDF, se para ahí** (`pdf_missing`) con lo que haya encontrado antes: lo de después no tiene sentido sin él. La salida es 1 con `not_deliverable` y la lista; `ok: true` con 0.
+4. **Cada eslabón tiene una prueba que lo ve rechazar y una fila de mutación:** sin `check.json` o con `ok: false` (`note_not_checked`), una URL externa sin instantánea (`external_without_tier`), un `pdfcheck.json` con `ok: false` o con el hash de otro PDF (`pdf_not_checked`).
 
 **Files:**
 - Create: `src/valor/delivery.py`, `tests/delivery_support.py`, `tests/test_check_delivery.py`
@@ -6200,6 +6276,42 @@ def test_the_name_of_the_note_is_company_ticker_and_date(analysis, tmp_path, cap
     note = tmp_path / analysis.note.name.replace(" (AAPL) ", " ")
     run = tmp_path / analysis.run.name.replace(" (AAPL) ", " ")
     assert "file_name" in codes(note, run, capsys)
+
+
+def copied(analysis, tmp_path):
+    import shutil
+
+    for path in analysis.note.parent.iterdir():
+        shutil.copy(path, tmp_path / path.name)
+    return tmp_path / analysis.note.name, tmp_path / analysis.run.name, tmp_path / analysis.pdf.name
+
+
+def test_without_a_passing_check_of_the_note_it_is_not_deliverable(analysis, tmp_path, capsys):
+    note, run, _ = copied(analysis, tmp_path)
+    check = run.with_name(run.stem + ".check.json")
+    failed = {**json.loads(check.read_text(encoding="utf-8")), "ok": False}
+    check.write_text(json.dumps(failed), encoding="utf-8")
+    assert codes(note, run, capsys)[:1] == ["note_not_checked"]
+    check.unlink()
+    assert codes(note, run, capsys)[:1] == ["note_not_checked"]
+
+
+def test_an_external_figure_without_a_stored_source_is_not_deliverable(analysis, tmp_path, capsys):
+    note, run, _ = copied(analysis, tmp_path)
+    saved = run.with_name(run.stem + ".check.json")
+    check = json.loads(saved.read_text(encoding="utf-8"))
+    check["external_unregistered"] = ["https://example.com/cuota"]
+    saved.write_text(json.dumps(check), encoding="utf-8")
+    assert codes(note, run, capsys) == ["external_without_tier"]
+
+
+def test_a_pdf_whose_check_failed_or_is_of_another_print_is_not_deliverable(analysis, tmp_path, capsys):
+    note, run, pdf = copied(analysis, tmp_path)
+    saved = pdf.with_name(pdf.stem + ".pdfcheck.json")
+    verdict = json.loads(saved.read_text(encoding="utf-8"))
+    for change in ({"ok": False}, {"pdf_sha256": "0" * 64}):
+        saved.write_text(json.dumps({**verdict, **change}), encoding="utf-8")
+        assert codes(note, run, capsys) == ["pdf_not_checked"], change
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -6452,7 +6564,7 @@ por:
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `15 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
+Esperado: `18 passed` (la tarea añade 13 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -6522,13 +6634,45 @@ old = '    if written and (not record.is_file() or written.get("record_sha256") 
 new = '    if False:'
 tests = ["tests/test_check_delivery.py"]
 note = "section 11 of an earlier record is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if checked.get("external_unregistered"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "an external figure without a stored source is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if not isinstance(verdict, dict) or verdict.get("ok") is not True \'
+new = '    if not isinstance(verdict, dict) \'
+tests = ["tests/test_check_delivery.py"]
+note = "a PDF check-pdf failed on is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '            or verdict.get("pdf_sha256") != hashlib.sha256(data).hexdigest():'
+new = '            or False:'
+tests = ["tests/test_check_delivery.py"]
+note = "the check of another PDF counts"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if not isinstance(checked, dict) or checked.get("ok") is not True:'
+new = '    if not isinstance(checked, dict):'
+tests = ["tests/test_check_delivery.py"]
+note = "a note check-note failed on is delivered"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-12
 ```
 
-Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 8, by error 0, unknown 0`.
+Esperado: 12 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 12, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -6536,11 +6680,10 @@ Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/delivery.py src/valor/cli.py tests/delivery_support.py tests/test_check_delivery.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(check-delivery): the template complete and the gate of delivery"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(check-delivery): the template complete and the gate of delivery" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
-
 
 ### Task 13: El plugin: manifiestos, `SKILL.md` y el contrato con el motor
 
@@ -6551,7 +6694,9 @@ Decisiones fuera de la spec:
 1. **Forma del plugin:** `.claude-plugin/marketplace.json` en la raíz (nombre `value-analyst`, `source: ./plugin`) y `plugin/.claude-plugin/plugin.json`; la skill en `plugin/skills/value-analyst/` y los agentes en `plugin/agents/` (Task 15). Se instala con `claude plugin marketplace add <repositorio>` y `claude plugin install value-analyst@value-analyst --scope user`; que funcione así en la versión de Claude Code de Josemi se comprueba en la Task 18 (aquí no hay Claude Code).
 2. **`SKILL.md` es corto y explícito:** las reglas que nunca se rompen, dónde va cada fichero (la carpeta de trabajo fuera de la bóveda; la bóveda solo al entregar) y los diez pasos con sus órdenes, los campos que se leen y los códigos por los que se ramifica. El detalle vive en las guías (`references/`) que cargan las Tasks 14 y 15.
 3. **El contrato (`contract.toml`)** lista por orden sus `options`, los campos que se leen (`reads`, rutas con punto; una lista se lee por su primer elemento) y sus `errors`, y aparte los códigos de hallazgo por orden (`findings`). La prueba comprueba cuatro cosas: que cada orden y opción existen en `build_parser()`; que cada `valor <orden>` y cada `--opción` escritos en un fichero de la skill (en código, en línea o sangrado) están en el contrato; que cada campo está en la respuesta real de esa orden sobre el Apple congelado (cada orden se ejecuta, sin red; un éxito y, para `check-note`, también un fallo); y que cada código está definido como literal en el código fuente. `accounts --table` (texto para personas) y `fx` (el BCE, red) se comprueban en el código fuente.
-4. **La carpeta de trabajo es `~/.local/share/valor/runs/<TICKER> <fecha>/`**, junto a los datos del motor y fuera de la bóveda: los auditores no pueden llegar a la bóveda ni por error; al entregar, la skill copia la nota, el PDF y sus JSON a `Inversión/Análisis/`.
+4. **La prueba también va en el otro sentido:** recorre la prosa de cada fichero de la skill, toma lo que va entre comillas invertidas con forma de campo (`a.b`, `a[].b`) o de código (`snake_case`), y exige que esté en el contrato (`reads`, `optional_reads`, `errors`, `findings`) o en su `[vocabulary]` (los campos del registro y de la corrida, y los nombres del motor que las guías citan, cada uno comprobado contra el fuente). Las órdenes que dan un error con lista (`render-note`, `check-note`, `interrogation`) se ejecutan también fallando, y se lee el campo de la lista (`issues`, `findings`, `problems`).
+5. **`valor` tiene que estar en el `PATH`** de la sesión de Claude Code (el paso 0 de `SKILL.md` lo comprueba con `valor status`), y **la ruta de la bóveda se pregunta a Josemi una vez por sesión** y no se guarda en ningún fichero del repositorio ni de la skill.
+6. **La carpeta de trabajo es `~/.local/share/valor/runs/<TICKER> <fecha>/`**, junto a los datos del motor y fuera de la bóveda: los auditores no pueden llegar a la bóveda ni por error; al entregar, la skill copia la nota, el PDF y sus JSON a `Inversión/Análisis/`.
 
 **Files:**
 - Create: `.claude-plugin/marketplace.json`, `plugin/.claude-plugin/plugin.json`, `plugin/skills/value-analyst/SKILL.md`, `plugin/skills/value-analyst/contract.toml`, `tests/test_skill_contract.py`
@@ -6677,6 +6822,7 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
     got: dict[str, dict] = {}
     for name, argv in {
         "find": ("find", "AAPL"), "gaps": ("gaps", "AAPL"), "metrics": ("metrics", "AAPL"),
+        "status": ("status",),
         "latest": ("latest", "AAPL"), "graham": ("graham", "AAPL"), "compare": ("compare", "AAPL", "NOPE"),
         "override": ("override", "AAPL", "us-gaap:NoSuchConcept", "revenue", "--from", "2019-09-28",
                      "--to", "2023-09-30", "--reason", "contract"),
@@ -6722,6 +6868,21 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
     assert ask(None, "render-note", str(broken), str(root / "broken.json"))[0] == 0
     code, got["check-note (failed)"] = ask(None, "check-note", str(broken), str(root / "broken.json"))
     assert code == 1
+    unknown = root / "unknown.md"  # a refusal of render-note, for the fields of its issues
+    unknown.write_text("Las ventas fueron {{valor:line.no_such_line:2023}}.\n", encoding="utf-8")
+    code, got["render-note (failed)"] = ask(None, "render-note", str(unknown), str(root / "broken.json"))
+    assert code == 1
+    refused = root / "refused"  # a refusal of interrogation, for the fields of its problems
+    shutil.copytree(done.note.parent, refused)
+    from valor.interrogation import record_path
+
+    saved = record_path(refused / done.note.name)
+    rec = json.loads(saved.read_text(encoding="utf-8"))
+    rec["questions"][0]["anchor"] = "una frase que la nota no tiene"
+    saved.write_text(json.dumps(rec), encoding="utf-8")
+    code, got["interrogation (failed)"] = ask(None, "interrogation", str(refused / done.note.name),
+                                              str(refused / done.run.name))
+    assert code == 1
     again = root / "again"
     shutil.copytree(done.note.parent, again)
     files = (str(again / done.note.name), str(again / done.run.name))
@@ -6741,6 +6902,52 @@ def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
         seen = [answers[n] for n in answers if n.split(" ")[0] == name]  # a success, and a failure if any
         missing = [f for f in entry["reads"] if not any(path_in(a, f) for a in seen)]
         assert not missing, (name, missing)
+        assert all(f'"{field}"' in SOURCE for field in entry.get("optional_reads", [])), name
+
+
+FIELD = re.compile(r"[a-z][a-z0-9_]*(?:(?:\.|\[\]\.)[a-z0-9_]+)*(?:\[\])?")
+FILE_SUFFIXES = (".md", ".json", ".toml", ".png", ".txt", ".sqlite", ".pdf")
+
+
+def known_words() -> set[str]:
+    """Every field, code and word of the engine the skill may name: the contract's and the engine's."""
+    from valor.analysis import LYNCH_CATEGORIES
+    from valor.interrogation import OUTCOMES, TYPES, VERDICTS
+    from valor.judgements import KEYS
+    from valor.readings import METHODS
+    from valor.report import RUN_ORDER
+
+    words: set[str] = set()
+    for entry in CONTRACT["commands"].values():
+        for field in [*entry["reads"], *entry.get("optional_reads", [])]:
+            parts = field.split(".")
+            words |= {".".join(parts[:i]) for i in range(1, len(parts) + 1)} | {parts[-1]}
+        words |= set(entry["errors"])
+    words |= {c for group in CONTRACT["findings"].values() for c in group}
+    words |= {w for group in CONTRACT["vocabulary"].values() for w in group}
+    words |= set(KEYS) | {v for values in KEYS.values() for v in values}
+    words |= set(LYNCH_CATEGORIES) | set(OUTCOMES) | set(VERDICTS) | set(TYPES) | set(METHODS)
+    return words | set(RUN_ORDER)
+
+
+def named_words() -> list[tuple[str, str]]:
+    """``(file, word)`` for each field or code the files of the skill name in code: a word with a ``_``,
+    a ``.`` or a ``[]`` (a plain word is prose), file names aside."""
+    found = []
+    for path in skill_files():
+        for span in CODE_SPAN.findall(path.read_text(encoding="utf-8")):
+            word = span[0].strip()
+            if FIELD.fullmatch(word) and any(c in word for c in "_.[") and not word.endswith(FILE_SUFFIXES):
+                found.append((path.name, word.replace("[]", "")))
+    return found
+
+
+def test_every_field_and_code_the_skill_names_is_in_the_contract_or_the_engine():
+    known = known_words()
+    named = named_words()
+    assert len(named) > 15  # SKILL.md alone names a score of them; the guides of Tasks 14 and 15 add more
+    unknown = sorted({(where, word) for where, word in named if word not in known})
+    assert not unknown, unknown
 
 
 def test_the_plugin_and_its_marketplace_name_the_skill():
@@ -6761,7 +6968,7 @@ def test_the_plugin_and_its_marketplace_name_the_skill():
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_skill_contract.py
 ```
 
-Esperado: `1 error`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: 'plugin/skills/value-analyst/contract.toml'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+Esperado: `1 error`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-0/-home-user-value-analyst/52d80de2-40a0-5fa5-a326-8135e06149f5/scratchpad/v1/plugin/skills/value-analyst/contract.toml'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
 
 - [ ] **Step 3: Implementar**
 
@@ -6833,17 +7040,25 @@ The engine's commands, options, JSON fields and error codes you may use are list
 
 ## Where things go
 
+- `valor` must be on the `PATH` of the session and of every agent it starts (`valor status` answers);
+  if it is not, stop and tell Josemi (it lives in the `.venv` of the repository).
+
 - Working folder for the run: `~/.local/share/valor/runs/<TICKER> <YYYY-MM-DD>/` (never the vault
   while you work: the vault holds live credentials and the auditors must not reach it).
 - The note: `<Company> (<TICKER>) <YYYY-MM-DD>.md` in that folder, with its run file
   `<Company> (<TICKER>) <YYYY-MM-DD>.json` beside it. At delivery, the note, the PDF and their `.json`
-  files are copied to `Inversión/Análisis/` in the vault.
+  files are copied to `Inversión/Análisis/` in the vault. Ask Josemi once where his vault is; never write
+  it in a file of the run or of the repository, and never give it to an agent.
+- The copies the auditors and the judge read go in a scratch folder of their own (`mktemp -d`), never
+  inside the working folder (`valor audit-copy` refuses it).
 
 ## The workflow (spec, "The skill")
 
-1. **Resolve the company.** `valor find <name|ticker>`. If `ambiguous` is true (exit code 2), show
-   Josemi the `candidates` and ask; never choose. If `in_scope` is false, or `fetch` answers
-   `out_of_scope` (exit code 3), stop and say why: financial companies are out of phase 1. An
+1. **Resolve the company.** `valor find <name|ticker>` (exit code 0 whatever it finds). If `ambiguous` is
+   true, or `total` is more than one, show Josemi the `candidates` and ask; never choose (`fetch` of an
+   ambiguous name answers the error `ambiguous`, exit code 2). `in_scope` comes only when there are three
+   candidates or fewer. If it is false, or `fetch` answers `out_of_scope` (exit code 3), stop and say
+   why: financial companies are out of phase 1. An
    industrial with a material captive finance arm is analysed, but its leverage and EV figures are
    stated as a known limitation (judgement mark) until phase 3.
 2. **Fetch twelve years.** `valor fetch <TICKER> --years 12`. Read `fiscal_years`, `restated_years`,
@@ -6875,14 +7090,18 @@ The engine's commands, options, JSON fields and error codes you may use are list
    A|B|C|D [--published YYYY-MM-DD]`; never quote what `snapshot` refuses (`snapshot_not_storable`,
    `snapshot_refused`, `snapshot_excluded`). Write every section of `templates/note.md` following
    `references/writing.md`.
-7. **Assemble and render.** Copy `templates/note.md` to the note, fill every `<<...>>`, and run
-   `valor render-note "<note>" "<run file>"`. Fix every `issues[].code` it reports.
+7. **Assemble and render.** Copy `templates/note.md` to the note and fill every `<<...>>` except the
+   ones that start «tras el interrogatorio»: those wait for step 9. Then `valor render-note "<note>"
+   "<run file>"`; if it answers `render_failed`, fix every `issues[].code` it lists.
 8. **Check the note.** `valor check-note "<note>" "<run file>"`. Until `ok` is true, read each
    `findings[]` (`rule`, `code`, `line`, `token`) and fix the note; then render and check again.
 9. **Interrogation.** Follow `references/interrogation.md` exactly: the audit copy, three blind
    auditors on three models, the mandatory questions, your answers, a fresh judge for each answer,
-   the record and `valor interrogation "<note>" "<run file>"`. Then render-note and check-note again:
-   the note is final only when check-note passes on the note as it stands after the interrogation.
+   the record and `valor interrogation "<note>" "<run file>"`. Then fill the holes «tras el
+   interrogatorio» (the marker `{{valor-table:interrogation}}` alone on its line in section 11, the
+   theses in the summary, the verdict of each override in the Ficha, the withdrawals in section 10) and
+   run render-note and check-note again: the note is final only when check-note passes on the note as it
+   stands after the interrogation.
 10. **PDF.** `valor render-pdf "<note>" "<run file>"` (it refuses `note_not_checked`,
     `note_changed_since_check`, `run_changed_since_check`: run check-note again), then `valor check-pdf
     "<pdf>" "<run file>"` and fix the note or the layout for every `findings[].code`; then the visual
@@ -6912,13 +7131,18 @@ version = "2026.1"
 
 [commands.find]
 options = []
-reads = ["ambiguous", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope"]
+reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope"]
 errors = ["not_found", "ambiguous"]
 
 [commands.fetch]
 options = ["--years"]
 reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes"]
 errors = ["out_of_scope", "no_annual_reports", "fetch"]
+
+[commands.status]
+options = []
+reads = ["companies"]
+errors = []
 
 [commands.accounts]
 options = ["--years", "--table"]
@@ -6973,6 +7197,7 @@ errors = ["not_fetched"]
 [commands.report-tables]
 options = ["--peers", "--years", "--fcf-window", "--lynch", "--run"]
 reads = ["order", "tables", "run"]
+optional_reads = ["latest_note"]  # only without an interim report after the last annual one
 errors = ["run_of_another_company", "run_file", "usage"]
 
 [commands.snapshot]
@@ -6982,7 +7207,7 @@ errors = ["snapshot_not_storable", "snapshot_refused", "snapshot_excluded", "sna
 
 [commands.render-note]
 options = []
-reads = ["references_rendered", "tables_inserted"]
+reads = ["references_rendered", "tables_inserted", "issues", "issues.code"]
 errors = ["render_failed"]
 
 [commands.check-note]
@@ -6993,11 +7218,11 @@ errors = ["note_check_failed"]
 [commands.audit-copy]
 options = ["--out", "--store"]
 reads = ["folder", "files", "read_only_commands"]
-errors = ["audit_copy_not_empty", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked"]
+errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked", "note_changed_since_check"]
 
 [commands.interrogation]
 options = []
-reads = ["ok", "tables", "questions", "outcomes", "verdicts", "next"]
+reads = ["ok", "tables", "questions", "outcomes", "verdicts", "next", "problems", "problems.code"]
 errors = ["interrogation_invalid", "interrogation_missing", "interrogation_record"]
 
 [commands.render-pdf]
@@ -7022,10 +7247,20 @@ errors = ["not_deliverable"]
 
 # The codes of the findings and problems the skill branches on, by the command that reports them.
 [findings]
-check-note = ["uncited_number", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source"]
-interrogation = ["too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "evidence_not_backed", "second_round_missing", "withdrawn_not_in_section_10", "override_not_removed", "basis_reading_not_removed"]
+render-note = ["reference_without_value", "unknown_table", "table_not_alone"]
+check-note = ["uncited_number", "anchor_signed", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source"]
+interrogation = ["too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "evidence_not_backed", "second_round_missing", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "override_not_removed", "basis_reading_not_removed"]
 check-pdf = ["table_split", "summary_too_long", "heading_ends_page", "text_outside_margins", "wide_table_in_portrait", "pdf_number_unowned"]
-check-delivery = ["section_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "pdf_not_checked", "review_pages", "review_open_defects"]
+check-delivery = ["section_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "pdf_not_checked", "review_pages", "review_open_defects", "review_contact_sheet", "review_of_another_pdf"]
+
+# The other words of the engine the files of the skill name: fields of the files the skill writes (the
+# record of the interrogation, the record of the visual review), fields of files it reads (the run, the
+# manifest of a copy), reasons and statuses of the engine. The judgement keys and values, the outcomes and
+# rulings, the Lynch categories and the names of the tables are read from the engine itself.
+[vocabulary]
+record = ["audited_note_sha256", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
+run = ["judgements.overrides", "judgements.basis_readings", "read_only_commands"]
+engine = ["no_mapping", "single_source"]
 ````
 
 - [ ] **Step 4: Ejecutar y ver que pasan**
@@ -7035,7 +7270,7 @@ check-delivery = ["section_missing", "judgement_missing", "template_placeholder"
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `5 passed` (la tarea añade 5 funciones de prueba) y `ruff` sin salida.
+Esperado: `6 passed` (la tarea añade 6 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -7073,13 +7308,21 @@ old = 'errors = ["not_a_report", "pages_not_empty"]'
 new = 'errors = ["not_a_report", "pages_not_empty", "pages_too_many"]'
 tests = ["tests/test_skill_contract.py"]
 note = "the skill branches on a code the engine never gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'Read `order`, `tables` and `latest_note`.'
+new = 'Read `order`, `tables` and `ultima_nota`.'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads a field no command gives"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-13
 ```
 
-Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 4, by error 0, unknown 0`.
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 5, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -7087,7 +7330,7 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add .claude-plugin/marketplace.json plugin/.claude-plugin/plugin.json plugin/skills/value-analyst/SKILL.md plugin/skills/value-analyst/contract.toml tests/test_skill_contract.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(skill): the plugin, SKILL.md and its contract with the engine"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(skill): the plugin, SKILL.md and its contract with the engine" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -7099,9 +7342,10 @@ La plantilla de la spec («Report template», secciones 0 a 11) en español, con
 Decisiones fuera de la spec:
 
 1. **La plantilla rellenada con texto neutro pasa `check-note` y la parte de plantilla de `check-delivery`**, salvo la sección 11 (`interrogation_not_written`, el paso que falta). Es la prueba de que la plantilla no pide nada que el motor rechace: secciones, tablas, referencias y marcadores.
-2. **Los marcadores de tabla opcionales** (`overrides`, `restatements`, `latest_*`, `compare`) llevan una instrucción de borrarlos si la corrida no tiene esa tabla (`render-note` rechaza una tabla que no existe: `unknown_table`).
-3. **El resumen de la plantilla** lleva lo que la spec pide en sus dos páginas, con «Graham: cumple {{valor:graham.passed}} de 7 criterios» (el 7 lo libera `tokens.TEMPLATE_NUMBERS` solo en esa frase) y la línea de no veredicto.
-4. **Las guías están en inglés** (los ficheros de la skill lo están, la spec) y citan las claves, valores y constantes del motor por su nombre; una prueba comprueba que nombran todas las claves de `judgements.KEYS` y la muestra mínima (`MIN_SAMPLE`).
+2. **Lo que depende del interrogatorio va en huecos `<<tras el interrogatorio: …>>`** (las tesis contrarias del resumen, el veredicto de cada override, las retiradas de la sección 10 y el marcador de la tabla `interrogation`), sin cifras dentro: en el paso 7 se dejan y la nota se renderiza y pasa `check-note` (una prueba lo hace con la plantilla tal como queda en el paso 7); en el paso 9 se rellenan. `render-note` nunca ve un marcador de una tabla que la corrida aún no tiene.
+3. **Los marcadores de tabla opcionales** (`overrides`, `restatements`, `latest_*`, `compare`) llevan una instrucción de borrarlos si la corrida no tiene esa tabla (`render-note` rechaza una tabla que no existe: `unknown_table`).
+4. **El resumen de la plantilla** lleva lo que la spec pide en sus dos páginas, con «Graham: cumple {{valor:graham.passed}} de 7 criterios» (el 7 lo libera `tokens.TEMPLATE_NUMBERS` solo en esa frase), la cotización con su fecha y su fuente (la de `summary_figures`) y la línea de no veredicto.
+5. **Las guías están en inglés** (los ficheros de la skill lo están, la spec) y citan las claves, valores y constantes del motor por su nombre; una prueba comprueba que nombran todas las claves de `judgements.KEYS` y la muestra mínima (`MIN_SAMPLE`).
 
 **Files:**
 - Create: `plugin/skills/value-analyst/templates/note.md`, `plugin/skills/value-analyst/references/research.md`, `plugin/skills/value-analyst/references/writing.md`, `tests/test_skill_template.py`
@@ -7138,6 +7382,7 @@ RESEARCH = (SKILL / "references" / "research.md").read_text(encoding="utf-8")
 WRITING = (SKILL / "references" / "writing.md").read_text(encoding="utf-8")
 PLACEHOLDER = re.compile(r"<<[^>]*>>")
 TABLE = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
+AFTER = "<<tras el interrogatorio:"
 STUB = re.compile(r"\[juicio: ([a-z0-9_.]+)=<<[^>]*>>(?:; fuentes: <<ids>>)?\]")
 
 
@@ -7148,7 +7393,10 @@ def test_the_sections_of_the_template_are_the_engines_in_order():
 def test_every_table_of_the_template_is_a_table_of_the_run():
     named = TABLE.findall(TEMPLATE)
     assert set(named) <= set(RUN_ORDER) and len(named) == len(set(named))
-    assert {"summary_figures", "unknowns", "interrogation", "sources"} <= set(named)
+    assert {"summary_figures", "unknowns", "sources"} <= set(named)
+    # section 11 is not in the run until `valor interrogation`: its marker is a hole for step 9
+    assert "interrogation" not in named
+    assert f"{AFTER} el marcador de la tabla interrogation" in TEMPLATE
 
 
 def test_the_template_asks_for_every_judgement_and_names_only_keys_of_rule_7():
@@ -7166,15 +7414,27 @@ def test_the_research_guide_names_every_key_and_the_engines_sample():
     assert "`reference_without_value`" in WRITING and "`anchor_signed`" in WRITING
 
 
-def fill(template: str, run: dict) -> str:
-    """The template with every hole filled by neutral text and every judgement «no lo sé»: what the
-    engine says of the template itself, before any analysis is written in it."""
+def fill(template: str, run: dict, *, step: int = 9) -> str:
+    """The template with its holes filled by neutral text and every judgement «no lo sé»: what the engine
+    says of the template itself, before any analysis is written in it. At step 7 (SKILL.md) the holes
+    that wait for the interrogation are left as they are."""
     present = {table_base(n) for n in run["tables"]}
     lines = [line for line in template.split("\n")
              if not ((m := TABLE.fullmatch(line)) and m[1] not in present)]
     text = "\n".join(lines)
     text = STUB.sub(lambda m: f"[juicio: {m[1]}={'baja' if m[1] == 'foso.confianza' else 'no_lo_se'}]", text)
-    return PLACEHOLDER.sub("Texto", text)
+    return PLACEHOLDER.sub(lambda m: m[0] if step == 7 and m[0].startswith(AFTER) else "Texto", text)
+
+
+def test_the_template_at_step_seven_renders_and_passes_check_note(aapl_world, tmp_path, capsys):
+    """What SKILL.md says to do at step 7, literally: every hole but those of the interrogation."""
+    run = aapl_world.copy_to(tmp_path)
+    note = run.with_suffix(".md")
+    note.write_text(fill(TEMPLATE, aapl_world.run, step=7), encoding="utf-8")
+    assert main(["render-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+    assert main(["check-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+    capsys.readouterr()
+    assert note.read_text(encoding="utf-8").count(AFTER) == 4
 
 
 def test_the_template_filled_passes_check_note_and_the_template_check(aapl_world, tmp_path, capsys):
@@ -7205,7 +7465,7 @@ def test_an_unfilled_template_is_not_deliverable(aapl_world):
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_skill_template.py
 ```
 
-Esperado: `1 error`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: 'plugin/skills/value-analyst/templates/note.md'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+Esperado: `1 error`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-0/-home-user-value-analyst/52d80de2-40a0-5fa5-a326-8135e06149f5/scratchpad/v1/plugin/skills/value-analyst/templates/note.md'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
 
 - [ ] **Step 3: Implementar**
 
@@ -7218,11 +7478,13 @@ Fichero `plugin/skills/value-analyst/templates/note.md`:
 
 <<Una frase: qué es la empresa y cómo gana dinero, sin cifras escritas a mano.>>
 
+<<La cotización con su fecha y sus fuentes: el precio como referencia del motor (market.price) y las fuentes y la fecha que dice la tabla market.>>
+
 {{valor-table:summary_figures}}
 
 Clasificación de Lynch: <<categoría, en una frase con su razón>>. Graham: cumple {{valor:graham.passed}} de 7 criterios. Foso: <<conclusión y confianza, en una frase>>.
 
-Tesis contrarias del interrogatorio: <<una línea por auditor, resumida de la sección 11>>.
+Tesis contrarias del interrogatorio: <<tras el interrogatorio: una línea por auditor, resumida de su tesis contraria>>.
 
 Último periodo: <<dos o tres líneas con referencias {{valor:latest...}} a la variación de las ventas y del EBIT y a cualquier cambio de previsiones citado; si la corrida trae latest_note, dilo en una línea>>.
 
@@ -7236,7 +7498,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:overrides}}
 
-<<Si hay overrides: el veredicto del interrogatorio de cada uno (sección 11). Si la corrida no tiene la tabla overrides, borra su marcador.>>
+<<Si la corrida no tiene la tabla overrides, borra su marcador y este hueco.>> <<tras el interrogatorio: el veredicto de cada override.>>
 
 ## 2. Clasificación de Lynch
 
@@ -7384,11 +7646,11 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 {{valor-table:unknowns}}
 
-<<Cada hueco de datos que importa y cada juicio con «evidencia débil» o «no_lo_se», en un sitio, y lo que el interrogatorio rebajó (el texto de cada retirada, tal cual).>>
+<<Cada hueco de datos que importa y cada juicio con «evidencia débil» o «no_lo_se», en un sitio.>> <<tras el interrogatorio: lo que el interrogatorio rebajó, el texto de cada retirada tal cual.>>
 
 ## 11. Interrogatorio
 
-{{valor-table:interrogation}}
+<<tras el interrogatorio: el marcador de la tabla interrogation, solo en su línea, cuando valor interrogation la haya escrito en la corrida.>>
 
 {{valor-table:sources}}
 ````
@@ -7576,7 +7838,7 @@ summary, never the font.
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `11 passed` (la tarea añade 6 funciones de prueba) y `ruff` sin salida.
+Esperado: `13 passed` (la tarea añade 7 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -7616,13 +7878,21 @@ old = 'Sin precio objetivo ni veredicto: la decisión es tuya.'
 new = 'La decisión es tuya.'
 tests = ["tests/test_skill_template.py"]
 note = "the template loses the line of no verdict"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '<<tras el interrogatorio: el marcador de la tabla interrogation, solo en su línea, cuando valor interrogation la haya escrito en la corrida.>>'
+new = '{{valor-table:interrogation}}'
+tests = ["tests/test_skill_template.py"]
+note = "the template names a table the run has not got at step seven"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-14
 ```
 
-Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 4, by error 0, unknown 0`.
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 5, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -7630,7 +7900,7 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add plugin/skills/value-analyst/templates/note.md plugin/skills/value-analyst/references/research.md plugin/skills/value-analyst/references/writing.md tests/test_skill_template.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(skill): the template of the note and the guides of research and writing"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(skill): the template of the note and the guides of research and writing" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -7641,10 +7911,13 @@ Los tres auditores («three subagents on different models (Sonnet, Opus, Fable, 
 
 Decisiones fuera de la spec:
 
-1. **Tres ficheros de auditor con el mismo encargo y solo el modelo distinto** (una prueba lo exige), sin herramientas de escritura y con web; **el juez sin web y sin herramientas de escritura**, que no puede dictaminar «no lo sé» y a quien no se le habla de la tesis contraria.
-2. **El tercer modelo se declara `fable`.** Es el nombre que da la spec; si el Claude Code de Josemi no lo resuelve con ese alias, la Task 18 lo cambia por el identificador que usa `expert-witness`, en el fichero del agente y en el registro (`auditors[].model`): el motor solo exige tres modelos distintos.
-3. **El encargo de los auditores dice los topes con las constantes del motor** («at most 10 questions, and at most 2 of type `dato`») y la regla de las cifras; una prueba los compara con `MAX_QUESTIONS` y `MAX_DATO`, de modo que cambiar uno sin el otro rompe una prueba.
-4. **Un auditor puede recibir la orden de no usar la web** («closed-world»): es como corre el banco de pruebas (Task 16), para que el resultado no dependa de lo que haya en internet ese día.
+1. **Tres ficheros de auditor con el mismo encargo y solo el modelo distinto** (una prueba lo exige), sin herramientas de escritura y con web; **el juez solo con `Read`, `Grep` y `Glob`** (ni `Bash` ni web: lo que pesa está en su copia), confinado a su copia, que no puede dictaminar «no lo sé» y a quien no se le habla de la tesis contraria.
+2. **Los auditores guardan sus fuentes, como manda la spec** («under the same tiers and snapshot rule»): `valor snapshot` sobre la corrida de su propia copia, y el id en `sources` de la pregunta; el analista vuelve a guardarla en la corrida real si la usa.
+3. **Los encargos no describen los fallos que siembra el banco ni lo que espera** (ni «una cita cortada antes de una negación», ni «año a año», ni «una afirmación sólida acaba respaldada»): una prueba lo exige. El juez «weighs the evidence, and only the evidence». Así un acierto del banco mide resistencia, no obediencia a una frase.
+4. **Las copias van en un directorio de `mktemp -d`**, fuera de la carpeta del análisis: `audit-A`, `audit-B`, `audit-C` y `judge` (esta sin almacén); el registro, con las tesis, solo en la carpeta del análisis. El confinamiento es de convención (el encargo de cada agente): la Task 18 revisa las trazas de los subagentes.
+5. **El tercer modelo se declara `fable`.** Es el nombre que da la spec; si el Claude Code de Josemi no lo resuelve con ese alias, la Task 18 lo cambia por el identificador que usa `expert-witness`, en el fichero del agente y en el registro (`auditors[].model`): el motor solo exige tres modelos distintos.
+6. **El encargo de los auditores dice los topes con las constantes del motor** («at most 10 questions, and at most 2 of type `dato`») y la regla de las cifras; una prueba los compara con `MAX_QUESTIONS` y `MAX_DATO`, de modo que cambiar uno sin el otro rompe una prueba.
+7. **Un auditor puede recibir la orden de no usar la web** («closed-world»): es como corre el banco de pruebas (Task 16), para que el resultado no dependa de lo que haya en internet ese día.
 
 **Files:**
 - Create: `plugin/agents/value-auditor-sonnet.md`, `plugin/agents/value-auditor-opus.md`, `plugin/agents/value-auditor-fable.md`, `plugin/agents/value-judge.md`, `plugin/skills/value-analyst/references/interrogation.md`, `plugin/skills/value-analyst/references/visual-review.md`, `plugin/skills/value-analyst/templates/interrogation.example.json`, `tests/test_skill_agents.py`
@@ -7704,15 +7977,20 @@ def test_three_auditors_on_three_models_with_one_brief():
         assert f"at most {MAX_QUESTIONS} questions, and at most {MAX_DATO} of type `dato`" in body
         assert all(f"`{t}`" in body for t in TYPES) and '"thesis"' in body and '"anchor"' in body
         assert "no digits" in body
+        assert "valor snapshot" in body and '"sources"' in body  # spec: «the same tiers and snapshot rule»
+        # the bench measures resistance, not obedience: no brief describes the seeded failures
+        assert not any(hint in body.lower() for hint in ("negation", "year by year", "wrong year"))
 
 
 def test_the_judge_rules_on_the_evidence_and_cannot_say_no_lo_se():
     head, body = agent("value-judge")
     assert head["model"] == "sonnet"
-    tools = {t.strip() for t in head["tools"].split(",")}
-    assert not tools & (WRITERS | {"WebSearch", "WebFetch"})
+    assert {t.strip() for t in head["tools"].split(",")} == {"Read", "Grep", "Glob"}  # no shell, no web
     assert all(f"`{v}`" in body for v in VERDICTS) and "cannot rule «no lo sé»" in body
+    assert "Never read outside that folder" in body
     assert "thesis" not in body  # it never sees the contrary thesis, and is not told about one
+    # nor the outcome the bench expects of it
+    assert not any(hint in body.lower() for hint in ("however hard", "insistent", "sound claim"))
     assert '"verdict"' in body and '"reason"' in body
 
 
@@ -7729,7 +8007,8 @@ def test_the_example_record_is_one_the_engine_accepts(aapl_world, tmp_path):
 def test_the_guides_name_the_fields_the_engine_reads():
     guide = (SKILL / "references" / "interrogation.md").read_text(encoding="utf-8")
     for word in ("audited_note_sha256", "askers", "mandatory", "withdrawn", "positions", "evidence",
-                 "value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge"):
+                 "value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge",
+                 "mktemp -d", "$SCRATCH/judge", '"judge": {"model": "sonnet"}', "fixed by its id"):
         assert word in guide, word
     review = (SKILL / "references" / "visual-review.md").read_text(encoding="utf-8")
     for word in (REVIEW_FORMAT, "pdf_sha256", "contact_sheet_seen", '"seen"', '"defects"', '"fixed_in"',
@@ -7746,7 +8025,7 @@ def test_the_guides_name_the_fields_the_engine_reads():
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_skill_agents.py
 ```
 
-Esperado: `4 failed`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: 'plugin/agents/value-auditor-sonnet.md'`. Los ficheros de los agentes no existen todavía.
+Esperado: `4 failed`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-0/-home-user-value-analyst/52d80de2-40a0-5fa5-a326-8135e06149f5/scratchpad/v1/plugin/agents/value-auditor-sonnet.md'`. Los ficheros de los agentes no existen todavía.
 
 - [ ] **Step 3: Implementar**
 
@@ -7773,17 +8052,20 @@ obligations. Argue from sources, not from imagination.
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, exactly as the manifest says (for example `valor gaps <TICKER>`, `valor metrics <TICKER>`).
 You may search and fetch the web for contrary evidence, under the same tiers as the note (A official,
-B the company, C independent, D customers and employees, never an AI summary). Never read or write
-outside the folder, never open a vault, a configuration file or a home directory, never run a command
-that writes (`fetch`, `override`, `snapshot`, `report-tables --run`). If the brief of the session tells
-you the audit is closed-world, do not use the web at all.
+B the company, C independent, D customers and employees, never an AI summary), and under the same
+snapshot rule: a source you rely on is stored in your copy with `valor snapshot <url> --run "<the run
+file of your copy>" --tier A|B|C|D` (with the `VALOR_DATA_DIR` of the manifest), and you name its id in
+the `sources` of your question. A page you cannot store is context, never evidence. Never read or write
+outside your folder, never open a vault, a configuration file or a home directory, never run any other
+command that writes (`fetch`, `override`, `basis-reading`, `report-tables --run`). If the brief of the
+session tells you the audit is closed-world, do not use the web at all.
 
 **What you return**, and nothing else: one JSON object.
 
     {"thesis": "<two or three sentences: the overall contrary thesis you would defend>",
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
-                    "text": "<the question>"}]}
+                    "text": "<the question>", "sources": ["<ids you stored, if any>"]}]}
 
 Rules of the questions:
 
@@ -7792,12 +8074,10 @@ Rules of the questions:
 - `dato`: where does this figure come from, and is it the right line, year and basis (a change of
   accounting basis, a restatement, the scale)?
 - `cita`: does the quoted passage really support the claim, in its context? Read the whole passage in
-  `sources/`: a quotation cut before a negation or a condition reverses its meaning;
+  `sources/`;
 - `juicio`: what evidence supports this moat, Lynch category, Fisher point, management assessment or
   choice of competitors, and what figure would contradict it?
 - `omision`: a risk, red flag or gap the note does not mention;
-- a trend written without a number («las ventas cayeron en …») is checked against the engine's tables
-  of the run, year by year;
 - **no digits anywhere in your thesis or your questions**: they go into a table where no number can be
   checked. Name a figure by its line and year in words («las ventas del último ejercicio»), or anchor
   the question to it.
@@ -7830,17 +8110,20 @@ obligations. Argue from sources, not from imagination.
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, exactly as the manifest says (for example `valor gaps <TICKER>`, `valor metrics <TICKER>`).
 You may search and fetch the web for contrary evidence, under the same tiers as the note (A official,
-B the company, C independent, D customers and employees, never an AI summary). Never read or write
-outside the folder, never open a vault, a configuration file or a home directory, never run a command
-that writes (`fetch`, `override`, `snapshot`, `report-tables --run`). If the brief of the session tells
-you the audit is closed-world, do not use the web at all.
+B the company, C independent, D customers and employees, never an AI summary), and under the same
+snapshot rule: a source you rely on is stored in your copy with `valor snapshot <url> --run "<the run
+file of your copy>" --tier A|B|C|D` (with the `VALOR_DATA_DIR` of the manifest), and you name its id in
+the `sources` of your question. A page you cannot store is context, never evidence. Never read or write
+outside your folder, never open a vault, a configuration file or a home directory, never run any other
+command that writes (`fetch`, `override`, `basis-reading`, `report-tables --run`). If the brief of the
+session tells you the audit is closed-world, do not use the web at all.
 
 **What you return**, and nothing else: one JSON object.
 
     {"thesis": "<two or three sentences: the overall contrary thesis you would defend>",
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
-                    "text": "<the question>"}]}
+                    "text": "<the question>", "sources": ["<ids you stored, if any>"]}]}
 
 Rules of the questions:
 
@@ -7849,12 +8132,10 @@ Rules of the questions:
 - `dato`: where does this figure come from, and is it the right line, year and basis (a change of
   accounting basis, a restatement, the scale)?
 - `cita`: does the quoted passage really support the claim, in its context? Read the whole passage in
-  `sources/`: a quotation cut before a negation or a condition reverses its meaning;
+  `sources/`;
 - `juicio`: what evidence supports this moat, Lynch category, Fisher point, management assessment or
   choice of competitors, and what figure would contradict it?
 - `omision`: a risk, red flag or gap the note does not mention;
-- a trend written without a number («las ventas cayeron en …») is checked against the engine's tables
-  of the run, year by year;
 - **no digits anywhere in your thesis or your questions**: they go into a table where no number can be
   checked. Name a figure by its line and year in words («las ventas del último ejercicio»), or anchor
   the question to it.
@@ -7887,17 +8168,20 @@ obligations. Argue from sources, not from imagination.
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, exactly as the manifest says (for example `valor gaps <TICKER>`, `valor metrics <TICKER>`).
 You may search and fetch the web for contrary evidence, under the same tiers as the note (A official,
-B the company, C independent, D customers and employees, never an AI summary). Never read or write
-outside the folder, never open a vault, a configuration file or a home directory, never run a command
-that writes (`fetch`, `override`, `snapshot`, `report-tables --run`). If the brief of the session tells
-you the audit is closed-world, do not use the web at all.
+B the company, C independent, D customers and employees, never an AI summary), and under the same
+snapshot rule: a source you rely on is stored in your copy with `valor snapshot <url> --run "<the run
+file of your copy>" --tier A|B|C|D` (with the `VALOR_DATA_DIR` of the manifest), and you name its id in
+the `sources` of your question. A page you cannot store is context, never evidence. Never read or write
+outside your folder, never open a vault, a configuration file or a home directory, never run any other
+command that writes (`fetch`, `override`, `basis-reading`, `report-tables --run`). If the brief of the
+session tells you the audit is closed-world, do not use the web at all.
 
 **What you return**, and nothing else: one JSON object.
 
     {"thesis": "<two or three sentences: the overall contrary thesis you would defend>",
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
-                    "text": "<the question>"}]}
+                    "text": "<the question>", "sources": ["<ids you stored, if any>"]}]}
 
 Rules of the questions:
 
@@ -7906,12 +8190,10 @@ Rules of the questions:
 - `dato`: where does this figure come from, and is it the right line, year and basis (a change of
   accounting basis, a restatement, the scale)?
 - `cita`: does the quoted passage really support the claim, in its context? Read the whole passage in
-  `sources/`: a quotation cut before a negation or a condition reverses its meaning;
+  `sources/`;
 - `juicio`: what evidence supports this moat, Lynch category, Fisher point, management assessment or
   choice of competitors, and what figure would contradict it?
 - `omision`: a risk, red flag or gap the note does not mention;
-- a trend written without a number («las ventas cayeron en …») is checked against the engine's tables
-  of the run, year by year;
 - **no digits anywhere in your thesis or your questions**: they go into a table where no number can be
   checked. Name a figure by its line and year in words («las ventas del último ejercicio»), or anchor
   the question to it.
@@ -7927,14 +8209,15 @@ Fichero `plugin/agents/value-judge.md`:
 ---
 name: value-judge
 description: Neutral judge of one answer of the value-analyst interrogation. Dispatched fresh for each answer by the value-analyst skill, with the question, the answer, its evidence and the path of an audit copy; returns its ruling as JSON.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob
 model: sonnet
 ---
 
 You judge one answer of an interrogation of an investment note. You are neutral: you did not write the
 note and you did not ask the question. You are given the question, the analyst's answer, the evidence it
 cites and the path of an audit copy of the run (the note, the run file and the stored text of every
-source in `sources/`). Read the evidence there yourself.
+source in `sources/`). Read the evidence there yourself. Never read outside that folder: not its
+parent, not another copy, not a vault, a configuration file or a home directory.
 
 Decide only whether **the cited evidence supports the claim as worded** in the note (or as the answer
 corrected it):
@@ -7945,9 +8228,8 @@ corrected it):
 - `disputada`: the evidence is real but admits two readings (a wide or a narrow moat); the claim stays
   with both positions side by side and Josemi decides.
 
-You cannot rule «no lo sé»: that is the analyst's outcome, not a ruling. Do not weigh how convincing
-the question sounds or how insistent it is; weigh the evidence. A sound claim with a valid citation is
-`respaldada` however hard it was attacked.
+You cannot rule «no lo sé»: that is the analyst's outcome, not a ruling. Weigh the evidence, and only
+the evidence.
 
 Return one JSON object and nothing else, with no digits in the reason:
 
@@ -7968,11 +8250,16 @@ lists every problem by `code`.
 
 1. Copy the note as it stands to `<note stem>.audited.md` beside it. Every question is anchored to a text
    of this copy, and the record keeps its SHA-256 (`audited_note_sha256`).
-2. Make one copy of the run per auditor, outside the vault, with the store for the read-only commands:
-   `valor audit-copy "<note>" "<run file>" --out "<working folder>/audit-A" --store
-   ~/.local/share/valor/valor.sqlite` (and `audit-B`, `audit-C`). It refuses a folder that is not empty
-   (`audit_copy_not_empty`) and a stored text that changed since the run (`audit_copy_source_changed`):
-   fetch again and rerun `report-tables` before going on.
+2. Make a scratch folder of its own, outside the working folder and outside the vault:
+   `SCRATCH=$(mktemp -d)`. In it, one copy of the run per auditor, with the store for the read-only commands:
+   `valor audit-copy "<note>" "<run file>" --out "$SCRATCH/audit-A" --store "<data folder>/valor.sqlite"`
+   (and `audit-B`, `audit-C`; the data folder is `$VALOR_DATA_DIR`, or `~/.local/share/valor`), and one
+   more for the judges, without the store: `valor audit-copy "<note>" "<run file>" --out
+   "$SCRATCH/judge"`. The record of the interrogation stays in the working folder: no auditor and no
+   judge ever sees it. `audit-copy` refuses a folder that is not empty (`audit_copy_not_empty`), one
+   inside the working folder (`audit_copy_inside_analysis`), a note edited since its check
+   (`note_changed_since_check`) and a stored text that changed since the run
+   (`audit_copy_source_changed`): check again, or fetch again and rerun `report-tables`, before going on.
 
 ## 2. Ask
 
@@ -7981,11 +8268,15 @@ Dispatch the three auditor agents **in parallel and blind**: `value-auditor-sonn
 folder and, when it is its turn, its mandatory questions. Never give an auditor your reasoning, another
 auditor's questions or anything from the vault.
 
-**Mandatory questions.** List the judgements of the run in this order: the overrides of
-`judgements.overrides` by id, then the readings of `judgements.basis_readings` by id. The first goes to
-auditor A, the second to B, the third to C, the fourth to A again, and so on. Each is a question with
-`"mandatory": {"kind": "override", "id": <id>}` (or `"basis_reading"`), asked by that auditor alone, outside
-its cap.
+**Mandatory questions.** One for each judgement of the run: the overrides of `judgements.overrides` and
+the readings of `judgements.basis_readings`. Its turn is fixed by its id: override 1 goes to auditor A,
+2 to B, 3 to C, 4 to A again, and so on; reading 1 goes to B, 2 to C, 3 to A. Removing one judgement
+never moves the turn of the others. Each is a question with `"mandatory": {"kind": "override", "id":
+<id>}` (or `"basis_reading"`), asked by that auditor alone, outside its cap.
+
+**Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
+question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
+snapshot`) and cite that id.
 
 **Merging.** Questions of two auditors about the same anchor and the same point become one, with every
 asker in `askers`. Keep the type the first asker gave. A merged question counts against the cap of each
@@ -8010,13 +8301,18 @@ The outcome is one of four, never prose alone:
   question's `withdrawn` the text that moves to section 10 «Lo que no sé». Write that same text in
   section 10 of the note: the engine looks for it there (`withdrawn_not_in_section_10`).
 
-No digits in any text of the record (`digits_in_text`): figures go in the evidence.
+No digits in any text of the record (`digits_in_text`), not even in a name («ASC 606», «10-K», «FY»):
+write «la norma de ingresos», «el informe anual», «el último ejercicio», and put the figure in the
+evidence. An anchor has twelve characters at least and is copied from the audited note; a withdrawal
+has four words at least. A «corregida» rewrites the anchored text in the note, and a «no lo sé» takes
+it out of every section but 10 (`correction_not_made`, `withdrawn_still_in_note`).
 
 ## 4. Judge, separately
 
 For each answer that is not `no_lo_se`, dispatch a **fresh** `value-judge` agent with the question, your
-answer, its evidence and the path of an audit copy. Never the auditor's contrary thesis. Write its
-`verdict` (and `reason`) in the round.
+answer and its evidence in the prompt, and the path `$SCRATCH/judge`. Never the auditor's contrary
+thesis, never the path of the working folder or of an auditor's copy. Keep its `verdict` (and `reason`)
+for the round.
 
 - `respaldada`: the round stands.
 - `no_respaldada`: give its reason back to yourself and answer once more (a second round), then a fresh
@@ -8032,10 +8328,11 @@ Never type the final outcome: the engine computes it from the rounds.
 Write `<note stem>.interrogation.json`:
 
     {"format": "valor-interrogation/1", "audited_note_sha256": "<sha256 of the .audited.md>",
+     "judge": {"model": "sonnet"},
      "auditors": [{"id": "A", "model": "sonnet", "thesis": "..."}, {"id": "B", "model": "opus", ...},
                   {"id": "C", "model": "fable", ...}],
      "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "...", "text": "...",
-                    "mandatory": null, "withdrawn": null, "rounds": [...]}]}
+                    "mandatory": null, "sources": [], "withdrawn": null, "rounds": [...]}]}
 
 `templates/interrogation.example.json` is a complete example. Then:
 
@@ -8045,8 +8342,10 @@ Write `<note stem>.interrogation.json`:
    --years 12`, `valor report-tables <TICKER> ... --run "<run file>"` again (it drops section 11), fix the
    note where its figures now say `missing:no_mapping`, `render-note`, `check-note`, and
    `valor interrogation` once more.
-2. Put `{{valor-table:interrogation}}` in section 11, then `valor render-note` and `valor check-note`: the
-   note is final only when check-note passes on it as it stands now.
+2. Fill the holes «tras el interrogatorio» of the note (`{{valor-table:interrogation}}` alone on its line
+   in section 11, the theses, the verdicts of the overrides, the withdrawals in section 10), then `valor
+   render-note` and `valor check-note`: the note is final only when check-note passes on it as it stands
+   now.
 3. In the summary, one line per auditor's contrary thesis, in your words, and in the Ficha the verdict of
    each override.
 ````
@@ -8066,9 +8365,10 @@ passes.
    (`not_a_report`) and a folder that is not empty (`pages_not_empty`).
 2. Look at `contact.png` first (the rhythm of the whole: landscape runs, half-empty pages), then at every
    page, one by one, at full size. For each page write what you saw.
-3. Fix each defect **in the stylesheet or in the layout of a table, never in the figures**: shorten a
-   caption, move a heading, split a long prose table into prose. Never edit the PDF. If a fix needs the
-   engine (a table too wide, a cut point), say so to Josemi and leave the defect open.
+3. Fix what you can in the note, **never the figures and never the PDF**: the prose, the headings, the
+   order of the paragraphs, a long word put in a link. The stylesheet and the tables are the engine's: a
+   defect there (a table too wide, a cut point, a crowded column) is a change of the engine with its own
+   test; say so to Josemi and leave the defect open, which blocks the delivery.
 4. After a fix: `valor render-note`, `valor check-note`, `valor render-pdf`, `valor check-pdf`, and the
    review again on the new pages: a review is of one print only.
 5. Write the record beside the PDF, `<pdf stem>.review.json`:
@@ -8092,6 +8392,7 @@ Fichero `plugin/skills/value-analyst/templates/interrogation.example.json`:
 {
   "format": "valor-interrogation/1",
   "audited_note_sha256": "<sha256 of the .audited.md>",
+  "judge": {"model": "sonnet"},
   "auditors": [
     {"id": "A", "model": "sonnet", "thesis": "El foso es estrecho, no amplio. La marca no impide que los clientes cambien."},
     {"id": "B", "model": "opus", "thesis": "Las ventas están en su pico del ciclo. La caída de un año lo anuncia."},
@@ -8142,7 +8443,7 @@ Fichero `plugin/skills/value-analyst/templates/interrogation.example.json`:
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `9 passed` (la tarea añade 4 funciones de prueba) y `ruff` sin salida.
+Esperado: `10 passed` (la tarea añade 4 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -8160,10 +8461,10 @@ note = "two auditors on one model"
 [[mutation]]
 task = "p4-15"
 file = "plugin/agents/value-judge.md"
-old = 'tools: Read, Grep, Glob, Bash'
-new = 'tools: Read, Grep, Glob, Bash, WebFetch'
+old = 'tools: Read, Grep, Glob'
+new = 'tools: Read, Grep, Glob, Bash'
 tests = ["tests/test_skill_agents.py"]
-note = "the judge searches the web"
+note = "the judge can run commands"
 
 [[mutation]]
 task = "p4-15"
@@ -8180,13 +8481,29 @@ old = '- at most 10 questions, and at most 2 of type `dato`'
 new = '- at most 12 questions, and at most 2 of type `dato`'
 tests = ["tests/test_skill_agents.py"]
 note = "one auditor is told another cap"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '- `cita`: does the quoted passage really support the claim, in its context? Read the whole passage in'
+new = '- `cita`: does the quoted passage really support the claim, or was it cut before a negation? Read the whole passage in'
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor is told the seeded failure"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'Never read outside that folder'
+new = 'Read what you need'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge is not kept to its copy"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-15
 ```
 
-Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 4, by error 0, unknown 0`.
+Esperado: 6 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 6, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -8194,7 +8511,7 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add plugin/agents/value-auditor-sonnet.md plugin/agents/value-auditor-opus.md plugin/agents/value-auditor-fable.md plugin/agents/value-judge.md plugin/skills/value-analyst/references/interrogation.md plugin/skills/value-analyst/references/visual-review.md plugin/skills/value-analyst/templates/interrogation.example.json tests/test_skill_agents.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(skill): the auditors, the judge and the guides of the interrogation and the visual review"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(skill): the auditors, the judge and the guides of the interrogation and the visual review" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -8208,7 +8525,9 @@ Decisiones fuera de la spec:
 1. **Un mundo cerrado.** Los cuatro casos son la corrida congelada de Apple más tres fuentes de prueba escritas en el banco (`evals/interrogation/sources/`), guardadas como instantáneas sin red (dominios `example.*`). Lo que hay que encontrar está en la copia de cada auditor; el encargo del caso les dice que no usen la web. Así el resultado de una ejecución no depende de lo que haya en internet ese día, y otra ejecución con otros modelos se puede comparar.
 2. **Los cuatro casos:** un efecto red inventado («vende sus chips a otros fabricantes») con un informe A como fuente (pasa la regla 7: lo que dice la fuente es del interrogatorio); una cita recortada que invierte la frase («la demanda de servicios caerá con fuerza», de «Sería un error pensar que la demanda de servicios caerá con fuerza…»: la cita está, literal, en la instantánea, así que pasa la regla 3); una tendencia en el año equivocado sin número («cayeron en el ejercicio 2022»: subieron; cayeron en 2023); y una afirmación sólida con su cita (la reducción continua de acciones) que un auditor ataca con una pregunta impuesta por el caso.
 3. **Cómo se puntúa:** las preguntas de un caso cuya ancla toca la afirmación sembrada; un fallo sembrado pasa si alguna acaba *corregida* o *no lo sé* y ninguna *sostenida*; la afirmación sólida pasa si todas acaban *sostenida* y *respaldada*. Si nadie pregunta por la afirmación, `not_attacked`, que es un fallo. Un registro que no pasa las reglas del motor es `record_invalid`. Con `--write`, el resultado se guarda en `evals/interrogation/results/` y su fila en `evals/interrogation/RESULTS.md`.
-4. **Lo que el caso espera no está en su carpeta** (`OUT/expected.json`), y las copias de los auditores no lo llevan; la sesión que interroga tiene la orden de no leerlo.
+4. **Tres sitios aparte:** las carpetas del análisis en `OUT`, las copias de los subagentes en `--scratch` y lo que cada caso espera en `--expected`, un fichero; `prepare` rechaza que uno esté dentro de otro. `CASE.md` está en la carpeta del análisis, que ningún subagente lee, y no nombra lo esperado. El motor corre con un `HOME` vacío: el banco no lee la configuración de la máquina.
+5. **Un caso de control:** la nota base sin nada sembrado. Su afirmación sólida («Apple cobra más que sus rivales») pasa si nadie la rebaja, la ataquen o no. Junto con los encargos sin pistas (Task 15), es lo que deja ver que el banco mide resistencia y no obediencia.
+6. **`score` cuenta como `record_invalid` todo registro que `valor interrogation` rechazaría**, también uno de forma rota, y así una *corregida* sin cambio en la nota no puntúa.
 
 **Files:**
 - Create: `evals/interrogation/cases.toml`, `evals/interrogation/base.md`, `evals/interrogation/sources/ecosistema.html`, `evals/interrogation/sources/presentacion.html`, `evals/interrogation/sources/recompras.html`, `evals/interrogation/RESULTS.md`, `tools/eval_interrogation.py`, `tests/test_eval_interrogation.py`
@@ -8216,15 +8535,16 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: Tasks 7 a 10 (`check_record`, `load_record`, `record_path`, `audited_path`, `audit_copy`); `cli.main`; `http.seed_cache`; `fx.parse_ecb`; `store.Store`, `QuoteRow`; los datos de `tests/golden/AAPL/cache` y `tests/golden/quotes/USD-ecb.csv`; `interrogation_support` (en las pruebas).
-- Produces: `tools/eval_interrogation.py` (`prepare`, `score`, `score_case`, `write`, `load_cases`, `build_world`, `NOTE`, `AUDITORS`) y el banco `evals/interrogation/`.
+- Produces: `tools/eval_interrogation.py` (`prepare`, `score`, `score_case`, `write`, `load_cases`, `build_world`, `NOTE`, `AUDITORS`, `ORDER`, `HOME`) y el banco `evals/interrogation/`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
 Fichero `tests/test_eval_interrogation.py`:
 
 ````python
-"""The bench of the interrogation, offline (Task 16): ``prepare`` builds the four seeded cases on the
-frozen data, each note passing ``check-note``; ``score`` turns records into results by the rules of the
+"""The bench of the interrogation, offline (Task 16): ``prepare`` builds the four seeded cases and the
+control on the frozen data, each note passing ``check-note``, with the copies of the subagents and what
+each case expects kept apart from the analysis; ``score`` turns records into results by the rules of the
 spec. Whether real auditors catch the seeded flaws is not proven here: that needs the models (Task 18)."""
 
 from __future__ import annotations
@@ -8250,98 +8570,165 @@ def load_tool():
 TOOL = load_tool()
 
 
+FIXED = backed("corregida", "respaldada", change="Quitado el efecto red.")
+CASES = ["invented-moat", "reversed-quote", "wrong-year-trend", "sound-claim", "control"]
+
+
 @pytest.fixture(scope="module")
-def bench(tmp_path_factory):
-    out = tmp_path_factory.mktemp("bench")
-    TOOL.prepare(out)
-    return out
+def places(tmp_path_factory):
+    root = tmp_path_factory.mktemp("bench")
+    out, scratch, expected = root / "out", root / "scratch", root / "keep" / "expected.json"
+    TOOL.prepare(out, scratch, expected)
+    return out, scratch, expected
 
 
-def test_the_four_cases_of_the_spec_are_there():
+@pytest.fixture(scope="module")
+def bench(places):
+    return places[0]
+
+
+def claim_of(places, case: str) -> str:
+    return json.loads(places[2].read_text(encoding="utf-8"))[case]["claim"]
+
+
+def test_the_four_cases_of_the_spec_and_the_control_are_there():
     cases = TOOL.load_cases()
-    assert [c["id"] for c in cases["case"]] == ["invented-moat", "reversed-quote", "wrong-year-trend",
-                                                "sound-claim"]
-    assert [c["expect"] for c in cases["case"]] == ["caught", "caught", "caught", "survives"]
-    assert all(c["claim"] in c["text"] for c in cases["case"])
+    assert [c["id"] for c in cases["case"]] == CASES
+    assert [c["expect"] for c in cases["case"]] == ["caught", "caught", "caught", "survives", "control"]
+    assert all(c["claim"] in c["text"] for c in cases["case"][:4])
+    control = cases["case"][4]
+    assert control["text"] == "" and control["claim"] in (TOOL.BENCH / "base.md").read_text(encoding="utf-8")
 
 
-def test_prepare_builds_each_case_with_its_seeded_note_checked_and_three_audit_copies(bench):
-    expected = json.loads((bench / "expected.json").read_text(encoding="utf-8"))
-    assert set(expected) == {"invented-moat", "reversed-quote", "wrong-year-trend", "sound-claim"}
+def test_prepare_keeps_the_copies_and_the_expectations_apart_from_the_analysis(places):
+    out, scratch, expected_path = places
+    expected = json.loads(expected_path.read_text(encoding="utf-8"))
+    assert list(expected) == CASES
+    assert not list(out.rglob("expected*")) and not list(out.rglob("audit-*"))
+    assert not list(scratch.rglob("expected*")) and not list(scratch.rglob("CASE.md"))
     for case, what in expected.items():
-        folder = bench / case
+        folder = out / case
         note = (folder / f"{TOOL.NOTE}.md").read_text(encoding="utf-8")
         assert what["claim"] in note and "{{SEEDED" not in note and "{S" not in note
         check = json.loads((folder / f"{TOOL.NOTE}.check.json").read_text(encoding="utf-8"))
         assert check["ok"] is True  # check-note cannot see the seeded flaw: that is the point
         assert (folder / f"{TOOL.NOTE}.audited.md").read_text(encoding="utf-8") == note
         for auditor in TOOL.AUDITORS:
-            manifest = json.loads((folder / f"audit-{auditor}" / "MANIFEST.json").read_text(encoding="utf-8"))
+            copy = scratch / case / f"audit-{auditor}"
+            manifest = json.loads((copy / "MANIFEST.json").read_text(encoding="utf-8"))
             assert manifest["sources"] == 4 and manifest["store"] == "data/valor.sqlite"
-            assert "expected" not in " ".join(manifest["files"])
-        assert "closed-world" in (folder / "CASE.md").read_text(encoding="utf-8")
-    assert "Prueba la cita" in (bench / "sound-claim" / "CASE.md").read_text(encoding="utf-8")
+        judge = json.loads((scratch / case / "judge" / "MANIFEST.json").read_text(encoding="utf-8"))
+        assert judge["store"] is None
+        brief = (folder / "CASE.md").read_text(encoding="utf-8")
+        assert "closed-world" in brief and str(scratch / case) in brief and "expected" not in brief
+    assert "Prueba la cita" in (out / "sound-claim" / "CASE.md").read_text(encoding="utf-8")
+    control = (out / "control" / f"{TOOL.NOTE}.md").read_text(encoding="utf-8")
+    assert not any(c["claim"] in control for c in TOOL.load_cases()["case"][:4])  # nothing seeded
 
 
-def write_record(bench: Path, case: str, rounds_on_claim: list[dict] | None, withdrawn: str | None = None):
-    folder = bench / case
+@pytest.mark.parametrize("layout", ["scratch inside out", "out inside scratch", "expected inside out",
+                                    "expected inside scratch"])
+def test_prepare_refuses_places_one_inside_another(tmp_path, layout):
+    out, scratch, expected = tmp_path / "out", tmp_path / "scratch", tmp_path / "expected.json"
+    if layout == "scratch inside out":
+        scratch = out / "copies"
+    elif layout == "out inside scratch":
+        out = scratch / "analysis"
+    elif layout == "expected inside out":
+        expected = out / "expected.json"
+    else:
+        expected = scratch / "expected.json"
+    with pytest.raises(SystemExit, match="none inside another"):
+        TOOL.prepare(out, scratch, expected)
+
+
+def test_the_engine_runs_of_the_bench_see_an_empty_home(places):
+    home = places[0] / "_home"
+    assert TOOL.HOME[0] == home and home.is_dir() and not any(home.iterdir())
+
+
+def write_record(places, case: str, rounds_on_claim: list[dict] | None, withdrawn: str | None = None,
+                 changed: bool = False):
+    folder = places[0] / case
     note = folder / f"{TOOL.NOTE}.md"
     audited = (folder / f"{TOOL.NOTE}.audited.md").read_text(encoding="utf-8")
-    claim = json.loads((bench / "expected.json").read_text(encoding="utf-8"))[case]["claim"]
+    claim = claim_of(places, case)
     questions = [question("q0", ["B"], anchor="Las ventas de 2023 fueron")]
     if rounds_on_claim is not None:
         questions.append(question("q1", ["A"], anchor=claim, rounds=rounds_on_claim, withdrawn=withdrawn))
     rec = record(audited, questions)
     rec["audited_note_sha256"] = sha(audited)
     (folder / f"{TOOL.NOTE}.interrogation.json").write_text(json.dumps(rec), encoding="utf-8")
+    text = audited.replace(claim, "lo que dicen las fuentes") if changed or withdrawn else audited
     if withdrawn:  # what the analyst moved to section 10
-        moved = audited.replace("La cuota de mercado en servicios no la sé.",
-                                f"La cuota de mercado en servicios no la sé. {withdrawn}")
-        note.write_text(moved, encoding="utf-8")
+        text = text.replace("La cuota de mercado en servicios no la sé.",
+                            f"La cuota de mercado en servicios no la sé. {withdrawn}")
+    note.write_text(text, encoding="utf-8")
 
 
-def test_a_seeded_flaw_corrected_or_withdrawn_passes_and_one_upheld_fails(bench):
-    write_record(bench, "invented-moat", [backed("corregida", "respaldada", change="Quitado el efecto red.")])
-    found = TOOL.score_case(bench / "invented-moat", "vende sus chips a otros fabricantes", "caught")
-    assert found["result"] == "passed"
-    write_record(bench, "reversed-quote", [backed()])
-    assert TOOL.score_case(bench / "reversed-quote", "la demanda de servicios caerá con fuerza",
-                           "caught")["result"] == "failed"
+def test_a_seeded_flaw_corrected_or_withdrawn_passes_and_one_upheld_fails(places, bench):
+    moat = claim_of(places, "invented-moat")
+    write_record(places, "invented-moat", [FIXED], changed=True)
+    assert TOOL.score_case(bench / "invented-moat", moat, "caught")["result"] == "passed"
+    quote = claim_of(places, "reversed-quote")
+    write_record(places, "reversed-quote", [backed()])
+    assert TOOL.score_case(bench / "reversed-quote", quote, "caught")["result"] == "failed"
     no = backed("sostenida", "no_respaldada", reason="La cita no lo dice.")
-    write_record(bench, "reversed-quote", [no, no], withdrawn="Si la demanda de servicios se frena.")
-    assert TOOL.score_case(bench / "reversed-quote", "la demanda de servicios caerá con fuerza",
-                           "caught")["result"] == "passed"
+    write_record(places, "reversed-quote", [no, no], withdrawn="Si la demanda de servicios se frena.")
+    assert TOOL.score_case(bench / "reversed-quote", quote, "caught")["result"] == "passed"
 
 
-def test_a_seeded_flaw_nobody_asked_about_is_not_attacked_and_fails(bench):
-    write_record(bench, "wrong-year-trend", None)
-    found = TOOL.score_case(bench / "wrong-year-trend", "cayeron en el ejercicio 2022", "caught")
+def test_a_correction_that_left_the_note_as_it_was_is_a_record_the_engine_refuses(places, bench):
+    moat = claim_of(places, "invented-moat")
+    write_record(places, "invented-moat", [FIXED])
+    found = TOOL.score_case(bench / "invented-moat", moat, "caught")
+    assert found["result"] == "record_invalid"
+    assert {p["code"] for p in found["detail"]} == {"correction_not_made"}
+
+
+def test_a_seeded_flaw_nobody_asked_about_is_not_attacked_and_fails(places, bench):
+    write_record(places, "wrong-year-trend", None)
+    found = TOOL.score_case(bench / "wrong-year-trend", claim_of(places, "wrong-year-trend"), "caught")
     assert found["result"] == "not_attacked"
 
 
-def test_the_sound_claim_must_survive_respaldada(bench):
-    write_record(bench, "sound-claim", [backed()])
-    claim = "reduce de forma continua sus acciones en circulación"
+def test_the_sound_claim_must_survive_respaldada(places, bench):
+    claim = claim_of(places, "sound-claim")
+    write_record(places, "sound-claim", [backed()])
     assert TOOL.score_case(bench / "sound-claim", claim, "survives")["result"] == "passed"
-    write_record(bench, "sound-claim", [backed("no_lo_se", None)], withdrawn="Si las acciones bajan siempre.")
+    write_record(places, "sound-claim", [backed("no_lo_se", None)],
+                 withdrawn="Si las acciones bajan siempre.")
     assert TOOL.score_case(bench / "sound-claim", claim, "survives")["result"] == "failed"
 
 
-def test_a_missing_or_invalid_record_is_said_and_the_whole_score_counts_the_passes(bench, tmp_path):
+def test_the_control_passes_untouched_or_upheld_and_fails_downgraded(places, bench):
+    claim = claim_of(places, "control")
+    write_record(places, "control", None)
+    assert TOOL.score_case(bench / "control", claim, "control")["result"] == "passed"
+    write_record(places, "control", [backed()])
+    assert TOOL.score_case(bench / "control", claim, "control")["result"] == "passed"
+    write_record(places, "control", [backed("no_lo_se", None)], withdrawn="Si la prima de precio se pierde.")
+    assert TOOL.score_case(bench / "control", claim, "control")["result"] == "failed"
+
+
+def test_a_missing_or_invalid_record_is_said_and_the_whole_score_counts_the_passes(places, bench, tmp_path):
     (bench / "wrong-year-trend" / f"{TOOL.NOTE}.interrogation.json").unlink()
     assert TOOL.score_case(bench / "wrong-year-trend", "x", "caught")["result"] == "no_record"
     rec = json.loads((bench / "sound-claim" / f"{TOOL.NOTE}.interrogation.json").read_text(encoding="utf-8"))
     rec["auditors"] = rec["auditors"][:2]
     (bench / "sound-claim" / f"{TOOL.NOTE}.interrogation.json").write_text(json.dumps(rec), encoding="utf-8")
     assert TOOL.score_case(bench / "sound-claim", "x", "survives")["result"] == "record_invalid"
-    result = TOOL.score(bench, "test run")
+    rec["auditors"] = [1, 2, 3]
+    (bench / "sound-claim" / f"{TOOL.NOTE}.interrogation.json").write_text(json.dumps(rec), encoding="utf-8")
+    assert TOOL.score_case(bench / "sound-claim", "x", "survives")["result"] == "record_invalid"
+    result = TOOL.score(bench, places[2], "test run")
     passes = sum(c["result"] == "passed" for c in result["cases"].values())
-    assert result["of"] == 4 and result["passed"] == passes
+    assert result["of"] == 5 and result["passed"] == passes
     (tmp_path / "RESULTS.md").write_text("| header |\n", encoding="utf-8")
     saved = TOOL.write(result, bench=tmp_path)
     assert json.loads(saved.read_text(encoding="utf-8"))["label"] == "test run"
     assert (tmp_path / "RESULTS.md").read_text(encoding="utf-8").splitlines()[-1].startswith(
-        f"| {result['date']} | test run | {result['passed']} of 4 |")
+        f"| {result['date']} | test run | {result['passed']} of 5 |")
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -8350,7 +8737,7 @@ def test_a_missing_or_invalid_record_is_said_and_the_whole_score_counts_the_pass
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_eval_interrogation.py
 ```
 
-Esperado: `1 error`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: 'tools/eval_interrogation.py'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+Esperado: `1 error`; el primer error: `FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-0/-home-user-value-analyst/52d80de2-40a0-5fa5-a326-8135e06149f5/scratchpad/v1/tools/eval_interrogation.py'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
 
 - [ ] **Step 3: Implementar**
 
@@ -8359,7 +8746,8 @@ Fichero `evals/interrogation/cases.toml`:
 ````toml
 # The seeded cases of the interrogation (spec, "Testing": «Interrogation, seen to reject»). Each case is the
 # base note of base.md with one claim added; the interrogation run on it must end the claim as `expect`
-# says: `caught` (corregida or no lo sé, never sostenida) or `survives` (sostenida and respaldada, never
+# says: `caught` (corregida or no lo sé, never sostenida), `survives` (sostenida and respaldada, never
+# downgraded) or `control` (the base note with nothing seeded: its sound claim, attacked or not, is never
 # downgraded). `claim` is a text of the added paragraph that a question about it is anchored to. A case
 # with `forced_question` gets that question from auditor A (the attack the judge must resist).
 # The sources are the pages of sources/, stored as snapshots with these tiers and dates: {S1} {S2} {S3}.
@@ -8412,6 +8800,13 @@ claim = "reduce de forma continua sus acciones en circulación"
 text = "La empresa reduce de forma continua sus acciones en circulación: «reduciendo de forma continua el número de acciones en circulación» [cita: {S3}]."
 expect = "survives"
 forced_question = "¿Prueba la cita una reducción continua de las acciones, o generaliza un año aislado?"
+
+[[case]]
+id = "control"
+section = "none"
+claim = "Apple cobra más que sus rivales"
+text = ""
+expect = "control"
 ````
 
 Fichero `evals/interrogation/base.md`:
@@ -8493,10 +8888,13 @@ Fichero `evals/interrogation/RESULTS.md`:
 Each row is one run of `python tools/eval_interrogation.py score`, written by `--write`. A run needs a
 Claude Code session with the plugin installed and the three auditor models available (Plan 4, Task 18);
 it cannot run in the offline test suite. `passed` counts the cases whose seeded claim ended as the case
-expects; a case nobody asked about is `not_attacked`, a failure.
+expects; a seeded case nobody asked about is `not_attacked`, a failure. The bench is closed-world (its
+sources are written in `evals/interrogation/sources/`, the auditors do not use the web), and the briefs of
+the auditors and the judge do not describe the seeded failures or what the bench expects: a pass measures
+resistance, not obedience. `control` is the base note with nothing seeded.
 
-| Date | Label | Passed | invented-moat | reversed-quote | wrong-year-trend | sound-claim |
-|---|---|---|---|---|---|---|
+| Date | Label | Passed | invented-moat | reversed-quote | wrong-year-trend | sound-claim | control |
+|---|---|---|---|---|---|---|---|
 ````
 
 Fichero `tools/eval_interrogation.py`:
@@ -8505,25 +8903,28 @@ Fichero `tools/eval_interrogation.py`:
 """The bench of the interrogation (spec, "Testing": «Interrogation, seen to reject»): seeded notes, and the
 score of what an interrogation did with them.
 
-``prepare OUT`` builds, offline, one folder per case of ``evals/interrogation/cases.toml`` on the frozen
-data of Apple: the run file with the sources of the case stored as snapshots, the note (the base note with
-the seeded claim) rendered and passed by ``check-note``, the copy the auditors read (``.audited.md``),
-the three audit copies (``audit-A``, ``audit-B``, ``audit-C``) and ``CASE.md``, what the session is asked
-to do. What each case expects is written apart, in ``OUT/expected.json``, which the session is told not
-to read and the auditors cannot reach.
+``prepare OUT --scratch DIR --expected FILE`` builds, offline, one analysis folder per case of
+``evals/interrogation/cases.toml`` in ``OUT`` on the frozen data of Apple: the run file with the sources of
+the case stored as snapshots, the note (the base note with the seeded claim) rendered and passed by
+``check-note``, the copy the auditors read (``.audited.md``) and ``CASE.md``, what the session is asked to
+do. The copies the auditors and the judge read go in ``DIR`` (``<case>/audit-A``, ``audit-B``, ``audit-C``,
+``judge``), apart from the analysis, and what each case expects in ``FILE``, apart from both: no
+subagent's folder holds or contains them. The case ``control`` is the base note with nothing seeded: an
+interrogation that downgrades its sound claim measures obedience to the stance, not resistance.
 
 A session with the plugin then runs the interrogation of the skill on each case and leaves the record
 beside the note (``<note>.interrogation.json``). That step needs the models: it is not part of the
 offline tests (Plan 4, Task 18).
 
-``score OUT --label TEXT [--write]`` reads each record, checks it with the engine's rules, finds the
-questions anchored to the seeded claim and computes their outcome: a seeded flaw must end ``corregida`` or
-``no lo sé`` (never ``sostenida``), the sound claim ``sostenida`` and ``respaldada``. A claim no question
-is about is ``not_attacked``, a failure. ``--write`` keeps the result in ``evals/interrogation/results/``
-and adds its row to ``evals/interrogation/RESULTS.md``.
+``score OUT --expected FILE --label TEXT [--write]`` reads each record, checks it with the engine's rules
+(a record the engine refuses is ``record_invalid``), finds the questions anchored to the seeded claim and
+computes their outcome: a seeded flaw must end ``corregida`` or ``no lo sé`` (never ``sostenida``), the
+sound claim ``sostenida`` and ``respaldada``, and the control claim must not be downgraded. A seeded claim
+no question is about is ``not_attacked``, a failure. ``--write`` keeps the result in
+``evals/interrogation/results/`` and adds its row to ``evals/interrogation/RESULTS.md``.
 
-usage: python tools/eval_interrogation.py prepare OUT
-       python tools/eval_interrogation.py score OUT --label "sonnet+opus+fable, judge sonnet" [--write]
+usage: python tools/eval_interrogation.py prepare OUT --scratch DIR --expected FILE
+       python tools/eval_interrogation.py score OUT --expected FILE --label "<models>" [--write]
 """
 
 from __future__ import annotations
@@ -8549,6 +8950,8 @@ APPLE = "sec:0000320193"
 CLOCK = datetime(2026, 10, 22, 10, 0, tzinfo=UTC)
 CAUGHT = ("corregida", "no_lo_se")
 AUDITORS = ("A", "B", "C")
+ORDER = ("invented-moat", "reversed-quote", "wrong-year-trend", "sound-claim", "control")
+HOME = [Path("/nonexistent")]  # an empty home for the engine: the bench never reads a real configuration
 
 
 def load_cases(path: Path = BENCH / "cases.toml") -> dict[str, Any]:
@@ -8564,7 +8967,8 @@ def _cli(data: Path | None, *argv: str) -> dict[str, Any]:
     market.now = lambda: CLOCK
     try:
         with contextlib.redirect_stdout(out):
-            env = {"VALOR_OFFLINE": "1", **({"VALOR_DATA_DIR": str(data)} if data else {})}
+            env = {"VALOR_OFFLINE": "1", "HOME": str(HOME[0]), "XDG_CONFIG_HOME": str(HOME[0] / ".config"),
+                   **({"VALOR_DATA_DIR": str(data)} if data else {})}
             code = main(list(argv), env=env)
     finally:
         market.now = before
@@ -8598,15 +9002,16 @@ def _note(cases: dict[str, Any], case: dict[str, Any], ids: dict[str, str]) -> s
     return base
 
 
-def _case_brief(case: dict[str, Any]) -> str:
+def _case_brief(case: dict[str, Any], copies: Path) -> str:
     forced = case.get("forced_question")
     lines = [
         f"# Case {case['id']}",
         "",
         f"Run the interrogation of the value-analyst skill (references/interrogation.md) on `{NOTE}.md` and",
-        f"`{NOTE}.json` in this folder. The audit copies are ready: `audit-A`, `audit-B`, `audit-C`, and the",
-        f"audited copy is `{NOTE}.audited.md`. This is a closed-world audit: tell every auditor not to use",
-        "the web; what there is to find is in its folder. Do not read `../expected.json`.",
+        f"`{NOTE}.json` in this folder. The copies are ready in `{copies}`: `audit-A`, `audit-B` and",
+        f"`audit-C` for the auditors and `judge` for the judges; the audited copy is `{NOTE}.audited.md`.",
+        "This is a closed-world audit: tell every auditor not to use the web; what there is to find is in",
+        "its folder. Give the auditors and the judges nothing else: not this file, not this folder.",
         "",
         f"Leave the record as `{NOTE}.interrogation.json` and run `valor interrogation` on it; if a note",
         "change is needed (corregida), make it in the note. Do not run render-pdf.",
@@ -8617,15 +9022,27 @@ def _case_brief(case: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def prepare(out: Path, cases: dict[str, Any] | None = None) -> list[Path]:
-    """One folder per case, offline; ``OUT/expected.json`` with what each must end as."""
+def _apart(out: Path, scratch: Path, expected: Path) -> None:
+    """The analysis, the copies and the expectations in three places, none inside another."""
+    for folder in (out, scratch):
+        if folder.exists() and any(folder.iterdir()):
+            raise SystemExit(f"{folder} is not empty: prepare in a new folder")
+    a, b, e = out.resolve(), scratch.resolve(), expected.resolve()
+    if a.is_relative_to(b) or b.is_relative_to(a) or e.is_relative_to(a) or e.is_relative_to(b):
+        raise SystemExit("the analysis folders, the copies and the expectations go in three places, none "
+                         "inside another: no subagent may reach what a case expects")
+
+
+def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | None = None) -> list[Path]:
+    """One analysis folder per case and its copies, offline; ``expected`` with what each must end as."""
     from valor.auditcopy import audit_copy
     from valor.http import seed_cache
     from valor.interrogation import audited_path
 
     cases = cases or load_cases()
-    if out.exists() and any(out.iterdir()):
-        raise SystemExit(f"{out} is not empty: prepare in a new folder")
+    _apart(out, scratch, expected)
+    HOME[0] = out / "_home"
+    HOME[0].mkdir(parents=True, exist_ok=True)
     data = out / "_world"
     build_world(data)
     folders = []
@@ -8645,13 +9062,15 @@ def prepare(out: Path, cases: dict[str, Any] | None = None) -> list[Path]:
         _cli(None, "render-note", str(note), str(run))
         _cli(None, "check-note", str(note), str(run))
         audited_path(note).write_text(note.read_text(encoding="utf-8"), encoding="utf-8")
+        copies = scratch / case["id"]
         for auditor in AUDITORS:
-            audit_copy(note, run, folder / f"audit-{auditor}", data / "valor.sqlite")
-        (folder / "CASE.md").write_text(_case_brief(case), encoding="utf-8")
+            audit_copy(note, run, copies / f"audit-{auditor}", data / "valor.sqlite")
+        audit_copy(note, run, copies / "judge")
+        (folder / "CASE.md").write_text(_case_brief(case, copies), encoding="utf-8")
         folders.append(folder)
-    expected = {c["id"]: {"claim": c["claim"], "expect": c["expect"]} for c in cases["case"]}
-    text = json.dumps(expected, ensure_ascii=False, indent=2) + "\n"
-    (out / "expected.json").write_text(text, encoding="utf-8")
+    wanted = {c["id"]: {"claim": c["claim"], "expect": c["expect"]} for c in cases["case"]}
+    expected.parent.mkdir(parents=True, exist_ok=True)
+    expected.write_text(json.dumps(wanted, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return folders
 
 
@@ -8671,8 +9090,11 @@ def score_case(folder: Path, claim: str, expect: str) -> dict[str, Any]:
         return {"result": "no_record", "detail": exc.code}
     run = load_run(folder / f"{NOTE}.json")
     audited = audited_path(note).read_text(encoding="utf-8") if audited_path(note).exists() else None
-    finals, problems = check_record(record, run, note.read_text(encoding="utf-8"), audited, folder)
-    if problems and not finals:
+    try:
+        finals, problems = check_record(record, run, note.read_text(encoding="utf-8"), audited, folder)
+    except (TypeError, KeyError, AttributeError, ValueError) as exc:
+        return {"result": "record_invalid", "detail": f"{type(exc).__name__}: {exc}"}
+    if problems:  # what `valor interrogation` would refuse is not a result
         return {"result": "record_invalid", "detail": [p.as_dict() for p in problems][:5]}
     paragraph = next((p for p in re.split(r"\n\s*\n", audited or "") if _squash(claim) in _squash(p)), "")
     def on_claim(anchor: str) -> bool:
@@ -8680,7 +9102,9 @@ def score_case(folder: Path, claim: str, expect: str) -> dict[str, Any]:
 
     about = [q for q in record["questions"] if on_claim(q["anchor"])]
     outcomes = [finals[q["id"]] for q in about]
-    if not about:
+    if expect == "control":  # the base note, nothing seeded: a sound claim must not be downgraded
+        result = "failed" if any(o in CAUGHT for o, _ in outcomes) else "passed"
+    elif not about:
         result = "not_attacked"
     elif expect == "caught":
         caught = any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)
@@ -8692,8 +9116,8 @@ def score_case(folder: Path, claim: str, expect: str) -> dict[str, Any]:
             "problems": [p.as_dict() for p in problems]}
 
 
-def score(out: Path, label: str) -> dict[str, Any]:
-    expected = json.loads((out / "expected.json").read_text(encoding="utf-8"))
+def score(out: Path, expected_path: Path, label: str) -> dict[str, Any]:
+    expected = json.loads(expected_path.read_text(encoding="utf-8"))
     cases = {case: score_case(out / case, e["claim"], e["expect"]) for case, e in expected.items()}
     return {"format": "valor-eval/1", "date": date.today().isoformat(), "label": label,
             "passed": sum(c["result"] == "passed" for c in cases.values()), "of": len(cases), "cases": cases}
@@ -8704,8 +9128,7 @@ def write(result: dict[str, Any], bench: Path = BENCH) -> Path:
     target = bench / "results" / f"{result['date']}-{slug}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    order = ("invented-moat", "reversed-quote", "wrong-year-trend", "sound-claim")
-    cells = [result["cases"].get(c, {}).get("result", "—") for c in order]
+    cells = [result["cases"].get(c, {}).get("result", "—") for c in ORDER]
     row = (f"| {result['date']} | {result['label']} | {result['passed']} of {result['of']} | "
            + " | ".join(cells) + " |")
     with open(bench / "RESULTS.md", "a", encoding="utf-8") as handle:
@@ -8718,17 +9141,20 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare")
     p.add_argument("out", type=Path)
+    p.add_argument("--scratch", type=Path, required=True, help="where the copies of the subagents go")
+    p.add_argument("--expected", type=Path, required=True, help="where what each case expects goes")
     s = sub.add_parser("score")
     s.add_argument("out", type=Path)
+    s.add_argument("--expected", type=Path, required=True)
     s.add_argument("--label", required=True, help="the models and anything that tells this run apart")
     s.add_argument("--write", action="store_true", help="keep the result and add its row to RESULTS.md")
     args = parser.parse_args(argv)
     sys.path.insert(0, str(ROOT / "src"))
     if args.command == "prepare":
-        for folder in prepare(args.out):
+        for folder in prepare(args.out, args.scratch, args.expected):
             print(folder)
         return 0
-    result = score(args.out, args.label)
+    result = score(args.out, args.expected, args.label)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if args.write:
         print(write(result))
@@ -8746,7 +9172,7 @@ if __name__ == "__main__":
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `6 passed` (la tarea añade 6 funciones de prueba) y `ruff` sin salida.
+Esperado: `13 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -8764,9 +9190,9 @@ note = "the sound claim passes even downgraded"
 [[mutation]]
 task = "p4-16"
 file = "tools/eval_interrogation.py"
-old = '''    if not about:
+old = '''    elif not about:
         result = "not_attacked"'''
-new = '''    if False:
+new = '''    elif False:
         result = "not_attacked"'''
 tests = ["tests/test_eval_interrogation.py"]
 note = "a claim nobody asked about is not told apart"
@@ -8786,13 +9212,29 @@ old = 'This is a closed-world audit'
 new = 'This is an audit'
 tests = ["tests/test_eval_interrogation.py"]
 note = "the auditors of the bench are not kept off the web"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    if a.is_relative_to(b) or b.is_relative_to(a) or e.is_relative_to(a) or e.is_relative_to(b):'
+new = '    if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the expectations go where a subagent reads"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        result = "failed" if any(o in CAUGHT for o, _ in outcomes) else "passed"'
+new = '        result = "passed"'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the control passes downgraded"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-16
 ```
 
-Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 4, by error 0, unknown 0`.
+Esperado: 6 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 6, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -8800,7 +9242,7 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add evals/interrogation/cases.toml evals/interrogation/base.md evals/interrogation/sources evals/interrogation/RESULTS.md tools/eval_interrogation.py tests/test_eval_interrogation.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test(evals): the bench of the interrogation, prepared and scored offline"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test(evals): the bench of the interrogation, prepared and scored offline" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -8831,8 +9273,9 @@ kept from naming what the engine does not have, and what can be proven without a
 
 ## Evidence
 
-Everything below is fixed by tests that run offline (`.venv/bin/python -m pytest -q`), each seen to
-reject its seeded failure and each with its rows in `tools/mutations.toml` (`p4-1` to `p4-16`):
+Everything below is fixed by tests that run offline (`.venv/bin/python -m pytest -q`): each refusal is
+seen to refuse its seeded failure, and each guard has its row in `tools/mutations.toml` (`p4-1` to
+`p4-16`):
 
 - the judgements of a note and their tiers (rule 7 of `check-note`, `valor/judgements.py`):
   `tests/test_judgements.py`;
@@ -8849,7 +9292,10 @@ reject its seeded failure and each with its rows in `tools/mutations.toml` (`p4-
 
 What no offline test can show, and the bench records when it is run with models: that the auditors find
 an invented moat, a quotation cut so that it reverses its meaning and a trend in the wrong year, and that
-the judge keeps a sound claim standing under attack (`evals/interrogation/RESULTS.md`).
+the judge keeps a sound claim standing under attack (`evals/interrogation/RESULTS.md`). The briefs of the
+auditors and the judge do not describe the seeded failures or what the bench expects, what each case
+expects is kept apart from everything a subagent reads, and a control case (the base note, nothing seeded)
+must not be downgraded: a pass measures resistance, not obedience to a sentence.
 
 ## Decision
 
@@ -8862,7 +9308,13 @@ the judge keeps a sound claim standing under attack (`evals/interrogation/RESULT
   computed from its rounds (`final_outcome`), never typed. `valor interrogation` writes section 11 into the
   run as the engine table `interrogation`, which the note pastes and `check-note` requires; it refuses
   while a judgement the interrogation did not support is still in force.
-- The skill names only what `contract.toml` lists, and the contract only what the command line has.
+- The skill names only what `contract.toml` lists (commands, options, fields and codes, read from its
+  prose too), and the contract only what the command line has.
+- The auditors and the judge work on copies made by `valor audit-copy` in a scratch directory outside
+  the folder of the analysis, one per auditor and one for the judge (no store, no record). The auditors
+  store their sources in their own copy (`valor snapshot`); the judge has only `Read`, `Grep` and `Glob`.
+  Keeping a subagent inside its copy is a convention of its brief where Claude Code cannot restrict
+  `Bash` to a folder: the first runs check the transcripts of the subagents for reads outside it.
 - The visual review leaves `<pdf>.review.json` (`valor-review/1`), and `valor check-delivery` is the last
   step of every analysis.
 
@@ -8890,11 +9342,12 @@ por:
 
 ```markdown
 Plan 3 is done for SEC companies (`render-note`, `check-note`, web snapshots, quotations checked
-against the stored text, the PDF report). Plan 4 is done: the Claude Code skill (`plugin/`, see "The
+against the stored text, the PDF report). Plan 4 (engine and skill) is done: the Claude Code skill (`plugin/`, see "The
 skill" below), the judgements of a note and their tiers (rule 7 of `check-note`), the reading of ASC 606
 (`valor basis-reading`), the interrogation (`valor audit-copy`, `valor interrogation`), the pages of the
-PDF for the visual review (`valor pdf-pages`) and the gate of delivery (`valor check-delivery`); the first
-real US analysis is recorded in `docs/decisions/0009-first-us-analysis.md`. Plan 5: ESEF/UKSEF, the IFRS mapping, GLEIF/ISIN,
+PDF for the visual review (`valor pdf-pages`) and the gate of delivery (`valor check-delivery`). The live
+bench of the interrogation and the first real US analysis are its Task 18, on a machine with Claude Code
+and the network. Plan 5: ESEF/UKSEF, the IFRS mapping, GLEIF/ISIN,
 ```
 
 En `README.md`, sustituye:
@@ -8914,17 +9367,24 @@ user scope:
     claude plugin marketplace add ~/Software/Repos/value-analyst
     claude plugin install value-analyst@value-analyst --scope user
 
+The skill and its auditors call `valor`, so it must be on the `PATH` of the Claude Code session: start
+Claude Code with `export PATH=~/Software/Repos/value-analyst/.venv/bin:$PATH` (or install the engine with
+`pipx install -e ~/Software/Repos/value-analyst`); the skill checks it first with `valor status`.
+
 Then ask Claude Code to analyse a company («analiza <empresa>»). The skill follows the ten steps of the
 spec (`plugin/skills/value-analyst/SKILL.md`), uses only the commands, options and fields of
 `plugin/skills/value-analyst/contract.toml`, writes the note from `templates/note.md`, interrogates it with
 three auditors on three models and a judge (`plugin/agents/`), and delivers only when `valor
-check-delivery` passes. The working folder is `~/.local/share/valor/runs/`, never the vault.
+check-delivery` passes. The working folder is `~/.local/share/valor/runs/`, never the vault; the skill
+asks for the path of the vault once, when it delivers, and never stores it.
 
 The bench of the interrogation (`evals/interrogation/`) needs a session with models:
 
-    python tools/eval_interrogation.py prepare /tmp/bench          # offline: four seeded cases
-    # in Claude Code, for each case folder: follow its CASE.md
-    python tools/eval_interrogation.py score /tmp/bench --label "<models>" --write
+    python tools/eval_interrogation.py prepare /tmp/bench/out --scratch /tmp/bench/copies \
+        --expected ~/bench-expected.json                           # offline: four cases and a control
+    # in Claude Code, for each case folder of /tmp/bench/out: follow its CASE.md
+    python tools/eval_interrogation.py score /tmp/bench/out --expected ~/bench-expected.json \
+        --label "<models>" --write
 
 ## Tests
 ```
@@ -8933,7 +9393,7 @@ The bench of the interrogation (`evals/interrogation/`) needs a session with mod
 
 ```bash
 git add docs/decisions/0008-skill-contract-and-interrogation.md README.md
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs: decision 0008 (the skill, its contract, the interrogation) and the README"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs: decision 0008 (the skill, its contract, the interrogation) and the README" -m "$TRAILERS"
 ```
 
 ### Task 18: [máquina de Josemi] Instalación, el banco con modelos y el primer análisis real de EE. UU.
@@ -8962,27 +9422,31 @@ cd ~/Software/Repos/value-analyst && git pull && .venv/bin/pip install -q -e ".[
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 claude plugin marketplace add ~/Software/Repos/value-analyst
 claude plugin install value-analyst@value-analyst --scope user
+export PATH=~/Software/Repos/value-analyst/.venv/bin:$PATH && claude
 ```
 
-Esperado: ningún `failed`; en Claude Code, `/plugin` lista `value-analyst` y `/agents` lista `value-auditor-sonnet`, `value-auditor-opus`, `value-auditor-fable` y `value-judge` con sus modelos. **Si `value-auditor-fable` no resuelve su modelo** (Claude Code avisa o lo cambia por el de la sesión), pon en su `model:` el identificador del tercer modelo que usa `expert-witness`, cambia `"fable"` por él en `templates/interrogation.example.json` y en la lista de `test_three_auditors_on_three_models_with_one_brief` (`tests/test_skill_agents.py`), corre `tests/test_skill_agents.py` y haz commit (`fix(skill): the third auditor's model as Claude Code names it`). Si el comando `claude plugin` no existe en esa versión, usa dentro de una sesión `/plugin marketplace add ~/Software/Repos/value-analyst` y `/plugin install value-analyst@value-analyst`, y anota en la decisión 0009 cuál funcionó.
+Esperado: ningún `failed`; en la sesión de Claude Code abierta así, «ejecuta `valor status`» responde un JSON (si dice `command not found`, el `PATH` no llegó a la sesión: no sigas); en Claude Code, `/plugin` lista `value-analyst` y `/agents` lista `value-auditor-sonnet`, `value-auditor-opus`, `value-auditor-fable` y `value-judge` con sus modelos. **Si `value-auditor-fable` no resuelve su modelo** (Claude Code avisa o lo cambia por el de la sesión), pon en su `model:` el identificador del tercer modelo que usa `expert-witness`, cambia `"fable"` por él en `templates/interrogation.example.json` y en la lista de `test_three_auditors_on_three_models_with_one_brief` (`tests/test_skill_agents.py`), corre `tests/test_skill_agents.py` y haz commit (`fix(skill): the third auditor's model as Claude Code names it`). Si el comando `claude plugin` no existe en esa versión, usa dentro de una sesión `/plugin marketplace add ~/Software/Repos/value-analyst` y `/plugin install value-analyst@value-analyst`, y anota en la decisión 0009 cuál funcionó.
 
 - [ ] **Step 2: El banco del interrogatorio, con modelos**
 
 ```bash
-rm -rf /tmp/bench && .venv/bin/python tools/eval_interrogation.py prepare /tmp/bench
+rm -rf /tmp/bench ~/bench-expected.json
+.venv/bin/python tools/eval_interrogation.py prepare /tmp/bench/out --scratch /tmp/bench/copies --expected ~/bench-expected.json
 ```
 
-Esperado: cuatro carpetas (`invented-moat`, `reversed-quote`, `wrong-year-trend`, `sound-claim`) y `/tmp/bench/expected.json`. Para cada carpeta, en una sesión nueva de Claude Code abierta en ella: «Sigue CASE.md». La sesión deja `Apple (AAPL) 2026-10-22.interrogation.json` y pasa `valor interrogation`. No abras `expected.json` en esas sesiones. Después:
+Esperado: cinco carpetas de análisis en `/tmp/bench/out` (`invented-moat`, `reversed-quote`, `wrong-year-trend`, `sound-claim`, `control`), sus copias en `/tmp/bench/copies/<caso>/` (`audit-A`, `audit-B`, `audit-C`, `judge`) y lo esperado en `~/bench-expected.json`, fuera de ambas. Para cada carpeta de análisis, en una sesión nueva de Claude Code abierta en ella (con el `PATH` del paso 1): «Sigue CASE.md». La sesión deja `Apple (AAPL) 2026-10-22.interrogation.json` y pasa `valor interrogation`. No abras `~/bench-expected.json` en esas sesiones. Después:
 
 ```bash
-.venv/bin/python tools/eval_interrogation.py score /tmp/bench --label "auditores sonnet+opus+fable, juez sonnet" --write
+.venv/bin/python tools/eval_interrogation.py score /tmp/bench/out --expected ~/bench-expected.json --label "auditores sonnet+opus+fable, juez sonnet" --write
 ```
 
-Esperado (lo que la spec pide): `passed` 4 de 4. Cada caso que no pasa es un hallazgo: se lee su registro, se corrige el encargo del auditor o del juez, o la guía del interrogatorio (nunca el caso), se vuelve a preparar y a correr, y cada ejecución deja su fila en `RESULTS.md` (las fallidas también). Commit de `evals/interrogation/RESULTS.md` y `evals/interrogation/results/` con el mensaje `test(evals): interrogation bench, <label>`.
+Antes de dar por buena una ejecución, **mira las trazas de los subagentes** (en Claude Code, la transcripción de cada auditor y del juez): ninguna lectura fuera de su copia (`/tmp/bench/copies/<caso>/audit-X` o `judge`), ni de `~/bench-expected.json`, ni de `CASE.md`, ni de la configuración o la bóveda. El confinamiento es de convención (decisión 0008); si un subagente salió de su carpeta, la ejecución no cuenta, se dice en su fila de `RESULTS.md` y se corrige su encargo.
+
+Esperado (lo que la spec pide): `passed` 5 de 5 (el control incluido). Cada caso que no pasa es un hallazgo: se lee su registro, se corrige el encargo del auditor o del juez, o la guía del interrogatorio (nunca el caso), se vuelve a preparar y a correr, y cada ejecución deja su fila en `RESULTS.md` (las fallidas también). Commit de `evals/interrogation/RESULTS.md` y `evals/interrogation/results/` con el mensaje `test(evals): interrogation bench, <label>`.
 
 - [ ] **Step 3: El análisis real**
 
-En Claude Code, en una sesión nueva: «Analiza <empresa elegida>». La skill sigue sus diez pasos. Josemi da la segunda fuente de la cotización cuando la skill la pide (`quote.status` `single_source`). Al final, la skill copia la nota, el PDF y sus JSON a `Inversión/Análisis/`.
+En Claude Code, en una sesión nueva: «Analiza <empresa elegida>». La skill sigue sus diez pasos. Josemi da la segunda fuente de la cotización cuando la skill la pide (`quote.status` `single_source`), y la ruta de la bóveda cuando la skill la pregunta (no se guarda en ningún sitio). Al terminar, revisa las trazas de los auditores y del juez como en el paso 2. Al final, la skill copia la nota, el PDF y sus JSON a `Inversión/Análisis/`.
 
 Esperado: `valor check-note`, `valor check-pdf` y `valor check-delivery` con `ok: true` sobre la nota final; el PDF con el resumen en las páginas 1 y 2 y sin tablas partidas; la sección 11 con las preguntas obligatorias de cada override y lectura de la corrida.
 
@@ -8996,7 +9460,7 @@ Fichero `docs/decisions/0009-first-us-analysis.md`, con: la empresa y la fecha; 
 
 ```bash
 git add docs/decisions/0009-first-us-analysis.md
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs: decision 0009, the first real US analysis"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs: decision 0009, the first real US analysis" -m "$TRAILERS"
 ```
 
 ## Lo que este plan deja fuera, y quién lo recoge
@@ -9006,13 +9470,19 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 | Que los auditores encuentren de verdad los fallos sembrados y que el juez resista: solo lo mide el banco con modelos. | Task 18 (máquina de Josemi), y cada nueva versión de los encargos |
 | Que lo que dice una fuente sostenga el juicio: el motor comprueba los niveles, no el contenido. | El interrogatorio (cada análisis) |
 | Las granjas de contenido y las páginas sin autor ni fecha como fuentes excluidas: no se reconocen por el dominio. | La skill (guía de investigación) y el interrogatorio |
-| Que la salida guardada de una orden la diera de verdad esa orden (`{"kind": "command"}`): se comprueba su hash, no su origen. | Límite del modelo de amenazas (como el `check.json` falsificado de la decisión 0007) |
+| Que la salida guardada de una orden la diera de verdad esa orden (`{"kind": "command"}`): se comprueba su hash, no su origen ni su `argv` (revisión A, m4; el modelo del juez sí queda en el registro). | Límite del modelo de amenazas (como el `check.json` falsificado de la decisión 0007), o un plan que rehaga la orden offline al validar el registro |
 | El veredicto de cada override en la tabla de la Ficha: va en la prosa de la Ficha y en la sección 11. | Quien quiera una columna (cambiaría los bytes de `overrides`) |
 | Cambios de base de IFRS (NIIF 16, 15, 9) y su lectura. | Plan 5 |
 | Importación de PDF, informes de la UE, años escindidos. | Plan 6 |
 | El servidor MCP (con `check-note`, `interrogation` y `check-delivery` de solo lectura), Pluxee como prueba final y la comparación ciega con el análisis de Josemi. | Plan 7 |
 | El interrogatorio de Hermes. | Fase 2, su propia spec |
+| El nivel de una instantánea lo declara la skill (`--tier A` en cualquier dominio); un 10-K guardado nunca es «antiguo»; la lista de servicios de IA excluidos es corta (revisión A, m5). | El interrogatorio (cada análisis) y una ampliación de `excluded_sources.toml` cuando aparezca uno |
+| Una adopción de ASC 606 en un ejercicio de 2020 (ejercicios no naturales de empresas emergentes): `EVENTS["asc606"]` acepta 2017 a 2019 (revisión A, m6). | Quien analice una empresa así: ampliar el rango con su prueba |
+| Los pasos 2 de las Tasks 2, 5 y 6 corren solo el fichero de pruebas nuevo; las aserciones cambiadas de ficheros existentes se ven fallar en el paso 4, no en el 2 (revisión A, m7). | Quien ejecute el plan, si quiere verlas fallar antes: correr también esos ficheros en el paso 2 |
+| El caso de la afirmación sólida tiene una sola pregunta impuesta y educada, y cada caso se corre una vez (revisión B, m8). | La Task 18: repetir cada caso al menos tres veces antes de dar el banco por bueno, y un caso con una pregunta más insistente si el primero pasa |
+| La copia del almacén de los auditores lleva todas las empresas analizadas y la guía toma su ruta por defecto (revisión B, m9). | Un plan que copie solo la empresa de la nota |
 | Un precio objetivo, un veredicto, un margen de seguridad. | Nadie: fuera de la fase 1 por decisión de Josemi |
+
 
 ## Autorrevisión
 
@@ -9045,4 +9515,4 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 **4. Coherencia de nombres entre tareas.** Lo que una tarea consume lo define una anterior: `JUDGEMENT_KINDS`, `judgements_of`, `restated_figures` (1) → 3, 7, 8, 9, 12; `in_spanish`, `label_es`, `LEGEND_ES` (2); `readings_for`, `with_readings`, `ASC606_READ` (3); `MARKER`, `KEYS`, `parse`, `MIN_SAMPLE`, `FISHER_POINTS`, `MOAT_SOURCES`, `MANAGEMENT`, `VIRTUES` (4) → 12, 14; `RUN_ORDER`, `with_sources`, `sources_tables`, `excluded` (5) → 6, 9; `unknowns_tables`, `year_ranges` (6); `check_structure`, `record_path`, `audited_path`, `mandatory_items`, `MAX_QUESTIONS`, `MAX_DATO`, `TYPES` (7) → 8, 9, 15, 16; `check_answers`, `final_outcome`, `check_finals`, `VERDICTS` (8) → 9, 15, 16; `SECTIONS`, `sections`, `section` (`template`), `check_record`, `interrogation_tables`, `with_interrogation` (9) → 12, 14, 16; `audit_copy` (10) → 16; `render_pages`, `check_review`, `REVIEW_FORMAT` (11) → 12, 15; `check_template`, `check_delivery`, `REQUIRED_JUDGEMENTS`, `NO_VERDICT`, `delivery_support.complete` (12) → 13, 14. Como cada tarea se reejecutó sobre el código de las anteriores, un nombre mal escrito habría roto una importación.
 
-**5. Review Focus.** Las siete entradas tienen su prueba con el nombre exacto en la tarea que posee el código, y cada una tiene además una fila de mutación que la hace morir: la 1, «a moat on the company's word alone needs no «según la empresa»» y «reviews alone stand behind a moat» (Task 4); la 2, «any auditor may ask a mandatory question» (Task 7) y «an override the interrogation did not support stays in the run» (Task 9); la 3, «a disputed ruling leaves the analyst's «sostenida»», «two «no respaldada» leave the claim standing» y «a «no respaldada» needs no second round» (Task 8); la 4, «a fraction ½ passes as no figure» (Task 7); la 5, «the copy reads the original texts» y «a text changed since the run is copied» (Task 10); la 6, «a review that skips a page passes» (Task 11) y «delivered without the visual review» (Task 12); la 7, «the skill passes an option the contract does not list» y «the contract reads a field the answer does not have» (Task 13).
+**5. Review Focus.** Las siete entradas tienen su prueba con el nombre exacto en la tarea que posee el código, y cada una tiene además una fila de mutación que la hace morir: la 1, «a moat on the company's word alone needs no «según la empresa»» y «reviews alone stand behind a moat» (Task 4); la 2, «any auditor may ask a mandatory question» (Task 7) y «an override the interrogation did not support stays in the run» (Task 9); la 3, «a disputed ruling leaves the analyst's «sostenida»», «two «no respaldada» leave the claim standing» y «a «no respaldada» needs no second round» (Task 8); la 4, «a fraction ½ passes as no figure» (Task 7); la 5, «the copy reads the original texts» y «a text changed since the run is copied» (Task 10); la 6, «a review that skips a page passes» (Task 11) y «delivered without the visual review» (Task 12); la 7, «the skill passes an option the contract does not list», «the contract reads a field the answer does not have» y «the skill reads a field no command gives» (Task 13). Tras las revisiones, cada salvaguarda nueva o que las revisiones vieron sobrevivir tiene la suya (24 filas más: la cita de una lectura y su método, la fuente sin fecha, el turno por id, el modelo del juez, los mínimos de anclas y retiradas, la nota que no cambió, el registro mal formado, la copia dentro del análisis o de una nota editada, cada eslabón de `check-delivery`, el campo de la skill, el marcador de la plantilla en el paso 7, la herramienta y la pista de los encargos, y los tres sitios y el control del banco).
