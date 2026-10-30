@@ -11098,7 +11098,7 @@ note = "an unclosed comment prints the rest of the note"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/pdfreport.py"
-old = "    if \"⟦\" in text or \"⟧\" in text:"
+old = "    if reserved:"
 new = "    if False:"
 tests = ["tests/test_pdfreport.py"]
 note = "a note can forge the anchors of a table"
@@ -11538,16 +11538,16 @@ note = "check-note does not ask the printer what it refuses"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/notecheck.py"
-old = "if exc.code != \"unclosed_comment\" or live.unclosed is None:"
-new = "if True:"
+old = 'if exc.code == "unclosed_comment" and live.unclosed is not None or exc.code == "empty_note":'
+new = 'if exc.code == "empty_note":'
 tests = ["tests/test_notecheck.py"]
 note = "a comment never closed is reported twice"
 
 [[mutation]]
 task = "p3-14"
 file = "src/valor/notecheck.py"
-old = "live.line_of(exc.at), \"<!--\", str(exc)"
-new = "1, \"<!--\", str(exc)"
+old = "live.line_of(at), token, str(exc)"
+new = "1, token, str(exc)"
 tests = ["tests/test_notecheck.py"]
 note = "a printer refusal has no line of its own"
 
