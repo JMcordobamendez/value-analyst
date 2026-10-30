@@ -25,6 +25,7 @@ from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
+from valor.citations import sources_of
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError, SourceRefused
@@ -47,6 +48,7 @@ from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.redact import redact
 from valor.references import build_references
 from valor.report import in_spanish, label_es, report_tables, restrict_years
@@ -157,7 +159,7 @@ def _analysable(ctx: Context, ref: str) -> Company:
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {ctx.mapping.version})")
-    return company
+    return with_readings(company, readings_for(ctx.store, company.company_id))
 
 
 def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
@@ -306,6 +308,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "currency_tie": (company.detail or {}).get("currency_tie", []),
         "overrides": [_override_row(o, effects[o.id]) for o in overrides_for(
             ctx.store, company.company_id, include_removed=True)],
+        "basis_readings": [dict(r.__dict__) for r in readings_for(ctx.store, company.company_id,
+                                                                 include_removed=True)],
     })
 
 
@@ -344,6 +348,41 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                 "using it carries J")
     _emit({**_override_row(created), "next": f"{note}; undo with `valor override remove "
                                               f"{created.id}`"})
+
+
+BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606 --first-year <FY> --method '
+                       'full_retrospective|modified_retrospective|not_material --document <id> '
+                       '--section "<section>" --quote "<text>" --reason "<text>"; '
+                       'or: valor basis-reading remove <id>')
+
+
+def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: record what the skill read of an accounting-basis change in a stored filing (the
+    quotation is checked against it), or remove a reading. No approval step, like an override: it is
+    listed in the run and attacked by the interrogation."""
+    rest = args.rest
+    try:
+        if rest and rest[0] == "remove":
+            if len(rest) != 2 or not (rest[1].isascii() and rest[1].isdecimal() and len(rest[1]) <= 18):
+                raise CliError("usage", "usage: valor basis-reading remove <id>")
+            removed = remove_reading(ctx.store, int(rest[1]))
+            _emit({**removed.__dict__, "next": "removed; the next `valor report-tables ... --run` no "
+                                               "longer uses it"})
+            return
+        given = (args.first_year, args.method, args.document, args.section, args.quote, args.reason)
+        if len(rest) != 2 or any(v is None for v in given):
+            raise CliError("usage", BASIS_READING_USAGE)
+        company = _resolve_stored(ctx, rest[0])
+        sources = sources_of({"documents": document_entries(ctx.store.documents(company.company_id))})
+        created = add_reading(ctx.store, sources, company_id=company.company_id, event=rest[1],
+                              first_fiscal_year=args.first_year, method=args.method,
+                              document=args.document, section=args.section, quote=args.quote,
+                              reason=args.reason)
+    except ReadingError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    ref = company.ticker or company.company_id
+    _emit({**created.__dict__, "next": f"recorded; it takes effect at the next `valor report-tables {ref} "
+                                       f"--run ...`; undo with `valor basis-reading remove {created.id}`"})
 
 
 def _override_row(o: Override, effect: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -658,6 +697,10 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
     accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
+    readings = [r.as_entry() for r in readings_for(ctx.store, company.company_id)]
+    asc606 = next((r for r in readings if r["event"] == "asc606"), None)
+    if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
+        analysis["asc606"] = accounts["asc606"] = asc606
     in_force = _overrides_in_force(ctx, company, [*main_entry.facts, *interim])
     tables = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
@@ -679,7 +722,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 documents=document_entries(ctx.store.documents(company.company_id)),
                 snapshots=snapshots_of(path),
                 engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}",
-                judgements={"overrides": in_force, "restatements": restated_figures(accounts)}))
+                judgements={"overrides": in_force, "restatements": restated_figures(accounts),
+                            "basis_readings": readings}))
         out["run"] = str(path)
     _emit(out)
 
@@ -1028,6 +1072,16 @@ def build_parser() -> argparse.ArgumentParser:
                    help="also write the run file (<note>.json) the note commands read: tables, "
                         "quotable figures and stored documents")
     s.set_defaults(func=cmd_report_tables)
+    s = sub.add_parser("basis-reading", help="record what a filing says of an accounting-basis change "
+                                             "(ASC 606), or `basis-reading remove <id>`")
+    s.add_argument("rest", nargs="+")
+    s.add_argument("--first-year", type=int, help="the first fiscal year on the new basis")
+    s.add_argument("--method", help="full_retrospective, modified_retrospective or not_material")
+    s.add_argument("--document", help="the stored filing it was read in (its accession)")
+    s.add_argument("--section", help="where in that filing (Item 8, Note 1...)")
+    s.add_argument("--quote", help="the passage that says it, as the filing prints it")
+    s.add_argument("--reason", help="why this reading")
+    s.set_defaults(func=cmd_basis_reading)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")

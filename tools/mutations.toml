@@ -3194,8 +3194,8 @@ note = "a line with no figure in any year takes a row"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = 'return bool(found) and min(found) < ASC606_YEAR <= max(found)'
-new = 'return bool(found) and min(found) <= ASC606_YEAR <= max(found)'
+old = 'return bool(found) and min(found) < first <= max(found)'
+new = 'return bool(found) and min(found) <= first <= max(found)'
 tests = ["tests/test_report.py"]
 note = "a window that starts in 2018 is flagged as crossing it"
 
@@ -3218,8 +3218,8 @@ note = "every figure is listed as restated"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '[STDEV_NOTE, *asc606_extra(years)]'
-new = 'asc606_extra(years)'
+old = '[STDEV_NOTE, *asc606_extra(years, analysis.get("asc606"))]'
+new = 'asc606_extra(years, analysis.get("asc606"))'
 tests = ["tests/test_report.py"]
 note = "the stability table does not say which deviation it shows"
 
@@ -3429,9 +3429,9 @@ note = "the reasons of an omitted line are not separated as the others"
 task = 14
 file = "src/valor/report.py"
 old = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra(int(y) for y in years)'''
+            extra += asc606_extra((int(y) for y in years), accounts.get("asc606"))'''
 new = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra(int(y) for y in years[:-1])'''
+            extra += asc606_extra((int(y) for y in years[:-1]), accounts.get("asc606"))'''
 tests = ["tests/test_report.py"]
 note = "the last year is left out of the ASC 606 test"
 
@@ -3728,9 +3728,9 @@ note = "the summary prints a price line with no EV yield"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''*_balance_lines(ev_based), *asc606_extra(years)]
+old = '''*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]
     return table("summary_figures"'''
-new = '''*asc606_extra(years)]
+new = '''*asc606_extra(years, analysis.get("asc606"))]
     return table("summary_figures"'''
 tests = ["tests/test_report.py"]
 note = "the summary has no balance date for its yields"
@@ -3796,8 +3796,8 @@ note = "the summary price line ignores a price older than the balance sheet"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '*_balance_lines(ev_based), *asc606_extra(years)]'
-new = '*asc606_extra(years), *_balance_lines(ev_based)]'
+old = '*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]'
+new = '*asc606_extra(years, analysis.get("asc606")), *_balance_lines(ev_based)]'
 tests = ["tests/test_report.py"]
 note = "the summary notes come in another order"
 
@@ -12554,9 +12554,9 @@ note = "a sample in non-ASCII digits is read as a number"
 task = 14
 file = "src/valor/cli.py"
 old = '''analysis["fiscal_years"]))
-    in_force'''
+    readings'''
 new = '''[f["fiscal_year"] for f in []]))
-    in_force'''
+    readings'''
 tests = ["tests/test_report_cli.py"]
 note = "the accounts are not cut to the years of the metrics"
 
@@ -12792,3 +12792,61 @@ new = '''from valor.marks import LEGEND as LEGEND_ES
 '''
 tests = ["tests/test_render_pdf_cli.py", "tests/test_check_pdf_cli.py"]
 note = "the PDF prints the English legend while check-pdf looks for the Spanish one"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = 'for r in readings if r.active and r.method == "modified_retrospective"]'
+new = 'for r in readings if r.active]'
+tests = ["tests/test_basis_reading.py"]
+note = "a full retrospective adoption marks the averages M"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = '''    if problem is not None:
+        raise ReadingError(problem[0]'''
+new = '''    if False:
+        raise ReadingError(problem[0]'''
+tests = ["tests/test_basis_reading.py"]
+note = "a reading is stored without its quotation being in the filing"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = '    if not low <= first_fiscal_year <= high:'
+new = '    if False:'
+tests = ["tests/test_basis_reading.py"]
+note = "an adoption year ASC 606 cannot have is accepted"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/report.py"
+old = '    read = ASC606_READ[reading["method"]].format('
+new = '    read = ASC606_NOTE.format('
+tests = ["tests/test_basis_reading.py"]
+note = "the tables keep the generic ASC 606 line after a reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/cli.py"
+old = '    return with_readings(company, readings_for(ctx.store, company.company_id))'
+new = '    return company'
+tests = ["tests/test_basis_reading.py"]
+note = "the metrics ignore the reading of a modified adoption"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = '    if not METHOD_WORDS[method].search(quote):'
+new = '    if False:'
+tests = ["tests/test_basis_reading.py"]
+note = "a quotation that names another method backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/report.py"
+old = '    return [ASC606_NOTE, read] if reading["method"] == "not_material" else [read]'
+new = '    return [read]'
+tests = ["tests/test_basis_reading.py"]
+note = "a reading of no material effect silences the generic warning"

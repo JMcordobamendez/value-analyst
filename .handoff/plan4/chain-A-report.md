@@ -6,3 +6,9 @@
 - Pruebas de la tarea: 112 passed. ruff sin salida. Mutaciones p4-2: 4 KILLED (assertion 4, error 0, unknown 0). Anclas de `mutations.toml`: todas exactamente una vez. `git status` limpio tras mutar.
 - Suite completa: no se corrió en esta tarea (solo tras las Tareas 3 y 6, por tiempo).
 - Corrección posterior: la sustitución de `cmd_report_tables` dejó la línea de `accounts` terminada en `))`, y la fila de mutación existente `task = 14` (`analysis["fiscal_years"])\n    in_force`) dejó de encontrarse. Se ajustó su `old`/`new` a `analysis["fiscal_years"]))` (único cambio en una fila ajena; esa fila sola sigue KILLED).
+
+## Tarea 3: ASC 606, la lectura citada (`valor basis-reading`)
+
+- Aplicada como está escrita. Adaptaciones mínimas: (a) igual que en la Tarea 2, algunas sustituciones se aplicaron sin la línea en blanco final del bloque; (b) las sustituciones de `report.py` y `cli.py` cambian líneas que anclaban seis filas de mutación ajenas (`task = 14`: `crosses_asc606`, `STDEV_NOTE`, `SPLIT_WARNING`, `summary_figures` x2 y `analysis["fiscal_years"]`); se ajustaron sus `old`/`new` a las líneas nuevas (mismo cambio semántico) y se comprobó que las seis siguen KILLED.
+- Pruebas de la tarea: 57 passed. ruff sin salida. Mutaciones p4-3: 7 KILLED (assertion 7, error 0, unknown 0). Anclas: todas exactamente una vez. `git status` limpio tras mutar.
+- Suite completa (VALOR_REQUIRE_GOLDEN=1): 4558 passed in 302.96s.

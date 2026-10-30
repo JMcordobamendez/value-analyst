@@ -69,16 +69,42 @@ def spanish(value: Decimal, places: int) -> str:
     return sign + grouped + ("," + fraction if places else "")
 
 
-def crosses_asc606(years: Iterable[int]) -> bool:
-    """True if the years start before ASC 606 (2018) and reach it; a window that starts in 2018
-    is already all on the new basis. Only the visible warning: whether a company adjusted its
-    figures is for the accounting-policy reading (Plan 4)."""
+def crosses_asc606(years: Iterable[int], first: int = ASC606_YEAR) -> bool:
+    """True if the years start before the first year of ASC 606 (2018, or the year the company's
+    reading gives) and reach it; a window that starts in that year is already all on the new basis."""
     found = list(years)
-    return bool(found) and min(found) < ASC606_YEAR <= max(found)
+    return bool(found) and min(found) < first <= max(found)
 
 
-def asc606_extra(years: Iterable[int]) -> list[str]:
-    return [ASC606_NOTE] if crosses_asc606(years) else []
+# What the line says once the skill has read the company's accounting policy (``valor basis-reading``).
+ASC606_READ = {
+    "modified_retrospective": (
+        "ASC 606 (ingresos de contratos con clientes) adoptada en FY{year} por el método retrospectivo "
+        "modificado ({document}, {section}): los años anteriores no se reexpresaron, así que las cifras de "
+        "ingresos, y las que se calculan con ellas, no son comparables entre antes y después"),
+    "full_retrospective": (
+        "ASC 606 (ingresos de contratos con clientes) adoptada en FY{year} por el método retrospectivo "
+        "completo ({document}, {section}): el informe de adopción reexpresó sus años comparativos (R "
+        "donde cambiaron); los anteriores a ellos siguen en la base antigua"),
+    "not_material": (
+        "ASC 606 (ingresos de contratos con clientes) adoptada en FY{year}; según el informe de adopción "
+        "({document}, {section}) su efecto no fue material"),
+}
+
+
+def asc606_extra(years: Iterable[int], reading: dict[str, Any] | None = None) -> list[str]:
+    """The ASC 606 line of a table whose years cross the adoption: the generic warning, or, when the
+    skill has read the company's policy (``reading``, an entry of ``judgements.basis_readings``), what
+    it read, with the filing and the section it was read in."""
+    if reading is None:
+        return [ASC606_NOTE] if crosses_asc606(years) else []
+    if not crosses_asc606(years, int(reading["first_fiscal_year"])):
+        return []
+    read = ASC606_READ[reading["method"]].format(year=reading["first_fiscal_year"],
+                                                 document=clean(reading["document"]),
+                                                 section=clean(reading["section"]))
+    # «no material effect» is the reading that would silence the warning: it stays beside it
+    return [ASC606_NOTE, read] if reading["method"] == "not_material" else [read]
 
 
 def cell_years(cell: dict[str, Any] | None) -> set[int]:
@@ -228,7 +254,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     ev_based = [adjusted_row, conservative_row]  # the two yields over an EV
     extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
                if any((c or {}).get("value") is not None for _, c in ev_based) else []),
-             *_balance_lines(ev_based), *asc606_extra(years)]
+             *_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
@@ -392,7 +418,7 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
             check = accounts.get("share_count_check", "ok")
             if check != "ok":  # the ✓ of a per-share line would overstate it
                 extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra(int(y) for y in years)
+            extra += asc606_extra((int(y) for y in years), accounts.get("asc606"))
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
                      ends)
     return out
@@ -548,7 +574,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(guard)))
         if name in REVENUE_TABLES:
-            extra += asc606_extra(int(y) for y in years)
+            extra += asc606_extra((int(y) for y in years), analysis.get("asc606"))
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra)
     return out
 
@@ -566,7 +592,7 @@ def stability_table(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c) for c in cells))
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
-                 [STDEV_NOTE, *asc606_extra(years)])
+                 [STDEV_NOTE, *asc606_extra(years, analysis.get("asc606"))])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -643,7 +669,7 @@ def market_table(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c) for c in cells))
     ev_based = [*ev_rows, *ratio_rows, *yield_rows]
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_balance_lines(ev_based),
-             *asc606_extra(years)]
+             *asc606_extra(years, analysis.get("asc606"))]
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
                  rows, notes, extra)
 
