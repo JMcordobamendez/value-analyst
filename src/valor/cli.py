@@ -43,6 +43,7 @@ from valor.overrides import (
     overrides_for,
     remove_override,
 )
+from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
@@ -841,6 +842,32 @@ def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
            "note_sha256": pages.note_sha256})
 
 
+def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
+    """Check a printed report (spec, "PDF report"). The result is saved beside it
+    (``<stem>.pdfcheck.json``) whether it passes or not; any finding is exit code 1 and blocks delivery."""
+    report, run_path = Path(args.report), Path(args.run)
+    run = load_run(run_path)
+    try:
+        pdf = report.read_bytes()
+    except OSError as exc:
+        raise CliError("io", f"the report {report} cannot be read ({exc.strerror or exc})") from exc
+    try:
+        checked = json.loads(check_path(run_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        checked = None  # check_pdf says it: there is no check-note result to compare with
+    try:
+        result = check_pdf(pdf, checked, run, sha256_file(run_path))
+    except PdfCheckError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    saved = report.with_name(report.stem + ".pdfcheck.json")
+    write_json(saved, result.as_json())
+    if not result.ok:
+        first = result.findings[0]
+        raise CliError("pdf_check_failed", f"{len(result.findings)} problem(s) in the PDF; the first: "
+                       f"{first.message}", check=str(saved), findings=[f.as_json() for f in result.findings])
+    _emit({**result.as_json(), "check": str(saved)})
+
+
 def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
     """Check every number of a rendered note against the run (spec, "Note check"). The result is
     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
@@ -986,6 +1013,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("note", help="the note, as check-note passed it")
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.set_defaults(func=cmd_render_pdf, on_files=True)
+    s = sub.add_parser("check-pdf", help="check the printed report: tables whole, summary on pages 1-2")
+    s.add_argument("report", help="the PDF written by render-pdf")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_check_pdf, on_files=True)
     s = sub.add_parser("check-note", help="check every number of a rendered note against the run")
     s.add_argument("note", help="the rendered Markdown note")
     s.add_argument("run", help="the run file written by `report-tables --run`")

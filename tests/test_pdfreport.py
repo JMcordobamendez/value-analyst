@@ -408,7 +408,7 @@ def test_the_first_appearance_of_a_marker_is_the_page_it_is_on():
     import pymupdf
     doc = pymupdf.open()
     for _ in range(2):
-        doc.new_page().insert_text((72, 72), "⟦T:t:start⟧", fontname="dv",
+        doc.new_page().insert_text((72, 72), "⟦T:t:start⟧", fontname="dv", fontsize=pdfreport.MARKER_PT,
                                    fontfile=str(pdfreport.FONT_DIR / "DejaVuSans.ttf"))
     pdf = doc.tobytes()
     doc.close()

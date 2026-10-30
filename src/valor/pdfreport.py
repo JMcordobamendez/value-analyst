@@ -42,6 +42,12 @@ WIDE_TABLE_PT = 7  # their type size: a landscape page holds 43 lines of it (see
 LONG_WORD = 30  # a word this long, with no digit in it, may break anywhere: no column can hold it
 CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
 HASH_KEY = "valor-note-sha256="
+MARGIN_MM = (18, 16, 20, 16)  # top, right, bottom, left: ``check-pdf`` measures against the same
+PAGE_MARGIN = " ".join(f"{m}mm" for m in MARGIN_MM)
+FOOTER_PT = 7.5  # no other text of the report is this size, which is how ``check-pdf`` finds the footer
+HEADING_PT = 9.5  # the smallest heading; body text is 9 pt and table captions 9 pt bold
+LEGEND_TITLE = "Marcas."
+MARKER_PT = 0.1  # the size the markers are printed at: ``check-pdf`` trusts a marker only at this size
 MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # a backtick fence carries no backtick in its info
 HEADING_OPEN = re.compile(r"(#{1,6})[ \t]+")
@@ -78,18 +84,18 @@ def stylesheet(run: dict[str, Any], footer_date: str) -> str:
 @font-face {{ font-family: "ValorSans"; src: url("{(FONT_DIR / 'DejaVuSans.ttf').as_uri()}"); }}
 @font-face {{ font-family: "ValorSans"; font-weight: bold;
               src: url("{(FONT_DIR / 'DejaVuSans-Bold.ttf').as_uri()}"); }}
-@page {{ size: A4; margin: 18mm 16mm 20mm 16mm;
-        @bottom-left {{ content: {css_string(left)}; font: 7.5pt "ValorSans"; color: #555; }}
-        @bottom-center {{ content: {css_string(footer_date)}; font: 7.5pt "ValorSans"; color: #555; }}
+@page {{ size: A4; margin: {PAGE_MARGIN};
+        @bottom-left {{ content: {css_string(left)}; font: {FOOTER_PT}pt "ValorSans"; color: #555; }}
+        @bottom-center {{ content: {css_string(footer_date)}; font: {FOOTER_PT}pt "ValorSans"; color: #555; }}
         @bottom-right {{ content: "pág. " counter(page) " de " counter(pages);
-                         font: 7.5pt "ValorSans"; color: #555; }} }}
-@page wide {{ size: A4 landscape; margin: 18mm 16mm 20mm 16mm; }}
-@page port {{ size: A4; margin: 18mm 16mm 20mm 16mm; }}
+                         font: {FOOTER_PT}pt "ValorSans"; color: #555; }} }}
+@page wide {{ size: A4 landscape; margin: {PAGE_MARGIN}; }}
+@page port {{ size: A4; margin: {PAGE_MARGIN}; }}
 body {{ font-family: "ValorSans"; font-size: 9pt; line-height: 1.4; color: #111; }}
 h1 {{ font-size: 16pt; margin: 0 0 6pt; }}
 h2 {{ font-size: 13pt; margin: 14pt 0 5pt; }}
 h3 {{ font-size: 11pt; margin: 11pt 0 4pt; }}
-h4, h5, h6 {{ font-size: 9.5pt; margin: 9pt 0 3pt; }}
+h4, h5, h6 {{ font-size: {HEADING_PT}pt; margin: 9pt 0 3pt; }}
 h1, h2, h3, h4, h5, h6 {{ break-after: avoid; break-inside: avoid; }}
 p {{ margin: 0 0 5pt; orphans: 2; widows: 2; }}
 ul, ol {{ margin: 0 0 5pt; padding-left: 14pt; }}
@@ -98,7 +104,7 @@ code {{ font-family: "ValorSans"; background: #f2f2f2; }}
 a {{ color: inherit; text-decoration: none; }}
 section.summary {{ break-after: page; }}
 .legend {{ margin-top: 8pt; font-size: 7pt; line-height: 1.3; color: #444; }}
-.anchor {{ font-size: 0.1pt; color: transparent; }}
+.anchor {{ font-size: {MARKER_PT}pt; color: transparent; }}
 div.tbl {{ break-inside: avoid; margin: 0 0 8pt; }}
 main > div.wide {{ page: wide; }}
 div.tbl > p:first-of-type {{ font-weight: bold; margin: 0 0 3pt; break-after: avoid; }}
@@ -346,7 +352,7 @@ def split_summary(text: str) -> tuple[str, str]:
 
 def legend_html() -> str:
     items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in LEGEND.items())
-    return f'<div class="legend"><b>Marcas.</b> {items}</div>'
+    return f'<div class="legend"><b>{LEGEND_TITLE}</b> {items}</div>'
 
 
 def build_html(text: str, run: dict[str, Any]) -> str:
