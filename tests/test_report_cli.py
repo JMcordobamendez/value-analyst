@@ -48,9 +48,10 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     code, first = run(capsys, env, "report-tables", "ACME")
     _, second = run(capsys, env, "report-tables", "ACME")
     assert code == 0 and first == second
-    # `restatements` exists only if some figure was restated: it may or may not be there
+    # `restatements` exists only if some figure was restated: it may or may not be there; `overrides`
+    # only if one is in force (none here)
     assert [n for n in first["order"] if n != "restatements"] == [
-        n for n in TABLE_ORDER if n not in ("compare", "restatements")]
+        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
     assert first["company"] == "Acme Corp"
     assert first["markdown"] == "\n\n".join(first["tables"][n] for n in first["order"])
     text = first["tables"]["accounts_is"]

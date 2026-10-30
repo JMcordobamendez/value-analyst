@@ -16,19 +16,21 @@ from valor.report import (
     Notes,
     accounts_tables,
     cell_years,
-    compare_table,
+    compare_tables,
     crosses_asc606,
     figure,
     graham_table,
+    latest_market_tables,
     latest_tables,
     market_table,
     metrics_tables,
     report_tables,
-    restatements_table,
+    restatements_tables,
     restrict_years,
     spanish,
     stability_table,
     summary_figures,
+    table_base,
     window_label,
 )
 
@@ -133,6 +135,13 @@ def test_the_years_of_a_figure_come_from_its_window_and_its_inputs():
     assert cell_years(None) == set()
 
 
+def restated_one(accounts):
+    """The one table of restatements, or None when nothing was restated."""
+    tables = restatements_tables(accounts)
+    assert list(tables) in ([], ["restatements"])
+    return tables.get("restatements")
+
+
 def accounts_stub():
     def line(item, label, statement, unit, values):
         return {"line_item": item, "label": label, "statement": statement, "unit": unit,
@@ -193,7 +202,7 @@ def restated_accounts_stub():
 
 
 def test_the_restatements_table_gives_the_original_value_and_the_report_that_corrected_it():
-    assert restatements_table(restated_accounts_stub()) == "\n".join([
+    assert restated_one(restated_accounts_stub()) == "\n".join([
         "<!-- valor-table:restatements -->",
         "**Cifras reexpresadas (millones de USD, salvo por acción)**",
         "",
@@ -205,13 +214,13 @@ def test_the_restatements_table_gives_the_original_value_and_the_report_that_cor
         "- Original: el valor del primer informe en que aparece; vigente: el del informe más "
         "reciente, con su marca",
         "<!-- /valor-table:restatements -->"])
-    assert restatements_table(accounts_stub()) is None  # no restated figure: no table
+    assert restated_one(accounts_stub()) is None  # no restated figure: no table
 
 
 def test_a_restated_figure_with_no_original_on_record_still_has_its_row():
     stub = restated_accounts_stub()
     del stub["lines"][0]["values"]["2022"]["detail"]
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "| Revenue | 2022 | — [1] | 1.000,0 ✓R | — [2] | — [3] |" in text
     assert ("- [1] original_value_not_recorded\n- [2] original_document_not_recorded\n"
             "- [3] restated_in_not_recorded") in text
@@ -398,7 +407,7 @@ def ko(tmp_path_factory):
 def every_table(accounts, analysis):
     return {**accounts_tables(accounts), **metrics_tables(analysis),
             "summary_figures": summary_figures(analysis), "metrics_stability": stability_table(analysis),
-            "market": market_table(analysis), "restatements": restatements_table(accounts)}
+            "market": market_table(analysis), **restatements_tables(accounts)}
 
 
 def test_every_table_of_a_real_filer_has_its_anchors_and_a_footnote_for_every_gap(real):
@@ -421,13 +430,14 @@ def test_a_real_gap_keeps_the_engine_reason_to_the_letter(ko):
     liquid = next(line for line in solidity.splitlines() if line.startswith("| Liquidez"))
     assert liquid.count("— [") == 5  # 2021 to 2025
     assert f"missing_input:marketable_current@2021({reason})" in solidity
-    balance = accounts_tables(accounts)["accounts_bs"]
+    balance = "\n".join(text for name, text in accounts_tables(accounts).items()
+                        if table_base(name) == "accounts_bs")  # the balance may come in two parts
     assert f"Marketable securities, non-current ({reason})" in balance  # a whole line of gaps is still said
 
 
 def test_a_real_filer_has_a_restatements_table_with_originals(real):
     accounts, _ = real
-    text = restatements_table(accounts)
+    text = "\n".join(restatements_tables(accounts).values())  # a long list comes in parts
     assert re.search(r"\| \d{4} \| -?[\d.]+,\d ✓ \| -?[\d.]+,\d ✓R \| \d{10}-\d\d-\d{6} \|", text)
 
 
@@ -461,6 +471,7 @@ def zero_cell(*lines):
 
 
 IDENTITY = "accounting identity: gross profit = revenue - cost of sales"
+SUM_ROWS = "sum of the reported short-term debt rows of the balance sheet"
 NO_PRINCIPAL_TEXT = ("principal de arrendamientos financieros sin etiquetar: el balance tiene "
                      "arrendamientos financieros y se toma como 0")
 
@@ -476,11 +487,36 @@ def test_a_figure_the_engine_computed_says_so_beside_its_mark_never_a_plain_offi
     assert figure(quarter, "millions", notes) == "7,0 ✓ [3]"
     half = cell(8_000_000) | {"notes": ["derived:6m-3m"]}
     assert figure(half, "millions", notes) == "8,0 ✓ [4]"
-    by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a quarter of a derived total
-    assert figure(by_identity, "millions", notes) == "9,0 ✓ [1]"
+    by_identity = cell(9_000_000) | {"notes": ["derived:identity"]}  # a ratio on a derived total
+    assert figure(by_identity, "millions", notes) == "9,0 ✓ [5]"
+    by_sum = cell(4_000_000) | {"notes": ["derived:sum"]}  # a metric built on a sum of rows
+    assert figure(by_sum, "millions", notes) == "4,0 ✓ [6]"
     assert notes.items == ["calculada por identidad contable",
                            "calculada como suma de filas del balance", "calculada: 9M − 6M",
-                           "calculada: 6M − 3M"]
+                           "calculada: 6M − 3M",
+                           "usa una cifra calculada por identidad contable",
+                           "usa una cifra calculada como suma de filas del balance"]
+    mixed = cell(2_000_000) | {"notes": ["derived:identity", "derived:sum"]}
+    both = Notes()
+    assert figure(mixed, "millions", both) == "2,0 ✓ [1]"  # one footnote that says both
+    assert both.items == ["usa una cifra calculada por identidad contable; "
+                          "usa una cifra calculada como suma de filas del balance"]
+
+
+def test_a_derived_line_says_it_is_calculated_and_a_metric_built_on_it_only_says_it_uses_it():
+    notes = Notes()
+    line = cell(3_000_000) | {"notes": ["derived:sum"], "detail": {"derived": SUM_ROWS}}
+    assert figure(line, "millions", notes) == "3,0 ✓ [1]"  # the line itself, with its own note too
+    assert notes.items == ["calculada como suma de filas del balance"]
+    metric = cell(3_000_000) | {"notes": ["derived:sum"]}
+    assert figure(metric, "millions", notes) == "3,0 ✓ [2]"
+    assert notes.items[1] == "usa una cifra calculada como suma de filas del balance"
+
+
+def test_a_derivation_the_engine_does_not_know_is_an_error_in_the_report_too():
+    odd = cell(3_000_000) | {"detail": {"derived": "difference of two rows"}}
+    with pytest.raises(ValueError, match="unknown derivation"):
+        figure(odd, "millions", Notes())
 
 
 def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_one_neither():
@@ -492,6 +528,10 @@ def test_a_derived_figure_with_an_assumed_zero_carries_both_notes_and_a_filed_on
     notes = Notes()  # the note and the detail say the same thing: said once
     assert figure(twice, "millions", notes) == "3,0 ✓ [1]"
     assert notes.items == ["calculada por identidad contable"]
+    repeated = cell(3_000_000) | {"notes": ["derived:identity", "derived:identity"]}
+    notes = Notes()
+    assert figure(repeated, "millions", notes) == "3,0 ✓ [1]"
+    assert notes.items == ["usa una cifra calculada por identidad contable"]  # said once
     assert figure(cell(3_000_000), "millions", Notes()) == "3,0 ✓"  # filed: nothing to say
     assert figure(cell(None, reason="x") | {"notes": ["derived:9m-6m"]}, "millions",
                   Notes()) == "— [1]"  # a gap has the reason, not the derivation
@@ -617,7 +657,7 @@ def test_a_year_in_a_trace_needs_its_at_sign():
 def test_a_restated_figure_with_no_value_has_no_row():
     stub = restated_accounts_stub()
     stub["lines"][0]["values"]["2022"].update(value=None)
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "| Revenue |" not in text and "| Diluted EPS | 2022 |" in text
 
 
@@ -625,7 +665,7 @@ def test_a_restated_original_whose_per_share_basis_is_unknown_is_shown_as_printe
     stub = restated_accounts_stub()
     detail = stub["lines"][1]["values"]["2022"]["detail"]  # the shape normalise.py gives
     detail.update(original_value=None, original_basis_unknown=True, original_as_printed="2.4")
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "| Diluted EPS | 2022 | 2,40 ✓S [1] | 2,50 ✓R | A2022 | A2023 |" in text
     assert "- [1] original_basis_unknown" in text
     assert "original_value_not_recorded" not in text
@@ -638,7 +678,7 @@ def test_the_restatements_table_says_when_its_shares_are_in_millions():
                               "flags": ["restated"], "detail": {
                                   "original_value": "4000000000", "original_document": "A2022",
                                   "restated_in": "A2023"}}}})
-    text = restatements_table(stub)
+    text = restated_one(stub)
     assert "(millones de USD, salvo por acción; acciones en millones)" in text
     assert "| Shares | 2022 | 4.000,0 ✓ | 4.272,0 ✓ | A2022 | A2023 |" in text
 
@@ -968,7 +1008,7 @@ def test_every_free_text_from_the_engine_is_one_clean_line():
     restated = restated_accounts_stub()
     detail = restated["lines"][0]["values"]["2022"]["detail"]
     detail.update(original_document=DIRTY, restated_in=DIRTY)
-    assert f"| {CLEAN} | {CLEAN} |" in restatements_table(restated)
+    assert f"| {CLEAN} | {CLEAN} |" in restated_one(restated)
     metrics = metrics_stub()
     metrics["market"] = {"per_share_guard": DIRTY}
     assert f"- Por acción: {CLEAN};" in metrics_tables(metrics)["metrics_per_share"]
@@ -1041,7 +1081,13 @@ def test_a_shares_original_of_unknown_basis_is_scaled_to_millions():
                                   "original_as_printed": "380000000", "original_document": "A2022",
                                   "restated_in": "A2023"}}}})
     assert "| Shares | 2022 | 380,0 ✓S [1] | 4.272,0 ✓R | A2022 | A2023 |" in (
-        restatements_table(stub))
+        restated_one(stub))
+
+
+def interim_cell(value, mark="QJ"):
+    out = cell(value, mark)
+    out["detail"] = {"balance_sheet_date": "2026-06-27", "lag_months": "3.8"}
+    return out
 
 
 def latest_stub(ytd=True):
@@ -1054,11 +1100,21 @@ def latest_stub(ytd=True):
     block = {"period": {"months": 3, "start": "2022-07-01", "end": "2022-09-30"},
              "prior_period": {"months": 3, "start": "2021-07-01", "end": "2021-09-30"},
              "lines": lines}
-    return {"available": True, "currency": "USD",
+    return {"available": True, "currency": "USD", "xbrl_lag": None,
             "report": {"form": "10-Q", "filing_fp": "Q3", "filed": "2022-08-01"},
             "quarter": block, "year_to_date": block if ytd else None,
             "ltm": {"period": {"start": "2021-10-01", "end": "2022-09-30"},
-                    "lines": {k: cell(440_000_000) for k in keys}}}
+                    "lines": {k: cell(440_000_000) for k in keys}},
+            "balance_sheet": {"date": "2026-06-27", "financial_debt": cell(80_000_000),
+                              "liquid": cell(50_000_000), "net_debt": cell(30_000_000),
+                              "current_ratio": cell("1.4"), "total_assets": cell(900_000_000)},
+            "market": {"per_share_guard": None,
+                       "shares": cell(100_000_000, "✓") | {"detail": {"as_of": "2026-07-17"}},
+                       "market_cap": cell(1_000_000_000, "Q"), "per_cap_ltm": cell("12.5", "Q"),
+                       "adjusted_ev": interim_cell(1_030_000_000),
+                       "ev_ebit_ltm": interim_cell("9.5"),
+                       "ev_with_leases": interim_cell(1_060_000_000),
+                       "fcf_yield_ltm": interim_cell("0.05")}}
 
 
 def test_the_latest_period_tables_say_which_report_and_that_it_is_unaudited():
@@ -1237,7 +1293,7 @@ def compare_stub():
 
 
 def test_the_comparison_shows_each_period_end_coverage_and_who_is_not_covered():
-    assert compare_table(compare_stub()) == "\n".join([
+    assert compare_tables(compare_stub())["compare"] == "\n".join([
         "<!-- valor-table:compare -->",
         "**Competencia (importes en millones de euros)**",
         "",
@@ -1261,7 +1317,7 @@ def test_the_comparison_shows_net_cash_as_net_cash_and_one_year_as_one_year():
          "values": [cell(-5_000_000_000, "QJ"), cell(2_000_000_000)]},
         {"id": "net_debt_ebit", "label": "Deuda neta / EBIT", "kind": "ratio",
          "values": [cell("-0.4"), cell("0.5")]}]
-    text = compare_table(stub)
+    text = compare_tables(stub)["compare"]
     assert "| Cifra | AAA (2023-12-31; 1 año) | BBB (2023-06-30; 10 años) |" in text
     assert "| Deuda financiera neta | Caja neta 5.000,0 QJ | 2.000,0 ✓ |" in text
     assert "| Deuda neta / EBIT | Caja neta 0,4x ✓ | 0,5x ✓ |" in text
@@ -1297,7 +1353,7 @@ def windowed_compare_stub():
 
 def test_a_window_cell_says_the_years_it_used_and_a_gap_says_none():
     # a figure with no trace of its years shows the window by name, as ``window_label`` does
-    lines = compare_table(windowed_compare_stub()).splitlines()
+    lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
     assert "| ROIC medio | 36,0 % ✓JN (4 años) | 12,0 % ✓ (5 años) |" in lines
     assert "| Rentabilidad FCF sobre VE ajustado | 14,3 % QE (2 años) | — [2] |" in lines
     assert "| Rentabilidad FCF sobre VE conservador | 5,0 % Q (1 año) | 6,0 % Q (5 años) |" \
@@ -1305,12 +1361,12 @@ def test_a_window_cell_says_the_years_it_used_and_a_gap_says_none():
 
 
 def test_the_per_of_the_comparison_names_the_year_of_the_earnings_it_rests_on():
-    lines = compare_table(windowed_compare_stub()).splitlines()
+    lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
     assert "| PER | 12,5x Q (BPA FY2023) | 9,5x Q (BPA FY2022) |" in lines
 
 
 def test_the_comparison_says_the_quote_date_and_the_balance_lag_of_each_company():
-    lines = compare_table(windowed_compare_stub()).splitlines()
+    lines = compare_tables(windowed_compare_stub())["compare"].splitlines()
     assert "- Cotización de AAA: 2023-12-29" in lines
     assert not any(x.startswith("- Cotización de BBB") for x in lines)  # no quote, nothing to say
     assert ("- AAA: Balance del 2023-12-31 (desfase de 9,5 meses respecto al precio): "
@@ -1326,7 +1382,7 @@ def test_each_row_of_the_comparison_is_shown_in_its_own_kind():
     stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
             "rows": [{"id": key, "label": key, "kind": "ratio", "values": [cell("1.5")]}
                      for key in ids], "not_covered": []}
-    lines = compare_table(stub).splitlines()
+    lines = compare_tables(stub)["compare"].splitlines()
     for key, unit in ids.items():
         shown = "1,5x ✓" if unit == "x" else "150,0 % ✓"
         assert f"| {key} | {shown} |" in lines
@@ -1340,7 +1396,7 @@ def test_a_negative_value_of_a_row_that_is_not_net_debt_keeps_its_sign_and_is_no
     rows.append({"id": "roic", "label": "roic", "kind": "ratio", "values": [cell("-0.015")]})
     stub = {"companies": [{"name": "AAA", "period_end": "2023-12-31", "years_with_data": 3}],
             "rows": rows, "not_covered": []}
-    lines = compare_table(stub).splitlines()
+    lines = compare_tables(stub)["compare"].splitlines()
     for key in ids:
         assert f"| {key} | -1,5x ✓ |" in lines
     for key in ("revenue", "fcf", "ebit"):
@@ -1353,7 +1409,7 @@ def test_the_text_of_the_comparison_cannot_close_an_anchor_or_break_a_row():
     stub = compare_stub()
     stub["companies"][0]["name"] = "A\nAA <!-- x"
     stub["not_covered"] = [{"company": "C\nCC <!-- y", "reason": "r\nr <!-- z"}]
-    text = compare_table(stub)
+    text = compare_tables(stub)["compare"]
     assert "| Cifra | A AA &lt;!-- x (2023-12-31; 3 años) |" in text
     assert "- No cubierta: C CC &lt;!-- y (r r &lt;!-- z)" in text
     assert text.count("<!--") == 2  # the two anchors only
@@ -1425,9 +1481,10 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
     args = (full_analysis(), accounts_stub(), graham_stub(), latest_stub(), compare_stub())
     first, second = report_tables(*args), report_tables(*args)
     assert first == second
-    assert list(first) == [n for n in TABLE_ORDER if n != "restatements"]  # none is restated here
+    # none is restated here and no override is in force
+    assert list(first) == [n for n in TABLE_ORDER if n not in ("restatements", "overrides")]
     assert list(report_tables(*args[:4], None)) == [
-        n for n in TABLE_ORDER if n not in ("compare", "restatements")]
+        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
     no_interim = report_tables(args[0], args[1], args[2], {"available": False, "note": "x"}, None)
     assert not any(n.startswith("latest_") for n in no_interim)
 
@@ -1435,10 +1492,110 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
 def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
     args = (full_analysis(), restated_accounts_stub(), graham_stub(), latest_stub(), compare_stub())
     order = list(report_tables(*args))
-    assert order == list(TABLE_ORDER)
+    assert order == [n for n in TABLE_ORDER if n != "overrides"]
     assert order[order.index("accounts_cf") + 1] == "restatements"
 
 
 def test_a_judgement_mark_is_printed_beside_the_figure_as_it_comes():
     assert figure(cell(3000000, "✓J"), "millions", Notes()) == "3,0 ✓J"
     assert figure(cell("0.0725", "QJ"), "pct", Notes()) == "7,3 % QJ"
+
+
+BALANCE_PIN = "\n".join([
+    "<!-- valor-table:latest_balance -->",
+    "**Balance intermedio del 2026-06-27 (millones de USD; cifras intermedias no auditadas)**",
+    "",
+    "| Línea | Valor |",
+    "|---|---:|",
+    "| Deuda financiera | 80,0 ✓ |",
+    "| Liquidez | 50,0 ✓ |",
+    "| Deuda financiera neta | 30,0 ✓ |",
+    "| Ratio corriente | 1,4x ✓ |",
+    "| Activo total | 900,0 ✓ |",
+    "<!-- /valor-table:latest_balance -->"])
+LTM_MARKET_PIN = "\n".join([
+    "<!-- valor-table:latest_market -->",
+    "**Ratios a precio de hoy sobre los últimos doce meses (USD)**",
+    "",
+    "| Ratio | Valor |",
+    "|---|---:|",
+    "| Acciones (M) | 100,0 ✓ |",
+    "| Capitalización (M) | 1.000,0 Q |",
+    "| PER (últimos doce meses) | 12,5x Q |",
+    "| VE ajustado, balance intermedio (M) | 1.030,0 QJ |",
+    "| VE / EBIT (últimos doce meses) | 9,5x QJ |",
+    "| VE con arrendamientos, balance intermedio (M) | 1.060,0 QJ |",
+    "| Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses) | 5,0 % QJ |",
+    "",
+    "- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente "
+    "(price_given_by_hand, price_not_checked)",
+    "- Acciones: recuento de la portada del 2026-07-17",
+    "- Balance del 2026-06-27 (desfase de 3,8 meses respecto al precio): "
+    "VE ajustado, balance intermedio (M); "
+    "VE / EBIT (últimos doce meses); VE con arrendamientos, balance intermedio (M); "
+    "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)",
+    "<!-- /valor-table:latest_market -->"])
+
+
+def test_the_interim_balance_and_the_ltm_ratios_are_two_tables_after_the_ltm_flows():
+    tables = latest_market_tables(latest_stub(), market_world())
+    assert list(tables) == ["latest_balance", "latest_market"]
+    assert tables["latest_balance"] == BALANCE_PIN
+    assert tables["latest_market"] == LTM_MARKET_PIN
+    order = list(TABLE_ORDER)
+    assert order[order.index("latest_ltm") + 1:order.index("latest_ltm") + 3] == [
+        "latest_balance", "latest_market"]
+    assert latest_market_tables({"available": False, "note": "no interim"}, market_world()) == {}
+
+
+def test_without_a_cover_share_count_no_count_date_is_printed():
+    latest = latest_stub()
+    latest["market"]["shares"] = cell(None, "—", "cover_share_count_not_available")
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    assert "Acciones: recuento" not in text
+    assert "None" not in text
+
+
+def test_a_negative_interim_net_debt_is_net_cash():
+    latest = latest_stub()
+    latest["balance_sheet"]["net_debt"] = cell(-10_000_000)
+    assert "| Deuda financiera neta | Caja neta 10,0 ✓ |" in latest_market_tables(
+        latest, market_world())["latest_balance"]
+
+
+def test_without_an_interim_balance_sheet_every_row_is_a_gap_with_the_one_reason():
+    latest = latest_stub()
+    latest["balance_sheet"] = {"date": "2026-06-27", "reason": "no_interim_balance_sheet"}
+    text = latest_market_tables(latest, market_world())["latest_balance"]
+    rows = [x for x in text.splitlines() if x.startswith("| ") and "Línea" not in x]
+    assert len(rows) == 5 and all(x.endswith("| — [1] |") for x in rows)
+    assert text.count("- [1] no_interim_balance_sheet") == 1 and "[2]" not in text
+
+
+def test_an_ev_that_is_a_gap_makes_its_ratios_gaps_and_leaves_no_balance_line():
+    latest = latest_stub()
+    gap = cell(None, reason="missing_input:marketable_current@interim")
+    latest["market"].update(adjusted_ev=gap, ev_ebit_ltm=gap, ev_with_leases=gap, fcf_yield_ltm=gap)
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    for label in ("VE ajustado, balance intermedio (M)", "VE / EBIT (últimos doce meses)",
+                  "VE con arrendamientos, balance intermedio (M)",
+                  "Rentabilidad FCF antes de la separación sobre VE con arrendamientos (últimos doce meses)"):
+        assert f"| {label} | — [1] |" in text
+    assert "- [1] missing_input:marketable_current@interim" in text
+    assert "| Capitalización (M) | 1.000,0 Q |" in text and "Balance del" not in text
+
+
+def test_a_price_older_than_the_interim_balance_is_said_under_the_ltm_ratios():
+    latest = latest_stub()
+    latest["market"]["adjusted_ev"] = interim_cell(1_030_000_000) | {"notes": ["price_before_balance"]}
+    text = latest_market_tables(latest, market_world())["latest_market"]
+    assert ("- Precio: cotización del 2026-10-20; precio dado a mano; sin contrastar con otra fuente; "
+            "el precio es anterior al balance (price_given_by_hand, price_not_checked, "
+            "price_before_balance)") in text
+
+
+def test_the_ltm_ratios_say_when_the_latest_filing_is_not_in_the_data_yet():
+    latest = latest_stub()
+    latest["xbrl_lag"] = {"form": "10-Q", "filed": "2026-08-01"}
+    assert "- Datos pendientes: el 10-Q presentado el 2026-08-01 aún no está en los datos XBRL" in (
+        latest_market_tables(latest, market_world())["latest_market"])

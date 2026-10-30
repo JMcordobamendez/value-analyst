@@ -273,3 +273,101 @@ def test_a_baseline_that_does_not_end_in_time_is_a_failed_baseline(tmp_path):
     (root / "test_m.py").write_text("import time\n\n\ndef test_slow():\n    time.sleep(30)\n")
     done = run(root, "--timeout", "2")
     assert done.returncode == 1 and "BASELINE_FAILED" in done.stdout and "KILLED" not in done.stdout
+
+
+def junit(*cases: str) -> str:
+    """A pytest --junitxml report whose failing cases carry these tags."""
+    body = "".join(f'<testcase classname="t" name="c{n}">{case}</testcase>'
+                   for n, case in enumerate(cases))
+    return f'<?xml version="1.0"?><testsuites><testsuite name="pytest">{body}</testsuite></testsuites>'
+
+
+def failure(message: str, tag: str = "failure") -> str:
+    from xml.sax.saxutils import quoteattr
+    return f"<{tag} message={quoteattr(message)}>detail</{tag}>"
+
+
+@pytest.mark.parametrize("cases, kind", [
+    ([failure("assert 1 == 2")], "assertion"),
+    ([failure("AssertionError: custom message\nassert 1 == 2")], "assertion"),
+    ([failure("Failed: DID NOT RAISE ValueError")], "assertion"),
+    ([failure("Failed: explicit")], "assertion"),
+    ([failure("KeyError: 'x'")], "error: KeyError"),
+    ([failure("tests.helpers.NotMeaningful: denominator<=0:ev")], "error: NotMeaningful"),
+    ([failure("TypeError: y", "error")], "error: TypeError"),
+    ([failure("failed on setup with \"KeyError: 'fx'\"", "error")], "error: KeyError"),
+    ([failure("KeyError: 'x'"), failure("TypeError: y", "error"), failure("KeyError: z")],
+     "error: KeyError, TypeError"),
+    ([failure("KeyError: 'x'"), failure("assert 1 == 2")], "assertion"),
+    ([failure("RuntimeError")], "error: RuntimeError"),
+    ([failure("StopIteration", "error")], "error: StopIteration"),
+    ([failure("failed on setup with \"ValueError: a\nb\"", "error")], "error: ValueError"),
+    ([failure("failed on teardown with \"KeyError: 'x'\"", "error")], "error: KeyError"),
+    ([failure("AssertionError: assert 'a' in 'b'\n +  where 'b' = f()")], "assertion"),
+    ([failure("AssertionError")], "error: AssertionError"),
+    ([failure("AssertionError: raised by hand")], "error: AssertionError"),
+    ([failure("[XPASS(strict)] "), failure("assert 1 == 2")], "assertion"),
+    ([failure("assert 1 == 2"), failure("[XPASS(strict)] ")], "assertion"),
+    ([failure("collection failure", "error")], "unknown"),
+    ([failure("KeyError: 'x'"), failure("", "failure")], "unknown"),
+    (["<skipped/>"], "unknown"),
+    ([], "unknown"),
+])
+def test_the_failure_kind_is_read_from_the_junit_report(cases, kind):
+    assert load_mutate().failure_kind(junit(*cases)) == kind
+
+
+@pytest.mark.parametrize("text", ["", "not xml at all", "<testsuites>"])
+def test_a_missing_or_unreadable_report_is_unknown(text):
+    assert load_mutate().failure_kind(text) == "unknown"
+
+
+def test_a_kill_by_an_assertion_is_labelled_and_counted(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    done = run(root)
+    assert done.returncode == 0
+    assert "KILLED  (assertion) task 1: plus" in done.stdout
+    assert "KILLS by assertion 1, by error 0, unknown 0" in done.stdout
+
+
+def test_a_kill_by_an_exception_is_still_a_kill_but_says_which_error(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new='{}["k"]', note="raises"))
+    done = run(root)
+    assert done.returncode == 0  # detected: the run does not fail, the line tells the reviewer
+    assert "KILLED  (error: KeyError) task 1: raises" in done.stdout
+    assert "KILLS by assertion 0, by error 1, unknown 0" in done.stdout
+
+
+def test_the_kind_survives_a_long_test_name_and_a_parametrized_id_with_spaces(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new="x + 2", note="plus"))
+    (root / "test_m.py").write_text(
+        "import pytest\nfrom m import f\n\n\n@pytest.mark.parametrize('case', ['one - two three'])\n"
+        "def test_" + "a_very_long_name_" * 8 + "(case):\n    assert f(1) == 2\n")
+    done = run(root)
+    assert "KILLED  (assertion) task 1: plus" in done.stdout
+
+
+def test_a_run_with_no_kill_prints_no_kill_summary(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x * 2", new="x * 3", note="times"))
+    done = run(root)
+    assert done.returncode == 1 and "KILLS" not in done.stdout
+
+
+def test_an_assert_in_the_code_under_test_is_an_error_not_an_assertion(tmp_path):
+    # Pytest rewrites the asserts of the test files only: one raised from m.py is an exception the
+    # mutant provoked, while a mutant the test's own assert catches is an assertion.
+    raised = "(_ for _ in ()).throw(AssertionError())"
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new=raised, note="guard")
+                   + ENTRY.format(task=2, old="x + 1", new="x + 2", note="plus"))
+    done = run(root)
+    assert "KILLED  (error: AssertionError) task 1: guard" in done.stdout
+    assert "KILLED  (assertion) task 2: plus" in done.stdout
+
+
+def test_a_kill_with_no_readable_report_is_unknown_and_counted(tmp_path):
+    root = project(tmp_path, ENTRY.format(task=1, old="x + 1", new='__import__("os")._exit(1)',
+                                          note="dies"))
+    done = run(root)
+    assert done.returncode == 0
+    assert "KILLED  (unknown) task 1: dies" in done.stdout
+    assert "KILLS by assertion 0, by error 0, unknown 1" in done.stdout

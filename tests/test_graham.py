@@ -367,6 +367,13 @@ def test_an_untagged_long_term_debt_with_interest_reported_is_a_gap_not_a_zero()
     assert low["liquidity"]["why"] == "fails:current_ratio>=2"
 
 
+def test_graham_fires_on_the_long_term_debt_alone_even_when_the_short_term_debt_is_tagged():
+    # on purpose more conservative than blocks.financial_debt, which needs both lines untagged
+    crit, _ = run(world(lt_debt={}, st_debt=[10] * 12, interest_expense_debt=[5] * 12))
+    assert crit["liquidity"]["figures"]["long_term_debt"]["reason"] == (
+        "missing_input:lt_debt@2023(not_tagged_but_interest_expense_reported)")
+
+
 def test_a_tagged_long_term_debt_is_used_as_is_whatever_the_interest():
     crit, _ = run(world(interest_expense_debt=[5] * 12))
     liq = crit["liquidity"]

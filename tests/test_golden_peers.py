@@ -49,10 +49,11 @@ PEERS = ("AAPL", "KO", "WMT")
 CLOCK = datetime(2026, 10, 21, 10, 0, 0, tzinfo=UTC)
 # a different instant and a different time of day: nothing a report prints may depend on it
 OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
+# the comparison is two pages
 TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
                "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
                "metrics_per_share", "metrics_stability", "market", "latest_quarter", "latest_ytd",
-               "latest_ltm", "graham", "compare"]
+               "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1", "compare_2"]
 
 
 def run_cli(data_dir, *argv) -> dict:
@@ -94,6 +95,7 @@ def built(tmp_path_factory):
                 "--currency", "USD", "--source", "Google Finance")
         got["graham"] = run_cli(tmp_path, "graham", "AAPL")
         got["tables"] = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
+        got["tables_WMT"] = run_cli(tmp_path, "report-tables", "WMT")
         patch.setattr(market, "now", lambda: OTHER_CLOCK)
         got["tables_again"] = run_cli(tmp_path, "report-tables", "AAPL", "--peers", "KO", "WMT")
     finally:
@@ -311,11 +313,11 @@ def test_graham_on_apple_is_honest_about_a_short_history(built):
     assert D(by_id["price_book"]["figures"]["price_book"]["value"]) > D("22.5") / per3
 
 
-def test_the_report_tables_are_seventeen_anchored_blocks_and_the_same_every_time(built):
+def test_the_report_tables_are_nineteen_anchored_blocks_and_the_same_every_time(built):
     got, again = built["tables"], built["tables_again"]
     assert got == again
     # the second answer was built under another clock: a date or time stamp would differ
-    assert got["order"] == TABLE_NAMES  # the sixteen of every report plus `restatements`
+    assert got["order"] == TABLE_NAMES  # the eighteen of every report plus `restatements`
     assert list(got["tables"]) == TABLE_NAMES
     at = -1
     for name in got["order"]:
@@ -365,13 +367,23 @@ def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expec
 
 
 def test_the_report_comparison_shows_the_euro_figures_of_the_hand_calculation(built):
-    compare = built["tables"]["tables"]["compare"]
+    tables = built["tables"]["tables"]
+
+    def part(label):  # the comparison comes in parts, each with its own footnotes
+        return next(b for n, b in tables.items() if n.startswith("compare") and f"| {label} |" in b)
+
     for ticker in PEERS:
-        assert cell(compare, "Ventas", HEADERS[ticker]) == (
+        assert cell(part("Ventas"), "Ventas", HEADERS[ticker]) == (
             f"{es(REVENUE[ticker] / mean_rate(ticker))} Q"), ticker
-        assert cell(compare, "Margen bruto", HEADERS[ticker]) == (
-            f"{es(GROSS[ticker] / REVENUE[ticker] * 100)} % ✓"), ticker
-    assert footnote_of(compare, "PER", HEADERS["KO"]) == "missing_input:price(quote_not_stored)"
+        margin = f"{es(GROSS[ticker] / REVENUE[ticker] * 100)} % ✓"
+        shown = cell(part("Margen bruto"), "Margen bruto", HEADERS[ticker])
+        if ticker == "WMT":  # Walmart prints no gross profit: the engine computed it
+            assert shown.startswith(margin + " ["), ticker
+            assert note_text(part("Margen bruto"), "Margen bruto", HEADERS[ticker]) == (
+                "usa una cifra calculada por identidad contable")
+        else:
+            assert shown == margin, ticker
+    assert footnote_of(part("PER"), "PER", HEADERS["KO"]) == "missing_input:price(quote_not_stored)"
 
 
 def closing_rate(day: date) -> tuple[date, Decimal]:
@@ -416,3 +428,19 @@ def test_net_debt_is_converted_at_the_closing_rate_and_free_cash_flow_at_the_ave
     before_leases = (D(WALMART_FY2026["cfo"][2026]) + D(WALMART_FY2026["capex_ppe"][2026])) * M
     assert "lease_principal_paid@2026" in simple["inputs"]
     assert before_leases - 2_000 * M < D(simple["value"]) < before_leases
+
+
+def test_walmarts_gross_profit_of_the_interim_tables_is_the_derived_line_and_says_it_is_computed(built):
+    """Walmart prints no gross profit: the cells of the quarter and the year to date ARE the figure
+    the engine computed, while what rests on them (change, margin) only uses it."""
+    tables = built["tables_WMT"]["tables"]
+    for name in ("latest_quarter", "latest_ytd"):
+        table = tables[name]
+        header = [c.strip() for c in table.splitlines()[3].strip("|").split("|")]
+        for column in header[1:3]:  # the current and the prior period
+            assert note_text(table, "Beneficio bruto", column) == (
+                "calculada por identidad contable"), (name, column)
+        assert note_text(table, "Beneficio bruto", header[3]) == (
+            "usa una cifra calculada por identidad contable"), name
+        assert note_text(table, "Margen bruto", header[1]) == (
+            "usa una cifra calculada por identidad contable"), name

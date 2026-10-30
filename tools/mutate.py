@@ -20,6 +20,10 @@ pytest; it raises nothing, so no signal can cut the restore short. The restore r
 once the child has exited, and the run then ends with ``128 + signal``. A run that selects no mutation at all
 (an unknown ``--task``, an empty file, a misnamed table) is NO_MUTATIONS and exits with 1.
 
+A KILLED line says how the tests failed, read from pytest's junit report: ``(assertion)``, or
+``(error: KeyError)`` when the mutant only made the code raise (still a kill, but read those rows
+first: the test may not check what the mutant changed). The run ends with a count of each kind.
+
 usage: python tools/mutate.py [--task N|LABEL] [--root DIR] [--file mutations.toml] [--timeout SECONDS]
 """
 
@@ -27,15 +31,21 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TIMEOUT = 600  # seconds per run of a selection of tests
+EXCEPTION_NAME = re.compile(r"(?P<name>[A-Za-z_][\w.]*)(?::|$)")
+SET_UP_ERROR = re.compile(r'failed on (?:setup|teardown) with "(?P<inner>.*)"', re.DOTALL)
+KILLED_AS = re.compile(r"KILLED  \((?P<kind>assertion|error|unknown)")
 
 
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -51,10 +61,46 @@ def _interrupt(signum: int, frame: object) -> None:
         child.terminate()
 
 
-def run_tests(root: Path, tests: list[str], timeout: float = DEFAULT_TIMEOUT
-              ) -> subprocess.CompletedProcess:
+def failure_kind(report_xml: str) -> str:
+    """Why the tests failed, from pytest's ``--junitxml`` report. ``assertion``: some test failed on
+    an ``assert`` of the test, on ``pytest.fail`` or on a ``pytest.raises`` that saw nothing (the test
+    said the behaviour was wrong; pytest rewrites the asserts of test files, so their message shows
+    the compared values, and an assertion failure with no such line is an ``AssertionError`` raised in
+    the code under test, which is an error below). ``error: KeyError, TypeError``: every failure was
+    an exception the mutant raised somewhere else, a kill that proves little (the mutant broke the
+    code and no test checked what it did). Any assertion wins
+    over an unreadable failure. ``unknown``: no readable report, no
+    failure in it, or a failure with no message (a collection error)."""
+    try:
+        cases = ET.fromstring(report_xml).iter()
+    except ET.ParseError:
+        return "unknown"
+    names: list[str] = []
+    unreadable = False
+    for element in cases:
+        if element.tag not in ("failure", "error"):
+            continue
+        message = (element.get("message") or "").strip()
+        inner = SET_UP_ERROR.fullmatch(message)
+        message = inner["inner"] if inner else message
+        if message.startswith(("assert ", "Failed:", "AssertionError: assert ")) or (
+                message.startswith("AssertionError") and "\nassert " in message):
+            return "assertion"
+        name = EXCEPTION_NAME.match(message)
+        if not name:
+            unreadable = True
+            continue
+        names.append(name["name"].rsplit(".", 1)[-1])
+    if unreadable or not names:
+        return "unknown"
+    return "error: " + ", ".join(dict.fromkeys(names))
+
+
+def run_tests(root: Path, tests: list[str], timeout: float = DEFAULT_TIMEOUT,
+              report: Path | None = None) -> subprocess.CompletedProcess:
+    extra = [f"--junitxml={report}"] if report else []
     child = subprocess.Popen(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *tests],
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *extra, *tests],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     _stop["child"] = child
@@ -97,20 +143,23 @@ def seed(root: Path, entry: dict, timeout: float = DEFAULT_TIMEOUT) -> str:
     found = original.count(old)
     if found != 1:
         return f"BROKEN   old text found {found} times in {entry['file']}"
-    try:
-        path.write_bytes(original.replace(old, entry["new"].encode()))
-        done = run_tests(root, entry["tests"], timeout)
-    except subprocess.TimeoutExpired:
-        return "TIMEOUT "
-    finally:
-        path.write_bytes(original)
-    if _stop["signal"] is not None:
-        return "INTERRUPTED"
-    if done.returncode == 1:
-        return "KILLED  "
-    if done.returncode == 0:
-        return "SURVIVED"
-    return f"BROKEN   pytest exited with {done.returncode}"
+    with tempfile.TemporaryDirectory() as scratch:
+        report = Path(scratch) / "report.xml"
+        try:
+            path.write_bytes(original.replace(old, entry["new"].encode()))
+            done = run_tests(root, entry["tests"], timeout, report)
+        except subprocess.TimeoutExpired:
+            return "TIMEOUT "
+        finally:
+            path.write_bytes(original)
+        if _stop["signal"] is not None:
+            return "INTERRUPTED"
+        if done.returncode == 1:
+            text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+            return f"KILLED  ({failure_kind(text)})"
+        if done.returncode == 0:
+            return "SURVIVED"
+        return f"BROKEN   pytest exited with {done.returncode}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -148,6 +197,7 @@ def _run(args: argparse.Namespace) -> int:
     if failing:
         return 1
     bad = 0
+    kinds = {"assertion": 0, "error": 0, "unknown": 0}
     for entry in chosen:
         if _stop["signal"] is not None:
             break
@@ -155,9 +205,14 @@ def _run(args: argparse.Namespace) -> int:
         if verdict == "INTERRUPTED":
             break
         bad += not verdict.startswith(("KILLED", "TIMEOUT"))
+        if killed := KILLED_AS.match(verdict):
+            kinds[killed["kind"]] += 1
         print(f"{verdict} task {entry['task']}: {entry['note']}")
     if _stop["signal"] is not None:
         return 128 + _stop["signal"]
+    if sum(kinds.values()):  # a kill by an exception is seen at a glance, not buried in the lines
+        print(f"KILLS by assertion {kinds['assertion']}, by error {kinds['error']}, "
+              f"unknown {kinds['unknown']}")
     return 1 if bad else 0
 
 

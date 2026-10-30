@@ -1,0 +1,344 @@
+"""Citations: a quotation in a note, the document it says it comes from, and whether it is there.
+
+A quotation is written ``«text» [cita: <document>, <locator>]`` (curly or straight double quotes
+work too). ``<document>`` is the id of a filing in the run (``documents``: its accession number) or
+of a web snapshot (``snapshots``: ``web-...``). ``<locator>`` is ``p. N`` (or ``pp. N-M``) for a
+text with pages, a section for a filing (``Item 1A``, or the text of its heading), or, for a web
+source, the snapshot id again or nothing at all. ``check-note`` calls ``verify`` for each one: the
+quoted words must occur, in order, in the text the engine stored, inside the cited page or section;
+a quotation has at least ``MIN_QUOTE_WORDS`` words of text, and a number alone is not a quotation.
+Both sides go through ``normalise_for_match`` (case, quotes, dashes, spaces), so a typographic
+difference is not a difference; a missing word is. An ellipsis (``...``, ``…``, ``[...]``) inside a
+quotation lets its pieces be apart, in order, each starting at most ``GAP_CHARS`` characters after the
+one before, in the same section; each piece has at least ``MIN_PIECE_WORDS`` words, so that the
+ellipsis joins sentences and not words picked out of them. A piece is found as whole words: ``8`` is
+not in ``8.5 %``, ``GAAP`` is not in ``non-GAAP`` and ``can`` is not in ``can't``. An em dash
+separates words (the stored text and the quotation both have it as `` - ``).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from valor.documents import fold_typography, normalise_for_match
+
+CITA = re.compile(r"\[cita:([^\]\n]*)\]")
+_PARAGRAPH = r"(?:(?!\n[ \t]*\n)[^%s])+"
+QUOTE = re.compile(rf'«{_PARAGRAPH % "»"}»|“{_PARAGRAPH % "”"}”|"[^"\n]+"')
+QUOTED = re.compile(rf"(?P<quote>{QUOTE.pattern})[ \t]*[.,;]?[ \t]*(?P<cita>{CITA.pattern})")
+STRAY_CITA = re.compile(r"\[cita\b[^\]\n]*(?:\]|$)", re.M)
+QUOTE_WORDS = 5  # a quotation of this many words or more must carry its citation
+MIN_PIECE_WORDS = 3  # the pieces of a quotation with an ellipsis
+MIN_QUOTE_WORDS = 5  # words with a letter in them, in all the pieces: a number is not a quotation
+GAP_CHARS = 400  # a piece after an ellipsis starts this far at most from the end of the one before
+HEADING_CHARS = 200  # a line longer than this is prose, not a heading (Item 5 of a 10-K has 116)
+MIN_HEADING_CHARS = 4  # a heading named by its words has at least this many characters
+SECTION_CHARS = 40_000  # a section named by a heading of its own runs this far at most
+PAGE = re.compile(r"(?:pp?|págs?)\.?\s*(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?", re.I)
+_KIND = r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
+_NUMBER = r"([0-9]+[a-z]?|[ivxlc]+)"
+# the place asked for: "Item 1A", "Item 1A.", "Item 1A: Risk Factors", "Item 1A, Risk Factors" (and, for an
+# item only, "Item 1A Risk Factors")
+FAMILY = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:,-]\s*(.*)|\s+(.+))?$")
+# a line of the text: "Item 1A." or "Item 1A - Risk Factors" (no comma: ``Item 1A, "Risk Factors," of this
+# report`` is a sentence), or with no punctuation at all: "Item 1A Risk Factors"
+HEADING = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:-]\s*(.*)|\s+(.+))?$")
+# "Part I, Item 1. Business" and "PART II Item 7 ...": the part is a prefix of the heading of the item
+PART_PREFIX = re.compile(r"(?i:parte?)\s+(?i:[ivxlc]+|[0-9]+)\s*[,.:-]?\s+(?=(?i:item)\b)")
+CAPITALISED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b\s+[A-Z0-9]")
+NUMBERED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b")
+# the small words a title keeps in lower case ("Disagreements with Accountants", "Disclosures about Market
+# Risk", "Jurisdictions that Prevent Inspections"): they do not make a sentence of it
+TITLE_CONNECTORS = ("with|about|from|into|onto|upon|over|under|between|through|throughout|without|within|"
+                    "that|among|against|during|regarding|including|concerning|toward|towards|across|after|"
+                    "before|since|than|versus")
+# a sentence has words like "described"
+LOWERCASE_WORD = re.compile(r"(?<![\w'])(?!(?:" + TITLE_CONNECTORS + r")(?![\w']))[^\W\d_A-Z]{4,}(?![\w'])")
+ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
+
+
+def split_cita(inner: str) -> tuple[str, str]:
+    """``(document, locator)`` of what is inside ``[cita: ...]``; the locator may be empty."""
+    document, _, locator = inner.partition(",")
+    return document.strip(), locator.strip()
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    kind: str  # the kind of document, or "web"
+    path: str | None
+    sha256: str | None
+
+
+class SourceProblem(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def sources_of(run: dict[str, Any]) -> dict[str, Source]:
+    found = {d["id"]: Source(d["id"], d.get("kind", "document"), d.get("text_path"), d.get("text_sha256"))
+             for d in run.get("documents", [])}
+    for s in run.get("snapshots", []):
+        found[s["id"]] = Source(s["id"], "web", s.get("text_path"), s.get("text_sha256"))
+    return found
+
+
+def load_text(source: Source) -> str:
+    """The stored text, or the reason it cannot be trusted: it is gone, or it is not the text the run
+    was made with."""
+    if not source.path or not source.sha256:
+        raise SourceProblem("citation_text_missing", f"{source.id} has no stored text in this run")
+    try:
+        data = Path(source.path).read_bytes()
+    except OSError as exc:
+        raise SourceProblem("citation_text_missing",
+                            f"{source.id}: the stored text cannot be read ({exc.strerror or exc})") from exc
+    if hashlib.sha256(data).hexdigest() != source.sha256:
+        raise SourceProblem("citation_text_changed", f"{source.id}: the stored text is not the one the run "
+                            "recorded (its hash differs); fetch the document again and rerun report-tables")
+    return data.decode("utf-8")
+
+
+def _pieces(quote: str) -> list[str]:
+    return [p for p in (normalise_for_match(part) for part in ELLIPSIS.split(quote)) if p]
+
+
+def _text_words(pieces: list[str]) -> int:
+    """The words of a quotation that have a letter in them: ``45`` and ``$1.2`` are not words of text."""
+    return sum(1 for piece in pieces for word in piece.split() if re.search(r"[^\W\d_]", word))
+
+
+def _whole_words(piece: str) -> re.Pattern[str]:
+    return re.compile(r"(?<![^\s(\[\"])" + re.escape(piece) + r"(?=$|[\s)\]\"]|[.,;:!?](?!\w))")
+
+
+def occurs(pieces: list[str], haystack: str) -> bool:
+    """Every piece in ``haystack`` (already normalised), in order, each starting after the end of the one
+    before and at most ``GAP_CHARS`` from it. A piece starts after a space or an opening mark and ends
+    before a space or a closing mark: it does not start or end inside a word or a number (``8`` is not
+    in ``8.5``, ``8%`` or ``$8``, ``can`` is not in ``can't`` or ``and/or``, ``non`` is not in
+    ``non-GAAP``, ``U`` is not in ``U.S.``). A piece may occur more than once: any of its readings that
+    lets the rest follow will do. The search for each piece is bounded to its window, so a phrase that
+    occurs a thousand times costs a thousand windows, not a thousand passes over the text."""
+    patterns = [_whole_words(piece) for piece in pieces]
+    readings = [patterns[0].finditer(haystack)]
+    limits = [len(haystack)]
+    chosen: list[re.Match[str]] = []  # the match taken at each level below the last reading
+    failed: set[tuple[int, int]] = set()  # (level, start) of a match after which the rest cannot follow
+    while readings:
+        level = len(readings) - 1
+        found = next(readings[-1], None)
+        if found is None or found.start() > limits[-1]:
+            readings.pop()
+            limits.pop()
+            if chosen:  # every reading after it failed: so does this one, wherever it was reached from
+                failed.add((level - 1, chosen.pop().start()))
+            continue
+        if level + 1 == len(patterns):
+            return True
+        if (level, found.start()) in failed:
+            continue
+        # what follows a match depends only on its level and where it ends, so each (level, start) is
+        # tried once: the search costs at most pieces x starts x window, not starts ** pieces
+        chosen.append(found)
+        # +2: the look ahead of the match at the end of the window reads the two characters after it
+        window = found.end() + GAP_CHARS + len(pieces[level + 1]) + 2
+        readings.append(patterns[level + 1].finditer(haystack, found.end(), window))
+        limits.append(found.end() + GAP_CHARS)
+    return False
+
+
+def in_order(pieces: list[str], haystack: str) -> bool:
+    """Every piece in ``haystack``, in order and however far apart (the first reading of each will do)."""
+    position = 0
+    for piece in pieces:
+        found = _whole_words(piece).search(haystack, position)
+        if found is None:
+            return False
+        position = found.end()
+    return True
+
+
+def _pages(text: str, locator: str) -> list[str] | None:
+    """The normalised text of the cited pages; ``None`` if the locator is not a page."""
+    m = PAGE.fullmatch(locator)
+    if not m:
+        return None
+    pages = text.split("\f")
+    if len(pages) == 1:
+        raise SourceProblem("citation_locator_unsupported",
+                            "this text has no page breaks: cite the section instead of a page")
+    first, last = int(m[1]), int(m[2] or m[1])
+    if not 1 <= first <= last <= len(pages):
+        raise SourceProblem("citation_page_missing", f"{locator}: the text has {len(pages)} pages")
+    return [normalise_for_match(" ".join(pages[first - 1:last]))]
+
+
+def _heading(line: str) -> tuple[tuple[str, str, str] | None, str]:
+    """``((kind, number, title) or None, words)`` of a line of the text. It is a heading if it is short
+    (``HEADING_CHARS``), opens with ``Item 1A`` (or ``Part``, ``Nota``...) and goes on with a separator
+    and a title, or with a title that begins in a capital, or with nothing; and does not end as a
+    sentence does. ``Item 1A of this report describes...``, ``Item 1A, "Risk Factors," of this report``
+    and ``Item 1A. See the risk factors described here.`` are not. ``words`` is the title of a heading,
+    or the whole normalised line."""
+    # the spaces first: a long run of them would make the prefix pattern quadratic
+    line = PART_PREFIX.sub("", re.sub(r"\s+", " ", fold_typography(line)).strip(), count=1)
+    norm = normalise_for_match(line)
+    if len(norm) > HEADING_CHARS:
+        return None, norm
+    m = HEADING.match(norm)
+    if m and m[4] and (m[1] != "item" or not CAPITALISED.match(line)):
+        m = None  # a title with no separator: only after "Item N", and it must begin in a capital
+    if not m:
+        return None, norm
+    title = m[3] or m[4] or ""
+    if title and norm[-1] in ".;:,":
+        # a sentence; but a title in capitals that ends in a period ("Legal Proceedings.") is not
+        if norm[-1] != "." or LOWERCASE_WORD.search(NUMBERED.sub("", line)):
+            return None, norm
+    return (m[1], m[2], title), title
+
+
+def _starts_with_words(title: str, wanted: str) -> bool:
+    """``title`` begins with ``wanted`` and does not go on in the same word."""
+    return title.startswith(wanted) and not title[len(wanted):len(wanted) + 1].isalnum()
+
+
+def _section(text: str, locator: str) -> list[str]:
+    """The normalised text of the cited section, one string for each place where it starts. ``Item 1A``
+    (or ``Part``, ``Nota``..., with its title or not) is the heading line that starts so; a heading
+    (``Risk Factors``) is a short line that begins with those words, after its ``Item N`` if it has one.
+    A section that starts at ``Item 1A`` runs to the next ``Item`` of another number; one that starts
+    at a line with no such number runs to the next line with the same words, or ``SECTION_CHARS`` at
+    most. When the heading is also in the table of contents, every occurrence counts: the one of the
+    contents is a line long and holds no quotation. Only a heading-shaped line starts or ends an item:
+    a paragraph that begins ``Item 1A of this report`` does neither."""
+    wanted = normalise_for_match(locator)
+    flat = text.replace("\f", "\n")
+    # the part of the place is dropped unchecked: in a 10-Q, whose Items repeat across parts,
+    # "Part II, Item 2" would also take a quote of Part I, Item 2 (parked: only 10-Ks are stored; M-H)
+    asked = FAMILY.match(PART_PREFIX.sub("", wanted, count=1))
+    if asked and asked[4] and asked[1] != "item":
+        asked = None  # a title with no separator: only after "Item N"
+    family = (asked[1], asked[2], asked[3] or asked[4] or "") if asked else None
+    if not family and len(wanted) < MIN_HEADING_CHARS:
+        raise SourceProblem("citation_section_missing", f"{locator!r} is too short to be a heading: "
+                            f"name an Item or a heading of {MIN_HEADING_CHARS} characters at least")
+    raw = flat.split("\n")
+    rows = [_heading(line) for line in raw]
+    lines, offset = [], 0
+    for i, line in enumerate(raw):
+        own, title = rows[i]
+        if own and not own[2] and i + 1 < len(rows) and not rows[i + 1][0] \
+                and len(rows[i + 1][1]) <= HEADING_CHARS:
+            title = rows[i + 1][1]  # "Item 1A." and its title on the next line
+        lines.append((offset, own, title))
+        offset += len(line) + 1
+    # a text with Item headings names a section by them: a line of two words in the middle of an item
+    # (a bullet, a reference to "Risk Factors") is not the heading of one
+    itemised = any(own and own[0] == "item" for _, own, _ in lines)
+    found: list[tuple[int, Any]] = []  # (offset, the (kind, number, title) of that line, if any)
+    others: list[tuple[int, Any]] = []
+    other_title = False
+    for offset, own, title in lines:
+        if family:
+            if own and own[0] == family[0]:
+                if own[1] != family[1]:
+                    others.append((offset, own))
+                elif not family[2] or _starts_with_words(title, family[2]):
+                    found.append((offset, own))
+                else:
+                    other_title = True
+        elif (own or not itemised) and title and _starts_with_words(title, wanted) \
+                and len(title) <= len(wanted) + 15:
+            found.append((offset, own))
+        elif own:
+            others.append((offset, own))
+    if not found and other_title:
+        raise SourceProblem("citation_section_missing", f"{locator!r}: the text has {family[0]} "
+                            f"{family[1]}, but under another title: cite it by its number alone")
+    if not found and itemised and not family:
+        raise SourceProblem("citation_section_missing", f"{locator!r}: this text is divided in Items, and "
+                            "a title is found only after its Item: cite the Item (Item 1A, Risk Factors)")
+    if not found:
+        raise SourceProblem("citation_section_missing",
+                            f"{locator!r} is not the start of a line of this text")
+    spans = []
+    for start, own in found:
+        if own:  # the line says "Item 1A": the section is the item
+            stops = [o for o, m in [*others, *found] if o > start and m and m[0] == own[0] and m[1] != own[1]]
+            limit = len(flat)
+        else:
+            stops = [o for o, _ in found if o > start]
+            limit = min(len(flat), start + SECTION_CHARS)
+        spans.append(normalise_for_match(flat[start:min([*stops, limit])]))
+    return spans
+
+
+def _cached(cache: dict | None, key: tuple, make: Callable[[], Any]) -> Any:
+    """``make()``, once for each key if there is a ``cache``; a problem is kept too, and raised again."""
+    if cache is None:
+        return make()
+    if key not in cache:
+        try:
+            cache[key] = (True, make())
+        except SourceProblem as exc:
+            cache[key] = (False, exc)
+    ok, value = cache[key]
+    if not ok:
+        raise value
+    return value
+
+
+def _document(source: Source) -> tuple[str, str]:
+    text = load_text(source)
+    return text, normalise_for_match(text.replace("\f", " "))
+
+
+def _place(text: str, locator: str) -> list[str]:
+    places = _pages(text, locator)
+    return _section(text, locator) if places is None else places
+
+
+def verify(quote: str, source: Source, locator: str, cache: dict | None = None) -> tuple[str, str] | None:
+    """``None`` if the quotation is in the cited place; otherwise ``(code, message)``. ``cache`` (any
+    dict, one for a whole check) keeps what was read and normalised of each source, which is the cost."""
+    pieces = _pieces(quote)
+    if not pieces:
+        return "citation_malformed", "the quotation has no words"
+    short = [p for p in pieces if sum(1 for word in p.split() if word != "-") < MIN_PIECE_WORDS]
+    if len(pieces) > 1 and short:
+        return "citation_malformed", (f"each piece around an ellipsis needs {MIN_PIECE_WORDS} words at "
+                                      f"least ({short[0]!r} has fewer): quote the sentence, not words "
+                                      "picked out of it")
+    if _text_words(pieces) < MIN_QUOTE_WORDS:
+        return "citation_quote_too_short", (f"a quotation has {MIN_QUOTE_WORDS} words of text at least, "
+                                            "not counting figures: a short phrase is found anywhere "
+                                            "and proves nothing about the figure next to it")
+    try:
+        text, whole = _cached(cache, ("document", source), lambda: _document(source))
+        if not locator or locator == source.id:
+            if source.kind != "web":
+                return "citation_malformed", f"{source.id}: a filing is cited with a page or a section"
+            place = [whole]
+        else:
+            place = _cached(cache, ("place", source, locator), lambda: _place(text, locator))
+    except SourceProblem as exc:
+        return exc.code, str(exc)
+    if any(occurs(pieces, span) for span in place):
+        return None
+    if occurs(pieces, whole):
+        return ("citation_quote_elsewhere",
+                f"the quotation is in {source.id}, but not in {locator}: cite where it is")
+    if len(pieces) > 1 and in_order(pieces, whole):
+        return ("citation_pieces_far_apart",
+                f"every piece of the quotation is in {source.id}, but not within {GAP_CHARS} characters "
+                "of the one before: quote one passage, or make one citation for each")
+    return "citation_quote_not_found", f"the quotation does not occur in {source.id}"

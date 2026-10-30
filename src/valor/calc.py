@@ -17,10 +17,27 @@ from typing import Any
 
 from valor.chart import Chart, load_chart
 from valor.marks import MARKET, caveats, mark_of
-from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
+from valor.model import (
+    FILING_MISSING,
+    INSUFFICIENT_HISTORY,
+    NO_FILING_FOR_YEAR,
+    NOT_TAGGED,
+    Fact,
+    Flag,
+    Status,
+)
 
-__all__ = ["LABEL_COLLISION", "MARKET", "Grid", "NotMeaningful", "Val", "assumed_zero", "calc",
-           "div", "from_fact", "missing", "weakest"]
+__all__ = ["ASSUMED_ZERO", "DERIVED_IDENTITY", "DERIVED_SUM", "LABEL_COLLISION", "MARKET", "Grid",
+           "NotMeaningful", "Val", "assumed_zero", "calc", "derived_note", "div", "from_fact", "missing",
+           "weakest"]
+
+# The note of a line the filer does not tag, taken as 0 (``Grid.opt``).
+ASSUMED_ZERO = "assumed_zero:"
+# The notes of a figure the engine computed from the filer's other lines (``detail.derived`` of the
+# stored fact): by an accounting identity (total liabilities, gross profit, net profit) or as a sum
+# of balance-sheet rows (short-term debt). Every figure built from one inherits the note.
+DERIVED_IDENTITY = "derived:identity"
+DERIVED_SUM = "derived:sum"
 
 # The year a label collision displaced (Plan 1 leaves it ``missing``/``no_filing_for_year`` with
 # ``detail.label_collision``): a hole in the middle of the series, not a short history.
@@ -92,7 +109,9 @@ def from_fact(fact: Fact, name: str | None = None) -> Val:
     if _displaced(fact):
         return Val(name, None, fact.status, LABEL_COLLISION, caveats(fact),
                    detail={LABEL_COLLISION: fact.detail[LABEL_COLLISION]})
-    return Val(name, fact.value, fact.status, fact.reason, caveats(fact),
+    how = (fact.detail or {}).get("derived")
+    derived = (derived_note(str(how)),) if how and fact.value is not None else ()
+    return Val(name, fact.value, fact.status, fact.reason, caveats(fact), notes=derived,
                inputs=(f"{fact.line_item}@{fact.fiscal_year}",) if fact.value is not None else ())
 
 
@@ -101,7 +120,17 @@ def missing(name: str, reason: str, status: Status = Status.MISSING) -> Val:
 
 
 def assumed_zero(name: str, what: str) -> Val:
-    return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"assumed_zero:{what}",))
+    return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"{ASSUMED_ZERO}{what}",))
+
+
+def derived_note(how: str) -> str:
+    """The note of a derived figure, from how the engine derived it. A derivation this does not know is
+    an error, not a guess: it would be printed as something it is not."""
+    if how.startswith("accounting identity"):
+        return DERIVED_IDENTITY
+    if how.startswith("sum of "):
+        return DERIVED_SUM
+    raise ValueError(f"unknown derivation: {how!r}")
 
 
 def _null_from(name: str, culprit: Val) -> Val:
@@ -112,10 +141,13 @@ def _null_from(name: str, culprit: Val) -> Val:
             return Val(name, None, Status.NOT_MEANINGFUL, reason)
         return Val(name, None, Status.NOT_MEANINGFUL,
                    f"input_not_meaningful:{culprit.name}({reason})")
-    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:", f"{LABEL_COLLISION}:")):
+    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:", f"{LABEL_COLLISION}:",
+                          f"{FILING_MISSING}:")):
         return Val(name, None, Status.MISSING, reason)
     if reason == LABEL_COLLISION:
         return Val(name, None, Status.MISSING, f"{LABEL_COLLISION}:{culprit.name}")
+    if reason == FILING_MISSING:
+        return Val(name, None, Status.MISSING, f"{FILING_MISSING}:{culprit.name}")
     if reason == NO_FILING_FOR_YEAR:
         return Val(name, None, Status.MISSING, f"{INSUFFICIENT_HISTORY}:{culprit.name}")
     return Val(name, None, Status.MISSING, f"missing_input:{culprit.name}({reason})")
@@ -180,7 +212,13 @@ class Grid:
         if line not in self._chart.ids():  # a typo must fail loudly, never read as a gap or a zero
             raise KeyError(f"unknown chart line: {line}")
         fact = self._facts.get((line, year))
-        return self._absent(line, year) if fact is None else from_fact(fact)
+        if fact is None:
+            return self._absent(line, year)
+        found = from_fact(fact)
+        if found.reason == NO_FILING_FOR_YEAR and self.years and self.years[0] < year < self.years[-1]:
+            # no report for a year between two that have one: a report is missing, not a short history
+            return Val(found.name, None, found.status, FILING_MISSING)
+        return found
 
     def period_end(self, year: int) -> str | None:
         """The balance sheet date of a fiscal year, as the filer's own label gives it."""

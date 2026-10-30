@@ -34,7 +34,7 @@ def one_fact(line: str, year: int, cell: Any, first: int) -> Fact:
                     flags=c.flags, detail=c.detail)
     return Fact("t", line, year, end, Source.SEC_XBRL, c.status, value=Decimal(str(c.value)),
                 unit="USD", currency="USD", document="DOC", concept=c.concept or f"us-gaap:{line}",
-                flags=c.flags)
+                flags=c.flags, detail=c.detail)
 
 
 def facts_of(lines: Mapping[str, Mapping[int, Any] | Sequence[Any]], *,

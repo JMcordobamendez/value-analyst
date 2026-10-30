@@ -13,24 +13,28 @@ import sqlite3
 import sys
 import traceback
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any
 
 import valor.fx as fx
 import valor.quote as market
+from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
-from valor.http import CachedFetcher, FetchError
+from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
-from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
 from valor.normalise import NormaliseError
+from valor.notecheck import CHECK_FORMAT, check_note, note_hash
+from valor.notes import RenderError, render_note
 from valor.overrides import (
     Override,
     OverrideError,
@@ -39,10 +43,40 @@ from valor.overrides import (
     overrides_for,
     remove_override,
 )
+from valor.pdfcheck import PdfCheckError, check_pdf
+from valor.pdfmap import is_valor_pdf, read_page_map
+from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
+from valor.references import build_references
 from valor.report import report_tables, restrict_years
+from valor.runfile import (
+    RUN_FORMAT,
+    RunFileError,
+    build_run,
+    check_path,
+    document_entries,
+    load_run,
+    read_json_file,
+    sha256_file,
+    snapshots_of,
+    write_bytes,
+    write_json,
+    write_text,
+)
 from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
+from valor.snapshots import (
+    TIERS,
+    WEB_USER_AGENT,
+    SnapshotError,
+    check_url,
+    entries_of,
+    extract,
+    locked,
+    parse_published,
+    register,
+    store,
+)
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
@@ -54,6 +88,7 @@ MAX_YEARS = 100
 ERROR_CODES: dict[type[BaseException], str] = {
     ConfigError: "config", OverrideError: "override", UnsupportedQuery: "unsupported_query",
     FetchError: "fetch", NormaliseError: "normalise", StoreError: "store", ChartError: "chart",
+    RunFileError: "run_file",
     sqlite3.Error: "database", OSError: "io",
 }
 INTERNAL = "internal"
@@ -622,12 +657,271 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
     accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
-    tables = report_tables(analysis, accounts, defensive, recent, comparison)
+    tables = report_tables(analysis, accounts, defensive, recent, comparison,
+                           _overrides_in_force(ctx, company, [*main_entry.facts, *interim]))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:
         out["latest_note"] = recent["note"]
+    if args.run:
+        path = Path(args.run)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with locked(path):  # a `valor snapshot` at the same time must not lose its entry
+            _guard_run_path(path, company)
+            write_json(path, build_run(
+                company=company.name, ticker=company.ticker, company_id=company.company_id,
+                as_of=today.isoformat(),
+                params={"years": args.years, "peers": list(args.peers), "fcf_window": args.fcf_window,
+                        "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
+                order=list(tables), tables=tables,
+                references=build_references(analysis, accounts, defensive, recent),
+                documents=document_entries(ctx.store.documents(company.company_id)),
+                snapshots=snapshots_of(path),
+                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
+        out["run"] = str(path)
     _emit(out)
+
+
+RETIRED_WHY = ("undone, but the stored figures keep the value it gave until the next `valor fetch`: "
+               "fetch again before the report is printed")
+
+
+def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -> list[dict[str, Any]]:
+    """The overrides not removed, with what each did to the stored figures, and the removed ones whose
+    figures still carry them (``valor override remove`` takes effect at the next ``fetch``): the rows of
+    the ``overrides`` table of the report. A retired override is never hidden while it shows."""
+    every = overrides_for(ctx.store, company.company_id, include_removed=True)
+    effects = override_effects([o for o in every if o.active], facts)
+    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], facts)
+    rows = []
+    for o in every:
+        if o.active:
+            effect = effects[o.id]
+        elif pending[o.id]["figures"]:
+            effect = {"figures": pending[o.id]["figures"], "effect": "removed", "why": RETIRED_WHY}
+        else:
+            continue
+        rows.append({"id": o.id, "key": o.key, "line": ctx.chart.line(o.line_item).label,
+                     "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
+                     "reason": o.reason, **effect})
+    return rows
+
+
+def _guard_run_path(path: Path, company: Company) -> None:
+    """``--run`` writes ``<note>.json`` beside the note: a path that is not a ``.json`` is a mistake
+    (it could be the note itself), and a file that is not JSON is somebody's text, never replaced. A
+    JSON that is not a run of this engine (an old format) is written afresh; the run of another
+    company is somebody else's note."""
+    if path.suffix.lower() != ".json":
+        raise CliError("usage", f"--run must be a .json file (the run file, beside the note), not "
+                                f"{path}: the note is not touched")
+    try:
+        found = read_json_file(path)
+    except RunFileError as exc:
+        if path.is_dir() or not path.exists():
+            return  # a folder is the write's own error; nothing at all is nothing to protect
+        raise CliError("run_file", f"{path} is not a valor run file (not readable JSON): it is not "
+                                   "overwritten; use another path") from exc
+    if not isinstance(found, dict) or found.get("format") != RUN_FORMAT:
+        return  # JSON of another format: this command writes it afresh
+    if found.get("company_id") != company.company_id:
+        raise CliError("run_of_another_company", f"{path} holds the run of {found.get('company_id')}, "
+                                                 f"not of {company.company_id}: use another path")
+
+
+# ---- the commands on files: the note and the run file, no store, no network -------------------
+
+
+def _read_text(path: Path, what: str) -> str:
+    """A note or a run file as text with LF line ends, whatever editor saved it."""
+    try:
+        return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except OSError as exc:
+        raise CliError("io", f"{what} {path} cannot be read ({exc.strerror or exc})") from exc
+    except UnicodeDecodeError as exc:
+        raise CliError("io", f"{what} {path} is not UTF-8 text ({exc.reason})") from exc
+
+
+def cmd_render_note(config: Config | None, args: argparse.Namespace) -> None:
+    """Write the note again with every ``{{valor:...}}`` reference an anchor and the engine's text,
+    every anchor refreshed from the run and every ``{{valor-table:...}}`` the table of the run.
+    All or nothing: if one reference cannot be resolved the note is not touched."""
+    note, run = Path(args.note), load_run(Path(args.run))
+    text = _read_text(note, "the note")
+    try:
+        rendered = render_note(text, run)
+    except RenderError as exc:
+        raise CliError("render_failed", str(exc), issues=[i.as_dict() for i in exc.issues]) from exc
+    if rendered.text != text:
+        write_text(note, rendered.text)
+    _emit({"note": str(note), "references_rendered": rendered.references,
+           "anchors_refreshed": rendered.refreshed, "tables_inserted": rendered.tables})
+
+
+def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
+    """Fetch a web page or document, keep it, and register it in the run file so a note can quote
+    it with ``[cita: <id>, ...]``. The run file is read first: nothing is fetched or stored for a
+    run that is not one."""
+    if args.tier not in TIERS:
+        raise CliError("usage", f"--tier must be one of {', '.join(TIERS)}, not {args.tier!r}")
+    run_path = Path(args.run)
+    run = load_run(run_path)
+    entries_of(run)  # fail before downloading anything
+    try:
+        published = parse_published(args.published)
+        url = check_url(args.url)
+        fetcher = CachedFetcher(config.cache_dir, user_agent=WEB_USER_AGENT, offline=config.offline)
+        try:
+            got = fetcher.get(url, max_age_days=0)
+        except SourceRefused as exc:
+            raise SnapshotError(
+                "snapshot_refused", f"{url}: the site refused the request (HTTP 403 or 429); it cannot "
+                "be stored, so it cannot be quoted: link it as context") from exc
+        entry = store(config.snapshots_dir, url, got.body, extract(got.body), tier=args.tier,
+                      published=published, fetched_on=got.fetched_on)
+    except SnapshotError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    with locked(run_path):  # read again under the lock: a download takes a while
+        registered = register(load_run(run_path), entry)
+        write_json(run_path, registered)
+    _emit({**next(s for s in registered["snapshots"] if s["id"] == entry["id"]), "run": str(run_path)})
+
+
+def _checked(run_path: Path, text: str) -> None:
+    """The gate of the PDF: the note in hand is the one ``check-note`` passed."""
+    saved = check_path(run_path)
+    try:
+        result = json.loads(saved.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):  # not JSON, or nested past what the parser reads
+        result = None
+    if not isinstance(result, dict) or result.get("format") != CHECK_FORMAT:
+        raise CliError("note_not_checked", f"{saved} is missing or is not a check result: run "
+                       "`valor check-note <note> <run>` first")
+    if result.get("ok") is not True:  # JSON true and nothing else: "false" and 1 are not a pass
+        raise CliError("note_not_checked", f"the last check-note of this run failed ({saved}): fix the "
+                       "note, run check-note again and print only when it passes")
+    if result.get("note_sha256") != note_hash(text):
+        raise CliError("note_changed_since_check", "the note is not the one check-note passed (its hash "
+                       "differs): run check-note again before printing")
+    if result.get("run_sha256") != sha256_file(run_path):
+        raise CliError("run_changed_since_check", "the run file is not the one check-note checked the "
+                       "note against (its hash differs, as after a new `report-tables --run` or a "
+                       "`snapshot`): run check-note again before printing")
+
+
+def _pdf_of(note: Path) -> Path:
+    """Where the PDF of a note goes: beside it, ``Name.md`` -> ``Name.pdf``; any other name gets
+    ``.pdf`` added (``Apple Inc. 2026`` -> ``Apple Inc. 2026.pdf``, not ``Apple Inc.pdf``)."""
+    if note.suffix.lower() == ".md":
+        return note.with_suffix(".pdf")
+    return note.with_name(note.name + ".pdf")
+
+
+def _is_note(target: Path, note: Path) -> bool:
+    """Would ``target`` be the note itself: the same file (a link, a hard link). A name alone never is:
+    ``_pdf_of`` always ends the name in ``.pdf`` added to or put in place of ``.md``."""
+    return target.exists() and note.exists() and os.path.samefile(target, note)
+
+
+def _is_valor_verdict(path: Path) -> bool:
+    """Is ``path`` a verdict ``check-pdf`` wrote: a plain file (not a link) holding a JSON object whose
+    ``format`` is valor's. Anything else beside the note is someone else's and is never removed."""
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):  # not JSON, or nested past the parser
+        return False
+    return isinstance(saved, dict) and str(saved.get("format", "")).startswith("valor-pdfcheck/")
+
+
+def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
+    """Print the note as a PDF beside it, only if it is the one ``check-note`` passed. The result
+    says where the tables landed, so the skill can look at the pages; ``check-pdf`` decides."""
+    note, run_path = Path(args.note), Path(args.run)
+    run = load_run(run_path)
+    text = _read_text(note, "the note")
+    target = _pdf_of(note)
+    if _is_note(target, note):
+        raise CliError("output_is_note", f"{target} is the note itself: it would be replaced by its own "
+                       "PDF; rename the note")
+    verdict = target.with_name(target.stem + ".pdfcheck.json")
+    if target.is_symlink() or (target.exists() and not is_valor_pdf(target)):
+        raise CliError("output_not_ours", f"{target} exists and is not a PDF that render-pdf wrote: move "
+                       "it or rename the note; nothing was touched")
+    if (verdict.is_symlink() or verdict.exists()) and not _is_valor_verdict(verdict):
+        raise CliError("output_not_ours", f"{verdict} exists and is not a verdict that check-pdf wrote: "
+                       "move it or rename the note; nothing was touched")
+    # A PDF of valor's own (and the verdict on it) from an earlier print never stays beside a note
+    # that is refused, and the verdict never outlives the PDF it judged.
+    target.unlink(missing_ok=True)
+    verdict.unlink(missing_ok=True)
+    _checked(run_path, text)
+    try:
+        pdf = render_pdf(text, run)
+    except PdfError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    write_bytes(target, pdf)
+    pages = read_page_map(pdf)
+    _emit({"pdf": str(target), "pages": pages.pages, "landscape_pages": list(pages.landscape),
+           "tables": {name: pages.page_of("T", name, "start") for name in pages.tables()},
+           "note_sha256": pages.note_sha256})
+
+
+def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
+    """Check a printed report (spec, "PDF report"). The result is saved beside it
+    (``<stem>.pdfcheck.json``) whether it passes or not; any finding is exit code 1 and blocks delivery."""
+    report, run_path = Path(args.report), Path(args.run)
+    run = load_run(run_path)
+    try:
+        pdf = report.read_bytes()
+    except OSError as exc:
+        raise CliError("io", f"the report {report} cannot be read ({exc.strerror or exc})") from exc
+    saved = report.with_name(report.stem + ".pdfcheck.json")
+    if (saved.is_symlink() or saved.exists()) and not _is_valor_verdict(saved):  # render-pdf's guard
+        raise CliError("output_not_ours", f"{saved} exists and is not a verdict that check-pdf wrote: "
+                       "move it; nothing was touched")
+    try:
+        checked = json.loads(check_path(run_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):  # not JSON, or nested past what the parser reads
+        checked = None  # check_pdf says it: there is no check-note result to compare with
+    try:
+        result = check_pdf(pdf, checked, run, sha256_file(run_path))
+    except PdfCheckError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    write_json(saved, result.as_json())
+    if not result.ok:
+        first = result.findings[0]
+        raise CliError("pdf_check_failed", f"{len(result.findings)} problem(s) in the PDF; the first: "
+                       f"{first.message}", check=str(saved), findings=[f.as_json() for f in result.findings])
+    _emit({**result.as_json(), "check": str(saved)})
+
+
+def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
+    """Check every number of a rendered note against the run (spec, "Note check"). The result is
+    saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
+    when it does not, with the findings in the JSON line."""
+    run_path = Path(args.run)
+    try:
+        read = sha256_file(run_path)
+    except OSError:
+        read = None  # load_run says why it cannot be read
+    run = load_run(run_path)
+    missing = [key for key in ("engine", "as_of", "tables", "order", "references") if key not in run]
+    if missing:
+        raise CliError("run_file", f"{run_path}: a run file without {', '.join(missing)}: run "
+                       f"`valor report-tables ... --run {run_path}` again")
+    result = check_note(_read_text(Path(args.note), "the note"), run)
+    result.run_sha256 = sha256_file(run_path)
+    if result.run_sha256 != read:  # the hash saved must be of the run that was read
+        raise CliError("run_file", f"{run_path} changed while the note was checked against it: check again")
+    saved = check_path(run_path)
+    write_json(saved, result.as_dict())
+    if not result.ok:
+        raise CliError("note_check_failed", f"{len(result.findings)} problem(s) in the note; "
+                       f"the first, on line {result.findings[0].line}: {result.findings[0].message}",
+                       check=str(saved), findings=[f.as_dict() for f in result.findings])
+    _emit({**result.as_dict(), "check": str(saved)})
 
 
 # ---- entry point -----------------------------------------------------------------------------
@@ -727,9 +1021,35 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--lynch", help="as in `valor metrics`")
     s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
                    help="as in `valor graham`")
+    s.add_argument("--run", metavar="PATH",
+                   help="also write the run file (<note>.json) the note commands read: tables, "
+                        "quotable figures and stored documents")
     s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
+    s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")
+    s.add_argument("note", help="the Markdown note, rewritten in place")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_render_note, on_files=True, no_config=True)
+    s = sub.add_parser("snapshot", help="store a web page or document so a note can quote it")
+    s.add_argument("url", help="the page or document to fetch and store")
+    s.add_argument("--run", required=True, help="the run file written by `report-tables --run`")
+    s.add_argument("--tier", required=True, help="source tier: A official, B company, C independent, "
+                                                  "D voices of customers and employees")
+    s.add_argument("--published", help="publication date, YYYY-MM-DD, when the page states it")
+    s.set_defaults(func=cmd_snapshot, on_files=True)
+    s = sub.add_parser("render-pdf", help="print the checked note as the PDF report")
+    s.add_argument("note", help="the note, as check-note passed it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_render_pdf, on_files=True, no_config=True)
+    s = sub.add_parser("check-pdf", help="check the printed report: tables whole, summary on pages 1-2")
+    s.add_argument("report", help="the PDF written by render-pdf")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_check_pdf, on_files=True, no_config=True)
+    s = sub.add_parser("check-note", help="check every number of a rendered note against the run")
+    s.add_argument("note", help="the rendered Markdown note")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_check_note, on_files=True, no_config=True)
     return p
 
 
@@ -750,14 +1070,20 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
     try:
         args = build_parser().parse_args(argv)
+        if getattr(args, "no_config", False):  # only files: not even the configuration is read
+            args.func(None, args)
+            return EXIT_OK
         config = load_config(env)
         secrets.append(config.sec_user_agent)
         tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length
-        ctx = build_context(config)
-        try:
-            args.func(ctx, args)
-        finally:
-            ctx.store.close()
+        if getattr(args, "on_files", False):  # a note and a run file: no store, no network
+            args.func(config, args)
+        else:
+            ctx = build_context(config)
+            try:
+                args.func(ctx, args)
+            finally:
+                ctx.store.close()
     except CliError as exc:
         return _fail(exc.code, str(exc), exc.exit_code, secrets, tokens, **exc.extra)
     except OutOfScope as exc:

@@ -4,11 +4,13 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from metric_support import facts_of
+from metric_support import C, facts_of, one_fact
 
 from valor.analysis import COST_OF_CAPITAL, AnalysisError, analyse
 from valor.fx import FxBook
+from valor.model import NO_FILING_FOR_YEAR
 from valor.quote import confirm_by_hand
+from valor.report import metrics_tables
 from valor.store import Company, QuoteRow
 
 D = Decimal
@@ -594,3 +596,22 @@ def test_a_manual_close_that_was_not_compared_hides_the_alphavantage_close_but_a
     assert run(quote=no_check)["market"]["quote"]["sources"] == {
         "alphavantage": {"currency": "USD", "price_date": "2024-03-28"}}
     assert run(quote=checked)["market"]["quote"]["sources"] == kept
+
+
+# --- a year with no report in the middle of the series -------------------------------------------
+def without_the_2018_report():
+    return [one_fact(f.line_item, 2018, C(None, reason=NO_FILING_FOR_YEAR), 2012)
+            if f.fiscal_year == 2018 else f for f in facts()]
+
+
+def test_a_missing_report_is_named_in_the_windows_the_counts_and_the_footnotes():
+    out = analyse(company(), without_the_2018_report(), quote(), FxBook({}), today=date(2024, 4, 5))
+    # the 2019 figures read the 2018 balance: the window is voided, not shrunk to four years
+    assert out["averages"]["roic"]["last5"]["value"] is None
+    assert out["averages"]["roic"]["last5"]["reason"] == "filing_missing:total_equity@2018"
+    assert out["normalised_fcf"]["fcf"]["last5"]["reason"] == "filing_missing:ppe_net@2018"
+    # the count does not compare 2017 with 2019 as if they were consecutive years
+    assert out["counts"]["falling_revenue_years"]["reason"] == "filing_missing:revenue@2018"
+    tables = metrics_tables(out)
+    assert "filing_missing:total_equity@2018" in tables["metrics_returns"]
+    assert "insufficient_history:total_equity@2018" not in tables["metrics_returns"]

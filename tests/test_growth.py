@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 import pytest
-from metric_support import grid, q
+from metric_support import C, grid, q
 
 from valor.calc import Val, missing
 from valor.metrics.growth import (
@@ -15,7 +15,7 @@ from valor.metrics.growth import (
     yoy,
 )
 from valor.metrics.windows import trim_history
-from valor.model import Flag, Status
+from valor.model import NO_FILING_FOR_YEAR, Flag, Status
 
 D = Decimal
 
@@ -241,3 +241,13 @@ def test_the_all_not_meaningful_boundary_in_the_stability_is_one_year_and_no_mea
         for part in out.values():
             assert part.status == Status.MISSING
             assert part.reason == "insufficient_history:needs_3_meaningful_values"
+
+
+def test_a_year_with_no_report_voids_the_count_instead_of_comparing_across_it():
+    # 2017 -> 2019 is not "the year before": 2019 fell below 2017 only by skipping a year
+    g = grid({"revenue": {2016: 100, 2017: 100, 2018: C(None, reason=NO_FILING_FOR_YEAR),
+                          2019: 90, 2020: 95}}, years=[2016, 2017, 2018, 2019, 2020])
+    assert g.years == [2016, 2017, 2019, 2020]
+    out = falling_years(g, [2017, 2019, 2020], revenue, "falling_revenue_years")
+    assert (out.value, out.reason) == (None, "filing_missing:revenue@2018")
+    assert out.detail == {"years_used": []}

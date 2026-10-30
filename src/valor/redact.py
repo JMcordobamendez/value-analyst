@@ -8,7 +8,9 @@ from collections.abc import Sequence
 from urllib.parse import quote, quote_plus
 
 REDACTED = "<redacted>"
-_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
+_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")  # what is hidden: ``_redact_emails`` finds it
+_DOMAIN = re.compile(r"@[\w-]+(?:\.[\w-]+)+")
+_LOCAL = re.compile(r"[\w.+%-]")
 _MIN_SECRET = 8  # shorter strings without an "@" would mangle ordinary words ("a", "valor")
 
 
@@ -26,4 +28,22 @@ def redact(text: str, secrets: Sequence[str | None], tokens: Sequence[str | None
                          key=len, reverse=True):
         for form in (secret, repr(secret)[1:-1], secret.encode("unicode_escape").decode()):
             text = text.replace(form, REDACTED)
-    return _EMAIL.sub(REDACTED, text)
+    return _redact_emails(text)
+
+
+def _redact_emails(text: str) -> str:
+    """``_EMAIL.sub(REDACTED, text)`` in linear time. The pattern tries every start of a run of
+    local-part characters and walks the whole run each time (a second for 20 000 letters); here each
+    ``@domain`` is found once, and the local part is walked back from it, never past the last
+    address hidden."""
+    out, last = [], 0
+    for m in _DOMAIN.finditer(text):
+        start = m.start()
+        while start > last and _LOCAL.match(text, start - 1):
+            start -= 1
+        if start == m.start():
+            continue  # no local part: not an e-mail
+        out += [text[last:start], REDACTED]
+        last = m.end()
+    out.append(text[last:])
+    return "".join(out)

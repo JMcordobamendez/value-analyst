@@ -5,6 +5,9 @@ import pytest
 from metric_support import C, facts_of, grid
 
 from valor.calc import (
+    ASSUMED_ZERO,
+    DERIVED_IDENTITY,
+    DERIVED_SUM,
     LABEL_COLLISION,
     MARKET,
     Grid,
@@ -12,6 +15,7 @@ from valor.calc import (
     Val,
     assumed_zero,
     calc,
+    derived_note,
     div,
     from_fact,
     missing,
@@ -296,3 +300,90 @@ def test_the_concept_of_a_line_that_is_not_in_the_chart_raises_like_every_other_
     g = Grid(facts_of({"capex_ppe": {2023: -5}}))
     with pytest.raises(KeyError):
         g.concept("capex_pp", 2023)  # a typo must never read as "no concept"
+
+
+IDENTITY = "accounting identity: gross profit = revenue - cost of sales"
+SUM = "sum of the reported short-term debt rows of the balance sheet"
+
+
+def test_a_figure_the_engine_derived_carries_its_kind_as_a_note_that_calc_passes_on():
+    [by_identity] = facts_of({"gross_profit": {2023: C(60, detail={"derived": IDENTITY})}})
+    [by_sum] = facts_of({"st_debt": {2023: C(5, detail={"derived": SUM})}})
+    [filed] = facts_of({"revenue": {2023: C(100)}})
+    assert from_fact(by_identity).notes == (DERIVED_IDENTITY,)
+    assert from_fact(by_sum).notes == (DERIVED_SUM,)
+    assert from_fact(filed).notes == ()
+    margin = calc("margin", lambda a, b: a / b, from_fact(by_identity), from_fact(filed))
+    assert margin.notes == (DERIVED_IDENTITY,)  # a metric built on it says so
+    both = calc("both", lambda a, b: a + b, from_fact(by_identity), from_fact(by_sum))
+    assert both.notes == (DERIVED_IDENTITY, DERIVED_SUM)
+
+
+def test_a_derived_figure_the_engine_refused_has_no_value_and_so_no_derived_note():
+    [refused] = facts_of({"st_debt": {2023: C(None, Status.MISSING, reason="component_unusable:x",
+                                              detail={"derived": SUM})}})
+    assert from_fact(refused).notes == () and from_fact(refused).value is None
+
+
+def test_every_derivation_the_engine_has_is_classified_and_an_unknown_one_is_an_error():
+    from valor import derive
+
+    hows = {name: getattr(derive, name) for name in dir(derive) if name.endswith("_HOW")}
+    assert len(hows) == 4
+    kinds = {name: derived_note(how) for name, how in hows.items()}
+    assert sorted(kinds.values()) == [DERIVED_IDENTITY] * 3 + [DERIVED_SUM]
+    for name, how in hows.items():
+        [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": how})}})
+        assert from_fact(fact).notes == (kinds[name],)
+    assert [kinds[n] for n in hows if "DEBT" in n] == [DERIVED_SUM]  # the sum of rows is the debt
+    [odd] = facts_of({"st_debt": {2023: C(5, detail={"derived": "difference of two rows"})}})
+    with pytest.raises(ValueError, match="unknown derivation"):
+        from_fact(odd)  # a new derivation must say what it is, not be printed as a sum
+
+
+def test_a_derived_figure_carries_no_assumed_zero_and_an_assumed_zero_no_derived_note():
+    [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": SUM})}})
+    assert not any(note.startswith(ASSUMED_ZERO) for note in from_fact(fact).notes)
+    assert assumed_zero("x", "line@2023").notes == ("assumed_zero:line@2023",)
+
+
+FILINGS = {"revenue": {2019: 10, 2020: 11, 2021: C(None, reason=NO_FILING_FOR_YEAR), 2022: 13,
+                       2023: 14}}
+
+
+def test_a_year_with_no_filing_between_years_that_have_one_is_a_missing_filing_not_a_short_history():
+    g = Grid(facts_of(FILINGS, years=[2019, 2020, 2021, 2022, 2023]))
+    assert g.years == [2019, 2020, 2022, 2023]  # 2021 is not a year with a report
+    gap = g.v("revenue", 2021)
+    assert (gap.value, gap.status, gap.reason) == (None, Status.MISSING, "filing_missing")
+    out = calc("growth@2022", lambda before, now: now - before, gap, g.v("revenue", 2022))
+    assert out.reason == "filing_missing:revenue@2021"
+    assert calc("outer", lambda x: x, out).reason == out.reason  # the root cause travels up
+
+
+def test_a_year_with_no_filing_before_the_first_or_after_the_last_is_still_a_short_history():
+    lines = {"revenue": {2019: C(None, reason=NO_FILING_FOR_YEAR), 2020: 11, 2021: 12,
+                         2022: C(None, reason=NO_FILING_FOR_YEAR)}}
+    g = Grid(facts_of(lines, years=[2019, 2020, 2021, 2022]))
+    assert g.years == [2020, 2021]
+    assert g.v("revenue", 2019).reason == NO_FILING_FOR_YEAR
+    assert g.v("revenue", 2022).reason == NO_FILING_FOR_YEAR
+    assert calc("x", lambda a: a, g.v("revenue", 2019)).reason == "insufficient_history:revenue@2019"
+
+
+def test_the_first_and_last_covered_years_of_a_line_with_no_filing_are_a_short_history():
+    nf = C(None, reason=NO_FILING_FOR_YEAR)
+    lines = {"revenue": {2019: nf, 2020: nf, 2021: 12, 2022: nf},
+             "ebit": {2019: 1, 2020: 2, 2021: 3, 2022: 4}}  # this line covers the edge years
+    g = Grid(facts_of(lines, years=[2019, 2020, 2021, 2022]))
+    assert g.years == [2019, 2020, 2021, 2022]
+    assert g.v("revenue", 2019).reason == NO_FILING_FOR_YEAR  # the first covered year
+    assert g.v("revenue", 2020).reason == "filing_missing"  # in the middle
+    assert g.v("revenue", 2022).reason == NO_FILING_FOR_YEAR  # the last covered year
+
+
+def test_a_grid_with_no_covered_year_reads_every_year_as_a_short_history():
+    nf = C(None, reason=NO_FILING_FOR_YEAR)
+    g = Grid(facts_of({"revenue": {2019: nf, 2020: nf}}, years=[2019, 2020]))
+    assert g.years == []
+    assert g.v("revenue", 2020).reason == NO_FILING_FOR_YEAR

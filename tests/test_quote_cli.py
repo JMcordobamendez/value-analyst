@@ -1,13 +1,16 @@
 import json
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 
 import pytest
 from test_quote import KEY, PREMIUM, Net, av_daily, av_quote
 
+import valor.cli
 import valor.quote as market
 from valor.cli import main
+from valor.http import CachedFetcher
 from valor.store import Store
 
 from factories import seed_acme
@@ -23,10 +26,12 @@ def env(tmp_path):
 
 
 @pytest.fixture
-def online(env):
+def online(env, monkeypatch):
     """The same data directory, with the network allowed (the fake below), a key and the contact
     address that every online command demands (``build_context``); ``fetch`` is served by the
     seeded cache, so nothing leaves the machine."""
+    # the seeded cache keeps its date: on a later real day it would be stale and go to the real site
+    monkeypatch.setattr(valor.cli, "CachedFetcher", partial(CachedFetcher, today=lambda: date(2026, 10, 21)))
     return {**env, "VALOR_OFFLINE": "0", "VALOR_ALPHAVANTAGE_KEY": KEY,
             "VALOR_SEC_USER_AGENT": "Test Suite test@example.com"}  # online needs a contact
 

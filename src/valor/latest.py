@@ -45,9 +45,6 @@ SYNTHETIC_YEAR = 9999
 INTERIM_LABEL = "interim"
 # Closing cash of the previous year is not among the interim figures: not run, and said so.
 NEVER_CHECKED = "cf_cash_roll"
-# A figure the engine computed from an accounting identity (Walmart's gross profit) is not one the
-# report prints: it must not look filed.
-DERIVED_NOTE = "derived:identity"
 DEBT_LINES = ("st_debt", "lt_debt")
 DEBT_UNTAGGED = "debt_untagged_in_interim"
 
@@ -78,9 +75,9 @@ def _piece(fact: Fact, role: str, name: str | None = None) -> Val:
     val = from_fact(fact, name)
     if not val.inputs:
         return val
-    notes = (*val.notes, DERIVED_NOTE) if "derived" in fact.detail else val.notes
-    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",), notes=notes,
-                   detail={"sources": [_source(fact)]})
+    own = {"derived": fact.detail["derived"]} if "derived" in (fact.detail or {}) else {}
+    return replace(val, inputs=(f"{fact.line_item}@{role}{fact.fiscal_year}",),
+                   detail={"sources": [_source(fact)], **own})  # the line itself keeps its derivation
 
 
 def _source(fact: Fact) -> dict[str, Any]:
@@ -131,6 +128,16 @@ def _basis_difference(a: Fact, b: Fact) -> str | None:
         return f"concept:{a.concept}!={b.concept}"
     if a.unit != b.unit:
         return f"unit:{a.unit}!={b.unit}"
+    # a derived figure has no concept of its own (both None above): its basis is its components'
+    mine = (a.detail or {}).get("component_concepts")  # ``detail`` is None on a hand-built fact
+    theirs = (b.detail or {}).get("component_concepts")
+    if mine == theirs:
+        return None
+    if mine is None or theirs is None:  # recorded before the components were kept: cannot be told
+        return "components:not_recorded"
+    for name in sorted(mine.keys() | theirs.keys()):
+        if mine.get(name) != theirs.get(name):
+            return f"component:{name}:{mine.get(name)}!={theirs.get(name)}"
     return None
 
 
@@ -340,7 +347,7 @@ def _balance(facts: list[Fact], end: date, chart: Chart, ytd: int,
                      and f.period_end == end.isoformat() and f.detail.get("months") == ytd),
                     None) or last_year.get("interest_expense_debt")
     # An interest read from a total of finance costs (a judgement candidate) is evidence of debt
-    # interest as well: untagged debt is then a gap, not an assumed zero (see blocks.financial_debt).
+    # interest as well: untagged debt is then a gap, not an assumed zero (see blocks.debt_interest_reported).
     if interest is not None:
         extra.append(interest)
     tagged = {f.line_item for f in at if f.line_item in DEBT_LINES and f.value is not None}

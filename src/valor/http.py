@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import re
 import time
-from collections.abc import Callable
+from bisect import bisect_left
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 
@@ -47,10 +51,161 @@ def cache_key(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:40]
 
 
+# One rule for "this parameter is a secret", shared by the log filter and by `valor snapshot`. The
+# name is read after percent-decoding (``api_ke%79`` is ``api_key``), lower-cased and without ``_ . -``.
+# The FLOOR: any name that ends in ``key`` or ``token`` is a secret (``api_key``, ``x-api-key``,
+# ``subscription_key``, ``csrf_token``, ``x-functions-key``...), whoever invented it. On top of that, a
+# closed list of other words (``password``, ``secret``, ``sig``, ``signature``, ``auth``...).
+# A name is a run of name characters (a lone or malformed ``%`` ends it) followed by ``=``, or the part
+# of such a run before each ``%3D`` in it; a run may carry bracketed parts (``filter[api_key]=``,
+# ``token[]=``), and the name is a secret if its base or any part is. The text is read as it is and then
+# once per percent-decoding, up to ``_DECODINGS`` times: what any reading shows as a secret is hidden in
+# the text as written, up to the first delimiter (``& space " '``) that is one AS WRITTEN, never one
+# that only decoding shows. Out of scope, because no reading turns them into ``=``: HTML entities
+# (``&#61;``), ``%u003d``, a full-width ``=``, and the colon form ``api_key:S``.
+_NAME_RUN = re.compile(r"(?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+")
+_BRACKETS = re.compile(r"(?:\[[^\[\]=&\s\"']*\])+")
+_BRACKET_PART = re.compile(r"\[([^\[\]]*)\]")
+_ENCODED_EQUALS = re.compile(r"%3[dD]")
+_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
+_VALUE_END = re.compile(r"[&\s\"']")
+_DECODINGS = 4
+_SECRET_NAMES = frozenset({
+    "password", "passwd", "pwd", "secret", "clientsecret", "sig", "signature", "auth", "authorization",
+    "tokenid", "pass", "pw", "passphrase", "passcode", "jwt", "bearer", "sessionid", "credential",
+    "credentials", "otp"})
+_SECRET_ENDINGS = ("key", "token", "secret", "password", "signature")
+
+# Names that end in ``key`` or ``token`` and are no secret: sort keys and pagination cursors. Only
+# ``valor snapshot`` (the URL it prints and writes into the run file) may let them through, so a
+# page can still be told apart by them; the log filter has NO exceptions (hiding too much in a log
+# costs nothing). Lower-case, without ``_ . -``.
+BENIGN_PARAMETERS = frozenset({
+    "sortkey", "monkey", "pagetoken", "nextpagetoken", "continuationtoken", "cursortoken"})
+
+
+def _is_secret_name(raw_name: str, allow: frozenset[str]) -> bool:
+    decoded = unquote(raw_name)
+    last = re.split(r"[^A-Za-z0-9_.\-]", decoded)[-1]  # ``next%3Fkey`` is the parameter ``key``
+    name = re.sub(r"[_.\-]", "", last.lower())
+    if name in allow:
+        return False
+    return name in _SECRET_NAMES or name.endswith(_SECRET_ENDINGS)
+
+
+def _assignments(text: str) -> Iterator[tuple[list[str], int]]:
+    """``(names, start of its value)`` for every ``name=`` and ``name%3D`` in ``text``; ``names`` is the
+    name and, for ``name[a][b]=``, its bracketed parts too."""
+    for run in _NAME_RUN.finditer(text):
+        start, end = run.span()
+        for eq in _ENCODED_EQUALS.finditer(text, start, end):
+            yield [text[start:eq.start()]], eq.end()
+            start = eq.end()
+        if text.startswith("=", end):
+            yield [text[start:end]], end + 1
+        elif text.startswith("[", end) and (brackets := _BRACKETS.match(text, end)):
+            if text.startswith("=", brackets.end()):  # ``[...]%3D`` is read once decoded
+                parts = _BRACKET_PART.findall(text, end, brackets.end())
+                yield [text[start:end], *parts], brackets.end() + 1
+
+
+def _secret_values(text: str, allow: frozenset[str]) -> Iterator[int]:
+    """Where the value of every secret parameter in ``text`` starts."""
+    for names, after in _assignments(text):
+        if any(_is_secret_name(name, allow) for name in names):
+            yield after
+
+
+def _value_end(delimiters: list[int], start: int, length: int) -> int:
+    """The first delimiter as written at or after ``start`` (``delimiters`` is sorted)."""
+    i = bisect_left(delimiters, start)
+    return delimiters[i] if i < len(delimiters) else length
+
+
+def _decode(text: str, starts: list[int]) -> tuple[str, list[int]]:
+    """One percent-decoding of ``text`` (each ``%XX`` is one character), with, for each character of
+    the result, where it starts in the text as written."""
+    chars: list[str] = []
+    new_starts: list[int] = []
+    pos = 0
+    for m in _ESCAPE.finditer(text):
+        chars.append(text[pos:m.start()])
+        new_starts += starts[pos:m.start()]
+        chars.append(chr(int(m.group()[1:], 16)))
+        new_starts.append(starts[m.start()])
+        pos = m.end()
+    chars.append(text[pos:])
+    new_starts += starts[pos:]
+    return "".join(chars), new_starts
+
+
+def redact_url_secrets(text: str, *, allow: frozenset[str] = frozenset()) -> str:
+    """``text`` with the value of every parameter named like a secret replaced by ``<redacted>``,
+    wherever a URL appears in it (query, fragment, or inside another parameter's value), however many
+    times it is percent-encoded. ``allow`` are names (lower-case, without ``_ . -``) that are not to be
+    hidden; by default there are none. Where a reading after ``_DECODINGS`` decodings could still be
+    decoded again, everything from its first escape on is hidden: too deep to tell, so hide. Bracketed
+    names (``token[]=``, ``filter[api_key]=``) are read too. Out of scope: HTML entities (``&#61;``),
+    ``%u003d``, a full-width ``=`` and ``api_key:S``."""
+    delimiters = [m.start() for m in _VALUE_END.finditer(text)]  # once: a value never searches again
+    reading, starts = text, list(range(len(text)))
+    values = [after for after in _secret_values(text, allow) if after < len(text)]
+    for _ in range(_DECODINGS):
+        if not _ESCAPE.search(reading):
+            break
+        reading, starts = _decode(reading, starts)
+        values += [starts[a] for a in _secret_values(reading, allow) if a < len(reading)]
+    spans = [(start, end) for start in values if (end := _value_end(delimiters, start, len(text))) > start]
+    deeper = _ESCAPE.search(reading)  # still escaped after the last decoding: too deep to tell, hide
+    if deeper:
+        spans.append((starts[deeper.start()], len(text)))
+    merged: list[list[int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    out: list[str] = []
+    pos = 0
+    for start, end in merged:
+        out += [text[pos:start], "<redacted>"]
+        pos = end
+    out.append(text[pos:])
+    return "".join(out)
+
+
+class RedactingFilter(logging.Filter):
+    """httpx logs the full URL of every request at INFO, and the Alpha Vantage URL carries the key in
+    its query. Whatever the level somebody sets, the value of a parameter whose name ends in ``key`` or
+    ``token`` (``sortkey`` and ``pageToken`` too: no exceptions here), or is ``password``, ``secret``,
+    ``sig``, ``signature``, ``auth``..., is hidden, also percent-encoded however many times (``%3D``,
+    ``%253D``, ``api_ke%79``), and so is anything that looks like an e-mail. Other parameter names are
+    not recognised."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = redact(redact_url_secrets(record.getMessage()), [])
+        record.args = ()
+        return True
+
+
+def silence_http_logging() -> None:
+    """Keep httpx and httpcore at WARNING and put the redacting filter on httpx (once). It overrides
+    any other level the application set for those two libraries, at import and at every request."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    log = logging.getLogger("httpx")
+    if not any(isinstance(f, RedactingFilter) for f in log.filters):
+        log.addFilter(RedactingFilter())
+
+
+silence_http_logging()
+
+
 def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
+    silence_http_logging()  # somebody may have lowered the level since the import
     try:
         r = httpx.get(url, headers=headers, timeout=60.0, follow_redirects=True)
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
         raise FetchError(redact(f"{url}: {exc}", [headers.get("User-Agent")])) from exc
     return r.status_code, r.content
 
