@@ -1,0 +1,915 @@
+# Review package: d962b83..e49009c
+
+## Commits
+e49009c fix(report): strip comments from the whole note before printing, harden render-pdf output
+
+## Files changed
+ src/valor/cli.py             |  15 +++-
+ src/valor/pdfreport.py       |  77 +++++++++++++++----
+ src/valor/runfile.py         |  32 +++++---
+ tests/test_pdfreport.py      | 102 +++++++++++++++++++++++++
+ tests/test_render_pdf_cli.py |  60 ++++++++++++++-
+ tests/test_runfile_bytes.py  |  47 ++++++++++++
+ tools/mutations.toml         | 178 ++++++++++++++++++++++++++++++++++++++-----
+ 7 files changed, 461 insertions(+), 50 deletions(-)
+
+## Diff
+diff --git a/src/valor/cli.py b/src/valor/cli.py
+index 09d2d6d..dbea403 100644
+--- a/src/valor/cli.py
++++ b/src/valor/cli.py
+@@ -756,51 +756,58 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
+         registered = register(load_run(run_path), entry)
+         write_json(run_path, registered)
+     _emit({**next(s for s in registered["snapshots"] if s["id"] == entry["id"]), "run": str(run_path)})
+ 
+ 
+ def _checked(run_path: Path, text: str) -> None:
+     """The gate of the PDF: the note in hand is the one ``check-note`` passed."""
+     saved = check_path(run_path)
+     try:
+         result = json.loads(saved.read_text(encoding="utf-8"))
+-    except (OSError, ValueError):
++    except (OSError, ValueError, RecursionError):  # not JSON, or nested past what the parser reads
+         result = None
+     if not isinstance(result, dict) or result.get("format") != CHECK_FORMAT:
+         raise CliError("note_not_checked", f"{saved} is missing or is not a check result: run "
+                        "`valor check-note <note> <run>` first")
+-    if not result.get("ok"):
++    if result.get("ok") is not True:  # JSON true and nothing else: "false" and 1 are not a pass
+         raise CliError("note_not_checked", f"the last check-note of this run failed ({saved}): fix the "
+                        "note, run check-note again and print only when it passes")
+     if result.get("note_sha256") != note_hash(text):
+         raise CliError("note_changed_since_check", "the note is not the one check-note passed (its hash "
+                        "differs): run check-note again before printing")
+     if result.get("run_sha256") != sha256_file(run_path):
+         raise CliError("run_changed_since_check", "the run file is not the one check-note checked the "
+                        "note against (its hash differs, as after a new `report-tables --run` or a "
+                        "`snapshot`): run check-note again before printing")
+ 
+ 
+ def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
+     """Print the note as a PDF beside it, only if it is the one ``check-note`` passed. The result
+     says where the tables landed, so the skill can look at the pages; ``check-pdf`` decides."""
+     note, run_path = Path(args.note), Path(args.run)
+     run = load_run(run_path)
+     text = _read_text(note, "the note")
++    target = note.with_suffix(".pdf")
++    if target.resolve() == note.resolve():
++        raise CliError("output_is_note", f"{note} would be replaced by its own PDF: give the note a "
++                       "name that does not end in .pdf")
++    verdict = target.with_name(target.stem + ".pdfcheck.json")
++    # A PDF (and the verdict on it) from an earlier print never stays beside a note that is refused,
++    # and the verdict never outlives the PDF it judged.
++    target.unlink(missing_ok=True)
++    verdict.unlink(missing_ok=True)
+     _checked(run_path, text)
+     try:
+         pdf = render_pdf(text, run)
+     except PdfError as exc:
+         raise CliError(exc.code, str(exc)) from exc
+-    target = note.with_suffix(".pdf")
+     write_bytes(target, pdf)
+-    target.with_name(target.stem + ".pdfcheck.json").unlink(missing_ok=True)  # it judged the old PDF
+     pages = read_page_map(pdf)
+     _emit({"pdf": str(target), "pages": pages.pages, "landscape_pages": list(pages.landscape),
+            "tables": {name: pages.page_of("T", name, "start") for name in pages.tables()},
+            "note_sha256": pages.note_sha256})
+ 
+ 
+ def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
+     """Check every number of a rendered note against the run (spec, "Note check"). The result is
+     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
+     when it does not, with the findings in the JSON line."""
+diff --git a/src/valor/pdfreport.py b/src/valor/pdfreport.py
+index d6e25dd..48e6670 100644
+--- a/src/valor/pdfreport.py
++++ b/src/valor/pdfreport.py
+@@ -17,57 +17,62 @@ reads it back:
+ * the hash of the note travels in the PDF's keywords, so ``check-pdf`` can tell the PDF was made from
+   the note the check saw.
+ """
+ 
+ from __future__ import annotations
+ 
+ import html
+ import re
+ from dataclasses import dataclass
+ from pathlib import Path
+-from typing import Any
+-
+-from markdown_it import MarkdownIt
++from typing import TYPE_CHECKING, Any
+ 
+ from valor import __version__
+ from valor.marks import LEGEND
+ from valor.notecheck import note_hash
+ from valor.notes import TABLE_BLOCK
+ 
++if TYPE_CHECKING:
++    from markdown_it import MarkdownIt
++
+ FONT_DIR = Path(__file__).parent / "data" / "fonts"
+ WIDE_COLUMNS = 8  # a table with this many columns or more (label + seven years) goes landscape
+ WIDE_TABLE_PT = 7  # their type size: a landscape page holds 43 lines of it (see report.BLOCK_BUDGET)
+ LONG_WORD = 30  # a word this long, with no digit in it, may break anywhere: no column can hold it
+ CELL = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>")
+ HASH_KEY = "valor-note-sha256="
+ MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
++FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+ HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+ TRAILING_HEADINGS = re.compile(r"(?:<h[1-6]>.*?</h[1-6]>\s*)+\Z", re.S)
+ COMMENT = re.compile(r"<!--.*?-->", re.S)
+ TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
+ TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
+ 
+ 
+ class PdfError(Exception):
+     """The note cannot be printed; ``code`` is the vocabulary of the JSON error."""
+ 
+     def __init__(self, code: str, message: str):
+         super().__init__(message)
+         self.code = code
+ 
+ 
+ def marker(kind: str, name: str, edge: str) -> str:
+     return f'<span class="anchor">⟦{kind}:{name}:{edge}⟧</span>'
+ 
+ 
+ def css_string(text: str) -> str:
+-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
++    """``text`` as a CSS string that cannot end early: quotes, backslashes, line ends and ``<`` (so
++    that no ``</style>`` can be written in it) are escaped."""
++    out = text.replace("\\", "\\\\").replace('"', '\\"').replace("<", "\\3C ")
++    return '"' + re.sub(r"[\r\n\f]", " ", out) + '"'
+ 
+ 
+ def stylesheet(run: dict[str, Any], footer_date: str) -> str:
+     left = f"{run['company']}" + (f" ({run['ticker']})" if run.get("ticker") else "")
+     return f"""
+ @font-face {{ font-family: "ValorSans"; src: url("{(FONT_DIR / 'DejaVuSans.ttf').as_uri()}"); }}
+ @font-face {{ font-family: "ValorSans"; font-weight: bold;
+               src: url("{(FONT_DIR / 'DejaVuSans-Bold.ttf').as_uri()}"); }}
+ @page {{ size: A4; margin: 18mm 16mm 20mm 16mm;
+         @bottom-left {{ content: {css_string(left)}; font: 7.5pt "ValorSans"; color: #555; }}
+@@ -101,34 +106,69 @@ th {{ border-bottom: 0.8pt solid #444; text-align: left; }}
+ div.tbl ul {{ margin: 3pt 0 0; padding-left: 10pt; font-size: 7pt; line-height: 1.2; color: #333; }}
+ main > div.port {{ page: port; }}
+ """
+ 
+ 
+ def _md() -> MarkdownIt:
+     """The Markdown of the note: CommonMark with tables, and nothing that shows what ``check-note`` did
+     not read. Raw HTML is off; a picture (``![](url)``) is not drawn, because a number painted in it
+     would be one nobody read; an entity (``&#x34;``) is not decoded, because it could write a digit
+     that the tokenizer did not see. Both come out as the text that was typed."""
++    from markdown_it import MarkdownIt  # 0.25 s: the commands that do not print never load it
++
+     return MarkdownIt("commonmark", {"html": False}).enable("table").disable(["image", "entity"])
+ 
+ 
+ def url_fetcher():
+-    """The PDF reads files (the bundled fonts of its stylesheet) and takes nothing from the network."""
++    """The PDF reads the two bundled fonts of its stylesheet, by their exact addresses, and nothing
++    else: no other ``file:`` URL, no network."""
+     from weasyprint.urls import URLFetcher
+ 
+-    return URLFetcher(allowed_protocols=("file",))
++    allowed = {(FONT_DIR / name).as_uri() for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")}
++
++    class FontsOnly(URLFetcher):
++        def fetch(self, url, headers=None):
++            if url not in allowed:
++                raise ValueError(f"the PDF fetches nothing but its own fonts: {url}")
++            return super().fetch(url, headers)
++
++    return FontsOnly(allowed_protocols=("file",))
++
++
++def strip_comments(text: str) -> str:
++    """The note without its HTML comments, as ``check-note`` reads it: the table blocks (the engine's
++    ``<!-- valor-table:NAME -->`` ... ``<!-- /valor-table:NAME -->``) are set aside first, then each
++    comment runs from its ``<!--`` to the first ``-->``, so a comment may cross a table block and takes
++    it with it. What is left of ``<!--valor:...-->120 M USD ✓<!--/valor-->`` is the text between its
++    two comments. A ``<!--`` that is never closed raises ``PdfError("unclosed_comment")``: the rest of
++    the note would be invisible to a reader of the source and visible on the page. Applying it twice
++    gives the same text. The printer uses only this to drop comments, from the whole note, before it
++    cuts it into summary, report and tables."""
++    live = list(text)
++    for block in TABLE_BLOCK.finditer(text):
++        for i in range(block.start(), block.end()):
++            live[i] = " "
++    blanked = "".join(live)
++    out, last = [], 0
++    for comment in COMMENT.finditer(blanked):
++        out.append(text[last:comment.start()])
++        last = comment.end()
++    out.append(text[last:])
++    if "<!--" in COMMENT.sub("", blanked):
++        raise PdfError("unclosed_comment", "the note has a comment (<!--) that is never closed (-->): "
++                       "close it or remove it before printing")
++    return "".join(out)
+ 
+ 
+ def prose_html(markdown: str) -> str:
+-    """A piece of the note as HTML. The comments go, and with them the two that make an anchor, so what
+-    is left of ``<!--valor:...-->120 M USD ✓<!--/valor-->`` is the text between them."""
+-    return _md().render(COMMENT.sub("", markdown))
++    """A piece of the note as HTML (the comments are already gone: ``strip_comments``)."""
++    return _md().render(markdown)
+ 
+ 
+ def columns_of(block: str) -> int:
+     for line in block.splitlines():
+         if line.startswith("|"):
+             return len(line.strip().strip("|").split("|"))
+     return 0
+ 
+ 
+ def mark_long_cells(rendered: str) -> str:
+@@ -206,27 +246,34 @@ def body_html(text: str, *, allow_wide: bool, lead: str = "") -> str:
+     return "".join(f'<div class="{orientation}">{chunk}</div>' for orientation, chunk in runs)
+ 
+ 
+ def title_of(line: str) -> str:
+     return re.sub(r"^[\d.\s)-]+", "", re.sub(r"[*_`]", "", line)).strip().casefold()
+ 
+ 
+ def split_summary(text: str) -> tuple[str, str]:
+     """``(summary, report)``: the note up to the end of its «Resumen» section, and the rest. The
+     headings inside a table block are not headings of the note."""
+-    lines = text.split("\n")
+-    inside, start, level, end = False, None, 0, len(lines)
++    lines = strip_comments(text).split("\n")
++    inside, fence, start, level, end = False, None, None, 0, len(lines)
+     for i, line in enumerate(lines):
+-        if TABLE_OPEN.match(line):
++        if fence is not None:  # inside a fenced code block: it ends on a line of the same fence
++            closing = FENCE.match(line)
++            if closing and closing[1][0] == fence[0] and len(closing[1]) >= len(fence) \
++                    and not closing[2].strip():
++                fence = None
++        elif TABLE_OPEN.match(line):
+             inside = True
+         elif TABLE_CLOSE.match(line):
+             inside = False
++        elif not inside and (f := FENCE.match(line)):
++            fence = f[1]
+         elif not inside and (m := HEADING.match(line)):
+             if start is None:
+                 if title_of(m[2]) == "resumen":
+                     start, level = i, len(m[1])
+             elif len(m[1]) <= level:
+                 end = i
+                 break
+     if start is None:
+         raise PdfError("note_without_summary", "the note has no «Resumen» section: its first section "
+                        "is the summary, pages 1-2 of the report")
+@@ -234,21 +281,25 @@ def split_summary(text: str) -> tuple[str, str]:
+ 
+ 
+ def legend_html() -> str:
+     items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in LEGEND.items())
+     return f'<div class="legend"><b>Marcas.</b> {items}</div>'
+ 
+ 
+ def build_html(text: str, run: dict[str, Any]) -> str:
+     if not text.strip():
+         raise PdfError("empty_note", "the note is empty")
+-    summary, report = split_summary(text)
++    if "⟦T:" in text or "⟦S:" in text:
++        raise PdfError("reserved_marker", "the note contains ⟦T: or ⟦S:, the marks the PDF writes to say "
++                       "where things landed: remove them")
++    shown = strip_comments(text)
++    summary, report = split_summary(shown)
+     if not report.strip():
+         raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")
+     title = f"{run['company']} ({run['ticker']}) {run['as_of']}" if run.get("ticker") else \
+         f"{run['company']} {run['as_of']}"
+     css = stylesheet(run, f"datos a {run['as_of']}")
+     return (f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
+             f'<meta name="keywords" content="{HASH_KEY}{note_hash(text)}">'
+             f'<meta name="generator" content="valor {__version__}"><style>{css}</style></head><body>'
+             f'<section class="summary">{marker("S", "summary", "start")}'
+             f'{body_html(summary, allow_wide=False)}{legend_html()}{marker("S", "summary", "end")}</section>'
+diff --git a/src/valor/runfile.py b/src/valor/runfile.py
+index 6ff2031..883d933 100644
+--- a/src/valor/runfile.py
++++ b/src/valor/runfile.py
+@@ -58,49 +58,61 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
+               params: dict[str, Any], order: list[str], tables: dict[str, str],
+               references: dict[str, dict[str, Any]], documents: list[dict[str, Any]],
+               snapshots: list[dict[str, Any]], engine: str) -> dict[str, Any]:
+     return {"format": RUN_FORMAT, "engine": engine, "company": company, "ticker": ticker,
+             "company_id": company_id, "as_of": as_of, "params": params, "order": order,
+             "required": [name for name in REQUIRED_TABLES if name in tables],
+             "tables": tables, "references": references, "documents": documents,
+             "snapshots": snapshots}
+ 
+ 
++def _give_mode(path: Path, tmp: Path) -> None:
++    if path.exists():
++        shutil.copymode(path, tmp)
++    else:  # mkstemp makes it private; a new file gets the mode any other file would
++        mask = os.umask(0)
++        os.umask(mask)
++        tmp.chmod(0o666 & ~mask)
++
++
+ def write_text(path: Path, text: str) -> None:
+     """Whole or not at all: a reader never sees half a file. A symlink is followed (the file it
+     points to is the one that changes) and the file keeps its mode. The temporary file has a name
+     of its own, so two writes to one path do not meet, and none is left behind if the write fails."""
+     path = path.resolve()
+     path.parent.mkdir(parents=True, exist_ok=True)
+     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+     tmp = Path(name)
+     try:
+         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+             handle.write(text)
+-        if path.exists():
+-            shutil.copymode(path, tmp)
+-        else:  # mkstemp makes it private; a new file gets the mode any other file would
+-            mask = os.umask(0)
+-            os.umask(mask)
+-            tmp.chmod(0o666 & ~mask)
++        _give_mode(path, tmp)
+         os.replace(tmp, path)
+     except BaseException:
+         tmp.unlink(missing_ok=True)
+         raise
+ 
+ 
+ def write_bytes(path: Path, data: bytes) -> None:
+-    """Whole or not at all, for a file that is not text (the PDF)."""
++    """Whole or not at all, for a file that is not text (the PDF): a temporary of its own beside it
++    (created new, never through a link), then ``os.replace``; none is left behind if it fails."""
+     path.parent.mkdir(parents=True, exist_ok=True)
+-    tmp = path.with_name(path.name + ".tmp")
+-    tmp.write_bytes(data)
+-    os.replace(tmp, path)
++    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
++    tmp = Path(name)
++    try:
++        with os.fdopen(fd, "wb") as handle:
++            handle.write(data)
++        _give_mode(path, tmp)
++        os.replace(tmp, path)
++    except BaseException:
++        tmp.unlink(missing_ok=True)
++        raise
+ 
+ 
+ def write_json(path: Path, payload: object) -> None:
+     write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+ 
+ 
+ def load_run(path: Path) -> dict[str, Any]:
+     try:
+         run = json.loads(path.read_text(encoding="utf-8"))
+     except OSError as exc:
+diff --git a/tests/test_pdfreport.py b/tests/test_pdfreport.py
+index d66d3e6..c082aa2 100644
+--- a/tests/test_pdfreport.py
++++ b/tests/test_pdfreport.py
+@@ -266,10 +266,112 @@ def test_the_hash_is_found_among_other_keywords_and_absent_when_there_is_none():
+     assert note_hash_of(None) is None
+ 
+ 
+ def test_a_font_that_is_not_embedded_is_seen_as_such():
+     import pymupdf
+ 
+     doc = pymupdf.open()
+     doc.new_page().insert_text((72, 72), "sin fuente propia", fontname="helv")
+     assert read_page_map(doc.tobytes()).fonts_embedded is False
+     assert read_page_map(doc.tobytes()).pages == 1 and read_page_map(doc.tobytes()).anchors == {}
++
++
++# ---- round 1 of the review: comments, markers, fetcher, summary -------------------------------
++
++
++def test_a_comment_that_crosses_a_table_block_is_removed_with_the_table_and_its_digits():
++    from valor.pdfreport import strip_comments
++    text = note("Antes.\n\n<!-- nota privada con 99,9 M USD\n\n" + block("t", 2) + "\n\nfin -->\n\nDespués.")
++    stripped = strip_comments(text)
++    assert "99,9" not in stripped and "valor-table" not in stripped
++    assert "Antes." in stripped and "Después." in stripped
++    assert "99,9" not in build_html(text, RUN)
++
++
++def test_a_comment_that_crosses_the_summary_report_boundary_prints_nothing_of_it():
++    text = ("# Acme\n\n## Resumen\n\nTexto. <!-- borrador con 66,6 M USD\n\n## Informe\n\n"
++            "fin --> Fin del resumen.\n\n## Informe\n\nResto del informe.\n")
++    html = build_html(text, RUN)
++    assert "66,6" not in html and "borrador" not in html and "Resto del informe." in html
++    assert "Fin del resumen." in html
++
++
++def test_a_comment_without_its_closing_mark_is_refused_not_printed():
++    from valor.pdfreport import strip_comments
++    for text in (note("Hola <!-- 77,7 M USD sin cierre"), note("a <!-- b --> c <!-- d")):
++        with pytest.raises(PdfError) as raised:
++            strip_comments(text)
++        assert raised.value.code == "unclosed_comment"
++        with pytest.raises(PdfError):
++            build_html(text, RUN)
++
++
++def test_strip_comments_keeps_the_table_blocks_that_are_not_inside_a_comment():
++    from valor.pdfreport import strip_comments
++    text = note("Va <!-- fuera --> bien.\n\n" + block("t", 2))
++    stripped = strip_comments(text)
++    assert "<!-- valor-table:t -->" in stripped and "fuera" not in stripped
++    assert strip_comments(stripped) == stripped
++
++
++def test_a_literal_table_marker_in_the_note_is_refused_because_it_would_forge_an_anchor():
++    for forged in ("⟦T:t:start⟧ ⟦T:t:end⟧", "⟦S:report:start⟧"):
++        with pytest.raises(PdfError) as raised:
++            build_html(note(forged), RUN)
++        assert raised.value.code == "reserved_marker"
++
++
++def test_the_summary_ignores_headings_inside_comments_and_code_blocks():
++    text = ("# Acme\n\n<!--\n## Resumen\nviejo\n-->\n\n## Resumen\n\nbueno\n\n```\n## Ejemplo\n```\n\n"
++            "~~~~\n## Otro\n~~~\n## aún dentro\n~~~~\n\nfin del resumen\n\n## Informe\n\ncuerpo\n")
++    summary, report = split_summary(text)
++    assert "bueno" in summary and "fin del resumen" in summary and "aún dentro" in summary
++    assert "viejo" not in summary and report.startswith("## Informe")
++
++
++def test_the_fetcher_serves_only_the_two_bundled_fonts():
++    from valor.pdfreport import FONT_DIR, url_fetcher
++    for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"):
++        assert url_fetcher().fetch((FONT_DIR / name).as_uri()) is not None
++    for url in ("file:///etc/hostname", (FONT_DIR / "LICENSE").as_uri(),
++                (FONT_DIR / ".." / "fonts" / "DejaVuSans.ttf").as_uri() + "x",
++                "http://127.0.0.1:9/x", "data:text/plain,hi"):
++        with pytest.raises(ValueError):
++            url_fetcher().fetch(url)
++
++
++def test_a_company_name_cannot_break_out_of_the_stylesheet_or_fetch_a_file(monkeypatch):
++    from weasyprint.urls import URLFetcher
++    seen = []
++
++    class Spy(pdfreport.url_fetcher().__class__):
++        def fetch(self, url, headers=None):
++            seen.append(url)
++            return super().fetch(url, headers)
++
++    monkeypatch.setattr(pdfreport, "url_fetcher", lambda: Spy())
++    assert isinstance(Spy(), URLFetcher)
++    run = {**RUN, "company": 'A"B\\C</style><img src=file:///etc/hostname>'}
++    html = build_html(note("Texto."), run)
++    assert "</style><img" not in html and "<img" not in html.split("</style>")[1]
++    pdf = render_pdf(note("Texto."), run)
++    assert seen and all(url.rsplit("/", 1)[-1] in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf") for url in seen)
++    import pymupdf
++    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
++        assert 'A"B\\C</style><img src=file:///etc/hostname>' in doc[0].get_text().replace("\n", "")
++        assert not doc[0].get_images()
++
++
++def test_the_title_and_the_footer_are_escaped():
++    html = build_html(note("Texto."), {**RUN, "company": "A&B <i>"})
++    assert "<title>A&amp;B &lt;i&gt; (ACM) 2026-10-22</title>" in html
++
++
++def test_the_first_appearance_of_a_marker_is_the_page_it_is_on():
++    import pymupdf
++    doc = pymupdf.open()
++    for _ in range(2):
++        doc.new_page().insert_text((72, 72), "⟦T:t:start⟧", fontname="dv",
++                                   fontfile=str(pdfreport.FONT_DIR / "DejaVuSans.ttf"))
++    pdf = doc.tobytes()
++    doc.close()
++    assert read_page_map(pdf).anchors[("T", "t", "start")] == 1
+diff --git a/tests/test_render_pdf_cli.py b/tests/test_render_pdf_cli.py
+index 8d5b819..53c583a 100644
+--- a/tests/test_render_pdf_cli.py
++++ b/tests/test_render_pdf_cli.py
+@@ -136,14 +136,70 @@ def test_an_empty_note_never_reaches_the_printer(aapl_world, tmp_path, capsys):
+     assert raised.value.code == "empty_note"
+ 
+ 
+ def test_a_run_file_that_is_not_one_is_an_error(aapl_world, tmp_path, capsys):
+     note, run = prepare(aapl_world, tmp_path)
+     run.write_text("{}", encoding="utf-8")
+     assert render(note, run, tmp_path, capsys)[1]["error"] == "run_file"
+ 
+ 
+ def test_the_heavy_libraries_load_only_when_a_pdf_is_made():
+-    code = ("import sys, valor.cli; print('weasyprint' in sys.modules, 'pymupdf' in sys.modules)")
++    code = ("import sys, valor.cli; "
++            "print(*(m in sys.modules for m in ('weasyprint', 'pymupdf', 'markdown_it')))")
+     here = {**os.environ, "PYTHONPATH": str(Path(valor.__file__).parents[1])}
+     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, env=here)
+-    assert done.stdout.split() == ["False", "False"]
++    assert done.stdout.split() == ["False", "False", "False"]
++
++
++# ---- round 1 of the review: the gate, the output path, the stale PDF --------------------------
++
++
++def forge_check(run, **change):
++    saved = run.with_name(run.stem + ".check.json")
++    result = json.loads(saved.read_text(encoding="utf-8"))
++    result.update(change)
++    saved.write_text(json.dumps(result), encoding="utf-8")
++
++
++@pytest.mark.parametrize("ok", ["false", "no", 1, [0], {"a": 1}, None])
++def test_only_a_json_true_opens_the_gate(aapl_world, tmp_path, capsys, ok):
++    note, run = prepare(aapl_world, tmp_path)
++    forge_check(run, ok=ok)
++    code, out = render(note, run, tmp_path, capsys)
++    assert code == 1 and out["error"] == "note_not_checked" and not note.with_suffix(".pdf").exists()
++
++
++def test_a_check_result_of_another_format_with_the_right_hashes_is_not_one(aapl_world, tmp_path, capsys):
++    note, run = prepare(aapl_world, tmp_path)
++    forge_check(run, format="other")
++    assert render(note, run, tmp_path, capsys)[1]["error"] == "note_not_checked"
++
++
++@pytest.mark.parametrize("content", [pytest.param("{no json", id="broken"),
++                                     pytest.param("[" * 100000, id="deep"), pytest.param("", id="empty")])
++def test_a_check_result_that_is_not_json_is_the_same_as_none(aapl_world, tmp_path, capsys, content):
++    note, run = prepare(aapl_world, tmp_path)
++    run.with_name(run.stem + ".check.json").write_text(content, encoding="utf-8")
++    assert render(note, run, tmp_path, capsys)[1]["error"] == "note_not_checked"
++
++
++def test_the_pdf_never_replaces_the_note_itself(aapl_world, tmp_path, capsys):
++    note = tmp_path / "x.pdf"
++    note.write_text(full_note(aapl_world), encoding="utf-8")
++    run = aapl_world.copy_to(tmp_path)
++    assert main(["render-note", str(note), str(run)], env=env(tmp_path)) == 0
++    assert main(["check-note", str(note), str(run)], env=env(tmp_path)) == 0
++    before = note.read_bytes()
++    code, out = render(note, run, tmp_path, capsys)
++    assert code == 1 and out["error"] == "output_is_note" and note.read_bytes() == before
++
++
++def test_a_refused_reprint_leaves_neither_the_old_pdf_nor_its_verdict(aapl_world, tmp_path, capsys):
++    note, run = prepare(aapl_world, tmp_path)
++    assert render(note, run, tmp_path, capsys)[0] == 0
++    pdf, verdict = note.with_suffix(".pdf"), note.with_name(note.stem + ".pdfcheck.json")
++    verdict.write_text('{"ok": true}', encoding="utf-8")
++    note.write_text(note.read_text(encoding="utf-8") + "\nUna frase más.\n", encoding="utf-8")
++    code, out = render(note, run, tmp_path, capsys)
++    assert code == 1 and out["error"] == "note_changed_since_check"
++    assert not pdf.exists() and not verdict.exists()
++
+diff --git a/tests/test_runfile_bytes.py b/tests/test_runfile_bytes.py
+new file mode 100644
+index 0000000..f97a6b8
+--- /dev/null
++++ b/tests/test_runfile_bytes.py
+@@ -0,0 +1,47 @@
++"""``write_bytes``: whole or not at all, never through a name an attacker can guess."""
++
++import os
++import stat
++
++import pytest
++
++from valor.runfile import write_bytes
++
++
++def test_a_link_at_the_old_temporary_name_is_not_followed(tmp_path):
++    victim = tmp_path / "victim.txt"
++    victim.write_text("mine", encoding="utf-8")
++    (tmp_path / "n.pdf.tmp").symlink_to(victim)
++    write_bytes(tmp_path / "n.pdf", b"%PDF")
++    assert victim.read_text(encoding="utf-8") == "mine" and (tmp_path / "n.pdf").read_bytes() == b"%PDF"
++
++
++def test_a_failed_replace_leaves_the_old_file_and_no_temporary(tmp_path, monkeypatch):
++    target = tmp_path / "n.pdf"
++    target.write_bytes(b"old")
++
++    def refuse(src, dst):
++        raise OSError(28, "No space left on device")
++
++    monkeypatch.setattr(os, "replace", refuse)
++    with pytest.raises(OSError):
++        write_bytes(target, b"new")
++    assert target.read_bytes() == b"old" and sorted(p.name for p in tmp_path.iterdir()) == ["n.pdf"]
++
++
++def test_the_temporary_is_in_the_same_folder_and_the_mode_follows_the_target(tmp_path):
++    seen = []
++    real = os.replace
++    os.replace = lambda s, d: (seen.append(s), real(s, d))[1]
++    try:
++        target = tmp_path / "n.pdf"
++        write_bytes(target, b"1")
++        mask = os.umask(0)
++        os.umask(mask)
++        assert stat.S_IMODE(target.stat().st_mode) == 0o666 & ~mask
++        target.chmod(0o640)
++        write_bytes(target, b"2")
++    finally:
++        os.replace = real
++    assert stat.S_IMODE(target.stat().st_mode) == 0o640 and target.read_bytes() == b"2"
++    assert all(os.path.dirname(s) == str(tmp_path) for s in seen) and len(set(seen)) == 2
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index 3532da0..20adeda 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -7114,22 +7114,22 @@ note = "a symlink is replaced by a file"
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+ old = "        shutil.copymode(path, tmp)"
+ new = "        pass"
+ tests = ["tests/test_note_cli.py", "tests/test_run_cli.py"]
+ note = "the file loses its mode"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+-old = "        os.replace(tmp, path)"
+-new = "        path.write_text(text, encoding=\"utf-8\", newline=\"\")"
++old = "            handle.write(text)\n        _give_mode(path, tmp)\n        os.replace(tmp, path)"
++new = "            handle.write(text)\n        _give_mode(path, tmp)\n        path.write_text(text, encoding=\"utf-8\", newline=\"\")"
+ tests = ["tests/test_run_cli.py"]
+ note = "the file is written in place, not whole or not at all"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+ old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
+ new = "NOTE_KEYS = {\"tables\": dict, \"order\": list}"
+ tests = ["tests/test_note_cli.py"]
+ note = "a run file without references is accepted"
+@@ -7714,22 +7714,22 @@ note = "a JSON of another format loads as a run"
+ task = "p3-9"
+ file = "src/valor/runfile.py"
+ old = "if not isinstance(snapshots, list) or not all(isinstance(item, dict) for item in snapshots):"
+ new = "if not snapshots and False:"
+ tests = ["tests/test_run_cli.py"]
+ note = "a string of snapshots is exploded into characters"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/runfile.py"
+-old = "    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise"
+-new = "    except BaseException:\n        raise"
++old = "    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise\n\n\ndef write_bytes"
++new = "    except BaseException:\n        raise\n\n\ndef write_bytes"
+ tests = ["tests/test_run_cli.py"]
+ note = "a failed write leaves its temp file behind"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/cli.py"
+ old = "\"lynch\": args.lynch, \"min_revenue_eur\""
+ new = "\"lynch\": None, \"min_revenue_eur\""
+ tests = ["tests/test_run_cli.py"]
+ note = "the run forgets the Lynch category it was run with"
+@@ -8130,21 +8130,21 @@ note = "a hash after a comma is not found"
+ task = "p3-14"
+ file = "src/valor/cli.py"
+ old = "if result.get(\"note_sha256\") != note_hash(text):"
+ new = "if False:"
+ tests = ["tests/test_render_pdf_cli.py"]
+ note = "a note edited after its check is printed"
+ 
+ [[mutation]]
+ task = "p3-14"
+ file = "src/valor/cli.py"
+-old = "    if not result.get(\"ok\"):\n        raise CliError(\"note_not_checked\""
++old = "    if result.get(\"ok\") is not True:  # JSON true and nothing else: \"false\" and 1 are not a pass\n        raise CliError(\"note_not_checked\""
+ new = "    if False:\n        raise CliError(\"note_not_checked\""
+ tests = ["tests/test_render_pdf_cli.py"]
+ note = "a note whose check failed is printed"
+ 
+ [[mutation]]
+ task = "p3-14"
+ file = "src/valor/cli.py"
+ old = "target = note.with_suffix(\".pdf\")"
+ new = "target = note.with_name(\"report.pdf\")"
+ tests = ["tests/test_render_pdf_cli.py"]
+@@ -8167,28 +8167,20 @@ tests = ["tests/test_pdfreport.py"]
+ note = "a picture of the note is drawn in the PDF"
+ 
+ [[mutation]]
+ task = "p3-14"
+ file = "src/valor/pdfreport.py"
+ old = ".enable(\"table\").disable([\"image\", \"entity\"])"
+ new = ".enable(\"table\").disable([\"image\"])"
+ tests = ["tests/test_pdfreport.py"]
+ note = "a numeric entity of the note is decoded in the PDF"
+ 
+-[[mutation]]
+-task = "p3-14"
+-file = "src/valor/pdfreport.py"
+-old = "URLFetcher(allowed_protocols=(\"file\",))"
+-new = "URLFetcher()"
+-tests = ["tests/test_pdfreport.py"]
+-note = "the PDF may fetch from the network"
+-
+ [[mutation]]
+ task = "p3-14"
+ file = "src/valor/pdfreport.py"
+ old = ", url_fetcher=url_fetcher()"
+ new = ""
+ tests = ["tests/test_pdfreport.py"]
+ note = "the PDF is made with the default fetcher"
+ 
+ [[mutation]]
+ task = "p3-14"
+@@ -8207,28 +8199,20 @@ tests = ["tests/test_pdfreport.py"]
+ note = "the key of an override is not long enough to be allowed to break"
+ 
+ [[mutation]]
+ task = "p3-14"
+ file = "src/valor/pdfreport.py"
+ old = "        if any(len(word) >= LONG_WORD and not re.search(r\"\\d\", word) for word in words):\n"
+ new = "        if True:\n"
+ tests = ["tests/test_pdfreport.py"]
+ note = "every cell may break its words, the figures of the narrow ones too"
+ 
+-[[mutation]]
+-task = "p3-14"
+-file = "src/valor/cli.py"
+-old = "    target.with_name(target.stem + \".pdfcheck.json\").unlink(missing_ok=True)  # it judged the old PDF\n"
+-new = ""
+-tests = ["tests/test_render_pdf_cli.py"]
+-note = "the verdict on a PDF outlives the PDF it judged"
+-
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+ old = "before = old.get(\"urls\") or [old.get(\"url\")]"
+ new = "before = [old.get(\"url\")]"
+ tests = ["tests/test_snapshots.py"]
+ note = "a third address for the same bytes forgets the second"
+ 
+ [[mutation]]
+ task = "p3-12"
+@@ -8342,10 +8326,162 @@ new = "if not _is_secret_name(m.group(1)):"
+ tests = ["tests/test_http.py"]
+ note = "a secret inside a hidden value garbles the text"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/http.py"
+ old = "if stop == m.end():"
+ new = "if False:"
+ tests = ["tests/test_http.py"]
+ note = "an empty value is reported as redacted"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/cli.py"
++old = ' or result.get("format") != CHECK_FORMAT:'
++new = ':'
++tests = ["tests/test_render_pdf_cli.py"]
++note = "a check result of another format with the right hashes opens the gate"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/cli.py"
++old = "    except (OSError, ValueError, RecursionError):"
++new = "    except OSError:"
++tests = ["tests/test_render_pdf_cli.py"]
++note = "a check result that is not JSON crashes the gate instead of closing it"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/cli.py"
++old = '    if result.get("ok") is not True:'
++new = '    if not result.get("ok"):'
++tests = ["tests/test_render_pdf_cli.py"]
++note = "a check result with ok as a truthy string opens the gate"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/cli.py"
++old = "    if target.resolve() == note.resolve():"
++new = "    if False:"
++tests = ["tests/test_render_pdf_cli.py"]
++note = "a note named x.pdf is replaced by its own PDF"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/cli.py"
++old = "    target.unlink(missing_ok=True)\n    verdict.unlink(missing_ok=True)\n"
++new = "    verdict.unlink(missing_ok=True)\n"
++tests = ["tests/test_render_pdf_cli.py"]
++note = "a refused reprint leaves the old PDF beside the note"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/cli.py"
++old = "    target.unlink(missing_ok=True)\n    verdict.unlink(missing_ok=True)\n"
++new = "    target.unlink(missing_ok=True)\n"
++tests = ["tests/test_render_pdf_cli.py"]
++note = "a refused reprint leaves the verdict of the old PDF"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/runfile.py"
++old = "    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f\".{path.name}.\", suffix=\".tmp\")\n    tmp = Path(name)\n    try:\n        with os.fdopen(fd, \"wb\") as handle:"
++new = "    name = str(path.with_name(path.name + \".tmp\"))\n    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)\n    tmp = Path(name)\n    try:\n        with os.fdopen(fd, \"wb\") as handle:"
++tests = ["tests/test_runfile_bytes.py"]
++note = "the PDF is written through a name that can be guessed and that follows a link"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/runfile.py"
++old = "        _give_mode(path, tmp)\n        os.replace(tmp, path)\n    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise\n\n\ndef write_json"
++new = "        _give_mode(path, tmp)\n        os.replace(tmp, path)\n    except BaseException:\n        raise\n\n\ndef write_json"
++tests = ["tests/test_runfile_bytes.py"]
++note = "a failed write of the PDF leaves its temporary behind"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/runfile.py"
++old = "        with os.fdopen(fd, \"wb\") as handle:\n            handle.write(data)\n        _give_mode(path, tmp)\n        os.replace(tmp, path)"
++new = "        with os.fdopen(fd, \"wb\") as handle:\n            handle.write(data)\n        _give_mode(path, tmp)\n        path.write_bytes(data)"
++tests = ["tests/test_runfile_bytes.py"]
++note = "the PDF is written in place instead of replaced whole"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/runfile.py"
++old = "        shutil.copymode(path, tmp)\n    else:  # mkstemp makes it private; a new file gets the mode any other file would\n        mask = os.umask(0)\n        os.umask(mask)\n        tmp.chmod(0o666 & ~mask)\n\n\ndef write_text"
++new = "        pass\n    else:  # mkstemp makes it private; a new file gets the mode any other file would\n        mask = os.umask(0)\n        os.umask(mask)\n        tmp.chmod(0o666 & ~mask)\n\n\ndef write_text"
++tests = ["tests/test_runfile_bytes.py"]
++note = "an existing file loses its mode when it is rewritten"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = "<title>{html.escape(title)}</title>"
++new = "<title>{title}</title>"
++tests = ["tests/test_pdfreport.py"]
++note = "a company name writes markup into the title"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = """.replace('"', '\\\\"').replace("<", "\\\\3C ")"""
++new = """.replace("<", "\\\\3C ")"""
++tests = ["tests/test_pdfreport.py"]
++note = "a quote in the company name ends the footer string early"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = """.replace("<", "\\\\3C ")"""
++new = ""
++tests = ["tests/test_pdfreport.py"]
++note = "a </style> in the company name ends the stylesheet"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = "            if url not in allowed:"
++new = "            if False:"
++tests = ["tests/test_pdfreport.py"]
++note = "the PDF fetches any file: URL"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = "    for comment in COMMENT.finditer(blanked):"
++new = "    for comment in COMMENT.finditer(text):"
++tests = ["tests/test_pdfreport.py"]
++note = "a comment may not cross a table block, so one that does prints its text"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = '    if "<!--" in COMMENT.sub("", blanked):'
++new = "    if False:"
++tests = ["tests/test_pdfreport.py"]
++note = "an unclosed comment prints the rest of the note"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = '    if "⟦T:" in text or "⟦S:" in text:'
++new = "    if False:"
++tests = ["tests/test_pdfreport.py"]
++note = "a note can forge the anchors of a table"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfreport.py"
++old = "        elif not inside and (f := FENCE.match(line)):\n            fence = f[1]"
++new = "        elif not inside and (f := FENCE.match(line)):\n            pass"
++tests = ["tests/test_pdfreport.py"]
++note = "a heading inside a fenced code block ends the summary"
++
++[[mutation]]
++task = "p3-14"
++file = "src/valor/pdfmap.py"
++old = "                anchors.setdefault((kind, name, edge), number)"
++new = "                anchors[(kind, name, edge)] = number"
++tests = ["tests/test_pdfreport.py"]
++note = "the last appearance of a marker wins over the first"

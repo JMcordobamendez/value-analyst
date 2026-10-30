@@ -1,0 +1,339 @@
+66c66
+<     ("en 1989", False), ("en 2101", False),
+---
+>     ("en 1989", False), ("en 2101", False), ("en FY2023", True),
+69a70,71
+>     ("2000\u00a0M€", False), ("2000\u202fM€", False), ("2000\u00a0%", False),  # a no-break space is a space
+>     ("2000 m€", False), ("2000 MM USD", False), ("2000 mn", False),
+76,77c78,80
+< @pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el trimestre Q3", "COVID-19",
+<                                   "http://x.org/a1b2"])
+---
+> @pytest.mark.parametrize("text", ["el 10-K de 2023", "una 20-F", "el 10-Q", "el trimestre Q3", "COVID-19",
+>                                   "http://x.org/a1b2", "H2O y H-1B y S-1", "el FY23", "### overrides_1",
+>                                   "### latest_ltm_2", "el COVID-19 en Q3"])
+85a89,92
+>     # the same thing from the other side: what is before the figure does not hide it
+>     ("_394.328 M€_ de ventas", ["394.328"]), ("__12 %__", ["12"]), ("Deuda USD394 millones", ["394"]),
+>     ("ROCE42,7 %", ["42,7"]), ("margen-45 %", ["-45"]), ("ROCE-45%", ["-45"]), ("top-10 %", ["-10"]),
+>     ("394-MM", ["394"]), ("12-M", ["12"]), ("SP500", ["500"]),
+124a132,134
+>     ("La parte 40 % del negocio.", ["40"]),  # a label or a page frees no amount: a unit follows it
+>     ("En la nota 12 M€ de deuda.", ["12"]), ("Sección 87 %.", ["87"]), ("Apartado 3 mil millones.", ["3"]),
+>     ("En la página 394328 millones.", ["394328"]), ("Mira p. 394328 y págs. 12345.", ["394328", "12345"]),
+148c158
+< from valor.notecheck import CHECK_FORMAT, check_note, note_hash
+---
+> from valor.notecheck import CHECK_FORMAT, check_note, note_hash, printed_numbers
+355a366,409
+> def test_a_comment_that_swallows_a_reference_is_a_finding():
+>     text = render_note("<!-- draft: {{valor:line.revenue:2023}}; ROCE del 87,3 % -->\n", run()).text
+>     assert [c for c, _, _ in codes(text)] == ["comment_nested"]
+>     # the PDF ends that comment at the anchor's first --> and prints the figures that follow it:
+>     # none of them is among the numbers the result says the PDF will print
+>     assert check_note(text, run()).printed == {}
+> 
+> 
+> def test_a_comment_that_swallows_a_table_is_a_finding():
+>     text = f"<!-- borrador\n\n{TABLE}\n\ncon un ROCE del 87,3 % -->\n"
+>     assert [c for c, _, _ in codes(text)] == ["comment_nested"]
+>     assert [c for c, _, _ in codes("<!-- a <!-- b -->\n")] == ["comment_nested"]
+>     assert codes("<!-- a -->\nTexto <!-- b -->\n") == []
+> 
+> 
+> def test_a_marker_inside_a_comment_covers_nothing():
+>     text = "Margen operativo 45 % <!-- [externa, no verificada: https://example.com/x] -->\n"
+>     assert codes(text) == [("uncited_number", 1, "45")]
+>     assert check_note(text, run()).counts["external_markers"] == 0
+> 
+> 
+> def test_the_result_counts_the_numbers_the_pdf_prints_and_not_those_of_tags_and_comments():
+>     source = ("# Apple\n\nLas ventas de 2023 fueron {{valor:line.revenue:2023}} (p. 7).\n\n"
+>               "<!-- nota 99 -->\n\n{{valor-table:summary_figures}}\n")
+>     result = check_note(render_note(source, run()).text, run())
+>     assert result.ok
+>     # 2023 once: the anchor's @2023 is a tag; 120,0 twice (the anchor and the table), 99 not at all
+>     assert result.printed == {"120,0": 2, "2023": 1, "30,0": 1, "7": 1}
+>     assert result.as_dict()["printed_numbers"] == result.printed
+> 
+> 
+> def test_the_tags_of_a_table_are_not_printed_but_its_rows_are():
+>     block = "<!-- valor-table:fy_2023 -->\n**Cifras**\n\n| Ventas | 120,0 |\n<!-- /valor-table:fy_2023 -->"
+>     held = {**run(), "tables": {"fy_2023": block}, "order": ["fy_2023"]}
+>     assert check_note(block + "\n", held).printed == {"120,0": 1}
+> 
+> 
+> def test_printed_numbers_pairs_comments_as_the_printer_does_and_undoes_the_escapes():
+>     assert printed_numbers("a 1,5 <!-- 2,5 --> b 3\\.5\n") == {"1,5": 1, "3.5": 1}
+>     # from each <!-- to the first -->: what is left of this one is " 5 -->", and the 5 is printed
+>     assert printed_numbers("<!-- a <!-- 4 --> 5 -->") == {"5": 1}
+>     assert printed_numbers("margen -45 % y 45 y +7") == {"45": 2, "7": 1}  # by the digits alone
+> 
+> 
+459a514
+>     assert saved["printed_numbers"] and out["printed_numbers"] == saved["printed_numbers"]
+557,560c612,616
+< A run of digits is a number whatever letters touch it (``12B``, ``30bps``, ``250MM``, ``$12K``): the
+< names that hold digits are told apart by what is before them (``Q3``, ``COVID-19``), by the form they
+< close (``10-K``) or by a pattern that names them (``Item 1A``, ``1.º``). Every allowed pattern frees
+< the number it names and nothing else of its phrase or of its line.
+---
+> A run of digits is a number whatever letters touch it, before or after (``12B``, ``30bps``, ``250MM``,
+> ``$12K``, ``USD394``, ``_394.328 M€_``): the names that hold digits are told apart by a short bare
+> number that closes a name (``Q3``, ``H2O``, ``COVID-19``, ``overrides_1``), by the form they close
+> (``10-K``) or by a pattern that names them (``Item 1A``, ``1.º``). Every allowed pattern frees the
+> number it names and nothing else of its phrase or of its line.
+573,574c629,631
+< UNIT = (r"(?:%|x(?![A-Za-z])|M€|M(?![A-Za-z])|mm(?![A-Za-z])|bn(?![A-Za-z])|k(?![A-Za-z])|€|\$|£|"
+<         r"USD|EUR|GBP|CHF|GBX|JPY|millones|miles|mil(?![A-Za-z])|veces)")
+---
+> UNIT = (r"(?:%|x(?![A-Za-z])|[Mm]€|M(?![A-Za-z])|MM(?![A-Za-z])|[Mm]n(?![A-Za-z])|mm(?![A-Za-z])|"
+>         r"bn(?![A-Za-z])|k(?![A-Za-z])|€|\$|£|USD|EUR|GBP|CHF|GBX|JPY|millones|miles|mil(?![A-Za-z])|"
+>         r"veces)")
+577c634
+<     (?<![\w.,])(?<![A-Za-z]-)           # not inside a word, another number or COVID-19
+---
+>     (?<![.,\d])                         # not the tail of another number (a letter before is judged below)
+583c640
+<     (?!-[A-Z]{1,2}\b)                    # 10-K, 20-F: a form, not an amount
+---
+>     (?!-(?:K|Q|F|KT)\b)                  # 10-K, 10-Q, 20-F: a form, not an amount
+587c644,648
+< UNIT_AFTER = re.compile(rf"[ \t]?({UNIT})")
+---
+> # A name that ends in digits (Q3, H2O, COVID-19, overrides_1): one letter, or a letter and a dash or an
+> # underscore, right before the number. The underscore alone is the italic of Markdown (``_394 M€_``).
+> NAMED = re.compile(r"(?:[^\W\d_]|[^\W\d_][-_])\Z")
+> # A unit follows its figure after a space, a tab or a no-break space (the thin one included).
+> UNIT_AFTER = re.compile(rf"[ \t\u00a0\u202f]?({UNIT})")
+627a689,691
+>         if NAMED.search(text, max(0, m.start() - 2), m.start()) and not (
+>                 unit or places or grouped or len(m["body"]) > 2):
+>             continue  # a short bare number that closes a name: Q3, H2O, COVID-19 (USD394 is an amount)
+651c715,716
+<     "page": [r"\bpp?\. ?(\d+(?:[-–]\d+)?)", r"\bpágs?\. ?(\d+(?:[-–]\d+)?)", r"\bpágina (\d+)"],
+---
+>     "page": [r"\bpp?\. ?(\d{1,4}(?:[-–]\d{1,4})?)", r"\bpágs?\. ?(\d{1,4}(?:[-–]\d{1,4})?)",
+>              r"\bpágina (\d{1,4})"],
+660a726,729
+> # A place or a page is not an amount: «la nota 12 M€ de deuda» and «sección 87 %» borrow the words of a label.
+> NO_UNIT_AFTER = ("page", "label")
+> 
+> 
+662c731,732
+<     """``(start, end, kind)`` of what needs no source. A pattern with a group frees that group only."""
+---
+>     """``(start, end, kind)`` of what needs no source. A pattern with a group frees that group only, and
+>     a page or a label frees nothing that a unit follows."""
+664c734,735
+<              for kind, patterns in ALLOWED_RE.items() for p in patterns for m in p.finditer(text)]
+---
+>              for kind, patterns in ALLOWED_RE.items() for p in patterns for m in p.finditer(text)
+>              if not (kind in NO_UNIT_AFTER and UNIT_AFTER.match(text, m.end(1 if p.groups else 0)))]
+681a753,757
+> The result also says which numbers the PDF will print of the note (``printed_numbers``, counted): the
+> note without the comments and the anchor tags that the PDF drops, and nothing else. ``check-pdf``
+> reads the printed page back and fails on any number that is not in that count, so a way of writing a
+> note that ``check-note`` and the printer read differently cannot put a figure in the report.
+> 
+696a773
+> from collections import Counter
+717a795
+> ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")  # a Markdown backslash escape: the PDF prints the character alone
+724a803,816
+> def printed_numbers(text: str, unprinted: list[tuple[int, int]] | None = None) -> dict[str, int]:
+>     """The numbers the PDF prints of ``text``, each counted: the numeric tokens of the note without the
+>     spans the printer drops (``unprinted``; by default every comment, paired the way the printer pairs
+>     them, from each ``<!--`` to the first ``-->``) and with the Markdown escapes undone. Counted by the
+>     digits alone, because a sign can come out of the page glued to a word or apart from it."""
+>     chars = list(text)
+>     for start, end in unprinted if unprinted is not None else [m.span() for m in COMMENT.finditer(text)]:
+>         for i in range(start, end):
+>             if chars[i] != "\n":
+>                 chars[i] = " "
+>     counts = Counter(t.text.lstrip("-−+") for t in numeric_tokens(ESCAPE.sub(r"\1", "".join(chars))))
+>     return dict(sorted(counts.items()))
+> 
+> 
+748a841
+>     printed: dict[str, int] = field(default_factory=dict)  # the numbers the PDF prints of the note
+758a852
+>                 "printed_numbers": self.printed,
+766a861
+>         self.unprinted: list[tuple[int, int]] = []  # what the PDF drops: comments and the engine's tags
+770a866,868
+>     def unprint(self, start: int, end: int) -> None:
+>         self.unprinted.append((start, end))
+> 
+867a966
+>     _nested_comments(text, result)
+870,871c969,970
+<     clauses = _externals(live, run, result, counts)
+<     for comment in COMMENT.finditer(live.live()):  # invisible: it cannot carry a figure
+---
+>     for comment in COMMENT.finditer(live.live()):  # invisible: it carries no figure and no marker
+>         live.unprint(comment.start(), comment.end())
+872a972
+>     clauses = _externals(live, run, result, counts)
+893a994
+>     result.printed = printed_numbers(text, live.unprinted)
+897a999,1010
+> def _nested_comments(text: str, result: CheckResult) -> None:
+>     """Rule 6: a comment that holds the opening of another one (a reference, a table, an anchor). The
+>     printer ends a comment at its first ``-->`` and prints what follows; the claiming of the anchors
+>     would read the whole as one comment, and a figure after the first ``-->`` would be printed unread."""
+>     for comment in COMMENT.finditer(text):
+>         if "<!--" in comment[0][4:]:
+>             result.findings.append(Finding(
+>                 6, "comment_nested", line_of(text, comment.start()), comment[0][:40],
+>                 "a comment holds the opening of another (a reference, a table, an anchor): the PDF "
+>                 "ends it at the first -->, and what follows is printed"))
+> 
+> 
+933a1047,1048
+>         live.unprint(opener.start(), opener.end())  # the two lines of tags are not printed, the table is
+>         live.unprint(closer.start(), closer.end())
+973a1089,1090
+>         live.unprint(m.start(), m.start(3))  # the two tags are not printed, the text between them is
+>         live.unprint(m.end(3), m.end())
+1108c1225
+< Esperado: 95 pruebas nuevas pasan, las anteriores siguen pasando y `ruff` sin salida.
+---
+> Esperado: 130 pruebas nuevas pasan, las anteriores siguen pasando y `ruff` sin salida.
+1318c1435
+< old = "(?!-[A-Z]{1,2}\\b)"
+---
+> old = "(?!-(?:K|Q|F|KT)\\b)"
+1465a1583,1710
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "        if \"<!--\" in comment[0][4:]:\n"
+> new = "        if False:\n"
+> tests = ["tests/test_notecheck.py"]
+> note = "a comment that holds the opening of another is not a finding"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "    for comment in COMMENT.finditer(live.live()):  # invisible: it carries no figure and no marker\n        live.unprint(comment.start(), comment.end())\n        live.blank(comment.start(), comment.end())\n    clauses = _externals(live, run, result, counts)\n"
+> new = "    clauses = _externals(live, run, result, counts)\n    for comment in COMMENT.finditer(live.live()):\n        live.unprint(comment.start(), comment.end())\n        live.blank(comment.start(), comment.end())\n"
+> tests = ["tests/test_notecheck.py"]
+> note = "an external marker inside a comment still covers the figure of its sentence"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "        live.unprint(m.start(), m.start(3))  # the two tags are not printed, the text between them is\n"
+> new = ""
+> tests = ["tests/test_notecheck.py"]
+> note = "the tag of an anchor counts among the numbers the PDF prints"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "        live.unprint(opener.start(), opener.end())  # the two lines of tags are not printed, the table is\n"
+> new = ""
+> tests = ["tests/test_notecheck.py"]
+> note = "the opening tag of a table counts among the numbers the PDF prints"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "        live.unprint(closer.start(), closer.end())\n"
+> new = ""
+> tests = ["tests/test_notecheck.py"]
+> note = "the closing tag of a table counts among the numbers the PDF prints"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "        live.unprint(comment.start(), comment.end())\n"
+> new = ""
+> tests = ["tests/test_notecheck.py"]
+> note = "a figure in a comment counts among the numbers the PDF prints"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "ESCAPE.sub(r\"\\1\", \"\".join(chars))"
+> new = "\"\".join(chars)"
+> tests = ["tests/test_notecheck.py"]
+> note = "an escaped dot (1\\.5) is not the number the page prints"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "t.text.lstrip(\"-−+\")"
+> new = "t.text"
+> tests = ["tests/test_notecheck.py"]
+> note = "the sign of a printed number tells it from the same number unsigned"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/notecheck.py"
+> old = "[m.span() for m in COMMENT.finditer(text)]"
+> new = "[]"
+> tests = ["tests/test_notecheck.py"]
+> note = "the comments of a bare note are printed"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/tokens.py"
+> old = "    (?<![.,\\d])                         # not the tail of another number (a letter before is judged below)\n"
+> new = "    (?<![\\w.,])(?<![A-Za-z]-)\n"
+> tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+> note = "a figure right after a letter, an underscore or a dash (USD394, _394 M€_, margen-45 %) is not a number"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/tokens.py"
+> old = "        if NAMED.search(text, max(0, m.start() - 2), m.start()) and not (\n                unit or places or grouped or len(m[\"body\"]) > 2):\n"
+> new = "        if False and not (\n                unit or places or grouped or len(m[\"body\"]) > 2):\n"
+> tests = ["tests/test_tokens.py"]
+> note = "Q3, H2O and COVID-19 are numbers"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/tokens.py"
+> old = "unit or places or grouped or len(m[\"body\"]) > 2):"
+> new = "unit or places or grouped):"
+> tests = ["tests/test_tokens.py"]
+> note = "SP500 closes a name like Q3"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/tokens.py"
+> old = "UNIT_AFTER = re.compile(rf\"[ \\t\\u00a0\\u202f]?({UNIT})\")"
+> new = "UNIT_AFTER = re.compile(rf\"[ \\t]?({UNIT})\")"
+> tests = ["tests/test_tokens.py"]
+> note = "a no-break space between a figure and its unit hides the unit"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/tokens.py"
+> old = "|[Mm]€|M(?![A-Za-z])|MM(?![A-Za-z])|[Mm]n(?![A-Za-z])|"
+> new = "|M€|M(?![A-Za-z])|"
+> tests = ["tests/test_tokens.py"]
+> note = "2000 m€, 2000 MM and 2000 mn are taken for the year 2000"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/tokens.py"
+> old = "\n             if not (kind in NO_UNIT_AFTER and UNIT_AFTER.match(text, m.end(1 if p.groups else 0)))]"
+> new = "]"
+> tests = ["tests/test_tokens.py"]
+> note = "a label or a page frees an amount that a unit follows"
+> 
+> [[mutation]]
+> task = "p3-11"
+> file = "src/valor/tokens.py"
+> old = "r\"\\bpp?\\. ?(\\d{1,4}(?:[-–]\\d{1,4})?)\""
+> new = "r\"\\bpp?\\. ?(\\d+(?:[-–]\\d+)?)\""
+> tests = ["tests/test_tokens.py"]
+> note = "a page number has any number of digits"
+1472c1717
+< Esperado: cuarenta y cuatro líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 38, by error 6, unknown 0`. Seis salen `KILLED (error: …)`: el mutante rompe un camino y la prueba que lo vigila lo ve como excepción. `ValueError` (tres: la unidad y la marca de una cifra anclada y el marcador externo sin URL) al desempaquetar el hallazgo que ya no sale; `FileNotFoundError` al no escribirse el `check.json` de una nota que falla; `KeyError` (dos) al pedir al `check.json` las claves `run_sha256` y `external_unregistered` que el mutante no escribe.
+---
+> Esperado: sesenta líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y el final `KILLS by assertion 54, by error 6, unknown 0`. Seis salen `KILLED (error: …)`: el mutante rompe un camino y la prueba que lo vigila lo ve como excepción. `ValueError` (tres: la unidad y la marca de una cifra anclada y el marcador externo sin URL) al desempaquetar el hallazgo que ya no sale; `FileNotFoundError` al no escribirse el `check.json` de una nota que falla; `KeyError` (dos) al pedir al `check.json` las claves `run_sha256` y `external_unregistered` que el mutante no escribe.

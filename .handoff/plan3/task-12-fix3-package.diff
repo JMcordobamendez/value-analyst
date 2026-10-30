@@ -1,0 +1,673 @@
+# Review package: d962b83..692a134
+
+## Commits
+692a134 fix(snapshot): restore the key/token floor for secrets, linear matching, safer lock
+
+## Files changed
+ src/valor/http.py          |  41 +++++++++++-------
+ src/valor/snapshots.py     |  31 ++++++++++----
+ tests/test_http.py         |  46 ++++++++++++++++++--
+ tests/test_snapshot_cli.py |  70 ++++++++++++++++++++++++++++++-
+ tests/test_snapshots.py    |  55 ++++++++++++++++++++++++
+ tools/mutations.toml       | 102 +++++++++++++++++++++++++++++++++++++++++----
+ 6 files changed, 310 insertions(+), 35 deletions(-)
+
+## Diff
+diff --git a/src/valor/http.py b/src/valor/http.py
+index 1c751c0..6b7f4d0 100644
+--- a/src/valor/http.py
++++ b/src/valor/http.py
+@@ -44,62 +44,73 @@ class Fetched:
+     body: bytes
+     fetched_on: date
+     from_cache: bool
+ 
+ 
+ def cache_key(url: str) -> str:
+     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:40]
+ 
+ 
+ # One rule for "this parameter is a secret", shared by the log filter and by `valor snapshot`. The
+-# name is read after percent-decoding (``api_ke%79`` is ``api_key``) and must be the whole name, not
+-# a word inside it: ``api_key``, ``x-api-key``, ``access_token`` and ``Signature`` are hidden,
+-# ``sortkey``, ``pageToken`` and ``monkey`` are not.
+-_PARAM_NAME = re.compile(r"((?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+)(=|%3[dD])")
++# name is read after percent-decoding (``api_ke%79`` is ``api_key``), lower-cased and without ``_ . -``.
++# The FLOOR: any name that ends in ``key`` or ``token`` is a secret (``api_key``, ``x-api-key``,
++# ``subscription_key``, ``csrf_token``, ``x-functions-key``...), whoever invented it. On top of that, a
++# closed list of other words (``password``, ``secret``, ``sig``, ``signature``, ``auth``...).
++_PARAM_NAME = re.compile(r"(?<![A-Za-z0-9_.\-%])((?:[A-Za-z0-9_.\-]|%[0-9A-Fa-f]{2})+)(=|%3[dD])")
+ _VALUE_END = re.compile(r"[&\s\"']")
+ _SECRET_NAMES = frozenset({
+-    "key", "apikey", "accesskey", "secretkey", "token", "accesstoken", "authtoken", "idtoken",
+-    "refreshtoken", "securitytoken", "sessiontoken", "tokenid", "password", "passwd", "pwd", "secret",
+-    "clientsecret", "sig", "signature", "auth", "authorization"})
+-_SECRET_ENDINGS = ("apikey", "accesstoken", "securitytoken", "authtoken", "secret", "password", "signature")
++    "password", "passwd", "pwd", "secret", "clientsecret", "sig", "signature", "auth", "authorization",
++    "tokenid"})
++_SECRET_ENDINGS = ("key", "token", "secret", "password", "signature")
+ 
++# Names that end in ``key`` or ``token`` and are no secret: sort keys and pagination cursors. Only
++# ``valor snapshot`` (the URL it prints and writes into the run file) may let them through, so a
++# page can still be told apart by them; the log filter has NO exceptions (hiding too much in a log
++# costs nothing). Lower-case, without ``_ . -``.
++BENIGN_PARAMETERS = frozenset({
++    "sortkey", "monkey", "pagetoken", "nextpagetoken", "continuationtoken", "cursortoken"})
+ 
+-def _is_secret_name(raw_name: str) -> bool:
++
++def _is_secret_name(raw_name: str, allow: frozenset[str]) -> bool:
+     decoded = unquote(raw_name)
+     last = re.split(r"[^A-Za-z0-9_.\-]", decoded)[-1]  # ``next%3Fkey`` is the parameter ``key``
+     name = re.sub(r"[_.\-]", "", last.lower())
++    if name in allow:
++        return False
+     return name in _SECRET_NAMES or name.endswith(_SECRET_ENDINGS)
+ 
+ 
+-def redact_url_secrets(text: str) -> str:
++def redact_url_secrets(text: str, *, allow: frozenset[str] = frozenset()) -> str:
+     """``text`` with the value of every parameter named like a secret replaced by ``<redacted>``,
+-    wherever a URL appears in it (query, fragment, or inside another parameter's value)."""
++    wherever a URL appears in it (query, fragment, or inside another parameter's value). ``allow`` are
++    names (lower-case, without ``_ . -``) that are not to be hidden; by default there are none."""
+     out: list[str] = []
+     pos = 0
+     for m in _PARAM_NAME.finditer(text):
+-        if m.start() < pos or not _is_secret_name(m.group(1)):
++        if m.start() < pos or not _is_secret_name(m.group(1), allow):
+             continue
+         end = _VALUE_END.search(text, m.end())
+         stop = end.start() if end else len(text)
+         if stop == m.end():
+             continue
+         out += [text[pos:m.end()], "<redacted>"]
+         pos = stop
+     out.append(text[pos:])
+     return "".join(out)
+ 
+ 
+ class RedactingFilter(logging.Filter):
+     """httpx logs the full URL of every request at INFO, and the Alpha Vantage URL carries the key in
+-    its query. Whatever the level somebody sets, the value of a query parameter whose name ends in
+-    ``key`` or ``token`` (also percent-encoded after ``%3D``) and anything that looks like an e-mail
+-    are hidden. Other parameter names are not recognised."""
++    its query. Whatever the level somebody sets, the value of a parameter whose name ends in ``key`` or
++    ``token`` (``sortkey`` and ``pageToken`` too: no exceptions here), or is ``password``, ``secret``,
++    ``sig``, ``signature``, ``auth``..., is hidden, also percent-encoded (``%3D``, ``api_ke%79``), and
++    so is anything that looks like an e-mail. Other parameter names are not recognised."""
+ 
+     def filter(self, record: logging.LogRecord) -> bool:
+         record.msg = redact(redact_url_secrets(record.getMessage()), [])
+         record.args = ()
+         return True
+ 
+ 
+ def silence_http_logging() -> None:
+     """Keep httpx and httpcore at WARNING and put the redacting filter on httpx (once). It overrides
+     any other level the application set for those two libraries, at import and at every request."""
+diff --git a/src/valor/snapshots.py b/src/valor/snapshots.py
+index 3eda627..26b694a 100644
+--- a/src/valor/snapshots.py
++++ b/src/valor/snapshots.py
+@@ -4,35 +4,34 @@
+ text beside the data folder (``snapshots/<id>/``) and registers the snapshot in the run file, which
+ is where ``check-note`` finds it (spec, "Snapshots"). The id is ``web-`` and twelve hex digits of the
+ SHA-256 of the bytes: the same page gives the same id, a page that changed gives a new one, and a
+ note cites ``[cita: web-1a2b3c4d5e6f, ...]``. A PDF is read page by page, with a form feed
+ (``\\f``) between pages, so a locator ``p. N`` can be checked against page N. A source that gives no
+ text (a paywall, a page built by scripts, a scan) is refused: it can be linked, never quoted.
+ """
+ 
+ from __future__ import annotations
+ 
+-import fcntl
+ import hashlib
+ import os
+ import re
+ import uuid
+ from collections.abc import Iterator
+ from contextlib import contextmanager
+ from dataclasses import dataclass
+ from datetime import date
+ from pathlib import Path
+ from typing import Any
+ from urllib.parse import urlsplit
+ 
+ from valor.documents import DocumentTooLarge, fold_typography, html_to_text
+-from valor.http import redact_url_secrets
++from valor.http import BENIGN_PARAMETERS, redact_url_secrets
+ from valor.runfile import RunFileError
+ from valor.text_encoding import bom_codec
+ 
+ TIERS = ("A", "B", "C", "D")
+ MIN_TEXT = 200  # characters: under this there is nothing worth quoting
+ STALE_YEARS = 3  # spec, "Recency": older than this supporting a current claim is flagged
+ WEB_USER_AGENT = "Mozilla/5.0 (compatible; valor-snapshot/0.1; personal research)"
+ ID_PREFIX = "web-"
+ ID_PATTERN = re.compile(r"web-[0-9a-f]{12}")
+ 
+@@ -51,36 +50,43 @@ class Extracted:
+     text: str
+     pages: int | None
+ 
+ 
+ def snapshot_id(raw: bytes) -> str:
+     return ID_PREFIX + hashlib.sha256(raw).hexdigest()[:12]
+ 
+ 
+ def check_url(url: str) -> str:
+     """The URL to fetch and to keep: http(s) with a host, no credentials in it, and the value of a
+-    query parameter named like a key or a token hidden (the repo's one rule for such a secret). A page
++    query parameter named like a key or a token hidden (the repo's one rule for such a secret: any name
++    that ends in ``key`` or ``token``, except the few benign ones of ``BENIGN_PARAMETERS``). A page
+     that needs a key in its address cannot be snapshotted: the key would be stored with it. No error
+     repeats the URL: what a person mistyped may well be the secret."""
+     if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url):
+         raise SnapshotError("usage", "the URL has a space or a control character in it (a line break from "
+                                      "an e-mail?)")
++    try:
++        url.encode("utf-8")  # a lone surrogate (bytes that are not UTF-8 on the command line) cannot
++    except UnicodeEncodeError:
++        raise SnapshotError("usage", "the URL has characters that are not valid text (bytes that are "
++                                     "not UTF-8?)") from None
+     try:
+         parts = urlsplit(url)
+         parts.port  # noqa: B018  (raises ValueError for 'e.com:abc' and for a port over 65535)
+-    except ValueError as exc:
+-        raise SnapshotError("usage", f"the URL is not well formed ({exc})") from exc
++    except ValueError:  # its message repeats what was typed: a password missing its '@host' is a "port"
++        raise SnapshotError("usage", "the URL is not well formed (a port that is not a number, an "
++                                     "unclosed '[', ...)") from None
+     if parts.scheme not in ("http", "https") or not parts.netloc:
+         raise SnapshotError("snapshot_url", "the URL is not an http(s) URL with a host")
+     if parts.username is not None or parts.password is not None:
+         raise SnapshotError("snapshot_url", "the URL carries a user name or password: leave them out")
+-    return redact_url_secrets(url)
++    return redact_url_secrets(url, allow=BENIGN_PARAMETERS)
+ 
+ 
+ def parse_published(text: str | None) -> date | None:
+     if text is None:
+         return None
+     try:
+         return date.fromisoformat(text)
+     except ValueError:
+         raise SnapshotError("usage", f"--published must be YYYY-MM-DD, not {text!r}") from None
+ 
+@@ -186,20 +192,29 @@ def _merged(old: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
+ 
+ 
+ def register(run: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
+     """The run with ``entry`` in its snapshots: replacing the one with its id, never duplicating."""
+     entries = entries_of(run)
+     old = next((s for s in entries if s["id"] == entry["id"]), None)
+     kept = [s for s in entries if s["id"] != entry["id"]]
+     return {**run, "snapshots": sorted([*kept, _merged(old, entry) if old else entry], key=lambda s: s["id"])}
+ 
+ 
++def lock_path(run_path: Path) -> Path:
++    """The lock file of a run: beside the file the run path leads to (a symbolic link is followed, so
++    two paths to the same run share one lock). ``<run>.lock`` stays there after use: it is empty and
++    harmless, and removing it while somebody waits on it would split the lock in two."""
++    return run_path.resolve().with_suffix(".lock")
++
++
+ @contextmanager
+ def locked(run_path: Path) -> Iterator[None]:
+-    """Hold the lock of a run file (``<run>.lock``) while its snapshots are read, changed and written
++    """Hold the lock of a run file (``lock_path``) while its snapshots are read, changed and written
+     back, so that several ``valor snapshot`` at once cannot overwrite one another's entry."""
+-    with open(run_path.with_suffix(".lock"), "a") as handle:
++    import fcntl  # POSIX only: imported here so that the rest of valor still imports elsewhere
++
++    with open(lock_path(run_path), "a") as handle:
+         fcntl.flock(handle, fcntl.LOCK_EX)
+         try:
+             yield
+         finally:
+             fcntl.flock(handle, fcntl.LOCK_UN)
+diff --git a/tests/test_http.py b/tests/test_http.py
+index 143dd81..4b8c21d 100644
+--- a/tests/test_http.py
++++ b/tests/test_http.py
+@@ -410,32 +410,72 @@ def test_httpx_log_lines_hide_a_percent_encoded_key(caplog, separator):
+     assert "HTTP Request: GET https://example.test/q" in caplog.text
+     assert "SECRET123" not in caplog.text
+ 
+ 
+ # ---- the one rule for a secret in a URL, shared by the log filter and by `valor snapshot` ------------
+ 
+ 
+ @pytest.mark.parametrize("text, expected", [
+     ("GET https://x.test/q?apikey=S3&symbol=KO", "GET https://x.test/q?apikey=<redacted>&symbol=KO"),
+     ("GET https://x.test/q?api_ke%79=S3", "GET https://x.test/q?api_ke%79=<redacted>"),
+-    ("GET https://x.test/q?sortkey=date&pageToken=abc", "GET https://x.test/q?sortkey=date&pageToken=abc"),
++    ("GET https://x.test/q?keyword=date&author=abc", "GET https://x.test/q?keyword=date&author=abc"),
+     ("https://x.test/q?password=S3&Signature=S4&x=1", "https://x.test/q?password=<redacted>&Signature=<redacted>&x=1"),
+     ("https://x.test/q?next=%2F%3Fkey%3DS3", "https://x.test/q?next=%2F%3Fkey%3D<redacted>"),
++    ("https://x.test/q?next=%2F%3Fsig%3DS3&x=1", "https://x.test/q?next=%2F%3Fsig%3D<redacted>&x=1"),
+     ("https://x.test/q?API_KEY=S3&Token=S4", "https://x.test/q?API_KEY=<redacted>&Token=<redacted>"),
+     ("https://x.test/q?key=&x=1", "https://x.test/q?key=&x=1"),  # nothing to hide
+     ("https://x.test/q?token=key=S3&x=1", "https://x.test/q?token=<redacted>&x=1"),
+     ("https://x.test/q?key=S3&token=S4", "https://x.test/q?key=<redacted>&token=<redacted>"),
+ ])
+ def test_one_rule_hides_the_secrets_of_a_url(text, expected):
+     assert valor_http.redact_url_secrets(text) == expected
+ 
+ 
+ def test_the_log_filter_uses_that_rule():
+-    line = "GET https://x.test/q?%6Bey=S3&sortkey=a"
++    line = "GET https://x.test/q?%6Bey=S3&keyword=a"
+     record = logging.LogRecord("httpx", logging.INFO, "", 0, line, (), None)
+     valor_http.RedactingFilter().filter(record)
+-    assert record.msg == "GET https://x.test/q?%6Bey=<redacted>&sortkey=a"
++    assert record.msg == "GET https://x.test/q?%6Bey=<redacted>&keyword=a"
+ 
+ 
+ def test_a_url_httpx_calls_invalid_is_a_fetch_error_not_a_crash():
+     with pytest.raises(FetchError):
+         valor_http._httpx_transport("http://example.com/a\nb", {})
++
++
++# ---- round 3: the floor is any name that ends in key or token --------------------------------------
++
++LEAKED_BY_ROUND_2 = ["api_token", "bearer_token", "private_key", "subscription_key", "app_key",
++                     "consumer_key", "csrf_token", "x-session-token", "private_token", "sas_token",
++                     "authkey", "x-functions-key", "apikey"]
++
++
++@pytest.mark.parametrize("name", LEAKED_BY_ROUND_2)
++def test_the_log_filter_hides_any_name_that_ends_in_key_or_token(name):
++    line = f"HTTP Request: GET https://x.test/q?a=1&{name}=SUPERSECRET&b=2"
++    record = logging.LogRecord("httpx", logging.INFO, "", 0, line, (), None)
++    valor_http.RedactingFilter().filter(record)
++    assert record.msg == f"HTTP Request: GET https://x.test/q?a=1&{name}=<redacted>&b=2"
++
++
++@pytest.mark.parametrize("name", ["sortkey", "monkey", "pageToken", "nextPageToken", "next_page_token",
++                                  "page_token", "continuation_token", "cursor_token"])
++def test_the_rule_hides_them_all_unless_a_listed_name_is_allowed(name):
++    text = f"https://x.test/q?{name}=abc"
++    assert valor_http.redact_url_secrets(text) == f"https://x.test/q?{name}=<redacted>"
++    assert valor_http.redact_url_secrets(text, allow=valor_http.BENIGN_PARAMETERS) == text
++
++
++def test_the_log_filter_has_no_exceptions():
++    record = logging.LogRecord("httpx", logging.INFO, "", 0, "https://x.test/?sortkey=abc", (), None)
++    valor_http.RedactingFilter().filter(record)
++    assert record.msg == "https://x.test/?sortkey=<redacted>"
++
++
++@pytest.mark.parametrize("filler", ["a", "%41"])
++def test_twenty_thousand_characters_without_an_equals_sign_take_no_time(filler):
++    import time
++
++    text = "https://x.test/q?" + filler * 20_000
++    start = time.perf_counter()
++    assert valor_http.redact_url_secrets(text) == text
++    assert time.perf_counter() - start < 2.0
+diff --git a/tests/test_snapshot_cli.py b/tests/test_snapshot_cli.py
+index ece1a87..97c5aa0 100644
+--- a/tests/test_snapshot_cli.py
++++ b/tests/test_snapshot_cli.py
+@@ -1,19 +1,20 @@
+ """``valor snapshot``: from a cached page to an entry in the run file, offline."""
+ 
+ import fcntl
+ import json
+ import threading
+ import time
+ from datetime import date
+ 
+ import pymupdf
++import pytest
+ from run_support import World
+ 
+ import valor.cli
+ from valor.cli import main
+ from valor.http import Fetched, SourceRefused, seed_cache
+ from valor.runfile import load_run
+ 
+ URL = "https://example.com/results"
+ BODY = ("<html><body><h1>Resultados</h1><p>" + "La compañía publicó resultados récord y anunció una "
+         "recompra de acciones. " * 5 + "</p></body></html>").encode()
+@@ -290,26 +291,91 @@ def test_a_url_with_a_line_break_is_a_usage_error_and_the_error_does_not_repeat_
+     shown = capsys.readouterr().out
+     assert (code, json.loads(shown)["error"]) == (1, "usage") and "SUPERSECRET" not in shown
+ 
+ 
+ def test_a_url_that_is_not_http_does_not_leak_its_secret_in_the_error(aapl_world, tmp_path, capsys):
+     _, code = snapshot(aapl_world, tmp_path, "--tier", "B", url="example.com/doc?api_key=SUPERSECRET")
+     shown = capsys.readouterr().out
+     assert (code, json.loads(shown)["error"]) == (1, "snapshot_url") and "SUPERSECRET" not in shown
+ 
+ 
+-def test_a_registration_waits_while_somebody_else_holds_the_lock_of_the_run(aapl_world, tmp_path, capsys):
++@pytest.mark.parametrize("mode", [fcntl.LOCK_EX, fcntl.LOCK_SH])
++def test_a_registration_waits_while_somebody_else_holds_the_lock_of_the_run(aapl_world, tmp_path, capsys,
++                                                                            mode):
+     seed(tmp_path)
+     run = aapl_world.copy_to(tmp_path)
+     before = run.read_text(encoding="utf-8")
+     result = []
+     with open(run.with_suffix(".lock"), "w") as lock:
+-        fcntl.flock(lock, fcntl.LOCK_EX)
++        fcntl.flock(lock, mode)
+         worker = threading.Thread(target=lambda: result.append(
+             main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))))
+         worker.start()
+         time.sleep(1.0)
+         assert worker.is_alive() and run.read_text(encoding="utf-8") == before
+         fcntl.flock(lock, fcntl.LOCK_UN)
+     worker.join(30)
+     capsys.readouterr()
+     assert result == [0] and len(load_run(run)["snapshots"]) == 1
++
++
++def test_the_run_is_read_after_the_lock_so_an_entry_added_while_waiting_survives(aapl_world, tmp_path,
++                                                                                 capsys):
++    seed(tmp_path)
++    run = aapl_world.copy_to(tmp_path)
++    other = {"id": "web-aaaaaaaaaaaa", "url": "https://e.com/other", "urls": ["https://e.com/other"],
++             "tier": "A", "published": None, "fetched_on": "2026-10-22", "stale": None}
++    result = []
++    with open(run.with_suffix(".lock"), "w") as lock:
++        fcntl.flock(lock, fcntl.LOCK_EX)
++        worker = threading.Thread(target=lambda: result.append(
++            main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))))
++        worker.start()
++        time.sleep(1.0)
++        data = load_run(run)
++        data["snapshots"] = [other]  # somebody else registered an entry while the command waits
++        run.write_text(json.dumps(data), encoding="utf-8")
++        fcntl.flock(lock, fcntl.LOCK_UN)
++    worker.join(30)
++    capsys.readouterr()
++    assert result == [0] and sorted(s["url"] for s in load_run(run)["snapshots"]) == sorted(
++        ["https://e.com/other", URL])
++
++
++def test_the_run_file_is_written_while_the_lock_is_still_held(aapl_world, tmp_path, capsys, monkeypatch):
++    seed(tmp_path)
++    run = aapl_world.copy_to(tmp_path)
++    real = valor.cli.write_json
++    held = []
++
++    def write(path, data):
++        with open(run.with_suffix(".lock"), "a") as probe:
++            try:
++                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
++                held.append(False)
++            except BlockingIOError:
++                held.append(True)
++        real(path, data)
++
++    monkeypatch.setattr(valor.cli, "write_json", write)
++    assert main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path)) == 0
++    capsys.readouterr()
++    assert held == [True]
++
++
++def test_a_symlink_to_the_run_waits_on_the_same_lock(aapl_world, tmp_path, capsys):
++    seed(tmp_path)
++    run = aapl_world.copy_to(tmp_path)
++    link = tmp_path / "link.json"
++    link.symlink_to(run)
++    result = []
++    with open(run.with_suffix(".lock"), "w") as lock:
++        fcntl.flock(lock, fcntl.LOCK_EX)
++        worker = threading.Thread(target=lambda: result.append(
++            main(["snapshot", URL, "--run", str(link), "--tier", "B"], env=env(tmp_path))))
++        worker.start()
++        time.sleep(1.0)
++        assert worker.is_alive()
++        fcntl.flock(lock, fcntl.LOCK_UN)
++    worker.join(30)
++    capsys.readouterr()
++    assert result == [0]
+diff --git a/tests/test_snapshots.py b/tests/test_snapshots.py
+index f0a131f..b38fa92 100644
+--- a/tests/test_snapshots.py
++++ b/tests/test_snapshots.py
+@@ -380,10 +380,65 @@ def test_the_nul_check_covers_exactly_the_first_8192_bytes(at, kind):
+ 
+ 
+ def test_each_write_goes_through_its_own_temporary_file(tmp_path, monkeypatch):
+     seen = []
+     real = os.replace
+     monkeypatch.setattr("valor.snapshots.os.replace", lambda src, dst: (seen.append(src), real(src, dst))[1])
+     _write_bytes(tmp_path / "a" / "text.txt", b"one")
+     _write_bytes(tmp_path / "a" / "text.txt", b"two")
+     assert len(set(map(str, seen))) == 2 and (tmp_path / "a" / "text.txt").read_bytes() == b"two"
+     assert sorted(p.name for p in (tmp_path / "a").iterdir()) == ["text.txt"]
++
++
++# ---- round 3 ----------------------------------------------------------------------------------
++
++
++@pytest.mark.parametrize("name", ["api_token", "bearer_token", "private_key", "subscription_key", "app_key",
++                                  "consumer_key", "csrf_token", "x-session-token", "private_token",
++                                  "sas_token", "authkey", "x-functions-key", "apikey",
++                                  "Ocp-Apim-Subscription-Key",
++                                  "github_token", "signing_key"])
++def test_any_name_that_ends_in_key_or_token_is_hidden_in_the_url_kept(name):
++    assert check_url(f"https://e.com/doc?page=2&{name}=SUPERSECRET&x=1") == (
++        f"https://e.com/doc?page=2&{name}=<redacted>&x=1")
++
++
++@pytest.mark.parametrize("name", ["sortkey", "monkey", "pageToken", "nextPageToken", "next_page_token",
++                                  "page_token", "continuation_token", "cursor_token"])
++def test_the_short_list_of_benign_names_that_end_in_key_or_token_is_left_alone(name):
++    url = f"https://e.com/doc?{name}=abc"
++    assert check_url(url) == url
++
++
++@pytest.mark.parametrize("url", ["https://e.com/a\udcffb", "https://e.com/\ud800", "https://e.com/?k=\udc80"])
++def test_a_lone_surrogate_in_a_url_is_a_usage_error_not_a_crash(url):
++    with pytest.raises(SnapshotError) as caught:
++        check_url(url)
++    assert caught.value.code == "usage" and "e.com" not in str(caught.value)
++
++
++@pytest.mark.parametrize("url", ["https://user:pa55w0rd/doc", "https://e.com:SUPERSECRET/x"])
++def test_the_error_for_a_bad_port_never_repeats_what_was_typed(url):
++    with pytest.raises(SnapshotError) as caught:
++        check_url(url)
++    assert caught.value.code == "usage"
++    assert "pa55w0rd" not in str(caught.value) and "SUPERSECRET" not in str(caught.value)
++
++
++def test_a_failed_write_leaves_no_temporary_file(tmp_path, monkeypatch):
++    def broken(src, dst):
++        raise OSError("disk full")
++
++    monkeypatch.setattr(os, "replace", broken)
++    with pytest.raises(OSError):
++        _write_bytes(tmp_path / "s" / "text.txt", b"abc")
++    assert list((tmp_path / "s").iterdir()) == []
++
++
++def test_the_lock_of_a_run_is_the_one_of_its_resolved_path(tmp_path):
++    from valor.snapshots import lock_path
++
++    real = tmp_path / "run.json"
++    real.write_text("{}")
++    link = tmp_path / "link.json"
++    link.symlink_to(real)
++    assert lock_path(link) == lock_path(real) == tmp_path / "run.lock"
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index 3532da0..999ba1d 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -6195,30 +6195,30 @@ note = "importing valor.http does not silence the libraries"
+ task = "p3-2"
+ file = "src/valor/http.py"
+ old = "last.lower()"
+ new = "last"
+ tests = ["tests/test_http.py"]
+ note = "the key parameter match is case sensitive"
+ 
+ [[mutation]]
+ task = "p3-2"
+ file = "src/valor/http.py"
+-old = "\"secretkey\", \"token\", "
+-new = "\"secretkey\", "
++old = "_SECRET_ENDINGS = (\"key\", \"token\","
++new = "_SECRET_ENDINGS = (\"key\","
+ tests = ["tests/test_http.py"]
+ note = "a token parameter is not redacted"
+ 
+ [[mutation]]
+ task = "p3-2"
+ file = "src/valor/http.py"
+-old = "\"key\", \"apikey\", \"accesskey\""
+-new = "\"apikey\", \"accesskey\""
++old = "_SECRET_ENDINGS = (\"key\", \"token\","
++new = "_SECRET_ENDINGS = (\"token\","
+ tests = ["tests/test_http.py"]
+ note = "a key parameter is not redacted"
+ 
+ [[mutation]]
+ task = "p3-2"
+ file = "src/valor/http.py"
+ old = "(=|%3[dD])\")"
+ new = "(=)\")"
+ tests = ["tests/test_http.py"]
+ note = "a percent-encoded key is not redacted"
+@@ -7930,21 +7930,21 @@ note = "the citable address changes to the last one registered"
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+ old = "if parts.username is not None or parts.password is not None:"
+ new = "if False:"
+ tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+ note = "credentials in a URL are stored"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+-old = "return redact_url_secrets(url)"
++old = "return redact_url_secrets(url, allow=BENIGN_PARAMETERS)"
+ new = "return url"
+ tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+ note = "a key in the query is stored"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+ old = "parts.port  # noqa: B018"
+ new = "pass  # noqa: B018"
+ tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+@@ -8330,22 +8330,110 @@ note = "a percent-encoded parameter name hides a secret"
+ task = "p3-12"
+ file = "src/valor/http.py"
+ old = "re.split(r\"[^A-Za-z0-9_.\\-]\", decoded)[-1]"
+ new = "decoded"
+ tests = ["tests/test_http.py", "tests/test_snapshots.py"]
+ note = "a secret inside an encoded value is not recognised"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/http.py"
+-old = "if m.start() < pos or not _is_secret_name(m.group(1)):"
+-new = "if not _is_secret_name(m.group(1)):"
++old = "if m.start() < pos or not _is_secret_name(m.group(1), allow):"
++new = "if not _is_secret_name(m.group(1), allow):"
+ tests = ["tests/test_http.py"]
+ note = "a secret inside a hidden value garbles the text"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/http.py"
+ old = "if stop == m.end():"
+ new = "if False:"
+ tests = ["tests/test_http.py"]
+ note = "an empty value is reported as redacted"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "fcntl.flock(handle, fcntl.LOCK_EX)"
++new = "fcntl.flock(handle, fcntl.LOCK_SH)"
++tests = ["tests/test_snapshot_cli.py"]
++note = "two writers share the lock of the run and lose entries"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/cli.py"
++old = "    with locked(run_path):  # read again under the lock: a download takes a while\n        registered = register(load_run(run_path), entry)"
++new = "    early = load_run(run_path)\n    with locked(run_path):\n        registered = register(early, entry)"
++tests = ["tests/test_snapshot_cli.py"]
++note = "the run is read before the lock and an entry added meanwhile is lost"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/cli.py"
++old = "        write_json(run_path, registered)\n    _emit("
++new = "    write_json(run_path, registered)\n    _emit("
++tests = ["tests/test_snapshot_cli.py"]
++note = "the run file is written after the lock is released"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "        tmp.unlink(missing_ok=True)\n        raise"
++new = "        raise"
++tests = ["tests/test_snapshots.py"]
++note = "a failed write leaves its temporary file behind"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "run_path.resolve().with_suffix(\".lock\")"
++new = "run_path.with_suffix(\".lock\")"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "a symbolic link to the run does not wait for the lock of the run"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "        url.encode(\"utf-8\")  # a lone"
++new = "        pass  # a lone"
++tests = ["tests/test_snapshots.py"]
++note = "a lone surrogate in a URL crashes as an internal error"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "redact_url_secrets(url, allow=BENIGN_PARAMETERS)"
++new = "redact_url_secrets(url)"
++tests = ["tests/test_snapshots.py"]
++note = "a sort key or a page token in a URL is hidden"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/http.py"
++old = "    if name in allow:\n        return False\n"
++new = ""
++tests = ["tests/test_http.py", "tests/test_snapshots.py"]
++note = "the allowed names are hidden too"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/http.py"
++old = "_SECRET_ENDINGS = (\"key\", \"token\","
++new = "_SECRET_ENDINGS = (\"apikey\", \"accesstoken\","
++tests = ["tests/test_http.py", "tests/test_snapshots.py"]
++note = "the floor is gone: only a closed list of key and token names is hidden"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/http.py"
++old = "(?<![A-Za-z0-9_.\\-%])"
++new = ""
++tests = ["tests/test_http.py"]
++note = "a long run of name characters without an equals sign takes quadratic time"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/http.py"
++old = "redact(redact_url_secrets(record.getMessage()), [])"
++new = "redact(redact_url_secrets(record.getMessage(), allow=BENIGN_PARAMETERS), [])"
++tests = ["tests/test_http.py"]
++note = "the log filter lets the benign names through"

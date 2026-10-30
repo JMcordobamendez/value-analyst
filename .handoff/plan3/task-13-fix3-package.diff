@@ -1,0 +1,811 @@
+# Review package: f85bc0f..0f6e9c6
+
+## Commits
+0f6e9c6 fix(citations): keep the em dash as a separator in stored text, headings and places
+
+## Files changed
+ src/valor/citations.py  |  51 +++++++++---
+ src/valor/documents.py  |   7 +-
+ tests/test_citations.py | 142 +++++++++++++++++++++++++++++++++
+ tools/mutations.toml    | 204 +++++++++++++++++++++++++++++++++++++++++-------
+ 4 files changed, 358 insertions(+), 46 deletions(-)
+
+## Diff
+diff --git a/src/valor/citations.py b/src/valor/citations.py
+index 3d60d9b..5523dad 100644
+--- a/src/valor/citations.py
++++ b/src/valor/citations.py
+@@ -6,21 +6,21 @@ of a web snapshot (``snapshots``: ``web-...``). ``<locator>`` is ``p. N`` (or ``
+ text with pages, a section for a filing (``Item 1A``, or the text of its heading), or, for a web
+ source, the snapshot id again or nothing at all. ``check-note`` calls ``verify`` for each one: the
+ quoted words must occur, in order, in the text the engine stored, inside the cited page or section;
+ a quotation has at least ``MIN_QUOTE_WORDS`` words of text, and a number alone is not a quotation.
+ Both sides go through ``normalise_for_match`` (case, quotes, dashes, spaces), so a typographic
+ difference is not a difference; a missing word is. An ellipsis (``...``, ``…``, ``[...]``) inside a
+ quotation lets its pieces be apart, in order, each starting at most ``GAP_CHARS`` characters after the
+ one before, in the same section; each piece has at least ``MIN_PIECE_WORDS`` words, so that the
+ ellipsis joins sentences and not words picked out of them. A piece is found as whole words: ``8`` is
+ not in ``8.5 %``, ``GAAP`` is not in ``non-GAAP`` and ``can`` is not in ``can't``. An em dash
+-separates words (the comparison turns it into `` - ``).
++separates words (the stored text and the quotation both have it as `` - ``).
+ """
+ 
+ from __future__ import annotations
+ 
+ import hashlib
+ import re
+ from collections.abc import Callable
+ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any
+@@ -35,28 +35,31 @@ STRAY_CITA = re.compile(r"\[cita\b[^\]\n]*(?:\]|$)", re.M)
+ QUOTE_WORDS = 5  # a quotation of this many words or more must carry its citation
+ MIN_PIECE_WORDS = 3  # the pieces of a quotation with an ellipsis
+ MIN_QUOTE_WORDS = 5  # words with a letter in them, in all the pieces: a number is not a quotation
+ GAP_CHARS = 400  # a piece after an ellipsis starts this far at most from the end of the one before
+ HEADING_CHARS = 200  # a line longer than this is prose, not a heading (Item 5 of a 10-K has 116)
+ MIN_HEADING_CHARS = 4  # a heading named by its words has at least this many characters
+ SECTION_CHARS = 40_000  # a section named by a heading of its own runs this far at most
+ PAGE = re.compile(r"(?:pp?|págs?)\.?\s*(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?", re.I)
+ _KIND = r"(item|part|section|chapter|note|article|parte|sección|capítulo|nota|artículo)"
+ _NUMBER = r"([0-9]+[a-z]?|[ivxlc]+)"
+-# the place asked for: "Item 1A", "Item 1A.", "Item 1A: Risk Factors", "Item 1A, Risk Factors"
+-FAMILY = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:,-]\s*(.*))?$")
++# the place asked for: "Item 1A", "Item 1A.", "Item 1A: Risk Factors", "Item 1A, Risk Factors" (and, for an
++# item only, "Item 1A Risk Factors")
++FAMILY = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:,-]\s*(.*)|\s+(.+))?$")
+ # a line of the text: "Item 1A." or "Item 1A - Risk Factors" (no comma: ``Item 1A, "Risk Factors," of this
+ # report`` is a sentence), or with no punctuation at all: "Item 1A Risk Factors"
+ HEADING = re.compile(rf"{_KIND}\s+{_NUMBER}\b(?:\s*[.:-]\s*(.*)|\s+(.+))?$")
+ # "Part I, Item 1. Business" and "PART II Item 7 ...": the part is a prefix of the heading of the item
+ PART_PREFIX = re.compile(r"(?i:parte?)\s+(?i:[ivxlc]+|[0-9]+)\s*[,.:-]?\s+(?=(?i:item)\b)")
+ CAPITALISED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b\s+[A-Z0-9]")
++NUMBERED = re.compile(rf"(?i:{_KIND})\s+(?i:{_NUMBER})\b")
++LOWERCASE_WORD = re.compile(r"(?<![\w'])[^\W\d_A-Z]{4,}(?![\w'])")  # a sentence has words like "described"
+ ELLIPSIS = re.compile(r"\[?\s*(?:\.\.\.|…)\s*\]?")
+ 
+ 
+ def split_cita(inner: str) -> tuple[str, str]:
+     """``(document, locator)`` of what is inside ``[cita: ...]``; the locator may be empty."""
+     document, _, locator = inner.partition(",")
+     return document.strip(), locator.strip()
+ 
+ 
+ @dataclass(frozen=True)
+@@ -114,31 +117,41 @@ def occurs(pieces: list[str], haystack: str) -> bool:
+     """Every piece in ``haystack`` (already normalised), in order, each starting after the end of the one
+     before and at most ``GAP_CHARS`` from it. A piece starts after a space or an opening mark and ends
+     before a space or a closing mark: it does not start or end inside a word or a number (``8`` is not
+     in ``8.5``, ``8%`` or ``$8``, ``can`` is not in ``can't`` or ``and/or``, ``non`` is not in
+     ``non-GAAP``, ``U`` is not in ``U.S.``). A piece may occur more than once: any of its readings that
+     lets the rest follow will do. The search for each piece is bounded to its window, so a phrase that
+     occurs a thousand times costs a thousand windows, not a thousand passes over the text."""
+     patterns = [_whole_words(piece) for piece in pieces]
+     readings = [patterns[0].finditer(haystack)]
+     limits = [len(haystack)]
++    chosen: list[re.Match[str]] = []  # the match taken at each level below the last reading
++    failed: set[tuple[int, int]] = set()  # (level, start) of a match after which the rest cannot follow
+     while readings:
++        level = len(readings) - 1
+         found = next(readings[-1], None)
+         if found is None or found.start() > limits[-1]:
+             readings.pop()
+             limits.pop()
++            if chosen:  # every reading after it failed: so does this one, wherever it was reached from
++                failed.add((level - 1, chosen.pop().start()))
+             continue
+-        if len(readings) == len(patterns):
++        if level + 1 == len(patterns):
+             return True
++        if (level, found.start()) in failed:
++            continue
++        # what follows a match depends only on its level and where it ends, so each (level, start) is
++        # tried once: the search costs at most pieces x starts x window, not starts ** pieces
++        chosen.append(found)
+         # +2: the look ahead of the match at the end of the window reads the two characters after it
+-        window = found.end() + GAP_CHARS + len(pieces[len(readings)]) + 2
+-        readings.append(patterns[len(readings)].finditer(haystack, found.end(), window))
++        window = found.end() + GAP_CHARS + len(pieces[level + 1]) + 2
++        readings.append(patterns[level + 1].finditer(haystack, found.end(), window))
+         limits.append(found.end() + GAP_CHARS)
+     return False
+ 
+ 
+ def in_order(pieces: list[str], haystack: str) -> bool:
+     """Every piece in ``haystack``, in order and however far apart (the first reading of each will do)."""
+     position = 0
+     for piece in pieces:
+         found = _whole_words(piece).search(haystack, position)
+         if found is None:
+@@ -162,59 +175,70 @@ def _pages(text: str, locator: str) -> list[str] | None:
+     return [normalise_for_match(" ".join(pages[first - 1:last]))]
+ 
+ 
+ def _heading(line: str) -> tuple[tuple[str, str, str] | None, str]:
+     """``((kind, number, title) or None, words)`` of a line of the text. It is a heading if it is short
+     (``HEADING_CHARS``), opens with ``Item 1A`` (or ``Part``, ``Nota``...) and goes on with a separator
+     and a title, or with a title that begins in a capital, or with nothing; and does not end as a
+     sentence does. ``Item 1A of this report describes...``, ``Item 1A, "Risk Factors," of this report``
+     and ``Item 1A. See the risk factors described here.`` are not. ``words`` is the title of a heading,
+     or the whole normalised line."""
+-    line = PART_PREFIX.sub("", fold_typography(line).strip(), count=1)
++    # the spaces first: a long run of them would make the prefix pattern quadratic
++    line = PART_PREFIX.sub("", re.sub(r"\s+", " ", fold_typography(line)).strip(), count=1)
+     norm = normalise_for_match(line)
+     if len(norm) > HEADING_CHARS:
+         return None, norm
+     m = HEADING.match(norm)
+     if m and m[4] and (m[1] != "item" or not CAPITALISED.match(line)):
+         m = None  # a title with no separator: only after "Item N", and it must begin in a capital
+     if not m:
+         return None, norm
+     title = m[3] or m[4] or ""
+     if title and norm[-1] in ".;:,":
+-        return None, norm
++        # a sentence; but a title in capitals that ends in a period ("Legal Proceedings.") is not
++        if norm[-1] != "." or LOWERCASE_WORD.search(NUMBERED.sub("", line)):
++            return None, norm
+     return (m[1], m[2], title), title
+ 
+ 
+ def _starts_with_words(title: str, wanted: str) -> bool:
+     """``title`` begins with ``wanted`` and does not go on in the same word."""
+     return title.startswith(wanted) and not title[len(wanted):len(wanted) + 1].isalnum()
+ 
+ 
+ def _section(text: str, locator: str) -> list[str]:
+     """The normalised text of the cited section, one string for each place where it starts. ``Item 1A``
+     (or ``Part``, ``Nota``..., with its title or not) is the heading line that starts so; a heading
+     (``Risk Factors``) is a short line that begins with those words, after its ``Item N`` if it has one.
+     A section that starts at ``Item 1A`` runs to the next ``Item`` of another number; one that starts
+     at a line with no such number runs to the next line with the same words, or ``SECTION_CHARS`` at
+     most. When the heading is also in the table of contents, every occurrence counts: the one of the
+     contents is a line long and holds no quotation. Only a heading-shaped line starts or ends an item:
+     a paragraph that begins ``Item 1A of this report`` does neither."""
+     wanted = normalise_for_match(locator)
+     flat = text.replace("\f", "\n")
+-    asked = FAMILY.match(wanted)
+-    family = (asked[1], asked[2], asked[3] or "") if asked else None
++    asked = FAMILY.match(PART_PREFIX.sub("", wanted, count=1))
++    if asked and asked[4] and asked[1] != "item":
++        asked = None  # a title with no separator: only after "Item N"
++    family = (asked[1], asked[2], asked[3] or asked[4] or "") if asked else None
+     if not family and len(wanted) < MIN_HEADING_CHARS:
+         raise SourceProblem("citation_section_missing", f"{locator!r} is too short to be a heading: "
+                             f"name an Item or a heading of {MIN_HEADING_CHARS} characters at least")
++    raw = flat.split("\n")
++    rows = [_heading(line) for line in raw]
+     lines, offset = [], 0
+-    for line in flat.split("\n"):
+-        lines.append((offset, *_heading(line)))
++    for i, line in enumerate(raw):
++        own, title = rows[i]
++        if own and not own[2] and i + 1 < len(rows) and not rows[i + 1][0] \
++                and len(rows[i + 1][1]) <= HEADING_CHARS:
++            title = rows[i + 1][1]  # "Item 1A." and its title on the next line
++        lines.append((offset, own, title))
+         offset += len(line) + 1
+     # a text with Item headings names a section by them: a line of two words in the middle of an item
+     # (a bullet, a reference to "Risk Factors") is not the heading of one
+     itemised = any(own and own[0] == "item" for _, own, _ in lines)
+     found: list[tuple[int, Any]] = []  # (offset, the (kind, number, title) of that line, if any)
+     others: list[tuple[int, Any]] = []
+     other_title = False
+     for offset, own, title in lines:
+         if family:
+             if own and own[0] == family[0]:
+@@ -225,20 +249,23 @@ def _section(text: str, locator: str) -> list[str]:
+                 else:
+                     other_title = True
+         elif (own or not itemised) and title and _starts_with_words(title, wanted) \
+                 and len(title) <= len(wanted) + 15:
+             found.append((offset, own))
+         elif own:
+             others.append((offset, own))
+     if not found and other_title:
+         raise SourceProblem("citation_section_missing", f"{locator!r}: the text has {family[0]} "
+                             f"{family[1]}, but under another title: cite it by its number alone")
++    if not found and itemised and not family:
++        raise SourceProblem("citation_section_missing", f"{locator!r}: this text is divided in Items, and "
++                            "a title is found only after its Item: cite the Item (Item 1A, Risk Factors)")
+     if not found:
+         raise SourceProblem("citation_section_missing",
+                             f"{locator!r} is not the start of a line of this text")
+     spans = []
+     for start, own in found:
+         if own:  # the line says "Item 1A": the section is the item
+             stops = [o for o, m in [*others, *found] if o > start and m and m[0] == own[0] and m[1] != own[1]]
+             limit = len(flat)
+         else:
+             stops = [o for o, _ in found if o > start]
+diff --git a/src/valor/documents.py b/src/valor/documents.py
+index dee4a3e..5054969 100644
+--- a/src/valor/documents.py
++++ b/src/valor/documents.py
+@@ -21,48 +21,47 @@ _BLOCK = frozenset({
+     "p", "div", "br", "hr", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section",
+     "article", "ul", "ol", "dl", "dt", "dd", "caption", "pre", "center", "blockquote", "main",
+     "footer", "header", "address", "nav", "aside", "figure", "figcaption", "form", "fieldset",
+ })
+ _DROPPED = ("script", "style", "head", "noscript", "title", "ix:header")
+ # Not representable in the tree (assigning them raises ValueError): form/line separators read as
+ # a space, the other C0 controls, DEL and the U+FFFE/U+FFFF non-characters are dropped.
+ _SEPARATORS = re.compile("[\x0b\x0c\x1c-\x1f]")
+ _CONTROLS = re.compile("[\x00-\x08\x0e-\x1b\x7f\ufffe\uffff]")
+ _RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.IGNORECASE)
++# an em dash is a break between words, not a hyphen joining them (``non-GAAP`` stays one word)
+ _FOLD = str.maketrans({
+     "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
+     "\u02bc": "'", "\u2039": "'", "\u203a": "'",
+     "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"', "\u00ab": '"',
+     "\u00bb": '"',
+-    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
++    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": " - ", "\u2212": "-",
+     "\u00a0": " ", "\u2009": " ", "\u202f": " ", "\u200b": "", "\u00ad": "", "\u2026": "...",
+ })
+ 
+ 
+ class DocumentTooLarge(ValueError):
+     """The document is over ``MAX_DOCUMENT_BYTES``: failing is better than a truncated text."""
+ 
+ 
+ class DocumentTooDeep(DocumentTooLarge):
+     """Nested beyond what the parser can follow even with ``huge_tree`` (2048 levels)."""
+ 
+ 
+ def fold_typography(text: str) -> str:
+     """Curly quotes, dashes, ellipsis and odd spaces to plain ASCII; accents composed (NFC)."""
+     return unicodedata.normalize("NFC", text).translate(_FOLD)
+ 
+ 
+ def normalise_for_match(text: str) -> str:
+     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
+-    # an em dash is a break between words, not a hyphen joining them (``non-GAAP`` stays one word); only
+-    # the comparison does this: ``fold_typography`` also cleans the text that is stored
+-    return re.sub(r"\s+", " ", fold_typography(text.replace("\u2014", " - "))).strip().casefold()
++    return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
+ 
+ 
+ def _clean(text: str | None) -> str | None:
+     return None if text is None else _CONTROLS.sub("", _SEPARATORS.sub(" ", text))
+ 
+ 
+ def _decode(raw: bytes) -> str:
+     codec = bom_codec(raw)
+     if codec:
+         text = raw.decode(codec, errors="replace")
+diff --git a/tests/test_citations.py b/tests/test_citations.py
+index 688c1c4..f246080 100644
+--- a/tests/test_citations.py
++++ b/tests/test_citations.py
+@@ -549,10 +549,152 @@ def test_a_part_before_an_item_on_one_line_is_part_of_the_heading_of_the_item(tm
+         assert verify("We rent one small office downtown", src, "Item 2") is None, heading
+         assert code(verify("Our one customer may leave us", src, "Item 1")) == "citation_quote_elsewhere"
+ 
+ 
+ def test_the_form_with_no_punctuation_is_for_an_item_only(tmp_path):
+     src = source(tmp_path, "Item 1. Business\nWe write software for shops.\nSection Civil Penalties\n"
+                            "The fines for the shops are written down here.\nItem 2. Properties\n")
+     quote = "The fines for the shops are written down"
+     assert code(verify(quote, src, "Section Civil")) == "citation_section_missing"
+     assert verify(quote, src, "Item 1") is None  # a section is no item: it does not end the item
++
++
++# ---- round 3 ----
++
++def test_an_em_dash_in_a_stored_html_text_still_separates_words(tmp_path):
++    from valor.documents import html_to_text
++
++    stored = html_to_text(
++        "<p>Services grew strongly\u2014driven by iPhone sales across all regions this year.</p>".encode())
++    assert "strongly - driven" in stored
++    web = source(tmp_path, stored, ident="web-0123456789ab", kind="web")
++    assert verify("driven by iPhone sales across all regions this year", web, "") is None
++    assert verify("Services grew strongly—driven by iPhone sales across all regions", web, "") is None
++    assert verify("Services grew strongly - driven by iPhone sales across all regions", web, "") is None
++
++
++def test_a_heading_ending_in_a_period_is_a_heading_unless_it_reads_as_a_sentence(tmp_path):
++    text = ("Item 1. Business.\nWe sell phones to people in many countries around the world.\n"
++            "Item 3. Legal Proceedings.\nNothing material is pending against the company today.\n"
++            "Item 4. Mine Safety Disclosures.\nNot applicable to this registrant in any way.\n"
++            "Item 7. Management's Discussion and Analysis of Financial Condition and Results of Operations.\n"
++            "Sales rose during the year under review by a lot.\n")
++    src = source(tmp_path, text)
++    assert verify("We sell phones to people in many countries", src, "Item 1") is None
++    other = verify("Nothing material is pending against the company", src, "Item 1")
++    assert code(other) == "citation_quote_elsewhere"
++    assert verify("Nothing material is pending against the company", src, "Item 3") is None
++    assert verify("Nothing material is pending against the company", src, "Legal Proceedings") is None
++    assert verify("Sales rose during the year under review", src, "Item 7") is None
++    for ending in (";", ",", ":"):  # a title in capitals that ends otherwise is not a heading either
++        capital = text.replace("Item 3. Legal Proceedings.", f"Item 3. Legal Proceedings{ending}")
++        assert code(verify("Nothing material is pending against the company", source(tmp_path, capital),
++                           "Item 3")) == "citation_section_missing", ending
++    prose = text.replace("Item 3. Legal Proceedings.", "Item 3. See the risk factors described here.")
++    result = verify("Nothing material is pending against the company", source(tmp_path, prose), "Item 3")
++    assert code(result) == "citation_section_missing"
++
++
++def test_the_last_item_of_the_contents_does_not_swallow_the_document(tmp_path):
++    text = ("Item 1. Business\nItem 8. Financial Statements\n\f"
++            "Item 1. Business.\nWe sell phones to people in many countries around the world.\n"
++            "Item 8. Financial Statements.\nThe audit report is on the next page of this filing.\n")
++    src = source(tmp_path, text)
++    assert verify("We sell phones to people in many countries", src, "Item 1") is None
++    result = verify("We sell phones to people in many countries", src, "Item 8")
++    assert code(result) == "citation_quote_elsewhere"
++
++
++def test_the_place_may_carry_its_part_and_may_name_the_title_with_a_space(tmp_path):
++    src = source(tmp_path, FILING)
++    for place in ("Part I, Item 1A", "PART I, ITEM 1A", "Part I Item 1A", "Part I, Item 1A, Risk Factors",
++                  "Item 1A Risk Factors", "Parte I, Item 1A"):
++        assert verify("whether currently known or unknown", src, place) is None, place
++    assert code(verify("Apple designs, manufactures and markets smartphones", src, "Part I, Item 1A")) \
++        == "citation_quote_elsewhere"
++    missing = verify("whether currently known or unknown", src, "Part I, Item 9")
++    assert code(missing) == "citation_section_missing"
++
++
++def test_a_bare_title_in_the_place_is_for_items_only(tmp_path):
++    text = "Section Civil Penalties\nThe court may impose a penalty of any size it sees fit.\n"
++    src = source(tmp_path, text)
++    assert verify("The court may impose a penalty of any size", src, "Section Civil Penalties") is None
++
++
++def test_the_part_prefix_is_not_slow_on_a_long_run_of_unicode_spaces(tmp_path):
++    import time
++
++    text = "Part I" + " " * 40_000 + "x\nItem 1A. Risk Factors\nWhether currently known or unknown to us.\n"
++    src = source(tmp_path, text)
++    start = time.process_time()
++    verify("whether currently known or unknown to us", src, "Item 1A")
++    assert time.process_time() - start < 1
++
++
++def test_a_note_inside_an_item_does_not_end_it(tmp_path):
++    text = ("Item 8. Financial Statements\nNote 1. Basis of presentation\n"
++            "The statements are prepared under the usual accounting rules.\nItem 9. Changes in Accountants\n"
++            "There were none of those during the period covered by it.\n")
++    src = source(tmp_path, text)
++    assert verify("The statements are prepared under the usual accounting rules", src,
++                  "Financial Statements") is None
++    assert verify("The statements are prepared under the usual accounting rules", src, "Item 8") is None
++
++
++def test_a_bare_item_line_does_not_hide_the_item_with_a_title(tmp_path):
++    text = ("Item 1A.\nItem 1A. Risk Factors\nWhether currently known or unknown to the company.\n"
++            "Item 1B. Unresolved Staff Comments\nNone at this time at all.\n")
++    src = source(tmp_path, text)
++    assert verify("Whether currently known or unknown to the company", src, "Item 1A, Risk Factors") is None
++
++
++def test_an_item_that_begins_a_page_is_a_heading(tmp_path):
++    text = ("Item 7. Management's Discussion\nSales rose during the year under review by a lot.\f"
++            "Item 8. Financial Statements\nThe audit report is on the next page of this filing.\n")
++    src = source(tmp_path, text)
++    assert code(verify("The audit report is on the next page", src, "Item 7")) == "citation_quote_elsewhere"
++    assert verify("The audit report is on the next page", src, "Item 8") is None
++
++
++def test_the_spanish_part_and_a_title_with_a_figure_are_headings(tmp_path):
++    text = ("Parte II, Item 7. Informe\nLas ventas subieron durante todo el ejercicio analizado.\n"
++            "Item 5 2023 Annual Report\nThe shares trade on the exchange named in this filing.\n"
++            "Item 6. Reserved\nNothing is reported under this item of the form at all.\n")
++    src = source(tmp_path, text)
++    assert verify("Las ventas subieron durante todo el ejercicio", src, "Item 7") is None
++    assert verify("The shares trade on the exchange named", src, "Item 5, 2023 Annual Report") is None
++
++
++def test_a_title_without_an_item_in_a_text_with_items_says_so(tmp_path):
++    text = FILING + "Liquidity and Capital Resources\nWe hold cash and marketable securities of some size.\n"
++    result = verify("We hold cash and marketable securities", source(tmp_path, text),
++                    "Liquidity and Capital Resources")
++    assert code(result) == "citation_section_missing"
++    assert "item" in result[1].lower() and "not the start of a line" not in result[1]
++
++
++def test_a_title_on_the_line_after_the_item_is_found_by_it(tmp_path):
++    text = ("Item 1A. Risk Factors 8\nItem 1B. Unresolved Staff Comments 9\n\f"
++            "Item 1A.\nRisk Factors\nWhether currently known or unknown to the company.\n"
++            "Item 1B.\nUnresolved Staff Comments\nNone at this time at all.\n")
++    src = source(tmp_path, text)
++    for place in ("Item 1A", "Item 1A, Risk Factors", "Item 1A. Risk Factors", "Risk Factors"):
++        assert verify("Whether currently known or unknown to the company", src, place) is None, place
++
++
++def test_many_dense_pieces_do_not_make_the_search_explode(tmp_path):
++    import time
++
++    text = "a a a " * 1500 + "\n"
++    src = source(tmp_path, text, ident="web-0123456789ab", kind="web")
++    quote = " ... ".join(["a a a a a a"] * 5 + ["zzz zzz zzz"])
++    start = time.process_time()
++    result = verify(quote, src, "")
++    assert time.process_time() - start < 5
++    assert code(result) == "citation_quote_not_found"
++
++
++def test_a_place_that_goes_on_after_its_number_is_not_that_item(tmp_path):
++    src = source(tmp_path, FILING)
++    result = verify("whether currently known or unknown", src, "Item 1A(b)")
++    assert code(result) == "citation_section_missing"
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index a36bec8..c49895a 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -8955,22 +8955,22 @@ note = "a stored text that changed is trusted"
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "pages[first - 1:last]"
+ new = "pages[first - 1:]"
+ tests = ["tests/test_citations.py"]
+ note = "a page citation covers every page after it"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
+-new = "patterns[len(readings)].finditer(haystack, 0, window)"
++old = "patterns[level + 1].finditer(haystack, found.end(), window)"
++new = "patterns[level + 1].finditer(haystack, 0, window)"
+ tests = ["tests/test_citations.py"]
+ note = "the pieces of an elided quotation may come in any order"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "    if occurs(pieces, whole):"
+ new = "    if False:"
+ tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+ note = "a quotation from elsewhere is reported as missing"
+@@ -9440,28 +9440,20 @@ tests = ["tests/test_snapshots.py"]
+ note = "a run without a snapshots list is an internal error"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+ old = "where = (folder / ident).resolve()"
+ new = "where = folder / ident"
+ tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+ note = "a relative data folder gives a relative text path"
+ 
+-[[mutation]]
+-task = "p3-13"
+-file = "src/valor/documents.py"
+-old = "fold_typography(text.replace(\"\\u2014\", \" - \"))"
+-new = "fold_typography(text)"
+-tests = ["tests/test_citations.py"]
+-note = "an em dash without spaces glues the words it separates"
+-
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "if _text_words(pieces) < MIN_QUOTE_WORDS:"
+ new = "if False:"
+ tests = ["tests/test_citations.py", "tests/test_cite_check.py"]
+ note = "a number or one word passes as a quotation"
+ 
+ [[mutation]]
+ task = "p3-13"
+@@ -9515,22 +9507,22 @@ note = "a piece exactly at the limit is too far"
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "limits.append(found.end() + GAP_CHARS)"
+ new = "limits.append(len(haystack))"
+ tests = ["tests/test_citations.py"]
+ note = "the pieces of an ellipsis may be any distance apart"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "            readings.pop()\n            limits.pop()\n            continue"
+-new = "            return False"
++old = "            readings.pop()\n            limits.pop()\n"
++new = "            return False\n"
+ tests = ["tests/test_citations.py"]
+ note = "the first reading of a piece is the only one tried"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "if any(occurs(pieces, span) for span in place):"
+ new = "if occurs(pieces, \"\\n\".join(place)):"
+ tests = ["tests/test_citations.py"]
+ note = "the pieces of an ellipsis may come from two sections"
+@@ -9555,46 +9547,46 @@ note = "a heading of a hundred characters is prose"
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "HEADING_CHARS = 200"
+ new = "HEADING_CHARS = 201"
+ tests = ["tests/test_citations.py"]
+ note = "a line of a hundred and one characters is a heading"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+-new = "\\b(?:\\s*[.:,-]\\s*(.*))?\")"
++old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
++new = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?\")"
+ tests = ["tests/test_citations.py"]
+ note = "an Item followed by a sentence is a heading"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+-new = "\\b(?:\\s*[.:-]\\s*(.*))?$\")"
++old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
++new = "\\b(?:\\s*[.:-]\\s*(.*)|\\s+(.+))?$\")"
+ tests = ["tests/test_citations.py"]
+ note = "a comma does not separate an item from its title"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+-new = "\\b(?:\\s*[.,-]\\s*(.*))?$\")"
++old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
++new = "\\b(?:\\s*[.,-]\\s*(.*)|\\s+(.+))?$\")"
+ tests = ["tests/test_citations.py"]
+ note = "a colon does not separate an item from its title"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "\\b(?:\\s*[.:,-]\\s*(.*))?$\")"
+-new = "\\b(?:\\s*[.:,]\\s*(.*))?$\")"
++old = "\\b(?:\\s*[.:,-]\\s*(.*)|\\s+(.+))?$\")"
++new = "\\b(?:\\s*[.:,]\\s*(.*)|\\s+(.+))?$\")"
+ tests = ["tests/test_citations.py"]
+ note = "a dash does not separate an item from its title"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "if not family and len(wanted) < MIN_HEADING_CHARS:"
+ new = "if False:"
+ tests = ["tests/test_citations.py"]
+ note = "a heading of any length names a section"
+@@ -9915,46 +9907,46 @@ note = "a quotation may end before a dotted letter or a decimal"
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "(?=$|[\\s)\\]\\\"]|[.,;:!?](?!\\w))"
+ new = "(?=$|[\\s)\\]\\\"])"
+ tests = ["tests/test_citations.py"]
+ note = "a quotation may not end before a full stop"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "+ len(pieces[len(readings)]) + 2"
+-new = "+ len(pieces[len(readings)])"
++old = "+ len(pieces[level + 1]) + 2"
++new = "+ len(pieces[level + 1])"
+ tests = ["tests/test_citations.py"]
+ note = "the window of a piece cuts off what follows it"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "+ len(pieces[len(readings)]) + 2"
+-new = "+ len(pieces[len(readings)]) + 1"
++old = "+ len(pieces[level + 1]) + 2"
++new = "+ len(pieces[level + 1]) + 1"
+ tests = ["tests/test_citations.py"]
+ note = "the window of a piece cuts off the second character that follows it"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
+-new = "patterns[len(readings)].finditer(haystack, found.start(), window)"
++old = "patterns[level + 1].finditer(haystack, found.end(), window)"
++new = "patterns[level + 1].finditer(haystack, found.start(), window)"
+ tests = ["tests/test_citations.py"]
+ note = "the pieces of an ellipsis may overlap"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "patterns[len(readings)].finditer(haystack, found.end(), window)"
+-new = "patterns[len(readings)].finditer(haystack, found.end())"
++old = "patterns[level + 1].finditer(haystack, found.end(), window)"
++new = "patterns[level + 1].finditer(haystack, found.end())"
+ tests = ["tests/test_citations.py"]
+ note = "the search for each piece runs to the end of the text"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "        position = found.end()\n    return True"
+ new = "        position = found.start()\n    return True"
+ tests = ["tests/test_citations.py"]
+ note = "the pieces of a quotation too far apart may overlap"
+@@ -10099,30 +10091,182 @@ note = "a title that is not the one of the item says nothing"
+ task = "p3-13"
+ file = "src/valor/notecheck.py"
+ old = "elif problem := verify(m[\"quote\"][1:-1], source, locator, cache):"
+ new = "elif problem := verify(m[\"quote\"][1:-1], source, locator):"
+ tests = ["tests/test_cite_check.py"]
+ note = "each citation of a note reads the stored text again"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+-old = "    line = PART_PREFIX.sub(\"\", fold_typography(line).strip(), count=1)"
+-new = "    line = fold_typography(line).strip()"
++old = "    line = PART_PREFIX.sub(\"\", re.sub(r\"\\s+\", \" \", fold_typography(line)).strip(), count=1)"
++new = "    line = re.sub(r\"\\s+\", \" \", fold_typography(line)).strip()"
+ tests = ["tests/test_citations.py"]
+ note = "a part before an item hides the heading of the item"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "(m[1] != \"item\" or not CAPITALISED.match(line))"
+ new = "(not CAPITALISED.match(line))"
+ tests = ["tests/test_citations.py"]
+ note = "a section or a note with no punctuation before its title is a heading"
+ 
+ [[mutation]]
+ task = "p3-13"
+ file = "src/valor/citations.py"
+ old = "(m[1] != \"item\" or not CAPITALISED.match(line))"
+ new = "(m[1] != \"item\")"
+ tests = ["tests/test_citations.py"]
+ note = "a lower-case sentence after an Item is its title"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "m and m[0] == own[0] and m[1] != own[1]"
++new = "m and m[1] != own[1]"
++tests = ["tests/test_citations.py"]
++note = "a Note inside an Item does not end it"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "if not found and other_title:"
++new = "if other_title:"
++tests = ["tests/test_citations.py"]
++note = "an Item line with no title does not hide the one with a title"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "flat = text.replace(\"\\f\", \"\\n\")"
++new = "flat = text.replace(\"\\f\", \"\")"
++tests = ["tests/test_citations.py"]
++note = "a page break ends a line: an Item at the top of a page is a heading"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "(?i:parte?)"
++new = "part"
++tests = ["tests/test_citations.py"]
++note = "the Spanish Parte is a part prefix"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "\\s+[A-Z0-9]\")"
++new = "\\s+[A-Z]\")"
++tests = ["tests/test_citations.py"]
++note = "a title that begins with a figure is a title"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "(?<![\\w'])[^\\W\\d_A-Z]{4,}(?![\\w'])"
++new = "(?<![\\w'])[^\\W\\d_A-Z]{1,}(?![\\w'])"
++tests = ["tests/test_citations.py"]
++note = "a title in capitals may end in a period: only a word like 'described' makes a sentence"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "norm[-1] != \".\" or LOWERCASE_WORD.search(NUMBERED.sub(\"\", line))"
++new = "LOWERCASE_WORD.search(NUMBERED.sub(\"\", line))"
++tests = ["tests/test_citations.py"]
++note = "a sentence that ends in a semicolon or a comma is prose even with capitals"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "norm[-1] != \".\" or LOWERCASE_WORD.search(NUMBERED.sub(\"\", line))"
++new = "norm[-1] != \".\""
++tests = ["tests/test_citations.py"]
++note = "a sentence ending in a period is prose"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "re.sub(r\"\\s+\", \" \", fold_typography(line)).strip(), count=1)"
++new = "fold_typography(line).strip(), count=1)"
++tests = ["tests/test_citations.py"]
++note = "the spaces are collapsed before the part prefix, which would be slow on a long run"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "PART_PREFIX.sub(\"\", wanted, count=1)"
++new = "wanted"
++tests = ["tests/test_citations.py"]
++note = "the place may carry its part"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "if asked and asked[4] and asked[1] != \"item\":"
++new = "if False:"
++tests = ["tests/test_citations.py"]
++note = "a bare title in the place is for items only"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "asked[3] or asked[4] or \"\""
++new = "asked[3] or \"\""
++tests = ["tests/test_citations.py"]
++note = "the place Item 1A Risk Factors names a title with a space"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "and not rows[i + 1][0]"
++new = "and rows[i + 1][0]"
++tests = ["tests/test_citations.py"]
++note = "the title on the next line is a line that is not a heading"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "and len(rows[i + 1][1]) <= HEADING_CHARS:"
++new = "and len(rows[i + 1][1]) <= 3:"
++tests = ["tests/test_citations.py"]
++note = "the title on the next line is a short line"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "title = rows[i + 1][1]  #"
++new = "title = \"\"  #"
++tests = ["tests/test_citations.py"]
++note = "an Item with its title on the next line is found by it"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "if not found and itemised and not family:"
++new = "if False:"
++tests = ["tests/test_citations.py"]
++note = "a title without an Item in a text with Items says to cite the Item"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "if (level, found.start()) in failed:"
++new = "if False:"
++tests = ["tests/test_citations.py"]
++note = "a reading that failed once is not tried again"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/citations.py"
++old = "failed.add((level - 1, chosen.pop().start()))"
++new = "chosen.pop()"
++tests = ["tests/test_citations.py"]
++note = "a failed reading is remembered"
++
++[[mutation]]
++task = "p3-13"
++file = "src/valor/documents.py"
++old = "\"\\u2014\": \" - \","
++new = "\"\\u2014\": \"-\","
++tests = ["tests/test_citations.py"]
++note = "the stored text keeps the em dash as a separator"

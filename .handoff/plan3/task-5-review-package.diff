@@ -1,0 +1,281 @@
+# Review package: 6731ae3..38d16bd
+
+## Commits
+38d16bd fix(calc): a missing filing in the middle of a series has its own reason
+
+## Files changed
+ src/valor/calc.py     | 23 ++++++++++++++++++++---
+ src/valor/model.py    |  3 +++
+ tests/test_calc.py    | 24 ++++++++++++++++++++++++
+ tests/test_windows.py | 29 +++++++++++++++++++++++++++--
+ tools/mutations.toml  | 32 ++++++++++++++++++++++++++++++++
+ 5 files changed, 106 insertions(+), 5 deletions(-)
+
+## Diff
+diff --git a/src/valor/calc.py b/src/valor/calc.py
+index 00f38e9..cdc65e5 100644
+--- a/src/valor/calc.py
++++ b/src/valor/calc.py
+@@ -10,21 +10,29 @@ asks for (``Grid.opt``), and it carries a note.
+ 
+ from __future__ import annotations
+ 
+ from collections.abc import Callable, Iterable, Mapping, Sequence
+ from dataclasses import dataclass, field
+ from decimal import Decimal
+ from typing import Any
+ 
+ from valor.chart import Chart, load_chart
+ from valor.marks import MARKET, caveats, mark_of
+-from valor.model import INSUFFICIENT_HISTORY, NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
++from valor.model import (
++    FILING_MISSING,
++    INSUFFICIENT_HISTORY,
++    NO_FILING_FOR_YEAR,
++    NOT_TAGGED,
++    Fact,
++    Flag,
++    Status,
++)
+ 
+ __all__ = ["ASSUMED_ZERO", "DERIVED_IDENTITY", "DERIVED_SUM", "LABEL_COLLISION", "MARKET", "Grid",
+            "NotMeaningful", "Val", "assumed_zero", "calc", "div", "from_fact", "missing", "weakest"]
+ 
+ # The note of a line the filer does not tag, taken as 0 (``Grid.opt``).
+ ASSUMED_ZERO = "assumed_zero:"
+ # The notes of a figure the engine computed from the filer's other lines (``detail.derived`` of the
+ # stored fact): by an accounting identity (total liabilities, gross profit, net profit) or as a sum
+ # of balance-sheet rows (short-term debt). Every figure built from one inherits the note.
+ DERIVED_IDENTITY = "derived:identity"
+@@ -125,24 +133,27 @@ def _derived_note(how: str) -> str:
+ 
+ 
+ def _null_from(name: str, culprit: Val) -> Val:
+     """The null result of a formula one of whose inputs is null: the root cause, named once."""
+     reason = culprit.reason or ""
+     if culprit.status == Status.NOT_MEANINGFUL:
+         if reason.startswith("input_not_meaningful:"):
+             return Val(name, None, Status.NOT_MEANINGFUL, reason)
+         return Val(name, None, Status.NOT_MEANINGFUL,
+                    f"input_not_meaningful:{culprit.name}({reason})")
+-    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:", f"{LABEL_COLLISION}:")):
++    if reason.startswith((INSUFFICIENT_HISTORY, "missing_input:", f"{LABEL_COLLISION}:",
++                          f"{FILING_MISSING}:")):
+         return Val(name, None, Status.MISSING, reason)
+     if reason == LABEL_COLLISION:
+         return Val(name, None, Status.MISSING, f"{LABEL_COLLISION}:{culprit.name}")
++    if reason == FILING_MISSING:
++        return Val(name, None, Status.MISSING, f"{FILING_MISSING}:{culprit.name}")
+     if reason == NO_FILING_FOR_YEAR:
+         return Val(name, None, Status.MISSING, f"{INSUFFICIENT_HISTORY}:{culprit.name}")
+     return Val(name, None, Status.MISSING, f"missing_input:{culprit.name}({reason})")
+ 
+ 
+ def calc(name: str, fn: Callable[..., Decimal], *inputs: Val, flags: Iterable[str] = (),
+          notes: Iterable[str] = (), detail: Mapping[str, Any] | None = None) -> Val:
+     for v in inputs:
+         if v.value is None:
+             return _null_from(name, v)
+@@ -193,21 +204,27 @@ class Grid:
+     def _absent(self, line: str, year: int) -> Val:
+         outside = self.first_year is None or not self.years[0] <= year <= self.years[-1]
+         return missing(f"{line}@{year}", NO_FILING_FOR_YEAR if outside else NOT_TAGGED)
+ 
+     def v(self, line: str, year: int) -> Val:
+         if self._chart is None:
+             self._chart = load_chart()
+         if line not in self._chart.ids():  # a typo must fail loudly, never read as a gap or a zero
+             raise KeyError(f"unknown chart line: {line}")
+         fact = self._facts.get((line, year))
+-        return self._absent(line, year) if fact is None else from_fact(fact)
++        if fact is None:
++            return self._absent(line, year)
++        found = from_fact(fact)
++        if found.reason == NO_FILING_FOR_YEAR and self.years and self.years[0] < year < self.years[-1]:
++            # no report for a year between two that have one: a report is missing, not a short history
++            return Val(found.name, None, found.status, FILING_MISSING)
++        return found
+ 
+     def period_end(self, year: int) -> str | None:
+         """The balance sheet date of a fiscal year, as the filer's own label gives it."""
+         return self._ends.get(year)
+ 
+     def period_start(self, year: int) -> str | None:
+         """The first day of a fiscal year as its duration figures give it (the earliest start
+         among them), or ``None`` when it has none."""
+         return self._starts.get(year)
+ 
+diff --git a/src/valor/model.py b/src/valor/model.py
+index 3a61984..5fb2d00 100644
+--- a/src/valor/model.py
++++ b/src/valor/model.py
+@@ -38,20 +38,23 @@ class Flag(StrEnum):
+     BASIS_BREAK = "basis_break"
+     # The newest annual filing that presents this year no longer reports the line (it may now sit
+     # inside another line): the value stays, as that older filing printed it. Mark N.
+     NOT_IN_LATEST_PRESENTATION = "not_in_latest_presentation"
+ 
+ 
+ # Why a value is null. These are plain strings (some carry a suffix, e.g. ``conflict:concepts``);
+ # the ones written by more than one module are named here so that they cannot drift apart.
+ NOT_TAGGED = "not_tagged"  # the filer reports the year but does not tag the line
+ NO_FILING_FOR_YEAR = "no_filing_for_year"  # before the first report we have: a short history
++# The same absence BETWEEN two years that have a report: not a short history, a report that is
++# missing (``Grid.v`` tells them apart).
++FILING_MISSING = "filing_missing"
+ # The filer tags a concept that could be this line or another (``ambiguous_concept:<concept>``),
+ # and none of the line's candidates: a gap that names the cause, never a zero.
+ AMBIGUOUS_CONCEPT = "ambiguous_concept"
+ NO_MAPPING = "no_mapping"  # the concept is reported but nothing maps it (or an override was removed)
+ SPLIT_ADJUSTMENT_UNKNOWN = "split_adjustment_unknown"
+ # A metric that needs more years than exist (a 10-year CAGR for a company listed two years ago):
+ # never computed on fewer years without saying so. Written by the metrics of Plan 2.
+ INSUFFICIENT_HISTORY = "insufficient_history"
+ 
+ # Statuses whose value must be null: there is no code path that fills these.
+diff --git a/tests/test_calc.py b/tests/test_calc.py
+index dee3ff6..46fc4f9 100644
+--- a/tests/test_calc.py
++++ b/tests/test_calc.py
+@@ -332,10 +332,34 @@ def test_every_derivation_the_engine_has_is_classified_and_an_unknown_one_is_an_
+         [fact] = facts_of({"st_debt": {2023: C(5, detail={"derived": how})}})
+         assert from_fact(fact).notes in ((DERIVED_IDENTITY,), (DERIVED_SUM,))
+     [odd] = facts_of({"st_debt": {2023: C(5, detail={"derived": "difference of two rows"})}})
+     with pytest.raises(ValueError, match="unknown derivation"):
+         from_fact(odd)  # a new derivation must say what it is, not be printed as a sum
+ 
+ 
+ def test_a_derived_note_is_not_an_assumed_zero():
+     assert assumed_zero("x", "line@2023").notes == ("assumed_zero:line@2023",)
+     assert not any(note.startswith("assumed_zero:") for note in (DERIVED_IDENTITY, DERIVED_SUM))
++
++
++FILINGS = {"revenue": {2019: 10, 2020: 11, 2021: C(None, reason=NO_FILING_FOR_YEAR), 2022: 13,
++                       2023: 14}}
++
++
++def test_a_year_with_no_filing_between_years_that_have_one_is_a_missing_filing_not_a_short_history():
++    g = Grid(facts_of(FILINGS, years=[2019, 2020, 2021, 2022, 2023]))
++    assert g.years == [2019, 2020, 2022, 2023]  # 2021 is not a year with a report
++    gap = g.v("revenue", 2021)
++    assert (gap.value, gap.status, gap.reason) == (None, Status.MISSING, "filing_missing")
++    out = calc("growth@2022", lambda before, now: now - before, gap, g.v("revenue", 2022))
++    assert out.reason == "filing_missing:revenue@2021"
++    assert calc("outer", lambda x: x, out).reason == out.reason  # the root cause travels up
++
++
++def test_a_year_with_no_filing_before_the_first_or_after_the_last_is_still_a_short_history():
++    lines = {"revenue": {2019: C(None, reason=NO_FILING_FOR_YEAR), 2020: 11, 2021: 12,
++                         2022: C(None, reason=NO_FILING_FOR_YEAR)}}
++    g = Grid(facts_of(lines, years=[2019, 2020, 2021, 2022]))
++    assert g.years == [2020, 2021]
++    assert g.v("revenue", 2019).reason == NO_FILING_FOR_YEAR
++    assert g.v("revenue", 2022).reason == NO_FILING_FOR_YEAR
++    assert calc("x", lambda a: a, g.v("revenue", 2019)).reason == "insufficient_history:revenue@2019"
+diff --git a/tests/test_windows.py b/tests/test_windows.py
+index 073ce8a..e2f2ae4 100644
+--- a/tests/test_windows.py
++++ b/tests/test_windows.py
+@@ -1,17 +1,19 @@
+ from decimal import Decimal
+ 
+ import pytest
++from metric_support import C, facts_of
+ 
+-from valor.calc import Val, calc, missing
++from valor.calc import Grid, Val, calc, missing
++from valor.metrics import growth
+ from valor.metrics.windows import WINDOW_MIN, mean_meaningful, mean_over, normalised
+-from valor.model import Flag, Status
++from valor.model import NO_FILING_FOR_YEAR, Flag, Status
+ 
+ D = Decimal
+ 
+ 
+ def series(values: dict[int, object]) -> dict[int, Val]:
+     out = {}
+     for year, value in values.items():
+         name = f"fcf@{year}"
+         out[year] = (value if isinstance(value, Val) else
+                      Val(name, D(value), Status.OFFICIAL, inputs=(name,)))
+@@ -205,10 +207,33 @@ def test_the_all_not_meaningful_boundary_in_a_mean_is_one_year_and_no_meaningful
+         return [(y, Val(f"r@{y}", None, Status.NOT_MEANINGFUL, "denominator<=0:pretax"))
+                 for y in range(start, start + count)]
+     ok = [(y, Val(f"r@{y}", D(1), Status.OFFICIAL)) for y in (2019, 2020)]
+     for count in (1, 2, 3):
+         out = mean_meaningful("m", nm(2019, count))
+         assert out.status == Status.NOT_MEANINGFUL and out.reason == "all_years_not_meaningful", count
+     for series in ([*ok[:1], *nm(2020, 1)], [*ok, *nm(2021, 1)], [*ok[:1], *nm(2020, 3)]):
+         out = mean_meaningful("m", series)
+         assert out.status == Status.MISSING
+         assert out.reason == "insufficient_history:needs_3_meaningful_years"
++
++
++def growth_pairs():
++    """Revenue growth 2019-2023 of a company with no filing for 2021: 2019 has no prior year at
++    all (a short history), 2022 would need the filing that is missing."""
++    lines = {"revenue": {2018: C(None, reason=NO_FILING_FOR_YEAR), 2019: 10, 2020: 11,
++                         2021: C(None, reason=NO_FILING_FOR_YEAR), 2022: 13, 2023: 14}}
++    g = Grid(facts_of(lines, years=[2018, 2019, 2020, 2021, 2022, 2023]))
++    assert g.years == [2019, 2020, 2022, 2023]
++    return [(y, growth.yoy(g, y, growth.revenue, "revenue")) for y in g.years]
++
++
++def test_a_missing_filing_in_the_middle_of_a_window_is_named_not_called_a_short_history():
++    pairs = growth_pairs()
++    assert pairs[0][1].reason == "insufficient_history:revenue@2018"  # 2019: truly no history
++    out = mean_over("growth_mean", pairs)
++    assert out.value is None and out.reason == "filing_missing:revenue@2021"
++    assert out.detail == {"years_used": []}
++
++
++def test_a_missing_filing_voids_an_average_of_a_ratio_too():
++    out = mean_meaningful("growth_avg", growth_pairs())
++    assert out.value is None and out.reason == "filing_missing:revenue@2021"
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index f8c3d16..a381cec 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -6273,10 +6273,42 @@ new = "    derived = (_derived_note(str(how)),) if how else ()"
+ tests = ["tests/test_calc.py"]
+ note = "a derived figure the engine refused (no value) carries the note"
+ 
+ [[mutation]]
+ task = "p3-3"
+ file = "src/valor/calc.py"
+ old = "    raise ValueError(f\"unknown derivation: {how!r}\")"
+ new = "    return DERIVED_SUM"
+ tests = ["tests/test_calc.py"]
+ note = "a derivation the engine does not know is printed as a sum of rows"
++
++[[mutation]]
++task = "p3-5"
++file = "src/valor/calc.py"
++old = "self.years and self.years[0] < year < self.years[-1]:"
++new = "self.years:"
++tests = ["tests/test_calc.py"]
++note = "every year without a filing is a missing filing, a real short history too"
++
++[[mutation]]
++task = "p3-5"
++file = "src/valor/calc.py"
++old = "self.years[0] < year < self.years[-1]:"
++new = "self.years[0] < year <= self.years[-1] + 1:"
++tests = ["tests/test_calc.py"]
++note = "the year after the last report is a missing filing"
++
++[[mutation]]
++task = "p3-5"
++file = "src/valor/calc.py"
++old = '                          f"{FILING_MISSING}:")):'
++new = "                          )):"
++tests = ["tests/test_calc.py", "tests/test_windows.py"]
++note = "a missing-filing reason is wrapped again by the next metric"
++
++[[mutation]]
++task = "p3-5"
++file = "src/valor/calc.py"
++old = "    if reason == FILING_MISSING:\n        return Val(name, None, Status.MISSING, f\"{FILING_MISSING}:{culprit.name}\")\n"
++new = ""
++tests = ["tests/test_calc.py", "tests/test_windows.py"]
++note = "the leaf reason is not turned into the named one"

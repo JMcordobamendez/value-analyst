@@ -1,0 +1,995 @@
+# Review package: d4cbf7d..899c39a
+
+## Commits
+899c39a test(mutations): re-anchor the task 14 report-order row on the sorted return
+ae02bef feat(report): the engine cuts the tables that would not fit a page
+
+## Files changed
+ src/valor/report.py         | 178 +++++++++++++++++++++++++++++++++-----------
+ tests/test_chart_closure.py |   4 +-
+ tests/test_report.py        |  33 +++++---
+ tests/test_report_golden.py |  28 ++++++-
+ tests/test_report_paging.py | 158 +++++++++++++++++++++++++++++++++++++++
+ tools/mutations.toml        |  74 +++++++++++++++++-
+ 6 files changed, 414 insertions(+), 61 deletions(-)
+
+## Diff
+diff --git a/src/valor/report.py b/src/valor/report.py
+index 0499df1..b64fda0 100644
+--- a/src/valor/report.py
++++ b/src/valor/report.py
+@@ -4,21 +4,21 @@ Everything here is a pure function of the engine's own answers (``analyse``, ``g
+ ``latest``, ``compare`` and the accounts), so the same stored data always gives the same bytes:
+ ``check-note`` (Plan 3) compares the tables of a note against this output byte for byte. A
+ table is wrapped in two HTML comments naming it (the anchors), carries its caption with the
+ units, shows a mark beside every figure and a numbered footnote for every figure that is not
+ there (``—``), with the reason.
+ """
+ 
+ from __future__ import annotations
+ 
+ import re
+-from collections.abc import Collection, Iterable, Sequence
++from collections.abc import Callable, Collection, Iterable, Sequence
+ from decimal import ROUND_HALF_UP, Context, Decimal
+ from typing import Any
+ 
+ from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
+ from valor.marks import BASIS_UNKNOWN, mark_of
+ from valor.model import Status
+ 
+ MILLION = Decimal(1_000_000)
+ PERCENT = Decimal("0.01")  # a fraction is shown as a percentage by dividing by it
+ NO_VALUE = "—"
+@@ -221,20 +221,100 @@ def summary_figures(analysis: dict[str, Any]) -> str:
+     rows = [[label, figure(cell, kind, notes)] for label, kind, cell in picks]
+     years = set().union(*(cell_years(cell) for _, _, cell in picks))
+     ev_based = [adjusted_row, conservative_row]  # the two yields over an EV
+     extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
+                if any((c or {}).get("value") is not None for _, c in ev_based) else []),
+              *_balance_lines(ev_based), *asc606_extra(years)]
+     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
+                  notes, extra)
+ 
+ 
++# ---- tables that fit one page ----------------------------------------------------------------
++
++Row = Callable[[Notes], list[str]]  # a row of a table, given the footnotes of the part it lands in
++# A table is cut when its block takes more lines than this. A landscape A4 page holds 43 lines of the
++# size the PDF prints tables at (measured: 37 rows with 3 notes, 31 rows with 10), so 40 leaves a
++# margin for a note that wraps.
++BLOCK_BUDGET = 40
++BLOCK_OVERHEAD = 2  # the caption, and the gap before the notes
++NOTE_CHARS = 110  # characters of a note per printed line
++# The lines after which an accounting statement may be cut: the balance into assets and the rest, the
++# cash flow into operating, investing and financing, the income statement at EBIT and at the profit.
++SECTION_ENDS: dict[str, tuple[str, ...]] = {
++    "accounts_is": ("ebit", "net_profit_attrib"), "accounts_bs": ("total_assets",),
++    "accounts_cf": ("sbc", "cfi", "cff")}
++
++
++def table_base(name: str) -> str:
++    """``accounts_bs_2`` is the second part of ``accounts_bs``: the name the order is kept by."""
++    return re.sub(r"_\d+$", "", name)
++
++
++def text_lines(text: str) -> int:
++    return max(1, -(-len(text) // NOTE_CHARS))
++
++
++def block_lines(block: str) -> int:
++    """The lines a rendered table takes on a page: the caption, the header, one per row, and each
++    note or extra line at the length it is printed at."""
++    return BLOCK_OVERHEAD + sum(1 if line.startswith("| ") else text_lines(line) if line.startswith("- ")
++                                else 0 for line in block.splitlines())
++
++
++def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
++          extra: Sequence[str] = (), ends: Collection[int] = (),
++          text_columns: Collection[int] = ()) -> dict[str, str]:
++    """The table, or its parts when it would not fit one page: each part a complete table with its
++    caption (``— parte i de n``), header and its own footnotes, numbered again. ``ends`` are the
++    numbers of rows after which a fixed boundary falls: the parts are cut there if they can be, by
++    rows if a section alone is too long. ``extra`` closes the last part. Parts are named
++    ``<name>_1``, ``<name>_2``..."""
++
++    def render(part: Sequence[Row], label: str, text: str, closing: Sequence[str]) -> str:
++        notes = Notes()
++        cells = [row(notes) for row in part]
++        return table(label, text, header, cells, notes, closing, text_columns)
++
++    def fits(part: Sequence[Row]) -> bool:  # the extra lines counted in every part: on the safe side
++        return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET
++
++    units, start = [], 0
++    for stop in sorted({*ends, len(rows)}):
++        if stop > start:
++            units.append(rows[start:stop])
++            start = stop
++    parts: list[list[Row]] = []
++    current: list[Row] = []
++    for unit in units:
++        if fits([*current, *unit]):
++            current += unit
++            continue
++        if current:
++            parts.append(current)
++            current = []
++        if fits(unit):
++            current = list(unit)
++            continue
++        for row in unit:  # a section too long on its own is cut by rows
++            if current and not fits([*current, row]):
++                parts.append(current)
++                current = []
++            current.append(row)
++    if current:
++        parts.append(current)
++    if len(parts) <= 1:
++        return {name: render(rows, name, caption, extra)}
++    return {f"{name}_{i}": render(part, f"{name}_{i}", f"{caption} — parte {i} de {len(parts)}",
++                                  extra if i == len(parts) else ())
++            for i, part in enumerate(parts, start=1)}
++
++
+ # ---- the accounts and the metrics, line by years ---------------------------------------------
+ 
+ STATEMENTS = (("accounts_is", "is", "Cuenta de resultados"), ("accounts_bs", "bs", "Balance"),
+               ("accounts_cf", "cf", "Flujo de caja"))
+ SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share count cannot rule out "
+                  "a split after the last annual report)")  # the line `valor accounts --table` prints
+ 
+ 
+ def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
+     """The line named in the note of omitted lines; when the engine gave a reason other than a plain
+@@ -244,84 +324,98 @@ def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
+     return f"{item} ({'; '.join(reasons)})" if reasons else item
+ 
+ 
+ def _units(accounts: dict[str, Any], lines: Iterable[dict[str, Any]]) -> str:
+     unit = f"millones de {accounts['currency']}, salvo por acción"
+     if any(line["unit"] == "shares" for line in lines):  # the shares are counted in millions too
+         unit += "; acciones en millones"
+     return unit
+ 
+ 
++def _line_row(label: str, cells: Sequence[dict[str, Any] | None], kind: str) -> Row:
++    return lambda notes: [label, *(figure(c, kind, notes) for c in cells)]
++
++
+ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
+     years = [str(y) for y in accounts["fiscal_years"]]
+     out = {}
+     for name, statement, title in STATEMENTS:
+-        notes, rows, omitted = Notes(), [], []
++        rows, ends, omitted = [], [], []
+         shown = [line for line in accounts["lines"] if line["statement"] == statement]
+         for line in shown:
+             cells = [line["values"].get(y) for y in years]
+             if all(c is None or c["value"] is None for c in cells):
+                 omitted.append(_omitted_name(line["label"], cells))
+                 continue
+-            kind = UNIT_KIND[line["unit"]]
+-            rows.append([line["label"], *(figure(c, kind, notes) for c in cells)])
++            rows.append(_line_row(line["label"], cells, UNIT_KIND[line["unit"]]))
++            if line.get("line_item") in SECTION_ENDS[name]:
++                ends.append(len(rows))
+         extra = [f"Sin dato en ningún año: {'; '.join(omitted)}"] if omitted else []
+         if statement == "is":  # the balance and the cash flow do not measure revenue
+             check = accounts.get("share_count_check", "ok")
+             if check != "ok":  # the ✓ of a per-share line would overstate it
+                 extra.append(SPLIT_WARNING.format(check=clean(check)))
+             extra += asc606_extra(int(y) for y in years)
+-        out[name] = table(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows,
+-                          notes, extra)
++        out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
++                     ends)
+     return out
+ 
+ 
+-def restatements_table(accounts: dict[str, Any]) -> str | None:
+-    """One row per restated figure, with the original value and the two reports; ``None`` if no
+-    figure was restated. What the record does not give is ``—`` with a footnote, like anywhere."""
+-    notes, rows, shown = Notes(), [], []
+-    for line in accounts["lines"]:
++def _restated_row(line: dict[str, Any], year: str, cell: dict[str, Any]) -> Row:
++    def row(notes: Notes) -> list[str]:
+         kind = UNIT_KIND[line["unit"]]
+         scale, places, _ = KINDS[kind]
++        detail = cell.get("detail") or {}
++        original = detail.get("original_value")
++        as_printed = detail.get("original_as_printed")
++        if original is None and detail.get("original_basis_unknown") and as_printed is not None:
++            # the engine could not tell the per-share basis: the figure as the old report printed it
++            value = Decimal(str(as_printed))
++            original_text = (f"{spanish(value / scale, places)} "
++                             f"{mark_of(value, Status.OFFICIAL, (BASIS_UNKNOWN,))} "
++                             f"[{notes.ref('original_basis_unknown')}]")
++        elif original is None:
++            original_text = f"{NO_VALUE} [{notes.ref('original_value_not_recorded')}]"
++        else:
++            value = Decimal(str(original))
++            original_text = f"{spanish(value / scale, places)} {mark_of(value, Status.OFFICIAL, ())}"
++        return [
++            line["label"], year, original_text, figure(cell, kind, notes),
++            clean(detail["original_document"]) if detail.get("original_document")
++            else f"{NO_VALUE} [{notes.ref('original_document_not_recorded')}]",
++            clean(detail["restated_in"]) if detail.get("restated_in")
++            else f"{NO_VALUE} [{notes.ref('restated_in_not_recorded')}]"]
++    return row
++
++
++def restatements_tables(accounts: dict[str, Any]) -> dict[str, str]:
++    """One row per restated figure, with the original value and the two reports; nothing if no
++    figure was restated. What the record does not give is ``—`` with a footnote, like anywhere. A
++    long list is cut between lines (never inside the years of one line) into parts that fit a page."""
++    rows, ends, shown = [], [], []
++    for line in accounts["lines"]:
++        before = len(rows)
+         for year in sorted(line["values"], key=int):
+             cell = line["values"][year]
+             if "restated" not in (cell.get("flags") or ()) or cell.get("value") is None:
+                 continue
+             shown.append(line)
+-            detail = cell.get("detail") or {}
+-            original = detail.get("original_value")
+-            as_printed = detail.get("original_as_printed")
+-            if original is None and detail.get("original_basis_unknown") and as_printed is not None:
+-                # the engine could not tell the per-share basis: the figure as the old report printed it
+-                value = Decimal(str(as_printed))
+-                original_text = (f"{spanish(value / scale, places)} "
+-                                 f"{mark_of(value, Status.OFFICIAL, (BASIS_UNKNOWN,))} "
+-                                 f"[{notes.ref('original_basis_unknown')}]")
+-            elif original is None:
+-                original_text = f"{NO_VALUE} [{notes.ref('original_value_not_recorded')}]"
+-            else:
+-                value = Decimal(str(original))
+-                original_text = f"{spanish(value / scale, places)} {mark_of(value, Status.OFFICIAL, ())}"
+-            rows.append([
+-                line["label"], year, original_text, figure(cell, kind, notes),
+-                clean(detail["original_document"]) if detail.get("original_document")
+-                else f"{NO_VALUE} [{notes.ref('original_document_not_recorded')}]",
+-                clean(detail["restated_in"]) if detail.get("restated_in")
+-                else f"{NO_VALUE} [{notes.ref('restated_in_not_recorded')}]"])
++            rows.append(_restated_row(line, year, cell))
++        if len(rows) > before:
++            ends.append(len(rows))
+     if not rows:
+-        return None
++        return {}
+     extra = ["Original: el valor del primer informe en que aparece; vigente: el del informe más "
+              "reciente, con su marca"]
+-    return table("restatements",
+-                 f"Cifras reexpresadas ({_units(accounts, shown)})",
++    return paged("restatements", f"Cifras reexpresadas ({_units(accounts, shown)})",
+                  ["Línea", "Año", "Original", "Vigente", "Informe original", "Reexpresado en"],
+-                 rows, notes, extra, text_columns=(4, 5))
++                 rows, extra, ends, text_columns=(4, 5))
+ 
+ 
+ # (id in the answer of ``analyse``, label, how it is shown)
+ METRIC_GROUPS: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {
+     "metrics_returns": ("Rentabilidad", "returns", [
+         ("roe", "ROE", "pct"), ("roce", "ROCE", "pct"), ("roic", "ROIC", "pct"),
+         ("roic_with_leases", "ROIC con arrendamientos", "pct"), ("tax_rate", "Tasa impositiva", "pct"),
+         ("gross_margin", "Margen bruto", "pct"), ("ebit_margin", "Margen EBIT", "pct"),
+         ("net_margin", "Margen neto", "pct")]),
+     "metrics_cash": ("Caja", "cash", [
+@@ -356,29 +450,28 @@ REVENUE_TABLES = ("metrics_returns", "metrics_cash", "metrics_growth")
+ SHARES_WARNING = ("Por acción: {guard}; las cifras por acción de los informes no se mezclan con el "
+                   "precio y el PER se rechaza")
+ 
+ 
+ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
+     years = [str(y) for y in analysis["fiscal_years"]]
+     unit = f"millones de {analysis['currency']}, salvo ratios y por acción"
+     guard = (analysis.get("market") or {}).get("per_share_guard")
+     out = {}
+     for name, (title, group, rows_def) in METRIC_GROUPS.items():
+-        notes = Notes()
+-        rows = [[label, *(figure(analysis["series"][group][key].get(y), kind, notes)
+-                          for y in years)] for key, label, kind in rows_def]
++        rows = [_line_row(label, [analysis["series"][group][key].get(y) for y in years], kind)
++                for key, label, kind in rows_def]
+         extra = []
+         if name == "metrics_per_share" and guard:
+             extra.append(SHARES_WARNING.format(guard=clean(guard)))
+         if name in REVENUE_TABLES:
+             extra += asc606_extra(int(y) for y in years)
+-        out[name] = table(name, f"{title} ({unit})", ["Métrica", *years], rows, notes, extra)
++        out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra)
+     return out
+ 
+ 
+ STABILITY_ROWS = (("revenue_growth", "Crecimiento de ventas"), ("ebit_margin", "Margen EBIT"),
+                   ("roic", "ROIC"))
+ 
+ 
+ def stability_table(analysis: dict[str, Any]) -> str:
+     notes, rows, cells = Notes(), [], []
+     for key, label in STABILITY_ROWS:
+@@ -708,16 +801,15 @@ def restrict_years(accounts: dict[str, Any], years: Iterable[int | str]) -> dict
+ 
+ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any],
+                   latest: dict[str, Any], comparison: dict[str, Any] | None) -> dict[str, str]:
+     """Every table of the report by name, in report order."""
+     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
+                              **accounts_tables(accounts), **metrics_tables(analysis),
+                              "metrics_stability": stability_table(analysis),
+                              "market": market_table(analysis), **latest_tables(latest),
+                              **latest_market_tables(latest, analysis),
+                              "graham": graham_table(graham)}
+-    restated = restatements_table(accounts)
+-    if restated is not None:
+-        built["restatements"] = restated
++    built.update(restatements_tables(accounts))
+     if comparison is not None:
+         built["compare"] = compare_table(comparison)
+-    return {name: built[name] for name in TABLE_ORDER if name in built}
++    rank = {base: i for i, base in enumerate(TABLE_ORDER)}
++    return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
+diff --git a/tests/test_chart_closure.py b/tests/test_chart_closure.py
+index 55ca230..712fd8c 100644
+--- a/tests/test_chart_closure.py
++++ b/tests/test_chart_closure.py
+@@ -101,29 +101,29 @@ ROLES = {
+         "support", ("bs_balance", "bs_liabilities_equity", "bs_liabilities_equity_no_minorities")),
+     "shares_issued": ("display", ()),
+     "treasury_shares": ("display", ()),
+     "cfo": ("metric", ("cf_net_change",)),
+     "sbc": ("metric", ()),
+     "capex_ppe": ("metric", ()),
+     "capex_intangibles": ("metric", ()),
+     "acquisitions": ("display", ()),
+     "disposals": ("display", ()),
+     "other_investing": ("display", ()),
+-    "cfi": ("support", ("cf_net_change",)),
++    "cfi": ("metric", ("cf_net_change",)),  # the report cuts the cash flow after it
+     "dividends_paid": ("metric", ()),
+     "buybacks": ("display", ()),
+     "share_issuance": ("display", ()),
+     "debt_issued": ("display", ()),
+     "debt_repaid": ("display", ()),
+     "lease_principal_paid": ("metric", ()),
+     "interest_paid": ("display", ()),
+-    "cff": ("support", ("cf_net_change",)),
++    "cff": ("metric", ("cf_net_change",)),  # the report cuts the cash flow after it
+     "fx_effect": ("support", ("cf_net_change",)),
+     "net_change_cash": ("support", ("cf_cash_roll", "cf_net_change")),
+     "cash_cf": ("support", ("cf_cash_roll",)),
+     "cash_disposal_group": ("support", ("cf_cash_roll",)),
+ }
+ 
+ # Lines without a US GAAP candidate, and the plan that fills each one. (The US GAAP totals of
+ # interest are candidates of ``interest_expense_debt``, not of ``other_finance_costs``.)
+ NO_US_CANDIDATE = {
+     "amort_other": "plan 5: IFRS mapping",
+diff --git a/tests/test_report.py b/tests/test_report.py
+index 7f06ecf..7746c28 100644
+--- a/tests/test_report.py
++++ b/tests/test_report.py
+@@ -18,25 +18,26 @@ from valor.report import (
+     cell_years,
+     compare_table,
+     crosses_asc606,
+     figure,
+     graham_table,
+     latest_market_tables,
+     latest_tables,
+     market_table,
+     metrics_tables,
+     report_tables,
+-    restatements_table,
++    restatements_tables,
+     restrict_years,
+     spanish,
+     stability_table,
+     summary_figures,
++    table_base,
+     window_label,
+ )
+ 
+ D = Decimal
+ 
+ 
+ def test_a_very_large_figure_is_formatted_not_an_error():
+     assert spanish(D(10) ** 30, 0) == "1" + ".000" * 10
+     assert spanish(D("1" + "0" * 40 + ".55"), 1) == "10" + ".000" * 13 + ",6"
+ 
+@@ -127,20 +128,27 @@ def test_the_note_is_the_fixed_line_the_tables_print():
+ 
+ 
+ def test_the_years_of_a_figure_come_from_its_window_and_its_inputs():
+     assert cell_years(cell("1")) == set()  # the price, the market cap: no year in the trace
+     assert cell_years(cell("1") | {"inputs": ["revenue@2013", "price", "revenue@2023"]}) == {2013, 2023}
+     assert cell_years(cell("1") | {"detail": {"years_used": [2019, 2020]}}) == {2019, 2020}
+     assert cell_years(cell(None) | {"inputs": ["revenue@2013"]}) == set()  # no figure, no years
+     assert cell_years(None) == set()
+ 
+ 
++def restated_one(accounts):
++    """The one table of restatements, or None when nothing was restated."""
++    tables = restatements_tables(accounts)
++    assert list(tables) in ([], ["restatements"])
++    return tables.get("restatements")
++
++
+ def accounts_stub():
+     def line(item, label, statement, unit, values):
+         return {"line_item": item, "label": label, "statement": statement, "unit": unit,
+                 "values": {str(y): v for y, v in values.items()}}
+ 
+     return {"company": "Synth", "currency": "USD", "fiscal_years": [2022, 2023], "lines": [
+         line("revenue", "Revenue", "is", "currency",
+              {2022: cell(1_000_000_000), 2023: cell(1_234_500_000)}),
+         line("eps_diluted", "Diluted EPS", "is", "per_share",
+              {2022: cell("2.5"), 2023: cell(None, reason="not_tagged")}),
+@@ -187,39 +195,39 @@ def restated_accounts_stub():
+     stub = accounts_stub()
+     revenue, eps = stub["lines"][0]["values"]["2022"], stub["lines"][1]["values"]["2022"]
+     revenue.update(mark="✓R", flags=["restated"], detail={
+         "original_value": "980000000", "original_document": "A2022", "restated_in": "A2023"})
+     eps.update(mark="✓R", flags=["restated"], detail={
+         "original_value": "2.4", "original_document": "A2022", "restated_in": "A2023"})
+     return stub
+ 
+ 
+ def test_the_restatements_table_gives_the_original_value_and_the_report_that_corrected_it():
+-    assert restatements_table(restated_accounts_stub()) == "\n".join([
++    assert restated_one(restated_accounts_stub()) == "\n".join([
+         "<!-- valor-table:restatements -->",
+         "**Cifras reexpresadas (millones de USD, salvo por acción)**",
+         "",
+         "| Línea | Año | Original | Vigente | Informe original | Reexpresado en |",
+         "|---|---:|---:|---:|---|---|",
+         "| Revenue | 2022 | 980,0 ✓ | 1.000,0 ✓R | A2022 | A2023 |",
+         "| Diluted EPS | 2022 | 2,40 ✓ | 2,50 ✓R | A2022 | A2023 |",
+         "",
+         "- Original: el valor del primer informe en que aparece; vigente: el del informe más "
+         "reciente, con su marca",
+         "<!-- /valor-table:restatements -->"])
+-    assert restatements_table(accounts_stub()) is None  # no restated figure: no table
++    assert restated_one(accounts_stub()) is None  # no restated figure: no table
+ 
+ 
+ def test_a_restated_figure_with_no_original_on_record_still_has_its_row():
+     stub = restated_accounts_stub()
+     del stub["lines"][0]["values"]["2022"]["detail"]
+-    text = restatements_table(stub)
++    text = restated_one(stub)
+     assert "| Revenue | 2022 | — [1] | 1.000,0 ✓R | — [2] | — [3] |" in text
+     assert ("- [1] original_value_not_recorded\n- [2] original_document_not_recorded\n"
+             "- [3] restated_in_not_recorded") in text
+ 
+ 
+ def test_the_accounts_tables_show_the_r_mark_beside_the_restated_figure():
+     assert "| Revenue | 1.000,0 ✓R | 1.234,5 ✓ |" in accounts_tables(
+         restated_accounts_stub())["accounts_is"]
+ 
+ 
+@@ -392,21 +400,21 @@ def real(request, tmp_path_factory):
+ 
+ 
+ @pytest.fixture(scope="module")
+ def ko(tmp_path_factory):
+     return real_world("KO", tmp_path_factory)
+ 
+ 
+ def every_table(accounts, analysis):
+     return {**accounts_tables(accounts), **metrics_tables(analysis),
+             "summary_figures": summary_figures(analysis), "metrics_stability": stability_table(analysis),
+-            "market": market_table(analysis), "restatements": restatements_table(accounts)}
++            "market": market_table(analysis), **restatements_tables(accounts)}
+ 
+ 
+ def test_every_table_of_a_real_filer_has_its_anchors_and_a_footnote_for_every_gap(real):
+     accounts, analysis = real
+     for name, text in every_table(accounts, analysis).items():
+         assert text is not None, name
+         lines = text.splitlines()
+         assert lines[0] == f"<!-- valor-table:{name} -->" and lines[-1] == f"<!-- /valor-table:{name} -->"
+         rows = [line for line in lines if line.startswith("| ") and line != lines[3]]
+         cited = {int(n) for row in rows for n in re.findall(r"\[(\d+)\]", row)}  # "— [n]" and "✓ [n]"
+@@ -415,27 +423,28 @@ def test_every_table_of_a_real_filer_has_its_anchors_and_a_footnote_for_every_ga
+         assert "| |" not in text and "|  |" not in text, name  # never a blank cell
+ 
+ 
+ def test_a_real_gap_keeps_the_engine_reason_to_the_letter(ko):
+     accounts, analysis = ko  # the ambiguous marketable securities are KO's
+     reason = "ambiguous_concept:us-gaap:MarketableSecurities"
+     solidity = metrics_tables(analysis)["metrics_solidity"]
+     liquid = next(line for line in solidity.splitlines() if line.startswith("| Liquidez"))
+     assert liquid.count("— [") == 5  # 2021 to 2025
+     assert f"missing_input:marketable_current@2021({reason})" in solidity
+-    balance = accounts_tables(accounts)["accounts_bs"]
++    balance = "\n".join(text for name, text in accounts_tables(accounts).items()
++                        if table_base(name) == "accounts_bs")  # the balance may come in two parts
+     assert f"Marketable securities, non-current ({reason})" in balance  # a whole line of gaps is still said
+ 
+ 
+ def test_a_real_filer_has_a_restatements_table_with_originals(real):
+     accounts, _ = real
+-    text = restatements_table(accounts)
++    text = "\n".join(restatements_tables(accounts).values())  # a long list comes in parts
+     assert re.search(r"\| \d{4} \| -?[\d.]+,\d ✓ \| -?[\d.]+,\d ✓R \| \d{10}-\d\d-\d{6} \|", text)
+ 
+ 
+ def test_the_real_market_block_without_a_quote_is_gaps_with_the_reason_not_zeros(real):
+     _, analysis = real
+     text = market_table(analysis)
+     assert "| Precio | — [1] |" in text and "- [1] quote_not_stored" in text
+     assert "0,0" not in text and "| 0,00" not in text
+ 
+ 
+@@ -641,42 +650,42 @@ def test_the_income_statement_of_exactly_2017_and_2018_carries_the_asc_606_note(
+     assert ASC606_LINE in accounts_tables(stub)["accounts_is"]
+ 
+ 
+ def test_a_year_in_a_trace_needs_its_at_sign():
+     assert cell_years(cell("1") | {"inputs": ["revenue_2013", "note1999x", "ebit@2020"]}) == {2020}
+ 
+ 
+ def test_a_restated_figure_with_no_value_has_no_row():
+     stub = restated_accounts_stub()
+     stub["lines"][0]["values"]["2022"].update(value=None)
+-    text = restatements_table(stub)
++    text = restated_one(stub)
+     assert "| Revenue |" not in text and "| Diluted EPS | 2022 |" in text
+ 
+ 
+ def test_a_restated_original_whose_per_share_basis_is_unknown_is_shown_as_printed_with_an_s():
+     stub = restated_accounts_stub()
+     detail = stub["lines"][1]["values"]["2022"]["detail"]  # the shape normalise.py gives
+     detail.update(original_value=None, original_basis_unknown=True, original_as_printed="2.4")
+-    text = restatements_table(stub)
++    text = restated_one(stub)
+     assert "| Diluted EPS | 2022 | 2,40 ✓S [1] | 2,50 ✓R | A2022 | A2023 |" in text
+     assert "- [1] original_basis_unknown" in text
+     assert "original_value_not_recorded" not in text
+ 
+ 
+ def test_the_restatements_table_says_when_its_shares_are_in_millions():
+     stub = restated_accounts_stub()
+     stub["lines"].append({"line_item": "shares_basic", "label": "Shares", "statement": "is",
+                           "unit": "shares", "values": {"2022": cell(4_272_000_000) | {
+                               "flags": ["restated"], "detail": {
+                                   "original_value": "4000000000", "original_document": "A2022",
+                                   "restated_in": "A2023"}}}})
+-    text = restatements_table(stub)
++    text = restated_one(stub)
+     assert "(millones de USD, salvo por acción; acciones en millones)" in text
+     assert "| Shares | 2022 | 4.000,0 ✓ | 4.272,0 ✓ | A2022 | A2023 |" in text
+ 
+ 
+ def market_world():
+     def at(value, mark="Q", years=None, lag="9.7"):
+         out = cell(value, mark)
+         out["detail"] = {"balance_sheet_date": "2025-12-31", "lag_months": lag}
+         if years is not None:
+             out["detail"]["years_used"] = years
+@@ -992,21 +1001,21 @@ def test_the_rounding_of_the_largest_figures_carries_into_a_new_digit():
+ def test_every_free_text_from_the_engine_is_one_clean_line():
+     notes = Notes()
+     assert figure(cell(None, reason=DIRTY), "pct", notes) == "— [1]" and notes.items == [CLEAN]
+     stub = accounts_stub()
+     stub["lines"].append({"line_item": "gone", "label": "Gone", "statement": "bs", "unit": "currency",
+                           "values": {"2022": cell(None, reason=DIRTY)}})
+     assert f"Gone ({CLEAN})" in accounts_tables(stub)["accounts_bs"]
+     restated = restated_accounts_stub()
+     detail = restated["lines"][0]["values"]["2022"]["detail"]
+     detail.update(original_document=DIRTY, restated_in=DIRTY)
+-    assert f"| {CLEAN} | {CLEAN} |" in restatements_table(restated)
++    assert f"| {CLEAN} | {CLEAN} |" in restated_one(restated)
+     metrics = metrics_stub()
+     metrics["market"] = {"per_share_guard": DIRTY}
+     assert f"- Por acción: {CLEAN};" in metrics_tables(metrics)["metrics_per_share"]
+     pending = market_world()
+     pending["xbrl_lag"] = {"form": DIRTY, "filed": DIRTY}
+     assert f"el {CLEAN} presentado el {CLEAN} aún" in market_table(pending)
+     split = accounts_stub()
+     split["share_count_check"] = DIRTY
+     assert f"split check {CLEAN} (" in accounts_tables(split)["accounts_is"]
+ 
+@@ -1065,21 +1074,21 @@ def test_the_summary_notes_come_in_this_order_price_balance_asc_606():
+ 
+ def test_a_shares_original_of_unknown_basis_is_scaled_to_millions():
+     stub = restated_accounts_stub()
+     stub["lines"].append({"line_item": "shares_basic", "label": "Shares", "statement": "is",
+                           "unit": "shares", "values": {"2022": cell(4_272_000_000, "✓R") | {
+                               "flags": ["restated"], "detail": {
+                                   "original_value": None, "original_basis_unknown": True,
+                                   "original_as_printed": "380000000", "original_document": "A2022",
+                                   "restated_in": "A2023"}}}})
+     assert "| Shares | 2022 | 380,0 ✓S [1] | 4.272,0 ✓R | A2022 | A2023 |" in (
+-        restatements_table(stub))
++        restated_one(stub))
+ 
+ 
+ def interim_cell(value, mark="QJ"):
+     out = cell(value, mark)
+     out["detail"] = {"balance_sheet_date": "2026-06-27", "lag_months": "3.8"}
+     return out
+ 
+ 
+ def latest_stub(ytd=True):
+     keys = ("revenue", "gross_profit", "ebit", "net_profit_attrib", "cfo", "capex",
+diff --git a/tests/test_report_golden.py b/tests/test_report_golden.py
+index 6e9391d..47d84af 100644
+--- a/tests/test_report_golden.py
++++ b/tests/test_report_golden.py
+@@ -9,21 +9,21 @@ import socket
+ from datetime import UTC, date, datetime
+ from decimal import Decimal
+ 
+ import pytest
+ from golden_support import M, golden_cache
+ from golden_tables import APPLE_FY2025, KO_FY2025
+ from test_compare_golden import APPLE, COCA_COLA, ECB, PRICE_DATE, average, run_cli
+ 
+ import valor.quote as market
+ from valor.fx import parse_ecb
+-from valor.report import TABLE_ORDER, spanish
++from valor.report import BLOCK_BUDGET, TABLE_ORDER, block_lines, spanish, table_base
+ from valor.store import QuoteRow, Store
+ 
+ D = Decimal
+ 
+ 
+ @pytest.fixture(scope="module")
+ def report(tmp_path_factory):
+     tmp_path = tmp_path_factory.mktemp("report")
+     shutil.copytree(golden_cache("AAPL"), tmp_path / "cache")
+     run_cli(tmp_path, "fetch", "AAPL", "--years", "12")
+@@ -58,21 +58,21 @@ def report(tmp_path_factory):
+         by_hand = run_cli(tmp_path, "report-tables", "KO", "--years", "12")
+     finally:
+         patch.undo()
+     return out, again, graham, metrics, by_hand
+ 
+ 
+ def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
+     out, again = report[:2]
+     assert out["AAPL"] == again
+     for answer in out.values():
+-        assert [n for n in TABLE_ORDER if n in answer["order"]] == answer["order"]
++        assert sorted(answer["order"], key=lambda n: TABLE_ORDER.index(table_base(n))) == answer["order"]
+         assert answer["markdown"] == "\n\n".join(answer["tables"][n] for n in answer["order"])
+         assert answer["order"][-2:] == ["graham", "compare"]
+         assert "latest_note" not in answer
+ 
+ 
+ def test_apple_quarter_is_the_third_fiscal_quarter_with_the_year_to_date_too(report):
+     answer = report[0]["AAPL"]
+     assert answer["order"][-7:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
+                                     "latest_market", "graham", "compare"]
+     quarter = answer["tables"]["latest_quarter"]
+@@ -98,21 +98,22 @@ def footnotes(table, row_start):
+ def test_apple_cash_from_operations_of_the_quarter_says_it_is_nine_months_less_six(report):
+     answer = report[0]["AAPL"]["tables"]
+     quarter, ytd = answer["latest_quarter"], answer["latest_ytd"]
+     assert "| Caja operativa | 34.369,0 ✓ [1] | 27.867,0 ✓ [1] |" in quarter
+     assert "- [1] calculada: 9M − 6M" in quarter
+     assert footnotes(quarter, "| Ventas |") == []  # printed in the 10-Q: nothing to say
+     assert "| Caja operativa | 116.996,0 ✓ |" in ytd  # the year to date is printed too
+ 
+ 
+ def test_coca_cola_total_liabilities_and_short_term_debt_say_they_are_computed(report):
+-    balance = report[0]["KO"]["tables"]["accounts_bs"]
++    tables = report[0]["KO"]["tables"]
++    balance = tables["accounts_bs_1"] + tables["accounts_bs_2"]  # too tall for one page: two parts
+     assert set(footnotes(balance, "| Total liabilities |")) == {"calculada por identidad contable"}
+     assert set(footnotes(balance, "| Total assets |")) == set()
+     debt = footnotes(balance, "| Short-term financial debt |")
+     assert debt and set(debt) == {"calculada como suma de filas del balance"}
+ 
+ 
+ def test_coca_cola_first_quarter_has_no_separate_year_to_date_and_a_zero_denominator_is_a_gap(report):
+     answer = report[0]["KO"]
+     assert "latest_ytd" not in answer["order"]
+     quarter = answer["tables"]["latest_quarter"]
+@@ -250,10 +251,31 @@ def test_the_interest_cover_of_every_year_is_in_the_solidity_table_and_the_last_
+         cover = series[str(year)]
+         if cover["value"] is None:
+             assert text.startswith("— ["), year
+         else:
+             assert text == f"{spanish(D(cover['value']), 1)}x {cover['mark']}", year
+     for name in ("AAPL", "KO"):  # the summary shows the last year's, the same as the table
+         shown = report[0][name]["tables"]
+         last = next(x for x in shown["metrics_solidity"].splitlines()
+                     if x.startswith("| Cobertura de intereses |")).strip("|").split("|")[-1].strip()
+         assert f"| Cobertura de intereses | {last.split(' [')[0]}" in shown["summary_figures"]  # [n]: own
++
++
++def parts_of(answer, base):
++    return [answer["tables"][n] for n in answer["order"] if table_base(n) == base]
++
++
++def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_in_parts(report):
++    for name in ("AAPL", "KO"):
++        answer = report[0][name]
++        for base in ("accounts_is", "accounts_bs", "accounts_cf", "restatements", "metrics_returns",
++                     "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share"):
++            assert all(block_lines(b) <= BLOCK_BUDGET for b in parts_of(answer, base)), (name, base)
++    apple, coca = report[0]["AAPL"], report[0]["KO"]
++    assert len(parts_of(apple, "accounts_bs")) == 1  # 29 lines and 3 notes: one page
++    first, second = parts_of(coca, "accounts_bs")  # 29 lines and notes that wrap: two
++    assert first.count("\n| ") and "| Total assets |" in first and "| Total assets |" not in second
++    assert "parte 1 de 2" in first.splitlines()[1] and "parte 2 de 2" in second.splitlines()[1]
++    restated = parts_of(coca, "restatements")
++    assert len(restated) >= 2  # 55 restated figures
++    rows = [x for b in restated for x in b.splitlines() if re.match(r"\| .* \| \d{4} \| ", x)]
++    assert len(rows) == 55
+diff --git a/tests/test_report_paging.py b/tests/test_report_paging.py
+new file mode 100644
+index 0000000..1ced43f
+--- /dev/null
++++ b/tests/test_report_paging.py
+@@ -0,0 +1,158 @@
++"""Tables that do not fit one page are cut by the engine into parts, each a complete table."""
++
++import re
++
++from test_report import cell, full_analysis, graham_stub, latest_stub
++
++from valor.report import (
++    BLOCK_BUDGET,
++    TABLE_ORDER,
++    accounts_tables,
++    block_lines,
++    paged,
++    report_tables,
++    restatements_tables,
++    table_base,
++)
++
++HEADER = ["Línea", "2023"]
++
++
++def plain(label, note=None):
++    """A row that points to a footnote of its own when it has a note."""
++    def build(notes):
++        return [label, "1,0 ✓" + (f" [{notes.ref(note)}]" if note else "")]
++    return build
++
++
++def labels(block):
++    return [x.split("|")[1].strip() for x in block.splitlines() if x.startswith("| ")][1:]
++
++
++def test_a_table_that_fits_is_one_table_with_its_own_name():
++    out = paged("t", "Cuenta (M)", HEADER, [plain(f"r{i}") for i in range(10)], ["Nota final"])
++    assert list(out) == ["t"]
++    assert out["t"].startswith("<!-- valor-table:t -->\n**Cuenta (M)**\n")
++    assert out["t"].endswith("- Nota final\n<!-- /valor-table:t -->")
++
++
++def test_a_table_with_no_rows_is_still_one_table():
++    assert list(paged("t", "Cuenta (M)", HEADER, [])) == ["t"]
++
++
++def test_a_long_table_is_cut_into_complete_parts_that_keep_the_rows_in_order():
++    rows = [plain(f"r{i}") for i in range(90)]
++    out = paged("t", "Cuenta (M)", HEADER, rows)
++    assert list(out) == ["t_1", "t_2", "t_3"]
++    assert [labels(b) for b in out.values()] == [
++        [f"r{i}" for i in range(0, 37)], [f"r{i}" for i in range(37, 74)], [f"r{i}" for i in range(74, 90)]]
++    assert all(block_lines(b) <= BLOCK_BUDGET for b in out.values())
++    assert [b.splitlines()[1] for b in out.values()] == [
++        "**Cuenta (M) — parte 1 de 3**", "**Cuenta (M) — parte 2 de 3**", "**Cuenta (M) — parte 3 de 3**"]
++    assert all("| Línea | 2023 |" in b for b in out.values())  # every part has its header
++
++
++def test_the_parts_are_cut_at_the_boundary_when_the_sections_fit():
++    rows = [plain(f"r{i}") for i in range(45)]
++    out = paged("t", "Cuenta (M)", HEADER, rows, ends=(20,))
++    assert [len(labels(b)) for b in out.values()] == [20, 25]
++
++
++def test_a_section_too_long_on_its_own_is_cut_by_rows():
++    out = paged("t", "Cuenta (M)", HEADER, [plain(f"r{i}") for i in range(45)], ends=(44,))
++    assert [len(labels(b)) for b in out.values()] == [37, 8]
++
++
++def test_the_notes_weigh_and_each_part_numbers_its_own():
++    rows = [plain(f"r{i}", note=f"reason {i}") for i in range(30)]
++    out = paged("t", "Cuenta (M)", HEADER, rows)
++    assert len(out) > 1 and all(block_lines(b) <= BLOCK_BUDGET for b in out.values())
++    second = out["t_2"].splitlines()
++    first_row = next(x for x in second if x.startswith("| r"))
++    assert first_row.endswith("| 1,0 ✓ [1] |") and any(
++        x.startswith("- [1] reason ") for x in second)  # numbered again from one
++    kept = [x for b in out.values() for x in re.findall(r"^- \[\d+\] (reason \d+)$", b, re.M)]
++    assert kept == [f"reason {i}" for i in range(30)]  # every note in exactly one part
++
++
++def test_a_long_note_weighs_by_its_length():
++    block = "| a |\n|---|\n| b |\n- [1] " + "x" * 300
++    assert block_lines(block) == 2 + 1 + 1 + 3  # caption, header, row, 306 characters in three lines
++
++
++def test_the_closing_lines_go_in_the_last_part_only():
++    out = paged("t", "Cuenta (M)", HEADER, [plain(f"r{i}") for i in range(60)], ["Nota final"])
++    assert [b.count("- Nota final") for b in out.values()] == [0, 1]
++    assert all(block_lines(b) <= BLOCK_BUDGET for b in out.values())
++
++
++def test_the_closing_lines_count_toward_the_page_of_the_part_that_carries_them():
++    out = paged("t", "Cuenta (M)", HEADER, [plain(f"r{i}") for i in range(37)], ["x" * 300])
++    assert len(out) == 2 and all(block_lines(b) <= BLOCK_BUDGET for b in out.values())  # 37 rows fit alone
++
++
++def test_the_name_of_a_part_has_the_table_it_belongs_to_for_its_base():
++    assert [table_base(n) for n in ("accounts_bs", "accounts_bs_2", "restatements_10", "latest_ltm")] == [
++        "accounts_bs", "accounts_bs", "restatements", "latest_ltm"]
++    assert not any(re.search(r"_\d+$", name) for name in TABLE_ORDER)
++
++
++def line(item, label, statement, values, flags=(), detail=None):
++    return {"line_item": item, "label": label, "statement": statement, "unit": "currency",
++            "values": {y: cell(v) | ({"flags": list(flags), "detail": detail or {}} if flags else {})
++                       for y, v in values.items()}}
++
++
++def big_balance(n=45):
++    """A balance of ``n`` lines whose total assets is the 20th."""
++    lines = [line("total_assets" if i == 19 else f"b{i}", f"Linea {i}", "bs",
++                  {"2022": 1_000_000 * (i + 1), "2023": 2_000_000 * (i + 1)}) for i in range(n)]
++    return {"company": "Synth", "currency": "USD", "fiscal_years": [2022, 2023], "lines": lines}
++
++
++def test_a_balance_too_tall_for_a_page_is_cut_after_total_assets():
++    tables = accounts_tables(big_balance())
++    assert list(tables) == ["accounts_is", "accounts_bs_1", "accounts_bs_2", "accounts_cf"]
++    assert labels(tables["accounts_bs_1"])[-1] == "Linea 19" and len(labels(tables["accounts_bs_1"])) == 20
++    assert labels(tables["accounts_bs_2"])[0] == "Linea 20"
++    assert tables["accounts_bs_2"].splitlines()[1] == (
++        "**Balance (millones de USD, salvo por acción) — parte 2 de 2**")
++
++
++def restated(n):
++    detail = {"original_value": "500000", "original_document": "10-K 2021", "restated_in": "10-K 2023"}
++    lines = [line(f"r{i}", f"Reexpresada {i}", "is" if i < 30 else "bs", {"2022": 1_000_000 + i},
++                  flags=("restated",), detail=detail) for i in range(n)]
++    return {"company": "Synth", "currency": "USD", "fiscal_years": [2022], "lines": lines}
++
++
++def test_a_long_list_of_restatements_is_cut_between_lines_and_none_is_lost():
++    assert restatements_tables({"currency": "USD", "fiscal_years": [2022], "lines": []}) == {}
++    tables = restatements_tables(restated(60))
++    assert list(tables) == ["restatements_1", "restatements_2"]
++    assert all(block_lines(b) <= BLOCK_BUDGET for b in tables.values())
++    assert [x for b in tables.values() for x in labels(b)] == [f"Reexpresada {i}" for i in range(60)]
++    assert list(restatements_tables(restated(5))) == ["restatements"]
++
++
++def test_the_years_of_one_restated_line_stay_in_one_part():
++    detail = {"original_value": "500000", "original_document": "A", "restated_in": "B"}
++    years = {str(y): 1_000_000 * (y - 2018) for y in range(2019, 2024)}
++    lines = [line(f"r{i}", f"Reexpresada {i}", "is", years, flags=("restated",), detail=detail)
++             for i in range(16)]  # 80 rows, 5 per line: a cut at the budget would fall inside a line
++    tables = restatements_tables({"currency": "USD", "fiscal_years": list(range(2019, 2024)),
++                                  "lines": lines})
++    assert len(tables) == 3
++    shown = [set(labels(b)) for b in tables.values()]
++    assert not (shown[0] & shown[1]) and not (shown[1] & shown[2])
++    assert all(len(labels(b)) % 5 == 0 for b in tables.values())
++
++
++def test_the_parts_come_in_the_order_of_the_table_they_belong_to():
++    args = (full_analysis(), {**big_balance(), "lines": big_balance()["lines"] + restated(60)["lines"]},
++            graham_stub(), latest_stub(), None)
++    order = list(report_tables(*args))
++    assert [table_base(n) for n in order] == sorted((table_base(n) for n in order),
++                                                    key=TABLE_ORDER.index)
++    assert order[order.index("accounts_bs_1") + 1] == "accounts_bs_2"
++    assert order.index("restatements_1") == order.index("accounts_cf") + 1
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index a24dceb..b2cfac1 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -4165,21 +4165,21 @@ note = "every dividend gap is read as an untagged line"
+ task = 11
+ file = "src/valor/metrics/blocks.py"
+ old = "(interest.value is not None and interest.value > 0)"
+ new = "(interest.value is not None and interest.value >= 0)"
+ tests = ["tests/test_graham.py"]
+ note = "an interest of exactly zero blocks the assumed zero debt"
+ 
+ [[mutation]]
+ task = 14
+ file = "src/valor/report.py"
+-old = "return {name: built[name] for name in TABLE_ORDER if name in built}"
++old = "return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))"
+ new = "return built"
+ tests = ["tests/test_report.py"]
+ note = "the tables do not come in report order, the restatements go last"
+ 
+ [[mutation]]
+ task = 14
+ file = "src/valor/report.py"
+ old = '''for skipped in result["not_covered"])'''
+ new = '''for skipped in result["not_covered"][:0])'''
+ tests = ["tests/test_report.py"]
+@@ -6655,10 +6655,82 @@ new = ""
+ tests = ["tests/test_report_golden.py"]
+ note = "the summary drops the interest cover of the last year"
+ 
+ [[mutation]]
+ task = "p3-7"
+ file = "src/valor/report.py"
+ old = "        (\"interest_cover\", \"Cobertura de intereses\", \"times\"),\n"
+ new = ""
+ tests = ["tests/test_report_golden.py"]
+ note = "the solidity table drops the interest cover of every year"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "BLOCK_BUDGET = 40"
++new = "BLOCK_BUDGET = 400"
++tests = ["tests/test_report_paging.py"]
++note = "no table is ever cut, whatever its height"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "            if line.get(\"line_item\") in SECTION_ENDS[name]:\n                ends.append(len(rows))\n"
++new = ""
++tests = ["tests/test_report_paging.py"]
++note = "a statement is cut by rows, not at its accounting boundary"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "\"accounts_bs\": (\"total_assets\",)"
++new = "\"accounts_bs\": (\"total_liabilities\",)"
++tests = ["tests/test_report_paging.py"]
++note = "the balance is cut after the wrong line"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "extra if i == len(parts) else ()"
++new = "extra"
++tests = ["tests/test_report_paging.py"]
++note = "the closing lines are repeated in every part"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "text_lines(line) if line.startswith(\"- \")"
++new = "1 if line.startswith(\"- \")"
++tests = ["tests/test_report_paging.py"]
++note = "a long note counts as one line"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "NOTE_CHARS = 110"
++new = "NOTE_CHARS = 1100"
++tests = ["tests/test_report_paging.py"]
++note = "a note weighs one line however long it is"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET"
++new = "return block_lines(render(part, name, caption, ())) <= BLOCK_BUDGET"
++tests = ["tests/test_report_paging.py"]
++note = "the closing lines do not count toward the page"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "        if len(rows) > before:\n            ends.append(len(rows))\n"
++new = ""
++tests = ["tests/test_report_paging.py"]
++note = "a restated line is cut between its years"
++
++[[mutation]]
++task = "p3-8"
++file = "src/valor/report.py"
++old = "key=lambda item: rank[table_base(item[0])]"
++new = "key=lambda item: rank.get(item[0], 0)"
++tests = ["tests/test_report_paging.py"]
++note = "the parts of a table jump to the top of the report"

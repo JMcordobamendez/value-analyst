@@ -1,0 +1,881 @@
+# Review package: e1a1b37..afade01
+
+## Commits
+afade01 fix(snapshot): keep concurrent entries, refuse binary and unsafe URLs, keep dates on re-register
+
+## Files changed
+ src/valor/cli.py           |   4 +-
+ src/valor/snapshots.py     |  57 ++++++++++--
+ tests/test_snapshot_cli.py | 128 ++++++++++++++++++++++++++-
+ tests/test_snapshots.py    | 192 ++++++++++++++++++++++++++++++++++++++++
+ tools/mutations.toml       | 216 ++++++++++++++++++++++++++++++++++++++++++++-
+ 5 files changed, 584 insertions(+), 13 deletions(-)
+
+## Diff
+diff --git a/src/valor/cli.py b/src/valor/cli.py
+index fa68c78..4beffca 100644
+--- a/src/valor/cli.py
++++ b/src/valor/cli.py
+@@ -59,20 +59,21 @@ from valor.runfile import (
+     snapshots_of,
+     write_json,
+     write_text,
+ )
+ from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
+ from valor.snapshots import (
+     TIERS,
+     WEB_USER_AGENT,
+     SnapshotError,
+     check_url,
++    entries_of,
+     extract,
+     parse_published,
+     register,
+     store,
+ )
+ from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
+ 
+ EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
+ MAX_YEARS = 100
+ 
+@@ -725,35 +726,36 @@ def cmd_render_note(config: Config | None, args: argparse.Namespace) -> None:
+ 
+ 
+ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
+     """Fetch a web page or document, keep it, and register it in the run file so a note can quote
+     it with ``[cita: <id>, ...]``. The run file is read first: nothing is fetched or stored for a
+     run that is not one."""
+     if args.tier not in TIERS:
+         raise CliError("usage", f"--tier must be one of {', '.join(TIERS)}, not {args.tier!r}")
+     run_path = Path(args.run)
+     run = load_run(run_path)
++    entries_of(run)  # fail before downloading anything
+     try:
+         published = parse_published(args.published)
+         url = check_url(args.url)
+         fetcher = CachedFetcher(config.cache_dir, user_agent=WEB_USER_AGENT, offline=config.offline)
+         try:
+             got = fetcher.get(url, max_age_days=0)
+         except SourceRefused as exc:
+             raise SnapshotError(
+                 "snapshot_refused", f"{url}: the site refused the request (HTTP 403 or 429); it cannot "
+                 "be stored, so it cannot be quoted: link it as context") from exc
+         entry = store(config.snapshots_dir, url, got.body, extract(got.body), tier=args.tier,
+                       published=published, fetched_on=got.fetched_on)
+     except SnapshotError as exc:
+         raise CliError(exc.code, str(exc)) from exc
+-    write_json(run_path, register(run, entry))
++    write_json(run_path, register(load_run(run_path), entry))  # read again: a download takes a while
+     _emit({**entry, "run": str(run_path)})
+ 
+ 
+ def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
+     """Check every number of a rendered note against the run (spec, "Note check"). The result is
+     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
+     when it does not, with the findings in the JSON line."""
+     run_path = Path(args.run)
+     run = load_run(run_path)
+     result = check_note(_read_text(Path(args.note), "the note"), run)
+diff --git a/src/valor/snapshots.py b/src/valor/snapshots.py
+index d2b210d..5336e29 100644
+--- a/src/valor/snapshots.py
++++ b/src/valor/snapshots.py
+@@ -16,20 +16,23 @@ import os
+ import re
+ from dataclasses import dataclass
+ from datetime import date
+ from pathlib import Path
+ from typing import Any
+ from urllib.parse import urlsplit
+ 
+ import pymupdf
+ 
+ from valor.documents import DocumentTooLarge, fold_typography, html_to_text
++from valor.http import _QUERY_SECRET
++from valor.runfile import RunFileError
++from valor.text_encoding import bom_codec
+ 
+ TIERS = ("A", "B", "C", "D")
+ MIN_TEXT = 200  # characters: under this there is nothing worth quoting
+ STALE_YEARS = 3  # spec, "Recency": older than this supporting a current claim is flagged
+ WEB_USER_AGENT = "Mozilla/5.0 (compatible; valor-snapshot/0.1; personal research)"
+ ID_PREFIX = "web-"
+ ID_PATTERN = re.compile(r"web-[0-9a-f]{12}")
+ 
+ 
+ class SnapshotError(Exception):
+@@ -45,24 +48,33 @@ class Extracted:
+     kind: str  # "html" | "pdf"
+     text: str
+     pages: int | None
+ 
+ 
+ def snapshot_id(raw: bytes) -> str:
+     return ID_PREFIX + hashlib.sha256(raw).hexdigest()[:12]
+ 
+ 
+ def check_url(url: str) -> str:
+-    parts = urlsplit(url)
++    """The URL to fetch and to keep: http(s) with a host, no credentials in it, and the value of a
++    query parameter named like a key or a token hidden (the repo's one rule for such a secret). A page
++    that needs a key in its address cannot be snapshotted: the key would be stored with it."""
++    try:
++        parts = urlsplit(url)
++        parts.port  # noqa: B018  (raises ValueError for 'e.com:abc' and for a port over 65535)
++    except ValueError as exc:
++        raise SnapshotError("usage", f"the URL is not well formed ({exc})") from exc
+     if parts.scheme not in ("http", "https") or not parts.netloc:
+         raise SnapshotError("snapshot_url", f"{url!r} is not an http(s) URL")
+-    return url
++    if parts.username is not None or parts.password is not None:
++        raise SnapshotError("snapshot_url", "the URL carries a user name or password: leave them out")
++    return _QUERY_SECRET.sub(r"\1\2<redacted>", url)
+ 
+ 
+ def parse_published(text: str | None) -> date | None:
+     if text is None:
+         return None
+     try:
+         return date.fromisoformat(text)
+     except ValueError:
+         raise SnapshotError("usage", f"--published must be YYYY-MM-DD, not {text!r}") from None
+ 
+@@ -90,48 +102,79 @@ def _pdf_text(raw: bytes) -> Extracted:
+                 pages.append("\n".join(line for line in lines if line))
+     except SnapshotError:
+         raise
+     except Exception as exc:  # pymupdf raises its own family for a broken file
+         raise SnapshotError("snapshot_unreadable", f"the PDF cannot be read ({exc})") from exc
+     return Extracted("pdf", "\f".join(pages) + "\n", len(pages))
+ 
+ 
+ def extract(raw: bytes) -> Extracted:
+     """The text of what was fetched, and refuse what has none worth quoting."""
++    is_pdf = raw.lstrip()[:5] == b"%PDF-"
++    if not is_pdf and not bom_codec(raw) and b"\x00" in raw[:8192]:
++        raise SnapshotError("snapshot_unreadable", "binary content (not text or PDF)")
+     try:
+-        found = _pdf_text(raw) if raw.lstrip()[:5] == b"%PDF-" else Extracted("html", html_to_text(raw), None)
++        found = _pdf_text(raw) if is_pdf else Extracted("html", html_to_text(raw), None)
+     except DocumentTooLarge as exc:
+         raise SnapshotError("snapshot_not_storable", f"the document is too large to store ({exc})") from exc
+     if len(found.text.replace("\f", "").strip()) < MIN_TEXT:
+         raise SnapshotError(
+             "snapshot_not_storable",
+             f"only {len(found.text.strip())} characters of text: a paywall, a page built by scripts or "
+             "a scan. It cannot be quoted; link it as context instead")
+     return found
+ 
+ 
+ def _write_bytes(path: Path, data: bytes) -> None:
+     path.parent.mkdir(parents=True, exist_ok=True)
+     tmp = path.with_name(path.name + ".tmp")
+     tmp.write_bytes(data)
+     os.replace(tmp, path)
+ 
+ 
+ def store(folder: Path, url: str, raw: bytes, found: Extracted, *, tier: str, published: date | None,
+           fetched_on: date) -> dict[str, Any]:
+     """Write ``<folder>/<id>/raw.<ext>`` and ``text.txt``; the entry to register in the run."""
++    if published is not None and published > fetched_on:
++        raise SnapshotError("usage", f"--published {published.isoformat()} is after the day of the fetch "
++                                     f"({fetched_on.isoformat()})")
+     ident = snapshot_id(raw)
+-    where = folder / ident
++    where = (folder / ident).resolve()
+     _write_bytes(where / f"raw.{'pdf' if found.kind == 'pdf' else 'html'}", raw)
+     text = found.text.encode("utf-8")
+     _write_bytes(where / "text.txt", text)
+-    return {"id": ident, "url": url, "tier": tier,
++    return {"id": ident, "url": url, "urls": [url], "tier": tier,
+             "published": published.isoformat() if published else None,
+             "fetched_on": fetched_on.isoformat(), "kind": found.kind, "pages": found.pages,
+             "text_path": str(where / "text.txt"), "text_sha256": hashlib.sha256(text).hexdigest(),
+             "text_chars": len(found.text), "stale": is_stale(published, fetched_on)}
+ 
+ 
++def entries_of(run: dict[str, Any]) -> list[dict[str, Any]]:
++    """The snapshots of a run file, which must be a list of entries that each have an id."""
++    entries = run.get("snapshots")
++    if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get("id"), str)
++                                                for e in entries):
++        raise RunFileError("the run file has no 'snapshots' list of entries with an id: run "
++                           "`valor report-tables ... --run` again, or fix it by hand")
++    return entries
++
++
++def _merged(old: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
++    """The entry for a page registered before: what is new wins, but not what the new command did not
++    say (the publication date) and every address that gave these bytes is kept."""
++    before = old.get("urls") or [old.get("url")]
++    now = entry.get("urls") or [entry.get("url")]
++    merged = {**entry, "url": old.get("url"), "urls": [*before, *(u for u in now if u not in before)]}
++    if entry.get("published") is None and old.get("published"):
++        merged["published"] = old["published"]
++        merged["stale"] = is_stale(date.fromisoformat(old["published"]),
++                                   date.fromisoformat(entry["fetched_on"]))
++    return merged
++
++
+ def register(run: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
+     """The run with ``entry`` in its snapshots: replacing the one with its id, never duplicating."""
+-    kept = [s for s in run["snapshots"] if s["id"] != entry["id"]]
+-    return {**run, "snapshots": sorted([*kept, entry], key=lambda s: s["id"])}
++    entries = entries_of(run)
++    old = next((s for s in entries if s["id"] == entry["id"]), None)
++    kept = [s for s in entries if s["id"] != entry["id"]]
++    return {**run, "snapshots": sorted([*kept, _merged(old, entry) if old else entry], key=lambda s: s["id"])}
+diff --git a/tests/test_snapshot_cli.py b/tests/test_snapshot_cli.py
+index 54f7872..f52b73c 100644
+--- a/tests/test_snapshot_cli.py
++++ b/tests/test_snapshot_cli.py
+@@ -1,20 +1,21 @@
+ """``valor snapshot``: from a cached page to an entry in the run file, offline."""
+ 
+ import json
++from datetime import date
+ 
+ import pymupdf
+ from run_support import World
+ 
+ import valor.cli
+ from valor.cli import main
+-from valor.http import SourceRefused, seed_cache
++from valor.http import Fetched, SourceRefused, seed_cache
+ from valor.runfile import load_run
+ 
+ URL = "https://example.com/results"
+ BODY = ("<html><body><h1>Resultados</h1><p>" + "La compañía publicó resultados récord y anunció una "
+         "recompra de acciones. " * 5 + "</p></body></html>").encode()
+ 
+ 
+ def env(tmp_path):
+     return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+ 
+@@ -130,10 +131,135 @@ class Refusing:
+ def test_a_site_that_refuses_is_said_so_and_never_gets_the_sec_contact(aapl_world, tmp_path, capsys,
+                                                                        monkeypatch):
+     monkeypatch.setattr(valor.cli, "CachedFetcher", Refusing)
+     run = aapl_world.copy_to(tmp_path)
+     contact = {**env(tmp_path), "VALOR_SEC_USER_AGENT": "Jane Doe jane@example.org"}
+     code = main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=contact)
+     out = json.loads(capsys.readouterr().out)
+     assert code == 1 and out["error"] == "snapshot_refused" and "link it as context" in out["message"]
+     assert "VALOR_SEC_USER_AGENT" not in out["message"]
+     assert Refusing.agents and all(a and "@" not in a and "jane" not in a.lower() for a in Refusing.agents)
++
++
++# ---- round 1 ----------------------------------------------------------------------------------
++
++
++class Busy:
++    """A fetcher that, while it downloads, lets something else change the run file, and that records
++    how fresh a cached copy may be (a snapshot is always fetched again)."""
++
++    during = None
++    ages: list = []
++    body = BODY
++
++    def __init__(self, cache_dir, *, user_agent=None, offline=False):
++        pass
++
++    def get(self, url, *, max_age_days=7):
++        self.ages.append(max_age_days)
++        if Busy.during:
++            Busy.during()
++        return Fetched(url, Busy.body, date(2026, 10, 22), False)
++
++
++def test_what_another_process_registered_during_the_download_is_not_lost(aapl_world, tmp_path, capsys,
++                                                                         monkeypatch):
++    monkeypatch.setattr(valor.cli, "CachedFetcher", Busy)
++    run = aapl_world.copy_to(tmp_path)
++    other = {"id": "web-0123456789ab", "url": "https://e.com/other", "tier": "A"}
++
++    def meanwhile():
++        data = json.loads(run.read_text(encoding="utf-8"))
++        data["snapshots"].append(other)
++        run.write_text(json.dumps(data), encoding="utf-8")
++
++    monkeypatch.setattr(Busy, "during", meanwhile)
++    code = main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))
++    out = json.loads(capsys.readouterr().out)
++    assert code == 0
++    assert [s["id"] for s in load_run(run)["snapshots"]] == sorted([other["id"], out["id"]])
++
++
++def test_a_snapshot_is_always_fetched_again_not_served_from_an_old_cache(aapl_world, tmp_path, capsys,
++                                                                         monkeypatch):
++    monkeypatch.setattr(valor.cli, "CachedFetcher", Busy)
++    monkeypatch.setattr(Busy, "during", None)
++    monkeypatch.setattr(Busy, "ages", [])
++    run = aapl_world.copy_to(tmp_path)
++    assert main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path)) == 0
++    capsys.readouterr()
++    assert Busy.ages == [0]
++
++
++def test_registering_the_same_page_again_without_a_date_keeps_the_date(aapl_world, tmp_path, capsys):
++    seed(tmp_path)
++    run, _ = snapshot(aapl_world, tmp_path, "--tier", "B", "--published", "2019-01-01")
++    assert main(["snapshot", URL, "--run", str(run), "--tier", "A"], env=env(tmp_path)) == 0
++    capsys.readouterr()
++    (entry,) = load_run(run)["snapshots"]
++    assert (entry["tier"], entry["published"], entry["stale"]) == ("A", "2019-01-01", True)
++
++
++def test_two_urls_with_the_same_bytes_leave_one_entry_that_knows_both(aapl_world, tmp_path, capsys):
++    seed(tmp_path)
++    seed(tmp_path, "https://mirror.com/results")
++    run, _ = snapshot(aapl_world, tmp_path, "--tier", "B")
++    assert main(["snapshot", "https://mirror.com/results", "--run", str(run), "--tier", "B"],
++                env=env(tmp_path)) == 0
++    capsys.readouterr()
++    (entry,) = load_run(run)["snapshots"]
++    assert entry["url"] == URL and entry["urls"] == [URL, "https://mirror.com/results"]
++
++
++def test_credentials_in_the_url_are_refused_and_never_printed(aapl_world, tmp_path, capsys):
++    run, code = snapshot(aapl_world, tmp_path, "--tier", "B", url="https://user:pa55w0rd@example.com/r")
++    shown = capsys.readouterr().out
++    assert code == 1 and json.loads(shown)["error"] == "snapshot_url" and "pa55w0rd" not in shown
++    assert load_run(run)["snapshots"] == []
++
++
++def test_a_secret_in_the_query_is_hidden_in_the_entry_and_in_the_output(aapl_world, tmp_path, capsys):
++    safe = "https://example.com/r?id=7&api_key=<redacted>"
++    seed(tmp_path, safe)
++    run, code = snapshot(aapl_world, tmp_path, "--tier", "B", url="https://example.com/r?id=7&api_key=SUPERSECRET")
++    shown = capsys.readouterr().out
++    assert code == 0 and "SUPERSECRET" not in shown and "SUPERSECRET" not in run.read_text(encoding="utf-8")
++    assert json.loads(shown)["url"] == safe
++
++
++def test_a_malformed_url_is_a_usage_error_not_an_internal_one(aapl_world, tmp_path, capsys):
++    for url in ("http://[bad", "https://example.com:abc/x"):
++        run, code = snapshot(aapl_world, tmp_path, "--tier", "B", url=url)
++        assert (code, json.loads(capsys.readouterr().out)["error"]) == (1, "usage"), url
++        assert load_run(run)["snapshots"] == []
++
++
++def test_a_run_file_without_a_snapshots_list_or_with_an_entry_without_id_is_a_run_file_error(
++        aapl_world, tmp_path, capsys):
++    seed(tmp_path)
++    for damaged in ({k: v for k, v in aapl_world.run.items() if k != "snapshots"},
++                    {**aapl_world.run, "snapshots": [{"tier": "B"}]}):
++        run = aapl_world.copy_to(tmp_path)
++        run.write_text(json.dumps(damaged), encoding="utf-8")
++        before = run.read_text(encoding="utf-8")
++        code = main(["snapshot", URL, "--run", str(run), "--tier", "B"], env=env(tmp_path))
++        assert (code, json.loads(capsys.readouterr().out)["error"]) == (1, "run_file")
++        assert run.read_text(encoding="utf-8") == before
++    assert not (tmp_path / "data" / "snapshots").exists()
++
++
++def test_a_publication_date_in_the_future_is_a_usage_error_and_stores_nothing(aapl_world, tmp_path, capsys):
++    seed(tmp_path)
++    run, code = snapshot(aapl_world, tmp_path, "--tier", "B", "--published", "2026-10-23")
++    assert (code, json.loads(capsys.readouterr().out)["error"]) == (1, "usage")
++    assert load_run(run)["snapshots"] == [] and not (tmp_path / "data" / "snapshots").exists()
++
++
++def test_a_relative_data_folder_gives_an_absolute_text_path(aapl_world, tmp_path, capsys, monkeypatch):
++    monkeypatch.chdir(tmp_path)
++    seed(tmp_path)
++    run = aapl_world.copy_to(tmp_path)
++    code = main(["snapshot", URL, "--run", str(run), "--tier", "B"],
++                env={"VALOR_DATA_DIR": "data", "VALOR_OFFLINE": "1"})
++    out = json.loads(capsys.readouterr().out)
++    expected = (tmp_path / "data" / "snapshots" / out["id"] / "text.txt").resolve()
++    assert code == 0 and out["text_path"] == str(expected)
+diff --git a/tests/test_snapshots.py b/tests/test_snapshots.py
+index 6d554e3..3e66d50 100644
+--- a/tests/test_snapshots.py
++++ b/tests/test_snapshots.py
+@@ -1,17 +1,23 @@
+ """Web snapshots: what is stored, what is refused, and the ids a note cites."""
+ 
++import hashlib
++import io
++import random
++import zipfile
+ from datetime import date
+ 
+ import pymupdf
+ import pytest
+ 
++import valor.documents
++from valor.runfile import RunFileError
+ from valor.snapshots import (
+     SnapshotError,
+     check_url,
+     extract,
+     is_stale,
+     parse_published,
+     register,
+     snapshot_id,
+     store,
+ )
+@@ -113,10 +119,196 @@ def test_a_pdf_is_kept_as_a_pdf(tmp_path):
+     assert (entry["kind"], entry["pages"], entry["published"], entry["stale"]) == ("pdf", 1, None, None)
+ 
+ 
+ def test_registering_twice_replaces_and_never_duplicates():
+     run = {"snapshots": [{"id": "web-bbbbbbbbbbbb", "tier": "C"}]}
+     first = register(run, {"id": "web-aaaaaaaaaaaa", "tier": "B"})
+     again = register(first, {"id": "web-aaaaaaaaaaaa", "tier": "A"})
+     assert [(s["id"], s["tier"]) for s in again["snapshots"]] == [
+         ("web-aaaaaaaaaaaa", "A"), ("web-bbbbbbbbbbbb", "C")]
+     assert run["snapshots"] == [{"id": "web-bbbbbbbbbbbb", "tier": "C"}]  # the argument is not changed
++
++
++# ---- round 1 ----------------------------------------------------------------------------------
++
++
++def exact(n: int) -> bytes:
++    return f"<html><body><p>{'a' * n}</p></body></html>".encode()
++
++
++def zipped() -> bytes:
++    out = io.BytesIO()
++    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
++        z.writestr("word/document.xml", random.Random(1).randbytes(3000))
++    return out.getvalue()
++
++
++@pytest.mark.parametrize("raw", [
++    bytes(range(256)) * 20,  # the head of a PNG, or any binary
++    zipped(),  # a .docx or .xlsx: a zip of incompressible bytes
++    b"\x00\x01 garbage before the header\n" + pdf("Texto. " * 40),  # the PDF is not found there
++], ids=["png-like", "zip", "garbage-before-pdf"])
++def test_binary_content_that_is_not_a_pdf_is_unreadable_not_html(raw):
++    with pytest.raises(SnapshotError) as caught:
++        extract(raw)
++    assert caught.value.code == "snapshot_unreadable" and "binary" in str(caught.value)
++
++
++def test_a_page_in_utf16_with_a_byte_order_mark_is_still_html():
++    found = extract(page(LONG).decode().encode("utf-16"))
++    assert found.kind == "html" and "recompra" in found.text
++
++
++def test_a_nul_after_the_first_8_kb_is_not_enough_to_call_it_binary():
++    found = extract(page(LONG + " " * 9000 + "\x00"))
++    assert found.kind == "html"
++
++
++def test_a_pdf_with_blank_space_before_its_header_is_still_a_pdf():
++    found = extract(b"\n  \r\n" + pdf("Una pagina. " + "Texto largo de prueba. " * 12))
++    assert (found.kind, found.pages) == ("pdf", 1)
++
++
++def test_an_encrypted_pdf_is_unreadable_and_says_so():
++    doc = pymupdf.open()
++    doc.new_page().insert_textbox(pymupdf.Rect(40, 40, 555, 800), "Texto. " * 60, fontsize=9)
++    locked = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="x", owner_pw="y")
++    with pytest.raises(SnapshotError) as caught:
++        extract(locked)
++    assert caught.value.code == "snapshot_unreadable" and str(caught.value) == "the PDF is encrypted"
++
++
++def test_a_document_over_the_size_limit_is_not_storable_and_says_too_large(monkeypatch):
++    monkeypatch.setattr(valor.documents, "MAX_DOCUMENT_BYTES", 10)
++    with pytest.raises(SnapshotError, match="too large") as caught:
++        extract(page(LONG))
++    assert caught.value.code == "snapshot_not_storable"
++
++
++def test_exactly_200_characters_are_enough_and_199_are_not():
++    assert extract(exact(200)).text == "a" * 200 + "\n"
++    with pytest.raises(SnapshotError) as caught:
++        extract(exact(199))
++    assert caught.value.code == "snapshot_not_storable"
++
++
++def test_the_page_breaks_of_a_pdf_do_not_count_as_text():
++    with pytest.raises(SnapshotError) as caught:
++        extract(pdf(*["x"] * 150))
++    assert caught.value.code == "snapshot_not_storable" and "150 pages" not in str(caught.value)
++
++
++class FakePage:
++    def __init__(self, text):
++        self.text = text
++
++    def get_text(self, kind):
++        assert kind == "text"
++        return self.text
++
++
++class FakeDoc(list):
++    needs_pass = False
++
++    def __enter__(self):
++        return self
++
++    def __exit__(self, *exc):
++        return False
++
++
++def test_the_text_of_a_pdf_is_folded_and_has_no_blank_lines_or_runs_of_spaces(monkeypatch):
++    """No bundled font draws curly quotes, so the page text comes from a stand-in for pymupdf."""
++    doc = FakeDoc([FakePage("Dijo \u201chola\u201d  y\t \u00a0 se fue.\n\n  \n\r\nSegunda l\u00ednea.\n"),
++                   FakePage("Otra pagina. " + "Relleno de texto. " * 15)])
++    monkeypatch.setattr("valor.snapshots.pymupdf.open", lambda **kw: doc)
++    first, second = extract(b"%PDF-1.7 stand-in").text.split("\f")
++    assert first == 'Dijo "hola" y se fue.\nSegunda l\u00ednea.' and second.startswith("Otra pagina.")
++
++
++def test_the_text_hash_is_that_of_the_text_file_not_of_the_bytes(tmp_path):
++    raw = page(LONG)
++    entry = store(tmp_path, "https://example.com/r", raw, extract(raw), tier="B", published=None,
++                  fetched_on=date(2026, 10, 22))
++    kept = (tmp_path / entry["id"] / "text.txt").read_bytes()
++    assert entry["text_sha256"] == hashlib.sha256(kept).hexdigest() != hashlib.sha256(raw).hexdigest()
++
++
++def test_the_text_path_is_absolute_even_from_a_relative_folder(tmp_path, monkeypatch):
++    monkeypatch.chdir(tmp_path)
++    raw = page(LONG)
++    entry = store(__import__("pathlib").Path("rel"), "https://example.com/r", raw, extract(raw), tier="B",
++                  published=None, fetched_on=date(2026, 10, 22))
++    assert entry["text_path"] == str((tmp_path / "rel" / entry["id"] / "text.txt").resolve())
++
++
++def test_a_publication_date_after_the_day_of_the_fetch_is_a_usage_error_and_writes_nothing(tmp_path):
++    raw = page(LONG)
++    with pytest.raises(SnapshotError) as caught:
++        store(tmp_path / "s", "https://example.com/r", raw, extract(raw), tier="B",
++              published=date(2026, 10, 23), fetched_on=date(2026, 10, 22))
++    assert caught.value.code == "usage" and not (tmp_path / "s").exists()
++    store(tmp_path / "s", "https://example.com/r", raw, extract(raw), tier="B",
++          published=date(2026, 10, 22), fetched_on=date(2026, 10, 22))  # the same day is fine
++
++
++@pytest.mark.parametrize("url", ["https://user:pa55w0rd@e.com/doc", "https://user@e.com/doc",
++                                 "http://:pw@e.com/"])
++def test_a_url_with_credentials_is_refused(url):
++    with pytest.raises(SnapshotError) as caught:
++        check_url(url)
++    assert caught.value.code == "snapshot_url" and "pa55w0rd" not in str(caught.value)
++
++
++def test_secret_looking_query_parameters_are_hidden_before_the_url_is_kept():
++    assert check_url("https://e.com/doc?page=2&api_key=SUPERSECRET&x=1") == (
++        "https://e.com/doc?page=2&api_key=<redacted>&x=1")
++    assert check_url("https://e.com/doc?access_token=abc123") == "https://e.com/doc?access_token=<redacted>"
++    assert check_url("https://e.com/doc?page=2") == "https://e.com/doc?page=2"
++
++
++@pytest.mark.parametrize("url", ["http://[bad", "https://e.com:abc/x", "https://e.com:99999/x"])
++def test_a_malformed_url_is_a_usage_error(url):
++    with pytest.raises(SnapshotError) as caught:
++        check_url(url)
++    assert caught.value.code == "usage"
++
++
++def entry_of(ident="web-aaaaaaaaaaaa", **kw):
++    return {"id": ident, "url": "https://e.com/a", "urls": ["https://e.com/a"], "tier": "B",
++            "published": None, "fetched_on": "2026-10-22", "stale": None, **kw}
++
++
++def test_registering_again_without_a_date_keeps_the_date_and_its_staleness():
++    first = register({"snapshots": []}, entry_of(published="2019-01-01", stale=True))
++    again = register(first, entry_of(tier="A"))
++    (kept,) = again["snapshots"]
++    assert (kept["tier"], kept["published"], kept["stale"]) == ("A", "2019-01-01", True)
++
++
++def test_the_kept_date_is_judged_against_the_new_fetch_day():
++    first = register({"snapshots": []}, entry_of(published="2023-12-01", stale=False))
++    (kept,) = register(first, entry_of(fetched_on="2026-12-02"))["snapshots"]
++    assert kept["stale"] is True
++
++
++def test_a_new_date_replaces_the_old_one():
++    first = register({"snapshots": []}, entry_of(published="2019-01-01", stale=True))
++    (kept,) = register(first, entry_of(published="2026-10-01", stale=False))["snapshots"]
++    assert (kept["published"], kept["stale"]) == ("2026-10-01", False)
++
++
++def test_two_urls_with_the_same_bytes_are_both_remembered_under_one_entry():
++    first = register({"snapshots": []}, entry_of())
++    other = entry_of(url="https://mirror.com/a", urls=["https://mirror.com/a"])
++    (kept,) = register(first, other)["snapshots"]
++    assert kept["url"] == "https://e.com/a"  # the first stays the citable one
++    assert kept["urls"] == ["https://e.com/a", "https://mirror.com/a"]
++    (again,) = register(register(first, other), other)["snapshots"]
++    assert again["urls"] == ["https://e.com/a", "https://mirror.com/a"]
++
++
++@pytest.mark.parametrize("run", [{}, {"snapshots": None}, {"snapshots": {}}, {"snapshots": [{"tier": "B"}]},
++                                 {"snapshots": [{"id": 3}]}])
++def test_a_run_without_a_list_of_entries_with_ids_is_a_run_file_error(run):
++    with pytest.raises(RunFileError):
++        register(run, entry_of())
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index 0239d0e..7d015af 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -7554,38 +7554,38 @@ note = "a source of exactly three years is flagged"
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+ old = "limit = published.replace(year=published.year + STALE_YEARS, day=28)"
+ new = "limit = published.replace(year=published.year + STALE_YEARS, day=29)"
+ tests = ["tests/test_snapshots.py"]
+ note = "a leap day crashes three years later"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+-old = "kept = [s for s in run[\"snapshots\"] if s[\"id\"] != entry[\"id\"]]"
+-new = "kept = list(run[\"snapshots\"])"
++old = "kept = [s for s in entries if s[\"id\"] != entry[\"id\"]]"
++new = "kept = list(entries)"
+ tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
+ note = "the same snapshot is registered twice"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/snapshots.py"
+ old = "if parts.scheme not in (\"http\", \"https\") or not parts.netloc:"
+ new = "if not parts.netloc and False:"
+ tests = ["tests/test_snapshots.py"]
+ note = "any scheme is fetched"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/cli.py"
+-old = "    run = load_run(run_path)\n    try:\n        published = parse_published(args.published)"
+-new = "    run = {\"snapshots\": []}\n    try:\n        published = parse_published(args.published)"
++old = "    run = load_run(run_path)\n    entries_of(run)"
++new = "    run = {\"snapshots\": []}\n    entries_of(run)"
+ tests = ["tests/test_snapshot_cli.py"]
+ note = "a file that is not a run is fetched for and overwritten"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/cli.py"
+ old = "if args.tier not in TIERS:"
+ new = "if False:"
+ tests = ["tests/test_snapshot_cli.py"]
+ note = "any tier is accepted"
+@@ -7774,10 +7774,218 @@ new = "\\{\\{valor:"
+ tests = ["tests/test_notes.py"]
+ note = "a brace too many before a good reference is accepted"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/notes.py"
+ old = "\\}\\}(?!\\})\")"
+ new = "\\}\\}\")"
+ tests = ["tests/test_notes.py"]
+ note = "a brace too many after a good reference is accepted"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/cli.py"
++old = "got = fetcher.get(url, max_age_days=0)"
++new = "got = fetcher.get(url, max_age_days=7)"
++tests = ["tests/test_snapshot_cli.py"]
++note = "a snapshot may be served from a week-old cache"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/cli.py"
++old = "register(load_run(run_path), entry))  # read again"
++new = "register(run, entry))  # read again"
++tests = ["tests/test_snapshot_cli.py"]
++note = "the run file read before the download is written back: a concurrent entry is lost"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/cli.py"
++old = "    entries_of(run)  # fail before"
++new = "    pass  # fail before"
++tests = ["tests/test_snapshot_cli.py"]
++note = "a run file with no snapshots list is only noticed after the download"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "\"text_sha256\": hashlib.sha256(text).hexdigest()"
++new = "\"text_sha256\": hashlib.sha256(raw).hexdigest()"
++tests = ["tests/test_snapshots.py"]
++note = "the text hash is that of the bytes, not of the stored text"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = ".strip()) < MIN_TEXT:"
++new = ".strip()) <= MIN_TEXT:"
++tests = ["tests/test_snapshots.py"]
++note = "exactly 200 characters are refused"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "len(found.text.replace(\"\\f\", \"\").strip())"
++new = "len(found.text.strip())"
++tests = ["tests/test_snapshots.py"]
++note = "the page breaks of a PDF count as text"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "raw.lstrip()[:5] == b\"%PDF-\""
++new = "raw[:5] == b\"%PDF-\""
++tests = ["tests/test_snapshots.py"]
++note = "a PDF with blank space before its header is read as html"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "if doc.needs_pass:"
++new = "if False:"
++tests = ["tests/test_snapshots.py"]
++note = "an encrypted PDF is not named as such"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "except DocumentTooLarge as exc:"
++new = "except KeyError as exc:"
++tests = ["tests/test_snapshots.py"]
++note = "a document over the size limit is an internal error"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "re.sub(r\"[ \\t\\r\\v]+\", \" \", fold_typography(line))"
++new = "re.sub(r\"[ \\t\\r\\v]+\", \" \", line)"
++tests = ["tests/test_snapshots.py"]
++note = "the text of a PDF keeps curly quotes and odd spaces"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "for line in lines if line)"
++new = "for line in lines)"
++tests = ["tests/test_snapshots.py"]
++note = "the text of a PDF keeps its blank lines"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "re.sub(r\"[ \\t\\r\\v]+\", \" \""
++new = "re.sub(r\"[ ]+\", \" \""
++tests = ["tests/test_snapshots.py"]
++note = "tabs and returns inside a PDF line are kept"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "b\"\\x00\" in raw[:8192]"
++new = "False"
++tests = ["tests/test_snapshots.py"]
++note = "binary content is read as html"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "raw[:8192]"
++new = "raw"
++tests = ["tests/test_snapshots.py"]
++note = "a NUL anywhere makes a page binary"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "not bom_codec(raw) and"
++new = "True and"
++tests = ["tests/test_snapshots.py"]
++note = "a UTF-16 page is called binary"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "if entry.get(\"published\") is None and old.get(\"published\"):"
++new = "if False:"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "registering again without a date erases the date"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "\"urls\": [*before, *(u for u in now if u not in before)]"
++new = "\"urls\": now"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "a second address for the same bytes replaces the first"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "\"url\": old.get(\"url\"),"
++new = "\"url\": entry.get(\"url\"),"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "the citable address changes to the last one registered"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "if parts.username is not None or parts.password is not None:"
++new = "if False:"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "credentials in a URL are stored"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "return _QUERY_SECRET.sub(r\"\\1\\2<redacted>\", url)"
++new = "return url"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "a key in the query is stored"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "parts.port  # noqa: B018"
++new = "pass  # noqa: B018"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "a bad port is an internal error"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "if published is not None and published > fetched_on:"
++new = "if False:"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "a publication date in the future is stored"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "published > fetched_on"
++new = "published >= fetched_on"
++tests = ["tests/test_snapshots.py"]
++note = "a page published the day it is fetched is refused"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "isinstance(e.get(\"id\"), str)"
++new = "True"
++tests = ["tests/test_snapshot_cli.py", "tests/test_snapshots.py"]
++note = "an entry without an id is an internal error"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "if not isinstance(entries, list) or not all("
++new = "if not all("
++tests = ["tests/test_snapshots.py"]
++note = "a run without a snapshots list is an internal error"
++
++[[mutation]]
++task = "p3-12"
++file = "src/valor/snapshots.py"
++old = "where = (folder / ident).resolve()"
++new = "where = folder / ident"
++tests = ["tests/test_snapshots.py", "tests/test_snapshot_cli.py"]
++note = "a relative data folder gives a relative text path"

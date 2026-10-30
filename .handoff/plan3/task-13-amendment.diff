@@ -1,0 +1,121 @@
+10c10
+< 4. **La comparación usa `documents.normalise_for_match` en los dos lados** (mayúsculas, comillas y guiones tipográficos, espacios, saltos de línea): una diferencia tipográfica no es una diferencia; una palabra cambiada o quitada sí. Unos puntos suspensivos (`...`, `…`, `[...]`) dentro de la cita permiten que sus trozos estén separados, en orden: es lo que hace cualquiera al citar un párrafo largo. **Cada trozo tiene al menos tres palabras** (`MIN_PIECE_WORDS`; si no, `citation_malformed`): los puntos suspensivos unen frases, no palabras sueltas sacadas de ellas, y con un trozo de una palabra cualquier frase "estaría" en el documento. **Un trozo se busca como palabras enteras:** `8` no está en `8,5 %` ni `GAAP` en `non-GAAP`.
+---
+> 4. **La comparación usa `documents.normalise_for_match` en los dos lados** (mayúsculas, comillas y guiones tipográficos, espacios, saltos de línea): una diferencia tipográfica no es una diferencia; una palabra cambiada o quitada sí. **La raya larga `—` separa palabras** (la comparación la cambia por ` - `), porque los 10-K la escriben sin espacios (`strongly—driven by services`) y el guion que une (`non-GAAP`) no puede volverse un separador: la cita `driven by services` es de esa frase, y `GAAP` no es de `non-GAAP`. Unos puntos suspensivos (`...`, `…`, `[...]`) dentro de la cita permiten que sus trozos estén separados, en orden: es lo que hace cualquiera al citar un párrafo largo. **Cada trozo tiene al menos tres palabras** (`MIN_PIECE_WORDS`; si no, `citation_malformed`): los puntos suspensivos unen frases, no palabras sueltas sacadas de ellas, y con un trozo de una palabra cualquier frase "estaría" en el documento. **Un trozo se busca como palabras enteras:** `8` no está en `8,5 %` ni `GAAP` en `non-GAAP`.
+17c17
+< - Modify: `src/valor/notecheck.py`, `tools/mutations.toml`
+---
+> - Modify: `src/valor/documents.py`, `src/valor/notecheck.py`, `tools/mutations.toml`
+20c20
+< - Consumes: `documents.normalise_for_match`; las entradas `documents` (`id`, `kind`, `text_path`, `text_sha256`) y `snapshots` de la corrida; `notecheck.Finding`, `COMMENT`, `line_of`.
+---
+> - Consumes: `documents.normalise_for_match` (que esta tarea ajusta para la raya larga); las entradas `documents` (`id`, `kind`, `text_path`, `text_sha256`) y `snapshots` de la corrida; `notecheck.Finding`, `COMMENT`, `line_of`.
+79a80,89
+> def test_an_em_dash_without_spaces_separates_words_and_a_hyphen_still_joins_them(tmp_path):
+>     text = "The company grew sales strongly\u2014driven by services revenue\u2014and margins improved.\n"
+>     src = source(tmp_path, text, "web-0123456789ab", "web")
+>     for quote in ("grew sales strongly", "driven by services revenue", "and margins improved",
+>                   "sales strongly\u2014driven by services revenue", "sales strongly - driven by services"):
+>         assert verify(quote, src, "") is None, quote
+>     hyphen = source(tmp_path, "The non-GAAP measures exclude one-off items.\n", "web-0123456789ac", "web")
+>     assert code(verify("GAAP measures exclude one-off items", hyphen, "")) == "citation_quote_not_found"
+> 
+> 
+594a605,620
+> En `src/valor/documents.py`, sustituye:
+> 
+> ```python
+>     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
+>     return re.sub(r"\s+", " ", fold_typography(text)).strip().casefold()
+> ```
+> 
+> por:
+> 
+> ```python
+>     """The one normalisation applied to BOTH a quote and a stored text before comparing."""
+>     # an em dash is a break between words, not a hyphen joining them (``non-GAAP`` stays one word); only
+>     # the comparison does this: ``fold_typography`` also cleans the text that is stored
+>     return re.sub(r"\s+", " ", fold_typography(text.replace("\u2014", " - "))).strip().casefold()
+> ```
+> 
+639d664
+<     live = _Text(text)
+642,645d666
+<     _placeholders(live, result)
+<     _tables(live, run, result, counts)
+<     _anchors(live, run, result, counts)
+<     clauses = _externals(live, run, result, counts)
+651d671
+<     live = _Text(text)
+654,656c674,687
+<     _placeholders(live, result)
+<     _tables(live, run, result, counts)
+<     _anchors(live, run, result, counts)
+---
+> ```
+> 
+> En `src/valor/notecheck.py`, sustituye:
+> 
+> ```python
+>         live.blank(comment.start(), comment.end())
+>     clauses = _externals(live, run, result, counts)
+> ```
+> 
+> por:
+> 
+> ```python
+>         live.blank(comment.start(), comment.end())
+>     # after the comments (a quotation in one is not read) and before the marks
+677,680d707
+<     hidden = [(c.start(), c.end()) for c in COMMENT.finditer(text)]
+< 
+<     def visible(position: int) -> bool:
+<         return not any(a <= position < b for a, b in hidden)
+686,687d712
+<         if not visible(m.start()):
+<             continue
+701,704c726,728
+<         if visible(m.start()):
+<             report("citation_without_quote", m.start(), m[0],
+<                    "a [cita: ...] must come right after the quotation it supports, in «...»")
+<             live.blank(m.start(), m.end())
+---
+>         report("citation_without_quote", m.start(), m[0],
+>                "a [cita: ...] must come right after the quotation it supports, in «...»")
+>         live.blank(m.start(), m.end())
+707,710c731,733
+<         if visible(m.start()):
+<             report("citation_malformed", m.start(), m[0],
+<                    "a citation is [cita: <documento>, <lugar>] on one line")
+<             live.blank(m.start(), m.end())
+---
+>         report("citation_malformed", m.start(), m[0],
+>                "a citation is [cita: <documento>, <lugar>] on one line")
+>         live.blank(m.start(), m.end())
+713c736
+<         if visible(m.start()) and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
+---
+>         if len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
+728c751
+< Esperado: las 36 pruebas nuevas pasan, las de las tareas 11 y 12 siguen pasando y `ruff` sin salida.
+---
+> Esperado: las 37 pruebas nuevas pasan, las de las tareas 11 y 12 siguen pasando y `ruff` sin salida.
+842,843c865,866
+< old = "if visible(m.start()) and len(re.findall"
+< new = "if len(re.findall"
+---
+> old = "    for comment in COMMENT.finditer(live.live()):  # invisible: it carries no figure and no marker\n"
+> new = "    for comment in []:\n"
+885a909,916
+> 
+> [[mutation]]
+> task = "p3-13"
+> file = "src/valor/documents.py"
+> old = "fold_typography(text.replace(\"\\u2014\", \" - \"))"
+> new = "fold_typography(text)"
+> tests = ["tests/test_citations.py"]
+> note = "an em dash without spaces glues the words it separates"
+892c923
+< Esperado: diecinueve líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: AttributeError)`: sin la rama del documento desconocido, el código intenta usar `None` como fuente.
+---
+> Esperado: veinte líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`. Una sale `KILLED (error: AttributeError)`: sin la rama del documento desconocido, el código intenta usar `None` como fuente.

@@ -1,0 +1,1057 @@
+# Review package: f099ab8..e1a1b37
+
+## Commits
+e1a1b37 test(runfile): pin the mode of a rewritten file with a mode a temp file does not have
+4398585 fix(notes): a stray brace around a good reference is reported; re-anchor mutation rows
+ad90ecf fix(report): --run refuses what is not a run file, atomic write with its own temp name
+c369dc2 test(references): tie every quotable text to a cell of the printed tables
+
+## Files changed
+ src/valor/cli.py         |  29 +++--
+ src/valor/notes.py       |   4 +-
+ src/valor/runfile.py     |  62 ++++++++---
+ tests/test_notes.py      |   2 +
+ tests/test_references.py |  66 ++++++++++-
+ tests/test_run_cli.py    | 285 ++++++++++++++++++++++++++++++++++++++++++++++-
+ tools/mutations.toml     | 206 +++++++++++++++++++++++++++++++---
+ 7 files changed, 612 insertions(+), 42 deletions(-)
+
+## Diff
+diff --git a/src/valor/cli.py b/src/valor/cli.py
+index 2dc7057..fa68c78 100644
+--- a/src/valor/cli.py
++++ b/src/valor/cli.py
+@@ -41,25 +41,27 @@ from valor.overrides import (
+     add_override,
+     override_effects,
+     overrides_for,
+     remove_override,
+ )
+ from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+ from valor.redact import redact
+ from valor.references import build_references
+ from valor.report import report_tables, restrict_years
+ from valor.runfile import (
++    RUN_FORMAT,
+     RunFileError,
+     build_run,
+     check_path,
+     document_entries,
+     load_run,
++    read_json_file,
+     sha256_file,
+     snapshots_of,
+     write_json,
+     write_text,
+ )
+ from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
+ from valor.snapshots import (
+     TIERS,
+     WEB_USER_AGENT,
+     SnapshotError,
+@@ -665,30 +667,39 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
+             order=list(tables), tables=tables,
+             references=build_references(analysis, accounts, defensive, recent),
+             documents=document_entries(ctx.store.documents(company.company_id)),
+             snapshots=snapshots_of(path),
+             engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
+         out["run"] = str(path)
+     _emit(out)
+ 
+ 
+ def _guard_run_path(path: Path, company: Company) -> None:
+-    """A run file of another company at that path is somebody else's note: never overwritten."""
+-    if not path.exists():
+-        return
++    """``--run`` writes ``<note>.json`` beside the note: a path that is not a ``.json`` is a mistake
++    (it could be the note itself), and a file that is not JSON is somebody's text, never replaced. A
++    JSON that is not a run of this engine (an old format) is written afresh; the run of another
++    company is somebody else's note."""
++    if path.suffix.lower() != ".json":
++        raise CliError("usage", f"--run debe ser un fichero .json (el de la ejecución, junto a la "
++                                f"nota), no {path}: la nota no se toca")
+     try:
+-        other = load_run(path)["company_id"]
+-    except (RunFileError, KeyError):
+-        return  # not a run file (or a broken one): this command writes it afresh
+-    if other != company.company_id:
+-        raise CliError("run_of_another_company", f"{path} holds the run of {other}, not of "
+-                                                 f"{company.company_id}: use another path")
++        found = read_json_file(path)
++    except RunFileError as exc:
++        if path.is_dir() or not path.exists():
++            return  # a folder is the write's own error; nothing at all is nothing to protect
++        raise CliError("run_file", f"{path} no es un fichero de ejecución de valor (no es JSON "
++                                   f"legible): no lo sobrescribo, usa otra ruta") from exc
++    if not isinstance(found, dict) or found.get("format") != RUN_FORMAT:
++        return  # JSON of another format: this command writes it afresh
++    if found.get("company_id") != company.company_id:
++        raise CliError("run_of_another_company", f"{path} holds the run of {found.get('company_id')}, "
++                                                 f"not of {company.company_id}: use another path")
+ 
+ 
+ # ---- the commands on files: the note and the run file, no store, no network -------------------
+ 
+ 
+ def _read_text(path: Path, what: str) -> str:
+     """A note or a run file as text with LF line ends, whatever editor saved it."""
+     try:
+         return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+     except OSError as exc:
+diff --git a/src/valor/notes.py b/src/valor/notes.py
+index 417d19f..ae7d1f0 100644
+--- a/src/valor/notes.py
++++ b/src/valor/notes.py
+@@ -14,29 +14,29 @@ pasted is left as it is (``check-note`` compares it byte for byte).
+ 
+ from __future__ import annotations
+ 
+ import re
+ from dataclasses import dataclass
+ from typing import Any
+ 
+ from valor.references import RefError, resolve
+ 
+ ID = r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*"
+-REFERENCE = re.compile(r"\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}")
++REFERENCE = re.compile(r"(?<!\{)\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}(?!\})")
+ TABLE_PLACEHOLDER = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
+ ANCHOR = re.compile(r"<!--valor:(" + ID + r")(?:@(\d{4}))?-->((?:(?!<!--).)*?)<!--/valor-->")
+ ANCHOR_OPEN = "<!--valor:{id}{at}-->"
+ ANCHOR_CLOSE = "<!--/valor-->"
+ TABLE_BLOCK = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n.*?\n<!-- /valor-table:\1 -->", re.S)
+ TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
+ # anything that looks like a placeholder or an anchor, however badly typed: braces, case, no close
+-STRAY = re.compile(r"\{\{\s*valor[^}\n]*\}*|\{\s*valor[^}\n]*\}*|\{\{|\}\}"
++STRAY = re.compile(r"\{\{+\s*valor[^}\n]*\}*|\{\s*valor[^}\n]*\}*|\{\{|\}\}"
+                    r"|<!--/?valor[^\n]*?(?:-->|$)", re.I | re.M)
+ 
+ 
+ @dataclass(frozen=True)
+ class RenderIssue:
+     line: int
+     text: str
+     code: str
+     message: str
+ 
+diff --git a/src/valor/runfile.py b/src/valor/runfile.py
+index a226f81..0829b77 100644
+--- a/src/valor/runfile.py
++++ b/src/valor/runfile.py
+@@ -5,28 +5,30 @@
+ a note is checked against the figures it was written from even if the store has moved on since.
+ The check result sits beside it: ``<stem>.json`` and ``<stem>.check.json``.
+ """
+ 
+ from __future__ import annotations
+ 
+ import hashlib
+ import json
+ import os
+ import shutil
++import tempfile
+ from collections.abc import Iterable
+ from pathlib import Path
+ from typing import Any
+ 
+ from valor.store import Document
+ 
+ RUN_FORMAT = "valor-run/1"
+-NOTE_KEYS = ("references", "tables", "order")  # what the commands on a note read from the run
++# what the commands on a note read from the run, and the type each must have
++NOTE_KEYS = {"references": dict, "tables": dict, "order": list}
+ # The tables a note cannot go without: the key figures and the mapping overrides (a judgement, J) the
+ # figures were read with. ``check-note`` fails a note that lacks one the run has.
+ REQUIRED_TABLES = ("summary_figures", "overrides")
+ CHECK_SUFFIX = ".check.json"
+ 
+ 
+ class RunFileError(Exception):
+     """The run file is missing, is not JSON or is not a run of this engine."""
+ 
+ 
+@@ -58,54 +60,88 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
+               snapshots: list[dict[str, Any]], engine: str) -> dict[str, Any]:
+     return {"format": RUN_FORMAT, "engine": engine, "company": company, "ticker": ticker,
+             "company_id": company_id, "as_of": as_of, "params": params, "order": order,
+             "required": [name for name in REQUIRED_TABLES if name in tables],
+             "tables": tables, "references": references, "documents": documents,
+             "snapshots": snapshots}
+ 
+ 
+ def write_text(path: Path, text: str) -> None:
+     """Whole or not at all: a reader never sees half a file. A symlink is followed (the file it
+-    points to is the one that changes) and the file keeps its mode."""
++    points to is the one that changes) and the file keeps its mode. The temporary file has a name
++    of its own, so two writes to one path do not meet, and none is left behind if the write fails."""
+     path = path.resolve()
+     path.parent.mkdir(parents=True, exist_ok=True)
+-    tmp = path.with_name(path.name + ".tmp")
+-    tmp.write_text(text, encoding="utf-8", newline="")
+-    if path.exists():
+-        shutil.copymode(path, tmp)
+-    os.replace(tmp, path)
++    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
++    tmp = Path(name)
++    try:
++        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
++            handle.write(text)
++        if path.exists():
++            shutil.copymode(path, tmp)
++        else:  # mkstemp makes it private; a new file gets the mode any other file would
++            mask = os.umask(0)
++            os.umask(mask)
++            tmp.chmod(0o666 & ~mask)
++        os.replace(tmp, path)
++    except BaseException:
++        tmp.unlink(missing_ok=True)
++        raise
+ 
+ 
+ def write_json(path: Path, payload: object) -> None:
+     write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+ 
+ 
+ def load_run(path: Path) -> dict[str, Any]:
+     try:
+         run = json.loads(path.read_text(encoding="utf-8"))
+     except OSError as exc:
+         raise RunFileError(f"{path}: cannot be read ({exc.strerror or exc})") from exc
+     except ValueError as exc:
+         raise RunFileError(f"{path}: not valid JSON ({exc})") from exc
+     if not isinstance(run, dict) or run.get("format") != RUN_FORMAT:
+         found = run.get("format") if isinstance(run, dict) else type(run).__name__
+         raise RunFileError(f"{path}: not a run file of this engine (format {found!r}, "
+                            f"expected {RUN_FORMAT!r}): run `valor report-tables ... --run {path}`")
+-    missing = [key for key in NOTE_KEYS if key not in run]
++    missing = [key for key, kind in NOTE_KEYS.items() if not isinstance(run.get(key), kind)]
+     if missing:
+-        raise RunFileError(f"{path}: the run file lacks {', '.join(missing)}: run "
++        raise RunFileError(f"{path}: the run file lacks (or has damaged) {', '.join(missing)}: run "
+                            f"`valor report-tables ... --run {path}` again")
++    if "snapshots" in run:
++        _checked_snapshots(run["snapshots"], path)
+     return run
+ 
+ 
++def _checked_snapshots(snapshots: object, path: Path) -> list[dict[str, Any]]:
++    if not isinstance(snapshots, list) or not all(isinstance(item, dict) for item in snapshots):
++        raise RunFileError(f"{path}: 'snapshots' must be a list of entries, not "
++                           f"{type(snapshots).__name__}: fix or remove it by hand")
++    return snapshots
++
++
+ def snapshots_of(path: Path) -> list[dict[str, Any]]:
+     """The snapshots already registered in the run file at ``path``, if there is one: a new
+-    ``report-tables --run`` keeps them, because what was stored is not the engine's to forget."""
+-    try:
+-        return list(load_run(path)["snapshots"])
+-    except (RunFileError, KeyError):
++    ``report-tables --run`` keeps them, because what was stored is not the engine's to forget. A
++    run whose snapshots are not a list is an error, not something to rewrite."""
++    run = read_json_file(path)
++    if not isinstance(run, dict) or run.get("format") != RUN_FORMAT:
+         return []
++    return list(_checked_snapshots(run.get("snapshots", []), path))
++
++
++def read_json_file(path: Path) -> object:
++    """The JSON in the file, or ``None`` if there is no file; a file that is not JSON raises
++    ``RunFileError``."""
++    try:
++        return json.loads(path.read_text(encoding="utf-8"))
++    except FileNotFoundError:
++        return None
++    except OSError as exc:
++        raise RunFileError(f"{path}: cannot be read ({exc.strerror or exc})") from exc
++    except ValueError as exc:
++        raise RunFileError(f"{path}: not valid JSON ({exc})") from exc
+ 
+ 
+ def check_path(run_path: Path) -> Path:
+     """``<stem>.check.json`` beside ``<stem>.json``."""
+     return run_path.with_name(run_path.stem + CHECK_SUFFIX)
+diff --git a/tests/test_notes.py b/tests/test_notes.py
+index 9cf592c..2435e04 100644
+--- a/tests/test_notes.py
++++ b/tests/test_notes.py
+@@ -97,20 +97,22 @@ def issues_of(text, the_run=None):
+     "{{valor:line.revenue:2023}",  # one brace to close
+     "{{Valor:line.revenue:2023}}",  # wrong case
+     "{{VALOR:line.revenue:2023}}",
+     "{{valor-table:summary_figures",  # the same for the tables
+     "{valor-table:summary_figures}",
+     "{{valor-table:summary_figures}",
+     "{{Valor-table:summary_figures}}",
+     "{{valor-table:Summary_Figures}}",
+     "una llave doble {{ suelta sin nombre",
+     "un cierre }} suelto",
++    "ventas {{valor:line.revenue:2023}}} altas",  # a brace too many glued to a good reference
++    "ventas {{{valor:line.revenue:2023}} altas",
+ ])
+ def test_a_near_miss_of_a_placeholder_is_an_error_never_left_in_the_note(text):
+     assert issues_of("uno\n" + text + "\ntres\n") == [(2, "malformed_reference")]
+ 
+ 
+ def test_a_near_miss_is_not_counted_twice_when_the_reference_is_also_unknown():
+     assert issues_of("{{valor:nothing:2023}}\n{valor:nothing:2023}") == [
+         (1, "unknown_reference"), (2, "malformed_reference")]
+ 
+ 
+diff --git a/tests/test_references.py b/tests/test_references.py
+index 5d367ae..48f3d7e 100644
+--- a/tests/test_references.py
++++ b/tests/test_references.py
+@@ -1,26 +1,34 @@
+ """The quotable figures of a run: ids, the text a sentence gets, and the refusals."""
+ 
++import re
+ from decimal import Decimal
+ 
+ import pytest
+ 
+ from valor.references import (
+     CURRENT,
+     RefError,
+     build_references,
+     candidates,
+     caveats,
+     inline_text,
+     resolve,
+ )
+-from valor.report import BALANCE_ROWS, LATEST_MARKET_ROWS, METRIC_GROUPS, STABILITY_ROWS
++from valor.report import (
++    BALANCE_ROWS,
++    KINDS,
++    LATEST_MARKET_ROWS,
++    METRIC_GROUPS,
++    STABILITY_ROWS,
++    spanish,
++)
+ 
+ D = Decimal
+ 
+ 
+ def cell(value, mark="✓", reason=None, **extra):
+     if value is None:
+         return {"value": None, "mark": "—", "reason": reason or "not_tagged"}
+     return {"value": D(str(value)), "mark": mark, **extra}
+ 
+ 
+@@ -185,10 +193,66 @@ def test_a_reference_that_cannot_be_resolved_says_why_with_a_code(name, year, co
+         resolve(build_references(*stubs()), name, year)
+     assert err.value.code == code
+ 
+ 
+ def test_the_message_of_an_ambiguous_name_lists_the_ids_and_that_of_a_gap_gives_the_reason():
+     refs = build_references(*stubs())
+     with pytest.raises(RefError, match=r"line\.eps_diluted, metric\.eps_diluted"):
+         resolve(refs, "eps_diluted", "2023")
+     with pytest.raises(RefError, match=r"not_tagged.*missing in the text"):
+         resolve(refs, "line.eps_diluted", "2023")
++
++
++# ---- the references are the cells of the tables (round 1, I1) ---------------------------------
++
++UNITS = (" M USD", " M acc.", " USD")
++NOT_IN_A_TABLE = ("graham.",)  # counts the tables write as a sentence, not as a cell
++
++
++def _cells(tables: dict) -> set[str]:
++    cells = set()
++    for table in tables.values():
++        for line in table.split("\n"):
++            if not line.startswith("|") or set(line) <= set("|- :"):
++                continue
++            for cell in line.strip().strip("|").split("|"):
++                cells.add(re.sub(r"\s*\[\d+\]", "", cell).strip())
++    return cells
++
++
++def test_every_quotable_text_is_a_cell_of_the_printed_tables(aapl_world):
++    run = aapl_world.run
++    cells = _cells(run["tables"])
++    checked, bad = 0, []
++    for ref_id, entry in run["references"].items():
++        if ref_id.startswith(NOT_IN_A_TABLE) or (ref_id.startswith("avg.") and ref_id.endswith(".full")):
++            continue  # no table prints a count of Graham tests or a full-window average
++        for year, value in entry["values"].items():
++            if value["text"] is None:
++                continue
++            text = value["text"]
++            for unit in UNITS:
++                text = text.replace(unit, "")
++            checked += 1
++            if text not in cells:
++                bad.append((ref_id, year, value["text"]))
++    assert checked > 900 and not bad, bad[:5]
++
++
++def test_the_stored_value_is_the_figure_the_text_rounds(aapl_world):
++    bad = []
++    for ref_id, entry in aapl_world.run["references"].items():
++        places = KINDS[entry["kind"]][1]
++        for year, value in entry["values"].items():
++            if value["value"] is None:
++                continue
++            shown = spanish(abs(Decimal(value["value"]) / Decimal(entry["scale"])), places)
++            if shown not in value["text"]:
++                bad.append((ref_id, year, value["value"], value["text"]))
++    assert not bad, bad[:5]
++
++
++def test_apple_has_the_year_to_date_block_and_both_sides_of_a_change(aapl_world):
++    ids = aapl_world.run["references"]
++    assert any(i.startswith("latest.ytd.") for i in ids)
++    assert any(i.startswith("latest.quarter.") and i.endswith(".prior") for i in ids)
++    assert any(i.startswith("latest.ytd.") and i.endswith(".prior") for i in ids)
+diff --git a/tests/test_run_cli.py b/tests/test_run_cli.py
+index 0605fc3..e6ad8ab 100644
+--- a/tests/test_run_cli.py
++++ b/tests/test_run_cli.py
+@@ -69,23 +69,24 @@ def test_a_run_file_of_another_company_is_not_overwritten(aapl_world, tmp_path,
+     run["company_id"] = "sec:0000021344"
+     path.write_text(json.dumps(run), encoding="utf-8")
+     before = path.read_bytes()
+     code = main(["report-tables", "AAPL", "--years", "10", "--run", str(path)],
+                 env={"VALOR_DATA_DIR": str(aapl_world.data_dir), "VALOR_OFFLINE": "1"})
+     out = json.loads(capsys.readouterr().out)
+     assert code == 1 and out["error"] == "run_of_another_company"
+     assert path.read_bytes() == before
+ 
+ 
+-def test_a_file_that_is_not_a_run_is_replaced(aapl_world, tmp_path):
++@pytest.mark.parametrize("old", ['{"format": "valor-run/0", "x": 1}', "[1, 2]", '{"a": 1}'])
++def test_a_json_file_that_is_not_a_run_of_this_engine_is_replaced(aapl_world, tmp_path, old):
+     path = tmp_path / "x.json"
+-    path.write_text("not json", encoding="utf-8")
++    path.write_text(old, encoding="utf-8")
+     report_tables(aapl_world.data_dir, "--run", str(path))
+     assert json.loads(path.read_text(encoding="utf-8"))["format"] == "valor-run/1"
+ 
+ 
+ def test_the_run_names_the_tables_a_note_cannot_go_without(aapl_world):
+     assert aapl_world.run["required"] == ["summary_figures"]  # Apple has no overrides: none is required
+     built = build_run(company="X", ticker=None, company_id="x", as_of="2026-10-22", params={},
+                       order=["summary_figures", "overrides", "accounts_is"],
+                       tables={"summary_figures": "a", "overrides": "b", "accounts_is": "c"},
+                       references={}, documents=[], snapshots=[], engine="test")
+@@ -105,10 +106,290 @@ def test_write_text_leaves_the_file_as_it_was_if_it_cannot_replace_it(tmp_path,
+     target = tmp_path / "n.md"
+     target.write_text("old", encoding="utf-8")
+ 
+     def fail(*_):
+         raise OSError("disk gone")
+ 
+     monkeypatch.setattr(os, "replace", fail)
+     with pytest.raises(OSError):
+         runfile.write_text(target, "new")
+     assert target.read_text(encoding="utf-8") == "old"
++
++
++# ---- round 1 -------------------------------------------------------------------------------
++
++ENV = lambda world: {"VALOR_DATA_DIR": str(world.data_dir), "VALOR_OFFLINE": "1"}  # noqa: E731
++
++
++def run_main(world, path, capsys, *extra):
++    code = main(["report-tables", "AAPL", "--years", "10", *extra, "--run", str(path)],
++                env=ENV(world))
++    return code, json.loads(capsys.readouterr().out)
++
++
++def test_the_run_file_must_be_a_json_file(aapl_world, tmp_path, capsys):
++    note = tmp_path / "Apple.md"  # the note sits beside its run: a mistaken path must not eat it
++    code, out = run_main(aapl_world, note, capsys)
++    assert code != 0 and out["error"] == "usage"
++    assert ".json" in out["message"] and not note.exists()
++
++
++@pytest.mark.parametrize("content", ["# Mi nota\n\nHoras de trabajo, no es JSON.\n", "", "{broken"])
++def test_a_file_that_is_not_json_is_never_replaced(aapl_world, tmp_path, capsys, content):
++    path = tmp_path / "nota.json"
++    path.write_text(content, encoding="utf-8")
++    code, out = run_main(aapl_world, path, capsys)
++    assert code != 0 and out["error"] == "run_file"
++    assert "no es un fichero de ejecución" in out["message"]
++    assert path.read_text(encoding="utf-8") == content
++
++
++def test_a_failed_write_leaves_neither_the_old_file_changed_nor_a_temp_file(tmp_path, monkeypatch):
++    import os
++
++    from valor import runfile
++
++    target = tmp_path / "n.json"
++    target.write_text("old", encoding="utf-8")
++
++    def fail(*_):
++        raise OSError("disk gone")
++
++    monkeypatch.setattr(os, "replace", fail)
++    with pytest.raises(OSError):
++        runfile.write_text(target, "new")
++    assert target.read_text(encoding="utf-8") == "old"
++    assert sorted(p.name for p in tmp_path.iterdir()) == ["n.json"]
++
++
++def test_writing_over_a_folder_leaves_no_temp_file_behind(tmp_path):
++    from valor import runfile
++
++    (tmp_path / "adir").mkdir()
++    with pytest.raises(OSError):
++        runfile.write_text(tmp_path / "adir", "x")
++    assert [p.name for p in tmp_path.iterdir()] == ["adir"]
++
++
++def test_two_writes_to_one_path_do_not_share_a_temp_name(tmp_path, monkeypatch):
++    import os
++
++    from valor import runfile
++
++    seen = []
++    real = os.replace
++    monkeypatch.setattr(os, "replace", lambda a, b: (seen.append(str(a)), real(a, b))[1])
++    runfile.write_text(tmp_path / "n.json", "1")
++    runfile.write_text(tmp_path / "n.json", "2")
++    assert len(set(seen)) == 2 and not any(p.name == "n.json.tmp" for p in tmp_path.iterdir())
++
++
++def test_a_new_file_gets_the_usual_mode_not_the_private_mode_of_a_temp_file(tmp_path):
++    import os
++
++    from valor import runfile
++
++    mask = os.umask(0)
++    os.umask(mask)
++    runfile.write_text(tmp_path / "n.json", "1")
++    assert (tmp_path / "n.json").stat().st_mode & 0o777 == 0o666 & ~mask
++
++
++def test_an_existing_file_keeps_its_own_mode_when_it_is_rewritten(tmp_path):
++    from valor import runfile
++
++    target = tmp_path / "n.json"
++    target.write_text("old", encoding="utf-8")
++    target.chmod(0o640)  # not the private 0600 of a fresh temp file, nor the default 0644
++    runfile.write_text(target, "new")
++    assert target.read_text(encoding="utf-8") == "new"
++    assert target.stat().st_mode & 0o777 == 0o640
++
++
++def write_run(tmp_path, **changes):
++    run = {"format": "valor-run/1", "references": {}, "tables": {}, "order": [], **changes}
++    path = tmp_path / "r.json"
++    path.write_text(json.dumps(run), encoding="utf-8")
++    return path
++
++
++def test_a_json_with_another_format_is_not_a_run(tmp_path):
++    from valor.runfile import RunFileError, load_run
++
++    for run in ({"format": "valor-run/0", "references": {}, "tables": {}, "order": []}, [1], 3):
++        path = tmp_path / "r.json"
++        path.write_text(json.dumps(run), encoding="utf-8")
++        with pytest.raises(RunFileError, match="not a run file"):
++            load_run(path)
++
++
++def test_a_run_without_the_parts_a_note_reads_says_which(tmp_path):
++    from valor.runfile import RunFileError, load_run
++
++    path = tmp_path / "r.json"
++    path.write_text('{"format": "valor-run/1", "tables": {}}', encoding="utf-8")
++    with pytest.raises(RunFileError, match="references, order"):
++        load_run(path)
++
++
++def test_a_run_that_is_complete_loads(tmp_path):
++    from valor.runfile import load_run
++
++    assert load_run(write_run(tmp_path))["format"] == "valor-run/1"
++
++
++@pytest.mark.parametrize("bad", ["abc", {"a": 1}, [1, 2], [{"id": "x"}, "y"]])
++def test_snapshots_must_be_a_list_of_entries(tmp_path, bad):
++    from valor.runfile import RunFileError, load_run, snapshots_of
++
++    path = write_run(tmp_path, snapshots=bad)
++    with pytest.raises(RunFileError, match="snapshots"):
++        load_run(path)
++    with pytest.raises(RunFileError, match="snapshots"):
++        snapshots_of(path)
++
++
++def test_a_new_run_refuses_a_run_whose_snapshots_are_broken(aapl_world, tmp_path, capsys):
++    path = aapl_world.copy_to(tmp_path)
++    run = json.loads(path.read_text(encoding="utf-8"))
++    run["snapshots"] = "abc"
++    path.write_text(json.dumps(run), encoding="utf-8")
++    before = path.read_bytes()
++    code, out = run_main(aapl_world, path, capsys)
++    assert code != 0 and out["error"] == "run_file" and "snapshots" in out["message"]
++    assert path.read_bytes() == before
++
++
++def test_the_snapshots_of_a_file_that_is_not_a_run_are_none(tmp_path):
++    from valor.runfile import snapshots_of
++
++    assert snapshots_of(tmp_path / "nothing.json") == []
++    path = tmp_path / "x.json"
++    path.write_text('{"snapshots": [{"id": "a"}]}', encoding="utf-8")
++    assert snapshots_of(path) == []
++    assert snapshots_of(write_run(tmp_path, snapshots=[{"id": "a"}])) == [{"id": "a"}]
++    assert snapshots_of(write_run(tmp_path)) == []
++
++
++def test_a_run_without_company_id_is_not_taken_for_this_company(aapl_world, tmp_path, capsys):
++    path = aapl_world.copy_to(tmp_path)
++    run = json.loads(path.read_text(encoding="utf-8"))
++    del run["company_id"]
++    path.write_text(json.dumps(run), encoding="utf-8")
++    before = path.read_bytes()
++    code, out = run_main(aapl_world, path, capsys)
++    assert code != 0 and out["error"] == "run_of_another_company"
++    assert path.read_bytes() == before
++
++
++def test_a_document_without_accession_is_named_after_its_url(tmp_path):
++    import hashlib
++
++    from valor.runfile import document_entries, document_id
++    from valor.store import Document
++
++    text = tmp_path / "t.txt"
++    text.write_text("hola", encoding="utf-8")
++    url = "https://example.test/a.pdf"
++    doc = Document(url=url, company_id="x", kind="pdf", raw_path=str(tmp_path / "r"),
++                   text_path=str(text), sha256="0" * 64, fetched_on="2026-10-22")
++    expected = "doc-" + hashlib.sha256(url.encode()).hexdigest()[:12]
++    assert document_id(doc) == expected
++    assert document_entries([doc])[0]["id"] == expected
++    with_accession = Document(url=url, company_id="x", kind="sec_filing", raw_path="r",
++                              text_path=str(text), sha256="0" * 64, fetched_on="d",
++                              accession="0000320193-23-000106")
++    assert document_id(with_accession) == "0000320193-23-000106"
++
++
++def test_a_document_whose_text_is_gone_has_no_hash_and_the_list_is_sorted(tmp_path):
++    from valor.runfile import document_entries
++    from valor.store import Document
++
++    def doc(acc, text):
++        return Document(url=f"https://e.test/{acc}", company_id="x", kind="sec_filing",
++                        raw_path="r", text_path=str(text), sha256="0" * 64, fetched_on="d",
++                        accession=acc)
++
++    here = tmp_path / "t.txt"
++    here.write_text("x", encoding="utf-8")
++    entries = document_entries([doc("b", tmp_path / "gone.txt"), doc("a", here)])
++    assert [e["id"] for e in entries] == ["a", "b"]
++    assert entries[0]["text_sha256"] is not None and entries[1]["text_sha256"] is None
++
++
++def test_the_check_file_sits_beside_the_run(tmp_path):
++    from valor.runfile import check_path
++
++    assert check_path(tmp_path / "Apple.json") == tmp_path / "Apple.check.json"
++
++
++def test_the_choices_of_the_run_are_in_its_params(aapl_world, tmp_path):
++    path = tmp_path / "p.json"
++    report_tables(aapl_world.data_dir, "--fcf-window", "7", "--lynch", "stalwart",
++                  "--min-revenue-eur", "5000000", "--run", str(path))
++    params = json.loads(path.read_text(encoding="utf-8"))["params"]
++    assert params == {"years": 10, "peers": [], "fcf_window": 7, "lynch": "stalwart",
++                      "min_revenue_eur": "5000000"}
++
++
++def test_the_run_file_carries_no_user_agent_address_or_token(aapl_world, tmp_path, monkeypatch, capsys):
++    import re
++
++    from run_support import NOW
++
++    import valor.quote as market
++    from valor.redact import _EMAIL
++
++    agent = "Persona Prueba persona.prueba@ejemplo.test"
++    monkeypatch.setattr(market, "now", lambda: NOW)
++    path = tmp_path / "ua.json"
++    env = {**ENV(aapl_world), "VALOR_SEC_USER_AGENT": agent, "VALOR_API_TOKEN": "tok-secreto-123"}
++    code = main(["report-tables", "AAPL", "--years", "10", "--run", str(path)], env=env)
++    capsys.readouterr()
++    assert code == 0
++    text = path.read_text(encoding="utf-8")
++    for secret in (agent, "persona.prueba", "ejemplo.test", "tok-secreto-123", "User-Agent"):
++        assert secret not in text
++    assert not _EMAIL.search(text) and not re.search(r"Bearer|apikey", text, re.I)
++
++
++def _damaged_run_of_another_company(world, tmp_path, drop):
++    path = world.copy_to(tmp_path)
++    run = json.loads(path.read_text(encoding="utf-8"))
++    run["company_id"] = "sec:0000021344"
++    run["snapshots"] = [{"id": "web-0123456789ab", "url": "https://example.test/a", "tier": "B"}]
++    for key in drop:
++        del run[key]
++    path.write_text(json.dumps(run), encoding="utf-8")
++    return path
++
++
++@pytest.mark.parametrize("drop", [("order",), ("tables",), ("references",), ("order", "tables")])
++def test_a_damaged_run_of_another_company_is_still_protected(aapl_world, tmp_path, capsys, drop):
++    path = _damaged_run_of_another_company(aapl_world, tmp_path, drop)
++    before = path.read_bytes()
++    code, out = run_main(aapl_world, path, capsys)
++    assert code == 1 and out["error"] == "run_of_another_company"
++    assert path.read_bytes() == before
++
++
++def test_a_damaged_run_of_this_company_keeps_its_snapshots(aapl_world, tmp_path):
++    path = _damaged_run_of_another_company(aapl_world, tmp_path, ("order",))
++    run = json.loads(path.read_text(encoding="utf-8"))
++    run["company_id"] = aapl_world.run["company_id"]
++    path.write_text(json.dumps(run), encoding="utf-8")
++    report_tables(aapl_world.data_dir, "--run", str(path))
++    again = json.loads(path.read_text(encoding="utf-8"))
++    assert again["snapshots"] == run["snapshots"] and "order" in again
++
++
++@pytest.mark.parametrize("key", ["references", "tables", "order"])
++def test_a_run_key_that_is_null_or_of_the_wrong_type_is_a_run_file_error(tmp_path, key):
++    from valor.cli import error_code
++    from valor.runfile import RunFileError, load_run
++
++    for bad in (None, 3, "x"):
++        path = write_run(tmp_path, **{key: bad})
++        with pytest.raises(RunFileError, match=key) as err:
++            load_run(path)
++        assert error_code(err.value) == "run_file"
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index c26d710..0239d0e 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -6794,37 +6794,37 @@ note = "the ids are not in a fixed order"
+ task = "p3-9"
+ file = "src/valor/references.py"
+ old = "if cell[\"value\"] is None:\n        raise"
+ new = "if False:\n        raise"
+ tests = ["tests/test_references.py"]
+ note = "a figure with no value is quoted"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/runfile.py"
+-old = "return list(load_run(path)[\"snapshots\"])"
++old = "return list(_checked_snapshots(run.get(\"snapshots\", []), path))"
+ new = "return []"
+ tests = ["tests/test_run_cli.py"]
+ note = "a new run forgets the stored snapshots"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/runfile.py"
+ old = "\"text_sha256\": sha256_file(path) if path.is_file() else None"
+ new = "\"text_sha256\": None"
+ tests = ["tests/test_run_cli.py"]
+ note = "a document is listed without the hash of its text"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/cli.py"
+-old = "if other != company.company_id:"
++old = "if found.get(\"company_id\") != company.company_id:"
+ new = "if False:"
+ tests = ["tests/test_run_cli.py"]
+ note = "a run file of another company is overwritten"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/references.py"
+ old = "            unit = (\"shares\" if key.startswith(\"shares_\") and kind == \"millions\""
+ new = "            unit = (\"shares\" if False"
+ tests = ["tests/test_references.py"]
+@@ -6978,30 +6978,30 @@ note = "the later levels of an id have no digits (avg.roce.last5)"
+ task = "p3-10"
+ file = "src/valor/notes.py"
+ old = "TABLE_PLACEHOLDER = re.compile(r\"\\{\\{valor-table:([a-z0-9_]+)\\}\\}\")"
+ new = "TABLE_PLACEHOLDER = re.compile(r\"\\{\\{valor-table:([a-z_]+)\\}\\}\")"
+ tests = ["tests/test_notes.py"]
+ note = "a table name with digits (accounts_bs_2) is not a marker"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/notes.py"
+-old = "(?::(\\d{4}))?\\}\\}\")"
+-new = "(?::(\\d+))?\\}\\}\")"
++old = "(?::(\\d{4}))?\\}\\}(?!\\})\")"
++new = "(?::(\\d+))?\\}\\}(?!\\})\")"
+ tests = ["tests/test_notes.py"]
+ note = "a year of five digits is a reference"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/notes.py"
+-old = "\\{\\{\\s*valor[^}\\n]*\\}*|"
+-new = "\\{\\{\\s*valor[^}\\n]*|"
++old = "\\{\\{+\\s*valor[^}\\n]*\\}*|"
++new = "\\{\\{+\\s*valor[^}\\n]*|"
+ tests = ["tests/test_notes.py"]
+ note = "a near-miss is quoted without its closing braces"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/notes.py"
+ old = "|\\{\\s*valor[^}\\n]*\\}*|"
+ new = "|\\{\\s*valor[^}\\n]*|"
+ tests = ["tests/test_notes.py"]
+ note = "a single-brace near-miss is quoted without its closing brace"
+@@ -7108,52 +7108,52 @@ file = "src/valor/runfile.py"
+ old = "    path = path.resolve()\n"
+ new = ""
+ tests = ["tests/test_note_cli.py"]
+ note = "a symlink is replaced by a file"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+ old = "        shutil.copymode(path, tmp)"
+ new = "        pass"
+-tests = ["tests/test_note_cli.py"]
++tests = ["tests/test_note_cli.py", "tests/test_run_cli.py"]
+ note = "the file loses its mode"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+-old = "    tmp.write_text(text, encoding=\"utf-8\", newline=\"\")\n    if path.exists():\n        shutil.copymode(path, tmp)\n    os.replace(tmp, path)"
+-new = "    path.write_text(text, encoding=\"utf-8\", newline=\"\")"
++old = "        os.replace(tmp, path)"
++new = "        path.write_text(text, encoding=\"utf-8\", newline=\"\")"
+ tests = ["tests/test_run_cli.py"]
+ note = "the file is written in place, not whole or not at all"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+-old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
+-new = "NOTE_KEYS = (\"tables\", \"order\")"
++old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
++new = "NOTE_KEYS = {\"tables\": dict, \"order\": list}"
+ tests = ["tests/test_note_cli.py"]
+ note = "a run file without references is accepted"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+-old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
+-new = "NOTE_KEYS = (\"references\", \"order\")"
++old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
++new = "NOTE_KEYS = {\"references\": dict, \"order\": list}"
+ tests = ["tests/test_note_cli.py"]
+ note = "a run file without tables is accepted"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/runfile.py"
+-old = "NOTE_KEYS = (\"references\", \"tables\", \"order\")"
+-new = "NOTE_KEYS = (\"references\", \"tables\")"
++old = "NOTE_KEYS = {\"references\": dict, \"tables\": dict, \"order\": list}"
++new = "NOTE_KEYS = {\"references\": dict, \"tables\": dict}"
+ tests = ["tests/test_note_cli.py"]
+ note = "a run file without order is accepted"
+ 
+ [[mutation]]
+ task = "p3-10"
+ file = "src/valor/cli.py"
+ old = "    except UnicodeDecodeError as exc:\n        raise CliError(\"io\", f\"{what} {path} is not UTF-8 text ({exc.reason})\") from exc\n"
+ new = ""
+ tests = ["tests/test_note_cli.py"]
+ note = "a note that is not UTF-8 is an internal error"
+@@ -7598,10 +7598,186 @@ new = "except KeyError as exc:"
+ tests = ["tests/test_snapshot_cli.py"]
+ note = "a refusing site is reported as a plain fetch error"
+ 
+ [[mutation]]
+ task = "p3-12"
+ file = "src/valor/cli.py"
+ old = "user_agent=WEB_USER_AGENT"
+ new = "user_agent=config.sec_user_agent"
+ tests = ["tests/test_snapshot_cli.py"]
+ note = "the SEC contact address goes to any website"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "*[(k, k, \"pct\", \"\", c) for k, c in market[\"yields\"].items()]]"
++new = "*[(k, k, \"times\", \"\", c) for k, c in market[\"yields\"].items()]]"
++tests = ["tests/test_references.py"]
++note = "a yield is written as a multiple"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "(\"market_cap\", \"Capitalización\", \"millions\", \"currency\", market[\"market_cap\"])"
++new = "(\"market_cap\", \"Capitalización\", \"plain\", \"currency\", market[\"market_cap\"])"
++tests = ["tests/test_references.py"]
++note = "the market cap loses its millions"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "f\"VE {k}\", \"millions\", \"currency\", c)"
++new = "f\"VE {k}\", \"plain\", \"currency\", c)"
++tests = ["tests/test_references.py"]
++note = "the enterprise values lose their millions"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "f\"{name.upper()} medio ({window})\", \"pct\""
++new = "f\"{name.upper()} medio ({window})\", \"times\""
++tests = ["tests/test_references.py"]
++note = "a window average is written as a multiple"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "f\"{label}, {part}\", \"pct\""
++new = "f\"{label}, {part}\", \"times\""
++tests = ["tests/test_references.py"]
++note = "a stability figure is written as a multiple"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "LATEST_KIND = {key: kind for key, _, kind in LATEST_ROWS}"
++new = "LATEST_KIND = {}"
++tests = ["tests/test_references.py"]
++note = "every interim margin reads as millions"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "(\"year_to_date\", \"latest.ytd\")"
++new = "(\"year_to_date\", \"latest.ytd_\")"
++tests = ["tests/test_references.py"]
++note = "the year-to-date block gets another namespace"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "for side in (\"current\", \"prior\", \"change\"):"
++new = "for side in (\"current\", \"change\"):"
++tests = ["tests/test_references.py"]
++note = "the prior side of an interim line is dropped"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/references.py"
++old = "\"value\": format(Decimal(str(cell[\"value\"])), \"f\") if has else None,"
++new = "\"value\": format(Decimal(str(cell[\"value\"])).quantize(Decimal(\"1\")), \"f\") if has else None,"
++tests = ["tests/test_references.py"]
++note = "the stored value is rounded to an integer"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/cli.py"
++old = "if path.suffix.lower() != \".json\":"
++new = "if False:"
++tests = ["tests/test_run_cli.py"]
++note = "--run can name the Markdown note and replace it"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/cli.py"
++old = "if path.is_dir() or not path.exists():"
++new = "if True:"
++tests = ["tests/test_run_cli.py"]
++note = "a text file that is not JSON is replaced by the run"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/cli.py"
++old = "if found.get(\"company_id\") != company.company_id:"
++new = "if found.get(\"company_id\", company.company_id) != company.company_id:"
++tests = ["tests/test_run_cli.py"]
++note = "a run without company id is taken for this company"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/runfile.py"
++old = "if not isinstance(run, dict) or run.get(\"format\") != RUN_FORMAT:\n        found ="
++new = "if not isinstance(run, dict):\n        found ="
++tests = ["tests/test_run_cli.py"]
++note = "a JSON of another format loads as a run"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/runfile.py"
++old = "if not isinstance(snapshots, list) or not all(isinstance(item, dict) for item in snapshots):"
++new = "if not snapshots and False:"
++tests = ["tests/test_run_cli.py"]
++note = "a string of snapshots is exploded into characters"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/runfile.py"
++old = "    except BaseException:\n        tmp.unlink(missing_ok=True)\n        raise"
++new = "    except BaseException:\n        raise"
++tests = ["tests/test_run_cli.py"]
++note = "a failed write leaves its temp file behind"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/cli.py"
++old = "\"lynch\": args.lynch, \"min_revenue_eur\""
++new = "\"lynch\": None, \"min_revenue_eur\""
++tests = ["tests/test_run_cli.py"]
++note = "the run forgets the Lynch category it was run with"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/runfile.py"
++old = "return sorted(out, key=lambda entry: entry[\"id\"])"
++new = "return out"
++tests = ["tests/test_run_cli.py"]
++note = "the documents of a run are not in a fixed order"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/runfile.py"
++old = "return doc.accession or f\"doc-{hashlib.sha256(doc.url.encode()).hexdigest()[:12]}\""
++new = "return doc.accession or \"doc\""
++tests = ["tests/test_run_cli.py"]
++note = "documents without accession share one name"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/runfile.py"
++old = "\"text_sha256\": sha256_file(path) if path.is_file() else None}"
++new = "\"text_sha256\": sha256_file(path) if path.is_file() else \"\"}"
++tests = ["tests/test_run_cli.py"]
++note = "a text that is gone gets an empty hash instead of none"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/runfile.py"
++old = "if not isinstance(run, dict) or run.get(\"format\") != RUN_FORMAT:\n        return []"
++new = "if not isinstance(run, dict):\n        return []"
++tests = ["tests/test_run_cli.py"]
++note = "the snapshots of a JSON that is not a run are kept"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/notes.py"
++old = "(?<!\\{)\\{\\{valor:"
++new = "\\{\\{valor:"
++tests = ["tests/test_notes.py"]
++note = "a brace too many before a good reference is accepted"
++
++[[mutation]]
++task = "p3-9"
++file = "src/valor/notes.py"
++old = "\\}\\}(?!\\})\")"
++new = "\\}\\}\")"
++tests = ["tests/test_notes.py"]
++note = "a brace too many after a good reference is accepted"

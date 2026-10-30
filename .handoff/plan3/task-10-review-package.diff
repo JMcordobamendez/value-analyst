@@ -1,0 +1,604 @@
+# Review package: ec725f4..19a45ab
+
+## Commits
+19a45ab feat(notes): render-note puts the engine's figures and tables into a note
+
+## Files changed
+ src/valor/cli.py       |  49 ++++++++++++++++++---
+ src/valor/notes.py     | 113 +++++++++++++++++++++++++++++++++++++++++++++++++
+ src/valor/runfile.py   |   8 +++-
+ tests/test_note_cli.py |  78 ++++++++++++++++++++++++++++++++++
+ tests/test_notes.py    |  82 +++++++++++++++++++++++++++++++++++
+ tools/mutations.toml   |  74 +++++++++++++++++++++++++++++++-
+ 6 files changed, 396 insertions(+), 8 deletions(-)
+
+## Diff
+diff --git a/src/valor/cli.py b/src/valor/cli.py
+index 024c046..25aa267 100644
+--- a/src/valor/cli.py
++++ b/src/valor/cli.py
+@@ -26,52 +26,55 @@ from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, ana
+ from valor.chart import Chart, ChartError, load_us_gaap
+ from valor.chart import Mapping as ChartMapping
+ from valor.compare import Entry, compare
+ from valor.config import Config, ConfigError, load_config, require_user_agent
+ from valor.http import CachedFetcher, FetchError
+ from valor.latest import latest
+ from valor.marks import NO_VALUE, legend, mark
+ from valor.metrics.graham import MIN_REVENUE_EUR, graham
+ from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
+ from valor.normalise import NormaliseError
++from valor.notes import RenderError, render_note
+ from valor.overrides import (
+     Override,
+     OverrideError,
+     add_override,
+     override_effects,
+     overrides_for,
+     remove_override,
+ )
+ from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+ from valor.redact import redact
+ from valor.references import build_references
+ from valor.report import report_tables, restrict_years
+ from valor.runfile import (
+     RunFileError,
+     build_run,
+     document_entries,
+     load_run,
+     snapshots_of,
+     write_json,
++    write_text,
+ )
+ from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
+ from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
+ 
+ EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
+ MAX_YEARS = 100
+ 
+ 
+ # The ``error`` field of the JSON line is one vocabulary: snake_case codes, never a class name (a
+ # renamed class must not break the contract of the skill that reads it). First match wins.
+ ERROR_CODES: dict[type[BaseException], str] = {
+     ConfigError: "config", OverrideError: "override", UnsupportedQuery: "unsupported_query",
+     FetchError: "fetch", NormaliseError: "normalise", StoreError: "store", ChartError: "chart",
++    RunFileError: "run_file",
+     sqlite3.Error: "database", OSError: "io",
+ }
+ INTERNAL = "internal"
+ 
+ 
+ def error_code(exc: BaseException) -> str:
+     return next((code for cls, code in ERROR_CODES.items() if isinstance(exc, cls)), INTERNAL)
+ 
+ 
+ class CliError(Exception):
+@@ -661,20 +664,49 @@ def _guard_run_path(path: Path, company: Company) -> None:
+         return
+     try:
+         other = load_run(path)["company_id"]
+     except (RunFileError, KeyError):
+         return  # not a run file (or a broken one): this command writes it afresh
+     if other != company.company_id:
+         raise CliError("run_of_another_company", f"{path} holds the run of {other}, not of "
+                                                  f"{company.company_id}: use another path")
+ 
+ 
++# ---- the commands on files: the note and the run file, no store, no network -------------------
++
++
++def _read_text(path: Path, what: str) -> str:
++    """A note or a run file as text with LF line ends, whatever editor saved it."""
++    try:
++        return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
++    except OSError as exc:
++        raise CliError("io", f"{what} {path} cannot be read ({exc.strerror or exc})") from exc
++    except UnicodeDecodeError as exc:
++        raise CliError("io", f"{what} {path} is not UTF-8 text ({exc.reason})") from exc
++
++
++def cmd_render_note(config: Config, args: argparse.Namespace) -> None:
++    """Write the note again with every ``{{valor:...}}`` reference an anchor and the engine's text,
++    every anchor refreshed from the run and every ``{{valor-table:...}}`` the table of the run.
++    All or nothing: if one reference cannot be resolved the note is not touched."""
++    note, run = Path(args.note), load_run(Path(args.run))
++    text = _read_text(note, "the note")
++    try:
++        rendered = render_note(text, run)
++    except RenderError as exc:
++        raise CliError("render_failed", str(exc), issues=[i.as_dict() for i in exc.issues]) from exc
++    if rendered.text != text:
++        write_text(note, rendered.text)
++    _emit({"note": str(note), "references_rendered": rendered.references,
++           "anchors_refreshed": rendered.refreshed, "tables_inserted": rendered.tables})
++
++
+ # ---- entry point -----------------------------------------------------------------------------
+ 
+ 
+ class _Parser(argparse.ArgumentParser):
+     """A usage mistake is a JSON error with exit code 1, not argparse's text and code 2 (which
+     this contract reserves for 'ambiguous company')."""
+ 
+     def error(self, message: str):  # type: ignore[override]
+         raise CliError("usage", message)
+ 
+@@ -764,20 +796,24 @@ def build_parser() -> argparse.ArgumentParser:
+     s.add_argument("--fcf-window", type=int, help="as in `valor metrics`")
+     s.add_argument("--lynch", help="as in `valor metrics`")
+     s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
+                    help="as in `valor graham`")
+     s.add_argument("--run", metavar="PATH",
+                    help="also write the run file (<note>.json) the note commands read: tables, "
+                         "quotable figures and stored documents")
+     s.set_defaults(func=cmd_report_tables)
+     s = sub.add_parser("status", help="which companies and years are already fetched")
+     s.set_defaults(func=cmd_status)
++    s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")
++    s.add_argument("note", help="the Markdown note, rewritten in place")
++    s.add_argument("run", help="the run file written by `report-tables --run`")
++    s.set_defaults(func=cmd_render_note, on_files=True)
+     return p
+ 
+ 
+ def _is_on(value: str | None) -> bool:
+     return value is not None and value.strip().lower() in ("1", "true", "yes", "on")
+ 
+ 
+ def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None],
+           tokens: Sequence[str | None] = (), **extra: Any) -> int:
+     _emit({"error": code, "message": redact(message, secrets, tokens), **extra})
+@@ -787,25 +823,28 @@ def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None]
+ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
+     environ = os.environ if env is None else env
+     secrets: list[str | None] = [environ.get("VALOR_SEC_USER_AGENT")]
+     # exact tokens: seeded before the config is read, so an error raised while loading cannot leak
+     tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
+     try:
+         args = build_parser().parse_args(argv)
+         config = load_config(env)
+         secrets.append(config.sec_user_agent)
+         tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length
+-        ctx = build_context(config)
+-        try:
+-            args.func(ctx, args)
+-        finally:
+-            ctx.store.close()
++        if getattr(args, "on_files", False):  # a note and a run file: no store, no network
++            args.func(config, args)
++        else:
++            ctx = build_context(config)
++            try:
++                args.func(ctx, args)
++            finally:
++                ctx.store.close()
+     except CliError as exc:
+         return _fail(exc.code, str(exc), exc.exit_code, secrets, tokens, **exc.extra)
+     except OutOfScope as exc:
+         return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets, tokens)
+     except NoAnnualReports as exc:
+         return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
+     except tuple(ERROR_CODES) as exc:
+         return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets, tokens)
+     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
+         if _is_on(environ.get("VALOR_DEBUG")):  # the usual JSON line, and the traceback beside it
+diff --git a/src/valor/notes.py b/src/valor/notes.py
+new file mode 100644
+index 0000000..c6cd6c3
+--- /dev/null
++++ b/src/valor/notes.py
+@@ -0,0 +1,113 @@
++"""The syntax of a note and ``render-note``: references in, anchors and tables out.
++
++A note is Markdown written in Spanish. The engine's figures never appear in it as typed numbers:
++
++* ``{{valor:<id>:<FY>}}`` (``{{valor:<id>}}`` for a figure of today) becomes
++  ``<!--valor:<id>@<FY>-->383.285,0 M USD ✓<!--/valor-->``: the text is the engine's, the comment
++  is the invisible anchor ``check-note`` reads back (which line, which year);
++* ``{{valor-table:<name>}}`` becomes the table of the run, with its own anchors
++  (``<!-- valor-table:<name> -->`` ... ``<!-- /valor-table:<name> -->``).
++
++Rendering again is harmless: an anchor already there is refreshed from the run, a table already
++pasted is left as it is (``check-note`` compares it byte for byte).
++"""
++
++from __future__ import annotations
++
++import re
++from dataclasses import dataclass
++from typing import Any
++
++from valor.references import RefError, resolve
++
++ID = r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*"
++REFERENCE = re.compile(r"\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}")
++TABLE_PLACEHOLDER = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
++ANCHOR = re.compile(r"<!--valor:(" + ID + r")(?:@(\d{4}))?-->(.*?)<!--/valor-->")
++ANCHOR_OPEN = "<!--valor:{id}{at}-->"
++ANCHOR_CLOSE = "<!--/valor-->"
++TABLE_BLOCK = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n.*?\n<!-- /valor-table:\1 -->", re.S)
++ANY_PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}\}?")  # anything that looks like one
++
++
++@dataclass(frozen=True)
++class RenderIssue:
++    line: int
++    text: str
++    code: str
++    message: str
++
++    def as_dict(self) -> dict[str, Any]:
++        return {"line": self.line, "text": self.text, "code": self.code, "message": self.message}
++
++
++class RenderError(Exception):
++    """Nothing was rendered: ``issues`` says why, all of them, so one pass fixes the note."""
++
++    def __init__(self, issues: list[RenderIssue]):
++        super().__init__(f"{len(issues)} reference(s) cannot be rendered: "
++                         + "; ".join(f"line {i.line}: {i.text} ({i.code})" for i in issues))
++        self.issues = issues
++
++
++@dataclass(frozen=True)
++class Rendered:
++    text: str
++    references: int  # placeholders turned into anchors
++    refreshed: int  # anchors that were already there, written again from the run
++    tables: list[str]  # the tables inserted, by name
++
++
++def anchor(ref_id: str, year: str | None, text: str) -> str:
++    at = f"@{year}" if year else ""
++    return ANCHOR_OPEN.format(id=ref_id, at=at) + text + ANCHOR_CLOSE
++
++
++def line_of(text: str, position: int) -> int:
++    return text.count("\n", 0, position) + 1
++
++
++def render_note(text: str, run: dict[str, Any]) -> Rendered:
++    """The note with every reference an anchor, every anchor fresh and every table placeholder the
++    table of the run. The passes that keep the number of lines come first, so every issue is
++    reported on the line it has in the note as it was written."""
++    issues: list[RenderIssue] = []
++    references, tables = run["references"], run["tables"]
++    done = {"references": 0, "refreshed": 0}
++    inserted: list[str] = []
++
++    def figure(kind: str):
++        def handle(match: re.Match[str], line: int) -> str:
++            try:
++                ref_id, cell = resolve(references, match[1], match[2])
++            except RefError as exc:
++                issues.append(RenderIssue(line, match[0], exc.code, str(exc)))
++                return match[0]
++            done[kind] += 1
++            return anchor(ref_id, match[2], cell["text"])
++        return handle
++
++    def table(match: re.Match[str], line: int) -> str:
++        if match[1] not in tables:
++            issues.append(RenderIssue(line, match[0], "unknown_table",
++                                      f"{match[1]!r} is not a table of this run: "
++                                      f"{', '.join(run['order'])}"))
++            return match[0]
++        inserted.append(match[1])
++        return tables[match[1]]
++
++    out = _pass(ANCHOR, text, figure("refreshed"))  # before the new ones: those are fresh already
++    out = _pass(REFERENCE, out, figure("references"))
++    for stray in ANY_PLACEHOLDER.finditer(out):
++        if not (REFERENCE.fullmatch(stray[0]) or TABLE_PLACEHOLDER.fullmatch(stray[0])):
++            issues.append(RenderIssue(line_of(out, stray.start()), stray[0], "malformed_reference",
++                                      "a reference is {{valor:<id>:<FY>}}, {{valor:<id>}} or "
++                                      "{{valor-table:<name>}}, all in lower case"))
++    out = _pass(TABLE_PLACEHOLDER, out, table)
++    if issues:
++        raise RenderError(sorted(issues, key=lambda i: i.line))
++    return Rendered(out, done["references"], done["refreshed"], inserted)
++
++
++def _pass(pattern: re.Pattern[str], text: str, handle) -> str:
++    return pattern.sub(lambda m: handle(m, line_of(text, m.start())), text)
+diff --git a/src/valor/runfile.py b/src/valor/runfile.py
+index 2442f32..feed3f3 100644
+--- a/src/valor/runfile.py
++++ b/src/valor/runfile.py
+@@ -54,28 +54,32 @@ def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
+               params: dict[str, Any], order: list[str], tables: dict[str, str],
+               references: dict[str, dict[str, Any]], documents: list[dict[str, Any]],
+               snapshots: list[dict[str, Any]], engine: str) -> dict[str, Any]:
+     return {"format": RUN_FORMAT, "engine": engine, "company": company, "ticker": ticker,
+             "company_id": company_id, "as_of": as_of, "params": params, "order": order,
+             "required": [name for name in REQUIRED_TABLES if name in tables],
+             "tables": tables, "references": references, "documents": documents,
+             "snapshots": snapshots}
+ 
+ 
+-def write_json(path: Path, payload: object) -> None:
++def write_text(path: Path, text: str) -> None:
+     """Whole or not at all: a reader never sees half a file."""
+     path.parent.mkdir(parents=True, exist_ok=True)
+     tmp = path.with_name(path.name + ".tmp")
+-    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
++    tmp.write_text(text, encoding="utf-8", newline="")
+     os.replace(tmp, path)
+ 
+ 
++def write_json(path: Path, payload: object) -> None:
++    write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
++
++
+ def load_run(path: Path) -> dict[str, Any]:
+     try:
+         run = json.loads(path.read_text(encoding="utf-8"))
+     except OSError as exc:
+         raise RunFileError(f"{path}: cannot be read ({exc.strerror or exc})") from exc
+     except ValueError as exc:
+         raise RunFileError(f"{path}: not valid JSON ({exc})") from exc
+     if not isinstance(run, dict) or run.get("format") != RUN_FORMAT:
+         found = run.get("format") if isinstance(run, dict) else type(run).__name__
+         raise RunFileError(f"{path}: not a run file of this engine (format {found!r}, "
+diff --git a/tests/test_note_cli.py b/tests/test_note_cli.py
+new file mode 100644
+index 0000000..09067b5
+--- /dev/null
++++ b/tests/test_note_cli.py
+@@ -0,0 +1,78 @@
++"""``valor render-note`` on Apple: in place, all or nothing, and without the store."""
++
++import json
++
++from run_support import World
++
++from valor.cli import main
++
++NOTE = ("# Apple\n\nLas ventas de 2023 fueron {{valor:line.revenue:2023}}.\n\n"
++        "{{valor-table:summary_figures}}\n")
++
++
++def render(world: World, tmp_path, note_text=NOTE, run_path=None, env=None):
++    note = tmp_path / "Apple (AAPL) 2026-10-22.md"
++    note.write_text(note_text, encoding="utf-8")
++    run = run_path or world.copy_to(tmp_path)
++    env = env or {"VALOR_DATA_DIR": str(tmp_path / "nowhere")}
++    return note, main(["render-note", str(note), str(run)], env=env)
++
++
++def test_the_note_is_rewritten_in_place_with_the_figures_and_tables_of_the_run(aapl_world, tmp_path, capsys):
++    note, code = render(aapl_world, tmp_path)
++    out = json.loads(capsys.readouterr().out)
++    text = note.read_text(encoding="utf-8")
++    assert code == 0 and out == {"note": str(note), "references_rendered": 1, "anchors_refreshed": 0,
++                                 "tables_inserted": ["summary_figures"]}
++    assert "<!--valor:line.revenue@2023-->383.285,0 M USD ✓<!--/valor-->" in text
++    assert aapl_world.run["tables"]["summary_figures"] in text
++    assert "{{" not in text and not (tmp_path / "Apple (AAPL) 2026-10-22.md.tmp").exists()
++
++
++def test_it_needs_neither_the_store_nor_the_sec_user_agent(aapl_world, tmp_path, capsys):
++    _, code = render(aapl_world, tmp_path, env={"VALOR_DATA_DIR": str(tmp_path / "no-data")})
++    capsys.readouterr()
++    assert code == 0 and not (tmp_path / "no-data").exists()  # not even the folder of the database
++
++
++def test_a_note_with_a_bad_reference_is_left_exactly_as_it_was(aapl_world, tmp_path, capsys):
++    text = NOTE + "y {{valor:line.revenue:1999}}\n"
++    note, code = render(aapl_world, tmp_path, text)
++    out = json.loads(capsys.readouterr().out)
++    assert code == 1 and out["error"] == "render_failed"
++    assert out["issues"] == [{"line": 6, "text": "{{valor:line.revenue:1999}}",
++                              "code": "year_not_available", "message": out["issues"][0]["message"]}]
++    assert note.read_text(encoding="utf-8") == text
++
++
++def test_a_run_file_that_is_not_one_is_said_so(aapl_world, tmp_path, capsys):
++    bad = tmp_path / "x.json"
++    bad.write_text('{"format": "other"}', encoding="utf-8")
++    _, code = render(aapl_world, tmp_path, run_path=bad)
++    assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "run_file"
++    _, code = render(aapl_world, tmp_path, run_path=tmp_path / "missing.json")
++    assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "run_file"
++
++
++def test_a_note_that_does_not_exist_is_an_io_error(aapl_world, tmp_path, capsys):
++    code = main(["render-note", str(tmp_path / "none.md"), str(aapl_world.run_path)],
++                env={"VALOR_DATA_DIR": str(tmp_path)})
++    assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "io"
++
++
++def test_a_note_saved_with_windows_line_ends_is_read_and_written_with_unix_ones(aapl_world, tmp_path, capsys):
++    note = tmp_path / "n.md"
++    note.write_bytes(b"uno {{valor:line.revenue:2023}}\r\ndos\r\n")
++    code = main(["render-note", str(note), str(aapl_world.run_path)], env={"VALOR_DATA_DIR": str(tmp_path)})
++    capsys.readouterr()
++    assert code == 0 and b"\r" not in note.read_bytes()
++
++
++def test_rendering_twice_writes_nothing_the_second_time(aapl_world, tmp_path, capsys):
++    note, _ = render(aapl_world, tmp_path)
++    capsys.readouterr()
++    first = note.stat().st_mtime_ns
++    code = main(["render-note", str(note), str(aapl_world.run_path)], env={"VALOR_DATA_DIR": str(tmp_path)})
++    out = json.loads(capsys.readouterr().out)
++    assert code == 0 and (out["references_rendered"], out["anchors_refreshed"]) == (0, 1)
++    assert note.stat().st_mtime_ns == first
+diff --git a/tests/test_notes.py b/tests/test_notes.py
+new file mode 100644
+index 0000000..02ec952
+--- /dev/null
++++ b/tests/test_notes.py
+@@ -0,0 +1,82 @@
++"""``render-note``: references in, anchors and tables out."""
++
++import pytest
++from test_references import stubs
++
++from valor.notes import ANCHOR, RenderError, render_note
++from valor.references import build_references
++
++TABLE = "<!-- valor-table:summary_figures -->\n**Cifras**\n\n| a | b |\n<!-- /valor-table:summary_figures -->"
++
++
++def run():
++    return {"references": build_references(*stubs()), "tables": {"summary_figures": TABLE},
++            "order": ["summary_figures"]}
++
++
++def test_a_reference_becomes_an_anchor_with_the_text_of_the_engine():
++    out = render_note("Las ventas fueron {{valor:line.revenue:2023}} en 2023.", run())
++    assert out.text == ("Las ventas fueron <!--valor:line.revenue@2023-->120,0 M USD ✓<!--/valor--> "
++                        "en 2023.")
++    assert (out.references, out.refreshed, out.tables) == (1, 0, [])
++
++
++def test_a_figure_of_today_has_no_year_in_its_anchor():
++    out = render_note("PER {{valor:market.per}}.", run())
++    assert out.text == "PER <!--valor:market.per-->30,0x Q<!--/valor-->."
++
++
++def test_the_name_without_namespace_is_written_in_full_in_the_anchor():
++    out = render_note("{{valor:revenue:2022}}", run())
++    assert out.text == "<!--valor:line.revenue@2022-->100,0 M USD ✓<!--/valor-->"
++
++
++def test_a_table_placeholder_is_the_table_of_the_run_to_the_letter():
++    out = render_note("Antes\n\n{{valor-table:summary_figures}}\n\nDespués", run())
++    assert out.text == f"Antes\n\n{TABLE}\n\nDespués" and out.tables == ["summary_figures"]
++
++
++def test_rendering_a_rendered_note_changes_nothing():
++    once = render_note("{{valor:line.revenue:2023}} y {{valor:market.per}}\n{{valor-table:summary_figures}}",
++                       run())
++    twice = render_note(once.text, run())
++    assert twice.text == once.text and twice.references == 0 and twice.refreshed == 2
++
++
++def test_an_anchor_that_went_stale_is_written_again_from_the_run():
++    stale = "<!--valor:line.revenue@2023-->999,0 M USD ✓<!--/valor-->"
++    out = render_note(stale, run())
++    assert out.text == "<!--valor:line.revenue@2023-->120,0 M USD ✓<!--/valor-->" and out.refreshed == 1
++
++
++def test_a_pasted_table_is_not_touched_even_if_it_is_not_the_one_of_the_run():
++    pasted = TABLE.replace("| a | b |", "| a | c |")
++    assert render_note(pasted, run()).text == pasted  # check-note is the one that compares it
++
++
++def test_every_problem_is_reported_on_its_line_and_none_is_rendered():
++    note = ("uno {{valor:line.revenue:2023}}\n"
++            "dos {{valor:nothing:2023}}\n"
++            "tres {{valor:line.revenue}}\n"
++            "cuatro {{valor:line.eps_diluted:2023}}\n"
++            "cinco {{valor-table:nope}}\n"
++            "seis {{valor:Revenue:2023}}\n"
++            "siete {{ valor:line.revenue:2023 }}\n")
++    with pytest.raises(RenderError) as err:
++        render_note(note, run())
++    got = [(i.line, i.code) for i in err.value.issues]
++    assert got == [(2, "unknown_reference"), (3, "year_required"), (4, "reference_without_value"),
++                   (5, "unknown_table"), (6, "malformed_reference"), (7, "malformed_reference")]
++    assert "line 2" in str(err.value)
++
++
++def test_the_lines_reported_are_those_of_the_note_even_after_a_table_was_inserted():
++    note = "{{valor-table:summary_figures}}\n{{valor:nothing:2023}}"
++    with pytest.raises(RenderError) as err:
++        render_note(note, run())
++    assert [i.line for i in err.value.issues] == [2]
++
++
++def test_an_anchor_is_a_single_line_so_a_stray_close_cannot_swallow_a_paragraph():
++    text = "<!--valor:line.revenue@2023-->\n120,0 M USD ✓<!--/valor-->"
++    assert not ANCHOR.search(text)
+diff --git a/tools/mutations.toml b/tools/mutations.toml
+index 929bee9..8918fa2 100644
+--- a/tools/mutations.toml
++++ b/tools/mutations.toml
+@@ -6869,11 +6869,83 @@ old = "\"required\": [name for name in REQUIRED_TABLES if name in tables],"
+ new = "\"required\": [],"
+ tests = ["tests/test_run_cli.py"]
+ note = "a run that names no required table lets a note without its figures through"
+ 
+ [[mutation]]
+ task = "p3-9"
+ file = "src/valor/runfile.py"
+ old = "REQUIRED_TABLES = (\"summary_figures\", \"overrides\")"
+ new = "REQUIRED_TABLES = (\"summary_figures\",)"
+ tests = ["tests/test_run_cli.py"]
+-note = "the overrides table is not required: a note may leave out the judgements"
+\ No newline at end of file
++note = "the overrides table is not required: a note may leave out the judgements"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/notes.py"
++old = "out = _pass(ANCHOR, text, figure(\"refreshed\"))"
++new = "out = text"
++tests = ["tests/test_notes.py"]
++note = "an anchor that went stale is never refreshed"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/notes.py"
++old = "    out = _pass(ANCHOR, text, figure(\"refreshed\"))  # before the new ones: those are fresh already\n    out = _pass(REFERENCE, out, figure(\"references\"))"
++new = "    out = _pass(REFERENCE, text, figure(\"references\"))\n    out = _pass(ANCHOR, out, figure(\"refreshed\"))"
++tests = ["tests/test_notes.py"]
++note = "the anchors just written are counted as refreshed"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/notes.py"
++old = "raise RenderError(sorted(issues, key=lambda i: i.line))"
++new = "raise RenderError(issues)"
++tests = ["tests/test_notes.py"]
++note = "the issues are not in the order of the note"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/notes.py"
++old = "if not (REFERENCE.fullmatch(stray[0]) or TABLE_PLACEHOLDER.fullmatch(stray[0])):"
++new = "if False:"
++tests = ["tests/test_notes.py"]
++note = "a malformed reference is left in the note"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/notes.py"
++old = "return text.count(\"\\n\", 0, position) + 1"
++new = "return text.count(\"\\n\", 0, position)"
++tests = ["tests/test_notes.py"]
++note = "the lines are counted from zero"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/notes.py"
++old = "if match[1] not in tables:"
++new = "if match[1] not in tables and False:"
++tests = ["tests/test_notes.py"]
++note = "an unknown table placeholder fails with a KeyError"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/cli.py"
++old = "if rendered.text != text:\n        write_text(note, rendered.text)"
++new = "if True:\n        write_text(note, rendered.text)"
++tests = ["tests/test_note_cli.py"]
++note = "a note that did not change is written again"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/cli.py"
++old = "if getattr(args, \"on_files\", False):"
++new = "if False:"
++tests = ["tests/test_note_cli.py"]
++note = "render-note opens the store and asks for the SEC user agent"
++
++[[mutation]]
++task = "p3-10"
++file = "src/valor/cli.py"
++old = ".decode(\"utf-8\").replace(\"\\r\\n\", \"\\n\")"
++new = ".decode(\"utf-8\")"
++tests = ["tests/test_note_cli.py"]
++note = "a note with Windows line ends keeps them"
