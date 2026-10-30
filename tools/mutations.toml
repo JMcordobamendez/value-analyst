@@ -12553,9 +12553,9 @@ note = "a sample in non-ASCII digits is read as a number"
 [[mutation]]
 task = 14
 file = "src/valor/cli.py"
-old = '''analysis["fiscal_years"])
+old = '''analysis["fiscal_years"]))
     in_force'''
-new = '''[f["fiscal_year"] for f in []])
+new = '''[f["fiscal_year"] for f in []]))
     in_force'''
 tests = ["tests/test_report_cli.py"]
 note = "the accounts are not cut to the years of the metrics"
