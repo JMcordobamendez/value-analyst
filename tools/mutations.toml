@@ -12286,3 +12286,35 @@ old = '"a table marker goes alone on its line, with nothing before or "'
 new = '"a table marker goes alone on its line, between blank lines"'
 tests = ["tests/test_notes.py"]
 note = "the table_not_alone message promises blank lines it does not check (T10 N3)"
+
+[[mutation]]
+task = 17
+file = "src/valor/redact.py"
+old = '    return _redact_emails(text)'
+new = '    return _EMAIL.sub(REDACTED, text)'
+tests = ["tests/test_redact.py"]
+note = "the e-mail pass is the quadratic pattern again: a long error line takes seconds"
+
+[[mutation]]
+task = 17
+file = "src/valor/redact.py"
+old = '        while start > last and _LOCAL.match(text, start - 1):'
+new = '        while start > 0 and _LOCAL.match(text, start - 1):'
+tests = ["tests/test_redact.py"]
+note = "the local part is walked back past the address already hidden"
+
+[[mutation]]
+task = 17
+file = "src/valor/redact.py"
+old = '            continue  # no local part: not an e-mail'
+new = '            pass  # no local part: not an e-mail'
+tests = ["tests/test_redact.py"]
+note = "an @domain with no local part is hidden as if it were an address"
+
+[[mutation]]
+task = 17
+file = "src/valor/redact.py"
+old = '_LOCAL = re.compile(r"[\w.+%-]")'
+new = '_LOCAL = re.compile(r"[\w]")'
+tests = ["tests/test_redact.py"]
+note = "a local part with a dot or a plus is hidden only in part"
