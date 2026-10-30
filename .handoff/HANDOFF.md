@@ -1,3 +1,14 @@
+# READ FIRST: state at the cloud restart (2026-10-30, overrides the table below)
+
+An earlier run of this handoff ran on the owner's machine by mistake and was stopped on purpose at the head of this branch. It was stopped mid-work; nothing was lost. Its ledger entries, at the end of `.handoff/plan3/progress.md`, are valid.
+
+- Integration done. Both small steps done (check-note shares `strip_comments`; `report-tables --run` takes the lock).
+- T11: mutate gave 249/250. The survivor looked equivalent, because the `AUTOLINK_URL` check in `notecheck` already covers that condition. Remove the redundant code, re-run p3-11, then close T11.
+- T12: check the ledger for its re-review result; run it if absent.
+- T14: re-review round 2 finished (F1..F7 in `task-14-review.md`). Round 3 was stopped halfway, while its mutate was running: commits 7220853, de0abb0, c1892ae are in. Compare with the round 3 ruling in the ledger, finish what is missing of F1-F6, and run the gate; F7 is parked.
+- `tests/conftest.py` now fails any non-loopback connection; the suite is offline by design. Keep it.
+- Then T15, T17, T16, and Finish as below.
+
 # Handoff: value-analyst Plan 3, from the local session to the cloud session
 
 Written 2026-10-30. You continue the work of the local controller as if you were it. The owner is Josemi. His power keeps cutting, so the work moved to the cloud. He cannot answer questions while you run; decide, record the decision and go on.
