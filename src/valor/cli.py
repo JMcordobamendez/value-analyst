@@ -830,7 +830,7 @@ def _is_valor_verdict(path: Path) -> bool:
         return False
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
+    except (OSError, ValueError, RecursionError):  # not JSON, or nested past the parser
         return False
     return isinstance(saved, dict) and str(saved.get("format", "")).startswith("valor-pdfcheck/")
 
@@ -877,15 +877,18 @@ def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
         pdf = report.read_bytes()
     except OSError as exc:
         raise CliError("io", f"the report {report} cannot be read ({exc.strerror or exc})") from exc
+    saved = report.with_name(report.stem + ".pdfcheck.json")
+    if (saved.is_symlink() or saved.exists()) and not _is_valor_verdict(saved):  # render-pdf's guard
+        raise CliError("output_not_ours", f"{saved} exists and is not a verdict that check-pdf wrote: "
+                       "move it; nothing was touched")
     try:
         checked = json.loads(check_path(run_path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):  # not JSON, or nested past what the parser reads
         checked = None  # check_pdf says it: there is no check-note result to compare with
     try:
         result = check_pdf(pdf, checked, run, sha256_file(run_path))
     except PdfCheckError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    saved = report.with_name(report.stem + ".pdfcheck.json")
     write_json(saved, result.as_json())
     if not result.ok:
         first = result.findings[0]

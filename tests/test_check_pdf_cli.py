@@ -124,3 +124,46 @@ def test_the_verdict_check_pdf_wrote_is_one_that_render_pdf_removes_when_it_prin
     assert saved.is_file()
     assert render(note, run, tmp_path, capsys)[0] == 0
     assert not saved.exists()  # the verdict never outlives the PDF it judged
+
+
+def test_a_verdict_valor_did_not_write_is_never_overwritten(aapl_world, tmp_path, capsys):
+    """The guard of render-pdf, on check-pdf's own output (m10)."""
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    verdict = pdf.with_name(pdf.stem + ".pdfcheck.json")
+    verdict.write_text("mis apuntes\n", encoding="utf-8")
+    code, out = check(pdf, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "output_not_ours"
+    assert verdict.read_text(encoding="utf-8") == "mis apuntes\n"
+
+
+def test_a_link_in_the_place_of_the_verdict_is_left_alone(aapl_world, tmp_path, capsys):
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    elsewhere = tmp_path / "otro.json"
+    elsewhere.write_text('{"format": "valor-pdfcheck/1"}', encoding="utf-8")
+    verdict = pdf.with_name(pdf.stem + ".pdfcheck.json")
+    verdict.symlink_to(elsewhere)
+    code, out = check(pdf, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "output_not_ours" and verdict.is_symlink()
+    assert elsewhere.read_text(encoding="utf-8") == '{"format": "valor-pdfcheck/1"}'
+
+
+def test_a_verdict_of_valor_is_replaced(aapl_world, tmp_path, capsys):
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    assert check(pdf, run, tmp_path, capsys)[0] == 0
+    assert check(pdf, run, tmp_path, capsys)[0] == 0  # the first verdict is valor's: it is replaced
+
+
+def test_a_check_result_nested_too_deep_is_no_check_not_a_crash(aapl_world, tmp_path, capsys):
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    (tmp_path / f"{run.stem}.check.json").write_text("[" * 100000, encoding="utf-8")
+    code, out = check(pdf, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "pdf_check_failed"
+    assert [f["code"] for f in out["findings"]] == ["note_not_checked"]
+
+
+def test_a_verdict_nested_too_deep_is_not_ours_not_a_crash(aapl_world, tmp_path, capsys):
+    note, run, pdf = printed(aapl_world, tmp_path, capsys)
+    verdict = pdf.with_name(pdf.stem + ".pdfcheck.json")
+    verdict.write_text("[" * 100000, encoding="utf-8")
+    code, out = check(pdf, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "output_not_ours"
