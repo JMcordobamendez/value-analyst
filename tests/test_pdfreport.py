@@ -351,9 +351,10 @@ def test_a_literal_table_marker_in_the_note_is_refused_because_it_would_forge_an
 
 
 @pytest.mark.parametrize("key", ["company", "ticker", "as_of"])
-def test_a_marker_in_the_run_values_is_refused_because_the_footer_would_forge_an_anchor(key):
+@pytest.mark.parametrize("value", ["A⟦T:t:start⟧", "A⟦", "A⟧"])
+def test_a_marker_in_the_run_values_is_refused_because_the_footer_would_forge_an_anchor(key, value):
     with pytest.raises(PdfError) as raised:
-        build_html(note("Texto."), {**RUN, key: "A⟦T:t:start⟧"})
+        build_html(note("Texto."), {**RUN, key: value})
     assert raised.value.code == "reserved_marker"
 
 

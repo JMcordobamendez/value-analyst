@@ -21,6 +21,8 @@ CORPUS = [
     "| A | 2023 |\n|---|---|\n| B | 4,5 |", "## 2. Foso\n\nEn 2023, 7 % y 2050\\,2050.",
     "> cita 99\n\n```\n12 34\n```\n\n    56 78", "Ventas 2000\\\n2000 y 1\\. 2.",
     "Ventas *45* % y _3_,5 y [x](https://a.example/9 \"t 8\").", "1. uno\n   1. dentro\n   2. dentro\n2. dos",
+    # a table is printed apart: a definition outside it does not make a link of its cells
+    "[7]: https://a.example/x\n\n<!-- valor-table:t -->\n| Ventas [a][7] | 120,0 |\n<!-- /valor-table:t -->",
 ]
 
 

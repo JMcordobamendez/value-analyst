@@ -207,15 +207,17 @@ def test_the_pdf_never_replaces_the_note_itself(aapl_world, tmp_path, capsys):
     assert note.read_bytes() == before and (tmp_path / "Informe.pdf").exists()
 
 
-@pytest.mark.parametrize("kind", ["text", "directory", "link"])
+@pytest.mark.parametrize("kind", ["text", "json", "directory", "link"])
 def test_a_verdict_valor_did_not_write_is_left_alone_and_so_is_the_pdf(aapl_world, tmp_path, capsys, kind):
     note, run = lone(aapl_world, tmp_path)
     target = tmp_path / "Informe.pdf"
     valor_pdf(target)
     verdict = tmp_path / "Informe.pdfcheck.json"
-    if kind == "link":
-        (tmp_path / "apuntes.json").write_text("mis apuntes", encoding="utf-8")
+    if kind == "link":  # even to a verdict of valor's: the link is not ours to remove
+        (tmp_path / "apuntes.json").write_text('{"format": "valor-pdfcheck/1"}', encoding="utf-8")
         verdict.symlink_to(tmp_path / "apuntes.json")
+    elif kind == "json":
+        verdict.write_text('{"ok": true}', encoding="utf-8")
     else:
         foreign(verdict, kind)
     before = target.read_bytes()
