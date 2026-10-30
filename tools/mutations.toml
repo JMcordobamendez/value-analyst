@@ -11646,3 +11646,27 @@ old = 'HEADING_OPEN = re.compile(r"(#{1,6})[ \t]+")'
 new = 'HEADING_OPEN = re.compile(r"(#{1,7})[ \t]+")'
 tests = ["tests/test_pdfreport.py"]
 note = "seven hashes make a heading"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/notecheck.py"
+old = 'end = text.find("-->", start + 4)'
+new = 'end = text.find("-->", start + 3)'
+tests = ['tests/test_pdfreport.py']
+note = "a comment closes on the dashes it opens with"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = 'if "<!--" in "".join(outside):'
+new = 'if "<!--" in outside[-1]:'
+tests = ['tests/test_pdfreport.py']
+note = "removing a comment leaves a new unclosed one that is printed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = 'not (f[1][0] == "`" and "`" in f[2])'
+new = 'not ("`" in f[2])'
+tests = ['tests/test_pdfreport.py']
+note = "a tilde fence with a backtick in its info string is not a fence"

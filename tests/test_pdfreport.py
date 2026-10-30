@@ -490,7 +490,7 @@ def test_the_linear_scanners_give_what_the_regular_expressions_gave():
     rng = random.Random(20261024)
     tokens = ["<!--", "-->", "\n", "\n", "<!-- valor-table:a -->", "<!-- /valor-table:a -->",
               "<!-- valor-table:b -->", "<!-- /valor-table:b -->", "<!-- valor-table:ab -->", "x", " ",
-              "<!---->", "<!--valor:x-->", "<!--/valor-->"]
+              "<!---->", "<!--valor:x-->", "<!--/valor-->", "<!--->", "<!", "--", "-->", "->"]
     for _ in range(4000):
         text = "".join(rng.choice(tokens) for _ in range(rng.randrange(0, 26)))
         assert [(p.kind, p.name, p.text) for p in pieces(text)] == _expected_pieces(text), text
@@ -531,3 +531,20 @@ def test_heading_of_gives_what_the_heading_pattern_gave_and_takes_linear_time():
         start = time.perf_counter()
         heading_of(hostile)
         assert time.perf_counter() - start < 1
+
+
+def test_a_comment_cannot_close_on_the_dashes_it_opens_with():
+    from valor.pdfreport import strip_comments
+    assert strip_comments("Hola <!---> 55,5 M USD -->") == "Hola "
+
+
+def test_removing_a_comment_cannot_make_a_new_unclosed_one():
+    from valor.pdfreport import strip_comments
+    with pytest.raises(PdfError) as err:
+        strip_comments("Hola <!<!-- c -->-- 55,5 M USD -->")
+    assert err.value.code == "unclosed_comment"
+
+
+def test_a_tilde_fence_may_have_a_backtick_in_its_info_string():
+    summary, report = split_summary("## Resumen\n\n~~~ a`b\n## dentro\n~~~\n\n## Informe\n\ncuerpo\n")
+    assert "## dentro" in summary and report.startswith("## Informe")
