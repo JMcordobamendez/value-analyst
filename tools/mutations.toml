@@ -12382,3 +12382,43 @@ old = '        if name in pasted:  # check-pdf finds a table by its anchor'
 new = '        if False:  # check-pdf finds a table by its anchor'
 tests = ["tests/test_check_bypasses.py"]
 note = "a table pasted twice passes check-note, and check-pdf sees only its first copy (m6)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        if found and title_of(found[1]).startswith("resumen"):'
+new = '        if found and title_of(found[1]) == "resumen":'
+tests = ["tests/test_notecheck.py"]
+note = "«## Resumen ejecutivo» passes check-note and render-pdf refuses it (m8)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        preflight(text)'
+new = '        preflight(text) if "<!--" in text else None'
+tests = ["tests/test_notecheck.py", "tests/test_check_printed.py"]
+note = "check-note asks the printer only about comments: brackets and a report-less note pass (m8)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        at += len(line) + 1'
+new = '        at += len(line)'
+tests = ["tests/test_notecheck.py"]
+note = "the finding of a summary variant is put on the wrong line (m8)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = '        raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")'
+new = '        pass'
+tests = ["tests/test_render_pdf_cli.py", "tests/test_check_printed.py"]
+note = "a note that is only its «Resumen» is printed, and check-note passes it (m8)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = '"writes to say where things landed: remove them", min(reserved))'
+new = '"writes to say where things landed: remove them")'
+tests = ["tests/test_notecheck.py"]
+note = "the bracket refusal has no place, so check-note reports it on line 1 (m8)"

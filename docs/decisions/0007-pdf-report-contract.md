@@ -85,9 +85,13 @@ what the skill reads (`error` for a command that refused, `findings[].code` for 
 |---|---|---|
 | `output_is_note` | `render-pdf` | the PDF path is the note itself (same file, link or hard link): printing would replace the note with its own PDF |
 | `output_not_ours` | `render-pdf` | the PDF, or its `.pdfcheck.json` verdict, exists and is not one valor wrote (no valor note hash in the PDF; no `valor-pdfcheck/1` format): it is someone else's and is never overwritten or removed |
-| `table_in_comment` | `render-pdf` | an engine table block sits inside `<!-- ... -->`: it would vanish from the report without a word |
-| `unclosed_comment` | `render-pdf` (and `check-note`) | a `<!--` is never closed: the rest of the note would be invisible to a reader |
-| `reserved_marker` | `render-pdf` | the note, or the company, ticker or date of the run, contains the brackets that delimit the PDF marks |
+| `table_in_comment` | `render-pdf`, `check-note` (rule 6) | an engine table block sits inside `<!-- ... -->`: it would vanish from the report without a word |
+| `comment_unterminated` | `check-note` (rule 6) | a `<!--` of the note as written is never closed: the rest of the note would be invisible to a reader of the source and visible on the page |
+| `unclosed_comment` | `render-pdf`; `check-note` (rule 6) only when the `<!--` appears once another comment is removed | the printer's code for the same fault, seen after removing the comments |
+| `reserved_marker` | `render-pdf`; `check-note` (rule 6, with its line) for the note | the note, or the company, ticker or date of the run, contains the brackets that delimit the PDF marks |
+| `note_without_summary` | `render-pdf`; `check-note` (rule 6) when a heading starts with «Resumen» but is not «Resumen» (`## Resumen ejecutivo`) | the note has no «Resumen» section. A note with no summary heading at all passes `check-note` (it checks notes of any shape) and is refused by `render-pdf` |
+| `note_without_report` | `render-pdf`, `check-note` (rule 6) | the note is only its «Resumen» |
+| `empty_note` | `render-pdf` | the note is empty (`check-note` fails it for lack of the required tables) |
 | `anchor_signed` | `check-note` (rule 2) | a sign (`-`, `−`, `+`, a dash) typed right before an anchored figure, emphasis marks between them or not: it would change the engine's figure on the page, and `check-pdf` compares digits alone, so this is the only gate that sees it. The engine writes the sign itself |
 | `duplicate_table` | `render-note`, `check-note` (rule 1) | the same engine table is in the note more than once (a marker twice, a marker beside the pasted table, or pasted twice): `check-pdf` finds a table by its anchor and would see only the first copy |
 | `note_not_checked`, `note_changed_since_check`, `run_changed_since_check` | `render-pdf`, `check-pdf` | the gates described above |

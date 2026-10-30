@@ -287,6 +287,9 @@ def test_a_private_use_character_in_the_note_is_never_read_as_a_place():
 
 def test_a_comment_across_the_end_of_the_summary_is_gone_as_the_printer_drops_it():
     result = check_note("## Resumen\n\nA <!-- 66,6\n\n## Informe\n\n77,7 --> c.\n", run())
+    assert result.printed == {}  # and the comment took the report's heading: the printer refuses that
+    assert [f.code for f in result.findings] == ["note_without_report"]
+    result = check_note("## Resumen\n\nA <!-- 66,6\n\n## Informe\n\n77,7 --> c.\n\n## Informe\n\nB.\n", run())
     assert result.printed == {} and not result.findings
 
 

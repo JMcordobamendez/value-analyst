@@ -356,16 +356,38 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
 
 
 def _printer_refusal(text: str, live: _Text, result: CheckResult) -> None:
-    """Rule 6: what the printer refuses over comments, from the printer's own ``strip_comments``: a
-    note that passes here must not come back refused by ``render-pdf``. A comment that is never closed
-    was already reported, with its line."""
-    from valor.pdfreport import PdfError, strip_comments  # pdfreport imports this module
+    """Rule 6: what the printer refuses of the note, from the printer's own ``preflight``, with the
+    printer's code and a line: a comment that holds a table or is never closed (that one was already
+    reported, with its line), the brackets of the PDF marks, a «Resumen» with nothing after it, and a
+    summary heading that is not «Resumen» (``## Resumen ejecutivo``). A note with no summary heading
+    at all, or an empty one, is left to ``render-pdf``: the check reads notes of any shape, and the
+    printer refuses those on its own, with the same code."""
+    from valor.pdfreport import PdfError, heading_of, preflight, title_of  # pdfreport imports this module
 
     try:
-        strip_comments(text)
+        preflight(text)
     except PdfError as exc:
-        if exc.code != "unclosed_comment" or live.unclosed is None:
-            result.findings.append(Finding(6, exc.code, live.line_of(exc.at), "<!--", str(exc)))
+        at: int | None = exc.at
+        if exc.code == "unclosed_comment" and live.unclosed is not None or exc.code == "empty_note":
+            return
+        if exc.code == "note_without_summary":
+            at = _summary_variant(text, heading_of, title_of)
+            if at is None:
+                return
+        token = {"reserved_marker": text[at:at + 1], "note_without_summary": "",
+                 "note_without_report": ""}.get(exc.code, "<!--")
+        result.findings.append(Finding(6, exc.code, live.line_of(at), token, str(exc)))
+
+
+def _summary_variant(text: str, heading_of, title_of) -> int | None:
+    """Where the first heading whose title starts with «Resumen» but is not «Resumen» is, or None."""
+    at = 0
+    for line in text.split("\n"):
+        found = heading_of(line)
+        if found and title_of(found[1]).startswith("resumen"):
+            return at
+        at += len(line) + 1
+    return None
 
 
 def _printing(view: View, live: _Text, result: CheckResult) -> None:

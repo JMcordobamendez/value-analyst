@@ -123,8 +123,16 @@ def test_a_note_without_a_summary_or_without_a_report_is_an_error_not_a_crash(
     table = "{{valor-table:summary_figures}}\n"
     note, run = prepare(aapl_world, tmp_path, "# Apple\n\nSolo texto, sin resumen.\n\n" + table)
     assert render(note, run, tmp_path, capsys)[1]["error"] == "note_without_summary"
-    note, run = prepare(aapl_world, tmp_path, "# Apple\n\n## Resumen\n\nSolo el resumen.\n\n" + table)
-    assert render(note, run, tmp_path, capsys)[1]["error"] == "note_without_report"
+    # a «Resumen» with nothing after it: check-note already refuses it with the printer's code (m8)
+    note, run = prepare(aapl_world, tmp_path, "# Apple\n\n## Resumen\n\nSolo el resumen.\n\n" + table,
+                        check=False)
+    capsys.readouterr()
+    assert main(["check-note", str(note), str(run)], env=env(tmp_path)) == 1
+    assert "note_without_report" in [f["code"] for f in json.loads(capsys.readouterr().out)["findings"]]
+    assert render(note, run, tmp_path, capsys)[1]["error"] == "note_not_checked"
+    with pytest.raises(PdfError) as raised:  # and the printer refuses it on its own
+        render_pdf(note.read_text(encoding="utf-8"), aapl_world.run)
+    assert raised.value.code == "note_without_report"
 
 
 def test_an_empty_note_never_reaches_the_printer(aapl_world, tmp_path, capsys):

@@ -404,3 +404,18 @@ def test_a_dash_after_a_word_or_a_figure_or_apart_is_not_a_sign(before):
 def test_a_signed_anchor_says_how_to_fix_it():
     (finding,) = check_note("de -" + SIGNED, run()).findings
     assert finding.token == "-120,0 M USD ✓" and "engine writes the sign" in finding.message
+
+
+# ---- m8: what render-pdf refuses, check-note refuses with the same code and a line -------------------
+
+def test_a_summary_heading_that_is_not_resumen_is_the_printers_refusal():
+    text = "# Apple\n\n## Resumen ejecutivo\n\nTexto.\n\n## Informe\n\nMás texto.\n"
+    found = [(f.rule, f.code, f.line) for f in check_note(text, run()).findings]
+    assert found == [(6, "note_without_summary", 3)]
+    assert check_note(text.replace("Resumen ejecutivo", "Resumen"), run()).ok
+
+
+def test_the_brackets_of_the_pdf_marks_are_the_printers_refusal():
+    text = "# Apple\n\n## Resumen\n\nUn ⟦corchete⟧.\n\n## Informe\n\nTexto.\n"
+    found = [(f.rule, f.code, f.line) for f in check_note(text, run()).findings]
+    assert found == [(6, "reserved_marker", 5)]

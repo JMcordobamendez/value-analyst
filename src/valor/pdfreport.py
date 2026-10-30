@@ -332,19 +332,29 @@ def legend_html() -> str:
     return f'<div class="legend"><b>{LEGEND_TITLE}</b> {items}</div>'
 
 
-def build_html(text: str, run: dict[str, Any]) -> str:
+def preflight(text: str) -> tuple[str, str]:
+    """What the printer refuses of the note itself, before anything is printed, and ``(summary,
+    report)`` when it refuses nothing: an empty note, the brackets of the PDF marks, a note without its
+    «Resumen» or with nothing after it. ``check-note`` asks the same function, so a note it passes is
+    not refused here for its shape."""
     if not text.strip():
         raise PdfError("empty_note", "the note is empty")
-    if "⟦" in text or "⟧" in text:
+    reserved = [at for at in (text.find("⟦"), text.find("⟧")) if at != -1]
+    if reserved:
         raise PdfError("reserved_marker", "the note contains ⟦ or ⟧, the brackets of the marks the PDF "
-                       "writes to say where things landed: remove them")
+                       "writes to say where things landed: remove them", min(reserved))
+    summary, report = split_summary(text)
+    if not report.strip():
+        raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")
+    return summary, report
+
+
+def build_html(text: str, run: dict[str, Any]) -> str:
+    summary, report = preflight(text)
     footer = f"{run['company']} {run.get('ticker') or ''} {run['as_of']}"
     if "⟦" in footer or "⟧" in footer:  # the footer is on every page: it would forge an anchor too
         raise PdfError("reserved_marker", "the company, ticker or date of the run contains ⟦ or ⟧, which the "
                        "PDF keeps for its own marks")
-    summary, report = split_summary(text)
-    if not report.strip():
-        raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")
     title = f"{run['company']} ({run['ticker']}) {run['as_of']}" if run.get("ticker") else \
         f"{run['company']} {run['as_of']}"
     css = stylesheet(run, f"datos a {run['as_of']}")
