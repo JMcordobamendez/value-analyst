@@ -4368,16 +4368,6 @@ note = "a missing peer named twice is listed twice"
 [[mutation]]
 task = 14
 file = "src/valor/cli.py"
-old = '''analysis["fiscal_years"])
-    tables'''
-new = '''[f["fiscal_year"] for f in []])
-    tables'''
-tests = ["tests/test_report_cli.py"]
-note = "the accounts are not cut to the years of the metrics"
-
-[[mutation]]
-task = 14
-file = "src/valor/cli.py"
 old = '''    today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
         analysis = analyse('''
@@ -12559,3 +12549,45 @@ old = '            if not digits.isascii() or not digits.isdecimal():'
 new = '            if not digits.isdecimal():'
 tests = ["tests/test_judgements.py"]
 note = "a sample in non-ASCII digits is read as a number"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''analysis["fiscal_years"])
+    in_force'''
+new = '''[f["fiscal_year"] for f in []])
+    in_force'''
+tests = ["tests/test_report_cli.py"]
+note = "the accounts are not cut to the years of the metrics"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = '"judgements": {kind: list((judgements or {}).get(kind, ())) for kind in JUDGEMENT_KINDS}}'
+new = '"judgements": {kind: [] for kind in JUDGEMENT_KINDS}}'
+tests = ["tests/test_run_judgements.py"]
+note = "the run forgets what the note must answer for"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = 'if "restated" in (cell.get("flags") or ()) and cell.get("value") is not None:'
+new = 'if cell.get("value") is not None:'
+tests = ["tests/test_run_judgements.py"]
+note = "every figure is listed as restated"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = 'if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):'
+new = 'if not isinstance(items, list):'
+tests = ["tests/test_run_judgements.py"]
+note = "a damaged entry of the judgements is read as one"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/cli.py"
+old = 'judgements={"overrides": in_force, "restatements": restated_figures(accounts)'
+new = 'judgements={"overrides": [], "restatements": restated_figures(accounts)'
+tests = ["tests/test_run_judgements.py"]
+note = "the overrides in force are not judgements of the run"

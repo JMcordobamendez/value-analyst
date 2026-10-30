@@ -58,6 +58,7 @@ from valor.runfile import (
     document_entries,
     load_run,
     read_json_file,
+    restated_figures,
     sha256_file,
     snapshots_of,
     write_bytes,
@@ -657,8 +658,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
     accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
-    tables = report_tables(analysis, accounts, defensive, recent, comparison,
-                           _overrides_in_force(ctx, company, [*main_entry.facts, *interim]))
+    in_force = _overrides_in_force(ctx, company, [*main_entry.facts, *interim])
+    tables = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:
@@ -677,7 +678,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 references=build_references(analysis, accounts, defensive, recent),
                 documents=document_entries(ctx.store.documents(company.company_id)),
                 snapshots=snapshots_of(path),
-                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
+                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}",
+                judgements={"overrides": in_force, "restatements": restated_figures(accounts)}))
         out["run"] = str(path)
     _emit(out)
 
@@ -701,7 +703,8 @@ def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -
             effect = {"figures": pending[o.id]["figures"], "effect": "removed", "why": RETIRED_WHY}
         else:
             continue
-        rows.append({"id": o.id, "key": o.key, "line": ctx.chart.line(o.line_item).label,
+        rows.append({"id": o.id, "key": o.key, "line_item": o.line_item,
+                     "line": ctx.chart.line(o.line_item).label,
                      "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
                      "reason": o.reason, **effect})
     return rows
