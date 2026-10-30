@@ -1,0 +1,251 @@
+"""The record of the interrogation (``<note>.interrogation.json``) and its rules (spec, "Interrogation").
+
+Three auditors on three models ask; the analyst answers each question with one of four outcomes; a
+neutral judge rules on each answer; a ruling of «no respaldada» gets one more round, and a second one
+makes the claim «no lo sé». Every mapping override and every reading of a basis change in the run is a
+mandatory question, outside the cap, asked by the auditor whose turn it is. The engine does not ask,
+answer or judge: it checks that the record keeps the rules, verifies the evidence each answer names
+against the run (a figure of the run, a quotation in the cited place, the saved output of a read-only
+command) and computes the outcome of each question from its rounds, so nobody types it. The section
+11 of the note is then a table of the engine (``interrogation_tables``), which ``check-note`` compares
+byte for byte; that is why the free text of the record carries no figures.
+
+The record::
+
+    {"format": "valor-interrogation/1", "audited_note_sha256": "<hash of <note>.audited.md>",
+     "judge": {"model": "sonnet"},
+     "auditors": [{"id": "A", "model": "sonnet", "thesis": "Two or three sentences."}, ...],
+     "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "<text of the note>",
+                    "text": "...", "mandatory": null | {"kind": "override", "id": 1},
+                    "sources": ["<ids the auditor stored in its own copy>"],
+                    "withdrawn": null | "<what goes to section 10>",
+                    "rounds": [{"outcome": "sostenida", "answer": "...",
+                                "evidence": [{"kind": "valor", "ref": "line.revenue", "year": "2023"},
+                                             {"kind": "cita", "quote": "...", "source": "<id>",
+                                              "locator": "Item 7"},
+                                             {"kind": "command", "argv": ["valor", "gaps", "AAPL"],
+                                              "output": "evidence/q1.json", "sha256": "<hash>"}],
+                                "change": null, "positions": null | {"nota": "...", "contraria": "..."},
+                                "verdict": "respaldada", "reason": null}]}]}
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from valor.runfile import judgements_of
+
+FORMAT = "valor-interrogation/1"
+AUDITORS = 3
+MAX_QUESTIONS = 10  # spec: «at most 10 questions»
+MAX_DATO = 2  # spec: «at most 2 of them dato»
+MAX_ROUNDS = 2  # spec: «No third round»
+THESIS_SENTENCES = (2, 3)  # spec: «in two or three sentences»
+MIN_ANCHOR_CHARS = 12  # an anchor shorter than this is found in any note
+MIN_WITHDRAWN_WORDS = 4  # and a withdrawal of a word or two in any section 10
+TYPES = ("dato", "cita", "juicio", "omision")
+OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
+VERDICTS = ("respaldada", "no_respaldada", "disputada")
+MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings"}
+# The turn of a mandatory question is fixed by the judgement itself, never by its place in a list: removing
+# one override (as the interrogation may ask) must not move the turn of the others.
+TURN_OFFSET = {"override": 0, "basis_reading": 1}
+# The commands whose saved output may back an answer: they only read the store.
+READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
+SENTENCE = re.compile(r"[^.!?]*[^.!?\s][^.!?]*[.!?]+")
+
+
+@dataclass(frozen=True)
+class Problem:
+    code: str
+    where: str  # the place in the record: ``questions[q3].rounds[1]``
+    message: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {"code": self.code, "where": self.where, "message": self.message}
+
+
+class RecordError(Exception):
+    """The record cannot be read at all; ``code`` is the vocabulary of the JSON error."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _beside(note: Path, suffix: str) -> Path:
+    stem = note.stem if note.suffix.lower() == ".md" else note.name
+    return note.with_name(stem + suffix)
+
+
+def record_path(note: Path) -> Path:
+    """``Name.md`` -> ``Name.interrogation.json`` (spec: ``<note>.interrogation.json``)."""
+    return _beside(note, ".interrogation.json")
+
+
+def audited_path(note: Path) -> Path:
+    """The note as the auditors read it, kept beside it: ``Name.audited.md``."""
+    return _beside(note, ".audited.md")
+
+
+def load_record(path: Path) -> dict[str, Any]:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise RecordError("interrogation_missing", f"{path} does not exist: write the record of the "
+                                                   "interrogation there") from None
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RecordError("interrogation_record", f"{path} is not readable JSON ({exc})") from None
+    if not isinstance(record, dict) or record.get("format") != FORMAT:
+        raise RecordError("interrogation_record", f"{path} is not a record of format {FORMAT!r}")
+    return record
+
+
+def has_figures(text: str) -> bool:
+    """Whether a text holds a digit, as the PDF would print it (``²`` and ``①`` are digits too)."""
+    return any(c.isdigit() for c in unicodedata.normalize("NFKC", text))
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
+    """The judgements of the run that each need their question, in the order they are dealt to the
+    auditors: the overrides, then the readings, each by id."""
+    found = judgements_of(run)
+    return [(kind, item["id"]) for kind, key in MANDATORY_KINDS.items()
+            for item in sorted(found[key], key=lambda i: i["id"])]
+
+
+def turn_of(kind: str, ident: Any) -> int:
+    """The auditor (0, 1, 2) whose turn a judgement of the run is: its id, offset by its kind."""
+    return (int(ident) - 1 + TURN_OFFSET[kind]) % AUDITORS
+
+
+def _texts(record: dict[str, Any]):
+    """Every free text of the record, with where it is."""
+    for a in record.get("auditors", []):
+        yield f"auditors[{a.get('id')}].thesis", a.get("thesis")
+    for q in record.get("questions", []):
+        where = f"questions[{q.get('id')}]"
+        yield f"{where}.text", q.get("text")
+        yield f"{where}.withdrawn", q.get("withdrawn")
+        for n, r in enumerate(q.get("rounds", []), start=1):
+            for key in ("answer", "change", "reason"):
+                yield f"{where}.rounds[{n}].{key}", r.get(key)
+            for key, value in (r.get("positions") or {}).items():
+                yield f"{where}.rounds[{n}].positions.{key}", value
+
+
+def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | None) -> list[Problem]:
+    """The shape of the record: three auditors on three models with their thesis; questions with an id,
+    a type, their askers and an anchor in the note the auditors read; the caps of each auditor; one
+    mandatory question for each judgement of the run, asked by the auditor whose turn it is; no figure
+    in a free text."""
+    out: list[Problem] = []
+    auditors = record.get("auditors")
+    if not isinstance(auditors, list) or len(auditors) != AUDITORS:
+        return [Problem("auditors_count", "auditors",
+                        f"the record has {AUDITORS} auditors, each on its model")]
+    ids = [a.get("id") for a in auditors]
+    if len(set(ids)) != AUDITORS or not all(isinstance(i, str) and i for i in ids):
+        out.append(Problem("auditor_id", "auditors", "each auditor has an id of its own"))
+    models = [a.get("model") for a in auditors]
+    if len(set(models)) != AUDITORS or not all(isinstance(m, str) and m for m in models):
+        out.append(Problem("auditor_models", "auditors", "the three auditors run on three different models"))
+    judge = record.get("judge")
+    if not isinstance(judge, dict) or not isinstance(judge.get("model"), str) or not judge["model"]:
+        out.append(Problem("judge_model", "judge", "the record names the model of the judge: "
+                                                   "{\"judge\": {\"model\": \"sonnet\"}}"))
+    for a in auditors:
+        thesis = a.get("thesis") or ""
+        low, high = THESIS_SENTENCES
+        if not low <= len(SENTENCE.findall(thesis)) <= high:
+            out.append(Problem("thesis_length", f"auditors[{a.get('id')}].thesis",
+                               f"the contrary thesis is {low} or {high} sentences"))
+    if audited is None:
+        out.append(Problem("audited_note_missing", "audited_note_sha256",
+                           "the note the auditors read is not kept beside the note"))
+    elif record.get("audited_note_sha256") != hashlib.sha256(audited.encode("utf-8")).hexdigest():
+        out.append(Problem("audited_note_changed", "audited_note_sha256",
+                           "the kept copy is not the note the auditors read (its hash differs)"))
+    questions = record.get("questions")
+    if not isinstance(questions, list):
+        return [*out, Problem("questions", "questions", "the record has a list of questions")]
+    seen: set[str] = set()
+    asked: Counter[tuple[str, str]] = Counter()
+    mandatory: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    squashed = _squash(audited) if audited is not None else None
+    for q in questions:
+        where = f"questions[{q.get('id')}]"
+        if not isinstance(q.get("id"), str) or not q["id"] or q["id"] in seen:
+            out.append(Problem("question_id", where, "each question has an id of its own"))
+        seen.add(str(q.get("id")))
+        if q.get("type") not in TYPES:
+            out.append(Problem("question_type", where, f"the type is one of {', '.join(TYPES)}"))
+        askers = q.get("askers")
+        if not isinstance(askers, list) or not askers or not set(askers) <= set(ids):
+            out.append(Problem("question_askers", where, "a question names the auditors who asked it"))
+            askers = []
+        if not (q.get("text") or "").strip():
+            out.append(Problem("question_text", where, "a question has its text"))
+        anchor = q.get("anchor") or ""
+        if not isinstance(anchor, str) or len(_squash(anchor)) < MIN_ANCHOR_CHARS:
+            out.append(Problem("anchor_too_short", where,
+                               f"an anchor has {MIN_ANCHOR_CHARS} characters at least: a sentence, a figure "
+                               "with its unit or a cell"))
+        elif squashed is not None and _squash(anchor) not in squashed:
+            out.append(Problem("anchor_not_in_note", where, "the anchor is a sentence, figure or cell "
+                                                            "of the note the auditors read, as it is there"))
+        found_sources = q.get("sources", [])
+        if not isinstance(found_sources, list) or not all(isinstance(x, str) for x in found_sources):
+            out.append(Problem("question_sources", where, "the sources of a question are a list of the ids "
+                                                          "the auditor stored in its copy"))
+        if not isinstance(q.get("rounds"), list) or not q["rounds"]:
+            out.append(Problem("rounds_missing", where, "a question has the analyst's answer"))
+        elif len(q["rounds"]) > MAX_ROUNDS:
+            out.append(Problem("too_many_rounds", where, f"there are {MAX_ROUNDS} rounds at most"))
+        item = q.get("mandatory")
+        if item is None:
+            for a in askers:
+                asked[(a, "all")] += 1
+                asked[(a, q.get("type"))] += 1
+        elif not isinstance(item, dict) or item.get("kind") not in MANDATORY_KINDS:
+            out.append(Problem("mandatory_unknown", where, "a mandatory question is about an override or a "
+                                                           "basis reading: {\"kind\": ..., \"id\": ...}"))
+        else:
+            mandatory.setdefault((item["kind"], item.get("id")), []).append(q)
+    for a in ids:
+        if asked[(a, "all")] > MAX_QUESTIONS:
+            out.append(Problem("too_many_questions", f"auditors[{a}]",
+                               f"{asked[(a, 'all')]} questions besides the mandatory ones; at most "
+                               f"{MAX_QUESTIONS}"))
+        if asked[(a, "dato")] > MAX_DATO:
+            out.append(Problem("too_many_dato", f"auditors[{a}]",
+                               f"{asked[(a, 'dato')]} questions of type dato; at most {MAX_DATO}"))
+    for item in mandatory_items(run):
+        turn = turn_of(*item)
+        found = mandatory.get(item, [])
+        where = f"mandatory[{item[0]} {item[1]}]"
+        if not found:
+            out.append(Problem("mandatory_missing", where,
+                               f"the {item[0]} {item[1]} of the run has no question"))
+        elif len(found) > 1:
+            out.append(Problem("mandatory_duplicate", where,
+                               f"the {item[0]} {item[1]} has more than one question"))
+        elif found[0].get("askers") != [ids[turn]]:
+            out.append(Problem("mandatory_asker", where, f"it is the turn of auditor {ids[turn]} (the "
+                                                         "turn of a judgement is fixed by its id)"))
+    for where, text in _texts(record):
+        if isinstance(text, str) and has_figures(text):
+            out.append(Problem("digits_in_text", where, "a free text of the record carries no figures: "
+                                                        "the figure goes in the evidence (kind valor)"))
+    return out

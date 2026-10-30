@@ -12591,3 +12591,101 @@ old = 'judgements={"overrides": in_force, "restatements": restated_figures(accou
 new = 'judgements={"overrides": [], "restatements": restated_figures(accounts)'
 tests = ["tests/test_run_judgements.py"]
 note = "the overrides in force are not judgements of the run"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "all")] > MAX_QUESTIONS:'
+new = '        if asked[(a, "all")] > MAX_QUESTIONS + 1:'
+tests = ["tests/test_interrogation_record.py"]
+note = "an auditor asks eleven questions"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "dato")] > MAX_DATO:'
+new = '        if asked[(a, "dato")] > MAX_DATO + 1:'
+tests = ["tests/test_interrogation_record.py"]
+note = "an auditor asks three dato questions"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '''            for a in askers:
+                asked[(a, "all")] += 1'''
+new = '''            for a in askers[:1]:
+                asked[(a, "all")] += 1'''
+tests = ["tests/test_interrogation_record.py"]
+note = "a merged question counts only for its first asker"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif found[0].get("askers") != [ids[turn]]:'
+new = '        elif False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "any auditor may ask a mandatory question"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif squashed is not None and _squash(anchor) not in squashed:'
+new = '        elif False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "a question anchored to text the note does not have passes"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    return any(c.isdigit() for c in unicodedata.normalize("NFKC", text))'
+new = '    return any(c.isdigit() for c in text)'
+tests = ["tests/test_interrogation_record.py"]
+note = "a fraction ½ passes as no figure"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    if len(set(models)) != AUDITORS or'
+new = '    if len(models) != AUDITORS or'
+tests = ["tests/test_interrogation_record.py"]
+note = "two auditors on the same model"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not low <= len(SENTENCE.findall(thesis)) <= high:'
+new = '        if not low <= len(SENTENCE.findall(thesis)):'
+tests = ["tests/test_interrogation_record.py"]
+note = "a thesis of four sentences"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'TURN_OFFSET = {"override": 0, "basis_reading": 1}'
+new = 'TURN_OFFSET = {"override": 0, "basis_reading": 0}'
+tests = ["tests/test_interrogation_record.py"]
+note = "the first reading and the first override fall to one auditor"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    if not isinstance(judge, dict) or not isinstance(judge.get("model"), str) or not judge["model"]:'
+new = '    if False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "a record without the model of its judge"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not isinstance(anchor, str) or len(_squash(anchor)) < MIN_ANCHOR_CHARS:'
+new = '        if not isinstance(anchor, str):'
+tests = ["tests/test_interrogation_record.py"]
+note = "an anchor of a letter matches any note"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not isinstance(found_sources, list) or not all(isinstance(x, str) for x in found_sources):'
+new = '        if False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "the sources of a question of any shape"
