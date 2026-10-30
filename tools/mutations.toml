@@ -12158,3 +12158,35 @@ old = "td.long, th.long {{ overflow-wrap: anywhere; }}"
 new = ""
 tests = ["tests/test_overrides_table_cli.py"]
 note = "the real key of an override takes the table off the page"
+
+[[mutation]]
+task = "p3-16"
+file = "src/valor/report.py"
+old = "BLOCK_BUDGET = 40"
+new = "BLOCK_BUDGET = 60"
+tests = ["tests/test_pdf_golden.py"]
+note = "the engine lets a table grow past the page of the PDF"
+
+[[mutation]]
+task = "p3-16"
+file = "src/valor/pdfreport.py"
+old = "WIDE_COLUMNS = 8"
+new = "WIDE_COLUMNS = 99"
+tests = ["tests/test_pdf_golden.py"]
+note = "the ten-year tables of real companies are printed in portrait"
+
+[[mutation]]
+task = "p3-16"
+file = "src/valor/pdfreport.py"
+old = "div.tbl {{ break-inside: avoid; margin: 0 0 8pt; }}"
+new = "div.tbl {{ margin: 0 0 8pt; }}"
+tests = ["tests/test_pdf_golden.py"]
+note = "a real table is cut across two pages"
+
+[[mutation]]
+task = "p3-16"
+file = "src/valor/pdfreport.py"
+old = "WIDE_TABLE_PT = 7"
+new = "WIDE_TABLE_PT = 10"
+tests = ["tests/test_pdf_golden.py"]
+note = "wide tables of real companies no longer fit a landscape page"

@@ -7,6 +7,7 @@ with a reason, never an estimate. The engine gives no price target and no verdic
 ## Setup
 
     python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+    sudo apt install libpango-1.0-0 libpangoft2-1.0-0         # WeasyPrint prints the PDF report with them
     export VALOR_SEC_USER_AGENT="Your Name you@example.com"   # SEC requires a contact; never commit it
 
 Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA_DIR` to change).
@@ -29,6 +30,13 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor compare AAPL KO WMT                           # side by side in euros
     valor report-tables AAPL --peers KO WMT             # every table of the report, in Markdown
 
+    valor report-tables AAPL --run notes/AAPL.json      # also writes the run file the next commands read
+    valor snapshot https://example.com/page --run notes/AAPL.json --tier B   # store a web source to cite
+    valor render-note notes/AAPL.md notes/AAPL.json     # {{valor:...}} references -> the engine's figures
+    valor check-note notes/AAPL.md notes/AAPL.json      # every number has an owner; writes AAPL.check.json
+    valor render-pdf notes/AAPL.md notes/AAPL.json      # only a note that passed check-note; writes AAPL.pdf
+    valor check-pdf notes/AAPL.pdf notes/AAPL.json      # tables whole, summary on pages 1-2; writes AAPL.pdfcheck.json
+
 `valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`, or a top-level
 `alpha_vantage_key` in `~/.config/valor/config.toml`; never print it, and keep the file private with
 `chmod 600 ~/.config/valor/config.toml`) and covers US tickers of one
@@ -47,6 +55,24 @@ first live `valor quote` settles it. The data is for personal use only and nothi
 published. Any ticker that is not one to five capital letters (Spanish, French, Dutch, British or
 German listings, `BRK-B`) has no quote (`quote: null`; with a key the reason is
 `symbol_not_mapped`): market ratios say `missing_input:price`, they are never filled in.
+
+The report. A note is Markdown with the engine's figures written as `{{valor:<line_or_metric>:<FY>}}`
+(or `{{valor:<id>}}` for a figure of today) and its tables as `{{valor-table:<name>}}`; `render-note`
+turns them into anchors `<!--valor:ID@YEAR-->text<!--/valor-->` and the tables of the run, and
+`check-note` finds every number that has no owner (an engine figure, a quotation checked against the
+stored text of the filing or snapshot it cites with `«...» [cita: <document>, <place>]`, a date, a page,
+a year) and every figure typed in by hand. The run file `report-tables --run` writes (`valor-run/1`)
+holds what the checks compare with, so none of these commands needs the database or the network.
+A note cannot go without the key figures (`summary_figures`) or, when the run has any, the list of
+overrides (`overrides`, the judgements the figures were read with). After upgrading from an earlier
+version run `valor fetch` again: a derived figure now records the concepts of its components, and a
+store downloaded before cannot tell that the basis of a quarterly figure changed.
+`render-pdf` prints the note with WeasyPrint only if it is the one `check-note` passed (errors
+`note_not_checked`, `note_changed_since_check`, `run_changed_since_check`): the first section, «Resumen», is the summary (pages
+1-2, with the marks legend), the report starts on a new page, a table is never cut across pages, and
+tables of eight columns or more go on landscape pages. `check-pdf` reads the PDF back (invisible
+markers, fonts, margins, footer) and lists what is wrong by `code`; any finding is exit code 1. See
+`docs/decisions/0007-pdf-report-contract.md`.
 
 JSON on stdout. Exit codes: 0 ok, 1 error, 2 ambiguous company, 3 out of scope. `--years` takes
 1 to 100. `VALOR_DEBUG=1` also prints a redacted traceback on stderr for an unexpected failure
@@ -86,8 +112,8 @@ Tests never use the network. Frozen real data: `python tools/capture_golden.py A
 
 Plan 2 is done for SEC companies (metrics, `valor latest`, quotes and FX, Graham, `compare`,
 `report-tables`); the quote sources are chosen in `docs/decisions/0001-quote-sources.md`.
-Plan 3: `render-note`, `check-note`, web snapshots, the PDF
-report. Plan 4: the skill, qualitative research, the interrogation of every override, and the first
+Plan 3 is done for SEC companies (`render-note`, `check-note`, web snapshots, quotations checked
+against the stored text, the PDF report). Plan 4: the skill, qualitative research, the interrogation of every override, and the first
 real US analysis (reviewed with expert-witness). Plan 5: ESEF/UKSEF, the IFRS mapping, GLEIF/ISIN,
 source precedence, non-SEC financial detection. Plan 6: PDF import (including carve-out years) and
 EU interim reports. Plan 7: the read-only MCP server, Pluxee as the final test, the blind comparison.
