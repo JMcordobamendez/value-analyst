@@ -362,17 +362,12 @@ def _printer_refusal(text: str, live: _Text, result: CheckResult) -> None:
 
 def _printing(view: View, live: _Text, result: CheckResult) -> None:
     """Rule 6: what the printer prints that ``check-note`` cannot vouch for: a part of the note the two
-    readings of ``printview`` place differently, a comment across two pieces the printer prints apart,
-    a bidi control, and an ordered list whose numbers the PDF does not print as the note writes them."""
+    readings of ``printview`` place differently, a bidi control, and an ordered list whose numbers the PDF does not print as the note writes them."""
     for line in dict.fromkeys(view.unplaced):
         result.findings.append(Finding(
             6, "markup_unplaced", line, "", "check-note cannot tell which figure of this part of the note "
             "the PDF prints where (a link label or an address with digits?): its numbers have no owner; "
             "write it without that Markdown"))
-    for start in view.crossing:
-        result.findings.append(Finding(6, "comment_across_parts", live.line_of(start), "<!--",
-                                       "a comment across the end of the «Resumen» or a table: the PDF "
-                                       "prints each part apart, and the comment with them"))
     for at, c in enumerate(view.text):
         if BIDI.match(c) or not c.isascii() and unicodedata.bidirectional(c) in RTL:
             result.findings.append(Finding(6, "bidi_control", view.line[at], f"U+{ord(c):04X}",

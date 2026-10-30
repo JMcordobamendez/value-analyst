@@ -285,9 +285,9 @@ def test_a_private_use_character_in_the_note_is_never_read_as_a_place():
         assert "markup_unplaced" in [f.code for f in check_note(text, run()).findings], repr(text)
 
 
-def test_a_comment_across_the_end_of_the_summary_is_a_finding():
-    found = check_note("## Resumen\n\nA <!-- x\n\n## Informe\n\nb --> c.\n", run()).findings
-    assert [(f.code, f.line) for f in found] == [("comment_across_parts", 3)]
+def test_a_comment_across_the_end_of_the_summary_is_gone_as_the_printer_drops_it():
+    result = check_note("## Resumen\n\nA <!-- 66,6\n\n## Informe\n\n77,7 --> c.\n", run())
+    assert result.printed == {} and not result.findings
 
 
 def test_the_digits_of_an_autolink_are_its_address_and_need_no_source():

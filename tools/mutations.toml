@@ -8738,14 +8738,6 @@ note = "the comments of a bare note are printed"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/printview.py"
-old = "    view.crossing = [a for a, b in unprinted  # an edge strictly inside the comment\n"
-new = "    view.crossing = [a for a, b in []  # an edge strictly inside the comment\n"
-tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
-note = "a comment across two pieces the printer prints apart is not a finding"
-
-[[mutation]]
-task = "p3-11"
-file = "src/valor/printview.py"
 old = "Counter(t.text.lstrip(SIGNS) for t in numeric_tokens(self.text))"
 new = "Counter(t.text for t in numeric_tokens(self.text))"
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
@@ -11598,3 +11590,11 @@ old = "        with locked(path):  # a `valor snapshot`"
 new = "        if True:  # a `valor snapshot`"
 tests = ["tests/test_snapshot_cli.py"]
 note = "report-tables --run rewrites the run without the lock of snapshot"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/printview.py"
+old = "        if i < 0 or a >= blocks[i][1]:  # the two tags of a table"
+new = "        if True:  # the two tags of a table"
+tests = ["tests/test_check_printed.py", "tests/test_check_oracle.py", "tests/test_notecheck.py"]
+note = "the tags of a table are read as comments by the view, so its cells lose their places"

@@ -55,7 +55,6 @@ class View:
     line: list[int] = field(default_factory=list)  # the line of the note of each character
     markers: list[Marker] = field(default_factory=list)
     unplaced: list[int] = field(default_factory=list)  # lines whose characters could not be placed
-    crossing: list[int] = field(default_factory=list)  # starts of the comments that cross two pieces
     autolinks: list[tuple[int, int]] = field(default_factory=list)  # spans of the view
     prose: list[tuple[int, int]] = field(default_factory=list)  # spans of plain text, code and fences
     printed: set[int] = field(default_factory=set)  # the places of the note that the view shows
@@ -226,29 +225,24 @@ def _pieces(note: str) -> list[tuple[str, int, int, str]]:
 def printed_view(note: str, unprinted: list[tuple[int, int]], probes: Iterable[int] = ()) -> View:
     """The view of ``note`` that the PDF prints (see the module). ``unprinted``: the comments, paired
     as the printer pairs them; ``probes``: places of the note to tell whether the page shows."""
-    from valor.pdfreport import _md
+    from valor.pdfreport import _md, table_blocks
 
     builder = _Builder(_md(), _Lines(note), sorted(set(probes)))
-    edges = []
-    comments = sorted(unprinted)
-    opens = [a for a, _ in comments]
-    for kind, start, end, text in _pieces(note):
-        edges.append(start)
-        if kind == "table":  # printed with its comments; one whose lines the printer splits otherwise
-            places = list(range(start, end)) if start >= 0 else [None] * len(text)  # is placed nowhere
-            builder.add(text, places)
-            continue
-        hidden = bytearray(end - start)
-        for a, b in comments[bisect.bisect_left(opens, start):bisect.bisect_left(opens, end)]:
-            if b <= end:
-                hidden[a - start:b - start] = b"\x01" * (b - a)
-        keep = [i for i, gone in enumerate(hidden) if not gone]
-        builder.add("".join(text[i] for i in keep), [start + i for i in keep])
-    view = builder.view()
-    edges = sorted(edge for edge in edges if edge >= 0)
-    view.crossing = [a for a, b in unprinted  # an edge strictly inside the comment
-                     if (i := bisect.bisect_right(edges, a)) < len(edges) and edges[i] < b]
-    return view
+    # the printer drops the comments from the whole note first (``strip_comments``), table blocks apart,
+    # and cuts what is left into pieces: a comment crosses no piece, and neither may this reading
+    blocks = list(table_blocks(note))
+    starts = [start for start, _, _ in blocks]
+    hidden = bytearray(len(note))
+    for a, b in unprinted:
+        i = bisect.bisect_right(starts, a) - 1
+        if i < 0 or a >= blocks[i][1]:  # the two tags of a table are printed with it, and cut off there
+            hidden[a:b] = b"\x01" * (b - a)
+    origin = [i for i, gone in enumerate(hidden) if not gone]
+    stripped = "".join(note[i] for i in origin)
+    for kind, start, end, text in _pieces(stripped):
+        places = [None] * len(text) if start < 0 else origin[start:end]
+        builder.add(text, places)
+    return builder.view()
 
 
 class _Builder:
