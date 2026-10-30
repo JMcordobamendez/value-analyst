@@ -37,3 +37,38 @@ Cada punto: prueba roja primero, un commit pequeño, filas de mutación para la 
 - Mutación: 1 fila `p3-11` nueva (volver a aceptar el 7 sin «de»), KILLED. La fila previa
   «every "de 7" is the template» sigue anclada.
 
+## R1 — los dos mensajes de `--run` en inglés
+
+- Commit: `25e2827`.
+- Prueba: `tests/test_run_cli.py` — `test_the_run_file_must_be_a_json_file` exige que el mensaje empiece
+  por «--run must be a .json file»; `test_a_file_that_is_not_json_is_never_replaced` (3 casos) pasa de
+  «no es un fichero de ejecución» a «is not a valor run file». Rojas con el `cli.py` anterior (4 fallos),
+  verdes con el nuevo.
+- Arreglo: textos del revisor en `_guard_run_path`. 0007 anota la regla: la CLI habla inglés; la nota,
+  las tablas y el PDF, español.
+- Sin fila de mutación (solo cambian dos literales; la prueba los fija).
+
+## T10 N3 — `STRAY` y el mensaje de `table_not_alone`
+
+- Commit: `5955fa8`.
+- Pruebas: tres líneas nuevas en el parametrizado de casi-errores de `tests/test_notes.py`
+  (`{ valor:…}`, `{valor:… sin cierre`, `x <!--valor:line.revenue@2023 120`), y
+  `test_the_table_not_alone_message_says_what_is_checked` (roja antes: el mensaje decía «between blank
+  lines»; además fija que `a\n{{valor-table:…}}\nb` se renderiza).
+- Arreglo: el mensaje dice «a table marker goes alone on its line, with nothing before or after it on
+  that line (no trailing spaces)».
+- Mutación: 5 filas `p3-10` nuevas (quitar `|$`, quitar `re.M`, quitar `\s*` de la llave simple, exigir
+  cierre en la llave simple, volver al mensaje viejo): 5 KILLED.
+
+## `_EMAIL` lineal
+
+- Commit: `b9b4c46`.
+- Pruebas nuevas: `tests/test_redact.py` — equivalencia con `_EMAIL.sub` en 20.000 cadenas aleatorias del
+  alfabeto `a.@-+% b_é` (semilla fija), seis casos conocidos (incluido el dominio voraz
+  `a@b.c.a@b.c`) y una prueba de tiempo (< 0,1 s) con seis entradas hostiles de 20.000 caracteres.
+  Roja antes (la función no existía; el patrón tardaba ~1 s).
+- Arreglo: la versión del revisor (`_redact_emails`: cada `@dominio` una vez y el local hacia atrás sin
+  pasar del último tapado). `_EMAIL` queda como definición/oráculo (lo usa también `test_run_cli`).
+- Etiqueta de mutación: no había filas sobre `src/valor/redact.py`; el módulo nació en la tarea 17 del
+  Plan 1 (`008cad1`), así que uso `task = 17`. 4 filas nuevas, 4 KILLED.
+
