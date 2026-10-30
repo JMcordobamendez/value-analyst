@@ -88,6 +88,7 @@ what the skill reads (`error` for a command that refused, `findings[].code` for 
 | `table_in_comment` | `render-pdf` | an engine table block sits inside `<!-- ... -->`: it would vanish from the report without a word |
 | `unclosed_comment` | `render-pdf` (and `check-note`) | a `<!--` is never closed: the rest of the note would be invisible to a reader |
 | `reserved_marker` | `render-pdf` | the note, or the company, ticker or date of the run, contains the brackets that delimit the PDF marks |
+| `anchor_signed` | `check-note` (rule 2) | a sign (`-`, `−`, `+`, a dash) typed right before an anchored figure, emphasis marks between them or not: it would change the engine's figure on the page, and `check-pdf` compares digits alone, so this is the only gate that sees it. The engine writes the sign itself |
 | `note_not_checked`, `note_changed_since_check`, `run_changed_since_check` | `render-pdf`, `check-pdf` | the gates described above |
 
 Related details of the contract: the verdict format is `valor-pdfcheck/1` (the note check is

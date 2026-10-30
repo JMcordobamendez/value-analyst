@@ -54,7 +54,16 @@ from valor.citations import (
 from valor.notes import ANCHOR
 from valor.printview import View, numeric, printed_view
 from valor.references import CURRENT
-from valor.tokens import YEAR_MAX, YEAR_MIN, Token, allowed_spans, numeric_tokens, parse_number
+from valor.tokens import (
+    MARKS,
+    SIGNS,
+    YEAR_MAX,
+    YEAR_MIN,
+    Token,
+    allowed_spans,
+    numeric_tokens,
+    parse_number,
+)
 
 CHECK_FORMAT = "valor-check/1"
 TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
@@ -548,12 +557,30 @@ def _anchors(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict
         found = check_anchor(run["references"], m[1], m[2], m[3], live.line_of(m.start()), m[3])
         if found:
             result.findings.append(found)
+        elif sign := _sign_before(live.original, m.start()):
+            result.findings.append(Finding(2, "anchor_signed", live.line_of(m.start()), sign + m[3],
+                                           "a sign typed against an engine figure changes it on the page "
+                                           "(and check-pdf compares digits alone): take it out; the "
+                                           "engine writes the sign itself"))
         live.blank(m.start(), m.end())
     for m in STRAY_ANCHOR.finditer(live.live()):
         result.findings.append(Finding(2, "anchor_malformed", live.line_of(m.start()), m[0],
                                        "an anchor that is not <!--valor:id@year-->text<!--/valor--> "
                                        "on one line"))
         live.blank(m.start(), m.end())
+
+
+def _sign_before(text: str, start: int) -> str:
+    """The sign typed right before ``text[start]`` (emphasis and code marks between them are dropped by
+    the printer), or ``""``. The rule of ``numeric_tokens``: a sign stands after something that is not
+    a letter, a digit or ``_`` once NFKC-normalised, so ``2020-`` is a range, not a sign."""
+    at = start
+    while at and text[at - 1] in MARKS:
+        at -= 1
+    if not at or text[at - 1] not in SIGNS:
+        return ""
+    before = unicodedata.normalize("NFKC", text[at - 2]) if at >= 2 else ""
+    return "" if before[-1:].isalnum() or before[-1:] == "_" else text[at - 1]
 
 
 INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")  # `code`: the printer shows what is inside

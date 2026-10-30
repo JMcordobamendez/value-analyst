@@ -374,3 +374,31 @@ def test_a_never_closed_comment_is_reported_once():
 
 def test_a_comment_opening_that_only_appears_once_a_comment_is_gone_is_refused():
     assert "unclosed_comment" in [code for code, _, _ in codes("Hola <!<!-- c -->-- fin\n")]
+
+
+SIGNED = anchored("line.revenue", "2023", "120,0 M USD ✓")
+
+
+@pytest.mark.parametrize("before", ["-", "\u2212", "+", "\u2013", "\u2014", "\\-", "-**", "+_", "-`",
+                                    "fue de -", "(-", "«+"])
+def test_a_sign_typed_against_an_anchor_is_a_finding(before):
+    """The engine writes the sign of its figure: one typed before the anchor changes it on the page,
+    and ``check-pdf`` compares digits alone, so this is the only place that sees it (I1)."""
+    text = f"El beneficio de 2023 fue {before}{SIGNED}."
+    found = [(f.rule, f.code, f.line) for f in check_note(text, run()).findings]
+    assert found == [(2, "anchor_signed", 1)]
+    (finding,) = check_note(text, run()).findings
+    assert finding.token == before.rstrip("*_`")[-1] + "120,0 M USD ✓"
+
+
+@pytest.mark.parametrize("before", ["2020-", "a-", "x\u2212", "\u2122-", "_-", "", " - ", "- ",
+                                    "Ventas: "])
+def test_a_dash_after_a_word_or_a_figure_or_apart_is_not_a_sign(before):
+    """The rule of ``numeric_tokens``: a sign stands after something that is not a letter, a digit or
+    ``_`` (``2020-`` is a range; ``\u2122`` is the letters TM by NFKC), and glued to the figure."""
+    assert check_note(f"Texto {before}{SIGNED}.", run()).ok
+
+
+def test_a_signed_anchor_says_how_to_fix_it():
+    (finding,) = check_note("de -" + SIGNED, run()).findings
+    assert finding.token == "-120,0 M USD ✓" and "engine writes the sign" in finding.message

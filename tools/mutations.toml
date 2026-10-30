@@ -12190,3 +12190,51 @@ old = "WIDE_TABLE_PT = 7"
 new = "WIDE_TABLE_PT = 10"
 tests = ["tests/test_pdf_golden.py"]
 note = "wide tables of real companies no longer fit a landscape page"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        elif sign := _sign_before(live.original, m.start()):'
+new = '        elif False:'
+tests = ["tests/test_notecheck.py"]
+note = "a sign typed against an anchor prints a figure the engine did not give, and no gate sees it (I1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    while at and text[at - 1] in MARKS:'
+new = '    while False:'
+tests = ["tests/test_notecheck.py"]
+note = "a sign written outside the emphasis of an anchor (-**...**) is not seen (I1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    if not at or text[at - 1] not in SIGNS:'
+new = '    if not at or text[at - 1] not in "-":'
+tests = ["tests/test_notecheck.py"]
+note = "only a hyphen is a sign: a minus or a plus typed before an anchor passes (I1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    before = unicodedata.normalize("NFKC", text[at - 2]) if at >= 2 else ""'
+new = '    before = text[at - 2] if at >= 2 else ""'
+tests = ["tests/test_notecheck.py"]
+note = "a dash after a compatibility letter (TM) is read as a sign, unlike numeric_tokens (I1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    return "" if before[-1:].isalnum() or before[-1:] == "_" else text[at - 1]'
+new = '    return "" if before[-1:].isalnum() else text[at - 1]'
+tests = ["tests/test_notecheck.py"]
+note = "a dash after an underscore is read as a sign, unlike numeric_tokens (I1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    return "" if before[-1:].isalnum() or before[-1:] == "_" else text[at - 1]'
+new = '    return "" if before[-1:] == "_" else text[at - 1]'
+tests = ["tests/test_notecheck.py"]
+note = "the dash of a range (2020-) before an anchor is read as a sign (I1)"
