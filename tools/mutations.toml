@@ -3421,7 +3421,7 @@ note = "an omitted line repeats a reason"
 task = 14
 file = "src/valor/report.py"
 old = ''''; '.join(reasons)'''
-new = '", ".join(reasons)'
+new = '''', '.join(reasons)'''
 tests = ["tests/test_report.py"]
 note = "the reasons of an omitted line are not separated as the others"
 
