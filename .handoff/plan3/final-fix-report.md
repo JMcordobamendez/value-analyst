@@ -72,3 +72,24 @@ Cada punto: prueba roja primero, un commit pequeño, filas de mutación para la 
 - Etiqueta de mutación: no había filas sobre `src/valor/redact.py`; el módulo nació en la tarea 17 del
   Plan 1 (`008cad1`), así que uso `task = 17`. 4 filas nuevas, 4 KILLED.
 
+## F7 — la sintaxis del bloque de tabla en un solo módulo hoja
+
+- Commit: `fc82efb`.
+- `src/valor/tablesyntax.py` (no importa nada de valor): `NAME`, `TABLE_OPEN`, `TABLE_CLOSE`,
+  `BLOCK_OPEN`, `BLOCK_CLOSE`, `open_tag`, `close_tag`, `table_blocks`. Lo usan `report` (escribe las
+  etiquetas), `notes` (`TABLE_PLACEHOLDER` con `NAME`, `TABLE_OPEN`), `notecheck`, `pdfreport` y
+  `printview`. `notes.TABLE_BLOCK` desaparece del código y pasa a `tests/test_tablesyntax.py` como oráculo.
+- Comportamiento idéntico, con una diferencia interna: `table_blocks` busca el cierre de cada apertura con
+  un `bisect` sobre los cierres de su nombre en vez de `str.find`. Motivo: dos mutantes de la versión movida
+  (`BLOCK_CLOSE` sin `\n`, `close_tag` mal escrito) hacían que `find` devolviera -1 y el bucle no acabara
+  (pytest muerto con -9, BROKEN). Con el `bisect` no hay camino que no avance.
+- Pruebas: `tests/test_tablesyntax.py` — patrones iguales a los viejos, identidad de los objetos en los cinco
+  módulos, la tabla que escribe `report.table` es un bloque de su nombre, diferencial contra la expresión
+  regular vieja en 20.000 notas aleatorias, seis bordes, y que el módulo es hoja. El diferencial de
+  `test_pdfreport.py` (`pieces`, `strip_comments`) sigue y ahora lee el oráculo de `test_tablesyntax`.
+- Mutación: la fila `p3-10` «a table name with digits (accounts_bs_2) is not a marker» se re-ancla de
+  `notes.TABLE_PLACEHOLDER` a `tablesyntax.NAME` (misma intención; KILLED por `RenderError`, la prueba espera
+  que se renderice). 7 filas `p3-14` nuevas sobre `tablesyntax`, 7 KILLED (assertion).
+- 0007: el párrafo de la sintaxis dice ahora dónde vive y quién la usa.
+- Ninguna fila previa apuntaba al código movido de `table_blocks` (lo comprobé con un script sobre el toml).
+
