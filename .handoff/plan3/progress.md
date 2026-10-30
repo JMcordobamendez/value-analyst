@@ -172,3 +172,10 @@ Local cut-off state:
 - T14 round 2: 11b3092 complete; its re-review was cut, but its partial draft is in task-14-review.md ("Re-revisión ronda 2", Avances 1-3, findings verified but not numbered).
 - Plan-2-level full mutate on ad1972e: exit 0, all rows killed (757 + 39).
 The rest continues in the cloud session, see .handoff/HANDOFF.md on branch feat/plan3-cloud.
+
+## CONTINUATION 2026-10-30 (controller after the move)
+Environment note: this session runs on Josemi's own machine, not a cloud host: the local clone, worktrees and .venv are here and ~/.config/valor/config.toml EXISTS, contrary to HANDOFF.md. Ruling: never read it; every gate runs with HOME and XDG_CONFIG_HOME set to a throwaway folder (~/.cache/va-pt/gate.sh) so no test can reach it — why: the hard rule is "no real config", the premise differs but the rule holds — cost if wrong: none. The same power cuts can reach this session, so pushes stay frequent.
+Ruling: integrate before the T14 fix round, so the fix lands on the final tree; reviews of T12/T14 run on their own frozen worktrees, read-only — why: the cherry-picks do not depend on those reviews and later fixes need the integrated files — cost if wrong: none, order of commits only.
+Integration done: 481155c (all listed cherry-picks, only tools/mutations.toml conflicted, resolved by merge_mutations; 1416 rows, 0 bad).
+Small steps done: c6f761b. pdfreport.strip_comments now pairs through notecheck.comment_spans (one pairing); check-note calls strip_comments for the printer's refusals (table_in_comment, unclosed formed by removal). Both handoff cases pinned. report-tables --run takes snapshots.locked, and makes the run's folder first.
+Ruling: the "one function" is implemented as one pairing primitive in notecheck (pdfreport already imports notecheck, and check-note needs spans, not text), plus check-note calling strip_comments lazily for refusals — why: a top-level import would be a cycle and text alone cannot place findings — cost if wrong: small, one module move.
