@@ -11702,3 +11702,11 @@ old = "    page = build_html(text, run).translate(FILLERS)"
 new = "    page = build_html(text, run)"
 tests = ["tests/test_check_oracle.py"]
 note = "m-11: a Hangul filler is left to the system font, which may draw it with no width"
+
+[[mutation]]
+task = "p3-12"
+file = "src/valor/http.py"
+old = '''    "credentials", "otp"})'''
+new = '''    "credentials"})'''
+tests = ["tests/test_http.py"]
+note = "T12 final m-1: a one-time password in a URL reaches the log"

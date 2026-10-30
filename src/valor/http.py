@@ -72,7 +72,8 @@ _VALUE_END = re.compile(r"[&\s\"']")
 _DECODINGS = 4
 _SECRET_NAMES = frozenset({
     "password", "passwd", "pwd", "secret", "clientsecret", "sig", "signature", "auth", "authorization",
-    "tokenid"})
+    "tokenid", "pass", "pw", "passphrase", "passcode", "jwt", "bearer", "sessionid", "credential",
+    "credentials", "otp"})
 _SECRET_ENDINGS = ("key", "token", "secret", "password", "signature")
 
 # Names that end in ``key`` or ``token`` and are no secret: sort keys and pagination cursors. Only

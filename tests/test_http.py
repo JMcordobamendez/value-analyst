@@ -526,7 +526,8 @@ def test_a_delimiter_encoded_too_many_times_to_be_read_hides_the_rest_of_the_tex
 
 # M-1 of the round-3 review: names of the closed list and endings not pinned by any test.
 @pytest.mark.parametrize("name", ["authorization", "pwd", "passwd", "app_secret", "db_password",
-                                  "AppSecret", "x-db-password"])
+                                  "AppSecret", "x-db-password", "pass", "pw", "passphrase", "passcode",
+                                  "jwt", "bearer", "sessionid", "session_id", "credentials", "otp"])
 def test_the_log_filter_hides_the_other_secret_names(name):
     assert _filtered(f"https://x.test/q?a=1&{name}=SUPERSECRET&b=2") == (
         f"https://x.test/q?a=1&{name}=<redacted>&b=2")
