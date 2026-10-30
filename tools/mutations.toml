@@ -12238,3 +12238,11 @@ old = '    return "" if before[-1:].isalnum() or before[-1:] == "_" else text[at
 new = '    return "" if before[-1:] == "_" else text[at - 1]'
 tests = ["tests/test_notecheck.py"]
 note = "the dash of a range (2020-) before an anchor is read as a sign (I1)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/tokens.py"
+old = 'TEMPLATE_NUMBERS = (r"\bde (7) (?:criterios|pruebas)\b",'
+new = 'TEMPLATE_NUMBERS = (r"\b(?:de )?(7) (?:criterios|pruebas)\b",'
+tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
+note = "«cumple los 7 criterios» frees the 7 though graham.passed says 1 of 7 (I2)"

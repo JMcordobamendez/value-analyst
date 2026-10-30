@@ -107,7 +107,10 @@ def test_a_place_or_an_order_is_not_an_amount_but_only_up_to_two_digits():
     ("El ROCE medio es de 7 %.", ["7"]),
     ("La deuda es de 7 M€.", ["7"]),
     ("El margen subió 15 puntos.", ["15"]),
-    ("Mira 5 empresas y 7 criterios nuevos de Graham.", ["5"]),
+    ("Mira 5 empresas y 7 criterios nuevos de Graham.", ["5", "7"]),  # I2: only «de 7» is the template
+    ("Apple cumple los 7 criterios defensivos de Graham.", ["7"]),  # the engine's count is graham.passed
+    ("Apple supera 7 pruebas de Graham.", ["7"]),
+    ("Cumple 1 de 7 criterios.", ["1"]),  # the denominator is the template, the count is not
     ("Ingresos [4500] M€ y [99].", ["4500", "99"]),  # no footnote has those numbers
     ("La parte 40 % del negocio.", ["40"]),  # a label or a page frees no amount: a unit follows it
     ("En la nota 12 M€ de deuda.", ["12"]), ("Sección 87 %.", ["87"]), ("Apartado 3 mil millones.", ["3"]),

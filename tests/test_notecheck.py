@@ -178,12 +178,14 @@ def test_a_table_the_run_requires_cannot_be_left_out_of_the_note():
 
 def test_dates_pages_years_and_the_template_need_no_source():
     text = ("## 2. Foso\n\nEn 2023, el 22 de octubre de 2026 (2026-10-22), según el 10-K, p. 45.\n"
-            "Cumple los 7 criterios del Graham y las 5 fuentes del foso.\n")
+            "Se mide cada uno de 7 criterios del Graham y las 5 fuentes del foso.\n")
     result = check_note(text, run())
     assert result.ok and result.counts["years"] == 2
 
 
 @pytest.mark.parametrize("text, token", [
+    ("Apple cumple los 7 criterios defensivos de Graham.", "7"),  # I2: the count is graham.passed
+    ("Apple supera 7 pruebas de Graham.", "7"),
     ("Una deuda de 12B USD.", "12"), ("Subió 30bps.", "30"), ("Subió 15pp.", "15"),
     ("Vendió por 250MM.", "250"), ("Pagó $12K.", "12"),
     ("## Ingresos de 394.328 M€ y ROCE 45 % en 10 años", "394.328"),

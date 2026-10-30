@@ -270,8 +270,9 @@ def numeric_tokens(text: str) -> list[Token]:
 # the ten years of the two headings. Each pattern is the exact phrase of the template and its group
 # marks the number alone: «subió 15 puntos» or «un 7 %» are not the template, and a heading that ends
 # in «10 años» frees that 10 and not the other figures of its line. Anything else the template says is
-# a word.
-TEMPLATE_NUMBERS = (r"\bde (7) (?:criterios|pruebas)\b", r"\b(7) (?:criterios|pruebas)\b",
+# a word. The seven of Graham is free only as the denominator of «N de 7 criterios»: «cumple los 7
+# criterios» states a count the engine gives (``graham.passed``), so it needs that reference (I2).
+TEMPLATE_NUMBERS = (r"\bde (7) (?:criterios|pruebas)\b",
                     r"\b(5) fuentes\b", r"\b(15) puntos de Fisher\b",
                     r"(?m)^#{1,6} [^\n]*?\b(10) años\b")
 # The numbers that name a place or an order, not an amount: «Item 1A», «clase 1A», «1.º», «3.er».
