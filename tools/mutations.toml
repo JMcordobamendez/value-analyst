@@ -10970,8 +10970,8 @@ note = "a check result of another format with the right hashes opens the gate"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/cli.py"
-old = "    except (OSError, ValueError, RecursionError):"
-new = "    except OSError:"
+old = "    except (OSError, ValueError, RecursionError):  # not JSON, or nested past what the parser reads\n        result = None"
+new = "    except OSError:  # not JSON, or nested past what the parser reads\n        result = None"
 tests = ["tests/test_render_pdf_cli.py"]
 note = "a check result that is not JSON crashes the gate instead of closing it"
 
