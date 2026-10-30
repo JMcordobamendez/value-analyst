@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from valor import __version__
-from valor.marks import LEGEND
+from valor.marks import LEGEND_ES
 from valor.notecheck import comment_spans, note_hash
 from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN, table_blocks
 from valor.tokens import BLANKS
@@ -328,7 +328,7 @@ def split_summary(text: str) -> tuple[str, str]:
 
 
 def legend_html() -> str:
-    items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in LEGEND.items())
+    items = " · ".join(f"<b>{html.escape(k)}</b> {html.escape(v)}" for k, v in LEGEND_ES.items())
     return f'<div class="legend"><b>{LEGEND_TITLE}</b> {items}</div>'
 
 

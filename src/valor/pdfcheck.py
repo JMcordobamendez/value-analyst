@@ -40,7 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from valor.marks import LEGEND
+from valor.marks import LEGEND_ES
 from valor.pdfmap import Line, PageMap, read_lines, read_page_map
 from valor.pdfreport import FOOTER_PT, HEADING_PT, LEGEND_TITLE, MARGIN_MM, WIDE_COLUMNS, columns_of
 from valor.report import table_base
@@ -52,7 +52,7 @@ MM = 72 / 25.4
 TOLERANCE_PT = 1.0  # rounding of the layout engine, not a licence to overflow
 
 # The legend as the renderer writes it (``pdfreport.legend_html``): a line that only says «Marcas.» is not it.
-LEGEND_LINE = f"{LEGEND_TITLE} " + " · ".join(f"{k} {v}" for k, v in LEGEND.items())
+LEGEND_LINE = f"{LEGEND_TITLE} " + " · ".join(f"{k} {v}" for k, v in LEGEND_ES.items())
 
 
 class PdfCheckError(Exception):

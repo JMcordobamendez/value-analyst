@@ -49,7 +49,7 @@ from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.redact import redact
 from valor.references import build_references
-from valor.report import report_tables, restrict_years
+from valor.report import in_spanish, label_es, report_tables, restrict_years
 from valor.runfile import (
     RUN_FORMAT,
     RunFileError,
@@ -657,7 +657,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                       if args.peers else None)
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
+    accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
     in_force = _overrides_in_force(ctx, company, [*main_entry.facts, *interim])
     tables = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
@@ -704,7 +704,7 @@ def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -
         else:
             continue
         rows.append({"id": o.id, "key": o.key, "line_item": o.line_item,
-                     "line": ctx.chart.line(o.line_item).label,
+                     "line": label_es(o.line_item, ctx.chart.line(o.line_item).label),
                      "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
                      "reason": o.reason, **effect})
     return rows

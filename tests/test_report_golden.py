@@ -114,9 +114,9 @@ def test_apple_cash_from_operations_of_the_quarter_says_it_is_nine_months_less_s
 def test_coca_cola_total_liabilities_and_short_term_debt_say_they_are_computed(report):
     tables = report[0]["KO"]["tables"]
     balance = tables["accounts_bs_1"] + tables["accounts_bs_2"]  # too tall for one page: two parts
-    assert set(footnotes(balance, "| Total liabilities |")) == {"calculada por identidad contable"}
-    assert set(footnotes(balance, "| Total assets |")) == set()
-    debt = footnotes(balance, "| Short-term financial debt |")
+    assert set(footnotes(balance, "| Total pasivo |")) == {"calculada por identidad contable"}
+    assert set(footnotes(balance, "| Total activo |")) == set()
+    debt = footnotes(balance, "| Deuda financiera a corto plazo |")
     assert debt and set(debt) == {"calculada como suma de filas del balance"}
 
 
@@ -303,7 +303,7 @@ def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_
     apple, coca = report[0]["AAPL"], report[0]["KO"]
     assert len(parts_of(apple, "accounts_bs")) == 1  # 29 lines and 3 notes: one page
     first, second = parts_of(coca, "accounts_bs")  # 29 lines and notes that wrap: two
-    assert first.count("\n| ") and "| Total assets |" in first and "| Total assets |" not in second
+    assert first.count("\n| ") and "| Total activo |" in first and "| Total activo |" not in second
     assert "parte 1 de 2" in first.splitlines()[1] and "parte 2 de 2" in second.splitlines()[1]
     restated = parts_of(coca, "restatements")
     assert len(restated) >= 2  # 55 restated figures

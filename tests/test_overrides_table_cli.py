@@ -46,7 +46,7 @@ def test_the_override_in_force_is_listed_with_its_effect_and_its_justification(w
     assert answer["order"][:2] == ["summary_figures", "overrides"] == run["order"][:2]
     table = run["tables"]["overrides"]
     assert answer["tables"]["overrides"] == table
-    assert "| 1 | us-gaap:NoSuchConcept | Revenue | 2019-09-28 a 2023-09-30 | sí | sin efecto [1] " \
+    assert "| 1 | us-gaap:NoSuchConcept | Ingresos | 2019-09-28 a 2023-09-30 | sí | sin efecto [1] " \
            "| Typo \\| in the concept |" in table
     assert "- [1] no figure uses it" in table
 

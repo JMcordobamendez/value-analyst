@@ -56,7 +56,7 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     assert first["markdown"] == "\n\n".join(first["tables"][n] for n in first["order"])
     text = first["tables"]["accounts_is"]
     assert text.startswith("<!-- valor-table:accounts_is -->\n**Cuenta de resultados (millones de USD")
-    assert "| Revenue |" in text
+    assert "| Ingresos |" in text
     assert "latest_note" not in first and "latest_quarter" in first["tables"]
 
 

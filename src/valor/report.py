@@ -10,9 +10,12 @@ there (``—``), with the reason.
 
 from __future__ import annotations
 
+import functools
 import re
+import tomllib
 from collections.abc import Callable, Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
+from importlib import resources
 from typing import Any
 
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
@@ -329,6 +332,26 @@ STATEMENTS = (("accounts_is", "is", "Cuenta de resultados"), ("accounts_bs", "bs
               ("accounts_cf", "cf", "Flujo de caja"))
 SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share count cannot rule out "
                  "a split after the last annual report)")  # the line `valor accounts --table` prints
+
+
+@functools.cache
+def labels_es() -> dict[str, str]:
+    """The Spanish label of every line of the chart (``data/labels_es.toml``): the report is in
+    Spanish, the chart and ``valor accounts`` keep their English labels."""
+    data = tomllib.loads(resources.files("valor.data").joinpath("labels_es.toml").read_text(encoding="utf-8"))
+    return dict(data["labels"])
+
+
+def label_es(line_item: str, label: str) -> str:
+    """The Spanish label of a line of the chart; a line the table does not know keeps ``label``."""
+    return labels_es().get(line_item, label)
+
+
+def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
+    """The accounts with the Spanish label of each line, as the report prints them (``report-tables``
+    calls it; the tables themselves print whatever label a line has)."""
+    return {**accounts, "lines": [{**line, "label": label_es(line["line_item"], line["label"])}
+                                  for line in accounts["lines"]]}
 
 
 def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:

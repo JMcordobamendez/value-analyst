@@ -332,8 +332,8 @@ def test_the_report_tables_are_nineteen_anchored_blocks_and_the_same_every_time(
 def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expects(built):
     tables = built["tables"]["tables"]
     for year in range(2019, 2024):
-        assert cell(tables["accounts_is"], "Revenue", str(year)) == f"{es(APPLE['revenue'][year])} ✓"
-    assert cell(tables["accounts_is"], "Revenue", "2025") == f"{es(APPLE_FY2025['revenue'][2025])} ✓"
+        assert cell(tables["accounts_is"], "Ingresos", str(year)) == f"{es(APPLE['revenue'][year])} ✓"
+    assert cell(tables["accounts_is"], "Ingresos", "2025") == f"{es(APPLE_FY2025['revenue'][2025])} ✓"
     margin = tables["metrics_returns"]
     assert cell(margin, "Margen neto", "2023") == (
         f"{es(D(APPLE['net_profit'][2023]) / D(APPLE['revenue'][2023]) * 100)} % ✓")
