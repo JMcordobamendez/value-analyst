@@ -35,6 +35,7 @@ from golden_tables import (
 import valor.quote as market
 from valor.cli import main
 from valor.fx import parse_ecb
+from valor.report import table_base
 from valor.store import Store
 
 D = Decimal
@@ -317,8 +318,10 @@ def test_the_report_tables_are_nineteen_anchored_blocks_and_the_same_every_time(
     got, again = built["tables"], built["tables_again"]
     assert got == again
     # the second answer was built under another clock: a date or time stamp would differ
-    assert got["order"] == TABLE_NAMES  # the eighteen of every report plus `restatements`
-    assert list(got["tables"]) == TABLE_NAMES
+    # the eighteen of every report plus `restatements`, then the sources a note may cite
+    assert [n for n in got["order"] if table_base(n) != "sources"] == TABLE_NAMES
+    assert got["order"][-1] == "sources"
+    assert list(got["tables"]) == got["order"]
     at = -1
     for name in got["order"]:
         opening, closing = f"<!-- valor-table:{name} -->", f"<!-- /valor-table:{name} -->"

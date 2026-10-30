@@ -12024,8 +12024,8 @@ note = "the overrides come after the accounts, not before them"
 [[mutation]]
 task = "p3-17"
 file = "src/valor/report.py"
-old = "extra, text_columns=range(1, 7),"
-new = "extra,"
+old = "overrides], extra, text_columns=range(1, 7),"
+new = "overrides], extra,"
 tests = ["tests/test_report_overrides.py"]
 note = "the text columns are right-aligned like figures"
 
@@ -12850,3 +12850,43 @@ old = '    return [ASC606_NOTE, read] if reading["method"] == "not_material" els
 new = '    return [read]'
 tests = ["tests/test_basis_reading.py"]
 note = "a reading of no material effect silences the generic warning"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = '    for i in range(len(labels) - 1):'
+new = '    for i in range(1):'
+tests = ["tests/test_sources.py"]
+note = "a subdomain of an excluded host is not excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = '    if why := excluded(parts.hostname or ""):'
+new = '    if why := None:'
+tests = ["tests/test_sources.py"]
+note = "an AI answer engine is stored as a source"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/cli.py"
+old = '        tables = with_sources(registered["tables"], registered.get("documents", []), registered["snapshots"])'
+new = '        tables = registered["tables"]'
+tests = ["tests/test_sources.py", "tests/test_snapshot_cli.py"]
+note = "a new snapshot is not listed in the table of sources"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = '        return "más de 3 años"'
+new = '        return "reciente"'
+tests = ["tests/test_sources.py"]
+note = "an old source is shown as recent"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = '    kept = {name: block for name, block in tables.items() if table_base(name) != "sources"}'
+new = '    kept = dict(tables)'
+tests = ["tests/test_sources.py"]
+note = "the old parts of the table of sources are kept beside the new ones"

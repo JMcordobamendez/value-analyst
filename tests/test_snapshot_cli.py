@@ -54,8 +54,13 @@ def test_the_other_parts_of_the_run_file_are_left_as_they_were(aapl_world, tmp_p
     run, _ = snapshot(aapl_world, tmp_path, "--tier", "C")
     capsys.readouterr()
     after = load_run(run)
-    assert {k: v for k, v in after.items() if k != "snapshots"} == {
-        k: v for k, v in aapl_world.run.items() if k != "snapshots"}
+    assert {k: v for k, v in after.items() if k not in ("snapshots", "tables")} == {
+        k: v for k, v in aapl_world.run.items() if k not in ("snapshots", "tables")}
+    before = aapl_world.run["tables"]
+    assert {k: v for k, v in after["tables"].items() if k != "sources"} == {
+        k: v for k, v in before.items() if k != "sources"}
+    ident = after["snapshots"][0]["id"]  # the table of sources now lists it, with its tier
+    assert f"| {ident} | C |" in after["tables"]["sources"] and ident not in before["sources"]
 
 
 def test_the_same_page_twice_is_one_entry_and_a_changed_page_is_another(aapl_world, tmp_path, capsys):

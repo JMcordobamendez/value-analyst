@@ -12,3 +12,9 @@
 - Aplicada como está escrita. Adaptaciones mínimas: (a) igual que en la Tarea 2, algunas sustituciones se aplicaron sin la línea en blanco final del bloque; (b) las sustituciones de `report.py` y `cli.py` cambian líneas que anclaban seis filas de mutación ajenas (`task = 14`: `crosses_asc606`, `STDEV_NOTE`, `SPLIT_WARNING`, `summary_figures` x2 y `analysis["fiscal_years"]`); se ajustaron sus `old`/`new` a las líneas nuevas (mismo cambio semántico) y se comprobó que las seis siguen KILLED.
 - Pruebas de la tarea: 57 passed. ruff sin salida. Mutaciones p4-3: 7 KILLED (assertion 7, error 0, unknown 0). Anclas: todas exactamente una vez. `git status` limpio tras mutar.
 - Suite completa (VALOR_REQUIRE_GOLDEN=1): 4558 passed in 302.96s.
+
+## Tarea 5: las fuentes excluidas y la tabla `sources`
+
+- Aplicada como está escrita (el bloque «añade al final» de `report.py` se añadió a mano; las sustituciones sin la línea en blanco final, como antes). Adaptación: la tabla `sources` añade una segunda aparición de `extra, text_columns=range(1, 7),` en `report.py`, que dejó ambigua la fila de mutación existente `p3-17`; se acotó su `old` a `overrides], extra, text_columns=range(1, 7),` (mismo efecto; sigue KILLED).
+- Pruebas de la tarea: 172 passed. ruff sin salida. Mutaciones p4-5: 5 KILLED (assertion 5, error 0, unknown 0). Anclas: todas exactamente una vez. `git status` limpio tras mutar.
+- Suite completa: no se corrió en esta tarea (solo tras las Tareas 3 y 6, por tiempo).

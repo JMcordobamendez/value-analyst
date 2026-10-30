@@ -1,0 +1,20 @@
+# Sources a note never quotes (spec, "Qualitative research": "excluded: AI-generated summaries, content
+# farms, and anything presenting itself as fact whose author or date cannot be established"). Only what
+# a host name tells for certain is listed: the answer engines and chat services, whose pages are
+# AI-generated summaries. A content farm or a page without author or date is not known by its host:
+# the skill judges it, and the interrogation attacks it. A subdomain of a listed host is excluded too.
+
+version = "2026.1"
+
+[hosts]
+"chatgpt.com" = "ai_answer_engine"
+"chat.openai.com" = "ai_answer_engine"
+"perplexity.ai" = "ai_answer_engine"
+"gemini.google.com" = "ai_answer_engine"
+"bard.google.com" = "ai_answer_engine"
+"copilot.microsoft.com" = "ai_answer_engine"
+"claude.ai" = "ai_answer_engine"
+"you.com" = "ai_answer_engine"
+"poe.com" = "ai_answer_engine"
+"phind.com" = "ai_answer_engine"
+"character.ai" = "ai_answer_engine"

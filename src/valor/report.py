@@ -34,6 +34,9 @@ TABLE_ORDER = (
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare")
+# The tables of the run file that ``report_tables`` does not make: the sources the note may cite (the
+# run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
+RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")
 
 ASC606_YEAR = 2018
 ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
@@ -934,3 +937,62 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
         built.update(compare_tables(comparison))
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
+
+
+# ---- the sources a note may cite (the run file's, Plan 4) -----------------------------------------
+
+SOURCE_KIND = {"sec_filing": "informe SEC", "html": "web", "pdf": "PDF web"}
+SOURCES_WRAP = 30
+
+
+def _host_of(url: str | None) -> str:
+    from urllib.parse import urlsplit  # only here: the rest of the module needs no URL
+
+    host = (urlsplit(url or "").hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host or NO_VALUE
+
+
+def _age(entry: dict[str, Any]) -> str:
+    if entry.get("stale") is True:
+        return "más de 3 años"
+    if entry.get("stale") is None:
+        return "sin fecha"
+    return "reciente"
+
+
+def _document_row(d: dict[str, Any]) -> Row:
+    kind = SOURCE_KIND.get(d.get("kind"), cell_text(d.get("kind") or NO_VALUE))
+    return lambda notes: [cell_text(d["id"]), "A", kind, cell_text(_host_of(d.get("url"))),
+                          cell_text(d.get("filed") or NO_VALUE), NO_VALUE, "oficial"]
+
+
+def _snapshot_row(s: dict[str, Any]) -> Row:
+    return lambda notes: [cell_text(s["id"]), cell_text(s.get("tier") or NO_VALUE),
+                          SOURCE_KIND.get(s.get("kind"), "web"), cell_text(_host_of(s.get("url"))),
+                          cell_text(s.get("published") or "sin fecha"),
+                          cell_text(s.get("fetched_on") or NO_VALUE), _age(s)]
+
+
+def sources_tables(documents: Sequence[dict[str, Any]],
+                   snapshots: Sequence[dict[str, Any]]) -> dict[str, str]:
+    """Every source a note may cite, with its tier (spec: "Source tiers, shown with every citation"): a
+    citation names the id, and this table says what the id is, its tier, its date and whether it is
+    older than three years. A stored filing is tier A. Nothing if the run has no source at all."""
+    rows = [*map(_document_row, documents), *map(_snapshot_row, snapshots)]
+    if not rows:
+        return {}
+    extra = ["Niveles: A oficial (informes, reguladores, tribunales, registros); B la empresa, sin auditar; "
+             "C independiente; D voz de clientes y empleados, opinión y nunca un hecho. Una cita "
+             "[cita: <id>, <lugar>] se lee con esta tabla"]
+    return paged("sources", "Fuentes citables",
+                 ["Id", "Nivel", "Tipo", "Dirección", "Publicada", "Descargada", "Antigüedad"],
+                 rows, extra, text_columns=range(1, 7), wrap=SOURCES_WRAP)
+
+
+def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
+                 snapshots: Sequence[dict[str, Any]]) -> dict[str, str]:
+    """The tables of a run with its ``sources`` made again (the old parts dropped), in run order."""
+    kept = {name: block for name, block in tables.items() if table_base(name) != "sources"}
+    kept.update(sources_tables(documents, snapshots))
+    rank = {base: i for i, base in enumerate(RUN_ORDER)}
+    return dict(sorted(kept.items(), key=lambda item: rank.get(table_base(item[0]), len(rank))))

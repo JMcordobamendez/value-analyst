@@ -51,7 +51,7 @@ from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.redact import redact
 from valor.references import build_references
-from valor.report import in_spanish, label_es, report_tables, restrict_years
+from valor.report import in_spanish, label_es, report_tables, restrict_years, with_sources
 from valor.runfile import (
     RUN_FORMAT,
     RunFileError,
@@ -702,16 +702,17 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
         analysis["asc606"] = accounts["asc606"] = asc606
     in_force = _overrides_in_force(ctx, company, [*main_entry.facts, *interim])
-    tables = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
-    out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
-                           "markdown": "\n\n".join(tables.values())}
-    if not recent["available"]:
-        out["latest_note"] = recent["note"]
+    documents = document_entries(ctx.store.documents(company.company_id))
+    made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
+    tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
+    run_path = None
     if args.run:
-        path = Path(args.run)
+        path = run_path = Path(args.run)
         path.parent.mkdir(parents=True, exist_ok=True)
         with locked(path):  # a `valor snapshot` at the same time must not lose its entry
             _guard_run_path(path, company)
+            kept = snapshots_of(path)
+            tables = with_sources(made, documents, kept)
             write_json(path, build_run(
                 company=company.name, ticker=company.ticker, company_id=company.company_id,
                 as_of=today.isoformat(),
@@ -719,12 +720,16 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                         "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
                 order=list(tables), tables=tables,
                 references=build_references(analysis, accounts, defensive, recent),
-                documents=document_entries(ctx.store.documents(company.company_id)),
-                snapshots=snapshots_of(path),
+                documents=documents, snapshots=kept,
                 engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}",
                 judgements={"overrides": in_force, "restatements": restated_figures(accounts),
                             "basis_readings": readings}))
-        out["run"] = str(path)
+    out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
+                           "markdown": "\n\n".join(tables.values())}
+    if not recent["available"]:
+        out["latest_note"] = recent["note"]
+    if run_path is not None:
+        out["run"] = str(run_path)
     _emit(out)
 
 
@@ -830,6 +835,8 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
     with locked(run_path):  # read again under the lock: a download takes a while
         registered = register(load_run(run_path), entry)
+        tables = with_sources(registered["tables"], registered.get("documents", []), registered["snapshots"])
+        registered = {**registered, "tables": tables, "order": list(tables)}
         write_json(run_path, registered)
     _emit({**next(s for s in registered["snapshots"] if s["id"] == entry["id"]), "run": str(run_path)})
 

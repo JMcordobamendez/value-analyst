@@ -11,14 +11,17 @@ text (a paywall, a page built by scripts, a scan) is refused: it can be linked, 
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import re
+import tomllib
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
+from importlib import resources
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -79,7 +82,26 @@ def check_url(url: str) -> str:
         raise SnapshotError("snapshot_url", "the URL is not an http(s) URL with a host")
     if parts.username is not None or parts.password is not None:
         raise SnapshotError("snapshot_url", "the URL carries a user name or password: leave them out")
+    if why := excluded(parts.hostname or ""):
+        raise SnapshotError("snapshot_excluded", f"{parts.hostname} is an excluded source ({why}): an "
+                            "AI-generated summary is never a source; find the page it summarises")
     return redact_url_secrets(url, allow=BENIGN_PARAMETERS)
+
+
+@functools.cache
+def excluded_hosts() -> dict[str, str]:
+    """``host -> reason`` of ``data/excluded_sources.toml``."""
+    text = resources.files("valor.data").joinpath("excluded_sources.toml").read_text(encoding="utf-8")
+    return dict(tomllib.loads(text)["hosts"])
+
+
+def excluded(host: str) -> str | None:
+    """Why a host is never a source (it, or a domain it belongs to, is listed), or ``None``."""
+    labels = host.lower().rstrip(".").split(".")
+    for i in range(len(labels) - 1):
+        if (why := excluded_hosts().get(".".join(labels[i:]))) is not None:
+            return why
+    return None
 
 
 def parse_published(text: str | None) -> date | None:

@@ -50,8 +50,9 @@ def test_report_tables_gives_every_table_in_order_and_the_same_bytes_twice(capsy
     assert code == 0 and first == second
     # `restatements` exists only if some figure was restated: it may or may not be there; `overrides`
     # only if one is in force (none here)
-    assert [n for n in first["order"] if n != "restatements"] == [
+    assert [n for n in first["order"] if n not in ("restatements", "sources")] == [
         n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
+    assert first["order"][-1] == "sources"  # the filing it stored, which a note may cite
     assert first["company"] == "Acme Corp"
     assert first["markdown"] == "\n\n".join(first["tables"][n] for n in first["order"])
     text = first["tables"]["accounts_is"]
@@ -78,7 +79,7 @@ def test_the_tables_are_the_figures_the_other_commands_print(capsys, env):
 def test_the_peers_add_the_comparison_and_say_who_is_not_covered(capsys, env):
     fetched(capsys, env)
     _, out = run(capsys, env, "report-tables", "ACME", "--peers", "NOPE")
-    assert out["order"][-1] == "compare"
+    assert out["order"][-2:] == ["compare", "sources"]
     assert "- No cubierta: NOPE (not_fetched:" in out["tables"]["compare"]
     assert "| Ventas |" in out["tables"]["compare"]
 
