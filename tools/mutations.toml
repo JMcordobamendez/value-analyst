@@ -6977,9 +6977,9 @@ note = "the later levels of an id have no digits (avg.roce.last5)"
 
 [[mutation]]
 task = "p3-10"
-file = "src/valor/notes.py"
-old = "TABLE_PLACEHOLDER = re.compile(r\"\\{\\{valor-table:([a-z0-9_]+)\\}\\}\")"
-new = "TABLE_PLACEHOLDER = re.compile(r\"\\{\\{valor-table:([a-z_]+)\\}\\}\")"
+file = "src/valor/tablesyntax.py"
+old = 'NAME = r"[a-z0-9_]+"'
+new = 'NAME = r"[a-z_]+"'
 tests = ["tests/test_notes.py"]
 note = "a table name with digits (accounts_bs_2) is not a marker"
 
@@ -12318,3 +12318,59 @@ old = '_LOCAL = re.compile(r"[\w.+%-]")'
 new = '_LOCAL = re.compile(r"[\w]")'
 tests = ["tests/test_redact.py"]
 note = "a local part with a dot or a plus is hidden only in part"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/tablesyntax.py"
+old = '        at = bisect.bisect_left(starts, opening.end())  # its first closing after it: one search'
+new = '        at = bisect.bisect_left(starts, opening.start())  # its first closing after it: one search'
+tests = ["tests/test_tablesyntax.py"]
+note = "an opening and a closing tag on two lines with nothing between them make a block (F7)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/tablesyntax.py"
+old = '            pos = opening.start() + 1'
+new = '            pos = opening.end() + 1'
+tests = ["tests/test_tablesyntax.py"]
+note = "after an opening that closes nothing, the next line's opening is skipped (F7)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/tablesyntax.py"
+old = '        yield opening.start(), ends[at], opening[1]'
+new = '        yield opening.start(), starts[at], opening[1]'
+tests = ["tests/test_tablesyntax.py"]
+note = "a block ends before its closing tag, which is printed as text (F7)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/tablesyntax.py"
+old = 'BLOCK_OPEN = re.compile(TABLE_OPEN.pattern + "\n")'
+new = 'BLOCK_OPEN = re.compile(TABLE_OPEN.pattern)'
+tests = ["tests/test_tablesyntax.py"]
+note = "an opening tag with text after it on its line opens a block (F7)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/tablesyntax.py"
+old = 'BLOCK_CLOSE = re.compile("\n" + TABLE_CLOSE.pattern)'
+new = 'BLOCK_CLOSE = re.compile(TABLE_CLOSE.pattern)'
+tests = ["tests/test_tablesyntax.py"]
+note = "a closing tag in mid line counts as the last closing of its name (F7)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/tablesyntax.py"
+old = '    return f"<!-- /valor-table:{name} -->"'
+new = '    return f"<!-- /valor-table: {name} -->"'
+tests = ["tests/test_tablesyntax.py", "tests/test_report.py"]
+note = "the engine writes a closing tag that no reader takes for one (F7)"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/tablesyntax.py"
+old = '    return f"<!-- valor-table:{name} -->"'
+new = '    return f"<!--valor-table:{name} -->"'
+tests = ["tests/test_tablesyntax.py", "tests/test_report.py"]
+note = "the engine writes an opening tag that no reader takes for one (F7)"

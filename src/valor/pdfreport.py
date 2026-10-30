@@ -1,12 +1,12 @@
 """The PDF report: the checked note, printed (spec, "PDF report").
 
 ``render_pdf(text, run)`` turns the note into HTML with a fixed stylesheet and prints it with
-WeasyPrint (decision 0004). What the spec asks of the page is built in, and ``check-pdf`` (tarea 15)
-reads it back:
+WeasyPrint (decision 0004). What the spec asks of the page is built in, and ``check-pdf`` reads it
+back:
 
 * the first section of the note, «Resumen», is the summary: pages 1-2, followed by a page break, with
   the marks legend at its end; the rest of the report starts on a fresh page;
-* every engine table (the block between ``<!-- valor-table:NAME -->`` and its closing comment) is one
+* every engine table (a block of ``tablesyntax``: ``<!-- valor-table:NAME -->`` to its closing tag) is one
   ``div.tbl`` with its caption and footnotes, never broken across pages (``break-inside: avoid``);
   the engine already cut the ones that would not fit a page (``report.BLOCK_BUDGET``);
 * a table of ``WIDE_COLUMNS`` columns or more (the ten-year tables) goes on landscape pages, with the
@@ -23,7 +23,6 @@ from __future__ import annotations
 import html
 import re
 from bisect import bisect_left
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -31,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 from valor import __version__
 from valor.marks import LEGEND
 from valor.notecheck import comment_spans, note_hash
+from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN, table_blocks
 from valor.tokens import BLANKS
 
 if TYPE_CHECKING:
@@ -52,10 +52,6 @@ MARKER = re.compile(r"⟦([TS]):([a-z0-9_]+):(start|end)⟧")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")  # a backtick fence carries no backtick in its info
 HEADING_OPEN = re.compile(r"(#{1,6})[ \t]+")
 HEADING_ELEMENT = re.compile(r"<h([1-6])>.*?</h\1>", re.S)
-TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
-BLOCK_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n")
-BLOCK_CLOSE = re.compile(r"\n<!-- /valor-table:([a-z0-9_]+) -->")
-TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
 
 
 class PdfError(Exception):
@@ -142,25 +138,6 @@ def url_fetcher():
             return super().fetch(url, headers)
 
     return FontsOnly(allowed_protocols=("file",))
-
-
-def table_blocks(text: str) -> Iterator[tuple[int, int, str]]:
-    """``(start, end, name)`` of each engine table block, in order: what ``notes.TABLE_BLOCK`` finds
-    (an opening comment, the lines of the table, the closing comment of the same name), in time
-    proportional to the note: a block is looked for only where its closing comment exists."""
-    last_close: dict[str, int] = {}
-    for close in BLOCK_CLOSE.finditer(text):
-        last_close[close[1]] = close.start()
-    pos = 0
-    while opening := BLOCK_OPEN.search(text, pos):
-        name = opening[1]
-        if last_close.get(name, -1) < opening.end():  # nothing closes it: not a block
-            pos = opening.start() + 1
-            continue
-        closing = f"\n<!-- /valor-table:{name} -->"
-        end = text.find(closing, opening.end()) + len(closing)
-        yield opening.start(), end, name
-        pos = end
 
 
 def strip_comments(text: str) -> str:

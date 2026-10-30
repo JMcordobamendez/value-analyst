@@ -18,6 +18,7 @@ from typing import Any
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
 from valor.marks import BASIS_UNKNOWN, mark_of
 from valor.model import Status
+from valor.tablesyntax import close_tag, open_tag
 
 MILLION = Decimal(1_000_000)
 PERCENT = Decimal("0.01")  # a fraction is shown as a percentage by dividing by it
@@ -167,14 +168,14 @@ def table(name: str, caption: str, header: Sequence[str], rows: Iterable[Sequenc
     """The first column and the ``text_columns`` (by index) are left-aligned (``---``); every
     other column holds figures and is right-aligned (``---:``)."""
     aligns = ["---" if i == 0 or i in text_columns else "---:" for i in range(len(header))]
-    out = [f"<!-- valor-table:{name} -->", f"**{caption}**", "",
+    out = [open_tag(name), f"**{caption}**", "",
            "| " + " | ".join(header) + " |", "|" + "|".join(aligns) + "|"]
     out += ["| " + " | ".join(row) + " |" for row in rows]
     if notes.items or extra:
         out.append("")
         out += [f"- [{i}] {text}" for i, text in enumerate(notes.items, start=1)]
         out += [f"- {text}" for text in extra]
-    out.append(f"<!-- /valor-table:{name} -->")
+    out.append(close_tag(name))
     return "\n".join(out)
 
 

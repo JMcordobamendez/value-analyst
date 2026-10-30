@@ -99,8 +99,14 @@ printed as blanks. Languages: the command line speaks English (every `message` o
 finding, which Plan 4 reads as text, and the codes); the note, the engine's tables and the PDF are in
 Spanish.
 
-Table-block syntax is defined once, in `notes.TABLE_BLOCK`, and mirrored by the parsers in `notecheck`
-and `pdfreport`; a change to it has to be made in the three places (the tests of each seed it).
+Table-block syntax is defined once, in the leaf module `valor/tablesyntax.py` (it imports nothing of
+valor, because `report` cannot import `notes`): the name pattern `NAME`, the tags `TABLE_OPEN` /
+`TABLE_CLOSE` (and `BLOCK_OPEN` / `BLOCK_CLOSE`, the same tags at the end and the start of a line),
+`open_tag` / `close_tag`, and `table_blocks`, which finds each block: an opening tag that ends its line,
+the lines of the table, and the first closing tag of the same name that starts a line. `report` writes
+the tags with it, `render-note` (also its `{{valor-table:NAME}}` placeholder), `check-note`, the
+printer and the printed view read them from it. `tests/test_tablesyntax.py` keeps the regular
+expression the syntax was first written as as its oracle.
 
 ## Known safe residues
 

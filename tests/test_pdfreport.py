@@ -465,7 +465,7 @@ def test_a_hostile_note_does_not_take_quadratic_time():
 
 
 def _old_blocks(text):
-    from valor.notes import TABLE_BLOCK
+    from test_tablesyntax import TABLE_BLOCK  # the regular expression the syntax was first written as
     return [(m.start(), m.end(), m[1]) for m in TABLE_BLOCK.finditer(text)]
 
 

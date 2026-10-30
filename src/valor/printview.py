@@ -29,6 +29,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from valor.tablesyntax import table_blocks
 from valor.tokens import SIGNS, numeric_tokens
 
 TAG0 = 0xE000  # the private use area of the BMP, U+E000-U+F8FF
@@ -225,7 +226,7 @@ def _pieces(note: str) -> list[tuple[str, int, int, str]]:
 def printed_view(note: str, unprinted: list[tuple[int, int]], probes: Iterable[int] = ()) -> View:
     """The view of ``note`` that the PDF prints (see the module). ``unprinted``: the comments, paired
     as the printer pairs them; ``probes``: places of the note to tell whether the page shows."""
-    from valor.pdfreport import _md, table_blocks
+    from valor.pdfreport import _md
 
     builder = _Builder(_md(), _Lines(note), sorted(set(probes)))
     # the printer drops the comments from the whole note first (``strip_comments``), table blocks apart,

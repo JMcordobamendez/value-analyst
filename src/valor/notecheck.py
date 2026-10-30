@@ -54,6 +54,7 @@ from valor.citations import (
 from valor.notes import ANCHOR
 from valor.printview import View, numeric, printed_view
 from valor.references import CURRENT
+from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN
 from valor.tokens import (
     MARKS,
     SIGNS,
@@ -66,8 +67,6 @@ from valor.tokens import (
 )
 
 CHECK_FORMAT = "valor-check/1"
-TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
-TABLE_CLOSE = re.compile(r"<!-- /valor-table:([a-z0-9_]+) -->")
 STRAY_ANCHOR = re.compile(r"<!--/?valor:?[^>]*-->")
 PLACEHOLDER = re.compile(r"\{\{\s*valor[^}\n]*\}?\}?")
 EXTERNAL = "[externa, no verificada:"  # closed by the first ] of its line

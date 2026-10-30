@@ -6,7 +6,8 @@ A note is Markdown written in Spanish. The engine's figures never appear in it a
   ``<!--valor:<id>@<FY>-->383.285,0 M USD ✓<!--/valor-->``: the text is the engine's, the comment
   is the invisible anchor ``check-note`` reads back (which line, which year);
 * ``{{valor-table:<name>}}`` becomes the table of the run, with its own anchors
-  (``<!-- valor-table:<name> -->`` ... ``<!-- /valor-table:<name> -->``).
+  (``<!-- valor-table:<name> -->`` ... ``<!-- /valor-table:<name> -->``; the syntax is
+  ``tablesyntax``'s).
 
 Rendering again is harmless: an anchor already there is refreshed from the run, a table already
 pasted is left as it is (``check-note`` compares it byte for byte).
@@ -19,17 +20,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from valor.references import RefError, resolve
+from valor.tablesyntax import NAME as TABLE_NAME
+from valor.tablesyntax import TABLE_OPEN
 
 ID = r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*"
 REFERENCE = re.compile(r"(?<!\{)\{\{valor:(" + ID + r")(?::(\d{4}))?\}\}(?!\})")
-TABLE_PLACEHOLDER = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
+TABLE_PLACEHOLDER = re.compile(r"\{\{valor-table:(" + TABLE_NAME + r")\}\}")
 # The text of an anchor holds no comment: it ends at the first <!--, which is its closing tag or not an
 # anchor at all; and a long line of unclosed anchors costs what its length costs.
 ANCHOR = re.compile(r"<!--valor:(" + ID + r")(?:@(\d{4}))?-->((?:(?!<!--).)*?)<!--/valor-->")
 ANCHOR_OPEN = "<!--valor:{id}{at}-->"
 ANCHOR_CLOSE = "<!--/valor-->"
-TABLE_BLOCK = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->\n.*?\n<!-- /valor-table:\1 -->", re.S)
-TABLE_OPEN = re.compile(r"<!-- valor-table:([a-z0-9_]+) -->")
 # anything that looks like a placeholder or an anchor, however badly typed: braces, case, no close
 STRAY = re.compile(r"\{\{+\s*valor[^}\n]*\}*|\{\s*valor[^}\n]*\}*|\{\{|\}\}"
                    r"|<!--/?valor[^\n]*?(?:-->|$)", re.I | re.M)
