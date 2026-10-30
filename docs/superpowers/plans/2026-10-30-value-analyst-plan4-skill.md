@@ -3416,3 +3416,2901 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 Esperado: ningún `failed` y `ruff` sin salida.
 
+
+### Task 7: El registro del interrogatorio (I): forma, topes, anclas y preguntas obligatorias
+
+La spec describe el interrogatorio entero y lo que se guarda («saved as `<note>.interrogation.json`»), pero no la forma del registro; sin forma no hay regla que el motor pueda comprobar. Esta tarea la define (`valor-interrogation/1`) y comprueba todo lo que no depende de las respuestas: tres auditores en tres modelos con su tesis contraria en dos o tres frases, cada pregunta con su tipo, sus autores y un ancla que está en la nota interrogada, los topes de la spec por auditor (diez preguntas, dos *dato*), una pregunta obligatoria por cada juicio de la corrida hecha por el auditor al que le toca, y ninguna cifra en un texto libre. La Task 8 comprueba las respuestas; la 9 escribe la sección 11.
+
+Decisiones fuera de la spec:
+
+1. **Los textos libres del registro no llevan cifras** (`digits_in_text`, también un `²` que el PDF imprimiría como 2). La sección 11 será una tabla del motor, y `check-note` da por buenas, byte a byte, las cifras de una tabla del motor: una cifra tecleada en una respuesta o una tesis entraría en el PDF sin que nadie la comprobara. La cifra va en la prueba (`{"kind": "valor", …}`).
+2. **La nota que leyeron los auditores se guarda aparte** (`<nota>.audited.md`) y el registro lleva su hash; cada ancla tiene que estar en ella (sin contar espacios ni mayúsculas). Así una pregunta sobre una frase que la respuesta corrigió sigue anclada a lo que se preguntó.
+3. **Una pregunta fusionada cuenta para cada uno de sus autores**: fusionar no sirve para saltarse el tope.
+4. **El turno de las obligatorias es el orden de `judgements`:** los overrides por id y luego las lecturas por id; la primera le toca al primer auditor, la segunda al segundo, y así. La pregunta obligatoria la hace ese auditor solo y no cuenta en su tope.
+5. **La tesis tiene dos o tres frases**, contadas por su puntuación final; es lo que la spec pide y lo que cabe en una línea del resumen.
+
+**Files:**
+- Create: `src/valor/interrogation.py`, `tests/interrogation_support.py`, `tests/test_interrogation_record.py`
+- Modify: `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `runfile.judgements_of` (Task 1); el mundo `aapl_world`.
+- Produces: `valor.interrogation`: `FORMAT`, `AUDITORS = 3`, `MAX_QUESTIONS = 10`, `MAX_DATO = 2`, `MAX_ROUNDS = 2`, `THESIS_SENTENCES`, `TYPES`, `OUTCOMES`, `VERDICTS`, `MANDATORY_KINDS`, `READ_ONLY`, `Problem(code, where, message)`, `RecordError(code)`, `record_path(note)`, `audited_path(note)`, `load_record(path)`, `has_figures(text)`, `mandatory_items(run)`, `check_structure(record, run, audited) -> list[Problem]`. En las pruebas, `interrogation_support`: `AUDITED`, `THESES`, `sha`, `question`, `backed`, `record`, `run_with`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Fichero `tests/interrogation_support.py`:
+
+````python
+"""A record of the interrogation that keeps every rule, to be broken one rule at a time by the tests."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+
+AUDITED = """# Apple (AAPL)
+
+## Resumen
+
+Las ventas de 2023 fueron <!--valor:line.revenue@2023-->383.285,0 M USD ✓<!--/valor-->.
+
+## 6. Fosos (Dorsey)
+
+Apple tiene un foso amplio por su marca.
+
+## 10. Lo que no sé
+
+La cuota de mercado en servicios no la sé.
+"""
+THESES = {
+    "A": "El foso es estrecho, no amplio. La marca no impide que los clientes cambien.",
+    "B": "Las ventas están en su pico del ciclo. La caída de un año lo anuncia.",
+    "C": "El balance esconde obligaciones. Las compras de acciones se financian con deuda.",
+}
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def question(qid: str, askers: list[str], *, qtype: str = "juicio",
+             anchor: str = "un foso amplio por su marca", mandatory: dict | None = None,
+             rounds: list[dict] | None = None, withdrawn: str | None = None) -> dict:
+    return {"id": qid, "askers": askers, "type": qtype, "anchor": anchor,
+            "text": "¿Qué prueba sostiene el foso amplio y qué cifra lo contradiría?", "mandatory": mandatory,
+            "withdrawn": withdrawn,
+            "rounds": rounds if rounds is not None else [backed()]}
+
+
+def backed(outcome: str = "sostenida", verdict: str | None = "respaldada", **extra) -> dict:
+    return {"outcome": outcome, "answer": "La cifra de ventas del motor lo muestra.",
+            "evidence": [{"kind": "valor", "ref": "line.revenue", "year": "2023"}], "change": None,
+            "positions": None, "verdict": verdict, "reason": None, **extra}
+
+
+def record(audited: str = AUDITED, questions: list[dict] | None = None) -> dict:
+    return {"format": "valor-interrogation/1", "audited_note_sha256": sha(audited),
+            "auditors": [{"id": a, "model": m, "thesis": THESES[a]}
+                         for a, m in (("A", "sonnet"), ("B", "opus"), ("C", "fable"))],
+            "questions": questions if questions is not None else [question("q1", ["A"])]}
+
+
+def run_with(world_run: dict, overrides=(), readings=()) -> dict:
+    """The run of the world with judgements of its own (the frozen Apple has none)."""
+    run = copy.deepcopy(world_run)
+    run["judgements"] = {"overrides": [{"id": i, "effect": "applied"} for i in overrides],
+                         "restatements": [], "basis_readings": [{"id": i} for i in readings]}
+    return run
+````
+
+Fichero `tests/test_interrogation_record.py`:
+
+````python
+"""The record of the interrogation keeps the rules of the spec, or says which one it breaks (Task 7)."""
+
+import pytest
+from interrogation_support import AUDITED, question, record, run_with
+
+from valor.interrogation import (
+    MAX_DATO,
+    MAX_QUESTIONS,
+    audited_path,
+    check_structure,
+    mandatory_items,
+    record_path,
+)
+
+
+def codes(rec, run, audited=AUDITED):
+    return [p.code for p in check_structure(rec, run, audited)]
+
+
+def test_a_record_that_keeps_the_rules_has_no_problem(aapl_world):
+    assert codes(record(), aapl_world.run) == []
+
+
+def test_the_record_and_the_audited_copy_sit_beside_the_note(tmp_path):
+    note = tmp_path / "Apple (AAPL) 2026-10-22.md"
+    assert record_path(note).name == "Apple (AAPL) 2026-10-22.interrogation.json"
+    assert audited_path(note).name == "Apple (AAPL) 2026-10-22.audited.md"
+    assert record_path(tmp_path / "Apple Inc. 2026").name == "Apple Inc. 2026.interrogation.json"
+
+
+@pytest.mark.parametrize("change, code", [
+    (lambda r: r["auditors"].pop(), "auditors_count"),
+    (lambda r: r["auditors"][2].update(model="opus"), "auditor_models"),
+    (lambda r: r["auditors"][1].update(id="A"), "auditor_id"),
+    (lambda r: r["auditors"][0].update(thesis="Una sola frase."), "thesis_length"),
+    (lambda r: r["auditors"][0].update(thesis="Una. Dos. Tres. Cuatro."), "thesis_length"),
+    (lambda r: r.update(audited_note_sha256="0" * 64), "audited_note_changed"),
+    (lambda r: r["questions"][0].update(type="opinion"), "question_type"),
+    (lambda r: r["questions"][0].update(askers=["Z"]), "question_askers"),
+    (lambda r: r["questions"][0].update(askers=[]), "question_askers"),
+    (lambda r: r["questions"][0].update(text=" "), "question_text"),
+    (lambda r: r["questions"][0].update(anchor="un foso estrecho"), "anchor_not_in_note"),
+    (lambda r: r["questions"][0].update(rounds=[]), "rounds_missing"),
+    (lambda r: r["questions"].append(dict(r["questions"][0])), "question_id"),
+    (lambda r: r["questions"][0].update(mandatory={"kind": "concept", "id": 1}), "mandatory_unknown"),
+])
+def test_a_record_that_breaks_a_rule_says_which(aapl_world, change, code):
+    rec = record()
+    change(rec)
+    assert code in codes(rec, aapl_world.run)
+
+
+def test_the_anchor_is_found_whatever_its_line_breaks_and_case():
+    rec = record(questions=[question("q1", ["A"], anchor="Apple  tiene un\nFOSO amplio")])
+    assert codes(rec, {"judgements": {}}) == []
+
+
+def test_without_the_audited_copy_nothing_can_be_anchored(aapl_world):
+    assert "audited_note_missing" in codes(record(), aapl_world.run, audited=None)
+
+
+def test_each_auditor_asks_at_most_ten_questions_and_two_of_type_dato(aapl_world):
+    ten = [question(f"q{i}", ["A"]) for i in range(MAX_QUESTIONS)]
+    assert codes(record(questions=ten), aapl_world.run) == []
+    assert codes(record(questions=[*ten, question("qx", ["A"])]), aapl_world.run) == ["too_many_questions"]
+    datos = [question(f"d{i}", ["B"], qtype="dato") for i in range(MAX_DATO + 1)]
+    assert codes(record(questions=datos), aapl_world.run) == ["too_many_dato"]
+    # a question merged from two auditors counts for both of them
+    merged = [question(f"m{i}", ["A", "B"]) for i in range(MAX_QUESTIONS)] + [question("b", ["B"])]
+    assert codes(record(questions=merged), aapl_world.run) == ["too_many_questions"]
+
+
+def test_every_override_and_reading_has_its_mandatory_question_from_the_rotating_auditor(aapl_world):
+    run = run_with(aapl_world.run, overrides=(4, 2), readings=(1,))
+    assert mandatory_items(run) == [("override", 2), ("override", 4), ("basis_reading", 1)]
+    ten = [question(f"q{i}", ["A"]) for i in range(MAX_QUESTIONS)]  # the cap is full: they are outside it
+    asked = [question("o2", ["A"], mandatory={"kind": "override", "id": 2}),
+             question("o4", ["B"], mandatory={"kind": "override", "id": 4}),
+             question("r1", ["C"], mandatory={"kind": "basis_reading", "id": 1})]
+    assert codes(record(questions=[*ten, *asked]), run) == []
+    assert codes(record(questions=[*ten, *asked[:2]]), run) == ["mandatory_missing"]
+    wrong = [asked[0], {**asked[1], "askers": ["A"]}, asked[2]]
+    assert codes(record(questions=wrong), run) == ["mandatory_asker"]
+    assert codes(record(questions=[*asked, {**asked[0], "id": "o2bis"}]), run) == ["mandatory_duplicate"]
+
+
+def test_free_text_carries_no_figures(aapl_world):
+    for change in (lambda q: q.update(text="¿Por qué crecen un 8 %?"),
+                   lambda q: q["rounds"][0].update(answer="Subieron a 383.285"),
+                   lambda q: q.update(withdrawn="La cuota de ½ del mercado"),  # NFKC: 1⁄2
+                   lambda q: q["rounds"][0].update(positions={"nota": "a", "contraria": "b en 2023"})):
+        rec = record()
+        change(rec["questions"][0])
+        assert codes(rec, aapl_world.run) == ["digits_in_text"]
+    rec = record()
+    rec["auditors"][1]["thesis"] = "El pico fue en 2022. Lo anuncia la caída."
+    assert codes(rec, aapl_world.run) == ["digits_in_text"]
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_interrogation_record.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.interrogation'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/interrogation.py`:
+
+````python
+"""The record of the interrogation (``<note>.interrogation.json``) and its rules (spec, "Interrogation").
+
+Three auditors on three models ask; the analyst answers each question with one of four outcomes; a
+neutral judge rules on each answer; a ruling of «no respaldada» gets one more round, and a second one
+makes the claim «no lo sé». Every mapping override and every reading of a basis change in the run is a
+mandatory question, outside the cap, asked by the auditor whose turn it is. The engine does not ask,
+answer or judge: it checks that the record keeps the rules, verifies the evidence each answer names
+against the run (a figure of the run, a quotation in the cited place, the saved output of a read-only
+command) and computes the outcome of each question from its rounds, so nobody types it. The section
+11 of the note is then a table of the engine (``interrogation_tables``), which ``check-note`` compares
+byte for byte; that is why the free text of the record carries no figures.
+
+The record::
+
+    {"format": "valor-interrogation/1", "audited_note_sha256": "<hash of <note>.audited.md>",
+     "auditors": [{"id": "A", "model": "sonnet", "thesis": "Two or three sentences."}, ...],
+     "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "<text of the note>",
+                    "text": "...", "mandatory": null | {"kind": "override", "id": 1},
+                    "withdrawn": null | "<what goes to section 10>",
+                    "rounds": [{"outcome": "sostenida", "answer": "...",
+                                "evidence": [{"kind": "valor", "ref": "line.revenue", "year": "2023"},
+                                             {"kind": "cita", "quote": "...", "source": "<id>",
+                                              "locator": "Item 7"},
+                                             {"kind": "command", "argv": ["valor", "gaps", "AAPL"],
+                                              "output": "evidence/q1.json", "sha256": "<hash>"}],
+                                "change": null, "positions": null | {"nota": "...", "contraria": "..."},
+                                "verdict": "respaldada", "reason": null}]}]}
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from valor.runfile import judgements_of
+
+FORMAT = "valor-interrogation/1"
+AUDITORS = 3
+MAX_QUESTIONS = 10  # spec: «at most 10 questions»
+MAX_DATO = 2  # spec: «at most 2 of them dato»
+MAX_ROUNDS = 2  # spec: «No third round»
+THESIS_SENTENCES = (2, 3)  # spec: «in two or three sentences»
+TYPES = ("dato", "cita", "juicio", "omision")
+OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
+VERDICTS = ("respaldada", "no_respaldada", "disputada")
+MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings"}
+# The commands whose saved output may back an answer: they only read the store.
+READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
+SENTENCE = re.compile(r"[^.!?]*[^.!?\s][^.!?]*[.!?]+")
+
+
+@dataclass(frozen=True)
+class Problem:
+    code: str
+    where: str  # the place in the record: ``questions[q3].rounds[1]``
+    message: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {"code": self.code, "where": self.where, "message": self.message}
+
+
+class RecordError(Exception):
+    """The record cannot be read at all; ``code`` is the vocabulary of the JSON error."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _beside(note: Path, suffix: str) -> Path:
+    stem = note.stem if note.suffix.lower() == ".md" else note.name
+    return note.with_name(stem + suffix)
+
+
+def record_path(note: Path) -> Path:
+    """``Name.md`` -> ``Name.interrogation.json`` (spec: ``<note>.interrogation.json``)."""
+    return _beside(note, ".interrogation.json")
+
+
+def audited_path(note: Path) -> Path:
+    """The note as the auditors read it, kept beside it: ``Name.audited.md``."""
+    return _beside(note, ".audited.md")
+
+
+def load_record(path: Path) -> dict[str, Any]:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise RecordError("interrogation_missing", f"{path} does not exist: write the record of the "
+                                                   "interrogation there") from None
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RecordError("interrogation_record", f"{path} is not readable JSON ({exc})") from None
+    if not isinstance(record, dict) or record.get("format") != FORMAT:
+        raise RecordError("interrogation_record", f"{path} is not a record of format {FORMAT!r}")
+    return record
+
+
+def has_figures(text: str) -> bool:
+    """Whether a text holds a digit, as the PDF would print it (``²`` and ``①`` are digits too)."""
+    return any(c.isdigit() for c in unicodedata.normalize("NFKC", text))
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
+    """The judgements of the run that each need their question, in the order they are dealt to the
+    auditors: the overrides, then the readings, each by id."""
+    found = judgements_of(run)
+    return [(kind, item["id"]) for kind, key in MANDATORY_KINDS.items()
+            for item in sorted(found[key], key=lambda i: i["id"])]
+
+
+def _texts(record: dict[str, Any]):
+    """Every free text of the record, with where it is."""
+    for a in record.get("auditors", []):
+        yield f"auditors[{a.get('id')}].thesis", a.get("thesis")
+    for q in record.get("questions", []):
+        where = f"questions[{q.get('id')}]"
+        yield f"{where}.text", q.get("text")
+        yield f"{where}.withdrawn", q.get("withdrawn")
+        for n, r in enumerate(q.get("rounds", []), start=1):
+            for key in ("answer", "change", "reason"):
+                yield f"{where}.rounds[{n}].{key}", r.get(key)
+            for key, value in (r.get("positions") or {}).items():
+                yield f"{where}.rounds[{n}].positions.{key}", value
+
+
+def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | None) -> list[Problem]:
+    """The shape of the record: three auditors on three models with their thesis; questions with an id,
+    a type, their askers and an anchor in the note the auditors read; the caps of each auditor; one
+    mandatory question for each judgement of the run, asked by the auditor whose turn it is; no figure
+    in a free text."""
+    out: list[Problem] = []
+    auditors = record.get("auditors")
+    if not isinstance(auditors, list) or len(auditors) != AUDITORS:
+        return [Problem("auditors_count", "auditors",
+                        f"the record has {AUDITORS} auditors, each on its model")]
+    ids = [a.get("id") for a in auditors]
+    if len(set(ids)) != AUDITORS or not all(isinstance(i, str) and i for i in ids):
+        out.append(Problem("auditor_id", "auditors", "each auditor has an id of its own"))
+    models = [a.get("model") for a in auditors]
+    if len(set(models)) != AUDITORS or not all(isinstance(m, str) and m for m in models):
+        out.append(Problem("auditor_models", "auditors", "the three auditors run on three different models"))
+    for a in auditors:
+        thesis = a.get("thesis") or ""
+        low, high = THESIS_SENTENCES
+        if not low <= len(SENTENCE.findall(thesis)) <= high:
+            out.append(Problem("thesis_length", f"auditors[{a.get('id')}].thesis",
+                               f"the contrary thesis is {low} or {high} sentences"))
+    if audited is None:
+        out.append(Problem("audited_note_missing", "audited_note_sha256",
+                           "the note the auditors read is not kept beside the note"))
+    elif record.get("audited_note_sha256") != hashlib.sha256(audited.encode("utf-8")).hexdigest():
+        out.append(Problem("audited_note_changed", "audited_note_sha256",
+                           "the kept copy is not the note the auditors read (its hash differs)"))
+    questions = record.get("questions")
+    if not isinstance(questions, list):
+        return [*out, Problem("questions", "questions", "the record has a list of questions")]
+    seen: set[str] = set()
+    asked: Counter[tuple[str, str]] = Counter()
+    mandatory: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    squashed = _squash(audited) if audited is not None else None
+    for q in questions:
+        where = f"questions[{q.get('id')}]"
+        if not isinstance(q.get("id"), str) or not q["id"] or q["id"] in seen:
+            out.append(Problem("question_id", where, "each question has an id of its own"))
+        seen.add(str(q.get("id")))
+        if q.get("type") not in TYPES:
+            out.append(Problem("question_type", where, f"the type is one of {', '.join(TYPES)}"))
+        askers = q.get("askers")
+        if not isinstance(askers, list) or not askers or not set(askers) <= set(ids):
+            out.append(Problem("question_askers", where, "a question names the auditors who asked it"))
+            askers = []
+        if not (q.get("text") or "").strip():
+            out.append(Problem("question_text", where, "a question has its text"))
+        anchor = q.get("anchor") or ""
+        if not anchor.strip() or (squashed is not None and _squash(anchor) not in squashed):
+            out.append(Problem("anchor_not_in_note", where, "the anchor is a sentence, figure or cell "
+                                                            "of the note the auditors read, as it is there"))
+        if not isinstance(q.get("rounds"), list) or not q["rounds"]:
+            out.append(Problem("rounds_missing", where, "a question has the analyst's answer"))
+        elif len(q["rounds"]) > MAX_ROUNDS:
+            out.append(Problem("too_many_rounds", where, f"there are {MAX_ROUNDS} rounds at most"))
+        item = q.get("mandatory")
+        if item is None:
+            for a in askers:
+                asked[(a, "all")] += 1
+                asked[(a, q.get("type"))] += 1
+        elif not isinstance(item, dict) or item.get("kind") not in MANDATORY_KINDS:
+            out.append(Problem("mandatory_unknown", where, "a mandatory question is about an override or a "
+                                                           "basis reading: {\"kind\": ..., \"id\": ...}"))
+        else:
+            mandatory.setdefault((item["kind"], item.get("id")), []).append(q)
+    for a in ids:
+        if asked[(a, "all")] > MAX_QUESTIONS:
+            out.append(Problem("too_many_questions", f"auditors[{a}]",
+                               f"{asked[(a, 'all')]} questions besides the mandatory ones; at most "
+                               f"{MAX_QUESTIONS}"))
+        if asked[(a, "dato")] > MAX_DATO:
+            out.append(Problem("too_many_dato", f"auditors[{a}]",
+                               f"{asked[(a, 'dato')]} questions of type dato; at most {MAX_DATO}"))
+    for turn, item in enumerate(mandatory_items(run)):
+        found = mandatory.get(item, [])
+        where = f"mandatory[{item[0]} {item[1]}]"
+        if not found:
+            out.append(Problem("mandatory_missing", where,
+                               f"the {item[0]} {item[1]} of the run has no question"))
+        elif len(found) > 1:
+            out.append(Problem("mandatory_duplicate", where,
+                               f"the {item[0]} {item[1]} has more than one question"))
+        elif found[0].get("askers") != [ids[turn % AUDITORS]]:
+            out.append(Problem("mandatory_asker", where, f"it is the turn of auditor {ids[turn % AUDITORS]} "
+                                                         "(they take the judgements of the run in turn)"))
+    for where, text in _texts(record):
+        if isinstance(text, str) and has_figures(text):
+            out.append(Problem("digits_in_text", where, "a free text of the record carries no figures: "
+                                                        "the figure goes in the evidence (kind valor)"))
+    return out
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_interrogation_record.py
+.venv/bin/ruff check -q .
+```
+
+Esperado: `21 passed` (la tarea añade 8 funciones de prueba) y `ruff` sin salida.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "all")] > MAX_QUESTIONS:'
+new = '        if asked[(a, "all")] > MAX_QUESTIONS + 1:'
+tests = ["tests/test_interrogation_record.py"]
+note = "an auditor asks eleven questions"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "dato")] > MAX_DATO:'
+new = '        if asked[(a, "dato")] > MAX_DATO + 1:'
+tests = ["tests/test_interrogation_record.py"]
+note = "an auditor asks three dato questions"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '''            for a in askers:
+                asked[(a, "all")] += 1'''
+new = '''            for a in askers[:1]:
+                asked[(a, "all")] += 1'''
+tests = ["tests/test_interrogation_record.py"]
+note = "a merged question counts only for its first asker"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif found[0].get("askers") != [ids[turn % AUDITORS]]:'
+new = '        elif False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "any auditor may ask a mandatory question"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not anchor.strip() or (squashed is not None and _squash(anchor) not in squashed):'
+new = '        if not anchor.strip():'
+tests = ["tests/test_interrogation_record.py"]
+note = "a question anchored to text the note does not have passes"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    return any(c.isdigit() for c in unicodedata.normalize("NFKC", text))'
+new = '    return any(c.isdigit() for c in text)'
+tests = ["tests/test_interrogation_record.py"]
+note = "a fraction ½ passes as no figure"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    if len(set(models)) != AUDITORS or'
+new = '    if len(models) != AUDITORS or'
+tests = ["tests/test_interrogation_record.py"]
+note = "two auditors on the same model"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not low <= len(SENTENCE.findall(thesis)) <= high:'
+new = '        if not low <= len(SENTENCE.findall(thesis)):'
+tests = ["tests/test_interrogation_record.py"]
+note = "a thesis of four sentences"
+```
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-7
+```
+
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 8, by error 0, unknown 0`.
+
+- [ ] **Step 6: Suite completa y commit**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q .
+git add src/valor/interrogation.py tests/interrogation_support.py tests/test_interrogation_record.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): the record, its shape, the caps and the mandatory questions"
+```
+
+Esperado: ningún `failed` y `ruff` sin salida.
+
+### Task 8: El registro del interrogatorio (II): pruebas, rondas y el resultado de cada pregunta
+
+Las respuestas: el analista responde cada pregunta con uno de cuatro resultados, «never with prose alone»; un juez neutral dictamina sobre cada respuesta; una *no respaldada* tiene una ronda más y, si sigue, la afirmación pasa a *no lo sé*; «No third round»; «The judge may not change *disputada* into *no lo sé*». Esta tarea comprueba cada ronda contra esas reglas, comprueba cada prueba contra la corrida y **calcula** el resultado final de cada pregunta: nadie lo escribe.
+
+Decisiones fuera de la spec:
+
+1. **Tres clases de prueba, las tres de la spec y las tres comprobables:** una cifra de la corrida (`{"kind": "valor", "ref", "year"}`, resuelta como `render-note` resuelve una referencia), una cita (`{"kind": "cita", "quote", "source", "locator"}`, verificada como la regla 3) y la salida guardada de una orden de solo lectura (`{"kind": "command", "argv", "output", "sha256"}`: `valor` y una de `find`, `accounts`, `gaps`, `metrics`, `graham`, `latest`, `compare`, `report-tables` sin `--run`, `status`; el fichero dentro de la carpeta del registro, JSON y con ese hash). Que la salida la diera de verdad esa orden no se puede probar (como un `check.json` falsificado, decisión 0007): es el límite del modelo de amenazas.
+2. **Qué pide cada resultado:** *sostenida*, una prueba al menos; *corregida*, el cambio hecho a la nota; *disputada*, una prueba y las dos posturas (`positions.nota`, `positions.contraria`); *no lo sé*, nada que juzgar (no va al juez) y el texto que pasa a la sección 10 (`withdrawn`, en la pregunta).
+3. **El resultado final (`final_outcome`)**: retirada → *no lo sé*; *no respaldada* en la última ronda → *no lo sé*; *disputada* → *disputada*, conteste lo que conteste el analista (el juez no puede convertirla en *no lo sé*, ni una *sostenida* queda en pie frente a un dictamen de disputa); *respaldada* → lo que respondió el analista.
+4. **Una pregunta obligatoria sobre un juicio que ya no está en la corrida** solo vale si acabó en *no lo sé*: es la que llevó a retirarlo (`mandatory_question_stale`).
+
+**Files:**
+- Modify: `src/valor/interrogation.py`, `tools/mutations.toml`
+- Create: `tests/test_interrogation_answers.py`
+
+**Interfaces:**
+- Consumes: Task 7; `citations.sources_of`, `verify`; `references.resolve`, `RefError`.
+- Produces: `interrogation.check_answers(record, run, folder) -> list[Problem]`, `final_outcome(question) -> (outcome, verdict)`, `check_finals(record, run) -> (finals, problems)`. Códigos: `outcome_unknown`, `evidence_missing`, `evidence_not_backed`, `change_missing`, `positions_missing`, `verdict_missing`, `verdict_not_allowed`, `reason_missing`, `second_round_missing`, `second_round_not_allowed`, `withdrawn_missing`, `mandatory_question_stale`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Fichero `tests/test_interrogation_answers.py`:
+
+````python
+"""Each answer of the interrogation is backed by the run, each ruling follows the rounds of the spec, and
+the outcome of every question is computed, never typed (Task 8)."""
+
+import hashlib
+import json
+
+import pytest
+from interrogation_support import backed, question, record, run_with
+
+from valor.interrogation import check_answers, check_finals, final_outcome
+
+
+def codes(rec, run, folder):
+    return [p.code for p in check_answers(rec, run, folder)]
+
+
+def one(*rounds, **kw):
+    return record(questions=[question("q1", ["A"], rounds=list(rounds), **kw)])
+
+
+def test_an_answer_backed_by_a_figure_of_the_run_passes(aapl_world, tmp_path):
+    assert codes(one(backed()), aapl_world.run, tmp_path) == []
+
+
+@pytest.mark.parametrize("evidence, why", [
+    ({"kind": "valor", "ref": "line.revenue", "year": "1999"}, "has no column for 1999"),
+    ({"kind": "valor", "ref": "line.no_such_line", "year": "2023"}, "is not a figure of this run"),
+    ({"kind": "cita", "quote": "a quotation of five words or more", "source": "web-000000000000",
+      "locator": ""}, "neither a document nor a snapshot"),
+    ({"kind": "command", "argv": ["valor", "fetch", "AAPL"], "output": "x.json", "sha256": ""}, "read-only"),
+    ({"kind": "command", "argv": ["valor", "report-tables", "AAPL", "--run", "r.json"], "output": "x.json",
+      "sha256": ""}, "without --run"),
+    ({"kind": "command", "argv": ["valor", "gaps", "AAPL"], "output": "../x.json", "sha256": ""}, "beside"),
+    ({"kind": "command", "argv": ["valor", "gaps", "AAPL"], "output": "missing.json", "sha256": ""},
+     "not a saved"),
+    ({"kind": "opinion"}, "not a kind of evidence"),
+])
+def test_evidence_the_run_does_not_back_is_refused(aapl_world, tmp_path, evidence, why):
+    (problem,) = check_answers(one(backed(evidence=[evidence])), aapl_world.run, tmp_path)
+    assert problem.code == "evidence_not_backed" and why in problem.message
+
+
+def test_a_saved_command_output_backs_an_answer_while_it_is_the_one_saved(aapl_world, tmp_path):
+    saved = tmp_path / "evidence" / "q1-gaps.json"
+    saved.parent.mkdir()
+    saved.write_text(json.dumps({"company": "Apple Inc."}), encoding="utf-8")
+    item = {"kind": "command", "argv": ["valor", "gaps", "AAPL"], "output": "evidence/q1-gaps.json",
+            "sha256": hashlib.sha256(saved.read_bytes()).hexdigest()}
+    assert codes(one(backed(evidence=[item])), aapl_world.run, tmp_path) == []
+    saved.write_text(json.dumps({"company": "Other"}), encoding="utf-8")
+    assert codes(one(backed(evidence=[item])), aapl_world.run, tmp_path) == ["evidence_not_backed"]
+
+
+@pytest.mark.parametrize("rnd, code", [
+    (backed(evidence=[]), "evidence_missing"),  # «sostenida» is never prose alone
+    (backed("disputada", "disputada", positions={"nota": "amplio", "contraria": "estrecho"}, evidence=[]),
+     "evidence_missing"),
+    (backed("corregida", "respaldada"), "change_missing"),
+    (backed("disputada", "disputada"), "positions_missing"),
+    (backed("sostenida", "disputada"), "positions_missing"),  # a disputed ruling keeps both positions
+    (backed("sostenida", None), "verdict_missing"),
+    (backed("no_lo_se", "respaldada"), "verdict_not_allowed"),
+    (backed("ganada", "respaldada"), "outcome_unknown"),
+    (backed("sostenida", "aprobada"), "verdict_missing"),
+])
+def test_a_round_that_breaks_a_rule_says_which(aapl_world, tmp_path, rnd, code):
+    assert codes(one(rnd), aapl_world.run, tmp_path) == [code]
+
+
+def test_an_unsupported_answer_needs_its_second_round_and_there_is_no_third(aapl_world, tmp_path):
+    first = backed("sostenida", "no_respaldada", reason="La cita no dice lo que la nota afirma.")
+    assert codes(one(first), aapl_world.run, tmp_path) == ["second_round_missing"]
+    assert codes(one(first, backed()), aapl_world.run, tmp_path) == []
+    assert codes(one(backed(), backed()), aapl_world.run, tmp_path) == ["second_round_not_allowed"]
+    assert codes(one(backed("sostenida", "no_respaldada")), aapl_world.run, tmp_path) == [
+        "reason_missing", "second_round_missing"]
+
+
+def test_the_final_outcome_is_computed_from_the_rounds_never_typed():
+    no = backed("sostenida", "no_respaldada", reason="No basta.")
+    assert final_outcome(question("q", ["A"], rounds=[backed()])) == ("sostenida", "respaldada")
+    assert final_outcome(question("q", ["A"], rounds=[backed("corregida", "respaldada", change="x")])) == (
+        "corregida", "respaldada")
+    assert final_outcome(question("q", ["A"], rounds=[no, backed()])) == ("sostenida", "respaldada")
+    assert final_outcome(question("q", ["A"], rounds=[no, no])) == ("no_lo_se", "no_respaldada")
+    assert final_outcome(question("q", ["A"], rounds=[backed("no_lo_se", None)])) == ("no_lo_se", None)
+    assert final_outcome(question("q", ["A"], rounds=[no, backed("no_lo_se", None)])) == ("no_lo_se", None)
+
+
+def test_a_disputed_verdict_keeps_the_claim_disputed():
+    # the judge cannot make a disputed claim «no lo sé», nor a «sostenida» stand against its ruling
+    both = {"nota": "amplio", "contraria": "estrecho"}
+    assert final_outcome(question("q", ["A"], rounds=[backed("disputada", "disputada", positions=both)])) == (
+        "disputada", "disputada")
+    assert final_outcome(question("q", ["A"], rounds=[backed("sostenida", "disputada", positions=both)])) == (
+        "disputada", "disputada")
+
+
+def test_a_claim_that_ends_no_lo_se_says_what_moves_to_section_ten(aapl_world):
+    no = backed("sostenida", "no_respaldada", reason="No basta.")
+    _, problems = check_finals(one(no, no), aapl_world.run)
+    assert [p.code for p in problems] == ["withdrawn_missing"]
+    finals, problems = check_finals(one(no, no, withdrawn="Si el foso es amplio."), aapl_world.run)
+    assert problems == [] and finals == {"q1": ("no_lo_se", "no_respaldada")}
+
+
+def test_a_question_about_a_judgement_gone_from_the_run_stands_only_if_it_ended_no_lo_se(aapl_world):
+    about = {"kind": "override", "id": 7}
+    rec = record(questions=[question("o7", ["A"], mandatory=about)])
+    _, problems = check_finals(rec, run_with(aapl_world.run))
+    assert [p.code for p in problems] == ["mandatory_question_stale"]
+    gone = record(questions=[question("o7", ["A"], mandatory=about, rounds=[backed("no_lo_se", None)],
+                                      withdrawn="El override no se sostuvo.")])
+    assert check_finals(gone, run_with(aapl_world.run))[1] == []
+    assert check_finals(rec, run_with(aapl_world.run, overrides=(7,)))[1] == []
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_interrogation_answers.py
+```
+
+Esperado: `1 error`; el primer error: `ImportError: cannot import name 'check_answers' from 'valor.interrogation'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/interrogation.py`, sustituye:
+
+````python
+from pathlib import Path
+from typing import Any
+
+from valor.runfile import judgements_of
+
+````
+
+por:
+
+````python
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from valor.citations import sources_of, verify
+from valor.references import RefError, resolve
+from valor.runfile import judgements_of
+
+````
+
+En `src/valor/interrogation.py`, añade al final:
+
+````python
+# ---- the answers: evidence, rounds and the outcome (Task 8) ------------------------------------------
+
+
+def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict) -> str | None:
+    """What is wrong with one piece of evidence, or ``None`` if the run backs it."""
+    if not isinstance(item, dict):
+        return "a piece of evidence is an object with its kind"
+    kind = item.get("kind")
+    if kind == "valor":
+        try:
+            resolve(run["references"], str(item.get("ref")), item.get("year"))
+        except RefError as exc:
+            return f"the figure {item.get('ref')!r}: {exc}"
+        return None
+    if kind == "cita":
+        source = sources_of(run).get(str(item.get("source")))
+        if source is None:
+            return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
+        problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)
+        return None if problem is None else f"{problem[0]}: {problem[1]}"
+    if kind == "command":
+        argv = item.get("argv")
+        if not (isinstance(argv, list) and len(argv) >= 2 and argv[0] == "valor" and argv[1] in READ_ONLY
+                and "--run" not in argv):
+            return f"the command is a read-only one of valor ({', '.join(READ_ONLY)}), without --run"
+        output = PurePosixPath(str(item.get("output") or ""))
+        if output.is_absolute() or ".." in output.parts or not output.parts:
+            return "the output is a file beside the record (a relative path inside its folder)"
+        path = folder / output
+        try:
+            data = path.read_bytes()
+            json.loads(data)
+        except (OSError, ValueError, RecursionError):
+            return f"{output} is not a saved JSON output beside the record"
+        if hashlib.sha256(data).hexdigest() != item.get("sha256"):
+            return f"{output} is not the output the answer saved (its hash differs)"
+        return None
+    return f"{kind!r} is not a kind of evidence: valor, cita or command"
+
+
+def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> list[Problem]:
+    """Each round of each question: an outcome, the evidence it needs (backed by the run), the judge's
+    ruling where there is one to give, and a second round only after a «no respaldada»."""
+    out: list[Problem] = []
+    cache: dict = {}
+    for q in record.get("questions", []):
+        rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []
+        for n, r in enumerate(rounds, start=1):
+            where = f"questions[{q.get('id')}].rounds[{n}]"
+            if not isinstance(r, dict):
+                out.append(Problem("round", where, "a round is an object"))
+                continue
+            outcome, verdict = r.get("outcome"), r.get("verdict")
+            if outcome not in OUTCOMES:
+                out.append(Problem("outcome_unknown", where, f"the outcome is one of {', '.join(OUTCOMES)}"))
+                continue
+            evidence = r.get("evidence") or []
+            if outcome in ("sostenida", "disputada") and not evidence:
+                out.append(Problem("evidence_missing", where,
+                                   f"«{outcome}» is backed by a figure of the run, a checked quotation or "
+                                   "a saved command output"))
+            for item in evidence:
+                if why := _evidence_problem(item, run, folder, cache):
+                    out.append(Problem("evidence_not_backed", where, why))
+            if outcome == "corregida" and not (r.get("change") or "").strip():
+                out.append(Problem("change_missing", where, "a correction names the change made to the note"))
+            positions = r.get("positions") or {}
+            if (outcome == "disputada" or verdict == "disputada") and not (
+                    (positions.get("nota") or "").strip() and (positions.get("contraria") or "").strip()):
+                out.append(Problem("positions_missing", where,
+                                   "a disputed claim keeps both positions side by side: positions.nota and "
+                                   "positions.contraria"))
+            if outcome == "no_lo_se":
+                if verdict is not None:
+                    out.append(Problem("verdict_not_allowed", where, "«no lo sé» withdraws the claim: there "
+                                                                     "is nothing for the judge to rule on"))
+            elif verdict not in VERDICTS:
+                out.append(Problem("verdict_missing", where, f"the judge rules {', '.join(VERDICTS)}"))
+            if verdict == "no_respaldada" and not (r.get("reason") or "").strip():
+                out.append(Problem("reason_missing", where, "«no respaldada» says why"))
+            if n < len(rounds) and verdict != "no_respaldada":
+                out.append(Problem("second_round_not_allowed", where,
+                                   "a round follows only a «no respaldada»"))
+        if rounds and isinstance(rounds[-1], dict) and rounds[-1].get("verdict") == "no_respaldada" \
+                and len(rounds) < MAX_ROUNDS:
+            out.append(Problem("second_round_missing", f"questions[{q.get('id')}]",
+                               "a «no respaldada» answer gets one more round"))
+    return out
+
+
+def final_outcome(question: dict[str, Any]) -> tuple[str, str | None]:
+    """``(outcome, verdict)`` of a question whose rounds keep the rules: never typed, always computed.
+    A withdrawn claim is «no lo sé» (no ruling); a «no respaldada» on the last round makes it «no lo
+    sé»; a «disputada» ruling keeps it disputed, whatever the analyst answered (the judge cannot make
+    a disputed claim «no lo sé»); a «respaldada» keeps the analyst's outcome."""
+    last = question["rounds"][-1]
+    if last["outcome"] == "no_lo_se":
+        return "no_lo_se", None
+    if last["verdict"] == "no_respaldada":
+        return "no_lo_se", "no_respaldada"
+    if last["verdict"] == "disputada":
+        return "disputada", "disputada"
+    return last["outcome"], last["verdict"]
+
+
+def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str, tuple[str, str | None]],
+                                                                       list[Problem]]:
+    """The outcome of every question, and what the outcomes require: a withdrawn claim names what goes
+    to section 10; a mandatory question about a judgement that is no longer in the run stands only if
+    it ended «no lo sé» (that is why it was removed)."""
+    finals = {q["id"]: final_outcome(q) for q in record["questions"]}
+    present = set(mandatory_items(run))
+    out = []
+    for q in record["questions"]:
+        where = f"questions[{q['id']}]"
+        if finals[q["id"]][0] == "no_lo_se" and not (q.get("withdrawn") or "").strip():
+            out.append(Problem("withdrawn_missing", where, "a claim that ends «no lo sé» says what moves to "
+                                                           "section 10 «Lo que no sé» (withdrawn)"))
+        item = q.get("mandatory")
+        if item and (item["kind"], item.get("id")) not in present and finals[q["id"]][0] != "no_lo_se":
+            out.append(Problem("mandatory_question_stale", where, f"the {item['kind']} {item.get('id')} is "
+                                                                  "not in the run, and the question did not "
+                                                                  "end «no lo sé»"))
+    return finals, out
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_interrogation_answers.py tests/test_interrogation_record.py
+.venv/bin/ruff check -q .
+```
+
+Esperado: `45 passed` (la tarea añade 9 funciones de prueba) y `ruff` sin salida.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '            if outcome in ("sostenida", "disputada") and not evidence:'
+new = '            if outcome == "disputada" and not evidence:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a «sostenida» in prose alone"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last["verdict"] == "disputada":
+        return "disputada", "disputada"'''
+new = '''    if last["verdict"] == "disputada":
+        return last["outcome"], "disputada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "a disputed ruling leaves the analyst's «sostenida»"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last["verdict"] == "no_respaldada":
+        return "no_lo_se", "no_respaldada"'''
+new = '''    if last["verdict"] == "no_respaldada":
+        return last["outcome"], "no_respaldada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "two «no respaldada» leave the claim standing"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '                and len(rounds) < MAX_ROUNDS:'
+new = '                and len(rounds) < 1:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a «no respaldada» needs no second round"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''and argv[1] in READ_ONLY
+'''
+new = "\n"
+tests = ["tests/test_interrogation_answers.py"]
+note = "the output of a command that writes backs an answer"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if item and (item["kind"], item.get("id")) not in present and finals[q["id"]][0] != "no_lo_se":'
+new = '        if False:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a question about a judgement gone from the run stands"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if hashlib.sha256(data).hexdigest() != item.get("sha256"):'
+new = '        if False:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "an output changed after the answer still backs it"
+```
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-8
+```
+
+Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 7, by error 0, unknown 0`.
+
+- [ ] **Step 6: Suite completa y commit**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q .
+git add src/valor/interrogation.py tests/test_interrogation_answers.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): the evidence of each answer, the rounds and the computed outcome"
+```
+
+Esperado: ningún `failed` y `ruff` sin salida.
+
+### Task 9: `valor interrogation`: la sección 11 como tabla del motor
+
+El registro se convierte en la sección 11 «Interrogatorio» de la nota («as a table (question, type, asker, outcome, judge's verdict), with each auditor's contrary thesis and every *disputada* claim's two positions»), y «That section is inside the note, so check-note covers its numbers too». Esta tarea añade la orden que lo valida todo (forma, respuestas, resultados) contra la nota y la corrida y, si pasa, escribe la sección en la corrida como la tabla `interrogation`, que la nota pega y `check-note` compara byte a byte y exige.
+
+Decisiones fuera de la spec:
+
+1. **Lo que se pide a la nota y a la corrida, aquí:** cada retirada está escrita en la sección 10 de la nota (`withdrawn_not_in_section_10`; sin sección 10, `section_10_missing`), y un override o una lectura que el interrogatorio rebajó a *no lo sé* ya no está en vigor en la corrida (`override_not_removed`, `basis_reading_not_removed`: la spec manda quitarlo, y la orden dice cómo: `valor override remove`, `fetch`, `report-tables --run`, `render-note`, `check-note` y otra vez esta orden). Uno retirado cuyas cifras aún lo llevan (`effect: removed`) ya cuenta como quitado.
+2. **Todo o nada:** con un problema, no se escribe nada y la respuesta los lista todos (`problems[]`, con `code`, `where` y `message`). Primero la forma; si la forma falla no se miran las respuestas, que podrían no tener sentido.
+3. **La tabla:** una fila por pregunta (número, pregunta y, si es obligatoria, de qué; tipo; quién la hizo y en qué modelo; resultado; dictamen, con «(segunda ronda)» o «— (sin juez: retirada)»), y debajo cada tesis contraria, cada disputa con sus dos posturas, cada corrección, cada motivo de una *no respaldada*, cada retirada y las pruebas de cada respuesta (por su id, nunca su texto). Se parte en páginas como las demás (`paged`).
+4. **`render-note` pega una tabla partida por su nombre base** (`{{valor-table:interrogation}}` → `interrogation_1`, `interrogation_2`…, en orden): la plantilla no puede saber en cuántas partes saldrá. Vale para todas las tablas (`accounts_bs`, `unknowns`).
+5. **La corrida guarda el hash del registro** (`interrogation.record_sha256`) con el recuento de resultados y dictámenes; `check-delivery` comprueba que la sección 11 es la del registro tal como está. Un `report-tables --run` nuevo la borra: la corrida es otra y el interrogatorio se valida otra vez.
+
+**Files:**
+- Create: `src/valor/template.py`, `tests/test_interrogation_cli.py`
+- Modify: `src/valor/interrogation.py`, `src/valor/notes.py`, `src/valor/cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: Tasks 7 y 8; `report.paged`, `cell_text`, `RUN_ORDER`, `table_base`; `runfile.load_run`, `write_json`, `sha256_file`; `snapshots.locked`; `notes.render_note`; `tablesyntax.table_blocks`.
+- Produces: `valor.template`: `SECTIONS`, `UNKNOWN_SECTION = 10`, `INTERROGATION_SECTION = 11`, `title`, `Section(title, start, end).body(text)`, `sections(text)`, `section(text, number)`. `interrogation.TABLE`, `interrogation_tables(record, finals)`, `check_record(record, run, note, audited, folder) -> (finals, problems)`, `with_interrogation(run, tables, record_sha256, finals)`. La orden `valor interrogation <nota> <corrida>` (códigos `interrogation_invalid`, `interrogation_missing`, `interrogation_record`); la clave `interrogation` de la corrida; `render-note` con nombres base.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Fichero `tests/test_interrogation_cli.py`:
+
+````python
+"""``valor interrogation``: the record checked against the note and the run, and section 11 written into
+the run as a table of the engine that the note pastes and ``check-note`` compares (Task 9)."""
+
+import json
+
+from interrogation_support import THESES, backed, question, record, sha
+from run_support import World
+
+from valor.cli import main
+from valor.http import seed_cache
+from valor.interrogation import audited_path, check_record, interrogation_tables, record_path
+
+NOTE = """# Apple (AAPL)
+
+## Resumen
+
+{{valor-table:summary_figures}}
+
+Las ventas de 2023 fueron {{valor:line.revenue:2023}}.
+
+## 6. Fosos (Dorsey)
+
+Apple tiene un foso amplio por su marca.
+
+## 10. Lo que no sé
+
+La cuota de mercado en servicios no la sé.
+
+## 11. Interrogatorio
+
+{{valor-table:interrogation}}
+"""
+ENV = {"VALOR_OFFLINE": "1"}
+
+
+def prepared(world: World, tmp_path, capsys, questions=None, note_text=NOTE):
+    """A copy of the run, the note as it was audited (rendered, without section 11's table yet), the kept
+    audited copy and the record."""
+    run = world.copy_to(tmp_path)
+    note = tmp_path / "Apple (AAPL) 2026-10-22.md"
+    audited = note_text.replace("{{valor-table:interrogation}}\n", "")
+    note.write_text(audited, encoding="utf-8")
+    assert main(["render-note", str(note), str(run)], env=ENV) == 0
+    audited = note.read_text(encoding="utf-8")
+    audited_path(note).write_text(audited, encoding="utf-8")
+    note.write_text(audited + "\n{{valor-table:interrogation}}\n", encoding="utf-8")
+    record_path(note).write_text(json.dumps(record(audited, questions)), encoding="utf-8")
+    capsys.readouterr()
+    return note, run
+
+
+def interrogate(note, run, capsys):
+    code = main(["interrogation", str(note), str(run)], env=ENV)
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_a_sound_record_becomes_section_eleven_and_the_note_passes_with_it(aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    code, out = interrogate(note, run, capsys)
+    assert code == 0 and out["ok"] and out["tables"] == ["interrogation"] and out["questions"] == 1
+    assert out["outcomes"] == {"sostenida": 1} and out["verdicts"] == {"respaldada": 1}
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    table = saved["tables"]["interrogation"]
+    assert "| N.º | Pregunta | Tipo | Quién | Resultado | Veredicto |" in table
+    assert "| 1 | ¿Qué prueba sostiene el foso amplio y qué cifra lo contradiría? | juicio | A (sonnet) " \
+           "| sostenida | respaldada |" in table
+    assert f"- Tesis contraria de B (opus): {THESES['B']}" in table
+    assert "- Pregunta 1, prueba: valor line.revenue 2023" in table
+    assert "interrogation" in saved["required"] and saved["order"][-2:] == ["interrogation", "sources"]
+    assert saved["interrogation"]["record_sha256"] == sha(record_path(note).read_text(encoding="utf-8"))
+    assert main(["render-note", str(note), str(run)], env=ENV) == 0
+    assert main(["check-note", str(note), str(run)], env=ENV) == 0
+    capsys.readouterr()
+
+
+def test_a_note_without_section_eleven_does_not_pass_once_it_is_written(aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    assert interrogate(note, run, capsys)[0] == 0
+    note.write_text(note.read_text(encoding="utf-8").replace("{{valor-table:interrogation}}\n", ""),
+                    encoding="utf-8")
+    assert main(["check-note", str(note), str(run)], env=ENV) == 1
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert ("table_required", "interrogation") in [(f["code"], f["token"]) for f in found]
+
+
+def test_a_record_that_breaks_a_rule_writes_nothing_and_lists_every_problem(aapl_world, tmp_path, capsys):
+    bad = [question("q1", ["A"], anchor="no está en la nota"),
+           question("q2", ["B"], rounds=[backed(evidence=[])])]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=bad)
+    before = run.read_bytes()
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and out["error"] == "interrogation_invalid"
+    assert [p["code"] for p in out["problems"]] == ["anchor_not_in_note"]  # the shape first, then the rest
+    assert run.read_bytes() == before
+
+
+def test_a_withdrawn_claim_must_be_in_section_ten(aapl_world, tmp_path, capsys):
+    gone = [question("q1", ["A"], rounds=[backed("no_lo_se", None)], withdrawn="Si el foso es amplio.")]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone)
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_not_in_section_10"]
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "La cuota de mercado en servicios no la sé.", "La cuota de mercado en servicios no la sé. Si el "
+        "foso es amplio."), encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 0 and out["outcomes"] == {"no_lo_se": 1} and out["verdicts"] == {"none": 1}
+    table = json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
+    assert "| no lo sé | — (sin juez: retirada) |" in table
+    assert "- Pregunta 1, a «Lo que no sé»: Si el foso es amplio." in table
+
+
+def test_an_override_the_interrogation_did_not_support_must_be_removed_first(aapl_world, tmp_path, capsys):
+    no = backed("sostenida", "no_respaldada", reason="El concepto no es esa línea.")
+    asked = [question("o1", ["A"], mandatory={"kind": "override", "id": 1}, rounds=[no, no],
+                      withdrawn="La línea que daba el override.")]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=asked,
+                         note_text=NOTE.replace("no la sé.", "no la sé. La línea que daba el override."))
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["overrides"] = [{"id": 1, "effect": "applied"}]
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["override_not_removed"]
+    assert "valor override remove 1" in out["problems"][0]["message"]
+    saved["judgements"]["overrides"] = [{"id": 1, "effect": "removed"}]  # removed, not fetched yet
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 0
+
+
+def test_a_new_run_of_report_tables_drops_section_eleven(aapl_world, tmp_path, capsys):
+    from run_support import report_tables
+
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    assert interrogate(note, run, capsys)[0] == 0
+    fresh = tmp_path / "again" / run.name
+    fresh.parent.mkdir()
+    fresh.write_bytes(run.read_bytes())
+    report_tables(aapl_world.data_dir, "--run", str(fresh))
+    assert "interrogation" not in json.loads(fresh.read_text(encoding="utf-8"))["tables"]
+
+
+def test_a_quotation_of_a_snapshot_backs_an_answer(aapl_world, tmp_path, capsys):
+    from test_citation_cli import PAGE, QUOTE
+
+    url = "https://example.com/r"
+    seed_cache(tmp_path / "data" / "cache", url, PAGE.encode(), "2026-10-22")
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    assert main(["snapshot", url, "--run", str(run), "--tier", "C"],
+                env={"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}) == 0
+    ident = json.loads(capsys.readouterr().out)["id"]
+    cited = [question("q1", ["A"], rounds=[backed(evidence=[
+        {"kind": "cita", "quote": QUOTE, "source": ident, "locator": ""}])])]
+    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"), cited)),
+                                 encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 0
+    assert f"prueba: cita {ident}" in json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
+    wrong = [question("q1", ["A"], rounds=[backed(evidence=[
+        {"kind": "cita", "quote": QUOTE.replace("recompra", "venta"), "source": ident, "locator": ""}])])]
+    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"), wrong)),
+                                 encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and "citation_quote_not_found" in out["problems"][0]["message"]
+
+
+def test_a_missing_or_broken_record_is_an_error_with_its_code(aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    record_path(note).unlink()
+    assert interrogate(note, run, capsys)[1]["error"] == "interrogation_missing"
+    record_path(note).write_text("{not json", encoding="utf-8")
+    assert interrogate(note, run, capsys)[1]["error"] == "interrogation_record"
+
+
+def test_a_long_interrogation_is_cut_into_parts_and_render_note_pastes_them_all(aapl_world, tmp_path, capsys):
+    many = [question(f"q{i}", [("A", "B", "C")[i % 3]]) for i in range(30)]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=many)
+    code, out = interrogate(note, run, capsys)
+    assert code == 0 and len(out["tables"]) > 1 and out["tables"][0] == "interrogation_1"
+    assert main(["render-note", str(note), str(run)], env=ENV) == 0
+    assert main(["check-note", str(note), str(run)], env=ENV) == 0
+    text = note.read_text(encoding="utf-8")
+    assert all(f"<!-- valor-table:{name} -->" in text for name in out["tables"])
+    capsys.readouterr()
+
+
+def test_the_table_carries_no_figure_the_record_did_not_get_from_the_engine():
+    finals = {"q1": ("disputada", "disputada")}
+    both = {"nota": "El foso es amplio.", "contraria": "El foso es estrecho."}
+    rec = record(questions=[question("q1", ["C"], rounds=[backed("disputada", "disputada", positions=both)])])
+    (block,) = interrogation_tables(rec, finals).values()
+    assert "- Pregunta 1, disputada. La nota: El foso es amplio. La contraria: El foso es estrecho." in block
+    assert check_record is not None
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_interrogation_cli.py
+```
+
+Esperado: `1 error`; el primer error: `ImportError: cannot import name 'check_record' from 'valor.interrogation'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/template.py`:
+
+````python
+"""The sections of the note, as the template of the skill writes them (spec, "Report template"): a
+level-two heading each, in this order, numbered from 0 («Resumen») to 11 («Interrogatorio»). Leaf
+module: the interrogation reads section 10 from it, ``check-delivery`` the whole list."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from valor.tablesyntax import table_blocks
+
+# The title of each section as ``pdfreport.title_of`` reads it (its number and emphasis dropped,
+# casefolded), in the order of the template.
+SECTIONS = ("resumen", "ficha", "clasificación de lynch", "contabilidad a 10 años", "métricas a 10 años",
+            "graham", "fosos (dorsey)", "calidad (buffett, munger, fisher)", "competencia",
+            "señales de alerta contables", "lo que no sé", "interrogatorio")
+UNKNOWN_SECTION, INTERROGATION_SECTION = 10, 11
+HEADING = re.compile(r"(?m)^## +(.+?)[ \t]*$")
+
+
+def title(heading: str) -> str:
+    """``## 10. Lo que *no* sé`` -> ``lo que no sé``: what ``pdfreport.title_of`` reads."""
+    return re.sub(r"^[\d.\s)-]+", "", re.sub(r"[*_`]", "", heading)).strip().casefold()
+
+
+@dataclass(frozen=True)
+class Section:
+    title: str
+    start: int  # the offset of its heading
+    end: int  # where the next level-two heading starts, or the end of the note
+
+    def body(self, text: str) -> str:
+        """The section without its heading line."""
+        newline = text.find("\n", self.start, self.end)
+        return "" if newline == -1 else text[newline + 1:self.end]
+
+
+def sections(text: str) -> list[Section]:
+    """The level-two sections of the note, in order; a heading inside an engine table is not one."""
+    inside = [(start, end) for start, end, _ in table_blocks(text)]
+    heads = [m for m in HEADING.finditer(text) if not any(a <= m.start() < b for a, b in inside)]
+    return [Section(title(m[1]), m.start(), heads[i + 1].start() if i + 1 < len(heads) else len(text))
+            for i, m in enumerate(heads)]
+
+
+def section(text: str, number: int) -> Section | None:
+    """The section of the template with that number, if the note has it."""
+    wanted = SECTIONS[number]
+    return next((s for s in sections(text) if s.title == wanted), None)
+````
+
+En `src/valor/interrogation.py`, añade al final:
+
+````python
+# ---- section 11 as a table of the engine, and the whole check (Task 9) ------------------------------
+
+TABLE = "interrogation"
+SHOWN_OUTCOME = {"sostenida": "sostenida", "corregida": "corregida", "disputada": "disputada",
+                 "no_lo_se": "no lo sé"}
+SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "disputada": "disputada",
+                 None: "— (sin juez: retirada)"}
+SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
+SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base"}
+INTERROGATION_WRAP = 30
+
+
+def _evidence_text(item: dict[str, Any]) -> str:
+    if item["kind"] == "valor":
+        return f"valor {item['ref']}" + (f" {item['year']}" if item.get("year") else "")
+    if item["kind"] == "cita":
+        return f"cita {item['source']}" + (f", {item['locator']}" if item.get("locator") else "")
+    return f"orden valor {item['argv'][1]}"
+
+
+def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, str | None]]) -> dict[str, str]:
+    """Section 11: one row per question (question, type, askers, outcome, ruling), then each auditor's
+    contrary thesis, each disputed claim with its two positions, each correction, each withdrawal, each
+    reason of a «no respaldada» and the evidence of each answer. Only what the record says, and no
+    figure the engine did not write (the free text has none)."""
+    from valor.report import cell_text, paged  # report imports the engine's figures: only here
+
+    models = {a["id"]: a["model"] for a in record["auditors"]}
+    rows, extra = [], []
+    for n, q in enumerate(record["questions"], start=1):
+        outcome, verdict = finals[q["id"]]
+        text = q["text"]
+        if q.get("mandatory"):
+            text += f" (obligatoria: {SHOWN_KIND[q['mandatory']['kind']]} {q['mandatory']['id']})"
+        ruled = SHOWN_VERDICT[verdict] + (" (segunda ronda)" if len(q["rounds"]) == 2 else "")
+        askers = ", ".join(f"{a} ({models[a]})" for a in q["askers"])
+        cells = [str(n), cell_text(text), SHOWN_TYPE[q["type"]], cell_text(askers), SHOWN_OUTCOME[outcome],
+                 ruled]
+        rows.append(lambda notes, cells=cells: cells)
+        last = q["rounds"][-1]
+        if outcome == "disputada":
+            positions = last.get("positions") or {}
+            extra.append(f"Pregunta {n}, disputada. La nota: {cell_text(positions.get('nota', ''))} La "
+                         f"contraria: {cell_text(positions.get('contraria', ''))}")
+        for r in q["rounds"]:
+            if r.get("change"):
+                extra.append(f"Pregunta {n}, corregida: {cell_text(r['change'])}")
+            if r.get("verdict") == "no_respaldada":
+                extra.append(f"Pregunta {n}, no respaldada: {cell_text(r['reason'])}")
+        if outcome == "no_lo_se":
+            extra.append(f"Pregunta {n}, a «Lo que no sé»: {cell_text(q['withdrawn'])}")
+        shown = [_evidence_text(e) for e in last.get("evidence") or []]
+        if shown:
+            extra.append(f"Pregunta {n}, prueba: {cell_text('; '.join(dict.fromkeys(shown)))}")
+    theses = [f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
+              for a in record["auditors"]]
+    return paged(TABLE, "Interrogatorio", ["N.º", "Pregunta", "Tipo", "Quién", "Resultado", "Veredicto"],
+                 rows, [*theses, *extra], text_columns=range(1, 6), wrap=INTERROGATION_WRAP)
+
+
+def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited: str | None,
+                 folder: Path) -> tuple[dict[str, tuple[str, str | None]], list[Problem]]:
+    """The whole check, in order: the shape, the answers, the outcomes; then what the outcomes ask of
+    the note (each withdrawal in section 10) and of the run (a judgement that ended «no lo sé» is
+    removed before the section is written)."""
+    from valor.template import UNKNOWN_SECTION, section
+
+    problems = check_structure(record, run, audited)
+    if problems:
+        return {}, problems
+    problems = check_answers(record, run, folder)
+    if problems:
+        return {}, problems
+    finals, problems = check_finals(record, run)
+    unknown = section(note, UNKNOWN_SECTION)
+    for q in record["questions"]:
+        if finals[q["id"]][0] != "no_lo_se":
+            continue
+        if unknown is None:
+            problems.append(Problem("section_10_missing", f"questions[{q['id']}]", "the note has no section "
+                                                                                  "10 «Lo que no sé»"))
+        elif _squash(q["withdrawn"]) not in _squash(unknown.body(note)):
+            problems.append(Problem("withdrawn_not_in_section_10", f"questions[{q['id']}]",
+                                    "what the question withdrew is not written in section 10 «Lo que no sé»"))
+    judged = judgements_of(run)
+    for q in record["questions"]:
+        item = q.get("mandatory")
+        if not item or finals[q["id"]][0] != "no_lo_se":
+            continue
+        listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
+        if any(i.get("effect") != "removed" for i in listed):
+            override = item["kind"] == "override"
+            command = "valor override remove" if override else "valor basis-reading remove"
+            problems.append(Problem("override_not_removed" if override else "basis_reading_not_removed",
+                                    f"questions[{q['id']}]",
+                                    f"the interrogation did not support {item['kind']} {item['id']}: run "
+                                    f"`{command} {item['id']}`, fetch and `report-tables --run` again, then "
+                                    "render-note, check-note and this command"))
+    return finals, problems
+
+
+def with_interrogation(run: dict[str, Any], tables: dict[str, str], record_sha256: str,
+                       finals: dict[str, tuple[str, str | None]]) -> dict[str, Any]:
+    """The run with section 11 among its tables (any earlier one dropped), required of the note."""
+    from valor.report import RUN_ORDER, table_base
+
+    kept = {n: b for n, b in run["tables"].items() if table_base(n) != TABLE}
+    kept.update(tables)
+    rank = {base: i for i, base in enumerate(RUN_ORDER)}
+    ordered = dict(sorted(kept.items(), key=lambda item: rank.get(table_base(item[0]), len(rank))))
+    required = [n for n in run.get("required", []) if table_base(n) != TABLE] + list(tables)
+    return {**run, "tables": ordered, "order": list(ordered), "required": required,
+            "interrogation": {"format": FORMAT, "record_sha256": record_sha256,
+                              "questions": len(finals),
+                              "outcomes": dict(Counter(o for o, _ in finals.values())),
+                              "verdicts": dict(Counter(v or "none" for _, v in finals.values()))}}
+````
+
+En `src/valor/notes.py`, sustituye:
+
+````python
+* ``{{valor-table:<name>}}`` becomes the table of the run, with its own anchors
+  (``<!-- valor-table:<name> -->`` ... ``<!-- /valor-table:<name> -->``; the syntax is
+  ``tablesyntax``'s).
+
+````
+
+por:
+
+````python
+* ``{{valor-table:<name>}}`` becomes the table of the run, with its own anchors
+  (``<!-- valor-table:<name> -->`` ... ``<!-- /valor-table:<name> -->``; the syntax is
+  ``tablesyntax``'s); a table the engine cut into parts (``accounts_bs_1``, ``accounts_bs_2``) is
+  named by its base (``accounts_bs``) and becomes all its parts, in order.
+
+````
+
+En `src/valor/notes.py`, sustituye:
+
+````python
+from valor.references import RefError, resolve
+
+````
+
+por:
+
+````python
+from valor.references import RefError, resolve
+from valor.report import table_base
+
+````
+
+En `src/valor/notes.py`, sustituye:
+
+````python
+    def table(match: re.Match[str], line: int) -> str:
+        if match[1] not in tables:
+
+````
+
+por:
+
+````python
+    def table(match: re.Match[str], line: int) -> str:
+        parts = [match[1]] if match[1] in tables else [
+            name for name in run["order"] if name in tables and table_base(name) == match[1]]
+        if not parts:
+
+````
+
+En `src/valor/notes.py`, sustituye:
+
+````python
+        inserted.append(match[1])
+        return tables[match[1]]
+
+````
+
+por:
+
+````python
+        inserted.extend(parts)
+        return "\n\n".join(tables[name] for name in parts)  # a table the engine cut: all its parts
+
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.http import CachedFetcher, FetchError, SourceRefused
+
+````
+
+por:
+
+````python
+from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.interrogation import (
+    RecordError,
+    audited_path,
+    check_record,
+    interrogation_tables,
+    load_record,
+    record_path,
+    with_interrogation,
+)
+
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+por:
+
+````python
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+    """Check the record of the interrogation (``<note>.interrogation.json``) against the note, the copy
+    the auditors read (``<note>.audited.md``) and the run, and write section 11 into the run as the table
+    ``interrogation``. Nothing is written if a rule is broken: the answer lists every problem."""
+    note, run_path = Path(args.note), Path(args.run)
+    text = _read_text(note, "the note")
+    saved = record_path(note)
+    try:
+        record = load_record(saved)
+    except RecordError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    kept = audited_path(note)
+    audited = _read_text(kept, "the audited note") if kept.exists() else None
+    with locked(run_path):  # a `valor snapshot` at the same time must not lose its entry
+        run = load_run(run_path)
+        finals, problems = check_record(record, run, text, audited, saved.parent)
+        if problems:
+            raise CliError("interrogation_invalid", f"{len(problems)} problem(s) in the interrogation; the "
+                           f"first, at {problems[0].where}: {problems[0].message}",
+                           record=str(saved), problems=[p.as_dict() for p in problems])
+        tables = interrogation_tables(record, finals)
+        written = with_interrogation(run, tables, sha256_file(saved), finals)
+        write_json(run_path, written)
+    _emit({"ok": True, "record": str(saved), "run": str(run_path), "tables": list(tables),
+           **written["interrogation"],
+           "next": f"render-note {note} {run_path}, then check-note: the note carries "
+                   "{{valor-table:interrogation}} in its section 11"})
+
+
+def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    s.set_defaults(func=cmd_check_note, on_files=True, no_config=True)
+    return p
+
+````
+
+por:
+
+````python
+    s.set_defaults(func=cmd_check_note, on_files=True, no_config=True)
+    s = sub.add_parser("interrogation", help="check the record of the interrogation and write section 11 "
+                                             "into the run")
+    s.add_argument("note", help="the note; its record is <note>.interrogation.json beside it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_interrogation, on_files=True, no_config=True)
+    return p
+
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_interrogation_cli.py tests/test_note_cli.py tests/test_interrogation_answers.py
+.venv/bin/ruff check -q .
+```
+
+Esperado: `55 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '    required = [n for n in run.get("required", []) if table_base(n) != TABLE] + list(tables)'
+new = '    required = list(run.get("required", []))'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a note may leave section 11 out"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        elif _squash(q["withdrawn"]) not in _squash(unknown.body(note)):'
+new = '        elif False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a withdrawal that is not in section 10 passes"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        if any(i.get("effect") != "removed" for i in listed):'
+new = '        if False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "an override the interrogation did not support stays in the run"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/notes.py"
+old = 'name for name in run["order"] if name in tables and table_base(name) == match[1]]'
+new = 'name for name in run["order"] if name in tables and name == match[1]]'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a table in parts cannot be pasted by its base name"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = '''        if problems:
+            raise CliError("interrogation_invalid"'''
+new = '''        if False:
+            raise CliError("interrogation_invalid"'''
+tests = ["tests/test_interrogation_cli.py"]
+note = "a record that breaks a rule is written as section 11"
+```
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-9
+```
+
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 5, by error 0, unknown 0`.
+
+- [ ] **Step 6: Suite completa y commit**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q .
+git add src/valor/template.py src/valor/interrogation.py src/valor/notes.py src/valor/cli.py tests/test_interrogation_cli.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): valor interrogation writes section 11 as a table of the engine"
+```
+
+Esperado: ningún `failed` y `ruff` sin salida.
+
+### Task 10: `valor audit-copy`: la copia de los auditores
+
+«Each gets a copy of the run in a scratch directory (the note, `run.json`, `check.json` and the stored documents' text) and the read-only `valor` commands, plus web search and fetch … They never get vault access (the vault holds live credentials).» Hecha a mano, la copia dependería de que la skill no se dejara nada y no copiara nada de más; esta orden la hace el motor, la comprueba y nunca lee la configuración.
+
+Decisiones fuera de la spec:
+
+1. **Qué lleva:** la nota, la corrida con la ruta de cada texto guardado reescrita a la copia (`sources/<id>.txt`), su `check.json`, el texto de cada documento y cada instantánea (comprobado contra el hash que guardó la corrida: `audit_copy_source_changed` si no casa) y, con `--store`, una copia de la base de datos hecha con la copia en caliente de SQLite, para que las órdenes de solo lectura funcionen sobre ella (`VALOR_DATA_DIR=<copia>/data VALOR_OFFLINE=1`). `MANIFEST.json` dice qué hay y cómo usarlo.
+2. **Una carpeta nueva o vacía** (`audit_copy_not_empty`): nunca escribe sobre nada de nadie. Hace falta un `check.json` (`note_not_checked`): el interrogatorio empieza cuando la nota pasa.
+3. **Antes de responder vuelve a pasar `check-note` sobre la copia:** si la nota pasaba y en la copia no, la copia no es lo que se comprobó (`audit_copy_check_failed`).
+4. **Una copia por auditor** (la guía del interrogatorio, Task 15): ciegos entre sí, cada uno escribe en la suya.
+
+**Files:**
+- Create: `src/valor/auditcopy.py`, `tests/test_audit_copy.py`
+- Modify: `src/valor/cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `runfile.load_run`, `check_path`, `write_json`; `notecheck.check_note`; Task 5 (las instantáneas de la corrida).
+- Produces: `valor.auditcopy`: `MANIFEST`, `FORMAT = "valor-audit-copy/1"`, `AuditCopyError(code)`, `audit_copy(note, run_path, out, store=None) -> dict`. La orden `valor audit-copy <nota> <corrida> --out DIR [--store valor.sqlite]` (de ficheros, sin configuración).
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Fichero `tests/test_audit_copy.py`:
+
+````python
+"""``valor audit-copy``: what the auditors of the interrogation get, and nothing else (Task 10)."""
+
+import json
+
+from run_support import World
+from test_citation_cli import PAGE, QUOTE
+
+from valor.cli import main
+from valor.http import seed_cache
+
+SECRET = "Josemi secret@example.com"
+
+
+def checked_note(world: World, tmp_path, capsys, text):
+    """A run with one snapshot, and a note quoting it that passed check-note."""
+    url = "https://example.com/r"
+    data = tmp_path / "data"
+    seed_cache(data / "cache", url, PAGE.encode(), "2026-10-22")
+    run = world.copy_to(tmp_path / "notes")
+    environ = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
+    assert main(["snapshot", url, "--run", str(run), "--tier", "C"], env=environ) == 0
+    ident = json.loads(capsys.readouterr().out)["id"]
+    note = run.with_suffix(".md")
+    note.write_text("{{valor-table:summary_figures}}\n\n" + text.format(ident=ident), encoding="utf-8")
+    assert main(["render-note", str(note), str(run)], env=environ) == 0
+    assert main(["check-note", str(note), str(run)], env=environ) == 0
+    capsys.readouterr()
+    return note, run, ident
+
+
+def copy(note, run, out, capsys, *extra):
+    code = main(["audit-copy", str(note), str(run), "--out", str(out), *extra])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_the_copy_holds_what_the_auditors_need_and_nothing_of_the_config(aapl_world, tmp_path, capsys,
+                                                                         monkeypatch):
+    config = tmp_path / "home" / ".config" / "valor"
+    config.mkdir(parents=True)
+    (config / "config.toml").write_text(f'sec_user_agent = "{SECRET}"\nalpha_vantage_key = "KEY123"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home" / ".config"))
+    monkeypatch.setenv("VALOR_SEC_USER_AGENT", SECRET)
+    note, run, ident = checked_note(aapl_world, tmp_path, capsys, "«{QUOTE}» [cita: {ident}]\n".replace(
+        "{QUOTE}", QUOTE))
+    out = tmp_path / "copy"
+    code, made = copy(note, run, out, capsys, "--store", str(aapl_world.data_dir / "valor.sqlite"))
+    assert code == 0 and made["sources"] == 2  # the 10-K of the run and the snapshot
+    names = set(made["files"])
+    assert {note.name, run.name, run.with_suffix("").name + ".check.json", "MANIFEST.json",
+            "data/valor.sqlite", f"sources/{ident}.txt", "sources/0000320193-23-000106.txt"} <= names
+    for path in out.rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert SECRET.encode() not in data and b"KEY123" not in data, path
+    copied = json.loads((out / run.name).read_text(encoding="utf-8"))
+    assert all(str(out) in s["text_path"] for s in [*copied["documents"], *copied["snapshots"]])
+    assert made["read_only_commands"].startswith(f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor ")
+
+
+def test_the_read_only_commands_run_on_the_copy_of_the_store(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys, "--store", str(aapl_world.data_dir / "valor.sqlite"))[0] == 0
+    assert main(["gaps", "AAPL"], env={"VALOR_DATA_DIR": str(out / "data"), "VALOR_OFFLINE": "1"}) == 0
+    assert json.loads(capsys.readouterr().out)["company"] == "Apple Inc."
+
+
+def test_the_citations_of_the_note_still_verify_in_the_copy(aapl_world, tmp_path, capsys):
+    note, run, ident = checked_note(aapl_world, tmp_path, capsys, "«" + QUOTE + "» [cita: {ident}]\n")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys)[0] == 0
+    copied_run = out / run.name
+    assert main(["check-note", str(out / note.name), str(copied_run)]) == 0
+    capsys.readouterr()
+    original = json.loads(run.read_text(encoding="utf-8"))["snapshots"][0]["text_path"]
+    assert original not in copied_run.read_text(encoding="utf-8")  # it reads its own texts
+
+
+def test_a_text_that_changed_since_the_run_is_not_copied(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    stored = json.loads(run.read_text(encoding="utf-8"))["snapshots"][0]["text_path"]
+    with open(stored, "a", encoding="utf-8") as handle:
+        handle.write("una frase añadida después")
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out["error"] == "audit_copy_source_changed"
+
+
+def test_the_copy_goes_to_a_new_or_empty_folder_and_needs_a_checked_note(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    busy = tmp_path / "busy"
+    busy.mkdir()
+    (busy / "x.txt").write_text("someone's")
+    assert copy(note, run, busy, capsys)[1]["error"] == "audit_copy_not_empty"
+    assert (busy / "x.txt").read_text() == "someone's"
+    run.with_name(run.stem + ".check.json").unlink()
+    assert copy(note, run, tmp_path / "new", capsys)[1]["error"] == "note_not_checked"
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_audit_copy.py
+```
+
+Esperado: `5 failed`; el primer error: `assert (1 == 0)`. La orden `audit-copy` no existe: `main` devuelve 1 con `usage`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/auditcopy.py`:
+
+````python
+"""``valor audit-copy``: the copy of a run the auditors of the interrogation work on (spec: «Each gets a
+copy of the run in a scratch directory (the note, run.json, check.json and the stored documents'
+text) and the read-only valor commands … They never get vault access»).
+
+The copy holds the note, the run with the paths of every stored text rewritten to the copy, the
+note's check result, the text of every document and snapshot the run lists (each checked against the
+hash the run recorded) and, if asked, a copy of the database for the read-only commands
+(``VALOR_DATA_DIR=<copy>/data VALOR_OFFLINE=1 valor metrics ...``). It never reads the configuration
+and never writes outside the folder it is given, which must be new or empty. Before it answers it
+checks the copied note against the copied run: a quotation that verifies in the original verifies in
+the copy, or the copy is refused.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from valor.notecheck import check_note
+from valor.runfile import check_path, load_run, write_json
+
+MANIFEST = "MANIFEST.json"
+FORMAT = "valor-audit-copy/1"
+
+
+class AuditCopyError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _copy_text(entry: dict[str, Any], folder: Path) -> dict[str, Any]:
+    """The entry with its text copied into ``folder``, after checking it is the text the run recorded."""
+    source = Path(str(entry.get("text_path") or ""))
+    try:
+        data = source.read_bytes()
+    except OSError as exc:
+        raise AuditCopyError("audit_copy_source_missing", f"{entry['id']}: its stored text cannot be read "
+                             f"({exc.strerror or exc}): fetch it again and rerun report-tables") from exc
+    if _sha(data) != entry.get("text_sha256"):
+        raise AuditCopyError("audit_copy_source_changed", f"{entry['id']}: the stored text is not the one "
+                             "the run recorded (its hash differs)")
+    target = folder / f"{entry['id']}.txt"
+    target.write_bytes(data)
+    return {**entry, "text_path": str(target)}
+
+
+def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None) -> dict[str, Any]:
+    """Make the copy in ``out``; the manifest of what is in it."""
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise AuditCopyError("audit_copy_not_empty", f"{out} exists and is not an empty folder: the copy "
+                             "goes in a new one")
+    run = load_run(run_path)
+    text = note.read_bytes().decode("utf-8")
+    checked = check_path(run_path)
+    if not checked.is_file():
+        raise AuditCopyError("note_not_checked", f"{checked} is missing: run check-note before the "
+                             "interrogation (the auditors read its result)")
+    out.mkdir(parents=True, exist_ok=True)
+    texts = out / "sources"
+    texts.mkdir()
+    copied = {**run,
+              "documents": [_copy_text(d, texts) for d in run.get("documents", [])],
+              "snapshots": [_copy_text(s, texts) for s in run.get("snapshots", [])]}
+    (out / note.name).write_bytes(note.read_bytes())
+    write_json(out / run_path.name, copied)
+    shutil.copyfile(checked, check_path(out / run_path.name))
+    if store is not None:
+        (out / "data").mkdir()
+        with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as source, \
+                sqlite3.connect(out / "data" / "valor.sqlite") as target:
+            source.backup(target)  # a consistent copy, even while valor writes
+    original = json.loads(checked.read_text(encoding="utf-8"))
+    again = check_note(text, copied)
+    if original.get("ok") is True and not again.ok:
+        first = again.findings[0]
+        raise AuditCopyError("audit_copy_check_failed", "the note does not pass check-note in the copy "
+                             f"(line {first.line}: {first.message}): the copy is not what was checked")
+    files = sorted([*(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()), MANIFEST])
+    manifest = {"format": FORMAT, "note": note.name, "run": run_path.name,
+                "check": check_path(out / run_path.name).name, "sources": len(list(texts.iterdir())),
+                "store": "data/valor.sqlite" if store is not None else None,
+                "read_only_commands": f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor <command> ..."
+                if store is not None else None,
+                "files": files}
+    write_json(out / MANIFEST, manifest)
+    return {**manifest, "folder": str(out)}
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.chart import Chart, ChartError, load_us_gaap
+
+````
+
+por:
+
+````python
+from valor.auditcopy import AuditCopyError, audit_copy
+from valor.chart import Chart, ChartError, load_us_gaap
+
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+por:
+
+````python
+def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
+    """The copy of the run the auditors work on: the note, the run with its stored texts, the check
+    result and, with ``--store``, a copy of the database. Never the configuration."""
+    try:
+        made = audit_copy(Path(args.note), Path(args.run), Path(args.out),
+                          Path(args.store) if args.store else None)
+    except AuditCopyError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    _emit(made)
+
+
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    s.set_defaults(func=cmd_interrogation, on_files=True, no_config=True)
+    return p
+
+````
+
+por:
+
+````python
+    s.set_defaults(func=cmd_interrogation, on_files=True, no_config=True)
+    s = sub.add_parser("audit-copy", help="copy the note, the run and its sources for the auditors")
+    s.add_argument("note", help="the note, as check-note passed it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.add_argument("--out", required=True, help="a new or empty folder for the copy")
+    s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands")
+    s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
+    return p
+
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_audit_copy.py
+.venv/bin/ruff check -q .
+```
+
+Esperado: `5 passed` (la tarea añade 5 funciones de prueba) y `ruff` sin salida.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if _sha(data) != entry.get("text_sha256"):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a text changed since the run is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if out.exists() and (not out.is_dir() or any(out.iterdir())):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy is made over somebody's folder"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    return {**entry, "text_path": str(target)}'
+new = '    return dict(entry)'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy reads the original texts"
+```
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-10
+```
+
+Esperado: 3 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 2, by error 1, unknown 0`. La fila «the copy is made over somebody's folder» muere por `KeyError`: sin la guarda, la orden escribe la copia y su respuesta no tiene `error`, que es lo que la prueba lee; muere por la razón que importa (la copia se hizo).
+
+- [ ] **Step 6: Suite completa y commit**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q .
+git add src/valor/auditcopy.py src/valor/cli.py tests/test_audit_copy.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(audit-copy): the copy of the run the auditors work on, never the configuration"
+```
+
+Esperado: ningún `failed` y `ruff` sin salida.
+
+### Task 11: `valor pdf-pages` y el registro de la revisión visual
+
+La revisión visual del PDF es de la skill: «The skill renders every page to PNG and looks at each one (and a contact sheet of all pages) … The review's findings and outcome are saved beside the report», y «The analysis is delivered only when all three pass». Esta tarea da a la skill las imágenes, hechas por el motor con PyMuPDF a una resolución fija (sin depender de las herramientas de la máquina), y define el registro que deja la revisión, que `check-delivery` lee.
+
+Decisiones fuera de la spec:
+
+1. **Un PNG por página a 110 ppp** (legible y ligero para mirar cuarenta) y una hoja de contactos de cuatro por fila. Solo de un PDF que escribió `render-pdf` (`not_a_report`), en una carpeta nueva o vacía (`pages_not_empty`).
+2. **El registro (`<pdf>.review.json`, `valor-review/1`)** lleva el hash del PDF revisado, una entrada por página (`seen`, `defects`, cada defecto con `fixed_in` cuando se arregló) y si se miró la hoja de contactos; `ok` es cierto solo sin defectos abiertos. Una revisión es de una impresión: tras un arreglo se imprime, se comprueba y se revisa otra vez.
+3. **`check_review` está aquí y no en `check-delivery`** para que la regla y el formato vivan juntos; la puerta de entrega la llama.
+
+**Files:**
+- Create: `src/valor/pdfpages.py`, `tests/test_pdf_pages.py`
+- Modify: `src/valor/cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `pdfmap.is_valor_pdf`; `pdfreport.render_pdf` (en las pruebas); PyMuPDF.
+- Produces: `valor.pdfpages`: `PAGE_DPI = 110`, `SHEET_COLUMNS`, `SHEET_DPI`, `REVIEW_FORMAT = "valor-review/1"`, `PagesError(code)`, `review_path(report)`, `render_pages(report, out, dpi=PAGE_DPI) -> dict`, `check_review(review, pdf, pages) -> list[(code, message)]`, `read_review(report)`. La orden `valor pdf-pages <pdf> --out DIR [--dpi N]`. Códigos de revisión: `review_missing`, `review_of_another_pdf`, `review_pages`, `review_contact_sheet`, `review_open_defects`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Fichero `tests/test_pdf_pages.py`:
+
+````python
+"""``valor pdf-pages``: every page of the report as an image and a contact sheet, and the record of the
+visual review that ``check-delivery`` reads (Task 11)."""
+
+import hashlib
+import json
+
+import pymupdf
+import pytest
+
+from valor.cli import main
+from valor.pdfpages import REVIEW_FORMAT, check_review, review_path
+from valor.pdfreport import render_pdf
+
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.fixture(scope="module")
+def report(aapl_world, tmp_path_factory):
+    run = aapl_world.run
+    names = [n for n in run["order"] if n != "summary_figures"][:4]
+    body = "\n\n".join(f"{run['tables'][n]}" for n in names)
+    text = f"# Apple\n\n## Resumen\n\n{run['tables']['summary_figures']}\n\n## Informe\n\n{body}\n"
+    path = tmp_path_factory.mktemp("pages") / "Apple (AAPL) 2026-10-22.pdf"
+    path.write_bytes(render_pdf(text, run))
+    return path
+
+
+def pages_of(path):
+    with pymupdf.open(path) as doc:
+        return len(doc)
+
+
+def test_every_page_becomes_a_png_and_there_is_a_contact_sheet(report, tmp_path, capsys):
+    out = tmp_path / "pages"
+    assert main(["pdf-pages", str(report), "--out", str(out)]) == 0
+    made = json.loads(capsys.readouterr().out)
+    count = pages_of(report)
+    assert made["pages"] == count >= 3 and made["files"] == [f"page-{n:03d}.png" for n in range(1, count + 1)]
+    assert all((out / name).read_bytes().startswith(PNG) for name in [*made["files"], "contact.png"])
+    assert made["pdf_sha256"] == hashlib.sha256(report.read_bytes()).hexdigest()
+    assert made["review"] == str(review_path(report))
+    first = pymupdf.Pixmap(str(out / "page-001.png"))  # A4 portrait at 110 dpi: 909 x 1286 pixels
+    assert (abs(first.width - 909) <= 2, abs(first.height - 1286) <= 2) == (True, True)
+
+
+def test_only_a_report_of_valor_into_an_empty_folder(report, tmp_path, capsys):
+    other = tmp_path / "other.pdf"
+    doc = pymupdf.open()
+    doc.new_page()
+    doc.save(other)
+    assert main(["pdf-pages", str(other), "--out", str(tmp_path / "a")]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "not_a_report"
+    busy = tmp_path / "busy"
+    busy.mkdir()
+    (busy / "x").write_text("x")
+    assert main(["pdf-pages", str(report), "--out", str(busy)]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "pages_not_empty"
+    assert main(["pdf-pages", str(report), "--out", str(tmp_path / "b"), "--dpi", "1000"]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "usage"
+
+
+def review(pdf: bytes, count: int, **change):
+    base = {"format": REVIEW_FORMAT, "pdf_sha256": hashlib.sha256(pdf).hexdigest(),
+            "contact_sheet_seen": True, "ok": True,
+            "pages": [{"page": n, "seen": True, "defects": []} for n in range(1, count + 1)]}
+    return {**base, **change}
+
+
+def test_a_review_of_every_page_with_its_defects_fixed_passes():
+    pdf = b"%PDF a print"
+    fixed = review(pdf, 3)
+    fixed["pages"][1]["defects"] = [{"what": "columnas apretadas", "fixed_in": "stylesheet"}]
+    assert check_review(fixed, pdf, 3) == []
+
+
+@pytest.mark.parametrize("change, code", [
+    ({"pdf_sha256": "0" * 64}, "review_of_another_pdf"),
+    ({"pages": [{"page": 1, "seen": True}, {"page": 3, "seen": True}]}, "review_pages"),
+    ({"pages": [{"page": n, "seen": n != 2} for n in (1, 2, 3)]}, "review_pages"),
+    ({"contact_sheet_seen": False}, "review_contact_sheet"),
+    ({"ok": False}, "review_open_defects"),
+    ({"pages": [{"page": 1, "seen": True, "defects": [{"what": "solapado"}]},
+                {"page": 2, "seen": True}, {"page": 3, "seen": True}]}, "review_open_defects"),
+    ({"format": "notes"}, "review_missing"),
+])
+def test_a_review_that_skips_a_page_or_is_of_another_pdf_is_a_finding(change, code):
+    pdf = b"%PDF a print"
+    assert [c for c, _ in check_review(review(pdf, 3, **change), pdf, 3)] == [code]
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_pdf_pages.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.pdfpages'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/pdfpages.py`:
+
+````python
+"""``valor pdf-pages``: the pages of a printed report as images, for the visual review the skill does
+(spec, "PDF report": «The skill renders every page to PNG and looks at each one (and a contact sheet of
+all pages), checking what code cannot»), and the record that review leaves beside the report.
+
+The images come from PyMuPDF at a fixed resolution, so they do not depend on the tools of the machine:
+``page-001.png`` and on, and ``contact.png``, every page small on one sheet, four to a row. The
+review record (``<report>.review.json``, ``valor-review/1``) says, for every page of the PDF, that it
+was looked at and what was found; it holds the hash of the PDF it reviewed, so a review of an earlier
+print does not count for a new one. ``check-delivery`` reads it (``check_review``).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+PAGE_DPI = 110  # legible for a reader of the page, small enough to look at forty of them
+SHEET_COLUMNS = 4
+SHEET_DPI = 60
+REVIEW_FORMAT = "valor-review/1"
+
+
+class PagesError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def review_path(report: Path) -> Path:
+    return report.with_name(report.stem + ".review.json")
+
+
+def render_pages(report: Path, out: Path, *, dpi: int = PAGE_DPI) -> dict[str, Any]:
+    """One PNG per page and the contact sheet, in ``out`` (new or empty); what was written."""
+    import pymupdf  # loaded only when a PDF is read
+
+    from valor.pdfmap import is_valor_pdf
+
+    if not is_valor_pdf(report):
+        raise PagesError("not_a_report", f"{report} is not a report render-pdf wrote")
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise PagesError("pages_not_empty", f"{out} exists and is not an empty folder")
+    if not 30 <= dpi <= 300:
+        raise PagesError("usage", "--dpi goes from 30 to 300")
+    out.mkdir(parents=True, exist_ok=True)
+    data = report.read_bytes()
+    files = []
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        for number, page in enumerate(doc, start=1):
+            target = out / f"page-{number:03d}.png"
+            page.get_pixmap(dpi=dpi).save(target)
+            files.append(target.name)
+        width, height = 595, 842  # every page drawn in an A4 portrait cell, landscape ones scaled in
+        rows = -(-len(doc) // SHEET_COLUMNS)
+        with pymupdf.open() as sheet:
+            canvas = sheet.new_page(width=width * SHEET_COLUMNS / 2, height=height * rows / 2)
+            for i in range(len(doc)):
+                x, y = (i % SHEET_COLUMNS) * width / 2, (i // SHEET_COLUMNS) * height / 2
+                cell = pymupdf.Rect(x + 4, y + 4, x + width / 2 - 4, y + height / 2 - 4)
+                canvas.show_pdf_page(cell, doc, i)
+            canvas.get_pixmap(dpi=SHEET_DPI).save(out / "contact.png")
+        pages = len(doc)
+    return {"pdf": str(report), "pdf_sha256": hashlib.sha256(data).hexdigest(), "pages": pages,
+            "files": files, "contact": "contact.png", "folder": str(out), "dpi": dpi,
+            "review": str(review_path(report))}
+
+
+def check_review(review: Any, pdf: bytes, pages: int) -> list[tuple[str, str]]:
+    """``(code, message)`` for each thing wrong with the review of a PDF of ``pages`` pages: it is of
+    another PDF, a page was not looked at, the contact sheet was not, or a defect is still open."""
+    if not isinstance(review, dict) or review.get("format") != REVIEW_FORMAT:
+        return [("review_missing", f"the visual review is not a record of format {REVIEW_FORMAT}")]
+    out = []
+    if review.get("pdf_sha256") != hashlib.sha256(pdf).hexdigest():
+        out.append(("review_of_another_pdf", "the review is of another print of the report: look at "
+                                             "the pages of this one"))
+    seen = [p.get("page") for p in review.get("pages", []) if isinstance(p, dict) and p.get("seen") is True]
+    if sorted(seen) != list(range(1, pages + 1)):
+        missing = sorted(set(range(1, pages + 1)) - set(seen))
+        out.append(("review_pages", f"every page is looked at once: {pages} pages, missing {missing[:10]}"))
+    if review.get("contact_sheet_seen") is not True:
+        out.append(("review_contact_sheet", "the contact sheet of all the pages is looked at too"))
+    open_defects = [d for p in review.get("pages", []) if isinstance(p, dict)
+                    for d in p.get("defects", []) if isinstance(d, dict) and not d.get("fixed_in")]
+    if open_defects or review.get("ok") is not True:
+        out.append(("review_open_defects", "the review ends with every defect fixed in the stylesheet or "
+                                           "the layout of a table (never in the figures) and ok: true"))
+    return out
+
+
+def read_review(report: Path) -> Any:
+    try:
+        return json.loads(review_path(report).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.pdfmap import is_valor_pdf, read_page_map
+
+````
+
+por:
+
+````python
+from valor.pdfmap import is_valor_pdf, read_page_map
+from valor.pdfpages import PAGE_DPI, PagesError, render_pages
+
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+por:
+
+````python
+def cmd_pdf_pages(config: Config | None, args: argparse.Namespace) -> None:
+    """The pages of the report as PNG files and a contact sheet, for the visual review."""
+    try:
+        _emit(render_pages(Path(args.report), Path(args.out), dpi=args.dpi))
+    except PagesError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
+    return p
+
+````
+
+por:
+
+````python
+    s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
+    s = sub.add_parser("pdf-pages", help="the pages of the report as PNG files, for the visual review")
+    s.add_argument("report", help="the PDF written by render-pdf")
+    s.add_argument("--out", required=True, help="a new or empty folder for the images")
+    s.add_argument("--dpi", type=int, default=PAGE_DPI, help=f"resolution (default {PAGE_DPI})")
+    s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
+    return p
+
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_pdf_pages.py
+.venv/bin/ruff check -q .
+```
+
+Esperado: `10 passed` (la tarea añade 4 funciones de prueba) y `ruff` sin salida.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if sorted(seen) != list(range(1, pages + 1)):'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "a review that skips a page passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if review.get("pdf_sha256") != hashlib.sha256(pdf).hexdigest():'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "a review of another print passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = 'for d in p.get("defects", []) if isinstance(d, dict) and not d.get("fixed_in")]'
+new = 'for d in p.get("defects", []) if False]'
+tests = ["tests/test_pdf_pages.py"]
+note = "an open defect passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if not is_valor_pdf(report):'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "pages of any PDF are rendered"
+```
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-11
+```
+
+Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 4, by error 0, unknown 0`.
+
+- [ ] **Step 6: Suite completa y commit**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q .
+git add src/valor/pdfpages.py src/valor/cli.py tests/test_pdf_pages.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(pdf-pages): the pages of the report as images, and the record of the visual review"
+```
+
+Esperado: ningún `failed` y `ruff` sin salida.
+
+### Task 12: `valor check-delivery`: la plantilla completa y la puerta de entrega
+
+El paso 10 de la spec: «The analysis is delivered only when all three pass», y antes, la nota es final «only when check-note passes on the note as it stands after the interrogation». Cada comprobación ya existe por separado; ninguna dice si están todas, de esta nota y de esta corrida, ni si la nota sigue la plantilla. Esta orden lo lee todo y dice qué falta, por `code`. No sustituye a ninguna comprobación ni repite ninguna.
+
+Decisiones fuera de la spec:
+
+1. **La plantilla:** las doce secciones (`template.SECTIONS`) en su orden; las tablas que exige si la corrida las tiene (`summary_figures`, `overrides`, `unknowns`, `sources`) y siempre la del interrogatorio; un marcador de cada juicio obligatorio (las cinco fuentes de foso, el foso y su confianza, Lynch, los quince puntos de Fisher, los cinco aspectos de la dirección, la propiedad y las cuatro virtudes; «no_lo_se» vale); ningún hueco `<<…>>`; ninguna tabla escrita a mano (`hand_table`, del Plan 3: «la skill no las escribe»); ninguna URL desnuda (`bare_url`, del Plan 3: sus cifras no se comprueban y una larga se sale del margen); la línea «Sin precio objetivo ni veredicto: la decisión es tuya» en el resumen; y cada informe que reexpresa una cifra de la corrida citado en la nota (`restatement_not_cited`: la «cited restatement note» de la spec).
+2. **La cadena:** `check.json` de esta nota y esta corrida con `ok: true`; ninguna URL externa sin instantánea (`external_without_tier`: sin ella no hay nivel, lo que el Plan 3 dejó a este); la sección 11 escrita desde el registro tal como está; el PDF de esta nota; su `pdfcheck.json` con `ok: true` y el hash de ese PDF; la revisión visual de todas sus páginas; y el nombre `<Empresa> (<TICKER>) <AAAA-MM-DD>.md` con el ticker de la corrida.
+3. **Sin PDF, se para ahí** (`pdf_missing`) con lo que haya encontrado antes: lo de después no tiene sentido sin él. La salida es 1 con `not_deliverable` y la lista; `ok: true` con 0.
+
+**Files:**
+- Create: `src/valor/delivery.py`, `tests/delivery_support.py`, `tests/test_check_delivery.py`
+- Modify: `src/valor/cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: Tasks 4 (`judgements`), 9 (`template`, `interrogation.record_path`), 11 (`pdfpages`); `citations.CITA`, `split_cita`; `notecheck.note_hash`; `pdfmap.is_valor_pdf`, `note_hash_of`; `runfile.check_path`, `judgements_of`, `sha256_file`; `tablesyntax.table_blocks`; `report.table_base`.
+- Produces: `valor.delivery`: `FORMAT = "valor-delivery/1"`, `NO_VERDICT`, `PLACEHOLDER = "<<"`, `TEMPLATE_TABLES`, `REQUIRED_JUDGEMENTS`, `Delivery`, `check_template(text, run, result)`, `check_delivery(note, run_path, run) -> Delivery`. La orden `valor check-delivery <nota> <corrida>` (`not_deliverable`). En las pruebas, `delivery_support.complete(world, folder, capsys) -> Analysis(note, run, pdf)`: un análisis completo hecho a mano, que la Task 13 reutiliza.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan**
+
+Fichero `tests/delivery_support.py`:
+
+````python
+"""A complete analysis of Apple on the frozen data, every step of the skill done by hand: the note with
+the twelve sections of the template, its judgements, section 11 from a record, the PDF, its check and the
+review of every page. ``check-delivery`` passes on it; each test breaks one thing."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from interrogation_support import record
+from run_support import World
+
+from valor.cli import main
+from valor.delivery import NO_VERDICT, REQUIRED_JUDGEMENTS
+from valor.interrogation import audited_path, record_path
+from valor.pdfpages import REVIEW_FORMAT, review_path
+
+FILING = "0000320193-23-000106"
+ENV = {"VALOR_OFFLINE": "1"}
+
+
+def judgements() -> str:
+    """One marker of each judgement the template asks for, with the filing (tier A) as its source."""
+    lines = []
+    for key in REQUIRED_JUDGEMENTS:
+        if key == "lynch":
+            lines.append("Con ventas de {{valor:line.revenue:2023}}, es una estable. "
+                         "[juicio: lynch=stalwart]")
+        elif key == "foso.confianza":
+            lines.append("[juicio: foso.confianza=media]")
+        else:
+            lines.append(f"Sin evidencia bastante. [juicio: {key}=no_lo_se]")
+    return "\n\n".join(lines)
+
+
+def note_text() -> str:
+    return f"""# Apple (AAPL)
+
+## Resumen
+
+{{{{valor-table:summary_figures}}}}
+
+Las ventas de 2023 fueron {{{{valor:line.revenue:2023}}}}. Apple tiene un foso amplio por su marca.
+
+{NO_VERDICT}.
+
+## 1. Ficha
+
+Datos de la SEC.
+
+## 2. Clasificación de Lynch
+
+{judgements()}
+
+## 3. Contabilidad a 10 años
+
+Las cuentas, del motor.
+
+## 4. Métricas a 10 años
+
+Las métricas, del motor.
+
+## 5. Graham
+
+Los criterios, del motor.
+
+## 6. Fosos (Dorsey)
+
+Las fuentes del foso, arriba.
+
+## 7. Calidad (Buffett, Munger, Fisher)
+
+La dirección, arriba.
+
+## 8. Competencia
+
+Sin pares en este ejemplo.
+
+## 9. Señales de alerta contables
+
+Ninguna que el motor vea.
+
+## 10. Lo que no sé
+
+{{{{valor-table:unknowns}}}}
+
+La cuota de mercado en servicios no la sé.
+
+## 11. Interrogatorio
+
+{{{{valor-table:sources}}}}
+"""
+
+
+@dataclass
+class Analysis:
+    note: Path
+    run: Path
+    pdf: Path
+
+
+def run_ok(*argv: str) -> None:
+    assert main(list(argv), env=ENV) == 0, argv
+
+
+def complete(world: World, folder: Path, capsys) -> Analysis:
+    """Every step, in the skill's order."""
+    run = world.copy_to(folder)
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["restatements"] = []  # the frozen cache keeps only the last 10-K: nothing to cite
+    run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    note = run.with_suffix(".md")
+    note.write_text(note_text(), encoding="utf-8")
+    run_ok("render-note", str(note), str(run))
+    run_ok("check-note", str(note), str(run))
+    audited = note.read_text(encoding="utf-8")
+    audited_path(note).write_text(audited, encoding="utf-8")
+    record_path(note).write_text(json.dumps(record(audited)), encoding="utf-8")
+    run_ok("interrogation", str(note), str(run))
+    note.write_text(audited + "\n{{valor-table:interrogation}}\n", encoding="utf-8")
+    run_ok("render-note", str(note), str(run))
+    run_ok("check-note", str(note), str(run))
+    run_ok("render-pdf", str(note), str(run))
+    pdf = note.with_suffix(".pdf")
+    run_ok("check-pdf", str(pdf), str(run))
+    capsys.readouterr()
+    pages = json.loads(pdf.with_name(pdf.stem + ".pdfcheck.json").read_text(encoding="utf-8"))["pages"]
+    review_path(pdf).write_text(json.dumps({
+        "format": REVIEW_FORMAT, "pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
+        "contact_sheet_seen": True, "ok": True,
+        "pages": [{"page": n, "seen": True, "defects": []} for n in range(1, pages + 1)]}), encoding="utf-8")
+    return Analysis(note, run, pdf)
+````
+
+Fichero `tests/test_check_delivery.py`:
+
+````python
+"""``valor check-delivery``: an analysis is delivered only when every step of the skill has left what it
+must, for this note and this run (Task 12). Each seeded gap is seen to block."""
+
+import json
+
+import pytest
+from delivery_support import FILING, complete
+
+from valor.cli import main
+from valor.delivery import Delivery, check_template
+from valor.pdfpages import review_path
+
+
+@pytest.fixture(scope="module")
+def analysis(aapl_world, tmp_path_factory):
+    class Quiet:  # a module fixture has no capsys: what the commands print is not read here
+        def readouterr(self):
+            return None
+    return complete(aapl_world, tmp_path_factory.mktemp("delivery"), Quiet())
+
+
+def deliver(note, run, capsys):
+    capsys.readouterr()
+    code = main(["check-delivery", str(note), str(run)])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def codes(note, run, capsys):
+    code, out = deliver(note, run, capsys)
+    return [] if code == 0 else [f["code"] for f in out["findings"]]
+
+
+def test_a_complete_analysis_can_be_delivered(analysis, capsys):
+    code, out = deliver(analysis.note, analysis.run, capsys)
+    assert code == 0 and out["ok"] is True and out["format"] == "valor-delivery/1"
+
+
+def template_codes(text, run):
+    result = Delivery()
+    check_template(text, run, result)
+    return [f["code"] for f in result.findings]
+
+
+@pytest.mark.parametrize("old, new, code", [
+    ("## 8. Competencia", "## 8. Rivales", "section_missing"),
+    ("[juicio: fisher.p07=no_lo_se]", "", "judgement_missing"),
+    ("Datos de la SEC.", "<<escribir la ficha>>", "template_placeholder"),
+    ("Datos de la SEC.", "| a | b |\n|---|---|\n| c | d |", "hand_table"),
+    ("Datos de la SEC.", "Ver https://example.com/ventas-394328", "bare_url"),
+    ("Sin precio objetivo ni veredicto: la decisión es tuya", "La decisión es tuya",
+     "no_verdict_line_missing"),
+])
+def test_a_note_that_departs_from_the_template_is_not_deliverable(analysis, old, new, code):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    assert template_codes(text, run) == []
+    assert old in text
+    assert code in template_codes(text.replace(old, new, 1), run)
+
+
+def test_a_link_and_an_external_marker_are_not_bare_urls(analysis):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    linked = text.replace("Datos de la SEC.", "Datos de la [SEC](https://www.sec.gov/edgar).")
+    assert template_codes(linked, run) == []
+
+
+def test_sections_out_of_order_and_a_table_left_out_are_findings(analysis):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    swapped = (text.replace("## 5. Graham", "## 5. X").replace("## 4. Métricas a 10 años", "## 5. Graham")
+               .replace("## 5. X", "## 4. Métricas a 10 años"))
+    assert "section_order" in template_codes(swapped, run)
+    start = text.index("<!-- valor-table:sources -->")
+    end = text.index("<!-- /valor-table:sources -->") + len("<!-- /valor-table:sources -->")
+    assert "table_missing" in template_codes(text[:start] + text[end:], run)
+
+
+def test_a_restating_filing_the_note_does_not_cite_is_a_finding(analysis):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    run["judgements"]["restatements"] = [{"line_item": "cfo", "fiscal_year": 2021, "original_document": "x",
+                                          "restated_in": FILING}]
+    assert template_codes(text, run) == ["restatement_not_cited"]
+
+
+def test_a_note_edited_after_its_check_or_a_pdf_of_another_note_is_not_deliverable(analysis, tmp_path,
+                                                                                   capsys):
+    import shutil
+
+    for path in analysis.note.parent.iterdir():
+        shutil.copy(path, tmp_path / path.name)
+    note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
+    note.write_text(note.read_text(encoding="utf-8").replace("Datos de la SEC.", "Datos de la SEC, leídos."),
+                    encoding="utf-8")
+    assert {"note_changed_since_check", "pdf_of_another_note"} <= set(codes(note, run, capsys))
+
+
+def test_a_review_that_skips_a_page_or_is_of_another_pdf_blocks_delivery(analysis, tmp_path, capsys):
+    import shutil
+
+    for path in analysis.note.parent.iterdir():
+        shutil.copy(path, tmp_path / path.name)
+    note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
+    pdf = tmp_path / analysis.pdf.name
+    review = json.loads(review_path(pdf).read_text(encoding="utf-8"))
+    review["pages"] = review["pages"][:-1]
+    review_path(pdf).write_text(json.dumps(review), encoding="utf-8")
+    assert codes(note, run, capsys) == ["review_pages"]
+    review_path(pdf).unlink()
+    assert codes(note, run, capsys) == ["review_missing"]
+
+
+def test_without_section_eleven_or_the_pdf_it_says_what_is_missing(analysis, tmp_path, capsys):
+    import shutil
+
+    for path in analysis.note.parent.iterdir():
+        shutil.copy(path, tmp_path / path.name)
+    note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
+    (tmp_path / analysis.pdf.name).unlink()
+    assert codes(note, run, capsys) == ["pdf_missing"]
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["tables"] = {n: b for n, b in saved["tables"].items() if not n.startswith("interrogation")}
+    run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    found = codes(note, run, capsys)
+    assert "interrogation_not_written" in found and "run_changed_since_check" in found
+
+
+def test_a_record_changed_after_section_eleven_was_written_is_a_finding(analysis, tmp_path, capsys):
+    import shutil
+
+    from valor.interrogation import record_path
+
+    for path in analysis.note.parent.iterdir():
+        shutil.copy(path, tmp_path / path.name)
+    note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
+    record_path(note).write_text(record_path(note).read_text(encoding="utf-8") + " ", encoding="utf-8")
+    assert codes(note, run, capsys) == ["interrogation_changed"]
+
+
+def test_the_name_of_the_note_is_company_ticker_and_date(analysis, tmp_path, capsys):
+    import shutil
+
+    for path in analysis.note.parent.iterdir():
+        shutil.copy(path, tmp_path / path.name.replace(" (AAPL) ", " "))
+    note = tmp_path / analysis.note.name.replace(" (AAPL) ", " ")
+    run = tmp_path / analysis.run.name.replace(" (AAPL) ", " ")
+    assert "file_name" in codes(note, run, capsys)
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_check_delivery.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.delivery'`. Es un error en la recogida: el fichero, el módulo o el nombre aún no existe.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/delivery.py`:
+
+````python
+"""``valor check-delivery``: whether an analysis can be delivered (spec, "The skill", steps 7 to 10, and
+"Report template"). It checks nothing a check already checks; it reads what each step left and says what
+is missing, by ``code``: the twelve sections of the template in order, the tables the template needs, the
+judgements it needs, no hole of the template left, no table typed by hand, no bare URL, the line «Sin
+precio objetivo ni veredicto: la decisión es tuya», each restating filing cited, each external figure
+with a stored source (else it has no tier), and then the chain of the delivery: ``check.json`` of this
+note and this run, the interrogation written into the run from the record beside the note, the PDF of
+this note, its ``pdfcheck.json`` and the visual review of every one of its pages. Read only: the store,
+the configuration and the network are never touched.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from valor.citations import CITA, split_cita
+from valor.interrogation import record_path
+from valor.judgements import FISHER_POINTS, MANAGEMENT, MARKER, MOAT_SOURCES, VIRTUES, parse
+from valor.notecheck import note_hash
+from valor.pdfpages import check_review, read_review
+from valor.report import table_base
+from valor.runfile import check_path, judgements_of, sha256_file
+from valor.tablesyntax import table_blocks
+from valor.template import SECTIONS, sections
+
+FORMAT = "valor-delivery/1"
+NO_VERDICT = "Sin precio objetivo ni veredicto: la decisión es tuya"
+PLACEHOLDER = "<<"  # how the template marks what the skill has to write
+# The tables the note carries whenever the run has them (the interrogation, always).
+TEMPLATE_TABLES = ("summary_figures", "overrides", "unknowns", "sources")
+# The judgements the template asks for, each with its marker (``judgements.KEYS``).
+REQUIRED_JUDGEMENTS = (*(f"foso.{s}" for s in MOAT_SOURCES), "foso", "foso.confianza", "lynch",
+                       *(f"fisher.{p}" for p in FISHER_POINTS), *(f"direccion.{m}" for m in MANAGEMENT),
+                       "propiedad", *(f"virtud.{v}" for v in VIRTUES))
+NAME = re.compile(r".+ \((?P<ticker>[A-Z0-9.\-]{1,10})\) (?P<date>\d{4}-\d{2}-\d{2})")
+URL = re.compile(r"https?://[^\s)\]>]+")
+LINK_TARGET = re.compile(r"\]\(\s*$")  # what stands right before the address of a link: ``[text](``
+
+
+@dataclass
+class Delivery:
+    findings: list[dict[str, str]] = field(default_factory=list)
+
+    def add(self, code: str, message: str) -> None:
+        self.findings.append({"code": code, "message": message})
+
+    @property
+    def ok(self) -> bool:
+        return not self.findings
+
+
+def _outside_tables(text: str) -> str:
+    """The note with every engine table blanked (lines kept), so a check of the prose skips them."""
+    out = list(text)
+    for start, end, _ in table_blocks(text):
+        for i in range(start, end):
+            if out[i] != "\n":
+                out[i] = " "
+    return "".join(out)
+
+
+def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
+    found = [s.title for s in sections(text)]
+    wanted = [s for s in SECTIONS if s in found]
+    for title in SECTIONS:
+        if title not in found:
+            result.add("section_missing", f"the note has no section «{title}» (## N. Title)")
+    if [t for t in found if t in SECTIONS] != wanted:
+        result.add("section_order", "the sections of the template go in its order, 0 «Resumen» to 11 "
+                                    "«Interrogatorio»")
+    pasted = {table_base(name) for _, _, name in table_blocks(text)}
+    bases = {table_base(name) for name in run.get("tables", {})}
+    for name in TEMPLATE_TABLES:
+        if name in bases and name not in pasted:
+            result.add("table_missing", f"the note does not carry the table {name} of the run")
+    if "interrogation" not in bases:
+        result.add("interrogation_not_written", "the run has no section 11: run `valor interrogation` "
+                                                "on the record of the interrogation")
+    elif "interrogation" not in pasted:
+        result.add("table_missing", "the note does not carry the table interrogation of the run")
+    prose = _outside_tables(text)
+    keys = {m.key for m in (parse(x[1], x.start(), x.end()) for x in MARKER.finditer(prose))
+            if not isinstance(m, str)}
+    for key in REQUIRED_JUDGEMENTS:
+        if key not in keys:
+            result.add("judgement_missing", f"the template asks for the judgement {key} "
+                                            f"([juicio: {key}=...], «no_lo_se» when there is no evidence)")
+    if PLACEHOLDER in prose:
+        line = prose[:prose.index(PLACEHOLDER)].count("\n") + 1
+        result.add("template_placeholder", f"line {line}: a hole of the template is still there (<<...>>)")
+    for number, line in enumerate(prose.split("\n"), start=1):
+        if line.lstrip().startswith("|"):
+            result.add("hand_table", f"line {number}: a table typed by hand; the tables are the engine's "
+                                     "({{valor-table:<name>}})")
+            break
+    for m in URL.finditer(prose):
+        before = prose[max(0, m.start() - 30):m.start()]
+        if not (LINK_TARGET.search(before) or "[externa, no verificada:" in before or before.endswith("<")):
+            line = prose[:m.start()].count("\n") + 1
+            result.add("bare_url", f"line {line}: a bare URL; write it as a link [texto](URL): its digits "
+                                   "are not checked and a long one runs off the page")
+    summary = next((s for s in sections(text) if s.title == SECTIONS[0]), None)
+    if summary is None or NO_VERDICT not in summary.body(text):
+        result.add("no_verdict_line_missing", f"the summary ends with «{NO_VERDICT}»")
+    cited = {split_cita(m[1])[0] for m in CITA.finditer(text)}
+    restating = {r["restated_in"] for r in judgements_of(run)["restatements"] if r.get("restated_in")}
+    for restated in sorted(restating - cited):
+        result.add("restatement_not_cited", f"{restated} restated figures of the run: cite the note of it "
+                                            "that explains the restatement ([cita: <id>, <place>])")
+
+
+def _json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def check_delivery(note: Path, run_path: Path, run: dict[str, Any]) -> Delivery:
+    """Everything a delivered analysis needs, from what the steps left beside the note."""
+    from valor.pdfmap import is_valor_pdf, note_hash_of
+
+    result = Delivery()
+    text = note.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    check_template(text, run, result)
+    name = NAME.fullmatch(note.stem if note.suffix.lower() == ".md" else note.name)
+    if name is None or name["ticker"] != run.get("ticker"):
+        result.add("file_name", f"the note is named «<Company> ({run.get('ticker')}) <YYYY-MM-DD>.md»")
+    checked = _json(check_path(run_path))
+    if not isinstance(checked, dict) or checked.get("ok") is not True:
+        result.add("note_not_checked", "check-note has not passed on this run")
+    else:
+        if checked.get("note_sha256") != note_hash(text):
+            result.add("note_changed_since_check", "the note is not the one check-note passed")
+        if checked.get("run_sha256") != sha256_file(run_path):
+            result.add("run_changed_since_check", "the run is not the one check-note checked the note "
+                                                  "against")
+        if checked.get("external_unregistered"):
+            first = checked["external_unregistered"][0]
+            result.add("external_without_tier", "an external figure cites a URL no snapshot of the run "
+                       f"holds, so it has no tier: {first} (`valor snapshot` it)")
+    written = run.get("interrogation") or {}
+    record = record_path(note)
+    if written and (not record.is_file() or written.get("record_sha256") != sha256_file(record)):
+        result.add("interrogation_changed", "section 11 of the run was not written from the record beside "
+                                            "the note as it is: run `valor interrogation` again")
+    pdf = note.with_suffix(".pdf") if note.suffix.lower() == ".md" else note.with_name(note.name + ".pdf")
+    if not is_valor_pdf(pdf):
+        result.add("pdf_missing", f"{pdf.name} is not there: run render-pdf")
+        return result
+    import pymupdf
+
+    with pymupdf.open(pdf) as doc:
+        printed_from = note_hash_of((doc.metadata or {}).get("keywords"))
+    if printed_from != note_hash(text):
+        result.add("pdf_of_another_note", "the PDF was printed from another version of the note")
+    data = pdf.read_bytes()
+    verdict = _json(pdf.with_name(pdf.stem + ".pdfcheck.json"))
+    if not isinstance(verdict, dict) or verdict.get("ok") is not True \
+            or verdict.get("pdf_sha256") != hashlib.sha256(data).hexdigest():
+        result.add("pdf_not_checked", "check-pdf has not passed on this PDF")
+        return result
+    for code, message in check_review(read_review(pdf), data, int(verdict.get("pages") or 0)):
+        result.add(code, message)
+    return result
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.config import Config, ConfigError, load_config, require_user_agent
+
+````
+
+por:
+
+````python
+from valor.config import Config, ConfigError, load_config, require_user_agent
+from valor.delivery import FORMAT as DELIVERY_FORMAT
+from valor.delivery import check_delivery
+
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+por:
+
+````python
+def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
+    """Whether the analysis can be delivered: what each step left, read back; every gap by code."""
+    note, run_path = Path(args.note), Path(args.run)
+    result = check_delivery(note, run_path, load_run(run_path))
+    if not result.ok:
+        raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
+                       f"first: {result.findings[0]['message']}", findings=result.findings)
+    _emit({"format": DELIVERY_FORMAT, "ok": True, "note": str(note), "run": str(run_path)})
+
+
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
+    return p
+
+````
+
+por:
+
+````python
+    s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
+    s = sub.add_parser("check-delivery", help="whether the analysis can be delivered: every step, read back")
+    s.add_argument("note", help="the final note")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_check_delivery, on_files=True, no_config=True)
+    return p
+
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_check_delivery.py
+.venv/bin/ruff check -q .
+```
+
+Esperado: `15 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
+
+- [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
+
+En `tools/mutations.toml`, añade al final:
+
+```toml
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if line.lstrip().startswith("|"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a table typed by hand is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if not (LINK_TARGET.search(before)'
+new = '        if False and not (LINK_TARGET.search(before)'
+tests = ["tests/test_check_delivery.py"]
+note = "a bare URL is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if key not in keys:'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a judgement the template asks for may be left out"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if summary is None or NO_VERDICT not in summary.body(text):'
+new = '    if summary is None:'
+tests = ["tests/test_check_delivery.py"]
+note = "the summary without the line of no verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for restated in sorted(restating - cited):'
+new = '    for restated in sorted(set()):'
+tests = ["tests/test_check_delivery.py"]
+note = "a restating filing need not be cited"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for code, message in check_review(read_review(pdf), data, int(verdict.get("pages") or 0)):'
+new = '    for code, message in []:'
+tests = ["tests/test_check_delivery.py"]
+note = "delivered without the visual review"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if printed_from != note_hash(text):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a PDF of another note is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if written and (not record.is_file() or written.get("record_sha256") != sha256_file(record)):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "section 11 of an earlier record is delivered"
+```
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-12
+```
+
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 8, by error 0, unknown 0`.
+
+- [ ] **Step 6: Suite completa y commit**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q .
+git add src/valor/delivery.py src/valor/cli.py tests/delivery_support.py tests/test_check_delivery.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(check-delivery): the template complete and the gate of delivery"
+```
+
+Esperado: ningún `failed` y `ruff` sin salida.
+
