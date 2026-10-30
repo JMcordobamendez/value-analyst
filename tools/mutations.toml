@@ -11710,3 +11710,283 @@ old = '''    "credentials", "otp"})'''
 new = '''    "credentials"})'''
 tests = ["tests/test_http.py"]
 note = "T12 final m-1: a one-time password in a URL reaches the log"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "        if first != 1:"
+new = "        if False:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a summary that starts after page 1 passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "        if last > SUMMARY_PAGES:"
+new = "        if last > SUMMARY_PAGES + 1:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a summary of three pages passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if report is not None and report <= last:"
+new = "if report is not None and report < last:"
+tests = ["tests/test_pdfcheck.py"]
+note = "the report may start on the last page of the summary"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "        out.append(PdfFinding(\"report_missing\""
+new = "        out.append(PdfFinding(\"report_missing_\""
+tests = ["tests/test_pdfcheck.py"]
+note = "a PDF with no report start is not reported"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "            if start != end:"
+new = "            if False:"
+tests = ["tests/test_pdfcheck.py", "tests/test_check_pdf_cli.py"]
+note = "a table cut across two pages passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if columns >= WIDE_COLUMNS and start not in pages.landscape:"
+new = "if columns > WIDE_COLUMNS and start not in pages.landscape:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a table of exactly eight columns may stay in portrait"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if start is None or end is None:"
+new = "if start is None and end is None:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a table with one marker missing is not reported"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "    return abs(line.size - FOOTER_PT) < 0.05 and line.y0 >= height - MARGIN_MM[2] * MM"
+new = "    return False"
+tests = ["tests/test_pdfcheck.py"]
+note = "the footer is checked as if it were the body"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "line.y0 < limits[1] or line.x1 > limits[2]"
+new = "line.y0 < limits[1] or False"
+tests = ["tests/test_pdfcheck.py"]
+note = "text beyond the right margin passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "or line.y1 > limits[3]"
+new = "or False"
+tests = ["tests/test_pdfcheck.py"]
+note = "text beyond the bottom margin passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if line.x0 < limits[0] or line.y0"
+new = "if False or line.y0"
+tests = ["tests/test_pdfcheck.py"]
+note = "text beyond the left margin passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "        if not body:"
+new = "        if False:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a blank page passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if last.bold and last.size >= HEADING_PT:"
+new = "if last.size >= HEADING_PT:"
+tests = ["tests/test_pdfcheck.py"]
+note = "any large last line is taken for a heading"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if last.bold and last.size >= HEADING_PT:"
+new = "if last.bold and last.size > HEADING_PT:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a heading of the smallest size may end a page"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "f\"pág. {number} de {pages.pages}\""
+new = "f\"pág. {number}\""
+tests = ["tests/test_pdfcheck.py"]
+note = "the page number of the footer is not read"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if not any(LEGEND_TITLE in line.text"
+new = "if not any(LEGEND_TITLE not in line.text"
+tests = ["tests/test_pdfcheck.py"]
+note = "the legend is not looked for"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "    if pages.note_sha256 is None:"
+new = "    if False:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a PDF with no hash of its note passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "    if pages.note_sha256 != check[\"note_sha256\"]:"
+new = "    if False:"
+tests = ["tests/test_pdfcheck.py", "tests/test_check_pdf_cli.py"]
+note = "a PDF of another note passes"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "not check.get(\"ok\")"
+new = "False"
+tests = ["tests/test_pdfcheck.py", "tests/test_check_pdf_cli.py"]
+note = "a failed note check does not stop the PDF"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "except (RuntimeError, ValueError) as exc:"
+new = "except ValueError as exc:"
+tests = ["tests/test_check_pdf_cli.py"]
+note = "a damaged PDF is a crash"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfmap.py"
+old = "return abs(span[\"size\"] - MARKER_PT) < 0.05 and"
+new = "return True and"
+tests = ["tests/test_pdfcheck.py"]
+note = "text that looks like a marker is trusted at any size"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfmap.py"
+old = "spans = [s for s in line[\"spans\"] if not is_marker_span(s)]"
+new = "spans = [s for s in line[\"spans\"] if s[\"size\"] >= 1.0]"
+tests = ["tests/test_pdfcheck.py"]
+note = "any small text is taken for a marker and its digits are not counted"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/cli.py"
+old = "saved = report.with_name(report.stem + \".pdfcheck.json\")"
+new = "saved = report.with_name(\"pdfcheck.json\")"
+tests = ["tests/test_check_pdf_cli.py"]
+note = "the result is not beside the report under its name"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/cli.py"
+old = "check_pdf(pdf, checked, run, sha256_file(run_path))"
+new = "check_pdf(pdf, checked, run)"
+tests = ["tests/test_check_pdf_cli.py"]
+note = "check-pdf does not look at the run file"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if check.get(\"run_sha256\") != run_sha256:"
+new = "if False:"
+tests = ["tests/test_pdfcheck.py", "tests/test_check_pdf_cli.py"]
+note = "a PDF is delivered for a check made against another run file"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "    if not note_findings:"
+new = "    if False:"
+tests = ["tests/test_pdfcheck.py"]
+note = "the numbers of the page are never compared with the check"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "    if not note_findings:"
+new = "    if True:"
+tests = ["tests/test_pdfcheck.py"]
+note = "the numbers of the page are compared with a check that does not exist"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "if left.get(digits, 0) > 0:"
+new = "if digits in left:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a number may be printed any number of times if the note shows it once"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "digits = token.text.lstrip(\"-−+\")"
+new = "digits = token.text"
+tests = ["tests/test_pdfcheck.py"]
+note = "the sign of a number on the page is part of the number"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = " and not _is_footer(line, height))"
+new = ")"
+tests = ["tests/test_pdfcheck.py"]
+note = "the footer is read as numbers of the note"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = " or not isinstance(check.get(\"printed_numbers\"), dict)"
+new = ""
+tests = ["tests/test_pdfcheck.py"]
+note = "a check that counts no printed numbers is accepted"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfmap.py"
+old = "if page.get_image_info():"
+new = "if False:"
+tests = ["tests/test_pdfcheck.py"]
+note = "a picture in the PDF is not looked for"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfmap.py"
+old = "\"\".join(s[\"text\"] for s in spans).strip()"
+new = "\"\".join(s[\"text\"] for s in shown).strip()"
+tests = ["tests/test_pdfcheck.py"]
+note = "the blank span between two cells is dropped and their numbers run together"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "pdf_sha256=hashlib.sha256(pdf).hexdigest(),"
+new = "pdf_sha256=\"\","
+tests = ["tests/test_check_pdf_cli.py"]
+note = "the result does not say which PDF it judged"
+
+[[mutation]]
+task = "p3-15"
+file = "src/valor/pdfcheck.py"
+old = "tables_of_run.get(name, tables_of_run.get(table_base(name), \"\"))"
+new = "tables_of_run.get(name, \"\")"
+tests = ["tests/test_pdfcheck.py"]
+note = "a paged table is not matched to the table of the run by its base name"
