@@ -37,9 +37,11 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
+from valor.citations import sources_of, verify
+from valor.references import RefError, resolve
 from valor.runfile import judgements_of
 
 FORMAT = "valor-interrogation/1"
@@ -249,3 +251,130 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
             out.append(Problem("digits_in_text", where, "a free text of the record carries no figures: "
                                                         "the figure goes in the evidence (kind valor)"))
     return out
+
+
+# ---- the answers: evidence, rounds and the outcome (Task 8) ------------------------------------------
+
+
+def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict) -> str | None:
+    """What is wrong with one piece of evidence, or ``None`` if the run backs it."""
+    if not isinstance(item, dict):
+        return "a piece of evidence is an object with its kind"
+    kind = item.get("kind")
+    if kind == "valor":
+        try:
+            resolve(run["references"], str(item.get("ref")), item.get("year"))
+        except RefError as exc:
+            return f"the figure {item.get('ref')!r}: {exc}"
+        return None
+    if kind == "cita":
+        source = sources_of(run).get(str(item.get("source")))
+        if source is None:
+            return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
+        problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)
+        return None if problem is None else f"{problem[0]}: {problem[1]}"
+    if kind == "command":
+        argv = item.get("argv")
+        if not (isinstance(argv, list) and len(argv) >= 2 and argv[0] == "valor" and argv[1] in READ_ONLY
+                and "--run" not in argv):
+            return f"the command is a read-only one of valor ({', '.join(READ_ONLY)}), without --run"
+        output = PurePosixPath(str(item.get("output") or ""))
+        if output.is_absolute() or ".." in output.parts or not output.parts:
+            return "the output is a file beside the record (a relative path inside its folder)"
+        path = folder / output
+        try:
+            data = path.read_bytes()
+            json.loads(data)
+        except (OSError, ValueError, RecursionError):
+            return f"{output} is not a saved JSON output beside the record"
+        if hashlib.sha256(data).hexdigest() != item.get("sha256"):
+            return f"{output} is not the output the answer saved (its hash differs)"
+        return None
+    return f"{kind!r} is not a kind of evidence: valor, cita or command"
+
+
+def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> list[Problem]:
+    """Each round of each question: an outcome, the evidence it needs (backed by the run), the judge's
+    ruling where there is one to give, and a second round only after a «no respaldada»."""
+    out: list[Problem] = []
+    cache: dict = {}
+    for q in record.get("questions", []):
+        rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []
+        for n, r in enumerate(rounds, start=1):
+            where = f"questions[{q.get('id')}].rounds[{n}]"
+            if not isinstance(r, dict):
+                out.append(Problem("round", where, "a round is an object"))
+                continue
+            outcome, verdict = r.get("outcome"), r.get("verdict")
+            if outcome not in OUTCOMES:
+                out.append(Problem("outcome_unknown", where, f"the outcome is one of {', '.join(OUTCOMES)}"))
+                continue
+            evidence = r.get("evidence") or []
+            if outcome in ("sostenida", "disputada") and not evidence:
+                out.append(Problem("evidence_missing", where,
+                                   f"«{outcome}» is backed by a figure of the run, a checked quotation or "
+                                   "a saved command output"))
+            for item in evidence:
+                if why := _evidence_problem(item, run, folder, cache):
+                    out.append(Problem("evidence_not_backed", where, why))
+            if outcome == "corregida" and not (r.get("change") or "").strip():
+                out.append(Problem("change_missing", where, "a correction names the change made to the note"))
+            positions = r.get("positions") or {}
+            if (outcome == "disputada" or verdict == "disputada") and not (
+                    (positions.get("nota") or "").strip() and (positions.get("contraria") or "").strip()):
+                out.append(Problem("positions_missing", where,
+                                   "a disputed claim keeps both positions side by side: positions.nota and "
+                                   "positions.contraria"))
+            if outcome == "no_lo_se":
+                if verdict is not None:
+                    out.append(Problem("verdict_not_allowed", where, "«no lo sé» withdraws the claim: there "
+                                                                     "is nothing for the judge to rule on"))
+            elif verdict not in VERDICTS:
+                out.append(Problem("verdict_missing", where, f"the judge rules {', '.join(VERDICTS)}"))
+            if verdict == "no_respaldada" and not (r.get("reason") or "").strip():
+                out.append(Problem("reason_missing", where, "«no respaldada» says why"))
+            if n < len(rounds) and verdict != "no_respaldada":
+                out.append(Problem("second_round_not_allowed", where,
+                                   "a round follows only a «no respaldada»"))
+        if rounds and isinstance(rounds[-1], dict) and rounds[-1].get("verdict") == "no_respaldada" \
+                and len(rounds) < MAX_ROUNDS:
+            out.append(Problem("second_round_missing", f"questions[{q.get('id')}]",
+                               "a «no respaldada» answer gets one more round"))
+    return out
+
+
+def final_outcome(question: dict[str, Any]) -> tuple[str, str | None]:
+    """``(outcome, verdict)`` of a question whose rounds keep the rules: never typed, always computed.
+    A withdrawn claim is «no lo sé» (no ruling); a «no respaldada» on the last round makes it «no lo
+    sé»; a «disputada» ruling keeps it disputed, whatever the analyst answered (the judge cannot make
+    a disputed claim «no lo sé»); a «respaldada» keeps the analyst's outcome."""
+    last = question["rounds"][-1]
+    if last["outcome"] == "no_lo_se":
+        return "no_lo_se", None
+    if last["verdict"] == "no_respaldada":
+        return "no_lo_se", "no_respaldada"
+    if last["verdict"] == "disputada":
+        return "disputada", "disputada"
+    return last["outcome"], last["verdict"]
+
+
+def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str, tuple[str, str | None]],
+                                                                       list[Problem]]:
+    """The outcome of every question, and what the outcomes require: a withdrawn claim names what goes
+    to section 10; a mandatory question about a judgement that is no longer in the run stands only if
+    it ended «no lo sé» (that is why it was removed)."""
+    finals = {q["id"]: final_outcome(q) for q in record["questions"]}
+    present = set(mandatory_items(run))
+    out = []
+    for q in record["questions"]:
+        where = f"questions[{q['id']}]"
+        if finals[q["id"]][0] == "no_lo_se" and len((q.get("withdrawn") or "").split()) < MIN_WITHDRAWN_WORDS:
+            out.append(Problem("withdrawn_missing", where, "a claim that ends «no lo sé» says what moves to "
+                                                           f"section 10 «Lo que no sé» (withdrawn, "
+                                                           f"{MIN_WITHDRAWN_WORDS} words at least)"))
+        item = q.get("mandatory")
+        if item and (item["kind"], item.get("id")) not in present and finals[q["id"]][0] != "no_lo_se":
+            out.append(Problem("mandatory_question_stale", where, f"the {item['kind']} {item.get('id')} is "
+                                                                  "not in the run, and the question did not "
+                                                                  "end «no lo sé»"))
+    return finals, out

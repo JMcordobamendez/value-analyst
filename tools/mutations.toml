@@ -12689,3 +12689,72 @@ old = '        if not isinstance(found_sources, list) or not all(isinstance(x, s
 new = '        if False:'
 tests = ["tests/test_interrogation_record.py"]
 note = "the sources of a question of any shape"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '            if outcome in ("sostenida", "disputada") and not evidence:'
+new = '            if outcome == "disputada" and not evidence:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a «sostenida» in prose alone"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last["verdict"] == "disputada":
+        return "disputada", "disputada"'''
+new = '''    if last["verdict"] == "disputada":
+        return last["outcome"], "disputada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "a disputed ruling leaves the analyst's «sostenida»"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last["verdict"] == "no_respaldada":
+        return "no_lo_se", "no_respaldada"'''
+new = '''    if last["verdict"] == "no_respaldada":
+        return last["outcome"], "no_respaldada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "two «no respaldada» leave the claim standing"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '                and len(rounds) < MAX_ROUNDS:'
+new = '                and len(rounds) < 1:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a «no respaldada» needs no second round"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''and argv[1] in READ_ONLY
+'''
+new = "\n"
+tests = ["tests/test_interrogation_answers.py"]
+note = "the output of a command that writes backs an answer"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if item and (item["kind"], item.get("id")) not in present and finals[q["id"]][0] != "no_lo_se":'
+new = '        if False:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a question about a judgement gone from the run stands"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if hashlib.sha256(data).hexdigest() != item.get("sha256"):'
+new = '        if False:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "an output changed after the answer still backs it"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if finals[q["id"]][0] == "no_lo_se" and len((q.get("withdrawn") or "").split()) < MIN_WITHDRAWN_WORDS:'
+new = '        if finals[q["id"]][0] == "no_lo_se" and not q.get("withdrawn"):'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a withdrawal of a word or two"
