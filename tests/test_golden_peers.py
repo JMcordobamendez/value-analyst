@@ -318,9 +318,10 @@ def test_the_report_tables_are_nineteen_anchored_blocks_and_the_same_every_time(
     got, again = built["tables"], built["tables_again"]
     assert got == again
     # the second answer was built under another clock: a date or time stamp would differ
-    # the eighteen of every report plus `restatements`, then the sources a note may cite
-    assert [n for n in got["order"] if table_base(n) != "sources"] == TABLE_NAMES
-    assert got["order"][-1] == "sources"
+    # the eighteen of every report plus `restatements`, then what the engine does not know (in parts)
+    # and the sources a note may cite
+    assert [n for n in got["order"] if table_base(n) not in ("unknowns", "sources")] == TABLE_NAMES
+    assert got["order"][-1] == "sources" and "unknowns" in {table_base(n) for n in got["order"]}
     assert list(got["tables"]) == got["order"]
     at = -1
     for name in got["order"]:

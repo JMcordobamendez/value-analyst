@@ -6584,8 +6584,8 @@ note = "the pending-filing warning is lost under the LTM ratios"
 [[mutation]]
 task = "p3-7"
 file = "src/valor/report.py"
-old = "\"latest_ltm\", \"latest_balance\",\n    \"latest_market\", \"graham\", \"compare\")"
-new = "\"latest_ltm\", \"latest_market\",\n    \"latest_balance\", \"graham\", \"compare\")"
+old = "\"latest_ltm\", \"latest_balance\",\n    \"latest_market\", \"graham\", \"compare\", \"unknowns\")"
+new = "\"latest_ltm\", \"latest_market\",\n    \"latest_balance\", \"graham\", \"compare\", \"unknowns\")"
 tests = ["tests/test_golden_peers.py", "tests/test_report.py"]
 note = "the LTM ratios come before the interim balance sheet they rest on"
 
@@ -12890,3 +12890,35 @@ old = '    kept = {name: block for name, block in tables.items() if table_base(n
 new = '    kept = dict(tables)'
 tests = ["tests/test_sources.py"]
 note = "the old parts of the table of sources are kept beside the new ones"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = '            if reason not in PLAIN_ABSENCE:'
+new = '            if True:'
+tests = ["tests/test_unknowns.py"]
+note = "a line the filer does not tag is listed as unknown"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = '            if text := _explained(str(note), JUDGEMENT_TEXT):'
+new = '            if text := None:'
+tests = ["tests/test_unknowns.py"]
+note = "the notes of judgement are not explained"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = '        if runs and year == runs[-1][-1] + 1:'
+new = '        if runs:'
+tests = ["tests/test_unknowns.py"]
+note = "a gap between the years is hidden"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/pdfreport.py"
+old = '            if held and not wide:'
+new = '            if False:'
+tests = ["tests/test_unknowns.py"]
+note = "a heading is left behind by the portrait table it introduces"

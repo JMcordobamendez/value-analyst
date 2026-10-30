@@ -102,6 +102,7 @@ section.summary {{ break-after: page; }}
 .legend {{ margin-top: 8pt; font-size: 7pt; line-height: 1.3; color: #444; }}
 .anchor {{ font-size: {MARKER_PT}pt; color: transparent; }}
 div.tbl {{ break-inside: avoid; margin: 0 0 8pt; }}
+div.keep {{ break-inside: avoid; }}
 main > div.wide {{ page: wide; }}
 div.tbl > p:first-of-type {{ font-weight: bold; margin: 0 0 3pt; break-after: avoid; }}
 table {{ border-collapse: collapse; width: 100%; font-size: 8pt; line-height: 1.2; }}
@@ -247,24 +248,31 @@ def trailing_headings_start(rendered: str) -> int | None:
 def body_html(text: str, *, allow_wide: bool, lead: str = "") -> str:
     """The pieces of a part of the note as HTML, in runs: a run of wide tables (and the headings that
     introduce them) is one ``div.wide``, on landscape pages, and everything else one ``div.port``.
-    The headings that end a prose piece go with a wide table that follows: left alone at the foot
-    of a portrait page they would be its last line. ``lead`` (the marker where the report starts) goes
-    inside the first run: outside it, it would be a page of its own."""
+    The headings that end a prose piece go with the table that follows: left alone at the foot of a
+    page they would be its last line. Before a wide table they open its landscape run; before a portrait
+    one they go with it in a ``div.keep``, which is never broken. ``lead`` (the marker where the report
+    starts) goes inside the first run: outside it, it would be a page of its own."""
     parts = pieces(text)
     chunks: list[tuple[str, str]] = []  # (orientation, html)
+    held = ""  # the headings that close a prose piece, waiting for the portrait table they introduce
     for i, piece in enumerate(parts):
         nxt = parts[i + 1] if i + 1 < len(parts) else None
         if piece.kind == "prose":
             rendered = prose_html(piece.text)
-            if allow_wide and nxt and nxt.kind == "table" and columns_of(nxt.text) >= WIDE_COLUMNS:
-                cut = trailing_headings_start(rendered)
-                if cut is not None:
-                    chunks += [("port", rendered[:cut]), ("wide", rendered[cut:])]
-                    continue
+            cut = trailing_headings_start(rendered) if nxt and nxt.kind == "table" else None
+            if cut is not None and allow_wide and columns_of(nxt.text) >= WIDE_COLUMNS:
+                chunks += [("port", rendered[:cut]), ("wide", rendered[cut:])]
+                continue
+            if cut is not None:
+                rendered, held = rendered[:cut], rendered[cut:]
             chunks.append(("port", rendered))
         else:
             wide = allow_wide and columns_of(piece.text) >= WIDE_COLUMNS
-            chunks.append(("wide" if wide else "port", table_html(piece.name, piece.text)))
+            html = table_html(piece.name, piece.text)
+            if held and not wide:
+                html = f'<div class="keep">{held}{html}</div>'
+            held = ""
+            chunks.append(("wide" if wide else "port", html))
     runs: list[list[Any]] = []
     for orientation, chunk in chunks:
         if runs and runs[-1][0] == orientation:

@@ -73,16 +73,16 @@ def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
         assert sorted(answer["order"], key=lambda n: RUN_ORDER.index(table_base(n))) == answer["order"]
         assert answer["markdown"] == "\n\n".join(answer["tables"][n] for n in answer["order"])
         after = answer["order"][answer["order"].index("graham") + 1:]
-        # the last table of the report, maybe in parts; then the sources a note may cite
-        assert after and {"compare"} <= {table_base(n) for n in after} <= {"compare", "sources"}
+        # the last table of the report, maybe in parts; then what the engine does not know, and the sources
+        assert after and {"compare"} <= {table_base(n) for n in after} <= {"compare", "unknowns", "sources"}
         assert "latest_note" not in answer
 
 
 def test_apple_quarter_is_the_third_fiscal_quarter_with_the_year_to_date_too(report):
     answer = report[0]["AAPL"]
     bases = list(dict.fromkeys(table_base(n) for n in answer["order"]))  # compare comes in parts
-    assert bases[-8:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
-                          "latest_market", "graham", "compare", "sources"]
+    assert bases[-9:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
+                          "latest_market", "graham", "compare", "unknowns", "sources"]
     quarter = answer["tables"]["latest_quarter"]
     assert quarter.splitlines()[1] == (
         "**Trimestre 2026-03-29..2026-06-27 frente a 2025-03-30..2025-06-28 (informe 10-Q Q3, "

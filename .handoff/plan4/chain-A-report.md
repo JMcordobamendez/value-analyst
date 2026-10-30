@@ -18,3 +18,9 @@
 - Aplicada como está escrita (el bloque «añade al final» de `report.py` se añadió a mano; las sustituciones sin la línea en blanco final, como antes). Adaptación: la tabla `sources` añade una segunda aparición de `extra, text_columns=range(1, 7),` en `report.py`, que dejó ambigua la fila de mutación existente `p3-17`; se acotó su `old` a `overrides], extra, text_columns=range(1, 7),` (mismo efecto; sigue KILLED).
 - Pruebas de la tarea: 172 passed. ruff sin salida. Mutaciones p4-5: 5 KILLED (assertion 5, error 0, unknown 0). Anclas: todas exactamente una vez. `git status` limpio tras mutar.
 - Suite completa: no se corrió en esta tarea (solo tras las Tareas 3 y 6, por tiempo).
+
+## Tarea 6: la tabla `unknowns`
+
+- Aplicada como está escrita (el bloque «añade al final» de `report.py` se añadió a mano). Adaptación: `"unknowns"` entra en `TABLE_ORDER`, así que la fila de mutación existente `p3-7` (`"latest_ltm", "latest_balance", ... "compare")`) dejó de encontrarse; se actualizó su `old`/`new` con `"unknowns"` al final (sigue KILLED).
+- Pruebas de la tarea: 289 passed. ruff sin salida. Mutaciones p4-6: 4 KILLED (assertion 4, error 0, unknown 0). Anclas: todas exactamente una vez. `git status` limpio tras mutar.
+- Suite completa (VALOR_REQUIRE_GOLDEN=1): 4578 passed in 288.06s.

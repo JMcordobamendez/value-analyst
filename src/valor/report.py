@@ -33,7 +33,7 @@ TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
-    "latest_market", "graham", "compare")
+    "latest_market", "graham", "compare", "unknowns")
 # The tables of the run file that ``report_tables`` does not make: the sources the note may cite (the
 # run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
 RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")
@@ -933,6 +933,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
     built.update(overrides_tables(overrides))
+    built.update(unknowns_tables(analysis, accounts))
     if comparison is not None:
         built.update(compare_tables(comparison))
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
@@ -996,3 +997,107 @@ def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
     kept.update(sources_tables(documents, snapshots))
     rank = {base: i for i, base in enumerate(RUN_ORDER)}
     return dict(sorted(kept.items(), key=lambda item: rank.get(table_base(item[0]), len(rank))))
+
+
+# ---- what the engine does not know: the first part of «Lo que no sé» (Plan 4) ---------------------
+
+# Why a figure has no value, by the start of its reason; the first that matches. The code itself is
+# printed beside it, so nothing is lost when the text is general.
+GAP_TEXT = (
+    ("insufficient_history", "historia insuficiente: no hay años bastantes para calcularla"),
+    ("missing_input:", "falta una cifra de la que se calcula"),
+    ("denominator<=0", "denominador nulo o negativo: no significativa"),
+    ("no_mapping", "un concepto del informe sin mapear a la línea"),
+    ("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas"),
+    ("filing_missing", "falta el informe de ese año en mitad de la serie"),
+    ("per_share_refused:", "por acción, rechazada: el recuento de acciones no casa con el informe"),
+    ("quote_", "sin cotización confirmada por dos fuentes"),
+    ("ltm_", "los doce meses no salen en la misma base"),
+    ("input_not_meaningful:", "una cifra de la que se calcula no es significativa"),
+    ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
+)
+# The notes of judgement the engine leaves on a figure that has a value (its mark carries J or E or M),
+# which the tables mark but do not explain (Plan 3, Task 7, decision 4).
+JUDGEMENT_TEXT = (
+    ("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
+    ("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
+    ("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
+    ("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
+    ("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
+    ("left_out:", "un año no significativo queda fuera de la media"),
+    ("basis_break:", "media a caballo de un cambio de base contable"),
+    ("stale_share_count", "recuento de acciones de más de seis meses"),
+)
+UNKNOWNS_WRAP = 20  # characters of a cell per printed line: a list of figures wraps in a narrow column
+
+
+def year_ranges(years: Sequence[int]) -> str:
+    """``2014-2016, 2019``: the years as runs, so a gap between them is never hidden."""
+    runs: list[list[int]] = []
+    for year in sorted(set(years)):
+        if runs and year == runs[-1][-1] + 1:
+            runs[-1].append(year)
+        else:
+            runs.append([year])
+    return ", ".join(str(r[0]) if len(r) == 1 else f"{r[0]}-{r[-1]}" for r in runs) or NO_VALUE
+
+
+def _explained(code: str, texts: tuple[tuple[str, str], ...]) -> str | None:
+    return next((text for prefix, text in texts if code.startswith(prefix)), None)
+
+
+def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any]) -> dict[str, str]:
+    """Every figure of the accounts and the metrics that has no value for a reason other than a plain
+    absence, and every note of judgement on a figure that has one, grouped by figure and explanation
+    with the years they touch. It is what the engine does not know or decided by rule; the note adds
+    below it what the analysis does not know. Nothing if there is nothing to say."""
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def add(label: str, key: str | None, code: str, text: str) -> None:
+        entry = found.setdefault((label, text), {"years": [], "codes": []})
+        if key is not None and key not in entry["years"]:
+            entry["years"].append(key)
+        family = code.split(":")[0].split("@")[0]  # the kind of reason: its years are in their column
+        if family not in entry["codes"]:
+            entry["codes"].append(family)
+
+    def read(label: str, key: str | None, cell: dict[str, Any] | None) -> None:
+        if cell is None:
+            return
+        if cell.get("value") is None:
+            reason = str(cell.get("reason") or "not_computed")
+            if reason not in PLAIN_ABSENCE:
+                add(label, key, reason, _explained(reason, GAP_TEXT) or "sin valor")
+            return
+        for note in cell.get("notes", ()):
+            if text := _explained(str(note), JUDGEMENT_TEXT):
+                add(label, key, str(note), text)
+
+    for line in accounts.get("lines", []):
+        for year in sorted(line["values"], key=int):
+            read(line["label"], year, line["values"][year])
+    for _, (_, group, rows) in METRIC_GROUPS.items():
+        for key, label, _ in rows:
+            for year, cell in sorted((analysis.get("series", {}).get(group, {}).get(key) or {}).items()):
+                read(label, year, cell)
+    for name, windows in analysis.get("averages", {}).items():
+        for window, cell in windows.items():
+            read(f"{name.upper()} medio ({WINDOW_NOMINAL.get(window, window)})", None, cell)
+    if not found:
+        return {}
+    # one row per explanation and years: the figures that share both are named together
+    grouped: dict[tuple[str, str], dict[str, list[str]]] = {}
+    for (label, text), entry in found.items():
+        row = grouped.setdefault((text, year_ranges([int(y) for y in entry["years"]])),
+                                 {"labels": [], "codes": []})
+        row["labels"].append(label)
+        row["codes"] += [c for c in entry["codes"] if c not in row["codes"]]
+    rows: list[Row] = [
+        lambda notes, text=text, years=years, row=row: [
+            cell_text(text), cell_text("; ".join(row["labels"])), years,
+            cell_text(", ".join(row["codes"]))]
+        for (text, years), row in grouped.items()]
+    extra = ["Lo que el motor no sabe o decidió por regla; la nota añade debajo lo que el análisis no "
+             "sabe y lo que el interrogatorio rebajó"]
+    return paged("unknowns", "Lo que no sé: el motor", ["Por qué", "Cifras", "Años", "Código"], rows, extra,
+                 text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)
