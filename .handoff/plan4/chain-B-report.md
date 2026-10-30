@@ -7,3 +7,7 @@ Aplicada tal como está en el plan (ficheros copiados literalmente de sus bloque
 ## Task 8: el registro del interrogatorio (II)
 
 Aplicada tal como está en el plan (código y pruebas copiados de sus bloques; sin adaptaciones). `check_answers`, `final_outcome`, `check_finals` en `interrogation.py`, `tests/test_interrogation_answers.py`, 8 filas `p4-8`. Pruebas de Tasks 7+8: 51 passed; ruff limpio; mutate p4-8: 8 KILLED (assertion 8, error 0, unknown 0); anclas correctas (1564 filas); `git status` limpio tras el commit. La suite completa se ejecuta después del commit (ver el final de este informe).
+
+## Suite completa tras la Task 8
+
+VALOR_REQUIRE_GOLDEN=1: 4592 passed in 286.30s (0:04:46); ruff sin salida; git status limpio.
