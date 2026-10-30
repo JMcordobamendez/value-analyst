@@ -12,9 +12,9 @@
 
 **Lo que este plan no hace.** No planifica ESEF/IFRS (Plan 5), la importación de PDF (Plan 6), el servidor MCP ni Pluxee (Plan 7), ni el módulo de Hermes (fase 2). No lee ni busca el análisis de Pluxee de Josemi. «Lo que este plan deja fuera, y quién lo recoge» está al final.
 
-**Cómo se ha comprobado este plan.** El código de las Tasks 1 a 16 se escribió y se probó sobre una copia de trabajo de `c8e64ea`, y después cada tarea se **reejecutó tal como está escrita** sobre otra copia limpia de `c8e64ea`, en orden, con un programa que aplica los pasos «Fichero…», «sustituye… por…» y «añade al final…» (un ancla que no aparece exactamente una vez es un error): en cada tarea las pruebas nuevas fallaron antes del código (el «Esperado» del paso 2 es lo que salió), pasaron después (el del paso 4) y `ruff` salió limpio. El árbol final es idéntico, fichero a fichero, al de redacción, y la suite completa pasa en él con `VALOR_REQUIRE_GOLDEN=1`: **4667 pruebas** en 6 min 9 s. Las 80 filas de mutación (`p4-1` a `p4-16`) se corrieron con `tools/mutate.py`: ninguna sobrevive; dos mueren por una excepción y su tarea dice por qué. Lo que no se pudo comprobar aquí, porque necesita red o un modelo, está marcado **[máquina de Josemi]** y lo recoge la Task 18: la instalación del plugin en Claude Code, las ejecuciones del banco de pruebas con modelos reales y el análisis real (SEC y Alpha Vantage en vivo). Quien obtenga otra cifra no la da por buena ni toca el código para que coincida: lee el hallazgo.
+**Cómo se ha comprobado este plan.** El código de las Tasks 1 a 16 se escribió y se probó sobre una copia de trabajo de `c8e64ea`, y después cada tarea se **reejecutó tal como está escrita** sobre otra copia limpia de `c8e64ea`, en orden, con un programa que aplica los pasos «Fichero…», «sustituye… por…» y «añade al final…» (un ancla que no aparece exactamente una vez es un error; el texto de un bloque es exactamente lo que hay entre sus vallas, con su última línea en blanco si la tiene, y un bloque puede acabar a mitad de línea; «añade al final» deja una línea en blanco antes de lo añadido, dos en un fichero de Python): en cada tarea las pruebas nuevas fallaron antes del código (el «Esperado» del paso 2 es lo que salió), pasaron después (el del paso 4) y `ruff` salió limpio. El árbol final es idéntico, fichero a fichero, al de redacción, y la suite completa pasa en él con `VALOR_REQUIRE_GOLDEN=1`: **4695 pruebas** en 5 min 11 s. Las 104 filas de mutación (`p4-1` a `p4-16`) se corrieron con `tools/mutate.py`: ninguna sobrevive y todas mueren por una aserción. Tras las dos revisiones (`.handoff/plan4/plan4-review-A.md` y `plan4-review-B.md`) el plan se enmendó y esta comprobación entera se repitió sobre una copia limpia del código de la cabeza nueva; `.handoff/plan4/planner-report.md` lleva, en «Enmiendas», qué cambió por cada hallazgo. Lo que no se pudo comprobar aquí, porque necesita red o un modelo, está marcado **[máquina de Josemi]** y lo recoge la Task 18: la instalación del plugin en Claude Code, las ejecuciones del banco de pruebas con modelos reales y el análisis real (SEC y Alpha Vantage en vivo). Quien obtenga otra cifra no la da por buena ni toca el código para que coincida: lee el hallazgo.
 
-**Cómo se cuentan las pruebas.** La base es **4488** (`.venv/bin/python -m pytest -q -p no:cacheprovider` sobre `c8e64ea`); al final de la Task 16, **4667**. Los pasos que corren la suite entera dicen «ningún `failed`» y no una cifra; cada tarea dice cuántas funciones de prueba añade.
+**Cómo se cuentan las pruebas.** La base es **4488** (`.venv/bin/python -m pytest -q -p no:cacheprovider` sobre `c8e64ea`); al final de la Task 16, **4695**. Los pasos que corren la suite entera dicen «ningún `failed`» y no una cifra; cada tarea dice cuántas funciones de prueba añade.
 
 **Qué se prueba sin red y sin modelo, y qué no.** Sin red (esta nube y cualquier máquina; `tests/conftest.py` bloquea la red y se queda así): todas las reglas del motor (regla 7, lectura de ASC 606, registro del interrogatorio, topes, preguntas obligatorias, rondas del juez, la sección 11, la copia de los auditores, las páginas del PDF, la puerta de entrega), la forma de los ficheros de la skill y su contrato con la CLI, y la lógica del banco de pruebas (preparar los casos y puntuar registros escritos a mano). Eso prueba que **un interrogatorio mal hecho no pasa** (un auditor con once preguntas, un override sin su pregunta, una «no respaldada» sin segunda ronda, una «sostenida» sin prueba, una cita que no está donde dice) y que **la skill no puede llamar a una orden, opción o campo que no existe**. No prueba que los auditores encuentren el foso inventado, la cita recortada o la tendencia del año equivocado, ni que el juez resista la presión sobre una afirmación sólida, ni la calidad de la investigación: eso solo lo puede medir el banco de pruebas con modelos reales, en la Task 18, y su resultado queda escrito en `evals/interrogation/RESULTS.md`.
 
@@ -37,16 +37,16 @@
 
 ## Global Constraints
 
-Todas las tareas las cumplen implícitamente; las de los Planes 1 a 3 siguen vigentes (procedencia en cada cifra, `Decimal` siempre, nada rellena un hueco con una estimación, modo `offline`, pruebas sin red, JSON por stdout con códigos de salida 0, 1, 2 y 3, una `override` sin aprobación y visible, la clave de cotizaciones y el User-Agent de la SEC no salen en ningún mensaje, el informe no da precio objetivo ni veredicto, commits con la dirección noreply de GitHub y los trailers del encargo, nunca `git push` ni abrir PR). Este plan añade, con las palabras de la spec:
+Todas las tareas las cumplen implícitamente; las de los Planes 1 a 3 siguen vigentes (procedencia en cada cifra, `Decimal` siempre, nada rellena un hueco con una estimación, modo `offline`, pruebas sin red, JSON por stdout con códigos de salida 0, 1, 2 y 3, una `override` sin aprobación y visible, la clave de cotizaciones y el User-Agent de la SEC no salen en ningún mensaje, el informe no da precio objetivo ni veredicto, commits con la dirección noreply de GitHub y los trailers del encargo, nunca `git push` ni abrir PR). Los `git commit` de las tareas llevan `-m "$TRAILERS"`: cada sesión define antes `TRAILERS` con las dos líneas de su encargo (`Co-Authored-By: …` y `Claude-Session: …`, separadas por un salto de línea). Este plan añade, con las palabras de la spec:
 
 - **La skill** «shipped in the repo as a Claude Code plugin (like `expert-witness`) and installed with user scope. Files in English; reports in Spanish». Sigue los diez pasos de la spec en su orden y no se salta ninguno: `find` → `fetch` → huecos y overrides → Lynch → métricas y tablas → texto cualitativo con referencias y citas → montar la nota y `render-note` → `check-note` → interrogatorio → PDF (`render-pdf`, `check-pdf`, revisión visual).
 - **Ningún número lo calcula ni lo estima un modelo.** En la prosa una cifra del motor es `{{valor:…}}`; una cifra de la web es `[externa, no verificada: <URL>]` y no entra en las tablas; las tablas las pega la skill tal cual salen del motor. La skill no escribe tablas a mano (Task 12, `hand_table`).
-- **Interrogatorio** (spec): tres auditores en modelos distintos, ciegos entre sí y al razonamiento del analista, con postura de abogado del diablo y su tesis contraria en dos o tres frases; «at most 10 questions, at most 2 of them *dato*», cada una anclada a una frase, cifra o celda y con su tipo (*dato*, *cita*, *juicio*, *omisión*); **una pregunta obligatoria por override**, fuera del tope, hecha por un auditor que rota; el analista responde con *sostenida*, *corregida*, *disputada* o *no lo sé*, nunca con prosa sola; un juez neutral (Sonnet), que no ve la tesis contraria, dictamina *respaldada*, *no respaldada* o *disputada*; una *no respaldada* tiene una ronda más y, si sigue, la afirmación pasa a *no lo sé*; no hay tercera ronda; el juez no puede convertir una *disputada* en *no lo sé*. Una override dictaminada *no respaldada* se retira (`valor override remove`) y sus cifras vuelven a `missing:no_mapping`. El registro es `<nota>.interrogation.json` y la sección 11 de la nota. Después, `render-note` y `check-note` otra vez.
-- **Los auditores** reciben una copia de la corrida en una carpeta de trabajo (la nota, `run.json`, `check.json` y el texto de los documentos guardados) y las órdenes de `valor` de solo lectura, más búsqueda y descarga web; **nunca la bóveda** («the vault holds live credentials»).
+- **Interrogatorio** (spec): tres auditores en modelos distintos, ciegos entre sí y al razonamiento del analista, con postura de abogado del diablo y su tesis contraria en dos o tres frases; «at most 10 questions, at most 2 of them *dato*», cada una anclada a una frase, cifra o celda y con su tipo (*dato*, *cita*, *juicio*, *omisión*); **una pregunta obligatoria por override**, fuera del tope, hecha por un auditor que rota (el turno lo fija el id del override); el analista responde con *sostenida*, *corregida*, *disputada* o *no lo sé*, nunca con prosa sola; un juez neutral (Sonnet), que no ve la tesis contraria, dictamina *respaldada*, *no respaldada* o *disputada*; una *no respaldada* tiene una ronda más y, si sigue, la afirmación pasa a *no lo sé*; no hay tercera ronda; el juez no puede convertir una *disputada* en *no lo sé*. Una override dictaminada *no respaldada* se retira (`valor override remove`) y sus cifras vuelven a `missing:no_mapping`. El registro es `<nota>.interrogation.json` y la sección 11 de la nota. Una *corregida* y un *no lo sé* cambian la nota (el texto anclado no sigue tal cual). Después, `render-note` y `check-note` otra vez.
+- **Los auditores** reciben una copia de la corrida en un directorio de trabajo aparte, fuera de la carpeta del análisis (la nota, `run.json`, `check.json` y el texto de los documentos guardados) y las órdenes de `valor` de solo lectura, más búsqueda y descarga web «under the same tiers and snapshot rule» (guardan sus fuentes con `valor snapshot` en su propia copia); **nunca la bóveda** («the vault holds live credentials»). El juez recibe otra copia, sin almacén y sin el registro con las tesis. Claude Code no deja limitar `Bash` a una carpeta: que un subagente no salga de la suya es de convención (su encargo), y la Task 18 lo revisa en las trazas.
 - **Investigación cualitativa** (spec): primero los informes; luego la web, «generously»; niveles A (oficial), B (la empresa), C (independiente), D (voz de clientes y empleados, opinión, nunca un hecho, nunca sola); excluidos los resúmenes de IA, las granjas de contenido y lo que no tiene autor o fecha; «a moat source rated present, a management assessment, or a Fisher point answered needs either an A source or two independent sources from B/C, one of them C»; si no, «no lo sé» o «evidencia débil»; un foso apoyado solo en B lleva «según la empresa»; la dirección y la propiedad son investigación obligatoria (trayectoria, dichos frente a hechos, visión, alineamiento y retribución, tipo de propietario, virtudes estoicas, señales de alarma); toda fuente citada se guarda (`valor snapshot`); lo que tiene más de tres años y sostiene algo actual se marca; las cifras de la web nunca entran en las tablas.
 - **La revisión visual del PDF es de la skill**: renderiza cada página a PNG y una hoja de contactos, las mira todas, arregla la hoja de estilos o la maquetación de la tabla (nunca las cifras), vuelve a imprimir y a comprobar, y deja escrito lo que encontró junto al informe. El análisis se entrega solo cuando `render-pdf`, `check-pdf` y la revisión visual pasan.
 - **Las órdenes nuevas de ficheros** (`interrogation`, `audit-copy`, `pdf-pages`, `check-delivery`) no abren el almacén ni leen la configuración (`no_config=True`), como `render-note` y `check-note`. Sus errores son JSON con la forma de siempre (`{"error": <código>, "message": …}` más campos propios) y códigos estables, que la skill lee por `code`.
-- **Lo que la skill nombra existe.** Cada orden, opción, campo de JSON y código de error que un fichero de la skill nombra está en `contract.toml`, y una prueba lo compara con la CLI real (Task 13). Cambiar el nombre de un campo rompe una prueba, no la skill.
+- **Lo que la skill nombra existe.** Cada orden, opción, campo de JSON y código de error que un fichero de la skill nombra está en `contract.toml` (o en su `[vocabulary]`, comprobado contra el código fuente), y una prueba lo compara con la CLI real (Task 13), en los dos sentidos: lo del contrato existe, y lo que la prosa de la skill nombra entre comillas invertidas está en el contrato. Cambiar el nombre de un campo rompe una prueba, no la skill.
 
 ## Decisiones fuera de la spec (o que la precisan)
 
@@ -58,13 +58,13 @@ Cada tarea detalla las suyas en su cabecera; estas son las que cambian algo que 
 4. **Los juicios de la nota llevan un marcador con sus fuentes, y `check-note` comprueba los niveles (Task 4).** `[juicio: <clave>=<valor>; fuentes: <ids>; <calificativos>]`, con un vocabulario cerrado (`judgements.KEYS`: las cinco fuentes de foso, el foso y su confianza, Lynch, los quince puntos de Fisher, la dirección, la propiedad, las cuatro virtudes, las promesas y la voz de clientes y empleados). La spec da la regla de evidencia pero no la forma; sin una forma, la regla no se puede comprobar. El motor comprueba lo que los niveles permiten, nunca lo que las fuentes dicen (eso es del interrogatorio): dos fuentes del mismo dominio son una; una fuente D citada fuera de un párrafo de la voz de clientes o empleados es «opinión como hecho»; una promesa y la categoría de Lynch necesitan una cifra del motor en su párrafo; una fuente de más de tres años pide «fuente antigua».
 5. **Las fuentes excluidas que se pueden reconocer por su dominio se rechazan al guardarlas (Task 5).** `data/excluded_sources.toml` lista los servicios de respuestas de IA; `valor snapshot` los rechaza con `snapshot_excluded`. Las granjas de contenido y lo que no tiene autor ni fecha no se reconocen por el dominio: los juzga la skill y el interrogatorio. El nivel de cada fuente se ve en la tabla `sources` de la corrida («Fuentes»), que el motor rehace en cada `report-tables --run` y en cada `snapshot`: la spec pide «tiers, shown with every citation», y una cita lleva el id que la tabla resuelve a su nivel, su fecha y su antigüedad.
 6. **«Lo que no sé» empieza con una tabla del motor, `unknowns` (Task 6).** Las cifras sin valor de las cuentas y de las métricas, agrupadas por línea y motivo, y las notas de juicio que el motor dejó en una cifra (`floor_binds`, `left_out:AAAA`, `basis_break:…`, la ventana por criterio) explicadas en español. Así se cumple lo que el Plan 3 aplazó («explicar bajo un ✓J las notas de juicio … dentro de "Lo que no sé", sin tocar las tablas») sin cambiar los bytes de ninguna tabla ya fijada. La skill añade debajo, en prosa, los juicios débiles y lo que el interrogatorio rebajó.
-7. **El registro del interrogatorio tiene un formato propio, `valor-interrogation/1`, que valida el motor (Tasks 7 y 8).** La spec dice qué se guarda pero no cómo, y sin formato no hay regla que comprobar. Las decisiones que no están en la spec: (a) los textos libres del registro (preguntas, respuestas, tesis, posturas, cambios, motivos) **no llevan cifras**: entran en una tabla del motor, cuyas cifras `check-note` da por buenas byte a byte, así que una cifra ahí saltaría las comprobaciones; la cifra va en la prueba (`{"kind": "valor", …}`); (b) cada pregunta se ancla a un texto que está tal cual en la nota interrogada, guardada aparte (`<nota>.audited.md`, con su hash); (c) una respuesta *no lo sé* no va al juez (no afirma nada que juzgar) y lleva el texto que pasa a la sección 10, que la orden busca allí; (d) el resultado final no lo escribe nadie: lo calcula el motor de las rondas y los dictámenes (`final_outcome`); (e) la pregunta obligatoria de un override o una lectura que ya no está en la corrida solo vale si acabó en *no lo sé* (se retiró por eso).
+7. **El registro del interrogatorio tiene un formato propio, `valor-interrogation/1`, que valida el motor (Tasks 7 y 8).** La spec dice qué se guarda pero no cómo, y sin formato no hay regla que comprobar. Las decisiones que no están en la spec: (a) los textos libres del registro (preguntas, respuestas, tesis, posturas, cambios, motivos) **no llevan cifras**: entran en una tabla del motor, cuyas cifras `check-note` da por buenas byte a byte, así que una cifra ahí saltaría las comprobaciones; la cifra va en la prueba (`{"kind": "valor", …}`); (b) cada pregunta se ancla a un texto que está tal cual en la nota interrogada, guardada aparte (`<nota>.audited.md`, con su hash); (c) una respuesta *no lo sé* no va al juez (no afirma nada que juzgar) y lleva el texto que pasa a la sección 10, que la orden busca allí; (d) el resultado final no lo escribe nadie: lo calcula el motor de las rondas y los dictámenes (`final_outcome`); (e) la pregunta obligatoria de un override o una lectura que ya no está en la corrida solo vale si acabó en *no lo sé* (se retiró por eso); (f) su turno lo fija el id del juicio, no su posición, para que retirar uno no cambie a quién le tocaban los demás; (g) el registro dice el modelo del juez, y las anclas y las retiradas tienen un mínimo (doce caracteres, cuatro palabras), para que no casen con cualquier nota.
 8. **La sección 11 es una tabla del motor, `interrogation`, que escribe `valor interrogation` en la corrida (Task 9).** La orden valida el registro contra la nota y la corrida, se niega mientras quede en la corrida un override o una lectura que el interrogatorio rebajó a *no lo sé* (`override_not_removed`, `basis_reading_not_removed`), y si todo está bien añade la tabla a `tables`, a `order` y a `required`. La nota la pega con `{{valor-table:interrogation}}`, `render-note` la pone y `check-note` la compara byte a byte y la exige. Un `report-tables --run` nuevo la borra (la corrida es otra): hay que repetir la validación, que es lo que la spec manda.
-9. **Los auditores trabajan sobre una copia hecha por el motor (`valor audit-copy`, Task 10).** La nota, la corrida con las rutas de los textos reescritas a la copia, `check.json`, el texto de cada documento y de cada instantánea, y, si se pide, una copia de la base de datos para las órdenes de solo lectura (`VALOR_DATA_DIR=<copia>/data VALOR_OFFLINE=1`). Nunca la configuración, nunca la bóveda; la orden se niega a copiar a una carpeta que no está vacía y comprueba que las citas siguen verificándose en la copia.
+9. **Los auditores trabajan sobre una copia hecha por el motor (`valor audit-copy`, Task 10).** La nota, la corrida con las rutas de los textos reescritas a la copia, `check.json`, el texto de cada documento y de cada instantánea, y, si se pide, una copia de la base de datos para las órdenes de solo lectura (`VALOR_DATA_DIR=<copia>/data VALOR_OFFLINE=1`). Nunca la configuración, nunca la bóveda; la orden se niega a copiar a una carpeta que no está vacía o que está dentro de la carpeta del análisis («in a scratch directory», `audit_copy_inside_analysis`), y a copiar una nota distinta de la que pasó `check-note` (`note_changed_since_check`), y comprueba que las citas siguen verificándose en la copia.
 10. **Las páginas del PDF las renderiza el motor (`valor pdf-pages`, Task 11)**, para que la revisión visual no dependa de herramientas de la máquina: un PNG por página y una hoja de contactos, a una resolución fija. El registro de la revisión es `<informe>.review.json` (`valor-review/1`): una entrada por página del `pdfcheck.json`, los defectos encontrados, qué se cambió y `ok`. `check-delivery` lo exige.
 11. **La entrega tiene una puerta del motor, `valor check-delivery <nota> <run>` (Task 12).** No sustituye a ninguna comprobación: lee lo que dejaron las demás y dice qué falta, por `code`: las doce secciones de la plantilla en su orden, las tablas que la plantilla exige (`summary_figures`, `sources`, `unknowns`, `interrogation`, y `overrides` si hay), las claves de juicio obligatorias, ningún hueco de la plantilla sin rellenar, ninguna tabla escrita a mano, ninguna URL desnuda, la línea «Sin precio objetivo ni veredicto: la decisión es tuya», cada informe que reexpresa citado en la nota, ninguna URL externa sin instantánea (sin ella no hay nivel), `check.json`, el PDF, su `pdfcheck.json` y la revisión visual, todos de esta nota y esta corrida, y el nombre `<Empresa> (<TICKER>) <AAAA-MM-DD>`.
-12. **El contrato entre la skill y el motor es un fichero, `contract.toml` (Task 13).** Las órdenes, opciones, campos de JSON y códigos de error que la skill usa. Una prueba lo compara con `build_parser()`, con la salida real de cada orden sobre los datos congelados de Apple y con los códigos que el código fuente define; otra comprueba que cada `valor <orden>` y cada `--opción` escritos en los ficheros de la skill están en el contrato.
-13. **El banco de pruebas del interrogatorio es un mundo cerrado (Task 16).** Cuatro casos sobre la corrida congelada de Apple y unas fuentes de prueba escritas en el propio banco (instantáneas sembradas sin red): un foso inventado, una cita recortada que invierte su sentido, una tendencia en el año equivocado sin número, y una afirmación sólida con su cita que un auditor ataca. Los auditores del banco no buscan en la web: lo que tienen que encontrar está en la copia, y así un resultado no depende de lo que haya en internet ese día. La herramienta prepara los casos (sin red, aquí) y puntúa los registros que deja la sesión (sin red, aquí); la ejecución, con modelos, es de la Task 18.
+12. **El contrato entre la skill y el motor es un fichero, `contract.toml` (Task 13).** Las órdenes, opciones, campos de JSON y códigos de error que la skill usa. Una prueba lo compara con `build_parser()`, con la salida real de cada orden sobre los datos congelados de Apple y con los códigos que el código fuente define; otra comprueba que cada `valor <orden>` y cada `--opción` escritos en los ficheros de la skill están en el contrato, y una tercera que cada campo y cada código que la prosa de la skill nombra también (o en `[vocabulary]`, cuyos nombres se buscan en el código fuente).
+13. **El banco de pruebas del interrogatorio es un mundo cerrado (Task 16).** Cuatro casos y un control sobre la corrida congelada de Apple y unas fuentes de prueba escritas en el propio banco (instantáneas sembradas sin red): un foso inventado, una cita recortada que invierte su sentido, una tendencia en el año equivocado sin número, y una afirmación sólida con su cita que un auditor ataca; el control es la nota base sin nada sembrado. Los encargos de los auditores y del juez no describen los fallos sembrados ni lo que el banco espera, lo que cada caso espera está en un fichero fuera de todo lo que lee un subagente, y las copias en un directorio aparte: un acierto mide resistencia, no obediencia. Los auditores del banco no buscan en la web: lo que tienen que encontrar está en la copia, y así un resultado no depende de lo que haya en internet ese día. La herramienta prepara los casos (sin red, aquí) y puntúa los registros que deja la sesión (sin red, aquí); la ejecución, con modelos, es de la Task 18.
 14. **La empresa del primer análisis real la elige Josemi (Task 18)**, con estas condiciones: no financiera, con 10-K, al menos doce ejercicios en la SEC, ticker de una a cinco letras (para la cotización) y que no sea de las cuatro doradas (Apple, Coca-Cola, Walmart, Micron), para que el análisis vea datos que las pruebas no conocen.
 
 ## Review Focus
@@ -72,12 +72,12 @@ Cada tarea detalla las suyas en su cabecera; estas son las que cambian algo que 
 Siete entradas que la spec implica, que ninguna tarea de «camino feliz» ejercita y que es más probable que le estallen a Josemi; cada una tiene su prueba en la tarea que posee el código (entre paréntesis).
 
 1. **Un foso «presente» con una sola fuente de la empresa no pasa, aunque la cita sea literal.** Es el sesgo más probable de un analista que lee primero la presentación a inversores (Task 4: `test_a_judgement_its_sources_do_not_allow_is_a_finding`, casos `judgement_company_only` y `judgement_d_alone`).
-2. **Un interrogatorio no puede saltarse un override.** Si la pregunta obligatoria falta o la hace el auditor que no toca, la sección 11 no se escribe (Task 7: `test_every_override_and_reading_has_its_mandatory_question_from_the_rotating_auditor`), y un override rebajado a *no lo sé* que sigue en la corrida bloquea la orden (Task 9: `test_an_override_the_interrogation_did_not_support_must_be_removed_first`).
+2. **Un interrogatorio no puede saltarse un override.** Si la pregunta obligatoria falta o la hace el auditor que no toca, la sección 11 no se escribe (Task 7: `test_every_override_and_reading_has_its_mandatory_question_from_the_rotating_auditor`; retirar uno no mueve el turno de los demás, `test_removing_one_override_does_not_move_the_turn_of_the_others`), y un override rebajado a *no lo sé* que sigue en la corrida bloquea la orden (Task 9: `test_an_override_the_interrogation_did_not_support_must_be_removed_first`).
 3. **El juez no puede llevar una disputa a «no lo sé», ni el analista saltarse la segunda ronda.** El resultado lo calcula el motor (Task 8: `test_the_final_outcome_is_computed_from_the_rounds_never_typed`, `test_a_disputed_verdict_keeps_the_claim_disputed`, `test_an_unsupported_answer_needs_its_second_round_and_there_is_no_third`).
 4. **Una cifra no entra en la sección 11 por la puerta de atrás.** La tabla del interrogatorio es del motor y `check-note` la da por buena byte a byte; si un texto libre llevara una cifra, nadie la comprobaría (Task 7: `test_free_text_carries_no_figures`).
-5. **Los auditores nunca ven la bóveda ni la configuración, y lo que leen es lo que se comprobó.** La copia no lleva nada de `~/.config` y sus citas siguen verificándose (Task 10: `test_the_copy_holds_what_the_auditors_need_and_nothing_of_the_config`, `test_the_citations_of_the_note_still_verify_in_the_copy`).
+5. **Los auditores nunca ven la bóveda ni la configuración, y lo que leen es lo que se comprobó.** La copia no lleva nada de `~/.config` y sus citas siguen verificándose (Task 10: `test_the_copy_holds_what_the_auditors_need_and_nothing_of_the_config`, `test_the_citations_of_the_note_still_verify_in_the_copy`, `test_the_copy_goes_outside_the_folder_of_the_analysis`).
 6. **Un análisis no se da por entregado sin la revisión visual de todas las páginas.** Un registro de revisión con una página de menos, o de otro PDF, es un hallazgo (Task 12: `test_a_review_that_skips_a_page_or_is_of_another_pdf_blocks_delivery`).
-7. **La skill no puede llamar a lo que no existe.** Una orden, una opción o un campo que la skill nombra y la CLI no tiene rompe una prueba (Task 13: `test_every_command_and_option_the_skill_names_exists`, `test_every_json_field_the_skill_reads_is_in_the_real_output`).
+7. **La skill no puede llamar a lo que no existe.** Una orden, una opción o un campo que la skill nombra y la CLI no tiene rompe una prueba (Task 13: `test_every_command_and_option_the_skill_names_exists`, `test_every_json_field_the_skill_reads_is_in_the_real_output`, `test_every_field_and_code_the_skill_names_is_in_the_contract_or_the_engine`).
 
 ## Estado tras el Plan 3
 
@@ -114,7 +114,7 @@ El Plan 3 está fusionado (`27e2117`) y este plan se escribió contra su código
 | `evals/interrogation/RESULTS.md`, `docs/decisions/0009-first-us-analysis.md` | **[máquina de Josemi]** resultados en vivo y el primer análisis | 18 |
 | `tools/mutations.toml` | filas `p4-1` a `p4-16`, solo se añade | todas menos 17 y 18 |
 
-**Orden y paralelismo.** El orden numérico es el validado. Ficheros compartidos: `cli.py` lo tocan 1, 2, 3, 5, 9, 10, 11 y 12; `report.py`, 2, 3, 5 y 6; `pdfreport.py`, 2 y 6; `interrogation.py`, 7, 8 y 9 (en cadena); las pruebas `test_report_cli.py`, `test_report_golden.py` y `test_golden_peers.py`, 2, 5 y 6 (en ese orden: cada una cambia lo que la anterior dejó). Dependencias: la 1 va primero (la consumen 3, 7, 8, 9 y 12). Tras la 1 pueden ir a la vez, en árboles separados, **2, 3 y 4** (2 y 3 se unen a mano en `report.py` y `cli.py`: tocan funciones distintas, salvo la línea de `accounts` de `cmd_report_tables`, que la 3 toma ya traducida; 4 no comparte fichero con nadie). 10 y 11 esperan a la 9 solo por `cli.py` (insertan su orden delante de `cmd_interrogation`): quien las adelante pone su función delante de `cmd_check_note`. La 5 espera a la 1 y a la 2 (`report.py`, `runfile.py`); la 6 a la 2, la 3 y la 5 (`report.py`). La cadena 7 → 8 → 9 espera a la 1 y puede ir a la vez que 2 a 6 (no comparte fichero con ellas hasta la 9, que toca `cli.py`). La 12 espera a 4, 5, 6, 9 y 11. La 13 espera a todas las del motor (1 a 12): su prueba de contrato corre cada orden. 14 y 15 esperan a la 13 y pueden ir a la vez (ficheros distintos de `plugin/`). La 16 espera a 10, 14 y 15. La 17, a todas. La 18 es la última y es **[máquina de Josemi]**.
+**Orden y paralelismo.** El orden numérico es el validado. Ficheros compartidos: `cli.py` lo tocan 1, 2, 3, 5, 9, 10, 11 y 12; `report.py`, 2, 3, 5 y 6; `pdfreport.py`, 2 y 6; `interrogation.py`, 7, 8 y 9 (en cadena); las pruebas `test_report_cli.py`, `test_report_golden.py` y `test_golden_peers.py`, 2, 5 y 6 (en ese orden: cada una cambia lo que la anterior dejó). Dependencias: la 1 va primero (la consumen 3, 7, 8, 9 y 12). Tras la 1 pueden ir a la vez, en árboles separados, **2, 3 y 4** (2 y 3 se unen a mano en `report.py` y `cli.py`: tocan funciones distintas, salvo la línea de `accounts` de `cmd_report_tables`, que la 3 toma ya traducida; 4 no comparte fichero con nadie). **9 → 10 → 11 → 12 es una cadena** por `cli.py`: la 10 inserta su orden delante de `cmd_interrogation` y ancla en el `set_defaults` de la 9, la 11 ancla en el de la 10 y la 12 en el de la 11; no van a la vez salvo uniendo `cli.py` a mano. La 5 espera a la 1 y a la 2 (`report.py`, `runfile.py`); la 6 a la 2, la 3 y la 5 (`report.py`). La cadena 7 → 8 → 9 espera a la 1 y puede ir a la vez que 2 a 6 (no comparte fichero con ellas hasta la 9, que toca `cli.py`). La 12 espera además a 4, 5 y 6. La 13 espera a todas las del motor (1 a 12): su prueba de contrato corre cada orden. 14 y 15 esperan a la 13 y pueden ir a la vez (ficheros distintos de `plugin/`). La 16 espera a 10, 14 y 15. La 17, a todas. La 18 es la última y es **[máquina de Josemi]**.
 
 ---
 ### Task 1: El fichero de la corrida dice qué tiene que responder la nota (`judgements`)
@@ -400,8 +400,8 @@ note = "a damaged entry of the judgements is read as one"
 [[mutation]]
 task = "p4-1"
 file = "src/valor/cli.py"
-old = 'judgements={"overrides": in_force, "restatements": restated_figures(accounts),'
-new = 'judgements={"overrides": [], "restatements": restated_figures(accounts),'
+old = 'judgements={"overrides": in_force, "restatements": restated_figures(accounts)'
+new = 'judgements={"overrides": [], "restatements": restated_figures(accounts)'
 tests = ["tests/test_run_judgements.py"]
 note = "the overrides in force are not judgements of the run"
 ```
@@ -418,7 +418,7 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/runfile.py src/valor/cli.py tests/test_run_judgements.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(run): the run file lists what the note must answer for (judgements)"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(run): the run file lists what the note must answer for (judgements)" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -918,7 +918,7 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/data/labels_es.toml src/valor/report.py src/valor/marks.py src/valor/pdfreport.py src/valor/pdfcheck.py src/valor/cli.py tests/test_labels.py tests/test_golden_peers.py tests/test_report_cli.py tests/test_report_golden.py tests/test_overrides_table_cli.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(report): the report in Spanish, line labels and the legend of the marks"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(report): the report in Spanish, line labels and the legend of the marks" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -931,8 +931,9 @@ Decisiones fuera de la spec:
 
 1. **Una lectura es un juicio citado, como un override, y se aplica sin aprobación.** `valor basis-reading <empresa> asc606 --first-year FY --method full_retrospective|modified_retrospective|not_material --document <accession> --section "<sección>" --quote "<texto>" --reason "<texto>"`. El motor solo comprueba que la cita está en la sección citada de un informe que guardó (la misma `citations.verify` de la regla 3 de `check-note`); si no está, no se guarda (`citation_quote_not_found`, `citation_quote_elsewhere`, `reading_unknown_document`). `valor basis-reading remove <id>` la retira. Una en vigor por empresa y evento (`reading_exists`). Va en `judgements.basis_readings` de la corrida y el interrogatorio le dedica una pregunta obligatoria (Task 7).
 2. **Se guarda en el almacén (migración 3, tabla `basis_reading`) y surte efecto en el siguiente `report-tables`, sin `fetch`:** no cambia ninguna cifra guardada, solo cómo se leen.
-3. **Efectos.** (a) La línea de ASC 606 de las tablas pasa a decir qué se leyó (el método, el informe y la sección) y usa el año de la lectura, no 2018 (Apple adoptó en su FY2019). (b) El método retrospectivo modificado añade un evento `asc606` al registro de cambios de base del año de adopción, con las líneas de balance de las medias (activo total, pasivo corriente, pasivo total, patrimonio): la media de ese año y el anterior lleva `M`, como con ASC 842. (c) El completo reexpresó los comparativos (el motor ya usa el valor reexpresado, marca `R`) y «sin efecto material» no rompe nada: ninguno añade evento.
-4. **Los años posibles de adopción son 2017 a 2019** (obligatoria para ejercicios que empiezan después del 15 de diciembre de 2017; adopción anticipada un año antes). Un año fuera es un error de uso, no un juicio.
+3. **Efectos.** (a) La línea de ASC 606 de las tablas pasa a decir qué se leyó (el método, el informe y la sección) y usa el año de la lectura, no 2018 (Apple adoptó en su FY2019). (b) El método retrospectivo modificado añade un evento `asc606` al registro de cambios de base del año de adopción, con las líneas de balance de las medias (activo total, pasivo corriente, pasivo total, patrimonio): la media de ese año y el anterior lleva `M`, como con ASC 842. (c) El completo reexpresó los comparativos (el motor ya usa el valor reexpresado, marca `R`) y «sin efecto material» no rompe nada: ninguno añade evento. Con «sin efecto material» la tabla conserva además el aviso genérico, al lado de la lectura: es la lectura más cómoda y la que menos se ve, y el aviso se queda hasta que el interrogatorio la sostenga.
+4. **La cita tiene que nombrar el método que respalda** (`reading_quote_method`): «full retrospective» para el completo, «modified retrospective» para el modificado y «not material», «immaterial» o «did not have a material effect» para el no material. Es una comprobación de palabras, no de sentido, pero impide que una cita literal y ajena (la de otro método) apague el aviso.
+5. **Los años posibles de adopción son 2017 a 2019** (obligatoria para ejercicios que empiezan después del 15 de diciembre de 2017; adopción anticipada un año antes). Un año fuera es un error de uso, no un juicio.
 
 **Files:**
 - Create: `src/valor/readings.py`, `tests/test_basis_reading.py`
@@ -940,7 +941,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `citations.Source`, `verify`, `sources_of`; `runfile.document_entries`; `store.Store`, `Company`, `MIGRATIONS`; `report.asc606_extra`, `crosses_asc606`, `ASC606_NOTE`; `calc.Grid.average` (lee `basis_events`); `cli._analysable`, `cmd_gaps`, `cmd_report_tables`; Task 1 (`judgements`).
-- Produces: `valor.readings`: `EVENTS`, `METHODS`, `ASC606_LINES`, `ReadingError(code)`, `BasisReading` (`as_entry()`), `add_reading`, `get_reading`, `remove_reading`, `readings_for`, `basis_events_of`, `with_readings`. `store.SCHEMA_V3`. `report.ASC606_READ` y el parámetro `reading` de `asc606_extra` y `first` de `crosses_asc606`. La orden `valor basis-reading` y su `remove`; `valor gaps` lista `basis_readings`; `report-tables --run` escribe `judgements.basis_readings`.
+- Produces: `valor.readings`: `EVENTS`, `METHODS`, `METHOD_WORDS`, `ASC606_LINES`, `ReadingError(code)`, `BasisReading` (`as_entry()`), `add_reading`, `get_reading`, `remove_reading`, `readings_for`, `basis_events_of`, `with_readings`. `store.SCHEMA_V3`. `report.ASC606_READ` y el parámetro `reading` de `asc606_extra` y `first` de `crosses_asc606`. La orden `valor basis-reading` y su `remove`; `valor gaps` lista `basis_readings`; `report-tables --run` escribe `judgements.basis_readings`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -966,6 +967,8 @@ Note 1 - Summary of Significant Accounting Policies
 Revenue Recognition
 The Company adopted the new revenue standard at the beginning of its first quarter of 2019
 using the modified retrospective transition method, and the prior periods were not restated.
+Under the full retrospective method the comparative periods would have been restated in full.
+The adoption of the new revenue standard did not have a material effect on net sales.
 Note 2 - Revenue
 Net sales disaggregated by significant products and services were as follows.
 """
@@ -1035,7 +1038,8 @@ def test_a_modified_adoption_marks_the_average_whose_opening_balance_is_on_the_o
 
 
 def test_a_full_adoption_adds_no_event_and_says_the_comparatives_were_restated(world, capsys):
-    record(world, capsys, method="full_retrospective", quote="the prior periods were not restated")
+    record(world, capsys, method="full_retrospective",
+           quote="Under the full retrospective method the comparative periods would have been restated")
     roe = run_cli(world, "metrics", "AAPL")["series"]["returns"]["roe"]["2019"]
     assert "M" not in roe["mark"]
     path = world / "notes" / "f.json"
@@ -1045,7 +1049,7 @@ def test_a_full_adoption_adds_no_event_and_says_the_comparatives_were_restated(w
 
 
 @pytest.mark.parametrize("quote, section, code", [
-    ("using the full retrospective transition method, and the prior periods were restated", "Note 1",
+    ("using the modified retrospective transition method, and the prior periods were restated", "Note 1",
      "citation_quote_not_found"),
     (QUOTE, "Note 2", "citation_quote_elsewhere"),
 ])
@@ -1089,6 +1093,25 @@ def test_one_reading_in_force_per_event_and_a_removed_one_frees_it(world, capsys
     report_tables(world, "--run", str(path))
     listed = json.loads(path.read_text(encoding="utf-8"))["judgements"]["basis_readings"]
     assert [r["id"] for r in listed] == [2]
+
+
+def test_the_quotation_names_the_method_it_backs(world, capsys):
+    """A quotation that is in the filing but says another method does not back the reading (the fixture's
+    note says all three, which a real one would not: what the passage means in context is the
+    interrogation's to attack)."""
+    code, out = record(world, capsys, method="not_material")  # QUOTE says «modified retrospective»
+    assert code == 1 and out["error"] == "reading_quote_method"
+    assert run_cli(world, "gaps", "AAPL")["basis_readings"] == []
+
+
+def test_a_reading_of_no_material_effect_keeps_the_generic_warning_beside_it(world, capsys):
+    quote = "The adoption of the new revenue standard did not have a material effect on net sales"
+    code, _ = record(world, capsys, method="not_material", quote=quote)
+    assert code == 0
+    path = world / "notes" / "n.json"
+    report_tables(world, "--run", str(path))
+    table = json.loads(path.read_text(encoding="utf-8"))["tables"]["accounts_is"]
+    assert "su efecto no fue material" in table and "los años cruzan esa adopción" in table
 ````
 
 En `tests/test_store.py`, sustituye:
@@ -1151,7 +1174,7 @@ por:
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_basis_reading.py
 ```
 
-Esperado: `8 failed`; el primer error: `assert (1 == 0)`. Las ocho fallan porque `basis-reading` no es una orden (`main` devuelve 1 con `usage`); `test_store.py` falla además porque el esquema sigue en la versión 2.
+Esperado: `10 failed`; el primer error: `assert (1 == 0)`. Fallan porque `basis-reading` no es una orden (`main` devuelve 1 con `usage`). Las aserciones cambiadas de `tests/test_store.py` (versión 4 del esquema) no se corren aquí: fallarían por la versión y las corre el paso 4.
 
 - [ ] **Step 3: Implementar**
 
@@ -1174,6 +1197,7 @@ balance is on the old basis carries M.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -1184,6 +1208,14 @@ from valor.store import Company, Store
 
 EVENTS = {"asc606": (2017, 2019)}  # the fiscal years an adoption can fall in (early adoption: 2017)
 METHODS = ("full_retrospective", "modified_retrospective", "not_material")
+# What the quotation must say for each method: a quotation that is in the filing but names another method
+# (or none) does not back the reading. The interrogation judges the rest (context, the right standard).
+METHOD_WORDS = {
+    "full_retrospective": re.compile(r"\bfull(y)?[\s-]+retrospective", re.I),
+    "modified_retrospective": re.compile(r"\bmodified[\s-]+retrospective", re.I),
+    "not_material": re.compile(r"\b(not|no|did not have a|would not have a)\s+material\b|\bimmaterial\b",
+                               re.I),
+}
 # The balance lines of the averages (ROE, ROCE, ROIC) that an ASC 606 adoption by the modified method
 # adjusts at its opening date: the contract assets and liabilities are in the totals, and the
 # cumulative effect goes to retained earnings.
@@ -1238,6 +1270,9 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
                                     f"(only {low} to {high})")
     if not reason.strip() or not section.strip():
         raise ReadingError("usage", "a reading needs the section it was read in and a justification")
+    if not METHOD_WORDS[method].search(quote):
+        raise ReadingError("reading_quote_method", f"the quotation does not say {method.replace('_', ' ')}: "
+                                                   "quote the sentence of the filing that names the method")
     source = sources.get(document)
     if source is None or source.kind == "web":
         raise ReadingError("reading_unknown_document", f"{document!r} is not a filing stored for this "
@@ -1389,9 +1424,11 @@ def asc606_extra(years: Iterable[int], reading: dict[str, Any] | None = None) ->
         return [ASC606_NOTE] if crosses_asc606(years) else []
     if not crosses_asc606(years, int(reading["first_fiscal_year"])):
         return []
-    return [ASC606_READ[reading["method"]].format(year=reading["first_fiscal_year"],
-                                                  document=clean(reading["document"]),
-                                                  section=clean(reading["section"]))]
+    read = ASC606_READ[reading["method"]].format(year=reading["first_fiscal_year"],
+                                                 document=clean(reading["document"]),
+                                                 section=clean(reading["section"]))
+    # «no material effect» is the reading that would silence the warning: it stays beside it
+    return [ASC606_NOTE, read] if reading["method"] == "not_material" else [read]
 
 
 
@@ -1656,7 +1693,7 @@ SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `55 passed` (la tarea añade 7 funciones de prueba) y `ruff` sin salida.
+Esperado: `57 passed` (la tarea añade 9 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -1692,8 +1729,8 @@ note = "an adoption year ASC 606 cannot have is accepted"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/report.py"
-old = '    return [ASC606_READ[reading["method"]].format('
-new = '    return [ASC606_NOTE.format('
+old = '    read = ASC606_READ[reading["method"]].format('
+new = '    read = ASC606_NOTE.format('
 tests = ["tests/test_basis_reading.py"]
 note = "the tables keep the generic ASC 606 line after a reading"
 
@@ -1704,13 +1741,29 @@ old = '    return with_readings(company, readings_for(ctx.store, company.company
 new = '    return company'
 tests = ["tests/test_basis_reading.py"]
 note = "the metrics ignore the reading of a modified adoption"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = '    if not METHOD_WORDS[method].search(quote):'
+new = '    if False:'
+tests = ["tests/test_basis_reading.py"]
+note = "a quotation that names another method backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/report.py"
+old = '    return [ASC606_NOTE, read] if reading["method"] == "not_material" else [read]'
+new = '    return [read]'
+tests = ["tests/test_basis_reading.py"]
+note = "a reading of no material effect silences the generic warning"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-3
 ```
 
-Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 5, by error 0, unknown 0`.
+Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 7, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -1718,7 +1771,7 @@ Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/readings.py src/valor/store.py src/valor/report.py src/valor/cli.py tests/test_basis_reading.py tests/test_store.py tests/test_chart_closure.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(readings): the skill's reading of ASC 606, cited and checked (valor basis-reading)"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(readings): the skill's reading of ASC 606, cited and checked (valor basis-reading)" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -1731,10 +1784,11 @@ Decisiones fuera de la spec:
 
 1. **Un marcador por juicio, con un vocabulario cerrado:** `[juicio: <clave>=<valor>; fuentes: <ids>; <calificativos>]`. Las claves (`judgements.KEYS`) son las de la plantilla: las cinco fuentes de foso de Dorsey, el foso y su confianza, Lynch (con las categorías del motor, las de `--lynch`), los quince puntos de Fisher (`fisher.p01` a `fisher.p15`), cinco aspectos de la dirección, la propiedad, las cuatro virtudes estoicas, las promesas y la voz de clientes y empleados. Los calificativos son los de la spec («evidencia débil», «según la empresa», «fuente antigua») y `muestra=N`.
 2. **El motor comprueba lo que los niveles permiten, nunca lo que las fuentes dicen.** Un informe guardado es nivel A; una instantánea, el que se le dio al guardarla. Dos fuentes del mismo dominio son una. Un juicio que afirma algo sin fuentes, con solo fuentes D, con solo B y sin «según la empresa», o débil sin «evidencia débil», es un hallazgo. Que la fuente diga de verdad lo que la nota afirma es del interrogatorio.
-3. **Lo que la spec dice de D, de las promesas y de Lynch se comprueba por su forma.** Una cita de una fuente D fuera de un párrafo de `voz.clientes` o `voz.empleados` es «opinión como hecho» (`opinion_as_fact`); un patrón de reseñas declara su muestra (`muestra=N`, 30 como mínimo) y lee dos sitios al menos; una `promesa` y la categoría de `lynch` necesitan una cifra del motor (`{{valor:…}}`) en su párrafo; una fuente de más de tres años pide «fuente antigua».
-4. **Una promesa no pasa por la regla de evidencia:** lo prometido es palabra de la empresa (B es su fuente natural); lo que se comprueba es que nombre dónde se prometió y que su resultado esté al lado.
-5. **El marcador se blanquea como una cita**, así que las cifras de los ids que nombra (`0000320193-23-000106`) no son números sin dueño; uno mal escrito es un hallazgo y sus cifras se informan una vez, con él. `check.json` cuenta los marcadores (`counts.judgements`). Una nota sin marcadores (todas las del Plan 3) no cambia.
-6. **Las fuentes excluidas por tipo** (resúmenes de IA) se rechazan al guardarlas, no aquí (Task 5): una nota no puede citar lo que no está en la corrida.
+3. **Una fuente web sin fecha es débil.** La spec excluye lo que no tiene fecha establecida y pide que cada fuente web la muestre: una instantánea guardada sin `--published` no cuenta como una de las «two independent B/C sources» (el juicio pide «evidencia débil»), aunque sigue pudiéndose citar.
+4. **Lo que la spec dice de D, de las promesas y de Lynch se comprueba por su forma.** Una cita de una fuente D fuera de un párrafo de `voz.clientes` o `voz.empleados` es «opinión como hecho» (`opinion_as_fact`); un patrón de reseñas declara su muestra (`muestra=N`, 30 como mínimo) y lee dos sitios al menos; una `promesa` y la categoría de `lynch` necesitan una cifra del motor (`{{valor:…}}`) en su párrafo; una fuente de más de tres años pide «fuente antigua».
+5. **Una promesa no pasa por la regla de evidencia:** lo prometido es palabra de la empresa (B es su fuente natural); lo que se comprueba es que nombre dónde se prometió y que su resultado esté al lado.
+6. **El marcador se blanquea como una cita**, así que las cifras de los ids que nombra (`0000320193-23-000106`) no son números sin dueño; uno mal escrito es un hallazgo y sus cifras se informan una vez, con él. `check.json` cuenta los marcadores (`counts.judgements`). Una nota sin marcadores (todas las del Plan 3) no cambia.
+7. **Las fuentes excluidas por tipo** (resúmenes de IA) se rechazan al guardarlas, no aquí (Task 5): una nota no puede citar lo que no está en la corrida.
 
 **Files:**
 - Create: `src/valor/judgements.py`, `tests/test_judgements.py`
@@ -1767,6 +1821,7 @@ RUN = {
         {"id": "web-c00000000002", "tier": "C", "url": "https://press.example.org/b", "stale": False},
         {"id": "web-c00000000003", "tier": "C", "url": "https://trade.example.net/c", "stale": False},
         {"id": "web-c0000000old0", "tier": "C", "url": "https://old.example.net/c", "stale": True},
+        {"id": "web-c00000000nod", "tier": "C", "url": "https://undated.example.org/c", "stale": None},
         {"id": "web-d00000000001", "tier": "D", "url": "https://reviews.example.com/x", "stale": False},
         {"id": "web-d00000000002", "tier": "D", "url": "https://forum.example.org/y", "stale": False},
     ]}
@@ -1789,6 +1844,7 @@ def codes(text, run=RUN):
     "[juicio: foso.confianza=media]",
     "[juicio: promesa=pendiente; fuentes: web-b00000000001]",
     "[juicio: foso.intangibles=presente; fuentes: web-c0000000old0, " + FILING + "; fuente antigua]",
+    "[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-c00000000nod; evidencia débil]",
 ])
 def test_a_judgement_its_sources_allow_passes(marker):
     assert codes(f"Texto. {marker}\n") == []
@@ -1816,6 +1872,8 @@ def test_a_judgement_its_sources_allow_passes(marker):
     ("[juicio: foso.intangibles=presente; fuentes: " + FILING + "; seguro]", "judgement_malformed"),
     ("[juicio: foso.intangibles=presente; fuentes: web-c0000000old0, " + FILING + "]",
      "judgement_stale_source"),
+    # a web source without a date does not count: one dated C and one undated C are weak
+    ("[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-c00000000nod]", "judgement_weak"),
 ])
 def test_a_judgement_its_sources_do_not_allow_is_a_finding(marker, code):
     assert codes(f"Texto. {marker}\n") == [code]
@@ -1907,15 +1965,14 @@ voice of customers or employees) carries a marker with its sources::
 
 The sources are the documents and snapshots of the run: a stored filing is tier A, a snapshot has the
 tier it was registered with. What is checked here is what the tiers allow, never what the sources say
-(that is the interrogation's): a judgement that needs evidence needs an A source, or two independent
-B/C sources (two hosts) one of them C; otherwise it carries «evidencia débil», and one that rests on
-the company's word alone (B) carries «según la empresa». A D source (reviews, forums) supports or
-contradicts but never stands alone, except in a pattern of the voice of customers or employees, which
-states its sample (``muestra=N``) and draws on two sites at least; a D source quoted anywhere else is
-opinion stated as fact. A promise names where it was made (the company's word: any tier) and is set
-against its result, an engine figure of the same paragraph; the Lynch category is justified from the
-data, likewise. A source older than three years carries
-«fuente antigua».
+(that is the interrogation's): a judgement that needs evidence needs an A source, or two independent B/C
+sources (two hosts, each with its date) one of them C; otherwise it carries «evidencia débil», and one
+that rests on the company's word alone (B) carries «según la empresa». A D source (reviews, forums)
+supports or contradicts but never stands alone, except in a pattern of the voice of customers or
+employees, which states its sample (``muestra=N``) and draws on two sites at least; a D source quoted
+anywhere else is opinion stated as fact. A promise names where it was made (the company's word: any
+tier) and is set against its result, an engine figure of the same paragraph; the Lynch category is
+justified from the data, likewise. A source older than three years carries «fuente antigua».
 """
 
 from __future__ import annotations
@@ -2105,27 +2162,29 @@ def _problems(mk: Marker, token: str, text: str, known: dict[str, tuple[str, str
         if mk.value not in NO_EVIDENCE and not cited:  # the engine's figure in the paragraph
             out.append(problem("judgement_without_source", "a promise names where it was made"))
     elif mk.value not in NO_EVIDENCE and mk.key != "lynch":
-        out += _evidence(mk, [(t, h) for t, h, _ in cited], problem)
+        out += _evidence(mk, cited, problem)
     if any(stale for _, _, stale in cited) and OLD not in mk.qualifiers:
         out.append(problem("judgement_stale_source", f"a source older than three years carries «{OLD}»"))
     return out
 
 
-def _evidence(mk: Marker, cited: list[tuple[str, str]], problem) -> list[Problem]:
-    """The evidence rule for a judgement that states something."""
+def _evidence(mk: Marker, cited: list[tuple[str, str, bool | None]], problem) -> list[Problem]:
+    """The evidence rule for a judgement that states something. A web source without a date is weak: it
+    counts toward neither half of the rule (spec: every web source shows its date)."""
     if not cited:
         return [problem("judgement_without_source", "a judgement that states something names its "
                                                     "sources (fuentes: <ids>)")]
-    standing = [(t, h) for t, h in cited if t != "D"]
+    standing = [(t, h) for t, h, _ in cited if t != "D"]
+    dated = [(t, h) for t, h, stale in cited if t != "D" and stale is not None]
     if not standing:
         return [problem("judgement_d_alone", "reviews and forums (D) never stand alone behind a "
                                              "judgement: they support or contradict an A, B or C source")]
     if all(t == "B" for t, _ in standing):
         return [] if COMPANY in mk.qualifiers else [problem(
             "judgement_company_only", f"it rests on the company's word alone (B): it carries «{COMPANY}»")]
-    if not _strong(standing) and WEAK not in mk.qualifiers:
-        return [problem("judgement_weak", f"an A source, or two independent B/C sources one of them C, or "
-                                          f"«{WEAK}»")]
+    if not _strong(dated) and WEAK not in mk.qualifiers:
+        return [problem("judgement_weak", f"an A source, or two independent dated B/C sources one of them C, "
+                                          f"or «{WEAK}»")]
     return []
 ````
 
@@ -2230,7 +2289,7 @@ def _addresses(snapshot: dict[str, Any]) -> list[Any]:
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `144 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
+Esperado: `146 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -2297,13 +2356,21 @@ new = '''        counts["judgements"] += 1
 '''
 tests = ["tests/test_judgements.py"]
 note = "the digits of the ids of a marker are read as figures"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    dated = [(t, h) for t, h, stale in cited if t != "D" and stale is not None]'
+new = '    dated = [(t, h) for t, h, stale in cited if t != "D"]'
+tests = ["tests/test_judgements.py"]
+note = "an undated web source backs a judgement"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-4
 ```
 
-Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 7, by error 0, unknown 0`.
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 8, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -2311,7 +2378,7 @@ Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/judgements.py src/valor/notecheck.py tests/test_judgements.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(check-note): rule 7, the judgements of a note and the tiers of their sources"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(check-note): rule 7, the judgements of a note and the tiers of their sources" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -2912,7 +2979,7 @@ Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/data/excluded_sources.toml src/valor/snapshots.py src/valor/report.py src/valor/cli.py tests/test_sources.py tests/test_report_cli.py tests/test_snapshot_cli.py tests/test_report_golden.py tests/test_golden_peers.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(sources): excluded sources refused, and the table of the sources a note may cite"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(sources): excluded sources refused, and the table of the sources a note may cite" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -3411,11 +3478,10 @@ Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/report.py src/valor/pdfreport.py tests/test_unknowns.py tests/test_report.py tests/test_report_cli.py tests/test_report_golden.py tests/test_golden_peers.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(report): what the engine does not know, the first part of «Lo que no sé» (unknowns)"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(report): what the engine does not know, the first part of «Lo que no sé» (unknowns)" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
-
 
 ### Task 7: El registro del interrogatorio (I): forma, topes, anclas y preguntas obligatorias
 
@@ -3426,8 +3492,9 @@ Decisiones fuera de la spec:
 1. **Los textos libres del registro no llevan cifras** (`digits_in_text`, también un `²` que el PDF imprimiría como 2). La sección 11 será una tabla del motor, y `check-note` da por buenas, byte a byte, las cifras de una tabla del motor: una cifra tecleada en una respuesta o una tesis entraría en el PDF sin que nadie la comprobara. La cifra va en la prueba (`{"kind": "valor", …}`).
 2. **La nota que leyeron los auditores se guarda aparte** (`<nota>.audited.md`) y el registro lleva su hash; cada ancla tiene que estar en ella (sin contar espacios ni mayúsculas). Así una pregunta sobre una frase que la respuesta corrigió sigue anclada a lo que se preguntó.
 3. **Una pregunta fusionada cuenta para cada uno de sus autores**: fusionar no sirve para saltarse el tope.
-4. **El turno de las obligatorias es el orden de `judgements`:** los overrides por id y luego las lecturas por id; la primera le toca al primer auditor, la segunda al segundo, y así. La pregunta obligatoria la hace ese auditor solo y no cuenta en su tope.
+4. **El turno de una obligatoria lo fija su id, no su posición** (`turn_of(kind, id) = (id − 1 + desplazamiento de su clase) mod 3`: el override 1 le toca al primer auditor, el 2 al segundo; la lectura 1, al segundo). Retirar un override y rehacer la corrida, que es lo que manda un *no lo sé*, no mueve el turno de los demás, y el registro que era correcto lo sigue siendo. La pregunta obligatoria la hace ese auditor solo y no cuenta en su tope.
 5. **La tesis tiene dos o tres frases**, contadas por su puntuación final; es lo que la spec pide y lo que cabe en una línea del resumen.
+6. **Lo que el registro tiene que decir para que la regla tenga sentido:** el modelo del juez (`judge.model`, `judge_model`: la spec lo quiere Sonnet y el registro lo deja escrito); un ancla de doce caracteres como mínimo (`anchor_too_short`: «a» está en cualquier nota); y las fuentes que guardó el auditor, si las hay, como una lista de ids (`question_sources`). La regla de las cifras alcanza a los nombres con dígitos («ASC 606», «10-K»): en el texto libre se escriben en palabras («la norma de ingresos», «el informe anual»), y la guía del interrogatorio lo dice con ejemplos.
 
 **Files:**
 - Create: `src/valor/interrogation.py`, `tests/interrogation_support.py`, `tests/test_interrogation_record.py`
@@ -3435,7 +3502,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `runfile.judgements_of` (Task 1); el mundo `aapl_world`.
-- Produces: `valor.interrogation`: `FORMAT`, `AUDITORS = 3`, `MAX_QUESTIONS = 10`, `MAX_DATO = 2`, `MAX_ROUNDS = 2`, `THESIS_SENTENCES`, `TYPES`, `OUTCOMES`, `VERDICTS`, `MANDATORY_KINDS`, `READ_ONLY`, `Problem(code, where, message)`, `RecordError(code)`, `record_path(note)`, `audited_path(note)`, `load_record(path)`, `has_figures(text)`, `mandatory_items(run)`, `check_structure(record, run, audited) -> list[Problem]`. En las pruebas, `interrogation_support`: `AUDITED`, `THESES`, `sha`, `question`, `backed`, `record`, `run_with`.
+- Produces: `valor.interrogation`: `FORMAT`, `AUDITORS = 3`, `MAX_QUESTIONS = 10`, `MAX_DATO = 2`, `MAX_ROUNDS = 2`, `THESIS_SENTENCES`, `TYPES`, `OUTCOMES`, `VERDICTS`, `MANDATORY_KINDS`, `READ_ONLY`, `Problem(code, where, message)`, `RecordError(code)`, `record_path(note)`, `audited_path(note)`, `load_record(path)`, `has_figures(text)`, `mandatory_items(run)`, `check_structure(record, run, audited) -> list[Problem]`, `MIN_ANCHOR_CHARS = 12`, `TURN_OFFSET`, `turn_of(kind, id)`. En las pruebas, `interrogation_support`: `AUDITED`, `THESES`, `sha`, `question`, `backed`, `record`, `run_with`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -3491,6 +3558,7 @@ def backed(outcome: str = "sostenida", verdict: str | None = "respaldada", **ext
 
 def record(audited: str = AUDITED, questions: list[dict] | None = None) -> dict:
     return {"format": "valor-interrogation/1", "audited_note_sha256": sha(audited),
+            "judge": {"model": "sonnet"},
             "auditors": [{"id": a, "model": m, "thesis": THESES[a]}
                          for a, m in (("A", "sonnet"), ("B", "opus"), ("C", "fable"))],
             "questions": questions if questions is not None else [question("q1", ["A"])]}
@@ -3519,6 +3587,7 @@ from valor.interrogation import (
     check_structure,
     mandatory_items,
     record_path,
+    turn_of,
 )
 
 
@@ -3552,6 +3621,10 @@ def test_the_record_and_the_audited_copy_sit_beside_the_note(tmp_path):
     (lambda r: r["questions"][0].update(rounds=[]), "rounds_missing"),
     (lambda r: r["questions"].append(dict(r["questions"][0])), "question_id"),
     (lambda r: r["questions"][0].update(mandatory={"kind": "concept", "id": 1}), "mandatory_unknown"),
+    (lambda r: r.pop("judge"), "judge_model"),
+    (lambda r: r["judge"].update(model=""), "judge_model"),
+    (lambda r: r["questions"][0].update(anchor="foso"), "anchor_too_short"),
+    (lambda r: r["questions"][0].update(sources="web-000000000001"), "question_sources"),
 ])
 def test_a_record_that_breaks_a_rule_says_which(aapl_world, change, code):
     rec = record()
@@ -3583,12 +3656,13 @@ def test_every_override_and_reading_has_its_mandatory_question_from_the_rotating
     run = run_with(aapl_world.run, overrides=(4, 2), readings=(1,))
     assert mandatory_items(run) == [("override", 2), ("override", 4), ("basis_reading", 1)]
     ten = [question(f"q{i}", ["A"]) for i in range(MAX_QUESTIONS)]  # the cap is full: they are outside it
-    asked = [question("o2", ["A"], mandatory={"kind": "override", "id": 2}),
-             question("o4", ["B"], mandatory={"kind": "override", "id": 4}),
-             question("r1", ["C"], mandatory={"kind": "basis_reading", "id": 1})]
+    # the turn is fixed by the id: override 2 is B's, override 4 is A's, reading 1 is B's
+    asked = [question("o2", ["B"], mandatory={"kind": "override", "id": 2}),
+             question("o4", ["A"], mandatory={"kind": "override", "id": 4}),
+             question("r1", ["B"], mandatory={"kind": "basis_reading", "id": 1})]
     assert codes(record(questions=[*ten, *asked]), run) == []
     assert codes(record(questions=[*ten, *asked[:2]]), run) == ["mandatory_missing"]
-    wrong = [asked[0], {**asked[1], "askers": ["A"]}, asked[2]]
+    wrong = [asked[0], {**asked[1], "askers": ["C"]}, asked[2]]
     assert codes(record(questions=wrong), run) == ["mandatory_asker"]
     assert codes(record(questions=[*asked, {**asked[0], "id": "o2bis"}]), run) == ["mandatory_duplicate"]
 
@@ -3604,6 +3678,21 @@ def test_free_text_carries_no_figures(aapl_world):
     rec = record()
     rec["auditors"][1]["thesis"] = "El pico fue en 2022. Lo anuncia la caída."
     assert codes(rec, aapl_world.run) == ["digits_in_text"]
+
+
+def test_removing_one_override_does_not_move_the_turn_of_the_others(aapl_world):
+    """The interrogation may remove override 1; the record asked about 2 and 3 stays valid once it is gone."""
+    asked = [question(f"o{i}", [("A", "B", "C")[turn_of("override", i)]],
+                      mandatory={"kind": "override", "id": i}) for i in (1, 2, 3)]
+    assert [q["askers"] for q in asked] == [["A"], ["B"], ["C"]]
+    assert codes(record(questions=asked), run_with(aapl_world.run, overrides=(1, 2, 3))) == []
+    assert codes(record(questions=asked), run_with(aapl_world.run, overrides=(2, 3))) == []
+
+
+def test_a_name_with_digits_is_a_figure_too():
+    rec = record()
+    rec["questions"][0]["text"] = "¿Dónde dice el informe que adoptó ASC 606?"
+    assert codes(rec, {"judgements": {}}) == ["digits_in_text"]
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -3634,9 +3723,11 @@ byte for byte; that is why the free text of the record carries no figures.
 The record::
 
     {"format": "valor-interrogation/1", "audited_note_sha256": "<hash of <note>.audited.md>",
+     "judge": {"model": "sonnet"},
      "auditors": [{"id": "A", "model": "sonnet", "thesis": "Two or three sentences."}, ...],
      "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "<text of the note>",
                     "text": "...", "mandatory": null | {"kind": "override", "id": 1},
+                    "sources": ["<ids the auditor stored in its own copy>"],
                     "withdrawn": null | "<what goes to section 10>",
                     "rounds": [{"outcome": "sostenida", "answer": "...",
                                 "evidence": [{"kind": "valor", "ref": "line.revenue", "year": "2023"},
@@ -3667,10 +3758,15 @@ MAX_QUESTIONS = 10  # spec: «at most 10 questions»
 MAX_DATO = 2  # spec: «at most 2 of them dato»
 MAX_ROUNDS = 2  # spec: «No third round»
 THESIS_SENTENCES = (2, 3)  # spec: «in two or three sentences»
+MIN_ANCHOR_CHARS = 12  # an anchor shorter than this is found in any note
+MIN_WITHDRAWN_WORDS = 4  # and a withdrawal of a word or two in any section 10
 TYPES = ("dato", "cita", "juicio", "omision")
 OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
 VERDICTS = ("respaldada", "no_respaldada", "disputada")
 MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings"}
+# The turn of a mandatory question is fixed by the judgement itself, never by its place in a list: removing
+# one override (as the interrogation may ask) must not move the turn of the others.
+TURN_OFFSET = {"override": 0, "basis_reading": 1}
 # The commands whose saved output may back an answer: they only read the store.
 READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
 SENTENCE = re.compile(r"[^.!?]*[^.!?\s][^.!?]*[.!?]+")
@@ -3739,6 +3835,11 @@ def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
             for item in sorted(found[key], key=lambda i: i["id"])]
 
 
+def turn_of(kind: str, ident: Any) -> int:
+    """The auditor (0, 1, 2) whose turn a judgement of the run is: its id, offset by its kind."""
+    return (int(ident) - 1 + TURN_OFFSET[kind]) % AUDITORS
+
+
 def _texts(record: dict[str, Any]):
     """Every free text of the record, with where it is."""
     for a in record.get("auditors", []):
@@ -3770,6 +3871,10 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
     models = [a.get("model") for a in auditors]
     if len(set(models)) != AUDITORS or not all(isinstance(m, str) and m for m in models):
         out.append(Problem("auditor_models", "auditors", "the three auditors run on three different models"))
+    judge = record.get("judge")
+    if not isinstance(judge, dict) or not isinstance(judge.get("model"), str) or not judge["model"]:
+        out.append(Problem("judge_model", "judge", "the record names the model of the judge: "
+                                                   "{\"judge\": {\"model\": \"sonnet\"}}"))
     for a in auditors:
         thesis = a.get("thesis") or ""
         low, high = THESIS_SENTENCES
@@ -3803,9 +3908,17 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
         if not (q.get("text") or "").strip():
             out.append(Problem("question_text", where, "a question has its text"))
         anchor = q.get("anchor") or ""
-        if not anchor.strip() or (squashed is not None and _squash(anchor) not in squashed):
+        if not isinstance(anchor, str) or len(_squash(anchor)) < MIN_ANCHOR_CHARS:
+            out.append(Problem("anchor_too_short", where,
+                               f"an anchor has {MIN_ANCHOR_CHARS} characters at least: a sentence, a figure "
+                               "with its unit or a cell"))
+        elif squashed is not None and _squash(anchor) not in squashed:
             out.append(Problem("anchor_not_in_note", where, "the anchor is a sentence, figure or cell "
                                                             "of the note the auditors read, as it is there"))
+        found_sources = q.get("sources", [])
+        if not isinstance(found_sources, list) or not all(isinstance(x, str) for x in found_sources):
+            out.append(Problem("question_sources", where, "the sources of a question are a list of the ids "
+                                                          "the auditor stored in its copy"))
         if not isinstance(q.get("rounds"), list) or not q["rounds"]:
             out.append(Problem("rounds_missing", where, "a question has the analyst's answer"))
         elif len(q["rounds"]) > MAX_ROUNDS:
@@ -3828,7 +3941,8 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
         if asked[(a, "dato")] > MAX_DATO:
             out.append(Problem("too_many_dato", f"auditors[{a}]",
                                f"{asked[(a, 'dato')]} questions of type dato; at most {MAX_DATO}"))
-    for turn, item in enumerate(mandatory_items(run)):
+    for item in mandatory_items(run):
+        turn = turn_of(*item)
         found = mandatory.get(item, [])
         where = f"mandatory[{item[0]} {item[1]}]"
         if not found:
@@ -3837,9 +3951,9 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
         elif len(found) > 1:
             out.append(Problem("mandatory_duplicate", where,
                                f"the {item[0]} {item[1]} has more than one question"))
-        elif found[0].get("askers") != [ids[turn % AUDITORS]]:
-            out.append(Problem("mandatory_asker", where, f"it is the turn of auditor {ids[turn % AUDITORS]} "
-                                                         "(they take the judgements of the run in turn)"))
+        elif found[0].get("askers") != [ids[turn]]:
+            out.append(Problem("mandatory_asker", where, f"it is the turn of auditor {ids[turn]} (the "
+                                                         "turn of a judgement is fixed by its id)"))
     for where, text in _texts(record):
         if isinstance(text, str) and has_figures(text):
             out.append(Problem("digits_in_text", where, "a free text of the record carries no figures: "
@@ -3854,7 +3968,7 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `21 passed` (la tarea añade 8 funciones de prueba) y `ruff` sin salida.
+Esperado: `27 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -3890,7 +4004,7 @@ note = "a merged question counts only for its first asker"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '        elif found[0].get("askers") != [ids[turn % AUDITORS]]:'
+old = '        elif found[0].get("askers") != [ids[turn]]:'
 new = '        elif False:'
 tests = ["tests/test_interrogation_record.py"]
 note = "any auditor may ask a mandatory question"
@@ -3898,8 +4012,8 @@ note = "any auditor may ask a mandatory question"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '        if not anchor.strip() or (squashed is not None and _squash(anchor) not in squashed):'
-new = '        if not anchor.strip():'
+old = '        elif squashed is not None and _squash(anchor) not in squashed:'
+new = '        elif False:'
 tests = ["tests/test_interrogation_record.py"]
 note = "a question anchored to text the note does not have passes"
 
@@ -3926,13 +4040,45 @@ old = '        if not low <= len(SENTENCE.findall(thesis)) <= high:'
 new = '        if not low <= len(SENTENCE.findall(thesis)):'
 tests = ["tests/test_interrogation_record.py"]
 note = "a thesis of four sentences"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'TURN_OFFSET = {"override": 0, "basis_reading": 1}'
+new = 'TURN_OFFSET = {"override": 0, "basis_reading": 0}'
+tests = ["tests/test_interrogation_record.py"]
+note = "the first reading and the first override fall to one auditor"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    if not isinstance(judge, dict) or not isinstance(judge.get("model"), str) or not judge["model"]:'
+new = '    if False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "a record without the model of its judge"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not isinstance(anchor, str) or len(_squash(anchor)) < MIN_ANCHOR_CHARS:'
+new = '        if not isinstance(anchor, str):'
+tests = ["tests/test_interrogation_record.py"]
+note = "an anchor of a letter matches any note"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not isinstance(found_sources, list) or not all(isinstance(x, str) for x in found_sources):'
+new = '        if False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "the sources of a question of any shape"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-7
 ```
 
-Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 8, by error 0, unknown 0`.
+Esperado: 12 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 12, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -3940,7 +4086,7 @@ Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/interrogation.py tests/interrogation_support.py tests/test_interrogation_record.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): the record, its shape, the caps and the mandatory questions"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): the record, its shape, the caps and the mandatory questions" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -3952,7 +4098,7 @@ Las respuestas: el analista responde cada pregunta con uno de cuatro resultados,
 Decisiones fuera de la spec:
 
 1. **Tres clases de prueba, las tres de la spec y las tres comprobables:** una cifra de la corrida (`{"kind": "valor", "ref", "year"}`, resuelta como `render-note` resuelve una referencia), una cita (`{"kind": "cita", "quote", "source", "locator"}`, verificada como la regla 3) y la salida guardada de una orden de solo lectura (`{"kind": "command", "argv", "output", "sha256"}`: `valor` y una de `find`, `accounts`, `gaps`, `metrics`, `graham`, `latest`, `compare`, `report-tables` sin `--run`, `status`; el fichero dentro de la carpeta del registro, JSON y con ese hash). Que la salida la diera de verdad esa orden no se puede probar (como un `check.json` falsificado, decisión 0007): es el límite del modelo de amenazas.
-2. **Qué pide cada resultado:** *sostenida*, una prueba al menos; *corregida*, el cambio hecho a la nota; *disputada*, una prueba y las dos posturas (`positions.nota`, `positions.contraria`); *no lo sé*, nada que juzgar (no va al juez) y el texto que pasa a la sección 10 (`withdrawn`, en la pregunta).
+2. **Qué pide cada resultado:** *sostenida*, una prueba al menos; *corregida*, el cambio hecho a la nota; *disputada*, una prueba y las dos posturas (`positions.nota`, `positions.contraria`); *no lo sé*, nada que juzgar (no va al juez) y el texto que pasa a la sección 10 (`withdrawn`, en la pregunta, de cuatro palabras como mínimo: una letra estaría en cualquier sección 10).
 3. **El resultado final (`final_outcome`)**: retirada → *no lo sé*; *no respaldada* en la última ronda → *no lo sé*; *disputada* → *disputada*, conteste lo que conteste el analista (el juez no puede convertirla en *no lo sé*, ni una *sostenida* queda en pie frente a un dictamen de disputa); *respaldada* → lo que respondió el analista.
 4. **Una pregunta obligatoria sobre un juicio que ya no está en la corrida** solo vale si acabó en *no lo sé*: es la que llevó a retirarlo (`mandatory_question_stale`).
 
@@ -3962,7 +4108,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: Task 7; `citations.sources_of`, `verify`; `references.resolve`, `RefError`.
-- Produces: `interrogation.check_answers(record, run, folder) -> list[Problem]`, `final_outcome(question) -> (outcome, verdict)`, `check_finals(record, run) -> (finals, problems)`. Códigos: `outcome_unknown`, `evidence_missing`, `evidence_not_backed`, `change_missing`, `positions_missing`, `verdict_missing`, `verdict_not_allowed`, `reason_missing`, `second_round_missing`, `second_round_not_allowed`, `withdrawn_missing`, `mandatory_question_stale`.
+- Produces: `interrogation.check_answers(record, run, folder) -> list[Problem]`, `final_outcome(question) -> (outcome, verdict)`, `check_finals(record, run) -> (finals, problems)`, `MIN_WITHDRAWN_WORDS = 4`. Códigos: `outcome_unknown`, `evidence_missing`, `evidence_not_backed`, `change_missing`, `positions_missing`, `verdict_missing`, `verdict_not_allowed`, `reason_missing`, `second_round_missing`, `second_round_not_allowed`, `withdrawn_missing`, `mandatory_question_stale`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -4070,6 +4216,8 @@ def test_a_disputed_verdict_keeps_the_claim_disputed():
 def test_a_claim_that_ends_no_lo_se_says_what_moves_to_section_ten(aapl_world):
     no = backed("sostenida", "no_respaldada", reason="No basta.")
     _, problems = check_finals(one(no, no), aapl_world.run)
+    assert [p.code for p in problems] == ["withdrawn_missing"]
+    _, problems = check_finals(one(no, no, withdrawn="El foso."), aapl_world.run)  # found in any section 10
     assert [p.code for p in problems] == ["withdrawn_missing"]
     finals, problems = check_finals(one(no, no, withdrawn="Si el foso es amplio."), aapl_world.run)
     assert problems == [] and finals == {"q1": ("no_lo_se", "no_respaldada")}
@@ -4236,9 +4384,10 @@ def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str,
     out = []
     for q in record["questions"]:
         where = f"questions[{q['id']}]"
-        if finals[q["id"]][0] == "no_lo_se" and not (q.get("withdrawn") or "").strip():
+        if finals[q["id"]][0] == "no_lo_se" and len((q.get("withdrawn") or "").split()) < MIN_WITHDRAWN_WORDS:
             out.append(Problem("withdrawn_missing", where, "a claim that ends «no lo sé» says what moves to "
-                                                           "section 10 «Lo que no sé» (withdrawn)"))
+                                                           f"section 10 «Lo que no sé» (withdrawn, "
+                                                           f"{MIN_WITHDRAWN_WORDS} words at least)"))
         item = q.get("mandatory")
         if item and (item["kind"], item.get("id")) not in present and finals[q["id"]][0] != "no_lo_se":
             out.append(Problem("mandatory_question_stale", where, f"the {item['kind']} {item.get('id')} is "
@@ -4254,7 +4403,7 @@ def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str,
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `45 passed` (la tarea añade 9 funciones de prueba) y `ruff` sin salida.
+Esperado: `51 passed` (la tarea añade 9 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -4321,13 +4470,21 @@ old = '        if hashlib.sha256(data).hexdigest() != item.get("sha256"):'
 new = '        if False:'
 tests = ["tests/test_interrogation_answers.py"]
 note = "an output changed after the answer still backs it"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if finals[q["id"]][0] == "no_lo_se" and len((q.get("withdrawn") or "").split()) < MIN_WITHDRAWN_WORDS:'
+new = '        if finals[q["id"]][0] == "no_lo_se" and not q.get("withdrawn"):'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a withdrawal of a word or two"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-8
 ```
 
-Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 7, by error 0, unknown 0`.
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 8, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -4335,7 +4492,7 @@ Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/interrogation.py tests/test_interrogation_answers.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): the evidence of each answer, the rounds and the computed outcome"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): the evidence of each answer, the rounds and the computed outcome" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
@@ -4347,10 +4504,12 @@ El registro se convierte en la sección 11 «Interrogatorio» de la nota («as a
 Decisiones fuera de la spec:
 
 1. **Lo que se pide a la nota y a la corrida, aquí:** cada retirada está escrita en la sección 10 de la nota (`withdrawn_not_in_section_10`; sin sección 10, `section_10_missing`), y un override o una lectura que el interrogatorio rebajó a *no lo sé* ya no está en vigor en la corrida (`override_not_removed`, `basis_reading_not_removed`: la spec manda quitarlo, y la orden dice cómo: `valor override remove`, `fetch`, `report-tables --run`, `render-note`, `check-note` y otra vez esta orden). Uno retirado cuyas cifras aún lo llevan (`effect: removed`) ya cuenta como quitado.
-2. **Todo o nada:** con un problema, no se escribe nada y la respuesta los lista todos (`problems[]`, con `code`, `where` y `message`). Primero la forma; si la forma falla no se miran las respuestas, que podrían no tener sentido.
-3. **La tabla:** una fila por pregunta (número, pregunta y, si es obligatoria, de qué; tipo; quién la hizo y en qué modelo; resultado; dictamen, con «(segunda ronda)» o «— (sin juez: retirada)»), y debajo cada tesis contraria, cada disputa con sus dos posturas, cada corrección, cada motivo de una *no respaldada*, cada retirada y las pruebas de cada respuesta (por su id, nunca su texto). Se parte en páginas como las demás (`paged`).
-4. **`render-note` pega una tabla partida por su nombre base** (`{{valor-table:interrogation}}` → `interrogation_1`, `interrogation_2`…, en orden): la plantilla no puede saber en cuántas partes saldrá. Vale para todas las tablas (`accounts_bs`, `unknowns`).
-5. **La corrida guarda el hash del registro** (`interrogation.record_sha256`) con el recuento de resultados y dictámenes; `check-delivery` comprueba que la sección 11 es la del registro tal como está. Un `report-tables --run` nuevo la borra: la corrida es otra y el interrogatorio se valida otra vez.
+2. **Un *no lo sé* y una *corregida* cambian la nota, no solo le añaden texto:** el ancla de la pregunta ya no puede estar, tal cual, en la nota fuera de las secciones 10 y 11 (`withdrawn_still_in_note`, `correction_not_made`). Es la regla de la spec («nada se sostiene solo porque lo escribió el analista») hecha comprobable. No vale para las obligatorias: su ancla es una fila de la Ficha, que el motor reescribe cuando se quita el override.
+3. **Un registro con un campo de otra forma** (una lista donde va un objeto, un número donde va un texto) es `interrogation_record` con lo que encontró, nunca `internal`: la skill lee el `code`. La tabla lleva el modelo del juez (`Juez: …`).
+4. **Todo o nada:** con un problema, no se escribe nada y la respuesta los lista todos (`problems[]`, con `code`, `where` y `message`). Primero la forma; si la forma falla no se miran las respuestas, que podrían no tener sentido.
+5. **La tabla:** una fila por pregunta (número, pregunta y, si es obligatoria, de qué; tipo; quién la hizo y en qué modelo; resultado; dictamen, con «(segunda ronda)» o «— (sin juez: retirada)»), y debajo cada tesis contraria, cada disputa con sus dos posturas, cada corrección, cada motivo de una *no respaldada*, cada retirada y las pruebas de cada respuesta (por su id, nunca su texto). Se parte en páginas como las demás (`paged`).
+6. **`render-note` pega una tabla partida por su nombre base** (`{{valor-table:interrogation}}` → `interrogation_1`, `interrogation_2`…, en orden): la plantilla no puede saber en cuántas partes saldrá. Vale para todas las tablas (`accounts_bs`, `unknowns`).
+7. **La corrida guarda el hash del registro** (`interrogation.record_sha256`) con el recuento de resultados y dictámenes; `check-delivery` comprueba que la sección 11 es la del registro tal como está. Un `report-tables --run` nuevo la borra: la corrida es otra y el interrogatorio se valida otra vez.
 
 **Files:**
 - Create: `src/valor/template.py`, `tests/test_interrogation_cli.py`
@@ -4358,7 +4517,7 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: Tasks 7 y 8; `report.paged`, `cell_text`, `RUN_ORDER`, `table_base`; `runfile.load_run`, `write_json`, `sha256_file`; `snapshots.locked`; `notes.render_note`; `tablesyntax.table_blocks`.
-- Produces: `valor.template`: `SECTIONS`, `UNKNOWN_SECTION = 10`, `INTERROGATION_SECTION = 11`, `title`, `Section(title, start, end).body(text)`, `sections(text)`, `section(text, number)`. `interrogation.TABLE`, `interrogation_tables(record, finals)`, `check_record(record, run, note, audited, folder) -> (finals, problems)`, `with_interrogation(run, tables, record_sha256, finals)`. La orden `valor interrogation <nota> <corrida>` (códigos `interrogation_invalid`, `interrogation_missing`, `interrogation_record`); la clave `interrogation` de la corrida; `render-note` con nombres base.
+- Produces: `valor.template`: `SECTIONS`, `UNKNOWN_SECTION = 10`, `INTERROGATION_SECTION = 11`, `title`, `Section(title, start, end).body(text)`, `sections(text)`, `section(text, number)`. `interrogation.TABLE`, `interrogation_tables(record, finals)`, `check_record(record, run, note, audited, folder) -> (finals, problems)`, `with_interrogation(run, tables, record_sha256, finals)`. La orden `valor interrogation <nota> <corrida>` (códigos `interrogation_invalid`, `interrogation_missing`, `interrogation_record`; problemas nuevos `withdrawn_still_in_note`, `correction_not_made`); la clave `interrogation` de la corrida; `render-note` con nombres base.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan**
 
@@ -4465,10 +4624,15 @@ def test_a_withdrawn_claim_must_be_in_section_ten(aapl_world, tmp_path, capsys):
     gone = [question("q1", ["A"], rounds=[backed("no_lo_se", None)], withdrawn="Si el foso es amplio.")]
     note, run = prepared(aapl_world, tmp_path, capsys, questions=gone)
     code, out = interrogate(note, run, capsys)
-    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_not_in_section_10"]
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_not_in_section_10",
+                                                                  "withdrawn_still_in_note"]
     note.write_text(note.read_text(encoding="utf-8").replace(
         "La cuota de mercado en servicios no la sé.", "La cuota de mercado en servicios no la sé. Si el "
         "foso es amplio."), encoding="utf-8")
+    code, out = interrogate(note, run, capsys)  # in section 10, but the claim is still in section 6
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_still_in_note"]
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "Apple tiene un foso amplio por su marca.", "Apple tiene una marca conocida."), encoding="utf-8")
     code, out = interrogate(note, run, capsys)
     assert code == 0 and out["outcomes"] == {"no_lo_se": 1} and out["verdicts"] == {"none": 1}
     table = json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
@@ -4556,6 +4720,27 @@ def test_the_table_carries_no_figure_the_record_did_not_get_from_the_engine():
     (block,) = interrogation_tables(rec, finals).values()
     assert "- Pregunta 1, disputada. La nota: El foso es amplio. La contraria: El foso es estrecho." in block
     assert check_record is not None
+
+
+def test_a_correction_must_change_the_note(aapl_world, tmp_path, capsys):
+    fixed = [question("q1", ["A"], rounds=[backed("corregida", "respaldada", change="Rebajado el foso.")])]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=fixed)
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["correction_not_made"]
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "Apple tiene un foso amplio por su marca.", "Apple tiene un foso estrecho por su marca."),
+        encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 0
+
+
+def test_a_record_of_the_wrong_shape_is_a_record_error_not_an_internal_one(aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    for broken in ({"rounds": [1]}, {"anchor": 5}, {"mandatory": {"kind": "override", "id": [1]}}):
+        rec = json.loads(record_path(note).read_text(encoding="utf-8"))
+        rec["questions"][0].update(broken)
+        record_path(note).write_text(json.dumps(rec), encoding="utf-8")
+        code, out = interrogate(note, run, capsys)
+        assert code == 1 and out["error"] == "interrogation_record", broken
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -4680,7 +4865,7 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
         if shown:
             extra.append(f"Pregunta {n}, prueba: {cell_text('; '.join(dict.fromkeys(shown)))}")
     theses = [f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
-              for a in record["auditors"]]
+              for a in record["auditors"]] + [f"Juez: {cell_text(record['judge']['model'])}"]
     return paged(TABLE, "Interrogatorio", ["N.º", "Pregunta", "Tipo", "Quién", "Resultado", "Veredicto"],
                  rows, [*theses, *extra], text_columns=range(1, 6), wrap=INTERROGATION_WRAP)
 
@@ -4709,6 +4894,16 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
         elif _squash(q["withdrawn"]) not in _squash(unknown.body(note)):
             problems.append(Problem("withdrawn_not_in_section_10", f"questions[{q['id']}]",
                                     "what the question withdrew is not written in section 10 «Lo que no sé»"))
+    outside = _squash(_outside_10_and_11(note))
+    for q in record["questions"]:  # «no lo sé» withdraws the claim, «corregida» rewrites it: never left as is
+        outcome = finals[q["id"]][0]
+        if q.get("mandatory") or outcome not in ("no_lo_se", "corregida"):
+            continue
+        if _squash(q["anchor"]) in outside:
+            code = "withdrawn_still_in_note" if outcome == "no_lo_se" else "correction_not_made"
+            problems.append(Problem(code, f"questions[{q['id']}]",
+                                    "the anchored text is still in the note as the auditors read it: "
+                                    "withdraw it or rewrite it"))
     judged = judgements_of(run)
     for q in record["questions"]:
         item = q.get("mandatory")
@@ -4724,6 +4919,18 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
                                     f"`{command} {item['id']}`, fetch and `report-tables --run` again, then "
                                     "render-note, check-note and this command"))
     return finals, problems
+
+
+def _outside_10_and_11(note: str) -> str:
+    """The note without its sections 10 and 11, where a withdrawn claim goes and the record is shown."""
+    from valor.template import INTERROGATION_SECTION, UNKNOWN_SECTION, section
+
+    out = note
+    for number in (INTERROGATION_SECTION, UNKNOWN_SECTION):
+        found = section(out, number)
+        if found is not None:
+            out = out[:found.start] + out[found.end:]
+    return out
 
 
 def with_interrogation(run: dict[str, Any], tables: dict[str, str], record_sha256: str,
@@ -4858,7 +5065,11 @@ def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
     audited = _read_text(kept, "the audited note") if kept.exists() else None
     with locked(run_path):  # a `valor snapshot` at the same time must not lose its entry
         run = load_run(run_path)
-        finals, problems = check_record(record, run, text, audited, saved.parent)
+        try:
+            finals, problems = check_record(record, run, text, audited, saved.parent)
+        except (TypeError, KeyError, AttributeError, ValueError) as exc:  # a field of the wrong type
+            raise CliError("interrogation_record", f"{saved} has a field of the wrong shape "
+                           f"({type(exc).__name__}: {exc}): see the example record of the skill") from exc
         if problems:
             raise CliError("interrogation_invalid", f"{len(problems)} problem(s) in the interrogation; the "
                            f"first, at {problems[0].where}: {problems[0].message}",
@@ -4903,7 +5114,7 @@ por:
 .venv/bin/ruff check -q .
 ```
 
-Esperado: `55 passed` (la tarea añade 10 funciones de prueba) y `ruff` sin salida.
+Esperado: `57 passed` (la tarea añade 12 funciones de prueba) y `ruff` sin salida.
 
 - [ ] **Step 5: Mutaciones (que las pruebas las vean morir)**
 
@@ -4951,13 +5162,29 @@ new = '''        if False:
             raise CliError("interrogation_invalid"'''
 tests = ["tests/test_interrogation_cli.py"]
 note = "a record that breaks a rule is written as section 11"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        if _squash(q["anchor"]) in outside:'
+new = '        if False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a claim withdrawn or corrected stays in the note as it was"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = '        except (TypeError, KeyError, AttributeError, ValueError) as exc:  # a field of the wrong type'
+new = '        except NotImplementedError as exc:  # a field of the wrong type'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a record of the wrong shape is an internal error"
 ```
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tools/mutate.py --task p4-9
 ```
 
-Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 5, by error 0, unknown 0`.
+Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assertion 7, by error 0, unknown 0`.
 
 - [ ] **Step 6: Suite completa y commit**
 
@@ -4965,7 +5192,7 @@ Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`, y `KILLS by assert
 VALOR_REQUIRE_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
 .venv/bin/ruff check -q .
 git add src/valor/template.py src/valor/interrogation.py src/valor/notes.py src/valor/cli.py tests/test_interrogation_cli.py tools/mutations.toml
-git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): valor interrogation writes section 11 as a table of the engine"
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(interrogation): valor interrogation writes section 11 as a table of the engine" -m "$TRAILERS"
 ```
 
 Esperado: ningún `failed` y `ruff` sin salida.
