@@ -6698,14 +6698,6 @@ note = "a note weighs one line however long it is"
 [[mutation]]
 task = "p3-8"
 file = "src/valor/report.py"
-old = "return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET"
-new = "return block_lines(render(part, name, caption, ())) <= BLOCK_BUDGET"
-tests = ["tests/test_report_paging.py"]
-note = "the closing lines do not count toward the page"
-
-[[mutation]]
-task = "p3-8"
-file = "src/valor/report.py"
 old = "        if len(rows) > before:\n            ends.append(len(rows))\n"
 new = ""
 tests = ["tests/test_report_paging.py"]
@@ -12006,3 +11998,163 @@ old = '''        if " ".join(LEGEND_LINE.split()) not in " ".join(shown.split())
 new = '''        if LEGEND_TITLE not in shown:'''
 tests = ["tests/test_pdfcheck.py"]
 note = "review m-2: any line with Marcas. is taken for the legend"
+
+[[mutation]]
+task = "p3-8"
+file = "src/valor/report.py"
+old = "return block_lines(render(part, name, caption, extra), wrap) <= BLOCK_BUDGET"
+new = "return block_lines(render(part, name, caption, ()), wrap) <= BLOCK_BUDGET"
+tests = ["tests/test_report_paging.py"]
+note = "the closing lines do not count toward the page"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "    if not overrides:\n        return {}\n"
+new = "    if False:\n        return {}\n"
+tests = ["tests/test_report_overrides.py"]
+note = "an empty list of overrides still prints a table"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "return clean(text).replace(\"|\", \"\\\\|\")"
+new = "return clean(text)"
+tests = ["tests/test_report_overrides.py"]
+note = "a pipe in a justification adds a column"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "{'cifra' if item['figures'] == 1 else 'cifras'}"
+new = "{'cifras'}"
+tests = ["tests/test_report_overrides.py"]
+note = "one figure is written in the plural"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "\"sí\" if item[\"semantic\"] else \"no\""
+new = "\"no\""
+tests = ["tests/test_report_overrides.py"]
+note = "a semantic override is shown as not semantic"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "        elif item.get(\"why\"):\n"
+new = "        elif False:\n"
+tests = ["tests/test_report_overrides.py"]
+note = "an override with no effect does not say why"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "    \"summary_figures\", \"overrides\", \"accounts_is\","
+new = "    \"summary_figures\", \"accounts_is\", \"overrides\","
+tests = ["tests/test_report_overrides.py"]
+note = "the overrides come after the accounts, not before them"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "extra, text_columns=range(1, 7),"
+new = "extra,"
+tests = ["tests/test_report_overrides.py"]
+note = "the text columns are right-aligned like figures"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "text_columns=range(1, 7),\n                 wrap=OVERRIDE_WRAP)"
+new = "text_columns=range(1, 7))"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "the overrides table is cut by rows, whatever its justifications take"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "OVERRIDE_WRAP = 28"
+new = "OVERRIDE_WRAP = 1000"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "a long justification weighs one line"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "return max([1, *(-(-len(cell.strip()) // wrap) for cell in cells)])"
+new = "return 1"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "a row weighs one line whatever its cells hold"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "return block_lines(render(part, name, caption, extra), wrap) <= BLOCK_BUDGET"
+new = "return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "paged() does not pass the wrap on"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "        elif pending[o.id][\"figures\"]:\n"
+new = "        elif False:\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "a retired override whose figures still carry it is left out of the Ficha"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "\"effect\": \"removed\", \"why\": RETIRED_WHY}"
+new = "\"effect\": \"applied\", \"why\": RETIRED_WHY}"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "a retired override is listed as if it were in force"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "            carry = \"lo lleva\" if item[\"figures\"] == 1 else \"lo llevan\"\n"
+new = "            carry = \"lo llevan\"\n"
+tests = ["tests/test_report_overrides.py"]
+note = "a retired override with one figure is said in the plural"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "    effects = override_effects([o for o in every if o.active], facts)\n"
+new = "    effects = override_effects([o for o in every if o.active], [])\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "the effect of an override is computed over no figures"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "    every = overrides_for(ctx.store, company.company_id, include_removed=True)\n"
+new = "    every = overrides_for(ctx.store, company.company_id)\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "the retired overrides are not even asked for"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "        elif pending[o.id][\"figures\"]:\n"
+new = "        elif True:\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "a retired override that no figure carries any more is still listed"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/cli.py"
+old = "    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], facts)\n"
+new = "    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], [])\n"
+tests = ["tests/test_overrides_table_cli.py"]
+note = "the figures a retired override still touches are looked for in no figures"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/pdfreport.py"
+old = "td.long, th.long {{ overflow-wrap: anywhere; }}"
+new = ""
+tests = ["tests/test_overrides_table_cli.py"]
+note = "the real key of an override takes the table off the page"
