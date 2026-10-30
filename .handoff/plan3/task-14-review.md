@@ -295,3 +295,161 @@ Revisor: rr14b (re-revisión acotada). Árbol: `.worktrees/plan3-t14fix` en 11b3
 - **`_is_note`, rama de mayúsculas, inalcanzable**: 300 000 nombres al azar, 0 casos en que `_pdf_of(n).name.casefold() == n.name.casefold()`; solo la prueba que llama a `_is_note` a pelo la ejerce.
 - **Dos huecos reales de prueba en código nuevo** (mutantes míos en copia, sobreviven a `test_pdfreport.py`): `blanked.find("-->", a + 4)` por `a + 3` (entrada `Hola <!---> 55,5 M USD -->`: el original la oculta entera, como `check-note`; el mutante imprime `55,5 M USD -->`) y `"<!--" in "".join(outside)` por `outside[-1]` (entrada `Hola <!<!-- c -->-- 55,5 M USD -->`: el original da `unclosed_comment`; el mutante devuelve `Hola <!-- 55,5 M USD -->` y aplicarla otra vez da `Hola `, no idempotente). El generador de la prueba de equivalencia no tiene fichas que formen un `<!--` al quitar un comentario ni `<!--->`.
 - **Preexistentes (7b273b3), no de la ronda, mismo tema que N4**: `HEADING` es cúbica en una cabecera con una racha larga de blancos (800 espacios 2,0 s; 1600, 22 s) y `TRAILING_HEADINGS` exponencial con cabeceras seguidas (20 cabeceras, un párrafo y una tabla ancha: 6,8 s por `build_html`; 24 pasarían de 100 s).
+# Re-revisión final Tarea 14, ronda 2 (e49009c..11b3092)
+
+Revisor: rr14c. Árbol de lectura: `.worktrees/plan3-t14fix` en 11b3092. Experimentos en una copia (`git archive HEAD`) bajo `/home/josemi/.cache/va-pt/rr14c/`, que se borra al terminar. Fecha: 2026-10-30.
+
+(Borrador que se va completando; si se corta la luz, lo que hay escrito ya está verificado.)
+
+## Medidas de tiempo (N4), copia de 11b3092, carga de la máquina ~2
+
+Tabla: entrada de tamaño n, segundos. Todas las medidas con `perf_counter` en el mismo proceso.
+
+| Entrada | n = 8000 | 16 000 | 64 000 | 128 000 |
+|---|---|---|---|---|
+| `pieces`, n aperturas de tabla sin cierre | 0,004 | 0,010 | 0,057 | 0,077 |
+| `strip_comments`, lo mismo | 0,010 | 0,025 | 0,085 | 0,162 |
+| `pieces`, `<!-- 5\n` sin cierre | 0,001 | 0,000 | 0,001 | 0,004 |
+| `strip_comments`, lo mismo | 0,001 | 0,000 | 0,002 | 0,004 |
+| `pieces`, n bloques reales cerrados | 0,033 | 0,073 | 0,220 | 0,480 |
+| `strip_comments`, lo mismo | 0,018 | 0,038 | 0,149 | 0,282 |
+| `strip_comments`, n comentarios cerrados | 0,007 | 0,015 | 0,057 | 0,131 |
+| cierres al principio y aperturas al final (`pieces` / `strip_comments`) | 0,008 / 0,021 | 0,015 / 0,045 | 0,058 / 0,147 | 0,113 / 0,290 |
+
+Duplicar n duplica el tiempo: lineal. N4 (la parte de `strip_comments` y `pieces`) queda CERRADO.
+
+Siguen siendo no lineales dos expresiones que no tocó la ronda (preexistentes, de 7b273b3): `HEADING` (cúbica en una racha de blancos dentro de la cabecera: 200 espacios 0,04 s, 400 0,23 s, 800 2,15 s; con `\t ` repetido, 400 pares 2,1 s) y `TRAILING_HEADINGS` (exponencial en cabeceras consecutivas sin texto entre ellas: 14 → 0,017 s, 16 → 0,08, 18 → 0,35, 20 → 1,28; con un párrafo entre cada dos cabeceras es lineal: 100 cabeceras 0,005 s). Ver M-A y M-B.
+
+## Estado de lo que pidió el dictamen de la ronda 2 (N1..N7)
+
+| # | Estado | Evidencia |
+|---|---|---|
+| N1 `⟦`/`⟧` | ARREGLADO | `build_html` rechaza el carácter (`pdfreport.py:328`). El borrador probó 19 variantes con PDF real (negrita, cursiva, comentario en medio, valla, código, enlace, imagen, tabla, tras barra). Las entidades están desactivadas y los corchetes de otros planos no forman ancla. El motor no emite `⟦` en ningún sitio (`grep` en `src/`: solo `pdfreport.py` y `pdfmap.py`), así que no hay uso legítimo que se pierda. Hueco menor con los valores de la corrida: F5. |
+| N2 solo se borra un PDF de valor | ARREGLADO | Borrador, Avance 1 (CLI real: ajeno, corrupto con cabecera `%PDF`, enlace, enlace colgante, directorio, enlace duro a la nota). Queda sin guarda el veredicto: F4. |
+| N3 `table_in_comment` | ARREGLADO | Borrador, Avance 2 (CLI sobre Apple completo: `check-note` 0, `render-pdf` 1 `table_in_comment`, sin PDF viejo; un comentario normal entre tablas se sigue quitando). |
+| N4 lineal | ARREGLADO para `strip_comments` y `pieces` | Medido abajo: duplicar n duplica el tiempo hasta 128 000 repeticiones. Pendiente de la ronda y distinto de N4: F2 (`HEADING` y `TRAILING_HEADINGS`). |
+| N5 vallas estrictas | ARREGLADO | Prueba diferencial contra `markdown-it` (el parser que imprime): 20 000 notas aleatorias de 1 a 8 líneas elegidas de 26 tipos (vallas de ` ``` `, `~~~`, de 4 acentos, con información con y sin acento grave, con 0, 2, 4 espacios y tabulador, `## H`, texto, lista, cita). 53 diferencias en el oráculo de primer nivel; todas del mismo tipo: una valla con 2 espacios de sangría dentro de un elemento de lista (`- item` + `  ``` `), que CommonMark cierra con la lista y `split_summary` trata como valla de nivel superior. Exótico (una valla dentro de una lista dentro del Resumen, sin cerrar); no cuenta. Las otras 19 947 coinciden, incluidas las vallas con información con acentos graves, que es lo que pedía N5. Hueco de prueba menor: F3(c). |
+| N6 cinco huecos reales | ver más abajo (resultado de `mutate.py`) | Las cinco filas existen y están ancladas. |
+| N7 nombre de salida | ARREGLADO | Borrador, Avance 2 (CLI: `Apple Inc. 2026` y `Apple Inc. 2027` dan dos PDF distintos; `x.pdf` da `x.pdf.pdf`). `_pdf_of` está probada con cinco nombres. |
+
+Además, sin regresión en lo que he podido ejercitar: ver «Puerta» más abajo.
+
+## Hallazgos (de más a menos grave)
+
+Cuenta: 0 Critical, 1 Important, 6 Minor. Numeración propia de este documento (F1..F7); la correspondencia con el borrador está al final de cada uno.
+
+### Important
+
+**F1. `TRAILING_HEADINGS` no recoge «los encabezados que cierran el trozo», recoge todo desde el primer encabezado del trozo: la prosa que lleva dentro se va a la página apaisada. CONFIRMADO con PDF real. Preexistente (7b273b3), sin tocar en las dos rondas. `pdfreport.py:47` y `:264`.**
+
+- Qué dice el diseño: decisión 2 del brief, «los encabezados que cierran un trozo de prosa se van con la tabla ancha que sigue»; docstring de `body_html`: «the headings that end a prose piece go with a wide table that follows».
+- Qué hace la expresión: `(?:<h[1-6]>.*?</h[1-6]>\s*)+\Z` con `re.S`. El `.*?` cruza cualquier cosa (también `</p>`, `<p>`, otros `</hN>`), de modo que casa en el primer `<hN>` del trozo siempre que el trozo termine en `</hN>`. Cualquier prosa entre ese primer encabezado y el último va con la tabla.
+- Entrada realista: la que escribiría cualquiera que lleve texto en las secciones. El trozo de prosa que precede a una tabla de diez años es, p. ej.:
+
+  ```
+  ## Informe
+
+  ### 1. El negocio
+
+  Texto de la sección.
+
+  ### 2. Cuentas
+  ```
+  seguido del bloque de una tabla de 10 columnas. `prose_html` da `<h2>Informe</h2> <h3>1. El negocio</h3> <p>Texto…</p> <h3>2. Cuentas</h3>`; `TRAILING_HEADINGS.search` devuelve `start = 0`. Resultado: `("port", "")` y `("wide", <todo el trozo>)`: el encabezado «Informe», la sección 1 y su texto salen en la página apaisada con la tabla.
+- Reproducción mínima (PDF real, `render_pdf` + `read_page_map` + `pymupdf`): `note("Texto de introducción.\n\n#### Detalle", block("w", 5, columns=10), summary="Resumen.")` (el ayudante `note` pone `## Informe` delante). `build_html` sitúa «Informe», el párrafo y «Detalle» dentro de `<div class="wide">`; el PDF tiene 2 páginas, la 2 es apaisada y contiene `Informe`, `Texto de introducción.`, `Detalle` y la tabla `w`. Con el texto antes de un solo encabezado (`"Texto.\n\n#### Detalle"`, sin `## Informe` en el mismo trozo) no ocurre, y por eso la prueba `test_a_wide_table_and_the_headings_before_it_go_on_a_landscape_run` (texto y después dos encabezados) y `test_a_ten_year_table_is_on_a_landscape_page_and_the_text_before_it_is_not` (el trozo termina en párrafo) pasan: ninguna tiene un encabezado, texto y otro encabezado en el mismo trozo. La nota de Apple de la prueba CLI solo lleva encabezados entre tablas, por lo que el barrido de M10 de la primera revisión tampoco lo vio.
+- Efecto: de maquetación, no de cifras: ninguna cifra cambia ni queda sin verificar, el texto sigue en el PDF y las anclas de página no se rompen. Pero contradice la decisión 2/11 en la estructura de nota más corriente (texto, subtítulo, tabla ancha), y la prueba que dice «el texto anterior no va en apaisado» solo mira la página 1.
+- Corrección (cambia lo que casa; arregla también el tiempo, ver F2): sustituir la expresión por la búsqueda del tramo final de elementos de encabezado, sin cruzar nada que no sea blanco:
+
+  ```python
+  HEADING_ELEMENT = re.compile(r"<h([1-6])>.*?</h\1>", re.S)
+
+
+  def trailing_headings_start(rendered: str) -> int | None:
+      """Where the run of headings that closes ``rendered`` begins (only white space between them), or None."""
+      end, start = len(rendered.rstrip()), None
+      for m in reversed(list(HEADING_ELEMENT.finditer(rendered))):
+          if rendered[m.end():end].strip():
+              break
+          start = end = m.start()
+      return start
+  ```
+  y en `body_html`: `cut = trailing_headings_start(rendered)`; `if cut is not None: chunks += [("port", rendered[:cut]), ("wide", rendered[cut:])]; continue`. Es correcto porque `MarkdownIt(..., {"html": False})` escapa cualquier `<hN>` escrito por la nota: en `rendered` las marcas `<hN>`/`</hN>` solo las pone el propio renderizador y los elementos de encabezado no se anidan. Comprobado contra un oráculo estricto (`(?:<h([1-6])>(?:(?!</h[1-6]>).)*</h\1>\s*)+\Z`) en 100 000 trozos aleatorios de elementos bien formados: 0 diferencias; coincide con la expresión actual en 79 858 de ellos (los demás son justo los que llevan texto entre encabezados). Pruebas: la entrada de arriba (el párrafo y «Informe» quedan fuera de `div.wide` y la página 2 no es apaisada), una con dos encabezados seguidos sin texto (siguen yendo los dos) y una con texto entre dos encabezados al final (va solo el último).
+- Si el controlador prefiere no cambiar los casamientos en esta ronda: la versión que conserva EXACTAMENTE la salida de hoy y es lineal está en F2, pero entonces F1 queda abierto y hay que anotarlo en la decisión 0007.
+- Equivale a: nuevo (el borrador solo vio el coste de la expresión).
+
+### Minor
+
+**F2. `HEADING` es cúbica y `TRAILING_HEADINGS` exponencial (y cuadrática en prosa normal). CONFIRMADO. Preexistentes (7b273b3), mismo tema que N4. `pdfreport.py:46`, `:47`, `:307`, `:264`.**
+
+- `HEADING.match` sobre `"## a" + " " * n + "b"`: n = 100 → 0,003 s; 200 → 0,04; 400 → 0,23; 800 → 2,15 (cúbica). Con `"\t "` repetido, 400 pares → 2,1 s. Entra por `split_summary` (una línea por cabecera).
+- `TRAILING_HEADINGS.search`, cabeceras consecutivas sin texto entre ellas seguidas de un párrafo: 14 → 0,017 s; 16 → 0,08; 18 → 0,35; 20 → 1,28 (exponencial, ×4 cada dos). Con un párrafo entre cada dos cabeceras no es exponencial pero sí cuadrática: 500 secciones (11 KB) 0,12 s; 1000 → 0,37; 2000 → 1,7; 4000 → 10,7; 8000 → 27 (la búsqueda prueba cada `<hN>` y cada intento recorre hasta el final).
+- Camino realista: ninguno que moleste. Una cabecera con 400 espacios seguidos o 18 cabeceras seguidas sin una línea de texto no las escribe nadie; una nota con 500 secciones tampoco (50 secciones: 1 ms). Es endurecimiento y para dejar el módulo con una sola clase de coste, como pidió N4.
+- Corrección para `HEADING` (misma salida que hoy; 300 000 líneas aleatorias de 0 a 13 fichas entre `#`, `##`, `######`, `#######`, blancos, tabulador, `\r`, `\x0b`, NBSP, espacio ideográfico, letras, `*`: 0 diferencias; 0,0000 s con n = 51 200):
+
+  ```python
+  HEADING_OPEN = re.compile(r"(#{1,6})[ \t]+")
+
+
+  def heading_of(line: str) -> tuple[str, str] | None:
+      """``(hashes, title)`` of an ATX heading line, as ``^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$`` gave them: the title is
+      the rest of the line without the closing run (blanks, hashes, blanks) and never empty. Linear."""
+      m = HEADING_OPEN.match(line)
+      if not m:
+          return None
+      rest = line[m.end():]
+      if not rest:  # only blanks after the hashes: the old pattern gave back the last blank as the title
+          return (m[1], line[-1]) if m.end() - len(m[1]) >= 2 else None
+      cut = len(rest.rstrip(" \t").rstrip("#").rstrip(" \t"))
+      return m[1], rest[:max(cut, 1)]
+  ```
+  y en `split_summary` (`:307`): `elif not inside and (m := heading_of(line)):` con `title_of(m[1])`, `len(m[0])` donde hoy hay `m[2]` y `m[1]`. Retirar `HEADING`. Por qué conserva el casamiento: la parte final `[ \t]*#*[ \t]*$` es monótona (si un sufijo la cumple, también la cumple el sufijo que le quita un carácter), así que el `.+?` perezoso se queda con todo menos el mayor sufijo de esa forma, y ese sufijo se obtiene quitando por la derecha blancos, almohadillas y blancos; el mínimo de un carácter y el caso «solo blancos» son las dos ramas de retroceso de la expresión. Prueba: la diferencial con la expresión vieja (como `test_the_linear_scanners_give_...`) y `heading_of("## a" + " " * 20000 + "b")` bajo un límite.
+- Corrección para `TRAILING_HEADINGS` si se decide NO aplicar F1 (misma salida que hoy, incluida la de arrastrar la prosa; 400 000 cadenas aleatorias de 0 a 13 fichas: 0 diferencias en 48 706 casamientos; 51 200 cabeceras: 0,009 s):
+
+  ```python
+  H_OPEN = re.compile(r"<h[1-6]>")
+  H_CLOSE = re.compile(r"</h[1-6]>")
+
+
+  def trailing_headings_start(rendered: str) -> int | None:
+      """Where ``TRAILING_HEADINGS.search(rendered)`` begins: the first ``<hN>`` of a text that ends, up to white space, in ``</hM>``."""
+      body = rendered.rstrip()
+      if not H_CLOSE.fullmatch(body[-5:]):
+          return None
+      m = H_OPEN.search(body, 0, len(body) - 5)
+      return m.start() if m else None
+  ```
+  La equivalencia es exacta porque en la expresión actual el `.*?` lo cruza todo, así que un casamiento a partir de `p` existe si y solo si el texto desde `p` empieza por `<hN>` y, quitando blancos finales, acaba en `</hM>` sin solaparse con la apertura. `str.rstrip()` y `\s` usan el mismo predicado de blanco unicode (comprobado con NBSP, U+2028, U+001C, U+200B). Sigue siendo la semántica de F1.
+- Equivale a: borrador, «Preexistentes (7b273b3), no de la ronda, mismo tema que N4» (la parte cuadrática en prosa normal es nueva).
+
+**F3. Tres huecos de prueba en código nuevo de la ronda (mutantes míos que sobreviven a `tests/test_pdfreport.py`). CONFIRMADO.**
+
+- (a) `pdfreport.py:177`: `blanked.find("-->", a + 4)` por `a + 3` sobrevive. Entrada que lo mata: `strip_comments("Hola <!---> 55,5 M USD -->") == "Hola "`. Con el original, `<!--` no se cierra con el `-->` que comparte guiones (`<!--->`), como `COMMENT = <!--.*?-->` de `check-note`; con el mutante el comentario cierra en `<!--->` y se imprime `55,5 M USD -->`. El generador de la prueba de equivalencia no tiene la ficha `<!--->`.
+- (b) `pdfreport.py:186`: `"<!--" in "".join(outside)` por `"<!--" in outside[-1]` sobrevive. Entrada: `strip_comments("Hola <!<!-- c -->-- 55,5 M USD -->")` debe lanzar `unclosed_comment` (al quitar `<!-- c -->` queda `<!-- 55,5 M USD -->`, que el original rechaza y el mutante deja pasar, y entonces `strip_comments` aplicada otra vez da otro texto, rompiendo la idempotencia que promete el docstring). El generador no tiene fichas `<!` y `--`/`-->` sueltas que formen un `<!--` al quitar un comentario. Mi prueba de idempotencia con esas fichas (60 000 textos, 42 083 aceptados): 0 no idempotentes con el código actual, así que el código es correcto y solo falta la prueba.
+- (c) `pdfreport.py:305`: `not (f[1][0] == "`" and "`" in f[2])` por `not ("`" in f[2])` sobrevive: una valla de tildes con un acento grave en su información (`~~~ a`b`) es válida en CommonMark y el mutante la deja de tratar como valla. Entrada: `split_summary("## Resumen\n\n~~~ a`b\n## dentro\n~~~\n\n## Informe\n\ncuerpo\n")` debe dejar `## dentro` en el resumen. Exótico; solo es el hueco de la fila de mutación «inline code opens a fence».
+- Corrección: una línea de prueba por cada uno, y añadir a `_old_strip`/generador las fichas `<!--->`, `<!`, `--`, `-->` sueltos. De mis 9 mutantes de `strip_comments`/`table_blocks` (ver «Mutantes»), los otros cinco (C `<=`, E, H, X, Z) mueren y el noveno (Y) es equivalente.
+- Equivale a: borrador, «Dos huecos reales de prueba en código nuevo» (más el tercero, nuevo).
+
+**F4. El veredicto del PDF se borra sin la guarda que ya tiene el PDF, y puede dejar un estado a medias. CONFIRMADO con la CLI (`cli.main`, fixture `aapl_world`). `cli.py:810`, `:817`.**
+
+- `verdict = target.with_name(target.stem + ".pdfcheck.json")`; `verdict.unlink(missing_ok=True)` sin mirar qué es. Con un PDF de valor y un fichero ajeno `Informe.pdfcheck.json` («apuntes mios»), el fichero desaparece (`note_not_checked`, el veredicto ya no existe). Sin PDF alguno, también. Con un directorio en el sitio del veredicto, `unlink` da `IsADirectoryError` → error `io`, pero el PDF de valor ya se había borrado una línea antes: queda la carpeta y ningún PDF.
+- Gravedad: Minor porque el nombre `<nota>.pdfcheck.json` es el del espacio de nombres de valor (lo escribirá `check-pdf`, Tarea 15) y nadie pone ahí un fichero ajeno por casualidad.
+- Corrección: mismo criterio que para el PDF, y antes de borrar nada: `if verdict.is_symlink() or verdict.is_dir(): raise CliError("output_not_ours", ...)`, y solo `unlink` si `verdict.is_file()`. Cuando la Tarea 15 fije el formato, mirar también que sea un JSON con su `format`. Prueba: veredicto ajeno + PDF de valor → `output_not_ours`, los dos ficheros intactos.
+- Equivale a: borrador, Avance 3, «Veredicto del PDF sin guarda».
+
+**F5. `⟦`/`⟧` en los valores de la corrida (`company`, `ticker`, `as_of`) salen en el pie de cada página y forman ancla. CONFIRMADO por el borrador con `render_pdf` (no repetido). `pdfreport.py:328`, `:62`, `:252`.**
+
+- Premisa irreal (nombre de registrante de la SEC con `⟦T:t:start⟧`); la corrida es de confianza. Arreglo de una línea en `build_html`: ampliar la comprobación a `text + run["company"] + run.get("ticker", "") + run["as_of"]` (y que la prueba use `company = "A⟦T:t:start⟧"`). Se puede aparcar.
+- Equivale a: borrador, Avance 3, «`⟦…⟧` por la corrida».
+
+**F6. La rama de mayúsculas de `_is_note` es inalcanzable desde la CLI y solo la ejerce una prueba que la llama a pelo. CONFIRMADO por razonamiento (300 000 nombres aleatorios en el borrador). `cli.py:796-797`.**
+
+- `_pdf_of(n).name` es `n.stem + ".pdf"` si `n` acaba en `.md` y `n.name + ".pdf"` si no; en ningún caso es igual a `n.name` salvo mayúsculas (`xyz.pdf` no es `xyz.md` ni `xyz.pdf.pdf`). La segunda mitad del `return` no se puede cumplir; las dos filas de mutación que la cuidan («Informe.PDF and Informe.pdf are two files» y su prueba directa) cubren código muerto. La que de verdad protege es `samefile` (enlace simbólico o duro a la propia nota).
+- Corrección: quitar la segunda mitad (y su prueba y su fila de mutación), o dejarla con un comentario que diga que es un cinturón para que `_pdf_of` cambie. No bloquea.
+- Equivale a: borrador, Avance 3, «`_is_note`, rama de mayúsculas, inalcanzable».
+
+**F7. La sintaxis del bloque de tabla está ahora en tres sitios y los códigos de error nuevos no están en el catálogo. Encaje, CONFIRMADO. `pdfreport.py:47-52`, `notes.py:29`, `notecheck.py:34-35`.**
+
+- `notes.TABLE_BLOCK` (la definición del motor), `notecheck.TABLE_OPEN/TABLE_CLOSE` y, en `pdfreport`, `TABLE_OPEN/TABLE_CLOSE` (línea) más `BLOCK_OPEN/BLOCK_CLOSE` (barrido): cuatro nombres casi iguales. La prueba de equivalencia contra `notes.TABLE_BLOCK` evita la deriva solo para las fichas que usa el generador. Mejor `table_blocks` en `notes.py` junto a `TABLE_BLOCK` (el borrador de N4 ya lo proponía) y que `check-note` pueda usarlo.
+- Los códigos nuevos (`output_is_note`, `output_not_ours`, `table_in_comment`, `unclosed_comment`, `reserved_marker`) no aparecen en la lista «errores» del `Produces` del plan (`docs/superpowers/plans/2026-10-23-value-analyst-plan3-report.md:8022`); para la Tarea 16/17 (decisión 0007 y skill).
+- No bloquea.
+
