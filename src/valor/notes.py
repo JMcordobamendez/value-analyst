@@ -101,7 +101,8 @@ def render_note(text: str, run: dict[str, Any]) -> Rendered:
         text, start, end = match.string, match.start(), match.end()
         if not ((start == 0 or text[start - 1] == "\n") and (end == len(text) or text[end] == "\n")):
             issues.append(RenderIssue(line, match[0], "table_not_alone",
-                                      "a table marker goes alone on its line, between blank lines"))
+                                      "a table marker goes alone on its line, with nothing before or "
+                                      "after it on that line (no trailing spaces)"))
         inserted.append(match[1])
         return tables[match[1]]
 

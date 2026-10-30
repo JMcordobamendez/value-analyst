@@ -106,6 +106,9 @@ def issues_of(text, the_run=None):
     "un cierre }} suelto",
     "ventas {{valor:line.revenue:2023}}} altas",  # a brace too many glued to a good reference
     "ventas {{{valor:line.revenue:2023}} altas",
+    "ventas { valor:line.revenue:2023} fueron",  # one brace and a blank before the name (T10 N3)
+    "ventas {valor:line.revenue:2023 fueron",  # one brace to open and none to close (T10 N3)
+    "x <!--valor:line.revenue@2023 120",  # an anchor opening cut short, no --> on its line (T10 N3)
 ])
 def test_a_near_miss_of_a_placeholder_is_an_error_never_left_in_the_note(text):
     assert issues_of("uno\n" + text + "\ntres\n") == [(2, "malformed_reference")]
@@ -191,6 +194,16 @@ def test_a_table_marker_must_be_alone_on_its_line():
     assert issues_of("antes {{valor-table:summary_figures}}") == [(1, "table_not_alone")]
     assert render_note("a\n{{valor-table:summary_figures}}\n", run()).tables == ["summary_figures"]
     assert render_note("{{valor-table:summary_figures}}", run()).tables == ["summary_figures"]
+
+
+def test_the_table_not_alone_message_says_what_is_checked():
+    """It checks the line, not blank lines around it: ``a\n{{...}}\nb`` renders (T10 N3)."""
+    with pytest.raises(RenderError) as err:
+        render_note("{{valor-table:summary_figures}}  \n", run())
+    (issue,) = err.value.issues
+    assert issue.code == "table_not_alone" and "blank lines" not in issue.message
+    assert "nothing before or after it on that line" in issue.message and "trailing" in issue.message
+    assert render_note("a\n{{valor-table:summary_figures}}\nb", run()).tables == ["summary_figures"]
 
 
 def test_the_issue_of_a_near_miss_quotes_all_of_what_was_typed():

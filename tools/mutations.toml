@@ -12246,3 +12246,43 @@ old = 'TEMPLATE_NUMBERS = (r"\bde (7) (?:criterios|pruebas)\b",'
 new = 'TEMPLATE_NUMBERS = (r"\b(?:de )?(7) (?:criterios|pruebas)\b",'
 tests = ["tests/test_tokens.py", "tests/test_notecheck.py"]
 note = "«cumple los 7 criterios» frees the 7 though graham.passed says 1 of 7 (I2)"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = 'r"|<!--/?valor[^\n]*?(?:-->|$)", re.I | re.M)'
+new = 'r"|<!--/?valor[^\n]*?(?:-->)", re.I | re.M)'
+tests = ["tests/test_notes.py"]
+note = "an anchor opening cut short, with no --> on its line, is left in the note (T10 N3)"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = 'r"|<!--/?valor[^\n]*?(?:-->|$)", re.I | re.M)'
+new = 'r"|<!--/?valor[^\n]*?(?:-->|$)", re.I)'
+tests = ["tests/test_notes.py"]
+note = "an anchor cut short is seen only on the last line of the note (T10 N3)"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = '|\{\s*valor[^}\n]*\}*|'
+new = '|\{valor[^}\n]*\}*|'
+tests = ["tests/test_notes.py"]
+note = "a single brace with a blank before valor ({ valor:...}) is left in the note (T10 N3)"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = '|\{\s*valor[^}\n]*\}*|'
+new = '|\{\s*valor[^}\n]*\}+|'
+tests = ["tests/test_notes.py"]
+note = "a single brace that is never closed ({valor:x) is left in the note (T10 N3)"
+
+[[mutation]]
+task = "p3-10"
+file = "src/valor/notes.py"
+old = '"a table marker goes alone on its line, with nothing before or "'
+new = '"a table marker goes alone on its line, between blank lines"'
+tests = ["tests/test_notes.py"]
+note = "the table_not_alone message promises blank lines it does not check (T10 N3)"
