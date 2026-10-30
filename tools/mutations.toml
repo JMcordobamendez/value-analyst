@@ -11834,8 +11834,8 @@ note = "the page number of the footer is not read"
 [[mutation]]
 task = "p3-15"
 file = "src/valor/pdfcheck.py"
-old = "if not any(LEGEND_TITLE in line.text"
-new = "if not any(LEGEND_TITLE not in line.text"
+old = '        if " ".join(LEGEND_LINE.split()) not in " ".join(shown.split()):  # the whole legend, however wrapped'
+new = '        if False:  # the whole legend, however wrapped'
 tests = ["tests/test_pdfcheck.py"]
 note = "the legend is not looked for"
 
