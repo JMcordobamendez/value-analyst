@@ -1,0 +1,134 @@
+"""Rule 7: a judgement of the note names its sources, and their tiers allow what it states (spec,
+"Qualitative research": source tiers and the evidence rule). Each seeded failure is seen to reject."""
+
+import pytest
+
+from valor.judgements import KEYS, MIN_SAMPLE, check, parse
+from valor.notecheck import check_note
+
+FILING = "0000320193-23-000106"
+RUN = {
+    "documents": [{"id": FILING, "url": "https://www.sec.gov/Archives/aapl-20230930.htm"}],
+    "snapshots": [
+        {"id": "web-b00000000001", "tier": "B", "url": "https://investor.example.com/call", "stale": False},
+        {"id": "web-b00000000002", "tier": "B", "url": "https://www.example.com/deck", "stale": False},
+        {"id": "web-c00000000001", "tier": "C", "url": "https://press.example.org/a", "stale": False},
+        {"id": "web-c00000000002", "tier": "C", "url": "https://press.example.org/b", "stale": False},
+        {"id": "web-c00000000003", "tier": "C", "url": "https://trade.example.net/c", "stale": False},
+        {"id": "web-c0000000old0", "tier": "C", "url": "https://old.example.net/c", "stale": True},
+        {"id": "web-c00000000nod", "tier": "C", "url": "https://undated.example.org/c", "stale": None},
+        {"id": "web-d00000000001", "tier": "D", "url": "https://reviews.example.com/x", "stale": False},
+        {"id": "web-d00000000002", "tier": "D", "url": "https://forum.example.org/y", "stale": False},
+    ]}
+ANCHOR = "<!--valor:line.revenue@2023-->383.285,0 M USD ✓<!--/valor-->"
+
+
+def codes(text, run=RUN):
+    return [p.code for p in check(text, run, lambda at: True)[1]]
+
+
+@pytest.mark.parametrize("marker", [
+    f"[juicio: foso.intangibles=presente; fuentes: {FILING}]",  # an A source
+    "[juicio: foso.intangibles=presente; fuentes: web-b00000000001, web-c00000000003]",  # B and C, two hosts
+    "[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-c00000000003]",
+    "[juicio: foso.intangibles=presente; fuentes: web-b00000000001; según la empresa]",
+    "[juicio: foso.intangibles=presente; fuentes: web-c00000000001; evidencia débil]",
+    "[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-d00000000001; evidencia débil]",
+    "[juicio: foso.efecto_red=ausente]",  # «no» needs no source
+    "[juicio: fisher.p07=no_lo_se]",
+    "[juicio: foso.confianza=media]",
+    "[juicio: promesa=pendiente; fuentes: web-b00000000001]",
+    "[juicio: foso.intangibles=presente; fuentes: web-c0000000old0, " + FILING + "; fuente antigua]",
+    "[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-c00000000nod; evidencia débil]",
+])
+def test_a_judgement_its_sources_allow_passes(marker):
+    assert codes(f"Texto. {marker}\n") == []
+
+
+@pytest.mark.parametrize("marker, code", [
+    # spec: «a moat rated present on a single B source»
+    ("[juicio: foso.intangibles=presente; fuentes: web-b00000000001]", "judgement_company_only"),
+    ("[juicio: foso.intangibles=presente; fuentes: web-b00000000001, web-b00000000002]",
+     "judgement_company_only"),
+    ("[juicio: foso.intangibles=presente; fuentes: web-c00000000001]", "judgement_weak"),
+    # the same host twice is one source
+    ("[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-c00000000002]", "judgement_weak"),
+    # spec: «a D-tier review pattern … standing alone behind a moat»
+    ("[juicio: foso.costes_de_cambio=presente; fuentes: web-d00000000001, web-d00000000002]",
+     "judgement_d_alone"),
+    ("[juicio: foso.costes_de_cambio=presente; fuentes: web-d00000000001; evidencia débil]",
+     "judgement_d_alone"),
+    ("[juicio: direccion.capital=favorable]", "judgement_without_source"),
+    ("[juicio: fisher.p01=si; fuentes: web-zzzzzzzzzzzz]", "judgement_unknown_source"),
+    ("[juicio: foso.marca=presente; fuentes: " + FILING + "]", "judgement_unknown"),
+    ("[juicio: foso=enorme; fuentes: " + FILING + "]", "judgement_unknown"),
+    ("[juicio: fisher.p16=si; fuentes: " + FILING + "]", "judgement_unknown"),
+    ("[juicio: foso.intangibles presente]", "judgement_malformed"),
+    ("[juicio: foso.intangibles=presente; fuentes: " + FILING + "; seguro]", "judgement_malformed"),
+    ("[juicio: foso.intangibles=presente; fuentes: web-c0000000old0, " + FILING + "]",
+     "judgement_stale_source"),
+    # a web source without a date does not count: one dated C and one undated C are weak
+    ("[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-c00000000nod]", "judgement_weak"),
+])
+def test_a_judgement_its_sources_do_not_allow_is_a_finding(marker, code):
+    assert codes(f"Texto. {marker}\n") == [code]
+
+
+def test_a_promise_is_set_against_its_result_in_the_same_paragraph():
+    # spec: «a management promise quoted without the later result it is set against»
+    marker = "[juicio: promesa=cumplida; fuentes: web-b00000000001]"
+    assert codes(f"Prometió crecer. {marker}\n") == ["promise_without_result"]
+    assert codes(f"Prometió crecer. {marker}\n\nLas ventas fueron {ANCHOR}.\n") == ["promise_without_result"]
+    assert codes(f"Prometió crecer y las ventas fueron {ANCHOR}. {marker}\n") == []
+    assert codes(f"Prometió crecer y las ventas fueron {ANCHOR}. [juicio: promesa=cumplida]\n") == [
+        "judgement_without_source"]
+
+
+def test_the_lynch_category_is_justified_from_the_figures():
+    assert codes("Es una estable. [juicio: lynch=stalwart]\n") == ["lynch_without_figures"]
+    assert codes(f"Con ventas de {ANCHOR}, es una estable. [juicio: lynch=stalwart]\n") == []
+    assert codes("[juicio: lynch=no_lo_se]\n") == []
+
+
+def test_a_pattern_of_reviews_states_its_sample_and_reads_two_sites():
+    two = "fuentes: web-d00000000001, web-d00000000002"
+    assert codes(f"[juicio: voz.clientes=mixta; {two}; muestra={MIN_SAMPLE}]\n") == []
+    assert codes(f"[juicio: voz.clientes=mixta; {two}]\n") == ["voice_sample"]
+    assert codes(f"[juicio: voz.clientes=mixta; {two}; muestra={MIN_SAMPLE - 1}]\n") == ["voice_sample"]
+    assert codes("[juicio: voz.empleados=favorable; fuentes: web-d00000000001; muestra=200]\n") == [
+        "voice_one_site"]
+
+
+def test_a_review_quoted_outside_a_pattern_of_the_voice_is_opinion_stated_as_fact():
+    # spec: «a D-tier review pattern stated as fact»
+    quote = "«el servicio es el mejor del mercado sin ninguna duda» [cita: web-d00000000001]"
+    assert codes(f"El servicio es el mejor. {quote}\n") == ["opinion_as_fact"]
+    voice = "[juicio: voz.clientes=favorable; fuentes: web-d00000000001, web-d00000000002; muestra=80]"
+    assert codes(f"Los clientes lo elogian. {quote} {voice}\n") == []
+    assert codes(f"Los clientes lo elogian. {voice}\n\nEs el mejor. {quote}\n") == ["opinion_as_fact"]
+
+
+def test_a_marker_in_a_comment_is_not_read():
+    assert check("<!-- [juicio: foso=enorme] -->\n", RUN, lambda at: at > 30) == ([], [])
+
+
+def test_the_marker_is_parsed_into_its_parts():
+    found = parse(" voz.clientes=mixta; fuentes: a, b ; muestra=40; evidencia débil", 0, 10)
+    assert (found.key, found.value, found.sources, found.sample, found.qualifiers) == (
+        "voz.clientes", "mixta", ("a", "b"), 40, ("evidencia débil",))
+
+
+def test_every_key_has_values_and_fisher_has_fifteen_points():
+    assert all(KEYS.values())
+    assert sorted(k for k in KEYS if k.startswith("fisher.")) == [f"fisher.p{n:02d}" for n in range(1, 16)]
+    assert len([k for k in KEYS if k.startswith("foso.") and k != "foso.confianza"]) == 5
+
+
+def test_check_note_reports_rule_7_and_the_digits_of_the_ids_are_not_figures():
+    run = {**RUN, "tables": {}, "order": [], "references": {}}
+    good = check_note(f"Texto [juicio: foso.intangibles=presente; fuentes: {FILING}].\n", run)
+    assert good.ok and good.counts["judgements"] == 1 and good.counts["uncited"] == 0
+    bad = check_note("Texto [juicio: foso.intangibles=presente; fuentes: web-b00000000001].\n", run)
+    assert [(f.rule, f.code, f.line) for f in bad.findings] == [(7, "judgement_company_only", 1)]
+    broken = check_note("Texto [juicio: foso.intangibles presente 2023].\n", run)
+    assert [(f.rule, f.code) for f in broken.findings] == [(7, "judgement_malformed")]

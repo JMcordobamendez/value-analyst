@@ -26,7 +26,9 @@ The rules, numbered as the spec numbers them:
    document or snapshot of the run (``citations``);
 4. ``[externa, no verificada: <URL>]`` covers the numbers of its sentence, and is counted;
 5. dates, page numbers, the numbers of the template and bare years need no source;
-6. anything else fails.
+6. anything else fails;
+7. a judgement marker ``[juicio: <key>=<value>; fuentes: ...]`` names sources of the run whose tiers
+   allow what it states (``judgements``; Plan 4).
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ from valor.citations import (
     split_cita,
     verify,
 )
+from valor.judgements import check as check_judgements
 from valor.notes import ANCHOR
 from valor.printview import View, numeric, printed_view
 from valor.references import CURRENT
@@ -318,11 +321,13 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     result = CheckResult(note_hash(text), engine=run.get("engine", ""), as_of=run.get("as_of", ""))
     live = _Text(text)
     counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
-              "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0}
+              "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0,
+              "judgements": 0}
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
     _citations(live, run, result, counts)
+    _judgements(live, run, result, counts)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
@@ -658,6 +663,25 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         if visible(m.start()) and m.start() not in judged and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
             report("quote_without_citation", m.start(), m[0],
                    "a quotation of five words or more needs its [cita: <documento>, <lugar>]")
+
+
+def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
+    """Rule 7: each judgement marker the reader sees, with the tiers of its sources (``judgements``);
+    a marker is blanked, so the digits of the ids it names are not figures."""
+    markers, problems = check_judgements(live.original, run, lambda at: not live.in_comment(at))
+    for problem in problems:
+        result.findings.append(Finding(7, problem.code, live.line_of(problem.at), problem.token,
+                                       problem.message))
+    for marker in markers:
+        counts["judgements"] += 1
+        live.blank(marker.start, marker.end)
+    for problem in problems:
+        if problem.code == "judgement_malformed":  # its numbers are reported once, as the marker's
+            end = live.original.find("]", problem.at)
+            line_end = live.original.find("\n", problem.at)
+            stop = end + 1 if end != -1 and (line_end == -1 or end < line_end) else (
+                line_end if line_end != -1 else len(live.original))
+            live.blank(problem.at, stop)
 
 
 def _addresses(snapshot: dict[str, Any]) -> list[Any]:

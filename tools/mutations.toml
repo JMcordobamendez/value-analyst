@@ -12442,3 +12442,72 @@ new = '''    except (OSError, ValueError):  # not JSON, or nested past the parse
         return False'''
 tests = ["tests/test_check_pdf_cli.py"]
 note = "a verdict nested too deep makes the guard crash (internal) (m10)"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    return len(hosts) >= 2 and any(t == "C" for t, _ in tiers)'
+new = '    return len(tiers) >= 2 and any(t == "C" for t, _ in tiers)'
+tests = ["tests/test_judgements.py"]
+note = "two pages of one host count as two sources"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '''    if not standing:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_judgements.py"]
+note = "reviews alone stand behind a moat"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    if all(t == "B" for t, _ in standing):'
+new = '    if False:'
+tests = ["tests/test_judgements.py"]
+note = "a moat on the company's word alone needs no «según la empresa»"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = 'known.get(ident, ("",))[0] == "D" and not any('
+new = 'known.get(ident, ("",))[0] == "D" and any('
+tests = ["tests/test_judgements.py"]
+note = "a review quoted as fact passes, one in a pattern fails"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '        if mk.sample is None or mk.sample < MIN_SAMPLE:'
+new = '        if mk.sample is None:'
+tests = ["tests/test_judgements.py"]
+note = "a pattern of reviews on a handful passes"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    if any(stale for _, _, stale in cited) and OLD not in mk.qualifiers:'
+new = '    if False:'
+tests = ["tests/test_judgements.py"]
+note = "an old source needs no «fuente antigua»"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/notecheck.py"
+old = '''        counts["judgements"] += 1
+        live.blank(marker.start, marker.end)
+'''
+new = '''        counts["judgements"] += 1
+'''
+tests = ["tests/test_judgements.py"]
+note = "the digits of the ids of a marker are read as figures"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    dated = [(t, h) for t, h, stale in cited if t != "D" and stale is not None]'
+new = '    dated = [(t, h) for t, h, stale in cited if t != "D"]'
+tests = ["tests/test_judgements.py"]
+note = "an undated web source backs a judgement"
