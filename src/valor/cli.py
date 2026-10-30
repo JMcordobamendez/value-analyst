@@ -791,12 +791,21 @@ def _pdf_of(note: Path) -> Path:
 
 
 def _is_note(target: Path, note: Path) -> bool:
-    """Would ``target`` be the note itself: the same file (a link, a hard link) or the same name in the
-    same folder up to case (a folder that does not tell ``Informe.PDF`` from ``Informe.pdf``)."""
-    if target.exists() and note.exists() and os.path.samefile(target, note):
-        return True
-    return (target.parent.resolve() == note.parent.resolve()
-            and target.name.casefold() == note.name.casefold())
+    """Would ``target`` be the note itself: the same file (a link, a hard link). A name alone never is:
+    ``_pdf_of`` always ends the name in ``.pdf`` added to or put in place of ``.md``."""
+    return target.exists() and note.exists() and os.path.samefile(target, note)
+
+
+def _is_valor_verdict(path: Path) -> bool:
+    """Is ``path`` a verdict ``check-pdf`` wrote: a plain file (not a link) holding a JSON object whose
+    ``format`` is valor's. Anything else beside the note is someone else's and is never removed."""
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return False
+    return isinstance(saved, dict) and str(saved.get("format", "")).startswith("valor-pdfcheck/")
 
 
 def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
@@ -813,6 +822,9 @@ def cmd_render_pdf(config: Config | None, args: argparse.Namespace) -> None:
     if target.is_symlink() or (target.exists() and not is_valor_pdf(target)):
         raise CliError("output_not_ours", f"{target} exists and is not a PDF that render-pdf wrote: move "
                        "it or rename the note; nothing was touched")
+    if (verdict.is_symlink() or verdict.exists()) and not _is_valor_verdict(verdict):
+        raise CliError("output_not_ours", f"{verdict} exists and is not a verdict that check-pdf wrote: "
+                       "move it or rename the note; nothing was touched")
     # A PDF of valor's own (and the verdict on it) from an earlier print never stays beside a note
     # that is refused, and the verdict never outlives the PDF it judged.
     target.unlink(missing_ok=True)

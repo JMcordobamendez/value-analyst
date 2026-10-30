@@ -186,3 +186,7 @@ Ruling, T14 round 3 (Sonnet, on the integrated tree): F1 with the reviewer's tra
 
 ## CLOUD SESSION 2026-10-30 (scheduled run, true cloud host)
 Controller resumed on a cloud container from 5d3dff8. No ~/.config/valor here; no vault.
+T14 round 3 finished by the cloud controller (not independent): F4 the verdict is removed only if it is a plain file with format valor-pdfcheck/*, else output_not_ours before anything is touched; F5 ⟦/⟧ in company/ticker/as_of refused (reserved_marker); F6 case branch of _is_note removed with its test and row; duplicate samefile row dropped.
+Ruling: a Hangul filler is turned into a plain space in the HTML handed to WeasyPrint (FILLERS) — why: on this host WenQuanYi draws U+115F/U+3164 with no width, so 20<filler>30 printed glued while check-note read 20 and 30 (fail-open, font-dependent); the oracle tests failed here — cost if wrong: none, a blank where a blank was meant.
+Ruling: the two p3-11 printview rows whose code the integration retired (comment_across_parts) are re-anchored on printed_view's hiding of comments, same intent — cost if wrong: two rows to redo.
+Ruling: ruff gate runs as `ruff check -q --extend-exclude .handoff .` until .handoff/ is removed; the tree had 5 lint errors left by the cut run, fixed — cost if wrong: none.

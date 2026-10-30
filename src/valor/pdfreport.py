@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 from valor import __version__
 from valor.marks import LEGEND
 from valor.notecheck import comment_spans, note_hash
+from valor.tokens import BLANKS
 
 if TYPE_CHECKING:
     from markdown_it import MarkdownIt
@@ -296,8 +297,9 @@ def body_html(text: str, *, allow_wide: bool, lead: str = "") -> str:
 
 
 def heading_of(line: str) -> tuple[str, str] | None:
-    """``(hashes, title)`` of an ATX heading line, as ``^(#{1,6})[ \\t]+(.+?)[ \\t]*#*[ \\t]*$`` gave them: the
-    title is the rest of the line without the closing run (blanks, hashes, blanks) and never empty. Linear."""
+    """``(hashes, title)`` of an ATX heading line, as ``^(#{1,6})[ \\t]+(.+?)[ \\t]*#*[ \\t]*$``
+    gave them: the title is the rest of the line without the closing run (blanks, hashes, blanks) and
+    never empty. Linear."""
     m = HEADING_OPEN.match(line)
     if not m:
         return None
@@ -353,6 +355,10 @@ def build_html(text: str, run: dict[str, Any]) -> str:
     if "⟦" in text or "⟧" in text:
         raise PdfError("reserved_marker", "the note contains ⟦ or ⟧, the brackets of the marks the PDF "
                        "writes to say where things landed: remove them")
+    footer = f"{run['company']} {run.get('ticker') or ''} {run['as_of']}"
+    if "⟦" in footer or "⟧" in footer:  # the footer is on every page: it would forge an anchor too
+        raise PdfError("reserved_marker", "the company, ticker or date of the run contains ⟦ or ⟧, which the "
+                       "PDF keeps for its own marks")
     summary, report = split_summary(text)
     if not report.strip():
         raise PdfError("note_without_report", "the note is only its «Resumen»: the report starts after it")
@@ -368,11 +374,17 @@ def build_html(text: str, run: dict[str, Any]) -> str:
             "</body></html>")
 
 
+# A Hangul filler is a blank to the checker (m-11), but a system font may draw it with no width at all, so
+# two digits around it would print glued: the page gets a plain space there, whatever fonts the machine has.
+FILLERS = str.maketrans(dict.fromkeys(BLANKS, " "))
+
+
 def render_pdf(text: str, run: dict[str, Any]) -> bytes:
     """The PDF of ``text`` (LF line ends). No gate here: ``render-pdf`` refuses a note that has not
     passed ``check-note``; this function only prints, so a test can print a note that was changed."""
     from weasyprint import HTML  # two seconds to load: only this command needs it
     from weasyprint.text.fonts import FontConfiguration
 
-    return HTML(string=build_html(text, run), base_url=str(FONT_DIR), url_fetcher=url_fetcher()).write_pdf(
+    page = build_html(text, run).translate(FILLERS)
+    return HTML(string=page, base_url=str(FONT_DIR), url_fetcher=url_fetcher()).write_pdf(
         font_config=FontConfiguration())

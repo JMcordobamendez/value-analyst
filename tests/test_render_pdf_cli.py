@@ -61,7 +61,8 @@ def test_a_checked_note_is_printed_beside_itself_and_the_output_says_where_the_t
 def test_printing_again_removes_the_verdict_on_the_pdf_it_replaces(aapl_world, tmp_path, capsys):
     note, run = prepare(aapl_world, tmp_path)
     old_verdict = note.with_name(note.stem + ".pdfcheck.json")
-    old_verdict.write_text('{"ok": true}', encoding="utf-8")  # what check-pdf left for the first PDF
+    # what check-pdf left for the first PDF
+    old_verdict.write_text('{"format": "valor-pdfcheck/1", "ok": true}', encoding="utf-8")
     assert render(note, run, tmp_path, capsys)[0] == 0
     assert note.with_suffix(".pdf").is_file() and not old_verdict.exists()
 
@@ -206,11 +207,22 @@ def test_the_pdf_never_replaces_the_note_itself(aapl_world, tmp_path, capsys):
     assert note.read_bytes() == before and (tmp_path / "Informe.pdf").exists()
 
 
-def test_two_names_that_differ_only_in_case_are_the_same_output():
-    from valor.cli import _is_note
-    assert _is_note(Path("a/Informe.pdf"), Path("a/INFORME.PDF"))
-    assert not _is_note(Path("a/Informe.pdf"), Path("b/Informe.pdf"))
-    assert not _is_note(Path("a/Informe.pdf"), Path("a/Informe.md"))
+@pytest.mark.parametrize("kind", ["text", "directory", "link"])
+def test_a_verdict_valor_did_not_write_is_left_alone_and_so_is_the_pdf(aapl_world, tmp_path, capsys, kind):
+    note, run = lone(aapl_world, tmp_path)
+    target = tmp_path / "Informe.pdf"
+    valor_pdf(target)
+    verdict = tmp_path / "Informe.pdfcheck.json"
+    if kind == "link":
+        (tmp_path / "apuntes.json").write_text("mis apuntes", encoding="utf-8")
+        verdict.symlink_to(tmp_path / "apuntes.json")
+    else:
+        foreign(verdict, kind)
+    before = target.read_bytes()
+    code, out = render(note, run, tmp_path, capsys)
+    assert code == 1 and out["error"] == "output_not_ours"
+    assert target.read_bytes() == before and (verdict.is_symlink() or verdict.exists())
+    assert (tmp_path / "apuntes.json").exists() or kind != "link"
 
 
 def test_the_output_name_is_the_name_of_the_note_plus_pdf_unless_it_is_markdown():
@@ -271,7 +283,7 @@ def test_a_pdf_valor_wrote_goes_with_its_verdict_when_the_print_is_refused(aapl_
     note, run = lone(aapl_world, tmp_path)
     valor_pdf(tmp_path / "Informe.pdf")
     verdict = tmp_path / "Informe.pdfcheck.json"
-    verdict.write_text("{}", encoding="utf-8")
+    verdict.write_text('{"format": "valor-pdfcheck/1"}', encoding="utf-8")
     code, out = render(note, run, tmp_path, capsys)
     assert code == 1 and out["error"] == "note_not_checked"
     assert not (tmp_path / "Informe.pdf").exists() and not verdict.exists()
@@ -281,7 +293,7 @@ def test_a_refused_reprint_leaves_neither_the_old_pdf_nor_its_verdict(aapl_world
     note, run = prepare(aapl_world, tmp_path)
     assert render(note, run, tmp_path, capsys)[0] == 0
     pdf, verdict = note.with_suffix(".pdf"), note.with_name(note.stem + ".pdfcheck.json")
-    verdict.write_text('{"ok": true}', encoding="utf-8")
+    verdict.write_text('{"format": "valor-pdfcheck/1", "ok": true}', encoding="utf-8")
     note.write_text(note.read_text(encoding="utf-8") + "\nUna frase más.\n", encoding="utf-8")
     code, out = render(note, run, tmp_path, capsys)
     assert code == 1 and out["error"] == "note_changed_since_check"

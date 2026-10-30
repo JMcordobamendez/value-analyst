@@ -239,7 +239,7 @@ def printed_view(note: str, unprinted: list[tuple[int, int]], probes: Iterable[i
             hidden[a:b] = b"\x01" * (b - a)
     origin = [i for i, gone in enumerate(hidden) if not gone]
     stripped = "".join(note[i] for i in origin)
-    for kind, start, end, text in _pieces(stripped):
+    for _kind, start, end, text in _pieces(stripped):
         places = [None] * len(text) if start < 0 else origin[start:end]
         builder.add(text, places)
     return builder.view()

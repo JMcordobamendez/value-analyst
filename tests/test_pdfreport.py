@@ -350,6 +350,13 @@ def test_a_literal_table_marker_in_the_note_is_refused_because_it_would_forge_an
         assert raised.value.code == "reserved_marker"
 
 
+@pytest.mark.parametrize("key", ["company", "ticker", "as_of"])
+def test_a_marker_in_the_run_values_is_refused_because_the_footer_would_forge_an_anchor(key):
+    with pytest.raises(PdfError) as raised:
+        build_html(note("Texto."), {**RUN, key: "A⟦T:t:start⟧"})
+    assert raised.value.code == "reserved_marker"
+
+
 def test_the_summary_ignores_headings_inside_comments_and_code_blocks():
     text = ("# Acme\n\n<!--\n## Resumen\nviejo\n-->\n\n## Resumen\n\nbueno\n\n```\n## Ejemplo\n```\n\n"
             "~~~~\n## Otro\n~~~\n## aún dentro\n~~~~\n\nfin del resumen\n\n## Informe\n\ncuerpo\n")
@@ -521,8 +528,8 @@ def test_heading_of_gives_what_the_heading_pattern_gave_and_takes_linear_time():
     from valor.pdfreport import heading_of
     old = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
     rng = random.Random(20261030)
-    tokens = ["#", "##", "######", "#######", " ", "  ", "\t", "\r", "\x0b", "\u00a0", "\u3000", "a", "Resumen",
-              "*", "1."]
+    tokens = ["#", "##", "######", "#######", " ", "  ", "\t", "\r", "\x0b", "\u00a0", "\u3000", "a",
+              "Resumen", "*", "1."]
     for _ in range(20000):
         line = "".join(rng.choice(tokens) for _ in range(rng.randrange(0, 14)))
         m = old.match(line)

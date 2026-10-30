@@ -10042,10 +10042,10 @@ note = "a run of backticks inside a code span opens another"
 [[mutation]]
 task = "p3-11"
 file = "src/valor/printview.py"
-old = "        for a, b in comments[bisect.bisect_left(opens, start):bisect.bisect_left(opens, end)]:\n"
-new = "        for a, b in comments[bisect.bisect_left(opens, start) + 1:bisect.bisect_left(opens, end)]:\n"
+old = "        if i < 0 or a >= blocks[i][1]:  # the two tags of a table are printed with it, and cut off there"
+new = "        if i < 0:  # the two tags of a table are printed with it, and cut off there"
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
-note = "the first comment of a piece is printed"
+note = "a comment after the first table of the note is printed"
 
 [[mutation]]
 task = "p3-11"
@@ -10130,10 +10130,10 @@ note = "the number of a 1) list item is tagged and the anchor in it is unplaced 
 [[mutation]]
 task = "p3-11"
 file = "src/valor/printview.py"
-old = '            if b <= end:'
-new = '            if b < end:'
+old = '            hidden[a:b] = b"\x01" * (b - a)'
+new = '            hidden[a:b - 1] = b"\x01" * (b - a - 1)'
 tests = ["tests/test_notecheck.py", "tests/test_check_bypasses.py", "tests/test_check_printed.py"]
-note = "a comment that ends the note is printed (m-6 d)"
+note = "the last character of a comment is printed (m-6 d)"
 
 [[mutation]]
 task = "p3-11"
@@ -11089,14 +11089,6 @@ note = "the PDF is not beside the note under its name"
 
 [[mutation]]
 task = "p3-14"
-file = "src/valor/cli.py"
-old = "    if target.exists() and note.exists() and os.path.samefile(target, note):"
-new = "    if False:"
-tests = ["tests/test_render_pdf_cli.py"]
-note = "a note named x.pdf is replaced by its own PDF"
-
-[[mutation]]
-task = "p3-14"
 file = "src/valor/pdfreport.py"
 old = "        parts.append(\" \" * (end - start))"
 new = "        parts.append(text[start:end])"
@@ -11130,18 +11122,10 @@ note = "a heading inside a fenced code block ends the summary"
 [[mutation]]
 task = "p3-14"
 file = "src/valor/cli.py"
-old = "    if target.exists() and note.exists() and os.path.samefile(target, note):"
-new = "    if False:"
+old = "    return target.exists() and note.exists() and os.path.samefile(target, note)"
+new = "    return False"
 tests = ["tests/test_render_pdf_cli.py"]
 note = "a hard link to the note, under the name of the output, is overwritten by the PDF (comparing paths is not enough)"
-
-[[mutation]]
-task = "p3-14"
-file = "src/valor/cli.py"
-old = "target.name.casefold() == note.name.casefold()"
-new = "target.name == note.name"
-tests = ["tests/test_render_pdf_cli.py"]
-note = "Informe.PDF and Informe.pdf are two files"
 
 [[mutation]]
 task = "p3-14"
@@ -11670,3 +11654,51 @@ old = 'not (f[1][0] == "`" and "`" in f[2])'
 new = 'not ("`" in f[2])'
 tests = ['tests/test_pdfreport.py']
 note = "a tilde fence with a backtick in its info string is not a fence"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if (verdict.is_symlink() or verdict.exists()) and not _is_valor_verdict(verdict):"
+new = "    if verdict.is_symlink() or verdict.is_dir():"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "F4: a foreign verdict file beside a valor PDF is removed"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "    if path.is_symlink() or not path.is_file():"
+new = "    if not path.is_file():"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "F4: a link in the place of the verdict is followed and its target judged"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/cli.py"
+old = "str(saved.get(\"format\", \"\")).startswith(\"valor-pdfcheck/\")"
+new = "True"
+tests = ["tests/test_render_pdf_cli.py"]
+note = "F4: any JSON object counts as a verdict of valor's"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "    if \"⟦\" in footer or \"⟧\" in footer:"
+new = "    if \"⟦\" in footer:"
+tests = ["tests/test_pdfreport.py"]
+note = "F5: the closing bracket in the run values goes through"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = '''    footer = f"{run['company']} {run.get('ticker') or ''} {run['as_of']}"'''
+new = '''    footer = f"{run['company']}"'''
+tests = ["tests/test_pdfreport.py"]
+note = "F5: the ticker and the date are not checked for markers"
+
+[[mutation]]
+task = "p3-14"
+file = "src/valor/pdfreport.py"
+old = "    page = build_html(text, run).translate(FILLERS)"
+new = "    page = build_html(text, run)"
+tests = ["tests/test_check_oracle.py"]
+note = "m-11: a Hangul filler is left to the system font, which may draw it with no width"

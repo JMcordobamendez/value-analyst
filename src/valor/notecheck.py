@@ -362,7 +362,8 @@ def _printer_refusal(text: str, live: _Text, result: CheckResult) -> None:
 
 def _printing(view: View, live: _Text, result: CheckResult) -> None:
     """Rule 6: what the printer prints that ``check-note`` cannot vouch for: a part of the note the two
-    readings of ``printview`` place differently, a bidi control, and an ordered list whose numbers the PDF does not print as the note writes them."""
+    readings of ``printview`` place differently, a bidi control, and an ordered list whose numbers the PDF
+    does not print as the note writes them."""
     for line in dict.fromkeys(view.unplaced):
         result.findings.append(Finding(
             6, "markup_unplaced", line, "", "check-note cannot tell which figure of this part of the note "
