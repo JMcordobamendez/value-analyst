@@ -364,7 +364,7 @@ def test_an_empty_comment_between_two_years_does_not_part_them():
 
 def test_check_note_refuses_what_the_printer_refuses():
     text = "Antes.\n\n<!-- nota privada\n\n" + TABLE + "\n\nfin -->\n\nDespues.\n"
-    assert "table_in_comment" in [code for code, _, _ in codes(text)]
+    assert ("table_in_comment", 3, "<!--") in codes(text)  # on the line of the comment
 
 
 def test_a_never_closed_comment_is_reported_once():

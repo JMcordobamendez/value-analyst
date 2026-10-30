@@ -256,8 +256,8 @@ def test_a_file_valor_did_not_write_is_never_removed_or_replaced(aapl_world, tmp
     note, run = lone(aapl_world, tmp_path)
     target = tmp_path / "Informe.pdf"
     foreign(target, kind)
-    verdict = tmp_path / "Informe.pdfcheck.json"
-    verdict.write_text("{}", encoding="utf-8")
+    verdict = tmp_path / "Informe.pdfcheck.json"  # one of valor's: only the PDF is foreign here
+    verdict.write_text('{"format": "valor-pdfcheck/1"}', encoding="utf-8")
     snapshot = target.read_bytes() if target.is_file() else sorted(p.name for p in target.iterdir())
     code, out = render(note, run, tmp_path, capsys)
     assert code == 1 and out["error"] == "output_not_ours" and verdict.exists()
