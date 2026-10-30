@@ -23,9 +23,10 @@ MILLION = Decimal(1_000_000)
 PERCENT = Decimal("0.01")  # a fraction is shown as a percentage by dividing by it
 NO_VALUE = "—"
 
-# ``restatements``, ``latest_*`` and ``compare`` exist only when there is something to show.
+# ``overrides``, ``restatements``, ``latest_*`` and ``compare`` exist only when there is something
+# to show.
 TABLE_ORDER = (
-    "summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
+    "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare")
@@ -253,16 +254,26 @@ def text_lines(text: str) -> int:
     return max(1, -(-len(text) // NOTE_CHARS))
 
 
-def block_lines(block: str) -> int:
-    """The lines a rendered table takes on a page: the caption, the header, one per row, and each
-    note or extra line at the length it is printed at."""
-    return BLOCK_OVERHEAD + sum(1 if line.startswith("| ") else text_lines(line) if line.startswith("- ")
-                                else 0 for line in block.splitlines())
+def row_lines(row: str, wrap: int | None) -> int:
+    """The lines a table row takes: one, or with ``wrap`` (the characters of a cell per printed line)
+    as many as its longest cell needs. Only a table that holds free text asks for it."""
+    if wrap is None:
+        return 1
+    cells = re.split(r"(?<!\\)\|", row)[1:-1]
+    return max([1, *(-(-len(cell.strip()) // wrap) for cell in cells)])
+
+
+def block_lines(block: str, wrap: int | None = None) -> int:
+    """The lines a rendered table takes on a page: the caption, the header, one per row (more if its
+    text wraps, see ``row_lines``), and each note or extra line at the length it is printed at."""
+    return BLOCK_OVERHEAD + sum(row_lines(line, wrap) if line.startswith("| ")
+                                else text_lines(line) if line.startswith("- ") else 0
+                                for line in block.splitlines())
 
 
 def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
           extra: Sequence[str] = (), ends: Collection[int] = (),
-          text_columns: Collection[int] = ()) -> dict[str, str]:
+          text_columns: Collection[int] = (), wrap: int | None = None) -> dict[str, str]:
     """The table, or its parts when it would not fit one page: each part a complete table with its
     caption (``— parte i de n``), header and its own footnotes, numbered again. ``ends`` are the
     numbers of rows after which a fixed boundary falls: the parts are cut there if they can be, by
@@ -276,7 +287,7 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
         return table(label, text, header, cells, notes, closing, text_columns)
 
     def fits(part: Sequence[Row]) -> bool:  # the extra lines counted in every part: on the safe side
-        return block_lines(render(part, name, caption, extra)) <= BLOCK_BUDGET
+        return block_lines(render(part, name, caption, extra), wrap) <= BLOCK_BUDGET
 
     if not fits(()):
         return {name: render(rows, name, caption, extra)}
@@ -412,6 +423,53 @@ def restatements_tables(accounts: dict[str, Any]) -> dict[str, str]:
     return paged("restatements", f"Cifras reexpresadas ({_units(accounts, shown)})",
                  ["Línea", "Año", "Original", "Vigente", "Informe original", "Reexpresado en"],
                  rows, extra, ends, text_columns=(4, 5))
+
+
+# ---- the overrides in use, for the sheet of the note ------------------------------------------
+
+EFFECT_TEXT = {"applied": "aplicado", "no_effect": "sin efecto", "inactive": "inactivo",
+               "removed": "retirado"}
+# Characters of a justification per printed line of its column, measured on the portrait page (30):
+# the table is cut by the lines the text takes, not by the rows, or a long justification overflows.
+OVERRIDE_WRAP = 28
+
+
+def cell_text(text: str) -> str:
+    """Free text (a justification the person typed) as one cell: a ``|`` would add a column."""
+    return clean(text).replace("|", "\\|")
+
+
+def _override_row(item: dict[str, Any]) -> Row:
+    def row(notes: Notes) -> list[str]:
+        effect = EFFECT_TEXT.get(item["effect"], cell_text(item["effect"]))
+        count = f"{item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
+        if item["effect"] == "applied":
+            effect = f"{effect} en {count}"
+        elif item["effect"] == "removed":  # taken back, but figures not fetched again still carry it
+            carry = "lo lleva" if item["figures"] == 1 else "lo llevan"
+            effect = f"{effect}: {count} {carry} aún [{notes.ref(item['why'])}]"
+        elif item.get("why"):
+            effect = f"{effect} [{notes.ref(item['why'])}]"
+        return [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
+                f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
+                cell_text(item["reason"])]
+    return row
+
+
+def overrides_tables(overrides: Sequence[dict[str, Any]]) -> dict[str, str]:
+    """The mapping overrides in force (a judgement, J), one row each with its key, line, range of
+    periods, whether it changes what the figure means, what it did to the stored figures and the
+    justification the person gave; and a retired one while the stored figures still carry it (it
+    stops mattering at the next ``fetch``). Nothing if there are none. A long list is cut between rows."""
+    if not overrides:
+        return {}
+    extra = ["Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
+             "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el "
+             "veredicto del interrogatorio va en la nota, no aquí"]
+    return paged("overrides", "Overrides de mapeo (J)",
+                 ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"],
+                 [_override_row(item) for item in overrides], extra, text_columns=range(1, 7),
+                 wrap=OVERRIDE_WRAP)
 
 
 # (id in the answer of ``analyse``, label, how it is shown)
@@ -811,7 +869,8 @@ def restrict_years(accounts: dict[str, Any], years: Iterable[int | str]) -> dict
 
 
 def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any],
-                  latest: dict[str, Any], comparison: dict[str, Any] | None) -> dict[str, str]:
+                  latest: dict[str, Any], comparison: dict[str, Any] | None,
+                  overrides: Sequence[dict[str, Any]] = ()) -> dict[str, str]:
     """Every table of the report by name, in report order."""
     built: dict[str, str] = {"summary_figures": summary_figures(analysis),
                              **accounts_tables(accounts), **metrics_tables(analysis),
@@ -820,6 +879,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              **latest_market_tables(latest, analysis),
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
+    built.update(overrides_tables(overrides))
     if comparison is not None:
         built.update(compare_tables(comparison))
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}

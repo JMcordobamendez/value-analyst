@@ -13,7 +13,7 @@ import sqlite3
 import sys
 import traceback
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -31,7 +31,7 @@ from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
-from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Flag, Source
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Source
 from valor.normalise import NormaliseError
 from valor.notecheck import CHECK_FORMAT, check_note, note_hash
 from valor.notes import RenderError, render_note
@@ -657,7 +657,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
     accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
-    tables = report_tables(analysis, accounts, defensive, recent, comparison)
+    tables = report_tables(analysis, accounts, defensive, recent, comparison,
+                           _overrides_in_force(ctx, company, [*main_entry.facts, *interim]))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
                            "markdown": "\n\n".join(tables.values())}
     if not recent["available"]:
@@ -679,6 +680,31 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
         out["run"] = str(path)
     _emit(out)
+
+
+RETIRED_WHY = ("undone, but the stored figures keep the value it gave until the next `valor fetch`: "
+               "fetch again before the report is printed")
+
+
+def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -> list[dict[str, Any]]:
+    """The overrides not removed, with what each did to the stored figures, and the removed ones whose
+    figures still carry them (``valor override remove`` takes effect at the next ``fetch``): the rows of
+    the ``overrides`` table of the report. A retired override is never hidden while it shows."""
+    every = overrides_for(ctx.store, company.company_id, include_removed=True)
+    effects = override_effects([o for o in every if o.active], facts)
+    pending = override_effects([replace(o, removed_at=None) for o in every if not o.active], facts)
+    rows = []
+    for o in every:
+        if o.active:
+            effect = effects[o.id]
+        elif pending[o.id]["figures"]:
+            effect = {"figures": pending[o.id]["figures"], "effect": "removed", "why": RETIRED_WHY}
+        else:
+            continue
+        rows.append({"id": o.id, "key": o.key, "line": ctx.chart.line(o.line_item).label,
+                     "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
+                     "reason": o.reason, **effect})
+    return rows
 
 
 def _guard_run_path(path: Path, company: Company) -> None:

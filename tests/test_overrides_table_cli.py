@@ -1,4 +1,3 @@
-```python
 """``valor report-tables --run`` lists the overrides in force, and a note can paste that table."""
 
 import json
