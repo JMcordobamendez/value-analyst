@@ -10,7 +10,7 @@ spans and ordered lists are what that parser says they are. The reproductions ar
 import unicodedata
 
 import pytest
-from test_notecheck import anchored, run
+from test_notecheck import TABLE, anchored, run
 
 from valor.notecheck import check_note, printed_numbers
 from valor.tokens import numeric_tokens
@@ -398,6 +398,17 @@ def test_an_anchor_in_a_list_numbered_with_a_parenthesis_is_placed():
 def test_a_comment_at_the_very_end_of_the_note_is_not_printed():
     result = check_note("Hola.<!-- 45 -->", run())
     assert result.ok and result.printed == {}
+
+
+def test_a_comment_after_a_table_is_not_printed():
+    result = check_note(TABLE + "\n\nHola.<!-- 45 -->\n", run())
+    assert result.ok and "45" not in result.printed
+
+
+def test_an_autolink_of_another_scheme_frees_no_digits_even_with_an_address_in_capitals_inside():
+    # <ab:HTTP://...> is text to the PDF, as HTTP://... in prose is: its digits are checked (N3-2)
+    assert [f.code for f in check_note("Ver <ab:HTTP://a.example/4500> hoy.\n", run()).findings] == [
+        "uncited_number"]
 
 
 def test_a_url_in_a_heading_is_read_from_the_start_of_its_text():
