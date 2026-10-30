@@ -503,6 +503,7 @@ def _tables(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[
     for closer in closes:
         by_name.setdefault(closer[1], []).append(closer)
     used: set[int] = set()
+    pasted: set[str] = set()
     for i, opener in enumerate(opens):
         name = opener[1]
         line = live.line_of(opener.start())
@@ -519,6 +520,10 @@ def _tables(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[
         live.blank(opener.start(), closer.end())
         counts["tables"] += 1
         expected = run["tables"].get(name)
+        if name in pasted:  # check-pdf finds a table by its anchor: it would see the first copy only
+            result.findings.append(Finding(1, "duplicate_table", line, name,
+                                           f"the table {name} is in the note more than once"))
+        pasted.add(name)
         if expected is None:
             result.findings.append(Finding(1, "table_unknown", line, name,
                                            f"{name!r} is not a table of this run"))

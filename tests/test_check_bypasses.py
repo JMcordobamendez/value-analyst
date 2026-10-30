@@ -296,10 +296,17 @@ def test_findings_of_one_line_come_in_the_order_of_the_rules():
         (1, 1, "table_required"), (1, 2, "unrendered_reference")]
 
 
-def test_a_table_pasted_twice_is_matched_once():
+def test_a_table_pasted_twice_is_matched_once_and_is_a_finding():
+    """``check-pdf`` finds a table by its anchor and sees only the first copy, so the second is the
+    ``duplicate_table`` that ``render-note`` already refuses (m6)."""
     from test_notecheck import TABLE
+    lines = len(TABLE.splitlines())
     result = check_note(TABLE + "\n\n" + TABLE + "\n", run())
-    assert result.ok and result.tables_matched == ["summary_figures"]
+    assert result.tables_matched == ["summary_figures"]
+    assert [(f.rule, f.code, f.line, f.token) for f in result.findings] == [
+        (1, "duplicate_table", lines + 2, "summary_figures")]
+    changed = TABLE + "\n\n" + TABLE.replace("120,0", "121,0") + "\n"  # a second copy, altered
+    assert {f.code for f in check_note(changed, run()).findings} == {"duplicate_table", "table_changed"}
 
 
 # ---- M-3, M-4: the command ---------------------------------------------------------------------------

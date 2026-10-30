@@ -12374,3 +12374,11 @@ old = '    return f"<!-- valor-table:{name} -->"'
 new = '    return f"<!--valor-table:{name} -->"'
 tests = ["tests/test_tablesyntax.py", "tests/test_report.py"]
 note = "the engine writes an opening tag that no reader takes for one (F7)"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        if name in pasted:  # check-pdf finds a table by its anchor'
+new = '        if False:  # check-pdf finds a table by its anchor'
+tests = ["tests/test_check_bypasses.py"]
+note = "a table pasted twice passes check-note, and check-pdf sees only its first copy (m6)"
