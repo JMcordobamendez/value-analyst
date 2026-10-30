@@ -16,7 +16,7 @@ RUN = {
         {"id": "web-c00000000002", "tier": "C", "url": "https://press.example.org/b", "stale": False},
         {"id": "web-c00000000003", "tier": "C", "url": "https://trade.example.net/c", "stale": False},
         {"id": "web-c0000000old0", "tier": "C", "url": "https://old.example.net/c", "stale": True},
-        {"id": "web-c00000000nod", "tier": "C", "url": "https://undated.example.org/c", "stale": None},
+        {"id": "web-c00000000nod", "tier": "C", "url": "https://undated.example.io/c", "stale": None},
         {"id": "web-d00000000001", "tier": "D", "url": "https://reviews.example.com/x", "stale": False},
         {"id": "web-d00000000002", "tier": "D", "url": "https://forum.example.org/y", "stale": False},
     ]}
@@ -132,3 +132,48 @@ def test_check_note_reports_rule_7_and_the_digits_of_the_ids_are_not_figures():
     assert [(f.rule, f.code, f.line) for f in bad.findings] == [(7, "judgement_company_only", 1)]
     broken = check_note("Texto [juicio: foso.intangibles presente 2023].\n", run)
     assert [(f.rule, f.code) for f in broken.findings] == [(7, "judgement_malformed")]
+
+
+def _run_with(*urls):
+    return {"documents": [], "snapshots": [
+        {"id": f"web-{n}", "tier": t, "url": u, "stale": False} for n, (t, u) in enumerate(urls)]}
+
+
+@pytest.mark.parametrize("urls", [
+    [("C", "https://www.reuters.com/a"), ("C", "https://uk.reuters.com/b")],
+    [("C", "https://www.reuters.com/a"), ("C", "https://reuters.com/b")],
+    [("C", "https://news.bbc.co.uk/a"), ("C", "https://www.bbc.co.uk/b")],
+    [("B", "https://ir.acme.com/a"), ("C", "https://blog.acme.com/b")],
+    [("B", "https://a.acme.com.au/a"), ("C", "https://b.acme.com.au/b")],
+])
+def test_pages_of_one_registrable_domain_are_one_source(urls):
+    run = _run_with(*urls)
+    text = "[juicio: foso.intangibles=presente; fuentes: web-0, web-1]\n"
+    assert [p.code for p in check(text, run, lambda at: True)[1]] == ["judgement_weak"]
+
+
+def test_different_registrable_domains_are_independent_even_under_a_shared_suffix():
+    run = _run_with(("C", "https://news.bbc.co.uk/a"), ("B", "https://www.acme.co.uk/b"))
+    text = "[juicio: foso.intangibles=presente; fuentes: web-0, web-1]\n"
+    assert check(text, run, lambda at: True)[1] == []
+
+
+@pytest.mark.parametrize("marker", [
+    "[Juicio: foso.intangibles=presente]", "[JUICIO: foso.intangibles=presente]",
+    "[ juicio: foso.intangibles=presente]", "[juicio foo]",
+    "[juicio: foso.intangibles=presente;\nfuentes: x]",
+])
+def test_a_marker_spelled_otherwise_or_broken_is_malformed_not_skipped(marker):
+    assert codes(f"Texto {marker}\n") == ["judgement_malformed"]
+    run = {**RUN, "tables": {}, "order": [], "references": {}}
+    assert not check_note(f"Texto {marker}\n", run).ok
+
+
+def test_a_promise_backed_only_by_reviews_is_a_finding():
+    marker = "[juicio: promesa=cumplida; fuentes: web-d00000000001]"
+    assert codes(f"Prometió y las ventas fueron {ANCHOR}. {marker}\n") == ["judgement_d_alone"]
+
+
+def test_a_sample_written_in_other_digits_is_malformed():
+    two = "fuentes: web-d00000000001, web-d00000000002"
+    assert codes(f"[juicio: voz.clientes=mixta; {two}; muestra=３０]\n") == ["judgement_malformed"]

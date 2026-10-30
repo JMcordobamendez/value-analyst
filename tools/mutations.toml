@@ -12511,3 +12511,51 @@ old = '    dated = [(t, h) for t, h, stale in cited if t != "D" and stale is not
 new = '    dated = [(t, h) for t, h, stale in cited if t != "D"]'
 tests = ["tests/test_judgements.py"]
 note = "an undated web source backs a judgement"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    keep = 3 if len(labels) >= 3 and labels[-2] in SECOND_LEVEL and len(labels[-1]) == 2 else 2'
+new = '    keep = len(labels)'
+tests = ["tests/test_judgements.py"]
+note = "two subdomains of one site count as two sources"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    keep = 3 if len(labels) >= 3 and labels[-2] in SECOND_LEVEL and len(labels[-1]) == 2 else 2'
+new = '    keep = 2'
+tests = ["tests/test_judgements.py"]
+note = "bbc.co.uk and acme.co.uk are one source (co.uk read as the domain)"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = 'STRAY_MARKER = re.compile(r"\[\s*juicio\b[^\]\n]*(?:\]|$)", re.M | re.I)'
+new = 'STRAY_MARKER = re.compile(r"\[juicio\b[^\]\n]*(?:\]|$)", re.M)'
+tests = ["tests/test_judgements.py"]
+note = "a marker spelled [Juicio: or [ juicio: slips past rule 7"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '        if visible(m.start()) and not MARKER.match(text, m.start()):'
+new = '        if False:'
+tests = ["tests/test_judgements.py"]
+note = "a broken marker is not reported at all"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '        elif cited and all(t == "D" for t, _, _ in cited):'
+new = '        elif False:'
+tests = ["tests/test_judgements.py"]
+note = "a promise backed by reviews alone passes"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '            if not digits.isascii() or not digits.isdecimal():'
+new = '            if not digits.isdecimal():'
+tests = ["tests/test_judgements.py"]
+note = "a sample in non-ASCII digits is read as a number"

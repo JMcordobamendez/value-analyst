@@ -31,7 +31,7 @@ from urllib.parse import urlsplit
 from valor.analysis import LYNCH_CATEGORIES
 
 MARKER = re.compile(r"\[juicio:([^\]\n]*)\]")
-STRAY_MARKER = re.compile(r"\[juicio\b[^\]\n]*(?:\]|$)", re.M)
+STRAY_MARKER = re.compile(r"\[\s*juicio\b[^\]\n]*(?:\]|$)", re.M | re.I)
 ANCHOR_OPEN = re.compile(r"<!--valor:[^>]*-->")
 CITED = re.compile(r"\[cita:\s*([^,\]\n]+)")
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
@@ -90,9 +90,16 @@ class Marker:
     sample: int | None
 
 
+SECOND_LEVEL = ("co", "com", "org", "net", "gov", "ac", "edu")  # co.uk, com.au, ac.jp...
+
+
 def _host(url: str | None) -> str:
-    host = (urlsplit(url or "").hostname or "").lower()
-    return host[4:] if host.startswith("www.") else host
+    """The registrable domain of the address, the unit of independence: www.reuters.com and
+    uk.reuters.com are one source, and so are ir.acme.com and blog.acme.com (no public-suffix list: the
+    last two labels, three when the second-to-last is a common second-level label before a country code)."""
+    labels = (urlsplit(url or "").hostname or "").lower().split(".")
+    keep = 3 if len(labels) >= 3 and labels[-2] in SECOND_LEVEL and len(labels[-1]) == 2 else 2
+    return ".".join(labels[-keep:])
 
 
 def tiers_of(run: dict[str, Any]) -> dict[str, tuple[str, str, bool | None]]:
@@ -207,6 +214,9 @@ def _problems(mk: Marker, token: str, text: str, known: dict[str, tuple[str, str
     elif mk.key == "promesa":  # what was promised is the company's word (B is its source); the result,
         if mk.value not in NO_EVIDENCE and not cited:  # the engine's figure in the paragraph
             out.append(problem("judgement_without_source", "a promise names where it was made"))
+        elif cited and all(t == "D" for t, _, _ in cited):
+            out.append(problem("judgement_d_alone", "reviews and forums (D) never stand alone: a promise "
+                                                    "names where the company made it"))
     elif mk.value not in NO_EVIDENCE and mk.key != "lynch":
         out += _evidence(mk, cited, problem)
     if any(stale for _, _, stale in cited) and OLD not in mk.qualifiers:
