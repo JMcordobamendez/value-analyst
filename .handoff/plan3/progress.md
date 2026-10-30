@@ -183,3 +183,6 @@ INCIDENT 2026-10-30 (controller): the seeded Acme cache has a fixed date (2026-1
 Integration defect found by the suite: since T14, split_summary returns stripped text, so printview._pieces no longer located pieces in the note (22 failures). Ruling: printed_view strips first, as the printer does, and comment_across_parts is retired, because such a comment now prints nothing — cost if wrong: one rule to restore.
 Task 14 re-review round 2 finished: 0C 1I 6m, appended to task-14-review.md (F1..F7).
 Ruling, T14 round 3 (Sonnet, on the integrated tree): F1 with the reviewer's trailing_headings_start, F2 heading_of, F3 three test lines plus generator tokens, F4 verdict guard, F5 run values refused, F6 branch removed. F7 parked: table syntax naming goes to the final review, and the error catalogue into decision 0007 in T16.
+
+## CLOUD SESSION 2026-10-30 (scheduled run, true cloud host)
+Controller resumed on a cloud container from 5d3dff8. No ~/.config/valor here; no vault.
