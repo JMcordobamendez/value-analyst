@@ -4637,7 +4637,7 @@ Decisiones fuera de la spec:
 - Modify: `tests/esef_support.py`, `tools/mutations.toml`
 
 **Interfaces:**
-- Consumes: `EsefClient`, `choose_reports`, `absolute`, `NOT_INDEXED` (Task 4); `read_report` (Task 3); `read_package` (Task 5); `financial_kind` (Task 7); `note_only_lines` (Task 1); `normalise`, `check_integrity`, `derive`, `extension_gaps`, `store_document`, `overrides_for`, `override_effects`; `detect_basis_events`, `basis_coverage` (Task 8); `pipeline._passed`, `_remove_created`, `OutOfScope`, `NoAnnualReports`; `Store.replace_gaps` con `detail` (Task 10).
+- Consumes: `EsefClient`, `choose_reports`, `absolute`, `NOT_INDEXED` (Task 4); `read_report` (Task 3); `read_package` (Task 5); el final de `tests/esef_support.py` que deja la Task 6; `financial_kind` (Task 7); `note_only_lines` (Task 1); `normalise`, `check_integrity`, `derive`, `extension_gaps`, `store_document`, `overrides_for`, `override_effects`; `detect_basis_events`, `basis_coverage` (Task 8); `pipeline._passed`, `_remove_created`, `OutOfScope`, `NoAnnualReports`; `Store.replace_gaps` con `detail` (Task 10).
 - Produces: `esef.pipeline.fetch_esef(store, client, fetcher, docs_dir, chart, mapping, lei, *, name, isin, ticker, years, fetched_on) -> EsefFetchReport`, `NotIndexed`, `TWIN_CONFLICT`; en `tests/esef_support.py`: `SEPARATE`, `REPORT_TEXT`, `leases`, `package_zip`, `seed_esef_world`.
 
 - [ ] **Step 1: Escribir las pruebas, que fallan** (13 funciones de prueba nuevas)
@@ -9184,6 +9184,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 | Un emisor de la SEC que etiqueta `us-gaap` e `ifrs-full` a la vez se lee como US GAAP (Task 12). | Un plan que lo encuentre en una empresa real |
 | La heurística de solo-matriz (Task 3): un informe de la matriz que etiqueta un balance sin el eje separado se leería como del grupo; la Task 21 lo comprueba en los tres reales. | Task 21 **[red]**; un plan con otra señal si un caso real lo pide |
 | El resumen del contraste se recalcula en cada `fetch` ESEF (Task 14), no en un `fetch` solo del 20-F: hasta el siguiente `fetch` ESEF, el resumen guardado es el anterior. | El plan que vuelva a tocar `fetch` |
+| Tras `fetch <LEI> --sec <TICKER>` el ticker lo comparten la empresa `lei:` y la `sec:`, así que `metrics <TICKER>` o `accounts <TICKER>` dicen `ambiguous` (rc 2, mensaje limpio): se piden por el LEI o por `sec:<CIK>`. | Un plan que resuelva un ticker compartido a la fuente primaria |
 | `error_count` del registro solo se guarda como información (Task 4): un informe con errores de validación no se aparta por eso. | Josemi, si un caso real lo pide |
 | Un precio objetivo, un veredicto, un margen de seguridad. | Nadie: fuera de la fase 1 por decisión de Josemi |
 

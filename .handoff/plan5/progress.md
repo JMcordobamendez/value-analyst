@@ -8,3 +8,8 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - Pushed feat/plan5-plan.
 - Review A (Sonnet): header + Tasks 1-10, applied on scratch clone. Review B (Sonnet): Tasks 11-21, closing, parallelism map.
 - Ruling: T21 needs network (filings.xbrl.org, GLEIF, SEC UA) -> left for Josemi/controller as an explicit recorded step; Plan 5 merge proceeds with ESEF golden tests skipping, same as Plan 4 T18.
+
+## Re-review: APROBADO (0 blocking, 0 important, 4 minors)
+- Re-reviewer saw: 121 p5 rows KILLED, ruff clean, suite 5251 passed + 34 skipped, B2 scenario executed OK.
+- Ruling on minors: (1) Task 11 Consumes now names Task 6's esef_support tail — fixed. (2) shared ticker after `fetch --sec` -> `ambiguous`: recorded in "deja fuera", ask by LEI or sec:<CIK>. (3) `--terms` rejecting <> : accepted as is (placeholder guard). (4) Task 19 header count 1 vs 2 red: cosmetic, implementer reports actual count.
+- Implementation waves (from the plan's map): W1 = chain 1->2->3->4 + Task 13 + Task 15 in parallel; W2 = 5, 6, 7, 10, (8->9); W3 = 11 and 12; W4 = 14; W5 = 16, 17, 18; W6 = 19, 20. Each task reviewed by a fresh Sonnet.
