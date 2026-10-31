@@ -43,3 +43,31 @@ punto «officially appointed mechanism» de la guía), después la implementaci�
 - ruff: sin salida.
 - mutate p5-19: KILLS by assertion 7, by error 0, unknown 0. También p4-13 y p4-14: 28 y 28 por aserción.
 - 2079 filas de mutación, todas con `old` exactamente una vez; `git status` limpio.
+
+## Ronda de correcciones (revision .handoff/plan5/task-19-review.md, los diez hallazgos)
+1. ALTO: SKILL.md dice una vez, en el paso 2, que tras `fetch <LEI> --sec <TICKER>` el ticker pasa a ser
+   ambiguo (exit 2) en todos los comandos de lectura, que no hay que preguntar a Josemi y que se usa el LEI
+   (`sec:<CIK>` solo mira el 20-F); `<TICKER>` de los pasos siguientes significa ese identificador.
+   Prueba: `test_after_sec_the_ticker_is_ambiguous...` (corre `accounts EJM` y comprueba exit 2) + fila.
+2. `sec:<CIK>` no vale para `fetch` (`not_found`, probado); el parrafo de fetch lo dice.
+3. `unsupported_query` en errores de find y fetch (con `sec/client.py` en sus modules); `run_file` en
+   snapshot (lo destapo la prueba nueva). Mensaje de cli/sec: "X is not a valid ISIN (bad check digit)",
+   mismo codigo. Nueva prueba del contrato que revisa los codigos de ERROR_CODES de las excepciones que
+   levantan los modulos de cada comando.
+4. "the Ficha says why" fuera: se cita `cross_check.chosen_by` (anadido a reads) y se dice que la tabla no da
+   el motivo.
+5. Razon del candidato: `source_unavailable:not_indexed`; codigo de error de fetch: `not_indexed`.
+6. research.md: "This plan analyses US filers (SEC). European ESEF filers come in the paragraph below." (se
+   conserva la frase de la fila p4-14); tier A solo desde el mecanismo, B en la web de la empresa.
+7. La frase del `total` 0 / PDF pasa al paso 1, conservando "`valor find` gave `total` 0" (fila p4-13 sin
+   re-anclar, sigue MATADA).
+8. `valor fx <CCY>...`. 9. Aviso de `esef_search`/`gleif` en la cabecera del paso 1, vale siempre.
+10. `tests/test_skill_esef_claims.py` (8 pruebas que ejecutan el motor y fijan la frase de la skill:
+   --primary sin --sec, SourceRefused, solo cruza el CIK, "—", ambiguedad tras --sec, razon, ISIN malo,
+   registro no consultado, fx). Las dos filas duplicadas (opcion y campo) se sustituyen por filas con
+   sentido; 18 filas p5-19 en total. Nota: `ambiguous (exit code 2)` va partido en dos lineas para no
+   duplicar el ancla de una fila de p4-13.
+
+Puerta: pytest 5365 passed, 34 skipped (VALOR_REQUIRE_GOLDEN=1); ruff sin salida; mutate p5-19 "KILLS by
+assertion 18, by error 0, unknown 0"; p4-13 y p4-14: 28 y 28 por aserccion; 2096 filas, todas con `old`
+una sola vez; git status limpio.
