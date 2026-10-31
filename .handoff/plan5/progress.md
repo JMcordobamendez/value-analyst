@@ -37,3 +37,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - T20 79fbd66 review CHANGES (2 MED: Task 21 runbook incomplete, measured-table command missing; 4 LOW). Ruling: fix all.
 - Controller gate on feat/plan5 5f2f8eb: full suite 5355 passed + 34 skipped (9:12); ruff clean; p5-16 14, p5-17 22, p5-14 26 all KILLED; tree clean.
 - T20 re-review: F1-F6 FIXED; R1 (p5-21 rows as prose) fixed by controller: verbatim TOML block, both anchors once, note present. Integrated.
+- T19 a4791ef review CHANGES: HIGH after fetch --sec every reading command must take the LEI (shared ticker is ambiguous); MED sec:<CIK> not valid for fetch; MED unsupported_query missing from contract + stale ISIN message; 7 LOW. Ruling: fix all, including the cli.py message and a contract test covering exception-mapped codes.
