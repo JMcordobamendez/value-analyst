@@ -156,10 +156,15 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
     durations: list[date] = []  # the ends of the one-year periods of any numeric fact
     for item in items:
         dims = item.get("dimensions") if isinstance(item, dict) else None
-        if (not isinstance(dims, dict) or dims.get("unit") is None
-                or _entity(str(dims.get("entity", "")), namespaces) != lei):
+        if not isinstance(dims, dict):
+            unreadable.append("a fact: its dimensions are not an object, skipped")
+            continue
+        if "unit" not in dims or _entity(str(dims.get("entity", "")), namespaces) != lei:
             continue  # text facts and other entities
         qname = str(dims.get("concept", ""))
+        if dims["unit"] is None:  # a numeric fact always has a unit: never read, never silent
+            unreadable.append(f"{qname}: its unit is null, skipped"[:200])
+            continue
         try:
             start, end = _period(str(dims.get("period", "")))
             if start is not None and ANNUAL_FLOOR_DAYS <= (end - start).days + 1 <= ANNUAL_CEIL_DAYS:

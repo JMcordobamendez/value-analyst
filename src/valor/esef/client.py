@@ -29,7 +29,7 @@ from typing import Any
 from urllib.parse import quote
 
 from valor.esef.report import CONSOLIDATED, EsefReport
-from valor.http import CachedFetcher, FetchError
+from valor.http import CachedFetcher, FetchError, NotJson, SourceRefused
 from valor.identifiers import is_lei
 
 BASE = "https://filings.xbrl.org"
@@ -131,11 +131,14 @@ class EsefClient:
         for number in range(MAX_PAGES):
             try:
                 data = self.fetcher.get_json(url)  # a list goes stale after 7 days; non-JSON is evicted
+            except SourceRefused:
+                raise  # stop, never retry: the callers tell it apart from a failure
+            except NotJson as exc:  # unreadable (and evicted from the cache), on any page
+                raise ClientError("esef_unreadable", f"{url}: {exc}") from exc
             except FetchError as exc:
-                if number == 0 and "not valid JSON" not in str(exc):
+                if number == 0:
                     raise  # the caller tells a first page the register does not know (404) apart
-                # a later page must never end the list quietly with the pages read so far; and a
-                # body that is not JSON is unreadable (and was evicted from the cache)
+                # a later page must never end the list quietly with the pages read so far
                 raise ClientError("esef_unreadable", f"{url}: {exc}") from exc
             try:
                 page = data["data"]
