@@ -1,0 +1,178 @@
+"""``valor check-delivery``: whether an analysis can be delivered (spec, "The skill", steps 7 to 10, and
+"Report template"). It checks nothing a check already checks; it reads what each step left and says what
+is missing, by ``code``: the twelve sections of the template in order, the tables the template needs, the
+judgements it needs, no hole of the template left, no table typed by hand, no bare URL, the line «Sin
+precio objetivo ni veredicto: la decisión es tuya», each restating filing cited, each external figure
+with a stored source (else it has no tier), and then the chain of the delivery: ``check.json`` of this
+note and this run, the interrogation written into the run from the record beside the note, the PDF of
+this note, its ``pdfcheck.json`` and the visual review of every one of its pages. Read only: the store,
+the configuration and the network are never touched.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from valor.citations import CITA, split_cita
+from valor.interrogation import record_path
+from valor.judgements import FISHER_POINTS, MANAGEMENT, MARKER, MOAT_SOURCES, VIRTUES, parse
+from valor.notecheck import note_hash
+from valor.pdfpages import check_review, read_review
+from valor.report import table_base
+from valor.runfile import check_path, judgements_of, sha256_file
+from valor.tablesyntax import table_blocks
+from valor.template import SECTIONS, sections
+
+FORMAT = "valor-delivery/1"
+NO_VERDICT = "Sin precio objetivo ni veredicto: la decisión es tuya"
+PLACEHOLDER = "<<"  # how the template marks what the skill has to write
+# The tables the note carries whenever the run has them (the interrogation, always).
+TEMPLATE_TABLES = ("summary_figures", "overrides", "unknowns", "sources")
+# The judgements the template asks for, each with its marker (``judgements.KEYS``).
+REQUIRED_JUDGEMENTS = (*(f"foso.{s}" for s in MOAT_SOURCES), "foso", "foso.confianza", "lynch",
+                       *(f"fisher.{p}" for p in FISHER_POINTS), *(f"direccion.{m}" for m in MANAGEMENT),
+                       "propiedad", *(f"virtud.{v}" for v in VIRTUES))
+NAME = re.compile(r".+ \((?P<ticker>[A-Z0-9.\-]{1,10})\) (?P<date>\d{4}-\d{2}-\d{2})")
+URL = re.compile(r"https?://[^\s)\]>]+")
+LINK_TARGET = re.compile(r"\]\(\s*$")  # what stands right before the address of a link: ``[text](``
+
+
+@dataclass
+class Delivery:
+    findings: list[dict[str, str]] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # what is said and does not block
+
+    def add(self, code: str, message: str) -> None:
+        self.findings.append({"code": code, "message": message})
+
+    @property
+    def ok(self) -> bool:
+        return not self.findings
+
+
+def _outside_tables(text: str) -> str:
+    """The note with every engine table blanked (lines kept), so a check of the prose skips them."""
+    out = list(text)
+    for start, end, _ in table_blocks(text):
+        for i in range(start, end):
+            if out[i] != "\n":
+                out[i] = " "
+    return "".join(out)
+
+
+def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
+    found = [s.title for s in sections(text)]
+    wanted = [s for s in SECTIONS if s in found]
+    for title in SECTIONS:
+        if title not in found:
+            result.add("section_missing", f"the note has no section «{title}» (## N. Title)")
+    if [t for t in found if t in SECTIONS] != wanted:
+        result.add("section_order", "the sections of the template go in its order, 0 «Resumen» to 11 "
+                                    "«Interrogatorio»")
+    pasted = {table_base(name) for _, _, name in table_blocks(text)}
+    bases = {table_base(name) for name in run.get("tables", {})}
+    for name in TEMPLATE_TABLES:
+        if name in bases and name not in pasted:
+            result.add("table_missing", f"the note does not carry the table {name} of the run")
+    if "interrogation" not in bases:
+        result.add("interrogation_not_written", "the run has no section 11: run `valor interrogation` "
+                                                "on the record of the interrogation")
+    elif "interrogation" not in pasted:
+        result.add("table_missing", "the note does not carry the table interrogation of the run")
+    prose = _outside_tables(text)
+    keys = {m.key for m in (parse(x[1], x.start(), x.end()) for x in MARKER.finditer(prose))
+            if not isinstance(m, str)}
+    for key in REQUIRED_JUDGEMENTS:
+        if key not in keys:
+            result.add("judgement_missing", f"the template asks for the judgement {key} "
+                                            f"([juicio: {key}=...], «no_lo_se» when there is no evidence)")
+    if PLACEHOLDER in prose:
+        line = prose[:prose.index(PLACEHOLDER)].count("\n") + 1
+        result.add("template_placeholder", f"line {line}: a hole of the template is still there (<<...>>)")
+    for number, line in enumerate(prose.split("\n"), start=1):
+        if line.lstrip().startswith("|"):
+            result.add("hand_table", f"line {number}: a table typed by hand; the tables are the engine's "
+                                     "({{valor-table:<name>}})")
+            break
+    for m in URL.finditer(prose):
+        before = prose[max(0, m.start() - 30):m.start()]
+        if not (LINK_TARGET.search(before) or "[externa, no verificada:" in before or before.endswith("<")):
+            line = prose[:m.start()].count("\n") + 1
+            result.add("bare_url", f"line {line}: a bare URL; write it as a link [texto](URL): its digits "
+                                   "are not checked and a long one runs off the page")
+    summary = next((s for s in sections(text) if s.title == SECTIONS[0]), None)
+    if summary is None or NO_VERDICT not in summary.body(text):
+        result.add("no_verdict_line_missing", f"the summary ends with «{NO_VERDICT}»")
+    cited = {split_cita(m[1])[0] for m in CITA.finditer(text)}
+    entries = judgements_of(run)["restatements"]
+    restating = {r["restated_in"] for r in entries if r.get("restated_in")}
+    # The engine cannot always say which report restated a figure (a restatement found in the
+    # companyfacts alone has neither document): that is said, never a reason to refuse delivery.
+    for r in entries:
+        if not r.get("restated_in"):
+            result.notes.append(f"{r.get('line_item')} {r.get('fiscal_year')}: reexpresada, documento no "
+                                "identificado (el motor no sabe qué informe la reexpresó)")
+    for restated in sorted(restating - cited):
+        result.add("restatement_not_cited", f"{restated} restated figures of the run: cite the note of it "
+                                            "that explains the restatement ([cita: <id>, <place>])")
+
+
+def _json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def check_delivery(note: Path, run_path: Path, run: dict[str, Any]) -> Delivery:
+    """Everything a delivered analysis needs, from what the steps left beside the note."""
+    from valor.pdfmap import is_valor_pdf, note_hash_of
+
+    result = Delivery()
+    text = note.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    check_template(text, run, result)
+    name = NAME.fullmatch(note.stem if note.suffix.lower() == ".md" else note.name)
+    if name is None or name["ticker"] != run.get("ticker"):
+        result.add("file_name", f"the note is named «<Company> ({run.get('ticker')}) <YYYY-MM-DD>.md»")
+    checked = _json(check_path(run_path))
+    if not isinstance(checked, dict) or checked.get("ok") is not True:
+        result.add("note_not_checked", "check-note has not passed on this run")
+    else:
+        if checked.get("note_sha256") != note_hash(text):
+            result.add("note_changed_since_check", "the note is not the one check-note passed")
+        if checked.get("run_sha256") != sha256_file(run_path):
+            result.add("run_changed_since_check", "the run is not the one check-note checked the note "
+                                                  "against")
+        if checked.get("external_unregistered"):
+            first = checked["external_unregistered"][0]
+            result.add("external_without_tier", "an external figure cites a URL no snapshot of the run "
+                       f"holds, so it has no tier: {first} (`valor snapshot` it)")
+    written = run.get("interrogation") or {}
+    record = record_path(note)
+    if written and (not record.is_file() or written.get("record_sha256") != sha256_file(record)):
+        result.add("interrogation_changed", "section 11 of the run was not written from the record beside "
+                                            "the note as it is: run `valor interrogation` again")
+    pdf = note.with_suffix(".pdf") if note.suffix.lower() == ".md" else note.with_name(note.name + ".pdf")
+    if not is_valor_pdf(pdf):
+        result.add("pdf_missing", f"{pdf.name} is not there: run render-pdf")
+        return result
+    import pymupdf
+
+    with pymupdf.open(pdf) as doc:
+        printed_from = note_hash_of((doc.metadata or {}).get("keywords"))
+    if printed_from != note_hash(text):
+        result.add("pdf_of_another_note", "the PDF was printed from another version of the note")
+    data = pdf.read_bytes()
+    verdict = _json(pdf.with_name(pdf.stem + ".pdfcheck.json"))
+    if not isinstance(verdict, dict) or verdict.get("ok") is not True \
+            or verdict.get("pdf_sha256") != hashlib.sha256(data).hexdigest():
+        result.add("pdf_not_checked", "check-pdf has not passed on this PDF")
+        return result
+    for code, message in check_review(read_review(pdf), data, int(verdict.get("pages") or 0)):
+        result.add(code, message)
+    return result

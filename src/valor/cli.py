@@ -29,6 +29,8 @@ from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
+from valor.delivery import FORMAT as DELIVERY_FORMAT
+from valor.delivery import check_delivery
 from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.interrogation import (
     RecordError,
@@ -984,6 +986,17 @@ def cmd_pdf_pages(config: Config | None, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
 
 
+def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
+    """Whether the analysis can be delivered: what each step left, read back; every gap by code."""
+    note, run_path = Path(args.note), Path(args.run)
+    result = check_delivery(note, run_path, load_run(run_path))
+    if not result.ok:
+        raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
+                       f"first: {result.findings[0]['message']}", findings=result.findings)
+    _emit({"format": DELIVERY_FORMAT, "ok": True, "note": str(note), "run": str(run_path),
+           "notes": result.notes})
+
+
 def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
     """Check the record of the interrogation (``<note>.interrogation.json``) against the note, the copy
     the auditors read (``<note>.audited.md``) and the run, and write section 11 into the run as the table
@@ -1193,6 +1206,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True, help="a new or empty folder for the images")
     s.add_argument("--dpi", type=int, default=PAGE_DPI, help=f"resolution (default {PAGE_DPI})")
     s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
+    s = sub.add_parser("check-delivery", help="whether the analysis can be delivered: every step, read back")
+    s.add_argument("note", help="the final note")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_check_delivery, on_files=True, no_config=True)
     return p
 
 

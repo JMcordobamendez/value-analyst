@@ -13366,3 +13366,131 @@ old = '    if not is_valor_pdf(report):'
 new = '    if False:'
 tests = ["tests/test_pdf_pages.py"]
 note = "pages of any PDF are rendered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if line.lstrip().startswith("|"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a table typed by hand is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if not (LINK_TARGET.search(before)'
+new = '        if False and not (LINK_TARGET.search(before)'
+tests = ["tests/test_check_delivery.py"]
+note = "a bare URL is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if key not in keys:'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a judgement the template asks for may be left out"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if summary is None or NO_VERDICT not in summary.body(text):'
+new = '    if summary is None:'
+tests = ["tests/test_check_delivery.py"]
+note = "the summary without the line of no verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for restated in sorted(restating - cited):'
+new = '    for restated in sorted(set()):'
+tests = ["tests/test_check_delivery.py"]
+note = "a restating filing need not be cited"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for code, message in check_review(read_review(pdf), data, int(verdict.get("pages") or 0)):'
+new = '    for code, message in []:'
+tests = ["tests/test_check_delivery.py"]
+note = "delivered without the visual review"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if printed_from != note_hash(text):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a PDF of another note is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if written and (not record.is_file() or written.get("record_sha256") != sha256_file(record)):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "section 11 of an earlier record is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if checked.get("external_unregistered"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "an external figure without a stored source is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if not isinstance(verdict, dict) or verdict.get("ok") is not True \'
+new = '    if not isinstance(verdict, dict) \'
+tests = ["tests/test_check_delivery.py"]
+note = "a PDF check-pdf failed on is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '            or verdict.get("pdf_sha256") != hashlib.sha256(data).hexdigest():'
+new = '            or False:'
+tests = ["tests/test_check_delivery.py"]
+note = "the check of another PDF counts"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if not isinstance(checked, dict) or checked.get("ok") is not True:'
+new = '    if not isinstance(checked, dict):'
+tests = ["tests/test_check_delivery.py"]
+note = "a note check-note failed on is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if not r.get("restated_in"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a restatement with no document identified is not said"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if checked.get("note_sha256") != note_hash(text):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a note edited after check-note is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if checked.get("run_sha256") != sha256_file(run_path):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a run changed after check-note is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if name is None or name["ticker"] != run.get("ticker"):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a note with a wrong file name is delivered"
