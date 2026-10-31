@@ -23,7 +23,11 @@ from typing import Any
 from valor.citations import Source, verify
 from valor.store import Company, Store
 
-EVENTS = {"asc606": (2017, 2019)}  # the fiscal years an adoption can fall in (early adoption: 2017)
+# The fiscal years an adoption can fall in (early adoption: 2017; a year that starts in 2018 and ends in
+# 2019, such as Diageo's to June, is 2019).
+EVENTS = {"asc606": (2017, 2019), "ifrs15": (2017, 2019), "ifrs9": (2017, 2019)}
+# Which events a company may read, by its accounting standard: an IFRS filer has no ASC 606 to read.
+STANDARD_READINGS = {"us-gaap": ("asc606",), "ifrs-full": ("ifrs15", "ifrs9")}
 METHODS = ("full_retrospective", "modified_retrospective", "not_material")
 # What the quotation must say, by words (the engine reads no meaning: what the passage means in its
 # context, and whether it is the filer's own adoption, is the interrogation's to attack). It must name
@@ -31,10 +35,30 @@ METHODS = ("full_retrospective", "modified_retrospective", "not_material")
 # in the clause before.
 STANDARD = re.compile(r"\b(?:ASC|Topic)\s*606\b|revenue\s+from\s+contracts?\s+with\s+customers"
                       r"|\brevenue\s+(?:recognition\s+)?(?:standard|guidance)\b", re.I)
+# The words that name each standard in an IFRS filer's policy note (English or Spanish).
+STANDARDS = {
+    "asc606": STANDARD,
+    "ifrs15": re.compile(r"\b(?:IFRS|NIIF)\s*15\b|revenue\s+from\s+contracts?\s+with\s+customers"
+                         r"|ingresos\s+(?:ordinarios\s+)?procedentes\s+de\s+contratos", re.I),
+    "ifrs9": re.compile(r"\b(?:IFRS|NIIF)\s*9\b|\bfinancial\s+instruments\b|instrumentos\s+financieros",
+                        re.I),
+}
+STANDARD_NAMES = {"asc606": "the revenue standard (ASC 606, Topic 606, revenue from contracts with "
+                            "customers)",
+                  "ifrs15": "IFRS 15 (revenue from contracts with customers)",
+                  "ifrs9": "IFRS 9 (financial instruments)"}
 METHOD_WORDS = {
     "full_retrospective": re.compile(r"\bfull(y)?[\s-]+retrospective", re.I),
     "modified_retrospective": re.compile(r"\bmodified[\s-]+retrospective", re.I),
 }
+# IFRS filers say the modified method in other words too: the cumulative effect at the date of initial
+# application, comparatives (or prior-period figures) not restated, an election not to restate.
+IFRS_MODIFIED = re.compile(
+    r"\bmodified[\s-]+retrospective|\bcumulative[\s-]+(?:catch[\s-]*up|effect)\b"
+    r"|\b(?:comparative\s+(?:information|figures|amounts|periods?)|comparatives"
+    r"|prior[\s-]+(?:periods?|years?)(?:\s+(?:information|figures|amounts))?)"
+    r"\s+(?:was|were|has|have)\s+not\s+(?:been\s+)?restated"
+    r"|\bnot\s+to\s+restate\b|\bwithout\s+restating\s+(?:the\s+)?comparative", re.I)
 NOT_MATERIAL = re.compile(
     r"\bnot\s+(?:have\s+)?(?:a\s+)?(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
     r"|\bno\s+(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
@@ -43,12 +67,14 @@ DENIAL = re.compile(r"\b(?:not|no|never|neither|nor|without|unless|if|would|coul
 CLAUSE_END = re.compile(r"[.;:]")
 
 
-def names_method(quote: str, method: str) -> bool:
+def names_method(quote: str, method: str, event: str = "asc606") -> bool:
     """Whether the words of the quotation say the method (not a denial of it: a negation or a
     condition in the clause before the phrase refuses it)."""
     if method == "not_material":
         return bool(NOT_MATERIAL.search(quote))
-    for found in METHOD_WORDS[method].finditer(quote):
+    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \
+        else METHOD_WORDS[method]
+    for found in words.finditer(quote):
         before = quote[:found.start()]
         clause = CLAUSE_END.split(before)[-1][-80:]
         if not DENIAL.search(clause):
@@ -61,6 +87,10 @@ def names_method(quote: str, method: str) -> bool:
 # cumulative effect goes to retained earnings.
 ASC606_LINES = ("total_assets", "total_current_liabilities", "total_liabilities", "equity_attrib",
                 "total_equity")
+# IFRS 15 adjusts the same balances; IFRS 9 the receivables (expected credit losses) and the equity.
+EVENT_LINES = {"asc606": ASC606_LINES, "ifrs15": ASC606_LINES,
+               "ifrs9": ("total_assets", "trade_receivables", "total_current_assets", "equity_attrib",
+                         "total_equity")}
 
 
 class ReadingError(ValueError):
@@ -98,10 +128,14 @@ class BasisReading:
 
 def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, event: str,
                 first_fiscal_year: int, method: str, document: str, section: str, quote: str,
-                reason: str, filed: str | None = None, now: datetime | None = None) -> BasisReading:
+                reason: str, filed: str | None = None, now: datetime | None = None,
+                standard: str = "us-gaap") -> BasisReading:
     """Record a reading after checking its quotation against the stored filing it cites."""
     if event not in EVENTS:
         raise ReadingError("usage", f"unknown event {event!r}: one of {', '.join(EVENTS)}")
+    if event not in STANDARD_READINGS.get(standard, ()):
+        raise ReadingError("reading_wrong_standard", f"{event} is not a change of {standard}: read one of "
+                           f"{', '.join(STANDARD_READINGS.get(standard, ())) or 'none'}")
     if method not in METHODS:
         raise ReadingError("usage", f"--method must be one of {', '.join(METHODS)}, not {method!r}")
     low, high = EVENTS[event]
@@ -110,11 +144,10 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
                                     f"(only {low} to {high})")
     if not reason.strip() or not section.strip():
         raise ReadingError("usage", "a reading needs the section it was read in and a justification")
-    if not STANDARD.search(quote):
-        raise ReadingError("reading_quote_standard", "the quotation does not name the revenue standard "
-                           "(ASC 606, Topic 606, revenue from contracts with customers): quote the "
-                           "sentence that says which standard it is about")
-    if not names_method(quote, method):
+    if not STANDARDS[event].search(quote):
+        raise ReadingError("reading_quote_standard", f"the quotation does not name {STANDARD_NAMES[event]}: "
+                           "quote the sentence that says which standard it is about")
+    if not names_method(quote, method, event):
         raise ReadingError("reading_quote_method", f"the quotation does not say {method.replace('_', ' ')}, "
                                                    "or it denies it: quote the sentence of the filing "
                                                    "that names the method the company used")
@@ -184,7 +217,7 @@ def basis_events_of(readings: list[BasisReading]) -> list[dict[str, Any]]:
     adjusted the opening balances of its first year, so the average of that year and the one before
     straddles the change. The full method restated the comparatives and adds none here (the restated
     values come from the later filing, marked R); no material effect adds none."""
-    return [{"id": r.event, "first_fiscal_year": r.first_fiscal_year, "lines": list(ASC606_LINES),
+    return [{"id": r.event, "first_fiscal_year": r.first_fiscal_year, "lines": list(EVENT_LINES[r.event]),
              "evidence": f"basis reading {r.id}: {r.document}, {r.section}"}
             for r in readings if r.active and r.method == "modified_retrospective"]
 

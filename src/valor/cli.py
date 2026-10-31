@@ -365,7 +365,7 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                                               f"{created.id}`"})
 
 
-BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606 --first-year <FY> --method '
+BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606|ifrs15|ifrs9 --first-year <FY> --method '
                        'full_retrospective|modified_retrospective|not_material --document <id> '
                        '--section "<section>" --quote "<text>" --reason "<text>"; '
                        'or: valor basis-reading remove <id>')
@@ -394,7 +394,8 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
         created = add_reading(ctx.store, sources, company_id=company.company_id, event=rest[1],
                               first_fiscal_year=args.first_year, method=args.method,
                               document=args.document, section=args.section, quote=args.quote,
-                              reason=args.reason, filed=filed)
+                              reason=args.reason, filed=filed,
+                              standard=company.accounting_standard or "us-gaap")
     except ReadingError as exc:
         raise CliError(exc.code, str(exc)) from exc
     ref = company.ticker or company.company_id
@@ -719,6 +720,11 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
         analysis["asc606"] = accounts["asc606"] = asc606
+    # which basis notes the tables carry: the standard's, with the register and the readings (Plan 5)
+    analysis["basis"] = accounts["basis"] = {
+        "standard": company.accounting_standard or "us-gaap",
+        "events": list((company.detail or {}).get("basis_events", ())),
+        "readings": {r["event"]: r for r in readings}}
     in_force = sorted(
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
@@ -1205,7 +1211,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "quotable figures and stored documents")
     s.set_defaults(func=cmd_report_tables)
     s = sub.add_parser("basis-reading", help="record what a filing says of an accounting-basis change "
-                                             "(ASC 606), or `basis-reading remove <id>`")
+                                             "(ASC 606, IFRS 15, IFRS 9), or `basis-reading remove <id>`")
     s.add_argument("rest", nargs="+")
     s.add_argument("--first-year", type=int, help="the first fiscal year on the new basis")
     s.add_argument("--method", help="full_retrospective, modified_retrospective or not_material")
