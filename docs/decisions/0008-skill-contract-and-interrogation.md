@@ -159,6 +159,11 @@ The visual review leaves `<pdf>.review.json` (`valor-review/1`): one entry per p
 found and `fixed_in` for each (non-empty text: the engine cannot know the order of the renders). A defect
 without `fixed_in` is open and blocks delivery. Deviation from the spec: the stylesheet and the tables
 belong to the engine, so a defect there stays open until the engine changes; the skill does not patch them.
+**The visual review is declarative, a convention like the confinement:** `check-delivery` checks that the
+record is of this PDF (its hash), names every page, saw the contact sheet and has no open defect, but not
+that anyone looked: it does not require that `pdf-pages` was run (the hash is already in `pdfcheck.json`),
+so a record of «every page seen» written without looking passes, and a `fixed_in: "note"` closes a defect
+without naming a later render. The engine cannot check a look; the session's traces can (Task 18).
 
 ### The bench
 
