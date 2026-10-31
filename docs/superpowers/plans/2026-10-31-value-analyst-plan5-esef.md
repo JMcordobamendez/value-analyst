@@ -6061,7 +6061,7 @@ git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name
 
 ### Task 14: La línea de órdenes: `find` y `fetch` de empresas ESEF, `--sec` y las cifras de la fuente primaria
 
-Esta tarea pone todo en la CLI. `valor find` acepta un ISIN o un LEI (GLEIF y el registro) y busca un nombre en la SEC y en el registro a la vez; `valor fetch` acepta un LEI o un ISIN (nunca un ticker: spec), con `--ticker` (el de la bolsa, para el nombre de la nota), `--isin`, y `--sec <ticker|CIK>` para usar el 20-F de la misma empresa como contraste (`--primary esef|sec`). Toda orden de lectura (`accounts`, `metrics`, `latest`, `graham`, `compare`, `report-tables`, `basis-reading`) lee las cifras de la fuente primaria con su contraste; `gaps` dice las de su propia fuente.
+Esta tarea pone todo en la CLI. `valor find` acepta un ISIN o un LEI (GLEIF y el registro) y busca un nombre en la SEC y en el registro a la vez; `valor fetch` acepta un LEI o un ISIN (la primera vez nunca un ticker: spec; después, también el `--ticker` con que se guardó), con `--ticker` (el de la bolsa, para el nombre de la nota), `--isin`, y `--sec <ticker|CIK>` para usar el 20-F de la misma empresa como contraste (`--primary esef|sec`). Toda orden de lectura (`accounts`, `metrics`, `latest`, `graham`, `compare`, `report-tables`, `basis-reading`) lee las cifras de la fuente primaria con su contraste; `gaps` dice las de su propia fuente.
 
 Decisiones fuera de la spec:
 
@@ -6071,8 +6071,10 @@ Decisiones fuera de la spec:
 4. **Un contraste guardado con otra versión del mapeo** hace la empresa `stale_data`, como la suya propia.
 5. **`find` por nombre dice si no pudo preguntar al registro** (`esef_search: source_unavailable:…`), sin fallar: la parte de la SEC sigue siendo la respuesta. Por LEI con GLEIF caído, `gleif`. Por ISIN, GLEIF es el camino: si no responde es un error.
 6. **Las opciones ESEF con una empresa de la SEC son un error de uso**; un ISIN que GLEIF no liga al LEI, `isin_not_of_lei`; un LEI que el registro no lista, `not_indexed` con `reason`. Los errores de filings.xbrl.org y GLEIF salen con su código.
-7. **`accounts` dice la fuente de cada cifra** (`source`) solo para una empresa con dos fuentes: la salida de una empresa de EE. UU. no cambia.
-8. **El contrato de la skill gana los códigos de `fetch`** (`not_indexed`, `isin_not_of_lei`, `usage`); la prueba antigua de `find` con un ISIN (`unsupported_query`) pasa a esperar el error de red de GLEIF sin conexión.
+7. **Un segundo `fetch` de una empresa ESEF** se hace por su LEI o por el `--ticker` guardado (un ticker que no es de ninguna empresa ESEF guardada sigue siendo de la SEC), conserva el ticker, el ISIN y el enlace al 20-F, vuelve a comparar las dos fuentes con el 20-F tal como está guardado y lo dice en `notes` (`--sec` vuelve a bajar el 20-F).
+8. **Un `fetch` ESEF sin `--sec` no necesita el contacto de la SEC**: se pide solo cuando se pregunta a la SEC (`_sec_ready`).
+9. **`accounts` dice la fuente de cada cifra** (`source`) solo para una empresa con dos fuentes: la salida de una empresa de EE. UU. no cambia.
+10. **El contrato de la skill gana los códigos de `fetch`** (`not_indexed`, `isin_not_of_lei`, `usage`); la prueba antigua de `find` con un ISIN (`unsupported_query`) pasa a esperar el error de red de GLEIF sin conexión.
 
 **Files:**
 - Create: `tests/test_esef_cli.py`
@@ -6080,9 +6082,9 @@ Decisiones fuera de la spec:
 
 **Interfaces:**
 - Consumes: `EsefClient`, `NOT_INDEXED`, `ClientError` (Task 4); `GleifClient`, `GleifError` (Task 6); `is_isin`, `is_lei`; `fetch_esef`, `NotIndexed` (Task 11); `fetch_sec(..., ifrs_mapping)`, `Context.mapping_for` (Task 12); `precedence.merge` (Task 13); `Store.company` por LEI e ISIN (Task 10).
-- Produces: en `cli.py`: `_open_fetcher`, `_source_of`, `_own_facts`, `_linked`, `_facts`, `_documents`, `_esef_row`, `_find_identifier`, `_fetch_esef`, `ESEF_ONLY`; las opciones `--sec`, `--primary`, `--isin`, `--ticker` de `fetch`; `esef.client.USER_AGENT`; en `tests/esef_support.py`: `ISIN`, `SEC_CIK`, `seed_gleif`, `sec_20f_rows`.
+- Produces: en `cli.py`: `_open_fetcher`, `_source_of`, `_own_facts`, `_linked`, `_facts`, `_documents`, `_esef_row`, `_find_identifier`, `_fetch_esef`, `_sec_ready`, `ESEF_ONLY`, `Context.sec_contact`, `build_context(config, *, sec=True)`; las opciones `--sec`, `--primary`, `--isin`, `--ticker` de `fetch`; `esef.client.USER_AGENT`; en `tests/esef_support.py`: `ISIN`, `SEC_CIK`, `seed_gleif`, `sec_20f_rows`.
 
-- [ ] **Step 1: Escribir las pruebas, que fallan** (15 funciones de prueba nuevas)
+- [ ] **Step 1: Escribir las pruebas, que fallan** (18 funciones de prueba nuevas)
 
 En `tests/esef_support.py`, sustituye:
 
@@ -6317,6 +6319,52 @@ def test_the_basis_events_of_the_cross_check_years_reach_the_analysis(capsys, en
     code, out = run(capsys, env, "report-tables", LEI, "--years", "6")
     assert code == 0
     assert "NIIF 16 (arrendamientos) desde FY2021 (20-F)" in out["tables"]["accounts_is"]
+
+
+def test_an_esef_company_is_fetched_again_by_its_ticker_and_keeps_what_it_was_given(capsys, env):
+    run(capsys, env, "fetch", ISIN, "--ticker", "EJM")
+    code, report = run(capsys, env, "fetch", "ejm")  # the ticker of the stored ESEF company, not the SEC
+    assert code == 0 and report["company_id"] == f"lei:{LEI}" and report["source"] == "esef_xbrl"
+    code, again = run(capsys, env, "fetch", LEI)
+    assert code == 0
+    code, status = run(capsys, env, "status")
+    assert [(c["company_id"], c["ticker"]) for c in status["companies"]] == [(f"lei:{LEI}", "EJM")]
+    code, accounts = run(capsys, env, "accounts", "EJM")
+    assert code == 0 and accounts["ticker"] == "EJM"
+
+
+def test_a_second_fetch_keeps_the_link_to_the_20f_and_compares_again(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "sec")
+    from dataclasses import replace
+
+    from valor.store import Store
+    store = Store(tmp_path / "data" / "valor.sqlite")  # a summary that is not the comparison's
+    company = store.company(LEI)
+    link = {**company.detail["sources"], "summary": {"compared_years": []}}
+    store.upsert_company(replace(company, detail={**company.detail, "sources": link}))
+    store.close()
+    code, report = run(capsys, env, "fetch", LEI)
+    assert code == 0
+    link = report["cross_check"]
+    assert (link["primary"], link["cross_check"]["company_id"]) == ("sec_xbrl", f"sec:{SEC_CIK:010d}")
+    assert link["summary"]["compared_years"] and "fetch" not in link
+    assert any(f"sec:{SEC_CIK:010d}" in note and "--sec" in note for note in report["notes"])
+    revenue = next(line for line in run(capsys, env, "accounts", LEI, "--years", "6")[1]["lines"]
+                   if line["line_item"] == "revenue")["values"]
+    assert revenue["2025"]["source"] == "sec_xbrl"
+
+
+def test_an_esef_fetch_without_a_20f_does_not_need_the_sec_contact(capsys, tmp_path):
+    from datetime import date
+    cache = tmp_path / "data" / "cache"
+    seed_esef_world(cache, fetched_on=date.today().isoformat())  # fresh: nothing is asked
+    seed_gleif(cache, fetched_on=date.today().isoformat())
+    online = {"VALOR_DATA_DIR": str(tmp_path / "data")}  # no VALOR_OFFLINE, no VALOR_SEC_USER_AGENT
+    code, report = run(capsys, online, "fetch", LEI)
+    assert code == 0 and report["company_id"] == f"lei:{LEI}"
+    code, err = run(capsys, online, "fetch", LEI, "--sec", "EJM")
+    assert code == 1 and err["error"] == "config" and "User-Agent" in err["message"]
 ````
 
 En `tests/test_pipeline_cli.py`, sustituye:
@@ -6339,7 +6387,7 @@ por:
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_cli.py tests/test_pipeline_cli.py
 ```
 
-Esperado: `15 failed, 181 passed`; el primer error: `assert (1 == 0)`.
+Esperado: `18 failed, 181 passed`; el primer error: `assert (1 == 0)`.
 
 - [ ] **Step 3: Implementar**
 
@@ -6388,13 +6436,75 @@ from valor.precedence import merge
 En `src/valor/cli.py`, sustituye:
 
 ````python
-
-def _resolve_stored(ctx: Context, ref: str) -> Company:
+from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 ````
 
 por:
 
 ````python
+from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
+from valor.tickers import ticker_key
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    ifrs: ChartMapping | None = None  # IFRS (Plan 5): ESEF reports and SEC 20-F filers
+````
+
+por:
+
+````python
+    ifrs: ChartMapping | None = None  # IFRS (Plan 5): ESEF reports and SEC 20-F filers
+    sec_contact: bool = True  # False: the SEC fetcher reads only its cache (an ESEF-only fetch)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+def build_context(config: Config) -> Context:
+    ua = config.sec_user_agent if config.offline else require_user_agent(config)
+    fetcher = CachedFetcher(config.cache_dir, user_agent=ua, offline=config.offline)
+    chart, mapping = load_us_gaap()
+    return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping,
+                   load_ifrs(chart)[1])
+````
+
+por:
+
+````python
+def build_context(config: Config, *, sec: bool = True) -> Context:
+    """``sec=False`` (``fetch``): the SEC contact is asked for only when the SEC is (``_sec_ready``),
+    so an ESEF company without a 20-F is fetched without it."""
+    chart, mapping = load_us_gaap()
+    if config.offline or sec:
+        ua = config.sec_user_agent if config.offline else require_user_agent(config)
+        fetcher = CachedFetcher(config.cache_dir, user_agent=ua, offline=config.offline)
+    else:
+        fetcher = CachedFetcher(config.cache_dir, user_agent=config.sec_user_agent, offline=True)
+    return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping,
+                   load_ifrs(chart)[1], sec_contact=config.offline or sec)
+
+
+def _sec_ready(ctx: Context) -> None:
+    """Before the SEC is asked: its fetcher with the contact the SEC requires."""
+    if not ctx.sec_contact:
+        ctx.fetcher = CachedFetcher(ctx.config.cache_dir, user_agent=require_user_agent(ctx.config),
+                                    offline=ctx.config.offline)
+        ctx.client, ctx.sec_contact = SecClient(ctx.fetcher), True
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+# ---- helpers ---------------------------------------------------------------------------------
+````
+
+por:
+
+````python
+# ---- helpers ---------------------------------------------------------------------------------
+
 
 def _open_fetcher(ctx: Context) -> CachedFetcher:
     """filings.xbrl.org and GLEIF are asked with their own User-Agent, never the SEC's contact."""
@@ -6441,9 +6551,6 @@ def _documents(ctx: Context, company: Company):
     other = _linked(ctx, company)
     return [*ctx.store.documents(company.company_id),
             *(ctx.store.documents(other.company_id) if other is not None else [])]
-
-
-def _resolve_stored(ctx: Context, ref: str) -> Company:
 ````
 
 En `src/valor/cli.py`, sustituye:
@@ -6577,7 +6684,23 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
     except NotIndexed as exc:
         raise CliError("not_indexed", str(exc), reason=NOT_INDEXED) from exc
     out = report.as_dict()
+    stored = ctx.store.company(report.company_id)
+    kept = (stored.detail or {}).get("sources") if stored and not args.sec else None
+    if kept:  # the link of an earlier fetch: compared again with the 20-F as stored
+        other = ctx.store.company(kept["cross_check"]["company_id"])
+        if other is not None:
+            own, theirs = _own_facts(ctx, stored), ctx.store.facts(other.company_id,
+                                                                   source=Source.SEC_XBRL)
+            _, summary = (merge(own, theirs) if kept["primary"] == Source.ESEF_XBRL.value
+                          else merge(theirs, own))
+            kept = {**kept, "summary": summary}
+            ctx.store.upsert_company(replace(stored, detail={**(stored.detail or {}), "sources": kept}))
+        out["cross_check"] = kept
+        out["notes"] = [*out.get("notes", []),
+                        f"the cross-check {kept['cross_check']['company_id']} of the last fetch is "
+                        "kept as it was stored: `--sec` fetches its 20-F again"]
     if args.sec:
+        _sec_ready(ctx)
         candidate = _resolve_remote(ctx, args.sec)
         sec = fetch_sec(ctx.store, ctx.client, ctx.fetcher, ctx.config.docs_dir, ctx.chart, ctx.mapping,
                         candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)
@@ -6601,10 +6724,17 @@ def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
     if is_isin(code) or is_lei(code):
         _emit(_fetch_esef(ctx, args, code))
         return
+    wanted = ticker_key(args.company)  # an ESEF company is fetched again by the ticker it was given
+    esef = [c for c in ctx.store.companies() if c.lei and c.ticker and ticker_key(c.ticker) == wanted
+            and _source_of(c) == Source.ESEF_XBRL]
+    if len(esef) == 1:
+        _emit(_fetch_esef(ctx, args, esef[0].lei))
+        return
     given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
     if given:
         raise CliError("usage", f"{', '.join(given)} go with an ESEF company: fetch it by its LEI or ISIN "
                                 "(`valor find <name>` lists them)")
+    _sec_ready(ctx)
 ````
 
 En `src/valor/cli.py`, sustituye:
@@ -6784,6 +6914,18 @@ por:
 En `src/valor/cli.py`, sustituye:
 
 ````python
+            ctx = build_context(config)
+````
+
+por:
+
+````python
+            ctx = build_context(config, sec=args.func is not cmd_fetch)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
         return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
 ````
 
@@ -6816,7 +6958,7 @@ USER_AGENT = "valor/0.1 (personal research; ESEF reports)"
 .venv/bin/ruff check -q --extend-exclude .handoff .
 ```
 
-Esperado: `196 passed`; `ruff` sin salida.
+Esperado: `199 passed`; `ruff` sin salida.
 
 - [ ] **Step 5: Filas de mutación** (`p5-14`)
 
@@ -6890,13 +7032,64 @@ old = '        for event in [*detail.get("basis_events", ()), *others.get("basis
 new = '        for event in detail.get("basis_events", ()):'
 tests = ["tests/test_esef_cli.py"]
 note = "the IFRS 16 adoption a 20-F shows before the ESEF years is lost in the analysis"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if len(esef) == 1:'
+new = '    if False:'
+tests = ["tests/test_esef_cli.py"]
+note = "an ESEF company is not fetched again by the ticker it was given"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    kept = (stored.detail or {}).get("sources") if stored and not args.sec else None'
+new = '    kept = None'
+tests = ["tests/test_esef_cli.py"]
+note = "a second fetch without --sec says nothing of the 20-F it keeps"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '            kept = {**kept, "summary": summary}'
+new = '            kept = {**kept}'
+tests = ["tests/test_esef_cli.py"]
+note = "the summary of the kept 20-F is not compared again"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '            ctx = build_context(config, sec=args.func is not cmd_fetch)'
+new = '            ctx = build_context(config)'
+tests = ["tests/test_esef_cli.py"]
+note = "an ESEF fetch without a 20-F asks for the SEC contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if args.sec:
+        _sec_ready(ctx)'''
+new = '''    if args.sec:
+        pass'''
+tests = ["tests/test_esef_cli.py"]
+note = "the 20-F is asked for without the SEC contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    _sec_ready(ctx)
+    candidate = _resolve_remote(ctx, args.company)'''
+new = '''    candidate = _resolve_remote(ctx, args.company)'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "a SEC fetch goes out without the contact the SEC requires"
 ````
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-14
 ```
 
-Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 8, by error 0, unknown 0`.
+Esperado: 14 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 13, by error 1, unknown 0`.
 
 - [ ] **Step 6: Commit**
 
@@ -7521,9 +7714,10 @@ Las pruebas no usan la red (`tests/conftest.py` la bloquea) y la spec pide «Raw
 Decisiones fuera de la spec:
 
 1. **El recorte es por clase, no por el mapeo de hoy** (como el de la SEC): todos los hechos numéricos (también los dimensionales), ninguno de texto (las notas en bloque son casi todo el peso); el paquete conserva su taxonomía y pierde el informe y las imágenes, en un zip reproducible; el informe conserva su texto, el mismo que guardaría `store_document`.
-2. **Nada añadido después de `--as-of`**; **presupuesto de 3 MB por empresa** (`--max-mb`), por encima no se escribe nada; **los términos de uso, tal como se leen ese día**, son obligatorios y quedan en `CAPTURED.txt`, con la SHA-256 de cada xBRL-JSON original.
-3. **Cada informe recortado se vuelve a leer con el lector del motor** y debe dar lo mismo que el original (clase, fin, número de hechos); si no, es un hallazgo y no se congela nada.
-4. **Sin contacto en el User-Agent** (`esef.client.USER_AGENT`).
+2. **`--terms` vacío o con el marcador del ejemplo (`<` o `>`) se rechaza** antes de preguntar nada; **la captura se escribe entera en un directorio temporal junto a la anterior y después se intercambia**: un fallo al escribir o al intercambiar deja la anterior como estaba y ningún resto.
+3. **Nada añadido después de `--as-of`**; **presupuesto de 3 MB por empresa** (`--max-mb`), por encima no se escribe nada; **los términos de uso, tal como se leen ese día**, son obligatorios y quedan en `CAPTURED.txt`, con la SHA-256 de cada xBRL-JSON original.
+4. **Cada informe recortado se vuelve a leer con el lector del motor** y debe dar lo mismo que el original (clase, fin, número de hechos); si no, es un hallazgo y no se congela nada.
+5. **Sin contacto en el User-Agent** (`esef.client.USER_AGENT`).
 
 **Files:**
 - Create: `src/valor/esef/fixtures.py`, `tests/test_capture_esef.py`, `tools/capture_esef.py`
@@ -7533,7 +7727,7 @@ Decisiones fuera de la spec:
 - Consumes: `EsefClient`, `URL_FILINGS`, `choose_reports`, `absolute`, `USER_AGENT` (Tasks 4 y 14); `read_report`; `URL_RECORD`, `URL_ISINS` (Task 6); `seed_cache`, `CachedFetcher`; `documents.html_to_text`; `golden_support.load_tool`.
 - Produces: `esef.fixtures.trim_xbrl_json`, `trim_package`, `trim_report`, `trim_filings`; `tools/capture_esef.py`.
 
-- [ ] **Step 1: Escribir las pruebas, que fallan** (7 funciones de prueba nuevas)
+- [ ] **Step 1: Escribir las pruebas, que fallan** (10 funciones de prueba nuevas)
 
 Fichero `tests/test_capture_esef.py`:
 
@@ -7648,6 +7842,51 @@ def test_the_terms_and_the_as_of_day_are_required(capture, tmp_path):
                         golden_dir=tmp_path) == 1
 
 
+@pytest.mark.parametrize("terms", ["", "   ", "<what the terms of filings.xbrl.org and GLEIF say>"])
+def test_terms_left_empty_or_as_the_placeholder_are_refused(capture, tmp_path, capsys, terms):
+    transport = site()
+    assert capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", terms], transport=transport,
+                        golden_dir=tmp_path, min_interval=0) == 1
+    assert "--terms" in capsys.readouterr().err
+    assert transport.asked == [] and not (tmp_path / "EJEMPLO").exists()
+
+
+def test_a_capture_that_fails_while_writing_keeps_the_previous_one_whole(capture, tmp_path, monkeypatch):
+    old = tmp_path / "EJEMPLO" / "cache"
+    old.mkdir(parents=True)
+    (old / "keep.txt").write_text("previous capture", encoding="utf-8")
+    written = []
+
+    def failing(cache, url, body, fetched_on):
+        if written:
+            raise OSError("disk full")
+        written.append(url)
+        capture_seed(cache, url, body, fetched_on)
+    capture_seed = capture.seed_cache
+    monkeypatch.setattr(capture, "seed_cache", failing)
+    code = capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", TERMS], transport=site(),
+                        golden_dir=tmp_path, min_interval=0)
+    assert code == 1 and [p.name for p in old.iterdir()] == ["keep.txt"]
+    assert sorted(p.name for p in (tmp_path / "EJEMPLO").iterdir()) == ["cache"]  # no half capture
+
+
+def test_a_capture_that_fails_while_swapping_puts_the_previous_one_back(capture, tmp_path, monkeypatch):
+    from pathlib import Path
+    old = tmp_path / "EJEMPLO" / "cache"
+    old.mkdir(parents=True)
+    (old / "keep.txt").write_text("previous capture", encoding="utf-8")
+    rename = Path.rename
+
+    def failing(self, target):
+        if self.name == "cache" and Path(target) == old:  # the new capture into the place of the old
+            raise OSError("device busy")
+        return rename(self, target)
+    monkeypatch.setattr(Path, "rename", failing)
+    code = capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", TERMS], transport=site(),
+                        golden_dir=tmp_path, min_interval=0)
+    assert code == 1 and [p.name for p in old.iterdir()] == ["keep.txt"]
+
+
 def test_trimming_keeps_every_numeric_fact_and_drops_the_text():
     body = big_report(2025)
     trimmed = trim_xbrl_json(body)
@@ -7756,7 +7995,8 @@ xBRL-JSON without its text facts, every package's taxonomy without its report an
 the newest consolidated report, and GLEIF's record and ISINs of the LEI) and
 tests/golden/esef/<NAME>/CAPTURED.txt (date, as-of, what was kept and left out, sizes, the terms as
 read, and the SHA-256 of each original xBRL-JSON). Everything is downloaded, trimmed and read back
-by the engine's own reader before the previous capture is replaced: a failure leaves it as it was.
+by the engine's own reader, and written whole beside the previous capture before it is swapped in:
+a failure leaves it as it was. ``--terms`` left empty or as the placeholder is refused.
 Nothing filed (added to the register) after ``--as-of`` is kept. A capture over ``--max-mb`` is
 refused: trim more, or capture fewer years, never commit a large fixture by accident.
 """
@@ -7796,6 +8036,10 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
     args = parser.parse_args(argv)
     if not _NAME.fullmatch(args.name) or not is_lei(args.lei):
         print("capture_esef: NAME is capitals and digits, LEI a valid LEI", file=sys.stderr)
+        return 1
+    if not args.terms.strip() or "<" in args.terms or ">" in args.terms:
+        print("capture_esef: --terms is what the terms of use say as read today, not left empty "
+              "or as the placeholder", file=sys.stderr)
         return 1
     try:
         date.fromisoformat(args.as_of)
@@ -7854,17 +8098,29 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
               file=sys.stderr)
         return 1
     out = golden_dir / args.name / "cache"
-    if out.exists():
-        shutil.rmtree(out)
-    for url, body in sorted(bodies.items()):
-        seed_cache(out, url, body, args.as_of)
     years = sorted(str(chosen[end].report.fiscal_year) for end in chosen)
-    (out.parent / "CAPTURED.txt").write_text(
-        f"{args.name} (LEI {args.lei}) captured {date.today().isoformat()} as of {args.as_of}: "
-        f"{size} bytes, {len(rows)} filing(s), fiscal years {', '.join(years)}, newest report text "
-        f"{newest.filing_id}, left out: {json.dumps(ignored, ensure_ascii=False)}\n"
-        f"terms as read: {args.terms}\n" + "".join(f"sha256 {h}\n" for h in hashes),
-        encoding="utf-8")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".capture-", dir=out.parent))  # beside it: one rename away
+    try:  # written whole beside the previous capture, then swapped in: a failure leaves it as it was
+        for url, body in sorted(bodies.items()):
+            seed_cache(stage / "cache", url, body, args.as_of)
+        (stage / "CAPTURED.txt").write_text(
+            f"{args.name} (LEI {args.lei}) captured {date.today().isoformat()} as of {args.as_of}: "
+            f"{size} bytes, {len(rows)} filing(s), fiscal years {', '.join(years)}, newest report text "
+            f"{newest.filing_id}, left out: {json.dumps(ignored, ensure_ascii=False)}\n"
+            f"terms as read: {args.terms}\n" + "".join(f"sha256 {h}\n" for h in hashes),
+            encoding="utf-8")
+        if out.exists():
+            out.rename(stage / "previous")
+        (stage / "cache").rename(out)
+        (stage / "CAPTURED.txt").replace(out.parent / "CAPTURED.txt")
+    except OSError as exc:
+        if (stage / "previous").exists() and not out.exists():
+            (stage / "previous").rename(out)
+        print(f"capture_esef: {exc}: the previous capture is kept", file=sys.stderr)
+        return 1
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
     print(f"captured {args.name}: {size} bytes in {out}")
     return 0
 
@@ -7880,7 +8136,7 @@ if __name__ == "__main__":
 .venv/bin/ruff check -q --extend-exclude .handoff .
 ```
 
-Esperado: `7 passed`; `ruff` sin salida.
+Esperado: `12 passed`; `ruff` sin salida.
 
 - [ ] **Step 5: Filas de mutación** (`p5-17`)
 
@@ -7918,13 +8174,46 @@ old = '    lines = html_to_text(body).splitlines()'
 new = '    lines = html_to_text(body).splitlines()[:3]'
 tests = ["tests/test_capture_esef.py"]
 note = "the frozen report loses part of the text a citation is checked against"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '    if not args.terms.strip() or "<" in args.terms or ">" in args.terms:'
+new = '    if not args.terms:'
+tests = ["tests/test_capture_esef.py"]
+note = "terms left blank or as the placeholder are written as read"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''        if (stage / "previous").exists() and not out.exists():
+            (stage / "previous").rename(out)'''
+new = '''        pass'''
+tests = ["tests/test_capture_esef.py"]
+note = "a capture that fails after moving the previous one aside loses it"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''            seed_cache(stage / "cache", url, body, args.as_of)'''
+new = '''            seed_cache(out, url, body, args.as_of)'''
+tests = ["tests/test_capture_esef.py"]
+note = "a capture is written over the previous one, which a failure leaves half replaced"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''        shutil.rmtree(stage, ignore_errors=True)'''
+new = '''        pass'''
+tests = ["tests/test_capture_esef.py"]
+note = "a failed capture leaves its half-written copy beside the fixture"
 ````
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-17
 ```
 
-Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 7, by error 1, unknown 0`.
 
 - [ ] **Step 6: Commit**
 
@@ -7942,16 +8231,19 @@ Decisiones fuera de la spec:
 1. **Una variable aparte, `VALOR_REQUIRE_ESEF_GOLDEN`**, para que la puerta de siempre (`VALOR_REQUIRE_GOLDEN=1`) no falle antes de la captura; tras la Task 21 la puerta usa las dos.
 2. **Ninguna cifra escrita de memoria**: los ingresos son los que la decisión 0002 midió en los propios informes (Inditex 38.632 y 39.864 M EUR, Diageo 27.762 M USD, Unilever 52.479 y 50.503 M EUR); el resto lo comprueba una persona contra el informe publicado, con su página y su fila, y una diferencia es un hallazgo (la regla 15 del Plan 1).
 3. **Lo que la decisión 0002 no estableció no se afirma**: si el registro no da paquetes, las anclas solo tienen que decir por qué; si el 20-F de Diageo está en otra moneda, el contraste solo tiene que decirlo.
-4. **Sin filas de mutación aquí**: estas pruebas se saltan sin datos; las suyas llegan con la Task 21.
+4. **`SOURCES.md` acepta comas de miles** (`27,762`) y una fila de una empresa conocida que no se lee es un error, nunca se salta (`checked(text)`).
+5. **Se mide qué métricas deja sin valor una línea `note_only`** (`measured`: el capex de mantenimiento, el FCF, el EBIT sin arrendamientos, el ROIC con arrendamientos y la cobertura de intereses, en los dos últimos años): con datos, la prueba imprime la tabla que la Task 21 copia a la decisión 0010; leer esas líneas de las notas es del Plan 6.
+6. **La adopción de NIIF 16 de Unilever se exige presente** (`("ifrs16", 2019) in ...`), no como único evento: el 20-F puede mostrar otros.
+7. **Sin filas de mutación aquí**: estas pruebas se saltan sin datos; las suyas llegan con la Task 21.
 
 **Files:**
 - Create: `tests/golden/esef/SOURCES.md`, `tests/test_esef_golden.py`
 
 **Interfaces:**
 - Consumes: `fetch_esef` (Task 11), `fetch_sec(..., ifrs_mapping)` (Task 12), `merge` (Task 13), `load_ifrs`, `load_us_gaap`, `SecClient`, `Store`.
-- Produces: `tests/test_esef_golden.py` (`COMPANIES`, `MIN_CHECKED`, `checked`), `tests/golden/esef/SOURCES.md`.
+- Produces: `tests/test_esef_golden.py` (`COMPANIES`, `MIN_CHECKED`, `checked(text=None)`, `MEASURED`, `measured(g, years)`), `tests/golden/esef/SOURCES.md`.
 
-- [ ] **Step 1: Escribir las pruebas, que fallan** (12 funciones de prueba nuevas)
+- [ ] **Step 1: Escribir las pruebas, que fallan** (15 funciones de prueba nuevas)
 
 Fichero `tests/golden/esef/SOURCES.md`:
 
@@ -7963,7 +8255,9 @@ the company's published annual report (the PDF on its investor-relations site or
 officially appointed mechanism), with the page and the printed row it was read in. Filled in by the
 person who ran the capture (Plan 5, Task 21); a row is never edited to make the engine pass: a
 difference is a finding. Values in millions of the reporting currency, as printed (a cost or an
-outflow with its sign as the engine stores it: negative for a payment).
+outflow with its sign as the engine stores it: negative for a payment), with a point for decimals and,
+if wanted, commas between thousands (`27,762`); a row of a known company that does not read fails the
+tests, it is never skipped.
 
 | Company | Line | FY | Value | Report | Page | Printed row |
 |---|---|---|---|---|---|---|
@@ -7997,6 +8291,8 @@ from pathlib import Path
 
 import pytest
 
+from valor.analysis import YEARLY
+from valor.calc import Grid
 from valor.chart import load_ifrs, load_us_gaap
 from valor.esef.client import EsefClient
 from valor.esef.pipeline import fetch_esef
@@ -8137,7 +8433,7 @@ def test_unilevers_20f_shows_the_ifrs_16_adoption_in_2019(tmp_path):
               ifrs_mapping=load_ifrs()[1])
     company = store.company("UL")
     assert company.accounting_standard == "ifrs-full"
-    assert [(e["id"], e["first_fiscal_year"]) for e in company.detail["basis_events"]] == [("ifrs16", 2019)]
+    assert ("ifrs16", 2019) in [(e["id"], e["first_fiscal_year"]) for e in company.detail["basis_events"]]
 
 
 def _cik(fetcher: CachedFetcher, ticker: str) -> str:
@@ -8145,16 +8441,38 @@ def _cik(fetcher: CachedFetcher, ticker: str) -> str:
     return match.cik
 
 
-ROW = re.compile(r"^\| (?P<company>[A-Z]+) \| (?P<line>[a-z_]+) \| (?P<fy>\d{4}) \| (?P<value>-?[\d.]+) \|")
+# A value as printed: digits, a point for decimals and, optionally, commas between thousands.
+ROW = re.compile(r"^\| (?P<company>[A-Z]+) \| (?P<line>[a-z_]+) \| (?P<fy>\d{4}) \| "
+                 r"(?P<value>-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?) \|")
 
 
-def checked() -> dict[str, list[tuple[str, int, Decimal]]]:
+def checked(text: str | None = None) -> dict[str, list[tuple[str, int, Decimal]]]:
+    """The hand-checked rows; a row of a known company that does not read is an error, never skipped."""
     out: dict[str, list[tuple[str, int, Decimal]]] = {}
-    for line in SOURCES.read_text(encoding="utf-8").splitlines():
+    for line in (SOURCES.read_text(encoding="utf-8") if text is None else text).splitlines():
         m = ROW.match(line)
         if m:
-            out.setdefault(m["company"], []).append((m["line"], int(m["fy"]), Decimal(m["value"])))
+            value = Decimal(m["value"].replace(",", ""))
+            out.setdefault(m["company"], []).append((m["line"], int(m["fy"]), value))
+        elif any(line.startswith(f"| {name} |") for name in COMPANIES):
+            raise ValueError(f"a row of SOURCES.md that does not read: {line!r}")
     return out
+
+
+# The metrics a line given only in the notes (note_only) can leave unknown (Plan 5, Task 21 records
+# what these measure in decision 0010; reading the notes is Plan 6).
+MEASURED = [("cash", "maintenance_capex"), ("cash", "fcf"), ("solidity", "ebit_without_leases"),
+            ("returns", "roic_with_leases"), ("solidity", "interest_cover")]
+
+
+def measured(g: Grid, years: list[int]) -> list[tuple[str, int, str]]:
+    """Each measured metric of each year: its value, or why it is unknown."""
+    rows = []
+    for group, name in MEASURED:
+        for y in years:
+            val = YEARLY[group][name](g, y)
+            rows.append((name, y, str(val.value) if val.value is not None else f"unknown: {val.reason}"))
+    return rows
 
 
 def test_the_hand_checked_figures_are_the_engines(world):
@@ -8170,6 +8488,35 @@ def test_the_hand_checked_figures_are_the_engines(world):
 def test_the_sources_file_reads_its_rows():
     text = "| INDITEX | revenue | 2025 | 39864 | x | 12 | Ventas |\n| a | b |\n"
     assert [ROW.match(t) is not None for t in text.splitlines()] == [True, False]
+
+
+def test_the_sources_file_reads_thousands_and_refuses_a_row_it_cannot_read():
+    text = ("| DIAGEO | revenue | 2026 | 27,762 | x | 3 | Net sales |\n"
+            "| DIAGEO | cfo | 2026 | -1,234.5 | x | 9 | |\n")
+    assert checked(text) == {"DIAGEO": [("revenue", 2026, Decimal("27762")),
+                                        ("cfo", 2026, Decimal("-1234.5"))]}
+    with pytest.raises(ValueError, match="does not read"):
+        checked("| INDITEX | revenue | 2025 | 39.864,0 | x | 12 | Ventas |\n")
+
+
+def test_the_measure_names_the_note_only_line_that_leaves_a_metric_unknown():
+    from metric_support import C, grid
+    g = grid({"revenue": [1000, 1000], "cfo": [400, 400], "capex_ppe": [-100, -100],
+              "ppe_net": [500, 500], "dep_ppe": [C(None, reason="note_only")] * 2,
+              "ebit": [100, 100], "interest_expense_debt": [C(None, reason="note_only")] * 2},
+             years=[2024, 2025])
+    rows = {(name, y): text for name, y, text in measured(g, [2024, 2025])}
+    assert len(rows) == 2 * len(MEASURED)
+    assert rows[("fcf", 2025)] == "unknown: missing_input:dep_ppe@2025(note_only)"
+    assert rows[("interest_cover", 2025)] == "unknown: missing_input:interest_expense_debt@2025(note_only)"
+
+
+def test_the_metrics_a_note_only_line_leaves_unknown_are_measured(world):
+    g = Grid(world.facts.values(), world.company.detail.get("basis_events", ()))
+    rows = measured(g, g.years[-2:])
+    name = next(k for k, v in COMPANIES.items() if v is world.spec)
+    print("\n".join(f"| {name} | {metric} | {y} | {text} |" for metric, y, text in rows))  # for 0010
+    assert "unknown: None" not in [text for *_, text in rows]  # an unknown always says why
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -8178,7 +8525,7 @@ def test_the_sources_file_reads_its_rows():
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_golden.py
 ```
 
-Esperado: `1 passed, 31 skipped`.
+Esperado: `3 passed, 34 skipped`: sin los datos de la Task 21 las pruebas doradas se saltan; pasan las tres que no los necesitan (el formato de `SOURCES.md`, sus comas de miles y la medida de las métricas). Esas dos últimas se comprobaron en rojo contra los ayudantes de la versión revisada del plan (`checked()` sin texto y sin `measured`): `2 failed, 1 passed, 34 skipped`. Con `VALOR_REQUIRE_ESEF_GOLDEN=1`, fallan las de los datos.
 
 - [ ] **Step 3: Ejecutar y ver que pasan**
 
@@ -8187,7 +8534,7 @@ Esperado: `1 passed, 31 skipped`.
 .venv/bin/ruff check -q --extend-exclude .handoff .
 ```
 
-Esperado: `1 passed, 31 skipped`; `ruff` sin salida.
+Esperado: `3 passed, 34 skipped`; `ruff` sin salida.
 
 - [ ] **Step 4: Commit**
 
@@ -8202,9 +8549,10 @@ La skill solo nombra lo que `contract.toml` lista, y una prueba compara el contr
 
 Decisiones fuera de la spec:
 
-1. **El contrato se prueba también sobre una empresa ESEF**: la prueba del contrato corre `find`, `fetch --sec` y `gaps` sobre el mundo inventado de las Tasks 11 y 14, para que cada campo que la skill lee exista en una respuesta real.
-2. **La versión del contrato pasa a `2026.5`.**
-3. **La plantilla ya pega `identity`** (Task 16); aquí no cambia.
+1. **Volver a bajar una empresa ESEF**: la skill dice que se hace por su LEI o por el `--ticker` con que se bajó, y que el motor conserva el ticker, el ISIN y el enlace al 20-F (una prueba fija la frase y una mutación la vigila).
+2. **El contrato se prueba también sobre una empresa ESEF**: la prueba del contrato corre `find`, `fetch --sec` y `gaps` sobre el mundo inventado de las Tasks 11 y 14, para que cada campo que la skill lee exista en una respuesta real.
+3. **La versión del contrato pasa a `2026.5`.**
+4. **La plantilla ya pega `identity`** (Task 16); aquí no cambia.
 
 **Files:**
 - Modify: `plugin/skills/value-analyst/SKILL.md`, `plugin/skills/value-analyst/contract.toml`, `plugin/skills/value-analyst/references/research.md`, `tests/test_skill_contract.py`, `tests/test_skill_template.py`, `tools/mutations.toml`
@@ -8213,7 +8561,7 @@ Decisiones fuera de la spec:
 - Consumes: `plugin/skills/value-analyst/SKILL.md`, `contract.toml`, `references/research.md`; `tests/test_skill_contract.py` (`answers`, `ask`), `tests/test_skill_template.py`; el mundo de `tests/esef_support.py`.
 - Produces: la skill y su contrato para ESEF.
 
-- [ ] **Step 1: Escribir las pruebas, que fallan** (0 funciones de prueba nuevas)
+- [ ] **Step 1: Escribir las pruebas, que fallan** (1 funciones de prueba nuevas)
 
 En `tests/test_skill_contract.py`, sustituye:
 
@@ -8243,6 +8591,27 @@ por:
     text = data / "documents" / "policy.txt"
 ````
 
+En `tests/test_skill_contract.py`, sustituye:
+
+````python
+    assert FILING  # the frozen filing the delivered note cites
+````
+
+por:
+
+````python
+    assert FILING  # the frozen filing the delivered note cites
+
+
+def test_the_skill_says_how_an_esef_company_is_fetched_again():
+    """By its LEI or the ``--ticker`` it was first given (Plan 5): the engine keeps what it was given."""
+    prose = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+    assert "never by a ticker" not in prose
+    assert ("fetch it again by its LEI or by the `--ticker` it was first given: the ticker, the ISIN and "
+            "the link to the 20-F are kept") in prose
+    assert prose.count("(an ESEF filer: its LEI or that ticker)") == 2
+````
+
 En `tests/test_skill_template.py`, sustituye:
 
 ````python
@@ -8261,7 +8630,7 @@ por:
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_skill_contract.py tests/test_skill_template.py
 ```
 
-Esperado: `1 failed, 23 passed`; el primer error: `AssertionError: officially appointed mechanism`.
+Esperado: `2 failed, 23 passed`; el primer error: `AssertionError: assert 'fetch it again by its LEI or by the `--ticker` it was first given: the ticker, the ISIN and the link to the 20-F are kept' in '--- name: value-analyst description: Analyse a listed non-financial company with value-investing criteria (Lynch, Gra...r skip a step of the full workflow to save time, and never shorten the report: only the summary is bound to two pages.'`.
 
 - [ ] **Step 3: Implementar**
 
@@ -8302,11 +8671,13 @@ por:
      `out_of_scope` (exit code 3), stop and say why: financial companies are out of phase 1 (for an ESEF
      filer `fetch` says it from the bank, insurer or property elements of its own statements).
 2. **Fetch twelve years.** `valor fetch <TICKER> --years 12` for an SEC registrant. For an ESEF filer
-   `valor fetch <LEI> --years 12 --ticker <exchange ticker>` (by its LEI or one of its ISINs, never by a
-   ticker; `--ticker` only names the note, `--isin` records the ISIN of the share and GLEIF must link it to
-   the LEI, else `isin_not_of_lei`). If the same company files a 20-F, add `--sec <TICKER>`: the 20-F is the
-   cross-check of the ESEF years and gives the years before them; the primary source is the ESEF report of
-   the home listing unless the primary listing is in the US (`--primary sec`, and the Ficha says why). An
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker>` the first time (by its LEI or one of its
+   ISINs; `--ticker` names the note, `--isin` records the ISIN of the share and GLEIF must link it to the
+   LEI, else `isin_not_of_lei`); after that, fetch it again by its LEI or by the `--ticker` it was first
+   given: the ticker, the ISIN and the link to the 20-F are kept (`--sec` fetches the 20-F again). If the
+   same company files a 20-F, add `--sec <TICKER>`: the 20-F is the cross-check of the ESEF years and gives
+   the years before them; the primary source is the ESEF report of the home listing unless the primary
+   listing is in the US (`--primary sec`, and the Ficha says why). An
    ESEF answer also has `reports` (the report used for each fiscal year, its twins and how many figures
    they disagree on: each such figure is a conflict), `ignored` (parent-only or untagged reports, never
    used) and, with `--sec`, `cross_check`: `cross_check.summary.conflicts` are figures the two sources give
@@ -8320,13 +8691,15 @@ por:
 En `plugin/skills/value-analyst/SKILL.md`, sustituye:
 
 ````markdown
-     it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.
+   - If the evidence says the concept *is* a chart line on the same basis, apply `valor override <TICKER>
+     <concept> <line_item> --from <date> --to <date> --reason "<label, definition, evidence>"` (with
+     `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
+     `valor fetch <TICKER>` again. If the evidence is not enough, leave the gap: it is «no lo sé».
 ````
 
 por:
 
 ````markdown
-     it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.
      An ESEF extension brings them in `unmapped_extensions[].detail.label` and
      `unmapped_extensions[].detail.definition`, with its `unmapped_extensions[].detail.anchors` (each an IFRS
      element in `unmapped_extensions[].detail.anchors[].concept` and its `unmapped_extensions[].detail.anchors[].relation`,
@@ -8335,6 +8708,11 @@ por:
      narrower than `ifrs-full:Revenue` is revenue on another basis: `valor override ... --semantic`).
    - In ESEF years a line the report gives only in its notes is `note_only` (the notes are text, not
      figures): it is not a gap you can close with an override; say in «Lo que no sé» which lines and why.
+   - If the evidence says the concept *is* a chart line on the same basis, apply `valor override <TICKER>
+     <concept> <line_item> --from <date> --to <date> --reason "<label, definition, evidence>"` (with
+     `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
+     `valor fetch <TICKER>` again (an ESEF filer: its LEI or that ticker). If the evidence is not enough,
+     leave the gap: it is «no lo sé».
 ````
 
 En `plugin/skills/value-analyst/SKILL.md`, sustituye:
@@ -8344,6 +8722,8 @@ En `plugin/skills/value-analyst/SKILL.md`, sustituye:
      `reading_quote_standard`, `reading_quote_method`, `reading_filing_year`, `reading_unknown_document`,
      `reading_exists`, `citation_quote_not_found`, `citation_quote_elsewhere` or `citation_quote_too_short`:
      fix what it says, never loosen the quotation to make it pass.
+   - Every override and every reading will be a mandatory question of the interrogation. To take one back:
+     `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch <TICKER>` again.
 ````
 
 por:
@@ -8356,6 +8736,9 @@ por:
      `reading_unknown_document`, `reading_exists`, `reading_wrong_standard` (the event is not of the
      company's standard), `citation_quote_not_found`, `citation_quote_elsewhere` or
      `citation_quote_too_short`: fix what it says, never loosen the quotation to make it pass.
+   - Every override and every reading will be a mandatory question of the interrogation. To take one back:
+     `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch <TICKER>` again
+     (an ESEF filer: its LEI or that ticker).
 ````
 
 En `plugin/skills/value-analyst/SKILL.md`, sustituye:
@@ -8456,7 +8839,7 @@ CNMV «operaciones de directivos», AMF BDIF, FCA RNS) and of major holdings, al
 .venv/bin/ruff check -q --extend-exclude .handoff .
 ```
 
-Esperado: `24 passed`; `ruff` sin salida.
+Esperado: `25 passed`; `ruff` sin salida.
 
 - [ ] **Step 5: Filas de mutación** (`p5-19`)
 
@@ -8474,8 +8857,8 @@ note = "the skill reads the LEI of a candidate the contract does not list"
 [[mutation]]
 task = "p5-19"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = 'the same company files a 20-F, add `--sec <TICKER>`:'
-new = 'the same company files a 20-F, add `--cross-check <TICKER>`:'
+old = 'same company files a 20-F, add `--sec <TICKER>`:'
+new = 'same company files a 20-F, add `--cross-check <TICKER>`:'
 tests = ["tests/test_skill_contract.py"]
 note = "the skill passes an option fetch does not have"
 
@@ -8498,13 +8881,22 @@ the corporate governance and remuneration reports (often separate documents at t
 register:'''
 tests = ["tests/test_skill_template.py"]
 note = "the research guide no longer sends the skill to the officially appointed mechanism"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''   LEI, else `isin_not_of_lei`); after that, fetch it again by its LEI or by the `--ticker` it was first
+   given: the ticker, the ISIN and the link to the 20-F are kept'''
+new = '''   LEI, else `isin_not_of_lei`); never fetch it by a ticker'''
+tests = ["tests/test_skill_contract.py"]
+note = "the skill tells Claude an ESEF company is never fetched again by its ticker"
 ````
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-19
 ```
 
-Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 5, by error 0, unknown 0`.
 
 - [ ] **Step 6: Commit**
 
@@ -8559,7 +8951,7 @@ por:
 
 ````markdown
 and the network. Plan 5 is done (engine and skill): ESEF/UKSEF from filings.xbrl.org (`valor find`
-and `valor fetch` by LEI or ISIN), the IFRS mapping (also for SEC 20-F filers), GLEIF, a 20-F as the
+and `valor fetch` by LEI or ISIN, again also by the `--ticker` it was given), the IFRS mapping (also for SEC 20-F filers), GLEIF, a 20-F as the
 cross-check of an ESEF company (`--sec`, `--primary`), IFRS 16 from the tags and IFRS 15/9 as readings,
 financial companies told by their own statements, and the Ficha's `identity` table; see
 `docs/decisions/0010-esef-ifrs.md`. Its frozen real data are its Task 21, on a machine with the
@@ -8582,10 +8974,16 @@ every figure traceable to its fact and document, missing rather than invented?
 ## Decision
 
 - **One report per fiscal year** from filings.xbrl.org (`valor.esef`): the year is the report's own
-  (the latest end among durations of 300 days or more, decision 0002), labelled minus one when it ends in
-  January to March; the highest re-submission number wins, then the latest upload; the other filings of
-  the year are twins compared on every `ifrs-full` figure (as `Decimal`), and a disagreement is a conflict
-  with both values. A report that tags no balance sheet is parent-only or untagged and is left out, said.
+  (the latest end among durations of 300 to 400 days, decision 0002: a cumulative period of several
+  years is not an annual one), labelled minus one when it ends in January to March; the highest
+  re-submission number wins, then the latest upload; the other filings of the year are twins compared on
+  every `ifrs-full` figure (as `Decimal`), and a disagreement is a conflict with both values. A report
+  that tags no balance sheet is untagged, and one whose figures carry the separate member of the
+  consolidated-and-separate axis (`ifrs-full`, whatever prefix the report gives the namespace) is
+  parent-only: both are left out, said. **Limit**: this is a heuristic. A parent-only report that tags a
+  balance sheet without that axis is read as consolidated; Task 21 checks, on the three real filings,
+  that the report chosen each year is the group's (its revenue is the next report's comparative). The
+  register's `error_count` is kept for information only: it plays no part in the choice.
   An ESEF report ranks by its fiscal end (`RawFact.filed`), never by its upload day: a language version
   added years later must not supersede the comparatives of later reports.
 - **The IFRS mapping is a second table on the same chart** (`mapping_ifrs.toml`, version 2026.5), used
@@ -8610,7 +9008,16 @@ every figure traceable to its fact and document, missing rather than invented?
 - **GLEIF** resolves an ISIN to its LEI and names an LEI; an ISIN given for an LEI must be one GLEIF links
   to it. The Ficha's engine table `identity` gives the standard, LEI, ISIN, CIK, the sources and their
   comparison.
-- **filings.xbrl.org and GLEIF get their own User-Agent**, never the SEC contact address.
+- **filings.xbrl.org and GLEIF get their own User-Agent**, never the SEC contact address; an ESEF fetch
+  without `--sec` does not need the SEC contact at all.
+- **A second fetch keeps what the first was given**: an ESEF company is fetched again by its LEI or by the
+  `--ticker` it was given, and keeps its ticker, ISIN and link to the 20-F, compared again with the 20-F
+  as stored (`--sec` fetches the 20-F again). The two sources' years are paired by their period end,
+  never by their label (a March year end that one source labels one year later).
+- **Limits kept as they are** (Plan 5, «Lo que este plan deja fuera»): a non-SEC company read as
+  financial by its elements has no override (Josemi decides); an SEC filer that tags both `us-gaap` and
+  `ifrs-full` is read as US GAAP; the summary of a two-source company is computed again by an ESEF fetch,
+  not by a fetch of its 20-F alone.
 
 ## Frozen data
 
@@ -8621,12 +9028,22 @@ layout of the XHTML are dropped; the budget is 3 MB a company. The terms of use 
 the day, are written in each `CAPTURED.txt`. The figures the golden tests assert are checked by hand
 against the published annual reports in `tests/golden/esef/SOURCES.md`.
 
+## What the note-only lines leave unknown
+
+A depreciation of PP&E (`dep_ppe`) or a lease interest given only in the notes is `note_only`, and the
+metrics that need it are unknown in those years, said with that reason, never computed without it: the
+maintenance capex and so the FCF, the EBIT without leases, the ROIC with leases and the interest cover.
+Task 21 records here, for Inditex, Diageo and Unilever and their two latest years, which of them are
+known and which unknown and why (the table `test_the_metrics_a_note_only_line_leaves_unknown_are_measured`
+prints). Reading those lines from the notes is Plan 6.
+
 ## Changes in later plans
 
 - Plan 6 (PDF): the note-only lines of ESEF years and the years before ESEF come from the PDF annual
   report through its checks; check 3 (ESEF overlap) reads the comparative of the first ESEF report.
-- Plan 7: Pluxee by this path (its fixtures are captured there, never here); the shares outstanding and the
-  quote of a European share (no cover count in ESEF; Alpha Vantage gives US symbols only).
+- Plan 7: the first real European analysis by this path (its fixtures are captured there, never here); the
+  shares outstanding and the quote of a European share (no cover count in ESEF; Alpha Vantage gives US
+  symbols only).
 - The scan of the XBRL instance of SEC filings before inline XBRL stays a gap (`no_inline_xbrl`).
 ````
 
