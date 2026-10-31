@@ -128,10 +128,16 @@ class EsefClient:
 
     def _pages(self, url: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
-        for _ in range(MAX_PAGES):
-            got = self.fetcher.get(url)  # a list goes stale after 7 days
+        for number in range(MAX_PAGES):
             try:
-                data = json.loads(got.body)
+                data = self.fetcher.get_json(url)  # a list goes stale after 7 days; non-JSON is evicted
+            except FetchError as exc:
+                if number == 0 and "not valid JSON" not in str(exc):
+                    raise  # the caller tells a first page the register does not know (404) apart
+                # a later page must never end the list quietly with the pages read so far; and a
+                # body that is not JSON is unreadable (and was evicted from the cache)
+                raise ClientError("esef_unreadable", f"{url}: {exc}") from exc
+            try:
                 page = data["data"]
                 if not isinstance(page, list):
                     raise TypeError("data is not a list")
@@ -195,6 +201,7 @@ def choose_reports(read: Iterable[tuple[FilingRow, EsefReport]], lei: str
             years.setdefault(report.fiscal_end, []).append((row, report))
     chosen: dict[date, YearChoice] = {}
     for end, group in sorted(years.items()):
+        # date_added is compared as text: it relies on the register's ISO format (YYYY-MM-DD HH:MM:SS)
         group.sort(key=lambda pair: (pair[0].variant, pair[0].date_added, pair[0].filing_id))
         row, report = group[-1]
         choice = YearChoice(row, report)

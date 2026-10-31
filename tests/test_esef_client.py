@@ -192,3 +192,30 @@ def test_parent_only_untagged_and_other_entity_reports_are_left_out_with_why():
     assert chosen[end].row.variant == 0 and chosen[end].twins == []
     assert ignored == [{"filing": parent[0].filing_id, "why": "parent_only"},
                        {"filing": stranger[0].filing_id, "why": "other_entity:529900OTRAENTIDAD094"}]
+
+
+def test_a_failed_page_after_the_first_is_an_error_never_the_pages_read_so_far(tmp_path):
+    first, second = URL_FILINGS.format(lei=LEI), BASE + "/api/entities/x/filings?page=2"
+    body = page([filing_item(date(2025, 12, 31))], "/api/entities/x/filings?page=2")
+    with pytest.raises(ClientError) as caught:  # 404 on page 2
+        client(tmp_path / "a", Site({first: body})).filings(LEI)
+    assert caught.value.code == "esef_unreadable" and "page=2" in str(caught.value)
+
+    def broken(url, headers):
+        return (200, body) if url == first else (500, b"")
+
+    with pytest.raises(ClientError) as caught:  # any other failure on page 2
+        client(tmp_path / "b", broken).filings(LEI)
+    assert caught.value.code == "esef_unreadable"
+    assert second in str(caught.value)
+
+
+def test_a_200_that_is_not_json_is_an_unreadable_page_and_does_not_stay_cached(tmp_path):
+    url = URL_FILINGS.format(lei=LEI)
+    site = Site({url: b"<html>maintenance</html>"})
+    with pytest.raises(ClientError) as caught:
+        client(tmp_path, site).filings(LEI)
+    assert caught.value.code == "esef_unreadable"
+    site.pages[url] = page([filing_item(date(2025, 12, 31))])
+    assert len(client(tmp_path, site).filings(LEI)) == 1  # fetched again, not served from the cache
+    assert site.asked.count(url) == 2

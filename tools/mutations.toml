@@ -15716,3 +15716,21 @@ old = "        except (ValueError, KeyError, InvalidOperation, OverflowError) as
 new = "        except (ValueError, KeyError, InvalidOperation) as exc:"
 tests = ["tests/test_esef_report.py"]
 note = "a period before the calendar overflows instead of being an unreadable fact"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '''                raise ClientError("esef_unreadable", f"{url}: {exc}") from exc
+            try:'''
+new = '''                return items
+            try:'''
+tests = ["tests/test_esef_client.py"]
+note = "a failed page after the first ends the list quietly with the pages read so far"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '                if number == 0 and "not valid JSON" not in str(exc):'
+new = '                if "not valid JSON" not in str(exc):'
+tests = ["tests/test_esef_client.py"]
+note = "a 404 on a later page is read as an entity the register does not know: nothing indexed"
