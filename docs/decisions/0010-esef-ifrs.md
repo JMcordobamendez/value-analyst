@@ -165,14 +165,28 @@ VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 .venv/bin/python -m pytest -q
 
 Expected: no `failed`, ruff with no output.
 
-**5. The mutation rows `p5-21`.** Append to `tools/mutations.toml`, after a blank line, two
-`[[mutation]]` rows with `task = "p5-21"` and `tests = ["tests/test_esef_golden.py"]`:
-(a) `file = "src/valor/data/mapping_ifrs.toml"`, `old` = the `candidates = [{ concept = "Revenue" }, {
-concept = "RevenueFromContractsWithCustomers", judgement = true }]` line of the revenue, `new` = the
-same with only the `RevenueFromContractsWithCustomers` candidate (the revenue of the real reports is
-read from the IFRS 15 breakdown, not the face line); (b) `file = "src/valor/esef/report.py"`,
-`old = "    return end.year - 1 if end.month <= 3 else end.year"`, `new = "    return end.year"`
-(Inditex's real years are labelled one year late). Each `old` must occur exactly once in its file (it
+**5. The mutation rows `p5-21`.** Append these two rows, verbatim, to the end of
+`tools/mutations.toml`, after a blank line:
+
+```toml
+[[mutation]]
+task = "p5-21"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+new = 'candidates = [{ concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+tests = ["tests/test_esef_golden.py"]
+note = "the revenue of the real ESEF reports is read from the IFRS 15 breakdown, not the face line"
+
+[[mutation]]
+task = "p5-21"
+file = "src/valor/esef/report.py"
+old = "    return end.year - 1 if end.month <= 3 else end.year"
+new = "    return end.year"
+tests = ["tests/test_esef_golden.py"]
+note = "Inditex's real years are labelled one year late"
+```
+
+Each `old` must occur exactly once in its file (it
 does today). Then:
 
 ```bash
