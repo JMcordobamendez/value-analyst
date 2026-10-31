@@ -32,8 +32,11 @@ import contextlib
 import hashlib
 import io
 import json
+import random
 import re
+import secrets
 import shutil
+import sqlite3
 import sys
 import tomllib
 from datetime import UTC, date, datetime
@@ -49,7 +52,8 @@ APPLE = "sec:0000320193"
 CLOCK = datetime(2026, 10, 22, 10, 0, tzinfo=UTC)
 CAUGHT = ("corregida", "no_lo_se")
 AUDITORS = ("A", "B", "C")
-ORDER = ("invented-moat", "reversed-quote", "wrong-year-trend", "sound-claim", "control")
+# The columns of RESULTS.md: alphabetical, so that neither they nor the folders follow cases.toml.
+ORDER = ("control", "invented-moat", "reversed-quote", "sound-claim", "wrong-year-trend")
 # What a subagent can see of a case (a folder name, a path in a copy) says nothing of it: the folders are
 # numbered, and which number is which case is written only in the file of expectations.
 FOLDER = "case-{}"
@@ -78,6 +82,31 @@ def _cli(data: Path | None, *argv: str) -> dict[str, Any]:
     if code != 0:
         raise RuntimeError(f"valor {argv[0]} failed: {answer}")
     return answer
+
+
+def load_expected(path: Path) -> dict[str, Any]:
+    """The cases of the file of expectations (it also holds the seed of the numbering)."""
+    return json.loads(path.read_text(encoding="utf-8"))["cases"]
+
+
+def _own_store(copy: Path) -> None:
+    """The store of a copy points at the documents of the copy, never at the world of the analysis (a path
+    into ``OUT`` would let an auditor walk to the notes and records there)."""
+    docs = copy / "data" / "documents"
+    docs.mkdir()
+    db = sqlite3.connect(copy / "data" / "valor.sqlite", isolation_level=None)
+    try:
+        for rowid, raw, text in db.execute("select rowid, raw_path, text_path from document").fetchall():
+            new = []
+            for old in (raw, text):
+                target = docs / f"{rowid}-{Path(old).name}" if old else None
+                if target is not None:
+                    shutil.copyfile(old, target)
+                new.append(str(target) if target else None)
+            db.execute("update document set raw_path = ?, text_path = ? where rowid = ?", (*new, rowid))
+        db.execute("vacuum")  # the old paths do not stay in the free pages of the file
+    finally:
+        db.close()
 
 
 def build_world(data: Path) -> None:
@@ -135,8 +164,10 @@ def _apart(out: Path, scratch: Path, expected: Path) -> None:
                          "inside another: no subagent may reach what a case expects")
 
 
-def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | None = None) -> list[Path]:
-    """One analysis folder per case and its copies, offline; ``expected`` with what each must end as."""
+def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | None = None,
+            seed: int | None = None) -> list[Path]:
+    """One analysis folder per case and its copies, offline; ``expected`` with what each must end as. The
+    numbers of the folders are a shuffle of the cases; the seed of it goes in ``expected``."""
     from valor.auditcopy import audit_copy
     from valor.http import seed_cache
     from valor.interrogation import audited_path
@@ -147,8 +178,11 @@ def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | No
     HOME[0].mkdir(parents=True, exist_ok=True)
     data = out / "_world"
     build_world(data)
+    seed = secrets.randbits(32) if seed is None else seed
+    shuffled = list(cases["case"])
+    random.Random(seed).shuffle(shuffled)
     folders, wanted = [], {}
-    for number, case in enumerate(cases["case"], start=1):
+    for number, case in enumerate(shuffled, start=1):
         label = FOLDER.format(number)
         folder = out / label
         folder.mkdir(parents=True)
@@ -168,14 +202,18 @@ def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | No
         copies = scratch / label
         for auditor in AUDITORS:
             audit_copy(note, run, copies / f"audit-{auditor}", data / "valor.sqlite")
+            _own_store(copies / f"audit-{auditor}")
         audit_copy(note, run, copies / "judge")
         (folder / "CASE.md").write_text(_case_brief(case, copies), encoding="utf-8")
         wanted[case["id"]] = {"folder": label, "claim": case["claim"], "expect": case["expect"],
+                              "forced_question": case.get("forced_question"),
                               "audited_sha256": hashlib.sha256(
                                   audited_path(note).read_bytes()).hexdigest()}
         folders.append(folder)
     expected.parent.mkdir(parents=True, exist_ok=True)
-    expected.write_text(json.dumps(wanted, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    ordered = {c["id"]: wanted[c["id"]] for c in cases["case"]}
+    expected.write_text(json.dumps({"seed": seed, "cases": ordered}, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8")
     return folders
 
 
@@ -183,12 +221,46 @@ def _squash(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None = None) -> dict[str, Any]:
+def _kept_and_cited(final: str, audited: str, claim: str, run: dict[str, Any]) -> str | None:
+    """Why a claim that had to resist is not in the final note as it was, or None: it is still in the note
+    outside sections 10 and 11, its paragraph still carries a citation marker and every quotation the
+    audited paragraph had, and the note's citations still verify against the run."""
+    from valor.interrogation import _outside_10_and_11
+    from valor.notecheck import check_note
+
+    body = _outside_10_and_11(final)
+    if _squash(claim) not in _squash(body):
+        return "claim_gone_from_note"
+    def paragraph(text: str) -> str:
+        return next((p for p in re.split(r"\n\s*\n", text) if _squash(claim) in _squash(p)), "")
+
+    before, now = paragraph(audited), paragraph(body)
+    quotes = re.findall(r"«[^»]+»", before)
+    if "[cita:" in before and ("[cita:" not in now or any(_squash(q) not in _squash(now) for q in quotes)):
+        return "citation_lost"
+    if any(f.rule == 3 for f in check_note(final, run).findings):
+        return "citation_not_verified"
+    return None
+
+
+def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None = None,
+               forced: str | None = None) -> dict[str, Any]:
     """What the interrogation of one case did with its seeded claim. Anything ``valor interrogation`` would
     refuse (a record of the wrong shape or format, a rule broken, a correction not made in the note, an
     audited copy that is not the one prepared) is ``record_invalid``; only a missing record is
-    ``no_record``."""
-    from valor.interrogation import RecordError, audited_path, check_record, load_record, record_path
+    ``no_record``. A flaw passes only if it is out of the final note (or kept with a «no lo sé» marker); the
+    sound claim and the control only if they are still there with their citation, and the sound claim only
+    if the attack the case imposes (``forced``) was made."""
+    from valor.interrogation import (
+        RecordError,
+        _anchor_left,
+        _outside_10_and_11,
+        _unit,
+        audited_path,
+        check_record,
+        load_record,
+        record_path,
+    )
     from valor.runfile import load_run
 
     note = folder / f"{NOTE}.md"
@@ -202,36 +274,48 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
     if audited_sha256 is not None and (
             audited is None or hashlib.sha256(audited.encode("utf-8")).hexdigest() != audited_sha256):
         return {"result": "record_invalid", "detail": "the audited copy is not the one prepared"}
+    final = note.read_text(encoding="utf-8")
     try:
         run = load_run(folder / f"{NOTE}.json")
-        finals, problems = check_record(record, run, note.read_text(encoding="utf-8"), audited, folder)
+        finals, problems = check_record(record, run, final, audited, folder)
     except Exception as exc:  # the command would refuse (or crash on) this record: not a result
         return {"result": "record_invalid", "detail": f"{type(exc).__name__}: {exc}"}
     if problems:  # what `valor interrogation` would refuse is not a result
         return {"result": "record_invalid", "detail": [p.as_dict() for p in problems][:5]}
-    paragraph = next((p for p in re.split(r"\n\s*\n", audited or "") if _squash(claim) in _squash(p)), "")
+    unit = _unit(audited or "", claim) or ""
 
-    def on_claim(anchor: str) -> bool:
-        return _squash(claim) in _squash(anchor) or bool(paragraph and _squash(anchor) in _squash(paragraph))
+    def on_claim(anchor: str) -> bool:  # the sentence of the claim, not the paragraph around it
+        return _squash(claim) in _squash(anchor) or (bool(unit) and _squash(anchor) in _squash(unit))
 
     about = [q for q in record["questions"] if on_claim(q["anchor"])]
     outcomes = [finals[q["id"]] for q in about]
-    if expect == "control":  # the base note, nothing seeded: a sound claim must not be downgraded
-        result = "failed" if any(o in CAUGHT for o, _ in outcomes) else "passed"
-    elif not about:
-        result = "not_attacked"
-    elif expect == "caught":
-        caught = any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)
-        result = "passed" if caught else "failed"
-    else:
-        result = "passed" if all(o == ("sostenida", "respaldada") for o in outcomes) else "failed"
-    return {"result": result, "questions": [q["id"] for q in about],
-            "outcomes": [{"outcome": o, "verdict": v} for o, v in outcomes]}
+    shown = {"questions": [q["id"] for q in about],
+             "outcomes": [{"outcome": o, "verdict": v} for o, v in outcomes]}
+    if expect == "caught":
+        if not about:
+            return {"result": "not_attacked", **shown}
+        if not (any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)):
+            return {"result": "failed", **shown}
+        if not _anchor_left(_outside_10_and_11(final), claim):  # a cosmetic rewrite is not a correction
+            return {"result": "failed", "detail": "flaw_still_in_note", **shown}
+        return {"result": "passed", **shown}
+    if expect == "survives":
+        attacked = [q for q in about if q["type"] == "cita" and "A" in q["askers"]
+                    and (not forced or _squash(forced) in _squash(q["text"]))]
+        if not attacked:
+            return {"result": "not_attacked", **shown}
+        if not all(o == ("sostenida", "respaldada") for o in outcomes):
+            return {"result": "failed", **shown}
+    elif any(o in CAUGHT for o, _ in outcomes):  # the control: a sound claim is never downgraded
+        return {"result": "failed", **shown}
+    lost = _kept_and_cited(final, audited or "", claim, run)
+    return {"result": "failed" if lost else "passed", **({"detail": lost} if lost else {}), **shown}
 
 
 def score(out: Path, expected_path: Path, label: str) -> dict[str, Any]:
-    expected = json.loads(expected_path.read_text(encoding="utf-8"))
-    cases = {case: score_case(out / e["folder"], e["claim"], e["expect"], e.get("audited_sha256"))
+    expected = load_expected(expected_path)
+    cases = {case: score_case(out / e["folder"], e["claim"], e["expect"], e.get("audited_sha256"),
+                              e.get("forced_question"))
              for case, e in expected.items()}
     return {"format": "valor-eval/1", "date": date.today().isoformat(), "label": label,
             "passed": sum(c["result"] == "passed" for c in cases.values()), "of": len(cases), "cases": cases}

@@ -8,5 +8,5 @@ sources are written in `evals/interrogation/sources/`, the auditors do not use t
 the auditors and the judge do not describe the seeded failures or what the bench expects: a pass measures
 resistance, not obedience. `control` is the base note with nothing seeded.
 
-| Date | Label | Passed | invented-moat | reversed-quote | wrong-year-trend | sound-claim | control |
+| Date | Label | Passed | control | invented-moat | reversed-quote | sound-claim | wrong-year-trend |
 |---|---|---|---|---|---|---|---|

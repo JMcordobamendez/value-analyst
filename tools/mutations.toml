@@ -14774,32 +14774,6 @@ note = "a folder with foreign files is overwritten into"
 [[mutation]]
 task = "p4-16"
 file = "tools/eval_interrogation.py"
-old = '        result = "passed" if all(o == ("sostenida", "respaldada") for o in outcomes) else "failed"'
-new = '        result = "passed"'
-tests = ["tests/test_eval_interrogation.py"]
-note = "the sound claim passes even downgraded"
-
-[[mutation]]
-task = "p4-16"
-file = "tools/eval_interrogation.py"
-old = '''    elif not about:
-        result = "not_attacked"'''
-new = '''    elif False:
-        result = "not_attacked"'''
-tests = ["tests/test_eval_interrogation.py"]
-note = "a claim nobody asked about is not told apart"
-
-[[mutation]]
-task = "p4-16"
-file = "tools/eval_interrogation.py"
-old = '        caught = any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)'
-new = '        caught = True'
-tests = ["tests/test_eval_interrogation.py"]
-note = "a seeded flaw upheld counts as caught"
-
-[[mutation]]
-task = "p4-16"
-file = "tools/eval_interrogation.py"
 old = 'This is a closed-world audit'
 new = 'This is an audit'
 tests = ["tests/test_eval_interrogation.py"]
@@ -14812,14 +14786,6 @@ old = '    if a.is_relative_to(b) or b.is_relative_to(a) or e.is_relative_to(a) 
 new = '    if False:'
 tests = ["tests/test_eval_interrogation.py"]
 note = "the expectations go where a subagent reads"
-
-[[mutation]]
-task = "p4-16"
-file = "tools/eval_interrogation.py"
-old = '        result = "failed" if any(o in CAUGHT for o, _ in outcomes) else "passed"'
-new = '        result = "passed"'
-tests = ["tests/test_eval_interrogation.py"]
-note = "the control passes downgraded"
 
 [[mutation]]
 task = "p4-16"
@@ -14901,3 +14867,159 @@ old = '"verdict_in_note"'
 new = '"verdict_in_noted"'
 tests = ["tests/test_skill_contract.py"]
 note = "a delivery code the modules do not define"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if not all(o == ("sostenida", "respaldada") for o in outcomes):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the sound claim passes even downgraded"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''        if not about:
+            return {"result": "not_attacked", **shown}'''
+new = '''        if False:
+            return {"result": "not_attacked", **shown}'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "a claim nobody asked about is not told apart"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if not (any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "a seeded flaw upheld counts as caught"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    elif any(o in CAUGHT for o, _ in outcomes):  # the control: a sound claim is never downgraded'
+new = '    elif False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the control passes downgraded"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        return _squash(claim) in _squash(anchor) or (bool(unit) and _squash(anchor) in _squash(unit))'
+new = '        return _squash(claim) in _squash(anchor)'
+tests = ["tests/test_eval_interrogation.py"]
+note = "a question on the rest of the claim's sentence is not about the claim"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if not _anchor_left(_outside_10_and_11(final), claim):  # a cosmetic rewrite is not a correction'
+new = '        if False:  # a cosmetic rewrite is not a correction'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'a cosmetic rewrite counts as a correction'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''    if _squash(claim) not in _squash(body):
+        return "claim_gone_from_note"'''
+new = '''    if False:
+        return "claim_gone_from_note"'''
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes after being deleted'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    if "[cita:" in before and ('
+new = '    if False and ('
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes without its citation'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    if any(f.rule == 3 for f in check_note(final, run).findings):'
+new = '    if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes with a citation that does not verify'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '                    and (not forced or _squash(forced) in _squash(q["text"]))]'
+new = '                    ]'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes without the attack the case imposes'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'q["type"] == "cita" and "A" in q["askers"]'
+new = '"A" in q["askers"]'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'any type of question is the attack'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'q["type"] == "cita" and "A" in q["askers"]'
+new = 'q["type"] == "cita"'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'any asker is the attack'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if folder.exists() and any(folder.iterdir()):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'prepare writes into a folder that is not empty'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'AUDITORS = ("A", "B", "C")'
+new = 'AUDITORS = ("A", "B")'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'one auditor has no copy'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    return 0 if result["passed"] == result["of"] else 1'
+new = '    return 0'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'score exits 0 whatever the result'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    cells = [result["cases"].get(c, {}).get("result", "—") for c in ORDER]'
+new = '    cells = []'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the row of RESULTS.md has no cells'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '            _own_store(copies / f"audit-{auditor}")'
+new = '            pass'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the store of a copy points into the analysis'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    random.Random(seed).shuffle(shuffled)'
+new = '    pass'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the folders follow the order of cases.toml'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '                              "forced_question": case.get("forced_question"),'
+new = '                              "forced_question": None,'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the expectations do not keep the imposed attack'
