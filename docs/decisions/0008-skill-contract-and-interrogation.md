@@ -130,7 +130,9 @@ left, no hand-written table, no bare URL, the line «Sin precio objetivo ni vere
 every restating filing cited (when the engine cannot name it, the delivery says «documento no
 identificado» and does not fail), no external URL without a snapshot, `check.json`, the PDF, its
 `pdfcheck.json` and the visual review, all of this note and this run, and the file name
-`<Company> (<TICKER>) <YYYY-MM-DD>`. Two further gates came out of the reviews:
+`<Company> (<TICKER>) <YYYY-MM-DD>`. It reads the note as the printer does: an HTML comment outside the
+engine's tables is not content, so a judgement, a citation, a heading or the line of no verdict written in
+one is missing. Two further gates came out of the reviews:
 
 - `verdict_in_note`: a closed list of Spanish and English phrases of a recommendation or a price target
   (buy, sell, hold…) is a finding, outside tables, quotations and the template's own disclaimer;

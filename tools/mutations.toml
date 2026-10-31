@@ -15039,3 +15039,27 @@ old = '    pasted = {name for _, _, name in table_blocks(text)}'
 new = '    pasted = {table_base(name) for _, _, name in table_blocks(text)} | {n for n in tables if n != table_base(n)}'
 tests = ["tests/test_check_delivery.py"]
 note = "final review I-1: one part of a table the engine cut may be dropped"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    text = as_printed(text)'
+new = '    text = text'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-4: judgements, a citation or a heading hidden in an HTML comment satisfy the delivery"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        spans.append((unclosed, len(text)))'
+new = '        pass'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-4: a judgement after a comment that is never closed counts"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    tables = _outside_tables(text)  # the table blocks are comments too: set aside, as the printer does'
+new = '    tables = text'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-4: the engine tables are blanked as comments"

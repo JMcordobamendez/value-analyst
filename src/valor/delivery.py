@@ -72,7 +72,29 @@ def _outside_tables(text: str) -> str:
     return "".join(out)
 
 
+def as_printed(text: str) -> str:
+    """The note as the printer reads it (``pdfreport.strip_comments``): every HTML comment outside the
+    engine's tables blanked, so a judgement, a citation, a heading or a line written in a comment is not
+    in the note. Each blanked character is a space and every line is kept, so a finding names the line
+    of the note. A comment the printer refuses (one never closed, one that holds a table) is refused by
+    check-note too, and the delivery fails on that (``note_not_checked``); here the rest of the note
+    after an unclosed ``<!--`` is blanked."""
+    from valor.notecheck import comment_spans
+
+    tables = _outside_tables(text)  # the table blocks are comments too: set aside, as the printer does
+    spans, unclosed = comment_spans(tables)
+    if unclosed is not None:
+        spans.append((unclosed, len(text)))
+    out = list(text)
+    for a, b in spans:
+        for i in range(a, b):
+            if out[i] != "\n":
+                out[i] = " "
+    return "".join(out)
+
+
 def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
+    text = as_printed(text)
     found = [s.title for s in sections(text)]
     wanted = [s for s in SECTIONS if s in found]
     for title in SECTIONS:

@@ -383,3 +383,49 @@ def test_every_part_of_a_table_the_engine_cut_is_asked_for(analysis):
     result = Delivery()
     check_template(one.sub("", text), run, result)
     assert [(f["code"], parts[-1] in f["message"]) for f in result.findings] == [("table_missing", True)]
+
+
+def test_what_a_comment_holds_is_not_in_the_note(analysis):
+    """Review I-4: check-delivery reads the note as the printer prints it. Judgements, a citation of the
+    restating filing, a heading or the line of no verdict hidden in an HTML comment are not there."""
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    hidden = re.compile(r"\[juicio: (?:fisher|virtud)\.[a-z0-9]+=no_lo_se\]")
+    assert len(hidden.findall(text)) == 19
+    moved = hidden.sub("", text).replace("Datos de la SEC.", "Datos de la SEC. <!-- "
+                                         + " ".join(hidden.findall(text)) + " -->")
+    found = template_codes(moved, run)
+    assert found and set(found) == {"judgement_missing"} and len(found) == 19
+    run["judgements"]["restatements"] = [{"line_item": "cfo", "fiscal_year": 2021, "original_document": "x",
+                                          "restated_in": FILING}]
+    cited = text.replace("Datos de la SEC.", f"Datos de la SEC.\n<!-- [cita: {FILING}, Nota 1] -->")
+    assert template_codes(cited, run) == ["restatement_not_cited"]
+    run["judgements"]["restatements"] = []
+    heading = text.replace("## 8. Competencia", "<!--\n## 8. Competencia\n-->")
+    assert template_codes(heading, run) == ["section_missing"]
+    line = text.replace("Sin precio objetivo ni veredicto: la decisión es tuya.",
+                        "<!-- Sin precio objetivo ni veredicto: la decisión es tuya. -->")
+    assert template_codes(line, run) == ["no_verdict_line_missing"]
+    unclosed = text.replace("[juicio: virtud.templanza=no_lo_se]", "<!-- [juicio: virtud.templanza=no_lo_se]")
+    assert "judgement_missing" in template_codes(unclosed, run)
+
+
+def test_a_finding_after_a_comment_keeps_the_line_of_the_note(analysis):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    note = text.replace("Datos de la SEC.", "<!-- uno\ndos\ntres -->\nVer https://example.com/x")
+    line = note[:note.index("https://example.com/x")].count("\n") + 1
+    result = Delivery()
+    check_template(note, run, result)
+    assert [f["message"].split(":")[0] for f in result.findings] == [f"line {line}"]
+
+
+def test_the_delivery_reads_the_words_the_printer_prints(analysis):
+    from valor.delivery import as_printed
+    from valor.pdfreport import strip_comments
+
+    text = analysis.note.read_text(encoding="utf-8").replace(
+        "Datos de la SEC.", "Datos <!-- [juicio: foso=amplio] --> de la SEC. <!--\n## 8. Otra\n-->")
+    assert "".join(as_printed(text).split()) == "".join(strip_comments(text).split())
+    assert as_printed(text).count("\n") == text.count("\n")
+    assert "foso=amplio" not in as_printed(text) and "valor-table:accounts_is" in as_printed(text)
