@@ -8363,3 +8363,149 @@ git add README.md docs/decisions/0010-esef-ifrs.md
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs: decision 0010 (ESEF/UKSEF and IFRS) and the README" -m "$TRAILERS"
 ```
 
+### Task 21: [red] La captura de los datos reales, su comprobación a mano y las pruebas doradas ESEF
+
+**Toda esta tarea necesita red** (filings.xbrl.org, api.gleif.org y la SEC) y la corre una vez el controlador o Josemi en su máquina; su resultado se confirma en el repositorio y, desde entonces, todo corre sin red sobre él. Ningún paso corre en la suite sin red.
+
+Decisiones fuera de la spec:
+
+1. **Qué se congela**: Inditex (`549300TTCXZOGZM2EY83`), Diageo (`213800ZVIELEA55JMJ32`) y Unilever (`549300MKFYEKVRWML317`) del registro, con `--as-of` el día de la captura; los 20-F de Diageo (`DEO`) y Unilever (`UL`) con `tools/capture_golden.py` (desde 2017, el `MIN_YEAR` de esa herramienta). Nada de Pluxee ni de Sodexo.
+2. **Presupuesto**: 3 MB por empresa ESEF (la herramienta lo rechaza por encima) y los del Plan 1 para las de la SEC (~1,2 MB cada una). En total, menos de 12 MB nuevos en `tests/golden/`.
+3. **Licencia**: los términos de filings.xbrl.org y de GLEIF se leen ese día y se copian en `--terms`; quedan en cada `CAPTURED.txt` y en la decisión 0010. Si no permiten guardar extractos para pruebas en un repositorio privado, se para aquí y se le dice a Josemi.
+4. **Una prueba dorada que falla es un hallazgo**: se lee qué dice, se arregla el motor o el mapeo con una prueba nueva (sembrada, sin red) que reproduzca el caso, o, si la prueba suponía algo que la decisión 0002 no estableció, se corrige la prueba y se escribe por qué en la decisión 0010. Nunca se cambia una cifra de `SOURCES.md` para que el motor pase.
+
+**Files:**
+- Create: `tests/golden/esef/INDITEX/`, `tests/golden/esef/DIAGEO/`, `tests/golden/esef/UNILEVER/` (cada una con `cache/` y `CAPTURED.txt`), `tests/golden/DEO/`, `tests/golden/UL/`
+- Modify: `tests/golden/esef/SOURCES.md` (las filas comprobadas), `docs/decisions/0010-esef-ifrs.md` (sección «Frozen data»: lo que salió), `tools/mutations.toml` (filas `p5-21`)
+
+**Interfaces:**
+- Consumes: `tools/capture_esef.py` (Task 17), `tools/capture_golden.py` (Plan 1), `tests/test_esef_golden.py` (Task 18).
+- Produces: los datos congelados y las cifras comprobadas.
+
+- [ ] **Step 1: Capturar**
+
+```bash
+cd ~/Software/Repos/value-analyst && git pull && .venv/bin/pip install -q -e ".[dev]"
+DAY=$(date +%F)
+TERMS="filings.xbrl.org: <lo que dicen sus términos hoy>; GLEIF: <lo que dicen hoy>"
+.venv/bin/python tools/capture_esef.py INDITEX 549300TTCXZOGZM2EY83 --as-of $DAY --terms "$TERMS"
+.venv/bin/python tools/capture_esef.py DIAGEO 213800ZVIELEA55JMJ32 --as-of $DAY --terms "$TERMS"
+.venv/bin/python tools/capture_esef.py UNILEVER 549300MKFYEKVRWML317 --as-of $DAY --terms "$TERMS"
+VALOR_SEC_USER_AGENT="Nombre correo@…" .venv/bin/python tools/capture_golden.py DEO --as-of $DAY
+VALOR_SEC_USER_AGENT="Nombre correo@…" .venv/bin/python tools/capture_golden.py UL --as-of $DAY
+du -sh tests/golden/esef/* tests/golden/DEO tests/golden/UL
+```
+
+Esperado: `captured INDITEX: <n> bytes …` para cada una, ninguna por encima de 3 MB; cada `CAPTURED.txt` con los años fiscales (Inditex 2020 a 2025, Diageo 2022 a 2026, Unilever 2021 a 2025, como en la decisión 0002, o más si el registro ha crecido), lo dejado fuera y los términos. Si una línea dice `FINDING:` (el recorte cambia lo que el motor lee) o la herramienta no encuentra un consolidado, no se sigue: es un hallazgo del lector o del recorte, con su prueba sembrada.
+
+- [ ] **Step 2: Correr las pruebas doradas ESEF sobre los datos**
+
+```bash
+VALOR_REQUIRE_ESEF_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_golden.py
+```
+
+Esperado: pasan todas salvo `test_the_hand_checked_figures_are_the_engines` (pide al menos 8 filas por empresa en `SOURCES.md`, que aún está vacío). Cada otro fallo es un hallazgo (decisión 4): por ejemplo, un concepto IFRS de la tabla que la empresa no usa (se ve en `valor gaps` y en `extension_scan`), un año de Diageo en libras (debe decir `other_currency:GBP`, nunca `not_tagged`), un registro sin `package_url` (las anclas dicen `source_unavailable`), o un 20-F de Unilever con otro año de NIIF 16.
+
+- [ ] **Step 3: Comprobar a mano las cifras contra los informes publicados**
+
+Para cada empresa, en los dos ejercicios más recientes, estas ocho líneas como mínimo: `revenue`, `ebit`, `net_profit_attrib`, `total_assets`, `total_equity`, `cfo`, `capex_ppe` y `lease_principal_paid` (o, si la empresa no la etiqueta, `cash`). El valor del motor sale de:
+
+```bash
+VALOR_DATA_DIR=/tmp/esef-check VALOR_OFFLINE=1 sh -c 'cp -r tests/golden/esef/INDITEX/cache /tmp/esef-check/ && .venv/bin/valor fetch 549300TTCXZOGZM2EY83 && .venv/bin/valor accounts 549300TTCXZOGZM2EY83 --years 2 --table'
+```
+
+(lo mismo para las otras dos, borrando antes `/tmp/esef-check`). Cada cifra se busca en el estado consolidado del informe anual publicado (el PDF), se anota la página y la fila impresa, y se escribe una fila de `tests/golden/esef/SOURCES.md`: `| INDITEX | revenue | 2025 | 39864 | <fxo_id> | <página> | <fila impresa> |` (millones, con el signo con que el motor guarda un pago: negativo). Si el motor y el informe difieren, no se escribe la fila con el valor del motor: es un hallazgo (decisión 4).
+
+- [ ] **Step 4: La suite entera, con las dos puertas**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: ningún `failed`; `ruff` sin salida.
+
+- [ ] **Step 5: Las filas de mutación de los datos reales** (`p5-21`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-21"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers" }]'
+new = 'candidates = [{ concept = "RevenueFromContractsWithCustomers" }]'
+tests = ["tests/test_esef_golden.py"]
+note = "the revenue of the real ESEF reports is read from the IFRS 15 breakdown, not the face line"
+
+[[mutation]]
+task = "p5-21"
+file = "src/valor/esef/report.py"
+old = "    return end.year - 1 if end.month <= 3 else end.year"
+new = "    return end.year"
+tests = ["tests/test_esef_golden.py"]
+note = "Inditex's real years are labelled one year late"
+````
+
+```bash
+VALOR_REQUIRE_ESEF_GOLDEN=1 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-21
+```
+
+Esperado: 2 líneas `KILLED`. (La segunda fila repite un `old` de `p5-3` con otras pruebas: `mutate.py` las trata como filas distintas.)
+
+- [ ] **Step 6: La decisión 0010 y commit**
+
+En `docs/decisions/0010-esef-ifrs.md`, sección «Frozen data», escribe el día de la captura, los términos tal como se leyeron, el tamaño de cada empresa, los años que dio cada una y cada hallazgo con la prueba que lo fija.
+
+```bash
+git add tests/golden/esef tests/golden/DEO tests/golden/UL docs/decisions/0010-esef-ifrs.md tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test(golden): frozen ESEF data of Inditex, Diageo and Unilever, hand-checked" -m "$TRAILERS"
+```
+
+## Lo que este plan deja fuera, y quién lo recoge
+
+| Pendiente | Quién lo recoge |
+|---|---|
+| Que los nombres IFRS de la tabla sean los que usan de verdad las empresas, y las cifras de los datos reales comprobadas a mano. | Task 21 **[red]** |
+| Las líneas `note_only` de los años ESEF (depreciaciones, intereses de arrendamiento, dividendo por acción, acciones emitidas…): siguen sin valor. | Plan 6 (importación de PDF, con su comprobación cruzada) |
+| La comprobación 3 (solapamiento ESEF) contra los años en PDF; los años anteriores a ESEF de una empresa sin 20-F. | Plan 6 |
+| Las acciones en circulación y la capitalización de una empresa ESEF (no hay recuento de portada en ESEF) y la cotización de una acción europea por una segunda fuente (Alpha Vantage solo da símbolos de EE. UU.; hoy se dan a mano). | Plan 7 (Pluxee las necesita) |
+| Pluxee por el camino ESEF: su captura, sus fondos de clientes con override, su ejercicio a agosto. | Plan 7 |
+| Los conceptos estándar `ifrs-full` que ninguna línea mapea no salen como huecos (solo las extensiones): un desglose de la deuda por instrumento en la cara del balance, por ejemplo, no se ve en `gaps`. | Un plan que liste los conceptos estándar sin mapear (la Task 21 los ve en los datos reales) |
+| El rastreo de la instancia XBRL de los 10-K anteriores a inline XBRL (`no_inline_xbrl`). | Un plan de la SEC con una captura de su índice |
+| `snapshot` guarda la URL pedida y no pone tope al tamaño (Plan 3); este plan no toca `http.py`. | El plan que toque `http.py` |
+| Una empresa suiza sin 20-F (solo PDF, `pdf_checked_partial`). | Plan 6 |
+| Un banco que solo etiqueta extensiones no se reconoce como financiero (falso negativo de la Task 7). | La skill, al leer el negocio (paso 1), y la fase 3 |
+| Un precio objetivo, un veredicto, un margen de seguridad. | Nadie: fuera de la fase 1 por decisión de Josemi |
+
+## Autorrevisión
+
+**1. Cobertura de la spec.** Cada requisito de las secciones que este plan implementa tiene tarea:
+
+| Spec | Tarea |
+|---|---|
+| ESEF/UKSEF por la API de filings.xbrl.org en xBRL-JSON | 3, 4, 11 |
+| Años obligatorios desde 2020/2021, cuántos por empresa | 18, 21 (y la decisión 0002) |
+| El registro es incompleto: `source_unavailable:not_indexed`, y el OAM nacional | 4, 11, 14, 19 |
+| Las notas solo en bloque: qué líneas no tienen cifra | 1, 2, 11 |
+| Solo el consolidado; el informe de la matriz se ignora | 3, 4, 11 |
+| El XHTML del informe guardado con su texto, para las citas | 11, 17 |
+| El ancla ESEF como prueba de una override, nunca aplicada | 5, 10, 11, 19 |
+| GLEIF (nombre/LEI ↔ ISIN); tickers solo para la SEC; la ambigüedad se enseña | 6, 14, 19 |
+| Precedencia entre SEC 20-F y ESEF: primaria configurable, contraste, conflicto con los dos valores | 13, 14, 16 |
+| El mapeo con candidatos US GAAP e IFRS por año de taxonomía | 1 |
+| Cambios de base IFRS 16 / 15 / 9 registrados por empresa y año; medias marcadas | 8, 9, 14 |
+| La fuente `esef_xbrl` | 2, 11 |
+| Las métricas de un emisor NIIF 16 (FCF con el principal, EBIT sin arrendamientos, ROIC con arrendamientos, cobertura sobre gastos financieros totales) | 1, 15 |
+| Financieras fuera de la SEC (fuente del código sectorial: el plan la fija) | 7 |
+| Pruebas sobre datos reales congelados, con el año de adopción de NIIF 16 | 17, 18, 21 |
+| La Ficha: ISIN, LEI/CIK, norma contable, fuentes | 16 |
+| La skill para empresas ESEF | 19 |
+
+**2. Lo que los planes anteriores dejaron a este**, uno a uno, en «Estado tras el Plan 4» con su tarea, y los dos que no entran (el rastreo anterior a iXBRL y el segundo adaptador de cotizaciones) en «Lo que este plan deja fuera».
+
+**3. Búsqueda de huecos.** Ningún paso dice «escribe las pruebas» sin el código, ni «igual que la tarea N». Cada bloque de las Tasks 1 a 20 se aplicó con un programa estricto (un ancla que no aparece exactamente una vez es un error) sobre el árbol que dejan las anteriores, partiendo de `2713d3c`; en cada tarea las pruebas nuevas fallaron antes del código (salvo las doradas de la Task 18, que se saltan sin datos, como dice su paso 2) y pasaron después, con `ruff` limpio; el árbol final se comparó fichero a fichero con el que se usó para redactar y es idéntico; la suite entera pasa en él. Las filas de mutación de cada tarea se corrieron con `tools/mutate.py`: ninguna sobrevive, y todas encuentran su `old` una sola vez en el árbol final.
+
+**4. Coherencia de nombres entre tareas.** Lo que una tarea consume lo define una anterior: `load_ifrs`, `load_for`, `note_only_lines`, `MAPPING_FILES` (1) → 2, 8, 11, 12, 18; `ESEF_FORM`, `NOTE_ONLY`, `OTHER_CURRENCY`, el parámetro `note_only` (2) → 3, 8, 11, 16; `read_report`, `EsefReport`, `ReportError`, `CONSOLIDATED` (3) → 4, 11, 17; `is_lei`, `is_isin` (4) → 6, 14, 17; `EsefClient`, `choose_reports`, `absolute`, `NOT_INDEXED`, `URL_FILINGS`, `ClientError` (4) → 11, 14, 17; `read_package`, `PackageError` (5) → 11; `GleifClient`, `GleifError`, `URL_RECORD`, `URL_ISINS` (6) → 14, 17; `financial_kind` (7) → 11; `STANDARD_EVENTS`, `detect_basis_events(..., standard)` (8) → 11, 12; `basis_extra`, `STANDARD_READINGS` (9) → 16; `SCHEMA_V4`, `company` por LEI/ISIN (10) → 11, 14; `fetch_esef`, `NotIndexed`, `TWIN_CONFLICT`, `seed_esef_world` (11) → 14, 16, 17, 18, 19; `ifrs_mapping`, `mapping_for` (12) → 14, 18; `merge`, `SOURCES_CONFLICT` (13) → 14, 16, 18; `_facts`, `_linked`, `_own_facts`, `_source_of`, `USER_AGENT`, `seed_gleif`, `sec_20f_rows` (14) → 16, 17, 19; `identity_tables` (16) → 19. Como cada tarea se reejecutó sobre el código de las anteriores, un nombre mal escrito habría roto una importación.
+
+**5. Review Focus.** Las ocho entradas tienen su prueba con el nombre exacto en la tarea que posee el código, y cada una tiene además una fila de mutación que la hace morir: la 1, «an ESEF line given only in a note reads as not tagged» (2) y «an ESEF line given only in a note is stored as not tagged» (11); la 2, la de la Task 3 sobre el orden por fin de ejercicio y «the latest upload wins over a higher re-submission number» (4); la 3, «twins that disagree leave the winner's figure as official» (11), «the primary source wins a disagreement silently» (13) y «the 20-F of a company in two sources is never read» (14); la 4, «a year presented in another currency reads as not tagged» (2) y «a cross-check in another currency is mixed into the series» (13); la 5, «a parent-only report is read as the group's» (3) y «a parent-only report can be the year's report» (4); la 6, el umbral de la patrimonial y el cero de un banco (7); la 7, «an IFRS 16 lessee that does not tag its lease principal gets a rent-free FCF» (15); la 8, «the SEC contact address is sent to filings.xbrl.org and GLEIF» (14).
