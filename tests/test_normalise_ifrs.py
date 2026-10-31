@@ -1,0 +1,118 @@
+"""Normalising IFRS facts: ESEF reports are annual reports, a line the report gives only in a note is
+`note_only` (never a zero), and a year presented in another currency says so."""
+
+from datetime import date
+from decimal import Decimal
+
+from valor.chart import load_ifrs, note_only_lines
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, NOTE_ONLY, Flag, Source, Status
+from valor.normalise import normalise
+from valor.periods import ESEF_FORM, build_year_labels, is_annual_form
+from valor.sec.facts import RawFact
+
+CHART, MAPPING = load_ifrs()
+NOTE_ONLY_LINES = note_only_lines(MAPPING, CHART)
+
+
+def fact(concept, value, end, *, start=None, unit="EUR", report="R2025", fy=2025, filed=None):
+    """One fact of an ESEF report: ``report`` is its filing id, ranked by its fiscal end."""
+    return RawFact(concept=f"ifrs-full:{concept}", unit=unit, start=start, end=end,
+                   value=Decimal(value), accession=report, form=ESEF_FORM,
+                   filed=filed or date(fy, 12, 31), fy=fy, fp="FY")
+
+
+Y25, Y24 = (date(2025, 1, 1), date(2025, 12, 31)), (date(2024, 1, 1), date(2024, 12, 31))
+
+
+def flow(concept, value, period, **kw):
+    return fact(concept, value, period[1], start=period[0], **kw)
+
+
+def two_reports():
+    """The 2025 report (with 2024 as comparative) and the 2024 report."""
+    return [
+        flow("Revenue", "1000", Y25), flow("Revenue", "900", Y24),
+        flow("ProfitLossFromOperatingActivities", "120", Y25),
+        fact("Assets", "5000", Y25[1]), fact("Assets", "4800", Y24[1]),
+        flow("DepreciationRightofuseAssets", "30", Y25),
+        flow("Revenue", "880", Y24, report="R2024", fy=2024),
+        fact("Assets", "4800", Y24[1], report="R2024", fy=2024),
+    ]
+
+
+def by_line(result, year):
+    return {f.line_item: f for f in result.facts if f.fiscal_year == year}
+
+
+def test_an_esef_report_is_an_annual_report_and_labels_its_own_year():
+    assert is_annual_form(ESEF_FORM) and not is_annual_form("ESEF-1")
+    labels = build_year_labels(two_reports())
+    assert labels.own == {date(2025, 12, 31): 2025, date(2024, 12, 31): 2024}
+
+
+def test_ifrs_facts_normalise_onto_the_chart_with_the_esef_source():
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y25 = by_line(result, 2025)
+    assert result.currency == "EUR"
+    assert (y25["revenue"].value, y25["revenue"].concept) == (Decimal("1000"), "ifrs-full:Revenue")
+    assert y25["revenue"].source == Source.ESEF_XBRL and y25["revenue"].document == "R2025"
+    assert y25["ebit"].value == Decimal("120") and y25["total_assets"].status == Status.OFFICIAL
+
+
+def test_a_comparative_the_later_report_changed_is_restated_with_both_reports():
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.ESEF_XBRL)
+    revenue = by_line(result, 2024)["revenue"]
+    assert revenue.value == Decimal("900") and Flag.RESTATED in revenue.flags
+    assert (revenue.detail["original_document"], revenue.detail["restated_in"]) == ("R2024", "R2025")
+
+
+def test_a_note_only_line_the_report_does_not_tag_is_note_only_never_not_tagged():
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y25 = by_line(result, 2025)
+    assert (y25["lease_interest"].status, y25["lease_interest"].reason) == (Status.MISSING, NOTE_ONLY)
+    assert y25["dep_rou"].value == Decimal("30")  # a note-only line the report does tag is a figure
+    assert y25["cash"].reason == NOT_TAGGED  # a face line stays "not tagged"
+
+
+def test_without_the_note_only_list_an_untagged_line_is_not_tagged():
+    """A 20-F at the SEC tags its notes in detail: the list is passed only for ESEF reports."""
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.SEC_XBRL)
+    assert by_line(result, 2025)["lease_interest"].reason == NOT_TAGGED
+
+
+def test_a_year_presented_in_another_currency_says_so_instead_of_not_tagged():
+    raw = [flow("Revenue", "1000", Y25, unit="USD"), fact("Assets", "5000", Y25[1], unit="USD"),
+           flow("ProfitLossFromOperatingActivities", "100", Y25, unit="USD"),
+           flow("Revenue", "800", Y24, unit="GBP", report="R2024", fy=2024),
+           fact("Assets", "4000", Y24[1], unit="GBP", report="R2024", fy=2024),
+           flow("BasicEarningsLossPerShare", "0.5", Y24, unit="GBP/shares", report="R2024", fy=2024)]
+    result = normalise("lei:X", raw, CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y24 = by_line(result, 2024)
+    assert result.currency == "USD"
+    assert y24["revenue"].reason == "other_currency:GBP" and y24["revenue"].value is None
+    assert y24["revenue"].detail == {"reporting_currency": "USD"}
+    assert y24["eps_basic"].reason == "other_currency:GBP/shares"
+    assert y24["cash"].reason == NOT_TAGGED  # not tagged in any currency
+
+
+def test_an_unmapped_ifrs_exchange_rate_effect_is_named_on_the_missing_fx_line():
+    raw = [*two_reports(), flow("EffectOfExchangeRateChangesOnCashAndCashEquivalentsHeldAbroad", "5", Y25)]
+    result = normalise("lei:X", raw, CHART, MAPPING, years=2, source=Source.ESEF_XBRL)
+    fx = by_line(result, 2025)["fx_effect"]
+    assert fx.detail["unmapped_fx_concepts"] == [
+        "ifrs-full:EffectOfExchangeRateChangesOnCashAndCashEquivalentsHeldAbroad"]
+
+
+def test_a_year_without_its_own_report_is_no_filing_for_year_never_note_only_or_another_currency():
+    """A line without a report is not a line of the notes: the year before the first report says it
+    has none, even when a later report gives it as a comparative in another currency."""
+    y23 = (date(2023, 1, 1), date(2023, 12, 31))
+    raw = [*two_reports(), flow("Revenue", "700", y23, unit="GBP", report="R2024", fy=2024)]
+    result = normalise("lei:X", raw, CHART, MAPPING, years=3, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y23_lines = by_line(result, 2023)
+    assert y23_lines["lease_interest"].reason == NO_FILING_FOR_YEAR
+    assert y23_lines["revenue"].reason == NO_FILING_FOR_YEAR and y23_lines["revenue"].value is None

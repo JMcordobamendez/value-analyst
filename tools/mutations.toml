@@ -15298,3 +15298,59 @@ old = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsW
 new = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers" }]'
 tests = ["tests/test_mapping_ifrs.py"]
 note = "the IFRS 15 revenue of a filer with other revenue stands for all of it without the judgement mark"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        if own and line.id in note_only:'
+new = '        if False and line.id in note_only:'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an ESEF line given only in a note reads as not tagged, which the metrics may take as zero"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        others = _other_units(index, candidates, end, line, unit) if own else []'
+new = '        others = []'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a year presented in another currency reads as not tagged"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '             and (CURRENCY_UNIT.match(f.unit) or f.unit.endswith("/shares"))}'
+new = '             and CURRENCY_UNIT.match(f.unit)}'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an EPS presented in another currency reads as not tagged"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/periods.py"
+old = 'ANNUAL_REPORT_FORMS = (*ANNUAL_FORMS, ESEF_FORM)'
+new = 'ANNUAL_REPORT_FORMS = ANNUAL_FORMS'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an ESEF report is not an annual report: no year at all"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        if (prefix in ("us-gaap", "ifrs-full") and local.startswith("EffectOfExchangeRate")) or ('
+new = '        if (prefix == "us-gaap" and local.startswith("EffectOfExchangeRate")) or ('
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an IFRS exchange-rate effect nobody maps leaves the FX line silently empty"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = "        if own and line.id in note_only:"
+new = "        if line.id in note_only:"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a year before the first report says its note-only lines are in its notes"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = "        others = _other_units(index, candidates, end, line, unit) if own else []"
+new = "        others = _other_units(index, candidates, end, line, unit)"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a year without its own report takes a later comparative's currency as its own"
