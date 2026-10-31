@@ -114,7 +114,7 @@ def test_a_removed_override_whose_figures_still_carry_it_is_a_judgement_and_so_a
     assert [(o["id"], o["effect"]) for o in again] == [(1, "removed"), (2, "no_effect")]
     assert again[0]["figures"] > 0
 
-    report_tables(root, "--run", str(path))  # without the peer, the report carries only Apple's
+    report_tables(root, "--peers", "--run", str(path))  # the peer dropped: the report carries only Apple's
     assert [o["id"] for o in judgements_of(load_run(path))["overrides"]] == [1]
     assert "Empresa" not in load_run(path)["tables"]["overrides"]
 
