@@ -150,6 +150,8 @@ are proved on the frozen data of Task 21. A company outside the SEC whose own st
 or property elements is read as financial and stops the analysis; an industrial with a captive finance arm
 that tags bank elements is a known false positive, with no override. `--primary` needs `--sec` (otherwise
 a usage error, exit 1), and a ticker held by two ESEF companies is `ambiguous` at `fetch`: use the LEI.
+After `fetch <LEI> --sec <TICKER>` the ticker is shared by the ESEF company and its 20-F, so `accounts`
+and `metrics` by that ticker answer `ambiguous` (exit 2): ask by the LEI or by `sec:<CIK>`.
 
 ## Not yet (next plans)
 
@@ -163,8 +165,9 @@ PDF for the visual review (`valor pdf-pages`) and the gate of delivery (`valor c
 `docs/decisions/0008-skill-contract-and-interrogation.md`. The live
 bench of the interrogation and the first real US analysis are its Task 18, on a machine with Claude Code
 and the network. Plan 5 is done (engine and skill): ESEF/UKSEF from filings.xbrl.org (`valor find`
-and `valor fetch` by LEI or ISIN, again also by the `--ticker` it was given; by LEI or ISIN they need no SEC
-contact, except `fetch --sec`, and `find` by ISIN says when GLEIF has `more` candidates than it lists), the IFRS mapping (also for SEC 20-F filers), GLEIF, a 20-F as the
+and `valor fetch` by LEI or ISIN, again also by the `--ticker` it was given; by LEI or ISIN they need
+no SEC contact, except `fetch --sec`, and `find` by ISIN says when GLEIF has `more` candidates than it
+lists), the IFRS mapping (also for SEC 20-F filers), GLEIF, a 20-F as the
 cross-check of an ESEF company (`--sec`, `--primary`), IFRS 16 from the tags and IFRS 15/9 as readings,
 financial companies told by their own statements, and the Ficha's `identity` table; see
 `docs/decisions/0010-esef-ifrs.md`. Its frozen real data are its Task 21, on a machine with the
@@ -198,9 +201,9 @@ never counts as passing a check (`pipeline.py`); the cash roll of the first year
 `not_checked`, for lack of an opening balance.
 
 Known limits of plan 2: the chart has 89 lines (`tests/test_chart_closure.py` says who reads each
-one) and four of them have no US GAAP candidate yet (IFRS, plan 5); the interest cover falls back to
+one) and four of them had no US GAAP candidate (plan 5 gave them IFRS ones); the interest cover falls back to
 the totals of interest that US GAAP tags (`InterestExpenseNonoperating`, `InterestAndDebtExpense`,
-mark J) but not yet to the total finance costs of IFRS (plan 5); the per-share ratios are refused
+mark J) and, since plan 5, to the total finance costs of IFRS (`FinanceCosts`, mark J); the per-share ratios are refused
 when the cover share count does not agree with the last annual report (a ratio of 1.4 or more), but
 a split after the last filed document, or a smaller one, is not seen; a table whose years cross 2018
 carries a note about ASC 606 but the figures are not adjusted (plan 4 adds `valor basis-reading`, a cited reading that sets the basis change; the values stay as filed); the standard deviation of the

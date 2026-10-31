@@ -15,9 +15,9 @@ every figure traceable to its fact and document, missing rather than invented?
   years is not an annual one), labelled minus one when it ends in January to March; the highest
   re-submission number wins, then the latest upload; the other filings of the year are twins compared on
   every `ifrs-full` figure (as `Decimal`), and a disagreement is a conflict with both values. A report
-  that tags no balance sheet is untagged, and one whose figures carry the separate member of the
-  consolidated-and-separate axis (`ifrs-full`, whatever prefix the report gives the namespace) is
-  parent-only: both are left out, said. **Limit**: this is a heuristic. A parent-only report that tags a
+  with an undimensioned `ifrs-full:Assets` is consolidated; without one it is parent-only if it carries
+  the separate member of the consolidated-and-separate axis (`ifrs-full`, whatever prefix the report
+  gives the namespace), otherwise untagged: the last two are left out, said. **Limit**: this is a heuristic. A parent-only report that tags a
   balance sheet without that axis is read as consolidated; Task 21 checks, on the three real filings,
   that the report chosen each year is the group's (its revenue is the next report's comparative). The
   register's `error_count` is kept for information only: it plays no part in the choice.
@@ -67,7 +67,9 @@ every figure traceable to its fact and document, missing rather than invented?
   tags bank elements (e.g. `LoansAndAdvancesToCustomers`) stops as a bank: a known false positive,
   pinned by a test, that needs segment data (phase 3) to tell apart; an SEC filer that tags both `us-gaap`
   and `ifrs-full` is read as US GAAP; the summary of a two-source company is computed again by an ESEF
-  fetch, not by a fetch of its 20-F alone.
+  fetch, not by a fetch of its 20-F alone; after `fetch <LEI> --sec <TICKER>` the ticker is shared by
+  the `lei:` company and the `sec:` one, so `accounts` or `metrics` by that ticker answer `ambiguous`
+  (exit 2, clean message) and are asked by the LEI or by `sec:<CIK>` (the company id).
 
 ## Frozen data
 
@@ -80,9 +82,14 @@ against the published annual reports in `tests/golden/esef/SOURCES.md`.
 
 ### How Task 21 is run (needs the network; Josemi runs it)
 
-From the repository root, up to date, with the network to filings.xbrl.org, api.gleif.org and the SEC:
+Everything below is run from the root of the repository, with the network to filings.xbrl.org,
+api.gleif.org and the SEC. If a step says stop, tell Josemi: a failing golden test is a finding, not
+something to work around.
+
+**1. Capture.**
 
 ```bash
+git pull && .venv/bin/pip install -q -e ".[dev]"
 DAY=$(date +%F)
 TERMS="filings.xbrl.org: <what its terms say today>; GLEIF: <what its terms say today>"  # replace it whole
 .venv/bin/python tools/capture_esef.py INDITEX 549300TTCXZOGZM2EY83 --as-of $DAY --terms "$TERMS"
@@ -96,23 +103,101 @@ du -sh tests/golden/esef/* tests/golden/DEO tests/golden/UL
 - `capture_esef.py NAME LEI --as-of YYYY-MM-DD --terms TEXT [--max-mb 3.0]`: `NAME` is capitals and
   digits, `LEI` a valid LEI; `--terms` is refused when empty or when it keeps a `<` or `>`, so the
   placeholder above must be replaced by what the terms of use say that day (if they do not allow
-  keeping extracts for tests in a private repository, stop and tell Josemi). A capture over `--max-mb`
-  is refused and nothing is written. It writes `tests/golden/esef/<NAME>/cache/` and `CAPTURED.txt`.
+  keeping extracts for tests in a private repository, stop). A capture over `--max-mb` is refused and
+  nothing is written. It writes `tests/golden/esef/<NAME>/cache/` and `CAPTURED.txt`.
 - `capture_golden.py TICKER [--document REPORT_DATE] [--as-of DATE]` reads the SEC contact from
   `VALOR_SEC_USER_AGENT` (or `sec_user_agent` in the config file); it keeps filings since 2017
   (`MIN_YEAR`). `--document` is not needed for DEO and UL. If the SEC gives no 20-F of Diageo or
-  Unilever with years from 2019 in `companyfacts`, stop and tell Josemi: without it there is no IFRS 16
-  adoption year to prove, and the test is not lowered.
+  Unilever with years from 2019 in `companyfacts`, stop: without it there is no IFRS 16 adoption year
+  to prove, and the test is not lowered.
 - A line `FINDING:` in the output (trimming changes what the engine reads) or «no consolidated report to
   freeze» means stop: it is a finding of the reader or of the trimming, to be reproduced by a seeded
-  test, not worked around.
-- Then run the ESEF golden tests with `VALOR_REQUIRE_ESEF_GOLDEN=1` (a missing fixture fails; without
-  it, it skips), fill the checked rows of `tests/golden/esef/SOURCES.md`, and record here what came out.
-  A failing golden test is a finding: fix the engine or the mapping with a new seeded test, or correct
-  a test that assumed what decision 0002 did not establish, and say why here. A figure of `SOURCES.md`
-  is never changed to make the engine pass.
-- **R2, to clean by hand**: if a capture is killed with SIGKILL, a hidden `.capture-*` directory stays
-  beside the fixture (`tests/golden/esef/<NAME>/.capture-*`). Delete it and never commit it.
+  test.
+- Expected: `captured <NAME>: <n> bytes ...` for each, none over 3 MB (under 12 MB new in total), and
+  the fiscal years in each `CAPTURED.txt` (Inditex 2020 to 2025, Diageo 2022 to 2026, Unilever 2021 to
+  2025, as in decision 0002, or more).
+
+**2. Run the ESEF golden tests on the data, and print the note-only table.**
+
+```bash
+VALOR_REQUIRE_ESEF_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_golden.py
+VALOR_REQUIRE_ESEF_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider -s tests/test_esef_golden.py -k measured
+```
+
+All pass except `test_the_hand_checked_figures_are_the_engines`, which fails until `SOURCES.md` has
+at least 8 rows per company (`MIN_CHECKED`): that failure is expected, not a finding. Any other failure
+is a finding. The second command needs `-s`: the test prints, for each company and its two latest
+years, the maintenance capex, FCF, EBIT without leases, ROIC with leases and interest cover, with their
+value or why they have none (e.g. `missing_input:dep_ppe@...(note_only)`). That table goes into the
+section below. Also check that the report chosen each year is the group's: in `valor fetch` (step 3),
+`reports` gives each year's report, and no `revenue` of `valor accounts` for those years may read
+`restated` with a difference that is not a published restatement (a parent-only report would give very
+different revenue from the next report's comparative).
+
+**3. Hand-check the figures against the published annual reports.**
+
+For each company and its two latest years, at least these eight lines: `revenue`, `ebit`,
+`net_profit_attrib`, `total_assets`, `total_equity`, `cfo`, `capex_ppe` and `lease_principal_paid` (or
+`cash` if the company does not tag it). The engine's value comes from an offline run on the frozen
+data, with an empty `HOME` so no local configuration is read:
+
+```bash
+rm -rf /tmp/esef-check && mkdir -p /tmp/esef-check && cp -r tests/golden/esef/INDITEX/cache /tmp/esef-check/cache
+export HOME=$(mktemp -d) VALOR_DATA_DIR=/tmp/esef-check VALOR_OFFLINE=1
+.venv/bin/valor fetch 549300TTCXZOGZM2EY83 && .venv/bin/valor accounts 549300TTCXZOGZM2EY83 --years 2 --table
+```
+
+Same for the other two in a fresh terminal, with their own folder; for Diageo also
+`cp -r tests/golden/DEO/cache/. /tmp/esef-check/cache/` and for Unilever
+`cp -r tests/golden/UL/cache/. /tmp/esef-check/cache/` (their 20-F data). Find each figure in the
+consolidated statement of the published annual report (the PDF), note the page and the printed row,
+and add a row to `tests/golden/esef/SOURCES.md`:
+`| INDITEX | revenue | 2025 | 39864 | <fxo_id> | <page> | <printed row> |` (millions, with the sign
+the engine stores a payment with: negative). If the engine and the report differ, do not write the
+engine's value: it is a finding. A figure of `SOURCES.md` is never changed to make the engine pass.
+
+**4. The whole suite with both gates.**
+
+```bash
+VALOR_REQUIRE_GOLDEN=1 VALOR_REQUIRE_ESEF_GOLDEN=1 .venv/bin/python -m pytest -q -p no:cacheprovider
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Expected: no `failed`, ruff with no output.
+
+**5. The mutation rows `p5-21`.** Append to `tools/mutations.toml`, after a blank line, two
+`[[mutation]]` rows with `task = "p5-21"` and `tests = ["tests/test_esef_golden.py"]`:
+(a) `file = "src/valor/data/mapping_ifrs.toml"`, `old` = the `candidates = [{ concept = "Revenue" }, {
+concept = "RevenueFromContractsWithCustomers", judgement = true }]` line of the revenue, `new` = the
+same with only the `RevenueFromContractsWithCustomers` candidate (the revenue of the real reports is
+read from the IFRS 15 breakdown, not the face line); (b) `file = "src/valor/esef/report.py"`,
+`old = "    return end.year - 1 if end.month <= 3 else end.year"`, `new = "    return end.year"`
+(Inditex's real years are labelled one year late). Each `old` must occur exactly once in its file (it
+does today). Then:
+
+```bash
+VALOR_REQUIRE_ESEF_GOLDEN=1 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-21
+```
+
+Expected: 2 lines `KILLED`. (The second `old` repeats one of `p5-3` with other tests: `mutate.py` treats
+them as different rows.)
+
+**6. Record and commit.** In this decision, «Frozen data», write the capture day, the terms as read,
+the size of each company, the years each gave, and each finding with the test that fixes it; in «What
+the note-only lines leave unknown», the table printed in step 2 and that the report chosen each year is
+the group's. Then stage by name:
+
+```bash
+git add tests/golden/esef tests/golden/DEO tests/golden/UL docs/decisions/0010-esef-ifrs.md tools/mutations.toml
+```
+
+Never commit the hidden `.capture-*` directories (see R2): `git add tests/golden/esef` would take one
+in, so run `ls -a tests/golden/esef/*/` first and delete any. Never commit `__pycache__` or bytecode
+either, and check `git status` before committing. Commit message:
+`test(golden): frozen ESEF data of Inditex, Diageo and Unilever, hand-checked`.
+
+- **R2**: if a capture is killed with SIGKILL, a hidden `.capture-*` directory stays beside the fixture
+  (`tests/golden/esef/<NAME>/.capture-*`). Delete it by hand.
 - **R1**: if the restore itself fails after a failed swap, the previous capture can be lost from the
   working tree; the committed one is still in git.
 
@@ -123,7 +208,8 @@ metrics that need it are unknown in those years, said with that reason, never co
 maintenance capex and so the FCF, the EBIT without leases, the ROIC with leases and the interest cover.
 Task 21 records here, for Inditex, Diageo and Unilever and their two latest years, which of them are
 known and which unknown and why (the table `test_the_metrics_a_note_only_line_leaves_unknown_are_measured`
-prints). Reading those lines from the notes is Plan 6.
+prints, see step 2 above). Whether to read those lines from the notes, or to take the floor from the
+total amortisation, is for Josemi to decide with Plan 6; nothing here promises it.
 
 ## Residuals accepted during implementation
 
@@ -138,8 +224,9 @@ prints). Reading those lines from the notes is Plan 6.
 
 ## Changes in later plans
 
-- Plan 6 (PDF): the note-only lines of ESEF years and the years before ESEF come from the PDF annual
-  report through its checks; check 3 (ESEF overlap) reads the comparative of the first ESEF report.
+- Plan 6 (PDF import), to be decided by Josemi with that plan: whether the note-only lines of ESEF
+  years can be read from the PDF annual report through its checks, the years before ESEF of a company
+  without a 20-F, and check 3 (ESEF overlap) against the comparative of the first ESEF report.
 - Plan 7: the first real European analysis by this path (its fixtures are captured there, never here); the
   shares outstanding and the quote of a European share (no cover count in ESEF; Alpha Vantage gives US
   symbols only).
