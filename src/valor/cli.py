@@ -24,7 +24,7 @@ import valor.quote as market
 from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcopy import AuditCopyError, audit_copy
-from valor.chart import Chart, ChartError, load_us_gaap
+from valor.chart import Chart, ChartError, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
 from valor.compare import Entry, compare
@@ -129,14 +129,24 @@ class Context:
     fetcher: CachedFetcher
     client: SecClient
     chart: Chart
-    mapping: ChartMapping
+    mapping: ChartMapping  # US GAAP
+    ifrs: ChartMapping | None = None  # IFRS (Plan 5): ESEF reports and SEC 20-F filers
+
+    def mapping_for(self, company: Company) -> ChartMapping:
+        """The mapping a company's figures were stored with, by its accounting standard."""
+        if company.accounting_standard == "ifrs-full":
+            if self.ifrs is None:
+                raise CliError("chart", "no IFRS mapping loaded")
+            return self.ifrs
+        return self.mapping
 
 
 def build_context(config: Config) -> Context:
     ua = config.sec_user_agent if config.offline else require_user_agent(config)
     fetcher = CachedFetcher(config.cache_dir, user_agent=ua, offline=config.offline)
     chart, mapping = load_us_gaap()
-    return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping)
+    return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping,
+                   load_ifrs(chart)[1])
 
 
 def _json_default(value: object) -> Any:
@@ -170,10 +180,11 @@ def _analysable(ctx: Context, ref: str) -> Company:
     as not tagged, i.e. an assumed zero, without anything telling the reader to fetch again."""
     company = _resolve_stored(ctx, ref)
     stored = (company.detail or {}).get("chart_version"), (company.detail or {}).get("mapping_version")
-    if stored != (ctx.chart.version, ctx.mapping.version):
+    mapping = ctx.mapping_for(company)
+    if stored != (ctx.chart.version, mapping.version):
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
-                                     f"/ mapping {ctx.mapping.version})")
+                                     f"/ mapping {mapping.version})")
     return with_readings(company, readings_for(ctx.store, company.company_id))
 
 
@@ -209,7 +220,7 @@ def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
 def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
     candidate = _resolve_remote(ctx, args.company)
     report = fetch_sec(ctx.store, ctx.client, ctx.fetcher, ctx.config.docs_dir, ctx.chart,
-                       ctx.mapping, candidate.cik, years=args.years)
+                       ctx.mapping, candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)
     _emit(report.as_dict())
 
 
@@ -348,7 +359,7 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
     company = _resolve_stored(ctx, rest[0])
     # default_sign raises KeyError for a line outside the chart: add_override says it properly
     sign = args.sign if args.sign is not None else (
-        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)
+        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)
     created = add_override(ctx.store, ctx.chart, company_id=company.company_id, key=rest[1],
                            line_item=rest[2], from_period=args.from_period,
                            to_period=args.to_period, reason=args.reason, semantic=args.semantic,
@@ -625,7 +636,7 @@ def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
     quote = ctx.store.latest_quote(company.company_id)
     try:
         _emit(latest(company, annual, interim, quote, _fx_book(ctx, company, quote), ctx.chart,
-                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))
+                     ctx.mapping_for(company), today=market.now().astimezone(market.EXCHANGE_TZ).date()))
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
 
@@ -710,7 +721,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         defensive = graham(company, main_entry.facts, main_entry.quote, main_entry.fx, today=today,
                            min_revenue_eur=minimum)
         recent = latest(company, main_entry.facts, interim, main_entry.quote, main_entry.fx,
-                        ctx.chart, ctx.mapping, today=today)
+                        ctx.chart, ctx.mapping_for(company), today=today)
         comparison = (compare([main_entry, *peers], not_covered, today=today)
                       if args.peers else None)
     except AnalysisError as exc:
@@ -748,7 +759,8 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                 order=list(tables), tables=tables,
                 references=build_references(analysis, accounts, defensive, recent),
                 documents=documents, snapshots=kept,
-                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}",
+                engine=f"valor {__version__}; chart {ctx.chart.version}; "
+                       f"mapping {ctx.mapping_for(company).version}",
                 judgements={"overrides": in_force, "restatements": restated_figures(accounts),
                             "basis_readings": readings}))
     out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
