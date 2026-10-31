@@ -14,13 +14,13 @@ version = "2026.5"
 [commands.find]
 reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope", "candidates.source", "candidates.lei", "candidates.esef_filings", "candidates.reason"]
 optional_reads = ["esef_search", "gleif", "more"]  # a register that could not be asked; GLEIF with more candidates
-errors = ["gleif_unreadable", "esef_unreadable", "esef_foreign_url", "usage", "config", "fetch"]  # no match is `total` 0, not an error
-modules = ["gleif.py", "esef/client.py"]
+errors = ["gleif_unreadable", "esef_unreadable", "esef_foreign_url", "usage", "config", "fetch", "unsupported_query"]  # no match is `total` 0, not an error
+modules = ["gleif.py", "esef/client.py", "sec/client.py"]
 
 [commands.fetch]
-reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes", "reports", "ignored", "cross_check", "cross_check.summary.conflicts", "cross_check.summary.cross_check_years", "cross_check.summary.not_compared"]
-errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url"]
-modules = ["gleif.py", "esef/client.py"]
+reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes", "reports", "ignored", "cross_check", "cross_check.summary.conflicts", "cross_check.summary.cross_check_years", "cross_check.summary.not_compared", "cross_check.chosen_by"]
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url", "unsupported_query"]
+modules = ["gleif.py", "esef/client.py", "sec/client.py"]
 
 [commands.status]
 reads = ["companies"]
@@ -75,7 +75,7 @@ modules = ["analysis.py"]
 
 [commands.snapshot]
 reads = ["id", "tier", "stale", "published"]
-errors = ["snapshot_not_storable", "snapshot_refused", "snapshot_excluded", "snapshot_url", "snapshot_unreadable", "usage"]
+errors = ["snapshot_not_storable", "snapshot_refused", "snapshot_excluded", "snapshot_url", "snapshot_unreadable", "usage", "run_file"]
 modules = ["snapshots.py"]
 
 [commands.render-note]

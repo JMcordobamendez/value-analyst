@@ -133,7 +133,8 @@ class SecClient:
         """Resolve a ticker, a CIK or a name. More than one result means ambiguity: never pick."""
         q = query.strip()
         if _ISIN.match(q.upper()):
-            raise UnsupportedQuery("ISIN lookup is not available yet; use a ticker or a name")
+            raise UnsupportedQuery(f"{q} is not a valid ISIN (bad check digit): check it, or use a ticker "
+                                   "or a name")
         by_cik, _ = self._load(URL_TICKERS, _index_tickers)
         chosen: list[str] = []
         if q.isdecimal() and q.isascii():

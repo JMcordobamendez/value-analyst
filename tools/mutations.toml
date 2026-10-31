@@ -16955,18 +16955,18 @@ note = "the skill reads the LEI of a candidate the contract does not list"
 [[mutation]]
 task = "p5-19"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = 'same company files a 20-F, add `--sec <TICKER>`:'
-new = 'same company files a 20-F, add `--cross-check <TICKER>`:'
-tests = ["tests/test_skill_contract.py"]
-note = "the skill passes an option fetch does not have"
+old = 'which goes only with `--sec`'
+new = 'which goes with `--sec`'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill no longer says --primary without --sec is a usage error"
 
 [[mutation]]
 task = "p5-19"
-file = "plugin/skills/value-analyst/contract.toml"
-old = '"cross_check", "cross_check.summary.conflicts",'
-new = '"cross_check", "cross_check.summary.conflictos",'
-tests = ["tests/test_skill_contract.py"]
-note = "the contract reads a field of the cross-check that fetch does not give"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'Do not ask Josemi, the answer is known'
+new = 'Ask Josemi, the answer is known'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill tells Claude to ask Josemi which company a shared ticker means, after --sec"
 
 [[mutation]]
 task = "p5-19"
@@ -17002,3 +17002,91 @@ old = '"note_only", "narrower_than", "not_indexed"]'
 new = '"note_only", "narrower_than"]'
 tests = ["tests/test_skill_contract.py"]
 note = "the skill names the not_indexed reason of a candidate and the contract does not list it"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'ticker. Do not ask Josemi, the answer is known: give the LEI of the'
+new = 'ticker. Do not ask Josemi, the answer is known: give the ticker of the'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill names the ticker, not the LEI, as the name to use after --sec"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'is no reference for fetch: only'
+new = 'is a reference for fetch too: only'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill offers sec:<CIK> to fetch, which answers not_found"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'do not ask again; tell Josemi'
+new = 'ask again; tell Josemi'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill does not stop the run on a refusal of the source"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '(only the CIK crosses, never an LEI or an ISIN)'
+new = '(the LEI and the ISIN cross too)'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill says more than the CIK crosses to the linked ESEF company"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'shows a bare «—» for an identifier the company lacks'
+new = 'shows an empty cell for an identifier the company lacks'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill describes the missing identifier of the Ficha as an empty cell"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'is `source_unavailable:not_indexed` (the error code'
+new = 'is `not_indexed` (the error code'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill gives the wrong value of the reason of a candidate without report"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'tell Josemi that register'
+new = 'tell Josemi nothing about that register'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill says a register that was not asked only when nothing else was found"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`valor fx <CCY>...`'
+new = '`valor fx USD`'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill fetches the rates of USD only, whatever the currency of the filer"
+
+[[mutation]]
+task = "p5-19"
+file = "src/valor/sec/client.py"
+old = 'is not a valid ISIN (bad check digit)'
+new = 'is not available yet'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "a bad check digit is reported as an unavailable feature"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"fetch", "unsupported_query"]  # no match'
+new = '"fetch"]  # no match'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract forgets the code the program gives to UnsupportedQuery for find"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = ', "cross_check.chosen_by"]'
+new = ']'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill quotes the chosen_by of the cross-check and the contract does not list it"

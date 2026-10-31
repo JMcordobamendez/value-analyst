@@ -184,6 +184,24 @@ def test_the_contract_lists_every_error_code_of_the_commands_it_describes():
         assert not missing, (name, missing)
 
 
+def test_the_contract_lists_the_codes_the_program_gives_to_the_exceptions_a_command_raises():
+    """The other half of the error codes: a class of exception has the code ``ERROR_CODES`` gives it
+    (``UnsupportedQuery`` is ``unsupported_query``), whoever raises it, so the contract lists it for
+    every command whose modules raise that class."""
+    from valor.cli import ERROR_CODES
+    by_name = {cls.__name__: code for cls, code in ERROR_CODES.items()}
+    checked = 0
+    for name, entry in CONTRACT["commands"].items():
+        for module in entry.get("modules", []):
+            for raised in re.findall(r"\braise ([A-Z][A-Za-z]*)\(", module_text(module)):
+                if raised in by_name:
+                    checked += 1
+                    assert by_name[raised] in entry["errors"], (name, module, raised, by_name[raised])
+    assert checked > 3
+    assert "unsupported_query" in CONTRACT["commands"]["find"]["errors"]
+    assert "unsupported_query" in CONTRACT["commands"]["fetch"]["errors"]
+
+
 def path_in(answer: object, dotted: str) -> bool:
     for key in dotted.split("."):
         if isinstance(answer, list):
