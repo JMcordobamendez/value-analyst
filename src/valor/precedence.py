@@ -4,13 +4,15 @@ The spec: "the primary source is the one of the primary listing, configurable pe
 is a cross-check, and a disagreement beyond rounding gives status conflict with both values". Each
 source is normalised and checked on its own (its own identities, restatements and overrides); this
 module only reads the two stored series and puts them together, year by year, never line by line
-across sources within one year (a balance sheet is never half from each):
+across sources within one year (a balance sheet is never half from each; a comparative is only
+compared, never used in place of the other source's figure):
 
 * a year the primary source reports is the primary's; each of its figures is compared with the
   cross-check's figure of the same line, year and period end: the same value within rounding is kept
   (``detail.cross_check`` says so), another value is a conflict with both values and both documents;
 * a year the primary has only as the comparative of a later report is not its own: where the cross-check
-  reports it as its own, the cross-check's figures are taken and the comparative ones still compared;
+  reports it as its own, that year is the cross-check's whole (a gap of it stays a gap) and the
+  comparative figures are only compared with it;
 * a year only the cross-check reports (a 20-F before the first ESEF report) is the cross-check's, with
   its own source on every figure, when it is in the same currency; in another currency it is left out
   and said, never converted;
@@ -68,13 +70,12 @@ def relabel_events(primary: list[Fact], secondary: list[Fact],
 
 
 def _from_comparative(f: Fact, twin: Fact, year: int, summary: dict[str, Any]) -> Fact:
-    """A year the primary has only as a comparative and the cross-check as its own: the cross-check's
-    figure (the primary's when the cross-check has none); two values are compared, as ever."""
+    """A year the primary has only as a comparative and the cross-check as its own: the year is the
+    cross-check's whole, each line its fact as it is (a gap keeps its own reason). The comparative is
+    only compared, where both have a value; where only the comparative has one, it is not used."""
     if f.value is not None and twin.value is not None and year not in summary["compared_years"]:
         summary["compared_years"].append(year)
-    if f.value is not None and twin.value is None:
-        return f
-    if f.value is not None and not same_value(f.value, twin.value):
+    if f.value is not None and twin.value is not None and not same_value(f.value, twin.value):
         alternatives = [{"source": str(x.source), "document": x.document, "concept": x.concept,
                          "value": format(x.value, "f")} for x in (f, twin)]
         summary["conflicts"].append({"line_item": f.line_item, "fiscal_year": year,
@@ -86,7 +87,7 @@ def _from_comparative(f: Fact, twin: Fact, year: int, summary: dict[str, Any]) -
     detail = dict(twin.detail)
     if twin.fiscal_year != year:
         detail["fiscal_year_in_source"] = twin.fiscal_year
-    if f.value is not None:
+    if f.value is not None and twin.value is not None:
         summary["agreed"] += 1
         detail["cross_check"] = {"source": str(f.source), "document": f.document, "agrees": True}
     return Fact(**{**twin.__dict__, "fiscal_year": year, "detail": detail})

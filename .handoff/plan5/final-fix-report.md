@@ -16,3 +16,12 @@ Puerta, tal como se vio:
 - ruff: limpio.
 - mutate p5-final: 9 KILLED (9 assertion); p5-13: 11 KILLED; p5-14: 26 KILLED; p5-19: 18 KILLED.
 - Comprobación de anclas: 2099 filas, 0 malas.
+
+## Segunda ronda (N1, N2, M)
+
+- N1: `cmd_override` (también `override remove`) nombra, para una empresa `sec:` enlazada a una `lei:`, el comando `valor fetch <LEI> --sec <ticker SEC>` (`_refetch_command`); un fetch por el ticker compartido solo reharía el cruce y nunca aplicaría el override. SKILL.md paso 3 lo dice. Test: `test_an_override_on_the_20f_names_the_fetch_that_applies_it` (corre ese comando y comprueba que la serie primaria lleva el override).
+- N2: `chosen_by` se conserva tal cual si ya empieza por «kept from the earlier fetch»; un solo envoltorio. Test: `test_chosen_by_is_said_once_however_often_the_20f_is_fetched_again`.
+- M: `_from_comparative` ya no mezcla líneas: un año solo comparativo en el primario es el año completo del 20-F (un hueco suyo sigue siendo hueco, con su razón y fuente); el comparativo solo se compara (acuerdo o conflicto si ambos tienen valor). Docstring del módulo ajustado. Test: `test_a_comparative_year_is_the_cross_checks_whole_even_where_it_has_a_gap` (sustituye al anterior).
+- Filas nuevas p5-final: 3 (total 12), todas KILLED.
+
+Puerta: pytest completo con VALOR_REQUIRE_GOLDEN=1: `5381 passed, 34 skipped in 501.73s (0:08:21)`; ruff limpio; mutate p5-final 12 KILLED, p5-13 11 KILLED, p5-14 26 KILLED; anclas: 2102 filas, 0 malas.

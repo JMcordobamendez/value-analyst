@@ -452,8 +452,10 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
             primary, chosen_by = Source.SEC_XBRL if args.primary == "sec" else Source.ESEF_XBRL, \
                 "the option --primary"
         elif earlier.get("primary"):
-            primary, chosen_by = Source(earlier["primary"]), \
-                f"kept from the earlier fetch ({earlier.get('chosen_by')})"
+            was = str(earlier.get("chosen_by"))  # the first reason, said once however often it is kept
+            primary, chosen_by = Source(earlier["primary"]), (
+                was if was.startswith("kept from the earlier fetch")
+                else f"kept from the earlier fetch ({was})")
         else:
             primary, chosen_by = Source.ESEF_XBRL, "default: the ESEF report of the home listing"
         own, theirs = _own_facts(ctx, company), ctx.store.facts(sec.company_id, source=Source.SEC_XBRL)
@@ -617,6 +619,16 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     })
 
 
+def _refetch_command(ctx: Context, company: Company) -> str | None:
+    """The fetch that normalises a 20-F again when an ESEF company is linked to it: a fetch by the
+    shared ticker would only re-merge the stored 20-F, so an override on it would never apply."""
+    for esef in ctx.store.companies():
+        link = (esef.detail or {}).get("sources")
+        if esef.lei and link and link["cross_check"]["company_id"] == company.company_id:
+            return f"valor fetch {esef.lei} --sec {company.ticker or company.cik}"
+    return None
+
+
 def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
     rest = args.rest
     if rest and rest[0] == "remove":
@@ -626,8 +638,9 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
         removed = remove_override(ctx.store, int(rest[1]))
         company = ctx.store.company(removed.company_id)
         ref = company.ticker or company.company_id if company else removed.company_id
+        refetch = (company and _refetch_command(ctx, company)) or f"valor fetch {ref}"
         _emit({**_override_row(removed),
-               "next": f"removed; after `valor fetch {ref}` its figures revert to the mapped value, "
+               "next": f"removed; after `{refetch}` its figures revert to the mapped value, "
                        "or to missing:no_mapping if no mapped concept is reported"})
         return
     if len(rest) != 3 or not (args.from_period and args.to_period and args.reason):
@@ -643,11 +656,12 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                            to_period=args.to_period, reason=args.reason, semantic=args.semantic,
                            sign=sign)
     ref = company.ticker or company.company_id
+    refetch = _refetch_command(ctx, company) or f"valor fetch {ref}"
     if created.key_kind == "label":
         note = ("stored, but a printed-label key maps PDF figures (plan 6): it changes nothing in "
                 "XBRL figures")
     else:
-        note = (f"stored; it takes effect at the next `valor fetch {ref}`, whose report (and "
+        note = (f"stored; it takes effect at the next `{refetch}`, whose report (and "
                 f"`valor gaps {ref}`) says how many figures it changed, or why none; every figure "
                 "using it carries J")
     _emit({**_override_row(created), "next": f"{note}; undo with `valor override remove "

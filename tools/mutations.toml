@@ -17162,3 +17162,35 @@ old = '''    refuse_isin_shape(code)  # a mistyped ISIN is no ticker, and needs 
 new = '''    wanted = '''
 tests = ["tests/test_esef_cli.py"]
 note = "fetch with a mistyped ISIN asks for the SEC contact first and answers config"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    refetch = _refetch_command(ctx, company) or f"valor fetch {ref}"
+    if created.key_kind'''
+new = '''    refetch = f"valor fetch {ref}"
+    if created.key_kind'''
+tests = ["tests/test_esef_cli.py"]
+note = "an override on the 20-F of a linked company names the fetch of the ticker, which never applies it"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''was if was.startswith("kept from the earlier fetch")
+'''
+new = '''was if False
+'''
+tests = ["tests/test_esef_cli.py"]
+note = "chosen_by nests another kept-from wrapper on every re-fetch"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/precedence.py"
+old = '''    detail = dict(twin.detail)
+    if twin.fiscal_year != year:'''
+new = '''    if f.value is not None:
+        return f
+    detail = dict(twin.detail)
+    if twin.fiscal_year != year:'''
+tests = ["tests/test_precedence.py"]
+note = "a comparative-only year is mixed line by line: the ESEF figure fills the 20-F's gap"

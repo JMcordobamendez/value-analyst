@@ -499,3 +499,28 @@ def test_a_mistyped_isin_is_unsupported_without_the_sec_contact(capsys, tmp_path
     for verb in ("find", "fetch"):
         code, err = run(capsys, online, verb, bad)
         assert code == 1 and err["error"] == "unsupported_query", (verb, err)
+
+
+def test_an_override_on_the_20f_names_the_fetch_that_applies_it(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--ticker", "EJM", "--sec", "EJM", "--primary", "sec")
+    sec_id = f"sec:{SEC_CIK:010d}"
+    code, out = run(capsys, env, "override", sec_id, "ifrs-full:Revenue", "revenue", "--from",
+                    "2020-01-01", "--to", "2025-12-31", "--reason", "x")
+    assert code == 0
+    command = f"valor fetch {LEI} --sec EJM"
+    assert f"`{command}`" in out["next"] and "valor fetch EJM`" not in out["next"]
+    code, report = run(capsys, env, *command.split()[1:])  # the command it names applies the override
+    assert code == 0
+    assert run(capsys, env, "gaps", sec_id)[1]["overrides"][0]["effect"] == "applied"
+    revenue = _revenue(capsys, env, LEI)[1]["2025"]  # the primary series carries it
+    assert revenue["source"] == "sec_xbrl" and revenue["detail"]["override_id"] == out["id"]
+    assert command in run(capsys, env, "override", "remove", str(out["id"]))[1]["next"]
+
+
+def test_chosen_by_is_said_once_however_often_the_20f_is_fetched_again(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "sec")
+    seen = [run(capsys, env, "fetch", LEI, "--sec", "EJM")[1]["cross_check"]["chosen_by"]
+            for _ in range(3)]
+    assert seen[0] == "kept from the earlier fetch (the option --primary)" and len(set(seen)) == 1

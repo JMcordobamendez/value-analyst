@@ -131,8 +131,9 @@ Each step names the command it runs; the fields and codes written after a comman
    of the comparison, not why that source is the main one: copy the table as it is.
 3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
    SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
-   the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name),
-   because an override on the LEI changes only the ESEF series, the cross-check.
+   the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
+   override on it takes effect when the LEI is fetched again together with its 20-F by the SEC ticker, as the
+   answer to the override says, not with a fetch of the ticker), because an override on the LEI changes only the ESEF series, the cross-check.
    - Where to look: `unmapped_extensions` (concepts of the company's own), and the items of
      `unavailable_or_disputed` whose `reason` is `no_mapping` (the filing reports a concept and nothing maps
      it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.

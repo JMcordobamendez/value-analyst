@@ -185,11 +185,18 @@ def test_a_comparative_year_with_another_period_end_or_currency_is_not_replaced(
     assert by(merged)[("capex_ppe", 2022)].reason == NO_FILING_FOR_YEAR
 
 
-def test_a_comparative_value_is_not_lost_to_a_cross_check_gap():
-    esef = [fig("revenue", 2022, "700"), fig("revenue", 2023, "800")]
-    sec = [fig("revenue", 2022, None, Source.SEC_XBRL), fig("revenue", 2023, "800", Source.SEC_XBRL)]
-    merged, _ = merge(esef, sec, own_years={2023})
-    assert by(merged)[("revenue", 2022)].value == 700
+def test_a_comparative_year_is_the_cross_checks_whole_even_where_it_has_a_gap():
+    """A year is taken whole from one source, never line by line: the 20-F's gap stays a gap, with its
+    own reason and source, and the ESEF comparative figure is not used in its place."""
+    esef = [fig("revenue", 2022, "700"), fig("goodwill", 2022, "90"), fig("revenue", 2023, "800")]
+    sec = [fig("revenue", 2022, None, Source.SEC_XBRL), fig("goodwill", 2022, "90", Source.SEC_XBRL),
+           fig("revenue", 2023, "800", Source.SEC_XBRL)]
+    merged, summary = merge(esef, sec, own_years={2023})
+    gap = by(merged)[("revenue", 2022)]
+    assert (gap.value, gap.source, gap.reason) == (None, Source.SEC_XBRL, NOT_TAGGED)
+    assert by(merged)[("goodwill", 2022)].source == Source.SEC_XBRL
+    assert 2022 in summary["cross_check_years"] and summary["conflicts"] == []
+    assert summary["agreed"] == 2  # goodwill 2022 and revenue 2023; revenue 2022 has no 20-F value
 
 
 def test_the_events_of_the_other_source_take_the_primarys_year_labels_by_period_end():
