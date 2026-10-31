@@ -14166,8 +14166,8 @@ note = "the note put back after the interrogation is delivered"
 [[mutation]]
 task = "p4-12"
 file = "src/valor/delivery.py"
-old = "        result.add(p.code if p.code in OWN_CODES else \"interrogation_not_held\", f\"{p.where}: {p.message}\")"
-new = "        result.add(\"interrogation_not_held\", f\"{p.where}: {p.message}\")"
+old = "        if p.code in OWN_CODES:"
+new = "        if False:"
 tests = ["tests/test_check_delivery.py"]
 note = "the copy the auditors read has no code of its own"
 
