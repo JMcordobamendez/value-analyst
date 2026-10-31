@@ -1,0 +1,105 @@
+"""The template of the note and the research guide say what the engine checks (Task 14): the sections
+are the engine's, the tables are tables of the run, the judgements are the keys of rule 7, and the
+template, filled with neutral text, passes ``check-note`` and the template part of ``check-delivery``."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from valor.cli import main
+from valor.delivery import NO_VERDICT, REQUIRED_JUDGEMENTS, Delivery, check_template
+from valor.judgements import KEYS, MARKER, MIN_SAMPLE
+from valor.report import RUN_ORDER, table_base
+from valor.template import SECTIONS, sections
+
+SKILL = Path(__file__).resolve().parent.parent / "plugin" / "skills" / "value-analyst"
+TEMPLATE = (SKILL / "templates" / "note.md").read_text(encoding="utf-8")
+RESEARCH = (SKILL / "references" / "research.md").read_text(encoding="utf-8")
+WRITING = (SKILL / "references" / "writing.md").read_text(encoding="utf-8")
+PLACEHOLDER = re.compile(r"<<[^>]*>>")
+TABLE = re.compile(r"\{\{valor-table:([a-z0-9_]+)\}\}")
+AFTER = "<<tras el interrogatorio:"
+STUB = re.compile(r"\[juicio: ([a-z0-9_.]+)=<<[^>]*>>(?:; fuentes: <<ids>>)?\]")
+
+
+def test_the_sections_of_the_template_are_the_engines_in_order():
+    assert [s.title for s in sections(TEMPLATE)] == list(SECTIONS)
+
+
+def test_every_table_of_the_template_is_a_table_of_the_run():
+    named = TABLE.findall(TEMPLATE)
+    assert set(named) <= set(RUN_ORDER) and len(named) == len(set(named))
+    assert {"summary_figures", "unknowns", "sources"} <= set(named)
+    # section 11 is not in the run until `valor interrogation`: its marker is a hole for step 9
+    assert "interrogation" not in named
+    assert f"{AFTER} el marcador de la tabla interrogation" in TEMPLATE
+
+
+def test_the_template_asks_for_every_judgement_and_names_only_keys_of_rule_7():
+    asked = STUB.findall(TEMPLATE)
+    assert set(REQUIRED_JUDGEMENTS) <= set(asked) <= set(KEYS)
+    assert len(asked) == len(set(asked))
+    assert NO_VERDICT in TEMPLATE
+
+
+def test_the_research_guide_names_every_key_and_the_engines_sample():
+    for key in KEYS:
+        assert f"`{key}`" in RESEARCH or key.startswith(("fisher.p0", "fisher.p1")), key
+    assert "`fisher.p01` to `fisher.p15`" in RESEARCH
+    assert f"engine asks for {MIN_SAMPLE} reviews" in " ".join(RESEARCH.split())
+    assert "`reference_without_value`" in WRITING and "`anchor_signed`" in WRITING
+
+
+def fill(template: str, run: dict, *, step: int = 9) -> str:
+    """The template with its holes filled by neutral text and every judgement «no lo sé»: what the engine
+    says of the template itself, before any analysis is written in it. At step 7 (SKILL.md) the holes
+    that wait for the interrogation are left as they are."""
+    present = {table_base(n) for n in run["tables"]}
+    lines = [line for line in template.split("\n")
+             if not ((m := TABLE.fullmatch(line)) and m[1] not in present)]
+    text = "\n".join(lines)
+    text = STUB.sub(lambda m: f"[juicio: {m[1]}={'baja' if m[1] == 'foso.confianza' else 'no_lo_se'}]", text)
+    return PLACEHOLDER.sub(lambda m: m[0] if step == 7 and m[0].startswith(AFTER) else "Texto", text)
+
+
+def test_the_template_at_step_seven_renders_and_passes_check_note(aapl_world, tmp_path, capsys):
+    """What SKILL.md says to do at step 7, literally: every hole but those of the interrogation."""
+    run = aapl_world.copy_to(tmp_path)
+    note = run.with_suffix(".md")
+    note.write_text(fill(TEMPLATE, aapl_world.run, step=7), encoding="utf-8")
+    assert main(["render-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+    assert main(["check-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+    capsys.readouterr()
+    assert note.read_text(encoding="utf-8").count(AFTER) == 4
+
+
+def test_the_template_filled_passes_check_note_and_the_template_check(aapl_world, tmp_path, capsys):
+    run = aapl_world.copy_to(tmp_path)
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["restatements"] = []  # their filings are not in the frozen cache: nothing to cite
+    run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    note = run.with_suffix(".md")
+    note.write_text(fill(TEMPLATE, saved), encoding="utf-8")
+    assert main(["render-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+    assert main(["check-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+    capsys.readouterr()
+    result = Delivery()
+    check_template(note.read_text(encoding="utf-8"), saved, result)
+    assert [f["code"] for f in result.findings] == ["interrogation_not_written"]  # the one step left
+
+
+def test_an_unfilled_template_is_not_deliverable(aapl_world):
+    result = Delivery()
+    check_template(TEMPLATE, aapl_world.run, result)
+    assert "template_placeholder" in [f["code"] for f in result.findings]
+    assert MARKER.search(TEMPLATE)
+
+
+def test_the_guides_say_what_rule_7_and_the_anchors_need():
+    flat = " ".join(RESEARCH.split())
+    assert "registrable domain" in flat and "without a stated date" in flat and "D never alone" in flat
+    assert "`snapshot_excluded`" in flat and "AI-generated summaries" in flat
+    assert "`virtud.*`" in flat and "`no_lo_se`" in flat
+    assert "<!--valor:...-->" in WRITING and "`anchor_not_in_note`" in WRITING

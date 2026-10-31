@@ -14022,3 +14022,71 @@ old = 'of the wrong type, `audited_note_missing`'
 new = 'of the wrong type, `audited_note_gone`'
 tests = ["tests/test_skill_contract.py"]
 note = "the skill names a code that is in neither the contract nor the engine"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''<<Punto siete.>> [juicio: fisher.p07=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+
+'''
+new = ""
+tests = ["tests/test_skill_template.py"]
+note = "the template forgets a Fisher point"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '## 8. Competencia'
+new = '## 8. Rivales'
+tests = ["tests/test_skill_template.py"]
+note = "a section of the template is not the engine's"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = 'the engine asks for 30'
+new = 'the engine asks for 20'
+tests = ["tests/test_skill_template.py"]
+note = "the guide gives a sample the engine does not ask for"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = 'Sin precio objetivo ni veredicto: la decisión es tuya.'
+new = 'La decisión es tuya.'
+tests = ["tests/test_skill_template.py"]
+note = "the template loses the line of no verdict"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '<<tras el interrogatorio: el marcador de la tabla interrogation, solo en su línea, cuando valor interrogation la haya escrito en la corrida.>>'
+new = '{{valor-table:interrogation}}'
+tests = ["tests/test_skill_template.py"]
+note = "the template names a table the run has not got at step seven"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''Independence is by
+registrable domain'''
+new = '''Independence is by
+host'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops independence by registrable domain"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''A web source without a stated date'''
+new = '''A web source'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the weakness of an undated web source"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''`<!--valor:...-->` and `<!--/valor-->` comments'''
+new = '''comments'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide forgets the anchor comments"
