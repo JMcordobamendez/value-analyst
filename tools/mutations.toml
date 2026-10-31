@@ -15294,3 +15294,43 @@ old = "    return {year: paired.get(year, year + (shift[0][0] if shift else 0)) 
 new = "    return {year: paired.get(year, year) for year in theirs}"
 tests = ["tests/test_precedence.py"]
 note = "a year only the 20-F has keeps the SEC's label, one year off the primary's"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "            if year not in mine and year not in rows:"
+new = "            if False:"
+tests = ["tests/test_precedence.py"]
+note = "a 20-F year the primary has no row for vanishes without a word"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "unit=f.unit, currency=f.currency, period_start=f.period_start,"
+new = "period_start=f.period_start,"
+tests = ["tests/test_precedence.py"]
+note = "the conflict fact loses its unit and currency"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    clash = {y for y, n in Counter(label.values()).items() if n > 1}  # two cross-check years, one label"
+new = "    clash: set[int] = set()"
+tests = ["tests/test_precedence.py"]
+note = "two cross-check years on one label overwrite each other silently"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "        if f.value is None or twin.value is None:"
+new = "        if f.value is None:"
+tests = ["tests/test_precedence.py"]
+note = "a gap in the cross-check is compared with a primary value"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "        if year not in theirs or twin is None or twin.reason == NO_FILING_FOR_YEAR:"
+new = "        if year not in theirs or twin is None:"
+tests = ["tests/test_precedence.py"]
+note = "a padding row of the cross-check is taken as a twin"

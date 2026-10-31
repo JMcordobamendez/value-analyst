@@ -57,11 +57,16 @@ def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[
     """(the facts the analysis reads, what was compared and with what result)."""
     mine, theirs = _reported(primary), _reported(secondary)
     label = _relabel(mine, theirs)
-    theirs = {label[year]: ends for year, ends in theirs.items()}
-    other = {(f.line_item, label.get(f.fiscal_year, f.fiscal_year)): f for f in secondary}
+    clash = {y for y, n in Counter(label.values()).items() if n > 1}  # two cross-check years, one label
+    theirs = {label[year]: ends for year, ends in theirs.items() if label[year] not in clash}
+    other = {(f.line_item, label.get(f.fiscal_year, f.fiscal_year)): f for f in secondary
+             if label.get(f.fiscal_year, f.fiscal_year) not in clash}
     same_currency = _currency(primary) == _currency(secondary) or not secondary or not primary
     summary: dict[str, Any] = {"primary_years": sorted(mine), "cross_check_years": [], "compared_years": [],
                                "not_compared": [], "agreed": 0, "conflicts": []}
+    for year in sorted(clash):
+        summary["not_compared"].append({"fiscal_year": year,
+                                        "why": "two cross-check years fall on one label"})
     out: list[Fact] = []
     taken: set[int] = set()
     for f in primary:
@@ -102,9 +107,16 @@ def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[
             summary["conflicts"].append({"line_item": f.line_item, "fiscal_year": year,
                                          "values": alternatives})
             out.append(Fact(f.company_id, f.line_item, year, f.period_end, f.source, Status.CONFLICT,
-                            period_start=f.period_start, document=f.document, concept=f.concept,
+                            unit=f.unit, currency=f.currency, period_start=f.period_start,
+                            document=f.document, concept=f.concept,
                             reason=SOURCES_CONFLICT, detail={"alternatives": alternatives}))
     summary["cross_check_years"] = sorted(taken)
+    rows = {f.fiscal_year for f in primary}
+    if same_currency:
+        for year in sorted(theirs):
+            if year not in mine and year not in rows:
+                summary["not_compared"].append({"fiscal_year": year,
+                                                "why": "the primary has no row for this year"})
     if not same_currency and any(y not in mine for y in theirs):
         summary["not_compared"].append({"fiscal_year": None, "why": "the cross-check is in another "
                                         "currency: its own years are left out, never converted"})
