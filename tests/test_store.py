@@ -79,7 +79,7 @@ def test_the_same_figure_from_the_same_document_twice_is_refused_even_without_a_
 
 def test_a_new_database_records_its_schema_version(tmp_path):
     s = Store(tmp_path / "v.sqlite")
-    assert s.schema_version == len(store_module.MIGRATIONS) == 3
+    assert s.schema_version == len(store_module.MIGRATIONS) == 4
     s.close()
 
 
@@ -91,12 +91,12 @@ def test_a_database_from_an_earlier_version_is_upgraded_and_keeps_its_data(tmp_p
     later = "ALTER TABLE gap ADD COLUMN note TEXT;\nCREATE TABLE quarantine (id INTEGER PRIMARY KEY);"
     monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS, later])
     upgraded = Store(path)
-    assert upgraded.schema_version == 4
+    assert upgraded.schema_version == 5
     assert upgraded.company("OLD").name == "Old Co"
     upgraded.conn.execute("SELECT note FROM gap")  # the new column and table exist
     upgraded.conn.execute("SELECT id FROM quarantine")
     upgraded.close()
-    assert Store(path).schema_version == 4  # and a second open does not migrate again
+    assert Store(path).schema_version == 5  # and a second open does not migrate again
 
 
 def test_a_database_written_by_a_newer_program_is_not_opened(tmp_path):
@@ -180,7 +180,7 @@ def test_a_failing_migration_rolls_back_and_releases_the_file(tmp_path, monkeypa
     good = "CREATE TABLE fine (id INTEGER PRIMARY KEY);"
     monkeypatch.setattr(store_module, "MIGRATIONS", [*store_module.MIGRATIONS[:-1], good])
     reopened = Store(path)  # needs to write: not "database is locked"
-    assert reopened.schema_version == 4
+    assert reopened.schema_version == 5
     with pytest.raises(sqlite3.OperationalError):
         reopened.conn.execute("SELECT id FROM half")  # the half-applied table is gone
     reopened.close()
