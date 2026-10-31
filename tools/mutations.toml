@@ -15738,8 +15738,8 @@ note = "a 404 on a later page is read as an entity the register does not know: n
 [[mutation]]
 task = "p5-7"
 file = "src/valor/esef/scope.py"
-old = '        found = sorted({(f.concept, f.end) for f in facts if f.concept in names and f.value != 0})'
-new = '        found = sorted({(f.concept, f.end) for f in facts if f.concept in names})'
+old = '        found = sorted({(f.end, f.concept) for f in facts if f.concept in names and f.value != 0})'
+new = '        found = sorted({(f.end, f.concept) for f in facts if f.concept in names})'
 tests = ["tests/test_esef_scope.py"]
 note = "a bank line tagged at zero makes an industrial a bank"
 
@@ -15758,3 +15758,27 @@ old = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceReven
 new = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceServiceResult",'
 tests = ["tests/test_esef_scope.py"]
 note = "an insurer that reports insurance revenue passes as an industrial"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    facts = [f for f in facts if f.end == latest]'
+new = '    facts = [f for f in facts if f.end <= latest]'
+tests = ["tests/test_esef_scope.py"]
+note = "a bank line of an old year flags a company that no longer has it"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '            end, concept = found[-1]'
+new = '            end, concept = found[0]'
+tests = ["tests/test_esef_scope.py"]
+note = "the evidence is not the latest concept at the latest date"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    assets = {end: next(iter(v)) for end, v in by_date.items() if len(v) == 1}'
+new = '    assets = {end: next(iter(v)) for end, v in by_date.items()}'
+tests = ["tests/test_esef_scope.py"]
+note = "two different total assets at one date still decide the property share"
