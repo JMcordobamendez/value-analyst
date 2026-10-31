@@ -16,10 +16,14 @@ from valor.sec.facts import RawFact
 ANNUAL_MIN_DAYS = 350  # 52/53-week years included
 ANNUAL_MAX_DAYS = 380
 _STANDARD = ("us-gaap:", "ifrs-full:")
+# The form of a fact read from an ESEF/UKSEF annual financial report (filings.xbrl.org): it has no SEC
+# form, and it is an annual report like a 10-K.
+ESEF_FORM = "ESEF"
+ANNUAL_REPORT_FORMS = (*ANNUAL_FORMS, ESEF_FORM)
 
 
 def is_annual_form(form: str) -> bool:
-    return form.removesuffix("/A") in ANNUAL_FORMS
+    return form.removesuffix("/A") in ANNUAL_REPORT_FORMS
 
 
 def is_annual_duration(start: date | None, end: date) -> bool:
@@ -49,7 +53,7 @@ def build_year_labels(facts: list[RawFact]) -> YearLabels:
 
     by_accession: dict[str, list[RawFact]] = {}
     for f in annual:
-        if f.form in ANNUAL_FORMS and f.fy is not None:  # originals only, not amendments
+        if f.form in ANNUAL_REPORT_FORMS and f.fy is not None:  # originals only, not amendments
             by_accession.setdefault(f.accession, []).append(f)
 
     # end -> (filed, accession, label); the earliest filing wins, the accession breaks a tie
