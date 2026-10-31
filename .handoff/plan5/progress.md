@@ -40,3 +40,12 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - T19 a4791ef review CHANGES: HIGH after fetch --sec every reading command must take the LEI (shared ticker is ambiguous); MED sec:<CIK> not valid for fetch; MED unsupported_query missing from contract + stale ISIN message; 7 LOW. Ruling: fix all, including the cli.py message and a contract test covering exception-mapped codes.
 - Josemi (2026-10-31): Task 21 stays pending for him; merge to main proceeds without it (ESEF goldens skip until the capture). Runbook in docs/decisions/0010-esef-ifrs.md 'How Task 21 is run'.
 - T19 fix round (10 findings) re-review APPROVE (551c6a1; p5-19 18 KILLED, 2090 rows 0 bad). Integrated as dc8b6be. Minor note accepted: after --sec the run folder is named by the LEI. All tasks done except Task 21 (Josemi, pending). Next: final Opus review.
+- Final Opus review (52317e0): CHANGES, 2 MED + 6 LOW. Rulings: fix all.
+  F1: use the primary's currency in `_analysable` (CLI test with a USD 20-F).
+  F2: only the primary's own-report years count; a comparative-only year is taken whole from the cross-check, and its comparatives are still compared.
+  F3: `gaps` gets a pointer to the primary's gaps (`primary_gaps: sec:<CIK>`); SKILL.md step 3 says to resolve gaps and overrides there when `cross_check.primary` is `sec_xbrl`.
+  F4: a re-fetch keeps the stored primary unless `--primary` is given; `chosen_by` says it was kept.
+  F5/F6: correct the texts.
+  F7: relabel the non-primary basis events by `period_end`.
+  F8: an ISIN-shaped code is checked before `_sec_ready`.
+  Fix round in wt-fin (branch feat/plan5-final from 52317e0).
