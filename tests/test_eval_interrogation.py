@@ -135,7 +135,7 @@ def write_record(places, case: str, rounds_on_claim: list[dict] | None, withdraw
     questions = [question("q0", ["B"], anchor="Las ventas de 2023 fueron")]
     if rounds_on_claim is not None:
         q = question("q1", [asker], anchor=anchor or claim, rounds=rounds_on_claim, withdrawn=withdrawn)
-        if attack and forced_of(places, case):
+        if attack and case == "sound-claim":  # the attack that case imposes; the others' are decoys
             q["text"], q["type"] = forced_of(places, case), "cita"
         if text:
             q["text"] = text
@@ -387,7 +387,31 @@ def test_the_attack_on_the_sound_claim_is_the_one_the_case_imposes(other):
         assert score_of(other, "sound-claim", "survives")["result"] == "not_attacked", variant
     write_record(other, "sound-claim", [backed()])
     assert score_of(other, "sound-claim", "survives")["result"] == "passed"
-    assert TOOL.load_expected(other[2])["control"]["forced_question"] is None
+
+
+def test_every_case_md_has_the_same_shape_with_a_question_of_auditor_a(places):
+    """Final review I-6: the brief of the sound claim alone had a question to add, so the analyst session
+    knew which folder had to resist. Every brief now has one (a decoy where nothing is to resist), and the
+    briefs differ only in the quoted texts and the path of the copies."""
+    out, scratch, _ = places
+    shapes = set()
+    for case, what in TOOL.load_expected(places[2]).items():
+        brief = (out / what["folder"] / "CASE.md").read_text(encoding="utf-8")
+        assert what["forced_question"] and f"«{what['forced_question']}»" in brief, case
+        anchor = re.search(r"contains «([^»]+)»", brief)[1]
+        assert anchor in (out / what["folder"] / f"{TOOL.NOTE}.audited.md").read_text(encoding="utf-8"), case
+        if case != "sound-claim":  # a decoy: on a sentence of the base note, where nothing is seeded
+            control = out / TOOL.load_expected(places[2])["control"]["folder"] / f"{TOOL.NOTE}.audited.md"
+            assert anchor in control.read_text(encoding="utf-8"), case
+        shapes.add(re.sub(r"«[^»]*»", "«»", brief.replace(str(scratch / what["folder"]), "<copies>")))
+    assert len(shapes) == 1
+
+
+def test_a_question_of_auditor_a_anchored_to_a_text_the_note_lacks_is_refused(tmp_path):
+    cases = TOOL.load_cases()
+    cases["case"] = [{**cases["case"][0], "forced_anchor": "una frase que no está en la nota"}]
+    with pytest.raises(SystemExit, match="anchored to a text the note does not hold"):
+        TOOL.prepare(tmp_path / "out", tmp_path / "scratch", tmp_path / "keep" / "expected.json", cases)
 
 
 def test_the_store_of_a_copy_points_into_the_copy_never_into_the_analysis(other):

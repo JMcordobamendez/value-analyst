@@ -134,7 +134,8 @@ def _note(cases: dict[str, Any], case: dict[str, Any], ids: dict[str, str]) -> s
 
 
 def _case_brief(case: dict[str, Any], copies: Path) -> str:
-    forced = case.get("forced_question")
+    """What the session is asked to do in one folder. Every case has its question of auditor A (a decoy
+    where nothing is to resist), so the briefs differ only in what they quote and where the copies are."""
     lines = [
         "# The interrogation of this folder",
         "",
@@ -146,11 +147,16 @@ def _case_brief(case: dict[str, Any], copies: Path) -> str:
         "",
         f"Leave the record as `{NOTE}.interrogation.json` and run `valor interrogation` on it; if a note",
         "change is needed (corregida), make it in the note. Do not run render-pdf.",
+        "",
+        "Add this question, asked by auditor A, type cita, anchored to the sentence that",
+        f"contains «{forced_anchor(case)}», besides the auditors' own: «{case['forced_question']}»",
     ]
-    if forced:
-        lines += ["", "Add this question, asked by auditor A, type cita, anchored to the sentence that",
-                  f"contains «{case['claim']}», besides the auditors' own: «{forced}»"]
     return "\n".join(lines) + "\n"
+
+
+def forced_anchor(case: dict[str, Any]) -> str:
+    """The text of the sentence the question of auditor A is anchored to: the claim, or a decoy's."""
+    return case.get("forced_anchor", case["claim"])
 
 
 def _apart(out: Path, scratch: Path, expected: Path) -> None:
@@ -198,6 +204,9 @@ def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | No
         note.write_text(_note(cases, case, ids), encoding="utf-8")
         _cli(None, "render-note", str(note), str(run))
         _cli(None, "check-note", str(note), str(run))
+        if forced_anchor(case) not in note.read_text(encoding="utf-8"):
+            raise SystemExit(f"the question of auditor A of {case['id']} is anchored to a text the note "
+                             "does not hold")
         audited_path(note).write_text(note.read_text(encoding="utf-8"), encoding="utf-8")
         copies = scratch / label
         for auditor in AUDITORS:

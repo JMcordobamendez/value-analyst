@@ -15184,3 +15184,27 @@ new = '''            continue
             raise CliError("run_file", f"{args.run}: its params.{name} is damaged ({value!r}): give "'''
 tests = ["tests/test_run_cli.py"]
 note = "final review I-5: a damaged choice of the run is silently dropped"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    return case.get("forced_anchor", case["claim"])'
+new = '    return case["claim"]'
+tests = ["tests/test_eval_interrogation.py"]
+note = "final review I-6: the question of auditor A is on the seeded claim of every case, a decoy nowhere"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''        f"contains «{forced_anchor(case)}», besides the auditors' own: «{case['forced_question']}»",'''
+new = '''        f"contains «{forced_anchor(case)}», besides the auditors' own." if case["expect"] != "survives" else f"contains «{forced_anchor(case)}», besides the auditors' own: «{case['forced_question']}»",'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "final review I-6: only the brief of the sound claim quotes the question to add"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if forced_anchor(case) not in note.read_text(encoding="utf-8"):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "final review I-6: a decoy anchored to a text the note lacks is prepared"
