@@ -31,7 +31,12 @@ from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.delivery import FORMAT as DELIVERY_FORMAT
 from valor.delivery import check_delivery
+from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
+from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
+from valor.esef.pipeline import NotIndexed, fetch_esef
+from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
+from valor.identifiers import is_isin, is_lei
 from valor.interrogation import (
     RecordError,
     audited_path,
@@ -61,6 +66,7 @@ from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfpages import PAGE_DPI, PagesError, render_pages
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+from valor.precedence import merge
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.redact import redact
 from valor.references import build_references
@@ -96,6 +102,7 @@ from valor.snapshots import (
     store,
 )
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
+from valor.tickers import ticker_key
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100
@@ -131,6 +138,7 @@ class Context:
     chart: Chart
     mapping: ChartMapping  # US GAAP
     ifrs: ChartMapping | None = None  # IFRS (Plan 5): ESEF reports and SEC 20-F filers
+    sec_contact: bool = True  # False: the SEC fetcher reads only its cache (an ESEF-only fetch)
 
     def mapping_for(self, company: Company) -> ChartMapping:
         """The mapping a company's figures were stored with, by its accounting standard."""
@@ -141,12 +149,25 @@ class Context:
         return self.mapping
 
 
-def build_context(config: Config) -> Context:
-    ua = config.sec_user_agent if config.offline else require_user_agent(config)
-    fetcher = CachedFetcher(config.cache_dir, user_agent=ua, offline=config.offline)
+def build_context(config: Config, *, sec: bool = True) -> Context:
+    """``sec=False`` (``fetch``): the SEC contact is asked for only when the SEC is (``_sec_ready``),
+    so an ESEF company without a 20-F is fetched without it."""
     chart, mapping = load_us_gaap()
+    if config.offline or sec:
+        ua = config.sec_user_agent if config.offline else require_user_agent(config)
+        fetcher = CachedFetcher(config.cache_dir, user_agent=ua, offline=config.offline)
+    else:
+        fetcher = CachedFetcher(config.cache_dir, user_agent=config.sec_user_agent, offline=True)
     return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping,
-                   load_ifrs(chart)[1])
+                   load_ifrs(chart)[1], sec_contact=config.offline or sec)
+
+
+def _sec_ready(ctx: Context) -> None:
+    """Before the SEC is asked: its fetcher with the contact the SEC requires."""
+    if not ctx.sec_contact:
+        ctx.fetcher = CachedFetcher(ctx.config.cache_dir, user_agent=require_user_agent(ctx.config),
+                                    offline=ctx.config.offline)
+        ctx.client, ctx.sec_contact = SecClient(ctx.fetcher), True
 
 
 def _json_default(value: object) -> Any:
@@ -160,6 +181,53 @@ def _emit(payload: object) -> None:
 
 
 # ---- helpers ---------------------------------------------------------------------------------
+
+
+def _open_fetcher(ctx: Context) -> CachedFetcher:
+    """filings.xbrl.org and GLEIF are asked with their own User-Agent, never the SEC's contact."""
+    return CachedFetcher(ctx.config.cache_dir, user_agent=ESEF_USER_AGENT, offline=ctx.config.offline,
+                         min_interval=0.5)
+
+
+def _source_of(company: Company) -> Source:
+    return Source((company.detail or {}).get("source", Source.SEC_XBRL.value))
+
+
+def _own_facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:
+    """The figures of the company's own source, as its fetch stored them."""
+    return ctx.store.facts(company.company_id, source=_source_of(company), interim=interim)
+
+
+def _linked(ctx: Context, company: Company) -> Company | None:
+    """The company of the cross-check source (a 20-F for an ESEF filer), when one is linked."""
+    link = (company.detail or {}).get("sources")
+    if not link:
+        return None
+    other = ctx.store.company(link["cross_check"]["company_id"])
+    if other is None:
+        raise CliError("not_fetched", f"the cross-check {link['cross_check']['company_id']} of "
+                                      f"{company.name} is not stored: fetch the company again")
+    return other
+
+
+def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:
+    """The figures the analysis reads: the company's own, or, for a company in two sources, the
+    primary source's years cross-checked against the other's (``precedence.merge``)."""
+    own = _own_facts(ctx, company, interim=interim)
+    other = None if interim else _linked(ctx, company)
+    if other is None:
+        return own
+    theirs = _own_facts(ctx, other)
+    if company.detail["sources"]["primary"] == _source_of(company).value:
+        return merge(own, theirs)[0]
+    return merge(theirs, own)[0]
+
+
+def _documents(ctx: Context, company: Company):
+    """The stored documents of the company and of its cross-check, which a figure may come from."""
+    other = _linked(ctx, company)
+    return [*ctx.store.documents(company.company_id),
+            *(ctx.store.documents(other.company_id) if other is not None else [])]
 
 
 def _resolve_stored(ctx: Context, ref: str) -> Company:
@@ -181,10 +249,21 @@ def _analysable(ctx: Context, ref: str) -> Company:
     company = _resolve_stored(ctx, ref)
     stored = (company.detail or {}).get("chart_version"), (company.detail or {}).get("mapping_version")
     mapping = ctx.mapping_for(company)
-    if stored != (ctx.chart.version, mapping.version):
+    other = _linked(ctx, company)
+    others = (other.detail or {}) if other is not None else None
+    if stored != (ctx.chart.version, mapping.version) or (others is not None and (
+            others.get("chart_version"), others.get("mapping_version")) != stored):
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {mapping.version})")
+    if other is not None:  # the 20-F's years carry their own basis events (IFRS 16 before ESEF began)
+        detail = company.detail or {}
+        first: dict[str, dict[str, Any]] = {}
+        for event in [*detail.get("basis_events", ()), *others.get("basis_events", ())]:
+            known = first.get(event["id"])
+            if known is None or event["first_fiscal_year"] < known["first_fiscal_year"]:
+                first[event["id"]] = event  # the adoption is the first year either source shows it
+        company = replace(company, detail={**detail, "basis_events": list(first.values())})
     return with_readings(company, readings_for(ctx.store, company.company_id))
 
 
@@ -203,21 +282,143 @@ def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
 # ---- commands --------------------------------------------------------------------------------
 
 
+def _esef_row(ctx: Context, lei: str, name: str | None, **extra: Any) -> dict[str, Any]:
+    """A candidate of the ESEF register: how many filings it lists (none: not indexed, said)."""
+    filings = EsefClient(_open_fetcher(ctx)).filings(lei)
+    return {"lei": lei, "name": name, "source": "esef", **extra, "esef_filings": len(filings),
+            "reason": None if filings else NOT_INDEXED}
+
+
+def _find_identifier(ctx: Context, code: str) -> dict[str, Any]:
+    """An ISIN leads to its LEI through GLEIF; an LEI is looked up in GLEIF and in the register."""
+    gleif = GleifClient(_open_fetcher(ctx))
+    if is_isin(code):
+        records = gleif.by_isin(code)
+        more = records.more  # read before slicing: a slice is a plain list, and loses it
+        rows = [_esef_row(ctx, r.lei, r.name, country=r.country, isin=code) for r in records[:10]]
+        out: dict[str, Any] = {"query": code, "ambiguous": len(records) > 1 or more, "candidates": rows,
+                               "total": len(records)}
+        if more:
+            out["more"] = True
+            out["note"] = "GLEIF has more candidates than these: the list is not whole"
+        return out
+    out = {"query": code, "ambiguous": False}
+    try:
+        record = gleif.record(code)
+    except FetchError as exc:  # GLEIF down: the register can still be asked, and it is said
+        record, out["gleif"] = None, f"source_unavailable:{exc}"
+    row = _esef_row(ctx, code, record.name if record else None,
+                    country=record.country if record else None)
+    return {**out, "candidates": [row], "total": 1}
+
+
 def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
+    code = args.query.strip().upper()
+    if is_isin(code) or is_lei(code):
+        _emit(_find_identifier(ctx, code))
+        return
     matches = ctx.client.candidates(args.query)
     rows = []
     for c in matches[:10]:
-        row: dict[str, Any] = {"cik": c.cik, "name": c.name, "tickers": list(c.tickers)}
+        row: dict[str, Any] = {"cik": c.cik, "name": c.name, "tickers": list(c.tickers), "source": "sec"}
         if len(matches) <= 3:
             sub = ctx.client.submissions(c.cik)
             row.update(sic=sub.sic, sic_description=sub.sic_description,
                        in_scope=not is_financial_sic(sub.sic))
         rows.append(row)
-    _emit({"query": args.query, "ambiguous": len(matches) > 1, "candidates": rows,
-           "total": len(matches)})
+    out: dict[str, Any] = {}
+    try:  # the ESEF register by name: its answer, or why there is none, never a silent gap
+        found = EsefClient(_open_fetcher(ctx)).search(args.query)
+    except (FetchError, ClientError) as exc:
+        found, out["esef_search"] = [], f"source_unavailable:{exc}"
+    rows += [{"lei": e.lei, "name": e.name, "source": "esef"} for e in found[:10]]
+    total = len(matches) + len(found)
+    _emit({"query": args.query, "ambiguous": total > 1, "candidates": rows, "total": total, **out})
+
+
+ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker")
+
+
+def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, Any]:
+    """An ESEF company, by its LEI or an ISIN of it; with ``--sec`` its 20-F as the cross-check."""
+    gleif, name = GleifClient(_open_fetcher(ctx)), None
+    isin = code if is_isin(code) else (args.isin.strip().upper() if args.isin else None)
+    if is_isin(code):
+        records = gleif.by_isin(code)
+        if not records:
+            raise CliError("not_found", f"GLEIF links no LEI to the ISIN {code}")
+        if len(records) > 1 or records.more:
+            raise CliError("ambiguous", f"{len(records)}{'+' if records.more else ''} LEIs for the ISIN "
+                                        f"{code}; ask Josemi which",
+                           EXIT_AMBIGUOUS, candidates=[{"lei": r.lei, "name": r.name} for r in records])
+        lei, name = records[0].lei, records[0].name
+    else:
+        lei = code
+        try:
+            record = gleif.record(lei)
+        except FetchError:  # the name is only a label: without GLEIF the company is its LEI
+            record = None
+        name = record.name if record else None
+        if isin is not None and isin not in gleif.isins(lei):
+            raise CliError("isin_not_of_lei", f"GLEIF does not link the ISIN {isin} to the LEI {lei}")
+    fetcher = _open_fetcher(ctx)
+    try:
+        report = fetch_esef(ctx.store, EsefClient(fetcher), fetcher, ctx.config.docs_dir, ctx.chart,
+                            ctx.ifrs, lei, name=name, isin=isin, ticker=args.ticker, years=args.years)
+    except NotIndexed as exc:
+        raise CliError("not_indexed", str(exc), reason=NOT_INDEXED) from exc
+    out = report.as_dict()
+    stored = ctx.store.company(report.company_id)
+    kept = (stored.detail or {}).get("sources") if stored and not args.sec else None
+    if kept:  # the link of an earlier fetch: compared again with the 20-F as stored
+        other = ctx.store.company(kept["cross_check"]["company_id"])
+        if other is not None:
+            own, theirs = _own_facts(ctx, stored), ctx.store.facts(other.company_id,
+                                                                   source=Source.SEC_XBRL)
+            _, summary = (merge(own, theirs) if kept["primary"] == Source.ESEF_XBRL.value
+                          else merge(theirs, own))
+            kept = {**kept, "summary": summary}
+            ctx.store.upsert_company(replace(stored, detail={**(stored.detail or {}), "sources": kept}))
+        out["cross_check"] = kept
+        out["notes"] = [*out.get("notes", []),
+                        f"the cross-check {kept['cross_check']['company_id']} of the last fetch is "
+                        "kept as it was stored: `--sec` fetches its 20-F again"]
+    if args.sec:
+        _sec_ready(ctx)
+        candidate = _resolve_remote(ctx, args.sec)
+        sec = fetch_sec(ctx.store, ctx.client, ctx.fetcher, ctx.config.docs_dir, ctx.chart, ctx.mapping,
+                        candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)
+        company = ctx.store.company(report.company_id)
+        assert company is not None
+        primary = Source.SEC_XBRL if args.primary == "sec" else Source.ESEF_XBRL
+        own, theirs = _own_facts(ctx, company), ctx.store.facts(sec.company_id, source=Source.SEC_XBRL)
+        _, summary = merge(own, theirs) if primary == Source.ESEF_XBRL else merge(theirs, own)
+        link = {"primary": primary.value, "chosen_by": "the option --primary" if args.primary
+                else "default: the ESEF report of the home listing",
+                "cross_check": {"source": Source.SEC_XBRL.value, "company_id": sec.company_id},
+                "summary": summary}
+        ctx.store.upsert_company(replace(company, detail={**(company.detail or {}), "sources": link}))
+        out["cross_check"] = {**link, "fetch": {"company_id": sec.company_id,
+                                                "fiscal_years": sec.fiscal_years, "notes": sec.notes}}
+    return out
 
 
 def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
+    code = args.company.strip().upper()
+    if is_isin(code) or is_lei(code):
+        _emit(_fetch_esef(ctx, args, code))
+        return
+    wanted = ticker_key(args.company)  # an ESEF company is fetched again by the ticker it was given
+    esef = [c for c in ctx.store.companies() if c.lei and c.ticker and ticker_key(c.ticker) == wanted
+            and _source_of(c) == Source.ESEF_XBRL]
+    if len(esef) == 1:
+        _emit(_fetch_esef(ctx, args, esef[0].lei))
+        return
+    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if given:
+        raise CliError("usage", f"{', '.join(given)} go with an ESEF company: fetch it by its LEI or ISIN "
+                                "(`valor find <name>` lists them)")
+    _sec_ready(ctx)
     candidate = _resolve_remote(ctx, args.company)
     report = fetch_sec(ctx.store, ctx.client, ctx.fetcher, ctx.config.docs_dir, ctx.chart,
                        ctx.mapping, candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)
@@ -225,7 +426,8 @@ def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
 
 
 def _accounts(ctx: Context, company: Company, years: int) -> dict[str, Any]:
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
+    two_sources = _linked(ctx, company) is not None
     all_years = sorted({f.fiscal_year for f in facts})[-years:]
     by_line: dict[str, dict[int, Any]] = {}
     for f in facts:
@@ -235,6 +437,7 @@ def _accounts(ctx: Context, company: Company, years: int) -> dict[str, Any]:
             "value": f.value, "status": str(f.status), "mark": mark(f), "reason": f.reason,
             "concept": f.concept, "document": f.document, "period_end": f.period_end,
             "flags": [str(x) for x in f.flags], "detail": f.detail or None,
+            **({"source": str(f.source)} if two_sources else {}),
         }
     lines = []
     for line in ctx.chart.lines:
@@ -288,8 +491,8 @@ def cmd_accounts(ctx: Context, args: argparse.Namespace) -> None:
 
 def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     company = _resolve_stored(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
-    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+    facts = _own_facts(ctx, company)
+    interim = _own_facts(ctx, company, interim=True)
     problems = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year, "status": str(f.status),
                  "reason": f.reason, "detail": f.detail or None}
                 for f in facts if f.value is None and f.reason != NOT_TAGGED]
@@ -336,6 +539,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
             ctx.store, company.company_id, include_removed=True)],
         "basis_readings": [dict(r.__dict__) for r in readings_for(ctx.store, company.company_id,
                                                                  include_removed=True)],
+        "source": _source_of(company).value,
+        "cross_check": (company.detail or {}).get("sources"),
     })
 
 
@@ -399,7 +604,7 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
         if len(rest) != 2 or any(v is None for v in given):
             raise CliError("usage", BASIS_READING_USAGE)
         company = _resolve_stored(ctx, rest[0])
-        stored = ctx.store.documents(company.company_id)
+        stored = _documents(ctx, company)
         sources = sources_of({"documents": document_entries(stored)})
         filed = next((d.filed for d in stored if document_id(d) == args.document), None)
         created = add_reading(ctx.store, sources, company_id=company.company_id, event=rest[1],
@@ -617,7 +822,7 @@ def _fx_book(ctx: Context, company: Company, quote: QuoteRow | None) -> fx.FxBoo
 def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: every metric of the spec from the stored facts and the latest stored quote."""
     company = _analysable(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
@@ -631,8 +836,8 @@ def cmd_metrics(ctx: Context, args: argparse.Namespace) -> None:
 def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
     """Read command: the latest interim period of a fetched company, from stored data only."""
     company = _analysable(ctx, args.company)
-    annual = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
-    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+    annual = _facts(ctx, company)
+    interim = _facts(ctx, company, interim=True)
     quote = ctx.store.latest_quote(company.company_id)
     try:
         _emit(latest(company, annual, interim, quote, _fx_book(ctx, company, quote), ctx.chart,
@@ -643,7 +848,7 @@ def cmd_latest(ctx: Context, args: argparse.Namespace) -> None:
 
 def _entry(ctx: Context, company: Company) -> Entry:
     quote = ctx.store.latest_quote(company.company_id)
-    return Entry(company, ctx.store.facts(company.company_id, source=Source.SEC_XBRL), quote,
+    return Entry(company, _facts(ctx, company), quote,
                  _fx_book(ctx, company, quote))
 
 
@@ -694,7 +899,7 @@ def cmd_graham(ctx: Context, args: argparse.Namespace) -> None:
     exchange rates. It never touches the network."""
     company = _analysable(ctx, args.company)
     minimum = _min_revenue(args)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
@@ -711,7 +916,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     minimum = _min_revenue(args)
     main_entry = _entry(ctx, company)
     kept_params = _kept_params(args, company)
-    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+    interim = _facts(ctx, company, interim=True)
     peers, not_covered = _peers(ctx, company, args.peers)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
@@ -740,7 +945,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
          *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
-    documents = document_entries(ctx.store.documents(company.company_id))
+    documents = document_entries(_documents(ctx, company))
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
     run_path = None
@@ -1144,12 +1349,20 @@ def _years(text: str) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = _Parser(prog="valor", description="value-analyst engine")
     sub = p.add_subparsers(dest="command", required=True)
-    s = sub.add_parser("find", help="resolve a ticker or name to SEC registrants")
+    s = sub.add_parser("find", help="resolve a ticker, a name, an ISIN or an LEI to SEC registrants "
+                                    "and ESEF filers")
     s.add_argument("query")
     s.set_defaults(func=cmd_find)
-    s = sub.add_parser("fetch", help="fetch, normalise, check and store a company")
+    s = sub.add_parser("fetch", help="fetch, normalise, check and store a company (an ESEF one by "
+                                     "its LEI or ISIN)")
     s.add_argument("company")
     s.add_argument("--years", type=_years, default=12)
+    s.add_argument("--sec", help="ESEF only: the SEC registrant (ticker or CIK) of the same company, "
+                                 "whose 20-F is the cross-check")
+    s.add_argument("--primary", choices=("esef", "sec"),
+                   help="ESEF only, with --sec: the source of the primary listing (default esef)")
+    s.add_argument("--isin", help="ESEF only, fetched by LEI: the ISIN of its share (checked in GLEIF)")
+    s.add_argument("--ticker", help="ESEF only: the exchange ticker of its share, a name for the report")
     s.set_defaults(func=cmd_fetch)
     s = sub.add_parser("accounts", help="the stored chart of accounts, line items x years")
     s.add_argument("company")
@@ -1306,7 +1519,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         if getattr(args, "on_files", False):  # a note and a run file: no store, no network
             args.func(config, args)
         else:
-            ctx = build_context(config)
+            ctx = build_context(config, sec=args.func is not cmd_fetch)
             try:
                 args.func(ctx, args)
             finally:
@@ -1317,6 +1530,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         return _fail("out_of_scope", str(exc), EXIT_OUT_OF_SCOPE, secrets, tokens)
     except NoAnnualReports as exc:
         return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
+    except (ClientError, GleifError) as exc:  # the answer of filings.xbrl.org or GLEIF, by its code
+        return _fail(exc.code, str(exc), EXIT_ERROR, secrets, tokens)
     except tuple(ERROR_CODES) as exc:
         return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets, tokens)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request

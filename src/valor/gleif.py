@@ -92,7 +92,7 @@ class GleifClient:
         except (KeyError, TypeError) as exc:
             raise GleifError("gleif_unreadable", f"{url}: a record cannot be read ({exc})") from exc
 
-    def by_isin(self, isin: str) -> list[LeiRecord]:
+    def by_isin(self, isin: str) -> Candidates:
         if not is_isin(isin):
             raise GleifError("usage", f"{isin!r} is not a valid ISIN")
         return self._records(URL_BY_ISIN.format(isin=isin))

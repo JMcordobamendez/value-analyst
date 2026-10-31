@@ -17,7 +17,7 @@ errors = []  # find never fails: no match is `total` 0
 
 [commands.fetch]
 reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes"]
-errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch"]
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage"]
 
 [commands.status]
 reads = ["companies"]

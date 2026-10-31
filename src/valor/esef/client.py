@@ -33,6 +33,8 @@ from valor.http import CachedFetcher, FetchError, NotJson, SourceRefused
 from valor.identifiers import is_lei
 
 BASE = "https://filings.xbrl.org"
+# Its own User-Agent: the SEC contact address is never sent to another host.
+USER_AGENT = "valor/0.1 (personal research; ESEF reports)"
 URL_FILINGS = BASE + "/api/entities/{lei}/filings?sort=-period_end&page%5Bsize%5D=100"
 URL_SEARCH = BASE + "/api/entities?filter={filter}&page%5Bsize%5D=20"
 MAX_PAGES = 20

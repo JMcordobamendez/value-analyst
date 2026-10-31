@@ -210,8 +210,8 @@ def test_ambiguous_company_is_listed_not_resolved(capsys, tmp_path):
 def test_unfetched_company_and_offline_miss_are_clean_errors(capsys, env):
     code, err = run(capsys, env, "accounts", "ACME")
     assert code == 1 and err["error"] == "not_fetched"
-    code, err = run(capsys, env, "find", "ES0148396007")
-    assert code == 1 and err["error"] == "unsupported_query"
+    code, err = run(capsys, env, "find", "ES0148396007")  # an ISIN is asked of GLEIF (Plan 5)
+    assert code == 1 and err["error"] == "fetch" and "ES0148396007" in err["message"]
 
 
 def test_status_lists_fetched_companies(capsys, env):

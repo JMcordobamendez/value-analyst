@@ -220,3 +220,34 @@ def seed_esef_world(cache_dir, fetched_on: str = "2026-10-31") -> dict:
         seed_cache(cache_dir, BASE + a["package_url"], package_zip(fy), fetched_on)
     seed_cache(cache_dir, URL_FILINGS.format(lei=LEI), page(items), fetched_on)
     return ids
+
+
+ISIN = "ES0000EJEMP5"  # invented, with a valid check digit
+SEC_CIK = 888888
+
+
+def seed_gleif(cache_dir, fetched_on: str = "2026-10-31") -> None:
+    """GLEIF's answers for the invented company: its record, its ISIN, and the ISINs of its LEI."""
+    from valor.gleif import URL_BY_ISIN, URL_ISINS, URL_RECORD
+    from valor.http import seed_cache
+    record = lei_record()
+    seed_cache(cache_dir, URL_RECORD.format(lei=LEI), json.dumps({"data": record}).encode(), fetched_on)
+    seed_cache(cache_dir, URL_BY_ISIN.format(isin=ISIN), json.dumps({"data": [record]}).encode(), fetched_on)
+    seed_cache(cache_dir, URL_ISINS.format(lei=LEI),
+               json.dumps({"data": isin_items(ISIN, "XS0000EJEMP7")}).encode(), fetched_on)
+
+
+def sec_20f_rows(*, revenue_2025: int = 1000) -> list[dict]:
+    """The same company's 20-F at the SEC, in IFRS: 2020 to 2025 (millions). It agrees with the ESEF
+    reports except, if asked, on the revenue of 2025."""
+    m = 10**6
+    figures = {2020: (600, 4000), 2021: (650, 4200), 2022: (700, 4400), 2023: (800, 4600),
+               2024: (900, 4800), 2025: (revenue_2025, 5000)}
+    rows = []
+    for y, (revenue, assets) in figures.items():
+        base = dict(taxonomy="ifrs-full", unit="EUR", accn=f"0000888888-{y - 1999:02d}-000001", fy=y,
+                    form="20-F", filed=f"{y + 1}-04-01", end=f"{y}-12-31")
+        rows += [dict(base, concept="Revenue", start=f"{y}-01-01", val=revenue * m),
+                 dict(base, concept="Assets", val=assets * m),
+                 dict(base, concept="EquityAndLiabilities", val=assets * m)]
+    return rows
