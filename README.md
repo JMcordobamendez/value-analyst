@@ -174,6 +174,7 @@ financial companies told by their own statements, and the Ficha's `identity` tab
 network. Plan 6: PDF import (including carve-out years) and
 EU interim reports. Plan 7: the read-only MCP server, Pluxee as the final test, the blind comparison.
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
+What is left, in order, and the parked limits: `docs/PENDIENTES.md` (in Spanish).
 
 Known limits of plan 1: the `N` mark also appears when a filer only changes the concept of a line
 and keeps the same value (Coca-Cola's `lt_debt` 2023 was the example until plan 2 mapped
