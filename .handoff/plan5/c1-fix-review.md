@@ -48,3 +48,24 @@ Elección saltar frente a lanzar: es razonable para un hecho suelto (un informe 
 - `mutate.py --task p5-4`: 13 KILLED (12 aserción, 1 error FetchError, 0 unknown).
 - Comprobación de unicidad de `old` (tomllib): 1915 filas, 0 incorrectas.
 - `git status --short`: 0 líneas, antes y después. Raíz temporal borrada. No he hecho commit.
+
+---
+
+## Re-revisión 2 (285434f..dfafdf9)
+
+### Veredicto: APROBADA (0 hallazgos)
+
+1. **Hechos saltados con rastro** (`report.py:159-167`): dimensiones que no son objeto dejan `"a fact: its dimensions are not an object, skipped"` y unidad nula deja `"<concepto>: its unit is null, skipped"` en `unreadable`. Los tests lo fijan con igualdad exacta de la lista. Un hecho sin clave `unit` sigue siendo texto y se ignora, como antes. Dos mutantes nuevos (quitar cada traza) mueren.
+2. **`NotJson(FetchError)` por tipo** (`http.py:40-43`, `:312`; `client.py:132-141`): `_pages` ya no mira el texto. Orden de los `except`: `SourceRefused`, `NotJson` (ClientError en cualquier página), `FetchError` (primera página propaga, posteriores envuelven). Al ser subclase de `FetchError`, el 404 de la primera página sigue yendo por la rama correcta.
+3. **`SourceRefused` sin tocar** en páginas posteriores: el test con 429 en la página 2 exige `SourceRefused`; otro test comprueba que el no-JSON da `ClientError` con `__cause__` `NotJson`. Mutante que quita el `except SourceRefused` muere.
+4. **Filas reescritas**: la de unidad nula de p5-3 (`if False:` sobre `dims["unit"] is None`) y la de primera página de p5-4 (`if True:` en lugar de `number == 0`) siguen matando lo que protegían (un 404 de la primera página leído como `ClientError` rompe el test del `[]`). Mutación nueva de `http.py` (NotJson -> FetchError) también muere.
+5. **Otros usuarios de `get_json`**: en `src/` solo lo llama `esef/client.py`. Los demás son `tests/test_http.py` (7 llamadas), que pasan; los que esperan `FetchError` siguen valiendo por ser `NotJson` subclase.
+6. Observación sin acción: `http.py:312` (`raise NotJson(...`) dejó la línea de continuación del f-string con una sangría distinta a la del paréntesis; ruff no se queja. Es solo estética.
+
+### Cifras vistas (raíz temporal /home/user/tmp-rrc1, PYTHONPATH=src, VALOR_REQUIRE_GOLDEN=1)
+- `test_esef_report` + `test_esef_client` + `test_http` + `test_esef_probe`: 296 passed.
+- `ruff check -q --extend-exclude .handoff .`: limpio, exit 0.
+- `mutate.py --task p5-3`: 16 KILLED (13 aserción, 3 error, 0 unknown).
+- `mutate.py --task p5-4`: 16 KILLED (13 aserción, 3 error, 0 unknown). Sale la misma línea de resumen que p5-3; revisado a mano, en ambos casos hay 16 `KILLED` y ningún superviviente.
+- Unicidad de `old`: 1920 filas, 0 incorrectas.
+- `git status --short`: 0 líneas. Raíz temporal borrada. Sin commit.
