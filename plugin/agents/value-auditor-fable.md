@@ -35,6 +35,8 @@ the web at all.
 - You never read anything of the value-analyst repository, wherever it is on the machine: not its
   `evals/`, `tools/`, `docs/`, `tests/`, `src/` or `plugin/` folders. If you come across any of it, stop
   reading it.
+- These rules are a convention: the tools cannot be limited to a folder, so you are the one who keeps
+  them, and your traces are read afterwards to check that you did.
 - The only commands you run are the read-only commands the manifest allows and `valor snapshot` into
   your own copy. You run no other command that writes (`fetch`, `override`, `basis-reading`,
   `report-tables --run`, and so on).
@@ -53,8 +55,8 @@ Rules of the questions:
 - the four types:
   - `dato`: a figure or a comparison of the note. Where does it come from, and is it what the sentence
     presents it as?
-  - `cita`: a quotation of the note. Read the whole passage in `sources/`: does it support what the
-    note uses it for, in its own context?
+  - `cita`: a quotation of the note. Read the whole passage in `sources/`: does it support the
+    claim the note rests on it?
   - `juicio`: a judgement or conclusion of the note. What evidence supports it, and what evidence
     would contradict it?
   - `omision`: something relevant the note does not say, such as a risk, a red flag or a gap;

@@ -23,3 +23,15 @@ Rama feat/plan4-t15, base 005e9fb. Etiqueta de mutación p4-15.
 - ruff: sin salida.
 - mutate --task p4-15: 9 KILLED, `KILLS by assertion 9, by error 0, unknown 0`.
 - 1728 filas, ninguna con `old` ausente o repetido.
+
+## Ronda de arreglos (rama feat/plan4-t15fix)
+- I1: la guía manda pegar en el encargo del juez la salida guardada de una prueba de orden, y rehacer la copia del juez en una carpeta nueva (`$SCRATCH/judge-2`) tras un `snapshot` nuevo, con `check-note` otra vez. Prueba y filas.
+- I2: el registro de ejemplo trata arrendamientos, trayectoria de la dirección, base de clientes y un ajuste de ingresos; la prueba usa su propia nota de ejemplo (ya no comparte frases con `AUDITED`, que no se toca) y prohíbe acciones, servicios, foso, caída, marca, ciclo, cuota, deuda, pico. El motor sigue aceptándolo.
+- I3: pruebas que derivan los turnos de `turn_of`, el tope de rondas, «nobody, the judge included», «Decide only whether…», «Josemi decides»; una fila de mutación por cada una (11 filas nuevas p4-15; la fila de la cita re-anclada).
+- m1: auditores, juez y guía dicen que el confinamiento es una convención revisada en las trazas. m2: `cita` del auditor y texto del juez sin «en su contexto». m5: `positions` también cuando el juez dictamina disputada. m6: qué hacer con una tesis fuera de reglas (`thesis_length`, dígitos). m7: ancla y retirada distintas en el ejemplo.
+- m3 (motor): `pdf-pages` puede repetir en su carpeta: sustituye solo ficheros `page-NNN.png` y `contact.png`; cualquier otro fichero sigue dando `pages_not_empty` sin tocar nada. Prueba y 2 filas p4-11 (la fila «a file is a place for the pages» re-anclada).
+- m4: la guía registra la desviación de la spec (hoja de estilo/tablas = cambio del motor, queda abierto) y el mensaje de `review_open_defects` ya no promete arreglos en la hoja de estilo; la prueba compara el texto sin saltos de línea.
+- m8: sigue para la Task 18.
+- contract.toml: solo añadidas líneas al final (`interrogation_codes = ["thesis_length"]`).
+
+Puerta (visto): pytest completo 4912 passed in 324.37s; ruff sin salida; mutate p4-15 `KILLS by assertion 20, by error 0, unknown 0`; mutate p4-11 `KILLS by assertion 15, by error 2, unknown 0` (sin SURVIVED ni BROKEN); 1774 filas (base 1761), ningún label con menos filas, todos los `old` únicos.

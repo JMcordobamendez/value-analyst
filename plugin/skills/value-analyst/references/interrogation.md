@@ -28,7 +28,9 @@ folder and, when it is its turn, its mandatory questions. Never give an auditor 
 auditor's questions, the working folder or anything from the vault. Each returns one JSON object: its
 contrary thesis and its questions. Their brief is fixed in the agent files: do not add to it hints about
 what to look for or what you expect. (To run an audit with no web, say in the dispatch that it is
-closed-world.)
+closed-world.) The confinement of the auditors and of the judge (their folder only, no vault, no
+repository) is a rule of their brief, not a wall: Claude Code cannot limit their tools to a folder, so it
+is a convention, and the traces of the subagents are read afterwards to check it.
 
 Each agent states its model in its file; write that model in `auditors[].model` of the record. If the
 runtime resolves a model name differently, write the model that really ran. The engine only requires
@@ -42,7 +44,13 @@ never moves the turn of the others. Each is a question with `"mandatory": {"kind
 
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
-snapshot`) and cite that id.
+snapshot`) and cite that id. A new snapshot changes the run: run `valor check-note` again, and before
+you ask any judge, rebuild the judge's copy in a new folder of the scratch (`$SCRATCH/judge-2`: the old
+one is not empty), so that the judge finds every source you cite.
+
+**A thesis out of the rules.** The engine wants a thesis of two or three sentences without digits
+(`thesis_length`, `digits_in_text`). If an auditor's thesis breaks either, rewrite it yourself in the
+same sense, shorter or without the figures; never change what it argues.
 
 **Merging.** Questions of two auditors about the same anchor and the same point become one, with every
 asker in `askers`. Keep the type the first asker gave. A merged question counts against the cap of each
@@ -61,7 +69,8 @@ The outcome is one of four, never prose alone:
   command whose JSON answer you saved beside the record);
 - `corregida`: you changed the note (a figure, a wording, a mark, a conclusion); `change` names the
   change. Make it in the note now;
-- `disputada`: the evidence is real but the judgement admits two readings; `positions` holds
+- `disputada` (also when you answered `sostenida` and the judge rules `disputada`): the evidence is real
+  but the judgement admits two readings; `positions` holds
   `{"nota": "<the note's reading>", "contraria": "<the other>"}` and the claim stays with both side by side;
 - `no_lo_se`: the claim had no evidence; withdraw it or downgrade it to a judgement, and write in the
   question's `withdrawn` the text that moves to section 10 «Lo que no sé». Write that same text in
@@ -77,8 +86,9 @@ it out of every section but 10 (`correction_not_made`, `withdrawn_still_in_note`
 ## 4. Judge, separately
 
 For each answer that is not `no_lo_se`, dispatch a **fresh** `value-judge` agent with the question, your
-answer and its evidence in the prompt, and the path `$SCRATCH/judge`. Nothing else: never the auditor's
-contrary thesis, never the path of the working folder or of an auditor's copy, never what you hope it
+answer and its evidence in the prompt, and the path of the judge's copy (`$SCRATCH/judge`, or the rebuilt one). When the evidence is a saved command output, paste the saved
+output (the text of its JSON file) into the prompt: the judge cannot read the working folder, so it
+would not see it. Nothing else: never the auditor's contrary thesis, never the path of the working folder or of an auditor's copy, never what you hope it
 rules. Keep its `verdict` (and `reason`) for the round. The judge runs on Sonnet: `"judge": {"model":
 "sonnet"}` in the record (`judge_model` if it is missing).
 
@@ -86,8 +96,8 @@ rules. Keep its `verdict` (and `reason`) for the round. The judge runs on Sonnet
 - `no_respaldada`: give its reason back to yourself and answer once more (a second round), then a fresh
   judge rules again. If the second ruling is `no_respaldada` too, the engine makes the claim `no lo sé`:
   write its `withdrawn` text and move it to section 10. There is no third round.
-- `disputada`: the claim stays disputed with both positions (the engine keeps it so; nobody, the judge
-  included, turns it into «no lo sé»).
+- `disputada`: the claim stays disputed with both positions (the engine keeps it so;
+  nobody, the judge included, turns it into «no lo sé»).
 
 Never type the final outcome: the engine computes it from the rounds.
 

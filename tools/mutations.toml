@@ -14164,14 +14164,6 @@ tests = ["tests/test_pdf_pages.py"]
 note = "a missing PDF is said to be no report"
 
 [[mutation]]
-task = "p4-11"
-file = "src/valor/pdfpages.py"
-old = "    if out.exists() and (not out.is_dir() or any(out.iterdir())):"
-new = "    if out.exists() and any(out.iterdir()):"
-tests = ["tests/test_pdf_pages.py"]
-note = "a file is a place for the pages"
-
-[[mutation]]
 task = "p4-12"
 file = "src/valor/delivery.py"
 old = "    _, problems = check_record(record, run, text, audited, record_file.parent)"
@@ -14274,14 +14266,6 @@ old = '- at most 10 questions, and at most 2 of type `dato`'
 new = '- at most 12 questions, and at most 2 of type `dato`'
 tests = ["tests/test_skill_agents.py"]
 note = "one auditor is told another cap"
-
-[[mutation]]
-task = "p4-15"
-file = "plugin/agents/value-auditor-sonnet.md"
-old = 'note uses it for, in its own context?'
-new = 'note uses it for, or was it cut before a negation?'
-tests = ["tests/test_skill_agents.py"]
-note = "an auditor is told the seeded failure"
 
 [[mutation]]
 task = "p4-15"
@@ -14674,3 +14658,123 @@ old = '''A name with digits is refused as a number'''
 new = '''A name with digits is not read as a number'''
 tests = ["tests/test_skill_template.py"]
 note = "the writing guide says names with digits pass"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    if out.exists() and not out.is_dir():"
+new = "    if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a file is a place for the pages"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = 'claim the note rests on it?'
+new = 'claim the note rests on it, or was it cut before a negation?'
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor is told the seeded failure"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'override 1 goes to auditor A'
+new = 'override 1 goes to auditor C'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide deals the first override to the wrong auditor"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'There is no third round.'
+new = 'A third round is allowed.'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide allows a third round"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'nobody, the judge included,'
+new = 'the judge alone,'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide lets the judge turn disputed into no lo se"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'paste the saved'
+new = 'summarise the saved'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge is not given the saved output of a command"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '$SCRATCH/judge-2'
+new = '$SCRATCH/judge'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge copy is not rebuilt after a new snapshot"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'is a convention, and the traces'
+new = 'is a guarantee, and the traces'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide hides that confinement is a convention"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'also when you answered `sostenida` and the judge rules `disputada`'
+new = 'only when you answered `disputada`'
+tests = ["tests/test_skill_agents.py"]
+note = "positions forgotten when the judge disputes"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'Decide only whether **the cited evidence supports the claim as worded**'
+new = 'Decide whether the auditor is right and'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge is given another task"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'and Josemi decides'
+new = 'and the judge decides'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge decides the disputed"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'This is a convention'
+new = 'This is a wall'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge brief hides the convention"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-opus.md"
+old = 'These rules are a convention'
+new = 'These rules are enforced'
+tests = ["tests/test_skill_agents.py"]
+note = "the auditor brief hides the convention"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '        f.unlink()'
+new = '        pass'
+tests = ["tests/test_pdf_pages.py"]
+note = "a second pass keeps the old pages"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = 'if any(not (f.is_file() and OWN_FILE.fullmatch(f.name)) for f in old):'
+new = 'if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "a folder with foreign files is overwritten into"

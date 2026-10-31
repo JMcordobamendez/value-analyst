@@ -148,3 +148,4 @@ engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message
 prose = ["valor", "true", "false", "remove"]
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "judgements", "seen"]
+interrogation_codes = ["thesis_length"]

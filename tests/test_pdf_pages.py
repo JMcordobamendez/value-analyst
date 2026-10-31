@@ -144,3 +144,17 @@ def test_a_missing_pdf_is_an_io_error_and_a_file_is_no_folder(report, tmp_path, 
     a_file.write_text("x")
     assert main(["pdf-pages", str(report), "--out", str(a_file)]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "pages_not_empty"
+
+
+def test_a_second_pass_replaces_only_the_pages_it_wrote(report, tmp_path, capsys):
+    out = tmp_path / "pages"
+    assert main(["pdf-pages", str(report), "--out", str(out)]) == 0
+    capsys.readouterr()
+    (out / "page-099.png").write_bytes(b"old")  # a page of an earlier, longer print
+    assert main(["pdf-pages", str(report), "--out", str(out)]) == 0
+    capsys.readouterr()
+    assert not (out / "page-099.png").exists() and (out / "contact.png").is_file()
+    (out / "notes.txt").write_text("mine")
+    assert main(["pdf-pages", str(report), "--out", str(out)]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "pages_not_empty"
+    assert (out / "notes.txt").read_text() == "mine" and (out / "page-001.png").is_file()  # nothing touched

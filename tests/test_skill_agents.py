@@ -8,7 +8,7 @@ import json
 import re
 from pathlib import Path
 
-from interrogation_support import AUDITED, sha
+from interrogation_support import sha
 
 from valor.interrogation import (
     MAX_DATO,
@@ -18,6 +18,7 @@ from valor.interrogation import (
     check_answers,
     check_finals,
     check_structure,
+    turn_of,
 )
 from valor.pdfpages import REVIEW_FORMAT
 
@@ -67,28 +68,82 @@ def test_the_judge_rules_on_the_evidence_and_cannot_say_no_lo_se():
     assert '"verdict"' in body and '"reason"' in body
 
 
+EXAMPLE_NOTE = """# Empresa
+
+## Resumen
+
+Los arrendamientos pesan poco en las obligaciones totales.
+
+## 6. Dirección
+
+La dirección tiene una trayectoria sólida en la asignación del capital.
+
+La base de clientes es amplia y variada.
+
+El concepto del ajuste corresponde a la línea de ingresos.
+
+## 10. Lo que no sé
+
+La relación del ajuste con la línea de ingresos no la sé.
+"""
+# the example is the mould the analyst answers from: it must not echo the cases of the bench
+ECHOES = ("acciones", "servicios", "foso", "caída", "caida", "marca", "ciclo", "cuota", "deuda", "pico")
+
+
+def flat(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
 def test_the_example_record_is_one_the_engine_accepts(aapl_world, tmp_path):
-    example = json.loads((SKILL / "templates" / "interrogation.example.json").read_text(encoding="utf-8"))
-    example["audited_note_sha256"] = sha(AUDITED)
-    assert check_structure(example, aapl_world.run, AUDITED) == []
+    raw = (SKILL / "templates" / "interrogation.example.json").read_text(encoding="utf-8")
+    example = json.loads(raw)
+    example["audited_note_sha256"] = sha(EXAMPLE_NOTE)
+    assert check_structure(example, aapl_world.run, EXAMPLE_NOTE) == []
     assert check_answers(example, aapl_world.run, tmp_path) == []
     finals, problems = check_finals(example, aapl_world.run)
     assert problems == [] and {o for o, _ in finals.values()} == {"sostenida", "disputada", "corregida",
                                                                   "no_lo_se"}
+    body = raw.lower()
+    assert [w for w in ECHOES if w in body] == []
+    anchors = [q["anchor"] for q in example["questions"]]
+    assert example["questions"][3]["withdrawn"] not in anchors  # a withdrawal is not an anchor
 
 
 def test_the_guides_name_the_fields_the_engine_reads():
-    guide = (SKILL / "references" / "interrogation.md").read_text(encoding="utf-8")
+    guide = flat(SKILL / "references" / "interrogation.md")
     for word in ("audited_note_sha256", "askers", "mandatory", "withdrawn", "positions", "evidence",
                  "value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge",
                  "mktemp -d", "$SCRATCH/judge", '"judge": {"model": "sonnet"}', "fixed by its id"):
         assert word in guide, word
-    review = (SKILL / "references" / "visual-review.md").read_text(encoding="utf-8")
+    review = flat(SKILL / "references" / "visual-review.md")
     for word in (REVIEW_FORMAT, "pdf_sha256", "contact_sheet_seen", '"seen"', '"defects"', '"fixed_in"',
                  '"ok"'):
         assert word in review, word
-    assert "not the stylesheet or the tables, which belong to\n   the engine" in review
+    assert "not the stylesheet or the tables, which belong to the engine" in review
     assert "Never the figures, never the PDF" in review  # the skill is not asked to fix what it cannot touch
     skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     for guide_name in ("research.md", "writing.md", "interrogation.md", "visual-review.md", "note.md"):
         assert guide_name in skill, guide_name
+
+
+def test_the_guide_keeps_the_rules_the_engine_enforces():
+    guide = flat(SKILL / "references" / "interrogation.md")
+    letters = "ABC"
+    overrides = ", ".join(f"{i} to {letters[turn_of('override', i)]}" for i in (2, 3)) + \
+        f", 4 to {letters[turn_of('override', 4)]} again"
+    assert f"override 1 goes to auditor {letters[turn_of('override', 1)]}, {overrides}" in guide
+    readings = ", ".join(f"{i} to {letters[turn_of('basis_reading', i)]}" for i in (2, 3))
+    assert f"reading 1 goes to {letters[turn_of('basis_reading', 1)]}, {readings}" in guide
+    assert "There is no third round" in guide and "nobody, the judge included," in guide
+    # the judge sees all the evidence it judges, and a copy that holds every source cited
+    assert "paste the saved output" in guide and "$SCRATCH/judge-2" in guide
+    assert "also when you answered `sostenida` and the judge rules `disputada`" in guide
+    assert "is a convention" in guide and "thesis_length" in guide
+
+
+def test_the_judge_has_one_task_and_josemi_decides_the_disputed():
+    body = " ".join(agent("value-judge")[1].split())
+    assert "Decide only whether **the cited evidence supports the claim as worded**" in body
+    assert "and Josemi decides" in body
+    assert "is a convention" in body
+    assert "a convention" in " ".join(agent("value-auditor-opus")[1].split())

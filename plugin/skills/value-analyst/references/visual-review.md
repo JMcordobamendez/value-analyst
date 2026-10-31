@@ -7,15 +7,17 @@ passes.
 
 1. `valor pdf-pages "<pdf>" --out "<working folder>/pages"`: one `page-NNN.png` per page and
    `contact.png`, every page small on one sheet; its answer gives the `pdf_sha256` of the print you are
-   about to review. It refuses a PDF that `render-pdf` did not write (`not_a_report`) and a folder that is
-   not empty (`pages_not_empty`).
+   about to review. It refuses a PDF that `render-pdf` did not write (`not_a_report`) and a folder that
+   holds anything but pages of its own earlier pass (`pages_not_empty`); a new pass over the same folder
+   replaces those pages.
 2. Look at `contact.png` first (the rhythm of the whole: landscape runs, half-empty pages), then at every
    page, one by one, at full size. For each page write what you saw.
 3. Fix only what is yours: the prose of the note, its headings, the order of its paragraphs, a long word
    put in a link. Never the figures, never the PDF, and not the stylesheet or the tables, which belong to
    the engine: a defect there (a table too wide, a cut point, a crowded column) you cannot close. Record
    it as open (a defect with no `fixed_in`), say so to Josemi, and do not deliver: an open defect blocks
-   `check-delivery`.
+   `check-delivery`. (The spec lets a defect be fixed in the stylesheet or the layout of a table; that
+   is a change of the engine with its own test, outside what this skill can touch.)
 4. After a fix: `valor render-note`, `valor check-note`, `valor render-pdf`, `valor check-pdf`, and the
    review again on the new pages: a review is of one print only.
 5. Write the record beside the PDF (the path is the `review` of the `pdf-pages` answer, `<pdf stem>.review.json`).

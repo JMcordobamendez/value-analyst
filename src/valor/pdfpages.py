@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ PAGE_DPI = 110  # legible for a reader of the page, small enough to look at fort
 SHEET_COLUMNS = 4
 SHEET_DPI = 60
 REVIEW_FORMAT = "valor-review/1"
+OWN_FILE = re.compile(r"page-\d{3}\.png|contact\.png")  # what render_pages writes
 
 
 class PagesError(Exception):
@@ -43,11 +45,17 @@ def render_pages(report: Path, out: Path, *, dpi: int = PAGE_DPI) -> dict[str, A
         raise PagesError("io", f"{report} does not exist or is not a file")
     if not is_valor_pdf(report):
         raise PagesError("not_a_report", f"{report} is not a report render-pdf wrote")
-    if out.exists() and (not out.is_dir() or any(out.iterdir())):
-        raise PagesError("pages_not_empty", f"{out} exists and is not an empty folder")
+    if out.exists() and not out.is_dir():
+        raise PagesError("pages_not_empty", f"{out} exists and is not a folder of pages")
+    old = list(out.iterdir()) if out.is_dir() else []
+    if any(not (f.is_file() and OWN_FILE.fullmatch(f.name)) for f in old):
+        raise PagesError("pages_not_empty", f"{out} holds files that are not pages of this command: use "
+                                            "an empty folder, or the one of an earlier pass")
     if not 30 <= dpi <= 300:
         raise PagesError("usage", "--dpi goes from 30 to 300")
     out.mkdir(parents=True, exist_ok=True)
+    for f in old:  # the pages of an earlier pass: only what this command wrote is replaced
+        f.unlink()
     data = report.read_bytes()
     files = []
     with pymupdf.open(stream=data, filetype="pdf") as doc:
@@ -120,8 +128,9 @@ def check_review(review: Any, pdf: bytes, pages: int) -> list[tuple[str, str]]:
     open_defects = [d for p in review["pages"] for d in p.get("defects", []) if not d.get("fixed_in")]
     if open_defects or review.get("ok") is not True:
         out.append(("review_open_defects", "the review ends with every defect fixed in a later render "
-                                           "(fixed_in names it; in the stylesheet or the layout of a table, "
-                                           "never in the figures) and ok: true"))
+                                           "(fixed_in names it; never the figures; a defect of "
+                                           "the stylesheet or of a table is a change of the engine "
+                                           "and stays open) and ok: true"))
     return out
 
 
