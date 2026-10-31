@@ -147,3 +147,14 @@ def test_the_judge_has_one_task_and_josemi_decides_the_disputed():
     assert "and Josemi decides" in body
     assert "is a convention" in body
     assert "a convention" in " ".join(agent("value-auditor-opus")[1].split())
+
+
+def test_the_mandatory_question_of_an_auditor_fits_each_kind_the_engine_asks_for():
+    """Final review m8: one sentence per kind of MANDATORY_KINDS, not the override's for every one."""
+    from valor.interrogation import MANDATORY_KINDS
+
+    body = " ".join(agent("value-auditor-opus")[1].split())
+    wanted = {"override": "For a mapping override: is the concept really this chart line",
+              "basis_reading": "For a basis reading: does the cited filing say this method"}
+    assert set(wanted) == set(MANDATORY_KINDS)
+    assert all(sentence in body for sentence in wanted.values()), body

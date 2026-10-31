@@ -65,4 +65,7 @@ Rules of the questions:
 
 You may also be given mandatory questions: one per mapping override or basis reading of the run
 (`judgements` in the run file) whose turn is yours. Ask each one, outside your ten and outside your
-two `dato`: is the concept really this chart line, on the same basis, for every period it covers?
+two `dato`. For a mapping override: is the concept really this chart line, on the same basis, for every
+period it covers? For a basis reading: does the cited filing say this method of adoption, for this first
+year, in the passage quoted? A figure a later filing restated is no mandatory question, but you may ask,
+among your ten, whether the note cites the report that restated it and what that report says.
