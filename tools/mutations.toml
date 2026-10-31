@@ -15734,3 +15734,51 @@ old = '                if number == 0 and "not valid JSON" not in str(exc):'
 new = '                if "not valid JSON" not in str(exc):'
 tests = ["tests/test_esef_client.py"]
 note = "a 404 on a later page is read as an entity the register does not know: nothing indexed"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''        if not is_isin(isin):
+            raise GleifError("usage", f"{isin!r} is not a valid ISIN")'''
+new = '''        if False:
+            raise GleifError("usage", f"{isin!r} is not a valid ISIN")'''
+tests = ["tests/test_gleif.py"]
+note = "a mistyped ISIN is looked up"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '                if isinstance(isin, str) and is_isin(isin):'
+new = '                if isinstance(isin, str):'
+tests = ["tests/test_gleif.py"]
+note = "a broken ISIN of the register is listed"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''            following = (data.get("links") or {}).get("next")
+            if not following:
+                return sorted(found)'''
+new = '''            following = None
+            if not following:
+                return sorted(found)'''
+tests = ["tests/test_gleif.py"]
+note = "only the first page of ISINs is read"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '            if not following.startswith(API + "/"):'
+new = '            if False:'
+tests = ["tests/test_gleif.py"]
+note = "a next page on another host is followed"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''    if not isinstance(lei, str) or not is_lei(lei):
+        raise TypeError'''
+new = '''    if not isinstance(lei, str):
+        raise TypeError'''
+tests = ["tests/test_gleif.py"]
+note = "a record whose LEI fails its check is read"
