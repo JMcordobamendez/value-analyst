@@ -16360,3 +16360,43 @@ old = '''            except DocumentTooLarge as exc:'''
 new = '''            except Exception as exc:'''
 tests = ["tests/test_esef_pipeline.py"]
 note = "any error of the document store is recorded as unscannable"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/pipeline.py"
+old = '        standard, mapping = "ifrs-full", ifrs_mapping'
+new = '        standard, mapping = "us-gaap", ifrs_mapping'
+tests = ["tests/test_sec_ifrs.py"]
+note = "a 20-F filer is stored as a US GAAP company"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                       ctx.mapping, candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)'
+new = '                       ctx.mapping, candidate.cik, years=args.years)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the CLI still refuses every IFRS registrant of the SEC"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '    mapping = ctx.mapping_for(company)'
+new = '    mapping = ctx.mapping'
+tests = ["tests/test_sec_ifrs.py"]
+note = "an IFRS company is read against the US GAAP table and called stale"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/pipeline.py"
+old = '            "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),'
+new = '            "basis_events": detect_basis_events(raw_all, result.labels, facts),'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the IFRS 16 adoption a 20-F shows is not registered"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
+new = '        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "an override of an IFRS filer takes the sign of the US GAAP line"
