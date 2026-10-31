@@ -970,13 +970,16 @@ def _age(entry: dict[str, Any]) -> str:
 
 def _document_row(d: dict[str, Any]) -> Row:
     kind = SOURCE_KIND.get(d.get("kind"), cell_text(d.get("kind") or NO_VALUE))
+    # a filing whose text is not on disk cannot be quoted: the table does not call it citable
+    age = "texto no guardado" if "text_sha256" in d and d["text_sha256"] is None else "oficial"
     return lambda notes: [cell_text(d["id"]), "A", kind, cell_text(_host_of(d.get("url"))),
-                          cell_text(d.get("filed") or NO_VALUE), NO_VALUE, "oficial"]
+                          cell_text(d.get("filed") or NO_VALUE), NO_VALUE, age]
 
 
 def _snapshot_row(s: dict[str, Any]) -> Row:
+    hosts = list(dict.fromkeys(_host_of(u) for u in s.get("urls") or [s.get("url")]))
     return lambda notes: [cell_text(s["id"]), cell_text(s.get("tier") or NO_VALUE),
-                          SOURCE_KIND.get(s.get("kind"), "web"), cell_text(_host_of(s.get("url"))),
+                          SOURCE_KIND.get(s.get("kind"), "web"), cell_text("; ".join(hosts)),
                           cell_text(s.get("published") or "sin fecha"),
                           cell_text(s.get("fetched_on") or NO_VALUE), _age(s)]
 

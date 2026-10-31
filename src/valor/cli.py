@@ -31,7 +31,7 @@ from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.delivery import FORMAT as DELIVERY_FORMAT
 from valor.delivery import check_delivery
-from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.interrogation import (
     RecordError,
     audited_path,
@@ -91,6 +91,7 @@ from valor.snapshots import (
     extract,
     locked,
     parse_published,
+    refuse_excluded,
     register,
     store,
 )
@@ -843,7 +844,8 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
         url = check_url(args.url)
         fetcher = CachedFetcher(config.cache_dir, user_agent=WEB_USER_AGENT, offline=config.offline)
         try:
-            got = fetcher.get(url, max_age_days=0)
+            with guarding(refuse_excluded):  # a redirect to an excluded host is refused too
+                got = fetcher.get(url, max_age_days=0)
         except SourceRefused as exc:
             raise SnapshotError(
                 "snapshot_refused", f"{url}: the site refused the request (HTTP 403 or 429); it cannot "

@@ -6160,8 +6160,8 @@ note = "the quote request does not reset the level somebody lowered"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "\n\nsilence_http_logging()\n\n\ndef _httpx_transport"
-new = "\n\n\ndef _httpx_transport"
+old = "\n\nsilence_http_logging()\n\n\n_GUARD"
+new = "\n\n\n_GUARD"
 tests = ["tests/test_http.py"]
 note = "importing valor.http does not silence the libraries"
 
@@ -12794,16 +12794,16 @@ note = "a reading silences the generic ASC 606 warning"
 [[mutation]]
 task = "p4-5"
 file = "src/valor/snapshots.py"
-old = '    for i in range(len(labels) - 1):'
-new = '    for i in range(1):'
+old = "    for i in range(len(labels) - 1):\n        if (why := excluded_hosts()"
+new = "    for i in range(1):\n        if (why := excluded_hosts()"
 tests = ["tests/test_sources.py"]
 note = "a subdomain of an excluded host is not excluded"
 
 [[mutation]]
 task = "p4-5"
 file = "src/valor/snapshots.py"
-old = '    if why := excluded(parts.hostname or ""):'
-new = '    if why := None:'
+old = "    refuse_excluded(url)\n    return redact_url_secrets"
+new = "    return redact_url_secrets"
 tests = ["tests/test_sources.py"]
 note = "an AI answer engine is stored as a source"
 
@@ -13630,3 +13630,75 @@ old = "company.company_id,\n                                                    
 new = "company.company_id,\n                                                                 include_removed=False)],"
 tests = ["tests/test_basis_reading.py"]
 note = "gaps lists no removed reading"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    host = unicodedata.normalize(\"NFKC\", unquote(host)).replace(\"\u3002\", \".\").replace(\"\uff61\", \".\").lower()"
+new = "    host = host.lower()"
+tests = ["tests/test_sources.py"]
+note = "a full-width or percent-encoded host passes the exclusion"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    if any(_under(path, prefix) for prefix in _excluded_data()[\"anywhere\"][\"paths\"]):"
+new = "    if False:"
+tests = ["tests/test_sources.py"]
+note = "an assistant path under any host is not excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    return path == prefix or path.startswith(prefix + \"/\")"
+new = "    return path.startswith(prefix)"
+tests = ["tests/test_sources.py"]
+note = "a path that only starts alike is excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "        for prefix in _excluded_data().get(\"paths\", {}).get(\".\".join(labels[i:]), ()):"
+new = "        for prefix in ():"
+tests = ["tests/test_sources.py"]
+note = "the assistant path of a mixed host is not excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/http.py"
+old = "    if (check := guard or _GUARD.get()) is not None:"
+new = "    if False:"
+tests = ["tests/test_sources.py"]
+note = "a redirect to an excluded host is stored"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/cli.py"
+old = "            with guarding(refuse_excluded):  # a redirect to an excluded host is refused too"
+new = "            if True:"
+tests = ["tests/test_sources.py"]
+note = "the snapshot command does not guard its redirects"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = "    age = \"texto no guardado\" if \"text_sha256\" in d and d[\"text_sha256\"] is None else \"oficial\""
+new = "    age = \"oficial\""
+tests = ["tests/test_sources.py"]
+note = "a filing without stored text is listed as citable"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = "    hosts = list(dict.fromkeys(_host_of(u) for u in s.get(\"urls\") or [s.get(\"url\")]))"
+new = "    hosts = [_host_of(s.get(\"url\"))]"
+tests = ["tests/test_sources.py"]
+note = "a snapshot of two addresses names only the first"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = "rows, extra, text_columns=range(1, 7), wrap=SOURCES_WRAP)"
+new = "rows, extra, wrap=SOURCES_WRAP)"
+tests = ["tests/test_sources.py"]
+note = "the text columns of the sources are right-aligned like figures"
