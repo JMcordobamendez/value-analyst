@@ -101,3 +101,13 @@ def test_the_table_comes_right_after_the_summary_figures_when_there_are_override
     assert list(report_tables(*args, [APPLIED]))[:2] == ["summary_figures", "overrides"]
     assert "overrides" not in report_tables(*args)  # none in force, no table
     assert TABLE_ORDER[:2] == ("summary_figures", "overrides")
+
+
+def test_with_overrides_of_more_than_one_company_the_table_says_whose_each_one_is():
+    own = {**APPLIED, "company": "Acme"}
+    peer = {**IDLE, "company": "Beta"}
+    lines = overrides_tables([own, peer])["overrides"].splitlines()
+    assert "| Id | Empresa | Clave | Línea | Periodo | Semántico | Efecto | Justificación |" in lines
+    assert any(line.startswith("| 3 | Acme | acme:SubscriptionRevenue |") for line in lines)
+    assert any(line.startswith("| 4 | Beta | acme:Typo |") for line in lines)
+    assert "Empresa" not in overrides_tables([own, {**APPLIED, "id": 9, "company": "Acme"}])["overrides"]

@@ -167,6 +167,7 @@ def load_run(path: Path) -> dict[str, Any]:
                            f"`valor report-tables ... --run {path}` again")
     if "snapshots" in run:
         _checked_snapshots(run["snapshots"], path)
+    judgements_of(run)  # a damaged list is this error, not an internal one at the first read
     return run
 
 

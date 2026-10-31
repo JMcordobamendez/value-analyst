@@ -2,17 +2,28 @@
 figures a later filing restated and (Task 3) the readings of an accounting-basis change."""
 
 import json
+import shutil
 
 import pytest
+from golden_support import golden_cache
 from run_support import build_world, report_tables
 from test_compare_golden import run_cli
 
-from valor.runfile import JUDGEMENT_KINDS, RunFileError, build_run, judgements_of, restated_figures
+from valor.runfile import (
+    JUDGEMENT_KINDS,
+    RunFileError,
+    build_run,
+    judgements_of,
+    load_run,
+    restated_figures,
+)
 
 
 def test_a_run_of_apple_lists_its_restated_figures_with_both_reports(aapl_world):
     judgements = judgements_of(aapl_world.run)
-    assert list(judgements) == list(JUDGEMENT_KINDS) and judgements["overrides"] == []
+    assert list(judgements) == ["overrides", "restatements", "basis_readings"]
+    assert list(JUDGEMENT_KINDS) == ["overrides", "restatements", "basis_readings"]
+    assert judgements["overrides"] == []
     restated = judgements["restatements"]
     assert {"cfo", "other_investing"} <= {r["line_item"] for r in restated}  # FY2017, by later 10-Ks
     assert all(r["restated_in"] and r["original_document"] for r in restated)
@@ -60,3 +71,60 @@ def test_build_run_always_writes_every_kind():
                       order=[], tables={}, references={}, documents=[], snapshots=[], engine="e",
                       judgements={"overrides": [{"id": 1}]})
     assert built["judgements"] == {"overrides": [{"id": 1}], "restatements": [], "basis_readings": []}
+
+
+def test_restated_figures_come_out_by_line_then_year_whatever_the_order_they_are_stored_in():
+    def cell(note):
+        return {"value": "1", "flags": ["restated"], "detail": {"original_document": note,
+                                                                 "restated_in": "b"}}
+
+    accounts = {"lines": [
+        {"line_item": "revenue", "values": {"2021": cell("c"), "2019": cell("a"), "2020": cell("b")}},
+        {"line_item": "cfo", "values": {"2010": cell("x"), "9": cell("y")}}]}
+    assert [(r["line_item"], r["fiscal_year"]) for r in restated_figures(accounts)] == [
+        ("revenue", 2019), ("revenue", 2020), ("revenue", 2021), ("cfo", 9), ("cfo", 2010)]
+
+
+def test_a_removed_override_whose_figures_still_carry_it_is_a_judgement_and_so_are_the_peers(tmp_path):
+    root = tmp_path / "world"
+    build_world(root)  # Apple fetched; the cache holds Apple
+    concept = "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    run_cli(root, "override", "AAPL", concept, "revenue", "--from", "2019-09-28", "--to", "2023-09-30",
+            "--reason", "Same concept, pinned")
+    run_cli(root, "fetch", "AAPL", "--years", "12")  # the figures are read with the override
+    shutil.rmtree(root / "cache")
+    shutil.copytree(golden_cache("KO"), root / "cache")
+    run_cli(root, "fetch", "KO", "--years", "12")
+    run_cli(root, "override", "KO", "us-gaap:NoSuchConcept", "revenue", "--from", "2019-12-31",
+            "--to", "2023-12-31", "--reason", "A typo in the peer, on purpose")
+
+    path = root / "notes" / "peers.json"
+    report_tables(root, "--peers", "KO", "--run", str(path))
+    run = load_run(path)
+    listed = judgements_of(run)["overrides"]
+    assert [(o["id"], o["company"], o["effect"]) for o in listed] == [
+        (1, "Apple Inc.", "applied"), (2, "COCA COLA CO", "no_effect")]
+    assert listed[0]["figures"] > 0 and {o["line_item"] for o in listed} == {"revenue"}
+    table = run["tables"]["overrides"]  # the sheet of the note lists every one, with its company
+    assert "| Empresa |" in table and "| COCA COLA CO |" in table and "| Apple Inc. |" in table
+
+    run_cli(root, "override", "remove", "1")  # taken back, nothing fetched again: Apple still carries it
+    report_tables(root, "--peers", "KO", "--run", str(path))
+    again = judgements_of(load_run(path))["overrides"]
+    assert [(o["id"], o["effect"]) for o in again] == [(1, "removed"), (2, "no_effect")]
+    assert again[0]["figures"] > 0
+
+    report_tables(root, "--run", str(path))  # without the peer, the report carries only Apple's
+    assert [o["id"] for o in judgements_of(load_run(path))["overrides"]] == [1]
+    assert "Empresa" not in load_run(path)["tables"]["overrides"]
+
+
+def test_a_damaged_judgements_entry_is_a_run_file_error_when_the_run_is_loaded(tmp_path):
+    path = tmp_path / "run.json"
+    for damaged in ({"overrides": "1"}, [], {"restatements": [1]}):
+        run = build_run(company="X", ticker=None, company_id="x", as_of="2026-10-22", params={},
+                        order=[], tables={}, references={}, documents=[], snapshots=[], engine="e")
+        run["judgements"] = damaged
+        path.write_text(json.dumps(run), encoding="utf-8")
+        with pytest.raises(RunFileError, match="judgements"):
+            load_run(path)

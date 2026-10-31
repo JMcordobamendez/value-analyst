@@ -12024,22 +12024,6 @@ note = "the overrides come after the accounts, not before them"
 [[mutation]]
 task = "p3-17"
 file = "src/valor/report.py"
-old = "overrides], extra, text_columns=range(1, 7),"
-new = "overrides], extra,"
-tests = ["tests/test_report_overrides.py"]
-note = "the text columns are right-aligned like figures"
-
-[[mutation]]
-task = "p3-17"
-file = "src/valor/report.py"
-old = "text_columns=range(1, 7),\n                 wrap=OVERRIDE_WRAP)"
-new = "text_columns=range(1, 7))"
-tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
-note = "the overrides table is cut by rows, whatever its justifications take"
-
-[[mutation]]
-task = "p3-17"
-file = "src/valor/report.py"
 old = "OVERRIDE_WRAP = 28"
 new = "OVERRIDE_WRAP = 1000"
 tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
@@ -13116,3 +13100,59 @@ new = '''            pass
         except (OSError'''
 tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
 note = "an output that is not JSON backs an answer"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "                 text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)"
+new = "                 wrap=OVERRIDE_WRAP)"
+tests = ["tests/test_report_overrides.py"]
+note = "the text columns are right-aligned like figures"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)"
+new = "text_columns=range(1, len(heads)))"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "the overrides table is cut by rows, whatever its justifications take"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/cli.py"
+old = '*(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],'
+new = '],'
+tests = ["tests/test_run_judgements.py"]
+note = "the overrides of the peers are not judgements of the run"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/cli.py"
+old = '''        key=lambda row: row["id"])  # the figures'''
+new = '''        key=lambda row: -row["id"])  # the figures'''
+tests = ["tests/test_run_judgements.py"]
+note = "the overrides of the run come out in no stable order"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = "    judgements_of(run)  # a damaged list is this error"
+new = "    run  # a damaged list is this error"
+tests = ["tests/test_run_judgements.py"]
+note = "load_run lets a damaged judgements through"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = 'for year in sorted(line["values"], key=int):'
+new = 'for year in line["values"]:'
+tests = ["tests/test_run_judgements.py"]
+note = "the restated figures come out in storage order"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/report.py"
+old = 'whose = len({item.get("company") for item in overrides}) > 1'
+new = 'whose = False'
+tests = ["tests/test_report_overrides.py"]
+note = "the sheet does not say whose override each one is"

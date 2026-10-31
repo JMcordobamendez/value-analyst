@@ -492,7 +492,7 @@ def cell_text(text: str) -> str:
     return clean(text).replace("|", "\\|")
 
 
-def _override_row(item: dict[str, Any]) -> Row:
+def _override_row(item: dict[str, Any], whose: bool = False) -> Row:
     def row(notes: Notes) -> list[str]:
         effect = EFFECT_TEXT.get(item["effect"], cell_text(item["effect"]))
         count = f"{item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
@@ -503,9 +503,12 @@ def _override_row(item: dict[str, Any]) -> Row:
             effect = f"{effect}: {count} {carry} aún [{notes.ref(item['why'])}]"
         elif item.get("why"):
             effect = f"{effect} [{notes.ref(item['why'])}]"
-        return [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
-                f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
-                cell_text(item["reason"])]
+        cells = [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
+                 f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
+                 cell_text(item["reason"])]
+        if whose:  # the company comes second, after the id
+            cells.insert(1, cell_text(item.get("company") or ""))
+        return cells
     return row
 
 
@@ -519,10 +522,13 @@ def overrides_tables(overrides: Sequence[dict[str, Any]]) -> dict[str, str]:
     extra = ["Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
              "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el "
              "veredicto del interrogatorio va en la nota, no aquí"]
-    return paged("overrides", "Overrides de mapeo (J)",
-                 ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"],
-                 [_override_row(item) for item in overrides], extra, text_columns=range(1, 7),
-                 wrap=OVERRIDE_WRAP)
+    whose = len({item.get("company") for item in overrides}) > 1  # a peer's override: say whose
+    heads = ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
+    if whose:
+        heads.insert(1, "Empresa")
+    return paged("overrides", "Overrides de mapeo (J)", heads,
+                 [_override_row(item, whose) for item in overrides], extra,
+                 text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)
 
 
 # (id in the answer of ``analyse``, label, how it is shown)

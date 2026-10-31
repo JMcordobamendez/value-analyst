@@ -701,7 +701,10 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     asc606 = next((r for r in readings if r["event"] == "asc606"), None)
     if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
         analysis["asc606"] = accounts["asc606"] = asc606
-    in_force = _overrides_in_force(ctx, company, [*main_entry.facts, *interim])
+    in_force = sorted(
+        [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
+         *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
+        key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
     documents = document_entries(ctx.store.documents(company.company_id))
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
     tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
@@ -752,7 +755,7 @@ def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -
             effect = {"figures": pending[o.id]["figures"], "effect": "removed", "why": RETIRED_WHY}
         else:
             continue
-        rows.append({"id": o.id, "key": o.key, "line_item": o.line_item,
+        rows.append({"id": o.id, "company": company.name, "key": o.key, "line_item": o.line_item,
                      "line": label_es(o.line_item, ctx.chart.line(o.line_item).label),
                      "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
                      "reason": o.reason, **effect})
