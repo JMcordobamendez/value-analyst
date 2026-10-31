@@ -205,3 +205,12 @@ def test_a_note_with_many_quotations_reads_each_stored_text_once(tmp_path, monke
     result = check_note(note, run)
     assert result.ok and result.counts["citations_verified"] == 4
     assert reads == [DOC]
+
+
+def test_a_magnitude_in_words_inside_a_cited_quotation_is_sourced(tmp_path):
+    """Final review I-2: a figure in words is free where a figure in digits is: inside its quotation."""
+    text = TEXT.replace("None.", "Sales grew cuarenta por ciento in the period.")
+    run = run_with(tmp_path, text)
+    quoted = "«Sales grew cuarenta por ciento in the period» [cita: " + DOC + ", Item 1B].\n"
+    assert codes(quoted, run) == []
+    assert codes("Sales grew cuarenta por ciento in the period.\n", run) == [(6, "number_in_words", 1)]

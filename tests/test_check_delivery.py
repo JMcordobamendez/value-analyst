@@ -8,7 +8,7 @@ import pytest
 from delivery_support import FILING, complete
 
 from valor.cli import main
-from valor.delivery import REQUIRED_JUDGEMENTS, Delivery, check_template
+from valor.delivery import NO_VERDICT, REQUIRED_JUDGEMENTS, Delivery, check_template
 from valor.pdfpages import review_path
 from valor.report import RUN_ORDER
 
@@ -429,3 +429,18 @@ def test_the_delivery_reads_the_words_the_printer_prints(analysis):
     assert "".join(as_printed(text).split()) == "".join(strip_comments(text).split())
     assert as_printed(text).count("\n") == text.count("\n")
     assert "foso=amplio" not in as_printed(text) and "valor-table:accounts_is" in as_printed(text)
+
+
+def test_a_figure_in_words_added_after_the_interrogation_is_refused_by_check_note(analysis, tmp_path, capsys):
+    """Review I-2: «ronda el cuarenta y cuatro por ciento ... cincuenta mil millones de dólares» in the
+    summary, after the interrogation: check-note refuses it, so the note cannot be printed or delivered."""
+    note, run, _ = copied(analysis, tmp_path)
+    phrase = ("El margen bruto ronda el cuarenta y cuatro por ciento y la caja neta supera los cincuenta "
+              "mil millones de dólares.")
+    note.write_text(note.read_text(encoding="utf-8").replace(NO_VERDICT, phrase + "\n\n" + NO_VERDICT, 1),
+                    encoding="utf-8")
+    capsys.readouterr()
+    assert main(["check-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 1
+    found = [f["code"] for f in json.loads(capsys.readouterr().out)["findings"]]
+    assert found == ["number_in_words", "number_in_words"]
+    assert "note_not_checked" in codes(note, run, capsys)

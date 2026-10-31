@@ -352,6 +352,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
                                            "link's address or title): write it in the text"))
     _printing(view, live, result)
     _scan(view, live, run, result, counts, clauses)
+    _number_words(live, result, counts, clauses)
     result.counts = counts
     result.printed = view.numbers()
     result.findings.sort(key=lambda f: (f.line, f.rule))
@@ -416,6 +417,32 @@ def _printing(view: View, live: _Text, result: CheckResult) -> None:
                 f"{marker.written}: number the list from 1, or write the number in the text"))
 
 
+# A magnitude written in words is a figure too (final review I-2): Spanish number words followed by a unit
+# (per cent, points, a currency, «veces») or a scale with a number before it («mil millones», «un millón»).
+# A closed list; a counting word alone («tres auditores», «millones de clientes») stays free.
+_CARDINAL = (r"uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince"
+             r"|diecis[eé]is|diecisiete|dieciocho|diecinueve|veinte|veinti[a-zé]+|treinta|cuarenta|cincuenta"
+             r"|sesenta|setenta|ochenta|noventa|cien|ciento|(?:dos|tres|cuatro|seis|sete|ocho|nove)cient[oa]s"
+             r"|quinient[oa]s|miles|cientos|centenares|decenas|medio|media")
+_SCALE = r"mil|mill[oó]n|millones|bill[oó]n|billones|millardos?"
+_GAP = r"[\s*_]+"  # a space, or the emphasis around a word: «**cuarenta** por ciento» prints as words
+_WORD = rf"(?:{_CARDINAL}|{_SCALE}|un(?=\s+(?:{_SCALE})\b))"
+NUMBER_WORDS = re.compile(
+    rf"(?i)(?<!\w)(?P<number>{_WORD}(?:(?:{_GAP}y{_GAP}|{_GAP}de{_GAP}|{_GAP}){_WORD})*)"
+    rf"(?P<unit>{_GAP}?%|{_GAP}(?:de{_GAP})?(?:por\s+cien(?:to)?|puntos?\s+porcentuales|d[oó]lares|euros|libras"
+    r"|yenes|francos|veces)(?!\w))?(?!\w)")
+# The scale words after a number in digits or an anchored figure are part of that figure («1,2 mil
+# millones»): the figure is read, or failed, on its own.
+SCALED = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "<!--/valor-->")
+_SCALE_WORD = re.compile(rf"(?i)^(?:{_SCALE})$")
+
+
+def _magnitude(m: re.Match[str]) -> bool:
+    """Whether a run of number words is a figure: it has a unit, or a scale with a number before it."""
+    words = [w for w in re.split(_GAP, m["number"]) if w.lower() not in ("y", "de")]
+    return bool(m["unit"]) or len(words) > 1 and any(_SCALE_WORD.match(w) for w in words)
+
+
 YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word like «de», «y», «en» "
              "(see tokens.FOLLOWERS)")
 
@@ -463,6 +490,26 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
                 message += YEAR_HINT
         counts["uncited"] += 1
         result.findings.append(Finding(6, "uncited_number", line, token.text, message))
+
+
+def _number_words(live: _Text, result: CheckResult, counts: dict[str, int],
+                  clauses: list[tuple[int, int]]) -> None:
+    """Rule 6: a magnitude written in words (``NUMBER_WORDS``) in what no claim took: the tables, the
+    anchors, the quotations with their citations and the markers are blanked already, a comment is not
+    printed, and the sentence of an external marker is covered."""
+    covered = _Spans(clauses)
+    for m in NUMBER_WORDS.finditer(live.live()):
+        before = live.original[:m.start()].rstrip(" ")
+        if not _magnitude(m) or live.in_comment(m.start()) or before.endswith(SCALED):
+            continue  # a counting word, a comment, or the scale of a figure written before it
+        if covered.holds(m.start(), m.end()):
+            counts["numbers_in_external"] += 1
+            continue
+        counts["uncited"] += 1
+        result.findings.append(Finding(
+            6, "number_in_words", live.line_of(m.start()), m[0], "a figure written in words is still a "
+            "figure: write it as {{valor:<id>:<FY>}}, cite it with [cita: <documento>, <lugar>] after its "
+            "quotation, or mark it [externa, no verificada: <URL>]; or leave it out"))
 
 
 def _prints_digits(c: str) -> bool:
