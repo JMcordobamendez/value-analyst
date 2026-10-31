@@ -30,3 +30,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - W5: T16 eb6bf04, T17 4f10a7b, T18 1f9380a done; reviews sent. T18 review CHANGES (2 MED: twin implication assert, DEO/UL cache must fail under VALOR_REQUIRE_ESEF_GOLDEN; 2 LOW); ruling: fix all, with a synthetic regression test.
 - T17 review CHANGES (M1-M3 test gaps, 9 surviving scratch mutants; L1-L4). Rulings: fix all; L2 no escape flag (scope), clear message instead; L4 ISO date validation.
 - T16 review CHANGES. Rulings: F1 fix (CLI tests + rows for 5 survivors, pin US identity content); F2 NOT changed: plan pins bare '—' for an identifier the company lacks, an explicit absence, not a blank; F3 fix (linked pair shows the 20-F's CIK); F4 rows for the 3 new GAP_TEXT reasons.
+- T18 re-review APPROVE (regression test confirmed to fail on the old assertion; synthetic harness 16 passed). Integrated up to f96636f.
