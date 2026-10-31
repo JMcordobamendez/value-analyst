@@ -35,3 +35,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - T17 re-review APPROVE; 9 scratch mutants all killed. Residuals parked: R1 double failure in restore can lose previous capture (git keeps it); R2 a SIGKILL leaves a hidden .capture-* dir beside the fixture: delete by hand, never commit (goes in Josemi's Task 21 notes).
 - T16 and T17 integrated up to 0d8d7b6, 2072 rows 0 bad. W6: T19, T20 from it.
 - T20 79fbd66 review CHANGES (2 MED: Task 21 runbook incomplete, measured-table command missing; 4 LOW). Ruling: fix all.
+- Controller gate on feat/plan5 5f2f8eb: full suite 5355 passed + 34 skipped (9:12); ruff clean; p5-16 14, p5-17 22, p5-14 26 all KILLED; tree clean.
