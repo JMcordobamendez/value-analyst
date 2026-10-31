@@ -149,8 +149,10 @@ Each step names the command it runs; the fields and codes written after a comman
    `valor interrogation "<note>" "<run file>"`. If it answers `interrogation_invalid`, fix the record or the
    note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
    wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
-   the record is checked, `override_not_removed` and `basis_reading_not_removed` need the removal and a new
-   `valor report-tables <TICKER> --run "<run file>"` after `valor fetch <TICKER>`. Then fill the holes
+   the record is checked, `override_not_removed` and `basis_reading_not_removed` need the removal, `valor
+   fetch <TICKER>` and then a new `valor report-tables <TICKER> --run "<run file>"`: over the same run file
+   it keeps the `--peers`, `--fcf-window` and `--lynch` of step 5 and says which in `kept_from_run`
+   (check them; give one again only to change it). Then fill the holes
    «tras el interrogatorio» (the marker `{{valor-table:interrogation}}` alone on its line in section 11, the
    theses in the summary, the verdict of each override in the Ficha, the withdrawals in section 10) and run
    render-note and check-note again: the note is final only when check-note passes on the note as it stands

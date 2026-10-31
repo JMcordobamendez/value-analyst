@@ -698,6 +698,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     company = _analysable(ctx, args.company)
     minimum = _min_revenue(args)
     main_entry = _entry(ctx, company)
+    kept_params = _kept_params(args, company)
     interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
     peers, not_covered = _peers(ctx, company, args.peers)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
@@ -750,7 +751,45 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         out["latest_note"] = recent["note"]
     if run_path is not None:
         out["run"] = str(run_path)
+    if kept_params:
+        out["kept_from_run"] = kept_params
     _emit(out)
+
+
+# The choices of step 5 that a new `report-tables --run` over the same run keeps when they are not given
+# again: the peers, the window of a cyclical and its category (a value given is used, `--peers` alone
+# drops the peers).
+KEPT_PARAMS = ("peers", "fcf_window", "lynch")
+
+
+def _kept_params(args: argparse.Namespace, company: Company) -> dict[str, Any]:
+    """The choices the run file at ``--run`` already holds and this call does not give, set on ``args``
+    and returned, so the answer says what was kept. Without a run of this company, nothing is kept."""
+    if args.peers is None:
+        args.peers = []
+        omitted = ["peers"]
+    else:
+        omitted = []
+    omitted += [name for name in KEPT_PARAMS[1:] if getattr(args, name) is None]
+    if not args.run:
+        return {}
+    found = _guard_run_path(Path(args.run), company)
+    params = found.get("params") if found is not None else None
+    if not isinstance(params, dict):
+        return {}
+    kept = {}
+    for name in omitted:
+        value = params.get(name)
+        if value is None:
+            continue
+        if not (isinstance(value, list) and all(isinstance(v, str) for v in value) if name == "peers"
+                else isinstance(value, int) and not isinstance(value, bool) if name == "fcf_window"
+                else isinstance(value, str)):
+            raise CliError("run_file", f"{args.run}: its params.{name} is damaged ({value!r}): give "
+                                       f"--{name.replace('_', '-')} or use another path")
+        setattr(args, name, value)
+        kept[name] = value
+    return kept
 
 
 RETIRED_WHY = ("undone, but the stored figures keep the value it gave until the next `valor fetch`: "
@@ -779,11 +818,11 @@ def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -
     return rows
 
 
-def _guard_run_path(path: Path, company: Company) -> None:
+def _guard_run_path(path: Path, company: Company) -> dict[str, Any] | None:
     """``--run`` writes ``<note>.json`` beside the note: a path that is not a ``.json`` is a mistake
     (it could be the note itself), and a file that is not JSON is somebody's text, never replaced. A
     JSON that is not a run of this engine (an old format) is written afresh; the run of another
-    company is somebody else's note."""
+    company is somebody else's note. Returns the run already there, if it is one of this company."""
     if path.suffix.lower() != ".json":
         raise CliError("usage", f"--run must be a .json file (the run file, beside the note), not "
                                 f"{path}: the note is not touched")
@@ -791,14 +830,15 @@ def _guard_run_path(path: Path, company: Company) -> None:
         found = read_json_file(path)
     except RunFileError as exc:
         if path.is_dir() or not path.exists():
-            return  # a folder is the write's own error; nothing at all is nothing to protect
+            return None  # a folder is the write's own error; nothing at all is nothing to protect
         raise CliError("run_file", f"{path} is not a valor run file (not readable JSON): it is not "
                                    "overwritten; use another path") from exc
     if not isinstance(found, dict) or found.get("format") != RUN_FORMAT:
-        return  # JSON of another format: this command writes it afresh
+        return None  # JSON of another format: this command writes it afresh
     if found.get("company_id") != company.company_id:
         raise CliError("run_of_another_company", f"{path} holds the run of {found.get('company_id')}, "
                                                  f"not of {company.company_id}: use another path")
+    return found
 
 
 # ---- the commands on files: the note and the run file, no store, no network -------------------
@@ -1150,12 +1190,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_graham)
     s = sub.add_parser("report-tables", help="every table of the report as deterministic Markdown")
     s.add_argument("company")
-    s.add_argument("--peers", nargs="*", default=[],
+    s.add_argument("--peers", nargs="*", default=None,
                    help="companies already fetched (an option here; `valor compare` takes them "
-                        "as arguments)")
+                        "as arguments); with --run, the run's own when not given")
     s.add_argument("--years", type=_years, default=10)
-    s.add_argument("--fcf-window", type=int, help="as in `valor metrics`")
-    s.add_argument("--lynch", help="as in `valor metrics`")
+    s.add_argument("--fcf-window", type=int, help="as in `valor metrics`; with --run, the run's own when "
+                                                  "not given")
+    s.add_argument("--lynch", help="as in `valor metrics`; with --run, the run's own when not given")
     s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
                    help="as in `valor graham`")
     s.add_argument("--run", metavar="PATH",

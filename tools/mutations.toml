@@ -15143,3 +15143,44 @@ old = "        start, end = _sentence_bounds(body, found.start(), found.end())"
 new = "        start, end = _paragraph_bounds(body, found.start())"
 tests = ["tests/test_interrogation_cli.py"]
 note = "final review I-3: a no_lo_se marker on another sentence of the paragraph withdraws the claim"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = "        setattr(args, name, value)"
+new = "        pass"
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: a new report-tables --run loses the window, the category and the peers of the run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '        out["kept_from_run"] = kept_params'
+new = '        pass'
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: the answer does not say what it kept of the run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '    omitted += [name for name in KEPT_PARAMS[1:] if getattr(args, name) is None]'
+new = '    omitted += list(KEPT_PARAMS[1:])'
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: a value given again is overridden by the run's"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '    if args.peers is None:'
+new = '    if not args.peers:'
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: --peers with no company does not drop the peers of the run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '            raise CliError("run_file", f"{args.run}: its params.{name} is damaged ({value!r}): give "'
+new = '''            continue
+            raise CliError("run_file", f"{args.run}: its params.{name} is damaged ({value!r}): give "'''
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: a damaged choice of the run is silently dropped"
