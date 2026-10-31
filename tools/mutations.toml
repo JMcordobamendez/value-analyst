@@ -13194,7 +13194,7 @@ note = "a record that breaks a rule is written as section 11"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "        if outcome == \"no_lo_se\" and not _anchor_left(body, q[\"anchor\"]):"
+old = "        if outcome == \"no_lo_se\" and not anchor_left(body, q[\"anchor\"], audited or \"\"):"
 new = "        if False:"
 tests = ["tests/test_interrogation_cli.py"]
 note = "a claim withdrawn stays in the note as it was"
@@ -13210,8 +13210,8 @@ note = "a claim corrected stays in the note as it was"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "            marked = marked or (not isinstance(parsed, str) and parsed.value == UNKNOWN)"
-new = "            marked = marked or not isinstance(parsed, str)"
+old = "            unknown = unknown or (not isinstance(parsed, str) and parsed.value == UNKNOWN)"
+new = "            unknown = unknown or not isinstance(parsed, str)"
 tests = ["tests/test_interrogation_cli.py"]
 note = "any judgement marker excuses a withdrawn claim left in the note"
 
@@ -14913,8 +14913,8 @@ note = "a question on the rest of the claim's sentence is not about the claim"
 [[mutation]]
 task = "p4-16"
 file = "tools/eval_interrogation.py"
-old = '        if not _anchor_left(_outside_10_and_11(final), claim):  # a cosmetic rewrite is not a correction'
-new = '        if False:  # a cosmetic rewrite is not a correction'
+old = '        if not anchor_left(_outside_10_and_11(final), claim, audited or ""):'
+new = '        if False:'
 tests = ["tests/test_eval_interrogation.py"]
 note = 'a cosmetic rewrite counts as a correction'
 
@@ -15111,3 +15111,35 @@ old = 'SCALED = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "<!--/valor--
 new = 'SCALED = ("<!--/valor-->",)'
 tests = ["tests/test_cite_check.py", "tests/test_notecheck.py"]
 note = "final review I-2: the scale after a number in digits is a second finding"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if not unknown or _squash(sentence) in _squash(audited):"
+new = "        if not unknown:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: a no_lo_se marker the audited sentence already had withdraws the claim"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    while (m := CLOSING_MARKER.match(text, begin)) and m.end() <= start:"
+new = "    while False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: the marker that closes the sentence before the claim withdraws it"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    while (m := CLOSING_MARKER.match(text, stop)) and m.end() <= last:"
+new = "    while False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: the marker right after the claim's full stop is not its own"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        start, end = _sentence_bounds(body, found.start(), found.end())"
+new = "        start, end = _paragraph_bounds(body, found.start())"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: a no_lo_se marker on another sentence of the paragraph withdraws the claim"

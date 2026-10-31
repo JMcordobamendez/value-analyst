@@ -332,10 +332,10 @@ def test_a_correction_must_change_the_sentence_of_the_anchor_and_not_its_neighbo
 
 
 def test_an_anchor_the_comparison_cannot_place_is_not_taken_as_gone():
-    from valor.interrogation import _anchor_left
+    from valor.interrogation import anchor_left
 
-    assert _anchor_left("La STRASSE es larga hoy.", "la straße es larga") is False
-    assert _anchor_left("La calle es larga hoy.", "la straße es larga") is True
+    assert anchor_left("La STRASSE es larga hoy.", "la straße es larga", "") is False
+    assert anchor_left("La calle es larga hoy.", "la straße es larga", "") is True
 
 
 def _unsupported(kind, ident=1):
@@ -480,3 +480,41 @@ def test_a_correction_in_a_sentence_ended_by_a_question_or_exclamation_mark(aapl
     for neighbour in ("¿Hay foso?", "¡Qué marca!"):
         note.write_text(text.replace(neighbour, neighbour + " Y más."), encoding="utf-8")
         assert interrogate(note, run, capsys)[1]["problems"][0]["code"] == "correction_not_made", neighbour
+
+
+def test_a_withdrawn_claim_is_not_held_by_a_marker_the_audited_note_already_had(aapl_world, tmp_path, capsys):
+    """Final review I-3: the audited sentence already carried a «no_lo_se» marker; the question on it ends
+    «no lo sé», the withdrawal goes to section 10 and the sentence is left as it was. Not withdrawn."""
+    claim = ("Las recompras de Apple se financian solo con caja propia y la dirección invierte con "
+             "disciplina.")
+    text = NOTE.replace("Otra frase que nadie toca.", f"{claim} [juicio: fisher.p01=no_lo_se]")
+    text = text.replace("no la sé.", "no la sé. Si las recompras se financian con caja propia.")
+    gone = [question("q2", ["A"], anchor="se financian solo con caja propia",
+                     rounds=[backed("no_lo_se", None)],
+                     withdrawn="Si las recompras se financian con caja propia.")]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_still_in_note"]
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        f"{claim} [juicio: fisher.p01=no_lo_se]", f"{claim} [juicio: fisher.p01=si]"), encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 1  # a marker of another value holds nothing either
+
+
+def test_a_no_lo_se_marker_holds_only_the_sentence_it_closes(aapl_world, tmp_path, capsys):
+    """Final review I-3: a new «no_lo_se» marker on another sentence of the paragraph does not withdraw the
+    claim; the same marker on the claim's own sentence does."""
+    gone = [question("q1", ["A"], rounds=[backed("no_lo_se", None)], withdrawn="Si el foso es amplio.")]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone,
+                         note_text=NOTE.replace("no la sé.", "no la sé. Si el foso es amplio."))
+    text = note.read_text(encoding="utf-8")
+    marker = " [juicio: foso.intangibles=no_lo_se]"
+    elsewhere = text.replace("Otra frase que nadie toca.", "Otra frase que nadie toca." + marker)
+    note.write_text(elsewhere, encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_still_in_note"]
+    before = text.replace("Se dice mucho de ella.", "Se dice mucho de ella." + marker)
+    note.write_text(before, encoding="utf-8")  # the marker of the sentence before the claim: not its own
+    assert interrogate(note, run, capsys)[0] == 1
+    own = text.replace("por su marca.", "por su marca." + marker)
+    note.write_text(own, encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 0
