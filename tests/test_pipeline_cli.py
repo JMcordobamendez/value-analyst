@@ -210,8 +210,8 @@ def test_ambiguous_company_is_listed_not_resolved(capsys, tmp_path):
 def test_unfetched_company_and_offline_miss_are_clean_errors(capsys, env):
     code, err = run(capsys, env, "accounts", "ACME")
     assert code == 1 and err["error"] == "not_fetched"
-    code, err = run(capsys, env, "find", "ES0148396007")
-    assert code == 1 and err["error"] == "unsupported_query"
+    code, err = run(capsys, env, "find", "ES0148396007")  # an ISIN is asked of GLEIF (Plan 5)
+    assert code == 1 and err["error"] == "fetch" and "ES0148396007" in err["message"]
 
 
 def test_status_lists_fetched_companies(capsys, env):
@@ -265,10 +265,10 @@ def test_a_company_can_be_fetched_and_read_by_its_cik(capsys, env):
     assert code == 0 and acc["ticker"] == "ACME"
 
 
-def test_an_ifrs_registrant_is_out_of_scope_not_an_empty_company(capsys, tmp_path):
+def test_a_registrant_of_neither_us_gaap_nor_ifrs_is_out_of_scope_not_an_empty_company(capsys, tmp_path):
     cache = tmp_path / "data" / "cache"
     seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
-    rows = [dict(taxonomy="ifrs-full", concept="Revenue", unit="EUR", start="2020-01-01",
+    rows = [dict(taxonomy="dei", concept="EntityCommonStockSharesOutstanding", unit="shares",
                  end="2020-12-31", val=5, accn="0000999999-21-000009", fy=2020, form="20-F",
                  filed="2021-03-01")]
     seed_sec(cache, cik=ACME_CIK, name="Foreign Plc", ticker="FORE", sic="3571",

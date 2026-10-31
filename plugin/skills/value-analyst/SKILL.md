@@ -53,16 +53,54 @@ The engine's commands, options, JSON fields and error codes you may use are list
 Each step names the command it runs; the fields and codes written after a command are that command's, and
 `contract.toml` lists them. The options and their values are the command line's own.
 
-1. **Resolve the company.** `valor find <name|ticker>` answers with exit code 0 whatever it finds. Read
-   `total`, `ambiguous` and `candidates`.
-   - If `total` is 0, nothing matched: tell Josemi and ask for another name or the ticker. Never guess.
-   - If `ambiguous` is true, show Josemi the `candidates[].name` and `candidates[].tickers` and ask. Never
-     choose. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
-   - Once Josemi has chosen, run `valor find <TICKER>` of the chosen one: with three candidates or fewer,
-     `candidates[].in_scope` comes. If it is false, or `fetch` answers `out_of_scope` (exit code 3), stop
-     and say why: financial companies are out of phase 1.
-2. **Fetch twelve years.** `valor fetch <TICKER> --years 12`. Read these fields of its answer, and do
-   with each what is said:
+1. **Resolve the company.** `valor find <name|ticker|ISIN|LEI>` looks in the SEC and in the ESEF register
+   (filings.xbrl.org) by a name or a ticker; an ISIN or an LEI is looked up in GLEIF and in the register
+   and needs no contact with the SEC. It answers with exit code 0 whatever it finds. A register that could
+   not be asked is never skipped: if the answer has `esef_search` or `gleif`, tell Josemi that register
+   was not asked, whatever else it found (a 20-F filer found at the SEC may still have an ESEF report).
+   An ISIN that does not pass its check digit is not looked up (`unsupported_query`): ask Josemi to check
+   it; never retry with a guess. Read `total`, `ambiguous` and `candidates`; each candidate says its
+   `candidates[].source`: an SEC registrant has `candidates[].cik`, an ESEF filer `candidates[].lei`
+   (found by an ISIN or an LEI it also has `candidates[].esef_filings`).
+   - If `total` is 0, nothing matched: tell Josemi and ask for another name, the ticker or the ISIN. Never
+     guess. A company that is neither an SEC registrant nor an ESEF filer can only come in by PDF
+     import, a later plan: if `valor find` gave `total` 0 for it, tell Josemi and stop.
+   - A source that refuses the request (HTTP 403 or 429: filings.xbrl.org, GLEIF or the SEC) stops the
+     run (the generic fetch error of the engine): do not ask again; tell Josemi.
+   - An ESEF candidate whose `candidates[].reason` is `source_unavailable:not_indexed` (the error code
+     of fetching it is `not_indexed`) has no report in the register: the
+     annual reports are at the national officially appointed mechanism (CNMV, AMF, the FCA's National
+     Storage Mechanism, AFM, Consob, the Unternehmensregister); importing them as PDF is a later plan:
+     tell Josemi and stop.
+   - If `ambiguous` is true, show Josemi the `candidates[].name` with their `candidates[].tickers` or their
+     LEI and ask. Never choose. If `more` is true GLEIF has more candidates than the list shows: say the
+     list is not whole. A European company with a 20-F is often both: an SEC candidate and an ESEF one
+     with the same name. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
+   - Once Josemi has chosen an SEC registrant, run `valor find <TICKER>` of the chosen one: with three
+     candidates or fewer, `candidates[].in_scope` comes. If it is false, or `fetch` answers
+     `out_of_scope` (exit code 3), stop and say why: financial companies are out of phase 1 (for an ESEF
+     filer `fetch` says it from the bank, insurer or property elements of its own statements).
+2. **Fetch twelve years.** `valor fetch <TICKER> --years 12` for an SEC registrant. For an ESEF filer
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker>` the first time (by its LEI or by one of its
+   ISINs; `--ticker` names the company in the report, `--isin` records the ISIN of the share and GLEIF
+   must link it to the LEI, else `isin_not_of_lei`); after that, fetch it again by its LEI or by the
+   `--ticker` it was first given: the ticker, the ISIN and the link to the 20-F are kept (`--sec` fetches
+   the 20-F again and keeps the primary source unless `--primary` is given; `cross_check.chosen_by` then
+   says it was kept). If two stored ESEF companies hold the same ticker, `fetch` answers `ambiguous` (exit
+   code 2): ask Josemi which and fetch it by its LEI (`sec:<CIK>` is no reference for fetch: only the
+   commands that read what is stored take it). If the same company files a 20-F, add `--sec <TICKER>`: the 20-F is the cross-check of
+   the ESEF years and gives the years before them; the primary source is the ESEF report of the home
+   listing unless the primary listing is in the US (`--primary sec`, which goes only with `--sec`, else
+   the error `usage`; `cross_check.chosen_by` says how the primary was chosen: quote it, never invent
+   a reason). The ESEF options (`--sec`, `--primary`, `--isin`, `--ticker`)
+   on an SEC registrant are also `usage`. An ESEF answer also has `reports` (the report used for each
+   fiscal year, its twins and how many figures they disagree on: each such figure is a conflict),
+   `ignored` (parent-only or untagged reports, never used) and, with `--sec`, `cross_check`:
+   `cross_check.summary.conflicts` are figures the two sources give differently (each is «—» in the tables
+   with both values: say it in «Lo que no sé»), `cross_check.summary.cross_check_years` the years only the
+   20-F gives, and `cross_check.summary.not_compared` what could not be compared (another currency is
+   never converted). `not_indexed` is the register without the company: as in step 1. Read these fields
+   of either answer, and do with each what is said:
    - `fiscal_years`: if there are fewer than twelve, say in the note that the history is short. Never pad.
    - `restated_years`: years a later filing restated; the note cites the original and the restating filing
      for any figure of those years that it uses.
@@ -76,26 +114,57 @@ Each step names the command it runs; the fields and codes written after a comman
    - `notes`: limits the engine states; copy each one that touches a figure of the note into «Lo que no
      sé».
 
-   Then `valor accounts <TICKER> --years 10 --table` to look at what came in. PDF import is a later plan:
-   if `valor find` gave `total` 0 because the company is not an SEC registrant, tell Josemi and stop.
-3. **Resolve the gaps.** `valor gaps <TICKER>`.
+   **The name the later commands take.** After a fetch with `--sec`, the ticker belongs to two stored
+   companies, the ESEF one and its 20-F, when the `--ticker` given to the ESEF company is the SEC ticker:
+   every command after the fetch (accounts, gaps, metrics, graham,
+   report-tables and the rest) answers `ambiguous` (exit
+   code 2) when it is given that ticker. When `--ticker` is the exchange ticker and not the SEC one (DGE,
+   but DEO at the SEC), the SEC ticker names the 20-F company alone and answers without a warning: do not
+   use it. Do not ask Josemi, the answer is known: give the LEI of the
+   ESEF company, which carries both sources. (`sec:<CIK>` asks for the 20-F company alone: use it only
+   to look at the 20-F.) In every step below `<TICKER>` is that identifier: the LEI for an ESEF filer
+   fetched with `--sec`, else the ticker.
+
+   Then `valor accounts <TICKER> --years 10 --table` to look at what came in. The identity table of the
+   Ficha shows a bare «—» for an identifier the company lacks, and a linked ESEF company shows the CIK
+   of its 20-F (only the CIK crosses, never an LEI or an ISIN). It shows the main source and the result
+   of the comparison, not why that source is the main one: copy the table as it is.
+3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
+   SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
+   the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name; an
+   override on it takes effect when the LEI is fetched again together with its 20-F by the SEC ticker, as the
+   answer to the override says, not with a fetch of the ticker), because an override on the LEI changes only the ESEF series, the cross-check.
    - Where to look: `unmapped_extensions` (concepts of the company's own), and the items of
      `unavailable_or_disputed` whose `reason` is `no_mapping` (the filing reports a concept and nothing maps
      it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.
+     An ESEF extension brings them in `unmapped_extensions[].detail.label` and
+     `unmapped_extensions[].detail.definition`, with its `unmapped_extensions[].detail.anchors` (each an IFRS
+     element in `unmapped_extensions[].detail.anchors[].concept` and its
+     `unmapped_extensions[].detail.anchors[].relation`, `narrower_than` when the extension is a part of
+     it): the anchor is evidence for the override, never the reason alone; the label and the definition
+     must say it is the line on the same basis (a «net sales» narrower than `ifrs-full:Revenue` is revenue
+     on another basis: `valor override ... --semantic`).
+   - In ESEF years a line the report gives only in its notes is `note_only` (the notes are text, not
+     figures): it is not a gap an override closes; say in «Lo que no sé» which lines and why.
    - If the evidence says the concept *is* a chart line on the same basis, apply `valor override <TICKER>
      <concept> <line_item> --from <date> --to <date> --reason "<label, definition, evidence>"` (with
      `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
-     `valor fetch <TICKER>` again. If the evidence is not enough, leave the gap: it is «no lo sé».
+     `valor fetch <TICKER>` again (an ESEF filer: its LEI or that ticker). If the evidence is not enough,
+     leave the gap: it is «no lo sé».
    - Read the accounting policy of the year the tables cross ASC 606 and record it: `valor basis-reading
      <TICKER> asc606 --first-year <FY> --method full_retrospective|modified_retrospective|not_material
      --document <accession> --section "<section>" --quote "<passage as printed>" --reason "<why>"`. The
      quotation must name the revenue standard (ASC 606, Topic 606, revenue from contracts with customers) and
-     say the method; the filing must be the one of the adoption year or the next. A refusal is one of
-     `reading_quote_standard`, `reading_quote_method`, `reading_filing_year`, `reading_unknown_document`,
-     `reading_exists`, `citation_quote_not_found`, `citation_quote_elsewhere` or `citation_quote_too_short`:
-     fix what it says, never loosen the quotation to make it pass.
+     say the method; the filing must be the one of the adoption year or the next. An IFRS filer reads IFRS 15
+     and IFRS 9 instead, the same way, with ifrs15 or ifrs9 in place of asc606 (the quotation names IFRS 15
+     or IFRS 9 and the method in the filer's words; IFRS 16 needs no reading: the tags show it). A
+     refusal is one of `reading_quote_standard`, `reading_quote_method`, `reading_filing_year`,
+     `reading_unknown_document`, `reading_exists`, `reading_wrong_standard` (the event is not of the
+     company's standard), `citation_quote_not_found`, `citation_quote_elsewhere` or
+     `citation_quote_too_short`: fix what it says, never loosen the quotation to make it pass.
    - Every override and every reading will be a mandatory question of the interrogation. To take one back:
-     `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch <TICKER>` again.
+     `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch <TICKER>` again
+     (an ESEF filer: its LEI or that ticker).
 4. **Classify (Lynch).** From `valor metrics <TICKER> --years 10` (read `series`, `averages`, `stability`),
    decide the category and justify it from the figures in the note (`[juicio: lynch=<category>]` in a
    paragraph that has the figures). For a cyclical, choose the FCF window (at least 7 years) and pass it
@@ -116,7 +185,11 @@ Each step names the command it runs; the fields and codes written after a comman
      price as above.
    - Any other value: stop and tell Josemi.
 
-   Then `valor fx USD` (the reporting currency of the company and of its peers; read `currencies`), and fetch
+   Alpha Vantage gives only US symbols: for an ESEF filer expect `single_source` or `unavailable` and give
+   the close of its home exchange as above, in its currency (`--currency EUR`, `GBP`; never pence).
+
+   Then `valor fx <CCY>...` (every reporting currency of the company and of its peers: USD, EUR,
+   GBP; read `currencies`), and fetch
    three to five competitors chosen with a stated reason (`valor fetch <PEER> --years 12` each). Finally
    `valor report-tables <TICKER> --peers <PEER>... --run "<run file>"` (with the window of step 4). Read
    `order`, `tables` and `latest_note`; the overrides of the peers' figures enter `judgements.overrides` with

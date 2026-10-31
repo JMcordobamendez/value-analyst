@@ -7,11 +7,18 @@ interrogation attacks. Both must hold.
 
 ## 1. Read the filings first
 
-This plan analyses US filers (SEC). Their sources are the 10-K (Items 1, 1A, 7 and the segment note), the
-auditor's report, the proxy statement (DEF 14A) for pay, ownership and related parties, and Form 4 for
-insider trades. Sources for companies outside the US (annual reports of a national register, the
-remuneration report, national registers of managers' transactions) come with Plan 5.
+This plan analyses US filers (SEC). European ESEF filers come in the paragraph below. The sources of a
+US filer are the 10-K (Items 1, 1A, 7 and the segment note), the auditor's report, the proxy statement
+(DEF 14A) for pay, ownership and related parties, and Form 4 for insider trades.
 
+For a company outside the US (ESEF/UKSEF) the stored ESEF report is the annual financial report itself:
+the management report, the consolidated statements with their notes and the auditor's report. Cite it by
+its filing id and the heading: `«...» [cita: <filing id>, Note 2 - Accounting policies]`. Beside it read
+the corporate governance and remuneration reports (often separate documents at the national officially
+appointed mechanism: CNMV, AMF, the FCA's National Storage Mechanism, AFM, Consob, the
+Unternehmensregister), the notifications of managers' transactions (Market Abuse Regulation, article 19:
+CNMV «operaciones de directivos», AMF BDIF, FCA RNS) and of major holdings, all tier A from the mechanism (B on the company's own site), once stored with
+`valor snapshot`. A 20-F at the SEC, when the company files one, is a filing too.
 
 Business description (Item 1), risk factors (Item 1A), management's discussion (Item 7), the segment
 note, the auditor's report, the proxy statement DEF 14A (pay, ownership, related parties) and the competitors'

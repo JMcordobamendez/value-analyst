@@ -117,7 +117,7 @@ def test_the_template_keeps_its_subsections():
 def test_the_research_guide_keeps_every_mandatory_point():
     flat = " ".join(RESEARCH.split())
     for point in (
-        "US filers", "DEF 14A", "Form 4", "come with Plan 5",
+        "US filers", "DEF 14A", "Form 4", "officially appointed mechanism", "article 19",
         "track record", "what they said against what they did", "podcasts", "other boards",
         "side ventures", "long-term vision and commitment", "skin in the game and pay",
         "owner type", "which generation", "succession", "dual-class", "related-party",

@@ -37,6 +37,11 @@ class EmptyBody(FetchError):
     sends it for a window with no publication), so a caller may tell it from a failure."""
 
 
+class NotJson(FetchError):
+    """HTTP 200 with a body that is not JSON (a maintenance page, a truncated download); the cache
+    entry was evicted by ``get_json``, so the next call asks again."""
+
+
 class OfflineMiss(FetchError):
     """Offline mode and the URL is not in the cache."""
 
@@ -304,7 +309,7 @@ class CachedFetcher:
                 except OSError as rm_exc:
                     action = (f"could not be removed ({type(rm_exc).__name__}: {rm_exc}); "
                               "delete it by hand")
-            raise FetchError(f"{url}: the body is not valid JSON ({exc}); cache entry "
+            raise NotJson(f"{url}: the body is not valid JSON ({exc}); cache entry "
                              f"{body_path} {action} (fetched {got.fetched_on})") from exc
 
     def _download(self, url: str, body_path: Path, meta_path: Path) -> Fetched:

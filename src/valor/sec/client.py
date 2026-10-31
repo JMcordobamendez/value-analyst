@@ -29,6 +29,14 @@ class UnsupportedQuery(ValueError):
     """The query kind is not resolvable by the SEC adapter."""
 
 
+def refuse_isin_shape(query: str) -> None:
+    """A code of the shape of an ISIN that the callers found no valid ISIN: no ticker or name."""
+    q = query.strip()
+    if _ISIN.match(q.upper()):
+        raise UnsupportedQuery(f"{q} is not a valid ISIN (bad check digit): check it, or use a ticker "
+                               "or a name")
+
+
 def pad_cik(cik: int | str) -> str:
     return f"{int(cik):010d}"
 
@@ -132,8 +140,7 @@ class SecClient:
     def candidates(self, query: str) -> list[CompanyMatch]:
         """Resolve a ticker, a CIK or a name. More than one result means ambiguity: never pick."""
         q = query.strip()
-        if _ISIN.match(q.upper()):
-            raise UnsupportedQuery("ISIN lookup is not available yet; use a ticker or a name")
+        refuse_isin_shape(q)
         by_cik, _ = self._load(URL_TICKERS, _index_tickers)
         chosen: list[str] = []
         if q.isdecimal() and q.isascii():

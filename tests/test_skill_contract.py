@@ -184,6 +184,24 @@ def test_the_contract_lists_every_error_code_of_the_commands_it_describes():
         assert not missing, (name, missing)
 
 
+def test_the_contract_lists_the_codes_the_program_gives_to_the_exceptions_a_command_raises():
+    """The other half of the error codes: a class of exception has the code ``ERROR_CODES`` gives it
+    (``UnsupportedQuery`` is ``unsupported_query``), whoever raises it, so the contract lists it for
+    every command whose modules raise that class."""
+    from valor.cli import ERROR_CODES
+    by_name = {cls.__name__: code for cls, code in ERROR_CODES.items()}
+    checked = 0
+    for name, entry in CONTRACT["commands"].items():
+        for module in entry.get("modules", []):
+            for raised in re.findall(r"\braise ([A-Z][A-Za-z]*)\(", module_text(module)):
+                if raised in by_name:
+                    checked += 1
+                    assert by_name[raised] in entry["errors"], (name, module, raised, by_name[raised])
+    assert checked > 3
+    assert "unsupported_query" in CONTRACT["commands"]["find"]["errors"]
+    assert "unsupported_query" in CONTRACT["commands"]["fetch"]["errors"]
+
+
 def path_in(answer: object, dotted: str) -> bool:
     for key in dotted.split("."):
         if isinstance(answer, list):
@@ -224,6 +242,21 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
         "report-tables": ("report-tables", "AAPL", "--run", str(root / "r.json")),
         "fetch": ("fetch", "AAPL", "--years", "12"),
     }.items():
+        code, got[name] = ask(data, *argv)
+        assert code == 0, (name, got[name])
+    # an ESEF company with its 20-F (Plan 5), invented and frozen offline: the fields of its answers
+    from esef_support import LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed_gleif
+
+    from factories import facts_payload, seed_sec, seed_tickers
+
+    seed_esef_world(data / "cache")
+    seed_gleif(data / "cache")
+    seed_tickers(data / "cache", [(SEC_CIK, "EJM", "Ejemplo Industrial SA")])
+    seed_sec(data / "cache", cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM", sic="2300",
+             facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", sec_20f_rows()), filings=[])
+    for name, argv in {"find (esef)": ("find", LEI),
+                       "fetch (esef)": ("fetch", LEI, "--sec", "EJM", "--ticker", "EJM"),
+                       "gaps (esef)": ("gaps", LEI)}.items():
         code, got[name] = ask(data, *argv)
         assert code == 0, (name, got[name])
     text = data / "documents" / "policy.txt"
@@ -419,3 +452,12 @@ def test_the_plugin_and_its_marketplace_name_the_skill():
     assert "Sin precio objetivo ni veredicto: la decisión es tuya" in (SKILL / "SKILL.md").read_text(
         encoding="utf-8")
     assert FILING  # the frozen filing the delivered note cites
+
+
+def test_the_skill_says_how_an_esef_company_is_fetched_again():
+    """By its LEI or the ``--ticker`` it was first given (Plan 5): the engine keeps what it was given."""
+    prose = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+    assert "never by a ticker" not in prose
+    assert ("fetch it again by its LEI or by the `--ticker` it was first given: the ticker, the ISIN and "
+            "the link to the 20-F are kept") in prose
+    assert prose.count("(an ESEF filer: its LEI or that ticker)") == 2

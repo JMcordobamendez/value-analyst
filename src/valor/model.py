@@ -56,6 +56,12 @@ SPLIT_ADJUSTMENT_UNKNOWN = "split_adjustment_unknown"
 # A metric that needs more years than exist (a 10-year CAGR for a company listed two years ago):
 # never computed on fewer years without saying so. Written by the metrics of Plan 2.
 INSUFFICIENT_HISTORY = "insufficient_history"
+# An ESEF year whose report gives the line only in a note (block-tagged text, no figure): the line is
+# in the report, so it is not "not tagged", which a metric may read as zero (Plan 5).
+NOTE_ONLY = "note_only"
+# The filer tags the line for the year, but in a currency other than the reporting one (a change of
+# presentation currency): ``other_currency:<units>``, never "not tagged" (Plan 5).
+OTHER_CURRENCY = "other_currency"
 
 # Statuses whose value must be null: there is no code path that fills these.
 NULL_STATUSES = frozenset(

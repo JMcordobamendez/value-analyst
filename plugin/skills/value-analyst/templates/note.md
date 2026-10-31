@@ -20,7 +20,9 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ## 1. Ficha
 
-<<Empresa, ticker, CIK, código sectorial, norma contable, moneda y unidades, cierres de ejercicio, cotización (precio, moneda, bolsa, fuentes, fecha) y fecha del recuento de acciones, fechas de descarga, cobertura por año, reexpresiones y cambios de base (con la cita del informe que reexpresa), cambios de concepto, la interpretación del VE y qué líneas se restaron. Todo con referencias del motor; nada tecleado.>>
+{{valor-table:identity}}
+
+<<Empresa, ticker, CIK o LEI e ISIN (los da la tabla identity), código sectorial, norma contable, moneda y unidades, cierres de ejercicio, cotización (precio, moneda, bolsa, fuentes, fecha) y fecha del recuento de acciones, fechas de descarga, cobertura por año, reexpresiones y cambios de base (con la cita del informe que reexpresa), cambios de concepto, la interpretación del VE y qué líneas se restaron. Todo con referencias del motor; nada tecleado.>>
 
 {{valor-table:overrides}}
 

@@ -37,7 +37,7 @@ def judgements() -> str:
 
 
 # Where the template puts each table of the run (``templates/note.md``); the interrogation is added after.
-PLACES = {"1": ("overrides",), "3": ("accounts_is", "accounts_bs", "accounts_cf", "restatements"),
+PLACES = {"1": ("identity", "overrides"), "3": ("accounts_is", "accounts_bs", "accounts_cf", "restatements"),
           "4": ("metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
                 "metrics_per_share", "metrics_stability", "market", "latest_quarter", "latest_ytd",
                 "latest_ltm", "latest_balance", "latest_market"),

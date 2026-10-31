@@ -1,0 +1,259 @@
+"""Fetch pipeline for ESEF/UKSEF companies: the reports of filings.xbrl.org, one per fiscal year,
+normalised on the IFRS mapping, checked, and stored with their XHTML report for citations.
+
+The same guarantees as the SEC pipeline: one transaction for every write (a failed fetch leaves the
+store as it was), every figure keeps its report (the ``fxo_id``) and concept, nothing fills a gap. What
+is particular to ESEF:
+
+* the register is best-effort: a company it does not list is ``source_unavailable:not_indexed``, and
+  the skill goes to the national officially appointed mechanism (spec), never another source silently;
+* one consolidated report per year (``choose_reports``); a parent-only or untagged report is left out
+  and said; twins that disagree on a figure make that figure a conflict with both values;
+* a line given only in the notes is ``note_only`` in the years of an ESEF report (mapping_ifrs.toml);
+* an unmapped extension is a gap with the evidence of the package: its label, its definition and the
+  IFRS element it is anchored to (never applied: the skill proposes an override, the interrogation
+  attacks it);
+* a financial company is told by its own statements (``scope.py``), not by a sector code;
+* a second fetch keeps what the first one was told and this one is not (the name, the exchange
+  ticker, the ISIN and the link to the 20-F of the cross-check): fetching again after an override never
+  loses them.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field, replace
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from valor.basis import basis_coverage, detect_basis_events
+from valor.chart import Chart, Mapping, note_only_lines
+from valor.derive import derive
+from valor.documents import DocumentTooLarge, store_document
+from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, absolute, choose_reports
+from valor.esef.package import PackageError, read_package
+from valor.esef.report import ReportError, read_report
+from valor.esef.scope import financial_kind
+from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
+from valor.model import Fact, Flag, Source, Status
+from valor.normalise import NormaliseError, extension_gaps, normalise
+from valor.overrides import override_effects, overrides_for
+from valor.pipeline import NoAnnualReports, OutOfScope, _passed, _remove_created
+from valor.store import Company, Store
+
+TWIN_CONFLICT = "conflict:twins"
+
+
+class NotIndexed(Exception):
+    """filings.xbrl.org lists no consolidated report of the company (``source_unavailable:not_indexed``)."""
+
+
+@dataclass
+class EsefFetchReport:
+    company_id: str
+    name: str
+    currency: str
+    fiscal_years: list[int]
+    facts: int
+    counts: dict[str, int]
+    restated_years: list[int]
+    inconsistent_years: list[int]
+    not_checked: int
+    reports: dict[str, dict[str, Any]]  # fiscal year -> the report used, its day and its twins
+    ignored: list[dict[str, str]]  # filings left out (parent-only, untagged, another entity)
+    extension_scan: dict[str, str]  # filing or file -> ok, or why it could not be read (as the SEC report)
+    overrides: list[dict[str, Any]]
+    dropped_other_currency: int
+    fetched_on: str
+    documents: int
+    source: str = Source.ESEF_XBRL.value
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.__dict__.copy()
+
+
+def _read_all(client: EsefClient, fetcher: CachedFetcher, lei: str, scan: dict[str, str]):
+    """Every filing of the register read as a report; what cannot be read is said in ``scan``."""
+    read = []
+    rows = client.filings(lei)
+    if not rows:
+        raise NotIndexed(f"filings.xbrl.org lists no filing for the LEI {lei} ({NOT_INDEXED}): get the "
+                         "annual reports from the national officially appointed mechanism")
+    for row in sorted(rows, key=lambda r: r.filing_id):
+        if row.json_url is None:
+            scan[row.filing_id] = "source_unavailable:no xBRL-JSON in the register"
+            continue
+        try:
+            body = fetcher.get(absolute(row.json_url), max_age_days=None).body
+            read.append((row, read_report(body, filing_id=row.filing_id)))
+            scan[row.filing_id] = "ok"
+        except SourceRefused:
+            raise  # the source said stop: no further request
+        except FetchError as exc:
+            scan[row.filing_id] = f"source_unavailable:{exc}"
+        except (ReportError, ClientError) as exc:
+            scan[row.filing_id] = f"unreadable:{exc.code}:{exc}"
+    return read
+
+
+def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[Fact]:
+    """A figure whose concept and period its report's twin gives with another value is a conflict
+    with both values (two filings of the same standing disagreeing), never the winner's alone."""
+    disagree = {(c.row.filing_id, d["concept"], d["start"], d["end"]): d
+                for c in chosen.values() for d in c.disagreements}
+    out = []
+    for f in facts:
+        found = disagree.get((f.document, f.concept, f.period_start, f.period_end))
+        if f.value is None or found is None:
+            out.append(f)
+            continue
+        alternatives = [{"document": doc, "value": value, "concept": f.concept}
+                        for doc, values in sorted(found["values"].items()) for value in values]
+        out.append(replace(f, value=None, status=Status.CONFLICT, reason=TWIN_CONFLICT,
+                           detail={**f.detail, "alternatives": alternatives}))
+    return out
+
+
+def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_dir, chart: Chart,
+               mapping: Mapping, lei: str, *, name: str | None = None, isin: str | None = None,
+               ticker: str | None = None, years: int = 12, fetched_on: date | None = None
+               ) -> EsefFetchReport:
+    scan: dict[str, str] = {}
+    chosen, ignored = choose_reports(_read_all(client, fetcher, lei, scan), lei)
+    if not chosen:
+        raise NoAnnualReports(f"filings.xbrl.org holds no consolidated report of {lei} that can be "
+                              f"read ({', '.join(sorted(set(scan.values()))) or 'none'})")
+    window = sorted(chosen)[-years:]
+    kind = financial_kind(chosen[window[-1]].report.facts)
+    if kind is not None:
+        raise OutOfScope(f"{name or lei} is a financial company ({kind[0]}: {kind[1]}): banks, "
+                         "insurers and property companies are out of scope in phase 1")
+    company_id = f"lei:{lei}"
+    before = store.company(company_id)
+    kept = before.detail.get("sources") if before is not None and before.detail else None
+    if before is not None:  # what this fetch is not told, the last one was
+        name = name or (before.name if before.name != lei else None)
+        ticker = ticker or before.ticker
+        isin = isin or before.isin
+    docs_dir = Path(docs_dir)
+    created: list[Path] = []
+    try:
+        with store.atomic():
+            store.upsert_company(Company(company_id, name or lei, ticker=ticker, lei=lei, isin=isin,
+                                         accounting_standard="ifrs-full"))
+            return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
+                              company_id, name or lei, isin, ticker, lei, years, created,
+                              fetched_on or date.today(), kept)
+    except BaseException:
+        if not store.committed:
+            _remove_created(created)
+        raise
+
+
+def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
+               name, isin, ticker, lei, years, created, fetched_on, kept=None) -> EsefFetchReport:
+    raw = [f for end in window for f in chosen[end].report.facts]
+    evidence: dict[str, dict[str, Any]] = {}
+    documents = 0
+    for end in window:  # oldest first: the newest report's evidence is the one kept
+        choice = chosen[end]
+        row = choice.row
+        if row.package_url:
+            try:
+                body = fetcher.get(absolute(row.package_url), max_age_days=None).body
+                info = read_package(body, choice.report.prefixes)
+                evidence.update({c: info.evidence(c) for c in
+                                 {*info.anchors, *info.labels, *info.definitions}})
+                scan[f"{row.filing_id}:package"] = "ok"
+            except SourceRefused:
+                raise  # the source said stop: no further request
+            except (FetchError, ClientError, PackageError) as exc:
+                scan[f"{row.filing_id}:package"] = f"source_unavailable:{exc}"
+        else:
+            scan[f"{row.filing_id}:package"] = "source_unavailable:no package in the register"
+        if row.report_url:
+            try:
+                store_document(store, fetcher, docs_dir, company_id=company_id, kind="esef_report",
+                               url=absolute(row.report_url), accession=row.filing_id, filed=row.day,
+                               created=created)
+                documents += 1
+                scan[f"{row.filing_id}:report"] = "ok"
+            except SourceRefused:
+                raise  # the source said stop: no further request
+            except (FetchError, ClientError) as exc:
+                scan[f"{row.filing_id}:report"] = f"source_unavailable:{exc}"
+            except DocumentTooLarge as exc:  # DocumentTooDeep is one; any other error is a bug and rises
+                scan[f"{row.filing_id}:report"] = f"unscannable:{type(exc).__name__}:{exc}"
+
+    overrides = overrides_for(store, company_id, include_removed=True)
+    try:
+        result = normalise(company_id, raw, chart, mapping, overrides=overrides, years=years,
+                           source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))
+    except ValueError as exc:
+        raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
+    facts = _twin_conflicts(result.facts, chosen)
+    facts, identity_results = check_integrity(facts, chart, mapping)
+    facts = derive(facts)
+    gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
+                                                        "anchors": []})}
+            for g in extension_gaps(raw, overrides)]
+
+    counts = Counter(str(f.status) for f in facts)
+    notes = [f"filing {i['filing']} left out: {i['why']}" for i in ignored]
+    for end in window:
+        c = chosen[end]
+        if c.disagreements:
+            notes.append(f"{c.row.filing_id} and its twin(s) {', '.join(c.twins)} disagree on "
+                         f"{len(c.disagreements)} figure(s): those figures are conflicts")
+    if result.dropped_other_currency:
+        notes.append(f"{result.dropped_other_currency} facts in a currency other than {result.currency} "
+                     "were left out")
+    unread = sorted(k for k, v in scan.items() if v != "ok")
+    if unread:
+        notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
+    effects = override_effects(overrides, facts)
+    applied = [{"id": o.id, "key": o.key, "line_item": o.line_item, **effects[o.id]}
+               for o in overrides if o.active]
+    reports = {str(chosen[end].report.fiscal_year): {
+        "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
+        "country": chosen[end].row.country, "twins": chosen[end].twins,
+        "disagreements": len(chosen[end].disagreements)} for end in window}
+    newest = chosen[window[-1]]
+    store.upsert_company(Company(
+        company_id, name, ticker=ticker, lei=lei, isin=isin, accounting_standard="ifrs-full",
+        currency=result.currency, fetched_on=fetched_on.isoformat(),
+        detail={
+            "chart_version": chart.version, "mapping_version": mapping.version,
+            "tickers": [ticker] if ticker else [], "source": Source.ESEF_XBRL.value,
+            "extension_scan": scan, "dropped_other_currency": result.dropped_other_currency,
+            "share_count_check": result.cover_check, "interim": {"figures": 0, "note": "ESEF: annual only"},
+            "integrity": [r.as_dict() for r in identity_results if r.outcome not in (PASS, SKIPPED)],
+            "integrity_passed": _passed(identity_results), "gate_unchecked": [],
+            "label_collisions": {str(k): [e.isoformat() for e in v]
+                                 for k, v in sorted(result.label_collisions.items())},
+            "currency_tie": list(result.currency_tie), "cover_count": {"status": "not_available"},
+            "last_annual": {"accession": newest.row.filing_id, "form": "ESEF", "filed": newest.row.day,
+                            "period_end": window[-1].isoformat()},
+            "basis_events": detect_basis_events(raw, result.labels, facts, "ifrs-full"),
+            "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
+            "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored},
+            "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
+                       "financial": False},
+            **({"sources": kept} if kept else {}),
+        }))
+    store.replace_facts(company_id, Source.ESEF_XBRL, facts)
+    store.replace_gaps(company_id, gaps)
+    return EsefFetchReport(
+        company_id=company_id, name=name, currency=result.currency,
+        fiscal_years=sorted({f.fiscal_year for f in facts}), facts=len(facts), counts=dict(counts),
+        restated_years=sorted({f.fiscal_year for f in facts if Flag.RESTATED in f.flags}),
+        inconsistent_years=sorted({f.fiscal_year for f in facts
+                                   if f.status == Status.OFFICIAL_INCONSISTENT}),
+        not_checked=sum(r.outcome == NOT_CHECKED for r in identity_results),
+        reports=reports, ignored=ignored, extension_scan=scan, overrides=applied,
+        dropped_other_currency=result.dropped_other_currency, fetched_on=fetched_on.isoformat(),
+        documents=documents, notes=notes)
+

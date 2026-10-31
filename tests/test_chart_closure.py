@@ -22,7 +22,7 @@ import ast
 from pathlib import Path
 
 import valor
-from valor.chart import load_us_gaap
+from valor.chart import load_ifrs, load_us_gaap
 from valor.integrity import identities
 from valor.metrics.blocks import _liquid_lines
 
@@ -65,13 +65,13 @@ ROLES = {
     "marketable_noncurrent": ("metric", ()),
     "restricted_cash": ("display", ()),
     "client_funds_assets": ("metric", ()),
-    "trade_receivables": ("display", ()),
+    "trade_receivables": ("support", ()),  # the IFRS 9 event of readings.py names it
     "inventories": ("display", ()),
     "other_current_assets": ("display", ()),
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),
     "ppe_gross": ("display", ()),
-    "rou_assets": ("display", ()),
+    "rou_assets": ("support", ()),  # the IFRS 16 event of basis.py names it
     "goodwill": ("metric", ()),
     "other_intangibles": ("metric", ()),
     "associates_investments": ("metric", ()),
@@ -123,13 +123,13 @@ ROLES = {
     "cash_disposal_group": ("support", ("cf_cash_roll",)),
 }
 
-# Lines without a US GAAP candidate, and the plan that fills each one. (The US GAAP totals of
-# interest are candidates of ``interest_expense_debt``, not of ``other_finance_costs``.)
+# Lines without a US GAAP candidate, and what fills each one. (The totals of interest and of finance
+# costs are candidates of ``interest_expense_debt`` in both tables, never of ``other_finance_costs``.)
 NO_US_CANDIDATE = {
-    "amort_other": "plan 5: IFRS mapping",
-    "other_finance_costs": "plan 5: IFRS mapping (total finance costs)",
-    "provisions": "plan 5: IFRS mapping",
-    "client_funds_obligations": "plan 5: IFRS mapping, proved with Pluxee in plan 7",
+    "amort_other": "ifrs: AmortisationExpense (J), mapping_ifrs.toml",
+    "other_finance_costs": "no element in either standard",
+    "provisions": "ifrs: Provisions, mapping_ifrs.toml",
+    "client_funds_obligations": "an extension in both standards: an override (plan 7)",
 }
 
 SRC = Path(valor.__file__).parent
@@ -241,3 +241,6 @@ def test_the_lines_without_a_us_gaap_candidate_are_four_and_each_has_an_owner():
     chart, mapping = load_us_gaap()
     empty = {line.id for line in chart.lines if not mapping.for_line(line.id)}
     assert empty == set(NO_US_CANDIDATE)
+    _, ifrs = load_ifrs()
+    filled = {line for line, why in NO_US_CANDIDATE.items() if why.startswith("ifrs:")}
+    assert filled == {line for line in NO_US_CANDIDATE if ifrs.for_line(line)}

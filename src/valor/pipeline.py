@@ -28,7 +28,7 @@ from valor.store import Company, Store
 
 
 class OutOfScope(Exception):
-    """The company is outside phase 1 (financial company, IFRS filer before the ESEF plan)."""
+    """The company is outside phase 1 (a financial company, a filer of neither US GAAP nor IFRS)."""
 
 
 class NoAnnualReports(Exception):
@@ -85,8 +85,10 @@ def _interim_summary(interim) -> dict[str, Any]:
 
 def fetch_sec(
     store: Store, client: SecClient, fetcher: CachedFetcher, docs_dir, chart: Chart,
-    mapping: Mapping, cik: str, *, years: int = 12,
+    mapping: Mapping, cik: str, *, years: int = 12, ifrs_mapping: Mapping | None = None,
 ) -> FetchReport:
+    """``mapping`` is the US GAAP table; ``ifrs_mapping`` the IFRS one, for a registrant that reports
+    under IFRS (a 20-F, Plan 5). Without it such a registrant is out of scope, as before Plan 5."""
     sub = client.submissions(cik)
     if is_financial_sic(sub.sic):
         raise OutOfScope(
@@ -95,9 +97,14 @@ def fetch_sec(
     _, raw, fetched_on = client.companyfacts(cik)
     standards = Counter(f.concept.split(":", 1)[0] for f in raw
                         if f.concept.startswith(("us-gaap:", "ifrs-full:")))
+    standard = "us-gaap"
     if standards["us-gaap"] == 0:
-        raise OutOfScope(f"{sub.name} reports under IFRS in its SEC filings; the IFRS mapping "
-                         "arrives with the ESEF plan")
+        if standards["ifrs-full"] == 0 or ifrs_mapping is None:
+            raise OutOfScope(f"{sub.name} reports neither under US GAAP nor under IFRS that this engine "
+                             "maps (IFRS needs the IFRS mapping)" if standards["ifrs-full"] == 0 else
+                             f"{sub.name} reports under IFRS in its SEC filings and no IFRS mapping was "
+                             "given")
+        standard, mapping = "ifrs-full", ifrs_mapping
 
     labels = build_year_labels(raw)
     if not labels.own:
@@ -113,9 +120,9 @@ def fetch_sec(
         with store.atomic():
             store.upsert_company(Company(
                 company_id, sub.name, ticker=(sub.tickers or (None,))[0], cik=sub.cik,
-                sector_code=sub.sic, accounting_standard="us-gaap"))
+                sector_code=sub.sic, accounting_standard=standard))
             return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels,
-                              fetched_on, company_id, years, created)
+                              fetched_on, company_id, years, created, standard)
     except BaseException:
         if not store.committed:  # a fetch that committed keeps its files, whatever comes after
             _remove_created(created)
@@ -150,7 +157,7 @@ def _remove_created(created: list[Path]) -> None:
 def _store_run(
     store: Store, fetcher: CachedFetcher, docs_dir, chart: Chart, mapping: Mapping,
     sub: Submissions, raw: list[RawFact], labels: YearLabels, fetched_on: date, company_id: str,
-    years: int, created: list[Path],
+    years: int, created: list[Path], standard: str = "us-gaap",
 ) -> FetchReport:
     window_ends = sorted(labels.own, reverse=True)[:years]
     scan: dict[str, str] = {}
@@ -294,7 +301,7 @@ def _store_run(
     summary = _interim_summary(result.interim)
     store.upsert_company(Company(
         company_id, sub.name, ticker=(sub.tickers or (None,))[0], cik=sub.cik,
-        sector_code=sub.sic, accounting_standard="us-gaap", currency=result.currency,
+        sector_code=sub.sic, accounting_standard=standard, currency=result.currency,
         fetched_on=fetched_on.isoformat(),
         detail={
             "chart_version": chart.version, "mapping_version": mapping.version,
@@ -310,8 +317,8 @@ def _store_run(
                                  for k, v in sorted(result.label_collisions.items())},
             "currency_tie": list(result.currency_tie),
             "cover_count": cover_count(raw_all), "last_annual": last_annual_report(raw_all),
-            "basis_events": detect_basis_events(raw_all, result.labels, facts),
-            "basis_coverage": basis_coverage(facts), "xbrl_lag": xbrl_lag(sub.filings, raw),
+            "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),
+            "basis_coverage": basis_coverage(facts, standard), "xbrl_lag": xbrl_lag(sub.filings, raw),
         }))
     store.replace_facts(company_id, Source.SEC_XBRL, [*facts, *interim_facts])
     store.replace_gaps(company_id, gaps)

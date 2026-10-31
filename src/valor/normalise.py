@@ -23,6 +23,8 @@ from valor.model import (
     NO_FILING_FOR_YEAR,
     NO_MAPPING,
     NOT_TAGGED,
+    NOTE_ONLY,
+    OTHER_CURRENCY,
     SPLIT_ADJUSTMENT_UNKNOWN,
     Fact,
     Flag,
@@ -121,7 +123,10 @@ def normalise(
     overrides: Iterable[Override] = (),
     years: int = 12,
     source: Source = Source.SEC_XBRL,
+    note_only: frozenset[str] = frozenset(),
 ) -> NormaliseResult:
+    """``note_only``: the lines a report gives only in its notes (ESEF: block-tagged text); an own year
+    that does not tag one of them is missing with the reason ``note_only``, not ``not_tagged``."""
     annual = [f for f in raw if is_annual_form(f.form)]
     labels = build_year_labels(raw)
     currency, dropped = reporting_currency(annual)
@@ -179,7 +184,7 @@ def normalise(
                 mapping, [o for o in active if o.line_item == line.id and o.covers(end)],
                 [o for o in removed if o.line_item == line.id and o.covers(end)], splits,
                 frozenset(o.key for o in active if o.covers(end)),
-                cover_jump, cover_check, instant_gates, balance_ends,
+                cover_jump, cover_check, instant_gates, balance_ends, note_only,
             )
             if line.id == "fx_effect" and fact.status == Status.MISSING and fx_unmapped.get(end):
                 fact = replace(fact, detail={**fact.detail,
@@ -215,7 +220,7 @@ def _unmapped_fx_effects(annual: list[RawFact], labels: YearLabels,
         if not is_annual_duration(f.start, f.end):
             continue
         prefix, _, local = f.concept.partition(":")
-        if (prefix == "us-gaap" and local.startswith("EffectOfExchangeRate")) or (
+        if (prefix in ("us-gaap", "ifrs-full") and local.startswith("EffectOfExchangeRate")) or (
                 not is_standard_concept(f.concept) and "ExchangeRate" in local and "Cash" in local):
             found[f.end].add(f.concept)
     return {end: sorted(names) for end, names in found.items()}
@@ -342,6 +347,18 @@ def _tagged_in(index: dict[tuple[str, date], list[RawFact]], end: date,
     return tagged
 
 
+def _other_units(index: dict[tuple[str, date], list[RawFact]], candidates: list[Candidate],
+                 end: date, line: ChartLine, unit: str) -> list[str]:
+    """The other currencies (or per-share units) a candidate of a money line is tagged in for the
+    period, with the right kind of period: what makes an untagged-looking line a currency change."""
+    if line.unit == "shares":
+        return []
+    found = {f.unit for c in candidates for f in index.get((c.concept, end), [])
+             if f.unit != unit and _matches(f, line, f.unit)
+             and (CURRENCY_UNIT.match(f.unit) or f.unit.endswith("/shares"))}
+    return sorted(found)
+
+
 def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate, end: date,
                   line: ChartLine, unit: str) -> list[Obs]:
     return [Obs(cand.concept, signed(f.value, cand.sign), f.accession, f.filed, f.start,
@@ -356,6 +373,7 @@ def _figure(
     claimed: frozenset[str] = frozenset(), cover_jump: CoverJump | None = None,
     cover_check: str = "ok",
     instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
+    note_only: frozenset[str] = frozenset(),
 ) -> Fact:
     override_for = {o.key: o for o in active}
     # An override is the skill's explicit judgement for these periods: it outranks every mapped
@@ -382,6 +400,14 @@ def _figure(
             _observations(index, Candidate(concept), end, line, unit))) if own else None
         if gap is not None:
             return Fact(**base, status=Status.MISSING, reason=gap[0], detail=gap[1])
+        others = _other_units(index, candidates, end, line, unit) if own else []
+        if others:  # tagged, in another currency: a change of presentation currency, never a zero
+            return Fact(**base, status=Status.MISSING,
+                        reason=f"{OTHER_CURRENCY}:{','.join(others)}",
+                        detail={"reporting_currency": currency})
+        if own and line.id in note_only:
+            return Fact(**base, status=Status.MISSING, reason=NOTE_ONLY,
+                        detail={"shadowed": left_out} if left_out else {})
         return Fact(**base, status=Status.MISSING, reason=NOT_TAGGED if own else NO_FILING_FOR_YEAR,
                     detail={"shadowed": left_out} if left_out else {})
     if selection.status == CONFLICT:

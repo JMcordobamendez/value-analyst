@@ -2776,8 +2776,8 @@ note = "a conflicting or ambiguous optional line of the last year counts as abse
 [[mutation]]
 task = 12
 file = "src/valor/cli.py"
-old = "                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))"
-new = "                     ctx.mapping, today=market.now().date()))"
+old = "                     ctx.mapping_for(company), today=market.now().astimezone(market.EXCHANGE_TZ).date()))"
+new = "                     ctx.mapping_for(company), today=market.now().date()))"
 tests = ["tests/test_latest_cli.py"]
 note = "valor latest takes the UTC day instead of the exchange day"
 
@@ -3218,8 +3218,8 @@ note = "every figure is listed as restated"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '[STDEV_NOTE, *asc606_extra(years, analysis.get("asc606"))]'
-new = 'asc606_extra(years, analysis.get("asc606"))'
+old = '[STDEV_NOTE, *basis_extra(years, analysis)]'
+new = 'basis_extra(years, analysis)'
 tests = ["tests/test_report.py"]
 note = "the stability table does not say which deviation it shows"
 
@@ -3429,9 +3429,9 @@ note = "the reasons of an omitted line are not separated as the others"
 task = 14
 file = "src/valor/report.py"
 old = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra((int(y) for y in years), accounts.get("asc606"))'''
+            extra += basis_extra((int(y) for y in years), accounts)'''
 new = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra((int(y) for y in years[:-1]), accounts.get("asc606"))'''
+            extra += basis_extra((int(y) for y in years[:-1]), accounts)'''
 tests = ["tests/test_report.py"]
 note = "the last year is left out of the ASC 606 test"
 
@@ -3728,9 +3728,9 @@ note = "the summary prints a price line with no EV yield"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]
+old = '''*_balance_lines(ev_based), *basis_extra(years, analysis)]
     return table("summary_figures"'''
-new = '''*asc606_extra(years, analysis.get("asc606"))]
+new = '''*basis_extra(years, analysis)]
     return table("summary_figures"'''
 tests = ["tests/test_report.py"]
 note = "the summary has no balance date for its yields"
@@ -3796,8 +3796,8 @@ note = "the summary price line ignores a price older than the balance sheet"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]'
-new = '*asc606_extra(years, analysis.get("asc606")), *_balance_lines(ev_based)]'
+old = '*_balance_lines(ev_based), *basis_extra(years, analysis)]'
+new = '*basis_extra(years, analysis), *_balance_lines(ev_based)]'
 tests = ["tests/test_report.py"]
 note = "the summary notes come in another order"
 
@@ -3926,11 +3926,11 @@ task = 10
 file = "src/valor/cli.py"
 old = '''every metric of the spec from the stored facts and the latest stored quote."""
     company = _analysable(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)'''
 new = '''every metric of the spec from the stored facts and the latest stored quote."""
     company = _analysable(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = None'''
 tests = ["tests/test_metrics_cli.py"]
 note = "valor metrics ignores the stored quote"
@@ -4053,7 +4053,7 @@ note = "a minimum of zero is accepted"
 task = 11
 file = "src/valor/cli.py"
 old = '''    minimum = _min_revenue(args)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)'''
+    facts = _facts(ctx, company)'''
 new = '''    minimum = _min_revenue(args)
     facts = ctx.store.facts(company.company_id)'''
 tests = ["tests/test_graham_cli.py"]
@@ -4398,9 +4398,9 @@ note = "the Graham criteria of the report get another day"
 [[mutation]]
 task = 14
 file = "src/valor/cli.py"
-old = '''ctx.chart, ctx.mapping, today=today)
+old = '''ctx.chart, ctx.mapping_for(company), today=today)
         comparison'''
-new = '''ctx.chart, ctx.mapping, today=date(2000, 1, 1))
+new = '''ctx.chart, ctx.mapping_for(company), today=date(2000, 1, 1))
         comparison'''
 tests = ["tests/test_report_cli.py"]
 note = "the latest period of the report gets another day"
@@ -5659,8 +5659,8 @@ note = "the chart goes back to the old version"
 [[mutation]]
 task = 20
 file = "src/valor/cli.py"
-old = '"not_fetched"'
-new = '"provisions"'
+old = '"not_fetched", f"{ref!r}'
+new = '"provisions", f"{ref!r}'
 tests = ["tests/test_chart_closure.py"]
 note = "a module outside the readers and supporters names a line"
 
@@ -5699,7 +5699,9 @@ note = "the liquid lines stop being read while the table still calls them read"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '    if stored != (ctx.chart.version, ctx.mapping.version):'
+old = '''    if stored != (ctx.chart.version, mapping.version) or (others is not None and (
+            others.get("chart_version"), others.get("mapping_version"))
+            != (ctx.chart.version, ctx.mapping_for(other).version)):'''
 new = '    if False:'
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: stale chart/mapping versions are never refused"
@@ -5740,13 +5742,13 @@ note = "I1: accounts reads stale data"
 task = "final"
 file = "src/valor/cli.py"
 old = '''    company = _analysable(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
         _emit(analyse('''
 new = '''    company = _resolve_stored(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
@@ -12778,7 +12780,7 @@ note = "the metrics ignore the reading of a modified adoption"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = '    if not names_method(quote, method):'
+old = '    if not names_method(quote, method, event):'
 new = '    if False:'
 tests = ["tests/test_basis_reading.py"]
 note = "a quotation that names another method backs the reading"
@@ -13470,7 +13472,7 @@ note = "the Spanish legend says another thing for a mark"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = "    if not STANDARD.search(quote):"
+old = "    if not STANDARDS[event].search(quote):"
 new = "    if False:"
 tests = ["tests/test_basis_reading.py"]
 note = "a quotation of another standard backs the reading"
@@ -13502,8 +13504,8 @@ note = "a filing of the year before the adoption backs it"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = "EVENTS = {\"asc606\": (2017, 2019)}"
-new = "EVENTS = {\"asc606\": (2018, 2019)}"
+old = "EVENTS = {\"asc606\": (2017, 2019), "
+new = "EVENTS = {\"asc606\": (2018, 2019), "
 tests = ["tests/test_basis_reading.py"]
 note = "an early adoption in 2017 is refused"
 
@@ -15246,3 +15248,1949 @@ old = '            result.add("interrogation_not_held", f"{p.where}: {p.message}
 new = '            result.add("interrogation_not_held", f"{p.where}: {p.message}")'
 tests = ["tests/test_check_delivery.py"]
 note = "final review m3: interrogation_not_held swallows the code of the rule the note breaks"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs16_leases(g, y):'
+new = '    if False:'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "an IFRS 16 lessee that does not tag its lease principal gets a rent-free FCF"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '               and (g.concept(line, y) or "").startswith("ifrs-full:") for line in _FINANCE_LEASE_LINES)'
+new = '               for line in _FINANCE_LEASE_LINES)'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "a US GAAP finance lessee loses its judged zero (decision 0006)"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '    return any((value := g.v(line, y).value) is not None and value > 0'
+new = '    return any((value := g.v(line, y).value) is not None and value >= 0'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "an IFRS filer with no leases has an unknown FCF"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '''    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+'''
+new = ''
+tests = ["tests/test_metrics_ifrs.py"]
+note = "the broad IFRS capex element is added to the intangibles again"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '        elif same_value(f.value, twin.value):'
+new = '        elif True:'
+tests = ["tests/test_precedence.py"]
+note = "the primary source wins a disagreement silently"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '    same_currency = _currency(primary) == _currency(secondary) or not secondary or not primary'
+new = '    same_currency = True'
+tests = ["tests/test_precedence.py"]
+note = "a cross-check in another currency is mixed into the series"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '            if year in theirs and same_currency and (f.line_item, year) in other:'
+new = '            if False:'
+tests = ["tests/test_precedence.py"]
+note = "the years only the 20-F reports are dropped"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '        if theirs[year] != mine[year] or not same_currency:'
+new = '        if not same_currency:'
+tests = ["tests/test_precedence.py"]
+note = "two different periods with one label are compared"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    label = _relabel(mine, theirs)"
+new = "    label = {year: year for year in theirs}"
+tests = ["tests/test_precedence.py"]
+note = "a year to March is paired by its label: the same period is never compared and a 20-F year is taken twice"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    return {year: paired.get(year, year + (shift[0][0] if shift else 0)) for year in theirs}"
+new = "    return {year: paired.get(year, year) for year in theirs}"
+tests = ["tests/test_precedence.py"]
+note = "a year only the 20-F has keeps the SEC's label, one year off the primary's"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "            if year not in mine and year not in rows:"
+new = "            if False:"
+tests = ["tests/test_precedence.py"]
+note = "a 20-F year the primary has no row for vanishes without a word"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "unit=f.unit, currency=f.currency, period_start=f.period_start,"
+new = "period_start=f.period_start,"
+tests = ["tests/test_precedence.py"]
+note = "the conflict fact loses its unit and currency"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    clash = {y for y, n in Counter(label.values()).items() if n > 1}  # two cross-check years, one label"
+new = "    clash: set[int] = set()"
+tests = ["tests/test_precedence.py"]
+note = "two cross-check years on one label overwrite each other silently"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "        if f.value is None or twin.value is None:"
+new = "        if f.value is None:"
+tests = ["tests/test_precedence.py"]
+note = "a gap in the cross-check is compared with a primary value"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "        if year not in theirs or twin is None or twin.reason == NO_FILING_FOR_YEAR:"
+new = "        if year not in theirs or twin is None:"
+tests = ["tests/test_precedence.py"]
+note = "a padding row of the cross-check is taken as a twin"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", sign = -1 },'
+new = 'candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities" },'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the lease principal paid is stored positive, so the FCF adds the rent instead of charging it"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '              { concept = "FinanceCosts", judgement = true }]'
+new = '              { concept = "FinanceCosts" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the total of finance costs stands for the interest on debt without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'ambiguous = ["DepreciationExpense"]'
+new = 'ambiguous = []'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "a depreciation that holds the right-of-use assets reads as no depreciation of PP&E at all"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/chart.py"
+old = '    if unknown or len(names) != len(set(names)):'
+new = '    if unknown:'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "a line listed twice as note-only passes"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/chart.py"
+old = '''    if standard not in MAPPING_FILES:
+        raise ChartError('''
+new = '''    if standard not in MAPPING_FILES:
+        return load_us_gaap(chart)
+        raise ChartError('''
+tests = ["tests/test_mapping_ifrs.py"]
+note = "an unknown standard falls back to the US GAAP table"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+new = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the IFRS 15 revenue of a filer with other revenue stands for all of it without the judgement mark"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        if own and line.id in note_only:'
+new = '        if False and line.id in note_only:'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an ESEF line given only in a note reads as not tagged, which the metrics may take as zero"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        others = _other_units(index, candidates, end, line, unit) if own else []'
+new = '        others = []'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a year presented in another currency reads as not tagged"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '             and (CURRENCY_UNIT.match(f.unit) or f.unit.endswith("/shares"))}'
+new = '             and CURRENCY_UNIT.match(f.unit)}'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an EPS presented in another currency reads as not tagged"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/periods.py"
+old = 'ANNUAL_REPORT_FORMS = (*ANNUAL_FORMS, ESEF_FORM)'
+new = 'ANNUAL_REPORT_FORMS = ANNUAL_FORMS'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an ESEF report is not an annual report: no year at all"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        if (prefix in ("us-gaap", "ifrs-full") and local.startswith("EffectOfExchangeRate")) or ('
+new = '        if (prefix == "us-gaap" and local.startswith("EffectOfExchangeRate")) or ('
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an IFRS exchange-rate effect nobody maps leaves the FX line silently empty"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = "        if own and line.id in note_only:"
+new = "        if line.id in note_only:"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a year before the first report says its note-only lines are in its notes"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = "        others = _other_units(index, candidates, end, line, unit) if own else []"
+new = "        others = _other_units(index, candidates, end, line, unit)"
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a year without its own report takes a later comparative's currency as its own"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        return _day(start), _day(end) - timedelta(days=1)'
+new = '        return _day(start), _day(end)'
+tests = ["tests/test_esef_report.py"]
+note = "the exclusive end of a duration is taken as its last day: every flow ends a day late"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '    return end.year - 1 if end.month <= 3 else end.year'
+new = '    return end.year'
+tests = ["tests/test_esef_report.py"]
+note = "Inditex's year to 31 January 2025 is labelled 2025, not 2024"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = 'ANNUAL_FLOOR_DAYS = 300'
+new = 'ANNUAL_FLOOR_DAYS = 1'
+tests = ["tests/test_esef_report.py"]
+note = "a one-day dividend context sets the fiscal year end (Unilever)"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        if item.get("value") is None:
+            nulls += 1
+            continue
+'''
+new = ''
+tests = ["tests/test_esef_report.py"]
+note = "a null fact is read as the text None"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        if set(dims) - PLAIN_DIMENSIONS:'
+new = '        if set(dims) - PLAIN_DIMENSIONS - {"ifrs-full:SegmentsAxis"}:'
+tests = ["tests/test_esef_report.py"]
+note = "a segment's revenue is read as the group's"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '    kind = CONSOLIDATED if has_balance else PARENT_ONLY if separate else UNTAGGED'
+new = '    kind = CONSOLIDATED'
+tests = ["tests/test_esef_report.py"]
+note = "a parent-only report is read as the group's"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        elif prefix in STANDARD_PREFIXES or prefix == "esef_cor":
+            names[prefix] = ""'''
+new = '''        elif prefix in STANDARD_PREFIXES or prefix == "esef_cor":
+            names[prefix] = prefix'''
+tests = ["tests/test_esef_report.py"]
+note = "a company namespace bound to a standard prefix is read as standard"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        parts.append(local if namespaces.get(prefix) in UNIT_NAMESPACES else measure)'
+new = '        parts.append(local if prefix in ("iso4217", "xbrli") else measure)'
+tests = ["tests/test_esef_report.py"]
+note = "a unit is read by its prefix, not by its namespace"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = "            if start is not None and ANNUAL_FLOOR_DAYS <= (end - start).days + 1 <= ANNUAL_CEIL_DAYS:"
+new = "            if start is not None and ANNUAL_FLOOR_DAYS <= (end - start).days + 1:"
+tests = ["tests/test_esef_report.py"]
+note = "a vesting period of three years moves the report's fiscal year two years on"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = "            if any(_concept(axis, names) == SEPARATE_AXIS"
+new = "            if any(axis == SEPARATE_AXIS"
+tests = ["tests/test_esef_report.py"]
+note = "a parent-only report whose document calls the IFRS taxonomy by another prefix is not told apart"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        group.sort(key=lambda pair: (pair[0].variant, pair[0].date_added, pair[0].filing_id))'
+new = '        group.sort(key=lambda pair: (pair[0].date_added, pair[0].filing_id))'
+tests = ["tests/test_esef_client.py"]
+note = "the latest upload wins over a higher re-submission number"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '                if mine[key] != theirs[key]:'
+new = '                if False:'
+tests = ["tests/test_esef_client.py"]
+note = "twins that disagree on a figure pass as agreeing"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        elif report.kind != CONSOLIDATED:'
+new = '        elif False:'
+tests = ["tests/test_esef_client.py"]
+note = "a parent-only report can be the year's report"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        if report.lei != lei:'
+new = '        if False:'
+tests = ["tests/test_esef_client.py"]
+note = "another entity's report is taken as the company's"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '    if path.startswith(BASE + "/"):'
+new = '    if path.startswith("https://"):'
+tests = ["tests/test_esef_client.py"]
+note = "a file on another host is fetched as if it were the register's"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '            following = (data.get("links") or {}).get("next")'
+new = '            following = None'
+tests = ["tests/test_esef_client.py"]
+note = "only the first page of filings is read"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/identifiers.py"
+old = '    return bool(_LEI.fullmatch(text)) and int(_digits(text)) % 97 == 1'
+new = '    return bool(_LEI.fullmatch(text))'
+tests = ["tests/test_esef_client.py"]
+note = "a mistyped LEI passes"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/identifiers.py"
+old = '    return (10 - total % 10) % 10 == int(text[-1])'
+new = '    return True'
+tests = ["tests/test_esef_client.py"]
+note = "a mistyped ISIN passes"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "        group.sort(key=lambda pair: (pair[0].variant, pair[0].date_added, pair[0].filing_id))"
+new = "        group.sort(key=lambda pair: (pair[0].variant, pair[0].filing_id))"
+tests = ["tests/test_esef_client.py"]
+note = "of two filings with the same re-submission number the earlier upload can win"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "        return sorted({e for e in found if e is not None and all(w in e.name.casefold() for w in words)},"
+new = "        return sorted({e for e in found if e is not None},"
+tests = ["tests/test_esef_client.py"]
+note = "a name search lists entities that have only the longest word of the name"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "        pattern = longest.replace("
+new = "        pattern = longest or longest.replace("
+tests = ["tests/test_esef_client.py"]
+note = "a % or _ typed in a name is sent as a wildcard"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "AmortisationExpense", judgement = true }]'
+new = 'candidates = [{ concept = "AmortisationExpense" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "all the amortisation of intangibles stands for the non-acquired part without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '{ concept = "CurrentRestrictedCashAndCashEquivalents", judgement = true }]'
+new = '{ concept = "CurrentRestrictedCashAndCashEquivalents" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the current part of the restricted cash stands for all of it without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '{ concept = "ExpenseFromSharebasedPaymentTransactionsWithEmployees", judgement = true }]'
+new = '{ concept = "ExpenseFromSharebasedPaymentTransactionsWithEmployees" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the remuneration-note expense stands for the cash-flow add-back without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare", judgement = true },'
+new = '{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare" },'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the parent-only dividend per share stands for the dividend per share without the judgement mark"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''                       if isinstance(item.get("dimensions"), dict)
+'''
+new = ''
+tests = ["tests/test_esef_report.py"]
+note = "a fact whose dimensions are not an object crashes the reader"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        if not all(isinstance(prefix, str) and isinstance(uri, str) for prefix, uri in namespaces.items()):
+            raise TypeError("a namespace that is not a string")
+'''
+new = ''
+tests = ["tests/test_esef_report.py"]
+note = "a namespace that is not a string crashes the reader instead of being a report error"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = "        except (ValueError, KeyError, InvalidOperation, OverflowError) as exc:"
+new = "        except (ValueError, KeyError, InvalidOperation) as exc:"
+tests = ["tests/test_esef_report.py"]
+note = "a period before the calendar overflows instead of being an unreadable fact"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '''                raise ClientError("esef_unreadable", f"{url}: {exc}") from exc
+            try:'''
+new = '''                return items
+            try:'''
+tests = ["tests/test_esef_client.py"]
+note = "a failed page after the first ends the list quietly with the pages read so far"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                    if arc.get(_x("arcrole")) != WIDER_NARROWER:'
+new = '                    if False:'
+tests = ["tests/test_esef_package.py"]
+note = "any definition arc is taken as an ESEF anchor"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                            {"concept": wide, "relation": "narrower_than"})'
+new = '                            {"concept": wide, "relation": "wider_than"})'
+tests = ["tests/test_esef_package.py"]
+note = "an extension narrower than its anchor is said to be wider"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                        rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1'
+new = '                        rank = 0'
+tests = ["tests/test_esef_package.py"]
+note = "the label shown is any language's, not the English one"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)'
+new = '    parser = etree.XMLParser(resolve_entities=True, no_network=True, load_dtd=False)'
+tests = ["tests/test_esef_package.py"]
+note = "entities declared in a linkbase are expanded"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '    if sum(e.file_size for e in wanted) > MAX_UNPACKED or any(e.file_size > MAX_FILE for e in wanted):'
+new = '    if False:'
+tests = ["tests/test_esef_package.py"]
+note = "a package that unpacks beyond the limits is read"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        if dims["unit"] is None:  # a numeric fact always has a unit: never read, never silent'''
+new = '''        if False:  # a numeric fact always has a unit: never read, never silent'''
+tests = ["tests/test_esef_report.py"]
+note = "a fact with a null unit is read as numeric, in the unit called None"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '                if number == 0:'
+new = '                if True:'
+tests = ["tests/test_esef_client.py"]
+note = "a 404 on a later page is read as an entity the register does not know: nothing indexed"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''            unreadable.append(f"{qname}: its unit is null, skipped"[:200])
+'''
+new = '''            pass
+'''
+tests = ["tests/test_esef_report.py"]
+note = "a numeric fact with a null unit is skipped without a trace"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''            unreadable.append("a fact: its dimensions are not an object, skipped")
+'''
+new = '''            pass
+'''
+tests = ["tests/test_esef_report.py"]
+note = "a fact whose dimensions are not an object is skipped without a trace"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '''            except SourceRefused:
+                raise  # stop, never retry: the callers tell it apart from a failure
+'''
+new = ''
+tests = ["tests/test_esef_client.py"]
+note = "a refusal (403/429) on a later page is wrapped in a ClientError and the stop signal is lost"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "            except NotJson as exc:  # unreadable (and evicted from the cache), on any page"
+new = "            except FetchError as exc:  # unreadable (and evicted from the cache), on any page"
+tests = ["tests/test_esef_client.py"]
+note = "a non-JSON first page is not told apart from a 404 and is read as not indexed or propagates raw"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/http.py"
+old = '            raise NotJson(f"{url}: the body is not valid JSON'
+new = '            raise FetchError(f"{url}: the body is not valid JSON'
+tests = ["tests/test_esef_client.py"]
+note = "get_json stops signalling a non-JSON body with its own type"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]'
+new = '        return [dict(r) for r in rows]'
+tests = ["tests/test_store_esef.py"]
+note = "the evidence of a gap is returned as a JSON string"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '                 json.dumps(g.get("detail") or {}, sort_keys=True)) for g in gaps]'
+new = '                 json.dumps({}, sort_keys=True)) for g in gaps]'
+tests = ["tests/test_store_esef.py"]
+note = "the anchor of an extension is lost when its gap is stored"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '                "SELECT * FROM company WHERE lei = ? OR isin = ? ORDER BY company_id",'
+new = '                "SELECT * FROM company WHERE lei = ? OR name = ? ORDER BY company_id",'
+tests = ["tests/test_store_esef.py"]
+note = "a company is not found by its ISIN"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        code = _code(ref)'
+new = '        code = ref.strip() or None'
+tests = ["tests/test_store_esef.py"]
+note = "an LEI typed in lower case finds nothing"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '    return (value or "").strip().upper() or None'
+new = '    return (value or "").strip().upper()'
+tests = ["tests/test_store_esef.py"]
+note = "a blank LEI or ISIN is stored and looked up as an empty string, and finds a company"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '            if len(found) > 1:'
+new = '            if len(found) > 99:'
+tests = ["tests/test_store_esef.py"]
+note = "an LEI or ISIN on two companies returns one of them instead of being ambiguous"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '''"ORDER BY company_id = ? DESC LIMIT 1", (ref, cik, ref)).fetchone()'''
+new = '''"ORDER BY company_id = ? ASC LIMIT 1", (ref, cik, ref)).fetchone()'''
+tests = ["tests/test_store_esef.py"]
+note = "a CIK match beats the exact company id"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        lei, isin = _code(c.lei), _code(c.isin)'
+new = '        lei, isin = c.lei, c.isin'
+tests = ["tests/test_store_esef.py"]
+note = "an LEI or ISIN is stored as given, so a lower-case one is never found"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''        if not is_isin(isin):
+            raise GleifError("usage", f"{isin!r} is not a valid ISIN")'''
+new = '''        if False:
+            raise GleifError("usage", f"{isin!r} is not a valid ISIN")'''
+tests = ["tests/test_gleif.py"]
+note = "a mistyped ISIN is looked up"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '                if isinstance(isin, str) and is_isin(isin):'
+new = '                if isinstance(isin, str):'
+tests = ["tests/test_gleif.py"]
+note = "a broken ISIN of the register is listed"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''            following = (data.get("links") or {}).get("next")
+            if not following:
+                return sorted(found)'''
+new = '''            following = None
+            if not following:
+                return sorted(found)'''
+tests = ["tests/test_gleif.py"]
+note = "only the first page of ISINs is read"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '            if not following.startswith(API + "/"):'
+new = '            if False:'
+tests = ["tests/test_gleif.py"]
+note = "a next page on another host is followed"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''    if not isinstance(lei, str) or not is_lei(lei):
+        raise TypeError'''
+new = '''    if not isinstance(lei, str):
+        raise TypeError'''
+tests = ["tests/test_gleif.py"]
+note = "a record whose LEI fails its check is read"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''    if address is not None and not isinstance(address, dict):
+        raise TypeError("the legal address is not an object")'''
+new = '''    if False:
+        raise TypeError("the legal address is not an object")'''
+tests = ["tests/test_gleif.py"]
+note = "a legal address that is text escapes as an AttributeError"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '            found.more = bool((data.get("links") or {}).get("next"))'
+new = '            found.more = False'
+tests = ["tests/test_gleif.py"]
+note = "a search cut at its cap does not say there are more"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '        found = sorted({(f.end, f.concept) for f in facts if f.concept in names and f.value != 0})'
+new = '        found = sorted({(f.end, f.concept) for f in facts if f.concept in names})'
+tests = ["tests/test_esef_scope.py"]
+note = "a bank line tagged at zero makes an industrial a bank"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    share = Decimal(rule["min_share_of_assets"])'
+new = '    share = Decimal("0.4")'
+tests = ["tests/test_esef_scope.py"]
+note = "a company with some investment property is taken for a property company"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/data/financial_concepts.toml"
+old = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",'
+new = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceServiceResult",'
+tests = ["tests/test_esef_scope.py"]
+note = "an insurer that reports insurance revenue passes as an industrial"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    facts = [f for f in facts if f.end == latest]'
+new = '    facts = [f for f in facts if f.end <= latest]'
+tests = ["tests/test_esef_scope.py"]
+note = "a bank line of an old year flags a company that no longer has it"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '            end, concept = found[-1]'
+new = '            end, concept = found[0]'
+tests = ["tests/test_esef_scope.py"]
+note = "the evidence is not the latest concept at the latest date"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    assets = {end: next(iter(v)) for end, v in by_date.items() if len(v) == 1}'
+new = '    assets = {end: next(iter(v)) for end, v in by_date.items()}'
+tests = ["tests/test_esef_scope.py"]
+note = "two different total assets at one date still decide the property share"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    latest = max(dates or [f.end for f in facts])'
+new = '    latest = max(f.end for f in facts)'
+tests = ["tests/test_esef_scope.py"]
+note = "a stray later fact moves the date past the balance sheet and a bank passes"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}'
+new = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ()}'
+tests = ["tests/test_basis_ifrs.py"]
+note = "the adoption of IFRS 16 is never registered: no M on an average across it"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''    "ifrs-full:LeaseLiabilities",
+    "ifrs-full:CurrentLeaseLiabilities",'''
+new = '    "ifrs-full:LeaseLiabilities",'
+tests = ["tests/test_basis_ifrs.py"]
+note = "a filer that tags only its current lease liability has no IFRS 16 year"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''        if not earlier:
+            continue'''
+new = '''        if False:
+            continue'''
+tests = ["tests/test_basis_ifrs.py"]
+note = "a history that starts on the new basis gets an event it never crosses"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '               "total_liabilities_and_equity", "equity_attrib", "total_equity"),'
+new = '               "total_liabilities_and_equity"),'
+tests = ["tests/test_basis_ifrs.py"]
+note = "the equity an IFRS 16 transition adjusts is left out of the event"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    r"|prior[\s-]+(?:periods?|years?)(?:\s+(?:information|figures|amounts))?)"'
+new = '    r"|prior[\s-]+(?:period|year)\s+(?:information|figures|amounts))"'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer that says its prior periods were not restated is not read as modified"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    if event not in STANDARD_READINGS.get(standard, ()):'
+new = '    if False:'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer records a reading of ASC 606"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    if not STANDARDS[event].search(quote):'
+new = '    if not STANDARD.search(quote):'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS 9 reading backed by a sentence about IFRS 15"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '''    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \
+        else METHOD_WORDS[method]'''
+new = '    words = METHOD_WORDS[method]'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer's own words for the modified method are refused"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \'
+new = '    words = IFRS_MODIFIED if (method == "modified_retrospective") \'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the IFRS words widen what an ASC 606 quotation may say"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '    if basis.get("standard", "us-gaap") == "us-gaap":'
+new = '    if True:'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer's tables carry the ASC 606 note"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '        if event.get("id") == "ifrs16" and crosses_asc606(found, int(event["first_fiscal_year"])):'
+new = '        if event.get("id") == "ifrs16":'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the IFRS 16 note on a table whose years are all on the new basis"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/cli.py"
+old = '                              standard=company.accounting_standard or "us-gaap")'
+new = '                              standard="us-gaap")'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the command reads every company as a US GAAP filer"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    r"|\bnot\s+to\s+restate\b|\bwithout'
+new = '    r"|\bwithout'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer that elected not to restate is refused the modified method"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '    "modified_retrospective": ("{name} adoptada en FY{year} sin reexpresar los años comparativos "'
+new = '    "modified_retrospective": ("{name} adoptada en FY{year} reexpresando los años comparativos "'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the note of a modified IFRS 15 adoption says the comparatives were restated"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''"total_assets", "ppe_net", "rou_assets", "other_noncurrent_assets",
+               "total_current_liabilities", "lease_current", "lease_noncurrent", "total_liabilities",'''
+new = '''"total_assets", "rou_assets",
+               "lease_current", "lease_noncurrent",'''
+tests = ["tests/test_basis_ifrs.py"]
+note = "the IFRS 16 event leaves out the PP&E, the other assets and the liabilities the leases move"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/cli.py"
+old = '''        "standard": company.accounting_standard or "us-gaap",
+        "events"'''
+new = '''        "standard": "us-gaap",
+        "events"'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "report-tables gives an IFRS filer the notes of a US GAAP one"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/cli.py"
+old = '''        "events": list((company.detail or {}).get("basis_events", ())),'''
+new = '''        "events": [],'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "report-tables drops the register of the IFRS 16 adoption from the notes"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '''    if basis["standard"] == "ifrs-full":'''
+new = '''    if True:'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "a standard the report does not know gets the notes of an IFRS filer"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '''    return []  # a standard this report knows no basis notes of'''
+new = '''    return asc606_extra(years, data.get("asc606"))  # a standard this report knows no basis notes of'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "a standard the report does not know gets the ASC 606 note"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '        found = disagree.get((f.document, f.concept, f.period_start, f.period_end))'
+new = '        found = None'
+tests = ["tests/test_esef_pipeline.py"]
+note = "twins that disagree leave the winner's figure as official"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '                           source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))'
+new = '                           source=Source.ESEF_XBRL, note_only=frozenset())'
+tests = ["tests/test_esef_pipeline.py"]
+note = "an ESEF line given only in a note is stored as not tagged"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if kind is not None:
+        raise OutOfScope('''
+new = '''    if False:
+        raise OutOfScope('''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a bank outside the SEC is analysed"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '                evidence.update({c: info.evidence(c) for c in'
+new = '                evidence.update({c: {} for c in'
+tests = ["tests/test_esef_pipeline.py"]
+note = "an unmapped extension is listed without its anchor"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if not rows:
+        raise NotIndexed('''
+new = '''    if False:
+        raise NotIndexed('''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a company the register does not list reads as having no annual report"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    facts = _twin_conflicts(result.facts, chosen)
+    facts, identity_results = check_integrity(facts, chart, mapping)'''
+new = '''    facts = _twin_conflicts(result.facts, chosen)
+    identity_results = []'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "ESEF figures are stored without the accounting identities"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = "        ticker = ticker or before.ticker"
+new = "        ticker = ticker"
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again by its LEI loses the exchange ticker it was fetched with"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '            **({"sources": kept} if kept else {}),'
+new = '            **({}),'
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again loses its link to the 20-F of the cross-check"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = "        isin = isin or before.isin"
+new = "        isin = isin"
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again loses the ISIN of its share"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''        with store.atomic():
+            store.upsert_company(Company(company_id, name or lei,'''
+new = '''        with __import__("contextlib").nullcontext():
+            store.upsert_company(Company(company_id, name or lei,'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a failed ESEF fetch leaves the company it wrote"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            _remove_created(created)
+        raise
+
+
+def _store_run'''
+new = '''            pass
+        raise
+
+
+def _store_run'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a failed ESEF fetch leaves the documents it stored"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            except SourceRefused:
+                raise  # the source said stop: no further request
+            except (FetchError, ClientError, PackageError) as exc:'''
+new = '''            except (FetchError, ClientError, PackageError) as exc:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a refused package fetch is recorded and the fetch goes on"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            except SourceRefused:
+                raise  # the source said stop: no further request
+            except (FetchError, ClientError) as exc:
+                scan[f"{row.filing_id}:report"]'''
+new = '''            except (FetchError, ClientError) as exc:
+                scan[f"{row.filing_id}:report"]'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a refused report fetch is recorded and the fetch goes on"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''        except SourceRefused:
+            raise  # the source said stop: no further request
+        except FetchError as exc:'''
+new = '''        except FetchError as exc:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a refused register read is recorded and the fetch goes on"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    window = sorted(chosen)[-years:]'''
+new = '''    window = sorted(chosen)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the years window is ignored"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    kind = financial_kind(chosen[window[-1]].report.facts)'''
+new = '''    kind = financial_kind(chosen[window[0]].report.facts)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the financial check reads the oldest report instead of the newest"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''filed=row.day,
+                               created=created)'''
+new = '''filed=None,
+                               created=created)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the stored report loses the day it was filed"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''        if f.value is None or found is None:'''
+new = '''        if found is None:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "an empty figure becomes a twin conflict"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if unread:
+        notes.append'''
+new = '''    if False:
+        notes.append'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "files that could not be read are not said in the notes"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''fetched_on or date.today(), kept)'''
+new = '''date(2000, 1, 1), kept)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the fetch day defaults to a constant"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            except DocumentTooLarge as exc:'''
+new = '''            except Exception as exc:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "any error of the document store is recorded as unscannable"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/pipeline.py"
+old = '        standard, mapping = "ifrs-full", ifrs_mapping'
+new = '        standard, mapping = "us-gaap", ifrs_mapping'
+tests = ["tests/test_sec_ifrs.py"]
+note = "a 20-F filer is stored as a US GAAP company"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                       ctx.mapping, candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)'
+new = '                       ctx.mapping, candidate.cik, years=args.years)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the CLI still refuses every IFRS registrant of the SEC"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '    mapping = ctx.mapping_for(company)'
+new = '    mapping = ctx.mapping'
+tests = ["tests/test_sec_ifrs.py"]
+note = "an IFRS company is read against the US GAAP table and called stale"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/pipeline.py"
+old = '            "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),'
+new = '            "basis_events": detect_basis_events(raw_all, result.labels, facts),'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the IFRS 16 adoption a 20-F shows is not registered"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
+new = '        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "an override of an IFRS filer takes the sign of the US GAAP line"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                     ctx.mapping_for(company), today=market.now().astimezone(market.EXCHANGE_TZ).date()))'
+new = '                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))'
+tests = ["tests/test_sec_ifrs.py"]
+note = "valor latest reads a 20-F filer against the US GAAP table"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                        ctx.chart, ctx.mapping_for(company), today=today)'
+new = '                        ctx.chart, ctx.mapping, today=today)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the latest period of the report tables of a 20-F filer is read against the US GAAP table"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                       f"mapping {ctx.mapping_for(company).version}",'
+new = '                       f"mapping {ctx.mapping.version}",'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the run of a 20-F filer names the US GAAP mapping in its engine"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    return _merged(company, own, _own_facts(ctx, other), company.detail["sources"]["primary"])[0]'''
+new = '''    return own'''
+tests = ["tests/test_esef_cli.py"]
+note = "the 20-F of a company in two sources is never read: no cross-check, no early years"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if primary != _source_of(company).value:'''
+new = '''    if False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "the primary source chosen with --primary is ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    return CachedFetcher(ctx.config.cache_dir, user_agent=ESEF_USER_AGENT, offline=ctx.config.offline,'
+new = '    return CachedFetcher(ctx.config.cache_dir, user_agent=ctx.fetcher.user_agent, offline=ctx.config.offline,'
+tests = ["tests/test_esef_cli.py"]
+note = "the SEC contact address is sent to filings.xbrl.org and GLEIF"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if given:'''
+new = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "--sec on a SEC company is silently ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        if isin is not None and isin not in gleif.isins(lei):'
+new = '        if False:'
+tests = ["tests/test_esef_cli.py"]
+note = "an ISIN of another company is stored as the share's"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if stored != (ctx.chart.version, mapping.version) or (others is not None and ('
+new = '    if stored != (ctx.chart.version, mapping.version) or (False and ('
+tests = ["tests/test_esef_cli.py"]
+note = "a cross-check stored by another mapping is read as current"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    rows += [{"lei": e.lei, "name": e.name, "source": "esef"} for e in found[:10]]'
+new = ''
+tests = ["tests/test_esef_cli.py"]
+note = "a name search shows no ESEF filer"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''                      *relabel_events(mine, theirs, others.get("basis_events", ()))]'''
+new = '''                      ]'''
+tests = ["tests/test_esef_cli.py"]
+note = "the IFRS 16 adoption a 20-F shows before the ESEF years is lost in the analysis"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if len(esef) == 1:'
+new = '    if False:'
+tests = ["tests/test_esef_cli.py"]
+note = "an ESEF company is not fetched again by the ticker it was given"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    kept = (stored.detail or {}).get("sources") if stored and not args.sec else None'
+new = '    kept = None'
+tests = ["tests/test_esef_cli.py"]
+note = "a second fetch without --sec says nothing of the 20-F it keeps"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '            kept = {**kept, "summary": summary}'
+new = '            kept = {**kept}'
+tests = ["tests/test_esef_cli.py"]
+note = "the summary of the kept 20-F is not compared again"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '            ctx = build_context(config, sec=args.func not in (cmd_fetch, cmd_find))'
+new = '            ctx = build_context(config, sec=args.func is not cmd_find)'
+tests = ["tests/test_esef_cli.py"]
+note = "an ESEF fetch without a 20-F asks for the SEC contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if args.sec:
+        _sec_ready(ctx)'''
+new = '''    if args.sec:
+        pass'''
+tests = ["tests/test_esef_cli.py"]
+note = "the 20-F is asked for without the SEC contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    _sec_ready(ctx)
+    candidate = _resolve_remote(ctx, args.company)'''
+new = '''    candidate = _resolve_remote(ctx, args.company)'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "a SEC fetch goes out without the contact the SEC requires"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        more = records.more  # read before slicing: a slice is a plain list, and loses it'
+new = '        more = False'
+tests = ["tests/test_esef_cli.py"]
+note = "find by ISIN does not say that GLEIF has more candidates"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        if len(records) > 1 or records.more:'
+new = '        if len(records) > 1:'
+tests = ["tests/test_esef_cli.py"]
+note = "fetch by ISIN picks the only listed LEI although GLEIF has more"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    except SourceRefused:  # asked to be left alone: stop, never go on asking
+        raise
+    except FetchError as exc:  # GLEIF down'''
+new = '''    except FetchError as exc:  # GLEIF down'''
+tests = ["tests/test_esef_cli.py"]
+note = "find by LEI goes on asking GLEIF after it refused (HTTP 403/429)"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''        except SourceRefused:  # asked to be left alone: stop, never go on asking
+            raise
+        except FetchError:  # the name is only a label'''
+new = '''        except FetchError:  # the name is only a label'''
+tests = ["tests/test_esef_cli.py"]
+note = "fetch by LEI stores the company under its bare LEI after GLEIF refused"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    except SourceRefused:  # asked to be left alone: stop, never go on asking
+        raise
+    except (FetchError, ClientError) as exc:'''
+new = '''    except (FetchError, ClientError) as exc:'''
+tests = ["tests/test_esef_cli.py"]
+note = "find by name turns a refusal of the register into a note and goes on"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if args.primary and not args.sec:'''
+new = '''    if False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "--primary without --sec is silently ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''sec=args.func not in (cmd_fetch, cmd_find))'''
+new = '''sec=args.func is not cmd_fetch)'''
+tests = ["tests/test_esef_cli.py"]
+note = "find by ISIN or LEI needs the SEC contact it never uses"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    _sec_ready(ctx)  # a ticker or a name is asked of the SEC, which needs its contact
+'''
+new = ''''''
+tests = ["tests/test_esef_cli.py"]
+note = "find by ticker or name reaches the SEC without its contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if len(esef) > 1:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_esef_cli.py"]
+note = "two ESEF companies on one ticker fall through to the SEC at fetch"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''            != (ctx.chart.version, ctx.mapping_for(other).version)):'''
+new = '''            != (ctx.chart.version, mapping.version)):'''
+tests = ["tests/test_esef_cli.py"]
+note = "a US GAAP cross-check is read as stale against the IFRS mapping"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    other = None if interim else _linked(ctx, company)'''
+new = '''    other = _linked(ctx, company)'''
+tests = ["tests/test_esef_cli.py"]
+note = "the interim figures are merged with the cross-check's"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''            *(ctx.store.documents(other.company_id) if other is not None else [])]'''
+new = '''            ]'''
+tests = ["tests/test_esef_cli.py"]
+note = "the documents of the 20-F are not listed with the ESEF ones"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = 'RUN_ORDER = (*TABLE_ORDER[:2], "identity", *TABLE_ORDER[2:], "interrogation", "sources")'
+new = 'RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha's table falls to the end of the run, off its place in the template"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '''    made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
+'''
+new = ''
+tests = ["tests/test_identity_table.py"]
+note = "the run carries no ISIN, LEI or source of its figures"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("cik")],'
+new = '            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("lei")],'
+tests = ["tests/test_identity_table.py"]
+note = "the CIK row prints the LEI"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '''                               f"{len(summary.get('conflicts', []))} en conflicto"]]'''
+new = '                               f"0 en conflicto"]]'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha hides the conflicts between the two sources"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '''    ("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada"),
+'''
+new = ''
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» says «sin valor» for a line given only in the notes"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '''        if link["primary"] == own:
+'''
+new = '''        if link["primary"] != own:
+'''
+tests = ["tests/test_identity_table.py"]
+note = "with the SEC as primary the contrast is built as if the ESEF report were the primary"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = 'if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:'
+new = 'if f.reason != NO_FILING_FOR_YEAR:'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha lists years the tables do not show"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = 'if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:'
+new = 'if f.fiscal_year in years:'
+tests = ["tests/test_identity_table.py"]
+note = "a padded year without a report is credited to its source"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '            "source": link["primary"] if link else own,'
+new = '            "source": own,'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha names the ESEF report as the primary source when the SEC one is"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = 'return {"standard": company.accounting_standard or "us-gaap", **ids,'
+new = 'return {"standard": "us-gaap", **ids,'
+tests = ["tests/test_identity_table.py"]
+note = "an IFRS company is shown as US GAAP"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '        ids["cik"] = ids["cik"] or other.cik'
+new = '        pass'
+tests = ["tests/test_identity_table.py"]
+note = "the CIK of the linked 20-F is shown as absent in a linked pair"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '"el informe la presenta en otra moneda: no se convierte"'
+new = '"x"'
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a line given in another currency"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '"el informe ESEF y el 20-F de la SEC dan valores distintos"'
+new = '"x"'
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a conflict between the ESEF report and the 20-F"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '"dos versiones del mismo informe ESEF dan valores distintos"'
+new = '"x"'
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a conflict between two versions of one ESEF report"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '             if isinstance(v, dict) and "unit" in v.get("dimensions", {})}'
+new = '             if isinstance(v, dict)}'
+tests = ["tests/test_capture_esef.py"]
+note = "the block-tagged notes are frozen: fixtures many times larger"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '    kept = [i for i in items if str(i["attributes"]["date_added"])[:10] <= as_of]'
+new = '    kept = list(items)'
+tests = ["tests/test_capture_esef.py"]
+note = "a filing added after the capture day changes what the golden tests mean"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '    if size > args.max_mb * 1_000_000:'
+new = '    if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "a capture over the budget is written"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '    lines = html_to_text(body).split("\n")'
+new = '    lines = html_to_text(body).split("\n")[:3]'
+tests = ["tests/test_capture_esef.py"]
+note = "the frozen report loses part of the text a citation is checked against"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '    if not args.terms.strip() or "<" in args.terms or ">" in args.terms:'
+new = '    if not args.terms:'
+tests = ["tests/test_capture_esef.py"]
+note = "terms left blank or as the placeholder are written as read"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''        if (stage / "previous").exists() and not out.exists():
+            (stage / "previous").rename(out)'''
+new = '''        pass'''
+tests = ["tests/test_capture_esef.py"]
+note = "a capture that fails after moving the previous one aside loses it"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''            seed_cache(stage / "cache", url, body, args.as_of)'''
+new = '''            seed_cache(out, url, body, args.as_of)'''
+tests = ["tests/test_capture_esef.py"]
+note = "a capture is written over the previous one, which a failure leaves half replaced"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''        shutil.rmtree(stage, ignore_errors=True)'''
+new = '''        pass'''
+tests = ["tests/test_capture_esef.py"]
+note = "a failed capture leaves its half-written copy beside the fixture"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'user_agent=USER_AGENT,'
+new = 'user_agent=None,'
+tests = ["tests/test_capture_esef.py"]
+note = "the requests go out without the declared user agent"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'except (FetchError, ClientError, ReportError,'
+new = 'except (ClientError, ReportError,'
+tests = ["tests/test_capture_esef.py"]
+note = "a refusal (403/429) ends in a traceback instead of a clean stop"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '                if row.package_url:'
+new = '                if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "the packages are not frozen: the anchors silently become source_unavailable"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'for gleif in (URL_RECORD.format(lei=args.lei), URL_ISINS.format(lei=args.lei)):'
+new = 'for gleif in (URL_RECORD.format(lei=args.lei),):'
+tests = ["tests/test_capture_esef.py"]
+note = "the ISINs of GLEIF are not frozen"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '                    if (before.kind, before.fiscal_end, len(before.facts)) != ('
+new = '                    if False and (before.kind, before.fiscal_end, len(before.facts)) != ('
+tests = ["tests/test_capture_esef.py"]
+note = "a trim that changes what the engine reads is frozen"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '            if not chosen:'
+new = '            if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "a capture with no consolidated report is accepted"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'rows = [r for r in client.filings(args.lei) if r.date_added[:10] <= args.as_of]'
+new = 'rows = list(client.filings(args.lei))'
+tests = ["tests/test_capture_esef.py"]
+note = "a filing added after the as-of day is downloaded and frozen"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'min_interval=min_interval)'
+new = 'min_interval=0.0)'
+tests = ["tests/test_capture_esef.py"]
+note = "the requests are not spaced by the interval asked"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'seed_cache(stage / "cache", url, body, args.as_of)'
+new = 'seed_cache(stage / "cache", url, body, date.today().isoformat())'
+tests = ["tests/test_capture_esef.py"]
+note = "the frozen entries are stamped with the day of the capture, not the as-of day"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = 'html_to_text(body).split("\n")'
+new = 'html_to_text(body).splitlines()'
+tests = ["tests/test_capture_esef.py"]
+note = "the frozen text splits at characters the engine keeps inside a line"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '        if date.fromisoformat(args.as_of).isoformat() != args.as_of:'
+new = '        if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "an as-of day not written as YYYY-MM-DD is accepted"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '                zipfile.BadZipFile, AttributeError) as exc:'
+new = ') as exc:'
+tests = ["tests/test_capture_esef.py"]
+note = "a corrupt package or a report of another shape ends in a traceback"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '        if installed:  #'
+new = '        if False:  #'
+tests = ["tests/test_capture_esef.py"]
+note = "a swap that fails after the record was replaced leaves the new record beside the old capture"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '        if (stage / "previous.txt").exists():'
+new = '        if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "the previous record is not put back after a failed swap"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"candidates.source", "candidates.lei", '
+new = '"candidates.source", '
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads the LEI of a candidate the contract does not list"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'which goes only with `--sec`'
+new = 'which goes with `--sec`'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill no longer says --primary without --sec is a usage error"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'Do not ask Josemi, the answer is known'
+new = 'Ask Josemi, the answer is known'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill tells Claude to ask Josemi which company a shared ticker means, after --sec"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''the corporate governance and remuneration reports (often separate documents at the national officially
+appointed mechanism:'''
+new = '''the corporate governance and remuneration reports (often separate documents at the national
+register:'''
+tests = ["tests/test_skill_template.py"]
+note = "the research guide no longer sends the skill to the officially appointed mechanism"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''must link it to the LEI, else `isin_not_of_lei`); after that, fetch it again by its LEI or by the
+   `--ticker` it was first given: the ticker, the ISIN and the link to the 20-F are kept'''
+new = '''must link it to the LEI, else `isin_not_of_lei`); never fetch it by a ticker'''
+tests = ["tests/test_skill_contract.py"]
+note = "the skill tells Claude an ESEF company is never fetched again by its ticker"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'optional_reads = ["esef_search", "gleif", "more"]'
+new = 'optional_reads = ["esef_search", "gleif"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads the `more` of a find that GLEIF could not complete, and the contract does not list it"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"note_only", "narrower_than", "not_indexed"]'
+new = '"note_only", "narrower_than"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill names the not_indexed reason of a candidate and the contract does not list it"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'use it. Do not ask Josemi, the answer is known: give the LEI of the'
+new = 'use it. Do not ask Josemi, the answer is known: give the ticker of the'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill names the ticker, not the LEI, as the name to use after --sec"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'is no reference for fetch: only'
+new = 'is a reference for fetch too: only'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill offers sec:<CIK> to fetch, which answers not_found"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'do not ask again; tell Josemi'
+new = 'ask again; tell Josemi'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill does not stop the run on a refusal of the source"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '(only the CIK crosses, never an LEI or an ISIN)'
+new = '(the LEI and the ISIN cross too)'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill says more than the CIK crosses to the linked ESEF company"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'shows a bare «—» for an identifier the company lacks'
+new = 'shows an empty cell for an identifier the company lacks'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill describes the missing identifier of the Ficha as an empty cell"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'is `source_unavailable:not_indexed` (the error code'
+new = 'is `not_indexed` (the error code'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill gives the wrong value of the reason of a candidate without report"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'tell Josemi that register'
+new = 'tell Josemi nothing about that register'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill says a register that was not asked only when nothing else was found"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`valor fx <CCY>...`'
+new = '`valor fx USD`'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "the skill fetches the rates of USD only, whatever the currency of the filer"
+
+[[mutation]]
+task = "p5-19"
+file = "src/valor/sec/client.py"
+old = 'is not a valid ISIN (bad check digit)'
+new = 'is not available yet'
+tests = ["tests/test_skill_esef_claims.py"]
+note = "a bad check digit is reported as an unavailable feature"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"fetch", "unsupported_query"]  # no match'
+new = '"fetch"]  # no match'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract forgets the code the program gives to UnsupportedQuery for find"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = ', "cross_check.chosen_by"]'
+new = ']'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill quotes the chosen_by of the cross-check and the contract does not list it"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''            company = replace(company, currency=other.currency or company.currency)'''
+new = '''            pass'''
+tests = ["tests/test_esef_cli.py"]
+note = "with the SEC as primary the figures keep the currency of the ESEF report"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''        if detail["sources"]["primary"] == _source_of(company).value:  # the events in the primary's labels'''
+new = '''        if True:  # the events in the primary's labels'''
+tests = ["tests/test_esef_cli.py"]
+note = "the primary is not looked at: the currency of the 20-F is never taken"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/precedence.py"
+old = '''        if (year not in own and year in theirs'''
+new = '''        if (False and year in theirs'''
+tests = ["tests/test_precedence.py", "tests/test_esef_cli.py"]
+note = "a year the ESEF has only as a comparative beats the 20-F's own year of it"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    return merge(own, theirs, None if reports is None else [int(y) for y in reports])'''
+new = '''    return merge(own, theirs)'''
+tests = ["tests/test_esef_cli.py"]
+note = "the own years of the ESEF reports are not passed: a comparative counts as an own year"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''                         if link and link["primary"] != _source_of(company).value else None),'''
+new = '''                         if False else None),'''
+tests = ["tests/test_esef_cli.py"]
+note = "gaps of a company whose primary is the 20-F do not say where the 20-F's gaps are"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''        elif earlier.get("primary"):'''
+new = '''        elif False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "fetching the 20-F again drops the primary chosen before"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/precedence.py"
+old = '''        event.get("period_end"), label.get('''
+new = '''        None, label.get('''
+tests = ["tests/test_precedence.py", "tests/test_esef_cli.py"]
+note = "the basis events of the other source are relabelled by shift, not by their period end"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    refuse_isin_shape(code)  # a mistyped ISIN is no ticker, and needs no SEC contact to say so
+    _sec_ready(ctx)  # a ticker or a name'''
+new = '''    _sec_ready(ctx)  # a ticker or a name'''
+tests = ["tests/test_esef_cli.py"]
+note = "find with a mistyped ISIN asks for the SEC contact first and answers config"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    refuse_isin_shape(code)  # a mistyped ISIN is no ticker, and needs no SEC contact to say so
+    wanted = '''
+new = '''    wanted = '''
+tests = ["tests/test_esef_cli.py"]
+note = "fetch with a mistyped ISIN asks for the SEC contact first and answers config"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    refetch = _refetch_command(ctx, company) or f"valor fetch {ref}"
+    if created.key_kind'''
+new = '''    refetch = f"valor fetch {ref}"
+    if created.key_kind'''
+tests = ["tests/test_esef_cli.py"]
+note = "an override on the 20-F of a linked company names the fetch of the ticker, which never applies it"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''was if was.startswith("kept from the earlier fetch")
+'''
+new = '''was if False
+'''
+tests = ["tests/test_esef_cli.py"]
+note = "chosen_by nests another kept-from wrapper on every re-fetch"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/precedence.py"
+old = '''    detail = dict(twin.detail)
+    if twin.fiscal_year != year:'''
+new = '''    if f.value is not None:
+        return f
+    detail = dict(twin.detail)
+    if twin.fiscal_year != year:'''
+tests = ["tests/test_precedence.py"]
+note = "a comparative-only year is mixed line by line: the ESEF figure fills the 20-F's gap"
