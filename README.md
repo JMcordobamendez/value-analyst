@@ -37,6 +37,12 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor render-pdf notes/AAPL.md notes/AAPL.json      # only a note that passed check-note; writes AAPL.pdf
     valor check-pdf notes/AAPL.pdf notes/AAPL.json      # tables whole, summary on pages 1-2; writes AAPL.pdfcheck.json
 
+    valor basis-reading AAPL asc606 --first-year 2018 --method modified_retrospective --document <accession> --section "<section>" --quote "<text>" --reason "<text>"   # a cited reading of ASC 606 (the check is lexical)
+    valor audit-copy notes/AAPL.md notes/AAPL.json --out <scratch dir>      # the copy the auditors read, outside the analysis folder
+    valor interrogation notes/AAPL.md notes/AAPL.json                       # validates AAPL.interrogation.json, writes section 11 into the run
+    valor pdf-pages notes/AAPL.pdf notes/AAPL.json --out <pages dir>        # one PNG per page and a contact sheet, for the visual review
+    valor check-delivery notes/AAPL.md notes/AAPL.json                      # the last gate: what is still missing, by code
+
 `valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`, or a top-level
 `alpha_vantage_key` in `~/.config/valor/config.toml`; never print it, and keep the file private with
 `chmod 600 ~/.config/valor/config.toml`) and covers US tickers of one
@@ -100,6 +106,30 @@ mapped concept is reported).
 `interim`, apart from the ten years; `valor latest` derives the quarter as the nine months less the
 six (on the same basis only), adds up the last twelve months, and nothing is ever annualised.
 
+## The skill
+
+The analysis is run by a Claude Code skill shipped in this repository as a plugin. Install it once, with
+user scope:
+
+    claude plugin marketplace add ~/Software/Repos/value-analyst
+    claude plugin install value-analyst@value-analyst --scope user
+
+(inside a session: `/plugin marketplace add …` and `/plugin install value-analyst@value-analyst`). The
+live steps (installation check, `valor` on the `PATH`, the bench with models, the first real analysis) are
+Task 18 of `docs/superpowers/plans/2026-10-30-value-analyst-plan4-skill.md`; nothing here has been run on
+a machine with Claude Code yet.
+
+The skill and its auditors call `valor`, so it must be on the `PATH` of the Claude Code session: start
+Claude Code with `export PATH=~/Software/Repos/value-analyst/.venv/bin:$PATH` (or install the engine with
+`pipx install -e ~/Software/Repos/value-analyst`); the skill checks it first with `valor status`.
+
+Then ask Claude Code to analyse a company («analiza <empresa>»). The skill follows the ten steps of the
+spec (`plugin/skills/value-analyst/SKILL.md`), uses only the commands, options and fields of
+`plugin/skills/value-analyst/contract.toml`, writes the note from `templates/note.md`, interrogates it with
+three auditors on three models and a judge (`plugin/agents/`), and delivers only when `valor
+check-delivery` passes. The bench of the interrogation is `tools/eval_interrogation.py`
+(`evals/interrogation/README.md`).
+
 ## Tests
 
     .venv/bin/python -m pytest -q
@@ -114,8 +144,13 @@ Tests never use the network. Frozen real data: `python tools/capture_golden.py A
 Plan 2 is done for SEC companies (metrics, `valor latest`, quotes and FX, Graham, `compare`,
 `report-tables`); the quote sources are chosen in `docs/decisions/0001-quote-sources.md`.
 Plan 3 is done for SEC companies (`render-note`, `check-note`, web snapshots, quotations checked
-against the stored text, the PDF report). Plan 4: the skill, qualitative research, the interrogation of every override, and the first
-real US analysis (reviewed with expert-witness). Plan 5: ESEF/UKSEF, the IFRS mapping, GLEIF/ISIN,
+against the stored text, the PDF report). Plan 4 (engine and skill) is done: the Claude Code skill (`plugin/`, see "The
+skill" below), the judgements of a note and their tiers (rule 7 of `check-note`), the reading of ASC 606
+(`valor basis-reading`), the interrogation (`valor audit-copy`, `valor interrogation`), the pages of the
+PDF for the visual review (`valor pdf-pages`) and the gate of delivery (`valor check-delivery`); see
+`docs/decisions/0008-skill-contract-and-interrogation.md`. The live
+bench of the interrogation and the first real US analysis are its Task 18, on a machine with Claude Code
+and the network. Plan 5: ESEF/UKSEF, the IFRS mapping, GLEIF/ISIN,
 source precedence, non-SEC financial detection. Plan 6: PDF import (including carve-out years) and
 EU interim reports. Plan 7: the read-only MCP server, Pluxee as the final test, the blind comparison.
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
@@ -151,11 +186,11 @@ the totals of interest that US GAAP tags (`InterestExpenseNonoperating`, `Intere
 mark J) but not yet to the total finance costs of IFRS (plan 5); the per-share ratios are refused
 when the cover share count does not agree with the last annual report (a ratio of 1.4 or more), but
 a split after the last filed document, or a smaller one, is not seen; a table whose years cross 2018
-carries a note about ASC 606 but the figures are not adjusted (plan 4); the standard deviation of the
+carries a note about ASC 606 but the figures are not adjusted (plan 4 adds `valor basis-reading`, a cited reading that sets the basis change; the values stay as filed); the standard deviation of the
 stability table is the sample one (n - 1), because 3 to 10 years are a sample of the company's
 history; the metrics carry the marks of the figures they are computed from (`R`, `G`, `S`, `N` and
 `J` travel; `Q` marks a market figure; `M` an average across a change of accounting basis); the
-report tables are in Spanish while the line labels of the chart are in English.
+report tables print Spanish line labels (`data/labels_es.toml`, plan 4); `valor accounts --table` keeps the English ones.
 
 ## Decisions and plans
 
