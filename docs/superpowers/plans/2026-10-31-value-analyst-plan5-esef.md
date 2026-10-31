@@ -4442,3 +4442,3924 @@ git add src/valor/store.py tests/test_store.py tests/test_store_esef.py tools/mu
 git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(store): the evidence of a gap and the lookup by LEI or ISIN (migration 4)" -m "$TRAILERS"
 ```
 
+### Task 11: `fetch_esef`: el pipeline de una empresa ESEF
+
+Esta tarea une las anteriores: lee todos los informes del registro, elige uno por ejercicio, comprueba que no es financiera, normaliza con el mapeo IFRS (con `note_only`), marca como conflicto lo que los gemelos dan distinto, pasa las identidades contables, deriva lo derivable, guarda los huecos con su prueba del paquete y el XHTML del informe para las citas, todo en una transacción: un `fetch` que falla deja el almacén y los documentos como estaban. Se prueba sobre un registro congelado inventado (`seed_esef_world`): tres ejercicios, dos gemelos que discrepan en un ingreso financiero, una reexpresión y un informe solo de la matriz.
+
+Decisiones fuera de la spec:
+
+1. **La empresa ESEF es `lei:<LEI>`**, con `accounting_standard = "ifrs-full"`, `lei`, `isin` y `ticker` (el de la bolsa, que solo nombra la nota) y `detail.source = "esef_xbrl"`; sus cifras se guardan con la fuente `esef_xbrl`.
+2. **Un LEI que el registro no lista es `NotIndexed`** («source_unavailable:not_indexed»: la skill va al OAM nacional, spec), y uno sin ningún consolidado legible es `NoAnnualReports`.
+3. **Gemelos que discrepan**: la cifra del informe ganador cuyo concepto y periodo el gemelo da con otro valor es `conflict:twins` con los dos valores y sus informes; el resto del informe sigue oficial.
+4. **Lo que no se pudo leer se dice** en `extension_scan` (el nombre del informe de la SEC, por simetría): cada informe, su paquete (`<id>:package`) y su XHTML (`<id>:report`), `ok` o el motivo.
+5. **Sin recuento de portada**: un informe ESEF no tiene `dei:EntityCommonStockSharesOutstanding`; `cover_count` es `not_available` y la capitalización bursátil sale sin valor hasta que haya otra fuente (Plan 7).
+
+**Files:**
+- Create: `src/valor/esef/pipeline.py`, `tests/test_esef_pipeline.py`
+- Modify: `tests/esef_support.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `EsefClient`, `choose_reports`, `absolute`, `NOT_INDEXED` (Task 4); `read_report` (Task 3); `read_package` (Task 5); `financial_kind` (Task 7); `note_only_lines` (Task 1); `normalise`, `check_integrity`, `derive`, `extension_gaps`, `store_document`, `overrides_for`, `override_effects`; `detect_basis_events`, `basis_coverage` (Task 8); `pipeline._passed`, `_remove_created`, `OutOfScope`, `NoAnnualReports`; `Store.replace_gaps` con `detail` (Task 10).
+- Produces: `esef.pipeline.fetch_esef(store, client, fetcher, docs_dir, chart, mapping, lei, *, name, isin, ticker, years, fetched_on) -> EsefFetchReport`, `NotIndexed`, `TWIN_CONFLICT`; en `tests/esef_support.py`: `SEPARATE`, `REPORT_TEXT`, `leases`, `package_zip`, `seed_esef_world`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (12 funciones de prueba nuevas)
+
+En `tests/esef_support.py`, sustituye:
+
+````python
+    return [{"type": "isins", "attributes": {"lei": LEI, "isin": isin}} for isin in isins]
+````
+
+por:
+
+````python
+    return [{"type": "isins", "attributes": {"lei": LEI, "isin": isin}} for isin in isins]
+
+
+SEPARATE = {"ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis": "ifrs-full:SeparateMember"}
+REPORT_TEXT = """<html><body>
+<h1>Informe anual 2025</h1>
+<h2>Note 2 - Accounting policies</h2>
+<p>IFRS 16 Leases has been applied since 1 January 2019 using the modified retrospective approach.</p>
+<h2>Note 9 - Net sales</h2>
+<p>Net sales are presented net of sales taxes and excise duties.</p>
+</body></html>"""
+
+
+def leases(fy: int) -> list[dict]:
+    """IFRS 16 lines and the costs of a lessee for fiscal year ``fy`` (millions)."""
+    start, end = year(fy)
+    m = 10**6
+    return [fact("ifrs-full:CurrentLeaseLiabilities", 50 * m, end),
+            fact("ifrs-full:NoncurrentLeaseLiabilities", 200 * m, end),
+            fact("ifrs-full:RightofuseAssets", 240 * m, end),
+            fact("ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", 45 * m, end,
+                 start=start),
+            fact("ifrs-full:FinanceCosts", 30 * m, end, start=start),
+            fact("ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", 60 * m, end,
+                 start=start),
+            fact("ifrs-full:PropertyPlantAndEquipment", 700 * m, end),
+            fact("ejm:NetSales", 950 * m, end, start=start)]
+
+
+def package_zip(fy: int) -> bytes:
+    """The report package of fiscal year ``fy``: its extension schema, labels and anchors."""
+    import io
+    import zipfile
+    ns = NAMESPACES["ejm"]
+    xsd = (f'<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="{ns}">'
+           '<xs:element id="ejm_NetSales" name="NetSales"/></xs:schema>')
+    ifrs = "https://xbrl.ifrs.org/taxonomy/2022-03-24/full_ifrs/full_ifrs-cor_2022-03-24.xsd"
+    link = ('<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" '
+            'xmlns:xlink="http://www.w3.org/1999/xlink">{}</link:linkbase>')
+    definition = link.format(
+        '<link:definitionLink xlink:type="extended">'
+        f'<link:loc xlink:href="{ifrs}#ifrs-full_Revenue" xlink:label="a"/>'
+        f'<link:loc xlink:href="ejm-{fy}-12-31.xsd#ejm_NetSales" xlink:label="b"/>'
+        '<link:definitionArc xlink:arcrole="http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower" '
+        'xlink:from="a" xlink:to="b"/></link:definitionLink>')
+    labels = link.format(
+        '<link:labelLink xlink:type="extended">'
+        f'<link:loc xlink:href="ejm-{fy}-12-31.xsd#ejm_NetSales" xlink:label="b"/>'
+        '<link:label xlink:label="l" xlink:role="http://www.xbrl.org/2003/role/label" '
+        'xml:lang="en">Net sales</link:label><link:labelArc xlink:from="b" xlink:to="l"/>'
+        '</link:labelLink>')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        root = f"ejm-{fy}-12-31/www.ejemplo-industrial.example/"
+        archive.writestr(root + f"ejm-{fy}-12-31.xsd", xsd)
+        archive.writestr(root + f"ejm-{fy}-12-31_def.xml", definition)
+        archive.writestr(root + f"ejm-{fy}-12-31_lab-en.xml", labels)
+        archive.writestr(f"ejm-{fy}-12-31/reports/ejm-{fy}-12-31.xhtml", REPORT_TEXT)
+    return out.getvalue()
+
+
+def seed_esef_world(cache_dir, fetched_on: str = "2026-10-31") -> dict:
+    """A frozen register for the invented company: FY2023, FY2024 and FY2025 (an English original and
+    its Spanish twin, which disagrees on the finance income), and a parent-only report of FY2025 that
+    must be left out. FY2025 restates the revenue of FY2024 (880 -> 900). Returns the filing ids."""
+    from valor.esef.client import BASE, URL_FILINGS
+    from valor.http import seed_cache
+    m = 10**6
+    items, ids = [], {}
+    start25, end25 = year(2025)
+    income = lambda v: fact("ifrs-full:FinanceIncome", v * m, end25, start=start25)  # noqa: E731
+    reports = {
+        (2023, 0, "ES"): statements(2023, revenue=800, assets=4600, comparative={"revenue": 700,
+                                                                                 "assets": 4400}),
+        (2024, 0, "ES"): statements(2024, revenue=880, assets=4800, comparative={"revenue": 800,
+                                                                                 "assets": 4600},
+                                    extra=leases(2024)),
+        (2025, 0, "ES"): statements(2025, revenue=1000, assets=5000, comparative={"revenue": 900,
+                                                                                  "assets": 4800},
+                                    extra=[*leases(2025), income(12)]),
+        (2025, 1, "ES"): statements(2025, revenue=1000, assets=5000, comparative={"revenue": 900,
+                                                                                  "assets": 4800},
+                                    extra=[*leases(2025), income(13)]),
+        (2025, 2, "ES"): [fact("ifrs-full:Revenue", 10 * m, end25, start=start25, **SEPARATE),
+                          fact("ifrs-full:Assets", 90 * m, end25, **SEPARATE)],
+    }
+    for (fy, variant, country), facts in reports.items():
+        item = filing_item(date(fy, 12, 31), country=country, variant=variant,
+                           date_added=f"{fy + 1}-03-1{variant} 09:00:00")
+        items.append(item)
+        a = item["attributes"]
+        ids[(fy, variant)] = a["fxo_id"]
+        seed_cache(cache_dir, BASE + a["json_url"], xbrl_json(facts), fetched_on)
+        seed_cache(cache_dir, BASE + a["report_url"], REPORT_TEXT.encode(), fetched_on)
+        seed_cache(cache_dir, BASE + a["package_url"], package_zip(fy), fetched_on)
+    seed_cache(cache_dir, URL_FILINGS.format(lei=LEI), page(items), fetched_on)
+    return ids
+````
+
+Fichero `tests/test_esef_pipeline.py`:
+
+````python
+"""``fetch_esef`` on a frozen register: one consolidated report per year, the twins compared (a
+disagreement is a conflict with both values), the parent-only report left out, the IFRS figures
+stored with their report and concept, the note-only lines named, the extensions listed with their
+anchors, the XHTML report stored for citations, and a failed fetch leaving the store as it was."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from esef_support import LEI, fact, filing_item, page, seed_esef_world, statements, xbrl_json, year
+
+from valor.chart import load_ifrs
+from valor.esef.client import BASE, URL_FILINGS, EsefClient
+from valor.esef.pipeline import TWIN_CONFLICT, NotIndexed, fetch_esef
+from valor.http import CachedFetcher, seed_cache
+from valor.model import NOTE_ONLY, Flag, Source, Status
+from valor.pipeline import NoAnnualReports, OutOfScope
+from valor.store import Store
+
+CHART, MAPPING = load_ifrs()
+M = Decimal(10**6)
+
+
+def run(tmp_path, **kw):
+    cache = tmp_path / "cache"
+    ids = seed_esef_world(cache)
+    fetcher = CachedFetcher(cache, offline=True)
+    store = Store(tmp_path / "valor.sqlite")
+    report = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
+                        name="EJEMPLO INDUSTRIAL, S.A.", fetched_on=date(2026, 10, 31), **kw)
+    return store, report, ids
+
+
+def cells(store):
+    return {(f.line_item, f.fiscal_year): f for f in store.facts(f"lei:{LEI}")}
+
+
+def test_one_report_per_year_and_the_parent_only_one_left_out(tmp_path):
+    store, report, ids = run(tmp_path)
+    assert report.fiscal_years[-3:] == [2023, 2024, 2025] and report.source == "esef_xbrl"
+    assert report.reports["2025"]["filing"] == ids[(2025, 1)]
+    assert report.reports["2025"]["twins"] == [ids[(2025, 0)]]
+    assert report.ignored == [{"filing": ids[(2025, 2)], "why": "parent_only"}]
+    assert any(n == f"filing {ids[(2025, 2)]} left out: parent_only" for n in report.notes)
+
+
+def test_the_figures_are_ifrs_ones_with_their_report_and_concept(tmp_path):
+    store, report, ids = run(tmp_path)
+    c = cells(store)
+    revenue = c[("revenue", 2025)]
+    assert (revenue.value, revenue.status, revenue.source) == (1000 * M, Status.OFFICIAL, Source.ESEF_XBRL)
+    assert (revenue.document, revenue.concept) == (ids[(2025, 1)], "ifrs-full:Revenue")
+    assert c[("lease_principal_paid", 2025)].value == -45 * M  # a payment, stored negative
+    assert c[("interest_expense_debt", 2025)].concept == "ifrs-full:FinanceCosts"
+    assert Flag.JUDGEMENT in c[("interest_expense_debt", 2025)].flags
+
+
+def test_a_comparative_restated_by_the_next_report_is_restated(tmp_path):
+    store, _, ids = run(tmp_path)
+    revenue = cells(store)[("revenue", 2024)]
+    assert revenue.value == 900 * M and Flag.RESTATED in revenue.flags
+    assert revenue.detail["original_document"] == ids[(2024, 0)]
+
+
+def test_twins_that_disagree_make_that_figure_a_conflict_with_both_values(tmp_path):
+    store, report, ids = run(tmp_path)
+    income = cells(store)[("finance_income", 2025)]
+    assert (income.status, income.reason, income.value) == (Status.CONFLICT, TWIN_CONFLICT, None)
+    assert {a["document"]: a["value"] for a in income.detail["alternatives"]} == {
+        ids[(2025, 0)]: "12000000", ids[(2025, 1)]: "13000000"}
+    assert report.reports["2025"]["disagreements"] == 1
+    assert cells(store)[("revenue", 2025)].status == Status.OFFICIAL  # the rest of the twin agrees
+
+
+def test_a_line_the_esef_report_gives_only_in_a_note_is_note_only(tmp_path):
+    store, _, _ = run(tmp_path)
+    c = cells(store)
+    assert (c[("lease_interest", 2025)].status, c[("lease_interest", 2025)].reason) == (
+        Status.MISSING, NOTE_ONLY)
+    assert c[("goodwill", 2025)].reason == "not_tagged"
+
+
+def test_the_balance_identity_is_checked_on_esef_figures(tmp_path):
+    store, report, _ = run(tmp_path)
+    company = store.company(LEI)
+    assert set(range(2023, 2026)) <= set(company.detail["integrity_passed"]["bs_balance"])
+    assert report.inconsistent_years == []
+
+
+def test_an_unmapped_extension_is_a_gap_with_its_label_and_ifrs_anchor(tmp_path):
+    store, _, ids = run(tmp_path)
+    gaps = [g for g in store.gaps(f"lei:{LEI}") if g["document"] == ids[(2025, 1)]]
+    assert [g["concept"] for g in gaps] == ["ejm:NetSales"]
+    assert gaps[0]["detail"] == {"label": "Net sales", "definition": None,
+                                 "anchors": [{"concept": "ifrs-full:Revenue", "relation": "narrower_than"}]}
+
+
+def test_the_company_is_an_ifrs_filer_found_by_its_lei_with_its_reports_stored(tmp_path):
+    store, report, ids = run(tmp_path, isin="ES0000EJEMP5", ticker="EJM")
+    company = store.company("ES0000EJEMP5")
+    assert (company.company_id, company.lei, company.accounting_standard, company.currency) == (
+        f"lei:{LEI}", LEI, "ifrs-full", "EUR")
+    assert company.detail["mapping_version"] == MAPPING.version
+    assert company.detail["esef"]["reports"]["2025"]["filing"] == ids[(2025, 1)]
+    docs = store.documents(f"lei:{LEI}", kind="esef_report")
+    assert [d.accession for d in docs][-1] == ids[(2025, 1)] and report.documents == 3
+    assert "Net sales are presented net of sales taxes" in open(docs[-1].text_path, encoding="utf-8").read()
+
+
+def test_a_company_the_register_does_not_list_is_not_indexed_never_empty(tmp_path):
+    cache = tmp_path / "cache"
+    seed_cache(cache, URL_FILINGS.format(lei=LEI), page([]), "2026-10-31")
+    fetcher = CachedFetcher(cache, offline=True)
+    with pytest.raises(NotIndexed, match="not_indexed"):
+        fetch_esef(Store(tmp_path / "v.sqlite"), EsefClient(fetcher), fetcher, tmp_path / "d", CHART, MAPPING,
+                   LEI)
+
+
+def _register(tmp_path, facts):
+    cache = tmp_path / "cache"
+    item = filing_item(date(2025, 12, 31))
+    seed_cache(cache, URL_FILINGS.format(lei=LEI), page([item]), "2026-10-31")
+    seed_cache(cache, BASE + item["attributes"]["json_url"], xbrl_json(facts), "2026-10-31")
+    fetcher = CachedFetcher(cache, offline=True)
+    return fetcher
+
+
+def test_a_bank_is_out_of_scope_and_the_store_stays_empty(tmp_path):
+    _, end = year(2025)
+    fetcher = _register(tmp_path, statements(2025, revenue=1, assets=10,
+                                             extra=[fact("ifrs-full:DepositsFromCustomers", 5, end)]))
+    store = Store(tmp_path / "v.sqlite")
+    with pytest.raises(OutOfScope, match="financial company"):
+        fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "d", CHART, MAPPING, LEI)
+    assert store.companies() == []
+
+
+def test_a_register_with_only_unreadable_reports_has_no_annual_report(tmp_path):
+    fetcher = _register(tmp_path, [fact("ifrs-full:Assets", 1, date(2025, 12, 31))])
+    with pytest.raises(NoAnnualReports, match="no_annual_period"):
+        fetch_esef(Store(tmp_path / "v.sqlite"), EsefClient(fetcher), fetcher, tmp_path / "d", CHART,
+                   MAPPING, LEI)
+
+
+def test_a_fetch_that_fails_half_way_leaves_the_store_and_the_documents_as_they_were(tmp_path, monkeypatch):
+    store, _, _ = run(tmp_path)
+    before = (store.facts(f"lei:{LEI}"), store.gaps(f"lei:{LEI}"))
+    files = sorted(p for p in (tmp_path / "documents").rglob("*"))
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr("valor.esef.pipeline.check_integrity", broken)
+    fetcher = CachedFetcher(tmp_path / "cache", offline=True)
+    with pytest.raises(RuntimeError):
+        fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI)
+    assert (store.facts(f"lei:{LEI}"), store.gaps(f"lei:{LEI}")) == before
+    assert sorted(p for p in (tmp_path / "documents").rglob("*")) == files
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_pipeline.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.esef.pipeline'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/esef/pipeline.py`:
+
+````python
+"""Fetch pipeline for ESEF/UKSEF companies: the reports of filings.xbrl.org, one per fiscal year,
+normalised on the IFRS mapping, checked, and stored with their XHTML report for citations.
+
+The same guarantees as the SEC pipeline: one transaction for every write (a failed fetch leaves the
+store as it was), every figure keeps its report (the ``fxo_id``) and concept, nothing fills a gap. What
+is particular to ESEF:
+
+* the register is best-effort: a company it does not list is ``source_unavailable:not_indexed``, and
+  the skill goes to the national officially appointed mechanism (spec), never another source silently;
+* one consolidated report per year (``choose_reports``); a parent-only or untagged report is left out
+  and said; twins that disagree on a figure make that figure a conflict with both values;
+* a line given only in the notes is ``note_only`` in the years of an ESEF report (mapping_ifrs.toml);
+* an unmapped extension is a gap with the evidence of the package: its label, its definition and the
+  IFRS element it is anchored to (never applied: the skill proposes an override, the interrogation
+  attacks it);
+* a financial company is told by its own statements (``scope.py``), not by a sector code.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from valor.basis import basis_coverage, detect_basis_events
+from valor.chart import Chart, Mapping, note_only_lines
+from valor.derive import derive
+from valor.documents import DocumentTooLarge, store_document
+from valor.esef.client import NOT_INDEXED, ClientError, EsefClient, YearChoice, absolute, choose_reports
+from valor.esef.package import PackageError, read_package
+from valor.esef.report import ReportError, read_report
+from valor.esef.scope import financial_kind
+from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
+from valor.model import Fact, Flag, Source, Status
+from valor.normalise import NormaliseError, extension_gaps, normalise
+from valor.overrides import override_effects, overrides_for
+from valor.pipeline import NoAnnualReports, OutOfScope, _passed, _remove_created
+from valor.store import Company, Store
+
+TWIN_CONFLICT = "conflict:twins"
+
+
+class NotIndexed(Exception):
+    """filings.xbrl.org lists no consolidated report of the company (``source_unavailable:not_indexed``)."""
+
+
+@dataclass
+class EsefFetchReport:
+    company_id: str
+    name: str
+    currency: str
+    fiscal_years: list[int]
+    facts: int
+    counts: dict[str, int]
+    restated_years: list[int]
+    inconsistent_years: list[int]
+    not_checked: int
+    reports: dict[str, dict[str, Any]]  # fiscal year -> the report used, its day and its twins
+    ignored: list[dict[str, str]]  # filings left out (parent-only, untagged, another entity)
+    extension_scan: dict[str, str]  # filing or file -> ok, or why it could not be read (as the SEC report)
+    overrides: list[dict[str, Any]]
+    dropped_other_currency: int
+    fetched_on: str
+    documents: int
+    source: str = Source.ESEF_XBRL.value
+    notes: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.__dict__.copy()
+
+
+def _read_all(client: EsefClient, fetcher: CachedFetcher, lei: str, scan: dict[str, str]):
+    """Every filing of the register read as a report; what cannot be read is said in ``scan``."""
+    read = []
+    rows = client.filings(lei)
+    if not rows:
+        raise NotIndexed(f"filings.xbrl.org lists no filing for the LEI {lei} ({NOT_INDEXED}): get the "
+                         "annual reports from the national officially appointed mechanism")
+    for row in sorted(rows, key=lambda r: r.filing_id):
+        if row.json_url is None:
+            scan[row.filing_id] = "source_unavailable:no xBRL-JSON in the register"
+            continue
+        try:
+            body = fetcher.get(absolute(row.json_url), max_age_days=None).body
+            read.append((row, read_report(body, filing_id=row.filing_id)))
+            scan[row.filing_id] = "ok"
+        except SourceRefused:
+            raise  # the source said stop: no further request
+        except FetchError as exc:
+            scan[row.filing_id] = f"source_unavailable:{exc}"
+        except (ReportError, ClientError) as exc:
+            scan[row.filing_id] = f"unreadable:{exc.code}:{exc}"
+    return read
+
+
+def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[Fact]:
+    """A figure whose concept and period its report's twin gives with another value is a conflict
+    with both values (two filings of the same standing disagreeing), never the winner's alone."""
+    disagree = {(c.row.filing_id, d["concept"], d["start"], d["end"]): d
+                for c in chosen.values() for d in c.disagreements}
+    out = []
+    for f in facts:
+        found = disagree.get((f.document, f.concept, f.period_start, f.period_end))
+        if f.value is None or found is None:
+            out.append(f)
+            continue
+        alternatives = [{"document": doc, "value": value, "concept": f.concept}
+                        for doc, values in sorted(found["values"].items()) for value in values]
+        out.append(Fact(f.company_id, f.line_item, f.fiscal_year, f.period_end, f.source,
+                        Status.CONFLICT, period_start=f.period_start, document=f.document,
+                        concept=f.concept, reason=TWIN_CONFLICT,
+                        detail={"alternatives": alternatives}))
+    return out
+
+
+def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_dir, chart: Chart,
+               mapping: Mapping, lei: str, *, name: str | None = None, isin: str | None = None,
+               ticker: str | None = None, years: int = 12, fetched_on: date | None = None
+               ) -> EsefFetchReport:
+    scan: dict[str, str] = {}
+    chosen, ignored = choose_reports(_read_all(client, fetcher, lei, scan), lei)
+    if not chosen:
+        raise NoAnnualReports(f"filings.xbrl.org holds no consolidated report of {lei} that can be "
+                              f"read ({', '.join(sorted(set(scan.values()))) or 'none'})")
+    window = sorted(chosen)[-years:]
+    kind = financial_kind(chosen[window[-1]].report.facts)
+    if kind is not None:
+        raise OutOfScope(f"{name or lei} is a financial company ({kind[0]}: {kind[1]}): banks, "
+                         "insurers and property companies are out of scope in phase 1")
+    company_id = f"lei:{lei}"
+    docs_dir = Path(docs_dir)
+    created: list[Path] = []
+    try:
+        with store.atomic():
+            store.upsert_company(Company(company_id, name or lei, ticker=ticker, lei=lei, isin=isin,
+                                         accounting_standard="ifrs-full"))
+            return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
+                              company_id, name or lei, isin, ticker, lei, years, created,
+                              fetched_on or date.today())
+    except BaseException:
+        if not store.committed:
+            _remove_created(created)
+        raise
+
+
+def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
+               name, isin, ticker, lei, years, created, fetched_on) -> EsefFetchReport:
+    raw = [f for end in window for f in chosen[end].report.facts]
+    evidence: dict[str, dict[str, Any]] = {}
+    documents = 0
+    for end in window:  # oldest first: the newest report's evidence is the one kept
+        choice = chosen[end]
+        row = choice.row
+        if row.package_url:
+            try:
+                body = fetcher.get(absolute(row.package_url), max_age_days=None).body
+                info = read_package(body, choice.report.prefixes)
+                evidence.update({c: info.evidence(c) for c in
+                                 {*info.anchors, *info.labels, *info.definitions}})
+                scan[f"{row.filing_id}:package"] = "ok"
+            except (FetchError, ClientError, PackageError) as exc:
+                scan[f"{row.filing_id}:package"] = f"source_unavailable:{exc}"
+        else:
+            scan[f"{row.filing_id}:package"] = "source_unavailable:no package in the register"
+        if row.report_url:
+            try:
+                store_document(store, fetcher, docs_dir, company_id=company_id, kind="esef_report",
+                               url=absolute(row.report_url), accession=row.filing_id, filed=row.day,
+                               created=created)
+                documents += 1
+                scan[f"{row.filing_id}:report"] = "ok"
+            except (FetchError, ClientError) as exc:
+                scan[f"{row.filing_id}:report"] = f"source_unavailable:{exc}"
+            except (DocumentTooLarge, ValueError) as exc:  # DocumentTooDeep is a DocumentTooLarge
+                scan[f"{row.filing_id}:report"] = f"unscannable:{type(exc).__name__}:{exc}"
+
+    overrides = overrides_for(store, company_id, include_removed=True)
+    try:
+        result = normalise(company_id, raw, chart, mapping, overrides=overrides, years=years,
+                           source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))
+    except ValueError as exc:
+        raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
+    facts = _twin_conflicts(result.facts, chosen)
+    facts, identity_results = check_integrity(facts, chart, mapping)
+    facts = derive(facts)
+    gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
+                                                        "anchors": []})}
+            for g in extension_gaps(raw, overrides)]
+
+    counts = Counter(str(f.status) for f in facts)
+    notes = [f"filing {i['filing']} left out: {i['why']}" for i in ignored]
+    for end in window:
+        c = chosen[end]
+        if c.disagreements:
+            notes.append(f"{c.row.filing_id} and its twin(s) {', '.join(c.twins)} disagree on "
+                         f"{len(c.disagreements)} figure(s): those figures are conflicts")
+    if result.dropped_other_currency:
+        notes.append(f"{result.dropped_other_currency} facts in a currency other than {result.currency} "
+                     "were left out")
+    unread = sorted(k for k, v in scan.items() if v != "ok")
+    if unread:
+        notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
+    effects = override_effects(overrides, facts)
+    applied = [{"id": o.id, "key": o.key, "line_item": o.line_item, **effects[o.id]}
+               for o in overrides if o.active]
+    reports = {str(chosen[end].report.fiscal_year): {
+        "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
+        "country": chosen[end].row.country, "twins": chosen[end].twins,
+        "disagreements": len(chosen[end].disagreements)} for end in window}
+    newest = chosen[window[-1]]
+    store.upsert_company(Company(
+        company_id, name, ticker=ticker, lei=lei, isin=isin, accounting_standard="ifrs-full",
+        currency=result.currency, fetched_on=fetched_on.isoformat(),
+        detail={
+            "chart_version": chart.version, "mapping_version": mapping.version,
+            "tickers": [ticker] if ticker else [], "source": Source.ESEF_XBRL.value,
+            "extension_scan": scan, "dropped_other_currency": result.dropped_other_currency,
+            "share_count_check": result.cover_check, "interim": {"figures": 0, "note": "ESEF: annual only"},
+            "integrity": [r.as_dict() for r in identity_results if r.outcome not in (PASS, SKIPPED)],
+            "integrity_passed": _passed(identity_results), "gate_unchecked": [],
+            "label_collisions": {str(k): [e.isoformat() for e in v]
+                                 for k, v in sorted(result.label_collisions.items())},
+            "currency_tie": list(result.currency_tie), "cover_count": {"status": "not_available"},
+            "last_annual": {"accession": newest.row.filing_id, "form": "ESEF", "filed": newest.row.day,
+                            "period_end": window[-1].isoformat()},
+            "basis_events": detect_basis_events(raw, result.labels, facts, "ifrs-full"),
+            "basis_coverage": basis_coverage(facts, "ifrs-full"), "xbrl_lag": None,
+            "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored},
+            "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
+                       "financial": False},
+        }))
+    store.replace_facts(company_id, Source.ESEF_XBRL, facts)
+    store.replace_gaps(company_id, gaps)
+    return EsefFetchReport(
+        company_id=company_id, name=name, currency=result.currency,
+        fiscal_years=sorted({f.fiscal_year for f in facts}), facts=len(facts), counts=dict(counts),
+        restated_years=sorted({f.fiscal_year for f in facts if Flag.RESTATED in f.flags}),
+        inconsistent_years=sorted({f.fiscal_year for f in facts
+                                   if f.status == Status.OFFICIAL_INCONSISTENT}),
+        not_checked=sum(r.outcome == NOT_CHECKED for r in identity_results),
+        reports=reports, ignored=ignored, extension_scan=scan, overrides=applied,
+        dropped_other_currency=result.dropped_other_currency, fetched_on=fetched_on.isoformat(),
+        documents=documents, notes=notes)
+
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_pipeline.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `12 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-11`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '        found = disagree.get((f.document, f.concept, f.period_start, f.period_end))'
+new = '        found = None'
+tests = ["tests/test_esef_pipeline.py"]
+note = "twins that disagree leave the winner's figure as official"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '                           source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))'
+new = '                           source=Source.ESEF_XBRL, note_only=frozenset())'
+tests = ["tests/test_esef_pipeline.py"]
+note = "an ESEF line given only in a note is stored as not tagged"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if kind is not None:
+        raise OutOfScope('''
+new = '''    if False:
+        raise OutOfScope('''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a bank outside the SEC is analysed"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '                evidence.update({c: info.evidence(c) for c in'
+new = '                evidence.update({c: {} for c in'
+tests = ["tests/test_esef_pipeline.py"]
+note = "an unmapped extension is listed without its anchor"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if not rows:
+        raise NotIndexed('''
+new = '''    if False:
+        raise NotIndexed('''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a company the register does not list reads as having no annual report"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    facts = _twin_conflicts(result.facts, chosen)
+    facts, identity_results = check_integrity(facts, chart, mapping)'''
+new = '''    facts = _twin_conflicts(result.facts, chosen)
+    identity_results = []'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "ESEF figures are stored without the accounting identities"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-11
+```
+
+Esperado: 6 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 5, by error 1, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/esef/pipeline.py tests/esef_support.py tests/test_esef_pipeline.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(esef): fetch an ESEF company: one report a year, checked, stored with its evidence" -m "$TRAILERS"
+```
+
+### Task 12: Los emisores IFRS de la SEC (20-F) dejan de estar fuera de alcance
+
+El Plan 1 (decisión 2) rechazaba como `out_of_scope` un emisor de la SEC que reporta en `ifrs-full` «hasta el Plan 5». `companyfacts` trae los mismos nombres `ifrs-full` que ESEF, así que basta con normalizar con la tabla IFRS. Esto es lo que da a Unilever y a Diageo sus años anteriores a ESEF y el año de adopción de NIIF 16 (Task 21). La CLI carga las dos tablas y lee cada empresa con la suya.
+
+Decisiones fuera de la spec:
+
+1. **`fetch_sec(..., ifrs_mapping=...)`**: sin él, un emisor IFRS sigue fuera de alcance (compatibilidad); la CLI lo pasa. Un emisor sin US GAAP ni IFRS es `out_of_scope` con su motivo (la prueba antigua del rechazo IFRS pasa a ser esa).
+2. **`Context.mapping_for(company)`** por `accounting_standard`: `stale_data`, `latest`, la versión del motor en la corrida y el signo por omisión de una override usan la tabla de la empresa (en IFRS «otros flujos de inversión» es neto, signo 1; en US GAAP un pago, -1).
+
+**Files:**
+- Create: `tests/test_sec_ifrs.py`
+- Modify: `src/valor/cli.py`, `src/valor/pipeline.py`, `tests/test_pipeline_cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `pipeline.fetch_sec`, `_store_run`; `cli.Context`, `build_context`, `_analysable`, `cmd_fetch`, `cmd_override`, `cmd_latest`, `cmd_report_tables`; `load_ifrs` (Task 1); `detect_basis_events(..., standard)` (Task 8); `tests/factories.py`.
+- Produces: el parámetro `ifrs_mapping` de `fetch_sec`; `Context.ifrs`, `Context.mapping_for(company)`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (3 funciones de prueba nuevas)
+
+En `tests/test_pipeline_cli.py`, sustituye:
+
+````python
+def test_an_ifrs_registrant_is_out_of_scope_not_an_empty_company(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
+    rows = [dict(taxonomy="ifrs-full", concept="Revenue", unit="EUR", start="2020-01-01",
+````
+
+por:
+
+````python
+def test_a_registrant_of_neither_us_gaap_nor_ifrs_is_out_of_scope_not_an_empty_company(capsys, tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
+    rows = [dict(taxonomy="dei", concept="EntityCommonStockSharesOutstanding", unit="shares",
+````
+
+Fichero `tests/test_sec_ifrs.py`:
+
+````python
+"""A SEC registrant that reports under IFRS (a 20-F) is fetched with the IFRS mapping (Plan 5): its
+figures are ifrs-full ones, its standard is said, its data are read against the IFRS table, and the
+adoption of IFRS 16 that its 20-Fs show is an event of the basis register."""
+
+import json
+
+from valor.chart import load_ifrs
+from valor.cli import main
+
+from factories import ACME_CIK, facts_payload, seed_sec, seed_tickers
+
+M = 1_000_000
+
+
+def rows_for(year, *, rou=None):
+    accn, filed = f"0000999999-{year - 1999:02d}-000009", f"{year + 1}-03-01"
+    flow = dict(taxonomy="ifrs-full", unit="EUR", start=f"{year}-01-01", end=f"{year}-12-31",
+                accn=accn, fy=year, form="20-F", filed=filed)
+    inst = {k: v for k, v in flow.items() if k != "start"}
+    out = [dict(flow, concept="Revenue", val=100 * M * (year - 2015)),
+           dict(flow, concept="ProfitLoss", val=10 * M),
+           dict(inst, concept="Assets", val=500 * M), dict(inst, concept="EquityAndLiabilities", val=500 * M)]
+    if rou is not None:
+        out.append(dict(inst, concept="RightofuseAssets", val=rou * M))
+    return out
+
+
+def seed(tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_tickers(cache, [(ACME_CIK, "FORE", "Foreign Plc")])
+    rows = [*rows_for(2017), *rows_for(2018), *rows_for(2019, rou=40), *rows_for(2020, rou=45)]
+    seed_sec(cache, cik=ACME_CIK, name="Foreign Plc", ticker="FORE", sic="2080",
+             facts=facts_payload(ACME_CIK, "Foreign Plc", rows), filings=[])
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def run(capsys, env, *argv):
+    code = main(list(argv), env=env)
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_an_ifrs_registrant_is_fetched_with_the_ifrs_mapping(capsys, tmp_path):
+    env = seed(tmp_path)
+    code, report = run(capsys, env, "fetch", "FORE", "--years", "4")
+    assert code == 0 and report["fiscal_years"] == [2017, 2018, 2019, 2020] and report["currency"] == "EUR"
+    code, accounts = run(capsys, env, "accounts", "FORE", "--years", "4")
+    assert code == 0  # read against the IFRS table it was stored with: not stale
+    revenue = next(line for line in accounts["lines"] if line["line_item"] == "revenue")["values"]
+    assert (revenue["2020"]["value"], revenue["2020"]["concept"]) == (str(500 * M), "ifrs-full:Revenue")
+
+
+def test_the_standard_and_the_ifrs_16_event_of_a_20_f_filer_are_stored(capsys, tmp_path):
+    from valor.store import Store
+    env = seed(tmp_path)
+    assert run(capsys, env, "fetch", "FORE")[0] == 0
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    company = store.company("FORE")
+    store.close()
+    assert company.accounting_standard == "ifrs-full"
+    assert company.detail["mapping_version"] == load_ifrs()[1].version
+    assert [(e["id"], e["first_fiscal_year"]) for e in company.detail["basis_events"]] == [("ifrs16", 2019)]
+    assert company.detail["basis_coverage"]["checked"] == ["ifrs16"]
+
+
+def test_an_override_of_an_ifrs_filer_takes_the_sign_of_the_ifrs_line(capsys, tmp_path):
+    """Other investing flows are a net figure in IFRS (sign 1), a payment in the US GAAP table (-1)."""
+    env = seed(tmp_path)
+    run(capsys, env, "fetch", "FORE")
+    code, created = run(capsys, env, "override", "FORE", "fore:OtherInvesting", "other_investing", "--from",
+                        "2017-12-31", "--to", "2020-12-31", "--reason", "the filer's own name for the line")
+    assert code == 0 and created["sign"] == 1
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_pipeline_cli.py tests/test_sec_ifrs.py
+```
+
+Esperado: `3 failed, 181 passed`; el primer error: `assert (3 == 0)`.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.chart import Chart, ChartError, load_us_gaap
+````
+
+por:
+
+````python
+from valor.chart import Chart, ChartError, load_ifrs, load_us_gaap
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    mapping: ChartMapping
+````
+
+por:
+
+````python
+    mapping: ChartMapping  # US GAAP
+    ifrs: ChartMapping | None = None  # IFRS (Plan 5): ESEF reports and SEC 20-F filers
+
+    def mapping_for(self, company: Company) -> ChartMapping:
+        """The mapping a company's figures were stored with, by its accounting standard."""
+        if company.accounting_standard == "ifrs-full":
+            if self.ifrs is None:
+                raise CliError("chart", "no IFRS mapping loaded")
+            return self.ifrs
+        return self.mapping
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping)
+````
+
+por:
+
+````python
+    return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping,
+                   load_ifrs(chart)[1])
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    if stored != (ctx.chart.version, ctx.mapping.version):
+        raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
+                                     f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
+                                     f"/ mapping {ctx.mapping.version})")
+````
+
+por:
+
+````python
+    mapping = ctx.mapping_for(company)
+    if stored != (ctx.chart.version, mapping.version):
+        raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
+                                     f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
+                                     f"/ mapping {mapping.version})")
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+                       ctx.mapping, candidate.cik, years=args.years)
+````
+
+por:
+
+````python
+                       ctx.mapping, candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)
+````
+
+por:
+
+````python
+        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))
+````
+
+por:
+
+````python
+                     ctx.mapping_for(company), today=market.now().astimezone(market.EXCHANGE_TZ).date()))
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+                        ctx.chart, ctx.mapping, today=today)
+````
+
+por:
+
+````python
+                        ctx.chart, ctx.mapping_for(company), today=today)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}",
+````
+
+por:
+
+````python
+                engine=f"valor {__version__}; chart {ctx.chart.version}; "
+                       f"mapping {ctx.mapping_for(company).version}",
+````
+
+En `src/valor/pipeline.py`, sustituye:
+
+````python
+    """The company is outside phase 1 (financial company, IFRS filer before the ESEF plan)."""
+````
+
+por:
+
+````python
+    """The company is outside phase 1 (a financial company, a filer of neither US GAAP nor IFRS)."""
+````
+
+En `src/valor/pipeline.py`, sustituye:
+
+````python
+    mapping: Mapping, cik: str, *, years: int = 12,
+) -> FetchReport:
+````
+
+por:
+
+````python
+    mapping: Mapping, cik: str, *, years: int = 12, ifrs_mapping: Mapping | None = None,
+) -> FetchReport:
+    """``mapping`` is the US GAAP table; ``ifrs_mapping`` the IFRS one, for a registrant that reports
+    under IFRS (a 20-F, Plan 5). Without it such a registrant is out of scope, as before Plan 5."""
+````
+
+En `src/valor/pipeline.py`, sustituye:
+
+````python
+    if standards["us-gaap"] == 0:
+        raise OutOfScope(f"{sub.name} reports under IFRS in its SEC filings; the IFRS mapping "
+                         "arrives with the ESEF plan")
+````
+
+por:
+
+````python
+    standard = "us-gaap"
+    if standards["us-gaap"] == 0:
+        if standards["ifrs-full"] == 0 or ifrs_mapping is None:
+            raise OutOfScope(f"{sub.name} reports neither under US GAAP nor under IFRS that this engine "
+                             "maps (IFRS needs the IFRS mapping)" if standards["ifrs-full"] == 0 else
+                             f"{sub.name} reports under IFRS in its SEC filings and no IFRS mapping was "
+                             "given")
+        standard, mapping = "ifrs-full", ifrs_mapping
+````
+
+En `src/valor/pipeline.py`, sustituye:
+
+````python
+                sector_code=sub.sic, accounting_standard="us-gaap"))
+            return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels,
+                              fetched_on, company_id, years, created)
+````
+
+por:
+
+````python
+                sector_code=sub.sic, accounting_standard=standard))
+            return _store_run(store, fetcher, docs_dir, chart, mapping, sub, raw, labels,
+                              fetched_on, company_id, years, created, standard)
+````
+
+En `src/valor/pipeline.py`, sustituye:
+
+````python
+    years: int, created: list[Path],
+````
+
+por:
+
+````python
+    years: int, created: list[Path], standard: str = "us-gaap",
+````
+
+En `src/valor/pipeline.py`, sustituye:
+
+````python
+        sector_code=sub.sic, accounting_standard="us-gaap", currency=result.currency,
+````
+
+por:
+
+````python
+        sector_code=sub.sic, accounting_standard=standard, currency=result.currency,
+````
+
+En `src/valor/pipeline.py`, sustituye:
+
+````python
+            "basis_events": detect_basis_events(raw_all, result.labels, facts),
+            "basis_coverage": basis_coverage(facts), "xbrl_lag": xbrl_lag(sub.filings, raw),
+````
+
+por:
+
+````python
+            "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),
+            "basis_coverage": basis_coverage(facts, standard), "xbrl_lag": xbrl_lag(sub.filings, raw),
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_pipeline_cli.py tests/test_sec_ifrs.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `184 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-12`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-12"
+file = "src/valor/pipeline.py"
+old = '        standard, mapping = "ifrs-full", ifrs_mapping'
+new = '        standard, mapping = "us-gaap", ifrs_mapping'
+tests = ["tests/test_sec_ifrs.py"]
+note = "a 20-F filer is stored as a US GAAP company"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                       ctx.mapping, candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)'
+new = '                       ctx.mapping, candidate.cik, years=args.years)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the CLI still refuses every IFRS registrant of the SEC"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '    mapping = ctx.mapping_for(company)'
+new = '    mapping = ctx.mapping'
+tests = ["tests/test_sec_ifrs.py"]
+note = "an IFRS company is read against the US GAAP table and called stale"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/pipeline.py"
+old = '            "basis_events": detect_basis_events(raw_all, result.labels, facts, standard),'
+new = '            "basis_events": detect_basis_events(raw_all, result.labels, facts),'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the IFRS 16 adoption a 20-F shows is not registered"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
+new = '        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "an override of an IFRS filer takes the sign of the US GAAP line"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-12
+```
+
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 5, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/cli.py src/valor/pipeline.py tests/test_pipeline_cli.py tests/test_sec_ifrs.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(sec): SEC filers that report under IFRS, read with the IFRS mapping" -m "$TRAILERS"
+```
+
+### Task 13: Dos fuentes para una empresa: primaria, contraste y conflicto
+
+La spec: «Precedence when a company is in two sources (e.g. SAP, Unilever, Shell in both SEC 20-F and ESEF): the primary source is the one of the primary listing, configurable per company; the other is a cross-check, and a disagreement beyond rounding gives status `conflict` with both values.» Esta tarea es la regla, pura: lee las dos series guardadas (cada una normalizada y comprobada por su cuenta) y las junta.
+
+Decisiones fuera de la spec:
+
+1. **Un año entero viene de una fuente**, nunca un balance medio de cada una: el de la primaria si lo reporta; si solo lo reporta el contraste (un 20-F anterior al primer ESEF), el del contraste con su propia fuente en cada cifra.
+2. **Cada cifra de un año de las dos se compara** (mismo año y mismo cierre): igual con el redondeo (`same_value`) se queda con `detail.cross_check`; distinta, `conflict:sources` con los dos valores y sus documentos. Un hueco de la primaria nunca se rellena con el contraste.
+3. **Otra moneda no se compara ni se mezcla**: los años del contraste en otra moneda se dejan fuera y se dice; un año con la misma etiqueta y otro cierre tampoco se compara, y se dice.
+
+**Files:**
+- Create: `src/valor/precedence.py`, `tests/test_precedence.py`
+- Modify: `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `Fact`, `Status`, `NO_FILING_FOR_YEAR`, `numbers.same_value`.
+- Produces: `precedence.merge(primary, secondary) -> (facts, summary)` con `primary_years`, `cross_check_years`, `compared_years`, `not_compared`, `agreed`, `conflicts`; `SOURCES_CONFLICT`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (7 funciones de prueba nuevas)
+
+Fichero `tests/test_precedence.py`:
+
+````python
+"""Two sources for one company: the primary's years with every figure cross-checked (a disagreement
+beyond rounding is a conflict with both values), the cross-check's own years when they are in the
+same currency, never a year made of both."""
+
+from decimal import Decimal
+
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Source, Status
+from valor.precedence import SOURCES_CONFLICT, merge
+
+
+def fig(line, year, value, source=Source.ESEF_XBRL, *, end=None, currency="EUR", reason=None):
+    status = Status.OFFICIAL if value is not None else Status.MISSING
+    return Fact("lei:X" if source == Source.ESEF_XBRL else "sec:1", line, year, end or f"{year}-12-31",
+                source, status, value=None if value is None else Decimal(value), unit=currency,
+                currency=currency, document=f"{source}-{year}", concept=f"ifrs-full:{line}",
+                reason=reason or (None if value is not None else NOT_TAGGED))
+
+
+def pad(line, year, source=Source.ESEF_XBRL):
+    return fig(line, year, None, source, reason=NO_FILING_FOR_YEAR)
+
+
+ESEF = [pad("revenue", 2019), fig("revenue", 2020, "1000"), fig("revenue", 2021, "1100"),
+        pad("total_assets", 2019), fig("total_assets", 2020, "5000"), fig("total_assets", 2021, "5100")]
+SEC = [fig("revenue", 2019, "900", Source.SEC_XBRL), fig("revenue", 2020, "1000.4", Source.SEC_XBRL),
+       fig("revenue", 2021, "1150", Source.SEC_XBRL), fig("total_assets", 2019, "4900", Source.SEC_XBRL),
+       fig("total_assets", 2020, "5000", Source.SEC_XBRL), fig("total_assets", 2021, "5100", Source.SEC_XBRL)]
+
+
+def by(facts):
+    return {(f.line_item, f.fiscal_year): f for f in facts}
+
+
+def test_the_primary_years_are_cross_checked_line_by_line():
+    merged, summary = merge(ESEF, SEC)
+    m = by(merged)
+    assert m[("revenue", 2020)].source == Source.ESEF_XBRL and m[("revenue", 2020)].value == 1000
+    assert m[("revenue", 2020)].detail["cross_check"] == {"source": "sec_xbrl", "document": "sec_xbrl-2020",
+                                                          "agrees": True}  # 1000.4 rounds to 1000
+    assert summary["compared_years"] == [2020, 2021] and summary["agreed"] == 3
+
+
+def test_a_disagreement_beyond_rounding_is_a_conflict_with_both_values():
+    merged, summary = merge(ESEF, SEC)
+    revenue = by(merged)[("revenue", 2021)]
+    assert (revenue.status, revenue.value, revenue.reason) == (Status.CONFLICT, None, SOURCES_CONFLICT)
+    assert [(a["source"], a["value"]) for a in revenue.detail["alternatives"]] == [
+        ("esef_xbrl", "1100"), ("sec_xbrl", "1150")]
+    assert summary["conflicts"] == [{"line_item": "revenue", "fiscal_year": 2021,
+                                     "values": revenue.detail["alternatives"]}]
+
+
+def test_a_year_only_the_cross_check_reports_is_taken_whole_with_its_own_source():
+    merged, summary = merge(ESEF, SEC)
+    m = by(merged)
+    assert m[("revenue", 2019)].source == Source.SEC_XBRL and m[("revenue", 2019)].value == 900
+    assert m[("total_assets", 2019)].value == 4900
+    assert summary["cross_check_years"] == [2019] and summary["primary_years"] == [2020, 2021]
+
+
+def test_the_cross_check_in_another_currency_is_never_mixed_in():
+    gbp = [fig(f.line_item, f.fiscal_year, f.value, Source.SEC_XBRL, currency="GBP") for f in SEC]
+    merged, summary = merge(ESEF, gbp)
+    m = by(merged)
+    assert m[("revenue", 2019)].reason == NO_FILING_FOR_YEAR  # left out, not converted
+    assert m[("revenue", 2021)].status == Status.OFFICIAL  # not compared across currencies
+    assert {e["why"] for e in summary["not_compared"]} >= {"another currency"}
+
+
+def test_a_year_with_another_period_end_in_each_source_is_not_compared():
+    shifted = [fig(f.line_item, f.fiscal_year, f.value, Source.SEC_XBRL, end=f"{f.fiscal_year}-12-28")
+               for f in SEC]
+    merged, summary = merge(ESEF, shifted)
+    assert by(merged)[("revenue", 2021)].status == Status.OFFICIAL
+    assert {"fiscal_year": 2021, "why": "another period end"} in summary["not_compared"]
+
+
+def test_a_gap_of_the_primary_is_kept_never_filled_from_the_cross_check():
+    esef = [*ESEF, fig("goodwill", 2020, None)]
+    sec = [*SEC, fig("goodwill", 2020, "70", Source.SEC_XBRL)]
+    merged, _ = merge(esef, sec)
+    assert by(merged)[("goodwill", 2020)].reason == NOT_TAGGED
+
+
+def test_without_a_cross_check_the_primary_is_read_as_it_is():
+    merged, summary = merge(ESEF, [])
+    assert merged == ESEF and summary["compared_years"] == [] and summary["cross_check_years"] == []
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_precedence.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.precedence'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/precedence.py`:
+
+````python
+"""A company in two sources (an ESEF report and a SEC 20-F): which figures the analysis reads.
+
+The spec: "the primary source is the one of the primary listing, configurable per company; the other
+is a cross-check, and a disagreement beyond rounding gives status conflict with both values". Each
+source is normalised and checked on its own (its own identities, restatements and overrides); this
+module only reads the two stored series and puts them together, year by year, never line by line
+across sources within one year (a balance sheet is never half from each):
+
+* a year the primary source reports is the primary's; each of its figures is compared with the
+  cross-check's figure of the same line, year and period end: the same value within rounding is kept
+  (``detail.cross_check`` says so), another value is a conflict with both values and both documents;
+* a year only the cross-check reports (a 20-F before the first ESEF report) is the cross-check's, with
+  its own source on every figure, when it is in the same currency; in another currency it is left out
+  and said, never converted;
+* a year with the same label but another period end in each source is not compared, and said.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+from valor.model import NO_FILING_FOR_YEAR, Fact, Status
+from valor.numbers import same_value
+
+SOURCES_CONFLICT = "conflict:sources"
+
+
+def _reported(facts: Iterable[Fact]) -> dict[int, set[str]]:
+    """fiscal year -> its period ends, for the years some figure of the source reports."""
+    out: dict[int, set[str]] = {}
+    for f in facts:
+        if f.reason != NO_FILING_FOR_YEAR:
+            out.setdefault(f.fiscal_year, set()).add(f.period_end)
+    return out
+
+
+def _currency(facts: Iterable[Fact]) -> str | None:
+    found = {f.currency for f in facts if f.value is not None and f.currency}
+    return found.pop() if len(found) == 1 else None
+
+
+def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[str, Any]]:
+    """(the facts the analysis reads, what was compared and with what result)."""
+    mine, theirs = _reported(primary), _reported(secondary)
+    other = {(f.line_item, f.fiscal_year): f for f in secondary}
+    same_currency = _currency(primary) == _currency(secondary) or not secondary or not primary
+    summary: dict[str, Any] = {"primary_years": sorted(mine), "cross_check_years": [], "compared_years": [],
+                               "not_compared": [], "agreed": 0, "conflicts": []}
+    out: list[Fact] = []
+    taken: set[int] = set()
+    for f in primary:
+        year = f.fiscal_year
+        if year not in mine:  # padding: a year only the other source may have
+            if year in theirs and same_currency and (f.line_item, year) in other:
+                out.append(other[(f.line_item, year)])
+                taken.add(year)
+            else:
+                out.append(f)
+            continue
+        twin = other.get((f.line_item, year))
+        if year not in theirs or twin is None or twin.reason == NO_FILING_FOR_YEAR:
+            out.append(f)
+            continue
+        if theirs[year] != mine[year] or not same_currency:
+            why = "another period end" if same_currency else "another currency"
+            entry = {"fiscal_year": year, "why": why}
+            if entry not in summary["not_compared"]:
+                summary["not_compared"].append(entry)
+            out.append(f)
+            continue
+        if year not in summary["compared_years"]:
+            summary["compared_years"].append(year)
+        if f.value is None or twin.value is None:
+            out.append(f)
+        elif same_value(f.value, twin.value):
+            summary["agreed"] += 1
+            out.append(Fact(**{**f.__dict__, "detail": {**f.detail, "cross_check": {
+                "source": str(twin.source), "document": twin.document, "agrees": True}}}))
+        else:
+            alternatives = [{"source": str(x.source), "document": x.document, "concept": x.concept,
+                             "value": format(x.value, "f")} for x in (f, twin)]
+            summary["conflicts"].append({"line_item": f.line_item, "fiscal_year": year,
+                                         "values": alternatives})
+            out.append(Fact(f.company_id, f.line_item, year, f.period_end, f.source, Status.CONFLICT,
+                            period_start=f.period_start, document=f.document, concept=f.concept,
+                            reason=SOURCES_CONFLICT, detail={"alternatives": alternatives}))
+    summary["cross_check_years"] = sorted(taken)
+    if not same_currency and any(y not in mine for y in theirs):
+        summary["not_compared"].append({"fiscal_year": None, "why": "the cross-check is in another "
+                                        "currency: its own years are left out, never converted"})
+    return out, summary
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_precedence.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `7 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-13`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '        elif same_value(f.value, twin.value):'
+new = '        elif True:'
+tests = ["tests/test_precedence.py"]
+note = "the primary source wins a disagreement silently"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '    same_currency = _currency(primary) == _currency(secondary) or not secondary or not primary'
+new = '    same_currency = True'
+tests = ["tests/test_precedence.py"]
+note = "a cross-check in another currency is mixed into the series"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '            if year in theirs and same_currency and (f.line_item, year) in other:'
+new = '            if False:'
+tests = ["tests/test_precedence.py"]
+note = "the years only the 20-F reports are dropped"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '        if theirs[year] != mine[year] or not same_currency:'
+new = '        if not same_currency:'
+tests = ["tests/test_precedence.py"]
+note = "two different periods with one label are compared"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-13
+```
+
+Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/precedence.py tests/test_precedence.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(precedence): the primary source, its cross-check and their conflicts" -m "$TRAILERS"
+```
+
+### Task 14: La línea de órdenes: `find` y `fetch` de empresas ESEF, `--sec` y las cifras de la fuente primaria
+
+Esta tarea pone todo en la CLI. `valor find` acepta un ISIN o un LEI (GLEIF y el registro) y busca un nombre en la SEC y en el registro a la vez; `valor fetch` acepta un LEI o un ISIN (nunca un ticker: spec), con `--ticker` (el de la bolsa, para el nombre de la nota), `--isin`, y `--sec <ticker|CIK>` para usar el 20-F de la misma empresa como contraste (`--primary esef|sec`). Toda orden de lectura (`accounts`, `metrics`, `latest`, `graham`, `compare`, `report-tables`, `basis-reading`) lee las cifras de la fuente primaria con su contraste; `gaps` dice las de su propia fuente.
+
+Decisiones fuera de la spec:
+
+1. **filings.xbrl.org y GLEIF reciben su propio User-Agent**, nunca el de la SEC con la dirección de contacto (`_open_fetcher`).
+2. **Una empresa en dos fuentes son dos filas enlazadas**: `lei:<LEI>` (ESEF) y `sec:<CIK>` (20-F), cada una con su `fetch`, sus overrides y sus documentos; el enlace va en `detail.sources` de la empresa ESEF (`primary`, `cross_check`, `summary`, `chosen_by`). Por omisión la primaria es el ESEF de la cotización de origen; `--primary sec` la cambia y la Ficha debe decir por qué.
+3. **Los eventos de base del 20-F llegan al análisis** (la adopción de NIIF 16 antes del primer ESEF): de cada evento, el primer año que muestra cualquiera de las dos.
+4. **Un contraste guardado con otra versión del mapeo** hace la empresa `stale_data`, como la suya propia.
+5. **`find` por nombre dice si no pudo preguntar al registro** (`esef_search: source_unavailable:…`), sin fallar: la parte de la SEC sigue siendo la respuesta. Por LEI con GLEIF caído, `gleif`. Por ISIN, GLEIF es el camino: si no responde es un error.
+6. **Las opciones ESEF con una empresa de la SEC son un error de uso**; un ISIN que GLEIF no liga al LEI, `isin_not_of_lei`; un LEI que el registro no lista, `not_indexed` con `reason`. Los errores de filings.xbrl.org y GLEIF salen con su código.
+7. **`accounts` dice la fuente de cada cifra** (`source`) solo para una empresa con dos fuentes: la salida de una empresa de EE. UU. no cambia.
+8. **El contrato de la skill gana los códigos de `fetch`** (`not_indexed`, `isin_not_of_lei`, `usage`); la prueba antigua de `find` con un ISIN (`unsupported_query`) pasa a esperar el error de red de GLEIF sin conexión.
+
+**Files:**
+- Create: `tests/test_esef_cli.py`
+- Modify: `plugin/skills/value-analyst/contract.toml`, `src/valor/cli.py`, `src/valor/esef/client.py`, `tests/esef_support.py`, `tests/test_pipeline_cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `EsefClient`, `NOT_INDEXED`, `ClientError` (Task 4); `GleifClient`, `GleifError` (Task 6); `is_isin`, `is_lei`; `fetch_esef`, `NotIndexed` (Task 11); `fetch_sec(..., ifrs_mapping)`, `Context.mapping_for` (Task 12); `precedence.merge` (Task 13); `Store.company` por LEI e ISIN (Task 10).
+- Produces: en `cli.py`: `_open_fetcher`, `_source_of`, `_own_facts`, `_linked`, `_facts`, `_documents`, `_esef_row`, `_find_identifier`, `_fetch_esef`, `ESEF_ONLY`; las opciones `--sec`, `--primary`, `--isin`, `--ticker` de `fetch`; `esef.client.USER_AGENT`; en `tests/esef_support.py`: `ISIN`, `SEC_CIK`, `seed_gleif`, `sec_20f_rows`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (15 funciones de prueba nuevas)
+
+En `tests/esef_support.py`, sustituye:
+
+````python
+    return ids
+````
+
+por:
+
+````python
+    return ids
+
+
+ISIN = "ES0000EJEMP5"  # invented, with a valid check digit
+SEC_CIK = 888888
+
+
+def seed_gleif(cache_dir, fetched_on: str = "2026-10-31") -> None:
+    """GLEIF's answers for the invented company: its record, its ISIN, and the ISINs of its LEI."""
+    from valor.gleif import URL_BY_ISIN, URL_ISINS, URL_RECORD
+    from valor.http import seed_cache
+    record = lei_record()
+    seed_cache(cache_dir, URL_RECORD.format(lei=LEI), json.dumps({"data": record}).encode(), fetched_on)
+    seed_cache(cache_dir, URL_BY_ISIN.format(isin=ISIN), json.dumps({"data": [record]}).encode(), fetched_on)
+    seed_cache(cache_dir, URL_ISINS.format(lei=LEI),
+               json.dumps({"data": isin_items(ISIN, "XS0000EJEMP7")}).encode(), fetched_on)
+
+
+def sec_20f_rows(*, revenue_2025: int = 1000) -> list[dict]:
+    """The same company's 20-F at the SEC, in IFRS: 2020 to 2025 (millions). It agrees with the ESEF
+    reports except, if asked, on the revenue of 2025."""
+    m = 10**6
+    figures = {2020: (600, 4000), 2021: (650, 4200), 2022: (700, 4400), 2023: (800, 4600),
+               2024: (900, 4800), 2025: (revenue_2025, 5000)}
+    rows = []
+    for y, (revenue, assets) in figures.items():
+        base = dict(taxonomy="ifrs-full", unit="EUR", accn=f"0000888888-{y - 1999:02d}-000001", fy=y,
+                    form="20-F", filed=f"{y + 1}-04-01", end=f"{y}-12-31")
+        rows += [dict(base, concept="Revenue", start=f"{y}-01-01", val=revenue * m),
+                 dict(base, concept="Assets", val=assets * m),
+                 dict(base, concept="EquityAndLiabilities", val=assets * m)]
+    return rows
+````
+
+Fichero `tests/test_esef_cli.py`:
+
+````python
+"""The command line for ESEF companies: `find` by ISIN, LEI or name (SEC and ESEF side by side, an
+answer or why there is none), `fetch` by LEI or ISIN (never by ticker), the 20-F of the same company
+as the cross-check with `--sec`, and every reading command on the figures of the primary source."""
+
+import json
+
+import pytest
+from esef_support import ISIN, LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed_gleif
+
+from valor.cli import main
+from valor.esef.client import URL_FILINGS
+from valor.http import seed_cache
+
+from factories import facts_payload, seed_sec, seed_tickers
+
+
+@pytest.fixture
+def env(tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_esef_world(cache)
+    seed_gleif(cache)
+    seed_tickers(cache, [(SEC_CIK, "EJM", "Ejemplo Industrial SA")])
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def run(capsys, env, *argv):
+    code = main(list(argv), env=env)
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_find_by_isin_goes_through_gleif_to_the_register(capsys, env):
+    code, out = run(capsys, env, "find", ISIN.lower())
+    assert code == 0 and out["ambiguous"] is False
+    assert out["candidates"] == [{"lei": LEI, "name": "EJEMPLO INDUSTRIAL, S.A.", "source": "esef",
+                                  "country": "ES", "isin": ISIN, "esef_filings": 5, "reason": None}]
+
+
+def test_find_by_lei_names_the_company_and_counts_its_filings(capsys, env):
+    code, out = run(capsys, env, "find", LEI)
+    assert code == 0 and out["candidates"][0]["name"] == "EJEMPLO INDUSTRIAL, S.A."
+
+
+def test_an_lei_the_register_does_not_list_is_not_indexed(capsys, env, tmp_path):
+    other = "529900OTRAENTIDAD094"
+    seed_cache(tmp_path / "data" / "cache", URL_FILINGS.format(lei=other), b'{"data": []}', "2026-10-31")
+    code, out = run(capsys, env, "find", other)
+    assert code == 0 and out["gleif"].startswith("source_unavailable:")
+    assert out["candidates"][0]["reason"] == "source_unavailable:not_indexed"
+    code, err = run(capsys, env, "fetch", other)
+    assert code == 1 and err["error"] == "not_indexed" and err["reason"] == "source_unavailable:not_indexed"
+
+
+def test_find_by_name_says_when_the_register_could_not_be_asked(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    code, out = run(capsys, env, "find", "EJM")
+    assert code == 0 and [c["source"] for c in out["candidates"]] == ["sec"]
+    assert out["esef_search"].startswith("source_unavailable:")
+
+
+def test_fetch_by_isin_stores_the_esef_company_with_its_identifiers(capsys, env):
+    code, report = run(capsys, env, "fetch", ISIN, "--ticker", "EJM")
+    assert code == 0 and report["source"] == "esef_xbrl" and report["company_id"] == f"lei:{LEI}"
+    code, accounts = run(capsys, env, "accounts", ISIN, "--years", "3")
+    assert code == 0 and accounts["fiscal_years"] == [2023, 2024, 2025]
+    revenue = next(line for line in accounts["lines"] if line["line_item"] == "revenue")["values"]
+    assert revenue["2025"]["concept"] == "ifrs-full:Revenue" and "source" not in revenue["2025"]
+    code, status = run(capsys, env, "status")
+    assert [(c["company_id"], c["ticker"]) for c in status["companies"]] == [(f"lei:{LEI}", "EJM")]
+
+
+def test_the_reading_commands_work_on_an_esef_company(capsys, env):
+    run(capsys, env, "fetch", LEI)
+    for argv in (("metrics", LEI, "--years", "3"), ("graham", LEI), ("latest", LEI), ("gaps", LEI)):
+        code, out = run(capsys, env, *argv)
+        assert code == 0, (argv, out)
+    gaps = run(capsys, env, "gaps", LEI)[1]
+    assert gaps["source"] == "esef_xbrl" and gaps["cross_check"] is None
+    assert gaps["unmapped_extensions"][0]["detail"]["anchors"] == [
+        {"concept": "ifrs-full:Revenue", "relation": "narrower_than"}]
+
+
+def test_an_isin_that_gleif_does_not_link_to_the_lei_is_refused(capsys, env):
+    code, err = run(capsys, env, "fetch", LEI, "--isin", "ES0148396007")
+    assert code == 1 and err["error"] == "isin_not_of_lei"
+
+
+def test_the_esef_options_go_only_with_an_esef_company(capsys, env):
+    code, err = run(capsys, env, "fetch", "EJM", "--sec", "EJM")
+    assert code == 1 and err["error"] == "usage" and "--sec" in err["message"]
+
+
+def seed_20f(tmp_path, **kw):
+    seed_sec(tmp_path / "data" / "cache", cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM",
+             sic="2300", facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", sec_20f_rows(**kw)),
+             filings=[])
+
+
+def test_the_20f_is_the_cross_check_and_gives_the_years_before_esef(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    code, report = run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    assert code == 0
+    link = report["cross_check"]
+    assert (link["primary"], link["cross_check"]["company_id"]) == ("esef_xbrl", f"sec:{SEC_CIK:010d}")
+    assert link["summary"]["cross_check_years"] == [2020, 2021]
+    assert link["summary"]["conflicts"] == [] and link["summary"]["agreed"] > 0
+    code, accounts = run(capsys, env, "accounts", LEI, "--years", "6")
+    revenue = next(line for line in accounts["lines"] if line["line_item"] == "revenue")["values"]
+    assert (revenue["2021"]["source"], revenue["2025"]["source"]) == ("sec_xbrl", "esef_xbrl")
+    assert revenue["2025"]["detail"]["cross_check"]["agrees"] is True
+
+
+def test_a_disagreement_between_the_two_sources_is_a_conflict_with_both_values(capsys, env, tmp_path):
+    seed_20f(tmp_path, revenue_2025=1010)
+    code, report = run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    assert code == 0 and [c["fiscal_year"] for c in report["cross_check"]["summary"]["conflicts"]] == [2025]
+    code, accounts = run(capsys, env, "accounts", LEI, "--years", "1")
+    revenue = next(line for line in accounts["lines"] if line["line_item"] == "revenue")["values"]["2025"]
+    assert revenue["status"] == "conflict" and revenue["reason"] == "conflict:sources"
+    assert {a["value"] for a in revenue["detail"]["alternatives"]} == {"1000000000", "1010000000"}
+
+
+def test_the_primary_source_can_be_the_sec_one(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    code, report = run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "sec")
+    assert code == 0 and report["cross_check"]["primary"] == "sec_xbrl"
+    revenue = next(line for line in run(capsys, env, "accounts", LEI, "--years", "6")[1]["lines"]
+                   if line["line_item"] == "revenue")["values"]
+    assert revenue["2025"]["source"] == "sec_xbrl"
+
+
+def test_the_register_and_gleif_are_never_sent_the_sec_contact(tmp_path):
+    from valor.cli import _open_fetcher, build_context
+    from valor.config import load_config
+    ctx = build_context(load_config({"VALOR_DATA_DIR": str(tmp_path), "VALOR_OFFLINE": "1",
+                                     "VALOR_SEC_USER_AGENT": "Jane Doe jane@example.com"}))
+    try:
+        assert ctx.fetcher.user_agent == "Jane Doe jane@example.com"
+        assert "@" not in _open_fetcher(ctx).user_agent
+    finally:
+        ctx.store.close()
+
+
+def test_a_stale_cross_check_makes_the_company_stale(capsys, env, tmp_path):
+    from dataclasses import replace
+
+    from valor.store import Store
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    sec = store.company(f"sec:{SEC_CIK:010d}")
+    store.upsert_company(replace(sec, detail={**sec.detail, "mapping_version": "2020.1"}))
+    store.close()
+    code, err = run(capsys, env, "accounts", LEI)
+    assert code == 1 and err["error"] == "stale_data"
+
+
+def test_a_name_in_both_registers_is_ambiguous_and_none_is_picked(capsys, env, tmp_path):
+    from urllib.parse import quote
+
+    from esef_support import entity_item, page
+
+    from valor.esef.client import URL_SEARCH
+    seed_20f(tmp_path)
+    flt = json.dumps([{"name": "name", "op": "ilike", "val": "%ejemplo%"}], separators=(",", ":"))
+    seed_cache(tmp_path / "data" / "cache", URL_SEARCH.format(filter=quote(flt)),
+               page([entity_item(LEI, "EJEMPLO INDUSTRIAL SA")]), "2026-10-31")
+    code, out = run(capsys, env, "find", "Ejemplo")
+    assert code == 0 and out["ambiguous"] is True and out["total"] == 2
+    assert [(c["source"], c.get("cik") or c.get("lei")) for c in out["candidates"]] == [
+        ("sec", f"{SEC_CIK:010d}"), ("esef", LEI)]
+    assert "esef_search" not in out
+
+
+def test_the_basis_events_of_the_cross_check_years_reach_the_analysis(capsys, env, tmp_path):
+    from dataclasses import replace
+
+    from valor.store import Store
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    sec = store.company(f"sec:{SEC_CIK:010d}")
+    event = {"id": "ifrs16", "first_fiscal_year": 2021, "lines": ["total_assets"], "evidence": "20-F"}
+    store.upsert_company(replace(sec, detail={**sec.detail, "basis_events": [event]}))
+    store.close()
+    code, out = run(capsys, env, "report-tables", LEI, "--years", "6")
+    assert code == 0
+    assert "NIIF 16 (arrendamientos) desde FY2021 (20-F)" in out["tables"]["accounts_is"]
+````
+
+En `tests/test_pipeline_cli.py`, sustituye:
+
+````python
+    code, err = run(capsys, env, "find", "ES0148396007")
+    assert code == 1 and err["error"] == "unsupported_query"
+````
+
+por:
+
+````python
+    code, err = run(capsys, env, "find", "ES0148396007")  # an ISIN is asked of GLEIF (Plan 5)
+    assert code == 1 and err["error"] == "fetch" and "ES0148396007" in err["message"]
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_cli.py tests/test_pipeline_cli.py
+```
+
+Esperado: `15 failed, 181 passed`; el primer error: `assert (1 == 0)`.
+
+- [ ] **Step 3: Implementar**
+
+En `plugin/skills/value-analyst/contract.toml`, sustituye:
+
+````toml
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch"]
+````
+
+por:
+
+````toml
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage"]
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
+````
+
+por:
+
+````python
+from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
+from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
+from valor.esef.pipeline import NotIndexed, fetch_esef
+from valor.gleif import GleifClient, GleifError
+from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
+from valor.identifiers import is_isin, is_lei
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+````
+
+por:
+
+````python
+from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+from valor.precedence import merge
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+
+def _resolve_stored(ctx: Context, ref: str) -> Company:
+````
+
+por:
+
+````python
+
+def _open_fetcher(ctx: Context) -> CachedFetcher:
+    """filings.xbrl.org and GLEIF are asked with their own User-Agent, never the SEC's contact."""
+    return CachedFetcher(ctx.config.cache_dir, user_agent=ESEF_USER_AGENT, offline=ctx.config.offline,
+                         min_interval=0.5)
+
+
+def _source_of(company: Company) -> Source:
+    return Source((company.detail or {}).get("source", Source.SEC_XBRL.value))
+
+
+def _own_facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:
+    """The figures of the company's own source, as its fetch stored them."""
+    return ctx.store.facts(company.company_id, source=_source_of(company), interim=interim)
+
+
+def _linked(ctx: Context, company: Company) -> Company | None:
+    """The company of the cross-check source (a 20-F for an ESEF filer), when one is linked."""
+    link = (company.detail or {}).get("sources")
+    if not link:
+        return None
+    other = ctx.store.company(link["cross_check"]["company_id"])
+    if other is None:
+        raise CliError("not_fetched", f"the cross-check {link['cross_check']['company_id']} of "
+                                      f"{company.name} is not stored: fetch the company again")
+    return other
+
+
+def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:
+    """The figures the analysis reads: the company's own, or, for a company in two sources, the
+    primary source's years cross-checked against the other's (``precedence.merge``)."""
+    own = _own_facts(ctx, company, interim=interim)
+    other = None if interim else _linked(ctx, company)
+    if other is None:
+        return own
+    theirs = _own_facts(ctx, other)
+    if company.detail["sources"]["primary"] == _source_of(company).value:
+        return merge(own, theirs)[0]
+    return merge(theirs, own)[0]
+
+
+def _documents(ctx: Context, company: Company):
+    """The stored documents of the company and of its cross-check, which a figure may come from."""
+    other = _linked(ctx, company)
+    return [*ctx.store.documents(company.company_id),
+            *(ctx.store.documents(other.company_id) if other is not None else [])]
+
+
+def _resolve_stored(ctx: Context, ref: str) -> Company:
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    if stored != (ctx.chart.version, mapping.version):
+        raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
+                                     f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
+                                     f"/ mapping {mapping.version})")
+````
+
+por:
+
+````python
+    other = _linked(ctx, company)
+    others = (other.detail or {}) if other is not None else None
+    if stored != (ctx.chart.version, mapping.version) or (others is not None and (
+            others.get("chart_version"), others.get("mapping_version")) != stored):
+        raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
+                                     f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
+                                     f"/ mapping {mapping.version})")
+    if other is not None:  # the 20-F's years carry their own basis events (IFRS 16 before ESEF began)
+        detail = company.detail or {}
+        first: dict[str, dict[str, Any]] = {}
+        for event in [*detail.get("basis_events", ()), *others.get("basis_events", ())]:
+            known = first.get(event["id"])
+            if known is None or event["first_fiscal_year"] < known["first_fiscal_year"]:
+                first[event["id"]] = event  # the adoption is the first year either source shows it
+        company = replace(company, detail={**detail, "basis_events": list(first.values())})
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
+    matches = ctx.client.candidates(args.query)
+    rows = []
+    for c in matches[:10]:
+        row: dict[str, Any] = {"cik": c.cik, "name": c.name, "tickers": list(c.tickers)}
+````
+
+por:
+
+````python
+def _esef_row(ctx: Context, lei: str, name: str | None, **extra: Any) -> dict[str, Any]:
+    """A candidate of the ESEF register: how many filings it lists (none: not indexed, said)."""
+    filings = EsefClient(_open_fetcher(ctx)).filings(lei)
+    return {"lei": lei, "name": name, "source": "esef", **extra, "esef_filings": len(filings),
+            "reason": None if filings else NOT_INDEXED}
+
+
+def _find_identifier(ctx: Context, code: str) -> dict[str, Any]:
+    """An ISIN leads to its LEI through GLEIF; an LEI is looked up in GLEIF and in the register."""
+    gleif = GleifClient(_open_fetcher(ctx))
+    if is_isin(code):
+        records = gleif.by_isin(code)
+        rows = [_esef_row(ctx, r.lei, r.name, country=r.country, isin=code) for r in records[:10]]
+        return {"query": code, "ambiguous": len(records) > 1, "candidates": rows, "total": len(records)}
+    out: dict[str, Any] = {"query": code, "ambiguous": False}
+    try:
+        record = gleif.record(code)
+    except FetchError as exc:  # GLEIF down: the register can still be asked, and it is said
+        record, out["gleif"] = None, f"source_unavailable:{exc}"
+    row = _esef_row(ctx, code, record.name if record else None,
+                    country=record.country if record else None)
+    return {**out, "candidates": [row], "total": 1}
+
+
+def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
+    code = args.query.strip().upper()
+    if is_isin(code) or is_lei(code):
+        _emit(_find_identifier(ctx, code))
+        return
+    matches = ctx.client.candidates(args.query)
+    rows = []
+    for c in matches[:10]:
+        row: dict[str, Any] = {"cik": c.cik, "name": c.name, "tickers": list(c.tickers), "source": "sec"}
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    _emit({"query": args.query, "ambiguous": len(matches) > 1, "candidates": rows,
+           "total": len(matches)})
+
+
+def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
+````
+
+por:
+
+````python
+    out: dict[str, Any] = {}
+    try:  # the ESEF register by name: its answer, or why there is none, never a silent gap
+        found = EsefClient(_open_fetcher(ctx)).search(args.query)
+    except (FetchError, ClientError) as exc:
+        found, out["esef_search"] = [], f"source_unavailable:{exc}"
+    rows += [{"lei": e.lei, "name": e.name, "source": "esef"} for e in found[:10]]
+    total = len(matches) + len(found)
+    _emit({"query": args.query, "ambiguous": total > 1, "candidates": rows, "total": total, **out})
+
+
+ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker")
+
+
+def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, Any]:
+    """An ESEF company, by its LEI or an ISIN of it; with ``--sec`` its 20-F as the cross-check."""
+    gleif, name = GleifClient(_open_fetcher(ctx)), None
+    isin = code if is_isin(code) else (args.isin.strip().upper() if args.isin else None)
+    if is_isin(code):
+        records = gleif.by_isin(code)
+        if not records:
+            raise CliError("not_found", f"GLEIF links no LEI to the ISIN {code}")
+        if len(records) > 1:
+            raise CliError("ambiguous", f"{len(records)} LEIs for the ISIN {code}; ask Josemi which",
+                           EXIT_AMBIGUOUS, candidates=[{"lei": r.lei, "name": r.name} for r in records])
+        lei, name = records[0].lei, records[0].name
+    else:
+        lei = code
+        try:
+            record = gleif.record(lei)
+        except FetchError:  # the name is only a label: without GLEIF the company is its LEI
+            record = None
+        name = record.name if record else None
+        if isin is not None and isin not in gleif.isins(lei):
+            raise CliError("isin_not_of_lei", f"GLEIF does not link the ISIN {isin} to the LEI {lei}")
+    fetcher = _open_fetcher(ctx)
+    try:
+        report = fetch_esef(ctx.store, EsefClient(fetcher), fetcher, ctx.config.docs_dir, ctx.chart,
+                            ctx.ifrs, lei, name=name, isin=isin, ticker=args.ticker, years=args.years)
+    except NotIndexed as exc:
+        raise CliError("not_indexed", str(exc), reason=NOT_INDEXED) from exc
+    out = report.as_dict()
+    if args.sec:
+        candidate = _resolve_remote(ctx, args.sec)
+        sec = fetch_sec(ctx.store, ctx.client, ctx.fetcher, ctx.config.docs_dir, ctx.chart, ctx.mapping,
+                        candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)
+        company = ctx.store.company(report.company_id)
+        assert company is not None
+        primary = Source.SEC_XBRL if args.primary == "sec" else Source.ESEF_XBRL
+        own, theirs = _own_facts(ctx, company), ctx.store.facts(sec.company_id, source=Source.SEC_XBRL)
+        _, summary = merge(own, theirs) if primary == Source.ESEF_XBRL else merge(theirs, own)
+        link = {"primary": primary.value, "chosen_by": "the option --primary" if args.primary
+                else "default: the ESEF report of the home listing",
+                "cross_check": {"source": Source.SEC_XBRL.value, "company_id": sec.company_id},
+                "summary": summary}
+        ctx.store.upsert_company(replace(company, detail={**(company.detail or {}), "sources": link}))
+        out["cross_check"] = {**link, "fetch": {"company_id": sec.company_id,
+                                                "fiscal_years": sec.fiscal_years, "notes": sec.notes}}
+    return out
+
+
+def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
+    code = args.company.strip().upper()
+    if is_isin(code) or is_lei(code):
+        _emit(_fetch_esef(ctx, args, code))
+        return
+    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if given:
+        raise CliError("usage", f"{', '.join(given)} go with an ESEF company: fetch it by its LEI or ISIN "
+                                "(`valor find <name>` lists them)")
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+def _accounts(ctx: Context, company: Company, years: int) -> dict[str, Any]:
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+````
+
+por:
+
+````python
+def _accounts(ctx: Context, company: Company, years: int) -> dict[str, Any]:
+    facts = _facts(ctx, company)
+    two_sources = _linked(ctx, company) is not None
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+            "flags": [str(x) for x in f.flags], "detail": f.detail or None,
+````
+
+por:
+
+````python
+            "flags": [str(x) for x in f.flags], "detail": f.detail or None,
+            **({"source": str(f.source)} if two_sources else {}),
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+````
+
+por:
+
+````python
+    facts = _own_facts(ctx, company)
+    interim = _own_facts(ctx, company, interim=True)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+                                                                 include_removed=True)],
+````
+
+por:
+
+````python
+                                                                 include_removed=True)],
+        "source": _source_of(company).value,
+        "cross_check": (company.detail or {}).get("sources"),
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+        stored = ctx.store.documents(company.company_id)
+````
+
+por:
+
+````python
+        stored = _documents(ctx, company)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    company = _analysable(ctx, args.company)
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+````
+
+por:
+
+````python
+    company = _analysable(ctx, args.company)
+    facts = _facts(ctx, company)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    annual = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+````
+
+por:
+
+````python
+    annual = _facts(ctx, company)
+    interim = _facts(ctx, company, interim=True)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    return Entry(company, ctx.store.facts(company.company_id, source=Source.SEC_XBRL), quote,
+````
+
+por:
+
+````python
+    return Entry(company, _facts(ctx, company), quote,
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+````
+
+por:
+
+````python
+    facts = _facts(ctx, company)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
+````
+
+por:
+
+````python
+    interim = _facts(ctx, company, interim=True)
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    documents = document_entries(ctx.store.documents(company.company_id))
+````
+
+por:
+
+````python
+    documents = document_entries(_documents(ctx, company))
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    s = sub.add_parser("find", help="resolve a ticker or name to SEC registrants")
+    s.add_argument("query")
+    s.set_defaults(func=cmd_find)
+    s = sub.add_parser("fetch", help="fetch, normalise, check and store a company")
+    s.add_argument("company")
+    s.add_argument("--years", type=_years, default=12)
+````
+
+por:
+
+````python
+    s = sub.add_parser("find", help="resolve a ticker, a name, an ISIN or an LEI to SEC registrants "
+                                    "and ESEF filers")
+    s.add_argument("query")
+    s.set_defaults(func=cmd_find)
+    s = sub.add_parser("fetch", help="fetch, normalise, check and store a company (an ESEF one by "
+                                     "its LEI or ISIN)")
+    s.add_argument("company")
+    s.add_argument("--years", type=_years, default=12)
+    s.add_argument("--sec", help="ESEF only: the SEC registrant (ticker or CIK) of the same company, "
+                                 "whose 20-F is the cross-check")
+    s.add_argument("--primary", choices=("esef", "sec"),
+                   help="ESEF only, with --sec: the source of the primary listing (default esef)")
+    s.add_argument("--isin", help="ESEF only, fetched by LEI: the ISIN of its share (checked in GLEIF)")
+    s.add_argument("--ticker", help="ESEF only: the exchange ticker of its share, a name for the report")
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
+````
+
+por:
+
+````python
+        return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
+    except (ClientError, GleifError) as exc:  # the answer of filings.xbrl.org or GLEIF, by its code
+        return _fail(exc.code, str(exc), EXIT_ERROR, secrets, tokens)
+````
+
+En `src/valor/esef/client.py`, sustituye:
+
+````python
+BASE = "https://filings.xbrl.org"
+````
+
+por:
+
+````python
+BASE = "https://filings.xbrl.org"
+# Its own User-Agent: the SEC contact address is never sent to another host.
+USER_AGENT = "valor/0.1 (personal research; ESEF reports)"
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_cli.py tests/test_pipeline_cli.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `196 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-14`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if company.detail["sources"]["primary"] == _source_of(company).value:
+        return merge(own, theirs)[0]'''
+new = '''    if company.detail["sources"]["primary"] == _source_of(company).value:
+        return own'''
+tests = ["tests/test_esef_cli.py"]
+note = "the 20-F of a company in two sources is never read: no cross-check, no early years"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if company.detail["sources"]["primary"] == _source_of(company).value:'
+new = '    if True:'
+tests = ["tests/test_esef_cli.py"]
+note = "the primary source chosen with --primary is ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    return CachedFetcher(ctx.config.cache_dir, user_agent=ESEF_USER_AGENT, offline=ctx.config.offline,'
+new = '    return CachedFetcher(ctx.config.cache_dir, user_agent=ctx.fetcher.user_agent, offline=ctx.config.offline,'
+tests = ["tests/test_esef_cli.py"]
+note = "the SEC contact address is sent to filings.xbrl.org and GLEIF"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if given:'''
+new = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "--sec on a SEC company is silently ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        if isin is not None and isin not in gleif.isins(lei):'
+new = '        if False:'
+tests = ["tests/test_esef_cli.py"]
+note = "an ISIN of another company is stored as the share's"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if stored != (ctx.chart.version, mapping.version) or (others is not None and ('
+new = '    if stored != (ctx.chart.version, mapping.version) or (False and ('
+tests = ["tests/test_esef_cli.py"]
+note = "a cross-check stored by another mapping is read as current"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    rows += [{"lei": e.lei, "name": e.name, "source": "esef"} for e in found[:10]]'
+new = ''
+tests = ["tests/test_esef_cli.py"]
+note = "a name search shows no ESEF filer"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        for event in [*detail.get("basis_events", ()), *others.get("basis_events", ())]:'
+new = '        for event in detail.get("basis_events", ()):'
+tests = ["tests/test_esef_cli.py"]
+note = "the IFRS 16 adoption a 20-F shows before the ESEF years is lost in the analysis"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-14
+```
+
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 8, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add plugin/skills/value-analyst/contract.toml src/valor/cli.py src/valor/esef/client.py tests/esef_support.py tests/test_esef_cli.py tests/test_pipeline_cli.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(cli): find and fetch ESEF companies, with a 20-F as their cross-check" -m "$TRAILERS"
+```
+
+### Task 15: Las métricas de un arrendatario NIIF 16
+
+La spec define el FCF como «cash from operations − lease principal paid − maintenance capex … This keeps IFRS 16 companies from showing a cash flow that ignores their rent», y la decisión 0006 tomó como cero (J) el principal no etiquetado de un arrendatario financiero de US GAAP. Bajo NIIF 16 el principal de **todos** los arrendamientos es un pago de financiación: si hay pasivos por arrendamiento NIIF 16 y el principal no está etiquetado, no se sabe, y el FCF tampoco. El resto de las diferencias de la spec (EBIT sin arrendamientos, la cobertura sobre los gastos financieros totales con J, el ROIC con arrendamientos) ya son genéricas desde el Plan 2: aquí se prueban con cifras IFRS. También el elemento IFRS ancho de capex (PP&E, intangibles, inversiones inmobiliarias) entra en `BROAD_CAPEX`.
+
+Decisiones fuera de la spec:
+
+1. **El arrendatario NIIF 16 se reconoce por el concepto de su pasivo por arrendamiento** (`ifrs-full:`), con un valor positivo: el `Grid` no sabe la norma, la cifra sí. Un emisor IFRS sin arrendamientos no debe principal (cero).
+2. **El arrendatario financiero de US GAAP sigue con su cero juzgado** (decisión 0006).
+
+**Files:**
+- Create: `tests/test_metrics_ifrs.py`
+- Modify: `src/valor/metrics/capex.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `metrics.capex.lease_principal`, `fcf`, `total_capex`, `double_counts`, `BROAD_CAPEX`; `ratios.ebit_without_leases`, `interest_cover`; `tests/metric_support.py`.
+- Produces: `capex.IFRS16_PRINCIPAL_UNKNOWN`, `_ifrs16_leases`; `BROAD_CAPEX` con el elemento IFRS.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (7 funciones de prueba nuevas)
+
+Fichero `tests/test_metrics_ifrs.py`:
+
+````python
+"""The metrics of an IFRS 16 filer (spec, «Metric definitions»): the FCF charges the lease principal,
+and a lessee that does not tag it has an unknown FCF, never one that ignores its rent; EBIT without
+leases is EBIT minus the lease interest; the cover of interest on a total of finance costs is a
+judgement; the broad IFRS capex element is not added to the intangibles twice."""
+
+from decimal import Decimal
+
+from metric_support import C, grid
+
+from valor.metrics.capex import CAPEX_DOUBLE_COUNT, fcf, lease_principal, total_capex
+from valor.metrics.ratios import ebit_without_leases, interest_cover
+
+D = Decimal
+Y = [2024, 2025]
+IFRS = "ifrs-full:"
+
+
+def lessee(**extra):
+    """An IFRS 16 retailer: CFO 400, capex 100 (PP&E stable), depreciation 50, leases 250."""
+    lines = {"revenue": [1000, 1000], "ppe_net": [500, 500], "cfo": [380, 400],
+             "capex_ppe": [-100, -100], "dep_ppe": [50, 50],
+             "lease_current": [C(50, concept=IFRS + "CurrentLeaseLiabilities")] * 2,
+             "lease_noncurrent": [C(200, concept=IFRS + "NoncurrentLeaseLiabilities")] * 2}
+    lines.update(extra)
+    return grid(lines, years=Y)
+
+
+def test_the_fcf_of_an_ifrs_16_lessee_charges_the_lease_principal():
+    g = lessee(lease_principal_paid=[-40, -45])
+    assert lease_principal(g, 2025).value == D("45")
+    assert fcf(g, 2025).value == D("255")  # 400 - 45 - maintenance 100
+
+
+def test_an_ifrs_16_lessee_without_the_principal_tagged_has_an_unknown_fcf_not_a_rent_free_one():
+    g = lessee()
+    principal = lease_principal(g, 2025)
+    assert principal.value is None
+    assert principal.reason == ("missing_input:lease_principal_paid@2025"
+                                "(not_tagged_but_ifrs16_lease_liabilities_reported)")
+    assert fcf(g, 2025).value is None
+
+
+def test_a_us_gaap_finance_lessee_keeps_its_judged_zero_decision_0006():
+    g = grid({"lease_current": [10, 10], "lease_noncurrent": [40, 40], "cfo": [100, 100]}, years=Y)
+    principal = lease_principal(g, 2025)
+    assert principal.value == 0 and "lease_principal_not_tagged" in principal.notes
+
+
+def test_an_ifrs_filer_with_no_leases_owes_no_principal():
+    g = grid({"cfo": [100, 100], "lease_current": [C(0, concept=IFRS + "CurrentLeaseLiabilities")] * 2},
+             years=Y)
+    assert lease_principal(g, 2025).value == 0
+
+
+def test_ebit_without_leases_takes_the_lease_interest_off_an_ifrs_16_ebit():
+    interest = C(12, concept=IFRS + "InterestExpenseOnLeaseLiabilities")
+    g = grid({"ebit": [200, 220], "lease_interest": [interest, interest]}, years=Y)
+    assert ebit_without_leases(g, 2025).value == D("208")
+
+
+def test_the_cover_on_a_total_of_finance_costs_is_a_judgement():
+    g = grid({"ebit": [200, 220], "interest_expense_debt": [C(20, concept=IFRS + "FinanceCosts",
+                                                              flags=("judgement",))] * 2}, years=Y)
+    cover = interest_cover(g, 2025)
+    assert cover.value == D("11") and "J" in cover.mark
+
+
+def test_the_broad_ifrs_capex_element_is_not_added_to_the_intangibles_twice():
+    broad = IFRS + ("PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentProperty"
+                    "AndOtherNoncurrentAssets")
+    g = grid({"capex_ppe": [C(-120, concept=broad)] * 2, "capex_intangibles": [-20, -20]}, years=Y)
+    assert total_capex(g, 2025).reason == CAPEX_DOUBLE_COUNT
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_metrics_ifrs.py
+```
+
+Esperado: `2 failed, 5 passed`; el primer error: `AssertionError: assert Decimal('0') is None`.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/metrics/capex.py`, sustituye:
+
+````python
+BROAD_CAPEX = frozenset({"us-gaap:PaymentsToAcquireProductiveAssets"})
+````
+
+por:
+
+````python
+BROAD_CAPEX = frozenset({
+    "us-gaap:PaymentsToAcquireProductiveAssets",
+    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+})
+````
+
+En `src/valor/metrics/capex.py`, sustituye:
+
+````python
+_FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")
+````
+
+por:
+
+````python
+_FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")
+# An IFRS 16 lessee pays the principal of ALL its leases in financing activities: a principal it does
+# not tag is unknown, never zero (the FCF would ignore the rent).
+IFRS16_PRINCIPAL_UNKNOWN = "not_tagged_but_ifrs16_lease_liabilities_reported"
+
+
+def _ifrs16_leases(g: Grid, y: int) -> bool:
+    """The year's balance sheet shows IFRS 16 lease liabilities (read from an ifrs-full concept)."""
+    return any((value := g.v(line, y).value) is not None and value > 0
+               and (g.concept(line, y) or "").startswith("ifrs-full:") for line in _FINANCE_LEASE_LINES)
+````
+
+En `src/valor/metrics/capex.py`, sustituye:
+
+````python
+    (decisions/0006)."""
+````
+
+por:
+
+````python
+    (decisions/0006). An IFRS 16 lessee is not that case: under IFRS 16 every lease's principal is
+    a financing payment, so with lease liabilities and no principal tagged the figure is a gap."""
+    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs16_leases(g, y):
+        return missing(f"lease_principal@{y}", f"missing_input:lease_principal_paid@{y}"
+                                               f"({IFRS16_PRINCIPAL_UNKNOWN})")
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_metrics_ifrs.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `7 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-15`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs16_leases(g, y):'
+new = '    if False:'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "an IFRS 16 lessee that does not tag its lease principal gets a rent-free FCF"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '               and (g.concept(line, y) or "").startswith("ifrs-full:") for line in _FINANCE_LEASE_LINES)'
+new = '               for line in _FINANCE_LEASE_LINES)'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "a US GAAP finance lessee loses its judged zero (decision 0006)"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '    return any((value := g.v(line, y).value) is not None and value > 0'
+new = '    return any((value := g.v(line, y).value) is not None and value >= 0'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "an IFRS filer with no leases has an unknown FCF"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '''    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+'''
+new = ''
+tests = ["tests/test_metrics_ifrs.py"]
+note = "the broad IFRS capex element is added to the intangibles again"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-15
+```
+
+Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/metrics/capex.py tests/test_metrics_ifrs.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(metrics): an IFRS 16 lessee without its lease principal has an unknown FCF" -m "$TRAILERS"
+```
+
+### Task 16: La Ficha del motor: la tabla `identity` (norma, LEI, ISIN, CIK y fuentes)
+
+La decisión 0008 dejó al Plan 5 los campos de la Ficha que el motor no daba (ISIN, LEI), y la plantilla manda «Todo con referencias del motor; nada tecleado». Un LEI o un CIK tienen cifras, y `check-note` rechaza cualquier número de la prosa que no sea del motor: van en una tabla del motor, que `check-note` compara byte a byte. Esta tarea la añade a toda corrida (`identity`, tras el resumen y los overrides, que abren la Ficha), con la norma contable, los identificadores, la fuente primaria, el contraste y lo que dio, y los años de cada fuente; y las palabras de «Lo que no sé» y de la tabla de fuentes para lo nuevo del plan.
+
+Decisiones fuera de la spec:
+
+1. **`identity` es una tabla de la corrida, no de `report_tables`** (como `sources`): `RUN_ORDER` la pone tras `summary_figures` y `overrides`; `TABLE_ORDER` no cambia. Las pruebas que fijan el orden de las tablas (`tests/test_report_cli.py`, `tests/test_golden_peers.py`) la apartan como apartan `sources`.
+2. **Toda corrida la lleva**, también la de Apple; la plantilla de la nota la pega en la Ficha (`templates/note.md`) y `check-delivery` la exige como a cualquier tabla de la corrida; `tests/delivery_support.py` la coloca donde la plantilla.
+3. **Los años por fuente son los de las tablas** (`analysis.fiscal_years`).
+4. **Motivos nuevos con su texto** en «Lo que no sé» (`note_only`, `other_currency:`, `conflict:sources`, `conflict:twins`) y el tipo `esef_report` en la tabla de fuentes («informe ESEF»).
+
+**Files:**
+- Create: `tests/test_identity_table.py`
+- Modify: `plugin/skills/value-analyst/templates/note.md`, `src/valor/cli.py`, `src/valor/report.py`, `tests/delivery_support.py`, `tests/test_golden_peers.py`, `tests/test_report_cli.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `report.table`, `Notes`, `cell_text`, `year_ranges`, `RUN_ORDER`, `with_sources`, `GAP_TEXT`, `SOURCE_KIND`; `cli.cmd_report_tables`, `_facts`, `_linked`, `_own_facts`, `_source_of` (Task 14); `merge` (Task 13).
+- Produces: `report.identity_tables(identity)`, `STANDARD_NAME`, `SOURCE_NAME`; `RUN_ORDER` con `identity`; `cli._identity(ctx, company, years)`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (4 funciones de prueba nuevas)
+
+En `tests/delivery_support.py`, sustituye:
+
+````python
+PLACES = {"1": ("overrides",), "3": ("accounts_is", "accounts_bs", "accounts_cf", "restatements"),
+````
+
+por:
+
+````python
+PLACES = {"1": ("identity", "overrides"), "3": ("accounts_is", "accounts_bs", "accounts_cf", "restatements"),
+````
+
+En `tests/test_golden_peers.py`, sustituye:
+
+````python
+    assert [n for n in got["order"] if table_base(n) not in ("unknowns", "sources")] == TABLE_NAMES
+````
+
+por:
+
+````python
+    run_only = ("unknowns", "sources", "identity")
+    assert [n for n in got["order"] if table_base(n) not in run_only] == TABLE_NAMES
+    assert got["order"][1] == "identity"  # the Ficha's table (Plan 5), after the summary
+````
+
+Fichero `tests/test_identity_table.py`:
+
+````python
+"""The Ficha's engine table (Plan 5; decision 0008 left ISIN and LEI to it): the standard, the
+identifiers, the primary source and the cross-check, and the source of every year shown; and the
+words of «Lo que no sé» and of the sources for what is new in Plan 5."""
+
+import json
+
+import pytest
+from esef_support import ISIN, LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed_gleif
+
+from valor.cli import main
+from valor.report import GAP_TEXT, RUN_ORDER, SOURCE_KIND, identity_tables
+
+from factories import facts_payload, seed_sec, seed_tickers
+
+US = {"standard": "us-gaap", "lei": None, "isin": None, "cik": "0000320193", "source": "sec_xbrl",
+      "cross_check": None, "years": {"sec_xbrl": [2019, 2020, 2021]}}
+
+
+def test_a_us_filer_shows_its_cik_and_one_source():
+    text = identity_tables(US)["identity"]
+    assert text.startswith("<!-- valor-table:identity -->\n**Identificación y fuentes de las cifras**")
+    assert "| Norma contable | US GAAP |" in text and "| CIK | 0000320193 |" in text
+    assert "| LEI | — |" in text and "| Fuente de contraste | — |" in text
+    assert "| Años por fuente | SEC (XBRL de los informes anuales): 2019-2021 |" in text
+
+
+def test_an_esef_filer_with_a_20f_shows_both_sources_and_their_comparison():
+    identity = {"standard": "ifrs-full", "lei": LEI, "isin": ISIN, "cik": None, "source": "esef_xbrl",
+                "cross_check": {"source": "sec_xbrl", "company_id": "sec:0000888888",
+                                "summary": {"compared_years": [2022, 2023], "agreed": 9,
+                                            "conflicts": [{"line_item": "revenue"}]}},
+                "years": {"esef_xbrl": [2022, 2023, 2024, 2025], "sec_xbrl": [2020, 2021]}}
+    text = identity_tables(identity)["identity"]
+    assert f"| LEI | {LEI} |" in text and f"| ISIN | {ISIN} |" in text
+    assert "| Norma contable | NIIF (IFRS) |" in text
+    assert "| Fuente de contraste | SEC (XBRL de los informes anuales), sec:0000888888 |" in text
+    assert "| Contraste | 2 años comparados, 9 cifras iguales, 1 en conflicto |" in text
+    assert ("| Años por fuente | ESEF/UKSEF (filings.xbrl.org): 2022-2025; SEC (XBRL de los informes "
+            "anuales): 2020-2021 |") in text
+
+
+def test_the_table_comes_right_after_the_summary_and_the_new_reasons_have_their_words():
+    assert RUN_ORDER[:3] == ("summary_figures", "overrides", "identity")
+    texts = dict(GAP_TEXT)
+    assert {"note_only", "other_currency:", "conflict:sources", "conflict:twins"} <= set(texts)
+    assert SOURCE_KIND["esef_report"] == "informe ESEF"
+
+
+@pytest.fixture
+def env(tmp_path):
+    cache = tmp_path / "data" / "cache"
+    seed_esef_world(cache)
+    seed_gleif(cache)
+    seed_tickers(cache, [(SEC_CIK, "EJM", "Ejemplo Industrial SA")])
+    seed_sec(cache, cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM", sic="2300",
+             facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", sec_20f_rows()), filings=[])
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def run(capsys, env, *argv):
+    code = main(list(argv), env=env)
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_the_run_of_an_esef_company_carries_its_identity_and_its_reports_as_sources(capsys, env, tmp_path):
+    assert run(capsys, env, "fetch", ISIN, "--sec", "EJM")[0] == 0
+    path = tmp_path / "run.json"
+    code, out = run(capsys, env, "report-tables", LEI, "--run", str(path))
+    assert code == 0 and out["order"][:2] == ["summary_figures", "identity"]
+    identity = out["tables"]["identity"]
+    assert f"| LEI | {LEI} |" in identity and f"| ISIN | {ISIN} |" in identity
+    assert "SEC (XBRL de los informes anuales): 2020-2021" in identity
+    assert "informe ESEF" in out["tables"]["sources"]  # its stored reports are citable sources
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert "identity" in saved["tables"] and saved["company_id"] == f"lei:{LEI}"
+````
+
+En `tests/test_report_cli.py`, sustituye:
+
+````python
+    assert [n for n in bases if n not in ("restatements", "sources")] == [
+        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
+````
+
+por:
+
+````python
+    assert [n for n in bases if n not in ("restatements", "sources", "identity")] == [
+        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
+    assert bases[1] == "identity"  # the Ficha's table (Plan 5): after the summary and the overrides
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_golden_peers.py tests/test_identity_table.py tests/test_report_cli.py
+```
+
+Esperado: `1 error`; el primer error: `ImportError: cannot import name 'identity_tables' from 'valor.report' (<árbol>/src/valor/report.py)`.
+
+- [ ] **Step 3: Implementar**
+
+En `plugin/skills/value-analyst/templates/note.md`, sustituye:
+
+````markdown
+<<Empresa, ticker, CIK, código sectorial, norma contable, moneda y unidades, cierres de ejercicio, cotización (precio, moneda, bolsa, fuentes, fecha) y fecha del recuento de acciones, fechas de descarga, cobertura por año, reexpresiones y cambios de base (con la cita del informe que reexpresa), cambios de concepto, la interpretación del VE y qué líneas se restaron. Todo con referencias del motor; nada tecleado.>>
+````
+
+por:
+
+````markdown
+{{valor-table:identity}}
+
+<<Empresa, ticker, CIK o LEI e ISIN (los da la tabla identity), código sectorial, norma contable, moneda y unidades, cierres de ejercicio, cotización (precio, moneda, bolsa, fuentes, fecha) y fecha del recuento de acciones, fechas de descarga, cobertura por año, reexpresiones y cambios de base (con la cita del informe que reexpresa), cambios de concepto, la interpretación del VE y qué líneas se restaron. Todo con referencias del motor; nada tecleado.>>
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+from valor.report import in_spanish, label_es, report_tables, restrict_years, with_sources
+````
+
+por:
+
+````python
+from valor.report import identity_tables, in_spanish, label_es, report_tables, restrict_years, with_sources
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    return merge(theirs, own)[0]
+````
+
+por:
+
+````python
+    return merge(theirs, own)[0]
+
+
+def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str, Any]:
+    """Who the company is and where the figures of ``years`` come from: the Ficha's table."""
+    by_source: dict[str, set[int]] = {}
+    for f in _facts(ctx, company):
+        if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:
+            by_source.setdefault(str(f.source), set()).add(f.fiscal_year)
+    link, own = (company.detail or {}).get("sources"), _source_of(company).value
+    check = None
+    if link:
+        other = _linked(ctx, company)
+        assert other is not None
+        mine, theirs = _own_facts(ctx, company), _own_facts(ctx, other)
+        if link["primary"] == own:
+            check = {**link["cross_check"], "summary": merge(mine, theirs)[1]}
+        else:
+            check = {"source": own, "company_id": company.company_id, "summary": merge(theirs, mine)[1]}
+    return {"standard": company.accounting_standard or "us-gaap", "lei": company.lei,
+            "isin": company.isin, "cik": company.cik, "source": link["primary"] if link else own,
+            "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()}}
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+    made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
+````
+
+por:
+
+````python
+    made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
+    made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+# The tables of the run file that ``report_tables`` does not make: the sources the note may cite (the
+# run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
+RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")
+````
+
+por:
+
+````python
+# The tables of the run file that ``report_tables`` does not make: who the company is and where its
+# figures come from (Plan 5, the Ficha, after the overrides that open it), the sources the note may cite
+# (the run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
+RUN_ORDER = (*TABLE_ORDER[:2], "identity", *TABLE_ORDER[2:], "interrogation", "sources")
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+SOURCE_KIND = {"sec_filing": "informe SEC", "html": "web", "pdf": "PDF web"}
+````
+
+por:
+
+````python
+SOURCE_KIND = {"sec_filing": "informe SEC", "esef_report": "informe ESEF", "html": "web", "pdf": "PDF web"}
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+
+def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
+````
+
+por:
+
+````python
+
+# ---- who the company is and where its figures come from: the Ficha (Plan 5) -----------------------
+
+STANDARD_NAME = {"us-gaap": "US GAAP", "ifrs-full": "NIIF (IFRS)"}
+SOURCE_NAME = {"sec_xbrl": "SEC (XBRL de los informes anuales)",
+               "esef_xbrl": "ESEF/UKSEF (filings.xbrl.org)"}
+
+
+def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
+    """The identifiers of the company (decision 0008 left ISIN and LEI to Plan 5) and the source of
+    every year: the primary one, the cross-check and what their comparison gave. Digits here are the
+    engine's, in a table ``check-note`` compares byte for byte, never typed in the prose."""
+    def code(key: str) -> str:
+        return cell_text(identity.get(key) or NO_VALUE)
+
+    years = identity.get("years") or {}
+    by_source = "; ".join(f"{SOURCE_NAME.get(source, source)}: {year_ranges(found)}"
+                          for source, found in sorted(years.items()) if found) or NO_VALUE
+    rows = [["Norma contable", STANDARD_NAME.get(identity.get("standard") or "", NO_VALUE)],
+            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("cik")],
+            ["Fuente principal", SOURCE_NAME.get(identity.get("source") or "", NO_VALUE)]]
+    check = identity.get("cross_check")
+    if check:
+        summary = check.get("summary") or {}
+        rows += [["Fuente de contraste", f"{SOURCE_NAME.get(check['source'], check['source'])}, "
+                                         f"{cell_text(check['company_id'])}"],
+                 ["Contraste", f"{len(summary.get('compared_years', []))} años comparados, "
+                               f"{summary.get('agreed', 0)} cifras iguales, "
+                               f"{len(summary.get('conflicts', []))} en conflicto"]]
+    else:
+        rows.append(["Fuente de contraste", NO_VALUE])
+    rows.append(["Años por fuente", by_source])
+    extra = (["Una cifra en conflicto entre las dos fuentes sale «—» con sus dos valores en su nota"]
+             if check else [])
+    return {"identity": table("identity", "Identificación y fuentes de las cifras", ["Dato", "Valor"], rows,
+                              Notes(), extra, text_columns=(1,))}
+
+
+def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+    ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
+````
+
+por:
+
+````python
+    ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
+    ("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada"),
+    ("other_currency:", "el informe la presenta en otra moneda: no se convierte"),
+    ("conflict:sources", "el informe ESEF y el 20-F de la SEC dan valores distintos"),
+    ("conflict:twins", "dos versiones del mismo informe ESEF dan valores distintos"),
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_golden_peers.py tests/test_identity_table.py tests/test_report_cli.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `26 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-16`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = 'RUN_ORDER = (*TABLE_ORDER[:2], "identity", *TABLE_ORDER[2:], "interrogation", "sources")'
+new = 'RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha's table falls to the end of the run, off its place in the template"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '''    made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
+'''
+new = ''
+tests = ["tests/test_identity_table.py"]
+note = "the run carries no ISIN, LEI or source of its figures"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("cik")],'
+new = '            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("lei")],'
+tests = ["tests/test_identity_table.py"]
+note = "the CIK row prints the LEI"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '''                               f"{len(summary.get('conflicts', []))} en conflicto"]]'''
+new = '                               f"0 en conflicto"]]'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha hides the conflicts between the two sources"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '''    ("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada"),
+'''
+new = ''
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» says «sin valor» for a line given only in the notes"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-16
+```
+
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 5, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add plugin/skills/value-analyst/templates/note.md src/valor/cli.py src/valor/report.py tests/delivery_support.py tests/test_golden_peers.py tests/test_identity_table.py tests/test_report_cli.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(report): the identity table of the Ficha (standard, LEI, ISIN, CIK, sources)" -m "$TRAILERS"
+```
+
+### Task 17: Los datos congelados: el recorte y la herramienta de captura
+
+Las pruebas no usan la red (`tests/conftest.py` la bloquea) y la spec pide «Raw SEC and ESEF responses for 4–5 known companies … as fixtures». Esta tarea deja lo necesario para congelarlos una vez con red (Task 21): el recorte (`valor.esef.fixtures`) y `tools/capture_esef.py`, probados aquí sin red contra un filings.xbrl.org y un GLEIF falsos.
+
+Decisiones fuera de la spec:
+
+1. **El recorte es por clase, no por el mapeo de hoy** (como el de la SEC): todos los hechos numéricos (también los dimensionales), ninguno de texto (las notas en bloque son casi todo el peso); el paquete conserva su taxonomía y pierde el informe y las imágenes, en un zip reproducible; el informe conserva su texto, el mismo que guardaría `store_document`.
+2. **Nada añadido después de `--as-of`**; **presupuesto de 3 MB por empresa** (`--max-mb`), por encima no se escribe nada; **los términos de uso, tal como se leen ese día**, son obligatorios y quedan en `CAPTURED.txt`, con la SHA-256 de cada xBRL-JSON original.
+3. **Cada informe recortado se vuelve a leer con el lector del motor** y debe dar lo mismo que el original (clase, fin, número de hechos); si no, es un hallazgo y no se congela nada.
+4. **Sin contacto en el User-Agent** (`esef.client.USER_AGENT`).
+
+**Files:**
+- Create: `src/valor/esef/fixtures.py`, `tests/test_capture_esef.py`, `tools/capture_esef.py`
+- Modify: `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `EsefClient`, `URL_FILINGS`, `choose_reports`, `absolute`, `USER_AGENT` (Tasks 4 y 14); `read_report`; `URL_RECORD`, `URL_ISINS` (Task 6); `seed_cache`, `CachedFetcher`; `documents.html_to_text`; `golden_support.load_tool`.
+- Produces: `esef.fixtures.trim_xbrl_json`, `trim_package`, `trim_report`, `trim_filings`; `tools/capture_esef.py`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (7 funciones de prueba nuevas)
+
+Fichero `tests/test_capture_esef.py`:
+
+````python
+"""tools/capture_esef.py against a fake filings.xbrl.org and GLEIF (no network): what it keeps, what it
+trims, what it refuses, and that the engine fetches the frozen world offline."""
+
+import io
+import json
+import zipfile
+from datetime import date
+
+import pytest
+from esef_support import (
+    LEI,
+    REPORT_TEXT,
+    filing_item,
+    isin_items,
+    lei_record,
+    package_zip,
+    page,
+    statements,
+    xbrl_json,
+)
+from golden_support import load_tool
+
+from valor.chart import load_ifrs
+from valor.esef.client import BASE, URL_FILINGS, EsefClient
+from valor.esef.fixtures import trim_package, trim_report, trim_xbrl_json
+from valor.esef.pipeline import fetch_esef
+from valor.gleif import URL_ISINS, URL_RECORD
+from valor.http import CachedFetcher
+from valor.store import Store
+
+TERMS = "terms read on the day of the capture"
+
+
+@pytest.fixture
+def capture():
+    return load_tool("capture_esef")
+
+
+def big_report(fy):
+    """A report with a block-tagged note (text) beside its figures."""
+    start = date(fy, 1, 1)
+    note = {"value": "<div>" + "texto de la nota " * 2000 + "</div>",
+            "dimensions": {"concept": "ifrs-full:DisclosureOfLeasesExplanatory", "entity": f"lei:{LEI}",
+                           "period": f"{start}T00:00:00/{date(fy + 1, 1, 1)}T00:00:00", "language": "es"}}
+    return xbrl_json([*statements(fy, revenue=100 * fy % 7 + 100, assets=1000), note])
+
+
+def site(late=False):
+    items = [filing_item(date(2024, 12, 31), date_added="2025-03-01 10:00:00"),
+             filing_item(date(2025, 12, 31), date_added="2026-03-01 10:00:00")]
+    if late:
+        items.append(filing_item(date(2026, 12, 31), date_added="2027-03-01 10:00:00"))
+    pages = {URL_FILINGS.format(lei=LEI): page(items[:1], "/api/next"),
+             BASE + "/api/next": page(items[1:]),
+             URL_RECORD.format(lei=LEI): json.dumps({"data": lei_record()}).encode(),
+             URL_ISINS.format(lei=LEI): json.dumps({"data": isin_items("ES0000EJEMP5")}).encode()}
+    for item in items:
+        a, fy = item["attributes"], int(item["attributes"]["period_end"][:4])
+        pages[BASE + a["json_url"]] = big_report(fy)
+        pages[BASE + a["package_url"]] = package_zip(fy)
+        pages[BASE + a["report_url"]] = ("<html><body><img src='data:image/png;base64," + "A" * 50000
+                                         + "'/>" + REPORT_TEXT[12:]).encode()
+    asked = []
+
+    def transport(url, headers):
+        asked.append((url, headers.get("User-Agent")))
+        return (200, pages[url]) if url in pages else (404, b"")
+    transport.asked = asked
+    return transport
+
+
+def test_the_capture_freezes_a_world_the_engine_fetches_offline(capture, tmp_path):
+    transport = site()
+    assert capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", TERMS], transport=transport,
+                        golden_dir=tmp_path, min_interval=0) == 0
+    cache = tmp_path / "EJEMPLO" / "cache"
+    fetcher = CachedFetcher(cache, offline=True)
+    store = Store(tmp_path / "v.sqlite")
+    report = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "docs", *load_ifrs(), LEI)
+    assert report.fiscal_years[-2:] == [2024, 2025] and report.documents == 1
+    captured = (tmp_path / "EJEMPLO" / "CAPTURED.txt").read_text(encoding="utf-8")
+    assert "as of 2026-10-31" in captured and f"terms as read: {TERMS}" in captured
+    assert captured.count("sha256 ") == 2
+    assert all("@" not in (ua or "") for _, ua in transport.asked)  # never a contact address
+
+
+def test_nothing_added_after_the_as_of_day_is_kept(capture, tmp_path):
+    assert capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", TERMS],
+                        transport=site(late=True), golden_dir=tmp_path, min_interval=0) == 0
+    fetcher = CachedFetcher(tmp_path / "EJEMPLO" / "cache", offline=True)
+    rows = EsefClient(fetcher).filings(LEI)
+    assert [r.filing_id[21:31] for r in rows] == ["2024-12-31", "2025-12-31"]
+
+
+def test_a_capture_over_the_budget_writes_nothing_and_keeps_the_previous_one(capture, tmp_path):
+    old = tmp_path / "EJEMPLO" / "cache"
+    old.mkdir(parents=True)
+    (old / "keep.txt").write_text("previous capture", encoding="utf-8")
+    code = capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31", "--terms", TERMS, "--max-mb", "0.001"],
+                        transport=site(), golden_dir=tmp_path, min_interval=0)
+    assert code == 1 and (old / "keep.txt").exists()
+
+
+def test_the_terms_and_the_as_of_day_are_required(capture, tmp_path):
+    with pytest.raises(SystemExit):
+        capture.main(["EJEMPLO", LEI, "--as-of", "2026-10-31"], transport=site(), golden_dir=tmp_path)
+    assert capture.main(["EJEMPLO", LEI, "--as-of", "31-10-2026", "--terms", TERMS], transport=site(),
+                        golden_dir=tmp_path) == 1
+
+
+def test_trimming_keeps_every_numeric_fact_and_drops_the_text():
+    body = big_report(2025)
+    trimmed = trim_xbrl_json(body)
+    assert len(trimmed) < len(body) / 5
+    kept = json.loads(trimmed)["facts"].values()
+    assert all("unit" in f["dimensions"] for f in kept) and len(kept) == len(statements(
+        2025, revenue=1, assets=1))
+
+
+def test_the_package_keeps_its_taxonomy_and_loses_its_report_and_is_the_same_bytes_twice():
+    trimmed = trim_package(package_zip(2025))
+    names = zipfile.ZipFile(io.BytesIO(trimmed)).namelist()
+    assert names and all(n.endswith((".xsd", ".xml")) for n in names)
+    assert trim_package(package_zip(2025)) == trimmed
+
+
+def test_the_report_keeps_the_text_the_engine_stores():
+    from valor.documents import html_to_text
+    original = ("<html><body><img src='data:,x'/>" + REPORT_TEXT[12:]).encode()
+    assert html_to_text(trim_report(original)) == html_to_text(original)
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_capture_esef.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.esef.fixtures'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/esef/fixtures.py`:
+
+````python
+"""Frozen ESEF fixtures: trim what filings.xbrl.org and GLEIF serve to what the engine may read.
+
+Used by ``tools/capture_esef.py`` (live network, once, by a person) and by the golden tests (offline,
+forever after). As for the SEC (``valor.fixtures``), the cut is by kind, never by today's mapping: every
+numeric fact stays (dimensional ones too: they tell a parent-only report and the fiscal year), only the
+text facts go (the block-tagged notes are most of the bytes); the package keeps its taxonomy (the
+labels, definitions and anchors) and loses its report and images; the report keeps its text, the very
+text ``store_document`` would keep, and nothing else.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from html import escape
+
+from valor.documents import html_to_text
+
+FIXED_TIME = (1980, 1, 1, 0, 0, 0)  # a zip of the same files is the same bytes on every capture
+
+
+def trim_xbrl_json(body: bytes) -> bytes:
+    data = json.loads(body)
+    info = data["documentInfo"]
+    kept = {k: info[k] for k in ("documentType", "namespaces", "taxonomy") if k in info}
+    facts = {k: v for k, v in data["facts"].items()
+             if isinstance(v, dict) and "unit" in v.get("dimensions", {})}
+    return json.dumps({"documentInfo": kept, "facts": facts}, separators=(",", ":"), sort_keys=True,
+                      ensure_ascii=False).encode("utf-8")
+
+
+def trim_package(body: bytes) -> bytes:
+    """The schemas and linkbases of the package, re-zipped in a fixed order with a fixed date."""
+    source = zipfile.ZipFile(io.BytesIO(body))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for name in sorted(source.namelist()):
+            if name.lower().endswith((".xsd", ".xml")) and "/reports/" not in f"/{name}":
+                target.writestr(zipfile.ZipInfo(name, FIXED_TIME), source.read(name),
+                                zipfile.ZIP_DEFLATED)
+    return out.getvalue()
+
+
+def trim_report(body: bytes) -> bytes:
+    """The report as one paragraph per line of the text the engine stores: the same text, a few
+    hundred KB instead of tens of MB of layout and embedded images."""
+    lines = html_to_text(body).splitlines()
+    return ("<html><body>\n" + "".join(f"<p>{escape(line)}</p>\n" for line in lines)
+            + "</body></html>\n").encode("utf-8")
+
+
+def trim_filings(items: list[dict], as_of: str) -> bytes:
+    """The filings of the company added on or before ``as_of`` (a later one must not change what the
+    golden tests mean), as one JSON:API page without a next link."""
+    kept = [i for i in items if str(i["attributes"]["date_added"])[:10] <= as_of]
+    return json.dumps({"data": kept, "links": {}, "meta": {"count": len(kept)}}, separators=(",", ":"),
+                      sort_keys=True, ensure_ascii=False).encode("utf-8")
+````
+
+Fichero `tools/capture_esef.py`:
+
+````python
+"""Capture a frozen ESEF fixture for the golden tests. Needs the network (filings.xbrl.org and GLEIF).
+
+    python tools/capture_esef.py INDITEX 549300TTCXZOGZM2EY83 --as-of 2026-10-31 \\
+        --terms "<what the terms of filings.xbrl.org and GLEIF say, as read today>"
+
+Writes tests/golden/esef/<NAME>/cache/ (the filings list of the LEI as one page, every report's
+xBRL-JSON without its text facts, every package's taxonomy without its report and images, the text of
+the newest consolidated report, and GLEIF's record and ISINs of the LEI) and
+tests/golden/esef/<NAME>/CAPTURED.txt (date, as-of, what was kept and left out, sizes, the terms as
+read, and the SHA-256 of each original xBRL-JSON). Everything is downloaded, trimmed and read back
+by the engine's own reader before the previous capture is replaced: a failure leaves it as it was.
+Nothing filed (added to the register) after ``--as-of`` is kept. A capture over ``--max-mb`` is
+refused: trim more, or capture fewer years, never commit a large fixture by accident.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+
+from valor.esef.client import URL_FILINGS, USER_AGENT, ClientError, EsefClient, absolute, choose_reports
+from valor.esef.fixtures import trim_filings, trim_package, trim_report, trim_xbrl_json
+from valor.esef.report import ReportError, read_report
+from valor.gleif import URL_ISINS, URL_RECORD
+from valor.http import CachedFetcher, FetchError, Transport, _httpx_transport, seed_cache
+from valor.identifiers import is_lei
+
+ROOT = Path(__file__).resolve().parent.parent
+GOLDEN_DIR = ROOT / "tests" / "golden" / "esef"
+_NAME = re.compile(r"[A-Z][A-Z0-9_]{1,30}")
+
+
+def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir: Path = GOLDEN_DIR,
+         min_interval: float = 1.0) -> int:
+    parser = argparse.ArgumentParser(prog="capture_esef")
+    parser.add_argument("name", help="the folder name, in capitals (INDITEX)")
+    parser.add_argument("lei")
+    parser.add_argument("--as-of", required=True, help="keep only what was added on or before this day")
+    parser.add_argument("--terms", required=True, help="the terms of use of the sources, as read today")
+    parser.add_argument("--max-mb", type=float, default=3.0)
+    args = parser.parse_args(argv)
+    if not _NAME.fullmatch(args.name) or not is_lei(args.lei):
+        print("capture_esef: NAME is capitals and digits, LEI a valid LEI", file=sys.stderr)
+        return 1
+    try:
+        date.fromisoformat(args.as_of)
+    except ValueError:
+        print(f"capture_esef: {args.as_of!r} is not a day as YYYY-MM-DD", file=sys.stderr)
+        return 1
+    bodies: dict[str, bytes] = {}
+    hashes: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        fetcher = CachedFetcher(Path(tmp), user_agent=USER_AGENT, transport=transport,
+                                min_interval=min_interval)
+        try:
+            client = EsefClient(fetcher)
+            items = []
+            url = URL_FILINGS.format(lei=args.lei)
+            while url:  # every page, as the client reads them
+                page = json.loads(fetcher.get(url).body)
+                items += page["data"]
+                url = absolute(page["links"]["next"]) if (page.get("links") or {}).get("next") else ""
+            bodies[URL_FILINGS.format(lei=args.lei)] = trim_filings(items, args.as_of)
+            rows = [r for r in client.filings(args.lei) if r.date_added[:10] <= args.as_of]
+            read = []
+            for row in rows:
+                if row.json_url:
+                    original = fetcher.get(absolute(row.json_url), max_age_days=None).body
+                    hashes.append(f"{row.filing_id} {hashlib.sha256(original).hexdigest()}")
+                    trimmed = trim_xbrl_json(original)
+                    before = read_report(original, filing_id=row.filing_id)
+                    after = read_report(trimmed, filing_id=row.filing_id)
+                    if (before.kind, before.fiscal_end, len(before.facts)) != (
+                            after.kind, after.fiscal_end, len(after.facts)):
+                        print(f"FINDING: trimming changes what the engine reads of {row.filing_id}",
+                              file=sys.stderr)
+                        return 1
+                    bodies[absolute(row.json_url)] = trimmed
+                    read.append((row, after))
+                if row.package_url:
+                    bodies[absolute(row.package_url)] = trim_package(
+                        fetcher.get(absolute(row.package_url), max_age_days=None).body)
+            chosen, ignored = choose_reports(read, args.lei)
+            if not chosen:
+                print("capture_esef: no consolidated report to freeze", file=sys.stderr)
+                return 1
+            newest = chosen[max(chosen)].row
+            if newest.report_url:
+                bodies[absolute(newest.report_url)] = trim_report(
+                    fetcher.get(absolute(newest.report_url), max_age_days=None).body)
+            for gleif in (URL_RECORD.format(lei=args.lei), URL_ISINS.format(lei=args.lei)):
+                bodies[gleif] = fetcher.get(gleif).body
+        except (FetchError, ClientError, ReportError, ValueError, KeyError, TypeError) as exc:
+            print(f"capture_esef: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+    size = sum(len(b) for b in bodies.values())
+    if size > args.max_mb * 1_000_000:
+        print(f"capture_esef: {size} bytes is over the budget of {args.max_mb} MB: nothing was written",
+              file=sys.stderr)
+        return 1
+    out = golden_dir / args.name / "cache"
+    if out.exists():
+        shutil.rmtree(out)
+    for url, body in sorted(bodies.items()):
+        seed_cache(out, url, body, args.as_of)
+    years = sorted(str(chosen[end].report.fiscal_year) for end in chosen)
+    (out.parent / "CAPTURED.txt").write_text(
+        f"{args.name} (LEI {args.lei}) captured {date.today().isoformat()} as of {args.as_of}: "
+        f"{size} bytes, {len(rows)} filing(s), fiscal years {', '.join(years)}, newest report text "
+        f"{newest.filing_id}, left out: {json.dumps(ignored, ensure_ascii=False)}\n"
+        f"terms as read: {args.terms}\n" + "".join(f"sha256 {h}\n" for h in hashes),
+        encoding="utf-8")
+    print(f"captured {args.name}: {size} bytes in {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_capture_esef.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `7 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-17`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '             if isinstance(v, dict) and "unit" in v.get("dimensions", {})}'
+new = '             if isinstance(v, dict)}'
+tests = ["tests/test_capture_esef.py"]
+note = "the block-tagged notes are frozen: fixtures many times larger"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '    kept = [i for i in items if str(i["attributes"]["date_added"])[:10] <= as_of]'
+new = '    kept = list(items)'
+tests = ["tests/test_capture_esef.py"]
+note = "a filing added after the capture day changes what the golden tests mean"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '    if size > args.max_mb * 1_000_000:'
+new = '    if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "a capture over the budget is written"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '    lines = html_to_text(body).splitlines()'
+new = '    lines = html_to_text(body).splitlines()[:3]'
+tests = ["tests/test_capture_esef.py"]
+note = "the frozen report loses part of the text a citation is checked against"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-17
+```
+
+Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/esef/fixtures.py tests/test_capture_esef.py tools/capture_esef.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(tools): trim and capture frozen ESEF fixtures" -m "$TRAILERS"
+```
+
+### Task 18: Las pruebas doradas ESEF (se saltan hasta la captura)
+
+Las pruebas del motor sobre datos reales congelados de Inditex, Diageo y Unilever (y los 20-F de Diageo y Unilever). Se escriben ahora, sin red, y se saltan mientras no estén los datos de la Task 21; con `VALOR_REQUIRE_ESEF_GOLDEN=1` un dato que falta falla. Afirman lo que la decisión 0002 vio en vivo (años, cierres verdaderos, moneda, cuatro ingresos) y lo que debe valer para cualquier empresa (un informe por año, la identidad del balance, las anclas, nada comparado entre monedas), más las cifras comprobadas a mano en `tests/golden/esef/SOURCES.md`, que rellena quien capture.
+
+Decisiones fuera de la spec:
+
+1. **Una variable aparte, `VALOR_REQUIRE_ESEF_GOLDEN`**, para que la puerta de siempre (`VALOR_REQUIRE_GOLDEN=1`) no falle antes de la captura; tras la Task 21 la puerta usa las dos.
+2. **Ninguna cifra escrita de memoria**: los ingresos son los que la decisión 0002 midió en los propios informes (Inditex 38.632 y 39.864 M EUR, Diageo 27.762 M USD, Unilever 52.479 y 50.503 M EUR); el resto lo comprueba una persona contra el informe publicado, con su página y su fila, y una diferencia es un hallazgo (la regla 15 del Plan 1).
+3. **Lo que la decisión 0002 no estableció no se afirma**: si el registro no da paquetes, las anclas solo tienen que decir por qué; si el 20-F de Diageo está en otra moneda, el contraste solo tiene que decirlo.
+4. **Sin filas de mutación aquí**: estas pruebas se saltan sin datos; las suyas llegan con la Task 21.
+
+**Files:**
+- Create: `tests/golden/esef/SOURCES.md`, `tests/test_esef_golden.py`
+
+**Interfaces:**
+- Consumes: `fetch_esef` (Task 11), `fetch_sec(..., ifrs_mapping)` (Task 12), `merge` (Task 13), `load_ifrs`, `load_us_gaap`, `SecClient`, `Store`.
+- Produces: `tests/test_esef_golden.py` (`COMPANIES`, `MIN_CHECKED`, `checked`), `tests/golden/esef/SOURCES.md`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (12 funciones de prueba nuevas)
+
+Fichero `tests/golden/esef/SOURCES.md`:
+
+````markdown
+# ESEF golden sources
+
+Every figure the ESEF golden tests assert (`tests/test_esef_golden.py`), checked by hand once against
+the company's published annual report (the PDF on its investor-relations site or the national
+officially appointed mechanism), with the page and the printed row it was read in. Filled in by the
+person who ran the capture (Plan 5, Task 21); a row is never edited to make the engine pass: a
+difference is a finding. Values in millions of the reporting currency, as printed (a cost or an
+outflow with its sign as the engine stores it: negative for a payment).
+
+| Company | Line | FY | Value | Report | Page | Printed row |
+|---|---|---|---|---|---|---|
+````
+
+Fichero `tests/test_esef_golden.py`:
+
+````python
+"""The engine on frozen real ESEF data (spec, «Testing»: «Raw SEC and ESEF responses for 4-5 known
+companies ... normalised lines asserted against their published statements, checked by hand once and
+recorded in the test»). Inditex (Spain, ESEF, year to 31 January, language twins), Diageo (UK, UKSEF,
+year to 30 June, reports in USD, a 20-F at the SEC) and Unilever (UK and Netherlands, jurisdiction
+twins, an API period end that is a filing date, a 20-F at the SEC that shows the IFRS 16 adoption).
+
+The fixtures are captured once with the network (Plan 5, Task 21, `tools/capture_esef.py` and
+`tools/capture_golden.py`); without them every test here is skipped, and with
+``VALOR_REQUIRE_ESEF_GOLDEN=1`` a missing fixture fails. What is asserted: what decision 0002 saw live
+(the years, the true period ends, the currency, four revenues) and what must hold for any company (one
+report a year, the balance identity, the anchors of the extensions, no comparison across currencies);
+the hand-checked figures of ``tests/golden/esef/SOURCES.md``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from valor.chart import load_ifrs, load_us_gaap
+from valor.esef.client import EsefClient
+from valor.esef.pipeline import fetch_esef
+from valor.http import CachedFetcher
+from valor.model import Source, Status
+from valor.pipeline import fetch_sec
+from valor.precedence import merge
+from valor.sec.client import SecClient
+from valor.store import Store
+
+GOLDEN = Path(__file__).parent / "golden"
+SOURCES = GOLDEN / "esef" / "SOURCES.md"
+M = Decimal(10**6)
+MIN_CHECKED = 8  # hand-checked figures per company once the fixtures are there
+# What decision 0002 observed on filings.xbrl.org (2026-10-21): fiscal year -> true period end, and
+# the revenue the reports tag (millions).
+COMPANIES = {
+    "INDITEX": {"lei": "549300TTCXZOGZM2EY83", "currency": "EUR", "sec": None,
+                "ends": {y: f"{y + 1}-01-31" for y in range(2020, 2026)},
+                "revenue": {2024: "38632", 2025: "39864"}},
+    "DIAGEO": {"lei": "213800ZVIELEA55JMJ32", "currency": "USD", "sec": "DEO",
+               "ends": {y: f"{y}-06-30" for y in range(2022, 2027)}, "revenue": {2026: "27762"}},
+    "UNILEVER": {"lei": "549300MKFYEKVRWML317", "currency": "EUR", "sec": "UL",
+                 "ends": {y: f"{y}-12-31" for y in range(2021, 2026)},
+                 "revenue": {2024: "52479", 2025: "50503"}},
+}
+
+
+def _cache(name: str) -> Path:
+    cache = GOLDEN / "esef" / name / "cache"
+    if not cache.is_dir():
+        message = f"no frozen ESEF fixture for {name}: Plan 5, Task 21 (tools/capture_esef.py)"
+        if os.environ.get("VALOR_REQUIRE_ESEF_GOLDEN") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    return cache
+
+
+class World:
+    def __init__(self, name: str, root: Path):
+        self.spec = COMPANIES[name]
+        shutil.copytree(_cache(name), root / "cache")
+        if self.spec["sec"] and (GOLDEN / self.spec["sec"] / "cache").is_dir():
+            shutil.copytree(GOLDEN / self.spec["sec"] / "cache", root / "cache", dirs_exist_ok=True)
+        self.fetcher = CachedFetcher(root / "cache", offline=True)
+        self.store = Store(root / "valor.sqlite")
+        self.chart, self.ifrs = load_ifrs()
+        self.report = fetch_esef(self.store, EsefClient(self.fetcher), self.fetcher, root / "docs",
+                                 self.chart, self.ifrs, self.spec["lei"], name=name,
+                                 fetched_on=date(2026, 10, 31))
+        self.company = self.store.company(self.spec["lei"])
+        self.facts = {(f.line_item, f.fiscal_year): f for f in self.store.facts(self.company.company_id)}
+
+
+@pytest.fixture(scope="module", params=sorted(COMPANIES))
+def world(request, tmp_path_factory):
+    return World(request.param, tmp_path_factory.mktemp(request.param.lower()))
+
+
+def test_the_years_are_labelled_from_the_true_period_end(world):
+    for year, end in world.spec["ends"].items():
+        assert world.report.reports[str(year)]["period_end"] == end, (year, world.report.reports)
+
+
+def test_the_reporting_currency_is_read_from_the_facts(world):
+    assert world.company.currency == world.spec["currency"]
+
+
+def test_the_revenue_decision_0002_saw_is_the_engines(world):
+    for year, millions in world.spec["revenue"].items():
+        revenue = world.facts[("revenue", year)]
+        assert (revenue.status, revenue.value) == (Status.OFFICIAL, Decimal(millions) * M), (year, revenue)
+        assert revenue.source == Source.ESEF_XBRL and revenue.concept == "ifrs-full:Revenue"
+
+
+def test_every_year_has_its_revenue_and_assets_or_says_why(world):
+    for year in world.spec["ends"]:
+        for line in ("revenue", "total_assets"):
+            f = world.facts[(line, year)]
+            assert f.value is not None or (f.reason or "").startswith("other_currency:"), (line, year, f)
+
+
+def test_the_balance_identity_holds_in_every_year_with_a_balance_sheet(world):
+    passed = set(world.company.detail["integrity_passed"].get("bs_balance", []))
+    with_balance = {y for y in world.spec["ends"] if world.facts[("total_assets", y)].value is not None}
+    failed = [r for r in world.company.detail["integrity"] if r["identity"] == "bs_balance"]
+    assert with_balance <= passed, failed
+
+
+def test_one_report_a_year_and_the_twins_agree_or_are_conflicts(world):
+    conflicts = sum(1 for f in world.facts.values() if f.reason == "conflict:twins")
+    disagreements = sum(r["disagreements"] for r in world.report.reports.values())
+    assert (conflicts == 0) == (disagreements == 0)
+    assert all(not i["why"].startswith("other_entity") for i in world.report.ignored)
+
+
+def test_every_unmapped_extension_carries_its_evidence_and_the_anchors_are_read(world):
+    gaps = world.store.gaps(world.company.company_id)
+    assert gaps and all(set(g["detail"]) == {"label", "definition", "anchors"} for g in gaps)
+    packages = {k: v for k, v in world.report.extension_scan.items() if k.endswith(":package")}
+    if any(v == "ok" for v in packages.values()):  # a register without packages says so, per report
+        assert any(g["detail"]["anchors"] for g in gaps)
+        assert all(a["concept"].startswith("ifrs-full:") for g in gaps for a in g["detail"]["anchors"])
+    else:
+        assert all(v.startswith("source_unavailable:") for v in packages.values())
+
+
+def test_the_newest_report_is_stored_for_citations(world):
+    docs = world.store.documents(world.company.company_id, kind="esef_report")
+    newest = world.report.reports[str(max(world.spec["ends"]))]["filing"]
+    assert newest in {d.accession for d in docs}
+
+
+def test_the_20f_cross_check_compares_only_in_one_currency(world, tmp_path):
+    ticker = world.spec["sec"]
+    if ticker is None or not (GOLDEN / ticker / "cache").is_dir():
+        pytest.skip("no SEC fixture for this company")
+    chart, us = load_us_gaap()
+    sec = fetch_sec(world.store, SecClient(world.fetcher), world.fetcher, tmp_path / "docs", chart, us,
+                    _cik(world.fetcher, ticker), ifrs_mapping=world.ifrs)
+    theirs = world.store.facts(sec.company_id, source=Source.SEC_XBRL)
+    mine = world.store.facts(world.company.company_id, source=Source.ESEF_XBRL)
+    _, summary = merge(mine, theirs)
+    if summary["compared_years"]:
+        assert [c for c in summary["conflicts"] if c["line_item"] in ("revenue", "total_assets")] == []
+    else:
+        assert any(e["why"] == "another currency" for e in summary["not_compared"])
+
+
+def test_unilevers_20f_shows_the_ifrs_16_adoption_in_2019(tmp_path):
+    if not (GOLDEN / "UL" / "cache").is_dir():
+        pytest.skip("no SEC fixture for Unilever")
+    shutil.copytree(GOLDEN / "UL" / "cache", tmp_path / "cache")
+    fetcher = CachedFetcher(tmp_path / "cache", offline=True)
+    store = Store(tmp_path / "v.sqlite")
+    chart, us = load_us_gaap()
+    fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, us, _cik(fetcher, "UL"),
+              ifrs_mapping=load_ifrs()[1])
+    company = store.company("UL")
+    assert company.accounting_standard == "ifrs-full"
+    assert [(e["id"], e["first_fiscal_year"]) for e in company.detail["basis_events"]] == [("ifrs16", 2019)]
+
+
+def _cik(fetcher: CachedFetcher, ticker: str) -> str:
+    [match] = [c for c in SecClient(fetcher).candidates(ticker) if ticker in c.tickers]
+    return match.cik
+
+
+ROW = re.compile(r"^\| (?P<company>[A-Z]+) \| (?P<line>[a-z_]+) \| (?P<fy>\d{4}) \| (?P<value>-?[\d.]+) \|")
+
+
+def checked() -> dict[str, list[tuple[str, int, Decimal]]]:
+    out: dict[str, list[tuple[str, int, Decimal]]] = {}
+    for line in SOURCES.read_text(encoding="utf-8").splitlines():
+        m = ROW.match(line)
+        if m:
+            out.setdefault(m["company"], []).append((m["line"], int(m["fy"]), Decimal(m["value"])))
+    return out
+
+
+def test_the_hand_checked_figures_are_the_engines(world):
+    name = next(k for k, v in COMPANIES.items() if v is world.spec)
+    rows = checked().get(name, [])
+    if os.environ.get("VALOR_REQUIRE_ESEF_GOLDEN") == "1":
+        assert len(rows) >= MIN_CHECKED, f"{name}: fill tests/golden/esef/SOURCES.md (Plan 5, Task 21)"
+    for line, year, millions in rows:
+        f = world.facts[(line, year)]
+        assert f.value == millions * M, (line, year, f.value, f.reason)
+
+
+def test_the_sources_file_reads_its_rows():
+    text = "| INDITEX | revenue | 2025 | 39864 | x | 12 | Ventas |\n| a | b |\n"
+    assert [ROW.match(t) is not None for t in text.splitlines()] == [True, False]
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_golden.py
+```
+
+Esperado: `1 passed, 31 skipped`.
+
+- [ ] **Step 3: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_golden.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `1 passed, 31 skipped`; `ruff` sin salida.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add tests/golden/esef/SOURCES.md tests/test_esef_golden.py
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "test(esef): golden tests on frozen ESEF data, skipped until the capture" -m "$TRAILERS"
+```
+
+### Task 19: La skill aprende las empresas ESEF: `SKILL.md`, el contrato y la guía de investigación
+
+La skill solo nombra lo que `contract.toml` lista, y una prueba compara el contrato con la CLI real. Esta tarea enseña a la skill el camino europeo: `find` por ISIN o LEI, `fetch` por LEI con `--ticker`, `--isin`, `--sec` y `--primary`, los campos nuevos (`reports`, `ignored`, `cross_check`), el hueco `note_only`, las anclas como prueba de una override, las lecturas `ifrs15`/`ifrs9`, la cotización a mano de una acción europea y el OAM nacional cuando el registro no tiene a la empresa; y la guía de investigación sustituye «come with Plan 5» por las fuentes europeas (informe financiero anual, gobierno corporativo y retribuciones, operaciones de directivos del artículo 19 del MAR, participaciones significativas).
+
+Decisiones fuera de la spec:
+
+1. **El contrato se prueba también sobre una empresa ESEF**: la prueba del contrato corre `find`, `fetch --sec` y `gaps` sobre el mundo inventado de las Tasks 11 y 14, para que cada campo que la skill lee exista en una respuesta real.
+2. **La versión del contrato pasa a `2026.5`.**
+3. **La plantilla ya pega `identity`** (Task 16); aquí no cambia.
+
+**Files:**
+- Modify: `plugin/skills/value-analyst/SKILL.md`, `plugin/skills/value-analyst/contract.toml`, `plugin/skills/value-analyst/references/research.md`, `tests/test_skill_contract.py`, `tests/test_skill_template.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `plugin/skills/value-analyst/SKILL.md`, `contract.toml`, `references/research.md`; `tests/test_skill_contract.py` (`answers`, `ask`), `tests/test_skill_template.py`; el mundo de `tests/esef_support.py`.
+- Produces: la skill y su contrato para ESEF.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (0 funciones de prueba nuevas)
+
+En `tests/test_skill_contract.py`, sustituye:
+
+````python
+        assert code == 0, (name, got[name])
+    text = data / "documents" / "policy.txt"
+````
+
+por:
+
+````python
+        assert code == 0, (name, got[name])
+    # an ESEF company with its 20-F (Plan 5), invented and frozen offline: the fields of its answers
+    from esef_support import LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed_gleif
+
+    from factories import facts_payload, seed_sec, seed_tickers
+    seed_esef_world(data / "cache")
+    seed_gleif(data / "cache")
+    seed_tickers(data / "cache", [(SEC_CIK, "EJM", "Ejemplo Industrial SA")])
+    seed_sec(data / "cache", cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM", sic="2300",
+             facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", sec_20f_rows()), filings=[])
+    for name, argv in {"find (esef)": ("find", LEI),
+                       "fetch (esef)": ("fetch", LEI, "--sec", "EJM", "--ticker", "EJM"),
+                       "gaps (esef)": ("gaps", LEI)}.items():
+        code, got[name] = ask(data, *argv)
+        assert code == 0, (name, got[name])
+    text = data / "documents" / "policy.txt"
+````
+
+En `tests/test_skill_template.py`, sustituye:
+
+````python
+        "US filers", "DEF 14A", "Form 4", "come with Plan 5",
+````
+
+por:
+
+````python
+        "US filers", "DEF 14A", "Form 4", "officially appointed mechanism", "article 19",
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_skill_contract.py tests/test_skill_template.py
+```
+
+Esperado: `1 failed, 23 passed`; el primer error: `AssertionError: officially appointed mechanism`.
+
+- [ ] **Step 3: Implementar**
+
+En `plugin/skills/value-analyst/SKILL.md`, sustituye:
+
+````markdown
+1. **Resolve the company.** `valor find <name|ticker>` answers with exit code 0 whatever it finds. Read
+   `total`, `ambiguous` and `candidates`.
+   - If `total` is 0, nothing matched: tell Josemi and ask for another name or the ticker. Never guess.
+   - If `ambiguous` is true, show Josemi the `candidates[].name` and `candidates[].tickers` and ask. Never
+     choose. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
+   - Once Josemi has chosen, run `valor find <TICKER>` of the chosen one: with three candidates or fewer,
+     `candidates[].in_scope` comes. If it is false, or `fetch` answers `out_of_scope` (exit code 3), stop
+     and say why: financial companies are out of phase 1.
+2. **Fetch twelve years.** `valor fetch <TICKER> --years 12`. Read these fields of its answer, and do
+   with each what is said:
+````
+
+por:
+
+````markdown
+1. **Resolve the company.** `valor find <name|ticker|ISIN|LEI>` looks in the SEC and in the ESEF register
+   (filings.xbrl.org; an ISIN through GLEIF) and answers with exit code 0 whatever it finds (a register
+   that cannot be asked is said, never skipped). Read `total`, `ambiguous` and `candidates`; each candidate says
+   its `candidates[].source`: an SEC registrant has `candidates[].cik`, an ESEF filer `candidates[].lei` and
+   `candidates[].esef_filings`.
+   - If `total` is 0, nothing matched: tell Josemi and ask for another name, the ticker or the ISIN. Never
+     guess. If the answer has `esef_search` or `gleif`, that register could not be asked: say so.
+   - An ESEF candidate whose `candidates[].reason` is `source_unavailable:not_indexed` has no report in the
+     register: the annual reports are at the national officially appointed mechanism (CNMV, AMF, the FCA's
+     National Storage Mechanism, AFM, Consob, the Unternehmensregister); importing them as PDF is a later
+     plan: tell Josemi and stop.
+   - If `ambiguous` is true, show Josemi the `candidates[].name` with their `candidates[].tickers` or their
+     LEI and ask. Never choose. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
+     A European company with a 20-F is often both: an SEC candidate and an ESEF one with the same name.
+   - Once Josemi has chosen an SEC registrant, run `valor find <TICKER>` of the chosen one: with three
+     candidates or fewer, `candidates[].in_scope` comes. If it is false, or `fetch` answers
+     `out_of_scope` (exit code 3), stop and say why: financial companies are out of phase 1 (for an ESEF
+     filer `fetch` says it from the bank, insurer or property elements of its own statements).
+2. **Fetch twelve years.** `valor fetch <TICKER> --years 12` for an SEC registrant. For an ESEF filer
+   `valor fetch <LEI> --years 12 --ticker <exchange ticker>` (by its LEI or one of its ISINs, never by a
+   ticker; `--ticker` only names the note, `--isin` records the ISIN of the share and GLEIF must link it to
+   the LEI, else `isin_not_of_lei`). If the same company files a 20-F, add `--sec <TICKER>`: the 20-F is the
+   cross-check of the ESEF years and gives the years before them; the primary source is the ESEF report of
+   the home listing unless the primary listing is in the US (`--primary sec`, and the Ficha says why). An
+   ESEF answer also has `reports` (the report used for each fiscal year, its twins and how many figures
+   they disagree on: each such figure is a conflict), `ignored` (parent-only or untagged reports, never
+   used) and, with `--sec`, `cross_check`: `cross_check.summary.conflicts` are figures the two sources give
+   differently (each is «—» in the tables with both values: say it in «Lo que no sé»),
+   `cross_check.summary.cross_check_years` the years only the 20-F gives, and
+   `cross_check.summary.not_compared` what could not be compared (another currency is never converted).
+   `not_indexed` is the register without the company: as in step 1. Read these fields of either answer,
+   and do with each what is said:
+````
+
+En `plugin/skills/value-analyst/SKILL.md`, sustituye:
+
+````markdown
+     it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.
+````
+
+por:
+
+````markdown
+     it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.
+     An ESEF extension brings them in `unmapped_extensions[].detail.label` and
+     `unmapped_extensions[].detail.definition`, with its `unmapped_extensions[].detail.anchors` (each an IFRS
+     element in `unmapped_extensions[].detail.anchors[].concept` and its `unmapped_extensions[].detail.anchors[].relation`,
+     `narrower_than` when the extension is a part of it): the anchor is evidence for the override, never the
+     reason alone; the label and the definition must say it is the line on the same basis (a «net sales»
+     narrower than `ifrs-full:Revenue` is revenue on another basis: `valor override ... --semantic`).
+   - In ESEF years a line the report gives only in its notes is `note_only` (the notes are text, not
+     figures): it is not a gap you can close with an override; say in «Lo que no sé» which lines and why.
+````
+
+En `plugin/skills/value-analyst/SKILL.md`, sustituye:
+
+````markdown
+     say the method; the filing must be the one of the adoption year or the next. A refusal is one of
+     `reading_quote_standard`, `reading_quote_method`, `reading_filing_year`, `reading_unknown_document`,
+     `reading_exists`, `citation_quote_not_found`, `citation_quote_elsewhere` or `citation_quote_too_short`:
+     fix what it says, never loosen the quotation to make it pass.
+````
+
+por:
+
+````markdown
+     say the method; the filing must be the one of the adoption year or the next. An IFRS filer reads IFRS 15
+     and IFRS 9 instead, the same way, with ifrs15 or ifrs9 in place of asc606 (the quotation names IFRS 15
+     or IFRS 9 and the method in the filer's words; IFRS 16 needs no reading: the tags show it). A
+     refusal is one of `reading_quote_standard`, `reading_quote_method`, `reading_filing_year`,
+     `reading_unknown_document`, `reading_exists`, `reading_wrong_standard` (the event is not of the
+     company's standard), `citation_quote_not_found`, `citation_quote_elsewhere` or
+     `citation_quote_too_short`: fix what it says, never loosen the quotation to make it pass.
+````
+
+En `plugin/skills/value-analyst/SKILL.md`, sustituye:
+
+````markdown
+   - Any other value: stop and tell Josemi.
+````
+
+por:
+
+````markdown
+   - Any other value: stop and tell Josemi.
+
+   Alpha Vantage gives only US symbols: for an ESEF filer expect `single_source` or `unavailable` and give
+   the close of its home exchange as above, in its currency (`--currency EUR`, `GBP`; never pence).
+````
+
+En `plugin/skills/value-analyst/contract.toml`, sustituye:
+
+````toml
+version = "2026.2"
+
+[commands.find]
+reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope"]
+errors = []  # find never fails: no match is `total` 0
+
+[commands.fetch]
+reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes"]
+````
+
+por:
+
+````toml
+version = "2026.5"
+
+[commands.find]
+reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope", "candidates.source", "candidates.lei", "candidates.esef_filings", "candidates.reason"]
+optional_reads = ["esef_search", "gleif"]  # a register that could not be asked
+errors = []  # no match is `total` 0; a register that cannot be read is the generic `fetch` of main
+
+[commands.fetch]
+reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes", "reports", "ignored", "cross_check", "cross_check.summary.conflicts", "cross_check.summary.cross_check_years", "cross_check.summary.not_compared"]
+````
+
+En `plugin/skills/value-analyst/contract.toml`, sustituye:
+
+````toml
+reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent"]
+````
+
+por:
+
+````toml
+reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation"]
+````
+
+En `plugin/skills/value-analyst/contract.toml`, sustituye:
+
+````toml
+engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where"]
+````
+
+por:
+
+````toml
+engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where", "note_only", "narrower_than"]
+````
+
+En `plugin/skills/value-analyst/references/research.md`, sustituye:
+
+````markdown
+This plan analyses US filers (SEC). Their sources are the 10-K (Items 1, 1A, 7 and the segment note), the
+auditor's report, the proxy statement (DEF 14A) for pay, ownership and related parties, and Form 4 for
+insider trades. Sources for companies outside the US (annual reports of a national register, the
+remuneration report, national registers of managers' transactions) come with Plan 5.
+````
+
+por:
+
+````markdown
+For US filers (SEC) the sources are the 10-K (Items 1, 1A, 7 and the segment note), the auditor's report,
+the proxy statement (DEF 14A) for pay, ownership and related parties, and Form 4 for insider trades.
+
+For a company outside the US (ESEF/UKSEF) the stored ESEF report is the annual financial report itself:
+the management report, the consolidated statements with their notes and the auditor's report. Cite it by
+its filing id and the heading: `«...» [cita: <filing id>, Note 2 - Accounting policies]`. Beside it read
+the corporate governance and remuneration reports (often separate documents at the national officially
+appointed mechanism: CNMV, AMF, the FCA's National Storage Mechanism, AFM, Consob, the
+Unternehmensregister), the notifications of managers' transactions (Market Abuse Regulation, article 19:
+CNMV «operaciones de directivos», AMF BDIF, FCA RNS) and of major holdings, all tier A once stored with
+`valor snapshot`. A 20-F at the SEC, when the company files one, is a filing too.
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_skill_contract.py tests/test_skill_template.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `24 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-19`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"candidates.source", "candidates.lei", '
+new = '"candidates.source", '
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads the LEI of a candidate the contract does not list"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'the same company files a 20-F, add `--sec <TICKER>`:'
+new = 'the same company files a 20-F, add `--cross-check <TICKER>`:'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill passes an option fetch does not have"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"cross_check", "cross_check.summary.conflicts",'
+new = '"cross_check", "cross_check.summary.conflictos",'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract reads a field of the cross-check that fetch does not give"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''Beside it read
+the corporate governance and remuneration reports (often separate documents at the national officially
+appointed mechanism:'''
+new = '''Beside it read
+the corporate governance and remuneration reports (often separate documents at the national
+register:'''
+tests = ["tests/test_skill_template.py"]
+note = "the research guide no longer sends the skill to the officially appointed mechanism"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-19
+```
+
+Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add plugin/skills/value-analyst/SKILL.md plugin/skills/value-analyst/contract.toml plugin/skills/value-analyst/references/research.md tests/test_skill_contract.py tests/test_skill_template.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(skill): ESEF companies in the workflow, the contract and the research guide" -m "$TRAILERS"
+```
+
+### Task 20: Documentación: la decisión 0010 y el README
+
+La decisión que el plan toma, escrita donde la busca quien venga después (el número 0009 queda para el primer análisis real de EE. UU., Task 18 del Plan 4), y el README al día: qué hace el Plan 5, cómo se capturan los datos ESEF y sus límites conocidos.
+
+**Files:**
+- Create: `docs/decisions/0010-esef-ifrs.md`
+- Modify: `README.md`
+
+**Interfaces:**
+- Consumes: todo el plan.
+- Produces: `docs/decisions/0010-esef-ifrs.md`; `README.md`.
+
+- [ ] **Step 1: Implementar**
+
+En `README.md`, sustituye:
+
+````markdown
+(`python tools/verify_golden_sources.py`).
+````
+
+por:
+
+````markdown
+(`python tools/verify_golden_sources.py`). ESEF: `python tools/capture_esef.py INDITEX <LEI> --as-of
+<day> --terms "<terms as read>"`; the ESEF golden tests skip without their fixtures, and
+`VALOR_REQUIRE_ESEF_GOLDEN=1` makes a missing one fail; their hand-checked figures are in
+`tests/golden/esef/SOURCES.md`.
+
+Known limits of plan 5: a line given only in the notes of an ESEF report is `note_only` (the PDF import of
+plan 6 may read it); an ESEF company has no cover share count, so its market capitalisation is missing
+until plan 7; quotes of European shares are given by hand; standard IFRS concepts that no line maps are
+not listed as gaps (only extensions are); the IFRS candidate names were written from the IFRS taxonomy and
+are proved on the frozen data of Task 21.
+````
+
+En `README.md`, sustituye:
+
+````markdown
+and the network. Plan 5: ESEF/UKSEF, the IFRS mapping, GLEIF/ISIN,
+source precedence, non-SEC financial detection. Plan 6: PDF import (including carve-out years) and
+````
+
+por:
+
+````markdown
+and the network. Plan 5 is done (engine and skill): ESEF/UKSEF from filings.xbrl.org (`valor find`
+and `valor fetch` by LEI or ISIN), the IFRS mapping (also for SEC 20-F filers), GLEIF, a 20-F as the
+cross-check of an ESEF company (`--sec`, `--primary`), IFRS 16 from the tags and IFRS 15/9 as readings,
+financial companies told by their own statements, and the Ficha's `identity` table; see
+`docs/decisions/0010-esef-ifrs.md`. Its frozen real data are its Task 21, on a machine with the
+network. Plan 6: PDF import (including carve-out years) and
+````
+
+Fichero `docs/decisions/0010-esef-ifrs.md`:
+
+````markdown
+# 0010 — ESEF/UKSEF and IFRS: the register, the mapping, two sources, the frozen data
+
+Date: 2026-10-31 (Plan 5). Number 0009 is kept for the first real US analysis (Plan 4, Task 18).
+
+## Question
+
+How does the engine read companies outside the SEC (spec: «ESEF / UKSEF. The filings.xbrl.org API,
+reports in xBRL-JSON») and SEC filers that report under IFRS, with the same guarantees as for US GAAP:
+every figure traceable to its fact and document, missing rather than invented?
+
+## Decision
+
+- **One report per fiscal year** from filings.xbrl.org (`valor.esef`): the year is the report's own
+  (the latest end among durations of 300 days or more, decision 0002), labelled minus one when it ends in
+  January to March; the highest re-submission number wins, then the latest upload; the other filings of
+  the year are twins compared on every `ifrs-full` figure (as `Decimal`), and a disagreement is a conflict
+  with both values. A report that tags no balance sheet is parent-only or untagged and is left out, said.
+  An ESEF report ranks by its fiscal end (`RawFact.filed`), never by its upload day: a language version
+  added years later must not supersede the comparatives of later reports.
+- **The IFRS mapping is a second table on the same chart** (`mapping_ifrs.toml`, version 2026.5), used
+  for ESEF and for SEC 20-F filers (no longer out of scope). The chart (2026.3) and the US GAAP table do
+  not change: no US company needs fetching again.
+- **Lines given only in the notes are `note_only` in ESEF years**, never `not_tagged`: some metrics read
+  an untagged line as zero, and a depreciation or a lease interest in a note is not zero.
+- **A year presented in another currency is `other_currency:<units>`**, never `not_tagged`, and is never
+  converted.
+- **Extensions keep their evidence**: label, definition and the IFRS anchor of the report package
+  (`wider-narrower` arcs), stored with the gap (store migration 4). The anchor is never applied.
+- **Two sources** (an ESEF report and a 20-F): the primary is the ESEF report of the home listing unless
+  `--primary sec`; a year is taken whole from one source; the primary's years are cross-checked line by
+  line (beyond rounding a conflict with both values); the years only the 20-F has are taken in the same
+  currency only. The 20-F's basis events reach the analysis.
+- **IFRS 16 from the tags** (the first balance sheet with a right-of-use asset or an IFRS 16 lease
+  liability after one without); **IFRS 15 and IFRS 9 are readings** (`valor basis-reading ifrs15|ifrs9`);
+  an IFRS filer reads no ASC 606. The tables of an IFRS filer carry the IFRS notes, never the ASC 606 one.
+- **An IFRS 16 lessee that does not tag its lease principal has an unknown FCF**, not a rent-free one.
+- **Financial companies outside the SEC** are told by the bank, insurer and property elements of their
+  own statements (`data/financial_concepts.toml`); vouchers and client funds are not among them.
+- **GLEIF** resolves an ISIN to its LEI and names an LEI; an ISIN given for an LEI must be one GLEIF links
+  to it. The Ficha's engine table `identity` gives the standard, LEI, ISIN, CIK, the sources and their
+  comparison.
+- **filings.xbrl.org and GLEIF get their own User-Agent**, never the SEC contact address.
+
+## Frozen data
+
+`tools/capture_esef.py` freezes, once and with the network (Plan 5, Task 21), Inditex, Diageo and
+Unilever from filings.xbrl.org and GLEIF, and `tools/capture_golden.py` the 20-Fs of Diageo (DEO) and
+Unilever (UL) from the SEC. The text facts of the xBRL-JSON, the reports inside the packages and the
+layout of the XHTML are dropped; the budget is 3 MB a company. The terms of use of each source, as read on
+the day, are written in each `CAPTURED.txt`. The figures the golden tests assert are checked by hand
+against the published annual reports in `tests/golden/esef/SOURCES.md`.
+
+## Changes in later plans
+
+- Plan 6 (PDF): the note-only lines of ESEF years and the years before ESEF come from the PDF annual
+  report through its checks; check 3 (ESEF overlap) reads the comparative of the first ESEF report.
+- Plan 7: Pluxee by this path (its fixtures are captured there, never here); the shares outstanding and the
+  quote of a European share (no cover count in ESEF; Alpha Vantage gives US symbols only).
+- The scan of the XBRL instance of SEC filings before inline XBRL stays a gap (`no_inline_xbrl`).
+````
+
+- [ ] **Step 2: Comprobar**
+
+```bash
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: sin salida.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add README.md docs/decisions/0010-esef-ifrs.md
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "docs: decision 0010 (ESEF/UKSEF and IFRS) and the README" -m "$TRAILERS"
+```
+
