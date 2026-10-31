@@ -444,3 +444,25 @@ def test_a_figure_in_words_added_after_the_interrogation_is_refused_by_check_not
     found = [f["code"] for f in json.loads(capsys.readouterr().out)["findings"]]
     assert found == ["number_in_words", "number_in_words"]
     assert "note_not_checked" in codes(note, run, capsys)
+
+
+@pytest.mark.parametrize("phrase", [
+    "A este precio Apple está claramente infravalorada y es una oportunidad de compra.",
+    "La acción está sobrevalorada.", "Cotiza con un margen de seguridad amplio: cómprala.",
+    "Hay margen de seguridad suficiente para entrar.", "Una clara oportunidad de compra.",
+    "Yo la compraría.", "A buying opportunity.", "The stock is undervalued.",
+    "It trades with a wide margin of safety.", "Apple está infravalorado."])
+def test_the_words_of_a_verdict_the_skill_forbids_are_not_deliverable(analysis, phrase):
+    """Final review m1: «infravalorada», «oportunidad de compra», a margin of safety as a reason to buy."""
+    gap = template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1))
+    assert gap and set(gap) == {"verdict_in_note"}, phrase
+
+
+@pytest.mark.parametrize("phrase", [
+    "Graham pide un margen de seguridad: el motor no lo calcula y esta nota no lo da.",
+    "El margen de seguridad es un concepto de Graham que esta nota no aplica.",
+    "La compraría quien la entienda, dice el informe «la compraría de nuevo».",
+    "Los activos infravalorados en el balance no se ven.",
+    "La empresa vio una oportunidad de adquisición."])
+def test_innocent_uses_of_the_words_of_a_verdict_stay_free(analysis, phrase):
+    assert template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1)) == [], phrase

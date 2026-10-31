@@ -15208,3 +15208,27 @@ old = '        if forced_anchor(case) not in note.read_text(encoding="utf-8"):'
 new = '        if False:'
 tests = ["tests/test_eval_interrogation.py"]
 note = "final review I-6: a decoy anchored to a text the note lacks is prepared"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    r"|oportunidad\s+de\s+compra|yo\s+(?:la|lo|las|los)\s+comprar[íi]a"'
+new = '    r"|yo\s+(?:la|lo|las|los)\s+comprar[íi]a"'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m1: «una oportunidad de compra» is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    r"|(?:con|hay|ofrecen?|tienen?|da)\s+(?:un\s+)?(?:\w+\s+)?margen\s+de\s+seguridad"'
+new = '    r"|margen\s+de\s+seguridad"'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m1: the margin of safety named as a concept is taken for a verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    r"|(?:est[aá]n?|parecen?|cotizan?|siguen?|quedan?)\s+(?:\w+\s+){0,2}?(?:infra|sobre)valorad[ao]s?"'
+new = '    r"|(?:infra|sobre)valorad[ao]s?"'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m1: assets undervalued in the balance sheet are taken for a verdict"

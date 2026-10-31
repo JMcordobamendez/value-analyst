@@ -147,8 +147,10 @@ identificado» and does not fail), no external URL without a snapshot, `check.js
 engine's tables is not content, so a judgement, a citation, a heading or the line of no verdict written in
 one is missing. Two further gates came out of the reviews:
 
-- `verdict_in_note`: a closed list of Spanish and English phrases of a recommendation or a price target
-  (buy, sell, hold…) is a finding, outside tables, quotations and the template's own disclaimer;
+- `verdict_in_note`: a closed list of Spanish and English phrases of a recommendation (buy, sell, hold…),
+  a price target, a valuation verdict («infravalorada», «oportunidad de compra») or a margin of safety
+  offered as a reason to buy (the concept named, as in «Graham pide un margen de seguridad», stays free) is
+  a finding, outside tables, quotations and the template's own disclaimer;
 - the **re-check of the interrogation record**: `check-delivery` runs the record check on the note as it
   is now, on `<note>.audited.md` and on the run, so a note edited after the interrogation, or a missing or
   altered audited copy (its own codes), does not pass. All findings are reported together.
