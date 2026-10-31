@@ -23,6 +23,7 @@ import re
 import shutil
 import sys
 import tempfile
+import zipfile
 from datetime import date
 from pathlib import Path
 
@@ -55,11 +56,13 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
               "or as the placeholder", file=sys.stderr)
         return 1
     try:
-        date.fromisoformat(args.as_of)
+        if date.fromisoformat(args.as_of).isoformat() != args.as_of:
+            raise ValueError(args.as_of)
     except ValueError:
         print(f"capture_esef: {args.as_of!r} is not a day as YYYY-MM-DD", file=sys.stderr)
         return 1
     bodies: dict[str, bytes] = {}
+    where = args.lei
     hashes: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         fetcher = CachedFetcher(Path(tmp), user_agent=USER_AGENT, transport=transport,
@@ -76,6 +79,7 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
             rows = [r for r in client.filings(args.lei) if r.date_added[:10] <= args.as_of]
             read = []
             for row in rows:
+                where = row.filing_id
                 if row.json_url:
                     original = fetcher.get(absolute(row.json_url), max_age_days=None).body
                     hashes.append(f"{row.filing_id} {hashlib.sha256(original).hexdigest()}")
@@ -102,8 +106,9 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
                     fetcher.get(absolute(newest.report_url), max_age_days=None).body)
             for gleif in (URL_RECORD.format(lei=args.lei), URL_ISINS.format(lei=args.lei)):
                 bodies[gleif] = fetcher.get(gleif).body
-        except (FetchError, ClientError, ReportError, ValueError, KeyError, TypeError) as exc:
-            print(f"capture_esef: {type(exc).__name__}: {exc}", file=sys.stderr)
+        except (FetchError, ClientError, ReportError, ValueError, KeyError, TypeError,
+                zipfile.BadZipFile, AttributeError) as exc:
+            print(f"capture_esef: {type(exc).__name__}: {exc} (while reading {where})", file=sys.stderr)
             return 1
     size = sum(len(b) for b in bodies.values())
     if size > args.max_mb * 1_000_000:
@@ -113,6 +118,8 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
     out = golden_dir / args.name / "cache"
     years = sorted(str(chosen[end].report.fiscal_year) for end in chosen)
     out.parent.mkdir(parents=True, exist_ok=True)
+    record = out.parent / "CAPTURED.txt"
+    installed = False
     stage = Path(tempfile.mkdtemp(prefix=".capture-", dir=out.parent))  # beside it: one rename away
     try:  # written whole beside the previous capture, then swapped in: a failure leaves it as it was
         for url, body in sorted(bodies.items()):
@@ -125,11 +132,18 @@ def main(argv: list[str], *, transport: Transport = _httpx_transport, golden_dir
             encoding="utf-8")
         if out.exists():
             out.rename(stage / "previous")
-        (stage / "cache").rename(out)
-        (stage / "CAPTURED.txt").replace(out.parent / "CAPTURED.txt")
+        if record.exists():
+            record.rename(stage / "previous.txt")
+        (stage / "CAPTURED.txt").rename(record)
+        installed = True
+        (stage / "cache").rename(out)  # the last step: the capture and its record go in together
     except OSError as exc:
         if (stage / "previous").exists() and not out.exists():
             (stage / "previous").rename(out)
+        if installed:  # the new record was already in place: take it out
+            record.unlink(missing_ok=True)
+        if (stage / "previous.txt").exists():
+            (stage / "previous.txt").rename(record)
         print(f"capture_esef: {exc}: the previous capture is kept", file=sys.stderr)
         return 1
     finally:

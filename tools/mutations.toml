@@ -16794,8 +16794,8 @@ note = "a capture over the budget is written"
 [[mutation]]
 task = "p5-17"
 file = "src/valor/esef/fixtures.py"
-old = '    lines = html_to_text(body).splitlines()'
-new = '    lines = html_to_text(body).splitlines()[:3]'
+old = '    lines = html_to_text(body).split("\n")'
+new = '    lines = html_to_text(body).split("\n")[:3]'
 tests = ["tests/test_capture_esef.py"]
 note = "the frozen report loses part of the text a citation is checked against"
 
@@ -16831,3 +16831,115 @@ old = '''        shutil.rmtree(stage, ignore_errors=True)'''
 new = '''        pass'''
 tests = ["tests/test_capture_esef.py"]
 note = "a failed capture leaves its half-written copy beside the fixture"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'user_agent=USER_AGENT,'
+new = 'user_agent=None,'
+tests = ["tests/test_capture_esef.py"]
+note = "the requests go out without the declared user agent"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'except (FetchError, ClientError, ReportError,'
+new = 'except (ClientError, ReportError,'
+tests = ["tests/test_capture_esef.py"]
+note = "a refusal (403/429) ends in a traceback instead of a clean stop"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '                if row.package_url:'
+new = '                if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "the packages are not frozen: the anchors silently become source_unavailable"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'for gleif in (URL_RECORD.format(lei=args.lei), URL_ISINS.format(lei=args.lei)):'
+new = 'for gleif in (URL_RECORD.format(lei=args.lei),):'
+tests = ["tests/test_capture_esef.py"]
+note = "the ISINs of GLEIF are not frozen"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '                    if (before.kind, before.fiscal_end, len(before.facts)) != ('
+new = '                    if False and (before.kind, before.fiscal_end, len(before.facts)) != ('
+tests = ["tests/test_capture_esef.py"]
+note = "a trim that changes what the engine reads is frozen"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '            if not chosen:'
+new = '            if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "a capture with no consolidated report is accepted"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'rows = [r for r in client.filings(args.lei) if r.date_added[:10] <= args.as_of]'
+new = 'rows = list(client.filings(args.lei))'
+tests = ["tests/test_capture_esef.py"]
+note = "a filing added after the as-of day is downloaded and frozen"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'min_interval=min_interval)'
+new = 'min_interval=0.0)'
+tests = ["tests/test_capture_esef.py"]
+note = "the requests are not spaced by the interval asked"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = 'seed_cache(stage / "cache", url, body, args.as_of)'
+new = 'seed_cache(stage / "cache", url, body, date.today().isoformat())'
+tests = ["tests/test_capture_esef.py"]
+note = "the frozen entries are stamped with the day of the capture, not the as-of day"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = 'html_to_text(body).split("\n")'
+new = 'html_to_text(body).splitlines()'
+tests = ["tests/test_capture_esef.py"]
+note = "the frozen text splits at characters the engine keeps inside a line"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '        if date.fromisoformat(args.as_of).isoformat() != args.as_of:'
+new = '        if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "an as-of day not written as YYYY-MM-DD is accepted"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '                zipfile.BadZipFile, AttributeError) as exc:'
+new = ') as exc:'
+tests = ["tests/test_capture_esef.py"]
+note = "a corrupt package or a report of another shape ends in a traceback"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '        if installed:  #'
+new = '        if False:  #'
+tests = ["tests/test_capture_esef.py"]
+note = "a swap that fails after the record was replaced leaves the new record beside the old capture"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '        if (stage / "previous.txt").exists():'
+new = '        if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "the previous record is not put back after a failed swap"

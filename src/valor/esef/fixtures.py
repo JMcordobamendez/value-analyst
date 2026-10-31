@@ -45,7 +45,7 @@ def trim_package(body: bytes) -> bytes:
 def trim_report(body: bytes) -> bytes:
     """The report as one paragraph per line of the text the engine stores: the same text, a few
     hundred KB instead of tens of MB of layout and embedded images."""
-    lines = html_to_text(body).splitlines()
+    lines = html_to_text(body).split("\n")
     return ("<html><body>\n" + "".join(f"<p>{escape(line)}</p>\n" for line in lines)
             + "</body></html>\n").encode("utf-8")
 
