@@ -54,8 +54,8 @@ Revisiones A y B (las dos «APROBADO CON CAMBIOS», 0 bloqueantes) y el fallo `r
 | Punto | Qué cambia | Líneas del plan |
 |---|---|---|
 | A1 | Task 3: el fin del ejercicio solo lee duraciones de 300 a 400 días (`ANNUAL_CEIL_DAYS = 400`); prueba `test_the_fiscal_end_ignores_periods_of_several_years`; fila de mutación | 1138, 1304, 1473 |
-| A2 | Task 2: `test_a_year_without_its_own_report_is_no_filing_for_year_never_note_only_or_another_currency`; dos filas (guardia `own` de `note_only` y de `_other_units`), las dos KILLED | 739-741, 860 |
-| A3 | Task 4: el desempate por `date_added` probado con fechas al revés del orden de la lista; fila que quita el desempate, KILLED | 1757, prueba de gemelos de jurisdicción en Task 4 |
+| A2 | Task 2: `test_a_year_without_its_own_report_is_no_filing_for_year_never_note_only_or_another_currency`; dos filas (guardia `own` de `note_only` y de `_other_units`), las dos KILLED | 860, 1103-1111 |
+| A3 | Task 4: el desempate por `date_added` probado con fechas al revés del orden de la lista; fila que quita el desempate, KILLED | 1757, 1960-1965 |
 | A4 | Task 3: eje y miembro separados leídos por espacio de nombres (`test_the_separate_member_is_read_by_namespace_whatever_the_prefix`); límite de la heurística en Task 3, Review Focus 5, decisión 0010 (Task 20) y «deja fuera»; la Task 21 comprueba el informe del grupo en los tres reales | 73, 1137-1140, 1399, 9031 y siguientes (0010), 9109, 9162, 9185 |
 | B1 | Paralelismo: la 11 necesita la 6; «5, 6, 7 y 10 necesitan 1-4 ya aplicadas; entre sí son independientes»; «**11** tras A, B, C, D y E» | 115 |
 | B2 | Task 11: el segundo `fetch` conserva nombre, ticker, ISIN y `detail.sources` (`test_a_second_fetch_keeps_the_name_ticker_isin_and_link_to_the_20f_it_is_not_given`). Task 14: `fetch <ticker guardado>` de una empresa ESEF; el enlace al 20-F se conserva y el resumen se vuelve a comparar, con nota (`test_an_esef_company_is_fetched_again_by_its_ticker...`, `test_a_second_fetch_keeps_the_link_to_the_20f_and_compares_again`). Task 19: la frase de `SKILL.md` y `test_the_skill_says_how_an_esef_company_is_fetched_again` | 4915, 6062-6090, 6324, 6336, 8606 |
