@@ -1,0 +1,251 @@
+"""The engine on frozen real ESEF data (spec, «Testing»: «Raw SEC and ESEF responses for 4-5 known
+companies ... normalised lines asserted against their published statements, checked by hand once and
+recorded in the test»). Inditex (Spain, ESEF, year to 31 January, language twins), Diageo (UK, UKSEF,
+year to 30 June, reports in USD, a 20-F at the SEC) and Unilever (UK and Netherlands, jurisdiction
+twins, an API period end that is a filing date, a 20-F at the SEC that shows the IFRS 16 adoption).
+
+The fixtures are captured once with the network (Plan 5, Task 21, `tools/capture_esef.py` and
+`tools/capture_golden.py`); without them every test here is skipped, and with
+``VALOR_REQUIRE_ESEF_GOLDEN=1`` a missing fixture fails. What is asserted: what decision 0002 saw live
+(the years, the true period ends, the currency, four revenues) and what must hold for any company (one
+report a year, the balance identity, the anchors of the extensions, no comparison across currencies);
+the hand-checked figures of ``tests/golden/esef/SOURCES.md``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from valor.analysis import YEARLY
+from valor.calc import Grid
+from valor.chart import load_ifrs, load_us_gaap
+from valor.esef.client import EsefClient
+from valor.esef.pipeline import fetch_esef
+from valor.http import CachedFetcher
+from valor.model import Source, Status
+from valor.pipeline import fetch_sec
+from valor.precedence import merge
+from valor.sec.client import SecClient
+from valor.store import Store
+
+GOLDEN = Path(__file__).parent / "golden"
+SOURCES = GOLDEN / "esef" / "SOURCES.md"
+M = Decimal(10**6)
+MIN_CHECKED = 8  # hand-checked figures per company once the fixtures are there
+# What decision 0002 observed on filings.xbrl.org (2026-10-21): fiscal year -> true period end, and
+# the revenue the reports tag (millions).
+COMPANIES = {
+    "INDITEX": {"lei": "549300TTCXZOGZM2EY83", "currency": "EUR", "sec": None,
+                "ends": {y: f"{y + 1}-01-31" for y in range(2020, 2026)},
+                "revenue": {2024: "38632", 2025: "39864"}},
+    "DIAGEO": {"lei": "213800ZVIELEA55JMJ32", "currency": "USD", "sec": "DEO",
+               "ends": {y: f"{y}-06-30" for y in range(2022, 2027)}, "revenue": {2026: "27762"}},
+    "UNILEVER": {"lei": "549300MKFYEKVRWML317", "currency": "EUR", "sec": "UL",
+                 "ends": {y: f"{y}-12-31" for y in range(2021, 2026)},
+                 "revenue": {2024: "52479", 2025: "50503"}},
+}
+
+
+def _cache(name: str) -> Path:
+    cache = GOLDEN / "esef" / name / "cache"
+    if not cache.is_dir():
+        message = f"no frozen ESEF fixture for {name}: Plan 5, Task 21 (tools/capture_esef.py)"
+        if os.environ.get("VALOR_REQUIRE_ESEF_GOLDEN") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    return cache
+
+
+class World:
+    def __init__(self, name: str, root: Path):
+        self.spec = COMPANIES[name]
+        shutil.copytree(_cache(name), root / "cache")
+        if self.spec["sec"] and (GOLDEN / self.spec["sec"] / "cache").is_dir():
+            shutil.copytree(GOLDEN / self.spec["sec"] / "cache", root / "cache", dirs_exist_ok=True)
+        self.fetcher = CachedFetcher(root / "cache", offline=True)
+        self.store = Store(root / "valor.sqlite")
+        self.chart, self.ifrs = load_ifrs()
+        self.report = fetch_esef(self.store, EsefClient(self.fetcher), self.fetcher, root / "docs",
+                                 self.chart, self.ifrs, self.spec["lei"], name=name,
+                                 fetched_on=date(2026, 10, 31))
+        self.company = self.store.company(self.spec["lei"])
+        self.facts = {(f.line_item, f.fiscal_year): f for f in self.store.facts(self.company.company_id)}
+
+
+@pytest.fixture(scope="module", params=sorted(COMPANIES))
+def world(request, tmp_path_factory):
+    return World(request.param, tmp_path_factory.mktemp(request.param.lower()))
+
+
+def test_the_years_are_labelled_from_the_true_period_end(world):
+    for year, end in world.spec["ends"].items():
+        assert world.report.reports[str(year)]["period_end"] == end, (year, world.report.reports)
+
+
+def test_the_reporting_currency_is_read_from_the_facts(world):
+    assert world.company.currency == world.spec["currency"]
+
+
+def test_the_revenue_decision_0002_saw_is_the_engines(world):
+    for year, millions in world.spec["revenue"].items():
+        revenue = world.facts[("revenue", year)]
+        assert (revenue.status, revenue.value) == (Status.OFFICIAL, Decimal(millions) * M), (year, revenue)
+        assert revenue.source == Source.ESEF_XBRL and revenue.concept == "ifrs-full:Revenue"
+
+
+def test_every_year_has_its_revenue_and_assets_or_says_why(world):
+    for year in world.spec["ends"]:
+        for line in ("revenue", "total_assets"):
+            f = world.facts[(line, year)]
+            assert f.value is not None or (f.reason or "").startswith("other_currency:"), (line, year, f)
+
+
+def test_the_balance_identity_holds_in_every_year_with_a_balance_sheet(world):
+    passed = set(world.company.detail["integrity_passed"].get("bs_balance", []))
+    with_balance = {y for y in world.spec["ends"] if world.facts[("total_assets", y)].value is not None}
+    failed = [r for r in world.company.detail["integrity"] if r["identity"] == "bs_balance"]
+    assert with_balance <= passed, failed
+
+
+def test_one_report_a_year_and_the_twins_agree_or_are_conflicts(world):
+    conflicts = sum(1 for f in world.facts.values() if f.reason == "conflict:twins")
+    disagreements = sum(r["disagreements"] for r in world.report.reports.values())
+    assert (conflicts == 0) == (disagreements == 0)
+    assert all(not i["why"].startswith("other_entity") for i in world.report.ignored)
+
+
+def test_every_unmapped_extension_carries_its_evidence_and_the_anchors_are_read(world):
+    gaps = world.store.gaps(world.company.company_id)
+    assert gaps and all(set(g["detail"]) == {"label", "definition", "anchors"} for g in gaps)
+    packages = {k: v for k, v in world.report.extension_scan.items() if k.endswith(":package")}
+    if any(v == "ok" for v in packages.values()):  # a register without packages says so, per report
+        assert any(g["detail"]["anchors"] for g in gaps)
+        assert all(a["concept"].startswith("ifrs-full:") for g in gaps for a in g["detail"]["anchors"])
+    else:
+        assert all(v.startswith("source_unavailable:") for v in packages.values())
+
+
+def test_the_newest_report_is_stored_for_citations(world):
+    docs = world.store.documents(world.company.company_id, kind="esef_report")
+    newest = world.report.reports[str(max(world.spec["ends"]))]["filing"]
+    assert newest in {d.accession for d in docs}
+
+
+def test_the_20f_cross_check_compares_only_in_one_currency(world, tmp_path):
+    ticker = world.spec["sec"]
+    if ticker is None or not (GOLDEN / ticker / "cache").is_dir():
+        pytest.skip("no SEC fixture for this company")
+    chart, us = load_us_gaap()
+    sec = fetch_sec(world.store, SecClient(world.fetcher), world.fetcher, tmp_path / "docs", chart, us,
+                    _cik(world.fetcher, ticker), ifrs_mapping=world.ifrs)
+    theirs = world.store.facts(sec.company_id, source=Source.SEC_XBRL)
+    mine = world.store.facts(world.company.company_id, source=Source.ESEF_XBRL)
+    _, summary = merge(mine, theirs)
+    if summary["compared_years"]:
+        assert [c for c in summary["conflicts"] if c["line_item"] in ("revenue", "total_assets")] == []
+    else:
+        assert any(e["why"] == "another currency" for e in summary["not_compared"])
+
+
+def test_unilevers_20f_shows_the_ifrs_16_adoption_in_2019(tmp_path):
+    if not (GOLDEN / "UL" / "cache").is_dir():
+        pytest.skip("no SEC fixture for Unilever")
+    shutil.copytree(GOLDEN / "UL" / "cache", tmp_path / "cache")
+    fetcher = CachedFetcher(tmp_path / "cache", offline=True)
+    store = Store(tmp_path / "v.sqlite")
+    chart, us = load_us_gaap()
+    fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, us, _cik(fetcher, "UL"),
+              ifrs_mapping=load_ifrs()[1])
+    company = store.company("UL")
+    assert company.accounting_standard == "ifrs-full"
+    assert ("ifrs16", 2019) in [(e["id"], e["first_fiscal_year"]) for e in company.detail["basis_events"]]
+
+
+def _cik(fetcher: CachedFetcher, ticker: str) -> str:
+    [match] = [c for c in SecClient(fetcher).candidates(ticker) if ticker in c.tickers]
+    return match.cik
+
+
+# A value as printed: digits, a point for decimals and, optionally, commas between thousands.
+ROW = re.compile(r"^\| (?P<company>[A-Z]+) \| (?P<line>[a-z_]+) \| (?P<fy>\d{4}) \| "
+                 r"(?P<value>-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?) \|")
+
+
+def checked(text: str | None = None) -> dict[str, list[tuple[str, int, Decimal]]]:
+    """The hand-checked rows; a row of a known company that does not read is an error, never skipped."""
+    out: dict[str, list[tuple[str, int, Decimal]]] = {}
+    for line in (SOURCES.read_text(encoding="utf-8") if text is None else text).splitlines():
+        m = ROW.match(line)
+        if m:
+            value = Decimal(m["value"].replace(",", ""))
+            out.setdefault(m["company"], []).append((m["line"], int(m["fy"]), value))
+        elif any(line.startswith(f"| {name} |") for name in COMPANIES):
+            raise ValueError(f"a row of SOURCES.md that does not read: {line!r}")
+    return out
+
+
+# The metrics a line given only in the notes (note_only) can leave unknown (Plan 5, Task 21 records
+# what these measure in decision 0010; reading the notes is Plan 6).
+MEASURED = [("cash", "maintenance_capex"), ("cash", "fcf"), ("solidity", "ebit_without_leases"),
+            ("returns", "roic_with_leases"), ("solidity", "interest_cover")]
+
+
+def measured(g: Grid, years: list[int]) -> list[tuple[str, int, str]]:
+    """Each measured metric of each year: its value, or why it is unknown."""
+    rows = []
+    for group, name in MEASURED:
+        for y in years:
+            val = YEARLY[group][name](g, y)
+            rows.append((name, y, str(val.value) if val.value is not None else f"unknown: {val.reason}"))
+    return rows
+
+
+def test_the_hand_checked_figures_are_the_engines(world):
+    name = next(k for k, v in COMPANIES.items() if v is world.spec)
+    rows = checked().get(name, [])
+    if os.environ.get("VALOR_REQUIRE_ESEF_GOLDEN") == "1":
+        assert len(rows) >= MIN_CHECKED, f"{name}: fill tests/golden/esef/SOURCES.md (Plan 5, Task 21)"
+    for line, year, millions in rows:
+        f = world.facts[(line, year)]
+        assert f.value == millions * M, (line, year, f.value, f.reason)
+
+
+def test_the_sources_file_reads_its_rows():
+    text = "| INDITEX | revenue | 2025 | 39864 | x | 12 | Ventas |\n| a | b |\n"
+    assert [ROW.match(t) is not None for t in text.splitlines()] == [True, False]
+
+
+def test_the_sources_file_reads_thousands_and_refuses_a_row_it_cannot_read():
+    text = ("| DIAGEO | revenue | 2026 | 27,762 | x | 3 | Net sales |\n"
+            "| DIAGEO | cfo | 2026 | -1,234.5 | x | 9 | |\n")
+    assert checked(text) == {"DIAGEO": [("revenue", 2026, Decimal("27762")),
+                                        ("cfo", 2026, Decimal("-1234.5"))]}
+    with pytest.raises(ValueError, match="does not read"):
+        checked("| INDITEX | revenue | 2025 | 39.864,0 | x | 12 | Ventas |\n")
+
+
+def test_the_measure_names_the_note_only_line_that_leaves_a_metric_unknown():
+    from metric_support import C, grid
+    g = grid({"revenue": [1000, 1000], "cfo": [400, 400], "capex_ppe": [-100, -100],
+              "ppe_net": [500, 500], "dep_ppe": [C(None, reason="note_only")] * 2,
+              "ebit": [100, 100], "interest_expense_debt": [C(None, reason="note_only")] * 2},
+             years=[2024, 2025])
+    rows = {(name, y): text for name, y, text in measured(g, [2024, 2025])}
+    assert len(rows) == 2 * len(MEASURED)
+    assert rows[("fcf", 2025)] == "unknown: missing_input:dep_ppe@2025(note_only)"
+    assert rows[("interest_cover", 2025)] == "unknown: missing_input:interest_expense_debt@2025(note_only)"
+
+
+def test_the_metrics_a_note_only_line_leaves_unknown_are_measured(world):
+    g = Grid(world.facts.values(), world.company.detail.get("basis_events", ()))
+    rows = measured(g, g.years[-2:])
+    name = next(k for k, v in COMPANIES.items() if v is world.spec)
+    print("\n".join(f"| {name} | {metric} | {y} | {text} |" for metric, y, text in rows))  # for 0010
+    assert "unknown: None" not in [text for *_, text in rows]  # an unknown always says why
