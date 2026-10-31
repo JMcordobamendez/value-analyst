@@ -10,6 +10,7 @@
   - `PYTHONPATH=$PWD/src PYTHONDONTWRITEBYTECODE=1 PYTEST_DEBUG_TEMPROOT=/home/user/tmp-<name> /home/user/value-analyst/.venv/bin/python -u tools/mutate.py --task p4-N` — every row KILLED
   - every tools/mutations.toml row's `old` found exactly once in its file (a short python check with tomllib)
   - `git status` clean afterwards (mutate rewrites sources while it runs). Delete your temp root when done.
+- Never commit bytecode or anything under __pycache__; stage files by name (`git add -f` only for .handoff reports), never `git add -A -f`.
 - Commits: `git -c user.name=JMcordobamendez -c user.email=79694677+JMcordobamendez@users.noreply.github.com commit`, English message, body ends with:
   Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
   Claude-Session: https://claude.ai/code/session_01HjGaP1gaZpESzq3BqvtJoM
