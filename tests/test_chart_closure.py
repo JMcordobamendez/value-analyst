@@ -71,7 +71,7 @@ ROLES = {
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),
     "ppe_gross": ("display", ()),
-    "rou_assets": ("display", ()),
+    "rou_assets": ("support", ()),  # the IFRS 16 event of basis.py names it
     "goodwill": ("metric", ()),
     "other_intangibles": ("metric", ()),
     "associates_investments": ("metric", ()),

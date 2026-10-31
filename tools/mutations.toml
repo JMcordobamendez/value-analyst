@@ -16004,3 +16004,38 @@ old = '    latest = max(dates or [f.end for f in facts])'
 new = '    latest = max(f.end for f in facts)'
 tests = ["tests/test_esef_scope.py"]
 note = "a stray later fact moves the date past the balance sheet and a bank passes"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}'
+new = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ()}'
+tests = ["tests/test_basis_ifrs.py"]
+note = "the adoption of IFRS 16 is never registered: no M on an average across it"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''    "ifrs-full:LeaseLiabilities",
+    "ifrs-full:CurrentLeaseLiabilities",'''
+new = '    "ifrs-full:LeaseLiabilities",'
+tests = ["tests/test_basis_ifrs.py"]
+note = "a filer that tags only its current lease liability has no IFRS 16 year"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''        if not earlier:
+            continue'''
+new = '''        if False:
+            continue'''
+tests = ["tests/test_basis_ifrs.py"]
+note = "a history that starts on the new basis gets an event it never crosses"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '               "total_liabilities_and_equity", "equity_attrib", "total_equity"),'
+new = '               "total_liabilities_and_equity"),'
+tests = ["tests/test_basis_ifrs.py"]
+note = "the equity an IFRS 16 transition adjusts is left out of the event"
