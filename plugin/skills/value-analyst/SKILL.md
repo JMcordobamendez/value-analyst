@@ -167,8 +167,11 @@ Each step names the command it runs; the fields and codes written after a comman
     analysis is then not delivered. Read its `notes` on success: they are limits to tell Josemi (for example a
     restatement whose document the engine could not identify). An `interrogation_not_held` names in
     `findings[].cause` the rule of the record the note now breaks: run `valor interrogation` again and fix
-    each `problems[].code` it answers. Then copy the note, the PDF and their JSON
-    files to the vault and tell Josemi what is in «Lo que no sé».
+    each `problems[].code` it answers. Then copy to the vault, together in one folder, exactly what
+    `check-delivery` read (with `<stem>` the name of the note without `.md`): `<stem>.md`, `<stem>.json`,
+    `<stem>.check.json`, `<stem>.audited.md`, `<stem>.interrogation.json`, the folder `evidence/`,
+    `<stem>.pdf`, `<stem>.pdfcheck.json` and `<stem>.review.json`; with one missing, check-delivery does
+    not pass there. Tell Josemi what is in «Lo que no sé».
 
 ## When Josemi asks only for part of it
 

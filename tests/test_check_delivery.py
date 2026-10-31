@@ -3,6 +3,7 @@ must, for this note and this run (Task 12). Each seeded gap is seen to block."""
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 from delivery_support import FILING, complete
@@ -480,3 +481,27 @@ def test_a_note_that_is_not_there_or_not_utf8_is_an_io_error(analysis, tmp_path,
         capsys.readouterr()
         assert main(["check-delivery", str(broken), str(run)]) == 1
         assert json.loads(capsys.readouterr().out)["error"] == "io", broken
+
+
+# What goes to the vault beside the note, as SKILL.md step 10 lists it (final review m6).
+VAULT = (".md", ".json", ".check.json", ".audited.md", ".interrogation.json", ".pdf", ".pdfcheck.json",
+         ".review.json")
+
+
+def test_the_files_skill_md_sends_to_the_vault_are_what_check_delivery_needs(analysis, tmp_path, capsys):
+    import shutil
+
+    from valor.interrogation import record_path
+
+    stem = analysis.note.stem
+    skill = (Path(__file__).resolve().parent.parent / "plugin" / "skills" / "value-analyst" / "SKILL.md")
+    step = skill.read_text(encoding="utf-8").split("10. **PDF.**", 1)[1]
+    assert all(f"`<stem>{suffix}`" in step for suffix in VAULT) and "`evidence/`" in step
+    for suffix in VAULT:
+        shutil.copy(analysis.note.parent / f"{stem}{suffix}", tmp_path / f"{stem}{suffix}")
+    evidence = record_path(analysis.note).parent / "evidence"
+    if evidence.is_dir():
+        shutil.copytree(evidence, tmp_path / "evidence")
+    assert codes(tmp_path / f"{stem}.md", tmp_path / f"{stem}.json", capsys) == []
+    (tmp_path / f"{stem}.audited.md").unlink()  # one less, and it is not deliverable
+    assert codes(tmp_path / f"{stem}.md", tmp_path / f"{stem}.json", capsys) == ["audited_note_missing"]
