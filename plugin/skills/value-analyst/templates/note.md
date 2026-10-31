@@ -122,7 +122,7 @@ Sin precio objetivo ni veredicto: la decisión es tuya.
 
 ### Voz del cliente y del empleado
 
-<<El patrón de las reseñas (qué se elogia, qué se critica, cómo cambia), si las críticas son razonables y las señales de reseñas falsas; con ejemplos citados y el tamaño de la muestra. Si no hay muestra bastante, dilo.>>
+<<El patrón de las reseñas (qué se elogia, qué se critica, cómo cambia), si las críticas son razonables y las señales de reseñas falsas; con ejemplos citados y el tamaño de la muestra. Con 30 reseñas o más en dos sitios, al final de cada párrafo del patrón el marcador [juicio: voz.clientes=favorable|desfavorable|mixta|no_lo_se; fuentes: ids; muestra=N] (voz.empleados para los empleados); sin esa muestra no hay marcador y no se cita ninguna reseña: se dice que no hay muestra bastante.>>
 
 ### Los quince puntos de Fisher
 

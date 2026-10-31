@@ -334,3 +334,21 @@ def test_a_record_that_is_no_record_is_its_own_finding(analysis, tmp_path, capsy
     saved["interrogation"]["record_sha256"] = sha256_file(record_path(note))  # as if it were written so
     run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     assert "interrogation_record" in codes(note, run, capsys)
+
+
+@pytest.mark.parametrize("phrase", [
+    "Recomiendo comprar la acción.", "Recomendamos vender.", "Mi recomendación de compra es firme.",
+    "El precio objetivo propio es muy superior.", "Un precio-objetivo razonable.", "A buy rating.",
+    "Hold recommendation.", "The price target is high.", "Target price of ours.", "I recommend buying it.",
+    "We recommend to sell.", "Strong buy."])
+def test_a_recommendation_or_a_price_target_in_the_note_is_not_deliverable(analysis, phrase):
+    gap = template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1))
+    assert gap == ["verdict_in_note"], phrase
+
+
+@pytest.mark.parametrize("phrase", [
+    "El precio de compra de la adquisición fue alto.", "La empresa vende servicios y mantiene su cuota.",
+    "Compró acciones propias.", "Según el informe «el precio objetivo del analista subió», dice la fuente.",
+    "Sin precio objetivo ni veredicto: la decisión es tuya."])
+def test_innocent_uses_of_the_words_are_not_a_verdict(analysis, phrase):
+    assert template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1)) == []

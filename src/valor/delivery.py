@@ -39,6 +39,15 @@ REQUIRED_JUDGEMENTS = (*(f"foso.{s}" for s in MOAT_SOURCES), "foso", "foso.confi
                        "propiedad", *(f"virtud.{v}" for v in VIRTUES))
 NAME = re.compile(r".+ \((?P<ticker>[A-Z0-9.\-]{1,10})\) (?P<date>\d{4}-\d{2}-\d{2})")
 URL = re.compile(r"https?://[^\s)\]>]+")
+# Spec: no price target and no buy/sell/hold verdict. A closed list of phrases (Spanish and English), looked
+# for in the prose outside the tables, the quotations and the line that says there is none.
+VERDICT = re.compile(
+    r"(?i)\b(?:recom(?:iend(?:o|a|an)|endamos)\s+(?:comprar|vender|mantener)"
+    r"|recomendaci[oó]n\s+de\s+(?:compra|venta|mantener|mantenimiento)"
+    r"|(?:precio|price)[ -](?:objetivo|target)|target\s+price"
+    r"|(?:buy|sell|hold)\s+(?:rating|recommendation)|strong\s+buy"
+    r"|(?:recommend|recommending)\s+(?:to\s+)?(?:buy|buying|sell|selling|hold|holding))\b")
+QUOTED = re.compile(r"«[^»\n]*»")
 LINK_TARGET = re.compile(r"\]\(\s*$")  # what stands right before the address of a link: ``[text](``
 
 
@@ -105,6 +114,11 @@ def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
             line = prose[:m.start()].count("\n") + 1
             result.add("bare_url", f"line {line}: a bare URL; write it as a link [texto](URL): its digits "
                                    "are not checked and a long one runs off the page")
+    stated = QUOTED.sub(lambda m: " " * len(m[0]), prose.replace(NO_VERDICT, " " * len(NO_VERDICT)))
+    for m in VERDICT.finditer(stated):
+        line = stated[:m.start()].count("\n") + 1
+        result.add("verdict_in_note", f"line {line}: «{m[0]}» is a recommendation or a price target; the "
+                                      "note gives neither (the decision is Josemi's)")
     summary = next((s for s in sections(text) if s.title == SECTIONS[0]), None)
     if summary is None or NO_VERDICT not in summary.body(text):
         result.add("no_verdict_line_missing", f"the summary ends with «{NO_VERDICT}»")

@@ -103,3 +103,73 @@ def test_the_guides_say_what_rule_7_and_the_anchors_need():
     assert "`snapshot_excluded`" in flat and "AI-generated summaries" in flat
     assert "`virtud.*`" in flat and "`no_lo_se`" in flat
     assert "<!--valor:...-->" in WRITING and "`anchor_not_in_note`" in WRITING
+
+
+HEADINGS = ["### Último periodo", "### Dirección y asignación de capital", "### Dirección y propiedad",
+            "### Voz del cliente y del empleado", "### Los quince puntos de Fisher"]
+
+
+def test_the_template_keeps_its_subsections():
+    assert [line for line in TEMPLATE.split("\n") if line.startswith("### ")] == HEADINGS
+    assert "voz.clientes=" in TEMPLATE and "voz.empleados" in TEMPLATE and "muestra=N" in TEMPLATE
+
+
+def test_the_research_guide_keeps_every_mandatory_point():
+    flat = " ".join(RESEARCH.split())
+    for point in (
+        "US filers", "DEF 14A", "Form 4", "come with Plan 5",
+        "track record", "what they said against what they did", "podcasts", "other boards",
+        "side ventures", "long-term vision and commitment", "skin in the game and pay",
+        "owner type", "which generation", "succession", "dual-class", "related-party",
+        "the Stoic virtues", "wisdom", "justice", "courage", "temperance",
+        "red flags, searched explicitly", "sanctions", "fraud", "litigation", "abrupt departures",
+        "only from a stored transcript", "context, not evidence",
+        "| D | voice of customers and employees", "opinion, never fact, never alone",
+        "| excluded |", "«según la empresa»", "«evidencia débil»", "«fuente antigua»",
+        "Never quote from memory", "never paraphrase a quotation",
+        "never in a table, never as an engine reference", "[externa, no verificada: <URL>]",
+        "`promesa`", "`propiedad`", "`direccion.historial`", "`virtud.*`",
+        "fake or brigaded", "`opinion_as_fact`", "`voice_sample`", "may list the sources that were looked at",
+        "`valor snapshot",
+    ):
+        assert point in flat, point
+
+
+def test_the_writing_guide_keeps_its_rules():
+    flat = " ".join(WRITING.split())
+    for point in (
+        "A trend without a number", "No checker enforces this", "Tables are the engine's",
+        "five words at least", "three words each at least", "negations included",
+        "«hay 2000 en total» would pass", "A name with digits is refused as a number",
+        "A URL is never bare", "(`bare_url`)", "An ordered list is numbered", "`latest_note`",
+        "not HTML entities", "verdict_in_note", "No recommendation, no price target",
+        "at most two pages", "never the font", "Sin precio objetivo ni veredicto: la decisión es tuya",
+    ):
+        assert point in flat, point
+
+
+def codes_of(text: str, world, tmp_path, capsys) -> list[str]:
+    """The codes check-note gives a filled note with ``text`` added in section 9."""
+    run = world.copy_to(tmp_path)
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["restatements"] = []
+    run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    note = run.with_suffix(".md")
+    filled = fill(TEMPLATE, saved).replace("## 10. Lo que no sé", f"{text}\n\n## 10. Lo que no sé")
+    note.write_text(filled, encoding="utf-8")
+    assert main(["render-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
+    capsys.readouterr()
+    main(["check-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"})
+    answer = json.loads(capsys.readouterr().out)
+    return sorted({f["code"] for f in answer["findings"]})
+
+
+def test_the_examples_of_the_writing_guide_are_what_check_note_does(aapl_world, tmp_path, capsys):
+    """Point 1 and 3 of «What check-note cannot see»: what passes, and what is refused."""
+    for i, (sentence, expected) in enumerate([
+        ("Hay 2000 en total.", []), ("Q4 y FY23 en el 10-K, Item 1A.", []),
+        ("1) uno\n2) dos", []),
+        ("Tiene 2000 empleados.", ["uncited_number"]), ("El ROCE45 es alto.", ["uncited_number"]),
+        ("Es un top-10 del sector.", ["uncited_number"]),
+    ]):
+        assert codes_of(sentence, aapl_world, tmp_path / str(i), capsys) == expected, sentence

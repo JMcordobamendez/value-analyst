@@ -14482,3 +14482,195 @@ old = 'STATUSES = ("agreed", "manual", "disagree", "single_source", "unavailable
 new = 'STATUSES = ("agreed", "manual", "disagree", "single_source")'
 tests = ["tests/test_skill_contract.py"]
 note = "a quote status the engine gives is not in the list"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''    for m in VERDICT.finditer(stated):'''
+new = '''    for m in VERDICT.finditer(""):'''
+tests = ["tests/test_check_delivery.py"]
+note = "a recommendation or a price target in the note is not seen"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''prose.replace(NO_VERDICT, " " * len(NO_VERDICT))'''
+new = '''prose'''
+tests = ["tests/test_check_delivery.py"]
+note = "the line that says there is no verdict counts as a verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''QUOTED.sub(lambda m: " " * len(m[0]), '''
+new = '''(lambda _f, x: x)(None, '''
+tests = ["tests/test_check_delivery.py"]
+note = "a quotation that names a price target counts as the note's verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''(?:precio|price)[ -](?:objetivo|target)'''
+new = '''(?:precio)[ -](?:objetivo)'''
+tests = ["tests/test_check_delivery.py"]
+note = "the English price target is not in the list"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Voz del cliente y del empleado'''
+new = '''### Voz'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the voice subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Dirección y propiedad'''
+new = '''### Propiedad'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the management and ownership subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Los quince puntos de Fisher'''
+new = '''### Fisher'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the Fisher subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Último periodo'''
+new = '''### Reciente'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the latest-period subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''- **red flags, searched explicitly**'''
+new = '''- **flags**'''
+tests = ["tests/test_skill_template.py"]
+note = "the research guide drops the red flags"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''A video or audio interview is quoted only from a stored transcript'''
+new = '''A video or audio interview is quoted'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the transcript-only rule for media"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''opinion, never fact, never alone'''
+new = '''opinion'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide changes the row of tier D"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''- **owner type** (`propiedad`)'''
+new = '''- **owner** (`propiedad`)'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the owner type"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''Never quote from memory'''
+new = '''Quote'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide allows quoting from memory"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''never in a table, never as an engine reference'''
+new = '''in prose'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide allows web figures in tables"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''This plan analyses US filers (SEC).'''
+new = '''This plan analyses filers.'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide loses its scope to US filers"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''interviews, podcasts, conference talks'''
+new = '''interviews, conference talks'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops podcasts"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''which generation, how the family governs'''
+new = '''family'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the family generation and governance"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''A trend without a number'''
+new = '''A trend'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide changes the trend rule"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''No checker enforces this'''
+new = '''This is checked'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide claims a checker for trends"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''An ordered list is numbered'''
+new = '''A list is'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide changes the list rule"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''A URL is never bare'''
+new = '''A URL is bare'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide changes the URL rule"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''## No recommendation, no price target'''
+new = '''## Verdicts'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide drops the ban on a recommendation"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''«hay 2000 en total» would pass'''
+new = '''«2000 empleados» would pass'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide gives an example check-note refuses"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''A name with digits is refused as a number'''
+new = '''A name with digits is not read as a number'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide says names with digits pass"

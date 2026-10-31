@@ -7,8 +7,14 @@ interrogation attacks. Both must hold.
 
 ## 1. Read the filings first
 
+This plan analyses US filers (SEC). Their sources are the 10-K (Items 1, 1A, 7 and the segment note), the
+auditor's report, the proxy statement (DEF 14A) for pay, ownership and related parties, and Form 4 for
+insider trades. Sources for companies outside the US (annual reports of a national register, the
+remuneration report, national registers of managers' transactions) come with Plan 5.
+
+
 Business description (Item 1), risk factors (Item 1A), management's discussion (Item 7), the segment
-note, the auditor's report, the proxy statement (pay, ownership, related parties) and the competitors'
+note, the auditor's report, the proxy statement DEF 14A (pay, ownership, related parties) and the competitors'
 own 10-Ks (often the best evidence about a rival's position). They are stored by `valor fetch`; cite
 them by accession and section: `«...» [cita: 0000320193-23-000106, Item 1A]`. For capital allocation
 read the cash-flow lines of `valor accounts <TICKER> --years 10 --table` (acquisitions, buybacks,
@@ -84,7 +90,8 @@ assessment of the management or of the owner) needs **an A source, or two indepe
 of them C**. Otherwise write `no_lo_se`, or keep the judgement with the qualifier «evidencia débil»;
 one that rests only on the company (B) carries «según la empresa». A D source can support or
 contradict but never stands alone. A source older than three years that supports a current claim
-carries «fuente antigua» (the table «Fuentes» shows the age of each). When in doubt, `no_lo_se`.
+carries «fuente antigua» (the table «Fuentes» shows the age of each). When in doubt, `no_lo_se`: with it, `fuentes:` may list the sources that were looked at or be left
+empty (`[juicio: foso=no_lo_se; fuentes: ]`).
 
 ## 5. Management and ownership (mandatory)
 
@@ -93,13 +100,14 @@ For the CEO, the CFO, the chair and any controlling shareholder:
 - **track record** (`direccion.historial`): career, earlier companies and how they fared, tenure, how
   they reached the post;
 - **what they said against what they did** (`direccion.dichos_y_hechos`, and one `promesa` per
-  promise): interviews, conference talks, shareholder letters and calls over several years; does what
+  promise): interviews, podcasts, conference talks, shareholder letters and calls over several years; does what
   they said in year N show up in the figures of N+2 to N+5?
 - **long-term vision and commitment** (`direccion.vision`): horizon of their goals, capital allocation
-  consistent with it, willingness to take short-term pain, time given to the company;
-- **skin in the game and pay** (`direccion.alineamiento`): shares held (proxy statement, Forms 4),
+  consistent with it, willingness to take short-term pain, time given to the company (other boards, side ventures);
+- **skin in the game and pay** (`direccion.alineamiento`): shares held (proxy statement, which carries the pay report; Forms 4),
   insider purchases and sales, pay against results and peers, how incentives are measured;
-- **owner type** (`propiedad`): founder-led, family, state, financial investor or dispersed;
+- **owner type** (`propiedad`): founder-led, family-controlled (which generation, how the family governs, history of conflicts or
+  succession), state, financial investor or dispersed;
   related-party transactions and dual-class shares;
 - **the Stoic virtues** (`virtud.*`), each a judgement with evidence or `no_lo_se`: wisdom (sound
   judgement, admits and learns from mistakes), justice (fair to shareholders, employees, customers and
@@ -117,9 +125,12 @@ Read a broad sample: many reviews, spread over time, on two sites at least. Repo
 praised, what is criticised, how it changes over time), judge whether the criticisms are reasonable (a
 real flaw of the product or service, or noise: delivery mishaps, one-off anger, off-topic), and watch
 for fake or brigaded reviews (bursts, identical wording). The marker states the sample:
-`[juicio: voz.clientes=mixta; fuentes: <two D ids or more>; muestra=120]`; the engine asks for 30
-reviews at least (`valor.judgements.MIN_SAMPLE`). Cite a few stored examples. A D source quoted outside
-such a paragraph is opinion stated as fact (`opinion_as_fact`).
+`[juicio: voz.clientes=mixta; fuentes: <two D ids or more>; muestra=120]` (and `voz.empleados` the
+same way, one marker per paragraph of the pattern); the engine asks for 30
+reviews at least (`valor.judgements.MIN_SAMPLE`). Cite a few stored examples. A `voz.*` marker always states its sample and its two sites, even with `no_lo_se`
+(`voice_sample`, `voice_one_site`): without such a sample write no marker and quote no review; say there
+is not enough of a sample. A D source quoted outside such a paragraph is opinion stated as fact
+(`opinion_as_fact`).
 
 ## 7. Numbers from the web
 

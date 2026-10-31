@@ -19,8 +19,21 @@ padding and repetition, never evidence, counter-arguments or gaps.
   it from the rendered note, never from memory.
 - A trend without a number («los márgenes mejoran») points to a row of an engine table or carries a
   judgement marker. A trend is the easiest place for the wrong year: check it against the table.
+  No checker enforces this: «los márgenes mejoran cada año» passes `check-note` and `check-delivery`.
+  The interrogation enforces it (the auditors ask, the judge rules), so a green check does not mean
+  the trend is backed.
 - Tables are the engine's: `{{valor-table:<name>}}`, alone on its line. A table the engine cut into
   parts is named by its base (`accounts_bs`). Never a table typed by hand, not even without figures.
+
+## No recommendation, no price target
+
+The note never recommends buying, selling or holding and never gives a target price, in the summary or
+anywhere else. `valor check-delivery` refuses a closed list of phrases (finding verdict_in_note: «recomiendo
+comprar», «precio objetivo», «buy rating», «price target»...; not in quotations and not in the line
+«Sin precio objetivo ni veredicto»). The list is not a license: a verdict in other words is as
+forbidden as one in these.
+
+With `no_lo_se` the `; fuentes:` of a marker may be left empty (`[juicio: foso=no_lo_se]`), except in a `voz.*` marker, which always needs its sample and its two sites.
 
 ## Quotations
 
@@ -31,17 +44,19 @@ have: quote the whole clause, negations included.
 
 ## What `check-note` cannot see, and you check before the interrogation
 
-1. A bare four-digit number passes as a year («2000 empleados» would pass): write numbers that are not
-   years as references or in words.
+1. A bare four-digit number passes as a year («hay 2000 en total» would pass; «2000 empleados» is
+   refused only because of the unit that follows): write numbers that are not years as references or
+   in words.
 2. A page number is not bounded by the length of the document: check every `p. N` you wrote.
-3. A name with one or two digits after a letter (`ROCE45`, `top-10`) is not read as a number: avoid
-   them.
+3. A name with digits is refused as a number (`ROCE45`, `top-10`): only the closed names of the engine
+   (`Q4`, `H1`, `FY23`, `10-K`) and labels such as «Item 1A» are free. Write the rest in words.
 4. The fixed numbers of the template («de 7 criterios», «5 fuentes», «15 puntos de Fisher», «10 años»
    in a heading) are free only in those phrases: do not reuse them for counts of your own.
 5. A URL is never bare: write `[texto](URL)` (its digits are not checked, and a long one runs off the
-   page). `valor check-delivery` refuses bare URLs.
+   page). `valor check-delivery` refuses bare URLs (`bare_url`).
 6. Write characters, not HTML entities (`&` not `&amp;`).
-7. An ordered list is numbered `1.`, `2.`, `3.`, as the PDF prints it.
+7. An ordered list is numbered `1.`, `2.`, `3.`, as the PDF prints it (`1)` and `2)` pass `check-note`
+   and the PDF would number them differently).
 8. When the run has `latest_note` (no interim report after the last annual one), the section «Último
    periodo» says it in one line.
 
