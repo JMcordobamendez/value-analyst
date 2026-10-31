@@ -29,3 +29,18 @@ Comprobaciones sin hallazgo:
 - `mutate.py --task p5-7`: 3 KILLED (todas assertion); "KILLS by assertion 3, by error 0, unknown 0".
 - `old` único: 1933 filas, 0 malas.
 - `git status` limpio tras todo; temp root borrado. Suite completa no ejecutada (se me pidió omitirla); el implementador declara 5170 passed.
+
+## Re-revisión (cabeza e87ddf3)
+
+Veredicto: CAMBIOS (un cambio pequeño, punto 6). Los cinco puntos del dictamen están bien aplicados.
+
+1. Solo la última fecha: correcto y probado (`test_only_the_latest_balance_sheet_date_counts`; la fila `f.end <= latest` lo mata). Pero ver punto 6.
+2. Cautiva: sin cambio de código, docstring con el falso positivo conocido y prueba que fija el comportamiento actual (`..._stops_as_a_bank_today`). Correcto.
+3. Evidencia determinista por `(end, concept)`: correcto; la prueba cubre ambos órdenes y la fila `found[0]` la mata.
+4. `Assets` en conflicto en una fecha: se descartan (set de valores distintos); gemelos iguales siguen valiendo. Probado en ambos sentidos y la fila lo mata.
+5. Prueba parametrizada de los 5 conceptos que faltaban: bien. Nota menor: la lista del toml tiene 9 conceptos y las pruebas ya cubren todos (2+3 banco, 2+... aseguradora incl. InsuranceRevenue e InsuranceContracts...).
+- Fila de cero reescrita: `old`/`new` coherentes con el código nuevo; la mutación quita `f.value != 0` y el test del cero la mata. Sigue protegiendo.
+
+6. **Media. `scope.py` (`latest = max(f.end for f in facts)`): un hecho suelto con fecha posterior oculta al banco.** Verificado: `Assets` 100 y `DepositsFromCustomers` 50 a 2025-12-31 más un único hecho `ifrs-full:DividendsProposed` a 2026-02-15 devuelve `None`. Los hechos posteriores al cierre (dividendo propuesto, hechos posteriores, duraciones que terminan después) existen en ESEF reales y harían un falso negativo silencioso, que es justo el que el plan dice no querer. Sí: "última fecha" debe ser la última fecha con un `Assets` de instante (`start is None`), con respaldo al máximo de todos los hechos solo si no hay ningún `Assets`. Arreglo: `dates = [f.end for f in facts if f.concept == "ifrs-full:Assets" and f.start is None] or [f.end for f in facts]; latest = max(dates)`. Añadir prueba con un hecho posterior suelto y la fila de mutación correspondiente (`max(dates)` por `max(f.end ...)`).
+
+Cifras vistas: task tests 16 passed; ruff sin salida; `mutate.py --task p5-7`: 6 KILLED, "KILLS by assertion 6, by error 0, unknown 0"; mutations.toml 1936 filas, 0 con `old` distinto de una vez; git status limpio, temp root borrado.
