@@ -7,7 +7,8 @@ A note is Markdown written in Spanish. The engine's figures never appear in it a
   is the invisible anchor ``check-note`` reads back (which line, which year);
 * ``{{valor-table:<name>}}`` becomes the table of the run, with its own anchors
   (``<!-- valor-table:<name> -->`` ... ``<!-- /valor-table:<name> -->``; the syntax is
-  ``tablesyntax``'s).
+  ``tablesyntax``'s); a table the engine cut into parts (``accounts_bs_1``, ``accounts_bs_2``) is
+  named by its base (``accounts_bs``) and becomes all its parts, in order.
 
 Rendering again is harmless: an anchor already there is refreshed from the run, a table already
 pasted is left as it is (``check-note`` compares it byte for byte).
@@ -20,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from valor.references import RefError, resolve
+from valor.report import table_base
 from valor.tablesyntax import NAME as TABLE_NAME
 from valor.tablesyntax import TABLE_OPEN
 
@@ -94,7 +96,9 @@ def render_note(text: str, run: dict[str, Any]) -> Rendered:
         return handle
 
     def table(match: re.Match[str], line: int) -> str:
-        if match[1] not in tables:
+        parts = [match[1]] if match[1] in tables else [
+            name for name in run["order"] if name in tables and table_base(name) == match[1]]
+        if not parts:
             issues.append(RenderIssue(line, match[0], "unknown_table",
                                       f"{match[1]!r} is not a table of this run: "
                                       f"{', '.join(run['order'])}"))
@@ -104,8 +108,8 @@ def render_note(text: str, run: dict[str, Any]) -> Rendered:
             issues.append(RenderIssue(line, match[0], "table_not_alone",
                                       "a table marker goes alone on its line, with nothing before or "
                                       "after it on that line (no trailing spaces)"))
-        inserted.append(match[1])
-        return tables[match[1]]
+        inserted.extend(parts)
+        return "\n\n".join(tables[name] for name in parts)  # a table the engine cut: all its parts
 
     out = _pass(ANCHOR, text, figure("refreshed"))  # before the new ones: those are fresh already
     out = _pass(REFERENCE, out, figure("references"))

@@ -29,6 +29,15 @@ from valor.citations import sources_of
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
 from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.interrogation import (
+    RecordError,
+    audited_path,
+    check_record,
+    interrogation_tables,
+    load_record,
+    record_path,
+    with_interrogation,
+)
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
@@ -954,6 +963,36 @@ def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
     _emit({**result.as_json(), "check": str(saved)})
 
 
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+    """Check the record of the interrogation (``<note>.interrogation.json``) against the note, the copy
+    the auditors read (``<note>.audited.md``) and the run, and write section 11 into the run as the table
+    ``interrogation``. Nothing is written if a rule is broken: the answer lists every problem (a field of
+    the wrong shape is the problem ``record_shape``; any other exception is an internal error, not hidden)."""
+    note, run_path = Path(args.note), Path(args.run)
+    text = _read_text(note, "the note")
+    saved = record_path(note)
+    try:
+        record = load_record(saved)
+    except RecordError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    kept = audited_path(note)
+    audited = _read_text(kept, "the audited note") if kept.exists() else None
+    with locked(run_path):  # a `valor snapshot` at the same time must not lose its entry
+        run = load_run(run_path)
+        finals, problems = check_record(record, run, text, audited, saved.parent)
+        if problems:
+            raise CliError("interrogation_invalid", f"{len(problems)} problem(s) in the interrogation; the "
+                           f"first, at {problems[0].where}: {problems[0].message}",
+                           record=str(saved), problems=[p.as_dict() for p in problems])
+        tables = interrogation_tables(record, finals)
+        written = with_interrogation(run, tables, sha256_file(saved), finals)
+        write_json(run_path, written)
+    _emit({"ok": True, "record": str(saved), "run": str(run_path), "tables": list(tables),
+           **written["interrogation"],
+           "next": f"render-note {note} {run_path}, then check-note: the note carries "
+                   "{{valor-table:interrogation}} in its section 11"})
+
+
 def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
     """Check every number of a rendered note against the run (spec, "Note check"). The result is
     saved beside the run file (``<stem>.check.json``) whether it passes or not; the exit code is 1
@@ -1117,6 +1156,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("note", help="the rendered Markdown note")
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.set_defaults(func=cmd_check_note, on_files=True, no_config=True)
+    s = sub.add_parser("interrogation", help="check the record of the interrogation and write section 11 "
+                                             "into the run")
+    s.add_argument("note", help="the note; its record is <note>.interrogation.json beside it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_interrogation, on_files=True, no_config=True)
     return p
 
 

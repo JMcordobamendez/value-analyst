@@ -6912,8 +6912,8 @@ note = "the lines are counted from zero"
 [[mutation]]
 task = "p3-10"
 file = "src/valor/notes.py"
-old = "if match[1] not in tables:"
-new = "if match[1] not in tables and False:"
+old = "        if not parts:"
+new = "        if not parts and False:"
 tests = ["tests/test_notes.py"]
 note = "an unknown table placeholder fails with a KeyError"
 
@@ -10848,8 +10848,8 @@ note = "two writers share one temporary file"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/cli.py"
-old = "    with locked(run_path):"
-new = "    if True:"
+old = "    with locked(run_path):  # read again under the lock: a download takes a while"
+new = "    if True:  # read again under the lock: a download takes a while"
 tests = ["tests/test_snapshot_cli.py"]
 note = "the run file is changed without its lock"
 
@@ -13156,3 +13156,117 @@ old = 'whose = len({item.get("company") for item in overrides}) > 1'
 new = 'whose = False'
 tests = ["tests/test_report_overrides.py"]
 note = "the sheet does not say whose override each one is"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '    required = [n for n in run.get("required", []) if table_base(n) != TABLE] + list(tables)'
+new = '    required = list(run.get("required", []))'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a note may leave section 11 out"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        elif _squash(q["withdrawn"]) not in _squash(unknown.body(note)):'
+new = '        elif False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a withdrawal that is not in section 10 passes"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        if any(i.get("effect") != "removed" for i in listed):'
+new = '        if False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "an override the interrogation did not support stays in the run"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/notes.py"
+old = 'name for name in run["order"] if name in tables and table_base(name) == match[1]]'
+new = 'name for name in run["order"] if name in tables and name == match[1]]'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a table in parts cannot be pasted by its base name"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = '''        if problems:
+            raise CliError("interrogation_invalid"'''
+new = '''        if False:
+            raise CliError("interrogation_invalid"'''
+tests = ["tests/test_interrogation_cli.py"]
+note = "a record that breaks a rule is written as section 11"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if outcome == \"no_lo_se\" and not _anchor_left(body, q[\"anchor\"]):"
+new = "        if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a claim withdrawn stays in the note as it was"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        elif outcome == \"corregida\" and not _corrected(audited or \"\", body, q[\"anchor\"]):"
+new = "        elif False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a claim corrected stays in the note as it was"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "            marked = marked or (not isinstance(parsed, str) and parsed.value == UNKNOWN)"
+new = "            marked = marked or not isinstance(parsed, str)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "any judgement marker excuses a withdrawn claim left in the note"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    return unit is not None and _squash(unit) not in _squash(body)"
+new = "    return unit is not None"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a correction elsewhere counts as made"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    left = [m.end() for m in SENTENCE_END.finditer(audited, start, found.start())]"
+new = "    left = []"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the sentence of a correction starts at its paragraph"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    right = SENTENCE_END.search(audited, found.end() - 1, end)"
+new = "    right = None"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the sentence of a correction ends at its paragraph"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    if audited.startswith(\"|\", line_start):"
+new = "    if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a correction to a cell is judged by its whole paragraph"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    if not places:  # found squashed but not placed: do not guess\n        return False"
+new = "    if not places:\n        return True"
+tests = ["tests/test_interrogation_cli.py"]
+note = "an anchor the note does not place counts as left"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = "        finals, problems = check_record(record, run, text, audited, saved.parent)"
+new = "        try:\n            finals, problems = check_record(record, run, text, audited, saved.parent)\n        except TypeError as exc:\n            raise CliError(\"interrogation_record\", str(exc)) from exc"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a fault of the program is hidden behind a record error"

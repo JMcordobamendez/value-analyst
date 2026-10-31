@@ -41,6 +41,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from valor.citations import sources_of, verify
+from valor.judgements import MARKER, PARAGRAPH_BREAK, UNKNOWN
+from valor.judgements import parse as parse_marker
 from valor.references import RefError, resolve
 from valor.runfile import judgements_of
 
@@ -481,3 +483,196 @@ def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str,
                                f"the {key[0]} {key[1]} is not in the run, and the question did not end "
                                "«no lo sé»"))
     return finals, out
+
+
+# ---- section 11 as a table of the engine, and the whole check (Task 9) ------------------------------
+
+TABLE = "interrogation"
+SHOWN_OUTCOME = {"sostenida": "sostenida", "corregida": "corregida", "disputada": "disputada",
+                 "no_lo_se": "no lo sé"}
+SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "disputada": "disputada",
+                 None: "— (sin juez: retirada)"}
+SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
+SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base"}
+INTERROGATION_WRAP = 30
+SENTENCE_END = re.compile(r"[.!?]\s+")
+
+
+def _evidence_text(item: dict[str, Any]) -> str:
+    if item["kind"] == "valor":
+        return f"valor {item['ref']}" + (f" {item['year']}" if item.get("year") else "")
+    if item["kind"] == "cita":
+        return f"cita {item['source']}" + (f", {item['locator']}" if item.get("locator") else "")
+    return f"orden valor {item['argv'][1]}"
+
+
+def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, str | None]]) -> dict[str, str]:
+    """Section 11: one row per question (question, type, askers, outcome, ruling), then each auditor's
+    contrary thesis, each disputed claim with its two positions, each correction, each withdrawal, each
+    reason of a «no respaldada» and the evidence of each answer. Only what the record says, and no
+    figure the engine did not write (the free text has none)."""
+    from valor.report import cell_text, paged  # report imports the engine's figures: only here
+
+    models = {a["id"]: a["model"] for a in record["auditors"]}
+    rows, extra = [], []
+    for n, q in enumerate(record["questions"], start=1):
+        outcome, verdict = finals[q["id"]]
+        text = q["text"]
+        if q.get("mandatory"):
+            text += f" (obligatoria: {SHOWN_KIND[q['mandatory']['kind']]} {q['mandatory']['id']})"
+        ruled = SHOWN_VERDICT[verdict] + (" (segunda ronda)" if len(q["rounds"]) == 2 else "")
+        askers = ", ".join(f"{a} ({models[a]})" for a in q["askers"])
+        cells = [str(n), cell_text(text), SHOWN_TYPE[q["type"]], cell_text(askers), SHOWN_OUTCOME[outcome],
+                 ruled]
+        rows.append(lambda notes, cells=cells: cells)
+        last = q["rounds"][-1]
+        if outcome == "disputada":
+            positions = last.get("positions") or {}
+            extra.append(f"Pregunta {n}, disputada. La nota: {cell_text(positions.get('nota', ''))} La "
+                         f"contraria: {cell_text(positions.get('contraria', ''))}")
+        for r in q["rounds"]:
+            if r.get("change"):
+                extra.append(f"Pregunta {n}, corregida: {cell_text(r['change'])}")
+            if r.get("verdict") == "no_respaldada":
+                extra.append(f"Pregunta {n}, no respaldada: {cell_text(r['reason'])}")
+        if outcome == "no_lo_se":
+            extra.append(f"Pregunta {n}, a «Lo que no sé»: {cell_text(q['withdrawn'])}")
+        shown = [_evidence_text(e) for e in last.get("evidence") or []]
+        if shown:
+            extra.append(f"Pregunta {n}, prueba: {cell_text('; '.join(dict.fromkeys(shown)))}")
+    theses = [f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
+              for a in record["auditors"]] + [f"Juez: {cell_text(record['judge']['model'])}"]
+    return paged(TABLE, "Interrogatorio", ["N.º", "Pregunta", "Tipo", "Quién", "Resultado", "Veredicto"],
+                 rows, [*theses, *extra], text_columns=range(1, 6), wrap=INTERROGATION_WRAP)
+
+
+def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited: str | None,
+                 folder: Path) -> tuple[dict[str, tuple[str, str | None]], list[Problem]]:
+    """The whole check, in order: the shape, the answers, the outcomes; then what the outcomes ask of
+    the note (each withdrawal in section 10) and of the run (a judgement that ended «no lo sé» is
+    removed before the section is written)."""
+    from valor.template import UNKNOWN_SECTION, section
+
+    problems = check_structure(record, run, audited)
+    if problems:
+        return {}, problems
+    problems = check_answers(record, run, folder)
+    if problems:
+        return {}, problems
+    finals, problems = check_finals(record, run)
+    unknown = section(note, UNKNOWN_SECTION)
+    for q in record["questions"]:
+        if finals[q["id"]][0] != "no_lo_se":
+            continue
+        if unknown is None:
+            problems.append(Problem("section_10_missing", f"questions[{q['id']}]", "the note has no section "
+                                                                                  "10 «Lo que no sé»"))
+        elif _squash(q["withdrawn"]) not in _squash(unknown.body(note)):
+            problems.append(Problem("withdrawn_not_in_section_10", f"questions[{q['id']}]",
+                                    "what the question withdrew is not written in section 10 «Lo que no sé»"))
+    body = _outside_10_and_11(note)
+    for q in record["questions"]:  # «no lo sé» withdraws the claim, «corregida» rewrites it: never left as is
+        outcome = finals[q["id"]][0]  # a mandatory question is no exception: its anchor is in the note too
+        if outcome == "no_lo_se" and not _anchor_left(body, q["anchor"]):
+            problems.append(Problem("withdrawn_still_in_note", f"questions[{q['id']}]",
+                                    "the anchored text is still in the note as the auditors read it: take "
+                                    "it out, or leave it with a judgement marker whose value is no_lo_se"))
+        elif outcome == "corregida" and not _corrected(audited or "", body, q["anchor"]):
+            problems.append(Problem("correction_not_made", f"questions[{q['id']}]",
+                                    "the note is the one the auditors read at the anchored sentence: "
+                                    "rewrite it as the correction says"))
+    judged = judgements_of(run)
+    for q in record["questions"]:
+        item = q.get("mandatory")
+        if not item or finals[q["id"]][0] != "no_lo_se":
+            continue
+        listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
+        if any(i.get("effect") != "removed" for i in listed):
+            override = item["kind"] == "override"
+            command = "valor override remove" if override else "valor basis-reading remove"
+            problems.append(Problem("override_not_removed" if override else "basis_reading_not_removed",
+                                    f"questions[{q['id']}]",
+                                    f"the interrogation did not support {item['kind']} {item['id']}: run "
+                                    f"`{command} {item['id']}`, fetch and `report-tables --run` again, then "
+                                    "render-note, check-note and this command"))
+    return finals, problems
+
+
+def _paragraph_bounds(text: str, at: int) -> tuple[int, int]:
+    before = [m.end() for m in PARAGRAPH_BREAK.finditer(text, 0, at)]
+    after = PARAGRAPH_BREAK.search(text, at)
+    return (before[-1] if before else 0), (after.start() if after else len(text))
+
+
+def _anchor_regex(anchor: str) -> re.Pattern[str]:
+    return re.compile(r"\s+".join(re.escape(w) for w in anchor.split()), re.I)
+
+
+def _anchor_left(body: str, anchor: str) -> bool:
+    """Whether the anchor is gone from the body of the note, or stays in a paragraph whose judgement
+    marker says «no lo sé» (the note keeps the sentence and says it is not known)."""
+    if _squash(anchor) not in _squash(body):
+        return True
+    places = list(_anchor_regex(anchor).finditer(body))
+    if not places:  # found squashed but not placed: do not guess
+        return False
+    for found in places:
+        start, end = _paragraph_bounds(body, found.start())
+        marked = False
+        for marker in MARKER.finditer(body, start, end):
+            parsed = parse_marker(marker[1], marker.start(), marker.end())
+            marked = marked or (not isinstance(parsed, str) and parsed.value == UNKNOWN)
+        if not marked:
+            return False
+    return True
+
+
+def _unit(audited: str, anchor: str) -> str | None:
+    """What a correction has to change: the sentence of the audited note that holds the anchor, or its
+    row if it is a cell of a table."""
+    found = _anchor_regex(anchor).search(audited)
+    if found is None:
+        return None
+    start, end = _paragraph_bounds(audited, found.start())
+    line_start = audited.rfind("\n", 0, found.start()) + 1
+    if audited.startswith("|", line_start):
+        line_end = audited.find("\n", found.end())
+        return audited[line_start:len(audited) if line_end == -1 else line_end]
+    left = [m.end() for m in SENTENCE_END.finditer(audited, start, found.start())]
+    right = SENTENCE_END.search(audited, found.end() - 1, end)
+    return audited[left[-1] if left else start:right.end() - 1 if right else end]
+
+
+def _corrected(audited: str, body: str, anchor: str) -> bool:
+    """Whether the sentence of the anchor, as the auditors read it, is no longer in the body."""
+    unit = _unit(audited, anchor)
+    return unit is not None and _squash(unit) not in _squash(body)
+
+
+def _outside_10_and_11(note: str) -> str:
+    """The note without its sections 10 and 11, where a withdrawn claim goes and the record is shown."""
+    from valor.template import INTERROGATION_SECTION, UNKNOWN_SECTION, section
+
+    out = note
+    for number in (INTERROGATION_SECTION, UNKNOWN_SECTION):
+        found = section(out, number)
+        if found is not None:
+            out = out[:found.start] + out[found.end:]
+    return out
+
+
+def with_interrogation(run: dict[str, Any], tables: dict[str, str], record_sha256: str,
+                       finals: dict[str, tuple[str, str | None]]) -> dict[str, Any]:
+    """The run with section 11 among its tables (any earlier one dropped), required of the note."""
+    from valor.report import RUN_ORDER, table_base
+
+    kept = {n: b for n, b in run["tables"].items() if table_base(n) != TABLE}
+    kept.update(tables)
+    rank = {base: i for i, base in enumerate(RUN_ORDER)}
+    ordered = dict(sorted(kept.items(), key=lambda item: rank.get(table_base(item[0]), len(rank))))
+    required = [n for n in run.get("required", []) if table_base(n) != TABLE] + list(tables)
+    return {**run, "tables": ordered, "order": list(ordered), "required": required,
+            "interrogation": {"format": FORMAT, "record_sha256": record_sha256,
+                              "questions": len(finals),
+                              "outcomes": dict(Counter(o for o, _ in finals.values())),
+                              "verdicts": dict(Counter(v or "none" for _, v in finals.values()))}}
