@@ -81,7 +81,10 @@ holds. `valor interrogation` refuses digits in any text of the record (`digits_i
 «FY»): write «la norma de ingresos», «el informe anual», «el último ejercicio», and put the figure in the
 evidence. An anchor has twelve characters at least and is copied from the audited note; a withdrawal
 has four words at least. A «corregida» rewrites the anchored text in the note, and a «no lo sé» takes
-it out of every section but 10; `valor interrogation` checks both (`correction_not_made`, `withdrawn_still_in_note`).
+it out of every section but 10, or rewrites its sentence as not known and closes that same sentence with a
+new marker whose value is `no_lo_se` (a marker the sentence already had when the auditors read it, or one
+on another sentence of the paragraph, withdraws nothing); `valor interrogation` checks both
+(`correction_not_made`, `withdrawn_still_in_note`).
 
 ## 4. Judge, separately
 

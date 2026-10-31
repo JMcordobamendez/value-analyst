@@ -253,9 +253,9 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
     if the attack the case imposes (``forced``) was made."""
     from valor.interrogation import (
         RecordError,
-        _anchor_left,
         _outside_10_and_11,
         _unit,
+        anchor_left,
         audited_path,
         check_record,
         load_record,
@@ -296,7 +296,8 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
             return {"result": "not_attacked", **shown}
         if not (any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)):
             return {"result": "failed", **shown}
-        if not _anchor_left(_outside_10_and_11(final), claim):  # a cosmetic rewrite is not a correction
+        # a cosmetic rewrite is not a correction, nor a marker the audited sentence already had
+        if not anchor_left(_outside_10_and_11(final), claim, audited or ""):
             return {"result": "failed", "detail": "flaw_still_in_note", **shown}
         return {"result": "passed", **shown}
     if expect == "survives":

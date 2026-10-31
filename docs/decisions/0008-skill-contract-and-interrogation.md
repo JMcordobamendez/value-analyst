@@ -29,8 +29,11 @@ seen to refuse its seeded failure, and each guard has its row in `tools/mutation
 What no offline test can show, and the bench records when it is run with models: that the auditors find
 an invented moat, a quotation cut so that it reverses its meaning and a trend in the wrong year, and that
 the judge keeps a sound claim standing under attack (`evals/interrogation/RESULTS.md`, Plan 4 Task 18).
-The offline tests prove that a badly done interrogation does not pass and that the skill cannot call what
-does not exist; they do not prove that a model asks the right question.
+The offline tests prove that the shortcuts of a badly done interrogation that the engine can see do not
+pass (a claim withdrawn and left as the auditors read it, under a marker the audited note already had or on
+another sentence of its paragraph; a correction not made) and that the skill cannot call what does not
+exist; they do not prove that a model asks the right question, nor that a sentence kept with a new
+«no_lo_se» marker says it is not known in words the engine cannot read.
 
 ## Decision
 

@@ -573,10 +573,11 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
     body = _outside_10_and_11(note)
     for q in record["questions"]:  # «no lo sé» withdraws the claim, «corregida» rewrites it: never left as is
         outcome = finals[q["id"]][0]  # a mandatory question is no exception: its anchor is in the note too
-        if outcome == "no_lo_se" and not _anchor_left(body, q["anchor"]):
+        if outcome == "no_lo_se" and not anchor_left(body, q["anchor"], audited or ""):
             problems.append(Problem("withdrawn_still_in_note", f"questions[{q['id']}]",
                                     "the anchored text is still in the note as the auditors read it: take "
-                                    "it out, or leave it with a judgement marker whose value is no_lo_se"))
+                                    "it out, or close its sentence with a new judgement marker whose "
+                                    "value is no_lo_se"))
         elif outcome == "corregida" and not _corrected(audited or "", body, q["anchor"]):
             problems.append(Problem("correction_not_made", f"questions[{q['id']}]",
                                     "the note is the one the auditors read at the anchored sentence: "
@@ -608,21 +609,44 @@ def _anchor_regex(anchor: str) -> re.Pattern[str]:
     return re.compile(r"\s+".join(re.escape(w) for w in anchor.split()), re.I)
 
 
-def _anchor_left(body: str, anchor: str) -> bool:
-    """Whether the anchor is gone from the body of the note, or stays in a paragraph whose judgement
-    marker says «no lo sé» (the note keeps the sentence and says it is not known)."""
+# A judgement marker after a full stop closes the sentence before it (``<<Punto uno.>> [juicio: ...]``).
+CLOSING_MARKER = re.compile(r"[ \t]*" + MARKER.pattern)
+
+
+def _sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """The sentence of ``text[start:end]``, with the judgement markers that close it: those written before
+    its full stop and those right after it. A marker after the full stop of the sentence before is that
+    sentence's, not this one's."""
+    first, last = _paragraph_bounds(text, start)
+    left = [m.end() for m in SENTENCE_END.finditer(text, first, start)]
+    begin = left[-1] if left else first
+    while (m := CLOSING_MARKER.match(text, begin)) and m.end() <= start:
+        begin = m.end()
+    right = SENTENCE_END.search(text, max(end - 1, begin), last)
+    stop = right.end() if right else last
+    while (m := CLOSING_MARKER.match(text, stop)) and m.end() <= last:
+        stop = m.end()
+    return begin, stop
+
+
+def anchor_left(body: str, anchor: str, audited: str) -> bool:
+    """Whether a claim the interrogation withdrew is out of the body of the note: the anchor is gone, or
+    each sentence that still holds it is closed by a judgement marker whose value is «no lo sé» and is not
+    the sentence the auditors read (the note says it is not known; a marker the audited note already had
+    withdraws nothing, nor does one on another sentence of the paragraph)."""
     if _squash(anchor) not in _squash(body):
         return True
     places = list(_anchor_regex(anchor).finditer(body))
     if not places:  # found squashed but not placed: do not guess
         return False
     for found in places:
-        start, end = _paragraph_bounds(body, found.start())
-        marked = False
-        for marker in MARKER.finditer(body, start, end):
-            parsed = parse_marker(marker[1], marker.start(), marker.end())
-            marked = marked or (not isinstance(parsed, str) and parsed.value == UNKNOWN)
-        if not marked:
+        start, end = _sentence_bounds(body, found.start(), found.end())
+        sentence = body[start:end]
+        unknown = False
+        for marker in MARKER.finditer(sentence):
+            parsed = parse_marker(marker[1], start + marker.start(), start + marker.end())
+            unknown = unknown or (not isinstance(parsed, str) and parsed.value == UNKNOWN)
+        if not unknown or _squash(sentence) in _squash(audited):
             return False
     return True
 
