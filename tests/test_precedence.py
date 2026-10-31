@@ -102,3 +102,45 @@ def test_the_years_are_paired_by_their_period_end_not_by_their_label():
     assert (early.source, early.value, early.period_end) == (Source.SEC_XBRL, 900, "2023-03-31")
     assert early.detail["fiscal_year_in_source"] == 2023 and summary["cross_check_years"] == [2022]
     assert len(merged) == len(esef)
+
+
+def test_a_cross_check_year_the_primary_has_no_row_for_is_said_not_dropped_silently():
+    no_2019 = [f for f in ESEF if f.fiscal_year != 2019]
+    merged, summary = merge(no_2019, SEC)
+    assert len(merged) == len(no_2019)
+    assert summary["cross_check_years"] == []
+    assert {"fiscal_year": 2019, "why": "the primary has no row for this year"} in summary["not_compared"]
+    _, alone = merge([], SEC)
+    assert [e["fiscal_year"] for e in alone["not_compared"]] == [2019, 2020, 2021]
+
+
+def test_the_conflict_keeps_the_unit_and_currency():
+    merged, _ = merge(ESEF, SEC)
+    conflict = by(merged)[("revenue", 2021)]
+    assert (conflict.unit, conflict.currency) == ("EUR", "EUR")
+
+
+def test_two_cross_check_years_on_one_label_are_not_compared_and_the_primary_is_kept():
+    esef = [pad("revenue", 2023), fig("revenue", 2024, "1000", end="2023-12-31")]
+    sec = [fig("revenue", 2023, "1000", Source.SEC_XBRL, end="2023-12-31"),
+           fig("revenue", 2024, "5", Source.SEC_XBRL, end="2023-12-31")]
+    merged, summary = merge(esef, sec)
+    assert merged == esef and summary["compared_years"] == [] and summary["conflicts"] == []
+    assert {"fiscal_year": 2024, "why": "two cross-check years fall on one label"} in summary["not_compared"]
+
+
+def test_a_gap_in_the_cross_check_meets_a_primary_value_without_a_verdict():
+    sec = [*SEC[:1], fig("revenue", 2021, None, Source.SEC_XBRL), *SEC[3:]]
+    merged, summary = merge(ESEF, sec)
+    assert by(merged)[("revenue", 2021)].value == 1100 and summary["conflicts"] == []
+
+
+def test_a_padding_row_of_the_cross_check_is_no_twin_and_not_compared_has_no_duplicates():
+    esef = [fig("revenue", 2021, "1100")]
+    sec = [pad("revenue", 2021, Source.SEC_XBRL), fig("total_assets", 2021, "5100", Source.SEC_XBRL)]
+    merged, summary = merge(esef, sec)
+    assert merged == esef and summary["compared_years"] == []
+    gbp = [fig(f.line_item, f.fiscal_year, f.value, Source.SEC_XBRL, currency="GBP") for f in SEC]
+    _, other = merge(ESEF, gbp)
+    keys = [(e["fiscal_year"], e["why"]) for e in other["not_compared"]]
+    assert len(keys) == len(set(keys)) and len(keys) == 3
