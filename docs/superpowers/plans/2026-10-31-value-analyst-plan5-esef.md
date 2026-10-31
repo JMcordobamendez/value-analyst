@@ -3677,9 +3677,9 @@ La decisión 0008: «Plan 5 (IFRS) adds its basis events (IFRS 16, 15, 9) throug
 
 Decisiones fuera de la spec:
 
-1. **`ifrs15` e `ifrs9` son eventos de lectura** (`EVENTS`), con su propio patrón de norma (`IFRS 15`, `NIIF 15`, «revenue from contracts with customers»; `IFRS 9`, `NIIF 9`, «financial instruments») y las palabras con que un emisor IFRS dice el método modificado («cumulative effect», «comparative information has not been restated», «without restating comparative…»), que no amplían lo que acepta una cita de ASC 606.
+1. **`ifrs15` e `ifrs9` son eventos de lectura** (`EVENTS`), con su propio patrón de norma (`IFRS 15`, `NIIF 15`, «revenue from contracts with customers»; `IFRS 9`, `NIIF 9`, «financial instruments») y las palabras con que un emisor IFRS dice el método modificado («cumulative effect», «cumulative catch-up», «comparative information/figures/amounts were not restated», «prior period figures have not been restated», «prior periods were not restated», «not to restate», «without restating comparative…»), que no amplían lo que acepta una cita de ASC 606.
 2. **Cada norma lee lo suyo** (`STANDARD_READINGS`): un emisor IFRS no lee ASC 606 ni uno de US GAAP NIIF 15 (`reading_wrong_standard`). La CLI pasa la norma de la empresa guardada.
-3. **Las notas de base de las tablas dependen de la norma** (`report.basis_extra`): US GAAP, las de ASC 606 como hasta hoy (los bytes de las tablas de Apple no cambian); IFRS, la de NIIF 15 y 9 si los años cruzan 2018, lo que la skill leyó de cada una, y la de NIIF 16 si cruzan su año del registro. `report-tables` pone `basis` (norma, eventos, lecturas) en `analysis` y en `accounts`.
+3. **Las notas de base de las tablas dependen de la norma** (`report.basis_extra`): US GAAP, las de ASC 606 como hasta hoy (los bytes de las tablas de Apple no cambian); IFRS, la de NIIF 15 y 9 si los años cruzan 2018, lo que la skill leyó de cada una (los textos de método modificado y completo se prueban), y la de NIIF 16 si cruzan su año del registro. `report-tables` pone `basis` (norma, eventos, lecturas) en `analysis` y en `accounts`.
 4. **NIIF 9 ajusta las cuentas a cobrar y el patrimonio** (`EVENT_LINES`); `trade_receivables` pasa a «support» en la tabla de cierre.
 5. **El contrato de la skill gana el código** `reading_wrong_standard` (`contract.toml`), porque la prueba del contrato exige que toda orden liste los códigos que puede dar.
 
@@ -3773,8 +3773,17 @@ def test_an_ifrs_9_reading_needs_the_name_of_its_own_standard(setting):
     ("the comparative information has not been restated", True),
     ("without restating comparative figures", True),
     ("the modified retrospective approach was used", True),
+    ("comparative information was not restated", True),
+    ("The Group elected not to restate comparative information", True),
+    ("Comparatives have not been restated", True),
+    ("comparative amounts were not restated", True),
+    ("Prior period figures have not been restated", True),
+    ("Prior periods were not restated", True),
+    ("prior years have not been restated", True),
     ("if the comparative information has not been restated", False),
     ("the Group did not use the cumulative effect method", False),
+    ("comparative information has been restated", False),
+    ("the Group did not elect not to restate comparatives", False),
 ])
 def test_an_ifrs_filer_says_the_modified_method_in_its_own_words(quote, says):
     assert names_method(quote, "modified_retrospective", "ifrs15") is says
@@ -3813,6 +3822,16 @@ def test_a_reading_adds_what_was_read_and_never_silences_the_generic_note():
     assert lines[0] == IFRS_2018_NOTE
     assert lines[1] == (f"NIIF 9 (instrumentos financieros) adoptada en FY2018; según el informe de adopción "
                         f"({DOC}, Note 2) su efecto no fue material")
+    modified = {**reading, "method": "modified_retrospective"}
+    assert ifrs_extra([2017, 2018], {**BASIS, "readings": {"ifrs15": modified}})[1] == (
+        f"NIIF 15 (ingresos de contratos con clientes) adoptada en FY2018 sin reexpresar los años "
+        f"comparativos ({DOC}, Note 2): el efecto acumulado fue al patrimonio de apertura, así que las "
+        "cifras anteriores no son comparables con las posteriores")
+    full = {**reading, "method": "full_retrospective"}
+    assert ifrs_extra([2017, 2018], {**BASIS, "readings": {"ifrs15": full}})[1] == (
+        f"NIIF 15 (ingresos de contratos con clientes) adoptada en FY2018 por el método retrospectivo "
+        f"completo ({DOC}, Note 2): el informe de adopción reexpresó sus años comparativos (R donde "
+        "cambiaron); los anteriores a ellos siguen en la base antigua")
 
 
 def test_a_us_gaap_filer_keeps_its_asc_606_note_and_never_an_ifrs_one():
@@ -3986,11 +4005,13 @@ por:
 ````python
 }
 # IFRS filers say the modified method in other words too: the cumulative effect at the date of initial
-# application, comparatives not restated.
+# application, comparatives (or prior-period figures) not restated, an election not to restate.
 IFRS_MODIFIED = re.compile(
     r"\bmodified[\s-]+retrospective|\bcumulative[\s-]+(?:catch[\s-]*up|effect)\b"
-    r"|\bcomparative\s+(?:information|figures|periods?)\s+(?:has|have)\s+not\s+been\s+restated"
-    r"|\bwithout\s+restating\s+(?:the\s+)?comparative", re.I)
+    r"|\b(?:comparative\s+(?:information|figures|amounts|periods?)|comparatives"
+    r"|prior[\s-]+(?:periods?|years?)(?:\s+(?:information|figures|amounts))?)"
+    r"\s+(?:was|were|has|have)\s+not\s+(?:been\s+)?restated"
+    r"|\bnot\s+to\s+restate\b|\bwithout\s+restating\s+(?:the\s+)?comparative", re.I)
 NOT_MATERIAL = re.compile(
 ````
 
@@ -4217,13 +4238,21 @@ por:
 .venv/bin/ruff check -q --extend-exclude .handoff .
 ```
 
-Esperado: `21 passed`; `ruff` sin salida.
+Esperado: `30 passed`; `ruff` sin salida.
 
 - [ ] **Step 5: Filas de mutación** (`p5-9`)
 
 Añade al final de `tools/mutations.toml` (tras una línea en blanco):
 
 ````toml
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    r"|prior[\s-]+(?:periods?|years?)(?:\s+(?:information|figures|amounts))?)"'
+new = '    r"|prior[\s-]+(?:period|year)\s+(?:information|figures|amounts))"'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer that says its prior periods were not restated is not read as modified"
+
 [[mutation]]
 task = "p5-9"
 file = "src/valor/readings.py"
@@ -4280,13 +4309,29 @@ old = '                              standard=company.accounting_standard or "us
 new = '                              standard="us-gaap")'
 tests = ["tests/test_basis_reading_ifrs.py"]
 note = "the command reads every company as a US GAAP filer"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    r"|\bnot\s+to\s+restate\b|\bwithout'
+new = '    r"|\bwithout'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer that elected not to restate is refused the modified method"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '    "modified_retrospective": ("{name} adoptada en FY{year} sin reexpresar los años comparativos "'
+new = '    "modified_retrospective": ("{name} adoptada en FY{year} reexpresando los años comparativos "'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the note of a modified IFRS 15 adoption says the comparatives were restated"
 ````
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-9
 ```
 
-Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 7, by error 0, unknown 0`.
+Esperado: 10 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 10, by error 0, unknown 0`.
 
 - [ ] **Step 6: Commit**
 
@@ -4581,10 +4626,11 @@ Esta tarea une las anteriores: lee todos los informes del registro, elige uno po
 Decisiones fuera de la spec:
 
 1. **La empresa ESEF es `lei:<LEI>`**, con `accounting_standard = "ifrs-full"`, `lei`, `isin` y `ticker` (el de la bolsa, que solo nombra la nota) y `detail.source = "esef_xbrl"`; sus cifras se guardan con la fuente `esef_xbrl`.
-2. **Un LEI que el registro no lista es `NotIndexed`** («source_unavailable:not_indexed»: la skill va al OAM nacional, spec), y uno sin ningún consolidado legible es `NoAnnualReports`.
-3. **Gemelos que discrepan**: la cifra del informe ganador cuyo concepto y periodo el gemelo da con otro valor es `conflict:twins` con los dos valores y sus informes; el resto del informe sigue oficial.
-4. **Lo que no se pudo leer se dice** en `extension_scan` (el nombre del informe de la SEC, por simetría): cada informe, su paquete (`<id>:package`) y su XHTML (`<id>:report`), `ok` o el motivo.
-5. **Sin recuento de portada**: un informe ESEF no tiene `dei:EntityCommonStockSharesOutstanding`; `cover_count` es `not_available` y la capitalización bursátil sale sin valor hasta que haya otra fuente (Plan 7).
+2. **Un segundo `fetch` conserva lo que el primero recibió**: el nombre, el ticker, el ISIN y el enlace al 20-F (`detail.sources`) que no se le vuelvan a dar.
+3. **Un LEI que el registro no lista es `NotIndexed`** («source_unavailable:not_indexed»: la skill va al OAM nacional, spec), y uno sin ningún consolidado legible es `NoAnnualReports`.
+4. **Gemelos que discrepan**: la cifra del informe ganador cuyo concepto y periodo el gemelo da con otro valor es `conflict:twins` con los dos valores y sus informes; el resto del informe sigue oficial.
+5. **Lo que no se pudo leer se dice** en `extension_scan` (el nombre del informe de la SEC, por simetría): cada informe, su paquete (`<id>:package`) y su XHTML (`<id>:report`), `ok` o el motivo.
+6. **Sin recuento de portada**: un informe ESEF no tiene `dei:EntityCommonStockSharesOutstanding`; `cover_count` es `not_available` y la capitalización bursátil sale sin valor hasta que haya otra fuente (Plan 7).
 
 **Files:**
 - Create: `src/valor/esef/pipeline.py`, `tests/test_esef_pipeline.py`
@@ -4594,7 +4640,7 @@ Decisiones fuera de la spec:
 - Consumes: `EsefClient`, `choose_reports`, `absolute`, `NOT_INDEXED` (Task 4); `read_report` (Task 3); `read_package` (Task 5); `financial_kind` (Task 7); `note_only_lines` (Task 1); `normalise`, `check_integrity`, `derive`, `extension_gaps`, `store_document`, `overrides_for`, `override_effects`; `detect_basis_events`, `basis_coverage` (Task 8); `pipeline._passed`, `_remove_created`, `OutOfScope`, `NoAnnualReports`; `Store.replace_gaps` con `detail` (Task 10).
 - Produces: `esef.pipeline.fetch_esef(store, client, fetcher, docs_dir, chart, mapping, lei, *, name, isin, ticker, years, fetched_on) -> EsefFetchReport`, `NotIndexed`, `TWIN_CONFLICT`; en `tests/esef_support.py`: `SEPARATE`, `REPORT_TEXT`, `leases`, `package_zip`, `seed_esef_world`.
 
-- [ ] **Step 1: Escribir las pruebas, que fallan** (12 funciones de prueba nuevas)
+- [ ] **Step 1: Escribir las pruebas, que fallan** (13 funciones de prueba nuevas)
 
 En `tests/esef_support.py`, sustituye:
 
@@ -4864,6 +4910,23 @@ def test_a_fetch_that_fails_half_way_leaves_the_store_and_the_documents_as_they_
         fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI)
     assert (store.facts(f"lei:{LEI}"), store.gaps(f"lei:{LEI}")) == before
     assert sorted(p for p in (tmp_path / "documents").rglob("*")) == files
+
+
+def test_a_second_fetch_keeps_the_name_ticker_isin_and_link_to_the_20f_it_is_not_given(tmp_path):
+    from dataclasses import replace
+    store, _, _ = run(tmp_path, ticker="EJM", isin="ES0000EJEMP5")
+    company = store.company(f"lei:{LEI}")
+    link = {"primary": "esef_xbrl", "cross_check": {"source": "sec_xbrl", "company_id": "sec:0000888888"}}
+    store.upsert_company(replace(company, detail={**company.detail, "sources": link}))
+    fetcher = CachedFetcher(tmp_path / "cache", offline=True)
+    fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
+               fetched_on=date(2026, 10, 31))  # no name (GLEIF not reached), ticker or ISIN
+    again = store.company(f"lei:{LEI}")
+    assert (again.name, again.ticker, again.isin) == ("EJEMPLO INDUSTRIAL, S.A.", "EJM", "ES0000EJEMP5")
+    assert again.detail["sources"] == link and again.detail["tickers"] == ["EJM"]
+    fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
+               ticker="EJM2", fetched_on=date(2026, 10, 31))
+    assert store.company(f"lei:{LEI}").ticker == "EJM2"  # what is given replaces what was kept
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -4894,7 +4957,10 @@ is particular to ESEF:
 * an unmapped extension is a gap with the evidence of the package: its label, its definition and the
   IFRS element it is anchored to (never applied: the skill proposes an override, the interrogation
   attacks it);
-* a financial company is told by its own statements (``scope.py``), not by a sector code.
+* a financial company is told by its own statements (``scope.py``), not by a sector code;
+* a second fetch keeps what the first one was told and this one is not (the name, the exchange
+  ticker, the ISIN and the link to the 20-F of the cross-check): fetching again after an override never
+  loses them.
 """
 
 from __future__ import annotations
@@ -5012,6 +5078,12 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
         raise OutOfScope(f"{name or lei} is a financial company ({kind[0]}: {kind[1]}): banks, "
                          "insurers and property companies are out of scope in phase 1")
     company_id = f"lei:{lei}"
+    before = store.company(company_id)
+    kept = before.detail.get("sources") if before is not None and before.detail else None
+    if before is not None:  # what this fetch is not told, the last one was
+        name = name or (before.name if before.name != lei else None)
+        ticker = ticker or before.ticker
+        isin = isin or before.isin
     docs_dir = Path(docs_dir)
     created: list[Path] = []
     try:
@@ -5020,7 +5092,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                                          accounting_standard="ifrs-full"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
                               company_id, name or lei, isin, ticker, lei, years, created,
-                              fetched_on or date.today())
+                              fetched_on or date.today(), kept)
     except BaseException:
         if not store.committed:
             _remove_created(created)
@@ -5028,7 +5100,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
 
 
 def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
-               name, isin, ticker, lei, years, created, fetched_on) -> EsefFetchReport:
+               name, isin, ticker, lei, years, created, fetched_on, kept=None) -> EsefFetchReport:
     raw = [f for end in window for f in chosen[end].report.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
@@ -5112,6 +5184,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
             "esef": {"register": "filings.xbrl.org", "reports": reports, "ignored": ignored},
             "sector": {"source": "the IFRS elements of the statements (data/financial_concepts.toml)",
                        "financial": False},
+            **({"sources": kept} if kept else {}),
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)
@@ -5135,7 +5208,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
 .venv/bin/ruff check -q --extend-exclude .handoff .
 ```
 
-Esperado: `12 passed`; `ruff` sin salida.
+Esperado: `13 passed`; `ruff` sin salida.
 
 - [ ] **Step 5: Filas de mutación** (`p5-11`)
 
@@ -5195,13 +5268,37 @@ new = '''    facts = _twin_conflicts(result.facts, chosen)
     identity_results = []'''
 tests = ["tests/test_esef_pipeline.py"]
 note = "ESEF figures are stored without the accounting identities"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = "        ticker = ticker or before.ticker"
+new = "        ticker = ticker"
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again by its LEI loses the exchange ticker it was fetched with"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '            **({"sources": kept} if kept else {}),'
+new = '            **({}),'
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again loses its link to the 20-F of the cross-check"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = "        isin = isin or before.isin"
+new = "        isin = isin"
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again loses the ISIN of its share"
 ````
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-11
 ```
 
-Esperado: 6 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 5, by error 1, unknown 0`.
+Esperado: 9 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 7, by error 2, unknown 0`.
 
 - [ ] **Step 6: Commit**
 
@@ -5639,6 +5736,7 @@ Decisiones fuera de la spec:
 1. **Un año entero viene de una fuente**, nunca un balance medio de cada una: el de la primaria si lo reporta; si solo lo reporta el contraste (un 20-F anterior al primer ESEF), el del contraste con su propia fuente en cada cifra.
 2. **Cada cifra de un año de las dos se compara** (mismo año y mismo cierre): igual con el redondeo (`same_value`) se queda con `detail.cross_check`; distinta, `conflict:sources` con los dos valores y sus documentos. Un hueco de la primaria nunca se rellena con el contraste.
 3. **Otra moneda no se compara ni se mezcla**: los años del contraste en otra moneda se dejan fuera y se dice; un año con la misma etiqueta y otro cierre tampoco se compara, y se dice.
+4. **Los años se emparejan por su cierre, no por su etiqueta**: si una fuente etiqueta un cierre de marzo un año después que la otra, los años del contraste se reetiquetan con los de la primaria (el original queda en `detail.fiscal_year_in_source`).
 
 **Files:**
 - Create: `src/valor/precedence.py`, `tests/test_precedence.py`
@@ -5648,7 +5746,7 @@ Decisiones fuera de la spec:
 - Consumes: `Fact`, `Status`, `NO_FILING_FOR_YEAR`, `numbers.same_value`.
 - Produces: `precedence.merge(primary, secondary) -> (facts, summary)` con `primary_years`, `cross_check_years`, `compared_years`, `not_compared`, `agreed`, `conflicts`; `SOURCES_CONFLICT`.
 
-- [ ] **Step 1: Escribir las pruebas, que fallan** (7 funciones de prueba nuevas)
+- [ ] **Step 1: Escribir las pruebas, que fallan** (8 funciones de prueba nuevas)
 
 Fichero `tests/test_precedence.py`:
 
@@ -5740,6 +5838,23 @@ def test_a_gap_of_the_primary_is_kept_never_filled_from_the_cross_check():
 def test_without_a_cross_check_the_primary_is_read_as_it_is():
     merged, summary = merge(ESEF, [])
     assert merged == ESEF and summary["compared_years"] == [] and summary["cross_check_years"] == []
+
+
+def test_the_years_are_paired_by_their_period_end_not_by_their_label():
+    """A year to March is 2024 in an ESEF report (decision 0002) and may be 2025 at the SEC: the same
+    period is the same year, and a year only the 20-F has takes the primary's label."""
+    esef = [pad("revenue", 2022), fig("revenue", 2023, "1000", end="2024-03-31"),
+            fig("revenue", 2024, "1100", end="2025-03-31")]
+    sec = [fig("revenue", 2023, "900", Source.SEC_XBRL, end="2023-03-31"),
+           fig("revenue", 2024, "1000", Source.SEC_XBRL, end="2024-03-31"),
+           fig("revenue", 2025, "1100", Source.SEC_XBRL, end="2025-03-31")]
+    merged, summary = merge(esef, sec)
+    assert summary["compared_years"] == [2023, 2024] and summary["agreed"] == 2
+    assert summary["not_compared"] == [] and summary["conflicts"] == []
+    early = by(merged)[("revenue", 2022)]
+    assert (early.source, early.value, early.period_end) == (Source.SEC_XBRL, 900, "2023-03-31")
+    assert early.detail["fiscal_year_in_source"] == 2023 and summary["cross_check_years"] == [2022]
+    assert len(merged) == len(esef)
 ````
 
 - [ ] **Step 2: Ejecutar y ver que fallan**
@@ -5769,11 +5884,15 @@ across sources within one year (a balance sheet is never half from each):
 * a year only the cross-check reports (a 20-F before the first ESEF report) is the cross-check's, with
   its own source on every figure, when it is in the same currency; in another currency it is left out
   and said, never converted;
+* the years are paired by their period end, not by their label: a year to March is 2024 in an ESEF
+  report (decision 0002) and may be 2025 at the SEC; a year only the cross-check has takes the label
+  the primary gives its neighbours (``detail.fiscal_year_in_source`` keeps its own);
 * a year with the same label but another period end in each source is not compared, and said.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from typing import Any
 
@@ -5797,10 +5916,21 @@ def _currency(facts: Iterable[Fact]) -> str | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _relabel(mine: dict[int, set[str]], theirs: dict[int, set[str]]) -> dict[int, int]:
+    """The cross-check's fiscal years in the primary's labels: by the period end both give; a year
+    whose end the primary does not have moves by the shift the shared ends show (none: no shift)."""
+    label_of = {end: year for year, ends in mine.items() for end in ends}
+    paired = {year: label_of[end] for year, ends in theirs.items() for end in sorted(ends) if end in label_of}
+    shift = Counter(m - t for t, m in paired.items()).most_common(1)
+    return {year: paired.get(year, year + (shift[0][0] if shift else 0)) for year in theirs}
+
+
 def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[str, Any]]:
     """(the facts the analysis reads, what was compared and with what result)."""
     mine, theirs = _reported(primary), _reported(secondary)
-    other = {(f.line_item, f.fiscal_year): f for f in secondary}
+    label = _relabel(mine, theirs)
+    theirs = {label[year]: ends for year, ends in theirs.items()}
+    other = {(f.line_item, label.get(f.fiscal_year, f.fiscal_year)): f for f in secondary}
     same_currency = _currency(primary) == _currency(secondary) or not secondary or not primary
     summary: dict[str, Any] = {"primary_years": sorted(mine), "cross_check_years": [], "compared_years": [],
                                "not_compared": [], "agreed": 0, "conflicts": []}
@@ -5810,7 +5940,11 @@ def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[
         year = f.fiscal_year
         if year not in mine:  # padding: a year only the other source may have
             if year in theirs and same_currency and (f.line_item, year) in other:
-                out.append(other[(f.line_item, year)])
+                taken_fact = other[(f.line_item, year)]
+                if taken_fact.fiscal_year != year:
+                    taken_fact = Fact(**{**taken_fact.__dict__, "fiscal_year": year, "detail": {
+                        **taken_fact.detail, "fiscal_year_in_source": taken_fact.fiscal_year}})
+                out.append(taken_fact)
                 taken.add(year)
             else:
                 out.append(f)
@@ -5856,7 +5990,7 @@ def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[
 .venv/bin/ruff check -q --extend-exclude .handoff .
 ```
 
-Esperado: `7 passed`; `ruff` sin salida.
+Esperado: `8 passed`; `ruff` sin salida.
 
 - [ ] **Step 5: Filas de mutación** (`p5-13`)
 
@@ -5894,13 +6028,29 @@ old = '        if theirs[year] != mine[year] or not same_currency:'
 new = '        if not same_currency:'
 tests = ["tests/test_precedence.py"]
 note = "two different periods with one label are compared"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    label = _relabel(mine, theirs)"
+new = "    label = {year: year for year in theirs}"
+tests = ["tests/test_precedence.py"]
+note = "a year to March is paired by its label: the same period is never compared and a 20-F year is taken twice"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    return {year: paired.get(year, year + (shift[0][0] if shift else 0)) for year in theirs}"
+new = "    return {year: paired.get(year, year) for year in theirs}"
+tests = ["tests/test_precedence.py"]
+note = "a year only the 20-F has keeps the SEC's label, one year off the primary's"
 ````
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-13
 ```
 
-Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+Esperado: 6 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 6, by error 0, unknown 0`.
 
 - [ ] **Step 6: Commit**
 
