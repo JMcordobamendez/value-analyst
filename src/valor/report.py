@@ -106,8 +106,9 @@ def asc606_extra(years: Iterable[int], reading: dict[str, Any] | None = None) ->
     read = ASC606_READ[reading["method"]].format(year=reading["first_fiscal_year"],
                                                  document=clean(reading["document"]),
                                                  section=clean(reading["section"]))
-    # «no material effect» is the reading that would silence the warning: it stays beside it
-    return [ASC606_NOTE, read] if reading["method"] == "not_material" else [read]
+    # no reading silences the generic warning: the engine only checked the words of the quotation, and
+    # the interrogation (its mandatory question on readings) is where the reading is supported
+    return [ASC606_NOTE, read]
 
 
 def cell_years(cell: dict[str, Any] | None) -> set[int]:

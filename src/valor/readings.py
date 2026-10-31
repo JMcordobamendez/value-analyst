@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from valor.citations import Source, verify
@@ -25,14 +25,37 @@ from valor.store import Company, Store
 
 EVENTS = {"asc606": (2017, 2019)}  # the fiscal years an adoption can fall in (early adoption: 2017)
 METHODS = ("full_retrospective", "modified_retrospective", "not_material")
-# What the quotation must say for each method: a quotation that is in the filing but names another method
-# (or none) does not back the reading. The interrogation judges the rest (context, the right standard).
+# What the quotation must say, by words (the engine reads no meaning: what the passage means in its
+# context, and whether it is the filer's own adoption, is the interrogation's to attack). It must name
+# the standard (a quotation of the lease standard backs nothing here), name the method, and not deny it
+# in the clause before.
+STANDARD = re.compile(r"\b(?:ASC|Topic)\s*606\b|revenue\s+from\s+contracts?\s+with\s+customers"
+                      r"|\brevenue\s+(?:recognition\s+)?(?:standard|guidance)\b", re.I)
 METHOD_WORDS = {
     "full_retrospective": re.compile(r"\bfull(y)?[\s-]+retrospective", re.I),
     "modified_retrospective": re.compile(r"\bmodified[\s-]+retrospective", re.I),
-    "not_material": re.compile(r"\b(not|no|did not have a|would not have a)\s+material\b|\bimmaterial\b",
-                               re.I),
 }
+NOT_MATERIAL = re.compile(
+    r"\bnot\s+(?:have\s+)?(?:a\s+)?(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
+    r"|\bno\s+(?:material|significant)\s+(?:effect|impact|change|adjustment|difference)"
+    r"|\bnot\s+(?:be\s+)?materially\b|\b(?:was|were|is|are)\s+not\s+material\b|\bimmaterial\b", re.I)
+DENIAL = re.compile(r"\b(?:not|no|never|neither|nor|without|unless|if|would|could)\b|n't", re.I)
+CLAUSE_END = re.compile(r"[.;:]")
+
+
+def names_method(quote: str, method: str) -> bool:
+    """Whether the words of the quotation say the method (not a denial of it: a negation or a
+    condition in the clause before the phrase refuses it)."""
+    if method == "not_material":
+        return bool(NOT_MATERIAL.search(quote))
+    for found in METHOD_WORDS[method].finditer(quote):
+        before = quote[:found.start()]
+        clause = CLAUSE_END.split(before)[-1][-80:]
+        if not DENIAL.search(clause):
+            return True
+    return False
+
+
 # The balance lines of the averages (ROE, ROCE, ROIC) that an ASC 606 adoption by the modified method
 # adjusts at its opening date: the contract assets and liabilities are in the totals, and the
 # cumulative effect goes to retained earnings.
@@ -75,7 +98,7 @@ class BasisReading:
 
 def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, event: str,
                 first_fiscal_year: int, method: str, document: str, section: str, quote: str,
-                reason: str, now: datetime | None = None) -> BasisReading:
+                reason: str, filed: str | None = None, now: datetime | None = None) -> BasisReading:
     """Record a reading after checking its quotation against the stored filing it cites."""
     if event not in EVENTS:
         raise ReadingError("usage", f"unknown event {event!r}: one of {', '.join(EVENTS)}")
@@ -87,13 +110,22 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
                                     f"(only {low} to {high})")
     if not reason.strip() or not section.strip():
         raise ReadingError("usage", "a reading needs the section it was read in and a justification")
-    if not METHOD_WORDS[method].search(quote):
-        raise ReadingError("reading_quote_method", f"the quotation does not say {method.replace('_', ' ')}: "
-                                                   "quote the sentence of the filing that names the method")
+    if not STANDARD.search(quote):
+        raise ReadingError("reading_quote_standard", "the quotation does not name the revenue standard "
+                           "(ASC 606, Topic 606, revenue from contracts with customers): quote the "
+                           "sentence that says which standard it is about")
+    if not names_method(quote, method):
+        raise ReadingError("reading_quote_method", f"the quotation does not say {method.replace('_', ' ')}, "
+                                                   "or it denies it: quote the sentence of the filing "
+                                                   "that names the method the company used")
     source = sources.get(document)
     if source is None or source.kind == "web":
         raise ReadingError("reading_unknown_document", f"{document!r} is not a filing stored for this "
                                                        "company: cite the filing the policy is in")
+    if not _filed_in_time(filed, first_fiscal_year):
+        raise ReadingError("reading_filing_year", f"{document} was filed {filed or '(no date)'}: cite the "
+                           f"filing of fiscal year {first_fiscal_year} (the adoption) or the next, filed "
+                           f"between June {first_fiscal_year} and June {first_fiscal_year + 2}")
     problem = verify(quote, source, section)
     if problem is not None:
         raise ReadingError(problem[0], f"the quotation is not where the reading says: {problem[1]}")
@@ -110,6 +142,16 @@ def add_reading(store: Store, sources: dict[str, Source], *, company_id: str, ev
                                              "remove it first (`valor basis-reading remove <id>`)") from exc
     assert cur.lastrowid is not None
     return get_reading(store, cur.lastrowid)
+
+
+def _filed_in_time(filed: str | None, first_fiscal_year: int) -> bool:
+    """A filing of the adoption year or the next: filed from June of the adoption year (before it, the
+    company can only say what it will do) to June two years on."""
+    try:
+        day = date.fromisoformat(filed or "")
+    except ValueError:
+        return False
+    return date(first_fiscal_year, 6, 1) <= day <= date(first_fiscal_year + 2, 6, 30)
 
 
 def get_reading(store: Store, reading_id: int) -> BasisReading:

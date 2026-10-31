@@ -12778,7 +12778,7 @@ note = "the metrics ignore the reading of a modified adoption"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = '    if not METHOD_WORDS[method].search(quote):'
+old = '    if not names_method(quote, method):'
 new = '    if False:'
 tests = ["tests/test_basis_reading.py"]
 note = "a quotation that names another method backs the reading"
@@ -12786,10 +12786,10 @@ note = "a quotation that names another method backs the reading"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/report.py"
-old = '    return [ASC606_NOTE, read] if reading["method"] == "not_material" else [read]'
+old = '    return [ASC606_NOTE, read]'
 new = '    return [read]'
 tests = ["tests/test_basis_reading.py"]
-note = "a reading of no material effect silences the generic warning"
+note = "a reading silences the generic ASC 606 warning"
 
 [[mutation]]
 task = "p4-5"
@@ -13510,3 +13510,123 @@ old = '"R": "reexpresada por un informe posterior"'
 new = '"R": "estimada por un informe posterior"'
 tests = ["tests/test_labels.py"]
 note = "the Spanish legend says another thing for a mark"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not STANDARD.search(quote):"
+new = "    if False:"
+tests = ["tests/test_basis_reading.py"]
+note = "a quotation of another standard backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "        if not DENIAL.search(clause):"
+new = "        if True:"
+tests = ["tests/test_basis_reading.py"]
+note = "a negated method phrase backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not _filed_in_time(filed, first_fiscal_year):"
+new = "    if False:"
+tests = ["tests/test_basis_reading.py"]
+note = "a filing of any year backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    return date(first_fiscal_year, 6, 1) <= day"
+new = "    return date(first_fiscal_year - 1, 6, 1) <= day"
+tests = ["tests/test_basis_reading.py"]
+note = "a filing of the year before the adoption backs it"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "EVENTS = {\"asc606\": (2017, 2019)}"
+new = "EVENTS = {\"asc606\": (2018, 2019)}"
+tests = ["tests/test_basis_reading.py"]
+note = "an early adoption in 2017 is refused"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if source is None or source.kind == \"web\":"
+new = "    if source is None:"
+tests = ["tests/test_basis_reading.py"]
+note = "a web page backs a reading of the accounting policy"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not reason.strip() or not section.strip():"
+new = "    if not section.strip():"
+tests = ["tests/test_basis_reading.py"]
+note = "a reading without a reason is stored"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not reason.strip() or not section.strip():"
+new = "    if not reason.strip():"
+tests = ["tests/test_basis_reading.py"]
+note = "a reading without a section is stored"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "events += [e for e in basis_events_of(readings) if e[\"id\"] not in known]"
+new = "events += basis_events_of(readings)"
+tests = ["tests/test_basis_reading.py"]
+note = "an event the tags showed is added twice"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/report.py"
+old = "    if not crosses_asc606(years, int(reading[\"first_fiscal_year\"])):"
+new = "    if not crosses_asc606(years):"
+tests = ["tests/test_basis_reading.py"]
+note = "the line waits for 2018 whatever the reading says"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "\" \".join(quote.split()), reason.strip(), stamp))"
+new = "quote, reason.strip(), stamp))"
+tests = ["tests/test_basis_reading.py"]
+note = "the stored quotation keeps the filing line breaks"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "\"modified_retrospective\": re.compile(r\"\\bmodified[\\s-]+retrospective\", re.I),"
+new = "\"modified_retrospective\": re.compile(r\"retrospective\", re.I),"
+tests = ["tests/test_basis_reading.py"]
+note = "any retrospective method backs a modified reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "|\\bimmaterial\\b\", re.I)"
+new = "\", re.I)"
+tests = ["tests/test_basis_reading.py"]
+note = "immaterial no longer says no material effect"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "r\"|\\bnot\\s+(?:be\\s+)?materially\\b|"
+new = "r\"|"
+tests = ["tests/test_basis_reading.py"]
+note = "not materially no longer says no material effect"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/cli.py"
+old = "company.company_id,\n                                                                 include_removed=True)],"
+new = "company.company_id,\n                                                                 include_removed=False)],"
+tests = ["tests/test_basis_reading.py"]
+note = "gaps lists no removed reading"

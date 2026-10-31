@@ -71,6 +71,7 @@ from valor.runfile import (
     build_run,
     check_path,
     document_entries,
+    document_id,
     load_run,
     read_json_file,
     restated_figures,
@@ -386,11 +387,13 @@ def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
         if len(rest) != 2 or any(v is None for v in given):
             raise CliError("usage", BASIS_READING_USAGE)
         company = _resolve_stored(ctx, rest[0])
-        sources = sources_of({"documents": document_entries(ctx.store.documents(company.company_id))})
+        stored = ctx.store.documents(company.company_id)
+        sources = sources_of({"documents": document_entries(stored)})
+        filed = next((d.filed for d in stored if document_id(d) == args.document), None)
         created = add_reading(ctx.store, sources, company_id=company.company_id, event=rest[1],
                               first_fiscal_year=args.first_year, method=args.method,
                               document=args.document, section=args.section, quote=args.quote,
-                              reason=args.reason)
+                              reason=args.reason, filed=filed)
     except ReadingError as exc:
         raise CliError(exc.code, str(exc)) from exc
     ref = company.ticker or company.company_id
