@@ -97,9 +97,10 @@ candidates = [{ concept = "WeightedAverageShares" }]
 [line.shares_diluted]
 candidates = [{ concept = "AdjustedWeightedAverageShares" }]
 [line.dps]
-# The dividends recognised in the year, per share; the one proposed for the year (approved after the
-# year end) is another measure: a judgement (J).
-candidates = [{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare" },
+# The dividends recognised in the year, per share; the parent-only element is a narrower fallback and
+# the one proposed for the year (approved after the year end) is another measure: both judgements (J).
+candidates = [{ concept = "DividendsRecognisedAsDistributionsToOwnersPerShare" },
+              { concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare", judgement = true },
               { concept = "DividendsProposedOrDeclaredBeforeFinancialStatementsAuthorisedForIssueButNotRecognisedAsDistributionToOwnersPerShare", judgement = true }]
 
 [line.cash]

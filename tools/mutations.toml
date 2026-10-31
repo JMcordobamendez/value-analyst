@@ -15647,3 +15647,35 @@ old = "        pattern = longest.replace("
 new = "        pattern = longest or longest.replace("
 tests = ["tests/test_esef_client.py"]
 note = "a % or _ typed in a name is sent as a wildcard"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "AmortisationExpense", judgement = true }]'
+new = 'candidates = [{ concept = "AmortisationExpense" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "all the amortisation of intangibles stands for the non-acquired part without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '{ concept = "CurrentRestrictedCashAndCashEquivalents", judgement = true }]'
+new = '{ concept = "CurrentRestrictedCashAndCashEquivalents" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the current part of the restricted cash stands for all of it without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '{ concept = "ExpenseFromSharebasedPaymentTransactionsWithEmployees", judgement = true }]'
+new = '{ concept = "ExpenseFromSharebasedPaymentTransactionsWithEmployees" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the remuneration-note expense stands for the cash-flow add-back without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare", judgement = true },'
+new = '{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare" },'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the parent-only dividend per share stands for the dividend per share without the judgement mark"
