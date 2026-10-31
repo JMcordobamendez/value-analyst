@@ -16120,3 +16120,47 @@ old = '    "modified_retrospective": ("{name} adoptada en FY{year} sin reexpresa
 new = '    "modified_retrospective": ("{name} adoptada en FY{year} reexpresando los años comparativos "'
 tests = ["tests/test_basis_reading_ifrs.py"]
 note = "the note of a modified IFRS 15 adoption says the comparatives were restated"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''"total_assets", "ppe_net", "rou_assets", "other_noncurrent_assets",
+               "total_current_liabilities", "lease_current", "lease_noncurrent", "total_liabilities",'''
+new = '''"total_assets", "rou_assets",
+               "lease_current", "lease_noncurrent",'''
+tests = ["tests/test_basis_ifrs.py"]
+note = "the IFRS 16 event leaves out the PP&E, the other assets and the liabilities the leases move"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/cli.py"
+old = '''        "standard": company.accounting_standard or "us-gaap",
+        "events"'''
+new = '''        "standard": "us-gaap",
+        "events"'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "report-tables gives an IFRS filer the notes of a US GAAP one"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/cli.py"
+old = '''        "events": list((company.detail or {}).get("basis_events", ())),'''
+new = '''        "events": [],'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "report-tables drops the register of the IFRS 16 adoption from the notes"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '''    if basis["standard"] == "ifrs-full":'''
+new = '''    if True:'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "a standard the report does not know gets the notes of an IFRS filer"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '''    return []  # a standard this report knows no basis notes of'''
+new = '''    return asc606_extra(years, data.get("asc606"))  # a standard this report knows no basis notes of'''
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "a standard the report does not know gets the ASC 606 note"

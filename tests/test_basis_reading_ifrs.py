@@ -6,6 +6,7 @@ import hashlib
 
 import pytest
 
+from valor.basis import BASIS_LINES
 from valor.citations import Source
 from valor.readings import (
     EVENT_LINES,
@@ -165,3 +166,42 @@ def test_the_command_reads_the_standard_of_the_stored_company(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["error"] == "reading_wrong_standard"
     assert main([*base[:2], "ifrs15", *base[2:]], env=env) == 0
     assert json.loads(capsys.readouterr().out)["event"] == "ifrs15"
+
+
+def test_report_tables_gives_an_ifrs_filer_the_ifrs_notes_and_never_the_asc_606_one(tmp_path, capsys):
+    """The wiring of ``report-tables``: the stored standard and register reach the notes."""
+    import json
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    import valor.quote as market
+    from valor.cli import main
+    from valor.report import ASC606_NOTE
+
+    from factories import seed_acme
+
+    seed_acme(tmp_path / "data" / "cache")
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    assert main(["fetch", "ACME", "--years", "3"], env=env) == 0
+    capsys.readouterr()
+    store = Store(Path(env["VALOR_DATA_DIR"]) / "valor.sqlite")
+    company = store.company("ACME")
+    evidence = "ifrs-full:RightofuseAssets first tagged at 2020-09-30 in R2020"
+    store.upsert_company(Company(**{**company.__dict__, "accounting_standard": "ifrs-full",
+                                    "detail": {**(company.detail or {}), "basis_events": [
+                                        {"id": "ifrs16", "first_fiscal_year": 2020, "evidence": evidence,
+                                         "lines": list(BASIS_LINES["ifrs16"])}]}}))
+    store.close()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(market, "now", lambda: datetime(2026, 10, 21, 10, 0, tzinfo=UTC))
+        assert main(["report-tables", "ACME"], env=env) == 0
+    out = json.loads(capsys.readouterr().out)
+    note = IFRS16_NOTE.format(year=2020, evidence=evidence)
+    assert any(note in text for text in out["tables"].values())
+    assert not any(ASC606_NOTE in text for text in out["tables"].values())
+
+
+@pytest.mark.parametrize("standard", ["jgaap", "IFRS-FULL", ""])
+def test_a_standard_the_report_does_not_know_gets_neither_the_ifrs_notes_nor_asc_606(standard):
+    data = {"basis": {**BASIS, "standard": standard}}
+    assert basis_extra([2017, 2018, 2019, 2020], data) == []

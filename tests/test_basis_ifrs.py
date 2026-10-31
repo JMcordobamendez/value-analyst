@@ -86,3 +86,22 @@ def test_the_esef_form_counts_as_an_annual_report_for_the_register():
             for f in raw]
     [event] = detect_basis_events(esef, result.labels, result.facts, "ifrs-full")
     assert event["first_fiscal_year"] == 2019
+
+
+def test_the_ifrs_16_lines_are_exactly_these():
+    assert BASIS_LINES["ifrs16"] == (
+        "total_assets", "ppe_net", "rou_assets", "other_noncurrent_assets", "total_current_liabilities",
+        "lease_current", "lease_noncurrent", "total_liabilities", "total_liabilities_and_equity",
+        "equity_attrib", "total_equity")
+
+
+def test_an_early_adopter_of_2018_has_its_event_in_2018():
+    raw, result = world(leases=((2018, 30), (2019, 40), (2020, 45)))
+    [event] = detect_basis_events(raw, result.labels, result.facts, "ifrs-full")
+    assert (event["first_fiscal_year"], event["period_end"]) == (2018, "2018-12-31")
+
+
+def test_a_company_with_no_lease_concept_at_all_has_no_event_and_still_a_coverage():
+    raw, result = world(leases=())
+    assert detect_basis_events(raw, result.labels, result.facts, "ifrs-full") == []
+    assert basis_coverage(result.facts, "ifrs-full") == {"checked": ["ifrs16"], "years": [2017, 2020]}

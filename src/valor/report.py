@@ -157,7 +157,9 @@ def basis_extra(years: Iterable[int], data: dict[str, Any]) -> list[str]:
     basis = data.get("basis") or {}
     if basis.get("standard", "us-gaap") == "us-gaap":
         return asc606_extra(years, data.get("asc606"))
-    return ifrs_extra(years, basis)
+    if basis["standard"] == "ifrs-full":
+        return ifrs_extra(years, basis)
+    return []  # a standard this report knows no basis notes of: neither the IFRS ones nor ASC 606
 
 
 def cell_years(cell: dict[str, Any] | None) -> set[int]:
