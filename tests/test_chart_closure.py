@@ -65,7 +65,7 @@ ROLES = {
     "marketable_noncurrent": ("metric", ()),
     "restricted_cash": ("display", ()),
     "client_funds_assets": ("metric", ()),
-    "trade_receivables": ("display", ()),
+    "trade_receivables": ("support", ()),  # the IFRS 9 event of readings.py names it
     "inventories": ("display", ()),
     "other_current_assets": ("display", ()),
     "total_current_assets": ("metric", ()),

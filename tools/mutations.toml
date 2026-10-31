@@ -3218,8 +3218,8 @@ note = "every figure is listed as restated"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '[STDEV_NOTE, *asc606_extra(years, analysis.get("asc606"))]'
-new = 'asc606_extra(years, analysis.get("asc606"))'
+old = '[STDEV_NOTE, *basis_extra(years, analysis)]'
+new = 'basis_extra(years, analysis)'
 tests = ["tests/test_report.py"]
 note = "the stability table does not say which deviation it shows"
 
@@ -3429,9 +3429,9 @@ note = "the reasons of an omitted line are not separated as the others"
 task = 14
 file = "src/valor/report.py"
 old = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra((int(y) for y in years), accounts.get("asc606"))'''
+            extra += basis_extra((int(y) for y in years), accounts)'''
 new = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra((int(y) for y in years[:-1]), accounts.get("asc606"))'''
+            extra += basis_extra((int(y) for y in years[:-1]), accounts)'''
 tests = ["tests/test_report.py"]
 note = "the last year is left out of the ASC 606 test"
 
@@ -3728,9 +3728,9 @@ note = "the summary prints a price line with no EV yield"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]
+old = '''*_balance_lines(ev_based), *basis_extra(years, analysis)]
     return table("summary_figures"'''
-new = '''*asc606_extra(years, analysis.get("asc606"))]
+new = '''*basis_extra(years, analysis)]
     return table("summary_figures"'''
 tests = ["tests/test_report.py"]
 note = "the summary has no balance date for its yields"
@@ -3796,8 +3796,8 @@ note = "the summary price line ignores a price older than the balance sheet"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]'
-new = '*asc606_extra(years, analysis.get("asc606")), *_balance_lines(ev_based)]'
+old = '*_balance_lines(ev_based), *basis_extra(years, analysis)]'
+new = '*basis_extra(years, analysis), *_balance_lines(ev_based)]'
 tests = ["tests/test_report.py"]
 note = "the summary notes come in another order"
 
@@ -12778,7 +12778,7 @@ note = "the metrics ignore the reading of a modified adoption"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = '    if not names_method(quote, method):'
+old = '    if not names_method(quote, method, event):'
 new = '    if False:'
 tests = ["tests/test_basis_reading.py"]
 note = "a quotation that names another method backs the reading"
@@ -13470,7 +13470,7 @@ note = "the Spanish legend says another thing for a mark"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = "    if not STANDARD.search(quote):"
+old = "    if not STANDARDS[event].search(quote):"
 new = "    if False:"
 tests = ["tests/test_basis_reading.py"]
 note = "a quotation of another standard backs the reading"
@@ -13502,8 +13502,8 @@ note = "a filing of the year before the adoption backs it"
 [[mutation]]
 task = "p4-3"
 file = "src/valor/readings.py"
-old = "EVENTS = {\"asc606\": (2017, 2019)}"
-new = "EVENTS = {\"asc606\": (2018, 2019)}"
+old = "EVENTS = {\"asc606\": (2017, 2019), "
+new = "EVENTS = {\"asc606\": (2018, 2019), "
 tests = ["tests/test_basis_reading.py"]
 note = "an early adoption in 2017 is refused"
 
@@ -16039,3 +16039,84 @@ old = '               "total_liabilities_and_equity", "equity_attrib", "total_eq
 new = '               "total_liabilities_and_equity"),'
 tests = ["tests/test_basis_ifrs.py"]
 note = "the equity an IFRS 16 transition adjusts is left out of the event"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    r"|prior[\s-]+(?:periods?|years?)(?:\s+(?:information|figures|amounts))?)"'
+new = '    r"|prior[\s-]+(?:period|year)\s+(?:information|figures|amounts))"'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer that says its prior periods were not restated is not read as modified"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    if event not in STANDARD_READINGS.get(standard, ()):'
+new = '    if False:'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer records a reading of ASC 606"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    if not STANDARDS[event].search(quote):'
+new = '    if not STANDARD.search(quote):'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS 9 reading backed by a sentence about IFRS 15"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '''    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \
+        else METHOD_WORDS[method]'''
+new = '    words = METHOD_WORDS[method]'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer's own words for the modified method are refused"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \'
+new = '    words = IFRS_MODIFIED if (method == "modified_retrospective") \'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the IFRS words widen what an ASC 606 quotation may say"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '    if basis.get("standard", "us-gaap") == "us-gaap":'
+new = '    if True:'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer's tables carry the ASC 606 note"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '        if event.get("id") == "ifrs16" and crosses_asc606(found, int(event["first_fiscal_year"])):'
+new = '        if event.get("id") == "ifrs16":'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the IFRS 16 note on a table whose years are all on the new basis"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/cli.py"
+old = '                              standard=company.accounting_standard or "us-gaap")'
+new = '                              standard="us-gaap")'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the command reads every company as a US GAAP filer"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    r"|\bnot\s+to\s+restate\b|\bwithout'
+new = '    r"|\bwithout'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer that elected not to restate is refused the modified method"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '    "modified_retrospective": ("{name} adoptada en FY{year} sin reexpresar los años comparativos "'
+new = '    "modified_retrospective": ("{name} adoptada en FY{year} reexpresando los años comparativos "'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the note of a modified IFRS 15 adoption says the comparatives were restated"
