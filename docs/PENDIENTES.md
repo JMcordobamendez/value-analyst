@@ -48,6 +48,11 @@ Hasta esta tarea, los candidatos IFRS del mapeo solo están probados con datos s
 
 La hoja de ruta completa es la tabla de `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 
+## Pruebas con empresas reales
+
+Casos pedidos para contrastar con análisis de terceros, en `pruebas/`. El primero es FRP Holdings
+(`pruebas/frp-holdings.md`), que hoy queda fuera del alcance del motor por ser inmobiliaria.
+
 ## Límites conocidos que quedan aparcados
 
 Ninguno rompe un análisis; están anotados para no olvidarlos.
