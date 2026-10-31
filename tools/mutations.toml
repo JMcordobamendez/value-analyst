@@ -3926,11 +3926,11 @@ task = 10
 file = "src/valor/cli.py"
 old = '''every metric of the spec from the stored facts and the latest stored quote."""
     company = _analysable(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)'''
 new = '''every metric of the spec from the stored facts and the latest stored quote."""
     company = _analysable(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = None'''
 tests = ["tests/test_metrics_cli.py"]
 note = "valor metrics ignores the stored quote"
@@ -4053,7 +4053,7 @@ note = "a minimum of zero is accepted"
 task = 11
 file = "src/valor/cli.py"
 old = '''    minimum = _min_revenue(args)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)'''
+    facts = _facts(ctx, company)'''
 new = '''    minimum = _min_revenue(args)
     facts = ctx.store.facts(company.company_id)'''
 tests = ["tests/test_graham_cli.py"]
@@ -5659,8 +5659,8 @@ note = "the chart goes back to the old version"
 [[mutation]]
 task = 20
 file = "src/valor/cli.py"
-old = '"not_fetched"'
-new = '"provisions"'
+old = '"not_fetched", f"{ref!r}'
+new = '"provisions", f"{ref!r}'
 tests = ["tests/test_chart_closure.py"]
 note = "a module outside the readers and supporters names a line"
 
@@ -5699,7 +5699,8 @@ note = "the liquid lines stop being read while the table still calls them read"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '    if stored != (ctx.chart.version, mapping.version):'
+old = '''    if stored != (ctx.chart.version, mapping.version) or (others is not None and (
+            others.get("chart_version"), others.get("mapping_version")) != stored):'''
 new = '    if False:'
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: stale chart/mapping versions are never refused"
@@ -5740,13 +5741,13 @@ note = "I1: accounts reads stale data"
 task = "final"
 file = "src/valor/cli.py"
 old = '''    company = _analysable(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
         _emit(analyse('''
 new = '''    company = _resolve_stored(ctx, args.company)
-    facts = ctx.store.facts(company.company_id, source=Source.SEC_XBRL)
+    facts = _facts(ctx, company)
     quote = ctx.store.latest_quote(company.company_id)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
     try:
@@ -16424,3 +16425,138 @@ old = '                       f"mapping {ctx.mapping_for(company).version}",'
 new = '                       f"mapping {ctx.mapping.version}",'
 tests = ["tests/test_sec_ifrs.py"]
 note = "the run of a 20-F filer names the US GAAP mapping in its engine"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if company.detail["sources"]["primary"] == _source_of(company).value:
+        return merge(own, theirs)[0]'''
+new = '''    if company.detail["sources"]["primary"] == _source_of(company).value:
+        return own'''
+tests = ["tests/test_esef_cli.py"]
+note = "the 20-F of a company in two sources is never read: no cross-check, no early years"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if company.detail["sources"]["primary"] == _source_of(company).value:'
+new = '    if True:'
+tests = ["tests/test_esef_cli.py"]
+note = "the primary source chosen with --primary is ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    return CachedFetcher(ctx.config.cache_dir, user_agent=ESEF_USER_AGENT, offline=ctx.config.offline,'
+new = '    return CachedFetcher(ctx.config.cache_dir, user_agent=ctx.fetcher.user_agent, offline=ctx.config.offline,'
+tests = ["tests/test_esef_cli.py"]
+note = "the SEC contact address is sent to filings.xbrl.org and GLEIF"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if given:'''
+new = '''    given = [flag for flag in ESEF_ONLY if getattr(args, flag[2:]) is not None]
+    if False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "--sec on a SEC company is silently ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        if isin is not None and isin not in gleif.isins(lei):'
+new = '        if False:'
+tests = ["tests/test_esef_cli.py"]
+note = "an ISIN of another company is stored as the share's"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if stored != (ctx.chart.version, mapping.version) or (others is not None and ('
+new = '    if stored != (ctx.chart.version, mapping.version) or (False and ('
+tests = ["tests/test_esef_cli.py"]
+note = "a cross-check stored by another mapping is read as current"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    rows += [{"lei": e.lei, "name": e.name, "source": "esef"} for e in found[:10]]'
+new = ''
+tests = ["tests/test_esef_cli.py"]
+note = "a name search shows no ESEF filer"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        for event in [*detail.get("basis_events", ()), *others.get("basis_events", ())]:'
+new = '        for event in detail.get("basis_events", ()):'
+tests = ["tests/test_esef_cli.py"]
+note = "the IFRS 16 adoption a 20-F shows before the ESEF years is lost in the analysis"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    if len(esef) == 1:'
+new = '    if False:'
+tests = ["tests/test_esef_cli.py"]
+note = "an ESEF company is not fetched again by the ticker it was given"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '    kept = (stored.detail or {}).get("sources") if stored and not args.sec else None'
+new = '    kept = None'
+tests = ["tests/test_esef_cli.py"]
+note = "a second fetch without --sec says nothing of the 20-F it keeps"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '            kept = {**kept, "summary": summary}'
+new = '            kept = {**kept}'
+tests = ["tests/test_esef_cli.py"]
+note = "the summary of the kept 20-F is not compared again"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '            ctx = build_context(config, sec=args.func is not cmd_fetch)'
+new = '            ctx = build_context(config)'
+tests = ["tests/test_esef_cli.py"]
+note = "an ESEF fetch without a 20-F asks for the SEC contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if args.sec:
+        _sec_ready(ctx)'''
+new = '''    if args.sec:
+        pass'''
+tests = ["tests/test_esef_cli.py"]
+note = "the 20-F is asked for without the SEC contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    _sec_ready(ctx)
+    candidate = _resolve_remote(ctx, args.company)'''
+new = '''    candidate = _resolve_remote(ctx, args.company)'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "a SEC fetch goes out without the contact the SEC requires"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        more = records.more  # read before slicing: a slice is a plain list, and loses it'
+new = '        more = False'
+tests = ["tests/test_esef_cli.py"]
+note = "find by ISIN does not say that GLEIF has more candidates"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '        if len(records) > 1 or records.more:'
+new = '        if len(records) > 1:'
+tests = ["tests/test_esef_cli.py"]
+note = "fetch by ISIN picks the only listed LEI although GLEIF has more"
