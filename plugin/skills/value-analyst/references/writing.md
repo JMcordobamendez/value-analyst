@@ -36,7 +36,8 @@ padding and repetition, never evidence, counter-arguments or gaps.
 
 The note never recommends buying, selling or holding and never gives a target price, in the summary or
 anywhere else. `valor check-delivery` refuses a closed list of phrases (finding verdict_in_note: «recomiendo
-comprar», «precio objetivo», «buy rating», «price target»...; not in quotations and not in the line
+comprar», «precio objetivo», «buy rating», «price target», «está infravalorada», «oportunidad de compra», a
+margin of safety offered («cotiza con un margen de seguridad», «hay margen de seguridad»)...; not in quotations and not in the line
 «Sin precio objetivo ni veredicto»). The list is not a license: a verdict in other words is as
 forbidden as one in these.
 

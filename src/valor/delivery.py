@@ -44,7 +44,15 @@ VERDICT = re.compile(
     r"|recomendaci[oó]n\s+de\s+(?:compra|venta|mantener|mantenimiento)"
     r"|(?:precio|price)[ -](?:objetivo|target)|target\s+price"
     r"|(?:buy|sell|hold)\s+(?:rating|recommendation)|strong\s+buy"
-    r"|(?:recommend|recommending)\s+(?:to\s+)?(?:buy|buying|sell|selling|hold|holding))\b")
+    r"|(?:recommend|recommending)\s+(?:to\s+)?(?:buy|buying|sell|selling|hold|holding)"
+    # a valuation verdict on the stock, and a margin of safety offered as a reason to buy (SKILL.md, rule
+    # 2); the concept named or explained («Graham pide un margen de seguridad») stays free
+    r"|(?:est[aá]n?|parecen?|cotizan?|siguen?|quedan?)\s+(?:\w+\s+){0,2}?(?:infra|sobre)valorad[ao]s?"
+    r"|(?:acci[oó]n|acciones|empresa|compa[ñn][ií]a)\s+(?:\w+\s+)?(?:infra|sobre)valorad[ao]s?"
+    r"|oportunidad\s+de\s+compra|yo\s+(?:la|lo|las|los)\s+comprar[íi]a"
+    r"|(?:con|hay|ofrecen?|tienen?|da)\s+(?:un\s+)?(?:\w+\s+)?margen\s+de\s+seguridad"
+    r"|(?:is|are|looks|seems)\s+(?:\w+\s+)?(?:under|over)valued|buying\s+opportunity"
+    r"|(?:with|offers|has)\s+(?:a\s+)?(?:\w+\s+)?margin\s+of\s+safety|margin[- ]of[- ]safety\s+price)\b")
 QUOTED = re.compile(r"«[^»\n]*»")
 LINK_TARGET = re.compile(r"\]\(\s*$")  # what stands right before the address of a link: ``[text](``
 
