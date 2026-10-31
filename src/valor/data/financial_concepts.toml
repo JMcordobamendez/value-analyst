@@ -1,0 +1,22 @@
+# Financial companies outside the SEC (no SIC code): the IFRS elements that only a bank, an insurer or a
+# real-estate investment company reports on the face of its consolidated statements (Plan 5; the spec
+# leaves the source of the sector code for non-SEC companies to the plan). A report that tags one of
+# them with a value other than zero is a financial company, out of scope in phase 1.
+# Restricted cash, funds held for clients and vouchers in circulation are NOT here (Plan 1, decision
+# 20): a voucher issuer is not a financial company for this engine.
+
+version = "2026.5"
+
+[bank]
+concepts = ["DepositsFromCustomers", "DepositsFromBanks", "LoansAndAdvancesToCustomers",
+            "LoansAndAdvancesToBanks", "CashAndBankBalancesAtCentralBanks"]
+
+[insurer]
+concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",
+            "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued"]
+
+[real_estate]
+# A property company (a REIT, a SOCIMI): investment property is at least this share of total assets
+# at the same balance sheet date.
+concept = "InvestmentProperty"
+min_share_of_assets = "0.5"
