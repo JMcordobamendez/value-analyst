@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from interrogation_support import record
+from interrogation_support import question, record
 from run_support import World
 
 from valor.cli import main
@@ -50,6 +50,16 @@ def markers(section: str, order: list[str]) -> str:
     return "".join(f"{{{{valor-table:{b}}}}}\n\n" for b in PLACES[section] if b in bases)
 
 
+ANCHOR = "vende teléfonos, ordenadores y servicios"
+
+
+def asked(qid: str, **kw) -> dict:
+    """A question of auditor A on the one claim of the summary (neutral: it asserts no judgement)."""
+    q = question(qid, ["A"], anchor=ANCHOR, **kw)
+    q["text"] = "¿Qué prueba que vende sobre todo teléfonos, ordenadores y servicios?"
+    return q
+
+
 def note_text(order: list[str]) -> str:
     """The note of the analysis: every table of the run where the template puts it (``order``)."""
     return f"""# Apple (AAPL)
@@ -58,7 +68,7 @@ def note_text(order: list[str]) -> str:
 
 {{{{valor-table:summary_figures}}}}
 
-Las ventas de 2023 fueron {{{{valor:line.revenue:2023}}}}. Apple tiene un foso amplio por su marca.
+Las ventas de 2023 fueron {{{{valor:line.revenue:2023}}}}. Apple vende teléfonos, ordenadores y servicios.
 
 {NO_VERDICT}.
 
@@ -133,7 +143,7 @@ def complete(world: World, folder: Path, capsys) -> Analysis:
     run_ok("check-note", str(note), str(run))
     audited = note.read_text(encoding="utf-8")
     audited_path(note).write_text(audited, encoding="utf-8")
-    record_path(note).write_text(json.dumps(record(audited)), encoding="utf-8")
+    record_path(note).write_text(json.dumps(record(audited, [asked("q1")])), encoding="utf-8")
     run_ok("interrogation", str(note), str(run))
     note.write_text(audited + "\n{{valor-table:interrogation}}\n", encoding="utf-8")
     run_ok("render-note", str(note), str(run))

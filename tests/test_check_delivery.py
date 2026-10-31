@@ -229,22 +229,22 @@ def reprint(note, run, pdf):
         "pages": [{"page": n, "seen": True, "defects": []} for n in range(1, pages + 1)]}), encoding="utf-8")
 
 
-CLAIM = "Apple tiene un foso amplio por su marca."
+CLAIM = "Apple vende teléfonos, ordenadores y servicios."
 
 
 @pytest.fixture
 def withdrawn(analysis, tmp_path, capsys):
     """The analysis again, but the interrogation withdrew the claim about the moat (it ended «no lo sé»):
     the claim is out of the note, written in section 10, and the note is printed and reviewed."""
-    from delivery_support import ENV
-    from interrogation_support import backed, question, record
+    from delivery_support import ENV, asked
+    from interrogation_support import backed, record
 
     from valor.interrogation import audited_path, record_path
 
     note, run, pdf = copied(analysis, tmp_path)
     audited = audited_path(note).read_text(encoding="utf-8")
-    gone = [question("q1", ["A"], rounds=[backed("no_lo_se", None)],
-                     withdrawn="La cuota de mercado en servicios no la sé.")]
+    gone = [asked("q1", rounds=[backed("no_lo_se", None)],
+                  withdrawn="La cuota de mercado en servicios no la sé.")]
     record_path(note).write_text(json.dumps(record(audited, gone)), encoding="utf-8")
     text = note.read_text(encoding="utf-8")
     assert CLAIM in text
@@ -505,3 +505,9 @@ def test_the_files_skill_md_sends_to_the_vault_are_what_check_delivery_needs(ana
     assert codes(tmp_path / f"{stem}.md", tmp_path / f"{stem}.json", capsys) == []
     (tmp_path / f"{stem}.audited.md").unlink()  # one less, and it is not deliverable
     assert codes(tmp_path / f"{stem}.md", tmp_path / f"{stem}.json", capsys) == ["audited_note_missing"]
+
+
+def test_the_reference_delivery_does_not_teach_a_judgement_without_its_marker(analysis):
+    """Final review m9: its summary said «foso amplio» while the marker said no_lo_se."""
+    summary = analysis.note.read_text(encoding="utf-8").split("## 1. Ficha", 1)[0]
+    assert "foso" not in summary.lower()
