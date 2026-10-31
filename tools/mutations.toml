@@ -2776,8 +2776,8 @@ note = "a conflicting or ambiguous optional line of the last year counts as abse
 [[mutation]]
 task = 12
 file = "src/valor/cli.py"
-old = "                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))"
-new = "                     ctx.mapping, today=market.now().date()))"
+old = "                     ctx.mapping_for(company), today=market.now().astimezone(market.EXCHANGE_TZ).date()))"
+new = "                     ctx.mapping_for(company), today=market.now().date()))"
 tests = ["tests/test_latest_cli.py"]
 note = "valor latest takes the UTC day instead of the exchange day"
 
@@ -4398,9 +4398,9 @@ note = "the Graham criteria of the report get another day"
 [[mutation]]
 task = 14
 file = "src/valor/cli.py"
-old = '''ctx.chart, ctx.mapping, today=today)
+old = '''ctx.chart, ctx.mapping_for(company), today=today)
         comparison'''
-new = '''ctx.chart, ctx.mapping, today=date(2000, 1, 1))
+new = '''ctx.chart, ctx.mapping_for(company), today=date(2000, 1, 1))
         comparison'''
 tests = ["tests/test_report_cli.py"]
 note = "the latest period of the report gets another day"
@@ -5699,7 +5699,7 @@ note = "the liquid lines stop being read while the table still calls them read"
 [[mutation]]
 task = "final"
 file = "src/valor/cli.py"
-old = '    if stored != (ctx.chart.version, ctx.mapping.version):'
+old = '    if stored != (ctx.chart.version, mapping.version):'
 new = '    if False:'
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: stale chart/mapping versions are never refused"

@@ -23,3 +23,11 @@ Hay que decidir quién las actualiza (cada `old`/`new` debe llevar `mapping_for(
 - ruff: sin salida.
 - mutate --task p5-12: 5 KILLED, `KILLS by assertion 5, by error 0, unknown 0`.
 - Comprobación de anclajes: 1986 filas, 3 malas (las anteriores).
+
+## Actualización: filas reescritas por orden del coordinador
+Cambiado solo `old`/`new` de 3 filas de `tools/mutations.toml` (misma intención, misma `note`/`tests`), en `src/valor/cli.py`:
+- task 12: old `"                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))"` -> `"                     ctx.mapping_for(company), today=market.now().astimezone(market.EXCHANGE_TZ).date()))"`; new `"                     ctx.mapping, today=market.now().date()))"` -> `"                     ctx.mapping_for(company), today=market.now().date()))"`.
+- task 14: old `ctx.chart, ctx.mapping, today=today)\n        comparison` -> `ctx.chart, ctx.mapping_for(company), today=today)\n        comparison`; new `...ctx.mapping, today=date(2000, 1, 1))\n        comparison` -> `...ctx.mapping_for(company), today=date(2000, 1, 1))\n        comparison`.
+- task final: old `    if stored != (ctx.chart.version, ctx.mapping.version):` -> `    if stored != (ctx.chart.version, mapping.version):`; new `    if False:` sin cambio.
+
+Resultados: comprobación de anclajes 1986 filas, 0 malas. mutate --task 12: KILLS by assertion 54, by error 2, unknown 0. --task 14: by assertion 162, by error 3, unknown 0. --task final: by assertion 44, by error 5, unknown 0 (la fila reescrita KILLED). Sin SURVIVED ni BROKEN. Estado de los 3 concerns anteriores: resuelto.
