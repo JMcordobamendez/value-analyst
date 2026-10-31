@@ -16738,7 +16738,7 @@ note = "an IFRS company is shown as US GAAP"
 [[mutation]]
 task = "p5-16"
 file = "src/valor/cli.py"
-old = '        ids = {key: value or getattr(other, key) for key, value in ids.items()}'
+old = '        ids["cik"] = ids["cik"] or other.cik'
 new = '        pass'
 tests = ["tests/test_identity_table.py"]
 note = "the CIK of the linked 20-F is shown as absent in a linked pair"

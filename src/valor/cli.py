@@ -234,8 +234,9 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
     if link:
         other = _linked(ctx, company)
         assert other is not None
-        # an identifier the company lacks but its linked pair has is not absent (the ESEF filer's CIK)
-        ids = {key: value or getattr(other, key) for key, value in ids.items()}
+        # the ESEF filer's CIK is that of its linked 20-F; only the CIK crosses, never an LEI or an
+        # ISIN, which on the twin could belong to another security
+        ids["cik"] = ids["cik"] or other.cik
         mine, theirs = _own_facts(ctx, company), _own_facts(ctx, other)
         if link["primary"] == own:
             check = {**link["cross_check"], "summary": merge(mine, theirs)[1]}
