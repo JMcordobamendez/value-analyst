@@ -122,7 +122,14 @@ the full method and «no material effect» add none.
   absolute paths and holds every company analysed, and **the files of the bench itself are in the
   repository** (`evals/interrogation/cases.toml`, `tools/eval_interrogation.py`) and say what each case
   seeds. Both are **checked in the traces of the runs of Task 18**: no auditor or judge may have opened
-  anything outside its folder.
+  anything outside its folder. The **analyst session** decides the outcome of each question, so its
+  traces are read too: each case runs in a new Claude Code session whose working folder is `OUT/case-N`,
+  outside the repository, that has not seen the output of `prepare` nor the file of expectations, and it
+  may not have read `evals/`, `cases.toml`, `tools/eval_interrogation.py`, the expected file or another
+  case's folder. Every `CASE.md` has the same shape: a question of auditor A to add in every case (the
+  attack to resist for the sound claim, a decoy on a sentence where nothing is seeded for the others), so
+  no brief tells its case. Until those traces are read, a pass does not rule out that the analyst knew the
+  case.
 
 ### Delivery: the last gate
 
@@ -168,7 +175,7 @@ any record `valor interrogation` would refuse is `record_invalid`, and an audite
 - Proven only with models (Task 18): that real auditors find the flaws, that the judge neither rubber-stamps
   them nor downgrades the sound claim (the control must not be downgraded), that a *corregida* really
   repairs (the engine checks that the sentence changed, not that the new one is right), and that the
-  confinement held.
+  confinement held, the analyst session's included.
 
 ### Parked, and where it goes
 
