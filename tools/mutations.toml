@@ -15474,3 +15474,88 @@ old = "        others = _other_units(index, candidates, end, line, unit) if own 
 new = "        others = _other_units(index, candidates, end, line, unit)"
 tests = ["tests/test_normalise_ifrs.py"]
 note = "a year without its own report takes a later comparative's currency as its own"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        return _day(start), _day(end) - timedelta(days=1)'
+new = '        return _day(start), _day(end)'
+tests = ["tests/test_esef_report.py"]
+note = "the exclusive end of a duration is taken as its last day: every flow ends a day late"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '    return end.year - 1 if end.month <= 3 else end.year'
+new = '    return end.year'
+tests = ["tests/test_esef_report.py"]
+note = "Inditex's year to 31 January 2025 is labelled 2025, not 2024"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = 'ANNUAL_FLOOR_DAYS = 300'
+new = 'ANNUAL_FLOOR_DAYS = 1'
+tests = ["tests/test_esef_report.py"]
+note = "a one-day dividend context sets the fiscal year end (Unilever)"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        if item.get("value") is None:
+            nulls += 1
+            continue
+'''
+new = ''
+tests = ["tests/test_esef_report.py"]
+note = "a null fact is read as the text None"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        if set(dims) - PLAIN_DIMENSIONS:'
+new = '        if set(dims) - PLAIN_DIMENSIONS - {"ifrs-full:SegmentsAxis"}:'
+tests = ["tests/test_esef_report.py"]
+note = "a segment's revenue is read as the group's"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '    kind = CONSOLIDATED if has_balance else PARENT_ONLY if separate else UNTAGGED'
+new = '    kind = CONSOLIDATED'
+tests = ["tests/test_esef_report.py"]
+note = "a parent-only report is read as the group's"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        elif prefix in STANDARD_PREFIXES or prefix == "esef_cor":
+            names[prefix] = ""'''
+new = '''        elif prefix in STANDARD_PREFIXES or prefix == "esef_cor":
+            names[prefix] = prefix'''
+tests = ["tests/test_esef_report.py"]
+note = "a company namespace bound to a standard prefix is read as standard"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        parts.append(local if namespaces.get(prefix) in UNIT_NAMESPACES else measure)'
+new = '        parts.append(local if prefix in ("iso4217", "xbrli") else measure)'
+tests = ["tests/test_esef_report.py"]
+note = "a unit is read by its prefix, not by its namespace"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = "            if start is not None and ANNUAL_FLOOR_DAYS <= (end - start).days + 1 <= ANNUAL_CEIL_DAYS:"
+new = "            if start is not None and ANNUAL_FLOOR_DAYS <= (end - start).days + 1:"
+tests = ["tests/test_esef_report.py"]
+note = "a vesting period of three years moves the report's fiscal year two years on"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = "            if any(_concept(axis, names) == SEPARATE_AXIS"
+new = "            if any(axis == SEPARATE_AXIS"
+tests = ["tests/test_esef_report.py"]
+note = "a parent-only report whose document calls the IFRS taxonomy by another prefix is not told apart"
