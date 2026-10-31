@@ -16766,3 +16766,68 @@ old = '"dos versiones del mismo informe ESEF dan valores distintos"'
 new = '"x"'
 tests = ["tests/test_identity_table.py"]
 note = "«Lo que no sé» loses the words for a conflict between two versions of one ESEF report"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '             if isinstance(v, dict) and "unit" in v.get("dimensions", {})}'
+new = '             if isinstance(v, dict)}'
+tests = ["tests/test_capture_esef.py"]
+note = "the block-tagged notes are frozen: fixtures many times larger"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '    kept = [i for i in items if str(i["attributes"]["date_added"])[:10] <= as_of]'
+new = '    kept = list(items)'
+tests = ["tests/test_capture_esef.py"]
+note = "a filing added after the capture day changes what the golden tests mean"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '    if size > args.max_mb * 1_000_000:'
+new = '    if False:'
+tests = ["tests/test_capture_esef.py"]
+note = "a capture over the budget is written"
+
+[[mutation]]
+task = "p5-17"
+file = "src/valor/esef/fixtures.py"
+old = '    lines = html_to_text(body).splitlines()'
+new = '    lines = html_to_text(body).splitlines()[:3]'
+tests = ["tests/test_capture_esef.py"]
+note = "the frozen report loses part of the text a citation is checked against"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '    if not args.terms.strip() or "<" in args.terms or ">" in args.terms:'
+new = '    if not args.terms:'
+tests = ["tests/test_capture_esef.py"]
+note = "terms left blank or as the placeholder are written as read"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''        if (stage / "previous").exists() and not out.exists():
+            (stage / "previous").rename(out)'''
+new = '''        pass'''
+tests = ["tests/test_capture_esef.py"]
+note = "a capture that fails after moving the previous one aside loses it"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''            seed_cache(stage / "cache", url, body, args.as_of)'''
+new = '''            seed_cache(out, url, body, args.as_of)'''
+tests = ["tests/test_capture_esef.py"]
+note = "a capture is written over the previous one, which a failure leaves half replaced"
+
+[[mutation]]
+task = "p5-17"
+file = "tools/capture_esef.py"
+old = '''        shutil.rmtree(stage, ignore_errors=True)'''
+new = '''        pass'''
+tests = ["tests/test_capture_esef.py"]
+note = "a failed capture leaves its half-written copy beside the fixture"
