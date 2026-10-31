@@ -34,3 +34,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - T16 re-review APPROVE. LOW fragility (twin LEI/ISIN could cross) closed by controller: only the CIK crosses (f2d752b; 52 tests, ruff, p5-16 14 KILLED, 2050 rows 0 bad). NO_FILING_FOR_YEAR mutant judged unreachable via CLI, stub test accepted.
 - T17 re-review APPROVE; 9 scratch mutants all killed. Residuals parked: R1 double failure in restore can lose previous capture (git keeps it); R2 a SIGKILL leaves a hidden .capture-* dir beside the fixture: delete by hand, never commit (goes in Josemi's Task 21 notes).
 - T16 and T17 integrated up to 0d8d7b6, 2072 rows 0 bad. W6: T19, T20 from it.
+- T20 79fbd66 review CHANGES (2 MED: Task 21 runbook incomplete, measured-table command missing; 4 LOW). Ruling: fix all.
