@@ -41,7 +41,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from valor.citations import sources_of, verify
-from valor.judgements import MARKER, PARAGRAPH_BREAK, UNKNOWN
+from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
 from valor.references import RefError, resolve
 from valor.runfile import judgements_of
@@ -126,7 +126,8 @@ def has_figures(text: str) -> bool:
     return any(c.isdigit() for c in unicodedata.normalize("NFKC", text))
 
 
-def _squash(text: str) -> str:
+def squash(text: str) -> str:
+    """A text compared as the rules compare it: blanks as one space, case folded."""
     return " ".join(text.split()).casefold()
 
 
@@ -272,7 +273,7 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
     seen: set[str] = set()
     asked: Counter[tuple[str, str]] = Counter()
     mandatory: dict[tuple[str, int], list[dict[str, Any]]] = {}
-    squashed = _squash(audited) if audited is not None else None
+    squashed = squash(audited) if audited is not None else None
     present = set(mandatory_items(run))
     for q in questions:
         where = f"questions[{q.get('id')}]"
@@ -288,11 +289,11 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
         if not (q.get("text") or "").strip():
             out.append(Problem("question_text", where, "a question has its text"))
         anchor = q.get("anchor") or ""
-        if not isinstance(anchor, str) or len(_squash(anchor)) < MIN_ANCHOR_CHARS:
+        if not isinstance(anchor, str) or len(squash(anchor)) < MIN_ANCHOR_CHARS:
             out.append(Problem("anchor_too_short", where,
                                f"an anchor has {MIN_ANCHOR_CHARS} characters at least: a sentence, a figure "
                                "with its unit or a cell"))
-        elif squashed is not None and _squash(anchor) not in squashed:
+        elif squashed is not None and squash(anchor) not in squashed:
             out.append(Problem("anchor_not_in_note", where, "the anchor is a sentence, figure or cell "
                                                             "of the note the auditors read, as it is there"))
         found_sources = q.get("sources", [])
@@ -395,10 +396,7 @@ def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> 
     out: list[Problem] = []
     cache: dict = {}
     for q in record.get("questions", []):
-        rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []
-        if len(rounds) > MAX_ROUNDS:
-            out.append(Problem("too_many_rounds", f"questions[{q.get('id')}]",
-                               f"there are {MAX_ROUNDS} rounds at most: no third round"))
+        rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []  # their number: the shape
         for n, r in enumerate(rounds, start=1):
             where = f"questions[{q.get('id')}].rounds[{n}]"
             if not isinstance(r, dict):
@@ -567,10 +565,10 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
         if unknown is None:
             problems.append(Problem("section_10_missing", f"questions[{q['id']}]", "the note has no section "
                                                                                   "10 «Lo que no sé»"))
-        elif _squash(q["withdrawn"]) not in _squash(unknown.body(note)):
+        elif squash(q["withdrawn"]) not in squash(unknown.body(note)):
             problems.append(Problem("withdrawn_not_in_section_10", f"questions[{q['id']}]",
                                     "what the question withdrew is not written in section 10 «Lo que no sé»"))
-    body = _outside_10_and_11(note)
+    body = outside_10_and_11(note)
     for q in record["questions"]:  # «no lo sé» withdraws the claim, «corregida» rewrites it: never left as is
         outcome = finals[q["id"]][0]  # a mandatory question is no exception: its anchor is in the note too
         if outcome == "no_lo_se" and not anchor_left(body, q["anchor"], audited or ""):
@@ -599,12 +597,6 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
     return finals, problems
 
 
-def _paragraph_bounds(text: str, at: int) -> tuple[int, int]:
-    before = [m.end() for m in PARAGRAPH_BREAK.finditer(text, 0, at)]
-    after = PARAGRAPH_BREAK.search(text, at)
-    return (before[-1] if before else 0), (after.start() if after else len(text))
-
-
 def _anchor_regex(anchor: str) -> re.Pattern[str]:
     return re.compile(r"\s+".join(re.escape(w) for w in anchor.split()), re.I)
 
@@ -617,7 +609,7 @@ def _sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
     """The sentence of ``text[start:end]``, with the judgement markers that close it: those written before
     its full stop and those right after it. A marker after the full stop of the sentence before is that
     sentence's, not this one's."""
-    first, last = _paragraph_bounds(text, start)
+    first, last = paragraph_bounds(text, start)
     left = [m.end() for m in SENTENCE_END.finditer(text, first, start)]
     begin = left[-1] if left else first
     while (m := CLOSING_MARKER.match(text, begin)) and m.end() <= start:
@@ -634,7 +626,7 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
     each sentence that still holds it is closed by a judgement marker whose value is «no lo sé» and is not
     the sentence the auditors read (the note says it is not known; a marker the audited note already had
     withdraws nothing, nor does one on another sentence of the paragraph)."""
-    if _squash(anchor) not in _squash(body):
+    if squash(anchor) not in squash(body):
         return True
     places = list(_anchor_regex(anchor).finditer(body))
     if not places:  # found squashed but not placed: do not guess
@@ -646,18 +638,18 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
         for marker in MARKER.finditer(sentence):
             parsed = parse_marker(marker[1], start + marker.start(), start + marker.end())
             unknown = unknown or (not isinstance(parsed, str) and parsed.value == UNKNOWN)
-        if not unknown or _squash(sentence) in _squash(audited):
+        if not unknown or squash(sentence) in squash(audited):
             return False
     return True
 
 
-def _unit(audited: str, anchor: str) -> str | None:
+def anchor_unit(audited: str, anchor: str) -> str | None:
     """What a correction has to change: the sentence of the audited note that holds the anchor, or its
     row if it is a cell of a table."""
     found = _anchor_regex(anchor).search(audited)
     if found is None:
         return None
-    start, end = _paragraph_bounds(audited, found.start())
+    start, end = paragraph_bounds(audited, found.start())
     line_start = audited.rfind("\n", 0, found.start()) + 1
     if audited.startswith("|", line_start):
         line_end = audited.find("\n", found.end())
@@ -669,11 +661,11 @@ def _unit(audited: str, anchor: str) -> str | None:
 
 def _corrected(audited: str, body: str, anchor: str) -> bool:
     """Whether the sentence of the anchor, as the auditors read it, is no longer in the body."""
-    unit = _unit(audited, anchor)
-    return unit is not None and _squash(unit) not in _squash(body)
+    unit = anchor_unit(audited, anchor)
+    return unit is not None and squash(unit) not in squash(body)
 
 
-def _outside_10_and_11(note: str) -> str:
+def outside_10_and_11(note: str) -> str:
     """The note without its sections 10 and 11, where a withdrawn claim goes and the record is shown."""
     from valor.template import INTERROGATION_SECTION, UNKNOWN_SECTION, section
 

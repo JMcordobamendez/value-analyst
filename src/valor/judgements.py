@@ -138,7 +138,8 @@ def parse(body: str, start: int, end: int) -> Marker | str:
     return Marker(start, end, key.strip(), value.strip(), sources, tuple(qualifiers), sample)
 
 
-def _paragraph(text: str, at: int) -> tuple[int, int]:
+def paragraph_bounds(text: str, at: int) -> tuple[int, int]:
+    """The paragraph of ``text`` that holds ``at``: from the break before it to the break after it."""
     before = [m.end() for m in PARAGRAPH_BREAK.finditer(text, 0, at)]
     after = PARAGRAPH_BREAK.search(text, at)
     return (before[-1] if before else 0), (after.start() if after else len(text))
@@ -172,7 +173,7 @@ def check(text: str, run: dict[str, Any], visible) -> tuple[list[Marker], list[P
         if visible(m.start()) and not MARKER.match(text, m.start()):
             problems.append(Problem("judgement_malformed", m.start(), m[0][:80],
                                     "a judgement is [juicio: <key>=<value>; fuentes: <ids>] on one line"))
-    voices = [_paragraph(text, mk.start) for mk in markers if mk.key in VOICE]
+    voices = [paragraph_bounds(text, mk.start) for mk in markers if mk.key in VOICE]
     for m in CITED.finditer(text):
         ident = m[1].strip()
         if visible(m.start()) and known.get(ident, ("",))[0] == "D" and not any(
@@ -200,7 +201,7 @@ def _problems(mk: Marker, token: str, text: str, known: dict[str, tuple[str, str
         return out
     cited = [known[s] for s in mk.sources]
     if mk.key in FROM_DATA and mk.value not in NO_EVIDENCE:
-        start, end = _paragraph(text, mk.start)
+        start, end = paragraph_bounds(text, mk.start)
         if not ANCHOR_OPEN.search(text, start, end):
             code = "promise_without_result" if mk.key == "promesa" else "lynch_without_figures"
             out.append(problem(code, "set it against the engine's figures: a {{valor:...}} reference in "

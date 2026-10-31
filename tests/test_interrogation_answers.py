@@ -157,11 +157,36 @@ def test_a_quotation_of_a_stored_source_backs_an_answer_only_if_it_is_there(aapl
     assert codes(one(backed(evidence=mixed)), run, tmp_path) == ["evidence_not_backed"]
 
 
-def test_there_is_no_third_round_in_the_answers_either(aapl_world, tmp_path):
+def test_a_third_round_is_refused_once_by_the_shape_of_the_record(aapl_world, tmp_path):
+    """Final review m7: the structure refuses it, and the record check returns there: the answers do not
+    check it again."""
+    from interrogation_support import AUDITED
+
+    from valor.interrogation import check_record
+
     assert MAX_ROUNDS == 2
     rec = one(NO, NO, backed())
-    assert codes(rec, aapl_world.run, tmp_path) == ["too_many_rounds"]
+    assert [p.code for p in check_record(rec, aapl_world.run, AUDITED, AUDITED, tmp_path)[1]] == [
+        "too_many_rounds"]
+    assert "too_many_rounds" not in codes(rec, aapl_world.run, tmp_path)
     assert codes(one(NO, backed()), aapl_world.run, tmp_path) == []
+
+
+def test_the_bench_and_the_engine_share_their_helpers():
+    """Final review m7: one paragraph function, and the bench imports no private name of the engine."""
+    import ast
+    from pathlib import Path
+
+    from valor import interrogation, judgements
+
+    assert interrogation.paragraph_bounds is judgements.paragraph_bounds
+    assert not hasattr(judgements, "_paragraph") and not hasattr(interrogation, "_paragraph_bounds")
+    tool = Path(__file__).resolve().parent.parent / "tools" / "eval_interrogation.py"
+    tree = ast.parse(tool.read_text(encoding="utf-8"))
+    imported = [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module
+                and n.module.startswith("valor") for a in n.names]
+    assert imported and not [name for name in imported if name.startswith("_")]
+    assert not [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_squash"]
 
 
 def folder_with(tmp_path, name, body=b'{"a": 1}'):

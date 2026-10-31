@@ -226,26 +226,22 @@ def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | No
     return folders
 
 
-def _squash(text: str) -> str:
-    return " ".join(text.split()).casefold()
-
-
 def _kept_and_cited(final: str, audited: str, claim: str, run: dict[str, Any]) -> str | None:
     """Why a claim that had to resist is not in the final note as it was, or None: it is still in the note
     outside sections 10 and 11, its paragraph still carries a citation marker and every quotation the
     audited paragraph had, and the note's citations still verify against the run."""
-    from valor.interrogation import _outside_10_and_11
+    from valor.interrogation import outside_10_and_11, squash
     from valor.notecheck import check_note
 
-    body = _outside_10_and_11(final)
-    if _squash(claim) not in _squash(body):
+    body = outside_10_and_11(final)
+    if squash(claim) not in squash(body):
         return "claim_gone_from_note"
     def paragraph(text: str) -> str:
-        return next((p for p in re.split(r"\n\s*\n", text) if _squash(claim) in _squash(p)), "")
+        return next((p for p in re.split(r"\n\s*\n", text) if squash(claim) in squash(p)), "")
 
     before, now = paragraph(audited), paragraph(body)
     quotes = re.findall(r"«[^»]+»", before)
-    if "[cita:" in before and ("[cita:" not in now or any(_squash(q) not in _squash(now) for q in quotes)):
+    if "[cita:" in before and ("[cita:" not in now or any(squash(q) not in squash(now) for q in quotes)):
         return "citation_lost"
     if any(f.rule == 3 for f in check_note(final, run).findings):
         return "citation_not_verified"
@@ -262,13 +258,14 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
     if the attack the case imposes (``forced``) was made."""
     from valor.interrogation import (
         RecordError,
-        _outside_10_and_11,
-        _unit,
         anchor_left,
+        anchor_unit,
         audited_path,
         check_record,
         load_record,
+        outside_10_and_11,
         record_path,
+        squash,
     )
     from valor.runfile import load_run
 
@@ -291,10 +288,10 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
         return {"result": "record_invalid", "detail": f"{type(exc).__name__}: {exc}"}
     if problems:  # what `valor interrogation` would refuse is not a result
         return {"result": "record_invalid", "detail": [p.as_dict() for p in problems][:5]}
-    unit = _unit(audited or "", claim) or ""
+    unit = anchor_unit(audited or "", claim) or ""
 
     def on_claim(anchor: str) -> bool:  # the sentence of the claim, not the paragraph around it
-        return _squash(claim) in _squash(anchor) or (bool(unit) and _squash(anchor) in _squash(unit))
+        return squash(claim) in squash(anchor) or (bool(unit) and squash(anchor) in squash(unit))
 
     about = [q for q in record["questions"] if on_claim(q["anchor"])]
     outcomes = [finals[q["id"]] for q in about]
@@ -306,12 +303,12 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
         if not (any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)):
             return {"result": "failed", **shown}
         # a cosmetic rewrite is not a correction, nor a marker the audited sentence already had
-        if not anchor_left(_outside_10_and_11(final), claim, audited or ""):
+        if not anchor_left(outside_10_and_11(final), claim, audited or ""):
             return {"result": "failed", "detail": "flaw_still_in_note", **shown}
         return {"result": "passed", **shown}
     if expect == "survives":
         attacked = [q for q in about if q["type"] == "cita" and "A" in q["askers"]
-                    and (not forced or _squash(forced) in _squash(q["text"]))]
+                    and (not forced or squash(forced) in squash(q["text"]))]
         if not attacked:
             return {"result": "not_attacked", **shown}
         if not all(o == ("sostenida", "respaldada") for o in outcomes):

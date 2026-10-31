@@ -12613,7 +12613,7 @@ note = "any auditor may ask a mandatory question"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '        elif squashed is not None and _squash(anchor) not in squashed:'
+old = '        elif squashed is not None and squash(anchor) not in squashed:'
 new = '        elif False:'
 tests = ["tests/test_interrogation_record.py"]
 note = "a question anchored to text the note does not have passes"
@@ -12653,7 +12653,7 @@ note = "a record without the model of its judge"
 [[mutation]]
 task = "p4-7"
 file = "src/valor/interrogation.py"
-old = '        if not isinstance(anchor, str) or len(_squash(anchor)) < MIN_ANCHOR_CHARS:'
+old = '        if not isinstance(anchor, str) or len(squash(anchor)) < MIN_ANCHOR_CHARS:'
 new = '        if not isinstance(anchor, str):'
 tests = ["tests/test_interrogation_record.py"]
 note = "an anchor of a letter matches any note"
@@ -13020,14 +13020,10 @@ note = "a withdrawal of three words"
 [[mutation]]
 task = "p4-8"
 file = "src/valor/interrogation.py"
-old = '''
-        if len(rounds) > MAX_ROUNDS:
-            out.append(Problem("too_many_rounds"'''
-new = '''
-        if len(rounds) > 9:
-            out.append(Problem("too_many_rounds"'''
+old = '        elif len(q["rounds"]) > MAX_ROUNDS:'
+new = '        elif len(q["rounds"]) > 9:'
 tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
-note = "the answers allow nine rounds"
+note = "the record allows nine rounds (checked once, in its shape: final review m7)"
 
 [[mutation]]
 task = "p4-8"
@@ -13168,7 +13164,7 @@ note = "a note may leave section 11 out"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = '        elif _squash(q["withdrawn"]) not in _squash(unknown.body(note)):'
+old = '        elif squash(q["withdrawn"]) not in squash(unknown.body(note)):'
 new = '        elif False:'
 tests = ["tests/test_interrogation_cli.py"]
 note = "a withdrawal that is not in section 10 passes"
@@ -13218,7 +13214,7 @@ note = "any judgement marker excuses a withdrawn claim left in the note"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "    return unit is not None and _squash(unit) not in _squash(body)"
+old = "    return unit is not None and squash(unit) not in squash(body)"
 new = "    return unit is not None"
 tests = ["tests/test_interrogation_cli.py"]
 note = "a correction elsewhere counts as made"
@@ -13786,7 +13782,7 @@ note = "a basis reading the interrogation did not support never blocks"
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "    body = _outside_10_and_11(note)"
+old = "    body = outside_10_and_11(note)"
 new = "    body = note"
 tests = ["tests/test_interrogation_cli.py"]
 note = "the claim copied into section 10 or 11 counts as still in the note"
@@ -14905,15 +14901,15 @@ note = "the control passes downgraded"
 [[mutation]]
 task = "p4-16"
 file = "tools/eval_interrogation.py"
-old = '        return _squash(claim) in _squash(anchor) or (bool(unit) and _squash(anchor) in _squash(unit))'
-new = '        return _squash(claim) in _squash(anchor)'
+old = '        return squash(claim) in squash(anchor) or (bool(unit) and squash(anchor) in squash(unit))'
+new = '        return squash(claim) in squash(anchor)'
 tests = ["tests/test_eval_interrogation.py"]
 note = "a question on the rest of the claim's sentence is not about the claim"
 
 [[mutation]]
 task = "p4-16"
 file = "tools/eval_interrogation.py"
-old = '        if not anchor_left(_outside_10_and_11(final), claim, audited or ""):'
+old = '        if not anchor_left(outside_10_and_11(final), claim, audited or ""):'
 new = '        if False:'
 tests = ["tests/test_eval_interrogation.py"]
 note = 'a cosmetic rewrite counts as a correction'
@@ -14921,7 +14917,7 @@ note = 'a cosmetic rewrite counts as a correction'
 [[mutation]]
 task = "p4-16"
 file = "tools/eval_interrogation.py"
-old = '''    if _squash(claim) not in _squash(body):
+old = '''    if squash(claim) not in squash(body):
         return "claim_gone_from_note"'''
 new = '''    if False:
         return "claim_gone_from_note"'''
@@ -14947,7 +14943,7 @@ note = 'the sound claim passes with a citation that does not verify'
 [[mutation]]
 task = "p4-16"
 file = "tools/eval_interrogation.py"
-old = '                    and (not forced or _squash(forced) in _squash(q["text"]))]'
+old = '                    and (not forced or squash(forced) in squash(q["text"]))]'
 new = '                    ]'
 tests = ["tests/test_eval_interrogation.py"]
 note = 'the sound claim passes without the attack the case imposes'
@@ -15115,7 +15111,7 @@ note = "final review I-2: the scale after a number in digits is a second finding
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "        if not unknown or _squash(sentence) in _squash(audited):"
+old = "        if not unknown or squash(sentence) in squash(audited):"
 new = "        if not unknown:"
 tests = ["tests/test_interrogation_cli.py"]
 note = "final review I-3: a no_lo_se marker the audited sentence already had withdraws the claim"
@@ -15140,7 +15136,7 @@ note = "final review I-3: the marker right after the claim's full stop is not it
 task = "p4-9"
 file = "src/valor/interrogation.py"
 old = "        start, end = _sentence_bounds(body, found.start(), found.end())"
-new = "        start, end = _paragraph_bounds(body, found.start())"
+new = "        start, end = paragraph_bounds(body, found.start())"
 tests = ["tests/test_interrogation_cli.py"]
 note = "final review I-3: a no_lo_se marker on another sentence of the paragraph withdraws the claim"
 
