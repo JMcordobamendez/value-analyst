@@ -9,3 +9,12 @@ Estado: DONE.
 - Las pruebas que usan datos no se han podido ejecutar (no existen); solo se han revisado estaticamente contra el codigo.
 - Mutaciones: ninguna fila (decision 7 del plan); no creo que haga falta ninguna.
 - Puerta: suite completa con `VALOR_REQUIRE_GOLDEN=1`: `5314 passed, 34 skipped in 479.26s`; ruff sin salida.
+
+## Ronda de correcciones (review task-18-review.md)
+
+1. Media (twins): ahora solo se afirma la implicacion "un hecho conflict:twins implica un desacuerdo" (`twins_are_consistent`). Prueba de regresion sintetica (`test_a_twin_disagreement_on_an_unmapped_concept_is_not_a_failure`, mundo de esef_support en tmp_path, desacuerdo en un concepto ifrs-full sin mapear): pasa sin datos reales.
+2. Media (SEC): `_sec_cache(ticker)`: con `VALOR_REQUIRE_ESEF_GOLDEN=1` falta de `tests/golden/DEO|UL/cache` falla (cruce 20-F y NIIF 16 de Unilever); sin la variable se salta, con el motivo diciendo que falta.
+3. Baja: la prueba de cifras comprobadas a mano usa `.get` y un mensaje que nombra linea y anio.
+4. Baja: `assert with_balance` en la identidad del balance.
+
+Cifras: fichero sin variable `4 passed, 34 skipped`; con `VALOR_REQUIRE_ESEF_GOLDEN=1` `1 failed, 4 passed, 33 errors`; con `VALOR_REQUIRE_GOLDEN=1` `4 passed, 34 skipped`. Suite completa (antes del ajuste de imports de ruff) `5315 passed, 34 skipped in 473.80s`; ruff limpio.

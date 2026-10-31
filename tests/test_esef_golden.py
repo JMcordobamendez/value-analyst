@@ -63,6 +63,17 @@ def _cache(name: str) -> Path:
     return cache
 
 
+def _sec_cache(ticker: str) -> Path:
+    """A 20-F fixture; a missing one fails under the gate (Task 21 decision 1: never lowered)."""
+    cache = GOLDEN / ticker / "cache"
+    if not cache.is_dir():
+        message = f"no frozen SEC fixture for {ticker}: Plan 5, Task 21 (tools/capture_golden.py {ticker})"
+        if os.environ.get("VALOR_REQUIRE_ESEF_GOLDEN") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    return cache
+
+
 class World:
     def __init__(self, name: str, root: Path):
         self.spec = COMPANIES[name]
@@ -110,14 +121,21 @@ def test_every_year_has_its_revenue_and_assets_or_says_why(world):
 def test_the_balance_identity_holds_in_every_year_with_a_balance_sheet(world):
     passed = set(world.company.detail["integrity_passed"].get("bs_balance", []))
     with_balance = {y for y in world.spec["ends"] if world.facts[("total_assets", y)].value is not None}
+    assert with_balance, "no year has a balance sheet: the identity would pass vacuously"
     failed = [r for r in world.company.detail["integrity"] if r["identity"] == "bs_balance"]
     assert with_balance <= passed, failed
 
 
+def twins_are_consistent(facts, reports) -> None:
+    """A conflict:twins figure implies a disagreement; not the converse: a disagreement on a concept
+    the chart does not map (or on a comparative year) leaves no conflict in the store."""
+    conflicts = sum(1 for f in facts.values() if f.reason == "conflict:twins")
+    disagreements = sum(r["disagreements"] for r in reports.values())
+    assert conflicts == 0 or disagreements > 0, (conflicts, disagreements)
+
+
 def test_one_report_a_year_and_the_twins_agree_or_are_conflicts(world):
-    conflicts = sum(1 for f in world.facts.values() if f.reason == "conflict:twins")
-    disagreements = sum(r["disagreements"] for r in world.report.reports.values())
-    assert (conflicts == 0) == (disagreements == 0)
+    twins_are_consistent(world.facts, world.report.reports)
     assert all(not i["why"].startswith("other_entity") for i in world.report.ignored)
 
 
@@ -140,8 +158,9 @@ def test_the_newest_report_is_stored_for_citations(world):
 
 def test_the_20f_cross_check_compares_only_in_one_currency(world, tmp_path):
     ticker = world.spec["sec"]
-    if ticker is None or not (GOLDEN / ticker / "cache").is_dir():
-        pytest.skip("no SEC fixture for this company")
+    if ticker is None:
+        pytest.skip("this company files no 20-F")
+    _sec_cache(ticker)
     chart, us = load_us_gaap()
     sec = fetch_sec(world.store, SecClient(world.fetcher), world.fetcher, tmp_path / "docs", chart, us,
                     _cik(world.fetcher, ticker), ifrs_mapping=world.ifrs)
@@ -155,9 +174,7 @@ def test_the_20f_cross_check_compares_only_in_one_currency(world, tmp_path):
 
 
 def test_unilevers_20f_shows_the_ifrs_16_adoption_in_2019(tmp_path):
-    if not (GOLDEN / "UL" / "cache").is_dir():
-        pytest.skip("no SEC fixture for Unilever")
-    shutil.copytree(GOLDEN / "UL" / "cache", tmp_path / "cache")
+    shutil.copytree(_sec_cache("UL"), tmp_path / "cache")
     fetcher = CachedFetcher(tmp_path / "cache", offline=True)
     store = Store(tmp_path / "v.sqlite")
     chart, us = load_us_gaap()
@@ -213,7 +230,8 @@ def test_the_hand_checked_figures_are_the_engines(world):
     if os.environ.get("VALOR_REQUIRE_ESEF_GOLDEN") == "1":
         assert len(rows) >= MIN_CHECKED, f"{name}: fill tests/golden/esef/SOURCES.md (Plan 5, Task 21)"
     for line, year, millions in rows:
-        f = world.facts[(line, year)]
+        f = world.facts.get((line, year))
+        assert f is not None, f"{name}: SOURCES.md row ({line}, {year}) is not a line or year of the engine"
         assert f.value == millions * M, (line, year, f.value, f.reason)
 
 
@@ -249,3 +267,30 @@ def test_the_metrics_a_note_only_line_leaves_unknown_are_measured(world):
     name = next(k for k, v in COMPANIES.items() if v is world.spec)
     print("\n".join(f"| {name} | {metric} | {y} | {text} |" for metric, y, text in rows))  # for 0010
     assert "unknown: None" not in [text for *_, text in rows]  # an unknown always says why
+
+
+def test_a_twin_disagreement_on_an_unmapped_concept_is_not_a_failure(tmp_path):
+    """Regression: the golden twin check once demanded a conflict for every disagreement."""
+    from esef_support import LEI, fact, filing_item, page, statements, xbrl_json, year
+
+    from valor.esef.client import BASE, URL_FILINGS
+    from valor.http import seed_cache
+    start, end = year(2025)
+    items = []
+    for variant, value in ((0, 1), (1, 2)):
+        extra = [fact("ifrs-full:SomethingTheChartDoesNotMap", value * 10**6, end, start=start)]
+        item = filing_item(date(2025, 12, 31), variant=variant, date_added=f"2026-03-1{variant} 09:00:00")
+        items.append(item)
+        a = item["attributes"]
+        facts = statements(2025, revenue=1000, assets=5000, extra=extra)
+        seed_cache(tmp_path / "cache", BASE + a["json_url"], xbrl_json(facts), "2026-10-31")
+    seed_cache(tmp_path / "cache", URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
+    fetcher = CachedFetcher(tmp_path / "cache", offline=True)
+    store = Store(tmp_path / "v.sqlite")
+    chart, ifrs = load_ifrs()
+    report = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "docs", chart, ifrs, LEI,
+                        name="X", fetched_on=date(2026, 10, 31))
+    facts = {(f.line_item, f.fiscal_year): f for f in store.facts(f"lei:{LEI}")}
+    assert report.reports["2025"]["disagreements"] == 1
+    assert not [f for f in facts.values() if f.reason == "conflict:twins"]  # nothing mapped differs
+    twins_are_consistent(facts, report.reports)
