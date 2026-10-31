@@ -2,6 +2,7 @@
 legend of the marks in Spanish. ``valor accounts`` keeps the English ones."""
 
 import tomllib
+from decimal import Decimal
 from importlib import resources
 
 from valor.chart import load_chart
@@ -50,3 +51,37 @@ def test_the_report_of_apple_prints_its_lines_in_spanish(aapl_world):
 def test_the_spanish_legend_has_the_marks_of_the_english_one_in_the_same_order():
     assert list(LEGEND_ES) == list(LEGEND)
     assert all(LEGEND_ES[k] and LEGEND_ES[k] != LEGEND[k] for k in LEGEND)
+
+
+def test_the_labels_that_are_easy_to_confuse_say_what_their_line_is():
+    """Gross/net, operating/net, attributable/total and short/long are the pairs a translation swaps."""
+    labels = labels_es()
+    assert {k: labels[k] for k in (
+        "gross_profit", "ebit", "pretax_profit", "net_profit", "net_profit_attrib", "equity_attrib",
+        "total_equity", "st_debt", "lt_debt", "other_investing", "associates_share", "cash_cf")} == {
+        "gross_profit": "Beneficio bruto", "ebit": "EBIT (resultado de explotación)",
+        "pretax_profit": "Beneficio antes de impuestos", "net_profit": "Beneficio neto consolidado",
+        "net_profit_attrib": "Beneficio neto atribuido",
+        "equity_attrib": "Patrimonio atribuido a la dominante", "total_equity": "Patrimonio neto total",
+        "st_debt": "Deuda financiera a corto plazo", "lt_debt": "Deuda financiera a largo plazo",
+        "other_investing": "Otros flujos de inversión",
+        "associates_share": "Participación en el resultado de asociadas",
+        "cash_cf": "Efectivo y restringido (estado de flujos)"}
+
+
+def test_the_spanish_legend_explains_every_mark_the_engine_prints():
+    from valor.marks import MARKET, NO_VALUE, legend, mark_of
+    from valor.model import Flag, Status
+
+    flags = [Flag.ESTIMATE, Flag.JUDGEMENT, Flag.RESTATED, "gate_unchecked", "basis_unknown",
+             Flag.NOT_IN_LATEST_PRESENTATION, Flag.BASIS_BREAK]
+    printed = {mark_of(Decimal(1), status, [*extra, flag])
+               for status in (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)
+               for extra in ([], [MARKET]) for flag in flags} | {NO_VALUE}
+    symbols = {"Q" if m[0] == "Q" else ("✓!" if m[1:2] == "!" else m[0]) for m in printed}
+    symbols |= {c for m in printed for c in (m[2:] if m[1:2] == "!" else m[1:]) if c not in "!"}
+    assert symbols <= set(LEGEND_ES) and symbols == set(LEGEND_ES)
+    assert legend(printed).count(" · ") + 1 == len(LEGEND)
+    assert LEGEND_ES["R"] == "reexpresada por un informe posterior"
+    assert LEGEND_ES["N"].startswith("no vuelta a informar") and "otra línea" in LEGEND_ES["N"]
+    assert LEGEND_ES["M"].startswith("media a caballo de un cambio de base contable")

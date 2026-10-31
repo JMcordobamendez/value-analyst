@@ -13494,3 +13494,19 @@ old = '    if name is None or name["ticker"] != run.get("ticker"):'
 new = '    if False:'
 tests = ["tests/test_check_delivery.py"]
 note = "a note with a wrong file name is delivered"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/data/labels_es.toml"
+old = 'net_profit = "Beneficio neto consolidado"'
+new = 'net_profit = "Beneficio operativo"'
+tests = ["tests/test_labels.py"]
+note = "a label that says another thing than its line passes the tests"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/marks.py"
+old = '"R": "reexpresada por un informe posterior"'
+new = '"R": "estimada por un informe posterior"'
+tests = ["tests/test_labels.py"]
+note = "the Spanish legend says another thing for a mark"
