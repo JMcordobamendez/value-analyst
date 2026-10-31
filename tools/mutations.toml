@@ -16242,3 +16242,121 @@ old = "        isin = isin or before.isin"
 new = "        isin = isin"
 tests = ["tests/test_esef_pipeline.py"]
 note = "fetching an ESEF company again loses the ISIN of its share"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''        with store.atomic():
+            store.upsert_company(Company(company_id, name or lei,'''
+new = '''        with __import__("contextlib").nullcontext():
+            store.upsert_company(Company(company_id, name or lei,'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a failed ESEF fetch leaves the company it wrote"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            _remove_created(created)
+        raise
+
+
+def _store_run'''
+new = '''            pass
+        raise
+
+
+def _store_run'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a failed ESEF fetch leaves the documents it stored"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            except SourceRefused:
+                raise  # the source said stop: no further request
+            except (FetchError, ClientError, PackageError) as exc:'''
+new = '''            except (FetchError, ClientError, PackageError) as exc:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a refused package fetch is recorded and the fetch goes on"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            except SourceRefused:
+                raise  # the source said stop: no further request
+            except (FetchError, ClientError) as exc:
+                scan[f"{row.filing_id}:report"]'''
+new = '''            except (FetchError, ClientError) as exc:
+                scan[f"{row.filing_id}:report"]'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a refused report fetch is recorded and the fetch goes on"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''        except SourceRefused:
+            raise  # the source said stop: no further request
+        except FetchError as exc:'''
+new = '''        except FetchError as exc:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a refused register read is recorded and the fetch goes on"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    window = sorted(chosen)[-years:]'''
+new = '''    window = sorted(chosen)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the years window is ignored"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    kind = financial_kind(chosen[window[-1]].report.facts)'''
+new = '''    kind = financial_kind(chosen[window[0]].report.facts)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the financial check reads the oldest report instead of the newest"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''filed=row.day,
+                               created=created)'''
+new = '''filed=None,
+                               created=created)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the stored report loses the day it was filed"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''        if f.value is None or found is None:'''
+new = '''        if found is None:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "an empty figure becomes a twin conflict"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if unread:
+        notes.append'''
+new = '''    if False:
+        notes.append'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "files that could not be read are not said in the notes"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''fetched_on or date.today(), kept)'''
+new = '''date(2000, 1, 1), kept)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the fetch day defaults to a constant"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''            except DocumentTooLarge as exc:'''
+new = '''            except Exception as exc:'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "any error of the document store is recorded as unscannable"

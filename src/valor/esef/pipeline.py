@@ -22,7 +22,7 @@ is particular to ESEF:
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -112,10 +112,8 @@ def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[F
             continue
         alternatives = [{"document": doc, "value": value, "concept": f.concept}
                         for doc, values in sorted(found["values"].items()) for value in values]
-        out.append(Fact(f.company_id, f.line_item, f.fiscal_year, f.period_end, f.source,
-                        Status.CONFLICT, period_start=f.period_start, document=f.document,
-                        concept=f.concept, reason=TWIN_CONFLICT,
-                        detail={"alternatives": alternatives}))
+        out.append(replace(f, value=None, status=Status.CONFLICT, reason=TWIN_CONFLICT,
+                           detail={**f.detail, "alternatives": alternatives}))
     return out
 
 
@@ -170,6 +168,8 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                 evidence.update({c: info.evidence(c) for c in
                                  {*info.anchors, *info.labels, *info.definitions}})
                 scan[f"{row.filing_id}:package"] = "ok"
+            except SourceRefused:
+                raise  # the source said stop: no further request
             except (FetchError, ClientError, PackageError) as exc:
                 scan[f"{row.filing_id}:package"] = f"source_unavailable:{exc}"
         else:
@@ -181,9 +181,11 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
                                created=created)
                 documents += 1
                 scan[f"{row.filing_id}:report"] = "ok"
+            except SourceRefused:
+                raise  # the source said stop: no further request
             except (FetchError, ClientError) as exc:
                 scan[f"{row.filing_id}:report"] = f"source_unavailable:{exc}"
-            except (DocumentTooLarge, ValueError) as exc:  # DocumentTooDeep is a DocumentTooLarge
+            except DocumentTooLarge as exc:  # DocumentTooDeep is one; any other error is a bug and rises
                 scan[f"{row.filing_id}:report"] = f"unscannable:{type(exc).__name__}:{exc}"
 
     overrides = overrides_for(store, company_id, include_removed=True)

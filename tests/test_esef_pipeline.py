@@ -3,16 +3,18 @@ disagreement is a conflict with both values), the parent-only report left out, t
 stored with their report and concept, the note-only lines named, the extensions listed with their
 anchors, the XHTML report stored for citations, and a failed fetch leaving the store as it was."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from esef_support import LEI, fact, filing_item, page, seed_esef_world, statements, xbrl_json, year
 
 from valor.chart import load_ifrs
 from valor.esef.client import BASE, URL_FILINGS, EsefClient
-from valor.esef.pipeline import TWIN_CONFLICT, NotIndexed, fetch_esef
-from valor.http import CachedFetcher, seed_cache
+from valor.esef.pipeline import TWIN_CONFLICT, NotIndexed, _twin_conflicts, fetch_esef
+from valor.http import CachedFetcher, FetchError, SourceRefused, seed_cache
 from valor.model import NOTE_ONLY, Flag, Source, Status
 from valor.pipeline import NoAnnualReports, OutOfScope
 from valor.store import Store
@@ -143,22 +145,140 @@ def test_a_register_with_only_unreadable_reports_has_no_annual_report(tmp_path):
 
 
 def test_a_fetch_that_fails_half_way_leaves_the_store_and_the_documents_as_they_were(tmp_path, monkeypatch):
-    store, _, _ = run(tmp_path)
-    before = (store.facts(f"lei:{LEI}"), store.gaps(f"lei:{LEI}"))
-    files = sorted(p for p in (tmp_path / "documents").rglob("*"))
+    cache = tmp_path / "cache"
+    seed_esef_world(cache)
+    fetcher = CachedFetcher(cache, offline=True)
+    store, docs = Store(tmp_path / "v.sqlite"), tmp_path / "documents"
+    seen = {}
 
-    def broken(*args, **kwargs):
+    def broken(facts):  # after the company and the documents were written
+        seen["files"] = [p for p in docs.rglob("*") if p.is_file()]
+        seen["company"] = store.company(f"lei:{LEI}")
         raise RuntimeError("disk full")
-    monkeypatch.setattr("valor.esef.pipeline.check_integrity", broken)
-    fetcher = CachedFetcher(tmp_path / "cache", offline=True)
+    monkeypatch.setattr("valor.esef.pipeline.derive", broken)
     with pytest.raises(RuntimeError):
-        fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI)
-    assert (store.facts(f"lei:{LEI}"), store.gaps(f"lei:{LEI}")) == before
-    assert sorted(p for p in (tmp_path / "documents").rglob("*")) == files
+        fetch_esef(store, EsefClient(fetcher), fetcher, docs, CHART, MAPPING, LEI,
+                   fetched_on=date(2026, 10, 31))
+    assert seen["files"] and seen["company"] is not None  # the writes had started
+    assert store.companies() == [] and store.facts(f"lei:{LEI}") == [] and store.gaps(f"lei:{LEI}") == []
+    assert store.documents(f"lei:{LEI}", kind="esef_report") == []
+    assert not docs.exists() or list(docs.rglob("*")) == []  # the files it made are gone
+
+
+class Refusing(CachedFetcher):
+    """An offline fetcher that fails for the URLs ending in one of ``failing``."""
+    failing: dict = {}
+
+    def get(self, url, **kw):
+        for suffix, exc in self.failing.items():
+            if url.endswith(suffix):
+                raise exc(url)
+        return super().get(url, **kw)
+
+
+def _failing(tmp_path, suffix, exc):
+    cache = tmp_path / "cache"
+    ids = seed_esef_world(cache)
+    fetcher = Refusing(cache, offline=True)
+    fetcher.failing = {suffix: exc}
+    return fetcher, ids
+
+
+def _fetch(tmp_path, fetcher, **kw):
+    store = Store(tmp_path / "v.sqlite")
+    return store, fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING,
+                             LEI, **kw)
+
+
+@pytest.mark.parametrize("suffix", [".json", ".zip", ".xhtml"])
+def test_a_refusal_of_the_source_stops_the_fetch_wherever_it_comes(tmp_path, suffix):
+    fetcher, _ = _failing(tmp_path, suffix, SourceRefused)
+    with pytest.raises(SourceRefused):
+        _fetch(tmp_path, fetcher, fetched_on=date(2026, 10, 31))
+    assert not (tmp_path / "v.sqlite").exists() or Store(tmp_path / "v.sqlite").companies() == []
+
+
+def test_a_file_that_cannot_be_read_is_said_not_hidden(tmp_path):
+    fetcher, ids = _failing(tmp_path, ".zip", FetchError)
+    store, report = _fetch(tmp_path, fetcher)  # no fetched_on: today
+    assert report.extension_scan[f"{ids[(2025, 1)]}:package"].startswith("source_unavailable:")
+    assert any(n.startswith("3 files could not be read") for n in report.notes)
+    assert report.fetched_on == date.today().isoformat()
+
+
+def test_the_documents_keep_the_day_the_report_was_filed(tmp_path):
+    store, report, ids = run(tmp_path)
+    docs = {d.accession: d for d in store.documents(f"lei:{LEI}", kind="esef_report")}
+    assert docs[ids[(2025, 1)]].filed == report.reports["2025"]["day"] != None  # noqa: E711
+
+
+def test_the_years_window_keeps_the_newest_years(tmp_path):
+    _, report, _ = run(tmp_path, years=2)
+    assert sorted(report.reports) == ["2024", "2025"]
+    assert min(report.fiscal_years) >= 2023
+
+
+def test_a_company_is_a_bank_by_its_newest_report_not_the_oldest(tmp_path):
+    cache = tmp_path / "cache"
+    items = []
+    for fy, extra in ((2024, [fact("ifrs-full:DepositsFromCustomers", 5, year(2024)[1])]), (2025, [])):
+        item = filing_item(date(fy, 12, 31))
+        items.append(item)
+        seed_cache(cache, BASE + item["attributes"]["json_url"],
+                   xbrl_json(statements(fy, revenue=1, assets=10, extra=extra)), "2026-10-31")
+    seed_cache(cache, URL_FILINGS.format(lei=LEI), page(items), "2026-10-31")
+    fetcher = CachedFetcher(cache, offline=True)
+    store = Store(tmp_path / "v.sqlite")
+    report = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "d", CHART, MAPPING, LEI,
+                        fetched_on=date(2026, 10, 31))
+    assert report.company_id == f"lei:{LEI}"
+
+
+def test_a_twin_conflict_keeps_the_unit_the_flags_and_the_restatement_of_the_figure(tmp_path):
+    store, _, ids = run(tmp_path)
+    income = cells(store)[("finance_income", 2025)]
+    assert (income.unit, income.currency) == ("EUR", "EUR")
+    base = cells(store)[("revenue", 2024)]  # restated
+    fact_ = replace(base, document="D", period_start="2024-01-01", period_end="2024-12-31")
+    choice = SimpleNamespace(row=SimpleNamespace(filing_id="D"), disagreements=[
+        {"concept": base.concept, "start": "2024-01-01", "end": "2024-12-31",
+         "values": {"D": ["1"], "T": ["2"]}}])
+    (out,) = _twin_conflicts([fact_], {date(2024, 12, 31): choice})
+    assert out.status == Status.CONFLICT and out.value is None
+    assert Flag.RESTATED in out.flags and out.detail["original_document"] == base.detail["original_document"]
+    assert (out.unit, out.currency, out.scale) == (base.unit, base.currency, base.scale)
+    # a figure that is already empty is not turned into a conflict
+    empty = replace(fact_, value=None, status=Status.MISSING, reason="not_tagged")
+    assert _twin_conflicts([empty], {date(2024, 12, 31): choice}) == [empty]
+
+
+def test_an_error_that_is_not_an_unscannable_document_propagates(tmp_path, monkeypatch):
+    def bug(*args, **kwargs):
+        raise ValueError("a bug in the document store")
+    monkeypatch.setattr("valor.esef.pipeline.store_document", bug)
+    cache = tmp_path / "cache"
+    seed_esef_world(cache)
+    fetcher = CachedFetcher(cache, offline=True)
+    with pytest.raises(ValueError, match="a bug"):
+        fetch_esef(Store(tmp_path / "v.sqlite"), EsefClient(fetcher), fetcher, tmp_path / "d", CHART,
+                   MAPPING, LEI, fetched_on=date(2026, 10, 31))
+
+
+def test_a_document_too_large_is_recorded_not_fatal(tmp_path, monkeypatch):
+    from valor.documents import DocumentTooLarge
+
+    def big(*args, **kwargs):
+        raise DocumentTooLarge("999 bytes")
+    monkeypatch.setattr("valor.esef.pipeline.store_document", big)
+    cache = tmp_path / "cache"
+    ids = seed_esef_world(cache)
+    fetcher = CachedFetcher(cache, offline=True)
+    report = fetch_esef(Store(tmp_path / "v.sqlite"), EsefClient(fetcher), fetcher, tmp_path / "d", CHART,
+                        MAPPING, LEI, fetched_on=date(2026, 10, 31))
+    assert report.extension_scan[f"{ids[(2025, 1)]}:report"].startswith("unscannable:DocumentTooLarge")
 
 
 def test_a_second_fetch_keeps_the_name_ticker_isin_and_link_to_the_20f_it_is_not_given(tmp_path):
-    from dataclasses import replace
     store, _, _ = run(tmp_path, ticker="EJM", isin="ES0000EJEMP5")
     company = store.company(f"lei:{LEI}")
     link = {"primary": "esef_xbrl", "cross_check": {"source": "sec_xbrl", "company_id": "sec:0000888888"}}
