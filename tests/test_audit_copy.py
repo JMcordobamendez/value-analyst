@@ -1,0 +1,141 @@
+"""``valor audit-copy``: what the auditors of the interrogation get, and nothing else (Task 10)."""
+
+import json
+
+from run_support import World
+from test_citation_cli import PAGE, QUOTE
+
+from valor.cli import main
+from valor.http import seed_cache
+
+SECRET = "Josemi secret@example.com"
+
+
+def checked_note(world: World, tmp_path, capsys, text):
+    """A run with one snapshot, and a note quoting it that passed check-note."""
+    url = "https://example.com/r"
+    data = tmp_path / "data"
+    seed_cache(data / "cache", url, PAGE.encode(), "2026-10-22")
+    run = world.copy_to(tmp_path / "notes")
+    environ = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
+    assert main(["snapshot", url, "--run", str(run), "--tier", "C"], env=environ) == 0
+    ident = json.loads(capsys.readouterr().out)["id"]
+    note = run.with_suffix(".md")
+    note.write_text("{{valor-table:summary_figures}}\n\n" + text.format(ident=ident), encoding="utf-8")
+    assert main(["render-note", str(note), str(run)], env=environ) == 0
+    assert main(["check-note", str(note), str(run)], env=environ) == 0
+    capsys.readouterr()
+    return note, run, ident
+
+
+def copy(note, run, out, capsys, *extra):
+    code = main(["audit-copy", str(note), str(run), "--out", str(out), *extra])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_the_copy_holds_what_the_auditors_need_and_nothing_of_the_config(aapl_world, tmp_path, capsys,
+                                                                         monkeypatch):
+    config = tmp_path / "home" / ".config" / "valor"
+    config.mkdir(parents=True)
+    (config / "config.toml").write_text(f'sec_user_agent = "{SECRET}"\nalpha_vantage_key = "KEY123"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home" / ".config"))
+    monkeypatch.setenv("VALOR_SEC_USER_AGENT", SECRET)
+    note, run, ident = checked_note(aapl_world, tmp_path, capsys, "«{QUOTE}» [cita: {ident}]\n".replace(
+        "{QUOTE}", QUOTE))
+    out = tmp_path / "copy"
+    code, made = copy(note, run, out, capsys, "--store", str(aapl_world.data_dir / "valor.sqlite"))
+    assert code == 0 and made["sources"] == 2  # the 10-K of the run and the snapshot
+    names = set(made["files"])
+    assert {note.name, run.name, run.with_suffix("").name + ".check.json", "MANIFEST.json",
+            "data/valor.sqlite", f"sources/{ident}.txt", "sources/0000320193-23-000106.txt"} <= names
+    for path in out.rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert SECRET.encode() not in data and b"KEY123" not in data, path
+    copied = json.loads((out / run.name).read_text(encoding="utf-8"))
+    assert all(str(out) in s["text_path"] for s in [*copied["documents"], *copied["snapshots"]])
+    assert made["read_only_commands"].startswith(f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor ")
+
+
+def test_the_read_only_commands_run_on_the_copy_of_the_store(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys, "--store", str(aapl_world.data_dir / "valor.sqlite"))[0] == 0
+    assert main(["gaps", "AAPL"], env={"VALOR_DATA_DIR": str(out / "data"), "VALOR_OFFLINE": "1"}) == 0
+    assert json.loads(capsys.readouterr().out)["company"] == "Apple Inc."
+
+
+def test_the_citations_of_the_note_still_verify_in_the_copy(aapl_world, tmp_path, capsys):
+    note, run, ident = checked_note(aapl_world, tmp_path, capsys, "«" + QUOTE + "» [cita: {ident}]\n")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys)[0] == 0
+    copied_run = out / run.name
+    assert main(["check-note", str(out / note.name), str(copied_run)]) == 0
+    capsys.readouterr()
+    original = json.loads(run.read_text(encoding="utf-8"))["snapshots"][0]["text_path"]
+    assert original not in copied_run.read_text(encoding="utf-8")  # it reads its own texts
+
+
+def test_a_text_that_changed_since_the_run_is_not_copied(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    stored = json.loads(run.read_text(encoding="utf-8"))["snapshots"][0]["text_path"]
+    with open(stored, "a", encoding="utf-8") as handle:
+        handle.write("una frase añadida después")
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out.get("error") == "audit_copy_source_changed"
+
+
+def test_the_copy_goes_to_a_new_or_empty_folder_and_needs_a_checked_note(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    busy = tmp_path / "busy"
+    busy.mkdir()
+    (busy / "x.txt").write_text("someone's")
+    assert copy(note, run, busy, capsys)[1].get("error") == "audit_copy_not_empty"
+    assert (busy / "x.txt").read_text() == "someone's"
+    run.with_name(run.stem + ".check.json").unlink()
+    assert copy(note, run, tmp_path / "new", capsys)[1].get("error") == "note_not_checked"
+
+
+def test_the_copy_goes_outside_the_folder_of_the_analysis(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    code, out = copy(note, run, note.parent / "audit-A", capsys)
+    assert code == 1 and out.get("error") == "audit_copy_inside_analysis"
+    assert not (note.parent / "audit-A").exists()
+
+
+def test_a_note_edited_after_its_check_is_not_copied(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    note.write_text(note.read_text(encoding="utf-8") + "Otra frase.\n", encoding="utf-8")
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "note_changed_since_check"
+
+
+def test_a_copy_that_does_not_pass_where_the_original_passed_is_refused(aapl_world, tmp_path, capsys):
+    """A check result that says the note passes when it does not (stale, forged): the copy checks again."""
+    import hashlib
+
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    note.write_text(note.read_text(encoding="utf-8") + "Un número sin fuente: 12.345.\n", encoding="utf-8")
+    saved = run.with_name(run.stem + ".check.json")
+    forged = json.loads(saved.read_text(encoding="utf-8"))
+    forged["note_sha256"] = hashlib.sha256(note.read_bytes()).hexdigest()
+    saved.write_text(json.dumps(forged), encoding="utf-8")
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_check_failed"
+
+
+def test_a_stored_text_that_is_gone_is_not_copied(aapl_world, tmp_path, capsys):
+    from pathlib import Path
+
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    Path(json.loads(run.read_text(encoding="utf-8"))["snapshots"][0]["text_path"]).unlink()
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_source_missing"
+
+
+def test_a_note_whose_check_failed_is_not_copied(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    saved = run.with_name(run.stem + ".check.json")
+    failed = json.loads(saved.read_text(encoding="utf-8"))
+    failed["ok"] = False
+    saved.write_text(json.dumps(failed), encoding="utf-8")
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out.get("error") == "note_not_checked"
+    assert not (tmp_path / "copy").exists()

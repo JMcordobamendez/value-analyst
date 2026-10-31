@@ -23,6 +23,7 @@ import valor.fx as fx
 import valor.quote as market
 from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
+from valor.auditcopy import AuditCopyError, audit_copy
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
@@ -963,6 +964,17 @@ def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
     _emit({**result.as_json(), "check": str(saved)})
 
 
+def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
+    """The copy of the run the auditors work on: the note, the run with its stored texts, the check
+    result and, with ``--store``, a copy of the database. Never the configuration."""
+    try:
+        made = audit_copy(Path(args.note), Path(args.run), Path(args.out),
+                          Path(args.store) if args.store else None)
+    except AuditCopyError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    _emit(made)
+
+
 def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
     """Check the record of the interrogation (``<note>.interrogation.json``) against the note, the copy
     the auditors read (``<note>.audited.md``) and the run, and write section 11 into the run as the table
@@ -1161,6 +1173,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("note", help="the note; its record is <note>.interrogation.json beside it")
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.set_defaults(func=cmd_interrogation, on_files=True, no_config=True)
+    s = sub.add_parser("audit-copy", help="copy the note, the run and its sources for the auditors")
+    s.add_argument("note", help="the note, as check-note passed it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.add_argument("--out", required=True, help="a new or empty folder for the copy")
+    s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands")
+    s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
     return p
 
 

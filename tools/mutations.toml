@@ -13270,3 +13270,67 @@ old = "        finals, problems = check_record(record, run, text, audited, saved
 new = "        try:\n            finals, problems = check_record(record, run, text, audited, saved.parent)\n        except TypeError as exc:\n            raise CliError(\"interrogation_record\", str(exc)) from exc"
 tests = ["tests/test_interrogation_cli.py"]
 note = "a fault of the program is hidden behind a record error"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if _sha(data) != entry.get("text_sha256"):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a text changed since the run is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if out.exists() and (not out.is_dir() or any(out.iterdir())):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy is made over somebody's folder"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    return {**entry, "text_path": str(target)}'
+new = '    return dict(entry)'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy reads the original texts"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if out.resolve().is_relative_to(note.parent.resolve()):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy goes inside the folder of the analysis"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if original.get("note_sha256") != note_hash(text):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a note edited after its check is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if original.get("ok") is True and not again.ok:'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a copy that no longer passes check-note"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    except OSError as exc:'
+new = '    except NotImplementedError as exc:'
+tests = ["tests/test_audit_copy.py"]
+note = "a stored text gone is an internal error"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if original.get("ok") is not True:'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a note whose check failed is copied"
