@@ -15754,15 +15754,47 @@ note = "the anchor of an extension is lost when its gap is stored"
 [[mutation]]
 task = "p5-10"
 file = "src/valor/store.py"
-old = '            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR isin = ? "'
-new = '            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR name = ? "'
+old = '                "SELECT * FROM company WHERE lei = ? OR isin = ? ORDER BY company_id",'
+new = '                "SELECT * FROM company WHERE lei = ? OR name = ? ORDER BY company_id",'
 tests = ["tests/test_store_esef.py"]
 note = "a company is not found by its ISIN"
 
 [[mutation]]
 task = "p5-10"
 file = "src/valor/store.py"
-old = '        code = ref.strip().upper()'
-new = '        code = ref'
+old = '        code = _code(ref)'
+new = '        code = ref.strip() or None'
 tests = ["tests/test_store_esef.py"]
 note = "an LEI typed in lower case finds nothing"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '    return (value or "").strip().upper() or None'
+new = '    return (value or "").strip().upper()'
+tests = ["tests/test_store_esef.py"]
+note = "a blank LEI or ISIN is stored and looked up as an empty string, and finds a company"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '            if len(found) > 1:'
+new = '            if len(found) > 99:'
+tests = ["tests/test_store_esef.py"]
+note = "an LEI or ISIN on two companies returns one of them instead of being ambiguous"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '''"ORDER BY company_id = ? DESC LIMIT 1", (ref, cik, ref)).fetchone()'''
+new = '''"ORDER BY company_id = ? ASC LIMIT 1", (ref, cik, ref)).fetchone()'''
+tests = ["tests/test_store_esef.py"]
+note = "a CIK match beats the exact company id"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        lei, isin = _code(c.lei), _code(c.isin)'
+new = '        lei, isin = c.lei, c.isin'
+tests = ["tests/test_store_esef.py"]
+note = "an LEI or ISIN is stored as given, so a lower-case one is never found"

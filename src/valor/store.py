@@ -158,13 +158,18 @@ ALTER TABLE gap ADD COLUMN detail TEXT NOT NULL DEFAULT '{}';
 MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
 
 
+def _code(value: str | None) -> str | None:
+    """An LEI or ISIN as it is stored and compared: trimmed, upper case, ``None`` when blank."""
+    return (value or "").strip().upper() or None
+
+
 class StoreError(Exception):
     """The store cannot do what was asked: the database is from a newer valor, a ticker is
     ambiguous, or a transaction was nested."""
 
 
 class AmbiguousCompany(StoreError):
-    """A ticker matches more than one stored company: ``matches`` lists them, none is picked."""
+    """A ticker, LEI or ISIN matches more than one stored company: ``matches`` lists them, none is picked."""
 
     def __init__(self, message: str, matches: list[Company]):
         super().__init__(message)
@@ -301,6 +306,7 @@ class Store:
 
     def upsert_company(self, c: Company) -> None:
         cik = c.cik.zfill(10) if c.cik and c.cik.isdigit() else c.cik
+        lei, isin = _code(c.lei), _code(c.isin)
         with self.transaction() as db:
             db.execute(
                 """INSERT INTO company (company_id, name, ticker, cik, lei, isin, sector_code,
@@ -312,7 +318,7 @@ class Store:
                        accounting_standard=excluded.accounting_standard,
                        currency=excluded.currency, fetched_on=excluded.fetched_on,
                        detail=excluded.detail""",
-                (c.company_id, c.name, c.ticker, cik, c.lei, c.isin, c.sector_code,
+                (c.company_id, c.name, c.ticker, cik, lei, isin, c.sector_code,
                  c.accounting_standard, c.currency, c.fetched_on, json.dumps(c.detail or {})),
             )
 
@@ -322,12 +328,23 @@ class Store:
         way the SEC adapter compares it (``BRK.B``, ``brk b`` and ``BRK-B`` are one), against every
         ticker the company has, so a name that fetched a company also finds it afterwards."""
         cik = ref.zfill(10) if ref.isdigit() else ref
-        code = ref.strip().upper()
-        row = self.conn.execute(
-            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR isin = ? "
-            "ORDER BY company_id = ? DESC LIMIT 1", (ref, cik, code, code, ref)).fetchone()
+        row = self.conn.execute("SELECT * FROM company WHERE company_id = ? OR cik = ? "
+                                "ORDER BY company_id = ? DESC LIMIT 1", (ref, cik, ref)).fetchone()
         if row is not None:
             return _company(row)
+        code = _code(ref)
+        if code is not None:
+            found = self.conn.execute(
+                "SELECT * FROM company WHERE lei = ? OR isin = ? ORDER BY company_id",
+                (code, code)).fetchall()
+            if len(found) > 1:
+                matches = [_company(f) for f in found]
+                ids = ", ".join(m.company_id for m in matches)
+                raise AmbiguousCompany(
+                    f"{code!r} is the LEI or ISIN of more than one company: {ids}; use a company id",
+                    matches)
+            if found:
+                return _company(found[0])
         wanted = ticker_key(ref)
         matches = []
         for candidate in self.companies():
