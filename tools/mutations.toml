@@ -16650,3 +16650,45 @@ old = '''            *(ctx.store.documents(other.company_id) if other is not Non
 new = '''            ]'''
 tests = ["tests/test_esef_cli.py"]
 note = "the documents of the 20-F are not listed with the ESEF ones"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = 'RUN_ORDER = (*TABLE_ORDER[:2], "identity", *TABLE_ORDER[2:], "interrogation", "sources")'
+new = 'RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha's table falls to the end of the run, off its place in the template"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '''    made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
+'''
+new = ''
+tests = ["tests/test_identity_table.py"]
+note = "the run carries no ISIN, LEI or source of its figures"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("cik")],'
+new = '            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("lei")],'
+tests = ["tests/test_identity_table.py"]
+note = "the CIK row prints the LEI"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '''                               f"{len(summary.get('conflicts', []))} en conflicto"]]'''
+new = '                               f"0 en conflicto"]]'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha hides the conflicts between the two sources"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '''    ("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada"),
+'''
+new = ''
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» says «sin valor» for a line given only in the notes"
