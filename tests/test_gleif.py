@@ -95,3 +95,52 @@ def test_a_refused_request_is_not_read_as_an_unknown_lei(tmp_path):
     client.fetcher._transport = lambda url, headers: (429, b"")
     with pytest.raises(SourceRefused):
         client.record(LEI)
+
+
+def _with_address(address):
+    item = lei_record()
+    item["attributes"]["entity"]["legalAddress"] = address
+    return item
+
+
+@pytest.mark.parametrize("record", [
+    {"type": "lei-records", "id": LEI},  # no attributes
+    {"type": "lei-records", "attributes": [1]},
+    _with_address("Madrid"),
+    "text",
+])
+def test_a_malformed_record_is_gleif_unreadable_never_a_type_error(tmp_path, record):
+    client = gleif(tmp_path, {URL_BY_ISIN.format(isin=ISIN): body([record]),
+                              URL_RECORD.format(lei=LEI): body(record)})
+    with pytest.raises(GleifError) as caught:
+        client.by_isin(ISIN)
+    assert caught.value.code == "gleif_unreadable"
+    with pytest.raises(GleifError):
+        client.record(LEI)
+
+
+@pytest.mark.parametrize("answer", [
+    json.dumps({"data": "text"}).encode(),
+    json.dumps({"data": None}).encode(),
+    json.dumps({"data": [], "links": [1]}).encode(),
+    json.dumps({"data": [], "links": {"next": 5}}).encode(),
+])
+def test_a_malformed_answer_shape_is_gleif_unreadable(tmp_path, answer):
+    client = gleif(tmp_path, {URL_ISINS.format(lei=LEI): answer,
+                              URL_BY_ISIN.format(isin=ISIN): answer})
+    with pytest.raises(GleifError) as caught:
+        client.isins(LEI)
+    assert caught.value.code == "gleif_unreadable"
+    with pytest.raises(GleifError):
+        client.by_isin(ISIN)
+
+
+def test_a_search_cut_at_its_cap_says_there_are_more(tmp_path):
+    url = URL_SEARCH.format(name="ejemplo")
+    more = gleif(tmp_path / "a", {url: body([lei_record()], API + "/lei-records?page%5Bnumber%5D=2")})
+    found = more.search("ejemplo")
+    assert found == [LeiRecord(LEI, "EJEMPLO INDUSTRIAL, S.A.", "ES", "ACTIVE")]
+    assert found.more is True
+    whole = gleif(tmp_path / "b", {url: body([lei_record()])})
+    assert whole.search("ejemplo").more is False
+    assert whole.search(" ").more is False
