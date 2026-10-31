@@ -11,17 +11,21 @@ text (a paywall, a page built by scripts, a scan) is refused: it can be linked, 
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import re
+import tomllib
+import unicodedata
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
+from importlib import resources
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from valor.documents import DocumentTooLarge, fold_typography, html_to_text
 from valor.http import BENIGN_PARAMETERS, redact_url_secrets
@@ -79,7 +83,71 @@ def check_url(url: str) -> str:
         raise SnapshotError("snapshot_url", "the URL is not an http(s) URL with a host")
     if parts.username is not None or parts.password is not None:
         raise SnapshotError("snapshot_url", "the URL carries a user name or password: leave them out")
+    refuse_excluded(url)
     return redact_url_secrets(url, allow=BENIGN_PARAMETERS)
+
+
+@functools.cache
+def _excluded_data() -> dict[str, Any]:
+    text = resources.files("valor.data").joinpath("excluded_sources.toml").read_text(encoding="utf-8")
+    return tomllib.loads(text)
+
+
+def excluded_hosts() -> dict[str, str]:
+    """``host -> reason`` of ``data/excluded_sources.toml``."""
+    return dict(_excluded_data()["hosts"])
+
+
+def normal_host(host: str) -> str:
+    """The host as the client will resolve it: percent-decoded, NFKC (full-width letters), the dots of
+    other scripts as dots, lower case, no trailing dot, and in IDNA form when it is not ASCII."""
+    host = unicodedata.normalize("NFKC", unquote(host)).replace("。", ".").replace("｡", ".").lower()
+    host = host.rstrip(".")
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
+
+
+def excluded(host: str) -> str | None:
+    """Why a host is never a source (it, or a domain it belongs to, is listed), or ``None``."""
+    labels = normal_host(host).split(".")
+    for i in range(len(labels) - 1):
+        if (why := excluded_hosts().get(".".join(labels[i:]))) is not None:
+            return why
+    return None
+
+
+def _under(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix + "/")
+
+
+def excluded_url(url: str) -> str | None:
+    """Why a URL is never a source: its host is an assistant's, or it is under the assistant path of a
+    mixed host, or under a path every assistant uses."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return None
+    if why := excluded(host):
+        return why
+    path = unquote(parts.path).lower()
+    labels = normal_host(host).split(".")
+    for i in range(len(labels) - 1):
+        for prefix in _excluded_data().get("paths", {}).get(".".join(labels[i:]), ()):
+            if _under(path, prefix):
+                return "ai_assistant_page"
+    if any(_under(path, prefix) for prefix in _excluded_data()["anywhere"]["paths"]):
+        return "ai_assistant_page"
+    return None
+
+
+def refuse_excluded(url: str) -> None:
+    """Raise ``snapshot_excluded`` for an excluded URL (also used on the address a redirect ended in)."""
+    if why := excluded_url(url):
+        raise SnapshotError("snapshot_excluded", f"{urlsplit(url).hostname} is an excluded source ({why}): "
+                            "an AI-generated summary is never a source; find the page it summarises")
 
 
 def parse_published(text: str | None) -> date | None:

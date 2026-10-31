@@ -10,6 +10,8 @@ import re
 import time
 from bisect import bisect_left
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -201,12 +203,32 @@ def silence_http_logging() -> None:
 silence_http_logging()
 
 
-def _httpx_transport(url: str, headers: dict[str, str]) -> tuple[int, bytes]:
+_GUARD: ContextVar[Callable[[str], None] | None] = ContextVar("valor_url_guard", default=None)
+
+
+@contextmanager
+def guarding(guard: Callable[[str], None]) -> Iterator[None]:
+    """While it runs, every address a request ends in (and every hop) is shown to ``guard``, which may
+    raise to refuse the response before it is cached or stored."""
+    token = _GUARD.set(guard)
+    try:
+        yield
+    finally:
+        _GUARD.reset(token)
+
+
+def _httpx_transport(url: str, headers: dict[str, str],
+                     guard: Callable[[str], None] | None = None) -> tuple[int, bytes]:
+    """GET following redirects. ``guard`` sees the address the request ended in and every hop, and may
+    raise to refuse the response (a short link that leads to a source that is never kept)."""
     silence_http_logging()  # somebody may have lowered the level since the import
     try:
         r = httpx.get(url, headers=headers, timeout=60.0, follow_redirects=True)
     except (httpx.HTTPError, httpx.InvalidURL) as exc:
         raise FetchError(redact(f"{url}: {exc}", [headers.get("User-Agent")])) from exc
+    if (check := guard or _GUARD.get()) is not None:
+        for hop in (*r.history, r):
+            check(str(hop.url))
     return r.status_code, r.content
 
 

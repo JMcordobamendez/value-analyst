@@ -1,0 +1,151 @@
+# What the skill relies on in the engine: the commands it runs, the fields of
+# their JSON answers it reads and the error or finding codes it branches on. tests/test_skill_contract.py
+# compares every entry with the real command line (build_parser), with the real answers on the frozen
+# data of Apple and with the codes the source defines. The options and their values are the parser's own and
+# are not listed. Every command the files of the skill run is listed here, and every field and code they
+# write after a command (until the next command or heading) is one of that command's, one-word fields
+# included. A field path is dotted;
+# a list is read through its first element. `modules` are the modules (besides cli.py) that define the
+# codes of that entry: a code is looked for in them and nowhere else, so to add a code the engine gains
+# later it is one word in `errors` (or in `codes` below).
+
+version = "2026.2"
+
+[commands.find]
+reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope"]
+errors = []  # find never fails: no match is `total` 0
+
+[commands.fetch]
+reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes"]
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch"]
+
+[commands.status]
+reads = ["companies"]
+errors = []
+
+[commands.accounts]
+reads = []
+errors = ["not_fetched", "stale_data", "ambiguous"]
+
+[commands.gaps]
+reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent"]
+errors = ["not_fetched", "ambiguous"]
+
+[commands.override]
+reads = ["id", "next"]
+errors = ["override", "not_fetched", "usage", "ambiguous"]
+
+[commands.basis-reading]
+reads = ["id", "next"]
+errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
+modules = ["readings.py", "citations.py"]
+
+[commands.quote]
+reads = ["quote.status", "quote.detail.reason", "hint"]
+errors = ["usage", "no_ticker", "ambiguous", "not_fetched"]
+
+[commands.fx]
+reads = ["currencies"]
+errors = ["fx_failed", "usage"]
+
+[commands.metrics]
+reads = ["series", "averages", "stability", "counts", "market"]
+errors = ["not_fetched", "stale_data", "ambiguous", "usage"]
+
+[commands.latest]
+reads = ["available"]
+errors = ["not_fetched", "ambiguous", "stale_data"]
+
+[commands.graham]
+reads = ["criteria", "passed", "of"]
+errors = ["not_fetched", "ambiguous", "stale_data", "usage"]
+
+[commands.compare]
+reads = ["companies", "rows", "not_covered"]
+errors = ["not_fetched", "ambiguous", "stale_data"]
+
+[commands.report-tables]
+reads = ["order", "tables", "run"]
+optional_reads = ["latest_note", "kept_from_run"]  # without an interim report; over an existing run
+errors = ["run_of_another_company", "run_file", "no_data", "not_fetched", "stale_data", "usage", "ambiguous"]
+modules = ["analysis.py"]
+
+[commands.snapshot]
+reads = ["id", "tier", "stale", "published"]
+errors = ["snapshot_not_storable", "snapshot_refused", "snapshot_excluded", "snapshot_url", "snapshot_unreadable", "usage"]
+modules = ["snapshots.py"]
+
+[commands.render-note]
+reads = ["references_rendered", "tables_inserted", "issues", "issues.code", "issues.line", "issues.text"]
+errors = ["render_failed", "io"]
+
+[commands.check-note]
+reads = ["ok", "findings", "findings.rule", "findings.code", "findings.line", "findings.token", "external_unregistered", "check"]
+errors = ["note_check_failed", "run_file", "io"]
+
+[commands.audit-copy]
+reads = ["folder", "files", "read_only_commands"]
+errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked", "note_changed_since_check", "audit_copy_bad_id", "run_changed_since_check"]
+modules = ["auditcopy.py"]
+
+[commands.interrogation]
+reads = ["ok", "tables", "questions", "outcomes", "verdicts", "next", "problems", "problems.code", "problems.where"]
+errors = ["interrogation_invalid", "interrogation_missing", "interrogation_record", "io"]
+modules = ["interrogation.py"]
+
+[commands.render-pdf]
+reads = ["pdf", "pages", "landscape_pages", "tables"]
+errors = ["note_not_checked", "note_changed_since_check", "run_changed_since_check", "output_not_ours", "output_is_note", "empty_note", "note_without_report", "note_without_summary", "reserved_marker", "table_in_comment", "unclosed_comment", "io"]
+modules = ["pdfreport.py"]
+
+[commands.check-pdf]
+reads = ["ok", "pages", "findings", "findings.code", "findings.message", "check"]
+errors = ["pdf_check_failed", "pdf_unreadable", "io", "output_not_ours"]
+modules = ["pdfcheck.py"]
+
+[commands.pdf-pages]
+reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review"]
+errors = ["not_a_report", "pages_not_empty", "usage", "io"]
+modules = ["pdfpages.py"]
+
+[commands.check-delivery]
+reads = ["ok", "notes", "findings", "findings.code", "findings.message"]
+optional_reads = ["findings.cause"]  # only on interrogation_not_held: the code of the record's rule
+errors = ["not_deliverable", "io", "run_file", "internal"]
+
+# The codes of the findings and problems the skill branches on, by the command that reports them (each in
+# the `findings[].code`, `issues[].code` or `problems[].code` of that command's answer), and the modules that
+# define them. A code the engine gains later is one word in `codes`.
+[findings.render-note]
+modules = ["notes.py", "references.py"]
+codes = ["reference_without_value", "unknown_reference", "unknown_table", "table_not_alone", "duplicate_table", "malformed_reference", "year_required", "year_not_applicable", "year_not_available", "ambiguous_reference"]
+
+[findings.check-note]
+modules = ["notecheck.py", "judgements.py", "citations.py"]
+codes = ["uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words"]
+
+[findings.interrogation]
+modules = ["interrogation.py"]
+codes = ["record_shape", "too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "auditors_count", "auditor_models", "evidence_not_backed", "evidence_missing", "second_round_missing", "second_round_not_allowed", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "change_missing", "override_not_removed", "basis_reading_not_removed", "section_10_missing", "audited_note_missing", "audited_note_changed", "auditor_id", "mandatory_duplicate", "mandatory_question_stale", "mandatory_unknown", "outcome_unknown", "positions_missing", "question_askers", "question_id", "question_sources", "question_text", "question_type", "questions", "reason_missing", "round", "rounds_missing", "thesis_length", "too_many_rounds", "verdict_missing", "verdict_not_allowed", "withdrawn_missing"]
+
+[findings.check-pdf]
+modules = ["pdfcheck.py"]
+codes = ["table_split", "summary_too_long", "heading_ends_page", "text_outside_margins", "wide_table_in_portrait", "pdf_number_unowned", "pdf_without_note_hash", "note_not_checked", "note_hash_differs", "run_changed_since_check", "blank_page", "fonts_not_embedded", "footer_wrong", "legend_missing", "pdf_image_found", "report_missing", "report_not_on_fresh_page", "summary_missing", "summary_not_first_page", "table_anchor_missing"]
+
+[findings.check-delivery]
+modules = ["delivery.py", "pdfpages.py"]
+codes = ["section_missing", "section_order", "table_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "interrogation_not_written", "interrogation_changed", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "pdf_missing", "pdf_not_checked", "pdf_of_another_note", "review_missing", "review_pages", "review_open_defects", "review_contact_sheet", "review_of_another_pdf", "file_name", "review_shape", "verdict_in_note", "audited_note_missing", "audited_note_changed", "interrogation_not_held"]
+
+# The other words of the engine the files of the skill name: fields of the files the skill writes (the
+# record of the interrogation, the record of the visual review), fields of files it reads (the run, the
+# manifest of a copy), reasons and statuses of the engine. The judgement keys and values, the outcomes and
+# rulings, the Lynch categories and the names of the tables are read from the engine itself.
+[vocabulary]
+record = ["audited_note_sha256", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
+run = ["documents.id", "documents.kind", "documents.filed", "documents.text_path", "judgements.overrides", "judgements.basis_readings", "judgements.overrides.company", "read_only_commands"]
+engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where"]
+# Words the files of the skill put in code that are not a field or a code of the engine (a one-word span
+# must be an engine word or be listed here, on purpose).
+prose = ["valor", "true", "false", "remove"]
+# Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
+interrogation = ["auditors.model", "change", "reason", "verdict", "seen"]

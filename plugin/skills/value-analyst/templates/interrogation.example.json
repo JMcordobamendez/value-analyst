@@ -1,0 +1,160 @@
+{
+  "format": "valor-interrogation/1",
+  "audited_note_sha256": "<sha256 of the .audited.md>",
+  "judge": {
+    "model": "sonnet"
+  },
+  "auditors": [
+    {
+      "id": "A",
+      "model": "sonnet",
+      "thesis": "La clientela está más concentrada de lo que la nota admite. Un cliente grande puede cambiar el cuadro entero."
+    },
+    {
+      "id": "B",
+      "model": "opus",
+      "thesis": "Los arrendamientos pesan más de lo que muestra el balance. Las obligaciones reales son mayores que las declaradas."
+    },
+    {
+      "id": "C",
+      "model": "fable",
+      "thesis": "La directiva cobra por crecer y no por rendir. Eso explica sus decisiones recientes."
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "askers": [
+        "B"
+      ],
+      "type": "dato",
+      "anchor": "Los arrendamientos pesan poco en las obligaciones totales.",
+      "text": "¿De dónde sale esa comparación y es lo que la frase dice que es?",
+      "mandatory": null,
+      "withdrawn": null,
+      "rounds": [
+        {
+          "outcome": "sostenida",
+          "answer": "Es la cifra del motor para ese ejercicio, sin cambio de base.",
+          "evidence": [
+            {
+              "kind": "valor",
+              "ref": "line.revenue",
+              "year": "2023"
+            }
+          ],
+          "change": null,
+          "positions": null,
+          "verdict": "respaldada",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "q2",
+      "askers": [
+        "A",
+        "C"
+      ],
+      "type": "juicio",
+      "anchor": "La dirección tiene una trayectoria sólida en la asignación del capital.",
+      "text": "¿Qué prueba sostiene esa trayectoria y qué dato la contradiría?",
+      "mandatory": null,
+      "withdrawn": null,
+      "rounds": [
+        {
+          "outcome": "disputada",
+          "answer": "La trayectoria es real; su valoración admite dos lecturas.",
+          "evidence": [
+            {
+              "kind": "valor",
+              "ref": "line.revenue",
+              "year": "2023"
+            }
+          ],
+          "change": null,
+          "positions": {
+            "nota": "Las decisiones de capital han sido acertadas.",
+            "contraria": "Los resultados dependen de un periodo favorable."
+          },
+          "verdict": "disputada",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "q3",
+      "askers": [
+        "C"
+      ],
+      "type": "omision",
+      "anchor": "La base de clientes es amplia y variada.",
+      "text": "¿Por qué la nota no dice cuánto pesan los mayores clientes?",
+      "mandatory": null,
+      "withdrawn": null,
+      "rounds": [
+        {
+          "outcome": "corregida",
+          "answer": "Se matiza la frase con lo que muestra la fuente.",
+          "evidence": [
+            {
+              "kind": "valor",
+              "ref": "line.revenue",
+              "year": "2023"
+            }
+          ],
+          "change": "Matizada la frase sobre la base de clientes.",
+          "positions": null,
+          "verdict": "respaldada",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "o1",
+      "askers": [
+        "A"
+      ],
+      "type": "juicio",
+      "anchor": "El concepto del ajuste corresponde a la línea de ingresos.",
+      "text": "¿Es el concepto del override de verdad esa línea, en la misma base, en todos sus periodos?",
+      "mandatory": {
+        "kind": "override",
+        "id": 1
+      },
+      "withdrawn": "La relación del ajuste con la línea de ingresos no la sé.",
+      "rounds": [
+        {
+          "outcome": "sostenida",
+          "answer": "La etiqueta del informe lo dice.",
+          "evidence": [
+            {
+              "kind": "valor",
+              "ref": "line.revenue",
+              "year": "2023"
+            }
+          ],
+          "change": null,
+          "positions": null,
+          "verdict": "no_respaldada",
+          "reason": "La etiqueta no prueba que sea la misma base."
+        },
+        {
+          "outcome": "sostenida",
+          "answer": "La definición del concepto coincide.",
+          "evidence": [
+            {
+              "kind": "valor",
+              "ref": "line.revenue",
+              "year": "2023"
+            }
+          ],
+          "change": null,
+          "positions": null,
+          "verdict": "no_respaldada",
+          "reason": "Sigue sin probarse la base."
+        }
+      ]
+    }
+  ]
+}

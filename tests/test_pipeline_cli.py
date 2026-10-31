@@ -1709,3 +1709,22 @@ def test_a_stale_peer_is_not_covered_and_the_comparison_goes_on(capsys, env):
     assert code == 0 and [c["name"] for c in out["companies"]] == ["Acme Corp"]
     assert out["not_covered"][0]["company"] == "OLDCO"
     assert out["not_covered"][0]["reason"].startswith("stale_data: run valor fetch")
+
+
+def test_every_example_command_of_the_readme_parses():
+    """Final review m4: an example of the README the parser refuses (``pdf-pages`` takes the PDF alone)."""
+    import shlex
+
+    from valor.cli import CliError, build_parser
+
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    lines = [line.strip() for line in readme.splitlines() if line.startswith("    valor ")]
+    assert len(lines) > 20
+    parser = build_parser()
+    for line in lines:
+        command = re.sub(r"<[^>]*>", "x", line.split("   #")[0]).replace("[", "").replace("]", "")
+        argv = shlex.split(command)[1:]
+        try:
+            parser.parse_args(argv)
+        except (SystemExit, CliError):
+            raise AssertionError(line) from None

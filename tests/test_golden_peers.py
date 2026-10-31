@@ -35,6 +35,7 @@ from golden_tables import (
 import valor.quote as market
 from valor.cli import main
 from valor.fx import parse_ecb
+from valor.report import table_base
 from valor.store import Store
 
 D = Decimal
@@ -317,8 +318,11 @@ def test_the_report_tables_are_nineteen_anchored_blocks_and_the_same_every_time(
     got, again = built["tables"], built["tables_again"]
     assert got == again
     # the second answer was built under another clock: a date or time stamp would differ
-    assert got["order"] == TABLE_NAMES  # the eighteen of every report plus `restatements`
-    assert list(got["tables"]) == TABLE_NAMES
+    # the eighteen of every report plus `restatements`, then what the engine does not know (in parts)
+    # and the sources a note may cite
+    assert [n for n in got["order"] if table_base(n) not in ("unknowns", "sources")] == TABLE_NAMES
+    assert got["order"][-1] == "sources" and "unknowns" in {table_base(n) for n in got["order"]}
+    assert list(got["tables"]) == got["order"]
     at = -1
     for name in got["order"]:
         opening, closing = f"<!-- valor-table:{name} -->", f"<!-- /valor-table:{name} -->"
@@ -332,8 +336,8 @@ def test_the_report_tables_are_nineteen_anchored_blocks_and_the_same_every_time(
 def test_the_report_tables_print_the_hand_figures_the_way_a_spanish_reader_expects(built):
     tables = built["tables"]["tables"]
     for year in range(2019, 2024):
-        assert cell(tables["accounts_is"], "Revenue", str(year)) == f"{es(APPLE['revenue'][year])} ✓"
-    assert cell(tables["accounts_is"], "Revenue", "2025") == f"{es(APPLE_FY2025['revenue'][2025])} ✓"
+        assert cell(tables["accounts_is"], "Ingresos", str(year)) == f"{es(APPLE['revenue'][year])} ✓"
+    assert cell(tables["accounts_is"], "Ingresos", "2025") == f"{es(APPLE_FY2025['revenue'][2025])} ✓"
     margin = tables["metrics_returns"]
     assert cell(margin, "Margen neto", "2023") == (
         f"{es(D(APPLE['net_profit'][2023]) / D(APPLE['revenue'][2023]) * 100)} % ✓")

@@ -16,7 +16,7 @@ from test_compare_golden import APPLE, COCA_COLA, ECB, PRICE_DATE, average, run_
 
 import valor.quote as market
 from valor.fx import parse_ecb
-from valor.report import BLOCK_BUDGET, TABLE_ORDER, block_lines, spanish, table_base
+from valor.report import BLOCK_BUDGET, RUN_ORDER, block_lines, spanish, table_base
 from valor.store import QuoteRow, Store
 
 D = Decimal
@@ -70,18 +70,19 @@ def test_every_table_comes_in_report_order_and_twice_the_same_bytes(report):
     out, again = report[:2]
     assert out["AAPL"] == again
     for answer in (out[name] for name in ("AAPL", "KO")):
-        assert sorted(answer["order"], key=lambda n: TABLE_ORDER.index(table_base(n))) == answer["order"]
+        assert sorted(answer["order"], key=lambda n: RUN_ORDER.index(table_base(n))) == answer["order"]
         assert answer["markdown"] == "\n\n".join(answer["tables"][n] for n in answer["order"])
         after = answer["order"][answer["order"].index("graham") + 1:]
-        assert after and {table_base(n) for n in after} == {"compare"}  # the last table, maybe in parts
+        # the last table of the report, maybe in parts; then what the engine does not know, and the sources
+        assert after and {"compare"} <= {table_base(n) for n in after} <= {"compare", "unknowns", "sources"}
         assert "latest_note" not in answer
 
 
 def test_apple_quarter_is_the_third_fiscal_quarter_with_the_year_to_date_too(report):
     answer = report[0]["AAPL"]
     bases = list(dict.fromkeys(table_base(n) for n in answer["order"]))  # compare comes in parts
-    assert bases[-7:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
-                          "latest_market", "graham", "compare"]
+    assert bases[-9:] == ["latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
+                          "latest_market", "graham", "compare", "unknowns", "sources"]
     quarter = answer["tables"]["latest_quarter"]
     assert quarter.splitlines()[1] == (
         "**Trimestre 2026-03-29..2026-06-27 frente a 2025-03-30..2025-06-28 (informe 10-Q Q3, "
@@ -114,9 +115,9 @@ def test_apple_cash_from_operations_of_the_quarter_says_it_is_nine_months_less_s
 def test_coca_cola_total_liabilities_and_short_term_debt_say_they_are_computed(report):
     tables = report[0]["KO"]["tables"]
     balance = tables["accounts_bs_1"] + tables["accounts_bs_2"]  # too tall for one page: two parts
-    assert set(footnotes(balance, "| Total liabilities |")) == {"calculada por identidad contable"}
-    assert set(footnotes(balance, "| Total assets |")) == set()
-    debt = footnotes(balance, "| Short-term financial debt |")
+    assert set(footnotes(balance, "| Total pasivo |")) == {"calculada por identidad contable"}
+    assert set(footnotes(balance, "| Total activo |")) == set()
+    debt = footnotes(balance, "| Deuda financiera a corto plazo |")
     assert debt and set(debt) == {"calculada como suma de filas del balance"}
 
 
@@ -303,7 +304,7 @@ def test_no_table_of_a_real_report_is_taller_than_a_page_and_the_long_ones_come_
     apple, coca = report[0]["AAPL"], report[0]["KO"]
     assert len(parts_of(apple, "accounts_bs")) == 1  # 29 lines and 3 notes: one page
     first, second = parts_of(coca, "accounts_bs")  # 29 lines and notes that wrap: two
-    assert first.count("\n| ") and "| Total assets |" in first and "| Total assets |" not in second
+    assert first.count("\n| ") and "| Total activo |" in first and "| Total activo |" not in second
     assert "parte 1 de 2" in first.splitlines()[1] and "parte 2 de 2" in second.splitlines()[1]
     restated = parts_of(coca, "restatements")
     assert len(restated) >= 2  # 55 restated figures

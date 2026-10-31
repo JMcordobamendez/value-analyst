@@ -26,6 +26,10 @@ NOTE_KEYS = {"references": dict, "tables": dict, "order": list}
 # figures were read with. ``check-note`` fails a note that lacks one the run has.
 REQUIRED_TABLES = ("summary_figures", "overrides")
 CHECK_SUFFIX = ".check.json"
+# What the note must answer for, beside its figures: the judgements the engine applied on the skill's
+# word (the mapping overrides, the readings of an accounting-basis change) and the figures a later
+# filing restated. The interrogation asks one mandatory question for each judgement (Plan 4).
+JUDGEMENT_KINDS = ("overrides", "restatements", "basis_readings")
 
 
 class RunFileError(Exception):
@@ -57,12 +61,46 @@ def document_entries(documents: Iterable[Document]) -> list[dict[str, Any]]:
 def build_run(*, company: str, ticker: str | None, company_id: str, as_of: str,
               params: dict[str, Any], order: list[str], tables: dict[str, str],
               references: dict[str, dict[str, Any]], documents: list[dict[str, Any]],
-              snapshots: list[dict[str, Any]], engine: str) -> dict[str, Any]:
+              snapshots: list[dict[str, Any]], engine: str,
+              judgements: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     return {"format": RUN_FORMAT, "engine": engine, "company": company, "ticker": ticker,
             "company_id": company_id, "as_of": as_of, "params": params, "order": order,
             "required": [name for name in REQUIRED_TABLES if name in tables],
             "tables": tables, "references": references, "documents": documents,
-            "snapshots": snapshots}
+            "snapshots": snapshots,
+            "judgements": {kind: list((judgements or {}).get(kind, ())) for kind in JUDGEMENT_KINDS}}
+
+
+def judgements_of(run: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """The judgements a run says its note must answer for, by kind; a run written before Plan 4 has
+    none of them (an empty list each), and a damaged entry is an error, never skipped."""
+    found = run.get("judgements", {})
+    if not isinstance(found, dict):
+        raise RunFileError(f"'judgements' must be an object, not {type(found).__name__}: run "
+                           "`valor report-tables ... --run` again")
+    out = {}
+    for kind in JUDGEMENT_KINDS:
+        items = found.get(kind, [])
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise RunFileError(f"'judgements.{kind}' must be a list of entries: run "
+                               "`valor report-tables ... --run` again")
+        out[kind] = items
+    return out
+
+
+def restated_figures(accounts: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every figure of the accounts a later filing restated, with the two reports: the note cites the
+    restating report (spec: "``restated`` with the original value and the cited restatement note")."""
+    out = []
+    for line in accounts["lines"]:
+        for year in sorted(line["values"], key=int):
+            cell = line["values"][year]
+            if "restated" in (cell.get("flags") or ()) and cell.get("value") is not None:
+                detail = cell.get("detail") or {}
+                out.append({"line_item": line["line_item"], "fiscal_year": int(year),
+                            "original_document": detail.get("original_document"),
+                            "restated_in": detail.get("restated_in")})
+    return out
 
 
 def _give_mode(path: Path, tmp: Path) -> None:
@@ -129,6 +167,7 @@ def load_run(path: Path) -> dict[str, Any]:
                            f"`valor report-tables ... --run {path}` again")
     if "snapshots" in run:
         _checked_snapshots(run["snapshots"], path)
+    judgements_of(run)  # a damaged list is this error, not an internal one at the first read
     return run
 
 

@@ -74,9 +74,12 @@ class SourceQuote:
     detail: dict[str, Any] = field(default_factory=dict)
 
 
+STATUSES = ("agreed", "manual", "disagree", "single_source", "unavailable")  # what a Decision can say
+
+
 @dataclass(frozen=True)
 class Decision:
-    status: str  # agreed | manual | disagree | single_source | unavailable
+    status: str  # one of STATUSES
     price: Decimal | None
     currency: str | None
     price_date: date | None

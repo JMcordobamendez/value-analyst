@@ -10,9 +10,12 @@ there (``—``), with the reason.
 
 from __future__ import annotations
 
+import functools
 import re
+import tomllib
 from collections.abc import Callable, Collection, Iterable, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
+from importlib import resources
 from typing import Any
 
 from valor.calc import ASSUMED_ZERO, DERIVED_IDENTITY, DERIVED_SUM, derived_note
@@ -30,7 +33,10 @@ TABLE_ORDER = (
     "summary_figures", "overrides", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
-    "latest_market", "graham", "compare")
+    "latest_market", "graham", "compare", "unknowns")
+# The tables of the run file that ``report_tables`` does not make: the sources the note may cite (the
+# run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
+RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")
 
 ASC606_YEAR = 2018
 ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
@@ -66,16 +72,43 @@ def spanish(value: Decimal, places: int) -> str:
     return sign + grouped + ("," + fraction if places else "")
 
 
-def crosses_asc606(years: Iterable[int]) -> bool:
-    """True if the years start before ASC 606 (2018) and reach it; a window that starts in 2018
-    is already all on the new basis. Only the visible warning: whether a company adjusted its
-    figures is for the accounting-policy reading (Plan 4)."""
+def crosses_asc606(years: Iterable[int], first: int = ASC606_YEAR) -> bool:
+    """True if the years start before the first year of ASC 606 (2018, or the year the company's
+    reading gives) and reach it; a window that starts in that year is already all on the new basis."""
     found = list(years)
-    return bool(found) and min(found) < ASC606_YEAR <= max(found)
+    return bool(found) and min(found) < first <= max(found)
 
 
-def asc606_extra(years: Iterable[int]) -> list[str]:
-    return [ASC606_NOTE] if crosses_asc606(years) else []
+# What the line says once the skill has read the company's accounting policy (``valor basis-reading``).
+ASC606_READ = {
+    "modified_retrospective": (
+        "ASC 606 (ingresos de contratos con clientes) adoptada en FY{year} por el método retrospectivo "
+        "modificado ({document}, {section}): los años anteriores no se reexpresaron, así que las cifras de "
+        "ingresos, y las que se calculan con ellas, no son comparables entre antes y después"),
+    "full_retrospective": (
+        "ASC 606 (ingresos de contratos con clientes) adoptada en FY{year} por el método retrospectivo "
+        "completo ({document}, {section}): el informe de adopción reexpresó sus años comparativos (R "
+        "donde cambiaron); los anteriores a ellos siguen en la base antigua"),
+    "not_material": (
+        "ASC 606 (ingresos de contratos con clientes) adoptada en FY{year}; según el informe de adopción "
+        "({document}, {section}) su efecto no fue material"),
+}
+
+
+def asc606_extra(years: Iterable[int], reading: dict[str, Any] | None = None) -> list[str]:
+    """The ASC 606 line of a table whose years cross the adoption: the generic warning, or, when the
+    skill has read the company's policy (``reading``, an entry of ``judgements.basis_readings``), what
+    it read, with the filing and the section it was read in."""
+    if reading is None:
+        return [ASC606_NOTE] if crosses_asc606(years) else []
+    if not crosses_asc606(years, int(reading["first_fiscal_year"])):
+        return []
+    read = ASC606_READ[reading["method"]].format(year=reading["first_fiscal_year"],
+                                                 document=clean(reading["document"]),
+                                                 section=clean(reading["section"]))
+    # no reading silences the generic warning: the engine only checked the words of the quotation, and
+    # the interrogation (its mandatory question on readings) is where the reading is supported
+    return [ASC606_NOTE, read]
 
 
 def cell_years(cell: dict[str, Any] | None) -> set[int]:
@@ -225,7 +258,7 @@ def summary_figures(analysis: dict[str, Any]) -> str:
     ev_based = [adjusted_row, conservative_row]  # the two yields over an EV
     extra = [*(_price_line(analysis, [cell for _, cell in ev_based])
                if any((c or {}).get("value") is not None for _, c in ev_based) else []),
-             *_balance_lines(ev_based), *asc606_extra(years)]
+             *_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]
     return table("summary_figures", f"Cifras clave (ejercicio {last})", ["Cifra", "Valor"], rows,
                  notes, extra)
 
@@ -331,6 +364,26 @@ SPLIT_WARNING = ("Per-share lines: split check {check} (the cover-page share cou
                  "a split after the last annual report)")  # the line `valor accounts --table` prints
 
 
+@functools.cache
+def labels_es() -> dict[str, str]:
+    """The Spanish label of every line of the chart (``data/labels_es.toml``): the report is in
+    Spanish, the chart and ``valor accounts`` keep their English labels."""
+    data = tomllib.loads(resources.files("valor.data").joinpath("labels_es.toml").read_text(encoding="utf-8"))
+    return dict(data["labels"])
+
+
+def label_es(line_item: str, label: str) -> str:
+    """The Spanish label of a line of the chart; a line the table does not know keeps ``label``."""
+    return labels_es().get(line_item, label)
+
+
+def in_spanish(accounts: dict[str, Any]) -> dict[str, Any]:
+    """The accounts with the Spanish label of each line, as the report prints them (``report-tables``
+    calls it; the tables themselves print whatever label a line has)."""
+    return {**accounts, "lines": [{**line, "label": label_es(line["line_item"], line["label"])}
+                                  for line in accounts["lines"]]}
+
+
 def _omitted_name(item: str, cells: Sequence[dict[str, Any] | None]) -> str:
     """The line named in the note of omitted lines; when the engine gave a reason other than a plain
     absence (an ambiguous concept, say) the reason goes with it, so the gap is not silent."""
@@ -369,7 +422,7 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
             check = accounts.get("share_count_check", "ok")
             if check != "ok":  # the ✓ of a per-share line would overstate it
                 extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra(int(y) for y in years)
+            extra += asc606_extra((int(y) for y in years), accounts.get("asc606"))
         out |= paged(name, f"{title} ({_units(accounts, shown)})", ["Línea", *years], rows, extra,
                      ends)
     return out
@@ -440,7 +493,7 @@ def cell_text(text: str) -> str:
     return clean(text).replace("|", "\\|")
 
 
-def _override_row(item: dict[str, Any]) -> Row:
+def _override_row(item: dict[str, Any], whose: bool = False) -> Row:
     def row(notes: Notes) -> list[str]:
         effect = EFFECT_TEXT.get(item["effect"], cell_text(item["effect"]))
         count = f"{item['figures']} {'cifra' if item['figures'] == 1 else 'cifras'}"
@@ -451,9 +504,12 @@ def _override_row(item: dict[str, Any]) -> Row:
             effect = f"{effect}: {count} {carry} aún [{notes.ref(item['why'])}]"
         elif item.get("why"):
             effect = f"{effect} [{notes.ref(item['why'])}]"
-        return [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
-                f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
-                cell_text(item["reason"])]
+        cells = [str(item["id"]), cell_text(item["key"]), cell_text(item["line"]),
+                 f"{item['from']} a {item['to']}", "sí" if item["semantic"] else "no", effect,
+                 cell_text(item["reason"])]
+        if whose:  # the company comes second, after the id
+            cells.insert(1, cell_text(item.get("company") or ""))
+        return cells
     return row
 
 
@@ -467,10 +523,13 @@ def overrides_tables(overrides: Sequence[dict[str, Any]]) -> dict[str, str]:
     extra = ["Los overrides vigentes y, hasta el siguiente `valor fetch`, los retirados cuyas cifras aún los "
              "llevan; «semántico» es el que cambia lo que significa la cifra, no solo su nombre; el "
              "veredicto del interrogatorio va en la nota, no aquí"]
-    return paged("overrides", "Overrides de mapeo (J)",
-                 ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"],
-                 [_override_row(item) for item in overrides], extra, text_columns=range(1, 7),
-                 wrap=OVERRIDE_WRAP)
+    whose = len({item.get("company") for item in overrides}) > 1  # a peer's override: say whose
+    heads = ["Id", "Clave", "Línea", "Periodo", "Semántico", "Efecto", "Justificación"]
+    if whose:
+        heads.insert(1, "Empresa")
+    return paged("overrides", "Overrides de mapeo (J)", heads,
+                 [_override_row(item, whose) for item in overrides], extra,
+                 text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)
 
 
 # (id in the answer of ``analyse``, label, how it is shown)
@@ -525,7 +584,7 @@ def metrics_tables(analysis: dict[str, Any]) -> dict[str, str]:
         if name == "metrics_per_share" and guard:
             extra.append(SHARES_WARNING.format(guard=clean(guard)))
         if name in REVENUE_TABLES:
-            extra += asc606_extra(int(y) for y in years)
+            extra += asc606_extra((int(y) for y in years), analysis.get("asc606"))
         out |= paged(name, f"{title} ({unit})", ["Métrica", *years], rows, extra)
     return out
 
@@ -543,7 +602,7 @@ def stability_table(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c) for c in cells))
     return table("metrics_stability", "Estabilidad (sobre los años que se muestran)",
                  ["Métrica", "Desviación típica", "Mínimo", "Máximo"], rows, notes,
-                 [STDEV_NOTE, *asc606_extra(years)])
+                 [STDEV_NOTE, *asc606_extra(years, analysis.get("asc606"))])
 
 
 EV_ES = {"adjusted": "ajustado", "with_leases": "con arrendamientos",
@@ -620,7 +679,7 @@ def market_table(analysis: dict[str, Any]) -> str:
     years = set().union(*(cell_years(c) for c in cells))
     ev_based = [*ev_rows, *ratio_rows, *yield_rows]
     extra = [*_price_line(analysis, [cell for _, cell in ev_based]), *_balance_lines(ev_based),
-             *asc606_extra(years)]
+             *asc606_extra(years, analysis.get("asc606"))]
     return table("market", f"Ratios a precio de hoy ({analysis['currency']})", ["Ratio", "Valor"],
                  rows, notes, extra)
 
@@ -881,7 +940,231 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
     built.update(overrides_tables(overrides))
+    built.update(unknowns_tables(analysis, accounts, graham, latest))
     if comparison is not None:
         built.update(compare_tables(comparison))
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
     return dict(sorted(built.items(), key=lambda item: rank[table_base(item[0])]))
+
+
+# ---- the sources a note may cite (the run file's, Plan 4) -----------------------------------------
+
+SOURCE_KIND = {"sec_filing": "informe SEC", "html": "web", "pdf": "PDF web"}
+SOURCES_WRAP = 30
+
+
+def _host_of(url: str | None) -> str:
+    from urllib.parse import urlsplit  # only here: the rest of the module needs no URL
+
+    host = (urlsplit(url or "").hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host or NO_VALUE
+
+
+def _age(entry: dict[str, Any]) -> str:
+    if entry.get("stale") is True:
+        return "más de 3 años"
+    if entry.get("stale") is None:
+        return "sin fecha"
+    return "reciente"
+
+
+def _document_row(d: dict[str, Any]) -> Row:
+    kind = SOURCE_KIND.get(d.get("kind"), cell_text(d.get("kind") or NO_VALUE))
+    # a filing whose text is not on disk cannot be quoted: the table does not call it citable
+    age = "texto no guardado" if "text_sha256" in d and d["text_sha256"] is None else "oficial"
+    return lambda notes: [cell_text(d["id"]), "A", kind, cell_text(_host_of(d.get("url"))),
+                          cell_text(d.get("filed") or NO_VALUE), NO_VALUE, age]
+
+
+def _snapshot_row(s: dict[str, Any]) -> Row:
+    hosts = list(dict.fromkeys(_host_of(u) for u in s.get("urls") or [s.get("url")]))
+    return lambda notes: [cell_text(s["id"]), cell_text(s.get("tier") or NO_VALUE),
+                          SOURCE_KIND.get(s.get("kind"), "web"), cell_text("; ".join(hosts)),
+                          cell_text(s.get("published") or "sin fecha"),
+                          cell_text(s.get("fetched_on") or NO_VALUE), _age(s)]
+
+
+def sources_tables(documents: Sequence[dict[str, Any]],
+                   snapshots: Sequence[dict[str, Any]]) -> dict[str, str]:
+    """Every source a note may cite, with its tier (spec: "Source tiers, shown with every citation"): a
+    citation names the id, and this table says what the id is, its tier, its date and whether it is
+    older than three years. A stored filing is tier A. Nothing if the run has no source at all."""
+    rows = [*map(_document_row, documents), *map(_snapshot_row, snapshots)]
+    if not rows:
+        return {}
+    extra = ["Niveles: A oficial (informes, reguladores, tribunales, registros); B la empresa, sin auditar; "
+             "C independiente; D voz de clientes y empleados, opinión y nunca un hecho. Una cita "
+             "[cita: <id>, <lugar>] se lee con esta tabla"]
+    return paged("sources", "Fuentes citables",
+                 ["Id", "Nivel", "Tipo", "Dirección", "Publicada", "Descargada", "Antigüedad"],
+                 rows, extra, text_columns=range(1, 7), wrap=SOURCES_WRAP)
+
+
+def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
+                 snapshots: Sequence[dict[str, Any]]) -> dict[str, str]:
+    """The tables of a run with its ``sources`` made again (the old parts dropped), in run order."""
+    kept = {name: block for name, block in tables.items() if table_base(name) != "sources"}
+    kept.update(sources_tables(documents, snapshots))
+    rank = {base: i for i, base in enumerate(RUN_ORDER)}
+    return dict(sorted(kept.items(), key=lambda item: rank.get(table_base(item[0]), len(rank))))
+
+
+# ---- what the engine does not know: the first part of «Lo que no sé» (Plan 4) ---------------------
+
+# Why a figure has no value, by the start of its reason; the first that matches. The code itself is
+# printed beside it, so nothing is lost when the text is general.
+GAP_TEXT = (
+    ("insufficient_history", "historia insuficiente: no hay años bastantes para calcularla"),
+    ("missing_input:price", "falta el precio: sin cotización guardada o sin tipo de cambio para convertirla"),
+    ("missing_input:", "falta una cifra de la que se calcula"),
+    ("denominator<=0", "denominador nulo o negativo: no significativa"),
+    ("no_mapping", "un concepto del informe sin mapear a la línea"),
+    ("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas"),
+    ("filing_missing", "falta el informe de ese año en mitad de la serie"),
+    ("per_share_refused:", "por acción, rechazada: el recuento de acciones no casa con el informe"),
+    ("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
+    ("quote_", "la cotización guardada no sirve: le falta la moneda o la fecha"),
+    ("fx_unavailable", "sin tipo de cambio guardado para esa fecha"),
+    ("ltm_needs:", "falta una línea para los doce meses: el informe intermedio no la trae"),
+    ("ltm_basis_differs:", "los doce meses no salen en la misma base"),
+    ("input_not_meaningful:", "una cifra de la que se calcula no es significativa"),
+    ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
+)
+# The notes of judgement the engine leaves on a figure that has a value (its mark carries J or E or M),
+# which the tables mark but do not explain (Plan 3, Task 7, decision 4).
+JUDGEMENT_TEXT = (
+    ("floor_binds", "el capex de mantenimiento lo fija el suelo de la mitad de la depreciación"),
+    ("floor_exceeds_capex", "el suelo supera el capex: el mantenimiento se toma igual al capex"),
+    ("floor_from_da_total", "el suelo usa la depreciación y amortización conjunta"),
+    ("leases_inside_debt", "los arrendamientos van dentro de la deuda de la empresa"),
+    ("approximation:", "aproximación: EBIT menos los intereses de arrendamientos"),
+    ("left_out:", "un año no significativo queda fuera de la media"),
+    ("basis_break:", "media a caballo de un cambio de base contable"),
+    ("stale_share_count", "recuento de acciones de más de seis meses"),
+)
+UNKNOWNS_WRAP = 20  # characters of a cell per printed line: a list of figures wraps in a narrow column
+
+
+def year_ranges(years: Sequence[int]) -> str:
+    """``2014-2016, 2019``: the years as runs, so a gap between them is never hidden."""
+    runs: list[list[int]] = []
+    for year in sorted(set(years)):
+        if runs and year == runs[-1][-1] + 1:
+            runs[-1].append(year)
+        else:
+            runs.append([year])
+    return ", ".join(str(r[0]) if len(r) == 1 else f"{r[0]}-{r[-1]}" for r in runs) or NO_VALUE
+
+
+def _explained(code: str, texts: tuple[tuple[str, str], ...]) -> str | None:
+    return next((text for prefix, text in texts if code.startswith(prefix)), None)
+
+
+COVERED_TEXT = "criterio cubierto, no superado: cumple en los años que hay y el criterio pide más"
+STABILITY_PARTS = (("stdev", "desviación típica"), ("min", "mínimo"), ("max", "máximo"))
+LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
+
+
+def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any] | None = None,
+                    latest: dict[str, Any] | None = None) -> dict[str, str]:
+    """Every figure of the report the engine could not give or gave by a rule it applied for the
+    reader: the accounts and the metrics, the stability, the price-dependent ratios, the criteria of
+    Graham (unknown or only covered) and the latest period. A figure without a value for a reason other
+    than a plain absence, and every note of judgement on a figure that has one, grouped by figure and
+    explanation with the years they touch. It is what the engine does not know or decided by rule; the
+    note adds below it what the analysis does not know. Nothing if there is nothing to say."""
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def add(label: str, key: str | None, code: str, text: str) -> None:
+        entry = found.setdefault((label, text), {"years": [], "codes": []})
+        if key is not None and key not in entry["years"]:
+            entry["years"].append(key)
+        family = code.split(":")[0].split("@")[0].split("(")[0]  # the kind of reason; years: own column
+        if family not in entry["codes"]:
+            entry["codes"].append(family)
+
+    def read(label: str, key: str | None, cell: dict[str, Any] | None) -> None:
+        if cell is None:
+            return
+        if cell.get("value") is None:
+            reason = str(cell.get("reason") or "not_computed")
+            if reason not in PLAIN_ABSENCE:
+                add(label, key, reason, _explained(reason, GAP_TEXT) or "sin valor")
+            return
+        for note in cell.get("notes", ()):
+            if text := _explained(str(note), JUDGEMENT_TEXT):
+                left_out = LEFT_OUT_YEAR.match(str(note))
+                add(label, key or (left_out[1] if left_out else None), str(note), text)
+
+    for line in accounts.get("lines", []):
+        for year in sorted(line["values"], key=int):
+            read(line["label"], year, line["values"][year])
+    for _, (_, group, rows) in METRIC_GROUPS.items():
+        for key, label, _ in rows:
+            for year, cell in sorted((analysis.get("series", {}).get(group, {}).get(key) or {}).items()):
+                read(label, year, cell)
+    for name, windows in analysis.get("averages", {}).items():
+        for window, cell in windows.items():
+            read(f"{name.upper()} medio ({WINDOW_NOMINAL.get(window, window)})", None, cell)
+    for key, label in STABILITY_ROWS:
+        for part, part_label in STABILITY_PARTS:
+            read(f"{label} ({part_label})", None, (analysis.get("stability", {}).get(key) or {}).get(part))
+    market = analysis.get("market")
+    if market:
+        read("Precio", None, market.get("price"))
+        read("Capitalización", None, market.get("market_cap"))
+        read("Acciones", None, market.get("shares"))
+        for key, cell in (market.get("ev") or {}).items():
+            read(f"VE {EV_ES[key]}", None, cell)
+        for key, label in (("per", "PER"), ("ev_ebit", "VE / EBIT"),
+                           ("price_book", "Precio / valor contable")):
+            read(label, None, (market.get("ratios") or {}).get(key))
+        for key, cell in (market.get("yields") or {}).items():
+            read(_yield_label(key, cell), None, cell)
+    if latest and latest.get("available"):
+        for name, title in (("quarter", "Trimestre"), ("year_to_date", "Acumulado")):
+            for key, label, _ in LATEST_ROWS:
+                for column in ("current", "prior", "change"):
+                    read(f"{title}: {label}", None, ((latest.get(name) or {}).get("lines", {}).get(key)
+                                                    or {}).get(column))
+        for key, label, _ in LATEST_ROWS[:LTM_ROWS]:
+            read(f"Últimos doce meses: {label}", None, latest["ltm"]["lines"].get(key))
+        balance = latest.get("balance_sheet") or {}
+        for key, label, _ in BALANCE_ROWS:
+            read(f"Balance intermedio: {label}", None,
+                 balance.get(key) or (_gap(str(balance["reason"])) if balance.get("reason") else None))
+        for key, label, _ in LATEST_MARKET_ROWS:
+            read(label if "últimos doce meses" in label else f"Últimos doce meses: {label}", None,
+                 (latest.get("market") or {}).get(key))
+    for criterion in (graham or {}).get("criteria", ()):
+        if criterion["verdict"] != "unknown":
+            continue
+        label = f"Graham: {clean(criterion['label'])}"
+        holds = (criterion.get("figures") or {}).get("holds_in_available_years")
+        if holds is True:
+            why, text = "insufficient_history", COVERED_TEXT
+        else:
+            why = str(criterion.get("why") or "not_computed")
+            text = _explained(why, GAP_TEXT) or "sin valor"
+        add(label, None, why, text)
+        for year in criterion["years"]:
+            if str(year) not in found[(label, text)]["years"]:
+                found[(label, text)]["years"].append(str(year))
+    if not found:
+        return {}
+    # one row per explanation and years: the figures that share both are named together
+    grouped: dict[tuple[str, str], dict[str, list[str]]] = {}
+    for (label, text), entry in found.items():
+        row = grouped.setdefault((text, year_ranges([int(y) for y in entry["years"]])),
+                                 {"labels": [], "codes": []})
+        row["labels"].append(label)
+        row["codes"] += [c for c in entry["codes"] if c not in row["codes"]]
+    rows: list[Row] = [
+        lambda notes, text=text, years=years, row=row: [
+            cell_text(text), cell_text("; ".join(row["labels"])), years,
+            cell_text(", ".join(row["codes"]))]
+        for (text, years), row in grouped.items()]
+    extra = ["Lo que el motor no sabe o decidió por regla; la nota añade debajo lo que el análisis no "
+             "sabe y lo que el interrogatorio rebajó"]
+    return paged("unknowns", "Lo que no sé: el motor", ["Por qué", "Cifras", "Años", "Código"], rows, extra,
+                 text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)

@@ -129,7 +129,27 @@ CREATE TABLE IF NOT EXISTS fx_rate (
 );
 """
 
-MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2]
+# Plan 4: the skill's reading of an accounting-basis change the tags do not show (ASC 606), with the
+# filing, the section and the quotation it was read in (``valor basis-reading``). One in force per event.
+SCHEMA_V3 = """
+CREATE TABLE IF NOT EXISTS basis_reading (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    event TEXT NOT NULL,
+    first_fiscal_year INTEGER NOT NULL,
+    method TEXT NOT NULL,
+    document TEXT NOT NULL,
+    section TEXT NOT NULL,
+    quote TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    removed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS basis_reading_event
+    ON basis_reading (company_id, event) WHERE removed_at IS NULL;
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
 
 
 class StoreError(Exception):

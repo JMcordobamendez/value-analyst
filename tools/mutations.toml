@@ -3194,8 +3194,8 @@ note = "a line with no figure in any year takes a row"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = 'return bool(found) and min(found) < ASC606_YEAR <= max(found)'
-new = 'return bool(found) and min(found) <= ASC606_YEAR <= max(found)'
+old = 'return bool(found) and min(found) < first <= max(found)'
+new = 'return bool(found) and min(found) <= first <= max(found)'
 tests = ["tests/test_report.py"]
 note = "a window that starts in 2018 is flagged as crossing it"
 
@@ -3218,8 +3218,8 @@ note = "every figure is listed as restated"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '[STDEV_NOTE, *asc606_extra(years)]'
-new = 'asc606_extra(years)'
+old = '[STDEV_NOTE, *asc606_extra(years, analysis.get("asc606"))]'
+new = 'asc606_extra(years, analysis.get("asc606"))'
 tests = ["tests/test_report.py"]
 note = "the stability table does not say which deviation it shows"
 
@@ -3429,9 +3429,9 @@ note = "the reasons of an omitted line are not separated as the others"
 task = 14
 file = "src/valor/report.py"
 old = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra(int(y) for y in years)'''
+            extra += asc606_extra((int(y) for y in years), accounts.get("asc606"))'''
 new = '''extra.append(SPLIT_WARNING.format(check=clean(check)))
-            extra += asc606_extra(int(y) for y in years[:-1])'''
+            extra += asc606_extra((int(y) for y in years[:-1]), accounts.get("asc606"))'''
 tests = ["tests/test_report.py"]
 note = "the last year is left out of the ASC 606 test"
 
@@ -3728,9 +3728,9 @@ note = "the summary prints a price line with no EV yield"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '''*_balance_lines(ev_based), *asc606_extra(years)]
+old = '''*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]
     return table("summary_figures"'''
-new = '''*asc606_extra(years)]
+new = '''*asc606_extra(years, analysis.get("asc606"))]
     return table("summary_figures"'''
 tests = ["tests/test_report.py"]
 note = "the summary has no balance date for its yields"
@@ -3796,8 +3796,8 @@ note = "the summary price line ignores a price older than the balance sheet"
 [[mutation]]
 task = 14
 file = "src/valor/report.py"
-old = '*_balance_lines(ev_based), *asc606_extra(years)]'
-new = '*asc606_extra(years), *_balance_lines(ev_based)]'
+old = '*_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]'
+new = '*asc606_extra(years, analysis.get("asc606")), *_balance_lines(ev_based)]'
 tests = ["tests/test_report.py"]
 note = "the summary notes come in another order"
 
@@ -4364,16 +4364,6 @@ new = '''            if True:
 '''
 tests = ["tests/test_report_cli.py"]
 note = "a missing peer named twice is listed twice"
-
-[[mutation]]
-task = 14
-file = "src/valor/cli.py"
-old = '''analysis["fiscal_years"])
-    tables'''
-new = '''[f["fiscal_year"] for f in []])
-    tables'''
-tests = ["tests/test_report_cli.py"]
-note = "the accounts are not cut to the years of the metrics"
 
 [[mutation]]
 task = 14
@@ -6170,8 +6160,8 @@ note = "the quote request does not reset the level somebody lowered"
 [[mutation]]
 task = "p3-2"
 file = "src/valor/http.py"
-old = "\n\nsilence_http_logging()\n\n\ndef _httpx_transport"
-new = "\n\n\ndef _httpx_transport"
+old = "\n\nsilence_http_logging()\n\n\n_GUARD"
+new = "\n\n\n_GUARD"
 tests = ["tests/test_http.py"]
 note = "importing valor.http does not silence the libraries"
 
@@ -6594,8 +6584,8 @@ note = "the pending-filing warning is lost under the LTM ratios"
 [[mutation]]
 task = "p3-7"
 file = "src/valor/report.py"
-old = "\"latest_ltm\", \"latest_balance\",\n    \"latest_market\", \"graham\", \"compare\")"
-new = "\"latest_ltm\", \"latest_market\",\n    \"latest_balance\", \"graham\", \"compare\")"
+old = "\"latest_ltm\", \"latest_balance\",\n    \"latest_market\", \"graham\", \"compare\", \"unknowns\")"
+new = "\"latest_ltm\", \"latest_market\",\n    \"latest_balance\", \"graham\", \"compare\", \"unknowns\")"
 tests = ["tests/test_golden_peers.py", "tests/test_report.py"]
 note = "the LTM ratios come before the interim balance sheet they rest on"
 
@@ -6922,8 +6912,8 @@ note = "the lines are counted from zero"
 [[mutation]]
 task = "p3-10"
 file = "src/valor/notes.py"
-old = "if match[1] not in tables:"
-new = "if match[1] not in tables and False:"
+old = "        if not parts:"
+new = "        if not parts and False:"
 tests = ["tests/test_notes.py"]
 note = "an unknown table placeholder fails with a KeyError"
 
@@ -10858,8 +10848,8 @@ note = "two writers share one temporary file"
 [[mutation]]
 task = "p3-12"
 file = "src/valor/cli.py"
-old = "    with locked(run_path):"
-new = "    if True:"
+old = "    with locked(run_path):  # read again under the lock: a download takes a while"
+new = "    if True:  # read again under the lock: a download takes a while"
 tests = ["tests/test_snapshot_cli.py"]
 note = "the run file is changed without its lock"
 
@@ -12034,22 +12024,6 @@ note = "the overrides come after the accounts, not before them"
 [[mutation]]
 task = "p3-17"
 file = "src/valor/report.py"
-old = "extra, text_columns=range(1, 7),"
-new = "extra,"
-tests = ["tests/test_report_overrides.py"]
-note = "the text columns are right-aligned like figures"
-
-[[mutation]]
-task = "p3-17"
-file = "src/valor/report.py"
-old = "text_columns=range(1, 7),\n                 wrap=OVERRIDE_WRAP)"
-new = "text_columns=range(1, 7))"
-tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
-note = "the overrides table is cut by rows, whatever its justifications take"
-
-[[mutation]]
-task = "p3-17"
-file = "src/valor/report.py"
 old = "OVERRIDE_WRAP = 28"
 new = "OVERRIDE_WRAP = 1000"
 tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
@@ -12442,3 +12416,2833 @@ new = '''    except (OSError, ValueError):  # not JSON, or nested past the parse
         return False'''
 tests = ["tests/test_check_pdf_cli.py"]
 note = "a verdict nested too deep makes the guard crash (internal) (m10)"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    return len(hosts) >= 2 and any(t == "C" for t, _ in tiers)'
+new = '    return len(tiers) >= 2 and any(t == "C" for t, _ in tiers)'
+tests = ["tests/test_judgements.py"]
+note = "two pages of one host count as two sources"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '''    if not standing:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_judgements.py"]
+note = "reviews alone stand behind a moat"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    if all(t == "B" for t, _ in standing):'
+new = '    if False:'
+tests = ["tests/test_judgements.py"]
+note = "a moat on the company's word alone needs no «según la empresa»"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = 'known.get(ident, ("",))[0] == "D" and not any('
+new = 'known.get(ident, ("",))[0] == "D" and any('
+tests = ["tests/test_judgements.py"]
+note = "a review quoted as fact passes, one in a pattern fails"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '        if mk.sample is None or mk.sample < MIN_SAMPLE:'
+new = '        if mk.sample is None:'
+tests = ["tests/test_judgements.py"]
+note = "a pattern of reviews on a handful passes"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    if any(stale for _, _, stale in cited) and OLD not in mk.qualifiers:'
+new = '    if False:'
+tests = ["tests/test_judgements.py"]
+note = "an old source needs no «fuente antigua»"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/notecheck.py"
+old = '''        counts["judgements"] += 1
+        live.blank(marker.start, marker.end)
+'''
+new = '''        counts["judgements"] += 1
+'''
+tests = ["tests/test_judgements.py"]
+note = "the digits of the ids of a marker are read as figures"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    dated = [(t, h) for t, h, stale in cited if t != "D" and stale is not None]'
+new = '    dated = [(t, h) for t, h, stale in cited if t != "D"]'
+tests = ["tests/test_judgements.py"]
+note = "an undated web source backs a judgement"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    keep = 3 if len(labels) >= 3 and labels[-2] in SECOND_LEVEL and len(labels[-1]) == 2 else 2'
+new = '    keep = len(labels)'
+tests = ["tests/test_judgements.py"]
+note = "two subdomains of one site count as two sources"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '    keep = 3 if len(labels) >= 3 and labels[-2] in SECOND_LEVEL and len(labels[-1]) == 2 else 2'
+new = '    keep = 2'
+tests = ["tests/test_judgements.py"]
+note = "bbc.co.uk and acme.co.uk are one source (co.uk read as the domain)"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = 'STRAY_MARKER = re.compile(r"\[\s*juicio\b[^\]\n]*(?:\]|$)", re.M | re.I)'
+new = 'STRAY_MARKER = re.compile(r"\[juicio\b[^\]\n]*(?:\]|$)", re.M)'
+tests = ["tests/test_judgements.py"]
+note = "a marker spelled [Juicio: or [ juicio: slips past rule 7"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '        if visible(m.start()) and not MARKER.match(text, m.start()):'
+new = '        if False:'
+tests = ["tests/test_judgements.py"]
+note = "a broken marker is not reported at all"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '        elif cited and all(t == "D" for t, _, _ in cited):'
+new = '        elif False:'
+tests = ["tests/test_judgements.py"]
+note = "a promise backed by reviews alone passes"
+
+[[mutation]]
+task = "p4-4"
+file = "src/valor/judgements.py"
+old = '            if not digits.isascii() or not digits.isdecimal():'
+new = '            if not digits.isdecimal():'
+tests = ["tests/test_judgements.py"]
+note = "a sample in non-ASCII digits is read as a number"
+
+[[mutation]]
+task = 14
+file = "src/valor/cli.py"
+old = '''analysis["fiscal_years"]))
+    readings'''
+new = '''[f["fiscal_year"] for f in []]))
+    readings'''
+tests = ["tests/test_report_cli.py"]
+note = "the accounts are not cut to the years of the metrics"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = '"judgements": {kind: list((judgements or {}).get(kind, ())) for kind in JUDGEMENT_KINDS}}'
+new = '"judgements": {kind: [] for kind in JUDGEMENT_KINDS}}'
+tests = ["tests/test_run_judgements.py"]
+note = "the run forgets what the note must answer for"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = 'if "restated" in (cell.get("flags") or ()) and cell.get("value") is not None:'
+new = 'if cell.get("value") is not None:'
+tests = ["tests/test_run_judgements.py"]
+note = "every figure is listed as restated"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = 'if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):'
+new = 'if not isinstance(items, list):'
+tests = ["tests/test_run_judgements.py"]
+note = "a damaged entry of the judgements is read as one"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/cli.py"
+old = 'judgements={"overrides": in_force, "restatements": restated_figures(accounts)'
+new = 'judgements={"overrides": [], "restatements": restated_figures(accounts)'
+tests = ["tests/test_run_judgements.py"]
+note = "the overrides in force are not judgements of the run"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "all")] > MAX_QUESTIONS:'
+new = '        if asked[(a, "all")] > MAX_QUESTIONS + 1:'
+tests = ["tests/test_interrogation_record.py"]
+note = "an auditor asks eleven questions"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "dato")] > MAX_DATO:'
+new = '        if asked[(a, "dato")] > MAX_DATO + 1:'
+tests = ["tests/test_interrogation_record.py"]
+note = "an auditor asks three dato questions"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '''            for a in askers:
+                asked[(a, "all")] += 1'''
+new = '''            for a in askers[:1]:
+                asked[(a, "all")] += 1'''
+tests = ["tests/test_interrogation_record.py"]
+note = "a merged question counts only for its first asker"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif found[0].get("askers") != [ids[turn]]:'
+new = '        elif False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "any auditor may ask a mandatory question"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif squashed is not None and squash(anchor) not in squashed:'
+new = '        elif False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "a question anchored to text the note does not have passes"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    return any(c.isdigit() for c in unicodedata.normalize("NFKC", text))'
+new = '    return any(c.isdigit() for c in text)'
+tests = ["tests/test_interrogation_record.py"]
+note = "a fraction ½ passes as no figure"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    if len(set(models)) != AUDITORS or'
+new = '    if len(models) != AUDITORS or'
+tests = ["tests/test_interrogation_record.py"]
+note = "two auditors on the same model"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'TURN_OFFSET = {"override": 0, "basis_reading": 1}'
+new = 'TURN_OFFSET = {"override": 0, "basis_reading": 0}'
+tests = ["tests/test_interrogation_record.py"]
+note = "the first reading and the first override fall to one auditor"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    if not isinstance(judge, dict) or not isinstance(judge.get("model"), str) or not judge["model"]:'
+new = '    if False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "a record without the model of its judge"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not isinstance(anchor, str) or len(squash(anchor)) < MIN_ANCHOR_CHARS:'
+new = '        if not isinstance(anchor, str):'
+tests = ["tests/test_interrogation_record.py"]
+note = "an anchor of a letter matches any note"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not isinstance(found_sources, list) or not all(isinstance(x, str) for x in found_sources):'
+new = '        if False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "the sources of a question of any shape"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '            if outcome in ("sostenida", "disputada") and not evidence:'
+new = '            if outcome == "disputada" and not evidence:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a «sostenida» in prose alone"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '                and len(rounds) < MAX_ROUNDS:'
+new = '                and len(rounds) < 1:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a «no respaldada» needs no second round"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''and argv[1] in READ_ONLY
+'''
+new = "\n"
+tests = ["tests/test_interrogation_answers.py"]
+note = "the output of a command that writes backs an answer"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if hashlib.sha256(data).hexdigest() != item.get("sha256"):'
+new = '        if False:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "an output changed after the answer still backs it"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/report.py"
+old = '"label": label_es(line["line_item"], line["label"])}'
+new = '"label": line["label"]}'
+tests = ["tests/test_labels.py"]
+note = "the accounts keep their English labels in the report"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/cli.py"
+old = 'accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))'
+new = 'accounts = (restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))'
+tests = ["tests/test_labels.py", "tests/test_report_cli.py"]
+note = "report-tables prints the English labels"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/cli.py"
+old = '"line": label_es(o.line_item, ctx.chart.line(o.line_item).label),'
+new = '"line": ctx.chart.line(o.line_item).label,'
+tests = ["tests/test_overrides_table_cli.py"]
+note = "the overrides table names the line in English"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/pdfreport.py"
+old = '''from valor.marks import LEGEND_ES
+'''
+new = '''from valor.marks import LEGEND as LEGEND_ES
+'''
+tests = ["tests/test_render_pdf_cli.py", "tests/test_check_pdf_cli.py"]
+note = "the PDF prints the English legend while check-pdf looks for the Spanish one"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = 'for r in readings if r.active and r.method == "modified_retrospective"]'
+new = 'for r in readings if r.active]'
+tests = ["tests/test_basis_reading.py"]
+note = "a full retrospective adoption marks the averages M"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = '''    if problem is not None:
+        raise ReadingError(problem[0]'''
+new = '''    if False:
+        raise ReadingError(problem[0]'''
+tests = ["tests/test_basis_reading.py"]
+note = "a reading is stored without its quotation being in the filing"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = '    if not low <= first_fiscal_year <= high:'
+new = '    if False:'
+tests = ["tests/test_basis_reading.py"]
+note = "an adoption year ASC 606 cannot have is accepted"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/report.py"
+old = '    read = ASC606_READ[reading["method"]].format('
+new = '    read = ASC606_NOTE.format('
+tests = ["tests/test_basis_reading.py"]
+note = "the tables keep the generic ASC 606 line after a reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/cli.py"
+old = '    return with_readings(company, readings_for(ctx.store, company.company_id))'
+new = '    return company'
+tests = ["tests/test_basis_reading.py"]
+note = "the metrics ignore the reading of a modified adoption"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = '    if not names_method(quote, method):'
+new = '    if False:'
+tests = ["tests/test_basis_reading.py"]
+note = "a quotation that names another method backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/report.py"
+old = '    return [ASC606_NOTE, read]'
+new = '    return [read]'
+tests = ["tests/test_basis_reading.py"]
+note = "a reading silences the generic ASC 606 warning"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    for i in range(len(labels) - 1):\n        if (why := excluded_hosts()"
+new = "    for i in range(1):\n        if (why := excluded_hosts()"
+tests = ["tests/test_sources.py"]
+note = "a subdomain of an excluded host is not excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    refuse_excluded(url)\n    return redact_url_secrets"
+new = "    return redact_url_secrets"
+tests = ["tests/test_sources.py"]
+note = "an AI answer engine is stored as a source"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/cli.py"
+old = '        tables = with_sources(registered["tables"], registered.get("documents", []), registered["snapshots"])'
+new = '        tables = registered["tables"]'
+tests = ["tests/test_sources.py", "tests/test_snapshot_cli.py"]
+note = "a new snapshot is not listed in the table of sources"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = '        return "más de 3 años"'
+new = '        return "reciente"'
+tests = ["tests/test_sources.py"]
+note = "an old source is shown as recent"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = '    kept = {name: block for name, block in tables.items() if table_base(name) != "sources"}'
+new = '    kept = dict(tables)'
+tests = ["tests/test_sources.py"]
+note = "the old parts of the table of sources are kept beside the new ones"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = '            if reason not in PLAIN_ABSENCE:'
+new = '            if True:'
+tests = ["tests/test_unknowns.py"]
+note = "a line the filer does not tag is listed as unknown"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = '            if text := _explained(str(note), JUDGEMENT_TEXT):'
+new = '            if text := None:'
+tests = ["tests/test_unknowns.py"]
+note = "the notes of judgement are not explained"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = '        if runs and year == runs[-1][-1] + 1:'
+new = '        if runs:'
+tests = ["tests/test_unknowns.py"]
+note = "a gap between the years is hidden"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/pdfreport.py"
+old = '            if held and not wide:'
+new = '            if False:'
+tests = ["tests/test_unknowns.py"]
+note = "a heading is left behind by the portrait table it introduces"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if not low <= count_sentences(thesis) <= high:'
+new = '        if not low <= count_sentences(thesis):'
+tests = ["tests/test_interrogation_record.py"]
+note = "a thesis of four sentences"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last.get("verdict") == "disputada":
+        return "disputada", "disputada"'''
+new = '''    if last.get("verdict") == "disputada":
+        return last.get("outcome"), "disputada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "a disputed ruling leaves the analyst's «sostenida»"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''    if last.get("verdict") == "no_respaldada":
+        return "no_lo_se", "no_respaldada"'''
+new = '''    if last.get("verdict") == "no_respaldada":
+        return last.get("outcome"), "no_respaldada"'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "two «no respaldada» leave the claim standing"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if item and key not in present and finals[q.get("id")][0] != "no_lo_se":'
+new = '        if False:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a question about a judgement gone from the run stands"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        if finals[q.get("id")][0] == "no_lo_se" and words < MIN_WITHDRAWN_WORDS:'
+new = '        if finals[q.get("id")][0] == "no_lo_se" and words < 1:'
+tests = ["tests/test_interrogation_answers.py"]
+note = "a withdrawal of a word or two"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MAX_QUESTIONS = 10 '
+new = 'MAX_QUESTIONS = 11 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the cap of questions is eleven"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MAX_DATO = 2 '
+new = 'MAX_DATO = 3 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the cap of dato is three"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MAX_ROUNDS = 2 '
+new = 'MAX_ROUNDS = 3 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a third round is allowed"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = 'MIN_ANCHOR_CHARS = 12 '
+new = 'MIN_ANCHOR_CHARS = 5 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "an anchor of five characters"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif len(q["rounds"]) > MAX_ROUNDS:'
+new = '        elif len(q["rounds"]) > 9:'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the structure allows nine rounds"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        if asked[(a, "dato")] > MAX_DATO:'
+new = '        if asked[(a, "dato")] >= MAX_DATO:'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "two dato questions are too many"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '            if (item["kind"], item.get("id")) not in present:  # gone'
+new = '            if False:  # gone'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a question about a gone judgement is outside the cap"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '''
+    if shape := check_shape(record):
+        return shape
+    out: list[Problem] = []
+    auditors'''
+new = '''
+    out: list[Problem] = []
+    auditors'''
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a record of another shape is not checked"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    return sum(1 for part in re.split(r"[.!?]+", plain) if part.strip())'
+new = '    return len(re.findall(r"[.!?]+", plain))'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a last sentence without a full stop is not counted"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '    plain = ABBREVIATIONS.sub(lambda m: m.group(0).replace(".", ""), text)'
+new = '    plain = text'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "EE. UU. ends a sentence"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '            for key in ("answer", "change", "reason"):'
+new = '            for key in ("answer", "change"):'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the reason of the judge may carry figures"
+
+[[mutation]]
+task = "p4-7"
+file = "src/valor/interrogation.py"
+old = '        elif found[0].get("askers") != [ids[turn]]:'
+new = '        elif ids[turn] not in (found[0].get("askers") or []):'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a mandatory question may have extra askers"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = 'MIN_WITHDRAWN_WORDS = 4 '
+new = 'MIN_WITHDRAWN_WORDS = 3 '
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a withdrawal of three words"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        elif len(q["rounds"]) > MAX_ROUNDS:'
+new = '        elif len(q["rounds"]) > 9:'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the record allows nine rounds (checked once, in its shape: final review m7)"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''
+    if shape := check_shape(record):
+        return shape
+    out: list[Problem] = []
+    cache'''
+new = '''
+    out: list[Problem] = []
+    cache'''
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "the answers of a record of another shape"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '        problem = verify('
+new = '        problem = None and verify('
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a quotation is never verified"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '            if not path.resolve().is_relative_to(folder.resolve()):'
+new = '            if False:'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "a symlink out of the folder is an output"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = ' and argv[0] == "valor" and argv[1] in READ_ONLY'
+new = ' and argv[1] in READ_ONLY'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "any program is a read-only command"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = 'isinstance(a, str) and a.startswith("--r") for a in argv'
+new = 'a == "--run" for a in argv'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "--run=path passes as read-only"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = 'if (outcome == "disputada" or verdict == "disputada") and not ('
+new = 'if (verdict == "disputada") and not ('
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "positions asked only by the ruling"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '(positions.get("nota") or "").strip() and (positions.get("contraria") or "").strip()'
+new = '(positions.get("nota") or "").strip() or (positions.get("contraria") or "").strip()'
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "one position is both"
+
+[[mutation]]
+task = "p4-8"
+file = "src/valor/interrogation.py"
+old = '''            json.loads(data)
+        except (OSError'''
+new = '''            pass
+        except (OSError'''
+tests = ["tests/test_interrogation_record.py", "tests/test_interrogation_answers.py"]
+note = "an output that is not JSON backs an answer"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "                 text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)"
+new = "                 wrap=OVERRIDE_WRAP)"
+tests = ["tests/test_report_overrides.py"]
+note = "the text columns are right-aligned like figures"
+
+[[mutation]]
+task = "p3-17"
+file = "src/valor/report.py"
+old = "text_columns=range(1, len(heads)), wrap=OVERRIDE_WRAP)"
+new = "text_columns=range(1, len(heads)))"
+tests = ["tests/test_report_overrides.py", "tests/test_overrides_table_cli.py"]
+note = "the overrides table is cut by rows, whatever its justifications take"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/cli.py"
+old = '*(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],'
+new = '],'
+tests = ["tests/test_run_judgements.py"]
+note = "the overrides of the peers are not judgements of the run"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/cli.py"
+old = '''        key=lambda row: row["id"])  # the figures'''
+new = '''        key=lambda row: -row["id"])  # the figures'''
+tests = ["tests/test_run_judgements.py"]
+note = "the overrides of the run come out in no stable order"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = "    judgements_of(run)  # a damaged list is this error"
+new = "    run  # a damaged list is this error"
+tests = ["tests/test_run_judgements.py"]
+note = "load_run lets a damaged judgements through"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/runfile.py"
+old = 'for year in sorted(line["values"], key=int):'
+new = 'for year in line["values"]:'
+tests = ["tests/test_run_judgements.py"]
+note = "the restated figures come out in storage order"
+
+[[mutation]]
+task = "p4-1"
+file = "src/valor/report.py"
+old = 'whose = len({item.get("company") for item in overrides}) > 1'
+new = 'whose = False'
+tests = ["tests/test_report_overrides.py"]
+note = "the sheet does not say whose override each one is"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '    required = [n for n in run.get("required", []) if table_base(n) != TABLE] + list(tables)'
+new = '    required = list(run.get("required", []))'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a note may leave section 11 out"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        elif squash(q["withdrawn"]) not in squash(unknown.body(note)):'
+new = '        elif False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a withdrawal that is not in section 10 passes"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/notes.py"
+old = 'name for name in run["order"] if name in tables and table_base(name) == match[1]]'
+new = 'name for name in run["order"] if name in tables and name == match[1]]'
+tests = ["tests/test_interrogation_cli.py"]
+note = "a table in parts cannot be pasted by its base name"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = '''        if problems:
+            raise CliError("interrogation_invalid"'''
+new = '''        if False:
+            raise CliError("interrogation_invalid"'''
+tests = ["tests/test_interrogation_cli.py"]
+note = "a record that breaks a rule is written as section 11"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if outcome == \"no_lo_se\" and not anchor_left(body, q[\"anchor\"], audited or \"\"):"
+new = "        if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a claim withdrawn stays in the note as it was"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        elif outcome == \"corregida\" and not _corrected(audited or \"\", body, q[\"anchor\"]):"
+new = "        elif False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a claim corrected stays in the note as it was"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "            unknown = unknown or (not isinstance(parsed, str) and parsed.value == UNKNOWN)"
+new = "            unknown = unknown or not isinstance(parsed, str)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "any judgement marker excuses a withdrawn claim left in the note"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    return unit is not None and squash(unit) not in squash(body)"
+new = "    return unit is not None"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a correction elsewhere counts as made"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    left = [m.end() for m in SENTENCE_END.finditer(audited, start, found.start())]"
+new = "    left = []"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the sentence of a correction starts at its paragraph"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    right = SENTENCE_END.search(audited, found.end() - 1, end)"
+new = "    right = None"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the sentence of a correction ends at its paragraph"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    if audited.startswith(\"|\", line_start):"
+new = "    if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a correction to a cell is judged by its whole paragraph"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    if not places:  # found squashed but not placed: do not guess\n        return False"
+new = "    if not places:\n        return True"
+tests = ["tests/test_interrogation_cli.py"]
+note = "an anchor the note does not place counts as left"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = "        finals, problems = check_record(record, run, text, audited, saved.parent)"
+new = "        try:\n            finals, problems = check_record(record, run, text, audited, saved.parent)\n        except TypeError as exc:\n            raise CliError(\"interrogation_record\", str(exc)) from exc"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a fault of the program is hidden behind a record error"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if _sha(data) != entry.get("text_sha256"):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a text changed since the run is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if out.exists() and (not out.is_dir() or any(out.iterdir())):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy is made over somebody's folder"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if out.resolve().is_relative_to(note.parent.resolve()):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "the copy goes inside the folder of the analysis"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if original.get("note_sha256") != note_hash(text):'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a note edited after its check is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    except OSError as exc:'
+new = '    except NotImplementedError as exc:'
+tests = ["tests/test_audit_copy.py"]
+note = "a stored text gone is an internal error"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = '    if original.get("ok") is not True:'
+new = '    if False:'
+tests = ["tests/test_audit_copy.py"]
+note = "a note whose check failed is copied"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if review.get("pdf_sha256") != hashlib.sha256(pdf).hexdigest():'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "a review of another print passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if not is_valor_pdf(report):'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "pages of any PDF are rendered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if line.lstrip().startswith("|"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a table typed by hand is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if not (LINK_TARGET.search(before)'
+new = '        if False and not (LINK_TARGET.search(before)'
+tests = ["tests/test_check_delivery.py"]
+note = "a bare URL is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if key not in keys:'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a judgement the template asks for may be left out"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if summary is None or NO_VERDICT not in summary.body(text):'
+new = '    if summary is None:'
+tests = ["tests/test_check_delivery.py"]
+note = "the summary without the line of no verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for restated in sorted(restating - cited):'
+new = '    for restated in sorted(set()):'
+tests = ["tests/test_check_delivery.py"]
+note = "a restating filing need not be cited"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for code, message in check_review(read_review(pdf), data, int(verdict.get("pages") or 0)):'
+new = '    for code, message in []:'
+tests = ["tests/test_check_delivery.py"]
+note = "delivered without the visual review"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if printed_from != note_hash(text):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a PDF of another note is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if written and (not record.is_file() or written.get("record_sha256") != sha256_file(record)):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "section 11 of an earlier record is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if checked.get("external_unregistered"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "an external figure without a stored source is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if not isinstance(verdict, dict) or verdict.get("ok") is not True \'
+new = '    if not isinstance(verdict, dict) \'
+tests = ["tests/test_check_delivery.py"]
+note = "a PDF check-pdf failed on is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '            or verdict.get("pdf_sha256") != hashlib.sha256(data).hexdigest():'
+new = '            or False:'
+tests = ["tests/test_check_delivery.py"]
+note = "the check of another PDF counts"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if not isinstance(checked, dict) or checked.get("ok") is not True:'
+new = '    if not isinstance(checked, dict):'
+tests = ["tests/test_check_delivery.py"]
+note = "a note check-note failed on is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if not r.get("restated_in"):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a restatement with no document identified is not said"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if checked.get("note_sha256") != note_hash(text):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a note edited after check-note is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        if checked.get("run_sha256") != sha256_file(run_path):'
+new = '        if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a run changed after check-note is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    if name is None or name["ticker"] != run.get("ticker"):'
+new = '    if False:'
+tests = ["tests/test_check_delivery.py"]
+note = "a note with a wrong file name is delivered"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/data/labels_es.toml"
+old = 'net_profit = "Beneficio neto consolidado"'
+new = 'net_profit = "Beneficio operativo"'
+tests = ["tests/test_labels.py"]
+note = "a label that says another thing than its line passes the tests"
+
+[[mutation]]
+task = "p4-2"
+file = "src/valor/marks.py"
+old = '"R": "reexpresada por un informe posterior"'
+new = '"R": "estimada por un informe posterior"'
+tests = ["tests/test_labels.py"]
+note = "the Spanish legend says another thing for a mark"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not STANDARD.search(quote):"
+new = "    if False:"
+tests = ["tests/test_basis_reading.py"]
+note = "a quotation of another standard backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "        if not DENIAL.search(clause):"
+new = "        if True:"
+tests = ["tests/test_basis_reading.py"]
+note = "a negated method phrase backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not _filed_in_time(filed, first_fiscal_year):"
+new = "    if False:"
+tests = ["tests/test_basis_reading.py"]
+note = "a filing of any year backs the reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    return date(first_fiscal_year, 6, 1) <= day"
+new = "    return date(first_fiscal_year - 1, 6, 1) <= day"
+tests = ["tests/test_basis_reading.py"]
+note = "a filing of the year before the adoption backs it"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "EVENTS = {\"asc606\": (2017, 2019)}"
+new = "EVENTS = {\"asc606\": (2018, 2019)}"
+tests = ["tests/test_basis_reading.py"]
+note = "an early adoption in 2017 is refused"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if source is None or source.kind == \"web\":"
+new = "    if source is None:"
+tests = ["tests/test_basis_reading.py"]
+note = "a web page backs a reading of the accounting policy"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not reason.strip() or not section.strip():"
+new = "    if not section.strip():"
+tests = ["tests/test_basis_reading.py"]
+note = "a reading without a reason is stored"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "    if not reason.strip() or not section.strip():"
+new = "    if not reason.strip():"
+tests = ["tests/test_basis_reading.py"]
+note = "a reading without a section is stored"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "events += [e for e in basis_events_of(readings) if e[\"id\"] not in known]"
+new = "events += basis_events_of(readings)"
+tests = ["tests/test_basis_reading.py"]
+note = "an event the tags showed is added twice"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/report.py"
+old = "    if not crosses_asc606(years, int(reading[\"first_fiscal_year\"])):"
+new = "    if not crosses_asc606(years):"
+tests = ["tests/test_basis_reading.py"]
+note = "the line waits for 2018 whatever the reading says"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "\" \".join(quote.split()), reason.strip(), stamp))"
+new = "quote, reason.strip(), stamp))"
+tests = ["tests/test_basis_reading.py"]
+note = "the stored quotation keeps the filing line breaks"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "\"modified_retrospective\": re.compile(r\"\\bmodified[\\s-]+retrospective\", re.I),"
+new = "\"modified_retrospective\": re.compile(r\"retrospective\", re.I),"
+tests = ["tests/test_basis_reading.py"]
+note = "any retrospective method backs a modified reading"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "|\\bimmaterial\\b\", re.I)"
+new = "\", re.I)"
+tests = ["tests/test_basis_reading.py"]
+note = "immaterial no longer says no material effect"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/readings.py"
+old = "r\"|\\bnot\\s+(?:be\\s+)?materially\\b|"
+new = "r\"|"
+tests = ["tests/test_basis_reading.py"]
+note = "not materially no longer says no material effect"
+
+[[mutation]]
+task = "p4-3"
+file = "src/valor/cli.py"
+old = "company.company_id,\n                                                                 include_removed=True)],"
+new = "company.company_id,\n                                                                 include_removed=False)],"
+tests = ["tests/test_basis_reading.py"]
+note = "gaps lists no removed reading"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    host = unicodedata.normalize(\"NFKC\", unquote(host)).replace(\"\u3002\", \".\").replace(\"\uff61\", \".\").lower()"
+new = "    host = host.lower()"
+tests = ["tests/test_sources.py"]
+note = "a full-width or percent-encoded host passes the exclusion"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    if any(_under(path, prefix) for prefix in _excluded_data()[\"anywhere\"][\"paths\"]):"
+new = "    if False:"
+tests = ["tests/test_sources.py"]
+note = "an assistant path under any host is not excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "    return path == prefix or path.startswith(prefix + \"/\")"
+new = "    return path.startswith(prefix)"
+tests = ["tests/test_sources.py"]
+note = "a path that only starts alike is excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/snapshots.py"
+old = "        for prefix in _excluded_data().get(\"paths\", {}).get(\".\".join(labels[i:]), ()):"
+new = "        for prefix in ():"
+tests = ["tests/test_sources.py"]
+note = "the assistant path of a mixed host is not excluded"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/http.py"
+old = "    if (check := guard or _GUARD.get()) is not None:"
+new = "    if False:"
+tests = ["tests/test_sources.py"]
+note = "a redirect to an excluded host is stored"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/cli.py"
+old = "            with guarding(refuse_excluded):  # a redirect to an excluded host is refused too"
+new = "            if True:"
+tests = ["tests/test_sources.py"]
+note = "the snapshot command does not guard its redirects"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = "    age = \"texto no guardado\" if \"text_sha256\" in d and d[\"text_sha256\"] is None else \"oficial\""
+new = "    age = \"oficial\""
+tests = ["tests/test_sources.py"]
+note = "a filing without stored text is listed as citable"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = "    hosts = list(dict.fromkeys(_host_of(u) for u in s.get(\"urls\") or [s.get(\"url\")]))"
+new = "    hosts = [_host_of(s.get(\"url\"))]"
+tests = ["tests/test_sources.py"]
+note = "a snapshot of two addresses names only the first"
+
+[[mutation]]
+task = "p4-5"
+file = "src/valor/report.py"
+old = "rows, extra, text_columns=range(1, 7), wrap=SOURCES_WRAP)"
+new = "rows, extra, wrap=SOURCES_WRAP)"
+tests = ["tests/test_sources.py"]
+note = "the text columns of the sources are right-aligned like figures"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    for criterion in (graham or {}).get(\"criteria\", ()):"
+new = "    for criterion in ():"
+tests = ["tests/test_unknowns.py"]
+note = "Graham unknown criteria are not listed"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "        if criterion[\"verdict\"] != \"unknown\":\n            continue"
+new = "        if criterion[\"verdict\"] == \"pass\":\n            continue"
+tests = ["tests/test_unknowns.py"]
+note = "a failed criterion of Graham is listed as unknown"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "            why, text = \"insufficient_history\", COVERED_TEXT"
+new = "            why, text = \"insufficient_history\", \"sin valor\""
+tests = ["tests/test_unknowns.py"]
+note = "a covered criterion is not told apart"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "        read(\"Precio\", None, market.get(\"price\"))"
+new = "        pass"
+tests = ["tests/test_unknowns.py"]
+note = "the missing price is not listed"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "        for key, cell in (market.get(\"yields\") or {}).items():\n            read(_yield_label(key, cell), None, cell)"
+new = "        pass"
+tests = ["tests/test_unknowns.py"]
+note = "the price-dependent yields are not listed"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    if latest and latest.get(\"available\"):"
+new = "    if False:"
+tests = ["tests/test_unknowns.py"]
+note = "the latest period is not read"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    for key, label in STABILITY_ROWS:\n        for part, part_label in STABILITY_PARTS:"
+new = "    for key, label in ():\n        for part, part_label in STABILITY_PARTS:"
+tests = ["tests/test_unknowns.py"]
+note = "the stability notes are not read"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "add(label, key or (left_out[1] if left_out else None), str(note), text)"
+new = "add(label, key, str(note), text)"
+tests = ["tests/test_unknowns.py"]
+note = "the year left out is not shown"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    (\"quote_not_stored\", \"sin cotizaci\u00f3n guardada: `valor quote` la guarda\"),"
+new = ""
+tests = ["tests/test_unknowns.py"]
+note = "a missing quote falls to the generic text"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    (\"fx_unavailable\", \"sin tipo de cambio guardado para esa fecha\"),"
+new = ""
+tests = ["tests/test_unknowns.py"]
+note = "a missing rate falls to the generic text"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    (\"stale_share_count\", \"recuento de acciones de m\u00e1s de seis meses\"),"
+new = ""
+tests = ["tests/test_unknowns.py"]
+note = "a stale share count is not explained"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "                 text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)"
+new = "                 wrap=UNKNOWNS_WRAP)"
+tests = ["tests/test_unknowns.py"]
+note = "the text columns of unknowns are right-aligned"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry'
+new = '        if False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "an override the interrogation did not support stays in the run"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry"
+new = "        if any(i.get(\"effect\") != \"removed\" for i in listed):"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a removed override whose figures still carry it passes"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        listed = [i for i in judged[MANDATORY_KINDS[item[\"kind\"]]] if i[\"id\"] == item[\"id\"]]"
+new = "        listed = [i for i in judged[\"overrides\"] if i[\"id\"] == item[\"id\"]]"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a basis reading the interrogation did not support never blocks"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    body = outside_10_and_11(note)"
+new = "    body = note"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the claim copied into section 10 or 11 counts as still in the note"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if unknown is None:"
+new = "        if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a note without section 10 is an internal error"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    kept = {n: b for n, b in run[\"tables\"].items() if table_base(n) != TABLE}"
+new = "    kept = dict(run[\"tables\"])"
+tests = ["tests/test_interrogation_cli.py"]
+note = "running again duplicates section 11"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = "    audited = _read_text(kept, \"the audited note\") if kept.exists() else None"
+new = "    audited = _read_text(kept, \"the audited note\") if kept.exists() else text"
+tests = ["tests/test_interrogation_cli.py"]
+note = "without the kept copy the note is audited against itself"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = "    if not run_path.is_file():"
+new = "    if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a missing run leaves a lock file behind"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "[f\"Juez: {cell_text(record['judge']['model'])}\"]"
+new = "[]"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the table does not name the judge"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "extra.append(f\"Pregunta {n}, no respaldada: {cell_text(r['reason'])}\")"
+new = "pass"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the reason of a no respaldada is not shown"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "extra.append(f\"Pregunta {n}, corregida: {cell_text(r['change'])}\")"
+new = "pass"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a correction is not shown"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "\" (segunda ronda)\" if len(q[\"rounds\"]) == 2 else \"\""
+new = "\"\""
+tests = ["tests/test_interrogation_cli.py"]
+note = "the second round is not shown"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "            text += f\" (obligatoria: {SHOWN_KIND[q['mandatory']['kind']]} {q['mandatory']['id']})\""
+new = "            pass"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a mandatory question is not marked"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "'; '.join(dict.fromkeys(shown))"
+new = "'; '.join(shown)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the same evidence is listed twice"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/template.py"
+old = "re.sub(r\"[*_`]\", \"\", heading)"
+new = "heading"
+tests = ["tests/test_template.py"]
+note = "a heading with emphasis is not the section"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/template.py"
+old = "if not any(a <= m.start() < b for a, b in inside)]"
+new = "if True]"
+tests = ["tests/test_template.py"]
+note = "a heading inside an engine table is a section"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/template.py"
+old = "text[newline + 1:self.end]"
+new = "text[newline:self.end]"
+tests = ["tests/test_template.py"]
+note = "the body of a section keeps its heading line"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/notes.py"
+old = "\"\\n\\n\".join(tables[name] for name in parts)"
+new = "\"\\n\".join(tables[name] for name in parts)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the parts of a split table are pasted without a blank line"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/notes.py"
+old = "inserted.extend(parts)"
+new = "inserted.append(match[1])"
+tests = ["tests/test_interrogation_cli.py"]
+note = "render-note reports a split table by its base name"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "SENTENCE_END = re.compile(r\"[.!?]\\s+\")"
+new = "SENTENCE_END = re.compile(r\"[.]\\s+\")"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a sentence ends only with a full stop"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review"]'
+new = 'reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review", "pngs"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract reads a field the answer does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"reading_filing_year", '
+new = ''
+tests = ["tests/test_skill_contract.py"]
+note = "the skill names a code the contract no longer lists"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''<<Punto siete.>> [juicio: fisher.p07=<<si|no|no_lo_se>>; fuentes: <<ids>>]
+
+'''
+new = ""
+tests = ["tests/test_skill_template.py"]
+note = "the template forgets a Fisher point"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '## 8. Competencia'
+new = '## 8. Rivales'
+tests = ["tests/test_skill_template.py"]
+note = "a section of the template is not the engine's"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = 'the engine asks for 30'
+new = 'the engine asks for 20'
+tests = ["tests/test_skill_template.py"]
+note = "the guide gives a sample the engine does not ask for"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = 'Sin precio objetivo ni veredicto: la decisión es tuya.'
+new = 'La decisión es tuya.'
+tests = ["tests/test_skill_template.py"]
+note = "the template loses the line of no verdict"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '<<tras el interrogatorio: el marcador de la tabla interrogation, solo en su línea, cuando valor interrogation la haya escrito en la corrida.>>'
+new = '{{valor-table:interrogation}}'
+tests = ["tests/test_skill_template.py"]
+note = "the template names a table the run has not got at step seven"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''Independence is by
+registrable domain'''
+new = '''Independence is by
+host'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops independence by registrable domain"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''A web source without a stated date'''
+new = '''A web source'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the weakness of an undated web source"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''`<!--valor:...-->` and `<!--/valor-->` comments'''
+new = '''comments'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide forgets the anchor comments"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "        return {**entry, \"text_path\": str(folder / \"sources\" / f\"{entry['id']}.txt\")}"
+new = "        return entry"
+tests = ["tests/test_audit_copy.py"]
+note = "the copy reads the original texts"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "        if not again.ok:"
+new = "        if False:"
+tests = ["tests/test_audit_copy.py"]
+note = "a copy that no longer passes check-note"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if original.get(\"run_sha256\") != sha256_file(run_path):"
+new = "    if False:"
+tests = ["tests/test_audit_copy.py"]
+note = "a run changed after its check is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    out.parent.mkdir(parents=True, exist_ok=True)\n    work = Path(tempfile.mkdtemp(dir=out.parent, prefix=f\".{out.name}.\", suffix=\".tmp\"))"
+new = "    out.mkdir(parents=True, exist_ok=True)\n    work = Path(tempfile.mkdtemp(dir=out, prefix=f\".{out.name}.\", suffix=\".tmp\"))"
+tests = ["tests/test_audit_copy.py"]
+note = "the copy is built in the final folder"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "        shutil.rmtree(work, ignore_errors=True)\n"
+new = "        pass\n"
+tests = ["tests/test_audit_copy.py"]
+note = "a failed copy is left behind"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "?mode=ro"
+new = "?mode=rwc"
+tests = ["tests/test_audit_copy.py"]
+note = "the store is opened able to create it"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if not isinstance(ident, str) or not ident or ident in (\".\", \"..\") or Path(ident).name != ident \\\n"
+new = "    if not isinstance(ident, str) or not ident or ident in (\".\", \"..\") \\\n"
+tests = ["tests/test_audit_copy.py"]
+note = "an id with a separator is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if out.resolve().is_relative_to(note.parent.resolve()):"
+new = "    if out.is_relative_to(note.parent):"
+tests = ["tests/test_audit_copy.py"]
+note = "a link into the analysis is a place for the copy"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if out.exists() and (not out.is_dir() or any(out.iterdir())):"
+new = "    if out.exists() and any(out.iterdir()):"
+tests = ["tests/test_audit_copy.py"]
+note = "a file is a place for the copy"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    wrong = _shape_problem(review)\n    if wrong is not None:"
+new = "    wrong = None\n    if wrong is not None:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a malformed record is read as if it were whole"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "        if type(p.get(\"page\")) is not int:"
+new = "        if not isinstance(p.get(\"page\"), int):"
+tests = ["tests/test_pdf_pages.py"]
+note = "a boolean is a page number"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "        if not isinstance(p.get(\"seen\"), bool):"
+new = "        if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a seen that is not a boolean"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "        if not isinstance(defects, list):"
+new = "        if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "defects that are not a list"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "            if not isinstance(d, dict) or not isinstance(d.get(\"what\"), str) or not d[\"what\"].strip():"
+new = "            if not isinstance(d, dict):"
+tests = ["tests/test_pdf_pages.py"]
+note = "a defect written as text without a what"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "            if fixed is not None and (not isinstance(fixed, str) or not fixed.strip()):"
+new = "            if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a fixed_in that names nothing"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    if missing or twice or beyond:"
+new = "    if missing:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a page listed twice or beyond the PDF"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "                canvas.show_pdf_page(cell, doc, i)"
+new = "                pass"
+tests = ["tests/test_pdf_pages.py"]
+note = "the contact sheet is blank"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "SHEET_COLUMNS = 4"
+new = "SHEET_COLUMNS = 2"
+tests = ["tests/test_pdf_pages.py"]
+note = "the contact sheet has two columns"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    if not report.is_file():"
+new = "    if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a missing PDF is said to be no report"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "    _, problems = check_record(record, run, text, audited, record_file.parent)"
+new = "    problems = []"
+tests = ["tests/test_check_delivery.py"]
+note = "the note put back after the interrogation is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        if p.code in OWN_CODES:"
+new = "        if False:"
+tests = ["tests/test_check_delivery.py"]
+note = "the copy the auditors read has no code of its own"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "    except RecordError as exc:\n        result.add(exc.code, str(exc))\n        return"
+new = "    except RecordError as exc:\n        return"
+tests = ["tests/test_check_delivery.py"]
+note = "a record that cannot be read is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        result.add(\"pdf_not_checked\", \"check-pdf has not passed on this PDF\")\n"
+new = "        result.add(\"pdf_not_checked\", \"check-pdf has not passed on this PDF\")\n        return result\n"
+tests = ["tests/test_check_delivery.py"]
+note = "a failed check-pdf hides the visual review"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "    if name is None or name[\"ticker\"] != run.get(\"ticker\"):"
+new = "    if name is None:"
+tests = ["tests/test_check_delivery.py"]
+note = "a ticker that is not the run's in the file name"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        if name in tables and name not in pasted:"
+new = "        if name in tables and name not in pasted and name != \"overrides\":"
+tests = ["tests/test_check_delivery.py"]
+note = "the overrides table may be left out"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        if key not in keys:"
+new = "        if key not in keys and key != \"fisher.p15\":"
+tests = ["tests/test_check_delivery.py"]
+note = "the last Fisher point may be left out"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    missing = [n for n in wanted if n not in seen]'
+new = '    missing = []'
+tests = ["tests/test_pdf_pages.py"]
+note = "a review that skips a page passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    open_defects = [d for p in review["pages"] for d in p.get("defects", []) if not d.get("fixed_in")]'
+new = '    open_defects = []'
+tests = ["tests/test_pdf_pages.py"]
+note = "an open defect passes"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-opus.md"
+old = 'model: opus'
+new = 'model: sonnet'
+tests = ["tests/test_skill_agents.py"]
+note = "two auditors on one model"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'tools: Read, Grep, Glob'
+new = 'tools: Read, Grep, Glob, Bash'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge can run commands"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'You cannot rule «no lo sé»'
+new = 'You may rule «no lo sé»'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge may say no lo sé"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-fable.md"
+old = '- at most 10 questions, and at most 2 of type `dato`'
+new = '- at most 12 questions, and at most 2 of type `dato`'
+tests = ["tests/test_skill_agents.py"]
+note = "one auditor is told another cap"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'Never read outside that folder'
+new = 'Read what you need'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge is not kept to its copy"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-opus.md"
+old = '- You never use `valor find`: it needs the network and reaches outside your copy.'
+new = '- You may use `valor find` to look a company up.'
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor may use valor find"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = "`evals/`, `tools/`, `docs/`, `tests/`, `src/` or `plugin/` folders"
+new = "folders"
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor is not kept out of the repository"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/visual-review.md"
+old = 'Never the figures, never the PDF, and not the stylesheet or the tables, which belong to'
+new = 'Never the figures, never the PDF, and also the stylesheet and the tables, which belong to'
+tests = ["tests/test_skill_agents.py"]
+note = "the review asks the skill to fix what it cannot touch"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'Last, `valor check-delivery "<note>" "<run file>"`:'
+new = 'Last, `valor check-delivery "<note>" "<run file>" --strict`:'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill passes an option the command does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`--semantic` when it changes'
+new = '`--semantik` when it changes'
+tests = ["tests/test_skill_contract.py"]
+note = "a flag written alone after a command that the command does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`order`, `tables` and `latest_note`'
+new = '`order`, `tables` and `ultima_nota`'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads a field no command gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`order`, `tables` and `latest_note`'
+new = '`hint`, `tables` and `latest_note`'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads a real field of another command (hint for order)"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'answers `ok` true'
+new = 'answers `pdf` true'
+tests = ["tests/test_skill_contract.py"]
+note = "check-delivery read as pdf instead of ok"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'fix every `issues[].code` it lists'
+new = 'fix every `findings[].code` it lists'
+tests = ["tests/test_skill_contract.py"]
+note = "render-note read through findings, which is check-note's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`run_changed_since_check`: run check-note again'
+new = '`audit_copy_not_empty`: run check-note again'
+tests = ["tests/test_skill_contract.py"]
+note = "a code of audit-copy given as a refusal of render-pdf"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`ambiguous` (exit code 2)'
+new = '`ambiguous` (exit code 7)'
+tests = ["tests/test_skill_contract.py"]
+note = "the exit code of ambiguous is not the engine's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`out_of_scope` (exit code 3)'
+new = '`out_of_scope` (exit code 9)'
+tests = ["tests/test_skill_contract.py"]
+note = "the exit code of out_of_scope is not the engine's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'answers with exit code 0 whatever it finds'
+new = 'answers with exit code 1 whatever it finds'
+tests = ["tests/test_skill_contract.py"]
+note = "find's exit code is 0"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'full_retrospective|modified_retrospective|not_material'
+new = 'full_retrospective|modified_retrospective'
+tests = ["tests/test_skill_contract.py"]
+note = "the methods are not the engine's list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '--tier A|B|C|D'
+new = '--tier A|B|C|E'
+tests = ["tests/test_skill_contract.py"]
+note = "the tiers are not the engine's list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`--sign -1` for'
+new = '`--sign 2` for'
+tests = ["tests/test_skill_contract.py"]
+note = "a value the parser refuses"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '(at least 7 years)'
+new = '(at least 3 years)'
+tests = ["tests/test_skill_contract.py"]
+note = "the FCF window minimum is the engine's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '- `unavailable`: no source answered'
+new = '- `unavailabl`: no source answered'
+tests = ["tests/test_skill_contract.py"]
+note = "a quote status without instruction"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'limite.financiera_cautiva=material;'
+new = 'limite.financiera=material;'
+tests = ["tests/test_skill_contract.py"]
+note = "a judgement key the engine does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`valor find` gave `total` 0'
+new = '`valor find` gave `rows` 0'
+tests = ["tests/test_skill_contract.py"]
+note = "a field of another command after find"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"judgement_unknown_source", '
+new = ''
+tests = ["tests/test_skill_contract.py"]
+note = "a finding code of the module that the contract does not list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'codes = ["uncited_number",'
+new = 'codes = ["voice_sample_x", "uncited_number",'
+tests = ["tests/test_skill_contract.py"]
+note = "a code listed that the modules do not define"
+
+[[mutation]]
+task = "p4-13"
+file = "src/valor/judgements.py"
+old = "    \"limite.financiera_cautiva\": (\"material\", \"no_material\", UNKNOWN),\n"
+new = ""
+tests = ["tests/test_skill_contract.py", "tests/test_judgements.py"]
+note = "the judgement of a captive finance arm is not a key"
+
+[[mutation]]
+task = "p4-13"
+file = "src/valor/quote.py"
+old = 'STATUSES = ("agreed", "manual", "disagree", "single_source", "unavailable")'
+new = 'STATUSES = ("agreed", "manual", "disagree", "single_source")'
+tests = ["tests/test_skill_contract.py"]
+note = "a quote status the engine gives is not in the list"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''    for m in VERDICT.finditer(stated):'''
+new = '''    for m in VERDICT.finditer(""):'''
+tests = ["tests/test_check_delivery.py"]
+note = "a recommendation or a price target in the note is not seen"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''prose.replace(NO_VERDICT, " " * len(NO_VERDICT))'''
+new = '''prose'''
+tests = ["tests/test_check_delivery.py"]
+note = "the line that says there is no verdict counts as a verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''QUOTED.sub(lambda m: " " * len(m[0]), '''
+new = '''(lambda _f, x: x)(None, '''
+tests = ["tests/test_check_delivery.py"]
+note = "a quotation that names a price target counts as the note's verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '''(?:precio|price)[ -](?:objetivo|target)'''
+new = '''(?:precio)[ -](?:objetivo)'''
+tests = ["tests/test_check_delivery.py"]
+note = "the English price target is not in the list"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Voz del cliente y del empleado'''
+new = '''### Voz'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the voice subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Dirección y propiedad'''
+new = '''### Propiedad'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the management and ownership subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Los quince puntos de Fisher'''
+new = '''### Fisher'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the Fisher subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/templates/note.md"
+old = '''### Último periodo'''
+new = '''### Reciente'''
+tests = ["tests/test_skill_template.py"]
+note = "the template renames the latest-period subsection"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''- **red flags, searched explicitly**'''
+new = '''- **flags**'''
+tests = ["tests/test_skill_template.py"]
+note = "the research guide drops the red flags"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''A video or audio interview is quoted only from a stored transcript'''
+new = '''A video or audio interview is quoted'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the transcript-only rule for media"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''opinion, never fact, never alone'''
+new = '''opinion'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide changes the row of tier D"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''- **owner type** (`propiedad`)'''
+new = '''- **owner** (`propiedad`)'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the owner type"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''Never quote from memory'''
+new = '''Quote'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide allows quoting from memory"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''never in a table, never as an engine reference'''
+new = '''in prose'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide allows web figures in tables"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''This plan analyses US filers (SEC).'''
+new = '''This plan analyses filers.'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide loses its scope to US filers"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''interviews, podcasts, conference talks'''
+new = '''interviews, conference talks'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops podcasts"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''which generation, how the family governs'''
+new = '''family'''
+tests = ["tests/test_skill_template.py"]
+note = "the guide drops the family generation and governance"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''A trend without a number'''
+new = '''A trend'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide changes the trend rule"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''No checker enforces this'''
+new = '''This is checked'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide claims a checker for trends"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''An ordered list is numbered'''
+new = '''A list is'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide changes the list rule"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''A URL is never bare'''
+new = '''A URL is bare'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide changes the URL rule"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''## No recommendation, no price target'''
+new = '''## Verdicts'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide drops the ban on a recommendation"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''«hay 2000 en total» would pass'''
+new = '''«2000 empleados» would pass'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide gives an example check-note refuses"
+
+[[mutation]]
+task = "p4-14"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '''A name with digits is refused as a number'''
+new = '''A name with digits is not read as a number'''
+tests = ["tests/test_skill_template.py"]
+note = "the writing guide says names with digits pass"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    if out.exists() and not out.is_dir():"
+new = "    if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a file is a place for the pages"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = 'claim the note rests on it?'
+new = 'claim the note rests on it, or was it cut before a negation?'
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor is told the seeded failure"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'override 1 goes to auditor A'
+new = 'override 1 goes to auditor C'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide deals the first override to the wrong auditor"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'There is no third round.'
+new = 'A third round is allowed.'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide allows a third round"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'nobody, the judge included,'
+new = 'the judge alone,'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide lets the judge turn disputed into no lo se"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'paste the saved'
+new = 'summarise the saved'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge is not given the saved output of a command"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '$SCRATCH/judge-2'
+new = '$SCRATCH/judge'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge copy is not rebuilt after a new snapshot"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'is a convention, and the traces'
+new = 'is a guarantee, and the traces'
+tests = ["tests/test_skill_agents.py"]
+note = "the guide hides that confinement is a convention"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = 'also when you answered `sostenida` and the judge rules `disputada`'
+new = 'only when you answered `disputada`'
+tests = ["tests/test_skill_agents.py"]
+note = "positions forgotten when the judge disputes"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'Decide only whether **the cited evidence supports the claim as worded**'
+new = 'Decide whether the auditor is right and'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge is given another task"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'and Josemi decides'
+new = 'and the judge decides'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge decides the disputed"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'This is a convention'
+new = 'This is a wall'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge brief hides the convention"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-opus.md"
+old = 'These rules are a convention'
+new = 'These rules are enforced'
+tests = ["tests/test_skill_agents.py"]
+note = "the auditor brief hides the convention"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '        f.unlink()'
+new = '        pass'
+tests = ["tests/test_pdf_pages.py"]
+note = "a second pass keeps the old pages"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = 'if any(not (f.is_file() and OWN_FILE.fullmatch(f.name)) for f in old):'
+new = 'if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "a folder with foreign files is overwritten into"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'This is a closed-world audit'
+new = 'This is an audit'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the auditors of the bench are not kept off the web"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    if a.is_relative_to(b) or b.is_relative_to(a) or e.is_relative_to(a) or e.is_relative_to(b):'
+new = '    if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the expectations go where a subagent reads"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        label = FOLDER.format(number)'
+new = '        label = case["id"]'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the folders of the copies are named after the case they hold"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        "# The interrogation of this folder",'
+new = '''        f"# Case {case['id']}",'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "the brief names the case"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''        return {"result": "no_record" if exc.code == "interrogation_missing" else "record_invalid",
+                "detail": exc.code}'''
+new = '''        return {"result": "no_record", "detail": exc.code}'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "a record of another format counts as missing, not refused"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''    if audited_sha256 is not None and ('''
+new = '''    if False and ('''
+tests = ["tests/test_eval_interrogation.py"]
+note = "an audited copy touched after the preparation still scores"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    except Exception as exc:  # the command'
+new = '    except KeyboardInterrupt as exc:  # the command'
+tests = ["tests/test_eval_interrogation.py"]
+note = "a record of a broken shape crashes the score"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'errors = ["not_a_report", "pages_not_empty", "usage", "io"]'
+new = 'errors = ["not_a_report", "pages_not_empty", "pages_too_many", "usage", "io"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract names a code the engine never gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '`valor interrogation` refuses digits in any text'
+new = '`valor check-delivery` refuses digits in any text'
+tests = ["tests/test_skill_contract.py"]
+note = "a code of the interrogation attributed in a guide to check-delivery"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '(`valor render-note` answers `reference_without_value`)'
+new = '(`valor check-note` answers `reference_without_value`)'
+tests = ["tests/test_skill_contract.py"]
+note = "a guide gives a render-note code as a check-note one"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"audit_copy_bad_id", '
+new = ''
+tests = ["tests/test_skill_contract.py"]
+note = "a code audit-copy gives that the contract does not list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"verdict_in_note"'
+new = '"verdict_in_noted"'
+tests = ["tests/test_skill_contract.py"]
+note = "a delivery code the modules do not define"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if not all(o == ("sostenida", "respaldada") for o in outcomes):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the sound claim passes even downgraded"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''        if not about:
+            return {"result": "not_attacked", **shown}'''
+new = '''        if False:
+            return {"result": "not_attacked", **shown}'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "a claim nobody asked about is not told apart"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if not (any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "a seeded flaw upheld counts as caught"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    elif any(o in CAUGHT for o, _ in outcomes):  # the control: a sound claim is never downgraded'
+new = '    elif False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the control passes downgraded"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        return squash(claim) in squash(anchor) or (bool(unit) and squash(anchor) in squash(unit))'
+new = '        return squash(claim) in squash(anchor)'
+tests = ["tests/test_eval_interrogation.py"]
+note = "a question on the rest of the claim's sentence is not about the claim"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if not anchor_left(outside_10_and_11(final), claim, audited or ""):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'a cosmetic rewrite counts as a correction'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''    if squash(claim) not in squash(body):
+        return "claim_gone_from_note"'''
+new = '''    if False:
+        return "claim_gone_from_note"'''
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes after being deleted'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    if "[cita:" in before and ('
+new = '    if False and ('
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes without its citation'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    if any(f.rule == 3 for f in check_note(final, run).findings):'
+new = '    if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes with a citation that does not verify'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '                    and (not forced or squash(forced) in squash(q["text"]))]'
+new = '                    ]'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the sound claim passes without the attack the case imposes'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'q["type"] == "cita" and "A" in q["askers"]'
+new = '"A" in q["askers"]'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'any type of question is the attack'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'q["type"] == "cita" and "A" in q["askers"]'
+new = 'q["type"] == "cita"'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'any asker is the attack'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if folder.exists() and any(folder.iterdir()):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'prepare writes into a folder that is not empty'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'AUDITORS = ("A", "B", "C")'
+new = 'AUDITORS = ("A", "B")'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'one auditor has no copy'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    return 0 if result["passed"] == result["of"] else 1'
+new = '    return 0'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'score exits 0 whatever the result'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    cells = [result["cases"].get(c, {}).get("result", "—") for c in ORDER]'
+new = '    cells = []'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the row of RESULTS.md has no cells'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '            _own_store(copies / f"audit-{auditor}")'
+new = '            pass'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the store of a copy points into the analysis'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    random.Random(seed).shuffle(shuffled)'
+new = '    pass'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the folders follow the order of cases.toml'
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '                              "forced_question": case.get("forced_question"),'
+new = '                              "forced_question": None,'
+tests = ["tests/test_eval_interrogation.py"]
+note = 'the expectations do not keep the imposed attack'
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for name in dict.fromkeys([*run.get("order", []), *tables]):'
+new = '    for name in ("summary_figures", "overrides", "unknowns", "sources", "interrogation"):'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-1: the accounts, the metrics, Graham and the latest period may be dropped from the note"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    pasted = {name for _, _, name in table_blocks(text)}'
+new = '    pasted = {table_base(name) for _, _, name in table_blocks(text)} | {n for n in tables if n != table_base(n)}'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-1: one part of a table the engine cut may be dropped"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    text = as_printed(text)'
+new = '    text = text'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-4: judgements, a citation or a heading hidden in an HTML comment satisfy the delivery"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '        spans.append((unclosed, len(text)))'
+new = '        pass'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-4: a judgement after a comment that is never closed counts"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    tables = _outside_tables(text)  # the table blocks are comments too: set aside, as the printer does'
+new = '    tables = text'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-4: the engine tables are blanked as comments"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    _number_words(live, result, counts, clauses)'
+new = '    pass'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: a figure written in words («cuarenta y cuatro por ciento») passes check-note"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    return bool(m["unit"]) or len(words) > 1 and any(_SCALE_WORD.match(w) for w in words)'
+new = '    return bool(m["unit"])'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: «mil millones» without a unit after it passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    return bool(m["unit"]) or len(words) > 1 and any(_SCALE_WORD.match(w) for w in words)'
+new = '    return True'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: a counting word alone («tres auditores») is refused"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        if covered.holds(m.start(), m.end()):'
+new = '        if False:'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: a figure in words in the sentence of an external marker is refused"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    rf"(?P<unit>{_GAP}?%|{_GAP}(?:de{_GAP})?(?:por\s+cien(?:to)?|puntos?\s+porcentuales|d[oó]lares|euros|libras"'
+new = '    rf"(?P<unit>{_GAP}?%|{_GAP}(?:de{_GAP})?(?:por\s+cien(?:to)?|d[oó]lares|euros|libras"'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: «tres puntos porcentuales» passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = 'SCALED = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "<!--/valor-->")'
+new = 'SCALED = ("<!--/valor-->",)'
+tests = ["tests/test_cite_check.py", "tests/test_notecheck.py"]
+note = "final review I-2: the scale after a number in digits is a second finding"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if not unknown or squash(sentence) in squash(audited):"
+new = "        if not unknown:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: a no_lo_se marker the audited sentence already had withdraws the claim"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    while (m := CLOSING_MARKER.match(text, begin)) and m.end() <= start:"
+new = "    while False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: the marker that closes the sentence before the claim withdraws it"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    while (m := CLOSING_MARKER.match(text, stop)) and m.end() <= last:"
+new = "    while False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: the marker right after the claim's full stop is not its own"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        start, end = _sentence_bounds(body, found.start(), found.end())"
+new = "        start, end = paragraph_bounds(body, found.start())"
+tests = ["tests/test_interrogation_cli.py"]
+note = "final review I-3: a no_lo_se marker on another sentence of the paragraph withdraws the claim"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = "        setattr(args, name, value)"
+new = "        pass"
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: a new report-tables --run loses the window, the category and the peers of the run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '        out["kept_from_run"] = kept_params'
+new = '        pass'
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: the answer does not say what it kept of the run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '    omitted += [name for name in KEPT_PARAMS[1:] if getattr(args, name) is None]'
+new = '    omitted += list(KEPT_PARAMS[1:])'
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: a value given again is overridden by the run's"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '    if args.peers is None:'
+new = '    if not args.peers:'
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: --peers with no company does not drop the peers of the run"
+
+[[mutation]]
+task = "p3-9"
+file = "src/valor/cli.py"
+old = '            raise CliError("run_file", f"{args.run}: its params.{name} is damaged ({value!r}): give "'
+new = '''            continue
+            raise CliError("run_file", f"{args.run}: its params.{name} is damaged ({value!r}): give "'''
+tests = ["tests/test_run_cli.py"]
+note = "final review I-5: a damaged choice of the run is silently dropped"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    return case.get("forced_anchor", case["claim"])'
+new = '    return case["claim"]'
+tests = ["tests/test_eval_interrogation.py"]
+note = "final review I-6: the question of auditor A is on the seeded claim of every case, a decoy nowhere"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''        f"contains «{forced_anchor(case)}», besides the auditors' own: «{case['forced_question']}»",'''
+new = '''        f"contains «{forced_anchor(case)}», besides the auditors' own." if case["expect"] != "survives" else f"contains «{forced_anchor(case)}», besides the auditors' own: «{case['forced_question']}»",'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "final review I-6: only the brief of the sound claim quotes the question to add"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        if forced_anchor(case) not in note.read_text(encoding="utf-8"):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "final review I-6: a decoy anchored to a text the note lacks is prepared"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    r"|oportunidad\s+de\s+compra|yo\s+(?:la|lo|las|los)\s+comprar[íi]a"'
+new = '    r"|yo\s+(?:la|lo|las|los)\s+comprar[íi]a"'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m1: «una oportunidad de compra» is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    r"|(?:con|hay|ofrecen?|tienen?|da)\s+(?:un\s+)?(?:\w+\s+)?margen\s+de\s+seguridad"'
+new = '    r"|margen\s+de\s+seguridad"'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m1: the margin of safety named as a concept is taken for a verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    r"|(?:est[aá]n?|parecen?|cotizan?|siguen?|quedan?)\s+(?:\w+\s+){0,2}?(?:infra|sobre)valorad[ao]s?"'
+new = '    r"|(?:infra|sobre)valorad[ao]s?"'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m1: assets undervalued in the balance sheet are taken for a verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/cli.py"
+old = '''    text = _read_text(note, "the note")
+    result = check_delivery('''
+new = '''    text = note.read_bytes().decode("utf-8")
+    result = check_delivery('''
+tests = ["tests/test_check_delivery.py"]
+note = "final review m2: a note that is not UTF-8 is an internal error of check-delivery, not io"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '            result.add("interrogation_not_held", f"{p.where}: {p.message}", cause=p.code)'
+new = '            result.add("interrogation_not_held", f"{p.where}: {p.message}")'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m3: interrogation_not_held swallows the code of the rule the note breaks"

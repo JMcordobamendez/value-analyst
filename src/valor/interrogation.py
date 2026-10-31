@@ -1,0 +1,694 @@
+"""The record of the interrogation (``<note>.interrogation.json``) and its rules (spec, "Interrogation").
+
+Three auditors on three models ask; the analyst answers each question with one of four outcomes; a
+neutral judge rules on each answer; a ruling of «no respaldada» gets one more round, and a second one
+makes the claim «no lo sé». Every mapping override and every reading of a basis change in the run is a
+mandatory question, outside the cap, asked by the auditor whose turn it is. The engine does not ask,
+answer or judge: it checks that the record keeps the rules, verifies the evidence each answer names
+against the run (a figure of the run, a quotation in the cited place, the saved output of a read-only
+command) and computes the outcome of each question from its rounds, so nobody types it. The section
+11 of the note is then a table of the engine (``interrogation_tables``), which ``check-note`` compares
+byte for byte; that is why the free text of the record carries no figures.
+
+The record::
+
+    {"format": "valor-interrogation/1", "audited_note_sha256": "<hash of <note>.audited.md>",
+     "judge": {"model": "sonnet"},
+     "auditors": [{"id": "A", "model": "sonnet", "thesis": "Two or three sentences."}, ...],
+     "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "<text of the note>",
+                    "text": "...", "mandatory": null | {"kind": "override", "id": 1},
+                    "sources": ["<ids the auditor stored in its own copy>"],
+                    "withdrawn": null | "<what goes to section 10>",
+                    "rounds": [{"outcome": "sostenida", "answer": "...",
+                                "evidence": [{"kind": "valor", "ref": "line.revenue", "year": "2023"},
+                                             {"kind": "cita", "quote": "...", "source": "<id>",
+                                              "locator": "Item 7"},
+                                             {"kind": "command", "argv": ["valor", "gaps", "AAPL"],
+                                              "output": "evidence/q1.json", "sha256": "<hash>"}],
+                                "change": null, "positions": null | {"nota": "...", "contraria": "..."},
+                                "verdict": "respaldada", "reason": null}]}]}
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from valor.citations import sources_of, verify
+from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
+from valor.judgements import parse as parse_marker
+from valor.references import RefError, resolve
+from valor.runfile import judgements_of
+
+FORMAT = "valor-interrogation/1"
+AUDITORS = 3
+MAX_QUESTIONS = 10  # spec: «at most 10 questions»
+MAX_DATO = 2  # spec: «at most 2 of them dato»
+MAX_ROUNDS = 2  # spec: «No third round»
+THESIS_SENTENCES = (2, 3)  # spec: «in two or three sentences»
+MIN_ANCHOR_CHARS = 12  # an anchor shorter than this is found in any note
+MIN_WITHDRAWN_WORDS = 4  # and a withdrawal of a word or two in any section 10
+TYPES = ("dato", "cita", "juicio", "omision")
+OUTCOMES = ("sostenida", "corregida", "disputada", "no_lo_se")
+VERDICTS = ("respaldada", "no_respaldada", "disputada")
+MANDATORY_KINDS = {"override": "overrides", "basis_reading": "basis_readings"}
+# The turn of a mandatory question is fixed by the judgement itself, never by its place in a list: removing
+# one override (as the interrogation may ask) must not move the turn of the others.
+TURN_OFFSET = {"override": 0, "basis_reading": 1}
+# The commands whose saved output may back an answer: they only read the store.
+READ_ONLY = ("find", "accounts", "gaps", "metrics", "graham", "latest", "compare", "report-tables", "status")
+# Abbreviations whose full stops end no sentence.
+ABBREVIATIONS = re.compile(r"\b(?:EE\. ?UU|p\. ?ej|S\. ?[AL]|a\. ?C|Sr|Sra|Dr|Ud|Uds|vs|aprox)\.",
+                           re.IGNORECASE)
+
+
+def count_sentences(text: str) -> int:
+    """The sentences of a text as a reader counts them: a last one without its full stop counts, and
+    ``EE. UU.`` or ``p. ej.`` do not end one."""
+    plain = ABBREVIATIONS.sub(lambda m: m.group(0).replace(".", ""), text)
+    return sum(1 for part in re.split(r"[.!?]+", plain) if part.strip())
+
+
+@dataclass(frozen=True)
+class Problem:
+    code: str
+    where: str  # the place in the record: ``questions[q3].rounds[1]``
+    message: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {"code": self.code, "where": self.where, "message": self.message}
+
+
+class RecordError(Exception):
+    """The record cannot be read at all; ``code`` is the vocabulary of the JSON error."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _beside(note: Path, suffix: str) -> Path:
+    stem = note.stem if note.suffix.lower() == ".md" else note.name
+    return note.with_name(stem + suffix)
+
+
+def record_path(note: Path) -> Path:
+    """``Name.md`` -> ``Name.interrogation.json`` (spec: ``<note>.interrogation.json``)."""
+    return _beside(note, ".interrogation.json")
+
+
+def audited_path(note: Path) -> Path:
+    """The note as the auditors read it, kept beside it: ``Name.audited.md``."""
+    return _beside(note, ".audited.md")
+
+
+def load_record(path: Path) -> dict[str, Any]:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise RecordError("interrogation_missing", f"{path} does not exist: write the record of the "
+                                                   "interrogation there") from None
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RecordError("interrogation_record", f"{path} is not readable JSON ({exc})") from None
+    if not isinstance(record, dict) or record.get("format") != FORMAT:
+        raise RecordError("interrogation_record", f"{path} is not a record of format {FORMAT!r}")
+    return record
+
+
+def has_figures(text: str) -> bool:
+    """Whether a text holds a digit, as the PDF would print it (``²`` and ``①`` are digits too)."""
+    return any(c.isdigit() for c in unicodedata.normalize("NFKC", text))
+
+
+def squash(text: str) -> str:
+    """A text compared as the rules compare it: blanks as one space, case folded."""
+    return " ".join(text.split()).casefold()
+
+
+def mandatory_items(run: dict[str, Any]) -> list[tuple[str, int]]:
+    """The judgements of the run that each need their question, in the order they are dealt to the
+    auditors: the overrides, then the readings, each by id."""
+    found = judgements_of(run)
+    return [(kind, item["id"]) for kind, key in MANDATORY_KINDS.items()
+            for item in sorted(found[key], key=lambda i: i["id"])]
+
+
+def turn_of(kind: str, ident: Any) -> int:
+    """The auditor (0, 1, 2) whose turn a judgement of the run is: its id, offset by its kind."""
+    return (int(ident) - 1 + TURN_OFFSET[kind]) % AUDITORS
+
+
+def _texts(record: dict[str, Any]):
+    """Every free text of the record, with where it is."""
+    for a in record.get("auditors", []):
+        yield f"auditors[{a.get('id')}].thesis", a.get("thesis")
+    for q in record.get("questions", []):
+        where = f"questions[{q.get('id')}]"
+        yield f"{where}.text", q.get("text")
+        yield f"{where}.withdrawn", q.get("withdrawn")
+        for n, r in enumerate(q.get("rounds", []), start=1):
+            for key in ("answer", "change", "reason"):
+                yield f"{where}.rounds[{n}].{key}", r.get(key)
+            for key, value in (r.get("positions") or {}).items():
+                yield f"{where}.rounds[{n}].positions.{key}", value
+
+
+def _text_ok(value: Any) -> bool:
+    return value is None or isinstance(value, str)
+
+
+def check_shape(record: Any) -> list[Problem]:
+    """Whether every field of the record has the type the rules read it with: lists of objects, texts
+    that are texts, ids that are strings. A record of another shape is a problem with its place, never
+    an exception of the checks that follow."""
+    bad: list[Problem] = []
+
+    def no(where: str, what: str) -> None:
+        bad.append(Problem("record_shape", where, f"{what}"))
+
+    if not isinstance(record, dict):
+        return [Problem("record_shape", "record", "the record is an object")]
+    if not isinstance(record.get("auditors"), list):
+        no("auditors", "auditors is a list")
+    else:
+        for n, a in enumerate(record["auditors"]):
+            if not isinstance(a, dict):
+                no(f"auditors[{n}]", "an auditor is an object")
+                continue
+            for key in ("id", "model", "thesis"):
+                if not _text_ok(a.get(key)):
+                    no(f"auditors[{n}].{key}", f"{key} is a text")
+    if not _text_ok(record.get("audited_note_sha256")):
+        no("audited_note_sha256", "the hash is a text")
+    if record.get("judge") is not None and not isinstance(record["judge"], dict):
+        no("judge", "judge is an object")
+    questions = record.get("questions")
+    if not isinstance(questions, list):
+        no("questions", "questions is a list")
+        return bad
+    for n, q in enumerate(questions):
+        where = f"questions[{n}]"
+        if not isinstance(q, dict):
+            no(where, "a question is an object")
+            continue
+        where = f"questions[{q.get('id') if isinstance(q.get('id'), str) else n}]"
+        for key in ("id", "type", "anchor", "text", "withdrawn"):
+            if not _text_ok(q.get(key)):
+                no(f"{where}.{key}", f"{key} is a text")
+        askers = q.get("askers")
+        if not isinstance(askers, list) or not all(isinstance(a, str) for a in askers):
+            no(f"{where}.askers", "askers is a list of auditor ids")
+        item = q.get("mandatory")
+        if item is not None:
+            ident = item.get("id") if isinstance(item, dict) else None
+            if not isinstance(item, dict) or not _text_ok(item.get("kind")) or not (
+                    ident is None or (isinstance(ident, int) and not isinstance(ident, bool))):
+                no(f"{where}.mandatory", "mandatory is {\"kind\": text, \"id\": whole number}")
+        rounds = q.get("rounds")
+        if not isinstance(rounds, list):
+            no(f"{where}.rounds", "rounds is a list")
+            continue
+        for m, r in enumerate(rounds, start=1):
+            rw = f"{where}.rounds[{m}]"
+            if not isinstance(r, dict):
+                no(rw, "a round is an object")
+                continue
+            for key in ("outcome", "verdict", "answer", "change", "reason"):
+                if not _text_ok(r.get(key)):
+                    no(f"{rw}.{key}", f"{key} is a text")
+            positions = r.get("positions")
+            if positions is not None and not (isinstance(positions, dict)
+                                              and all(_text_ok(v) for v in positions.values())):
+                no(f"{rw}.positions", "positions is {\"nota\": text, \"contraria\": text}")
+            evidence = r.get("evidence")
+            if evidence is not None and not (isinstance(evidence, list)
+                                             and all(isinstance(e, dict) for e in evidence)):
+                no(f"{rw}.evidence", "evidence is a list of objects")
+    return bad
+
+
+def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | None) -> list[Problem]:
+    """The shape of the record: three auditors on three models with their thesis; questions with an id,
+    a type, their askers and an anchor in the note the auditors read; the caps of each auditor; one
+    mandatory question for each judgement of the run, asked by the auditor whose turn it is; no figure
+    in a free text."""
+    if shape := check_shape(record):
+        return shape
+    out: list[Problem] = []
+    auditors = record.get("auditors")
+    if not isinstance(auditors, list) or len(auditors) != AUDITORS:
+        return [Problem("auditors_count", "auditors",
+                        f"the record has {AUDITORS} auditors, each on its model")]
+    ids = [a.get("id") for a in auditors]
+    if len(set(ids)) != AUDITORS or not all(isinstance(i, str) and i for i in ids):
+        out.append(Problem("auditor_id", "auditors", "each auditor has an id of its own"))
+    models = [a.get("model") for a in auditors]
+    if len(set(models)) != AUDITORS or not all(isinstance(m, str) and m for m in models):
+        out.append(Problem("auditor_models", "auditors", "the three auditors run on three different models"))
+    judge = record.get("judge")
+    if not isinstance(judge, dict) or not isinstance(judge.get("model"), str) or not judge["model"]:
+        out.append(Problem("judge_model", "judge", "the record names the model of the judge: "
+                                                   "{\"judge\": {\"model\": \"sonnet\"}}"))
+    for a in auditors:
+        thesis = a.get("thesis") or ""
+        low, high = THESIS_SENTENCES
+        if not low <= count_sentences(thesis) <= high:
+            out.append(Problem("thesis_length", f"auditors[{a.get('id')}].thesis",
+                               f"the contrary thesis is {low} or {high} sentences"))
+    if audited is None:
+        out.append(Problem("audited_note_missing", "audited_note_sha256",
+                           "the note the auditors read is not kept beside the note"))
+    elif record.get("audited_note_sha256") != hashlib.sha256(audited.encode("utf-8")).hexdigest():
+        out.append(Problem("audited_note_changed", "audited_note_sha256",
+                           "the kept copy is not the note the auditors read (its hash differs)"))
+    questions = record.get("questions")
+    if not isinstance(questions, list):
+        return [*out, Problem("questions", "questions", "the record has a list of questions")]
+    seen: set[str] = set()
+    asked: Counter[tuple[str, str]] = Counter()
+    mandatory: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    squashed = squash(audited) if audited is not None else None
+    present = set(mandatory_items(run))
+    for q in questions:
+        where = f"questions[{q.get('id')}]"
+        if not isinstance(q.get("id"), str) or not q["id"] or q["id"] in seen:
+            out.append(Problem("question_id", where, "each question has an id of its own"))
+        seen.add(str(q.get("id")))
+        if q.get("type") not in TYPES:
+            out.append(Problem("question_type", where, f"the type is one of {', '.join(TYPES)}"))
+        askers = q.get("askers")
+        if not isinstance(askers, list) or not askers or not set(askers) <= set(ids):
+            out.append(Problem("question_askers", where, "a question names the auditors who asked it"))
+            askers = []
+        if not (q.get("text") or "").strip():
+            out.append(Problem("question_text", where, "a question has its text"))
+        anchor = q.get("anchor") or ""
+        if not isinstance(anchor, str) or len(squash(anchor)) < MIN_ANCHOR_CHARS:
+            out.append(Problem("anchor_too_short", where,
+                               f"an anchor has {MIN_ANCHOR_CHARS} characters at least: a sentence, a figure "
+                               "with its unit or a cell"))
+        elif squashed is not None and squash(anchor) not in squashed:
+            out.append(Problem("anchor_not_in_note", where, "the anchor is a sentence, figure or cell "
+                                                            "of the note the auditors read, as it is there"))
+        found_sources = q.get("sources", [])
+        if not isinstance(found_sources, list) or not all(isinstance(x, str) for x in found_sources):
+            out.append(Problem("question_sources", where, "the sources of a question are a list of the ids "
+                                                          "the auditor stored in its copy"))
+        if not isinstance(q.get("rounds"), list) or not q["rounds"]:
+            out.append(Problem("rounds_missing", where, "a question has the analyst's answer"))
+        elif len(q["rounds"]) > MAX_ROUNDS:
+            out.append(Problem("too_many_rounds", where, f"there are {MAX_ROUNDS} rounds at most"))
+        item = q.get("mandatory")
+        if item is None:
+            for a in askers:
+                asked[(a, "all")] += 1
+                asked[(a, q.get("type"))] += 1
+        elif not isinstance(item, dict) or item.get("kind") not in MANDATORY_KINDS:
+            out.append(Problem("mandatory_unknown", where, "a mandatory question is about an override or a "
+                                                           "basis reading: {\"kind\": ..., \"id\": ...}"))
+        else:
+            mandatory.setdefault((item["kind"], item.get("id")), []).append(q)
+            if (item["kind"], item.get("id")) not in present:  # gone from the run: not a way round the cap
+                for a in askers:
+                    asked[(a, "all")] += 1
+                    asked[(a, q.get("type"))] += 1
+    for a in ids:
+        if asked[(a, "all")] > MAX_QUESTIONS:
+            out.append(Problem("too_many_questions", f"auditors[{a}]",
+                               f"{asked[(a, 'all')]} questions besides the mandatory ones; at most "
+                               f"{MAX_QUESTIONS}"))
+        if asked[(a, "dato")] > MAX_DATO:
+            out.append(Problem("too_many_dato", f"auditors[{a}]",
+                               f"{asked[(a, 'dato')]} questions of type dato; at most {MAX_DATO}"))
+    for item in mandatory_items(run):
+        turn = turn_of(*item)
+        found = mandatory.get(item, [])
+        where = f"mandatory[{item[0]} {item[1]}]"
+        if not found:
+            out.append(Problem("mandatory_missing", where,
+                               f"the {item[0]} {item[1]} of the run has no question"))
+        elif len(found) > 1:
+            out.append(Problem("mandatory_duplicate", where,
+                               f"the {item[0]} {item[1]} has more than one question"))
+        elif found[0].get("askers") != [ids[turn]]:
+            out.append(Problem("mandatory_asker", where, f"it is the turn of auditor {ids[turn]} (the "
+                                                         "turn of a judgement is fixed by its id)"))
+    for where, text in _texts(record):
+        if isinstance(text, str) and has_figures(text):
+            out.append(Problem("digits_in_text", where, "a free text of the record carries no figures: "
+                                                        "the figure goes in the evidence (kind valor)"))
+    return out
+
+
+# ---- the answers: evidence, rounds and the outcome (Task 8) ------------------------------------------
+
+
+def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict) -> str | None:
+    """What is wrong with one piece of evidence, or ``None`` if the run backs it."""
+    if not isinstance(item, dict):
+        return "a piece of evidence is an object with its kind"
+    kind = item.get("kind")
+    if kind == "valor":
+        try:
+            resolve(run["references"], str(item.get("ref")), item.get("year"))
+        except RefError as exc:
+            return f"the figure {item.get('ref')!r}: {exc}"
+        return None
+    if kind == "cita":
+        source = sources_of(run).get(str(item.get("source")))
+        if source is None:
+            return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
+        problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)
+        return None if problem is None else f"{problem[0]}: {problem[1]}"
+    if kind == "command":
+        argv = item.get("argv")
+        if not (isinstance(argv, list) and len(argv) >= 2 and argv[0] == "valor" and argv[1] in READ_ONLY
+                and not any(isinstance(a, str) and a.startswith("--r") for a in argv)):
+            return f"the command is a read-only one of valor ({', '.join(READ_ONLY)}), without --run"
+        output = PurePosixPath(str(item.get("output") or ""))
+        if output.is_absolute() or ".." in output.parts or not output.parts:
+            return "the output is a file beside the record (a relative path inside its folder)"
+        path = folder / output
+        try:
+            if not path.resolve().is_relative_to(folder.resolve()):
+                return "the output is a file beside the record (a relative path inside its folder)"
+            data = path.read_bytes()
+            json.loads(data)
+        except (OSError, ValueError, RecursionError):
+            return f"{output} is not a saved JSON output beside the record"
+        if hashlib.sha256(data).hexdigest() != item.get("sha256"):
+            return f"{output} is not the output the answer saved (its hash differs)"
+        return None
+    return f"{kind!r} is not a kind of evidence: valor, cita or command"
+
+
+def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> list[Problem]:
+    """Each round of each question: an outcome, the evidence it needs (backed by the run), the judge's
+    ruling where there is one to give, and a second round only after a «no respaldada»."""
+    if shape := check_shape(record):
+        return shape
+    out: list[Problem] = []
+    cache: dict = {}
+    for q in record.get("questions", []):
+        rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []  # their number: the shape
+        for n, r in enumerate(rounds, start=1):
+            where = f"questions[{q.get('id')}].rounds[{n}]"
+            if not isinstance(r, dict):
+                out.append(Problem("round", where, "a round is an object"))
+                continue
+            outcome, verdict = r.get("outcome"), r.get("verdict")
+            if outcome not in OUTCOMES:
+                out.append(Problem("outcome_unknown", where, f"the outcome is one of {', '.join(OUTCOMES)}"))
+                continue
+            evidence = r.get("evidence") or []
+            if outcome in ("sostenida", "disputada") and not evidence:
+                out.append(Problem("evidence_missing", where,
+                                   f"«{outcome}» is backed by a figure of the run, a checked quotation or "
+                                   "a saved command output"))
+            for item in evidence:
+                if why := _evidence_problem(item, run, folder, cache):
+                    out.append(Problem("evidence_not_backed", where, why))
+            if outcome == "corregida" and not (r.get("change") or "").strip():
+                out.append(Problem("change_missing", where, "a correction names the change made to the note"))
+            positions = r.get("positions") or {}
+            if (outcome == "disputada" or verdict == "disputada") and not (
+                    (positions.get("nota") or "").strip() and (positions.get("contraria") or "").strip()):
+                out.append(Problem("positions_missing", where,
+                                   "a disputed claim keeps both positions side by side: positions.nota and "
+                                   "positions.contraria"))
+            if outcome == "no_lo_se":
+                if verdict is not None:
+                    out.append(Problem("verdict_not_allowed", where, "«no lo sé» withdraws the claim: there "
+                                                                     "is nothing for the judge to rule on"))
+            elif verdict not in VERDICTS:
+                out.append(Problem("verdict_missing", where, f"the judge rules {', '.join(VERDICTS)}"))
+            if verdict == "no_respaldada" and not (r.get("reason") or "").strip():
+                out.append(Problem("reason_missing", where, "«no respaldada» says why"))
+            if n < len(rounds) and verdict != "no_respaldada":
+                out.append(Problem("second_round_not_allowed", where,
+                                   "a round follows only a «no respaldada»"))
+        if rounds and isinstance(rounds[-1], dict) and rounds[-1].get("verdict") == "no_respaldada" \
+                and len(rounds) < MAX_ROUNDS:
+            out.append(Problem("second_round_missing", f"questions[{q.get('id')}]",
+                               "a «no respaldada» answer gets one more round"))
+    return out
+
+
+def final_outcome(question: dict[str, Any]) -> tuple[str | None, str | None]:
+    """``(outcome, verdict)`` of a question whose rounds keep the rules: never typed, always computed.
+    A withdrawn claim is «no lo sé» (no ruling); a «no respaldada» on the last round makes it «no lo
+    sé»; a «disputada» ruling keeps it disputed, whatever the analyst answered (the judge cannot make
+    a disputed claim «no lo sé»); a «respaldada» keeps the analyst's outcome."""
+    if not question.get("rounds"):
+        return None, None
+    last = question["rounds"][-1]
+    if last.get("outcome") == "no_lo_se":
+        return "no_lo_se", None
+    if last.get("verdict") == "no_respaldada":
+        return "no_lo_se", "no_respaldada"
+    if last.get("verdict") == "disputada":
+        return "disputada", "disputada"
+    return last.get("outcome"), last.get("verdict")
+
+
+def check_finals(record: dict[str, Any], run: dict[str, Any]) -> tuple[dict[str, tuple[str, str | None]],
+                                                                       list[Problem]]:
+    """The outcome of every question, and what the outcomes require: a withdrawn claim names what goes
+    to section 10; a mandatory question about a judgement that is no longer in the run stands only if
+    it ended «no lo sé» (that is why it was removed)."""
+    if shape := check_shape(record):
+        return {}, shape
+    finals = {q.get("id"): final_outcome(q) for q in record["questions"]}
+    present = set(mandatory_items(run))
+    out = []
+    for q in record["questions"]:
+        where = f"questions[{q.get('id')}]"
+        words = len((q.get("withdrawn") or "").split())
+        if finals[q.get("id")][0] == "no_lo_se" and words < MIN_WITHDRAWN_WORDS:
+            out.append(Problem("withdrawn_missing", where, "a claim that ends «no lo sé» says what moves to "
+                                                           f"section 10 «Lo que no sé» (withdrawn, "
+                                                           f"{MIN_WITHDRAWN_WORDS} words at least)"))
+        item = q.get("mandatory")
+        key = (item.get("kind"), item.get("id")) if item else None
+        if item and key not in present and finals[q.get("id")][0] != "no_lo_se":
+            out.append(Problem("mandatory_question_stale", where,
+                               f"the {key[0]} {key[1]} is not in the run, and the question did not end "
+                               "«no lo sé»"))
+    return finals, out
+
+
+# ---- section 11 as a table of the engine, and the whole check (Task 9) ------------------------------
+
+TABLE = "interrogation"
+SHOWN_OUTCOME = {"sostenida": "sostenida", "corregida": "corregida", "disputada": "disputada",
+                 "no_lo_se": "no lo sé"}
+SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "disputada": "disputada",
+                 None: "— (sin juez: retirada)"}
+SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
+SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base"}
+INTERROGATION_WRAP = 30
+SENTENCE_END = re.compile(r"[.!?]\s+")
+
+
+def _evidence_text(item: dict[str, Any]) -> str:
+    if item["kind"] == "valor":
+        return f"valor {item['ref']}" + (f" {item['year']}" if item.get("year") else "")
+    if item["kind"] == "cita":
+        return f"cita {item['source']}" + (f", {item['locator']}" if item.get("locator") else "")
+    return f"orden valor {item['argv'][1]}"
+
+
+def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, str | None]]) -> dict[str, str]:
+    """Section 11: one row per question (question, type, askers, outcome, ruling), then each auditor's
+    contrary thesis, each disputed claim with its two positions, each correction, each withdrawal, each
+    reason of a «no respaldada» and the evidence of each answer. Only what the record says, and no
+    figure the engine did not write (the free text has none)."""
+    from valor.report import cell_text, paged  # report imports the engine's figures: only here
+
+    models = {a["id"]: a["model"] for a in record["auditors"]}
+    rows, extra = [], []
+    for n, q in enumerate(record["questions"], start=1):
+        outcome, verdict = finals[q["id"]]
+        text = q["text"]
+        if q.get("mandatory"):
+            text += f" (obligatoria: {SHOWN_KIND[q['mandatory']['kind']]} {q['mandatory']['id']})"
+        ruled = SHOWN_VERDICT[verdict] + (" (segunda ronda)" if len(q["rounds"]) == 2 else "")
+        askers = ", ".join(f"{a} ({models[a]})" for a in q["askers"])
+        cells = [str(n), cell_text(text), SHOWN_TYPE[q["type"]], cell_text(askers), SHOWN_OUTCOME[outcome],
+                 ruled]
+        rows.append(lambda notes, cells=cells: cells)
+        last = q["rounds"][-1]
+        if outcome == "disputada":
+            positions = last.get("positions") or {}
+            extra.append(f"Pregunta {n}, disputada. La nota: {cell_text(positions.get('nota', ''))} La "
+                         f"contraria: {cell_text(positions.get('contraria', ''))}")
+        for r in q["rounds"]:
+            if r.get("change"):
+                extra.append(f"Pregunta {n}, corregida: {cell_text(r['change'])}")
+            if r.get("verdict") == "no_respaldada":
+                extra.append(f"Pregunta {n}, no respaldada: {cell_text(r['reason'])}")
+        if outcome == "no_lo_se":
+            extra.append(f"Pregunta {n}, a «Lo que no sé»: {cell_text(q['withdrawn'])}")
+        shown = [_evidence_text(e) for e in last.get("evidence") or []]
+        if shown:
+            extra.append(f"Pregunta {n}, prueba: {cell_text('; '.join(dict.fromkeys(shown)))}")
+    theses = [f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
+              for a in record["auditors"]] + [f"Juez: {cell_text(record['judge']['model'])}"]
+    return paged(TABLE, "Interrogatorio", ["N.º", "Pregunta", "Tipo", "Quién", "Resultado", "Veredicto"],
+                 rows, [*theses, *extra], text_columns=range(1, 6), wrap=INTERROGATION_WRAP)
+
+
+def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited: str | None,
+                 folder: Path) -> tuple[dict[str, tuple[str, str | None]], list[Problem]]:
+    """The whole check, in order: the shape, the answers, the outcomes; then what the outcomes ask of
+    the note (each withdrawal in section 10) and of the run (a judgement that ended «no lo sé» is
+    removed before the section is written)."""
+    from valor.template import UNKNOWN_SECTION, section
+
+    problems = check_structure(record, run, audited)
+    if problems:
+        return {}, problems
+    problems = check_answers(record, run, folder)
+    if problems:
+        return {}, problems
+    finals, problems = check_finals(record, run)
+    unknown = section(note, UNKNOWN_SECTION)
+    for q in record["questions"]:
+        if finals[q["id"]][0] != "no_lo_se":
+            continue
+        if unknown is None:
+            problems.append(Problem("section_10_missing", f"questions[{q['id']}]", "the note has no section "
+                                                                                  "10 «Lo que no sé»"))
+        elif squash(q["withdrawn"]) not in squash(unknown.body(note)):
+            problems.append(Problem("withdrawn_not_in_section_10", f"questions[{q['id']}]",
+                                    "what the question withdrew is not written in section 10 «Lo que no sé»"))
+    body = outside_10_and_11(note)
+    for q in record["questions"]:  # «no lo sé» withdraws the claim, «corregida» rewrites it: never left as is
+        outcome = finals[q["id"]][0]  # a mandatory question is no exception: its anchor is in the note too
+        if outcome == "no_lo_se" and not anchor_left(body, q["anchor"], audited or ""):
+            problems.append(Problem("withdrawn_still_in_note", f"questions[{q['id']}]",
+                                    "the anchored text is still in the note as the auditors read it: take "
+                                    "it out, or close its sentence with a new judgement marker whose "
+                                    "value is no_lo_se"))
+        elif outcome == "corregida" and not _corrected(audited or "", body, q["anchor"]):
+            problems.append(Problem("correction_not_made", f"questions[{q['id']}]",
+                                    "the note is the one the auditors read at the anchored sentence: "
+                                    "rewrite it as the correction says"))
+    judged = judgements_of(run)
+    for q in record["questions"]:
+        item = q.get("mandatory")
+        if not item or finals[q["id"]][0] != "no_lo_se":
+            continue
+        listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
+        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
+            override = item["kind"] == "override"
+            command = "valor override remove" if override else "valor basis-reading remove"
+            problems.append(Problem("override_not_removed" if override else "basis_reading_not_removed",
+                                    f"questions[{q['id']}]",
+                                    f"the interrogation did not support {item['kind']} {item['id']}: run "
+                                    f"`{command} {item['id']}`, `valor fetch` and `report-tables --run` "
+                                    "again, then render-note, check-note and this command"))
+    return finals, problems
+
+
+def _anchor_regex(anchor: str) -> re.Pattern[str]:
+    return re.compile(r"\s+".join(re.escape(w) for w in anchor.split()), re.I)
+
+
+# A judgement marker after a full stop closes the sentence before it (``<<Punto uno.>> [juicio: ...]``).
+CLOSING_MARKER = re.compile(r"[ \t]*" + MARKER.pattern)
+
+
+def _sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """The sentence of ``text[start:end]``, with the judgement markers that close it: those written before
+    its full stop and those right after it. A marker after the full stop of the sentence before is that
+    sentence's, not this one's."""
+    first, last = paragraph_bounds(text, start)
+    left = [m.end() for m in SENTENCE_END.finditer(text, first, start)]
+    begin = left[-1] if left else first
+    while (m := CLOSING_MARKER.match(text, begin)) and m.end() <= start:
+        begin = m.end()
+    right = SENTENCE_END.search(text, max(end - 1, begin), last)
+    stop = right.end() if right else last
+    while (m := CLOSING_MARKER.match(text, stop)) and m.end() <= last:
+        stop = m.end()
+    return begin, stop
+
+
+def anchor_left(body: str, anchor: str, audited: str) -> bool:
+    """Whether a claim the interrogation withdrew is out of the body of the note: the anchor is gone, or
+    each sentence that still holds it is closed by a judgement marker whose value is «no lo sé» and is not
+    the sentence the auditors read (the note says it is not known; a marker the audited note already had
+    withdraws nothing, nor does one on another sentence of the paragraph)."""
+    if squash(anchor) not in squash(body):
+        return True
+    places = list(_anchor_regex(anchor).finditer(body))
+    if not places:  # found squashed but not placed: do not guess
+        return False
+    for found in places:
+        start, end = _sentence_bounds(body, found.start(), found.end())
+        sentence = body[start:end]
+        unknown = False
+        for marker in MARKER.finditer(sentence):
+            parsed = parse_marker(marker[1], start + marker.start(), start + marker.end())
+            unknown = unknown or (not isinstance(parsed, str) and parsed.value == UNKNOWN)
+        if not unknown or squash(sentence) in squash(audited):
+            return False
+    return True
+
+
+def anchor_unit(audited: str, anchor: str) -> str | None:
+    """What a correction has to change: the sentence of the audited note that holds the anchor, or its
+    row if it is a cell of a table."""
+    found = _anchor_regex(anchor).search(audited)
+    if found is None:
+        return None
+    start, end = paragraph_bounds(audited, found.start())
+    line_start = audited.rfind("\n", 0, found.start()) + 1
+    if audited.startswith("|", line_start):
+        line_end = audited.find("\n", found.end())
+        return audited[line_start:len(audited) if line_end == -1 else line_end]
+    left = [m.end() for m in SENTENCE_END.finditer(audited, start, found.start())]
+    right = SENTENCE_END.search(audited, found.end() - 1, end)
+    return audited[left[-1] if left else start:right.end() - 1 if right else end]
+
+
+def _corrected(audited: str, body: str, anchor: str) -> bool:
+    """Whether the sentence of the anchor, as the auditors read it, is no longer in the body."""
+    unit = anchor_unit(audited, anchor)
+    return unit is not None and squash(unit) not in squash(body)
+
+
+def outside_10_and_11(note: str) -> str:
+    """The note without its sections 10 and 11, where a withdrawn claim goes and the record is shown."""
+    from valor.template import INTERROGATION_SECTION, UNKNOWN_SECTION, section
+
+    out = note
+    for number in (INTERROGATION_SECTION, UNKNOWN_SECTION):
+        found = section(out, number)
+        if found is not None:
+            out = out[:found.start] + out[found.end:]
+    return out
+
+
+def with_interrogation(run: dict[str, Any], tables: dict[str, str], record_sha256: str,
+                       finals: dict[str, tuple[str, str | None]]) -> dict[str, Any]:
+    """The run with section 11 among its tables (any earlier one dropped), required of the note."""
+    from valor.report import RUN_ORDER, table_base
+
+    kept = {n: b for n, b in run["tables"].items() if table_base(n) != TABLE}
+    kept.update(tables)
+    rank = {base: i for i, base in enumerate(RUN_ORDER)}
+    ordered = dict(sorted(kept.items(), key=lambda item: rank.get(table_base(item[0]), len(rank))))
+    required = [n for n in run.get("required", []) if table_base(n) != TABLE] + list(tables)
+    return {**run, "tables": ordered, "order": list(ordered), "required": required,
+            "interrogation": {"format": FORMAT, "record_sha256": record_sha256,
+                              "questions": len(finals),
+                              "outcomes": dict(Counter(o for o, _ in finals.values())),
+                              "verdicts": dict(Counter(v or "none" for _, v in finals.values()))}}

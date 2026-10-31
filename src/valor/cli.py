@@ -23,11 +23,24 @@ import valor.fx as fx
 import valor.quote as market
 from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
+from valor.auditcopy import AuditCopyError, audit_copy
 from valor.chart import Chart, ChartError, load_us_gaap
 from valor.chart import Mapping as ChartMapping
+from valor.citations import sources_of
 from valor.compare import Entry, compare
 from valor.config import Config, ConfigError, load_config, require_user_agent
-from valor.http import CachedFetcher, FetchError, SourceRefused
+from valor.delivery import FORMAT as DELIVERY_FORMAT
+from valor.delivery import check_delivery
+from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
+from valor.interrogation import (
+    RecordError,
+    audited_path,
+    check_record,
+    interrogation_tables,
+    load_record,
+    record_path,
+    with_interrogation,
+)
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
@@ -45,19 +58,23 @@ from valor.overrides import (
 )
 from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
+from valor.pdfpages import PAGE_DPI, PagesError, render_pages
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
+from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.redact import redact
 from valor.references import build_references
-from valor.report import report_tables, restrict_years
+from valor.report import in_spanish, label_es, report_tables, restrict_years, with_sources
 from valor.runfile import (
     RUN_FORMAT,
     RunFileError,
     build_run,
     check_path,
     document_entries,
+    document_id,
     load_run,
     read_json_file,
+    restated_figures,
     sha256_file,
     snapshots_of,
     write_bytes,
@@ -74,6 +91,7 @@ from valor.snapshots import (
     extract,
     locked,
     parse_published,
+    refuse_excluded,
     register,
     store,
 )
@@ -156,7 +174,7 @@ def _analysable(ctx: Context, ref: str) -> Company:
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {ctx.mapping.version})")
-    return company
+    return with_readings(company, readings_for(ctx.store, company.company_id))
 
 
 def _resolve_remote(ctx: Context, ref: str) -> CompanyMatch:
@@ -305,6 +323,8 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         "currency_tie": (company.detail or {}).get("currency_tie", []),
         "overrides": [_override_row(o, effects[o.id]) for o in overrides_for(
             ctx.store, company.company_id, include_removed=True)],
+        "basis_readings": [dict(r.__dict__) for r in readings_for(ctx.store, company.company_id,
+                                                                 include_removed=True)],
     })
 
 
@@ -343,6 +363,43 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                 "using it carries J")
     _emit({**_override_row(created), "next": f"{note}; undo with `valor override remove "
                                               f"{created.id}`"})
+
+
+BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606 --first-year <FY> --method '
+                       'full_retrospective|modified_retrospective|not_material --document <id> '
+                       '--section "<section>" --quote "<text>" --reason "<text>"; '
+                       'or: valor basis-reading remove <id>')
+
+
+def cmd_basis_reading(ctx: Context, args: argparse.Namespace) -> None:
+    """Write command: record what the skill read of an accounting-basis change in a stored filing (the
+    quotation is checked against it), or remove a reading. No approval step, like an override: it is
+    listed in the run and attacked by the interrogation."""
+    rest = args.rest
+    try:
+        if rest and rest[0] == "remove":
+            if len(rest) != 2 or not (rest[1].isascii() and rest[1].isdecimal() and len(rest[1]) <= 18):
+                raise CliError("usage", "usage: valor basis-reading remove <id>")
+            removed = remove_reading(ctx.store, int(rest[1]))
+            _emit({**removed.__dict__, "next": "removed; the next `valor report-tables ... --run` no "
+                                               "longer uses it"})
+            return
+        given = (args.first_year, args.method, args.document, args.section, args.quote, args.reason)
+        if len(rest) != 2 or any(v is None for v in given):
+            raise CliError("usage", BASIS_READING_USAGE)
+        company = _resolve_stored(ctx, rest[0])
+        stored = ctx.store.documents(company.company_id)
+        sources = sources_of({"documents": document_entries(stored)})
+        filed = next((d.filed for d in stored if document_id(d) == args.document), None)
+        created = add_reading(ctx.store, sources, company_id=company.company_id, event=rest[1],
+                              first_fiscal_year=args.first_year, method=args.method,
+                              document=args.document, section=args.section, quote=args.quote,
+                              reason=args.reason, filed=filed)
+    except ReadingError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    ref = company.ticker or company.company_id
+    _emit({**created.__dict__, "next": f"recorded; it takes effect at the next `valor report-tables {ref} "
+                                       f"--run ...`; undo with `valor basis-reading remove {created.id}`"})
 
 
 def _override_row(o: Override, effect: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -641,6 +698,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
     company = _analysable(ctx, args.company)
     minimum = _min_revenue(args)
     main_entry = _entry(ctx, company)
+    kept_params = _kept_params(args, company)
     interim = ctx.store.facts(company.company_id, source=Source.SEC_XBRL, interim=True)
     peers, not_covered = _peers(ctx, company, args.peers)
     today = market.now().astimezone(market.EXCHANGE_TZ).date()
@@ -656,18 +714,26 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                       if args.peers else None)
     except AnalysisError as exc:
         raise CliError(exc.code, str(exc)) from exc
-    accounts = restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"])
-    tables = report_tables(analysis, accounts, defensive, recent, comparison,
-                           _overrides_in_force(ctx, company, [*main_entry.facts, *interim]))
-    out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
-                           "markdown": "\n\n".join(tables.values())}
-    if not recent["available"]:
-        out["latest_note"] = recent["note"]
+    accounts = in_spanish(restrict_years(_accounts(ctx, company, args.years), analysis["fiscal_years"]))
+    readings = [r.as_entry() for r in readings_for(ctx.store, company.company_id)]
+    asc606 = next((r for r in readings if r["event"] == "asc606"), None)
+    if asc606 is not None:  # the ASC 606 line of the tables says what the skill read
+        analysis["asc606"] = accounts["asc606"] = asc606
+    in_force = sorted(
+        [*_overrides_in_force(ctx, company, [*main_entry.facts, *interim]),
+         *(row for peer in peers for row in _overrides_in_force(ctx, peer.company, peer.facts))],
+        key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
+    documents = document_entries(ctx.store.documents(company.company_id))
+    made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
+    tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
+    run_path = None
     if args.run:
-        path = Path(args.run)
+        path = run_path = Path(args.run)
         path.parent.mkdir(parents=True, exist_ok=True)
         with locked(path):  # a `valor snapshot` at the same time must not lose its entry
             _guard_run_path(path, company)
+            kept = snapshots_of(path)
+            tables = with_sources(made, documents, kept)
             write_json(path, build_run(
                 company=company.name, ticker=company.ticker, company_id=company.company_id,
                 as_of=today.isoformat(),
@@ -675,11 +741,55 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
                         "lynch": args.lynch, "min_revenue_eur": format(minimum, "f")},
                 order=list(tables), tables=tables,
                 references=build_references(analysis, accounts, defensive, recent),
-                documents=document_entries(ctx.store.documents(company.company_id)),
-                snapshots=snapshots_of(path),
-                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}"))
-        out["run"] = str(path)
+                documents=documents, snapshots=kept,
+                engine=f"valor {__version__}; chart {ctx.chart.version}; mapping {ctx.mapping.version}",
+                judgements={"overrides": in_force, "restatements": restated_figures(accounts),
+                            "basis_readings": readings}))
+    out: dict[str, Any] = {"company": company.name, "order": list(tables), "tables": tables,
+                           "markdown": "\n\n".join(tables.values())}
+    if not recent["available"]:
+        out["latest_note"] = recent["note"]
+    if run_path is not None:
+        out["run"] = str(run_path)
+    if kept_params:
+        out["kept_from_run"] = kept_params
     _emit(out)
+
+
+# The choices of step 5 that a new `report-tables --run` over the same run keeps when they are not given
+# again: the peers, the window of a cyclical and its category (a value given is used, `--peers` alone
+# drops the peers).
+KEPT_PARAMS = ("peers", "fcf_window", "lynch")
+
+
+def _kept_params(args: argparse.Namespace, company: Company) -> dict[str, Any]:
+    """The choices the run file at ``--run`` already holds and this call does not give, set on ``args``
+    and returned, so the answer says what was kept. Without a run of this company, nothing is kept."""
+    if args.peers is None:
+        args.peers = []
+        omitted = ["peers"]
+    else:
+        omitted = []
+    omitted += [name for name in KEPT_PARAMS[1:] if getattr(args, name) is None]
+    if not args.run:
+        return {}
+    found = _guard_run_path(Path(args.run), company)
+    params = found.get("params") if found is not None else None
+    if not isinstance(params, dict):
+        return {}
+    kept = {}
+    for name in omitted:
+        value = params.get(name)
+        if value is None:
+            continue
+        if not (isinstance(value, list) and all(isinstance(v, str) for v in value) if name == "peers"
+                else isinstance(value, int) and not isinstance(value, bool) if name == "fcf_window"
+                else isinstance(value, str)):
+            raise CliError("run_file", f"{args.run}: its params.{name} is damaged ({value!r}): give "
+                                       f"--{name.replace('_', '-')} or use another path")
+        setattr(args, name, value)
+        kept[name] = value
+    return kept
 
 
 RETIRED_WHY = ("undone, but the stored figures keep the value it gave until the next `valor fetch`: "
@@ -701,17 +811,18 @@ def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -
             effect = {"figures": pending[o.id]["figures"], "effect": "removed", "why": RETIRED_WHY}
         else:
             continue
-        rows.append({"id": o.id, "key": o.key, "line": ctx.chart.line(o.line_item).label,
+        rows.append({"id": o.id, "company": company.name, "key": o.key, "line_item": o.line_item,
+                     "line": label_es(o.line_item, ctx.chart.line(o.line_item).label),
                      "from": str(o.from_period), "to": str(o.to_period), "semantic": o.semantic,
                      "reason": o.reason, **effect})
     return rows
 
 
-def _guard_run_path(path: Path, company: Company) -> None:
+def _guard_run_path(path: Path, company: Company) -> dict[str, Any] | None:
     """``--run`` writes ``<note>.json`` beside the note: a path that is not a ``.json`` is a mistake
     (it could be the note itself), and a file that is not JSON is somebody's text, never replaced. A
     JSON that is not a run of this engine (an old format) is written afresh; the run of another
-    company is somebody else's note."""
+    company is somebody else's note. Returns the run already there, if it is one of this company."""
     if path.suffix.lower() != ".json":
         raise CliError("usage", f"--run must be a .json file (the run file, beside the note), not "
                                 f"{path}: the note is not touched")
@@ -719,14 +830,15 @@ def _guard_run_path(path: Path, company: Company) -> None:
         found = read_json_file(path)
     except RunFileError as exc:
         if path.is_dir() or not path.exists():
-            return  # a folder is the write's own error; nothing at all is nothing to protect
+            return None  # a folder is the write's own error; nothing at all is nothing to protect
         raise CliError("run_file", f"{path} is not a valor run file (not readable JSON): it is not "
                                    "overwritten; use another path") from exc
     if not isinstance(found, dict) or found.get("format") != RUN_FORMAT:
-        return  # JSON of another format: this command writes it afresh
+        return None  # JSON of another format: this command writes it afresh
     if found.get("company_id") != company.company_id:
         raise CliError("run_of_another_company", f"{path} holds the run of {found.get('company_id')}, "
                                                  f"not of {company.company_id}: use another path")
+    return found
 
 
 # ---- the commands on files: the note and the run file, no store, no network -------------------
@@ -772,7 +884,8 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
         url = check_url(args.url)
         fetcher = CachedFetcher(config.cache_dir, user_agent=WEB_USER_AGENT, offline=config.offline)
         try:
-            got = fetcher.get(url, max_age_days=0)
+            with guarding(refuse_excluded):  # a redirect to an excluded host is refused too
+                got = fetcher.get(url, max_age_days=0)
         except SourceRefused as exc:
             raise SnapshotError(
                 "snapshot_refused", f"{url}: the site refused the request (HTTP 403 or 429); it cannot "
@@ -783,6 +896,8 @@ def cmd_snapshot(config: Config, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
     with locked(run_path):  # read again under the lock: a download takes a while
         registered = register(load_run(run_path), entry)
+        tables = with_sources(registered["tables"], registered.get("documents", []), registered["snapshots"])
+        registered = {**registered, "tables": tables, "order": list(tables)}
         write_json(run_path, registered)
     _emit({**next(s for s in registered["snapshots"] if s["id"] == entry["id"]), "run": str(run_path)})
 
@@ -895,6 +1010,69 @@ def cmd_check_pdf(config: Config | None, args: argparse.Namespace) -> None:
         raise CliError("pdf_check_failed", f"{len(result.findings)} problem(s) in the PDF; the first: "
                        f"{first.message}", check=str(saved), findings=[f.as_json() for f in result.findings])
     _emit({**result.as_json(), "check": str(saved)})
+
+
+def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
+    """The copy of the run the auditors work on: the note, the run with its stored texts, the check
+    result and, with ``--store``, a copy of the database. Never the configuration."""
+    try:
+        made = audit_copy(Path(args.note), Path(args.run), Path(args.out),
+                          Path(args.store) if args.store else None)
+    except AuditCopyError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    _emit(made)
+
+
+def cmd_pdf_pages(config: Config | None, args: argparse.Namespace) -> None:
+    """The pages of the report as PNG files and a contact sheet, for the visual review."""
+    try:
+        _emit(render_pages(Path(args.report), Path(args.out), dpi=args.dpi))
+    except PagesError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
+def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
+    """Whether the analysis can be delivered: what each step left, read back; every gap by code."""
+    note, run_path = Path(args.note), Path(args.run)
+    text = _read_text(note, "the note")
+    result = check_delivery(note, text, run_path, load_run(run_path))
+    if not result.ok:
+        raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
+                       f"first: {result.findings[0]['message']}", findings=result.findings)
+    _emit({"format": DELIVERY_FORMAT, "ok": True, "note": str(note), "run": str(run_path),
+           "notes": result.notes})
+
+
+def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
+    """Check the record of the interrogation (``<note>.interrogation.json``) against the note, the copy
+    the auditors read (``<note>.audited.md``) and the run, and write section 11 into the run as the table
+    ``interrogation``. Nothing is written if a rule is broken: the answer lists every problem (a field of
+    the wrong shape is the problem ``record_shape``; any other exception is an internal error, not hidden)."""
+    note, run_path = Path(args.note), Path(args.run)
+    text = _read_text(note, "the note")
+    saved = record_path(note)
+    try:
+        record = load_record(saved)
+    except RecordError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    kept = audited_path(note)
+    audited = _read_text(kept, "the audited note") if kept.exists() else None
+    if not run_path.is_file():
+        load_run(run_path)  # says why, without leaving a lock file behind
+    with locked(run_path):  # a `valor snapshot` at the same time must not lose its entry
+        run = load_run(run_path)
+        finals, problems = check_record(record, run, text, audited, saved.parent)
+        if problems:
+            raise CliError("interrogation_invalid", f"{len(problems)} problem(s) in the interrogation; the "
+                           f"first, at {problems[0].where}: {problems[0].message}",
+                           record=str(saved), problems=[p.as_dict() for p in problems])
+        tables = interrogation_tables(record, finals)
+        written = with_interrogation(run, tables, sha256_file(saved), finals)
+        write_json(run_path, written)
+    _emit({"ok": True, "record": str(saved), "run": str(run_path), "tables": list(tables),
+           **written["interrogation"],
+           "next": f"render-note {note} {run_path}, then check-note: the note carries "
+                   "{{valor-table:interrogation}} in its section 11"})
 
 
 def cmd_check_note(config: Config | None, args: argparse.Namespace) -> None:
@@ -1013,18 +1191,29 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_graham)
     s = sub.add_parser("report-tables", help="every table of the report as deterministic Markdown")
     s.add_argument("company")
-    s.add_argument("--peers", nargs="*", default=[],
+    s.add_argument("--peers", nargs="*", default=None,
                    help="companies already fetched (an option here; `valor compare` takes them "
-                        "as arguments)")
+                        "as arguments); with --run, the run's own when not given")
     s.add_argument("--years", type=_years, default=10)
-    s.add_argument("--fcf-window", type=int, help="as in `valor metrics`")
-    s.add_argument("--lynch", help="as in `valor metrics`")
+    s.add_argument("--fcf-window", type=int, help="as in `valor metrics`; with --run, the run's own when "
+                                                  "not given")
+    s.add_argument("--lynch", help="as in `valor metrics`; with --run, the run's own when not given")
     s.add_argument("--min-revenue-eur", default=format(MIN_REVENUE_EUR, "f"),
                    help="as in `valor graham`")
     s.add_argument("--run", metavar="PATH",
                    help="also write the run file (<note>.json) the note commands read: tables, "
                         "quotable figures and stored documents")
     s.set_defaults(func=cmd_report_tables)
+    s = sub.add_parser("basis-reading", help="record what a filing says of an accounting-basis change "
+                                             "(ASC 606), or `basis-reading remove <id>`")
+    s.add_argument("rest", nargs="+")
+    s.add_argument("--first-year", type=int, help="the first fiscal year on the new basis")
+    s.add_argument("--method", help="full_retrospective, modified_retrospective or not_material")
+    s.add_argument("--document", help="the stored filing it was read in (its accession)")
+    s.add_argument("--section", help="where in that filing (Item 8, Note 1...)")
+    s.add_argument("--quote", help="the passage that says it, as the filing prints it")
+    s.add_argument("--reason", help="why this reading")
+    s.set_defaults(func=cmd_basis_reading)
     s = sub.add_parser("status", help="which companies and years are already fetched")
     s.set_defaults(func=cmd_status)
     s = sub.add_parser("render-note", help="put the engine's figures and tables into a note")
@@ -1050,6 +1239,26 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("note", help="the rendered Markdown note")
     s.add_argument("run", help="the run file written by `report-tables --run`")
     s.set_defaults(func=cmd_check_note, on_files=True, no_config=True)
+    s = sub.add_parser("interrogation", help="check the record of the interrogation and write section 11 "
+                                             "into the run")
+    s.add_argument("note", help="the note; its record is <note>.interrogation.json beside it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_interrogation, on_files=True, no_config=True)
+    s = sub.add_parser("audit-copy", help="copy the note, the run and its sources for the auditors")
+    s.add_argument("note", help="the note, as check-note passed it")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.add_argument("--out", required=True, help="a new or empty folder for the copy")
+    s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands")
+    s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
+    s = sub.add_parser("pdf-pages", help="the pages of the report as PNG files, for the visual review")
+    s.add_argument("report", help="the PDF written by render-pdf")
+    s.add_argument("--out", required=True, help="a new or empty folder for the images")
+    s.add_argument("--dpi", type=int, default=PAGE_DPI, help=f"resolution (default {PAGE_DPI})")
+    s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
+    s = sub.add_parser("check-delivery", help="whether the analysis can be delivered: every step, read back")
+    s.add_argument("note", help="the final note")
+    s.add_argument("run", help="the run file written by `report-tables --run`")
+    s.set_defaults(func=cmd_check_delivery, on_files=True, no_config=True)
     return p
 
 

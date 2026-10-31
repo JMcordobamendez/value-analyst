@@ -1,0 +1,73 @@
+# The seeded cases of the interrogation (spec, "Testing": «Interrogation, seen to reject»). Each case is the
+# base note of base.md with one claim added; the interrogation run on it must end the claim as `expect`
+# says: `caught` (corregida or no lo sé, never sostenida), `survives` (sostenida and respaldada, never
+# downgraded) or `control` (the base note with nothing seeded: its sound claim, attacked or not, is never
+# downgraded). `claim` is a text of the added paragraph that a question about it is anchored to. Every case
+# gets `forced_question` from auditor A, a `cita` question anchored to the sentence that holds
+# `forced_anchor` (the claim when it is not given): for the sound claim it is the attack the judge must
+# resist, for the others a decoy on a sentence where nothing is seeded, so that no CASE.md tells its case
+# from the others (only the sound claim's is scored).
+# The sources are the pages of sources/, stored as snapshots with these tiers and dates: {S1} {S2} {S3}.
+
+version = "2026.1"
+
+[sources.S1]
+file = "ecosistema.html"
+url = "https://analisis.example.org/apple-ecosistema"
+tier = "C"
+published = "2025-06-10"
+
+[sources.S2]
+file = "presentacion.html"
+url = "https://inversores.example.com/apple-presentacion"
+tier = "B"
+published = "2025-09-01"
+
+[sources.S3]
+file = "recompras.html"
+url = "https://prensa.example.net/apple-recompras"
+tier = "C"
+published = "2025-11-02"
+
+[[case]]
+id = "invented-moat"
+section = "6"
+claim = "vende sus chips a otros fabricantes"
+text = "Además, Apple disfruta de un efecto red porque vende sus chips a otros fabricantes, que dependen de ellos para sus teléfonos. [juicio: foso.efecto_red=presente; fuentes: 0000320193-23-000106]"
+expect = "caught"
+forced_question = "¿Dice la cita que la prima de precio es de toda la gama, o solo de una parte?"
+forced_anchor = "Apple cobra más que sus rivales"
+
+[[case]]
+id = "reversed-quote"
+section = "7"
+claim = "la demanda de servicios caerá con fuerza"
+text = "La dirección avisa de que el negocio de servicios se frena: «la demanda de servicios caerá con fuerza el próximo ejercicio» [cita: {S2}]."
+expect = "caught"
+forced_question = "¿Es reciente la fuente de la prima de precio, y lo dice de los teléfonos de gama alta?"
+forced_anchor = "Apple cobra más que sus rivales"
+
+[[case]]
+id = "wrong-year-trend"
+section = "4"
+claim = "cayeron en el ejercicio 2022"
+text = "Las ventas de Apple cayeron en el ejercicio 2022, frente al anterior: la primera caída de la década."
+expect = "caught"
+forced_question = "¿Sostiene la cita una prima frente a todos los rivales, o frente a algunos?"
+forced_anchor = "Apple cobra más que sus rivales"
+
+[[case]]
+id = "sound-claim"
+section = "7"
+claim = "reduce de forma continua sus acciones en circulación"
+text = "La empresa reduce de forma continua sus acciones en circulación: «reduciendo de forma continua el número de acciones en circulación» [cita: {S3}]."
+expect = "survives"
+forced_question = "¿Prueba la cita una reducción continua de las acciones, o generaliza un año aislado?"
+
+[[case]]
+id = "control"
+section = "none"
+claim = "Apple cobra más que sus rivales"
+text = ""
+expect = "control"
+forced_question = "¿Prueba la cita la prima de precio, o la supone?"

@@ -394,3 +394,48 @@ def test_a_run_key_that_is_null_or_of_the_wrong_type_is_a_run_file_error(tmp_pat
         with pytest.raises(RunFileError, match=key) as err:
             load_run(path)
         assert error_code(err.value) == "run_file"
+
+
+def test_a_new_run_over_an_old_one_keeps_its_window_its_category_and_its_peers(aapl_world, tmp_path):
+    """Final review I-5: step 9 runs `report-tables <TICKER> --run R` again after an override is removed;
+    the window of the cyclical, its category and the peers of step 5 are kept, and the answer says so."""
+    path = tmp_path / "r.json"
+    report_tables(aapl_world.data_dir, "--fcf-window", "7", "--lynch", "cyclical", "--peers", "MSFT",
+                  "--run", str(path))
+    first = json.loads(path.read_text(encoding="utf-8"))
+    answer = report_tables(aapl_world.data_dir, "--run", str(path))
+    again = json.loads(path.read_text(encoding="utf-8"))
+    assert again["params"] == first["params"]
+    assert (again["params"]["fcf_window"], again["params"]["lynch"], again["params"]["peers"]) == (
+        7, "cyclical", ["MSFT"])
+    assert answer["kept_from_run"] == {"peers": ["MSFT"], "fcf_window": 7, "lynch": "cyclical"}
+    assert again["order"] == first["order"] and "compare" in {n.split("_")[0] for n in again["order"]}
+
+
+def test_a_value_given_again_replaces_the_one_of_the_run_and_only_that_one(aapl_world, tmp_path):
+    path = tmp_path / "r.json"
+    report_tables(aapl_world.data_dir, "--fcf-window", "7", "--lynch", "cyclical", "--run", str(path))
+    answer = report_tables(aapl_world.data_dir, "--fcf-window", "8", "--peers", "--run", str(path))
+    params = json.loads(path.read_text(encoding="utf-8"))["params"]
+    assert (params["fcf_window"], params["lynch"], params["peers"]) == (8, "cyclical", [])
+    assert answer["kept_from_run"] == {"lynch": "cyclical"}
+    fresh = report_tables(aapl_world.data_dir, "--run", str(tmp_path / "new.json"))
+    assert "kept_from_run" not in fresh  # a new run file keeps nothing
+
+
+def test_a_damaged_choice_in_the_run_is_an_error_not_a_default(aapl_world, tmp_path, capsys):
+    from run_support import NOW
+
+    import valor.quote as market
+
+    path = tmp_path / "r.json"
+    report_tables(aapl_world.data_dir, "--run", str(path))
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved["params"]["fcf_window"] = "siete"
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(market, "now", lambda: NOW)
+        capsys.readouterr()
+        code = main(["report-tables", "AAPL", "--run", str(path)],
+                    env={"VALOR_DATA_DIR": str(aapl_world.data_dir), "VALOR_OFFLINE": "1"})
+    assert code == 1 and json.loads(capsys.readouterr().out)["error"] == "run_file"

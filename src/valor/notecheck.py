@@ -26,7 +26,9 @@ The rules, numbered as the spec numbers them:
    document or snapshot of the run (``citations``);
 4. ``[externa, no verificada: <URL>]`` covers the numbers of its sentence, and is counted;
 5. dates, page numbers, the numbers of the template and bare years need no source;
-6. anything else fails.
+6. anything else fails;
+7. a judgement marker ``[juicio: <key>=<value>; fuentes: ...]`` names sources of the run whose tiers
+   allow what it states (``judgements``; Plan 4).
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ from valor.citations import (
     split_cita,
     verify,
 )
+from valor.judgements import check as check_judgements
 from valor.notes import ANCHOR
 from valor.printview import View, numeric, printed_view
 from valor.references import CURRENT
@@ -318,11 +321,13 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
     result = CheckResult(note_hash(text), engine=run.get("engine", ""), as_of=run.get("as_of", ""))
     live = _Text(text)
     counts = {"anchors": 0, "tables": 0, "citations": 0, "citations_verified": 0, "external_markers": 0,
-              "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0}
+              "numbers_allowed_by_pattern": 0, "years": 0, "numbers_in_external": 0, "uncited": 0,
+              "judgements": 0}
     _placeholders(live, result)
     _tables(live, run, result, counts)
     _anchors(live, run, result, counts)
     _citations(live, run, result, counts)
+    _judgements(live, run, result, counts)
     markers = _externals(live, run, result, counts)
     if live.unclosed is not None:
         result.findings.append(Finding(6, "comment_unterminated", live.line_of(live.unclosed), "<!--",
@@ -347,6 +352,7 @@ def check_note(text: str, run: dict[str, Any]) -> CheckResult:
                                            "link's address or title): write it in the text"))
     _printing(view, live, result)
     _scan(view, live, run, result, counts, clauses)
+    _number_words(live, result, counts, clauses)
     result.counts = counts
     result.printed = view.numbers()
     result.findings.sort(key=lambda f: (f.line, f.rule))
@@ -411,6 +417,32 @@ def _printing(view: View, live: _Text, result: CheckResult) -> None:
                 f"{marker.written}: number the list from 1, or write the number in the text"))
 
 
+# A magnitude written in words is a figure too (final review I-2): Spanish number words followed by a unit
+# (per cent, points, a currency, «veces») or a scale with a number before it («mil millones», «un millón»).
+# A closed list; a counting word alone («tres auditores», «millones de clientes») stays free.
+_CARDINAL = (r"uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince"
+             r"|diecis[eé]is|diecisiete|dieciocho|diecinueve|veinte|veinti[a-zé]+|treinta|cuarenta|cincuenta"
+             r"|sesenta|setenta|ochenta|noventa|cien|ciento|(?:dos|tres|cuatro|seis|sete|ocho|nove)cient[oa]s"
+             r"|quinient[oa]s|miles|cientos|centenares|decenas|medio|media")
+_SCALE = r"mil|mill[oó]n|millones|bill[oó]n|billones|millardos?"
+_GAP = r"[\s*_]+"  # a space, or the emphasis around a word: «**cuarenta** por ciento» prints as words
+_WORD = rf"(?:{_CARDINAL}|{_SCALE}|un(?=\s+(?:{_SCALE})\b))"
+NUMBER_WORDS = re.compile(
+    rf"(?i)(?<!\w)(?P<number>{_WORD}(?:(?:{_GAP}y{_GAP}|{_GAP}de{_GAP}|{_GAP}){_WORD})*)"
+    rf"(?P<unit>{_GAP}?%|{_GAP}(?:de{_GAP})?(?:por\s+cien(?:to)?|puntos?\s+porcentuales|d[oó]lares|euros|libras"
+    r"|yenes|francos|veces)(?!\w))?(?!\w)")
+# The scale words after a number in digits or an anchored figure are part of that figure («1,2 mil
+# millones»): the figure is read, or failed, on its own.
+SCALED = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "<!--/valor-->")
+_SCALE_WORD = re.compile(rf"(?i)^(?:{_SCALE})$")
+
+
+def _magnitude(m: re.Match[str]) -> bool:
+    """Whether a run of number words is a figure: it has a unit, or a scale with a number before it."""
+    words = [w for w in re.split(_GAP, m["number"]) if w.lower() not in ("y", "de")]
+    return bool(m["unit"]) or len(words) > 1 and any(_SCALE_WORD.match(w) for w in words)
+
+
 YEAR_HINT = ("; if it is a year, follow it with a comma, a full stop or a word like «de», «y», «en» "
              "(see tokens.FOLLOWERS)")
 
@@ -458,6 +490,26 @@ def _scan(view: View, live: _Text, run: dict[str, Any], result: CheckResult, cou
                 message += YEAR_HINT
         counts["uncited"] += 1
         result.findings.append(Finding(6, "uncited_number", line, token.text, message))
+
+
+def _number_words(live: _Text, result: CheckResult, counts: dict[str, int],
+                  clauses: list[tuple[int, int]]) -> None:
+    """Rule 6: a magnitude written in words (``NUMBER_WORDS``) in what no claim took: the tables, the
+    anchors, the quotations with their citations and the markers are blanked already, a comment is not
+    printed, and the sentence of an external marker is covered."""
+    covered = _Spans(clauses)
+    for m in NUMBER_WORDS.finditer(live.live()):
+        before = live.original[:m.start()].rstrip(" ")
+        if not _magnitude(m) or live.in_comment(m.start()) or before.endswith(SCALED):
+            continue  # a counting word, a comment, or the scale of a figure written before it
+        if covered.holds(m.start(), m.end()):
+            counts["numbers_in_external"] += 1
+            continue
+        counts["uncited"] += 1
+        result.findings.append(Finding(
+            6, "number_in_words", live.line_of(m.start()), m[0], "a figure written in words is still a "
+            "figure: write it as {{valor:<id>:<FY>}}, cite it with [cita: <documento>, <lugar>] after its "
+            "quotation, or mark it [externa, no verificada: <URL>]; or leave it out"))
 
 
 def _prints_digits(c: str) -> bool:
@@ -658,6 +710,25 @@ def _citations(live: _Text, run: dict[str, Any], result: CheckResult, counts: di
         if visible(m.start()) and m.start() not in judged and len(re.findall(r"\w+", m[0])) >= QUOTE_WORDS:
             report("quote_without_citation", m.start(), m[0],
                    "a quotation of five words or more needs its [cita: <documento>, <lugar>]")
+
+
+def _judgements(live: _Text, run: dict[str, Any], result: CheckResult, counts: dict[str, int]) -> None:
+    """Rule 7: each judgement marker the reader sees, with the tiers of its sources (``judgements``);
+    a marker is blanked, so the digits of the ids it names are not figures."""
+    markers, problems = check_judgements(live.original, run, lambda at: not live.in_comment(at))
+    for problem in problems:
+        result.findings.append(Finding(7, problem.code, live.line_of(problem.at), problem.token,
+                                       problem.message))
+    for marker in markers:
+        counts["judgements"] += 1
+        live.blank(marker.start, marker.end)
+    for problem in problems:
+        if problem.code == "judgement_malformed":  # its numbers are reported once, as the marker's
+            end = live.original.find("]", problem.at)
+            line_end = live.original.find("\n", problem.at)
+            stop = end + 1 if end != -1 and (line_end == -1 or end < line_end) else (
+                line_end if line_end != -1 else len(live.original))
+            live.blank(problem.at, stop)
 
 
 def _addresses(snapshot: dict[str, Any]) -> list[Any]:

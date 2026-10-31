@@ -23,6 +23,20 @@ LEGEND = {
     NO_VALUE: "no value (the reason is in `valor gaps`)",
 }
 
+# The same legend in Spanish, as the PDF report prints it on its summary page (the report is in Spanish;
+# ``valor accounts --table`` keeps the English one). Same keys, same order.
+LEGEND_ES = {
+    "✓": "XBRL oficial", "✓!": "oficial, su estado no cumple una identidad contable",
+    "Q": "dato de mercado (una cotización, un tipo de cambio o una cifra calculada con ellos)",
+    "E": "estimación", "J": "juicio (override o mapeo por criterio)",
+    "R": "reexpresada por un informe posterior", "G": "puerta de minoritarios sin comprobar",
+    "S": "base por acción de una reexpresión desconocida",
+    "N": "no vuelta a informar, con los conceptos de esta línea, por el último informe que presenta "
+         "el año: puede estar ahora dentro de otra línea o con otro concepto",
+    "M": "media a caballo de un cambio de base contable (el saldo inicial está en la base anterior)",
+    NO_VALUE: "sin valor (el motivo, en la nota al pie)",
+}
+
 
 def _basis_unknown(fact: Fact) -> bool:
     """A restatement whose original (or an intermediate value) sits in a split's bracket: its

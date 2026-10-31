@@ -1,0 +1,78 @@
+# Writing the note
+
+The note is in Spanish, has no length limit and must not be kept short: only the summary is bound to
+two pages. Depth, sources and the reasoning behind each judgement come before brevity; what is cut is
+padding and repetition, never evidence, counter-arguments or gaps.
+
+## Figures
+
+- An engine figure is a reference: `{{valor:line.revenue:2023}}`, `{{valor:metric.roic:2023}}`,
+  `{{valor:avg.roce.last5}}`, `{{valor:market.per}}`, `{{valor:graham.passed}}`. The ids are in the
+  references of the run file; `valor render-note` writes the figure, its unit and its mark. Never
+  type a sign before it: the engine writes the sign (`valor check-note` answers `anchor_signed`).
+- A figure written in words is a figure: «el cuarenta y cuatro por ciento», «cincuenta mil millones de
+  dólares», «veinte veces» are typed figures, as forbidden as their digits. `valor check-note` refuses a
+  number word followed by a unit or a scale (`number_in_words`: «por ciento», «puntos porcentuales»,
+  «dólares», «euros», «veces», «mil millones», «un millón»), outside quotations, tables and the sentence of
+  an external marker. It is written as a reference, as a quotation with its citation, or as an external
+  figure, or it is left out. Counting words stay free («tres auditores», «dos clases de acciones»), and the
+  list is closed: a magnitude in other words («la mitad de sus ventas») is as forbidden.
+- A figure without a value is said in words («el ROIC de 2016 no se puede calcular: falta el balance
+  de 2015»), never as a reference (`valor render-note` answers `reference_without_value`). The summary says plainly when its key
+  figures are «—» (the interest cover, a ten-year CAGR without ten years).
+- A sentence that carries an engine figure and is the anchor of an interrogation question is copied
+  with the `<!--valor:...-->` and `<!--/valor-->` comments that `render-note` leaves around each figure, exactly as it
+  stands in the rendered note: an anchor typed without them is not found (`valor interrogation` answers `anchor_not_in_note`). Copy
+  it from the rendered note, never from memory.
+- A trend without a number («los márgenes mejoran») points to a row of an engine table or carries a
+  judgement marker. A trend is the easiest place for the wrong year: check it against the table.
+  No checker enforces this: «los márgenes mejoran cada año» passes `check-note` and `check-delivery`.
+  The interrogation enforces it (the auditors ask, the judge rules), so a green check does not mean
+  the trend is backed.
+- Tables are the engine's: `{{valor-table:<name>}}`, alone on its line. A table the engine cut into
+  parts is named by its base (`accounts_bs`). Never a table typed by hand, not even without figures.
+
+## No recommendation, no price target
+
+The note never recommends buying, selling or holding and never gives a target price, in the summary or
+anywhere else. `valor check-delivery` refuses a closed list of phrases (finding verdict_in_note: «recomiendo
+comprar», «precio objetivo», «buy rating», «price target», «está infravalorada», «oportunidad de compra», a
+margin of safety offered («cotiza con un margen de seguridad», «hay margen de seguridad»)...; not in quotations and not in the line
+«Sin precio objetivo ni veredicto»). The list is not a license: a verdict in other words is as
+forbidden as one in these.
+
+With `no_lo_se` the `; fuentes:` of a marker may be left empty (`[juicio: foso=no_lo_se]`), except in a `voz.*` marker, which always needs its sample and its two sites.
+
+## Quotations
+
+`«texto literal» [cita: <id>, <lugar>]`, five words at least, copied from the stored text, never
+paraphrased inside the guillemets. An ellipsis joins pieces of one passage (three words each at
+least). A quotation cut so that it says something the passage does not is the worst error a note can
+have: quote the whole clause, negations included.
+
+## What `check-note` cannot see, and you check before the interrogation
+
+1. A bare four-digit number passes as a year («hay 2000 en total» would pass; «2000 empleados» is
+   refused only because of the unit that follows): write a number that is not a year as a reference,
+   as a quotation with its citation, or with `[externa, no verificada: <URL>]`; otherwise leave it out.
+2. A page number is not bounded by the length of the document: check every `p. N` you wrote.
+3. A name with digits is refused as a number (`ROCE45`, `top-10`): only the closed names of the engine
+   (`Q4`, `H1`, `FY23`, `10-K`) and labels such as «Item 1A» are free. Name the rest without its digits
+   (the ROCE, with its reference).
+4. The fixed numbers of the template («de 7 criterios», «5 fuentes», «15 puntos de Fisher», «10 años»
+   in a heading) are free only in those phrases: do not reuse them for counts of your own.
+5. A URL is never bare: write `[texto](URL)` (its digits are not checked, and a long one runs off the
+   page). `valor check-delivery` refuses bare URLs (`bare_url`).
+6. Write characters, not HTML entities (`&` not `&amp;`).
+7. An ordered list is numbered `1.`, `2.`, `3.`, as the PDF prints it (`1)` and `2)` pass `check-note`
+   and the PDF would number them differently).
+8. When `valor report-tables` gave `latest_note` (no interim report after the last annual one), the section «Último
+   periodo» says it in one line.
+
+## The summary (section «Resumen», at most two pages)
+
+Company, ticker and date; the key-figures table; the Lynch category; Graham criteria passed out of
+seven; the moat conclusion and its confidence; one line per auditor's contrary thesis; the latest
+period in two or three lines; the three most important items of «Lo que no sé»; and the line «Sin
+precio objetivo ni veredicto: la decisión es tuya». If it does not fit in two pages, shorten the
+summary, never the font.

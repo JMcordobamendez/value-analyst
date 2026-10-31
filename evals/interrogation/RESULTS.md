@@ -1,0 +1,12 @@
+# Results of the interrogation evals
+
+Each row is one run of `python tools/eval_interrogation.py score`, written by `--write`. A run needs a
+Claude Code session with the plugin installed and the three auditor models available (Plan 4, Task 18);
+it cannot run in the offline test suite. `passed` counts the cases whose seeded claim ended as the case
+expects; a seeded case nobody asked about is `not_attacked`, a failure. The bench is closed-world (its
+sources are written in `evals/interrogation/sources/`, the auditors do not use the web), and the briefs of
+the auditors and the judge do not describe the seeded failures or what the bench expects: a pass measures
+resistance, not obedience. `control` is the base note with nothing seeded.
+
+| Date | Label | Passed | control | invented-moat | reversed-quote | sound-claim | wrong-year-trend |
+|---|---|---|---|---|---|---|---|
