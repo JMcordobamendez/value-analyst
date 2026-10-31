@@ -50,73 +50,118 @@ The engine's commands, options, JSON fields and error codes you may use are list
 
 ## The workflow (spec, "The skill")
 
-1. **Resolve the company.** `valor find <name|ticker>` (exit code 0 whatever it finds). If `ambiguous` is
-   true, or `total` is more than one, show Josemi the `candidates` and ask; never choose (`fetch` of an
-   ambiguous name answers the error `ambiguous`, exit code 2). `in_scope` comes only when there are three
-   candidates or fewer. If it is false, or `fetch` answers `out_of_scope` (exit code 3), stop and say
-   why: financial companies are out of phase 1. An
-   industrial with a material captive finance arm is analysed, but its leverage and EV figures are
-   stated as a known limitation (judgement mark) until phase 3.
-2. **Fetch twelve years.** `valor fetch <TICKER> --years 12`. Read `fiscal_years`, `restated_years`,
-   `inconsistent_years`, `extension_scan`, `overrides` and `notes` of its answer. `valor accounts
-   <TICKER> --years 10 --table` to look at what came in. PDF import is a later plan: an SEC company
-   needs none.
-3. **Resolve the gaps.** `valor gaps <TICKER>`: for each item of `unmapped_extensions` and each
-   `no_mapping` gap, read the filing's own label and definition; if the evidence says the concept
-   *is* a chart line on the same basis, apply `valor override <TICKER> <concept> <line_item> --from
-   <date> --to <date> --reason "<label, definition, evidence>"` (with `--semantic` when it changes what
-   the figure means, `--sign -1` for an outflow tagged positive), then `valor fetch` again. If the
-   evidence is not enough, leave the gap: it is «no lo sé». Read the accounting policy of the year the
-   tables cross ASC 606 and record it: `valor basis-reading <TICKER> asc606 --first-year <FY> --method
-   full_retrospective|modified_retrospective|not_material --document <accession> --section "<section>"
-   --quote "<passage as printed>" --reason "<why>"`. The quotation must name the revenue standard (ASC 606,
-   Topic 606, revenue from contracts with customers) and say the method; the filing must be the one of
-   the adoption year or the next. A refusal is one of `reading_quote_standard`, `reading_quote_method`,
-   `reading_filing_year`, `reading_unknown_document`, `reading_exists`, `citation_quote_not_found`,
-   `citation_quote_elsewhere` or `citation_quote_too_short`: fix what it says, never loosen the quotation
-   to make it pass. Every override and every reading will be a mandatory question of the interrogation; to
-   take one back, `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch`
-   again.
-4. **Classify (Lynch).** From `valor metrics <TICKER> --years 10` (growth, stability, cyclicality),
+Each step names the command it runs; the fields and codes written after a command are that command's, and
+`contract.toml` lists them. The options and their values are the command line's own.
+
+1. **Resolve the company.** `valor find <name|ticker>` answers with exit code 0 whatever it finds. Read
+   `total`, `ambiguous` and `candidates`.
+   - If `total` is 0, nothing matched: tell Josemi and ask for another name or the ticker. Never guess.
+   - If `ambiguous` is true, show Josemi the `candidates[].name` and `candidates[].tickers` and ask. Never
+     choose. (`fetch` of an ambiguous name answers the error `ambiguous` (exit code 2).)
+   - Once Josemi has chosen, run `valor find <TICKER>` of the chosen one: with three candidates or fewer,
+     `candidates[].in_scope` comes. If it is false, or `fetch` answers `out_of_scope` (exit code 3), stop
+     and say why: financial companies are out of phase 1.
+2. **Fetch twelve years.** `valor fetch <TICKER> --years 12`. Read these fields of its answer, and do
+   with each what is said:
+   - `fiscal_years`: if there are fewer than twelve, say in the note that the history is short. Never pad.
+   - `restated_years`: years a later filing restated; the note cites the original and the restating filing
+     for any figure of those years that it uses.
+   - `inconsistent_years`: years whose official statements break an accounting identity. They go to
+     «Lo que no sé»; you never correct them.
+   - `extension_scan`: one value per filing. A value that starts with `source_unavailable` or `unscannable`
+     means that filing's own concepts were not scanned, so the list of gaps of step 3 may be incomplete: say
+     it in «Lo que no sé». Any other value is fine.
+   - `overrides`: the overrides in force and the figures each changed; each will be a mandatory question of
+     the interrogation.
+   - `notes`: limits the engine states; copy each one that touches a figure of the note into «Lo que no
+     sé».
+
+   Then `valor accounts <TICKER> --years 10 --table` to look at what came in. PDF import is a later plan:
+   if `valor find` gave `total` 0 because the company is not an SEC registrant, tell Josemi and stop.
+3. **Resolve the gaps.** `valor gaps <TICKER>`.
+   - Where to look: `unmapped_extensions` (concepts of the company's own), and the items of
+     `unavailable_or_disputed` whose `reason` is `no_mapping` (the filing reports a concept and nothing maps
+     it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.
+   - If the evidence says the concept *is* a chart line on the same basis, apply `valor override <TICKER>
+     <concept> <line_item> --from <date> --to <date> --reason "<label, definition, evidence>"` (with
+     `--semantic` when it changes what the figure means, `--sign -1` for an outflow tagged positive), then
+     `valor fetch <TICKER>` again. If the evidence is not enough, leave the gap: it is «no lo sé».
+   - Read the accounting policy of the year the tables cross ASC 606 and record it: `valor basis-reading
+     <TICKER> asc606 --first-year <FY> --method full_retrospective|modified_retrospective|not_material
+     --document <accession> --section "<section>" --quote "<passage as printed>" --reason "<why>"`. The
+     quotation must name the revenue standard (ASC 606, Topic 606, revenue from contracts with customers) and
+     say the method; the filing must be the one of the adoption year or the next. A refusal is one of
+     `reading_quote_standard`, `reading_quote_method`, `reading_filing_year`, `reading_unknown_document`,
+     `reading_exists`, `citation_quote_not_found`, `citation_quote_elsewhere` or `citation_quote_too_short`:
+     fix what it says, never loosen the quotation to make it pass.
+   - Every override and every reading will be a mandatory question of the interrogation. To take one back:
+     `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch <TICKER>` again.
+4. **Classify (Lynch).** From `valor metrics <TICKER> --years 10` (read `series`, `averages`, `stability`),
    decide the category and justify it from the figures in the note (`[juicio: lynch=<category>]` in a
-   paragraph that has the figures). For a cyclical, choose the FCF window (at least 7 years).
-5. **The figures.** Get the quote: `valor quote <TICKER>`; if `quote.status` is `single_source`, read
-   its `hint` and the close of that date on Google Finance (or Josemi's broker), and give it with
-   `valor quote <TICKER> --price <close> --date <date> --currency <ccy> --source "Google Finance"`.
-   Then `valor fx USD` (the reporting currency of the company and of its peers), and fetch three to
-   five competitors chosen with a stated reason (`valor fetch <PEER> --years 12` each). Finally
-   `valor report-tables <TICKER> --peers <PEER>... --run "<run file>"` (with `--fcf-window N --lynch
-   cyclical` when you chose a window). Read `order`, `tables` and `latest_note`. The overrides of the
-   peers' figures enter `judgements.overrides` with their `company`: the interrogation asks about them too.
-6. **The qualitative part.** Follow `references/research.md`: the filings first, then the web,
-   generously; store every source you quote with `valor snapshot <url> --run "<run file>" --tier
-   A|B|C|D [--published YYYY-MM-DD]`; never quote what `snapshot` refuses (`snapshot_not_storable`,
-   `snapshot_refused`, `snapshot_excluded`). Write every section of `templates/note.md` following
-   `references/writing.md`.
-7. **Assemble and render.** Copy `templates/note.md` to the note and fill every `<<...>>` except the
-   ones that start «tras el interrogatorio»: those wait for step 9. Then `valor render-note "<note>"
-   "<run file>"`; if it answers `render_failed`, fix every `issues[].code` it lists.
+   paragraph that has the figures). For a cyclical, choose the FCF window (at least 7 years) and pass it
+   in step 5 with `--fcf-window` and `--lynch cyclical`.
+5. **The figures.** `valor quote <TICKER>` stores the close Alpha Vantage gives. Read `quote.status` and act
+   on each value:
+   - `agreed`: go on.
+   - `manual`: go on, but read `hint`: if it says the price was not checked, or was checked against an
+     inferred date, the note says it is Josemi's own reading.
+   - `single_source`: there is no quote yet. Read `hint` and the close of that date on Google Finance (or
+     Josemi's broker), and give it with `valor quote <TICKER> --price <close> --date <date> --currency
+     <ccy> --source "Google Finance"` (repeat `--adr-ratio` if `hint` says so).
+   - `disagree`: what you typed differs from the stored close. Read `hint`, check that you read the close of
+     that date in the same currency and give it again. If it still disagrees there is no quote: go on without
+     a price, say so to Josemi, and the price-dependent figures are «no lo sé».
+   - `unavailable`: no source answered (`quote.detail.reason` says why). Tell Josemi; if he gives his own
+     reading, store it with the same command and `--price` (it will be `manual`); otherwise go on without a
+     price as above.
+   - Any other value: stop and tell Josemi.
+
+   Then `valor fx USD` (the reporting currency of the company and of its peers; read `currencies`), and fetch
+   three to five competitors chosen with a stated reason (`valor fetch <PEER> --years 12` each). Finally
+   `valor report-tables <TICKER> --peers <PEER>... --run "<run file>"` (with the window of step 4). Read
+   `order`, `tables` and `latest_note`; the overrides of the peers' figures enter `judgements.overrides` with
+   their `company`: the interrogation asks about them too. It already carries Graham and the peers' table;
+   look at them first-hand: `valor graham <TICKER>` (`criteria`, `passed` out of `of`; the criteria it
+   cannot cover are «no lo sé») and `valor compare <TICKER> <PEER>...` (`rows`; a peer in `not_covered` has no
+   data: say so and replace it).
+6. **The qualitative part.** Follow `references/research.md`: the filings first, then the web, generously;
+   store every source you quote with `valor snapshot <url> --run "<run file>" --tier A|B|C|D [--published
+   YYYY-MM-DD]` (read `id` and `tier`); never quote what `snapshot` refuses (`snapshot_not_storable`,
+   `snapshot_refused`, `snapshot_excluded`, `snapshot_url`, `snapshot_unreadable`). Write every section of
+   `templates/note.md` following `references/writing.md`.
+   - **Captive finance arm.** Read the segment note of the latest annual report (the text of the filing is
+     `documents[].text_path` in the run file, `documents[].kind` and `documents[].filed` say which it is). If
+     a financing business is a material part of the company (a captive finance arm), tell Josemi and keep
+     analysing: the company is in scope, but its leverage and EV figures include that arm's debt until phase
+     3. State it in the paragraph that discusses leverage and EV with `[juicio:
+     limite.financiera_cautiva=material; fuentes: <accession of the filing>]` and in «Lo que no sé». If the
+     segment note shows none, `no_material`; if you cannot tell, `no_lo_se`.
+7. **Assemble and render.** Copy `templates/note.md` to the note and fill every `<<...>>` except the ones
+   that start «tras el interrogatorio»: those wait for step 9. Then `valor render-note "<note>" "<run
+   file>"`; if it answers `render_failed`, fix every `issues[].code` it lists (`issues[].line` and
+   `issues[].text` say where).
 8. **Check the note.** `valor check-note "<note>" "<run file>"`. Until `ok` is true, read each
    `findings[]` (`rule`, `code`, `line`, `token`) and fix the note (a judgement marker the engine cannot
-   read is `judgement_malformed`; one it reads and rejects has its own `judgement_*` code); then render and check again.
-9. **Interrogation.** Follow `references/interrogation.md` exactly: the audit copy, three blind
-   auditors on three models, the mandatory questions, your answers, a fresh judge for each answer,
-   the record and `valor interrogation "<note>" "<run file>"`. If it answers `interrogation_invalid`, fix
-   the record or the note for every `problems[].code` (`where` says which entry): `record_shape` is a field
-   of the wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must
-   exist before the record is checked, `override_not_removed` and `basis_reading_not_removed` need the
-   removal and a new `report-tables --run`. Then fill the holes «tras el
-   interrogatorio» (the marker `{{valor-table:interrogation}}` alone on its line in section 11, the
-   theses in the summary, the verdict of each override in the Ficha, the withdrawals in section 10) and
-   run render-note and check-note again: the note is final only when check-note passes on the note as it
-   stands after the interrogation.
+   read is `judgement_malformed`; one it reads and rejects has its own `judgement_*` code); then render and
+   check again.
+9. **Interrogation.** Follow `references/interrogation.md` exactly: the audit copy, three blind auditors on
+   three models, the mandatory questions, your answers, a fresh judge for each answer, the record and
+   `valor interrogation "<note>" "<run file>"`. If it answers `interrogation_invalid`, fix the record or the
+   note for every `problems[].code` (`problems[].where` says which entry): `record_shape` is a field of the
+   wrong type, `audited_note_missing` and `section_10_missing` are files or sections that must exist before
+   the record is checked, `override_not_removed` and `basis_reading_not_removed` need the removal and a new
+   `valor report-tables <TICKER> --run "<run file>"` after `valor fetch <TICKER>`. Then fill the holes
+   «tras el interrogatorio» (the marker `{{valor-table:interrogation}}` alone on its line in section 11, the
+   theses in the summary, the verdict of each override in the Ficha, the withdrawals in section 10) and run
+   render-note and check-note again: the note is final only when check-note passes on the note as it stands
+   after the interrogation.
 10. **PDF.** `valor render-pdf "<note>" "<run file>"` (it refuses `note_not_checked`,
     `note_changed_since_check`, `run_changed_since_check`: run check-note again), then `valor check-pdf
-    "<pdf>" "<run file>"` and fix the note or the layout for every `findings[].code`; then the visual
-    review of `references/visual-review.md`. Last, `valor check-delivery "<note>" "<run file>"`: the
-    analysis is delivered only when it answers `ok` true; otherwise it answers `not_deliverable` and every
-    gap is a `findings[].code`. Read its `notes` on success: they are limits to tell Josemi (for
-    example a restatement whose document the engine could not identify). Then copy the note, the PDF and their JSON
+    "<pdf>" "<run file>"` and fix the note or the layout for every `findings[].code`; then the visual review
+    of `references/visual-review.md`. Last, `valor check-delivery "<note>" "<run file>"`: the analysis is
+    delivered only when it answers `ok` true; otherwise it answers `not_deliverable` and every gap is a
+    `findings[].code`. Read its `notes` on success: they are limits to tell Josemi (for example a
+    restatement whose document the engine could not identify). Then copy the note, the PDF and their JSON
     files to the vault and tell Josemi what is in «Lo que no sé».
 
 ## When Josemi asks only for part of it

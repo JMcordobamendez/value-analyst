@@ -4,6 +4,7 @@ the real answers on the frozen data of Apple and in the codes the source defines
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import hashlib
 import io
@@ -30,6 +31,7 @@ SKILL = PLUGIN / "skills" / "value-analyst"
 CONTRACT = tomllib.loads((SKILL / "contract.toml").read_text(encoding="utf-8"))
 CODE_SPAN = re.compile(r"`([^`]+)`|^ {4,}(valor [^\n]+)$", re.M)  # inline code, or an indented code line
 COMMAND = re.compile(r"(?:^|\s)valor ([a-z][a-z-]*)")
+HEADING = re.compile(r"^#{1,6} ", re.M)
 OPTION = re.compile(r"(?<![\w-])(--[a-z][a-z-]*)")
 SOURCE = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src" / "valor").rglob("*.py"))
 
@@ -43,6 +45,35 @@ def parsers() -> dict[str, set[str]]:
     sub = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
     return {name: {o for action in parser._actions for o in action.option_strings}
             for name, parser in sub.choices.items()}
+
+
+def spans(text: str):
+    """``(offset, span)`` for each code span of a file, in order."""
+    return [(m.start(), (m[1] or m[2]).strip()) for m in CODE_SPAN.finditer(text)]
+
+
+def events() -> list[tuple[str, str | None, str, str]]:
+    """``(file, owner, kind, text)`` for each code span of the skill, in order. The owner of a span is the
+    command named last (a span ``valor <command> ...`` or the bare name of a command) since the last heading:
+    the fields and codes written after it are that command's. ``kind`` is ``command`` (a span that runs one),
+    ``option`` (a flag with its value, if any) or ``word`` (a field, a code, a status, a one-word field)."""
+    found = []
+    for path in skill_files():
+        text = path.read_text(encoding="utf-8")
+        owner, section = None, -1
+        for at, span in spans(text):
+            if len(HEADING.findall(text, 0, at)) != section:
+                owner, section = None, len(HEADING.findall(text, 0, at))
+            if run := re.match(r"valor ([a-z][a-z-]*)", span):
+                owner = run[1]
+                found.append((path.name, owner, "command", span))
+            elif span in CONTRACT["commands"]:
+                owner = span
+            elif span.startswith("--"):
+                found.append((path.name, owner, "option", span))
+            elif FIELD.fullmatch(span) and not span.endswith(FILE_SUFFIXES):
+                found.append((path.name, owner, "word", span.replace("[]", "")))
+    return found
 
 
 def mentions() -> list[tuple[str, str, set[str]]]:
@@ -60,15 +91,21 @@ def mentions() -> list[tuple[str, str, set[str]]]:
 def test_the_skill_names_commands_and_every_command_of_the_contract_exists():
     assert len(mentions()) > 20
     real = parsers()
-    for name, entry in CONTRACT["commands"].items():
+    for name in CONTRACT["commands"]:
         assert name in real, name
-        assert set(entry["options"]) <= real[name], (name, set(entry["options"]) - real[name])
 
 
 def test_every_command_and_option_the_skill_names_exists():
+    """The options are the parser's own (``build_parser``), not a list kept by hand, and a flag written
+    alone after a command (``--semantic`` when ...) is that command's."""
+    real = parsers()
     for where, command, options in mentions():
         assert command in CONTRACT["commands"], (where, command)
-        assert options <= set(CONTRACT["commands"][command]["options"]), (where, command, options)
+        assert options <= real[command], (where, command, options - real[command])
+    alone = [(w, o, t) for w, o, k, t in events() if k == "option" and o is not None]
+    assert len(alone) > 1
+    for where, owner, text in alone:
+        assert set(OPTION.findall(text)) <= real[owner], (where, owner, text)
 
 
 def source_of(modules: list[str]) -> str:
@@ -88,6 +125,63 @@ def test_every_code_the_contract_names_is_defined_by_the_modules_it_names():
         missing = sorted(c for c in codes if f'"{c}"' not in text)
         assert not missing, (where, missing)
     assert all(g["modules"] and g["codes"] for g in CONTRACT["findings"].values())
+
+
+FINDING = re.compile(
+    r"(?:\bFinding\(\s*\d+\s*,\s*|\bProblem\(\s*|\bproblem\(\s*|\bPdfFinding\(\s*|\bRefError\(\s*"
+    r"|\.add\(\s*|\bRenderIssue\([^\"\n)]*?)\"([a-z][a-z0-9_]*)\"")
+RAISED = re.compile(r"\b(?:ReadingError|SnapshotError|AuditCopyError|PagesError|RecordError|PdfCheckError|"
+                    r"PdfError|AnalysisError|CliError)\(\s*\"([a-z][a-z0-9_]*)\"")
+# Codes given in a form the patterns above do not read (a table of rules, a tuple): a regex per group.
+OTHER_FORMS = {
+    "check-note": [("notecheck.py", r'"([a-z_]+_not_allowed)"'), ("citations.py", r'"(citation_[a-z_]+)"')],
+    "check-delivery": [("pdfpages.py", r'"(review_[a-z_]+)"')],
+}
+
+
+def module_text(name: str) -> str:
+    return (ROOT / "src" / "valor" / name).read_text(encoding="utf-8")
+
+
+def test_the_contract_lists_every_finding_code_the_modules_define():
+    """The other way round: a code a module defines for the findings of a command and the contract does not
+    list is a code the skill would be refused for naming. (A code that is a variable stays by hand.)"""
+    for name, group in CONTRACT["findings"].items():
+        defined = {c for m in group["modules"] for c in FINDING.findall(module_text(m))}
+        defined |= {c for m, pattern in OTHER_FORMS.get(name, [])
+                    for c in re.findall(pattern, module_text(m))}
+        assert defined, name
+        missing = sorted(defined - set(group["codes"]))
+        assert not missing, (name, missing)
+
+
+def called(tree: ast.Module, start: ast.FunctionDef) -> list[ast.FunctionDef]:
+    """The functions of cli.py a command runs, itself included: what it calls, and what that calls."""
+    functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    seen, todo = {}, [start]
+    while todo:
+        fn = todo.pop()
+        if fn.name in seen:
+            continue
+        seen[fn.name] = fn
+        todo += [functions[c.func.id] for c in ast.walk(fn)
+                 if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id in functions]
+    return list(seen.values())
+
+
+def test_the_contract_lists_every_error_code_of_the_commands_it_describes():
+    """The errors of a command are the ``CliError`` codes of its function and of what it calls in cli.py,
+    the errors its modules raise, and the codes the program gives to a class of exception."""
+    tree = ast.parse(module_text("cli.py"))
+    functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    assert len(CONTRACT["commands"]) > 20
+    for name, entry in CONTRACT["commands"].items():
+        fn = functions["cmd_" + name.replace("-", "_")]
+        source = module_text("cli.py")
+        defined = {c for f in called(tree, fn) for c in RAISED.findall(ast.get_source_segment(source, f))}
+        defined |= {c for m in entry.get("modules", []) for c in RAISED.findall(module_text(m))}
+        missing = sorted(defined - set(entry["errors"]))
+        assert not missing, (name, missing)
 
 
 def path_in(answer: object, dotted: str) -> bool:
@@ -169,6 +263,10 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
     assert code == 1
     code, got["check-delivery (failed)"] = ask(None, "check-delivery", str(broken), str(root / "broken.json"))
     assert code == 1  # the findings of a note that is not deliverable, by code
+    shutil.copy(done.pdf, root / "copy.pdf")  # a PDF checked against a run whose check-note failed
+    code, got["check-pdf (failed)"] = ask(None, "check-pdf", str(root / "copy.pdf"),
+                                          str(root / "broken.json"))
+    assert code == 1
     unknown = root / "unknown.md"  # a refusal of render-note, for the fields of its issues
     unknown.write_text("Las ventas fueron {{valor:line.no_such_line:2023}}.\n", encoding="utf-8")
     code, got["render-note (failed)"] = ask(None, "render-note", str(unknown), str(root / "broken.json"))
@@ -210,46 +308,104 @@ FIELD = re.compile(r"[a-z][a-z0-9_]*(?:(?:\.|\[\]\.)[a-z0-9_]+)*(?:\[\])?")
 FILE_SUFFIXES = (".md", ".json", ".toml", ".png", ".txt", ".sqlite", ".pdf")
 
 
-def known_words() -> set[str]:
-    """Every field, code and word of the engine the skill may name: the contract's and the engine's."""
+def with_prefixes(fields) -> set[str]:
+    words: set[str] = set()
+    for field in fields:
+        parts = field.split(".")
+        words |= {".".join(parts[:i]) for i in range(1, len(parts) + 1)} | {parts[-1]}
+    return words
+
+
+def words_of(command: str) -> set[str]:
+    """Every field, error code and finding code of one command of the contract."""
+    entry = CONTRACT["commands"][command]
+    codes = CONTRACT["findings"].get(command, {}).get("codes", [])
+    fields = with_prefixes([*entry["reads"], *entry.get("optional_reads", [])])
+    return fields | set(entry["errors"]) | set(codes)
+
+
+def engine_words() -> set[str]:
+    """Words that belong to no one command: the files the skill writes and reads, the engine's own
+    vocabulary (judgement keys and values, outcomes, Lynch categories, quote statuses) and the prose words."""
     from valor.analysis import LYNCH_CATEGORIES
     from valor.interrogation import OUTCOMES, TYPES, VERDICTS
     from valor.judgements import KEYS
     from valor.readings import METHODS
     from valor.report import RUN_ORDER
 
-    words: set[str] = set()
-    for entry in CONTRACT["commands"].values():
-        for field in [*entry["reads"], *entry.get("optional_reads", [])]:
-            parts = field.split(".")
-            words |= {".".join(parts[:i]) for i in range(1, len(parts) + 1)} | {parts[-1]}
-        words |= set(entry["errors"])
-    words |= {c for group in CONTRACT["findings"].values() for c in group["codes"]}
-    words |= {w for group in CONTRACT["vocabulary"].values() for w in group}
-    words |= set(CONTRACT["commands"])  # a command named alone, as «`snapshot` refuses»
+    words = {w for group in CONTRACT["vocabulary"].values() for w in with_prefixes(group)}
     words |= set(KEYS) | {v for values in KEYS.values() for v in values}
     words |= set(LYNCH_CATEGORIES) | set(OUTCOMES) | set(VERDICTS) | set(TYPES) | set(METHODS)
-    return words | set(RUN_ORDER)
+    return words | set(RUN_ORDER) | set(market.STATUSES)
 
 
-def named_words() -> list[tuple[str, str]]:
-    """``(file, word)`` for each field or code the files of the skill name in code: a word with a ``_``,
-    a ``.`` or a ``[]`` (a plain word is prose), file names aside."""
-    found = []
-    for path in skill_files():
-        for span in CODE_SPAN.findall(path.read_text(encoding="utf-8")):
-            word = span[0].strip()
-            if FIELD.fullmatch(word) and not word.endswith(FILE_SUFFIXES):
-                found.append((path.name, word.replace("[]", "")))
-    return found
+def test_every_field_and_code_the_skill_names_is_the_one_of_the_command_it_follows():
+    """Per command: a field or a code written after ``valor <command>`` (until the next command or heading)
+    is one that command reads or gives, or a word of the engine that belongs to none (the record, the run,
+    a judgement key, a status). A real name in the wrong place (``findings[]`` after render-note) fails."""
+    named = [(w, o, t) for w, o, k, t in events() if k == "word"]
+    assert len(named) > 60  # SKILL.md names a hundred; the guides of Tasks 14 and 15 add more
+    shared = engine_words()
+    wrong = sorted({(where, owner, word) for where, owner, word in named
+                    if word not in shared and word not in (words_of(owner) if owner else set())})
+    assert not wrong, wrong
 
 
-def test_every_field_and_code_the_skill_names_is_in_the_contract_or_the_engine():
-    known = known_words()
-    named = named_words()
-    assert len(named) > 15  # SKILL.md alone names a score of them; the guides of Tasks 14 and 15 add more
-    unknown = sorted({(where, word) for where, word in named if word not in known})
-    assert not unknown, unknown
+def test_the_values_the_skill_gives_are_the_engine_s_own():
+    """Enumerations, bounds, exit codes and statuses are read from the parser and the constants of the
+    engine, never kept by hand."""
+    from valor import cli
+    from valor.metrics.windows import WINDOW_MIN
+    from valor.readings import METHODS
+    from valor.snapshots import TIERS
+
+    text = "\n".join(s for f in skill_files() for _, s in spans(f.read_text(encoding="utf-8")))
+    prose = "\n".join(f.read_text(encoding="utf-8") for f in skill_files())
+    sub = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
+    sign = next(a for a in sub.choices["override"]._actions if "--sign" in a.option_strings)
+    wanted = {"--method": set(METHODS), "--tier": set(TIERS), "--sign": {str(c) for c in sign.choices}}
+    seen = {key: re.findall(rf"{key} ([^\s\]]+)", text) for key in wanted}
+    for key, values in wanted.items():
+        assert seen[key], key
+        for given in seen[key]:
+            parts = set(given.split("|"))
+            assert parts <= values, (key, given)
+            if "|" in given:  # a list of the values is the whole list
+                assert parts == values, (key, given)
+    years = [int(n) for n in re.findall(r"--years (\d+)", text)]
+    assert years and all(1 <= n <= cli.MAX_YEARS for n in years)
+    assert [int(n) for n in re.findall(r"at least (\d+) years", prose)] == [WINDOW_MIN]
+    expected = {"ambiguous": cli.EXIT_AMBIGUOUS, "out_of_scope": cli.EXIT_OUT_OF_SCOPE}
+    said = re.findall(r"`([a-z_]+)` \(exit code (\d)\)", prose)
+    assert {code for code, _ in said} >= set(expected)
+    for code, number in said:
+        assert int(number) == expected.get(code, cli.EXIT_ERROR), (code, number)
+    assert [int(n) for n in re.findall(r"exit code (\d) whatever it finds", prose)] == [cli.EXIT_OK]
+
+
+def test_the_words_of_the_engine_in_the_vocabulary_are_in_its_source():
+    """The values of the engine's fields the skill names (a reason, a scan result) are in the source."""
+    missing = [w for w in CONTRACT["vocabulary"]["engine"] if w not in SOURCE]
+    assert len(CONTRACT["vocabulary"]["engine"]) > 4 and not missing, missing
+
+
+def test_the_judgement_markers_the_skill_writes_use_keys_and_values_of_the_engine():
+    from valor.judgements import KEYS
+
+    text = "\n".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split("\n"))
+    markers = re.findall(r"\[juicio:\s*([a-z0-9_.]+)=([a-z_0-9<>|]+)", text.replace("\n   ", " "))
+    assert len(markers) >= 2
+    for key, value in markers:
+        assert key in KEYS, key
+        assert value.startswith("<") or set(value.split("|")) <= set(KEYS[key]), (key, value)
+
+
+def test_the_skill_says_what_to_do_with_every_status_of_a_quote():
+    """Each status the engine's decision can have is named in the skill (the guide may name only some)."""
+    prose = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    assert [s for s in market.STATUSES if f"`{s}`" not in prose] == []
+    decided = set(re.findall(r'Decision\(\s*"([a-z_]+)"', (ROOT / "src" / "valor" / "quote.py").read_text()))
+    assert decided <= set(market.STATUSES) and {"disagree", "single_source", "unavailable"} <= decided
 
 
 def test_the_plugin_and_its_marketplace_name_the_skill():

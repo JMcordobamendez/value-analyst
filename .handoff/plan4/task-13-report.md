@@ -25,3 +25,22 @@ Rama feat/plan4-t13, base 31f7b39. Etiqueta de mutación p4-13.
 
 ## Puerta
 - Suite completa: 4829 passed in 332.66s. ruff: sin salida. p4-13: 9/9 KILLED (by assertion 9, by error 0, unknown 0). Todas las filas de mutations.toml (1719): su old aparece una vez. git status limpio.
+
+## Ronda de arreglos (revisión de la Task 13)
+Rama feat/plan4-t13fix.
+
+- I1 (filial financiera cautiva): paso 6 de SKILL.md con un punto «Captive finance arm»: leer la nota de segmentos del último informe anual (el texto está en `documents[].text_path` del fichero de la corrida), avisar a Josemi, seguir analizando y dejar la limitación como `[juicio: limite.financiera_cautiva=material|no_material|no_lo_se; fuentes: <accession>]` en el párrafo de apalancamiento y EV y en «Lo que no sé». Clave nueva `limite.financiera_cautiva` (material, no_material, no_lo_se) en `judgements.KEYS`; pruebas en `tests/test_judgements.py` (la regla 7 la acepta con una fuente A y con `no_lo_se`, rechaza B sola, sin fuente y valores desconocidos). La prueba del contrato comprueba que los marcadores `[juicio: ...]` de SKILL.md usan claves y valores de `KEYS`.
+- I2 (estados de `quote`): `quote.STATUSES` (nueva constante, `agreed`, `manual`, `disagree`, `single_source`, `unavailable`); SKILL.md da una instrucción por estado y una para cualquier otro; la prueba exige que cada estado esté nombrado y que los `Decision(...)` del fuente estén en la constante.
+- I3 (nombres por orden): cada campo o código escrito en un code span se atribuye a la última orden nombrada (`valor <orden>` o el nombre solo de una orden) desde el último encabezado, y debe ser de esa orden (`reads`, `optional_reads`, `errors`, códigos de `[findings.<orden>]`) o del vocabulario del motor que no es de ninguna (registro, corrida, claves de juicio, estados). Los flags se comprueban contra `build_parser` (también los escritos solos detrás de una orden) y el contrato ya no lleva `options`. Los valores salen del motor: `--method` de `readings.METHODS`, `--tier` de `snapshots.TIERS`, `--sign` de las `choices` del parser, `--years` contra `MAX_YEARS`, el mínimo de ventana FCF de `WINDOW_MIN`, los códigos de salida de `EXIT_*` de `cli.py`. SKILL.md reescrito con una viñeta por caso para que la atribución sea inequívoca. Las 8 mutaciones del revisor y las de valores/salida/mínimo mueren (filas nuevas).
+- Menores: `find.errors` vacío (nunca falla); el contrato lista todos los códigos del motor de las órdenes que la skill ejecuta, con dos pruebas en sentido contrario (códigos de hallazgos por regex sobre los módulos y errores de cada orden por AST de `cli.py` más las excepciones de sus módulos); `check-delivery` lee `findings`, `findings.code` y `findings.message`; fixture nueva `check-pdf (failed)` (PDF contra una corrida cuyo check-note falló) para leer `findings.code` de verdad; paso 3 dice que el hueco `no_mapping` está en `unavailable_or_disputed[].reason`; paso 2 dice qué hacer con cada campo; paso 5 usa `valor graham` y `valor compare`; paso 1 trata `total` 0 y lo que sigue a la elección.
+- Prueba extra: las palabras de `vocabulary.engine` deben estar en el fuente.
+- Filas p4-13: 24, todas KILLED.
+
+### Puerta
+Suite completa 4841 passed in 328.51s; ruff sin salida; p4-13 24/24 KILLED (by assertion 24, by error 0, unknown 0); p4-4 14/14 KILLED (judgements.py tocado); 1734 filas de mutations.toml con `old` único; git status limpio tras commit.
+
+### Códigos de la ronda T10-12 aún sin incluir (esa ronda no está integrada en esta base)
+- audit-copy: `run_changed_since_check` (a `errors` de `[commands.audit-copy]`).
+- check-delivery: el código de `audited.md` ausente/alterado y el de forma del registro de revisión visual (a `codes` de `[findings.check-delivery]`).
+- pdf-pages: los de id con `../` y `--out` que es un fichero (a `errors` de `[commands.pdf-pages]`).
+Al integrarlos, `test_the_contract_lists_every_*` los exigirá: es una palabra por código.

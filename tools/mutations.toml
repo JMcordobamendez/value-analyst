@@ -13922,26 +13922,10 @@ note = "a sentence ends only with a full stop"
 [[mutation]]
 task = "p4-13"
 file = "plugin/skills/value-analyst/contract.toml"
-old = 'options = ["--out", "--dpi"]'
-new = 'options = ["--out", "--dpi", "--zoom"]'
-tests = ["tests/test_skill_contract.py"]
-note = "the contract names an option the command does not have"
-
-[[mutation]]
-task = "p4-13"
-file = "plugin/skills/value-analyst/contract.toml"
 old = 'reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review"]'
 new = 'reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review", "pngs"]'
 tests = ["tests/test_skill_contract.py"]
 note = "the contract reads a field the answer does not have"
-
-[[mutation]]
-task = "p4-13"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = 'review of `references/visual-review.md`. Last, `valor check-delivery "<note>" "<run file>"`'
-new = 'review of `references/visual-review.md`. Last, `valor check-delivery "<note>" "<run file>" --strict`'
-tests = ["tests/test_skill_contract.py"]
-note = "the skill passes an option the contract does not list"
 
 [[mutation]]
 task = "p4-13"
@@ -13953,43 +13937,11 @@ note = "the contract names a code the engine never gives"
 
 [[mutation]]
 task = "p4-13"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = 'Read `order`, `tables` and `latest_note`.'
-new = 'Read `order`, `tables` and `ultima_nota`.'
-tests = ["tests/test_skill_contract.py"]
-note = "the skill reads a field no command gives"
-
-[[mutation]]
-task = "p4-13"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = "   its `hint` and the close"
-new = "   its `hunch` and the close"
-tests = ["tests/test_skill_contract.py"]
-note = "the skill reads a one-word field no command gives"
-
-[[mutation]]
-task = "p4-13"
-file = "plugin/skills/value-analyst/contract.toml"
-old = 'codes = ["table_split", "summary_too_long",'
-new = 'codes = ["judgement_weak", "table_split", "summary_too_long",'
-tests = ["tests/test_skill_contract.py"]
-note = "a code listed under a command whose modules do not define it"
-
-[[mutation]]
-task = "p4-13"
 file = "plugin/skills/value-analyst/contract.toml"
 old = '"reading_filing_year", '
 new = ''
 tests = ["tests/test_skill_contract.py"]
 note = "the skill names a code the contract no longer lists"
-
-[[mutation]]
-task = "p4-13"
-file = "plugin/skills/value-analyst/SKILL.md"
-old = 'of the wrong type, `audited_note_missing`'
-new = 'of the wrong type, `audited_note_gone`'
-tests = ["tests/test_skill_contract.py"]
-note = "the skill names a code that is in neither the contract nor the engine"
 
 [[mutation]]
 task = "p4-14"
@@ -14362,3 +14314,171 @@ old = 'Never the figures, never the PDF, and not the stylesheet or the tables, w
 new = 'Never the figures, never the PDF, and also the stylesheet and the tables, which belong to'
 tests = ["tests/test_skill_agents.py"]
 note = "the review asks the skill to fix what it cannot touch"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'Last, `valor check-delivery "<note>" "<run file>"`:'
+new = 'Last, `valor check-delivery "<note>" "<run file>" --strict`:'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill passes an option the command does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`--semantic` when it changes'
+new = '`--semantik` when it changes'
+tests = ["tests/test_skill_contract.py"]
+note = "a flag written alone after a command that the command does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`order`, `tables` and `latest_note`'
+new = '`order`, `tables` and `ultima_nota`'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads a field no command gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`order`, `tables` and `latest_note`'
+new = '`hint`, `tables` and `latest_note`'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads a real field of another command (hint for order)"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'answers `ok` true'
+new = 'answers `pdf` true'
+tests = ["tests/test_skill_contract.py"]
+note = "check-delivery read as pdf instead of ok"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'fix every `issues[].code` it lists'
+new = 'fix every `findings[].code` it lists'
+tests = ["tests/test_skill_contract.py"]
+note = "render-note read through findings, which is check-note's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`run_changed_since_check`: run check-note again'
+new = '`audit_copy_not_empty`: run check-note again'
+tests = ["tests/test_skill_contract.py"]
+note = "a code of audit-copy given as a refusal of render-pdf"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`ambiguous` (exit code 2)'
+new = '`ambiguous` (exit code 7)'
+tests = ["tests/test_skill_contract.py"]
+note = "the exit code of ambiguous is not the engine's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`out_of_scope` (exit code 3)'
+new = '`out_of_scope` (exit code 9)'
+tests = ["tests/test_skill_contract.py"]
+note = "the exit code of out_of_scope is not the engine's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'answers with exit code 0 whatever it finds'
+new = 'answers with exit code 1 whatever it finds'
+tests = ["tests/test_skill_contract.py"]
+note = "find's exit code is 0"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'full_retrospective|modified_retrospective|not_material'
+new = 'full_retrospective|modified_retrospective'
+tests = ["tests/test_skill_contract.py"]
+note = "the methods are not the engine's list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '--tier A|B|C|D'
+new = '--tier A|B|C|E'
+tests = ["tests/test_skill_contract.py"]
+note = "the tiers are not the engine's list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`--sign -1` for'
+new = '`--sign 2` for'
+tests = ["tests/test_skill_contract.py"]
+note = "a value the parser refuses"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '(at least 7 years)'
+new = '(at least 3 years)'
+tests = ["tests/test_skill_contract.py"]
+note = "the FCF window minimum is the engine's"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '- `unavailable`: no source answered'
+new = '- `unavailabl`: no source answered'
+tests = ["tests/test_skill_contract.py"]
+note = "a quote status without instruction"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'limite.financiera_cautiva=material;'
+new = 'limite.financiera=material;'
+tests = ["tests/test_skill_contract.py"]
+note = "a judgement key the engine does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '`valor find` gave `total` 0'
+new = '`valor find` gave `rows` 0'
+tests = ["tests/test_skill_contract.py"]
+note = "a field of another command after find"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"judgement_unknown_source", '
+new = ''
+tests = ["tests/test_skill_contract.py"]
+note = "a finding code of the module that the contract does not list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'codes = ["uncited_number",'
+new = 'codes = ["voice_sample_x", "uncited_number",'
+tests = ["tests/test_skill_contract.py"]
+note = "a code listed that the modules do not define"
+
+[[mutation]]
+task = "p4-13"
+file = "src/valor/judgements.py"
+old = "    \"limite.financiera_cautiva\": (\"material\", \"no_material\", UNKNOWN),\n"
+new = ""
+tests = ["tests/test_skill_contract.py", "tests/test_judgements.py"]
+note = "the judgement of a captive finance arm is not a key"
+
+[[mutation]]
+task = "p4-13"
+file = "src/valor/quote.py"
+old = 'STATUSES = ("agreed", "manual", "disagree", "single_source", "unavailable")'
+new = 'STATUSES = ("agreed", "manual", "disagree", "single_source")'
+tests = ["tests/test_skill_contract.py"]
+note = "a quote status the engine gives is not in the list"

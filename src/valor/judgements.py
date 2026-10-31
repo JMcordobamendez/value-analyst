@@ -3,7 +3,7 @@ and the evidence rule for judgements). Rule 7 of ``check-note``.
 
 A judgement the note states (a moat source present, the moat, the Lynch category, a Fisher point, an
 assessment of the management, the owner type, a Stoic virtue, a promise set against its result, the
-voice of customers or employees) carries a marker with its sources::
+voice of customers or employees, a captive finance arm) carries a marker with its sources::
 
     [juicio: foso.intangibles=presente; fuentes: 0000320193-23-000106, web-1a2b3c4d5e6f]
     [juicio: fisher.p03=si; fuentes: web-1a2b3c4d5e6f, web-0f0e0d0c0b0a; evidencia débil]
@@ -59,6 +59,8 @@ KEYS: dict[str, tuple[str, ...]] = {
     "promesa": ("cumplida", "incumplida", "parcial", "pendiente"),
     "voz.clientes": ASSESSMENT,
     "voz.empleados": ASSESSMENT,
+    # a limitation of the engine's figures: a material captive finance arm distorts leverage and EV
+    "limite.financiera_cautiva": ("material", "no_material", UNKNOWN),
 }
 # The values that state something and so need evidence (spec: "a moat source rated present, a
 # management assessment, or a Fisher point answered"); the rest say «no» or «no lo sé».

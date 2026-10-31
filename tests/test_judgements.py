@@ -40,12 +40,18 @@ def codes(text, run=RUN):
     "[juicio: promesa=pendiente; fuentes: web-b00000000001]",
     "[juicio: foso.intangibles=presente; fuentes: web-c0000000old0, " + FILING + "; fuente antigua]",
     "[juicio: foso.intangibles=presente; fuentes: web-c00000000001, web-c00000000nod; evidencia débil]",
+    f"[juicio: limite.financiera_cautiva=material; fuentes: {FILING}]",  # the segment note of the 10-K
+    f"[juicio: limite.financiera_cautiva=no_material; fuentes: {FILING}]",
+    "[juicio: limite.financiera_cautiva=no_lo_se]",
 ])
 def test_a_judgement_its_sources_allow_passes(marker):
     assert codes(f"Texto. {marker}\n") == []
 
 
 @pytest.mark.parametrize("marker, code", [
+    ("[juicio: limite.financiera_cautiva=material; fuentes: web-b00000000001]", "judgement_company_only"),
+    ("[juicio: limite.financiera_cautiva=material]", "judgement_without_source"),
+    ("[juicio: limite.financiera_cautiva=grande]", "judgement_unknown"),
     # spec: «a moat rated present on a single B source»
     ("[juicio: foso.intangibles=presente; fuentes: web-b00000000001]", "judgement_company_only"),
     ("[juicio: foso.intangibles=presente; fuentes: web-b00000000001, web-b00000000002]",
