@@ -15734,3 +15734,43 @@ old = '                if number == 0 and "not valid JSON" not in str(exc):'
 new = '                if "not valid JSON" not in str(exc):'
 tests = ["tests/test_esef_client.py"]
 note = "a 404 on a later page is read as an entity the register does not know: nothing indexed"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                    if arc.get(_x("arcrole")) != WIDER_NARROWER:'
+new = '                    if False:'
+tests = ["tests/test_esef_package.py"]
+note = "any definition arc is taken as an ESEF anchor"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                            {"concept": wide, "relation": "narrower_than"})'
+new = '                            {"concept": wide, "relation": "wider_than"})'
+tests = ["tests/test_esef_package.py"]
+note = "an extension narrower than its anchor is said to be wider"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                        rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1'
+new = '                        rank = 0'
+tests = ["tests/test_esef_package.py"]
+note = "the label shown is any language's, not the English one"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)'
+new = '    parser = etree.XMLParser(resolve_entities=True, no_network=True, load_dtd=False)'
+tests = ["tests/test_esef_package.py"]
+note = "entities declared in a linkbase are expanded"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '    if sum(e.file_size for e in wanted) > MAX_UNPACKED or any(e.file_size > MAX_FILE for e in wanted):'
+new = '    if False:'
+tests = ["tests/test_esef_package.py"]
+note = "a package that unpacks beyond the limits is read"
