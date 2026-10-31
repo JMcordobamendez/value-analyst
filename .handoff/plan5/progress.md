@@ -31,3 +31,6 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - T17 review CHANGES (M1-M3 test gaps, 9 surviving scratch mutants; L1-L4). Rulings: fix all; L2 no escape flag (scope), clear message instead; L4 ISO date validation.
 - T16 review CHANGES. Rulings: F1 fix (CLI tests + rows for 5 survivors, pin US identity content); F2 NOT changed: plan pins bare '—' for an identifier the company lacks, an explicit absence, not a blank; F3 fix (linked pair shows the 20-F's CIK); F4 rows for the 3 new GAP_TEXT reasons.
 - T18 re-review APPROVE (regression test confirmed to fail on the old assertion; synthetic harness 16 passed). Integrated up to f96636f.
+- T16 re-review APPROVE. LOW fragility (twin LEI/ISIN could cross) closed by controller: only the CIK crosses (f2d752b; 52 tests, ruff, p5-16 14 KILLED, 2050 rows 0 bad). NO_FILING_FOR_YEAR mutant judged unreachable via CLI, stub test accepted.
+- T17 re-review APPROVE; 9 scratch mutants all killed. Residuals parked: R1 double failure in restore can lose previous capture (git keeps it); R2 a SIGKILL leaves a hidden .capture-* dir beside the fixture: delete by hand, never commit (goes in Josemi's Task 21 notes).
+- T16 and T17 integrated up to 0d8d7b6, 2072 rows 0 bad. W6: T19, T20 from it.
