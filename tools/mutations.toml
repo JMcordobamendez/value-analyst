@@ -15246,3 +15246,55 @@ old = '            result.add("interrogation_not_held", f"{p.where}: {p.message}
 new = '            result.add("interrogation_not_held", f"{p.where}: {p.message}")'
 tests = ["tests/test_check_delivery.py"]
 note = "final review m3: interrogation_not_held swallows the code of the rule the note breaks"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", sign = -1 },'
+new = 'candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities" },'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the lease principal paid is stored positive, so the FCF adds the rent instead of charging it"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '              { concept = "FinanceCosts", judgement = true }]'
+new = '              { concept = "FinanceCosts" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the total of finance costs stands for the interest on debt without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'ambiguous = ["DepreciationExpense"]'
+new = 'ambiguous = []'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "a depreciation that holds the right-of-use assets reads as no depreciation of PP&E at all"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/chart.py"
+old = '    if unknown or len(names) != len(set(names)):'
+new = '    if unknown:'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "a line listed twice as note-only passes"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/chart.py"
+old = '''    if standard not in MAPPING_FILES:
+        raise ChartError('''
+new = '''    if standard not in MAPPING_FILES:
+        return load_us_gaap(chart)
+        raise ChartError('''
+tests = ["tests/test_mapping_ifrs.py"]
+note = "an unknown standard falls back to the US GAAP table"
+
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+new = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the IFRS 15 revenue of a filer with other revenue stands for all of it without the judgement mark"

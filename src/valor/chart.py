@@ -205,3 +205,34 @@ def load_mapping(name: str, chart: Chart) -> Mapping:
 def load_us_gaap(chart: Chart | None = None) -> tuple[Chart, Mapping]:
     chart = chart or load_chart()
     return chart, load_mapping("mapping_us_gaap.toml", chart)
+
+
+# The accounting standard of a company (``Company.accounting_standard``) -> its mapping table.
+MAPPING_FILES = {"us-gaap": "mapping_us_gaap.toml", "ifrs-full": "mapping_ifrs.toml"}
+
+
+def load_ifrs(chart: Chart | None = None) -> tuple[Chart, Mapping]:
+    chart = chart or load_chart()
+    return chart, load_mapping("mapping_ifrs.toml", chart)
+
+
+def load_for(standard: str, chart: Chart | None = None) -> tuple[Chart, Mapping]:
+    """The chart and the mapping of an accounting standard; an unknown one is an error, never the
+    US GAAP table by default."""
+    if standard not in MAPPING_FILES:
+        raise ChartError(f"no mapping for the accounting standard {standard!r}: one of "
+                         f"{', '.join(MAPPING_FILES)}")
+    chart = chart or load_chart()
+    return chart, load_mapping(MAPPING_FILES[standard], chart)
+
+
+def note_only_lines(mapping: Mapping, chart: Chart) -> frozenset[str]:
+    """The lines the mapping says a report gives only in its notes (``note_only``): chart lines, each
+    once. A table without the option has none."""
+    names = mapping.options.get("note_only", [])
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ChartError(f"{mapping.taxonomy}: note_only must be a list of chart line ids")
+    unknown = sorted(set(names) - set(chart.ids()))
+    if unknown or len(names) != len(set(names)):
+        raise ChartError(f"{mapping.taxonomy}: note_only names unknown or repeated lines {unknown}")
+    return frozenset(names)

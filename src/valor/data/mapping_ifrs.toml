@@ -1,0 +1,281 @@
+# IFRS candidate concepts per chart line (taxonomy ifrs-full), ranked like mapping_us_gaap.toml: the
+# first listed is the most preferred, `tied = true` shares the rank of the previous one, `judgement =
+# true` marks a concept whose use as the line is itself a judgement (J), `sign = -1` stores a cash
+# payment (tagged positive) as negative, `ambiguous` names concepts that are never a figure by
+# themselves. Used for ESEF/UKSEF reports (filings.xbrl.org) and for SEC filers that report under
+# IFRS (20-F): companyfacts and the reports carry the same ifrs-full names.
+#
+# By taxonomy year: a concept the IFRS Foundation replaced keeps its place as a lower-ranked
+# candidate of the line, with the year in a comment (IAS 17 finance leases before IFRS 16, 2019).
+# A chart line with no IFRS element (`candidates = []`) says why in a comment: it is never filled by
+# a guess; an extension the filer uses for it is a gap that an override maps, with the ESEF anchor as
+# evidence.
+#
+# note_only: the lines an IFRS report gives in its notes, not on the face of the primary statements.
+# ESEF requires only block tags for the notes, so in an ESEF year such a line the filer does not tag
+# is missing with the reason note_only, never "not tagged" (which some metrics read as zero): it is
+# in the report, as text. Only for the source esef_xbrl; a 20-F at the SEC tags its notes in detail.
+
+version = "2026.5"
+taxonomy = "ifrs-full"
+net_change_cash_includes_fx = true
+note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",
+             "lease_interest", "dps", "shares_issued", "treasury_shares"]
+
+[line.revenue]
+# The IAS 1 face line first; the IFRS 15 disaggregation total (a part when the filer has other
+# revenue) is the fallback: a judgement (J), a part standing for the whole.
+candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers", judgement = true }]
+[line.cost_of_sales]
+candidates = [{ concept = "CostOfSales" }]
+[line.gross_profit]
+candidates = [{ concept = "GrossProfit" }]
+[line.sga]
+# Distribution costs and administrative expense are two lines of the IFRS face; they are not added
+# up here (no sum rule): the line is the combined element or nothing.
+candidates = [{ concept = "SellingGeneralAndAdministrativeExpense" }]
+[line.rnd]
+candidates = [{ concept = "ResearchAndDevelopmentExpense" }]
+[line.dep_ppe]
+candidates = [{ concept = "DepreciationPropertyPlantAndEquipment" }]
+# The depreciation of an IFRS 16 filer presented by nature holds the right-of-use assets too: it is
+# this line, the next one or their sum, by filer.
+ambiguous = ["DepreciationExpense"]
+[line.dep_rou]
+candidates = [{ concept = "DepreciationRightofuseAssets" }]
+[line.amort_acquired_intangibles]
+# IFRS has no element for the amortisation of acquired intangibles: the total amortisation is
+# amort_other (J), so nothing is subtracted twice.
+candidates = []
+[line.amort_other]
+# All the amortisation of intangibles, the acquired ones included: a judgement (J).
+candidates = [{ concept = "AmortisationExpense", judgement = true }]
+[line.da_total]
+# The third also holds impairment losses: a judgement (J).
+candidates = [{ concept = "DepreciationAndAmortisationExpense" },
+              { concept = "AdjustmentsForDepreciationAndAmortisationExpense" },
+              { concept = "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", judgement = true }]
+[line.other_operating]
+candidates = [{ concept = "OtherOperatingIncomeExpense" }]
+[line.ebit]
+candidates = [{ concept = "ProfitLossFromOperatingActivities" }]
+[line.interest_expense_debt]
+# InterestExpense of an IFRS 16 filer holds the lease interest; FinanceCosts is every finance cost:
+# both judgements (J), and the cover of interest is then computed on a wider figure and says so.
+candidates = [{ concept = "InterestExpenseOnBorrowings" },
+              { concept = "InterestExpense", judgement = true },
+              { concept = "FinanceCosts", judgement = true }]
+[line.lease_interest]
+candidates = [{ concept = "InterestExpenseOnLeaseLiabilities" }]
+[line.other_finance_costs]
+# No IFRS element for "the finance costs other than interest": the total of finance costs is a
+# judgement candidate of interest_expense_debt, never this line.
+candidates = []
+[line.finance_income]
+candidates = [{ concept = "FinanceIncome" }]
+[line.associates_share]
+candidates = [{ concept = "ShareOfProfitLossOfAssociatesAndJointVenturesAccountedForUsingEquityMethod" }]
+[line.pretax_profit]
+candidates = [{ concept = "ProfitLossBeforeTax" }]
+[line.income_tax]
+candidates = [{ concept = "IncomeTaxExpenseContinuingOperations" }]
+[line.discontinued_ops]
+candidates = [{ concept = "ProfitLossFromDiscontinuedOperations" }]
+[line.net_profit]
+# IFRS names the consolidated profit and the parent's share apart: no condition is needed.
+candidates = [{ concept = "ProfitLoss" }]
+[line.minorities_pl]
+candidates = [{ concept = "ProfitLossAttributableToNoncontrollingInterests" }]
+[line.net_profit_attrib]
+candidates = [{ concept = "ProfitLossAttributableToOwnersOfParent" }]
+[line.eps_basic]
+candidates = [{ concept = "BasicEarningsLossPerShare" }, { concept = "BasicAndDilutedEarningsLossPerShare" }]
+[line.eps_diluted]
+candidates = [{ concept = "DilutedEarningsLossPerShare" }, { concept = "BasicAndDilutedEarningsLossPerShare" }]
+[line.shares_basic]
+candidates = [{ concept = "WeightedAverageShares" }]
+[line.shares_diluted]
+candidates = [{ concept = "AdjustedWeightedAverageShares" }]
+[line.dps]
+# The dividends recognised in the year, per share; the one proposed for the year (approved after the
+# year end) is another measure: a judgement (J).
+candidates = [{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare" },
+              { concept = "DividendsProposedOrDeclaredBeforeFinancialStatementsAuthorisedForIssueButNotRecognisedAsDistributionToOwnersPerShare", judgement = true }]
+
+[line.cash]
+candidates = [{ concept = "CashAndCashEquivalents" }]
+[line.restricted_cash]
+# Never part of `cash`. The current part alone is a judgement (J).
+candidates = [{ concept = "RestrictedCashAndCashEquivalents" },
+              { concept = "CurrentRestrictedCashAndCashEquivalents", judgement = true }]
+[line.client_funds_assets]
+# No IFRS element for funds held for clients: an extension, mapped with an override.
+candidates = []
+[line.client_funds_obligations]
+# No IFRS element for vouchers in circulation or client fund obligations: an extension, mapped with
+# an override (Plan 7).
+candidates = []
+[line.liquid_investments]
+# Current investments are a broad label: a judgement (J), as the spec asks of a broad label used as
+# highly liquid.
+candidates = [{ concept = "ShorttermDepositsNotClassifiedAsCashEquivalents" },
+              { concept = "CurrentInvestments", judgement = true }]
+[line.marketable_current]
+# Other current financial assets hold derivatives and loans as often as securities: never taken as
+# highly liquid. A filer that tags its securities with an extension maps them with an override.
+candidates = []
+[line.marketable_noncurrent]
+# Non-current investments are as broad: an extension or an override, never a guess.
+candidates = []
+[line.trade_receivables]
+# Trade and other receivables is wider than the trade receivables: a judgement (J).
+candidates = [{ concept = "CurrentTradeReceivables" },
+              { concept = "TradeAndOtherCurrentReceivables", judgement = true }]
+[line.inventories]
+candidates = [{ concept = "Inventories" }]
+[line.other_current_assets]
+candidates = [{ concept = "OtherCurrentAssets" }]
+[line.total_current_assets]
+candidates = [{ concept = "CurrentAssets" }]
+[line.ppe_net]
+# The second one holds the right-of-use assets: a judgement (J).
+candidates = [{ concept = "PropertyPlantAndEquipment" },
+              { concept = "PropertyPlantAndEquipmentIncludingRightofuseAssets", judgement = true }]
+[line.ppe_gross]
+# IFRS tags the gross carrying amount on a dimension (GrossCarryingAmountMember): never a plain fact.
+candidates = []
+[line.rou_assets]
+candidates = [{ concept = "RightofuseAssets" }]
+[line.goodwill]
+candidates = [{ concept = "Goodwill" }]
+[line.other_intangibles]
+candidates = [{ concept = "IntangibleAssetsOtherThanGoodwill" }]
+[line.associates_investments]
+# The associates alone leave the joint ventures out: a judgement (J).
+candidates = [{ concept = "InvestmentsAccountedForUsingEquityMethod" },
+              { concept = "InvestmentsInAssociatesAccountedForUsingEquityMethod", judgement = true }]
+[line.other_noncurrent_assets]
+candidates = [{ concept = "OtherNoncurrentAssets" }]
+[line.total_assets]
+candidates = [{ concept = "Assets" }]
+[line.trade_payables]
+# Trade and other payables is wider than the trade payables: a judgement (J).
+candidates = [{ concept = "TradeAndOtherCurrentPayablesToTradeSuppliers" },
+              { concept = "TradeAndOtherCurrentPayables", judgement = true }]
+[line.st_debt]
+# The current borrowings in one line. A filer that prints the short-term borrowings and the current
+# portion of the long-term ones apart gets their sum from derive.py (the same rule as US GAAP).
+candidates = [{ concept = "CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings" }]
+[line.commercial_paper]
+# No IFRS element for commercial paper: it is inside the short-term borrowings.
+candidates = []
+[line.st_borrowings_total]
+candidates = [{ concept = "ShorttermBorrowings" }]
+[line.st_borrowings_other]
+# No IFRS element: the short-term borrowings are one line.
+candidates = []
+[line.lt_debt_current]
+candidates = [{ concept = "CurrentPortionOfLongtermBorrowings" }]
+[line.lease_current]
+candidates = [{ concept = "CurrentLeaseLiabilities" }]
+[line.other_current_liabilities]
+candidates = [{ concept = "OtherCurrentLiabilities" }]
+[line.total_current_liabilities]
+candidates = [{ concept = "CurrentLiabilities" }]
+[line.lt_debt]
+# Long-term borrowings may hold the current portion too: a judgement (J), below the non-current one.
+candidates = [{ concept = "NoncurrentPortionOfNoncurrentBorrowings" },
+              { concept = "LongtermBorrowings", judgement = true }]
+[line.lease_noncurrent]
+candidates = [{ concept = "NoncurrentLeaseLiabilities" }]
+[line.pension_deficit]
+# The provision for employee benefits holds other benefits too: a judgement (J).
+candidates = [{ concept = "NetDefinedBenefitLiability" },
+              { concept = "NoncurrentProvisionsForEmployeeBenefits", judgement = true }]
+[line.provisions]
+# The non-current part alone is a judgement (J).
+candidates = [{ concept = "Provisions" }, { concept = "NoncurrentProvisions", judgement = true }]
+[line.other_noncurrent_liabilities]
+candidates = [{ concept = "OtherNoncurrentLiabilities" }]
+[line.total_liabilities]
+candidates = [{ concept = "Liabilities" }]
+[line.temporary_equity]
+# IFRS has no mezzanine: a puttable instrument is a liability or equity.
+candidates = []
+[line.equity_attrib]
+candidates = [{ concept = "EquityAttributableToOwnersOfParent" }]
+[line.minorities_bs]
+candidates = [{ concept = "NoncontrollingInterests" }]
+[line.total_equity]
+candidates = [{ concept = "Equity" }]
+[line.total_liabilities_and_equity]
+candidates = [{ concept = "EquityAndLiabilities" }]
+[line.shares_issued]
+candidates = [{ concept = "NumberOfSharesIssued" }]
+[line.treasury_shares]
+# The count of treasury shares has no element of its own in ifrs-full (TreasuryShares is an amount).
+candidates = []
+
+[line.cfo]
+candidates = [{ concept = "CashFlowsFromUsedInOperatingActivities" }]
+[line.sbc]
+# The expense of the remuneration note stands in for the cash-flow add-back: a judgement (J).
+candidates = [{ concept = "AdjustmentsForSharebasedPayments" },
+              { concept = "ExpenseFromSharebasedPaymentTransactionsWithEmployees", judgement = true }]
+[line.capex_ppe]
+# The second one covers PP&E, intangibles, investment property and other non-current assets: a
+# judgement (J), and the capex of the intangibles is not added to it again (metrics/capex.py,
+# BROAD_CAPEX).
+candidates = [{ concept = "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", sign = -1 },
+              { concept = "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets", sign = -1, judgement = true }]
+[line.capex_intangibles]
+candidates = [{ concept = "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities", sign = -1 }]
+[line.acquisitions]
+candidates = [{ concept = "CashFlowsUsedInObtainingControlOfSubsidiariesOrOtherBusinessesClassifiedAsInvestingActivities", sign = -1 }]
+[line.disposals]
+candidates = [{ concept = "ProceedsFromSalesOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities" }]
+[line.other_investing]
+candidates = [{ concept = "OtherInflowsOutflowsOfCashClassifiedAsInvestingActivities" }]
+[line.cfi]
+candidates = [{ concept = "CashFlowsFromUsedInInvestingActivities" }]
+[line.dividends_paid]
+# Those paid to the parent's shareholders alone leave out the minorities' dividends: the fallback,
+# a judgement (J).
+candidates = [{ concept = "DividendsPaidClassifiedAsFinancingActivities", sign = -1 },
+              { concept = "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", sign = -1, judgement = true }]
+[line.buybacks]
+# The treasury shares bought leave out the shares redeemed: a judgement (J).
+candidates = [{ concept = "PaymentsToAcquireOrRedeemEntitysShares", sign = -1 },
+              { concept = "PurchaseOfTreasuryShares", sign = -1, judgement = true }]
+[line.share_issuance]
+candidates = [{ concept = "ProceedsFromIssuingShares" }]
+[line.debt_issued]
+# The non-current borrowings alone leave out the short-term ones: a judgement (J), as below.
+candidates = [{ concept = "ProceedsFromBorrowingsClassifiedAsFinancingActivities" },
+              { concept = "ProceedsFromNoncurrentBorrowings", judgement = true }]
+[line.debt_repaid]
+candidates = [{ concept = "RepaymentsOfBorrowingsClassifiedAsFinancingActivities", sign = -1 },
+              { concept = "RepaymentsOfNoncurrentBorrowings", sign = -1, judgement = true }]
+[line.lease_principal_paid]
+# The second is the IAS 17 name (taxonomies before 2019): the finance leases only, before IFRS 16 put
+# every lease on the balance sheet (the adoption is an event of the basis register, basis.py).
+candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", sign = -1 },
+              { concept = "PaymentsOfFinanceLeaseLiabilitiesClassifiedAsFinancingActivities", sign = -1 }]
+[line.interest_paid]
+# Where it is classified is the concept the figure carries (Fact.concept).
+candidates = [{ concept = "InterestPaidClassifiedAsOperatingActivities", sign = -1 },
+              { concept = "InterestPaidClassifiedAsFinancingActivities", sign = -1 }]
+[line.cff]
+candidates = [{ concept = "CashFlowsFromUsedInFinancingActivities" }]
+[line.fx_effect]
+candidates = [{ concept = "EffectOfExchangeRateChangesOnCashAndCashEquivalents" }]
+[line.net_change_cash]
+# After the exchange-rate effect (net_change_cash_includes_fx above). The change before it is not a
+# candidate: it would fail that identity every year.
+candidates = [{ concept = "IncreaseDecreaseInCashAndCashEquivalents" }]
+[line.cash_cf]
+# IFRS closes the cash-flow statement on the same element as the balance sheet.
+candidates = [{ concept = "CashAndCashEquivalents" }]
+[line.cash_disposal_group]
+# No IFRS element: cash of a disposal group is inside the assets held for sale.
+candidates = []
