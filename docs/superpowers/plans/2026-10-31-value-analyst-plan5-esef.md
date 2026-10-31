@@ -116,3 +116,4329 @@ El Plan 4 está fusionado (`e384b71`) y este plan se escribió contra su código
 
 ---
 
+### Task 1: El mapeo IFRS: una segunda tabla sobre el mismo plan de cuentas
+
+La spec pide «a versioned mapping table with, for each chart line, an ordered list of candidate concepts (US GAAP and IFRS, by taxonomy year)». Hoy solo existe `mapping_us_gaap.toml` y la CLI carga solo esa. Esta tarea añade `data/mapping_ifrs.toml` (taxonomía `ifrs-full`, versión `2026.5`) con los candidatos de cada una de las 89 líneas, con rango, signo, juicio y conceptos ambiguos como la tabla de US GAAP, y la lista `note_only` de las líneas que un informe IFRS da en sus notas. El plan de cuentas (`chart.toml`, `2026.3`) y la tabla US GAAP no cambian: ninguna empresa de EE. UU. tiene que volver a bajarse.
+
+Decisiones fuera de la spec:
+
+1. **Primero la partida de la cara del estado, después el desglose.** `Revenue` (NIC 1) antes que `RevenueFromContractsWithCustomers` (NIIF 15, una parte si hay otros ingresos); `ProfitLossFromOperatingActivities` es el EBIT.
+2. **Lo más ancho es un juicio (J) y va por debajo**: `InterestExpense` (con NIIF 16 incluye los intereses de arrendamiento) y `FinanceCosts` (todos los gastos financieros) son candidatos de `interest_expense_debt` con `judgement = true`; también `TradeAndOtherCurrentReceivables`, `TradeAndOtherCurrentPayables`, `PropertyPlantAndEquipmentIncludingRightofuseAssets`, `LongtermBorrowings`, `NoncurrentProvisions`, `CurrentInvestments`.
+3. **Por año de taxonomía**: el nombre que la Fundación IFRS sustituyó se queda como candidato de rango menor con el año en un comentario (`PaymentsOfFinanceLeaseLiabilitiesClassifiedAsFinancingActivities`, NIC 17, antes de 2019).
+4. **Una línea sin elemento IFRS dice por qué** en un comentario (`candidates = []`): doce líneas (amortización de intangibles adquiridos, otros gastos financieros, fondos de clientes y sus obligaciones, valores negociables, PP&E bruto, papel comercial, otros préstamos a corto, patrimonio temporal, acciones propias, efectivo de un grupo enajenable). Nunca se rellenan adivinando: una extensión del emisor es un hueco que mapea una override, con el ancla ESEF como prueba.
+5. **`DepreciationExpense` es ambiguo para `dep_ppe`**: en un emisor NIIF 16 que presenta por naturaleza incluye los derechos de uso; un año que solo etiqueta ese concepto es `ambiguous_concept`, nunca la depreciación del PP&E.
+6. **`note_only` es una opción de la tabla**, validada (`chart.note_only_lines`): solo líneas del plan, cada una una vez. La aplica el normalizador a las fuentes ESEF (Task 2), no a un 20-F de la SEC, que etiqueta sus notas en detalle.
+7. **La prueba de cierre de `test_chart_closure.py` cambia su texto** para las cuatro líneas sin candidato US GAAP: dos las rellena ahora la tabla IFRS (`amort_other`, `provisions`) y la prueba lo comprueba; las otras dos no tienen elemento en ninguna de las dos normas.
+
+**Files:**
+- Create: `src/valor/data/mapping_ifrs.toml`, `tests/test_mapping_ifrs.py`
+- Modify: `src/valor/chart.py`, `tests/test_chart_closure.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `chart.load_mapping`, `Chart`, `Mapping`, `ChartError` (Plan 1).
+- Produces: `data/mapping_ifrs.toml`; `chart.MAPPING_FILES`, `load_ifrs(chart=None) -> (Chart, Mapping)`, `load_for(standard, chart=None)`, `note_only_lines(mapping, chart) -> frozenset[str]`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (10 funciones de prueba nuevas)
+
+En `tests/test_chart_closure.py`, sustituye:
+
+````python
+from valor.chart import load_us_gaap
+````
+
+por:
+
+````python
+from valor.chart import load_ifrs, load_us_gaap
+````
+
+En `tests/test_chart_closure.py`, sustituye:
+
+````python
+# Lines without a US GAAP candidate, and the plan that fills each one. (The US GAAP totals of
+# interest are candidates of ``interest_expense_debt``, not of ``other_finance_costs``.)
+NO_US_CANDIDATE = {
+    "amort_other": "plan 5: IFRS mapping",
+    "other_finance_costs": "plan 5: IFRS mapping (total finance costs)",
+    "provisions": "plan 5: IFRS mapping",
+    "client_funds_obligations": "plan 5: IFRS mapping, proved with Pluxee in plan 7",
+````
+
+por:
+
+````python
+# Lines without a US GAAP candidate, and what fills each one. (The totals of interest and of finance
+# costs are candidates of ``interest_expense_debt`` in both tables, never of ``other_finance_costs``.)
+NO_US_CANDIDATE = {
+    "amort_other": "ifrs: AmortisationExpense (J), mapping_ifrs.toml",
+    "other_finance_costs": "no element in either standard",
+    "provisions": "ifrs: Provisions, mapping_ifrs.toml",
+    "client_funds_obligations": "an extension in both standards: an override (Pluxee, plan 7)",
+````
+
+En `tests/test_chart_closure.py`, sustituye:
+
+````python
+    assert empty == set(NO_US_CANDIDATE)
+````
+
+por:
+
+````python
+    assert empty == set(NO_US_CANDIDATE)
+    _, ifrs = load_ifrs()
+    filled = {line for line, why in NO_US_CANDIDATE.items() if why.startswith("ifrs:")}
+    assert filled == {line for line in NO_US_CANDIDATE if ifrs.for_line(line)}
+````
+
+Fichero `tests/test_mapping_ifrs.py`:
+
+````python
+"""The IFRS mapping (ifrs-full): every chart line has candidates or says why it has none, cash
+payments are stored negative, the wider concepts are judgements and the note-only lines are named."""
+
+import tomllib
+from importlib import resources
+
+import pytest
+
+from valor.chart import MAPPING_FILES, ChartError, load_for, load_ifrs, load_us_gaap, note_only_lines
+
+
+def _raw():
+    return tomllib.loads(resources.files("valor.data").joinpath("mapping_ifrs.toml")
+                        .read_text(encoding="utf-8"))
+
+
+def test_the_ifrs_table_maps_onto_the_same_chart_with_qualified_concepts():
+    chart, mapping = load_ifrs()
+    assert mapping.taxonomy == "ifrs-full" and mapping.version == "2026.5"
+    assert set(mapping.candidates) == set(chart.ids())
+    assert mapping.for_line("revenue")[0].concept == "ifrs-full:Revenue"
+    assert mapping.for_line("ebit")[0].concept == "ifrs-full:ProfitLossFromOperatingActivities"
+    assert mapping.options["net_change_cash_includes_fx"] is True
+    assert load_us_gaap()[0] == chart  # one chart for both standards
+
+
+def test_every_line_is_written_in_the_table_and_an_empty_one_says_why():
+    chart, _ = load_ifrs()
+    raw = _raw()
+    assert set(raw["line"]) == set(chart.ids())
+    text = resources.files("valor.data").joinpath("mapping_ifrs.toml").read_text(encoding="utf-8")
+    blocks = text.split("[line.")[1:]
+    empty = [b.split("]")[0] for b in blocks if "candidates = []" in b]
+    assert empty and all(b.splitlines()[1].startswith("#") for b in blocks
+                         if b.split("]")[0] in empty), "an empty IFRS line needs its reason first"
+
+
+def test_cash_payments_are_stored_negative_and_receipts_positive():
+    _, mapping = load_ifrs()
+    for line in ("capex_ppe", "capex_intangibles", "acquisitions", "dividends_paid", "buybacks",
+                 "debt_repaid", "lease_principal_paid", "interest_paid"):
+        assert {c.sign for c in mapping.for_line(line)} == {-1}, line
+    for line in ("cfo", "cfi", "cff", "disposals", "share_issuance", "debt_issued", "revenue"):
+        assert {c.sign for c in mapping.for_line(line)} == {1}, line
+
+
+def test_the_wider_concepts_are_judgements_and_rank_below_the_exact_ones():
+    _, mapping = load_ifrs()
+    interest = [(c.concept, c.judgement) for c in mapping.for_line("interest_expense_debt")]
+    assert interest == [("ifrs-full:InterestExpenseOnBorrowings", False),
+                        ("ifrs-full:InterestExpense", True), ("ifrs-full:FinanceCosts", True)]
+    for line in ("trade_receivables", "trade_payables", "ppe_net", "lt_debt", "provisions"):
+        first, *rest = mapping.for_line(line)
+        assert not first.judgement and rest and all(c.judgement for c in rest), line
+    assert [c.judgement for c in mapping.for_line("liquid_investments")] == [False, True]
+
+
+def test_the_ifrs_16_lines_are_the_lease_elements_and_the_ias_17_name_is_the_fallback():
+    _, mapping = load_ifrs()
+    assert [c.concept for c in mapping.for_line("lease_principal_paid")] == [
+        "ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities",
+        "ifrs-full:PaymentsOfFinanceLeaseLiabilitiesClassifiedAsFinancingActivities"]
+    assert mapping.for_line("lease_current")[0].concept == "ifrs-full:CurrentLeaseLiabilities"
+    assert mapping.for_line("rou_assets")[0].concept == "ifrs-full:RightofuseAssets"
+    assert mapping.for_line("lease_interest")[0].concept == "ifrs-full:InterestExpenseOnLeaseLiabilities"
+
+
+def test_the_lines_without_an_ifrs_element_are_these_and_nothing_else():
+    chart, mapping = load_ifrs()
+    empty = {line.id for line in chart.lines if not mapping.for_line(line.id)}
+    assert empty == {"amort_acquired_intangibles", "other_finance_costs", "client_funds_assets",
+                     "client_funds_obligations", "marketable_current", "marketable_noncurrent",
+                     "ppe_gross", "commercial_paper", "st_borrowings_other", "temporary_equity",
+                     "treasury_shares", "cash_disposal_group"}
+
+
+def test_the_depreciation_by_nature_is_ambiguous_and_never_a_figure_of_its_own():
+    _, mapping = load_ifrs()
+    assert mapping.ambiguous_for("dep_ppe") == ("ifrs-full:DepreciationExpense",)
+    assert all(c.concept != "ifrs-full:DepreciationExpense" for line in mapping.candidates
+               for c in mapping.for_line(line))
+
+
+def test_the_note_only_lines_are_chart_lines_and_us_gaap_has_none():
+    chart, mapping = load_ifrs()
+    assert note_only_lines(mapping, chart) == frozenset(
+        {"dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",
+         "lease_interest", "dps", "shares_issued", "treasury_shares"})
+    assert note_only_lines(load_us_gaap()[1], chart) == frozenset()
+
+
+@pytest.mark.parametrize("value", [["no_such_line"], "dps", ["dps", "dps"]])
+def test_a_note_only_list_that_is_not_a_list_of_chart_lines_is_an_error(value):
+    chart, mapping = load_ifrs()
+    broken = type(mapping)(mapping.version, mapping.taxonomy, {**mapping.options, "note_only": value},
+                           mapping.candidates, mapping.ambiguous)
+    with pytest.raises(ChartError, match="note_only"):
+        note_only_lines(broken, chart)
+
+
+def test_the_mapping_of_a_standard_is_chosen_by_name_and_an_unknown_one_is_refused():
+    assert set(MAPPING_FILES) == {"us-gaap", "ifrs-full"}
+    assert load_for("ifrs-full")[1].taxonomy == "ifrs-full"
+    assert load_for("us-gaap")[1].taxonomy == "us-gaap"
+    with pytest.raises(ChartError, match="no mapping for the accounting standard"):
+        load_for("hgb")
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_chart_closure.py tests/test_mapping_ifrs.py
+```
+
+Esperado: `2 errors`; el primer error: `ImportError: cannot import name 'load_ifrs' from 'valor.chart' (<árbol>/src/valor/chart.py)`.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/chart.py`, sustituye:
+
+````python
+    return chart, load_mapping("mapping_us_gaap.toml", chart)
+````
+
+por:
+
+````python
+    return chart, load_mapping("mapping_us_gaap.toml", chart)
+
+
+# The accounting standard of a company (``Company.accounting_standard``) -> its mapping table.
+MAPPING_FILES = {"us-gaap": "mapping_us_gaap.toml", "ifrs-full": "mapping_ifrs.toml"}
+
+
+def load_ifrs(chart: Chart | None = None) -> tuple[Chart, Mapping]:
+    chart = chart or load_chart()
+    return chart, load_mapping("mapping_ifrs.toml", chart)
+
+
+def load_for(standard: str, chart: Chart | None = None) -> tuple[Chart, Mapping]:
+    """The chart and the mapping of an accounting standard; an unknown one is an error, never the
+    US GAAP table by default."""
+    if standard not in MAPPING_FILES:
+        raise ChartError(f"no mapping for the accounting standard {standard!r}: one of "
+                         f"{', '.join(MAPPING_FILES)}")
+    chart = chart or load_chart()
+    return chart, load_mapping(MAPPING_FILES[standard], chart)
+
+
+def note_only_lines(mapping: Mapping, chart: Chart) -> frozenset[str]:
+    """The lines the mapping says a report gives only in its notes (``note_only``): chart lines, each
+    once. A table without the option has none."""
+    names = mapping.options.get("note_only", [])
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ChartError(f"{mapping.taxonomy}: note_only must be a list of chart line ids")
+    unknown = sorted(set(names) - set(chart.ids()))
+    if unknown or len(names) != len(set(names)):
+        raise ChartError(f"{mapping.taxonomy}: note_only names unknown or repeated lines {unknown}")
+    return frozenset(names)
+````
+
+Fichero `src/valor/data/mapping_ifrs.toml`:
+
+````toml
+# IFRS candidate concepts per chart line (taxonomy ifrs-full), ranked like mapping_us_gaap.toml: the
+# first listed is the most preferred, `tied = true` shares the rank of the previous one, `judgement =
+# true` marks a concept whose use as the line is itself a judgement (J), `sign = -1` stores a cash
+# payment (tagged positive) as negative, `ambiguous` names concepts that are never a figure by
+# themselves. Used for ESEF/UKSEF reports (filings.xbrl.org) and for SEC filers that report under
+# IFRS (20-F): companyfacts and the reports carry the same ifrs-full names.
+#
+# By taxonomy year: a concept the IFRS Foundation replaced keeps its place as a lower-ranked
+# candidate of the line, with the year in a comment (IAS 17 finance leases before IFRS 16, 2019).
+# A chart line with no IFRS element (`candidates = []`) says why in a comment: it is never filled by
+# a guess; an extension the filer uses for it is a gap that an override maps, with the ESEF anchor as
+# evidence.
+#
+# note_only: the lines an IFRS report gives in its notes, not on the face of the primary statements.
+# ESEF requires only block tags for the notes, so in an ESEF year such a line the filer does not tag
+# is missing with the reason note_only, never "not tagged" (which some metrics read as zero): it is
+# in the report, as text. Only for the source esef_xbrl; a 20-F at the SEC tags its notes in detail.
+
+version = "2026.5"
+taxonomy = "ifrs-full"
+net_change_cash_includes_fx = true
+note_only = ["dep_ppe", "dep_rou", "amort_other", "ppe_gross", "rnd", "sbc", "interest_expense_debt",
+             "lease_interest", "dps", "shares_issued", "treasury_shares"]
+
+[line.revenue]
+# The IAS 1 face line first; the IFRS 15 disaggregation total (a part when the filer has other
+# revenue) is the fallback.
+candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers" }]
+[line.cost_of_sales]
+candidates = [{ concept = "CostOfSales" }]
+[line.gross_profit]
+candidates = [{ concept = "GrossProfit" }]
+[line.sga]
+# Distribution costs and administrative expense are two lines of the IFRS face; they are not added
+# up here (no sum rule): the line is the combined element or nothing.
+candidates = [{ concept = "SellingGeneralAndAdministrativeExpense" }]
+[line.rnd]
+candidates = [{ concept = "ResearchAndDevelopmentExpense" }]
+[line.dep_ppe]
+candidates = [{ concept = "DepreciationPropertyPlantAndEquipment" }]
+# The depreciation of an IFRS 16 filer presented by nature holds the right-of-use assets too: it is
+# this line, the next one or their sum, by filer.
+ambiguous = ["DepreciationExpense"]
+[line.dep_rou]
+candidates = [{ concept = "DepreciationRightofuseAssets" }]
+[line.amort_acquired_intangibles]
+# IFRS has no element for the amortisation of acquired intangibles: the total amortisation is
+# amort_other (J), so nothing is subtracted twice.
+candidates = []
+[line.amort_other]
+# All the amortisation of intangibles, the acquired ones included: a judgement (J).
+candidates = [{ concept = "AmortisationExpense", judgement = true }]
+[line.da_total]
+# The third also holds impairment losses: a judgement (J).
+candidates = [{ concept = "DepreciationAndAmortisationExpense" },
+              { concept = "AdjustmentsForDepreciationAndAmortisationExpense" },
+              { concept = "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", judgement = true }]
+[line.other_operating]
+candidates = [{ concept = "OtherOperatingIncomeExpense" }]
+[line.ebit]
+candidates = [{ concept = "ProfitLossFromOperatingActivities" }]
+[line.interest_expense_debt]
+# InterestExpense of an IFRS 16 filer holds the lease interest; FinanceCosts is every finance cost:
+# both judgements (J), and the cover of interest is then computed on a wider figure and says so.
+candidates = [{ concept = "InterestExpenseOnBorrowings" },
+              { concept = "InterestExpense", judgement = true },
+              { concept = "FinanceCosts", judgement = true }]
+[line.lease_interest]
+candidates = [{ concept = "InterestExpenseOnLeaseLiabilities" }]
+[line.other_finance_costs]
+# No IFRS element for "the finance costs other than interest": the total of finance costs is a
+# judgement candidate of interest_expense_debt, never this line.
+candidates = []
+[line.finance_income]
+candidates = [{ concept = "FinanceIncome" }]
+[line.associates_share]
+candidates = [{ concept = "ShareOfProfitLossOfAssociatesAndJointVenturesAccountedForUsingEquityMethod" }]
+[line.pretax_profit]
+candidates = [{ concept = "ProfitLossBeforeTax" }]
+[line.income_tax]
+candidates = [{ concept = "IncomeTaxExpenseContinuingOperations" }]
+[line.discontinued_ops]
+candidates = [{ concept = "ProfitLossFromDiscontinuedOperations" }]
+[line.net_profit]
+# IFRS names the consolidated profit and the parent's share apart: no condition is needed.
+candidates = [{ concept = "ProfitLoss" }]
+[line.minorities_pl]
+candidates = [{ concept = "ProfitLossAttributableToNoncontrollingInterests" }]
+[line.net_profit_attrib]
+candidates = [{ concept = "ProfitLossAttributableToOwnersOfParent" }]
+[line.eps_basic]
+candidates = [{ concept = "BasicEarningsLossPerShare" }, { concept = "BasicAndDilutedEarningsLossPerShare" }]
+[line.eps_diluted]
+candidates = [{ concept = "DilutedEarningsLossPerShare" }, { concept = "BasicAndDilutedEarningsLossPerShare" }]
+[line.shares_basic]
+candidates = [{ concept = "WeightedAverageShares" }]
+[line.shares_diluted]
+candidates = [{ concept = "AdjustedWeightedAverageShares" }]
+[line.dps]
+# The dividends recognised in the year, per share; the one proposed for the year (approved after the
+# year end) is another measure: a judgement (J).
+candidates = [{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare" },
+              { concept = "DividendsProposedOrDeclaredBeforeFinancialStatementsAuthorisedForIssueButNotRecognisedAsDistributionToOwnersPerShare", judgement = true }]
+
+[line.cash]
+candidates = [{ concept = "CashAndCashEquivalents" }]
+[line.restricted_cash]
+# Never part of `cash`. The current part alone is a judgement (J).
+candidates = [{ concept = "RestrictedCashAndCashEquivalents" },
+              { concept = "CurrentRestrictedCashAndCashEquivalents", judgement = true }]
+[line.client_funds_assets]
+# No IFRS element for funds held for clients: an extension, mapped with an override.
+candidates = []
+[line.client_funds_obligations]
+# No IFRS element for vouchers in circulation or client fund obligations: an extension, mapped with
+# an override (Plan 7 proves it on Pluxee).
+candidates = []
+[line.liquid_investments]
+# Current investments are a broad label: a judgement (J), as the spec asks of a broad label used as
+# highly liquid.
+candidates = [{ concept = "ShorttermDepositsNotClassifiedAsCashEquivalents" },
+              { concept = "CurrentInvestments", judgement = true }]
+[line.marketable_current]
+# Other current financial assets hold derivatives and loans as often as securities: never taken as
+# highly liquid. A filer that tags its securities with an extension maps them with an override.
+candidates = []
+[line.marketable_noncurrent]
+# Non-current investments are as broad: an extension or an override, never a guess.
+candidates = []
+[line.trade_receivables]
+# Trade and other receivables is wider than the trade receivables: a judgement (J).
+candidates = [{ concept = "CurrentTradeReceivables" },
+              { concept = "TradeAndOtherCurrentReceivables", judgement = true }]
+[line.inventories]
+candidates = [{ concept = "Inventories" }]
+[line.other_current_assets]
+candidates = [{ concept = "OtherCurrentAssets" }]
+[line.total_current_assets]
+candidates = [{ concept = "CurrentAssets" }]
+[line.ppe_net]
+# The second one holds the right-of-use assets: a judgement (J).
+candidates = [{ concept = "PropertyPlantAndEquipment" },
+              { concept = "PropertyPlantAndEquipmentIncludingRightofuseAssets", judgement = true }]
+[line.ppe_gross]
+# IFRS tags the gross carrying amount on a dimension (GrossCarryingAmountMember): never a plain fact.
+candidates = []
+[line.rou_assets]
+candidates = [{ concept = "RightofuseAssets" }]
+[line.goodwill]
+candidates = [{ concept = "Goodwill" }]
+[line.other_intangibles]
+candidates = [{ concept = "IntangibleAssetsOtherThanGoodwill" }]
+[line.associates_investments]
+# The associates alone leave the joint ventures out: a judgement (J).
+candidates = [{ concept = "InvestmentsAccountedForUsingEquityMethod" },
+              { concept = "InvestmentsInAssociatesAccountedForUsingEquityMethod", judgement = true }]
+[line.other_noncurrent_assets]
+candidates = [{ concept = "OtherNoncurrentAssets" }]
+[line.total_assets]
+candidates = [{ concept = "Assets" }]
+[line.trade_payables]
+# Trade and other payables is wider than the trade payables: a judgement (J).
+candidates = [{ concept = "TradeAndOtherCurrentPayablesToTradeSuppliers" },
+              { concept = "TradeAndOtherCurrentPayables", judgement = true }]
+[line.st_debt]
+# The current borrowings in one line. A filer that prints the short-term borrowings and the current
+# portion of the long-term ones apart gets their sum from derive.py (the same rule as US GAAP).
+candidates = [{ concept = "CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings" }]
+[line.commercial_paper]
+# No IFRS element for commercial paper: it is inside the short-term borrowings.
+candidates = []
+[line.st_borrowings_total]
+candidates = [{ concept = "ShorttermBorrowings" }]
+[line.st_borrowings_other]
+# No IFRS element: the short-term borrowings are one line.
+candidates = []
+[line.lt_debt_current]
+candidates = [{ concept = "CurrentPortionOfLongtermBorrowings" }]
+[line.lease_current]
+candidates = [{ concept = "CurrentLeaseLiabilities" }]
+[line.other_current_liabilities]
+candidates = [{ concept = "OtherCurrentLiabilities" }]
+[line.total_current_liabilities]
+candidates = [{ concept = "CurrentLiabilities" }]
+[line.lt_debt]
+# Long-term borrowings may hold the current portion too: a judgement (J), below the non-current one.
+candidates = [{ concept = "NoncurrentPortionOfNoncurrentBorrowings" },
+              { concept = "LongtermBorrowings", judgement = true }]
+[line.lease_noncurrent]
+candidates = [{ concept = "NoncurrentLeaseLiabilities" }]
+[line.pension_deficit]
+# The provision for employee benefits holds other benefits too: a judgement (J).
+candidates = [{ concept = "NetDefinedBenefitLiability" },
+              { concept = "NoncurrentProvisionsForEmployeeBenefits", judgement = true }]
+[line.provisions]
+# The non-current part alone is a judgement (J).
+candidates = [{ concept = "Provisions" }, { concept = "NoncurrentProvisions", judgement = true }]
+[line.other_noncurrent_liabilities]
+candidates = [{ concept = "OtherNoncurrentLiabilities" }]
+[line.total_liabilities]
+candidates = [{ concept = "Liabilities" }]
+[line.temporary_equity]
+# IFRS has no mezzanine: a puttable instrument is a liability or equity.
+candidates = []
+[line.equity_attrib]
+candidates = [{ concept = "EquityAttributableToOwnersOfParent" }]
+[line.minorities_bs]
+candidates = [{ concept = "NoncontrollingInterests" }]
+[line.total_equity]
+candidates = [{ concept = "Equity" }]
+[line.total_liabilities_and_equity]
+candidates = [{ concept = "EquityAndLiabilities" }]
+[line.shares_issued]
+candidates = [{ concept = "NumberOfSharesIssued" }]
+[line.treasury_shares]
+# The count of treasury shares has no element of its own in ifrs-full (TreasuryShares is an amount).
+candidates = []
+
+[line.cfo]
+candidates = [{ concept = "CashFlowsFromUsedInOperatingActivities" }]
+[line.sbc]
+# The expense of the remuneration note stands in for the cash-flow add-back: a judgement (J).
+candidates = [{ concept = "AdjustmentsForSharebasedPayments" },
+              { concept = "ExpenseFromSharebasedPaymentTransactionsWithEmployees", judgement = true }]
+[line.capex_ppe]
+# The second one covers PP&E, intangibles, investment property and other non-current assets: a
+# judgement (J), and the capex of the intangibles is not added to it again (metrics/capex.py,
+# BROAD_CAPEX).
+candidates = [{ concept = "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", sign = -1 },
+              { concept = "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets", sign = -1, judgement = true }]
+[line.capex_intangibles]
+candidates = [{ concept = "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities", sign = -1 }]
+[line.acquisitions]
+candidates = [{ concept = "CashFlowsUsedInObtainingControlOfSubsidiariesOrOtherBusinessesClassifiedAsInvestingActivities", sign = -1 }]
+[line.disposals]
+candidates = [{ concept = "ProceedsFromSalesOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities" }]
+[line.other_investing]
+candidates = [{ concept = "OtherInflowsOutflowsOfCashClassifiedAsInvestingActivities" }]
+[line.cfi]
+candidates = [{ concept = "CashFlowsFromUsedInInvestingActivities" }]
+[line.dividends_paid]
+# Those paid to the parent's shareholders alone leave out the minorities' dividends: the fallback.
+candidates = [{ concept = "DividendsPaidClassifiedAsFinancingActivities", sign = -1 },
+              { concept = "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", sign = -1 }]
+[line.buybacks]
+candidates = [{ concept = "PaymentsToAcquireOrRedeemEntitysShares", sign = -1 },
+              { concept = "PurchaseOfTreasuryShares", sign = -1 }]
+[line.share_issuance]
+candidates = [{ concept = "ProceedsFromIssuingShares" }]
+[line.debt_issued]
+candidates = [{ concept = "ProceedsFromBorrowingsClassifiedAsFinancingActivities" },
+              { concept = "ProceedsFromNoncurrentBorrowings" }]
+[line.debt_repaid]
+candidates = [{ concept = "RepaymentsOfBorrowingsClassifiedAsFinancingActivities", sign = -1 },
+              { concept = "RepaymentsOfNoncurrentBorrowings", sign = -1 }]
+[line.lease_principal_paid]
+# The second is the IAS 17 name (taxonomies before 2019): the finance leases only, before IFRS 16 put
+# every lease on the balance sheet (the adoption is an event of the basis register, basis.py).
+candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", sign = -1 },
+              { concept = "PaymentsOfFinanceLeaseLiabilitiesClassifiedAsFinancingActivities", sign = -1 }]
+[line.interest_paid]
+# Where it is classified is the concept the figure carries (Fact.concept).
+candidates = [{ concept = "InterestPaidClassifiedAsOperatingActivities", sign = -1 },
+              { concept = "InterestPaidClassifiedAsFinancingActivities", sign = -1 }]
+[line.cff]
+candidates = [{ concept = "CashFlowsFromUsedInFinancingActivities" }]
+[line.fx_effect]
+candidates = [{ concept = "EffectOfExchangeRateChangesOnCashAndCashEquivalents" }]
+[line.net_change_cash]
+# After the exchange-rate effect (net_change_cash_includes_fx above). The change before it is not a
+# candidate: it would fail that identity every year.
+candidates = [{ concept = "IncreaseDecreaseInCashAndCashEquivalents" }]
+[line.cash_cf]
+# IFRS closes the cash-flow statement on the same element as the balance sheet.
+candidates = [{ concept = "CashAndCashEquivalents" }]
+[line.cash_disposal_group]
+# No IFRS element: cash of a disposal group is inside the assets held for sale.
+candidates = []
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_chart_closure.py tests/test_mapping_ifrs.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `18 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-1`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", sign = -1 },'
+new = 'candidates = [{ concept = "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities" },'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the lease principal paid is stored positive, so the FCF adds the rent instead of charging it"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = '              { concept = "FinanceCosts", judgement = true }]'
+new = '              { concept = "FinanceCosts" }]'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "the total of finance costs stands for the interest on debt without the judgement mark"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'ambiguous = ["DepreciationExpense"]'
+new = 'ambiguous = []'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "a depreciation that holds the right-of-use assets reads as no depreciation of PP&E at all"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/chart.py"
+old = '    if unknown or len(names) != len(set(names)):'
+new = '    if unknown:'
+tests = ["tests/test_mapping_ifrs.py"]
+note = "a line listed twice as note-only passes"
+
+[[mutation]]
+task = "p5-1"
+file = "src/valor/chart.py"
+old = '''    if standard not in MAPPING_FILES:
+        raise ChartError('''
+new = '''    if standard not in MAPPING_FILES:
+        return load_us_gaap(chart)
+        raise ChartError('''
+tests = ["tests/test_mapping_ifrs.py"]
+note = "an unknown standard falls back to the US GAAP table"
+
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-1
+```
+
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 5, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/chart.py src/valor/data/mapping_ifrs.toml tests/test_chart_closure.py tests/test_mapping_ifrs.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(chart): the IFRS mapping on the same chart, with its note-only lines" -m "$TRAILERS"
+```
+
+### Task 2: El normalizador lee informes ESEF: `note_only`, otra moneda y el efecto del tipo de cambio IFRS
+
+Un informe ESEF es un informe anual como un 10-K, pero no tiene formulario de la SEC. `periods.is_annual_form` y `build_year_labels` solo conocen `10-K`, `20-F`… Esta tarea añade la forma `ESEF` y dos motivos nuevos para una línea sin valor: `note_only` (un año ESEF que no etiqueta una línea que el informe da solo en una nota) y `other_currency:<unidades>` (el emisor la etiqueta, pero en otra moneda: un cambio de moneda de presentación, como el de Diageo a dólares). Hasta hoy ambos casos salían `not_tagged`, y algunas métricas leen `not_tagged` como cero («tratada como 0»).
+
+Decisiones fuera de la spec:
+
+1. **`note_only` solo para las líneas de la lista y solo si el llamador la pasa** (`normalise(..., note_only=...)`): el pipeline ESEF la pasa, el de la SEC no. Una línea de la lista que el informe sí etiqueta es una cifra.
+2. **`other_currency` antes que `note_only`**: si el emisor etiquetó la línea, aunque sea en otra moneda, no es un hueco de notas. El detalle dice la moneda de presentación (`reporting_currency`). Nunca se convierte.
+3. **Vale también para la SEC**: un emisor de EE. UU. que cambie de moneda de presentación deja de ver «no etiquetada» donde sí lo estaba (las pruebas doradas de Apple, Coca-Cola, Walmart y Micron siguen iguales: se comprobó).
+4. **`EffectOfExchangeRate…` de `ifrs-full` sin mapear se nombra** en la línea `fx_effect` como ya se hacía con `us-gaap`.
+
+**Files:**
+- Create: `tests/test_normalise_ifrs.py`
+- Modify: `src/valor/model.py`, `src/valor/normalise.py`, `src/valor/periods.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `normalise.normalise`, `_figure`, `_matches`, `CURRENCY_UNIT` (`interim.py`); `load_ifrs`, `note_only_lines` (Task 1).
+- Produces: `periods.ESEF_FORM = "ESEF"`, `ANNUAL_REPORT_FORMS`; `model.NOTE_ONLY`, `model.OTHER_CURRENCY`; el parámetro `note_only` de `normalise`; `normalise._other_units`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (7 funciones de prueba nuevas)
+
+Fichero `tests/test_normalise_ifrs.py`:
+
+````python
+"""Normalising IFRS facts: ESEF reports are annual reports, a line the report gives only in a note is
+`note_only` (never a zero), and a year presented in another currency says so."""
+
+from datetime import date
+from decimal import Decimal
+
+from valor.chart import load_ifrs, note_only_lines
+from valor.model import NOT_TAGGED, NOTE_ONLY, Flag, Source, Status
+from valor.normalise import normalise
+from valor.periods import ESEF_FORM, build_year_labels, is_annual_form
+from valor.sec.facts import RawFact
+
+CHART, MAPPING = load_ifrs()
+NOTE_ONLY_LINES = note_only_lines(MAPPING, CHART)
+
+
+def fact(concept, value, end, *, start=None, unit="EUR", report="R2025", fy=2025, filed=None):
+    """One fact of an ESEF report: ``report`` is its filing id, ranked by its fiscal end."""
+    return RawFact(concept=f"ifrs-full:{concept}", unit=unit, start=start, end=end,
+                   value=Decimal(value), accession=report, form=ESEF_FORM,
+                   filed=filed or date(fy, 12, 31), fy=fy, fp="FY")
+
+
+Y25, Y24 = (date(2025, 1, 1), date(2025, 12, 31)), (date(2024, 1, 1), date(2024, 12, 31))
+
+
+def flow(concept, value, period, **kw):
+    return fact(concept, value, period[1], start=period[0], **kw)
+
+
+def two_reports():
+    """The 2025 report (with 2024 as comparative) and the 2024 report."""
+    return [
+        flow("Revenue", "1000", Y25), flow("Revenue", "900", Y24),
+        flow("ProfitLossFromOperatingActivities", "120", Y25),
+        fact("Assets", "5000", Y25[1]), fact("Assets", "4800", Y24[1]),
+        flow("DepreciationRightofuseAssets", "30", Y25),
+        flow("Revenue", "880", Y24, report="R2024", fy=2024),
+        fact("Assets", "4800", Y24[1], report="R2024", fy=2024),
+    ]
+
+
+def by_line(result, year):
+    return {f.line_item: f for f in result.facts if f.fiscal_year == year}
+
+
+def test_an_esef_report_is_an_annual_report_and_labels_its_own_year():
+    assert is_annual_form(ESEF_FORM) and not is_annual_form("ESEF-1")
+    labels = build_year_labels(two_reports())
+    assert labels.own == {date(2025, 12, 31): 2025, date(2024, 12, 31): 2024}
+
+
+def test_ifrs_facts_normalise_onto_the_chart_with_the_esef_source():
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y25 = by_line(result, 2025)
+    assert result.currency == "EUR"
+    assert (y25["revenue"].value, y25["revenue"].concept) == (Decimal("1000"), "ifrs-full:Revenue")
+    assert y25["revenue"].source == Source.ESEF_XBRL and y25["revenue"].document == "R2025"
+    assert y25["ebit"].value == Decimal("120") and y25["total_assets"].status == Status.OFFICIAL
+
+
+def test_a_comparative_the_later_report_changed_is_restated_with_both_reports():
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.ESEF_XBRL)
+    revenue = by_line(result, 2024)["revenue"]
+    assert revenue.value == Decimal("900") and Flag.RESTATED in revenue.flags
+    assert (revenue.detail["original_document"], revenue.detail["restated_in"]) == ("R2024", "R2025")
+
+
+def test_a_note_only_line_the_report_does_not_tag_is_note_only_never_not_tagged():
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y25 = by_line(result, 2025)
+    assert (y25["lease_interest"].status, y25["lease_interest"].reason) == (Status.MISSING, NOTE_ONLY)
+    assert y25["dep_rou"].value == Decimal("30")  # a note-only line the report does tag is a figure
+    assert y25["cash"].reason == NOT_TAGGED  # a face line stays "not tagged"
+
+
+def test_without_the_note_only_list_an_untagged_line_is_not_tagged():
+    """A 20-F at the SEC tags its notes in detail: the list is passed only for ESEF reports."""
+    result = normalise("lei:X", two_reports(), CHART, MAPPING, years=2, source=Source.SEC_XBRL)
+    assert by_line(result, 2025)["lease_interest"].reason == NOT_TAGGED
+
+
+def test_a_year_presented_in_another_currency_says_so_instead_of_not_tagged():
+    raw = [flow("Revenue", "1000", Y25, unit="USD"), fact("Assets", "5000", Y25[1], unit="USD"),
+           flow("ProfitLossFromOperatingActivities", "100", Y25, unit="USD"),
+           flow("Revenue", "800", Y24, unit="GBP", report="R2024", fy=2024),
+           fact("Assets", "4000", Y24[1], unit="GBP", report="R2024", fy=2024),
+           flow("BasicEarningsLossPerShare", "0.5", Y24, unit="GBP/shares", report="R2024", fy=2024)]
+    result = normalise("lei:X", raw, CHART, MAPPING, years=2, source=Source.ESEF_XBRL,
+                       note_only=NOTE_ONLY_LINES)
+    y24 = by_line(result, 2024)
+    assert result.currency == "USD"
+    assert y24["revenue"].reason == "other_currency:GBP" and y24["revenue"].value is None
+    assert y24["revenue"].detail == {"reporting_currency": "USD"}
+    assert y24["eps_basic"].reason == "other_currency:GBP/shares"
+    assert y24["cash"].reason == NOT_TAGGED  # not tagged in any currency
+
+
+def test_an_unmapped_ifrs_exchange_rate_effect_is_named_on_the_missing_fx_line():
+    raw = [*two_reports(), flow("EffectOfExchangeRateChangesOnCashAndCashEquivalentsHeldAbroad", "5", Y25)]
+    result = normalise("lei:X", raw, CHART, MAPPING, years=2, source=Source.ESEF_XBRL)
+    fx = by_line(result, 2025)["fx_effect"]
+    assert fx.detail["unmapped_fx_concepts"] == [
+        "ifrs-full:EffectOfExchangeRateChangesOnCashAndCashEquivalentsHeldAbroad"]
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_normalise_ifrs.py
+```
+
+Esperado: `1 error`; el primer error: `ImportError: cannot import name 'NOTE_ONLY' from 'valor.model' (<árbol>/src/valor/model.py)`.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/model.py`, sustituye:
+
+````python
+INSUFFICIENT_HISTORY = "insufficient_history"
+````
+
+por:
+
+````python
+INSUFFICIENT_HISTORY = "insufficient_history"
+# An ESEF year whose report gives the line only in a note (block-tagged text, no figure): the line is
+# in the report, so it is not "not tagged", which a metric may read as zero (Plan 5).
+NOTE_ONLY = "note_only"
+# The filer tags the line for the year, but in a currency other than the reporting one (a change of
+# presentation currency): ``other_currency:<units>``, never "not tagged" (Plan 5).
+OTHER_CURRENCY = "other_currency"
+````
+
+En `src/valor/normalise.py`, sustituye:
+
+````python
+    NOT_TAGGED,
+````
+
+por:
+
+````python
+    NOT_TAGGED,
+    NOTE_ONLY,
+    OTHER_CURRENCY,
+````
+
+En `src/valor/normalise.py`, sustituye:
+
+````python
+) -> NormaliseResult:
+````
+
+por:
+
+````python
+    note_only: frozenset[str] = frozenset(),
+) -> NormaliseResult:
+    """``note_only``: the lines a report gives only in its notes (ESEF: block-tagged text); an own year
+    that does not tag one of them is missing with the reason ``note_only``, not ``not_tagged``."""
+````
+
+En `src/valor/normalise.py`, sustituye:
+
+````python
+                cover_jump, cover_check, instant_gates, balance_ends,
+````
+
+por:
+
+````python
+                cover_jump, cover_check, instant_gates, balance_ends, note_only,
+````
+
+En `src/valor/normalise.py`, sustituye:
+
+````python
+        if (prefix == "us-gaap" and local.startswith("EffectOfExchangeRate")) or (
+````
+
+por:
+
+````python
+        if (prefix in ("us-gaap", "ifrs-full") and local.startswith("EffectOfExchangeRate")) or (
+````
+
+En `src/valor/normalise.py`, sustituye:
+
+````python
+
+def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate, end: date,
+````
+
+por:
+
+````python
+
+def _other_units(index: dict[tuple[str, date], list[RawFact]], candidates: list[Candidate],
+                 end: date, line: ChartLine, unit: str) -> list[str]:
+    """The other currencies (or per-share units) a candidate of a money line is tagged in for the
+    period, with the right kind of period: what makes an untagged-looking line a currency change."""
+    if line.unit == "shares":
+        return []
+    found = {f.unit for c in candidates for f in index.get((c.concept, end), [])
+             if f.unit != unit and _matches(f, line, f.unit)
+             and (CURRENCY_UNIT.match(f.unit) or f.unit.endswith("/shares"))}
+    return sorted(found)
+
+
+def _observations(index: dict[tuple[str, date], list[RawFact]], cand: Candidate, end: date,
+````
+
+En `src/valor/normalise.py`, sustituye:
+
+````python
+    instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
+````
+
+por:
+
+````python
+    instant_gates: frozenset[str] = frozenset(), balance_ends: frozenset[date] = frozenset(),
+    note_only: frozenset[str] = frozenset(),
+````
+
+En `src/valor/normalise.py`, sustituye:
+
+````python
+            return Fact(**base, status=Status.MISSING, reason=gap[0], detail=gap[1])
+````
+
+por:
+
+````python
+            return Fact(**base, status=Status.MISSING, reason=gap[0], detail=gap[1])
+        others = _other_units(index, candidates, end, line, unit) if own else []
+        if others:  # tagged, in another currency: a change of presentation currency, never a zero
+            return Fact(**base, status=Status.MISSING,
+                        reason=f"{OTHER_CURRENCY}:{','.join(others)}",
+                        detail={"reporting_currency": currency})
+        if own and line.id in note_only:
+            return Fact(**base, status=Status.MISSING, reason=NOTE_ONLY,
+                        detail={"shadowed": left_out} if left_out else {})
+````
+
+En `src/valor/periods.py`, sustituye:
+
+````python
+
+
+def is_annual_form(form: str) -> bool:
+    return form.removesuffix("/A") in ANNUAL_FORMS
+````
+
+por:
+
+````python
+# The form of a fact read from an ESEF/UKSEF annual financial report (filings.xbrl.org): it has no SEC
+# form, and it is an annual report like a 10-K.
+ESEF_FORM = "ESEF"
+ANNUAL_REPORT_FORMS = (*ANNUAL_FORMS, ESEF_FORM)
+
+
+def is_annual_form(form: str) -> bool:
+    return form.removesuffix("/A") in ANNUAL_REPORT_FORMS
+````
+
+En `src/valor/periods.py`, sustituye:
+
+````python
+        if f.form in ANNUAL_FORMS and f.fy is not None:  # originals only, not amendments
+````
+
+por:
+
+````python
+        if f.form in ANNUAL_REPORT_FORMS and f.fy is not None:  # originals only, not amendments
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_normalise_ifrs.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `7 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-2`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        if own and line.id in note_only:'
+new = '        if False and line.id in note_only:'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an ESEF line given only in a note reads as not tagged, which the metrics may take as zero"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        others = _other_units(index, candidates, end, line, unit) if own else []'
+new = '        others = []'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "a year presented in another currency reads as not tagged"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '             and (CURRENCY_UNIT.match(f.unit) or f.unit.endswith("/shares"))}'
+new = '             and CURRENCY_UNIT.match(f.unit)}'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an EPS presented in another currency reads as not tagged"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/periods.py"
+old = 'ANNUAL_REPORT_FORMS = (*ANNUAL_FORMS, ESEF_FORM)'
+new = 'ANNUAL_REPORT_FORMS = ANNUAL_FORMS'
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an ESEF report is not an annual report: no year at all"
+
+[[mutation]]
+task = "p5-2"
+file = "src/valor/normalise.py"
+old = '        if (prefix in ("us-gaap", "ifrs-full") and local.startswith("EffectOfExchangeRate")) or ('
+new = '        if (prefix == "us-gaap" and local.startswith("EffectOfExchangeRate")) or ('
+tests = ["tests/test_normalise_ifrs.py"]
+note = "an IFRS exchange-rate effect nobody maps leaves the FX line silently empty"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-2
+```
+
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 1, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/model.py src/valor/normalise.py src/valor/periods.py tests/test_normalise_ifrs.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(normalise): ESEF reports, note-only lines and a year in another currency" -m "$TRAILERS"
+```
+
+### Task 3: El lector de xBRL-JSON: un informe ESEF como hechos de un informe anual
+
+filings.xbrl.org publica cada informe en xBRL-JSON (OIM): `documentInfo` con sus espacios de nombres y `facts` con `value`, `decimals` y `dimensions` (`concept`, `entity`, `period` con fin exclusivo, `unit`). La decisión 0002 midió la forma real y dejó cinco encargos a este plan: fin de periodo leído de los hechos (no del `period_end` de la API), comparar como `Decimal`, un valor nulo es un hueco, tolerar gemelos, no asumir la moneda. Esta tarea es el lector puro (`valor.esef.report.read_report`), probado con extractos hechos a mano que siguen el formato publicado (`tests/esef_support.py`), sin ningún dato de una empresa real.
+
+Decisiones fuera de la spec:
+
+1. **Solo hechos numéricos sin dimensión de la entidad del informe** (la que más hechos tiene por LEI): los estados primarios. Los dimensionales se cuentan, nunca son una línea.
+2. **Los prefijos se leen por su espacio de nombres**: la taxonomía IFRS es `ifrs-full` la llame como la llame el documento; una extensión que liga un prefijo estándar (`dei`) a su propio espacio de nombres no se lee como estándar (se anota en `unreadable`).
+3. **El fin del ejercicio** es el último fin entre periodos de 300 días o más de cualquier hecho numérico (también dimensional: un informe solo de la matriz lo tiene así), y su etiqueta el año de ese fin, menos uno si cae en enero, febrero o marzo (decisión 0002). Sin un periodo así, `no_annual_period`.
+4. **Repetidos iguales se funden** (como `Decimal`: «1.20» es «1.2»); **repetidos distintos se guardan los dos**, y el normalizador los ve como un conflicto de un mismo informe.
+5. **Consolidado, solo matriz o sin etiquetar**: un informe que no etiqueta `ifrs-full:Assets` sin dimensión no es el consolidado; es `parent_only` si sus cifras llevan el miembro separado de `ConsolidatedAndSeparateFinancialStatementsAxis`, `untagged` si no. Ninguno de los dos se usa (Task 4).
+6. **Un informe se ordena por su fin de ejercicio** (`RawFact.filed` = `fiscal_end`), no por el día en que se subió: las versiones en español de Inditex se añadieron todas el 2026-10-20 (decisión 0002) y no deben pasar por delante de los comparativos de informes posteriores. El día real va en el documento (Task 11).
+
+**Files:**
+- Create: `src/valor/esef/__init__.py`, `src/valor/esef/report.py`, `tests/esef_support.py`, `tests/test_esef_report.py`
+- Modify: `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `RawFact`, `STANDARD_PREFIXES`, `STANDARD_NAMESPACE_ROOTS` (`sec/facts.py`); `periods.ESEF_FORM` (Task 2).
+- Produces: `valor/esef/__init__.py`; `esef.report.read_report(body, *, filing_id) -> EsefReport`, `EsefReport(filing_id, lei, fiscal_end, fiscal_year, kind, facts, null_facts, conflicting, dimensional, unreadable, prefixes)`, `ReportError(code, message)`, `fiscal_year_label(end)`, `CONSOLIDATED`, `PARENT_ONLY`, `UNTAGGED`; `tests/esef_support.py` (`LEI`, `NAMESPACES`, `fact`, `period`, `year`, `xbrl_json`, `statements`).
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (12 funciones de prueba nuevas)
+
+Fichero `tests/esef_support.py`:
+
+````python
+"""Hand-made ESEF data in the published formats, for the offline tests of Plan 5.
+
+``xbrl_json`` writes an xBRL-JSON report (OIM, the form filings.xbrl.org serves at ``json_url``):
+``documentInfo`` with its namespaces and ``facts`` keyed by id, each with ``value``, ``decimals`` and
+``dimensions`` (``concept``, ``entity``, ``period`` with an exclusive end, ``unit``). Nothing here comes
+from a real filing: the company is invented, with a valid LEI of its own.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+
+LEI = "529900EJEMPLOIND0044"  # an invented LEI with a valid check (ISO 17442)
+IFRS_NS = "https://xbrl.ifrs.org/taxonomy/2022-03-24/ifrs-full"
+NAMESPACES = {
+    "ifrs-full": IFRS_NS,
+    "iso4217": "http://www.xbrl.org/2003/iso4217",
+    "xbrli": "http://www.xbrl.org/2003/instance",
+    "lei": "http://standards.iso.org/iso/17442",
+    "ejm": "http://www.ejemplo-industrial.example/xbrl/2025-12-31",
+}
+
+
+def _end(day: date) -> str:
+    return f"{(day + timedelta(days=1)).isoformat()}T00:00:00"
+
+
+def period(start: date | None, end: date) -> str:
+    """The OIM period of an inclusive last day: ``start/end`` or an instant, the end exclusive."""
+    return _end(end) if start is None else f"{start.isoformat()}T00:00:00/{_end(end)}"
+
+
+def fact(concept: str, value, end: date, *, start: date | None = None, unit: str | None = "iso4217:EUR",
+         decimals: int | None = -6, lei: str = LEI, **dims) -> dict:
+    dimensions = {"concept": concept, "entity": f"lei:{lei}", "period": period(start, end)}
+    if unit is not None:
+        dimensions["unit"] = unit
+    dimensions.update(dims)
+    out = {"value": None if value is None else str(value), "dimensions": dimensions}
+    if decimals is not None:
+        out["decimals"] = decimals
+    return out
+
+
+def year(y: int, month: int = 12, day: int = 31) -> tuple[date, date]:
+    """(start, end) of a fiscal year ending on ``y``-``month``-``day``."""
+    end = date(y, month, day)
+    return date(y - 1, month, day) + timedelta(days=1), end
+
+
+def xbrl_json(facts: list[dict], namespaces: dict[str, str] | None = None) -> bytes:
+    return json.dumps({
+        "documentInfo": {"documentType": "https://xbrl.org/2021/xbrl-json",
+                         "namespaces": namespaces or NAMESPACES},
+        "facts": {f"f-{i}": f for i, f in enumerate(facts, start=1)}}).encode()
+
+
+def statements(fy: int, *, revenue: int, assets: int, month: int = 12, day: int = 31,
+               comparative: dict | None = None, extra: list[dict] | None = None) -> list[dict]:
+    """A small consolidated report for fiscal year ``fy`` (millions), with one comparative year: the
+    face lines an ESEF report always tags, and the balance identity holding."""
+    out: list[dict] = []
+    for y, figures in ((fy, {"revenue": revenue, "assets": assets}), (fy - 1, comparative)):
+        if figures is None:
+            continue
+        start, end = year(y, month, day)
+        rev, total = figures["revenue"] * 10**6, figures["assets"] * 10**6
+        out += [
+            fact("ifrs-full:Revenue", rev, end, start=start),
+            fact("ifrs-full:ProfitLossFromOperatingActivities", rev // 10, end, start=start),
+            fact("ifrs-full:ProfitLoss", rev // 20, end, start=start),
+            fact("ifrs-full:ProfitLossAttributableToOwnersOfParent", rev // 20, end, start=start),
+            fact("ifrs-full:CashFlowsFromUsedInOperatingActivities", rev // 8, end, start=start),
+            fact("ifrs-full:Assets", total, end),
+            fact("ifrs-full:EquityAndLiabilities", total, end),
+            fact("ifrs-full:Equity", total // 2, end),
+            fact("ifrs-full:EquityAttributableToOwnersOfParent", total // 2, end),
+            fact("ifrs-full:Liabilities", total - total // 2, end),
+            fact("ifrs-full:CashAndCashEquivalents", total // 10, end),
+        ]
+    return out + (extra or [])
+````
+
+Fichero `tests/test_esef_report.py`:
+
+````python
+"""Reading an xBRL-JSON report: plain numeric facts of the reporting entity, inclusive period ends,
+nulls left out, repeats collapsed or kept as a conflict, the true fiscal end and its label, and the
+parent-only or untagged report told apart from the consolidated one."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from esef_support import LEI, NAMESPACES, fact, statements, xbrl_json, year
+
+from valor.esef.report import (
+    CONSOLIDATED,
+    PARENT_ONLY,
+    UNTAGGED,
+    ReportError,
+    fiscal_year_label,
+    read_report,
+)
+from valor.periods import ESEF_FORM
+
+
+def test_the_plain_numeric_facts_become_raw_facts_of_one_annual_report():
+    body = xbrl_json(statements(2025, revenue=1000, assets=5000, comparative={"revenue": 900,
+                                                                             "assets": 4800}))
+    report = read_report(body, filing_id="529900EJEMPLOIND0044-2025-12-31-ESEF-ES-0")
+    assert (report.lei, report.kind, report.fiscal_end, report.fiscal_year) == (
+        LEI, CONSOLIDATED, date(2025, 12, 31), 2025)
+    revenue = {f.end: f for f in report.facts if f.concept == "ifrs-full:Revenue"}
+    latest = revenue[date(2025, 12, 31)]
+    assert (latest.start, latest.value, latest.unit) == (date(2025, 1, 1), Decimal("1000000000"), "EUR")
+    assert (latest.form, latest.fy, latest.accession) == (ESEF_FORM, 2025, report.filing_id)
+    assert {f.filed for f in report.facts} == {date(2025, 12, 31)}  # ranked by the report's year end
+    assert revenue[date(2024, 12, 31)].value == Decimal("900000000")
+
+
+def test_an_instant_and_a_year_ending_in_january_are_read_with_inclusive_ends():
+    start, end = year(2025, 1, 31)
+    body = xbrl_json([fact("ifrs-full:Revenue", 39864, end, start=start),
+                      fact("ifrs-full:Assets", 5, end)])
+    report = read_report(body, filing_id="x")
+    assert report.fiscal_end == date(2025, 1, 31) and report.fiscal_year == 2024
+    assets = next(f for f in report.facts if f.concept == "ifrs-full:Assets")
+    assert (assets.start, assets.end) == (None, date(2025, 1, 31))
+    assert '"2025-02-01T00:00:00"' in body.decode()  # the file itself holds the exclusive end
+
+
+@pytest.mark.parametrize(("end", "label"), [(date(2025, 1, 31), 2024), (date(2025, 3, 31), 2024),
+                                            (date(2025, 4, 30), 2025), (date(2025, 6, 30), 2025),
+                                            (date(2025, 8, 31), 2025), (date(2025, 12, 31), 2025)])
+def test_the_fiscal_year_label_is_the_year_of_the_end_minus_one_in_its_first_quarter(end, label):
+    assert fiscal_year_label(end) == label
+
+
+def test_the_fiscal_end_ignores_short_contexts_ending_later_than_the_year():
+    start, end = year(2025)
+    dividend_day = date(2026, 2, 12)  # Unilever: a one-day context on the date the API calls the end
+    body = xbrl_json([fact("ifrs-full:Revenue", 1, end, start=start), fact("ifrs-full:Assets", 1, end),
+                      fact("ifrs-full:DividendsPaid", 1, dividend_day, start=dividend_day)])
+    assert read_report(body, filing_id="x").fiscal_end == end
+
+
+def test_a_report_with_no_annual_period_is_refused():
+    body = xbrl_json([fact("ifrs-full:Assets", 1, date(2025, 12, 31))])
+    with pytest.raises(ReportError, match="not an annual report") as caught:
+        read_report(body, filing_id="x")
+    assert caught.value.code == "no_annual_period"
+
+
+def test_nulls_are_counted_never_read_and_text_facts_are_left_out():
+    start, end = year(2025)
+    body = xbrl_json([fact("ifrs-full:Revenue", 10, end, start=start), fact("ifrs-full:Assets", 1, end),
+                      fact("ifrs-full:CostOfSales", None, end, start=start),
+                      fact("ifrs-full:DescriptionOfAccountingPolicyForLeasesExplanatory", "<p>text</p>",
+                           end, start=start, unit=None, decimals=None)])
+    report = read_report(body, filing_id="x")
+    assert report.null_facts == 1
+    assert {f.concept for f in report.facts} == {"ifrs-full:Revenue", "ifrs-full:Assets"}
+
+
+def test_repeated_facts_collapse_as_decimals_and_two_values_are_both_kept():
+    start, end = year(2025)
+    body = xbrl_json([fact("ifrs-full:Revenue", "1.20", end, start=start),
+                      fact("ifrs-full:Revenue", "1.2", end, start=start),
+                      fact("ifrs-full:Assets", "7", end), fact("ifrs-full:Assets", "8", end)])
+    report = read_report(body, filing_id="x")
+    assert [f.value for f in report.facts if f.concept == "ifrs-full:Revenue"] == [Decimal("1.2")]
+    assert sorted(f.value for f in report.facts if f.concept == "ifrs-full:Assets") == [7, 8]
+    assert report.conflicting == 1
+
+
+def test_dimensional_facts_and_other_entities_are_never_lines():
+    start, end = year(2025)
+    body = xbrl_json([fact("ifrs-full:Revenue", 10, end, start=start), fact("ifrs-full:Assets", 1, end),
+                      fact("ifrs-full:Revenue", 4, end, start=start,
+                           **{"ifrs-full:SegmentsAxis": "ejm:RetailMember"}),
+                      fact("ifrs-full:Revenue", 99, end, start=start, lei="529900OTRAENTIDAD094")])
+    report = read_report(body, filing_id="x")
+    assert [f.value for f in report.facts if f.concept == "ifrs-full:Revenue"] == [Decimal("10")]
+    assert report.dimensional == 1
+
+
+def test_units_and_prefixes_are_read_by_namespace_not_by_name():
+    start, end = year(2025)
+    namespaces = {**NAMESPACES, "ifrs": NAMESPACES["ifrs-full"], "cur": NAMESPACES["iso4217"]}
+    del namespaces["ifrs-full"]
+    body = xbrl_json([fact("ifrs:Revenue", 10, end, start=start, unit="cur:EUR"),
+                      fact("ifrs:Assets", 1, end, unit="cur:EUR"),
+                      fact("ifrs:BasicEarningsLossPerShare", "0.5", end, start=start,
+                           unit="cur:EUR/xbrli:shares"),
+                      fact("ejm:NetSales", 9, end, start=start, unit="cur:EUR")], namespaces)
+    report = read_report(body, filing_id="x")
+    assert {(f.concept, f.unit) for f in report.facts} == {
+        ("ifrs-full:Revenue", "EUR"), ("ifrs-full:Assets", "EUR"),
+        ("ifrs-full:BasicEarningsLossPerShare", "EUR/shares"), ("ejm:NetSales", "EUR")}
+    assert report.prefixes == {"ejm": NAMESPACES["ejm"]}
+
+
+def test_a_company_namespace_under_a_standard_prefix_is_never_read_as_standard():
+    start, end = year(2025)
+    namespaces = {**NAMESPACES, "dei": "http://www.ejemplo-industrial.example/dei"}
+    body = xbrl_json([fact("ifrs-full:Revenue", 10, end, start=start), fact("ifrs-full:Assets", 1, end),
+                      fact("dei:Revenue", 99, end, start=start)], namespaces)
+    report = read_report(body, filing_id="x")
+    assert all(not f.concept.startswith("dei:") for f in report.facts)
+    assert report.unreadable and report.unreadable[0].startswith("dei:Revenue")
+
+
+def test_a_report_without_a_tagged_balance_sheet_is_parent_only_or_untagged():
+    start, end = year(2025)
+    separate = {"ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis": "ifrs-full:SeparateMember"}
+    parent = xbrl_json([fact("ifrs-full:Revenue", 10, end, start=start, **separate),
+                        fact("ifrs-full:Assets", 5, end, **separate),
+                        fact("ifrs-full:DividendsPaid", 1, end, start=start)])
+    assert read_report(parent, filing_id="x").kind == PARENT_ONLY
+    bare = xbrl_json([fact("ifrs-full:Revenue", 10, end, start=start)])
+    assert read_report(bare, filing_id="x").kind == UNTAGGED
+
+
+@pytest.mark.parametrize("body", [b"not json", b"{}", b'{"documentInfo": {"namespaces": {}}, "facts": []}'])
+def test_a_body_that_is_not_xbrl_json_is_a_report_error(body):
+    with pytest.raises(ReportError) as caught:
+        read_report(body, filing_id="x")
+    assert caught.value.code in ("not_xbrl_json", "no_lei")
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_report.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.esef'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/esef/__init__.py`:
+
+````python
+"""ESEF/UKSEF annual financial reports from filings.xbrl.org (Plan 5)."""
+````
+
+Fichero `src/valor/esef/report.py`:
+
+````python
+"""Read one ESEF/UKSEF report in xBRL-JSON (the OIM form filings.xbrl.org publishes) into raw facts.
+
+No interpretation beyond what the format itself fixes:
+
+* only numeric facts of the reporting entity, with no dimension beyond concept, entity, period, unit
+  (and language): the primary statements. Dimensional facts are counted, never read as a line;
+* a period is ``start/end`` or an instant with an EXCLUSIVE end (a year ending 31 January 2025 is
+  written ``.../2025-02-01T00:00:00``): stored inclusive, as the SEC data is;
+* a null value is missing, never the text "None"; the same fact repeated with the same value
+  (presentation contexts) is one fact, compared as ``Decimal`` ("1.20" is "1.2"); repeated with
+  another value, both are kept, so the normaliser sees a conflict;
+* prefixes are read by namespace, never trusted by name: the IFRS taxonomy is ``ifrs-full`` whatever
+  the document calls it, and an extension that binds a standard prefix to its own namespace is not
+  read;
+* the report's own fiscal year end is the latest end among durations of 300 days or more (not the
+  API ``period_end``, which for Unilever is a filing date), and its label is that year, minus one when
+  it ends in January, February or March (decision 0002: Inditex's year to 31-01-2025 is 2024);
+* a report that tags no balance sheet (``ifrs-full:Assets`` as a plain instant) is not a
+  consolidated report: ``parent_only`` when its figures carry the separate member of
+  ``ConsolidatedAndSeparateFinancialStatementsAxis``, ``untagged`` otherwise. Neither is used.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+
+from valor.periods import ESEF_FORM
+from valor.sec.facts import STANDARD_NAMESPACE_ROOTS, STANDARD_PREFIXES, RawFact
+
+PLAIN_DIMENSIONS = frozenset({"concept", "entity", "period", "unit", "language"})
+LEI_SCHEME = "http://standards.iso.org/iso/17442"
+UNIT_NAMESPACES = ("http://www.xbrl.org/2003/iso4217", "http://www.xbrl.org/2003/instance")
+ESMA_ROOT = "http://www.esma.europa.eu/taxonomy/"
+SEPARATE_AXIS = "ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis"
+SEPARATE_MEMBER = "ifrs-full:SeparateMember"
+ANNUAL_FLOOR_DAYS = 300  # decision 0002: drops the 1-day dividend contexts Unilever ends on the API date
+CONSOLIDATED, PARENT_ONLY, UNTAGGED = "consolidated", "parent_only", "untagged"
+
+
+class ReportError(ValueError):
+    """The report cannot be read as an annual report; ``code`` says why (the vocabulary of the run)."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class EsefReport:
+    filing_id: str  # the fxo_id of filings.xbrl.org, the document id of every figure
+    lei: str
+    fiscal_end: date
+    fiscal_year: int
+    kind: str  # consolidated | parent_only | untagged
+    facts: list[RawFact]
+    null_facts: int = 0  # facts with a null value: missing, not read
+    conflicting: int = 0  # (concept, period, unit) keys reported with two values
+    dimensional: int = 0  # numeric facts on a dimension: notes and breakdowns, never a line
+    unreadable: list[str] = field(default_factory=list)  # "concept: why", never guessed
+    prefixes: dict[str, str] = field(default_factory=dict)  # extension prefix -> namespace
+
+
+def fiscal_year_label(end: date) -> int:
+    """Decision 0002: the year of the period end, minus one when it ends in January to March."""
+    return end.year - 1 if end.month <= 3 else end.year
+
+
+def _day(text: str) -> date:
+    return datetime.fromisoformat(text).date()
+
+
+def _period(text: str) -> tuple[date | None, date]:
+    """(start, inclusive end): the file's end is exclusive, one day after the last day."""
+    if "/" in text:
+        start, end = text.split("/")
+        return _day(start), _day(end) - timedelta(days=1)
+    return None, _day(text) - timedelta(days=1)
+
+
+def _prefix_map(namespaces: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """(document prefix -> engine prefix, extension prefix -> namespace). The IFRS taxonomy is
+    ``ifrs-full`` and the ESMA one ``esef_cor`` whatever the document calls them; an extension keeps
+    its prefix unless it is a standard one (then it maps to nothing and its facts are unreadable)."""
+    names: dict[str, str] = {}
+    extensions: dict[str, str] = {}
+    for prefix, uri in namespaces.items():
+        if uri.rstrip("/").endswith("/ifrs-full") and uri.startswith(
+                ("http://xbrl.ifrs.org/taxonomy/", "https://xbrl.ifrs.org/taxonomy/")):
+            names[prefix] = "ifrs-full"
+        elif uri.startswith(ESMA_ROOT):
+            names[prefix] = "esef_cor"
+        elif uri.startswith(STANDARD_NAMESPACE_ROOTS) or uri in UNIT_NAMESPACES or uri == LEI_SCHEME:
+            names[prefix] = prefix
+        elif prefix in STANDARD_PREFIXES or prefix == "esef_cor":
+            names[prefix] = ""  # a company namespace under a standard name: never read as standard
+        else:
+            names[prefix] = prefix
+            extensions[prefix] = uri
+    return names, extensions
+
+
+def _concept(qname: str, names: dict[str, str]) -> str | None:
+    prefix, _, local = qname.partition(":")
+    engine = names.get(prefix)
+    return f"{engine}:{local}" if engine and local else None
+
+
+def _unit(text: str, namespaces: dict[str, str]) -> str:
+    """``iso4217:EUR/xbrli:shares`` -> ``EUR/shares``; an unknown measure keeps its qname."""
+    parts = []
+    for measure in text.split("/"):
+        prefix, _, local = measure.partition(":")
+        parts.append(local if namespaces.get(prefix) in UNIT_NAMESPACES else measure)
+    return "/".join(parts)
+
+
+def _entity(text: str, namespaces: dict[str, str]) -> str | None:
+    prefix, _, ident = text.partition(":")
+    return ident if namespaces.get(prefix) == LEI_SCHEME and ident else None
+
+
+def read_report(body: bytes, *, filing_id: str) -> EsefReport:
+    """The plain numeric facts of the report's entity, as raw facts of one annual report. Every fact
+    is ranked by the report's fiscal end (``filed``): a later year's report supersedes the
+    comparatives of an earlier one, whatever day each was uploaded."""
+    try:
+        data = json.loads(body)
+        namespaces = dict(data["documentInfo"]["namespaces"])
+        items = list(data["facts"].values())
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ReportError("not_xbrl_json", f"{filing_id}: not an xBRL-JSON report ({exc})") from exc
+    names, extensions = _prefix_map(namespaces)
+    entities = Counter(e for item in items if isinstance(item, dict)
+                       for e in [_entity(str(item.get("dimensions", {}).get("entity", "")), namespaces)]
+                       if e)
+    if not entities:
+        raise ReportError("no_lei", f"{filing_id}: no fact is reported for an entity identified by LEI")
+    lei = entities.most_common(1)[0][0]
+
+    plain: dict[tuple[str, date | None, date, str], set[Decimal]] = {}
+    nulls = dimensional = separate = 0
+    unreadable: list[str] = []
+    durations: list[date] = []  # the ends of the year-long periods of any numeric fact
+    for item in items:
+        dims = item.get("dimensions", {}) if isinstance(item, dict) else {}
+        if "unit" not in dims or _entity(str(dims.get("entity", "")), namespaces) != lei:
+            continue  # text facts and other entities
+        qname = str(dims.get("concept", ""))
+        try:
+            start, end = _period(str(dims.get("period", "")))
+            if start is not None and (end - start).days + 1 >= ANNUAL_FLOOR_DAYS:
+                durations.append(end)
+        except ValueError:
+            pass  # said below, if it is a fact that would have been read
+        if set(dims) - PLAIN_DIMENSIONS:
+            dimensional += 1
+            if dims.get(SEPARATE_AXIS) == SEPARATE_MEMBER:
+                separate += 1
+            continue
+        if item.get("value") is None:
+            nulls += 1
+            continue
+        concept = _concept(qname, names)
+        try:
+            if concept is None:
+                raise ValueError("its prefix binds a standard name to a company namespace")
+            start, end = _period(str(dims["period"]))
+            value = Decimal(str(item["value"]))
+            if not value.is_finite():
+                raise ValueError("not a finite number")
+        except (ValueError, KeyError, InvalidOperation) as exc:
+            unreadable.append(f"{qname}: {type(exc).__name__}: {exc}"[:200])
+            continue
+        plain.setdefault((concept, start, end, _unit(str(dims["unit"]), namespaces)), set()).add(value)
+
+    if not durations:
+        raise ReportError("no_annual_period", f"{filing_id}: no period of {ANNUAL_FLOOR_DAYS} days or "
+                                              "more: not an annual report")
+    fiscal_end = max(durations)
+    label = fiscal_year_label(fiscal_end)
+    has_balance = any(concept == "ifrs-full:Assets" and start is None
+                      for concept, start, _, _ in plain)
+    kind = CONSOLIDATED if has_balance else PARENT_ONLY if separate else UNTAGGED
+    facts = [RawFact(concept=concept, unit=unit, start=start, end=end, value=value,
+                     accession=filing_id, form=ESEF_FORM, filed=fiscal_end, fy=label, fp="FY")
+             for (concept, start, end, unit), values in sorted(plain.items(), key=lambda kv: str(kv[0]))
+             for value in sorted(values)]
+    return EsefReport(filing_id=filing_id, lei=lei, fiscal_end=fiscal_end, fiscal_year=label, kind=kind,
+                      facts=facts, null_facts=nulls,
+                      conflicting=sum(1 for values in plain.values() if len(values) > 1),
+                      dimensional=dimensional, unreadable=unreadable, prefixes=extensions)
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_report.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `19 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-3`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        return _day(start), _day(end) - timedelta(days=1)'
+new = '        return _day(start), _day(end)'
+tests = ["tests/test_esef_report.py"]
+note = "the exclusive end of a duration is taken as its last day: every flow ends a day late"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '    return end.year - 1 if end.month <= 3 else end.year'
+new = '    return end.year'
+tests = ["tests/test_esef_report.py"]
+note = "Inditex's year to 31 January 2025 is labelled 2025, not 2024"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = 'ANNUAL_FLOOR_DAYS = 300'
+new = 'ANNUAL_FLOOR_DAYS = 1'
+tests = ["tests/test_esef_report.py"]
+note = "a one-day dividend context sets the fiscal year end (Unilever)"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        if item.get("value") is None:
+            nulls += 1
+            continue
+'''
+new = ''
+tests = ["tests/test_esef_report.py"]
+note = "a null fact is read as the text None"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        if set(dims) - PLAIN_DIMENSIONS:'
+new = '        if set(dims) - PLAIN_DIMENSIONS - {"ifrs-full:SegmentsAxis"}:'
+tests = ["tests/test_esef_report.py"]
+note = "a segment's revenue is read as the group's"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '    kind = CONSOLIDATED if has_balance else PARENT_ONLY if separate else UNTAGGED'
+new = '    kind = CONSOLIDATED'
+tests = ["tests/test_esef_report.py"]
+note = "a parent-only report is read as the group's"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        elif prefix in STANDARD_PREFIXES or prefix == "esef_cor":
+            names[prefix] = ""'''
+new = '''        elif prefix in STANDARD_PREFIXES or prefix == "esef_cor":
+            names[prefix] = prefix'''
+tests = ["tests/test_esef_report.py"]
+note = "a company namespace bound to a standard prefix is read as standard"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '        parts.append(local if namespaces.get(prefix) in UNIT_NAMESPACES else measure)'
+new = '        parts.append(local if prefix in ("iso4217", "xbrli") else measure)'
+tests = ["tests/test_esef_report.py"]
+note = "a unit is read by its prefix, not by its namespace"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-3
+```
+
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 8, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/esef/__init__.py src/valor/esef/report.py tests/esef_support.py tests/test_esef_report.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(esef): read an xBRL-JSON report into the raw facts of one annual report" -m "$TRAILERS"
+```
+
+### Task 4: filings.xbrl.org: entidades, informes y un informe por ejercicio
+
+La API de filings.xbrl.org es JSON:API (decisión 0002): `/api/entities?filter=…` busca por nombre, `/api/entities/<LEI>/filings` lista los informes de un LEI con `fxo_id`, `period_end`, `date_added`, `published` (en dos tercios falta), `json_url`, `report_url`, `package_url` y `error_count`. Esta tarea es el cliente (con su caché: la lista se refresca a los siete días, un informe nunca caduca) y la regla de elección de un informe por ejercicio, más la validación de LEI e ISIN por sus dígitos de control.
+
+Decisiones fuera de la spec:
+
+1. **El ejercicio es el del informe** (`EsefReport.fiscal_end`), nunca el `period_end` de la API (el de Unilever es una fecha de presentación).
+2. **Por ejercicio gana el mayor número de reenvío y después la subida más reciente** (decisión 0002); los demás son gemelos (otra lengua, otra jurisdicción) y se comparan con él cifra a cifra en `ifrs-full`, como `Decimal`; cada discrepancia se lista. Las extensiones nunca se comparan entre gemelos (las de Inditex en inglés y en español no comparten nombres).
+3. **Fuera, con su motivo**: el informe de otra entidad (`other_entity:<LEI>`), el de la matriz sola y el sin etiquetar.
+4. **Un LEI que el registro no conoce no tiene informes** (lista vacía, también ante un 404); el llamador lo dice como `source_unavailable:not_indexed` (spec). Un LEI mal escrito se rechaza antes de preguntar.
+5. **Solo ficheros de filings.xbrl.org** (`absolute`): una ruta de otro servidor es `esef_foreign_url`.
+6. **La búsqueda por nombre manda las palabras en minúsculas**: un nombre es una petición y una entrada de caché.
+
+**Files:**
+- Create: `src/valor/esef/client.py`, `src/valor/identifiers.py`, `tests/test_esef_client.py`
+- Modify: `tests/esef_support.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `CachedFetcher`, `FetchError` (`http.py`); `EsefReport`, `CONSOLIDATED` (Task 3).
+- Produces: `identifiers.is_lei`, `is_isin`; `esef.client.BASE`, `URL_FILINGS`, `URL_SEARCH`, `NOT_INDEXED`, `EsefClient(fetcher)` con `search(name) -> list[EsefEntity]` y `filings(lei) -> list[FilingRow]`, `FilingRow` (con `day`), `YearChoice`, `ClientError(code, message)`, `absolute(path)`, `standard_values(report)`, `choose_reports(read, lei) -> (dict[date, YearChoice], list[dict])`; en `tests/esef_support.py`: `filing_id`, `filing_item`, `page`, `entity_item`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (13 funciones de prueba nuevas)
+
+En `tests/esef_support.py`, sustituye:
+
+````python
+    return out + (extra or [])
+````
+
+por:
+
+````python
+    return out + (extra or [])
+
+
+def filing_id(fiscal_end: date, country: str = "ES", variant: int = 0, lei: str = LEI) -> str:
+    return f"{lei}-{fiscal_end.isoformat()}-ESEF-{country}-{variant}"
+
+
+def filing_item(fiscal_end: date, *, country: str = "ES", variant: int = 0, lei: str = LEI,
+                api_period_end: date | None = None, date_added: str | None = None,
+                published: str | None = None, package: bool = True) -> dict:
+    """One filing of ``/api/entities/<LEI>/filings`` (JSON:API), with relative file paths."""
+    fxo = filing_id(fiscal_end, country, variant, lei)
+    folder = f"/{lei}/{fiscal_end.isoformat()}/ESEF/{country}/{variant}"
+    attributes = {
+        "fxo_id": fxo, "period_end": (api_period_end or fiscal_end).isoformat(), "country": country,
+        "date_added": date_added or f"{fiscal_end.year + (fiscal_end.month > 9)}-04-0{variant + 1} 10:00:00",
+        "json_url": f"{folder}/{fxo}.json", "report_url": f"{folder}/reports/ejm-{fiscal_end}.xhtml",
+        "package_url": f"{folder}/ejm-{fiscal_end}.zip" if package else None,
+        "error_count": 0, "warning_count": 1, "inconsistency_count": 0}
+    if published:
+        attributes["published"] = published
+    return {"type": "filing", "id": str(abs(hash(fxo)) % 10**6), "attributes": attributes}
+
+
+def page(items: list[dict], next_url: str | None = None) -> bytes:
+    links = {"self": "x"} | ({"next": next_url} if next_url else {})
+    return json.dumps({"data": items, "links": links, "meta": {"count": len(items)}}).encode()
+
+
+def entity_item(lei: str, name: str) -> dict:
+    return {"type": "entity", "id": "17", "attributes": {"identifier": lei, "name": name}}
+````
+
+Fichero `tests/test_esef_client.py`:
+
+````python
+"""filings.xbrl.org: entities by name, filings by LEI (every page, refreshed after a week), and one
+consolidated report per fiscal year, its twins compared figure by figure."""
+
+import json
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from esef_support import LEI, entity_item, fact, filing_item, page, statements, xbrl_json, year
+
+from valor.esef.client import (
+    BASE,
+    URL_FILINGS,
+    ClientError,
+    EsefClient,
+    EsefEntity,
+    absolute,
+    choose_reports,
+)
+from valor.esef.report import read_report
+from valor.http import CachedFetcher
+from valor.identifiers import is_isin, is_lei
+
+
+@pytest.mark.parametrize("lei", ["549300TTCXZOGZM2EY83", "213800ZVIELEA55JMJ32", "529900EJEMPLOIND0044"])
+def test_real_and_invented_leis_with_their_check_digits_are_valid(lei):
+    assert is_lei(lei)
+
+
+@pytest.mark.parametrize("text", ["549300TTCXZOGZM2EY84", "549300TTCXZOGZM2EY8", "549300ttcxzogzm2ey83",
+                                  "ES0148396007", ""])
+def test_a_mistyped_lei_is_refused(text):
+    assert not is_lei(text)
+
+
+@pytest.mark.parametrize(("isin", "ok"), [("ES0148396007", True), ("GB0002374006", True),
+                                          ("US0378331005", True), ("ES0148396008", False),
+                                          ("E50148396007", False), ("ES014839600", False)])
+def test_an_isin_is_checked_by_its_luhn_digit(isin, ok):
+    assert is_isin(isin) is ok
+
+
+class Site:
+    """A fake filings.xbrl.org: URL -> body, and the URLs asked for, in order."""
+
+    def __init__(self, pages: dict[str, bytes]):
+        self.pages, self.asked = pages, []
+
+    def __call__(self, url, headers):
+        self.asked.append(url)
+        return (200, self.pages[url]) if url in self.pages else (404, b"")
+
+
+def client(tmp_path, site, today=date(2026, 10, 31)):
+    return EsefClient(CachedFetcher(tmp_path, transport=site, min_interval=0, today=lambda: today))
+
+
+def test_the_filings_of_an_lei_are_read_from_every_page(tmp_path):
+    first, second = URL_FILINGS.format(lei=LEI), BASE + "/api/entities/x/filings?page=2"
+    site = Site({first: page([filing_item(date(2025, 12, 31))], "/api/entities/x/filings?page=2"),
+                 second: page([filing_item(date(2024, 12, 31), published="2025-03-01")])})
+    rows = client(tmp_path, site).filings(LEI)
+    assert [r.filing_id[-20:] for r in rows] == ["2025-12-31-ESEF-ES-0", "2024-12-31-ESEF-ES-0"]
+    assert rows[1].day == "2025-03-01" and rows[0].day == rows[0].date_added[:10]
+    assert rows[0].json_url.startswith(f"/{LEI}/2025-12-31/") and site.asked == [first, second]
+
+
+def test_the_list_is_asked_again_after_a_week_but_a_report_never(tmp_path):
+    url = URL_FILINGS.format(lei=LEI)
+    site = Site({url: page([filing_item(date(2025, 12, 31))]), BASE + "/r.json": b"{}"})
+    client(tmp_path, site, today=date(2026, 10, 1)).filings(LEI)
+    client(tmp_path, site, today=date(2026, 10, 7)).filings(LEI)
+    assert site.asked.count(url) == 1
+    client(tmp_path, site, today=date(2026, 10, 9)).filings(LEI)
+    assert site.asked.count(url) == 2
+    fetcher = CachedFetcher(tmp_path, transport=site, min_interval=0, today=lambda: date(2026, 10, 1))
+    fetcher.get(BASE + "/r.json", max_age_days=None)
+    CachedFetcher(tmp_path, transport=site, min_interval=0, today=lambda: date(2030, 1, 1)).get(
+        BASE + "/r.json", max_age_days=None)
+    assert site.asked.count(BASE + "/r.json") == 1
+
+
+def test_an_entity_the_register_does_not_know_has_no_filings_and_a_bad_lei_is_refused(tmp_path):
+    assert client(tmp_path, Site({})).filings(LEI) == []
+    with pytest.raises(ClientError, match="not a valid LEI"):
+        client(tmp_path, Site({})).filings("549300TTCXZOGZM2EY84")
+
+
+def test_a_page_that_is_not_a_json_api_list_is_an_error_that_names_it(tmp_path):
+    url = URL_FILINGS.format(lei=LEI)
+    with pytest.raises(ClientError, match="not a JSON:API list") as caught:
+        client(tmp_path, Site({url: b'{"errors": []}'})).filings(LEI)
+    assert caught.value.code == "esef_unreadable"
+
+
+def test_entities_are_searched_by_every_word_of_the_name(tmp_path):
+    flt = '[{"name":"name","op":"ilike","val":"%ejemplo%industrial%"}]'
+    from urllib.parse import quote
+    url = BASE + f"/api/entities?filter={quote(flt)}&page%5Bsize%5D=20"
+    site = Site({url: page([entity_item(LEI, "EJEMPLO INDUSTRIAL SA"),
+                            entity_item("not-a-lei", "BROKEN"),
+                            entity_item(LEI, "EJEMPLO INDUSTRIAL SA")])})
+    assert client(tmp_path, site).search("Ejemplo  INDUSTRIAL") == [
+        EsefEntity(LEI, "EJEMPLO INDUSTRIAL SA")]
+    assert json.loads(flt)[0]["val"] == "%ejemplo%industrial%"
+
+
+def test_only_files_of_the_register_are_fetched():
+    assert absolute("/a/b.json") == BASE + "/a/b.json"
+    assert absolute(BASE + "/a/b.json") == BASE + "/a/b.json"
+    with pytest.raises(ClientError, match="not a file of filings.xbrl.org"):
+        absolute("https://example.com/a.json")
+
+
+def _read(item, facts):
+    from valor.esef.client import _row
+    row = _row(item)
+    return row, read_report(xbrl_json(facts), filing_id=row.filing_id)
+
+
+def test_one_report_per_fiscal_year_the_highest_variant_wins_and_twins_are_compared():
+    end = date(2025, 12, 31)
+    english = _read(filing_item(end, variant=0, date_added="2026-04-02 10:00:00"),
+                    statements(2025, revenue=1000, assets=5000))
+    spanish = _read(filing_item(end, variant=1, date_added="2026-04-01 10:00:00"),  # added earlier
+                    statements(2025, revenue=1000, assets=5000))
+    chosen, ignored = choose_reports([spanish, english], LEI)
+    assert list(chosen) == [end] and ignored == []
+    assert chosen[end].row.variant == 1 and chosen[end].twins == [english[0].filing_id]
+    assert chosen[end].disagreements == []
+
+
+def test_jurisdiction_twins_with_a_wrong_api_date_are_one_year_and_a_disagreement_is_listed():
+    end = date(2025, 12, 31)
+    gb = _read(filing_item(end, country="GB", api_period_end=date(2026, 2, 12),
+                           date_added="2026-03-01 10:00:00"), statements(2025, revenue=1000, assets=5000))
+    start, _ = year(2025)
+    nl = _read(filing_item(end, country="NL", api_period_end=date(2026, 2, 12),
+                           date_added="2026-03-02 10:00:00"),
+               [f for f in statements(2025, revenue=1000, assets=5000)
+                if f["dimensions"]["concept"] != "ifrs-full:Revenue"]
+               + [fact("ifrs-full:Revenue", 1001 * 10**6, end, start=start)])
+    chosen, _ = choose_reports([gb, nl], LEI)
+    [choice] = chosen.values()
+    assert choice.row.country == "NL" and choice.twins == [gb[0].filing_id]
+    assert len(choice.disagreements) == 1
+    diff = choice.disagreements[0]
+    assert (diff["concept"], diff["end"]) == ("ifrs-full:Revenue", "2025-12-31")
+    assert diff["values"] == {nl[0].filing_id: ["1001000000"], gb[0].filing_id: ["1000000000"]}
+
+
+def test_textual_differences_of_one_number_are_no_disagreement():
+    end = date(2025, 12, 31)
+    start, _ = year(2025)
+    base = [f for f in statements(2025, revenue=1000, assets=5000)]
+    a = _read(filing_item(end, variant=0), [*base, fact("ifrs-full:BasicEarningsLossPerShare", "1.20", end,
+                                                       start=start, unit="iso4217:EUR/xbrli:shares")])
+    b = _read(filing_item(end, variant=1), [*base, fact("ifrs-full:BasicEarningsLossPerShare", "1.2", end,
+                                                       start=start, unit="iso4217:EUR/xbrli:shares")])
+    chosen, _ = choose_reports([a, b], LEI)
+    assert chosen[end].disagreements == []
+    assert {f.value for f in b[1].facts if "Basic" in f.concept} == {Decimal("1.2")}
+
+
+def test_parent_only_untagged_and_other_entity_reports_are_left_out_with_why():
+    end = date(2025, 12, 31)
+    start, _ = year(2025)
+    separate = {"ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis": "ifrs-full:SeparateMember"}
+    parent = _read(filing_item(end, variant=2), [fact("ifrs-full:Revenue", 5, end, start=start, **separate),
+                                                 fact("ifrs-full:Assets", 5, end, **separate)])
+    group = _read(filing_item(end, variant=0), statements(2025, revenue=1000, assets=5000))
+    stranger = _read(filing_item(end, variant=3),
+                     statements(2025, revenue=1, assets=1, extra=[]))
+    stranger = (stranger[0], type(stranger[1])(**{**stranger[1].__dict__, "lei": "529900OTRAENTIDAD094"}))
+    chosen, ignored = choose_reports([parent, group, stranger], LEI)
+    assert chosen[end].row.variant == 0 and chosen[end].twins == []
+    assert ignored == [{"filing": parent[0].filing_id, "why": "parent_only"},
+                       {"filing": stranger[0].filing_id, "why": "other_entity:529900OTRAENTIDAD094"}]
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_client.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.esef.client'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/esef/client.py`:
+
+````python
+"""filings.xbrl.org: the companies it indexes, their filings and the choice of one report per year.
+
+The API is JSON:API (decision 0002): ``/api/entities?filter=...`` finds an entity by name,
+``/api/entities/<LEI>/filings`` lists its filings, each with ``fxo_id``, ``period_end``, ``date_added``,
+``published`` (absent on most), ``json_url`` (the xBRL-JSON), ``report_url`` (the XHTML report),
+``package_url`` (the report package) and ``error_count``. Everything goes through the cache: the
+lists are refreshed after 7 days (a new filing must not be missed), a filing's files never go stale.
+
+The register is best-effort and not complete: a year with no filing there is
+``source_unavailable:not_indexed`` for the caller to say, never "the company does not report it".
+
+One report per fiscal year. The API ``period_end`` is not the fiscal end (for Unilever it is a filing
+date): the year is the report's own (``EsefReport.fiscal_end``). Of the consolidated reports of one
+year, the highest re-submission number wins, then the latest upload (decision 0002); the others are
+its twins (a language version, a second jurisdiction), compared with it figure by figure on the
+standard taxonomy: they must agree, and a disagreement is listed so the figures it touches can be a
+conflict. Extension concepts are never compared across twins (Inditex's English and Spanish versions
+share none of their names).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+from urllib.parse import quote
+
+from valor.esef.report import CONSOLIDATED, EsefReport
+from valor.http import CachedFetcher, FetchError
+from valor.identifiers import is_lei
+
+BASE = "https://filings.xbrl.org"
+URL_FILINGS = BASE + "/api/entities/{lei}/filings?sort=-period_end&page%5Bsize%5D=100"
+URL_SEARCH = BASE + "/api/entities?filter={filter}&page%5Bsize%5D=20"
+MAX_PAGES = 20
+NOT_INDEXED = "source_unavailable:not_indexed"
+
+
+@dataclass(frozen=True)
+class EsefEntity:
+    lei: str
+    name: str
+
+
+@dataclass(frozen=True)
+class FilingRow:
+    filing_id: str  # fxo_id: "<LEI>-<period end>-ESEF-<country>-<n>"
+    api_period_end: date | None  # what the API calls the period end; only to order and to find
+    variant: int  # the trailing <n>: a re-submission of the same period
+    country: str | None
+    date_added: str
+    published: str | None
+    json_url: str | None
+    report_url: str | None
+    package_url: str | None
+    error_count: int = 0
+
+    @property
+    def day(self) -> str:
+        """The day the report was made public, as the register knows it: ``published`` when it says,
+        else the day it was added."""
+        return (self.published or self.date_added)[:10]
+
+
+@dataclass
+class YearChoice:
+    """The report used for one fiscal year and the twins it was checked against."""
+
+    row: FilingRow
+    report: EsefReport
+    twins: list[str] = field(default_factory=list)  # filing ids
+    # (concept, start, end, unit) the twins report with another value: {key..., "values": {id: [..]}}
+    disagreements: list[dict[str, Any]] = field(default_factory=list)
+
+
+class ClientError(ValueError):
+    """The answer of the register cannot be read; ``code`` is the vocabulary of the JSON error."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def absolute(path: str) -> str:
+    """A file of the register as a full URL; anything that is not on filings.xbrl.org is refused."""
+    if path.startswith("/"):
+        return BASE + path
+    if path.startswith(BASE + "/"):
+        return path
+    raise ClientError("esef_foreign_url", f"{path!r} is not a file of filings.xbrl.org")
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _row(item: dict[str, Any]) -> FilingRow:
+    a = item["attributes"]
+    fxo = a["fxo_id"]
+    if not isinstance(fxo, str) or not fxo:
+        raise TypeError("a filing without its fxo_id")
+    tail = fxo.rsplit("-", 1)[-1]
+    period = _text(a.get("period_end"))
+    errors = a.get("error_count") or 0
+    return FilingRow(
+        filing_id=fxo, api_period_end=date.fromisoformat(period[:10]) if period else None,
+        variant=int(tail) if tail.isdecimal() else 0, country=_text(a.get("country")),
+        date_added=str(a["date_added"]), published=_text(a.get("published")),
+        json_url=_text(a.get("json_url")), report_url=_text(a.get("report_url")),
+        package_url=_text(a.get("package_url")),
+        error_count=errors if isinstance(errors, int) else 0)
+
+
+def _entity(item: dict[str, Any]) -> EsefEntity | None:
+    a = item.get("attributes", {})
+    lei = next((x for x in (a.get("identifier"), a.get("lei"), item.get("id"))
+                if isinstance(x, str) and is_lei(x)), None)
+    name = a.get("name")
+    return EsefEntity(lei, name) if lei and isinstance(name, str) else None
+
+
+class EsefClient:
+    def __init__(self, fetcher: CachedFetcher):
+        self.fetcher = fetcher
+
+    def _pages(self, url: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        for _ in range(MAX_PAGES):
+            got = self.fetcher.get(url)  # a list goes stale after 7 days
+            try:
+                data = json.loads(got.body)
+                page = data["data"]
+                if not isinstance(page, list):
+                    raise TypeError("data is not a list")
+            except (ValueError, KeyError, TypeError) as exc:
+                raise ClientError("esef_unreadable", f"{url}: not a JSON:API list ({exc})") from exc
+            items.extend(page)
+            following = (data.get("links") or {}).get("next")
+            if not following:
+                return items
+            url = absolute(following)
+        raise ClientError("esef_unreadable", f"more than {MAX_PAGES} pages of filings")
+
+    def search(self, name: str) -> list[EsefEntity]:
+        """The entities whose name contains every word of ``name`` (the register's own names, in any
+        case: the words are sent folded, so one name is one request and one cache entry)."""
+        words = name.casefold().split()
+        if not words:
+            return []
+        flt = json.dumps([{"name": "name", "op": "ilike", "val": "%" + "%".join(words) + "%"}],
+                         separators=(",", ":"))
+        found = [_entity(item) for item in self._pages(URL_SEARCH.format(filter=quote(flt)))]
+        return sorted({e for e in found if e is not None}, key=lambda e: (e.name, e.lei))
+
+    def filings(self, lei: str) -> list[FilingRow]:
+        if not is_lei(lei):
+            raise ClientError("usage", f"{lei!r} is not a valid LEI")
+        try:
+            items = self._pages(URL_FILINGS.format(lei=lei))
+        except FetchError as exc:
+            if "HTTP 404" in str(exc):  # the register does not know the entity: nothing indexed
+                return []
+            raise
+        try:
+            return [_row(item) for item in items]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ClientError("esef_unreadable", f"a filing of {lei} cannot be read ({exc})") from exc
+
+
+def standard_values(report: EsefReport) -> dict[tuple[str, date | None, date, str], set]:
+    out: dict[tuple[str, date | None, date, str], set] = {}
+    for f in report.facts:
+        if f.concept.startswith("ifrs-full:"):
+            out.setdefault((f.concept, f.start, f.end, f.unit), set()).add(f.value)
+    return out
+
+
+def choose_reports(read: Iterable[tuple[FilingRow, EsefReport]], lei: str
+                   ) -> tuple[dict[date, YearChoice], list[dict[str, str]]]:
+    """(fiscal end -> the report used and its twins, the filings left out with why)."""
+    ignored: list[dict[str, str]] = []
+    years: dict[date, list[tuple[FilingRow, EsefReport]]] = {}
+    for row, report in read:
+        if report.lei != lei:
+            ignored.append({"filing": row.filing_id, "why": f"other_entity:{report.lei}"})
+        elif report.kind != CONSOLIDATED:
+            ignored.append({"filing": row.filing_id, "why": report.kind})
+        else:
+            years.setdefault(report.fiscal_end, []).append((row, report))
+    chosen: dict[date, YearChoice] = {}
+    for end, group in sorted(years.items()):
+        group.sort(key=lambda pair: (pair[0].variant, pair[0].date_added, pair[0].filing_id))
+        row, report = group[-1]
+        choice = YearChoice(row, report)
+        mine = standard_values(report)
+        for twin_row, twin in group[:-1]:
+            choice.twins.append(twin_row.filing_id)
+            theirs = standard_values(twin)
+            for key in sorted(set(mine) & set(theirs), key=str):
+                if mine[key] != theirs[key]:
+                    concept, start, stop, unit = key
+                    choice.disagreements.append({
+                        "concept": concept, "start": start.isoformat() if start else None,
+                        "end": stop.isoformat(), "unit": unit,
+                        "values": {row.filing_id: sorted(str(v) for v in mine[key]),
+                                   twin_row.filing_id: sorted(str(v) for v in theirs[key])}})
+        chosen[end] = choice
+    return chosen, ignored
+````
+
+Fichero `src/valor/identifiers.py`:
+
+````python
+"""The identifiers a company is found by outside the SEC: the LEI (ISO 17442) and the ISIN (ISO 6166),
+each with its check digits, so that a mistyped one is refused instead of looked up."""
+
+from __future__ import annotations
+
+import re
+
+_LEI = re.compile(r"[A-Z0-9]{18}[0-9]{2}")
+_ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
+
+
+def _digits(text: str) -> str:
+    return "".join(str(int(c, 36)) for c in text)
+
+
+def is_lei(text: str) -> bool:
+    """Twenty characters whose number (A = 10 ... Z = 35) is 1 modulo 97 (ISO 7064 MOD 97-10)."""
+    return bool(_LEI.fullmatch(text)) and int(_digits(text)) % 97 == 1
+
+
+def is_isin(text: str) -> bool:
+    """Two letters of a country, nine characters and a Luhn check digit over the letters as numbers."""
+    if not _ISIN.fullmatch(text):
+        return False
+    total = 0
+    for i, ch in enumerate(reversed(_digits(text[:-1]))):
+        n = int(ch) * (2 if i % 2 == 0 else 1)
+        total += n // 10 + n % 10
+    return (10 - total % 10) % 10 == int(text[-1])
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_client.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `24 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-4`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        group.sort(key=lambda pair: (pair[0].variant, pair[0].date_added, pair[0].filing_id))'
+new = '        group.sort(key=lambda pair: (pair[0].date_added, pair[0].filing_id))'
+tests = ["tests/test_esef_client.py"]
+note = "the latest upload wins over a higher re-submission number"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '                if mine[key] != theirs[key]:'
+new = '                if False:'
+tests = ["tests/test_esef_client.py"]
+note = "twins that disagree on a figure pass as agreeing"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        elif report.kind != CONSOLIDATED:'
+new = '        elif False:'
+tests = ["tests/test_esef_client.py"]
+note = "a parent-only report can be the year's report"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        if report.lei != lei:'
+new = '        if False:'
+tests = ["tests/test_esef_client.py"]
+note = "another entity's report is taken as the company's"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '    if path.startswith(BASE + "/"):'
+new = '    if path.startswith("https://"):'
+tests = ["tests/test_esef_client.py"]
+note = "a file on another host is fetched as if it were the register's"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '            following = (data.get("links") or {}).get("next")'
+new = '            following = None'
+tests = ["tests/test_esef_client.py"]
+note = "only the first page of filings is read"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/identifiers.py"
+old = '    return bool(_LEI.fullmatch(text)) and int(_digits(text)) % 97 == 1'
+new = '    return bool(_LEI.fullmatch(text))'
+tests = ["tests/test_esef_client.py"]
+note = "a mistyped LEI passes"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/identifiers.py"
+old = '    return (10 - total % 10) % 10 == int(text[-1])'
+new = '    return True'
+tests = ["tests/test_esef_client.py"]
+note = "a mistyped ISIN passes"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-4
+```
+
+Esperado: 8 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 8, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/esef/client.py src/valor/identifiers.py tests/esef_support.py tests/test_esef_client.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(esef): the filings.xbrl.org client and one report per fiscal year" -m "$TRAILERS"
+```
+
+### Task 5: El paquete del informe: etiquetas, definiciones y anclas de las extensiones
+
+La spec: «ESEF requires each extension to be anchored to a wider/narrower IFRS concept. The anchor is shown as evidence when proposing an override; it is never applied automatically», y la override lleva «the filing's own label and definition». El xBRL-JSON no trae ni etiquetas ni anclas: están en la taxonomía de extensión del paquete del informe (un zip), en el linkbase de definición (arco `wider-narrower` de ESMA) y en el de etiquetas. Esta tarea lee ese zip, dentro de unos límites.
+
+Decisiones fuera de la spec:
+
+1. **Solo se leen `.xsd` y `.xml`**, con las entidades y la red apagadas; un paquete que se descomprimiría por encima de los límites (300 MB, 50 MB por fichero, 5.000 entradas) se rechaza entero, nunca se lee a medias.
+2. **Un ancla es un arco `wider-narrower` entre una extensión y un elemento `ifrs-full`**, con su relación (`narrower_than`: la extensión es una parte del elemento IFRS; `wider_than`: lo contiene). Cualquier otro arco no ancla nada.
+3. **La etiqueta es la estándar, en inglés si la hay**, con los espacios plegados; la definición, el rol `documentation`.
+
+**Files:**
+- Create: `src/valor/esef/package.py`, `tests/test_esef_package.py`
+- Modify: `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `lxml.etree`.
+- Produces: `esef.package.read_package(body, extensions) -> PackageInfo(labels, definitions, anchors, reports)`, `PackageInfo.evidence(concept)`, `PackageError(code, message)`, `WIDER_NARROWER`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (6 funciones de prueba nuevas)
+
+Fichero `tests/test_esef_package.py`:
+
+````python
+"""The extension taxonomy of a report package: labels, definitions and the IFRS anchor of each
+extension (evidence for an override, never applied), read from a zip within limits."""
+
+import io
+import zipfile
+
+import pytest
+
+from valor.esef import package
+from valor.esef.package import PackageError, read_package
+
+EXT = {"ejm": "http://www.ejemplo-industrial.example/xbrl/2025-12-31"}
+XSD = """<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="{ns}">
+  <xs:element id="ejm_NetSales" name="NetSales"/>
+  <xs:element id="ejm_TotalSales" name="TotalSales"/>
+  <xs:element id="ejm_Orphan" name="Orphan"/>
+</xs:schema>"""
+IFRS = "https://xbrl.ifrs.org/taxonomy/2022-03-24/full_ifrs/full_ifrs-cor_2022-03-24.xsd"
+DEF = f"""<?xml version="1.0"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink">
+ <link:definitionLink
+     xlink:type="extended"
+     xlink:role="http://www.esma.europa.eu/xbrl/esef/role/esef_role-999999">
+  <link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_Revenue" xlink:label="rev"/>
+  <link:loc xlink:type="locator" xlink:href="ejm-2025-12-31.xsd#ejm_NetSales" xlink:label="net"/>
+  <link:loc xlink:type="locator" xlink:href="ejm-2025-12-31.xsd#ejm_TotalSales" xlink:label="tot"/>
+  <link:loc xlink:type="locator" xlink:href="{IFRS}#ifrs-full_RevenueFromSaleOfGoods" xlink:label="goods"/>
+  <link:definitionArc
+      xlink:type="arc"
+      xlink:arcrole="http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower"
+      xlink:from="rev"
+      xlink:to="net"/>
+  <link:definitionArc
+      xlink:type="arc"
+      xlink:arcrole="http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower"
+      xlink:from="tot"
+      xlink:to="goods"/>
+  <link:definitionArc
+      xlink:type="arc"
+      xlink:arcrole="http://xbrl.org/int/dim/arcrole/domain-member"
+      xlink:from="rev"
+      xlink:to="tot"/>
+ </link:definitionLink>
+</link:linkbase>"""
+LAB = """<?xml version="1.0"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink">
+ <link:labelLink xlink:type="extended">
+  <link:loc xlink:type="locator" xlink:href="ejm-2025-12-31.xsd#ejm_NetSales" xlink:label="net"/>
+  <link:label
+      xlink:type="resource"
+      xlink:label="l_es"
+      xlink:role="http://www.xbrl.org/2003/role/label"
+      xml:lang="es">Importe neto de ventas</link:label>
+  <link:label
+      xlink:type="resource"
+      xlink:label="l_en"
+      xlink:role="http://www.xbrl.org/2003/role/label"
+      xml:lang="en">Net  sales</link:label>
+  <link:label
+      xlink:type="resource"
+      xlink:label="l_doc"
+      xlink:role="http://www.xbrl.org/2003/role/documentation"
+      xml:lang="en">Sales net of excise duties</link:label>
+  <link:labelArc
+      xlink:type="arc"
+      xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label"
+      xlink:from="net"
+      xlink:to="l_es"/>
+  <link:labelArc
+      xlink:type="arc"
+      xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label"
+      xlink:from="net"
+      xlink:to="l_en"/>
+  <link:labelArc
+      xlink:type="arc"
+      xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label"
+      xlink:from="net"
+      xlink:to="l_doc"/>
+ </link:labelLink>
+</link:linkbase>"""
+
+
+def zipped(files: dict[str, str | bytes]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return out.getvalue()
+
+
+def a_package(**extra) -> bytes:
+    root = "ejm-2025-12-31/"
+    return zipped({root + "META-INF/taxonomyPackage.xml": "<taxonomyPackage/>",
+                   root + "www.ejemplo-industrial.example/xbrl/ejm-2025-12-31.xsd": XSD.format(ns=EXT["ejm"]),
+                   root + "www.ejemplo-industrial.example/xbrl/ejm-2025-12-31_def.xml": DEF,
+                   root + "www.ejemplo-industrial.example/xbrl/ejm-2025-12-31_lab-en.xml": LAB,
+                   root + "reports/ejm-2025-12-31-es.xhtml": "<html/>", **extra})
+
+
+def test_each_extension_has_its_anchor_label_and_definition():
+    info = read_package(a_package(), EXT)
+    assert info.anchors == {
+        "ejm:NetSales": [{"concept": "ifrs-full:Revenue", "relation": "narrower_than"}],
+        "ejm:TotalSales": [{"concept": "ifrs-full:RevenueFromSaleOfGoods", "relation": "wider_than"}]}
+    assert info.labels == {"ejm:NetSales": "Net sales"}  # English first, spaces folded
+    assert info.definitions == {"ejm:NetSales": "Sales net of excise duties"}
+    assert info.reports == ["ejm-2025-12-31/reports/ejm-2025-12-31-es.xhtml"]
+    assert info.evidence("ejm:Orphan") == {"label": None, "definition": None, "anchors": []}
+
+
+def test_only_the_wider_narrower_arcs_anchor_and_only_to_ifrs_elements():
+    info = read_package(a_package(), EXT)
+    assert all(a["concept"].startswith("ifrs-full:") for found in info.anchors.values() for a in found)
+    assert "ifrs-full:Revenue" not in info.anchors  # the domain-member arc anchors nothing
+
+
+def test_a_schema_of_another_namespace_names_no_extension():
+    info = read_package(a_package(), {"other": "http://other.example/x"})
+    assert info.anchors == {} and info.labels == {}
+
+
+def test_a_package_that_is_not_a_zip_or_holds_broken_xml_is_refused():
+    with pytest.raises(PackageError, match="not a zip archive"):
+        read_package(b"PK-not-really", EXT)
+    with pytest.raises(PackageError, match="not well-formed XML") as caught:
+        read_package(a_package(**{"ejm-2025-12-31/broken_lab.xml": "<link:linkbase"}), EXT)
+    assert caught.value.code == "package_unreadable"
+
+
+def test_an_entity_in_a_linkbase_is_never_expanded():
+    bomb = ('<?xml version="1.0"?><!DOCTYPE l [<!ENTITY e "boom">]>'
+            '<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" '
+            'xmlns:xlink="http://www.w3.org/1999/xlink"><link:labelLink xlink:type="extended">'
+            '<link:loc xlink:href="ejm-2025-12-31.xsd#ejm_Orphan" xlink:label="o"/>'
+            '<link:label xlink:label="t" xlink:role="http://www.xbrl.org/2003/role/label">&e;</link:label>'
+            '<link:labelArc xlink:from="o" xlink:to="t"/></link:labelLink></link:linkbase>')
+    info = read_package(a_package(**{"ejm-2025-12-31/x_lab.xml": bomb}), EXT)
+    assert "boom" not in info.labels.get("ejm:Orphan", "")
+    assert info.labels["ejm:NetSales"] == "Net sales"
+
+
+def test_a_package_beyond_the_limits_is_refused_whole(monkeypatch):
+    monkeypatch.setattr(package, "MAX_UNPACKED", 1000)
+    with pytest.raises(PackageError, match="beyond the limits") as caught:
+        read_package(a_package(), EXT)
+    assert caught.value.code == "package_too_large"
+    monkeypatch.setattr(package, "MAX_UNPACKED", 300_000_000)
+    monkeypatch.setattr(package, "MAX_ENTRIES", 3)
+    with pytest.raises(PackageError, match="files in the package"):
+        read_package(a_package(), EXT)
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_package.py
+```
+
+Esperado: `1 error`; el primer error: `ImportError: cannot import name 'package' from 'valor.esef' (<árbol>/src/valor/esef/__init__.py)`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/esef/package.py`:
+
+````python
+"""The extension taxonomy of an ESEF report package: each extension's own label and definition, and
+the IFRS element it is anchored to.
+
+ESEF requires every extension of the primary statements to be anchored to a wider or narrower element
+of the IFRS taxonomy (arcrole ``wider-narrower`` in the definition linkbase). The anchor is EVIDENCE
+for an override the skill may propose, shown beside the gap; it is never applied by the engine. The
+package is a zip: only its schemas (``.xsd``) and linkbases (``.xml``) are read, with entities and the
+network off, and a package that would unpack beyond the limits is refused, never read in part.
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from dataclasses import dataclass, field
+from posixpath import basename
+
+from lxml import etree
+
+WIDER_NARROWER = "http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower"
+LABEL_ROLE = "http://www.xbrl.org/2003/role/label"
+DOCUMENTATION_ROLE = "http://www.xbrl.org/2003/role/documentation"
+XLINK = "http://www.w3.org/1999/xlink"
+LINK = "http://www.xbrl.org/2003/linkbase"
+XSD = "http://www.w3.org/2001/XMLSchema"
+XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+MAX_ENTRIES = 5000
+MAX_UNPACKED = 300_000_000  # bytes, all the files read together
+MAX_FILE = 50_000_000
+
+
+class PackageError(ValueError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass
+class PackageInfo:
+    labels: dict[str, str] = field(default_factory=dict)  # concept -> its standard label (English first)
+    definitions: dict[str, str] = field(default_factory=dict)  # concept -> its documentation
+    # extension concept -> [{"concept": the IFRS element, "relation": "narrower_than" | "wider_than"}]
+    anchors: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+    reports: list[str] = field(default_factory=list)  # the XHTML files under reports/
+
+    def evidence(self, concept: str) -> dict[str, object]:
+        """What the gap of an unmapped extension shows: its label, its definition and its anchors."""
+        return {"label": self.labels.get(concept), "definition": self.definitions.get(concept),
+                "anchors": self.anchors.get(concept, [])}
+
+
+def _x(name: str) -> str:
+    return f"{{{XLINK}}}{name}"
+
+
+def _parse(data: bytes, name: str) -> etree._Element:
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    try:
+        return etree.fromstring(data, parser=parser)
+    except etree.XMLSyntaxError as exc:
+        raise PackageError("package_unreadable", f"{name}: not well-formed XML ({exc})") from exc
+
+
+def _files(body: bytes) -> tuple[dict[str, bytes], list[str]]:
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(body))
+        entries = archive.infolist()
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise PackageError("package_unreadable", f"not a zip archive ({exc})") from exc
+    if len(entries) > MAX_ENTRIES:
+        raise PackageError("package_too_large", f"{len(entries)} files in the package")
+    wanted = [e for e in entries if e.filename.lower().endswith((".xsd", ".xml"))]
+    if sum(e.file_size for e in wanted) > MAX_UNPACKED or any(e.file_size > MAX_FILE for e in wanted):
+        raise PackageError("package_too_large", "its taxonomy would unpack beyond the limits")
+    files: dict[str, bytes] = {}
+    for entry in wanted:
+        with archive.open(entry) as handle:
+            data = handle.read(MAX_FILE + 1)
+        if len(data) > MAX_FILE or len(data) != entry.file_size:
+            raise PackageError("package_too_large", f"{entry.filename}: not the size it declares")
+        files[entry.filename] = data
+    reports = sorted(e.filename for e in entries if "/reports/" in f"/{e.filename}"
+                     and e.filename.lower().endswith((".xhtml", ".html", ".htm")))
+    return files, reports
+
+
+def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
+    """``extensions``: prefix -> namespace of the report's own taxonomy (``EsefReport.prefixes``)."""
+    files, reports = _files(body)
+    prefix_of = {uri: prefix for prefix, uri in extensions.items()}
+    ids: dict[str, str] = {}  # "<schema file>#<id>" and "#<id>" -> concept
+    trees = {name: _parse(data, name) for name, data in files.items()}
+    for name, root in trees.items():
+        if root.tag != f"{{{XSD}}}schema":
+            continue
+        prefix = prefix_of.get(root.get("targetNamespace", ""))
+        if prefix is None:
+            continue
+        for el in root.iter(f"{{{XSD}}}element"):
+            if el.get("id") and el.get("name"):
+                ids[f"{basename(name)}#{el.get('id')}"] = f"{prefix}:{el.get('name')}"
+
+    def concept(href: str) -> str | None:
+        target, _, fragment = href.partition("#")
+        if fragment.startswith("ifrs-full_"):
+            return "ifrs-full:" + fragment.removeprefix("ifrs-full_")
+        return ids.get(f"{basename(target)}#{fragment}")
+
+    info = PackageInfo(reports=reports)
+    labels: dict[str, list[tuple[int, str]]] = {}
+    for root in trees.values():
+        if root.tag != f"{{{LINK}}}linkbase":
+            continue
+        for link in root:
+            if not isinstance(link.tag, str):
+                continue
+            locs = {loc.get(_x("label")): concept(loc.get(_x("href"), ""))
+                    for loc in link.iter(f"{{{LINK}}}loc")}
+            if link.tag == f"{{{LINK}}}definitionLink":
+                for arc in link.iter(f"{{{LINK}}}definitionArc"):
+                    if arc.get(_x("arcrole")) != WIDER_NARROWER:
+                        continue
+                    wide, narrow = locs.get(arc.get(_x("from"))), locs.get(arc.get(_x("to")))
+                    if not wide or not narrow:
+                        continue
+                    if narrow.split(":")[0] in extensions and wide.startswith("ifrs-full:"):
+                        info.anchors.setdefault(narrow, []).append(
+                            {"concept": wide, "relation": "narrower_than"})
+                    elif wide.split(":")[0] in extensions and narrow.startswith("ifrs-full:"):
+                        info.anchors.setdefault(wide, []).append(
+                            {"concept": narrow, "relation": "wider_than"})
+            elif link.tag == f"{{{LINK}}}labelLink":
+                resources = {lab.get(_x("label")): lab for lab in link.iter(f"{{{LINK}}}label")}
+                for arc in link.iter(f"{{{LINK}}}labelArc"):
+                    owner, lab = locs.get(arc.get(_x("from"))), resources.get(arc.get(_x("to")))
+                    if owner is None or lab is None:
+                        continue
+                    text = " ".join("".join(lab.itertext()).split())
+                    role = lab.get(_x("role"))
+                    if role == DOCUMENTATION_ROLE:
+                        info.definitions.setdefault(owner, text)
+                    elif role == LABEL_ROLE:
+                        rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1
+                        labels.setdefault(owner, []).append((rank, text))
+    info.labels = {c: min(found)[1] for c, found in labels.items()}
+    for found in info.anchors.values():
+        found.sort(key=lambda a: (a["relation"], a["concept"]))
+    return info
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_package.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `6 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-5`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                    if arc.get(_x("arcrole")) != WIDER_NARROWER:'
+new = '                    if False:'
+tests = ["tests/test_esef_package.py"]
+note = "any definition arc is taken as an ESEF anchor"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                            {"concept": wide, "relation": "narrower_than"})'
+new = '                            {"concept": wide, "relation": "wider_than"})'
+tests = ["tests/test_esef_package.py"]
+note = "an extension narrower than its anchor is said to be wider"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '                        rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1'
+new = '                        rank = 0'
+tests = ["tests/test_esef_package.py"]
+note = "the label shown is any language's, not the English one"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)'
+new = '    parser = etree.XMLParser(resolve_entities=True, no_network=True, load_dtd=False)'
+tests = ["tests/test_esef_package.py"]
+note = "entities declared in a linkbase are expanded"
+
+[[mutation]]
+task = "p5-5"
+file = "src/valor/esef/package.py"
+old = '    if sum(e.file_size for e in wanted) > MAX_UNPACKED or any(e.file_size > MAX_FILE for e in wanted):'
+new = '    if False:'
+tests = ["tests/test_esef_package.py"]
+note = "a package that unpacks beyond the limits is read"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-5
+```
+
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 5, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/esef/package.py tests/test_esef_package.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(esef): read labels, definitions and IFRS anchors from the report package" -m "$TRAILERS"
+```
+
+### Task 6: GLEIF: de un ISIN a su LEI, el nombre de un LEI y sus ISIN
+
+La spec: «Entity resolution … the GLEIF API (name/LEI ↔ ISIN). Tickers are accepted only for SEC registrants; otherwise name or ISIN. Ambiguity is shown to Josemi, never resolved by the model.» La decisión 0008 dejó al Plan 5 el ISIN y el LEI de la Ficha. Esta tarea es el cliente de la API de GLEIF (JSON:API en api.gleif.org).
+
+Decisiones fuera de la spec:
+
+1. **Un ISIN lleva a los LEI que GLEIF le asocia; un nombre, a candidatos**, nunca a uno elegido.
+2. **Los ISIN de un LEI son todos** (acciones, bonos, pagarés): cuál es el de la acción no se adivina aquí. La CLI (Task 14) solo acepta un `--isin` que GLEIF liga a ese LEI.
+3. **Un registro cuyo LEI no pasa su control es ilegible**, no un candidato; una página siguiente fuera de la API de GLEIF no se sigue.
+
+**Files:**
+- Create: `src/valor/gleif.py`, `tests/test_gleif.py`
+- Modify: `tests/esef_support.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `CachedFetcher`, `FetchError`; `is_isin`, `is_lei` (Task 4).
+- Produces: `gleif.API`, `URL_BY_ISIN`, `URL_SEARCH`, `URL_RECORD`, `URL_ISINS`, `GleifClient(fetcher)` con `by_isin`, `search`, `record`, `isins`; `LeiRecord(lei, name, country, status)`, `GleifError(code, message)`; en `tests/esef_support.py`: `lei_record`, `isin_items`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (7 funciones de prueba nuevas)
+
+En `tests/esef_support.py`, sustituye:
+
+````python
+    return {"type": "entity", "id": "17", "attributes": {"identifier": lei, "name": name}}
+````
+
+por:
+
+````python
+    return {"type": "entity", "id": "17", "attributes": {"identifier": lei, "name": name}}
+
+
+def lei_record(lei: str = LEI, name: str = "EJEMPLO INDUSTRIAL, S.A.", country: str = "ES") -> dict:
+    """One record of the GLEIF API (``/lei-records``), as JSON:API."""
+    return {"type": "lei-records", "id": lei, "attributes": {
+        "lei": lei, "entity": {"legalName": {"name": name, "language": "es"},
+                               "legalAddress": {"country": country, "city": "Madrid"},
+                               "status": "ACTIVE", "category": "GENERAL"},
+        "registration": {"status": "ISSUED"}}}
+
+
+def isin_items(*isins: str) -> list[dict]:
+    return [{"type": "isins", "attributes": {"lei": LEI, "isin": isin}} for isin in isins]
+````
+
+Fichero `tests/test_gleif.py`:
+
+````python
+"""GLEIF: an ISIN leads to its LEI, a name to candidates (never one picked), an LEI to its record and
+to every ISIN linked to it."""
+
+import json
+
+import pytest
+from esef_support import LEI, isin_items, lei_record
+
+from valor.gleif import (
+    API,
+    URL_BY_ISIN,
+    URL_ISINS,
+    URL_RECORD,
+    URL_SEARCH,
+    GleifClient,
+    GleifError,
+    LeiRecord,
+)
+from valor.http import CachedFetcher
+
+ISIN = "ES0000EJEMP5"  # invented, with a valid check digit
+
+
+class Site:
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def __call__(self, url, headers):
+        self.asked.append(url)
+        return (200, self.pages[url]) if url in self.pages else (404, b"")
+
+
+def gleif(tmp_path, pages):
+    return GleifClient(CachedFetcher(tmp_path, transport=Site(pages), min_interval=0))
+
+
+def body(data, next_url=None):
+    return json.dumps({"data": data, "links": {"next": next_url} if next_url else {}}).encode()
+
+
+def test_an_isin_leads_to_the_record_of_its_lei(tmp_path):
+    client = gleif(tmp_path, {URL_BY_ISIN.format(isin=ISIN): body([lei_record()])})
+    assert client.by_isin(ISIN) == [LeiRecord(LEI, "EJEMPLO INDUSTRIAL, S.A.", "ES", "ACTIVE")]
+
+
+def test_a_mistyped_isin_or_lei_is_refused_before_asking(tmp_path):
+    client = gleif(tmp_path, {})
+    with pytest.raises(GleifError, match="not a valid ISIN"):
+        client.by_isin("ES0000EJEMP4")
+    with pytest.raises(GleifError, match="not a valid LEI"):
+        client.record("529900EJEMPLOIND0045")
+
+
+def test_a_name_gives_every_candidate_and_none_is_picked(tmp_path):
+    other = "529900OTRAENTIDAD094"
+    url = URL_SEARCH.format(name="ejemplo%20industrial")
+    client = gleif(tmp_path, {url: body([lei_record(), lei_record(other, "EJEMPLO INDUSTRIAL HOLDING")])})
+    assert [r.lei for r in client.search("  ejemplo   industrial ")] == [LEI, other]
+    assert client.search(" ") == []
+
+
+def test_an_lei_gives_its_record_or_none_when_gleif_does_not_know_it(tmp_path):
+    client = gleif(tmp_path, {URL_RECORD.format(lei=LEI): body(lei_record())})
+    assert client.record(LEI).name == "EJEMPLO INDUSTRIAL, S.A."
+    assert client.record("529900OTRAENTIDAD094") is None
+
+
+def test_every_isin_of_an_lei_is_read_from_every_page_and_only_valid_ones(tmp_path):
+    second = API + f"/lei-records/{LEI}/isins?page%5Bnumber%5D=2"
+    client = gleif(tmp_path, {URL_ISINS.format(lei=LEI): body(isin_items(ISIN, "XS-NOT-AN-ISIN"), second),
+                              second: body(isin_items("ES0148396007", ISIN))})
+    assert client.isins(LEI) == ["ES0000EJEMP5", "ES0148396007"]
+
+
+def test_a_next_page_off_the_api_or_a_broken_answer_is_an_error(tmp_path):
+    client = gleif(tmp_path, {URL_ISINS.format(lei=LEI): body([], "https://example.com/next"),
+                              URL_BY_ISIN.format(isin=ISIN): b"<html>maintenance</html>"})
+    with pytest.raises(GleifError, match="off the GLEIF API"):
+        client.isins(LEI)
+    with pytest.raises(GleifError, match="not a GLEIF answer") as caught:
+        client.by_isin(ISIN)
+    assert caught.value.code == "gleif_unreadable"
+
+
+def test_a_record_whose_lei_fails_its_check_is_unreadable_not_a_candidate(tmp_path):
+    client = gleif(tmp_path, {URL_BY_ISIN.format(isin=ISIN): body([lei_record("549300TTCXZOGZM2EY84")])})
+    with pytest.raises(GleifError, match="a record cannot be read"):
+        client.by_isin(ISIN)
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_gleif.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.gleif'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/gleif.py`:
+
+````python
+"""GLEIF, the register of LEIs: who an LEI is, which LEI an ISIN belongs to, and which ISINs an LEI
+has (shares and bonds alike: which one is the share is never guessed here).
+
+The spec: "the GLEIF API (name/LEI <-> ISIN)". JSON:API at api.gleif.org, read through the cache (a
+record is refreshed after 7 days). An ambiguous name is shown, never resolved.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import quote
+
+from valor.http import CachedFetcher, FetchError
+from valor.identifiers import is_isin, is_lei
+
+API = "https://api.gleif.org/api/v1"
+URL_BY_ISIN = API + "/lei-records?filter%5Bisin%5D={isin}"
+URL_SEARCH = API + "/lei-records?filter%5Bfulltext%5D={name}&page%5Bsize%5D=20"
+URL_RECORD = API + "/lei-records/{lei}"
+URL_ISINS = API + "/lei-records/{lei}/isins?page%5Bsize%5D=200"
+MAX_PAGES = 10
+
+
+class GleifError(ValueError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class LeiRecord:
+    lei: str
+    name: str
+    country: str | None  # of the legal address
+    status: str | None  # ACTIVE, INACTIVE...
+
+
+def _record(item: dict[str, Any]) -> LeiRecord:
+    a = item["attributes"]
+    entity = a["entity"]
+    lei = a.get("lei") or item.get("id")
+    if not isinstance(lei, str) or not is_lei(lei):
+        raise TypeError(f"{lei!r} is not an LEI")
+    name = entity["legalName"]["name"]
+    if not isinstance(name, str):
+        raise TypeError("the legal name is not text")
+    return LeiRecord(lei, name, (entity.get("legalAddress") or {}).get("country"), entity.get("status"))
+
+
+class GleifClient:
+    def __init__(self, fetcher: CachedFetcher):
+        self.fetcher = fetcher
+
+    def _read(self, url: str) -> dict[str, Any]:
+        got = self.fetcher.get(url)
+        try:
+            data = json.loads(got.body)
+            if not isinstance(data, dict) or "data" not in data:
+                raise TypeError("no data")
+            return data
+        except (ValueError, TypeError) as exc:
+            raise GleifError("gleif_unreadable", f"{url}: not a GLEIF answer ({exc})") from exc
+
+    def _records(self, url: str) -> list[LeiRecord]:
+        data = self._read(url)
+        try:
+            return [_record(item) for item in data["data"]]
+        except (KeyError, TypeError) as exc:
+            raise GleifError("gleif_unreadable", f"{url}: a record cannot be read ({exc})") from exc
+
+    def by_isin(self, isin: str) -> list[LeiRecord]:
+        if not is_isin(isin):
+            raise GleifError("usage", f"{isin!r} is not a valid ISIN")
+        return self._records(URL_BY_ISIN.format(isin=isin))
+
+    def search(self, name: str) -> list[LeiRecord]:
+        if not name.strip():
+            return []
+        return self._records(URL_SEARCH.format(name=quote(" ".join(name.split()))))
+
+    def record(self, lei: str) -> LeiRecord | None:
+        if not is_lei(lei):
+            raise GleifError("usage", f"{lei!r} is not a valid LEI")
+        try:
+            data = self._read(URL_RECORD.format(lei=lei))
+        except FetchError as exc:
+            if "HTTP 404" in str(exc):
+                return None
+            raise
+        try:
+            return _record(data["data"])
+        except (KeyError, TypeError) as exc:
+            raise GleifError("gleif_unreadable", f"{lei}: the record cannot be read ({exc})") from exc
+
+    def isins(self, lei: str) -> list[str]:
+        """Every ISIN GLEIF links to the LEI, sorted: shares, bonds and notes together."""
+        if not is_lei(lei):
+            raise GleifError("usage", f"{lei!r} is not a valid LEI")
+        url, found = URL_ISINS.format(lei=lei), set()
+        for _ in range(MAX_PAGES):
+            data = self._read(url)
+            for item in data["data"]:
+                isin = (item.get("attributes") or {}).get("isin") if isinstance(item, dict) else None
+                if isinstance(isin, str) and is_isin(isin):
+                    found.add(isin)
+            following = (data.get("links") or {}).get("next")
+            if not following:
+                return sorted(found)
+            if not following.startswith(API + "/"):
+                raise GleifError("gleif_unreadable", f"a next page off the GLEIF API: {following!r}")
+            url = following
+        raise GleifError("gleif_unreadable", f"more than {MAX_PAGES} pages of ISINs for {lei}")
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_gleif.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `7 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-6`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''        if not is_isin(isin):
+            raise GleifError("usage", f"{isin!r} is not a valid ISIN")'''
+new = '''        if False:
+            raise GleifError("usage", f"{isin!r} is not a valid ISIN")'''
+tests = ["tests/test_gleif.py"]
+note = "a mistyped ISIN is looked up"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '                if isinstance(isin, str) and is_isin(isin):'
+new = '                if isinstance(isin, str):'
+tests = ["tests/test_gleif.py"]
+note = "a broken ISIN of the register is listed"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''            following = (data.get("links") or {}).get("next")
+            if not following:
+                return sorted(found)'''
+new = '''            following = None
+            if not following:
+                return sorted(found)'''
+tests = ["tests/test_gleif.py"]
+note = "only the first page of ISINs is read"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '            if not following.startswith(API + "/"):'
+new = '            if False:'
+tests = ["tests/test_gleif.py"]
+note = "a next page on another host is followed"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''    if not isinstance(lei, str) or not is_lei(lei):
+        raise TypeError'''
+new = '''    if not isinstance(lei, str):
+        raise TypeError'''
+tests = ["tests/test_gleif.py"]
+note = "a record whose LEI fails its check is read"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-6
+```
+
+Esperado: 5 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 3, by error 2, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/gleif.py tests/esef_support.py tests/test_gleif.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(gleif): ISIN to LEI, the record of an LEI and its ISINs" -m "$TRAILERS"
+```
+
+### Task 7: ¿Financiera? Lo dicen sus propios estados: la detección fuera de la SEC
+
+La spec deja «Sector-code source for non-SEC companies to detect financials» al plan, y el Plan 1 (decisión 5) le encarga a este «que Pluxee no se excluya por sus fondos de clientes». Ni ESEF ni GLEIF dan un código sectorial. Lo que un banco, una aseguradora o una inmobiliaria patrimonial no puede esconder está en la cara de sus estados: los elementos IFRS de `data/financial_concepts.toml`.
+
+Decisiones fuera de la spec:
+
+1. **Banco**: depósitos de clientes o de bancos, préstamos y anticipos a clientes o a bancos, efectivo en bancos centrales. **Aseguradora**: contratos de seguro emitidos (NIIF 17 y NIIF 4), ingresos y resultado del servicio de seguro. **Inmobiliaria patrimonial** (SOCIMI, REIT): inversiones inmobiliarias de al menos la mitad del activo total en la misma fecha.
+2. **Un cero no es prueba, ni una extensión con el mismo nombre**: solo hechos `ifrs-full` sin dimensión y distintos de cero.
+3. **Efectivo restringido, fondos de clientes y vales en circulación no están en la lista**: un emisor de vales como Pluxee o Edenred no es financiero para este motor (se prueba con un balance inventado de esa forma; Pluxee es del Plan 7).
+4. **Un falso positivo para el análisis y dice el concepto**; un falso negativo (un banco que solo etiqueta extensiones) lo ve la skill al leer el negocio: es el límite declarado.
+
+**Files:**
+- Create: `src/valor/data/financial_concepts.toml`, `src/valor/esef/scope.py`, `tests/test_esef_scope.py`
+- Modify: `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `RawFact`.
+- Produces: `data/financial_concepts.toml`; `esef.scope.financial_kind(facts) -> (kind, evidence) | None`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (4 funciones de prueba nuevas)
+
+Fichero `tests/test_esef_scope.py`:
+
+````python
+"""A company outside the SEC is financial when its own consolidated statements say so: a bank's
+deposits, an insurer's contracts, a property company's investment property. Client funds and
+vouchers never make a company financial."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from valor.esef.scope import financial_kind
+from valor.periods import ESEF_FORM
+from valor.sec.facts import RawFact
+
+END = date(2025, 12, 31)
+
+
+def f(concept, value, *, start=None, end=END):
+    return RawFact(concept, "EUR", start, end, Decimal(value), "r", ESEF_FORM, END, 2025, "FY")
+
+
+BASE = [f("ifrs-full:Assets", 1000), f("ifrs-full:Revenue", 300, start=date(2025, 1, 1))]
+
+
+@pytest.mark.parametrize(("concept", "kind"), [
+    ("ifrs-full:DepositsFromCustomers", "bank"), ("ifrs-full:LoansAndAdvancesToCustomers", "bank"),
+    ("ifrs-full:InsuranceContractsIssuedThatAreLiabilities", "insurer"),
+    ("ifrs-full:InsuranceRevenue", "insurer")])
+def test_a_bank_or_an_insurer_is_told_by_the_elements_on_its_face(concept, kind):
+    found = financial_kind([*BASE, f(concept, 500)])
+    assert found == (kind, f"{concept} tagged at 2025-12-31")
+
+
+def test_a_property_company_is_told_by_the_share_of_its_investment_property():
+    assert financial_kind([*BASE, f("ifrs-full:InvestmentProperty", 500)]) == (
+        "real_estate", "ifrs-full:InvestmentProperty is 50% of total assets at 2025-12-31")
+    assert financial_kind([*BASE, f("ifrs-full:InvestmentProperty", 499)]) is None
+
+
+def test_a_voucher_issuer_with_client_funds_is_not_a_financial_company():
+    vouchers = [*BASE, f("ifrs-full:RestrictedCashAndCashEquivalents", 600),
+                f("ejm:VouchersInCirculation", 700), f("ifrs-full:CashAndCashEquivalents", 200)]
+    assert financial_kind(vouchers) is None
+
+
+def test_a_zero_or_an_extension_named_like_a_bank_line_is_no_evidence():
+    assert financial_kind([*BASE, f("ifrs-full:DepositsFromCustomers", 0),
+                           f("ejm:DepositsFromCustomers", 9)]) is None
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_scope.py
+```
+
+Esperado: `1 error`; el primer error: `ModuleNotFoundError: No module named 'valor.esef.scope'`.
+
+- [ ] **Step 3: Implementar**
+
+Fichero `src/valor/data/financial_concepts.toml`:
+
+````toml
+# Financial companies outside the SEC (no SIC code): the IFRS elements that only a bank, an insurer or a
+# real-estate investment company reports on the face of its consolidated statements (Plan 5; the spec
+# leaves the source of the sector code for non-SEC companies to the plan). A report that tags one of
+# them with a value other than zero is a financial company, out of scope in phase 1.
+# Restricted cash, funds held for clients and vouchers in circulation are NOT here (Plan 1, decision
+# 20): a voucher issuer such as Pluxee or Edenred is not a financial company for this engine.
+
+version = "2026.5"
+
+[bank]
+concepts = ["DepositsFromCustomers", "DepositsFromBanks", "LoansAndAdvancesToCustomers",
+            "LoansAndAdvancesToBanks", "CashAndBankBalancesAtCentralBanks"]
+
+[insurer]
+concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",
+            "LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued"]
+
+[real_estate]
+# A property company (a REIT, a SOCIMI): investment property is at least this share of total assets
+# at the same balance sheet date.
+concept = "InvestmentProperty"
+min_share_of_assets = "0.5"
+````
+
+Fichero `src/valor/esef/scope.py`:
+
+````python
+"""Is a company outside the SEC a financial company? Read from its own consolidated statements.
+
+The SEC gives a SIC code; ESEF and GLEIF give none. What a bank, an insurer or a property company is
+cannot hide is on the face of its statements: the IFRS elements of ``data/financial_concepts.toml``.
+A false positive stops the analysis with the concept that caused it (said, never silent); a false
+negative (a bank tagging only extensions) is what the skill's first look at the business catches.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Iterable
+from decimal import Decimal
+from importlib import resources
+
+from valor.sec.facts import RawFact
+
+
+def _table() -> dict:
+    return tomllib.loads(resources.files("valor.data").joinpath("financial_concepts.toml")
+                         .read_text(encoding="utf-8"))
+
+
+def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
+    """``(kind, evidence)`` when the facts are those of a financial company (bank, insurer,
+    real_estate), else None. Only plain facts of the standard taxonomy count; a zero is no evidence."""
+    table = _table()
+    facts = [f for f in facts if f.concept.startswith("ifrs-full:")]
+    for kind in ("bank", "insurer"):
+        names = {f"ifrs-full:{c}" for c in table[kind]["concepts"]}
+        found = sorted({(f.concept, f.end) for f in facts if f.concept in names and f.value != 0})
+        if found:
+            concept, end = found[-1]
+            return kind, f"{concept} tagged at {end.isoformat()}"
+    rule = table["real_estate"]
+    share = Decimal(rule["min_share_of_assets"])
+    assets = {f.end: f.value for f in facts if f.concept == "ifrs-full:Assets" and f.start is None}
+    for f in sorted(facts, key=lambda f: f.end, reverse=True):
+        if (f.concept == f"ifrs-full:{rule['concept']}" and f.start is None
+                and assets.get(f.end, 0) > 0 and f.value / assets[f.end] >= share):
+            return "real_estate", (f"{f.concept} is {f.value / assets[f.end]:.0%} of total assets at "
+                                   f"{f.end.isoformat()}")
+    return None
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_esef_scope.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `7 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-7`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '        found = sorted({(f.concept, f.end) for f in facts if f.concept in names and f.value != 0})'
+new = '        found = sorted({(f.concept, f.end) for f in facts if f.concept in names})'
+tests = ["tests/test_esef_scope.py"]
+note = "a bank line tagged at zero makes an industrial a bank"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    share = Decimal(rule["min_share_of_assets"])'
+new = '    share = Decimal("0.4")'
+tests = ["tests/test_esef_scope.py"]
+note = "a company with some investment property is taken for a property company"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/data/financial_concepts.toml"
+old = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",'
+new = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceServiceResult",'
+tests = ["tests/test_esef_scope.py"]
+note = "an insurer that reports insurance revenue passes as an industrial"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-7
+```
+
+Esperado: 3 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 3, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/data/financial_concepts.toml src/valor/esef/scope.py tests/test_esef_scope.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(esef): a financial company outside the SEC is told by its own statements" -m "$TRAILERS"
+```
+
+### Task 8: NIIF 16 desde las etiquetas: el registro de cambios de base para IFRS
+
+La spec: «Accounting-basis events (IFRS 16 / ASC 842, IFRS 15, IFRS 9…) are recorded per company and year; any ratio or average that spans one is flagged», y en «Testing»: «a company's IFRS 16 adoption year». El Plan 2 detecta ASC 842 por los conceptos de arrendamiento operativo de US GAAP. NIIF 16 se ve igual en las etiquetas: el primer balance con un derecho de uso o un pasivo por arrendamiento de NIIF 16 (elementos que no existían con la NIC 17) cuando hay un balance anterior con el que comparar.
+
+Decisiones fuera de la spec:
+
+1. **Cada norma busca su evento** (`STANDARD_EVENTS`): US GAAP, `asc842`; IFRS, `ifrs16`. La cobertura que se guarda dice cuál se buscó; la de una empresa de EE. UU. no cambia.
+2. **Las líneas del evento NIIF 16** son las del balance que entran con los arrendamientos (activo, PP&E, derechos de uso, pasivos corrientes, arrendamientos, pasivo total) y el patrimonio, que la transición puede ajustar: una media de ROE a caballo lleva M.
+3. **Un ESEF que empieza después de la adopción no tiene evento** (no cruza nada): el año de adopción solo se ve en un 20-F con años anteriores (Unilever, Task 21) o en el PDF (Plan 6).
+4. **`rou_assets` pasa a «support»** en la tabla de cierre (`basis.py` la nombra).
+
+**Files:**
+- Create: `tests/test_basis_ifrs.py`
+- Modify: `src/valor/basis.py`, `tests/test_chart_closure.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `detect_basis_events`, `basis_coverage`, `BASIS_LINES` (Plan 2); `Grid.average` (`calc.py`).
+- Produces: `basis.IFRS16_CONCEPTS`, `EVENT_CONCEPTS`, `STANDARD_EVENTS`, `BASIS_LINES["ifrs16"]`; el parámetro `standard` de `detect_basis_events` y `basis_coverage`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (6 funciones de prueba nuevas)
+
+Fichero `tests/test_basis_ifrs.py`:
+
+````python
+"""IFRS 16 from the tags: the first balance sheet with a right-of-use asset or a lease liability of
+IFRS 16, when an earlier balance sheet exists, is the adoption year; an average across it carries M."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from valor.basis import BASIS_LINES, STANDARD_EVENTS, basis_coverage, detect_basis_events
+from valor.calc import Grid
+from valor.chart import load_ifrs
+from valor.model import Source
+from valor.normalise import normalise
+from valor.periods import ESEF_FORM
+from valor.sec.facts import RawFact
+
+CHART, MAPPING = load_ifrs()
+
+
+def inst(concept, y, value, *, report=None):
+    end = date(y, 12, 31)
+    return RawFact(f"ifrs-full:{concept}", "EUR", None, end, Decimal(value), report or f"R{y}",
+                   "20-F", end, y, "FY")
+
+
+def flow(concept, y, value):
+    return RawFact(f"ifrs-full:{concept}", "EUR", date(y, 1, 1), date(y, 12, 31), Decimal(value),
+                   f"R{y}", "20-F", date(y, 12, 31), y, "FY")
+
+
+def world(years=(2017, 2018, 2019, 2020), leases=((2019, 40), (2020, 45))):
+    raw = []
+    for y in years:
+        raw += [flow("Revenue", y, 100), inst("Assets", y, 500 + 10 * y % 7), inst("Equity", y, 200)]
+    raw += [inst("RightofuseAssets", y, v) for y, v in leases]
+    result = normalise("sec:1", raw, CHART, MAPPING, years=4, source=Source.SEC_XBRL)
+    return raw, result
+
+
+def test_the_first_balance_sheet_with_a_right_of_use_asset_is_the_ifrs_16_year():
+    raw, result = world()
+    [event] = detect_basis_events(raw, result.labels, result.facts, "ifrs-full")
+    assert (event["id"], event["first_fiscal_year"], event["period_end"]) == ("ifrs16", 2019, "2019-12-31")
+    assert event["lines"] == list(BASIS_LINES["ifrs16"])
+    # the leases come onto the balance sheet, and the transition may adjust the equity (ROE carries M)
+    assert {"total_assets", "lease_current", "lease_noncurrent", "rou_assets", "equity_attrib",
+            "total_equity"} <= set(event["lines"])
+    assert event["evidence"] == "ifrs-full:RightofuseAssets first tagged at 2019-12-31 in R2019"
+
+
+def test_us_gaap_and_ifrs_each_look_for_their_own_event_only():
+    raw, result = world()
+    assert detect_basis_events(raw, result.labels, result.facts) == []  # us-gaap: ASC 842 only
+    assert STANDARD_EVENTS == {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}
+    assert basis_coverage(result.facts, "ifrs-full") == {"checked": ["ifrs16"], "years": [2017, 2020]}
+    assert basis_coverage(result.facts)["checked"] == ["asc842"]
+
+
+def test_a_history_that_starts_after_the_adoption_has_no_event_to_flag():
+    raw, result = world(years=(2019, 2020))
+    assert detect_basis_events(raw, result.labels, result.facts, "ifrs-full") == []
+
+
+@pytest.mark.parametrize("concept", ["LeaseLiabilities", "CurrentLeaseLiabilities",
+                                     "NoncurrentLeaseLiabilities"])
+def test_a_lease_liability_of_ifrs_16_marks_the_year_too_and_a_zero_does_not(concept):
+    raw, result = world(leases=())
+    raw += [inst(concept, 2018, 0), inst(concept, 2020, 7)]
+    found = detect_basis_events(raw, result.labels, result.facts, "ifrs-full")
+    assert [e["first_fiscal_year"] for e in found] == [2020]
+
+
+def test_the_average_of_total_assets_across_the_adoption_carries_m():
+    raw, result = world()
+    events = detect_basis_events(raw, result.labels, result.facts, "ifrs-full")
+    g = Grid(result.facts, events, CHART)
+    across = g.average("avg_assets", 2019, lambda y: g.v("total_assets", y), ("total_assets",))
+    after = g.average("avg_assets", 2020, lambda y: g.v("total_assets", y), ("total_assets",))
+    assert across.notes == ("basis_break:ifrs16@2019",) and "M" in across.mark
+    assert after.notes == ()
+
+
+def test_the_esef_form_counts_as_an_annual_report_for_the_register():
+    raw, result = world()
+    esef = [RawFact(f.concept, f.unit, f.start, f.end, f.value, f.accession, ESEF_FORM, f.filed, f.fy, f.fp)
+            for f in raw]
+    [event] = detect_basis_events(esef, result.labels, result.facts, "ifrs-full")
+    assert event["first_fiscal_year"] == 2019
+````
+
+En `tests/test_chart_closure.py`, sustituye:
+
+````python
+    "rou_assets": ("display", ()),
+````
+
+por:
+
+````python
+    "rou_assets": ("support", ()),  # the IFRS 16 event of basis.py names it
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_basis_ifrs.py tests/test_chart_closure.py
+```
+
+Esperado: `1 error`; el primer error: `ImportError: cannot import name 'STANDARD_EVENTS' from 'valor.basis' (<árbol>/src/valor/basis.py)`.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/basis.py`, sustituye:
+
+````python
+Only what the tags show reliably is detected here: the adoption of ASC 842 (operating leases on
+the balance sheet), whose first balance sheet is the first one with an operating-lease asset or
+liability. The comparatives are not restated (modified retrospective), so the year before has
+the old basis and the average of the two straddles the change. Other changes (ASC 606, IFRS 16,
+IFRS 15) are not tagged as such and are registered by later plans.
+````
+
+por:
+
+````python
+Only what the tags show reliably is detected here, for each standard its lease event: the adoption of
+ASC 842 (US GAAP: operating leases on the balance sheet) and of IFRS 16 (every lease on the balance
+sheet, from 2019). The first balance sheet with a right-of-use asset or a lease liability of the new
+standard is the first on the new basis, so the average of it and the year before straddles the
+change. IFRS 16 moves more than the balance sheet (EBIT, finance costs and the cash flows too): the
+report says so in a note on the tables whose years cross it (``report.basis_notes``). Other changes
+(ASC 606, IFRS 15, IFRS 9) are not tagged as such: they are readings of the skill (``readings.py``).
+````
+
+En `src/valor/basis.py`, sustituye:
+
+````python
+
+# The balance lines that start to include operating leases (an asset and a liability each).
+````
+
+por:
+
+````python
+# The IFRS 16 elements (taxonomy 2017 on): they did not exist under IAS 17.
+IFRS16_CONCEPTS = (
+    "ifrs-full:RightofuseAssets",
+    "ifrs-full:LeaseLiabilities",
+    "ifrs-full:CurrentLeaseLiabilities",
+    "ifrs-full:NoncurrentLeaseLiabilities",
+)
+EVENT_CONCEPTS = {"asc842": ASC842_CONCEPTS, "ifrs16": IFRS16_CONCEPTS}
+# The events the tags can show, by accounting standard.
+STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}
+
+# The balance lines that start to include the leases (an asset and a liability each). IFRS 16 also
+# brings the lease lines and, by the transition method, the equity.
+````
+
+En `src/valor/basis.py`, sustituye:
+
+````python
+}
+
+
+def detect_basis_events(raw: list[RawFact], labels: YearLabels,
+                        facts: list[Fact]) -> list[dict[str, Any]]:
+    """The events found in the annual reports, only when an earlier year with a balance sheet
+    exists to be compared with."""
+    # a tag at zero is no lease on the balance sheet (Micron tags zeros a year early)
+    tagged = [f for f in raw if f.concept in ASC842_CONCEPTS and f.start is None and f.value != 0
+              and is_annual_form(f.form) and f.end in labels.annual_ends]
+    if not tagged:
+        return []
+    first = min(tagged, key=lambda f: (f.end, f.filed, f.concept))
+    year = labels.label(first.end)[0]
+    earlier = [f for f in facts if f.line_item == "total_assets" and f.fiscal_year < year
+               and f.value is not None]
+    if not earlier:
+        return []
+    return [{"id": "asc842", "first_fiscal_year": year, "period_end": first.end.isoformat(),
+             "lines": list(BASIS_LINES["asc842"]),
+             "evidence": f"{first.concept} first tagged at {first.end.isoformat()} in "
+                         f"{first.accession}"}]
+
+
+def basis_coverage(facts: list[Fact]) -> dict[str, Any]:
+````
+
+por:
+
+````python
+    "ifrs16": ("total_assets", "ppe_net", "rou_assets", "other_noncurrent_assets",
+               "total_current_liabilities", "lease_current", "lease_noncurrent", "total_liabilities",
+               "total_liabilities_and_equity", "equity_attrib", "total_equity"),
+}
+
+
+def detect_basis_events(raw: list[RawFact], labels: YearLabels, facts: list[Fact],
+                        standard: str = "us-gaap") -> list[dict[str, Any]]:
+    """The events found in the annual reports, only when an earlier year with a balance sheet
+    exists to be compared with."""
+    events = []
+    for event in STANDARD_EVENTS.get(standard, ()):
+        # a tag at zero is no lease on the balance sheet (Micron tags zeros a year early)
+        tagged = [f for f in raw if f.concept in EVENT_CONCEPTS[event] and f.start is None
+                  and f.value != 0 and is_annual_form(f.form) and f.end in labels.annual_ends]
+        if not tagged:
+            continue
+        first = min(tagged, key=lambda f: (f.end, f.filed, f.concept))
+        year = labels.label(first.end)[0]
+        earlier = [f for f in facts if f.line_item == "total_assets" and f.fiscal_year < year
+                   and f.value is not None]
+        if not earlier:
+            continue
+        events.append({"id": event, "first_fiscal_year": year, "period_end": first.end.isoformat(),
+                       "lines": list(BASIS_LINES[event]),
+                       "evidence": f"{first.concept} first tagged at {first.end.isoformat()} in "
+                                   f"{first.accession}"})
+    return events
+
+
+def basis_coverage(facts: list[Fact], standard: str = "us-gaap") -> dict[str, Any]:
+````
+
+En `src/valor/basis.py`, sustituye:
+
+````python
+    return {"checked": list(BASIS_LINES), "years": [years[0], years[-1]] if years else None}
+````
+
+por:
+
+````python
+    return {"checked": list(STANDARD_EVENTS.get(standard, ())),
+            "years": [years[0], years[-1]] if years else None}
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_basis_ifrs.py tests/test_chart_closure.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `14 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-8`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ("ifrs16",)}'
+new = 'STANDARD_EVENTS = {"us-gaap": ("asc842",), "ifrs-full": ()}'
+tests = ["tests/test_basis_ifrs.py"]
+note = "the adoption of IFRS 16 is never registered: no M on an average across it"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''    "ifrs-full:LeaseLiabilities",
+    "ifrs-full:CurrentLeaseLiabilities",'''
+new = '    "ifrs-full:LeaseLiabilities",'
+tests = ["tests/test_basis_ifrs.py"]
+note = "a filer that tags only its current lease liability has no IFRS 16 year"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '''        if not earlier:
+            continue'''
+new = '''        if False:
+            continue'''
+tests = ["tests/test_basis_ifrs.py"]
+note = "a history that starts on the new basis gets an event it never crosses"
+
+[[mutation]]
+task = "p5-8"
+file = "src/valor/basis.py"
+old = '               "total_liabilities_and_equity", "equity_attrib", "total_equity"),'
+new = '               "total_liabilities_and_equity"),'
+tests = ["tests/test_basis_ifrs.py"]
+note = "the equity an IFRS 16 transition adjusts is left out of the event"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-8
+```
+
+Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 4, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/basis.py tests/test_basis_ifrs.py tests/test_chart_closure.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(basis): the IFRS 16 adoption from the tags" -m "$TRAILERS"
+```
+
+### Task 9: NIIF 15 y NIIF 9 como lecturas citadas, y las notas de base de un emisor IFRS
+
+La decisión 0008: «Plan 5 (IFRS) adds its basis events (IFRS 16, 15, 9) through `valor basis-reading` where the tags do not show them». NIIF 15 y NIIF 9 (2018) no se ven en las etiquetas, como ASC 606: la skill lee la política contable, la cita y el motor comprueba la cita. Además, hoy toda tabla cuyos años cruzan 2018 lleva la nota de ASC 606, también la de un emisor IFRS; esta tarea le da a un emisor IFRS sus propias notas (NIIF 15 y 9, y NIIF 16 desde el registro de la Task 8).
+
+Decisiones fuera de la spec:
+
+1. **`ifrs15` e `ifrs9` son eventos de lectura** (`EVENTS`), con su propio patrón de norma (`IFRS 15`, `NIIF 15`, «revenue from contracts with customers»; `IFRS 9`, `NIIF 9`, «financial instruments») y las palabras con que un emisor IFRS dice el método modificado («cumulative effect», «comparative information has not been restated», «without restating comparative…»), que no amplían lo que acepta una cita de ASC 606.
+2. **Cada norma lee lo suyo** (`STANDARD_READINGS`): un emisor IFRS no lee ASC 606 ni uno de US GAAP NIIF 15 (`reading_wrong_standard`). La CLI pasa la norma de la empresa guardada.
+3. **Las notas de base de las tablas dependen de la norma** (`report.basis_extra`): US GAAP, las de ASC 606 como hasta hoy (los bytes de las tablas de Apple no cambian); IFRS, la de NIIF 15 y 9 si los años cruzan 2018, lo que la skill leyó de cada una, y la de NIIF 16 si cruzan su año del registro. `report-tables` pone `basis` (norma, eventos, lecturas) en `analysis` y en `accounts`.
+4. **NIIF 9 ajusta las cuentas a cobrar y el patrimonio** (`EVENT_LINES`); `trade_receivables` pasa a «support» en la tabla de cierre.
+5. **El contrato de la skill gana el código** `reading_wrong_standard` (`contract.toml`), porque la prueba del contrato exige que toda orden liste los códigos que puede dar.
+
+**Files:**
+- Create: `tests/test_basis_reading_ifrs.py`
+- Modify: `plugin/skills/value-analyst/contract.toml`, `src/valor/cli.py`, `src/valor/readings.py`, `src/valor/report.py`, `tests/test_chart_closure.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `readings.add_reading`, `names_method`, `basis_events_of`, `EVENTS` (Plan 4); `report.asc606_extra`, `crosses_asc606`; `cli.cmd_basis_reading`, `cmd_report_tables`.
+- Produces: `readings.STANDARD_READINGS`, `STANDARDS`, `STANDARD_NAMES`, `IFRS_MODIFIED`, `EVENT_LINES`; los parámetros `event` de `names_method` y `standard` de `add_reading`; `report.IFRS_2018_NOTE`, `IFRS16_NOTE`, `IFRS_READ`, `ifrs_extra(years, basis)`, `basis_extra(years, data)`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (9 funciones de prueba nuevas)
+
+Fichero `tests/test_basis_reading_ifrs.py`:
+
+````python
+"""IFRS 15 and IFRS 9 are readings of the skill, like ASC 606: the quotation names the standard and the
+method (in an IFRS filer's words) and is in the cited filing; an IFRS filer reads no ASC 606 and a US
+filer no IFRS; the tables of an IFRS filer say IFRS 15, IFRS 9 and IFRS 16 where their years cross them."""
+
+import hashlib
+
+import pytest
+
+from valor.citations import Source
+from valor.readings import (
+    EVENT_LINES,
+    STANDARD_READINGS,
+    ReadingError,
+    add_reading,
+    basis_events_of,
+    names_method,
+    readings_for,
+)
+from valor.report import IFRS16_NOTE, IFRS_2018_NOTE, asc606_extra, basis_extra, ifrs_extra
+from valor.store import Company, Store
+
+POLICY = """Notes to the consolidated financial statements
+Note 2 - Changes in accounting policies
+IFRS 15 Revenue from Contracts with Customers was adopted on 1 January 2018 using the cumulative effect
+method, and comparative information has not been restated.
+IFRS 9 Financial Instruments was applied retrospectively; the comparative information has not been restated.
+IFRS 16 Leases will be adopted in 2019 using the modified retrospective approach.
+Note 3 - Revenue
+"""
+IFRS15 = ("IFRS 15 Revenue from Contracts with Customers was adopted on 1 January 2018 using the cumulative "
+          "effect method, and comparative information has not been restated")
+DOC = "529900EJEMPLOIND0044-2018-12-31-ESEF-ES-0"
+
+
+@pytest.fixture
+def setting(tmp_path):
+    text = tmp_path / "report.txt"
+    text.write_text(POLICY, encoding="utf-8")
+    source = Source(DOC, "esef_report", str(text), hashlib.sha256(text.read_bytes()).hexdigest())
+    store = Store(tmp_path / "valor.sqlite")
+    store.upsert_company(Company("lei:X", "Ejemplo", accounting_standard="ifrs-full"))
+    yield store, {DOC: source}
+    store.close()
+
+
+def read(store, sources, event="ifrs15", quote=IFRS15, method="modified_retrospective", **kw):
+    args = dict(company_id="lei:X", event=event, first_fiscal_year=2018, method=method, document=DOC,
+                section="Note 2", quote=quote, reason="read in the policy note", filed="2019-02-28",
+                standard="ifrs-full")
+    return add_reading(store, sources, **{**args, **kw})
+
+
+def test_an_ifrs_15_reading_is_recorded_and_its_event_adjusts_the_balances(setting):
+    store, sources = setting
+    reading = read(store, sources)
+    assert (reading.event, reading.method) == ("ifrs15", "modified_retrospective")
+    [event] = basis_events_of(readings_for(store, "lei:X"))
+    assert event["id"] == "ifrs15" and event["lines"] == list(EVENT_LINES["ifrs15"])
+    assert "equity_attrib" in EVENT_LINES["ifrs9"] and "trade_receivables" in EVENT_LINES["ifrs9"]
+
+
+def test_an_ifrs_9_reading_needs_the_name_of_its_own_standard(setting):
+    store, sources = setting
+    with pytest.raises(ReadingError) as caught:
+        read(store, sources, event="ifrs9")  # the IFRS 15 sentence names no IFRS 9
+    assert caught.value.code == "reading_quote_standard" and "IFRS 9" in str(caught.value)
+    quote = ("IFRS 9 Financial Instruments was applied retrospectively; the comparative information has "
+             "not been restated")
+    assert read(store, sources, event="ifrs9", quote=quote).event == "ifrs9"
+
+
+@pytest.mark.parametrize(("quote", "says"), [
+    ("adopted using the cumulative effect method", True),
+    ("applied with a cumulative catch-up adjustment", True),
+    ("the comparative information has not been restated", True),
+    ("without restating comparative figures", True),
+    ("the modified retrospective approach was used", True),
+    ("if the comparative information has not been restated", False),
+    ("the Group did not use the cumulative effect method", False),
+])
+def test_an_ifrs_filer_says_the_modified_method_in_its_own_words(quote, says):
+    assert names_method(quote, "modified_retrospective", "ifrs15") is says
+
+
+def test_the_ifrs_words_do_not_widen_what_an_asc_606_quotation_may_say():
+    assert not names_method("the comparative information has not been restated", "modified_retrospective")
+
+
+def test_an_ifrs_filer_reads_no_asc_606_and_a_us_filer_no_ifrs(setting):
+    store, sources = setting
+    assert STANDARD_READINGS == {"us-gaap": ("asc606",), "ifrs-full": ("ifrs15", "ifrs9")}
+    with pytest.raises(ReadingError) as caught:
+        read(store, sources, event="asc606")
+    assert caught.value.code == "reading_wrong_standard"
+    with pytest.raises(ReadingError):
+        read(store, sources, standard="us-gaap")
+
+
+BASIS = {"standard": "ifrs-full", "readings": {},
+         "events": [{"id": "ifrs16", "first_fiscal_year": 2019,
+                     "evidence": "ifrs-full:RightofuseAssets first tagged at 2019-12-31 in R2019"}]}
+
+
+def test_the_tables_of_an_ifrs_filer_say_ifrs_15_9_and_16_where_their_years_cross_them():
+    assert ifrs_extra([2017, 2018, 2019, 2020], BASIS) == [IFRS_2018_NOTE, IFRS16_NOTE.format(
+        year=2019, evidence="ifrs-full:RightofuseAssets first tagged at 2019-12-31 in R2019")]
+    assert ifrs_extra([2019, 2020], BASIS) == []  # all on the new basis
+    assert ifrs_extra([2018, 2019], BASIS) == [IFRS16_NOTE.format(
+        year=2019, evidence="ifrs-full:RightofuseAssets first tagged at 2019-12-31 in R2019")]
+
+
+def test_a_reading_adds_what_was_read_and_never_silences_the_generic_note():
+    reading = {"first_fiscal_year": 2018, "method": "not_material", "document": DOC, "section": "Note 2"}
+    lines = ifrs_extra([2017, 2018], {**BASIS, "readings": {"ifrs9": reading}})
+    assert lines[0] == IFRS_2018_NOTE
+    assert lines[1] == (f"NIIF 9 (instrumentos financieros) adoptada en FY2018; según el informe de adopción "
+                        f"({DOC}, Note 2) su efecto no fue material")
+
+
+def test_a_us_gaap_filer_keeps_its_asc_606_note_and_never_an_ifrs_one():
+    assert basis_extra([2017, 2018], {}) == asc606_extra([2017, 2018])
+    assert basis_extra([2017, 2018], {"basis": {"standard": "us-gaap", "events": BASIS["events"]}}) == \
+        asc606_extra([2017, 2018])
+    assert basis_extra([2017, 2018, 2019], {"basis": BASIS})[0] == IFRS_2018_NOTE
+    assert all("ASC 606" not in line for line in basis_extra([2017, 2018, 2019], {"basis": BASIS}))
+
+
+def test_the_command_reads_the_standard_of_the_stored_company(tmp_path, capsys):
+    import json
+
+    from valor.cli import main
+    from valor.store import Document
+    text = tmp_path / "report.txt"
+    text.write_text(POLICY, encoding="utf-8")
+    store = Store(tmp_path / "valor.sqlite")
+    store.upsert_company(Company("lei:X", "Ejemplo", accounting_standard="ifrs-full"))
+    store.upsert_document(Document(url="https://filings.xbrl.org/x/report.xhtml", company_id="lei:X",
+                                   kind="esef_report", raw_path=str(text), text_path=str(text),
+                                   sha256=hashlib.sha256(text.read_bytes()).hexdigest(),
+                                   fetched_on="2026-10-31", accession=DOC, filed="2019-02-28"))
+    store.close()
+    env = {"VALOR_DATA_DIR": str(tmp_path), "VALOR_OFFLINE": "1"}
+    base = ["basis-reading", "lei:X", "--first-year", "2018", "--method", "modified_retrospective",
+            "--document", DOC, "--section", "Note 2", "--quote", IFRS15, "--reason", "policy note"]
+    assert main([*base[:2], "asc606", *base[2:]], env=env) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "reading_wrong_standard"
+    assert main([*base[:2], "ifrs15", *base[2:]], env=env) == 0
+    assert json.loads(capsys.readouterr().out)["event"] == "ifrs15"
+````
+
+En `tests/test_chart_closure.py`, sustituye:
+
+````python
+    "trade_receivables": ("display", ()),
+````
+
+por:
+
+````python
+    "trade_receivables": ("support", ()),  # the IFRS 9 event of readings.py names it
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_basis_reading_ifrs.py tests/test_chart_closure.py
+```
+
+Esperado: `1 error`; el primer error: `ImportError: cannot import name 'EVENT_LINES' from 'valor.readings' (<árbol>/src/valor/readings.py)`.
+
+- [ ] **Step 3: Implementar**
+
+En `plugin/skills/value-analyst/contract.toml`, sustituye:
+
+````toml
+errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
+````
+
+por:
+
+````toml
+errors = ["reading_unknown_document", "reading_exists", "reading_not_found", "reading_quote_standard", "reading_quote_method", "reading_filing_year", "reading_wrong_standard", "citation_quote_not_found", "citation_quote_elsewhere", "citation_quote_too_short", "usage", "ambiguous", "not_fetched"]
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606 --first-year <FY> --method '
+````
+
+por:
+
+````python
+BASIS_READING_USAGE = ('usage: valor basis-reading <company> asc606|ifrs15|ifrs9 --first-year <FY> --method '
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+                              reason=args.reason, filed=filed)
+````
+
+por:
+
+````python
+                              reason=args.reason, filed=filed,
+                              standard=company.accounting_standard or "us-gaap")
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+        analysis["asc606"] = accounts["asc606"] = asc606
+````
+
+por:
+
+````python
+        analysis["asc606"] = accounts["asc606"] = asc606
+    # which basis notes the tables carry: the standard's, with the register and the readings (Plan 5)
+    analysis["basis"] = accounts["basis"] = {
+        "standard": company.accounting_standard or "us-gaap",
+        "events": list((company.detail or {}).get("basis_events", ())),
+        "readings": {r["event"]: r for r in readings}}
+````
+
+En `src/valor/cli.py`, sustituye:
+
+````python
+                                             "(ASC 606), or `basis-reading remove <id>`")
+````
+
+por:
+
+````python
+                                             "(ASC 606, IFRS 15, IFRS 9), or `basis-reading remove <id>`")
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+EVENTS = {"asc606": (2017, 2019)}  # the fiscal years an adoption can fall in (early adoption: 2017)
+````
+
+por:
+
+````python
+# The fiscal years an adoption can fall in (early adoption: 2017; a year that starts in 2018 and ends in
+# 2019, such as Diageo's to June, is 2019).
+EVENTS = {"asc606": (2017, 2019), "ifrs15": (2017, 2019), "ifrs9": (2017, 2019)}
+# Which events a company may read, by its accounting standard: an IFRS filer has no ASC 606 to read.
+STANDARD_READINGS = {"us-gaap": ("asc606",), "ifrs-full": ("ifrs15", "ifrs9")}
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+                      r"|\brevenue\s+(?:recognition\s+)?(?:standard|guidance)\b", re.I)
+````
+
+por:
+
+````python
+                      r"|\brevenue\s+(?:recognition\s+)?(?:standard|guidance)\b", re.I)
+# The words that name each standard in an IFRS filer's policy note (English or Spanish).
+STANDARDS = {
+    "asc606": STANDARD,
+    "ifrs15": re.compile(r"\b(?:IFRS|NIIF)\s*15\b|revenue\s+from\s+contracts?\s+with\s+customers"
+                         r"|ingresos\s+(?:ordinarios\s+)?procedentes\s+de\s+contratos", re.I),
+    "ifrs9": re.compile(r"\b(?:IFRS|NIIF)\s*9\b|\bfinancial\s+instruments\b|instrumentos\s+financieros",
+                        re.I),
+}
+STANDARD_NAMES = {"asc606": "the revenue standard (ASC 606, Topic 606, revenue from contracts with "
+                            "customers)",
+                  "ifrs15": "IFRS 15 (revenue from contracts with customers)",
+                  "ifrs9": "IFRS 9 (financial instruments)"}
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+}
+NOT_MATERIAL = re.compile(
+````
+
+por:
+
+````python
+}
+# IFRS filers say the modified method in other words too: the cumulative effect at the date of initial
+# application, comparatives not restated.
+IFRS_MODIFIED = re.compile(
+    r"\bmodified[\s-]+retrospective|\bcumulative[\s-]+(?:catch[\s-]*up|effect)\b"
+    r"|\bcomparative\s+(?:information|figures|periods?)\s+(?:has|have)\s+not\s+been\s+restated"
+    r"|\bwithout\s+restating\s+(?:the\s+)?comparative", re.I)
+NOT_MATERIAL = re.compile(
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+def names_method(quote: str, method: str) -> bool:
+````
+
+por:
+
+````python
+def names_method(quote: str, method: str, event: str = "asc606") -> bool:
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+    for found in METHOD_WORDS[method].finditer(quote):
+````
+
+por:
+
+````python
+    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \
+        else METHOD_WORDS[method]
+    for found in words.finditer(quote):
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+                "total_equity")
+````
+
+por:
+
+````python
+                "total_equity")
+# IFRS 15 adjusts the same balances; IFRS 9 the receivables (expected credit losses) and the equity.
+EVENT_LINES = {"asc606": ASC606_LINES, "ifrs15": ASC606_LINES,
+               "ifrs9": ("total_assets", "trade_receivables", "total_current_assets", "equity_attrib",
+                         "total_equity")}
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+                reason: str, filed: str | None = None, now: datetime | None = None) -> BasisReading:
+    """Record a reading after checking its quotation against the stored filing it cites."""
+    if event not in EVENTS:
+        raise ReadingError("usage", f"unknown event {event!r}: one of {', '.join(EVENTS)}")
+````
+
+por:
+
+````python
+                reason: str, filed: str | None = None, now: datetime | None = None,
+                standard: str = "us-gaap") -> BasisReading:
+    """Record a reading after checking its quotation against the stored filing it cites."""
+    if event not in EVENTS:
+        raise ReadingError("usage", f"unknown event {event!r}: one of {', '.join(EVENTS)}")
+    if event not in STANDARD_READINGS.get(standard, ()):
+        raise ReadingError("reading_wrong_standard", f"{event} is not a change of {standard}: read one of "
+                           f"{', '.join(STANDARD_READINGS.get(standard, ())) or 'none'}")
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+    if not STANDARD.search(quote):
+        raise ReadingError("reading_quote_standard", "the quotation does not name the revenue standard "
+                           "(ASC 606, Topic 606, revenue from contracts with customers): quote the "
+                           "sentence that says which standard it is about")
+    if not names_method(quote, method):
+````
+
+por:
+
+````python
+    if not STANDARDS[event].search(quote):
+        raise ReadingError("reading_quote_standard", f"the quotation does not name {STANDARD_NAMES[event]}: "
+                           "quote the sentence that says which standard it is about")
+    if not names_method(quote, method, event):
+````
+
+En `src/valor/readings.py`, sustituye:
+
+````python
+    return [{"id": r.event, "first_fiscal_year": r.first_fiscal_year, "lines": list(ASC606_LINES),
+````
+
+por:
+
+````python
+    return [{"id": r.event, "first_fiscal_year": r.first_fiscal_year, "lines": list(EVENT_LINES[r.event]),
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+    return [ASC606_NOTE, read]
+````
+
+por:
+
+````python
+    return [ASC606_NOTE, read]
+
+
+# The basis notes of an IFRS filer (Plan 5): IFRS 15 and IFRS 9 came in 2018, IFRS 16 when the tags
+# show it (``basis.py``).
+IFRS_2018_NOTE = ("NIIF 15 (ingresos de contratos con clientes) y NIIF 9 (instrumentos financieros), 2018: "
+                  "los años cruzan esas adopciones; los ingresos, las cuentas a cobrar y el patrimonio, y lo "
+                  "que se calcula con ellos, pueden no ser comparables entre antes y después")
+IFRS16_NOTE = ("NIIF 16 (arrendamientos) desde FY{year} ({evidence}): los años cruzan esa adopción; el EBIT, "
+               "los gastos financieros, los flujos de explotación y de financiación y la deuda con "
+               "arrendamientos no son comparables entre antes y después")
+IFRS_NAMES = {"ifrs15": "NIIF 15 (ingresos de contratos con clientes)",
+              "ifrs9": "NIIF 9 (instrumentos financieros)"}
+IFRS_READ = {
+    "modified_retrospective": ("{name} adoptada en FY{year} sin reexpresar los años comparativos "
+                               "({document}, {section}): el efecto acumulado fue al patrimonio de apertura, "
+                               "así que las cifras anteriores no son comparables con las posteriores"),
+    "full_retrospective": ("{name} adoptada en FY{year} por el método retrospectivo completo ({document}, "
+                           "{section}): el informe de adopción reexpresó sus años comparativos (R donde "
+                           "cambiaron); los anteriores a ellos siguen en la base antigua"),
+    "not_material": ("{name} adoptada en FY{year}; según el informe de adopción ({document}, {section}) su "
+                     "efecto no fue material"),
+}
+
+
+def ifrs_extra(years: Iterable[int], basis: dict[str, Any]) -> list[str]:
+    """The basis lines of an IFRS filer's table whose years cross a change: IFRS 15 and IFRS 9 (2018,
+    and what the skill read of each), and IFRS 16 from the register."""
+    found = list(years)
+    out = [IFRS_2018_NOTE] if crosses_asc606(found) else []
+    for event in ("ifrs15", "ifrs9"):
+        reading = (basis.get("readings") or {}).get(event)
+        if reading is not None and crosses_asc606(found, int(reading["first_fiscal_year"])):
+            out.append(IFRS_READ[reading["method"]].format(
+                name=IFRS_NAMES[event], year=reading["first_fiscal_year"],
+                document=clean(reading["document"]), section=clean(reading["section"])))
+    for event in basis.get("events") or ():
+        if event.get("id") == "ifrs16" and crosses_asc606(found, int(event["first_fiscal_year"])):
+            out.append(IFRS16_NOTE.format(year=event["first_fiscal_year"],
+                                          evidence=clean(event.get("evidence", ""))))
+    return out
+
+
+def basis_extra(years: Iterable[int], data: dict[str, Any]) -> list[str]:
+    """The basis lines of a table: a US GAAP filer's are the ASC 606 ones (unchanged), an IFRS filer's
+    are ``ifrs_extra``. ``data`` is ``analysis`` or ``accounts``, with ``basis`` set by report-tables."""
+    basis = data.get("basis") or {}
+    if basis.get("standard", "us-gaap") == "us-gaap":
+        return asc606_extra(years, data.get("asc606"))
+    return ifrs_extra(years, basis)
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+             *_balance_lines(ev_based), *asc606_extra(years, analysis.get("asc606"))]
+````
+
+por:
+
+````python
+             *_balance_lines(ev_based), *basis_extra(years, analysis)]
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+            extra += asc606_extra((int(y) for y in years), accounts.get("asc606"))
+````
+
+por:
+
+````python
+            extra += basis_extra((int(y) for y in years), accounts)
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+            extra += asc606_extra((int(y) for y in years), analysis.get("asc606"))
+````
+
+por:
+
+````python
+            extra += basis_extra((int(y) for y in years), analysis)
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+                 [STDEV_NOTE, *asc606_extra(years, analysis.get("asc606"))])
+````
+
+por:
+
+````python
+                 [STDEV_NOTE, *basis_extra(years, analysis)])
+````
+
+En `src/valor/report.py`, sustituye:
+
+````python
+             *asc606_extra(years, analysis.get("asc606"))]
+````
+
+por:
+
+````python
+             *basis_extra(years, analysis)]
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_basis_reading_ifrs.py tests/test_chart_closure.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `21 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-9`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    if event not in STANDARD_READINGS.get(standard, ()):'
+new = '    if False:'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer records a reading of ASC 606"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    if not STANDARDS[event].search(quote):'
+new = '    if not STANDARD.search(quote):'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS 9 reading backed by a sentence about IFRS 15"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '''    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \
+        else METHOD_WORDS[method]'''
+new = '    words = METHOD_WORDS[method]'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer's own words for the modified method are refused"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/readings.py"
+old = '    words = IFRS_MODIFIED if (event != "asc606" and method == "modified_retrospective") \'
+new = '    words = IFRS_MODIFIED if (method == "modified_retrospective") \'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the IFRS words widen what an ASC 606 quotation may say"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '    if basis.get("standard", "us-gaap") == "us-gaap":'
+new = '    if True:'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "an IFRS filer's tables carry the ASC 606 note"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/report.py"
+old = '        if event.get("id") == "ifrs16" and crosses_asc606(found, int(event["first_fiscal_year"])):'
+new = '        if event.get("id") == "ifrs16":'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the IFRS 16 note on a table whose years are all on the new basis"
+
+[[mutation]]
+task = "p5-9"
+file = "src/valor/cli.py"
+old = '                              standard=company.accounting_standard or "us-gaap")'
+new = '                              standard="us-gaap")'
+tests = ["tests/test_basis_reading_ifrs.py"]
+note = "the command reads every company as a US GAAP filer"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-9
+```
+
+Esperado: 7 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 7, by error 0, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add plugin/skills/value-analyst/contract.toml src/valor/cli.py src/valor/readings.py src/valor/report.py tests/test_basis_reading_ifrs.py tests/test_chart_closure.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(readings): IFRS 15 and IFRS 9 readings, and the basis notes of an IFRS filer" -m "$TRAILERS"
+```
+
+### Task 10: El almacén: la prueba de cada hueco y la búsqueda por LEI o ISIN (migración 4)
+
+Una extensión ESEF sin mapear tiene que llegar a `valor gaps` con su etiqueta, su definición y su ancla (Task 5), y la tabla `gap` no tiene dónde guardarlas. Esta tarea añade la columna `detail` con la migración 4 (las migraciones solo se añaden, nunca se editan) y deja buscar una empresa por su LEI o su ISIN, como ya se busca por CIK o ticker.
+
+Decisiones fuera de la spec:
+
+1. **`gap.detail`** es JSON, `{}` para los huecos de la SEC (sus extensiones no dicen nada de sí mismas aquí); una base del Plan 4 se actualiza con sus huecos intactos.
+2. **LEI e ISIN se comparan en mayúsculas y sin espacios**; el `company_id` exacto gana si coincide.
+3. **Las pruebas de versión de esquema suben un número** (`tests/test_store.py`: 3 → 4, y la migración de prueba 4 → 5).
+
+**Files:**
+- Create: `tests/test_store_esef.py`
+- Modify: `src/valor/store.py`, `tests/test_store.py`, `tools/mutations.toml`
+
+**Interfaces:**
+- Consumes: `Store`, `MIGRATIONS`, `replace_gaps`, `gaps`, `company` (Plan 1).
+- Produces: `store.SCHEMA_V4`; `replace_gaps` guarda `detail`; `gaps` lo devuelve como objeto; `company(ref)` busca también por `lei` e `isin`.
+
+- [ ] **Step 1: Escribir las pruebas, que fallan** (3 funciones de prueba nuevas)
+
+En `tests/test_store.py`, sustituye:
+
+````python
+    assert s.schema_version == len(store_module.MIGRATIONS) == 3
+````
+
+por:
+
+````python
+    assert s.schema_version == len(store_module.MIGRATIONS) == 4
+````
+
+En `tests/test_store.py`, sustituye:
+
+````python
+    assert upgraded.schema_version == 4
+````
+
+por:
+
+````python
+    assert upgraded.schema_version == 5
+````
+
+En `tests/test_store.py`, sustituye:
+
+````python
+    assert Store(path).schema_version == 4  # and a second open does not migrate again
+````
+
+por:
+
+````python
+    assert Store(path).schema_version == 5  # and a second open does not migrate again
+````
+
+En `tests/test_store.py`, sustituye:
+
+````python
+    assert reopened.schema_version == 4
+````
+
+por:
+
+````python
+    assert reopened.schema_version == 5
+````
+
+Fichero `tests/test_store_esef.py`:
+
+````python
+"""The store of Plan 5: a gap keeps what an ESEF extension says of itself, a database of Plan 4 is
+upgraded with its gaps intact, and a company is found by its LEI or its ISIN."""
+
+import sqlite3
+
+from valor import store as store_module
+from valor.store import Company, Store
+
+GAP = {"concept": "ejm:NetSales", "period_end": "2025-12-31", "period_start": "2025-01-01",
+       "value": "9", "unit": "EUR", "document": "R2025", "reason": "no_mapping"}
+
+
+def test_a_gap_keeps_the_label_definition_and_anchor_of_its_extension(tmp_path):
+    s = Store(tmp_path / "v.sqlite")
+    s.upsert_company(Company("lei:X", "Ejemplo"))
+    evidence = {"label": "Net sales", "definition": None,
+                "anchors": [{"concept": "ifrs-full:Revenue", "relation": "narrower_than"}]}
+    s.replace_gaps("lei:X", [{**GAP, "detail": evidence}, {**GAP, "concept": "ejm:Other"}])
+    found = {g["concept"]: g["detail"] for g in s.gaps("lei:X")}
+    assert found == {"ejm:NetSales": evidence, "ejm:Other": {}}
+    s.close()
+
+
+def test_a_database_of_plan_4_is_upgraded_and_its_gaps_get_an_empty_detail(tmp_path, monkeypatch):
+    path = tmp_path / "plan4.sqlite"
+    monkeypatch.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:3])
+    old = Store(path)
+    old.upsert_company(Company("sec:1", "Old Co", cik="1"))
+    old.conn.execute("INSERT INTO gap VALUES ('sec:1','acme:X','2024-12-31',NULL,'1','USD','a','no_mapping')")
+    old.conn.commit()
+    old.close()
+    monkeypatch.undo()
+    new = Store(path)
+    assert new.schema_version == 4
+    assert [g["detail"] for g in new.gaps("sec:1")] == [{}]
+    new.close()
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 4
+
+
+def test_a_company_is_found_by_its_lei_or_its_isin_in_any_case(tmp_path):
+    s = Store(tmp_path / "v.sqlite")
+    s.upsert_company(Company("lei:529900EJEMPLOIND0044", "Ejemplo", lei="529900EJEMPLOIND0044",
+                             isin="ES0000EJEMP5"))
+    s.upsert_company(Company("sec:1", "Other", cik="1", ticker="OTH"))
+    for ref in ("529900EJEMPLOIND0044", "529900ejemploind0044", "ES0000EJEMP5", " es0000ejemp5 ",
+                "lei:529900EJEMPLOIND0044"):
+        assert s.company(ref).name == "Ejemplo", ref
+    assert s.company("OTH").name == "Other" and s.company("ES0000EJEMP4") is None
+    s.close()
+````
+
+- [ ] **Step 2: Ejecutar y ver que fallan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_store.py tests/test_store_esef.py
+```
+
+Esperado: `6 failed, 33 passed`; el primer error: `AssertionError: assert 3 == 4`.
+
+- [ ] **Step 3: Implementar**
+
+En `src/valor/store.py`, sustituye:
+
+````python
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
+````
+
+por:
+
+````python
+# Plan 5: what an unmapped extension of an ESEF report says of itself (its label, its definition and
+# the IFRS element it is anchored to), kept with its gap as the evidence of an override.
+SCHEMA_V4 = """
+ALTER TABLE gap ADD COLUMN detail TEXT NOT NULL DEFAULT '{}';
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
+````
+
+En `src/valor/store.py`, sustituye:
+
+````python
+        it) or ticker. A ticker is compared the
+        way the SEC adapter compares it (``BRK.B``, ``brk b`` and ``BRK-B`` are one), against every
+        ticker the company has, so a name that fetched a company also finds it afterwards."""
+        cik = ref.zfill(10) if ref.isdigit() else ref
+        row = self.conn.execute("SELECT * FROM company WHERE company_id = ? OR cik = ?",
+                                (ref, cik)).fetchone()
+````
+
+por:
+
+````python
+        it), LEI or ISIN (Plan 5) or ticker. A ticker is compared the
+        way the SEC adapter compares it (``BRK.B``, ``brk b`` and ``BRK-B`` are one), against every
+        ticker the company has, so a name that fetched a company also finds it afterwards."""
+        cik = ref.zfill(10) if ref.isdigit() else ref
+        code = ref.strip().upper()
+        row = self.conn.execute(
+            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR isin = ? "
+            "ORDER BY company_id = ? DESC LIMIT 1", (ref, cik, code, code, ref)).fetchone()
+````
+
+En `src/valor/store.py`, sustituye:
+
+````python
+                 format(Decimal(g["value"]), "f"), g.get("unit"), g["document"], g["reason"]) for g in gaps]
+````
+
+por:
+
+````python
+                 format(Decimal(g["value"]), "f"), g.get("unit"), g["document"], g["reason"],
+                 json.dumps(g.get("detail") or {}, sort_keys=True)) for g in gaps]
+````
+
+En `src/valor/store.py`, sustituye:
+
+````python
+                       value, unit, document, reason) VALUES (?,?,?,?,?,?,?,?)""",
+````
+
+por:
+
+````python
+                       value, unit, document, reason, detail) VALUES (?,?,?,?,?,?,?,?,?)""",
+````
+
+En `src/valor/store.py`, sustituye:
+
+````python
+        rows = self.conn.execute(
+            "SELECT * FROM gap WHERE company_id = ? ORDER BY concept, period_end", (company_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+````
+
+por:
+
+````python
+        """The unmapped extensions, each with its ``detail`` (an ESEF extension's label, definition
+        and anchors; empty for a SEC filing, whose extensions say nothing of themselves here)."""
+        rows = self.conn.execute(
+            "SELECT * FROM gap WHERE company_id = ? ORDER BY concept, period_end", (company_id,)
+        ).fetchall()
+        return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]
+````
+
+- [ ] **Step 4: Ejecutar y ver que pasan**
+
+```bash
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_store.py tests/test_store_esef.py
+.venv/bin/ruff check -q --extend-exclude .handoff .
+```
+
+Esperado: `39 passed`; `ruff` sin salida.
+
+- [ ] **Step 5: Filas de mutación** (`p5-10`)
+
+Añade al final de `tools/mutations.toml` (tras una línea en blanco):
+
+````toml
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]'
+new = '        return [dict(r) for r in rows]'
+tests = ["tests/test_store_esef.py"]
+note = "the evidence of a gap is returned as a JSON string"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '                 json.dumps(g.get("detail") or {}, sort_keys=True)) for g in gaps]'
+new = '                 json.dumps({}, sort_keys=True)) for g in gaps]'
+tests = ["tests/test_store_esef.py"]
+note = "the anchor of an extension is lost when its gap is stored"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR isin = ? "'
+new = '            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR name = ? "'
+tests = ["tests/test_store_esef.py"]
+note = "a company is not found by its ISIN"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        code = ref.strip().upper()'
+new = '        code = ref'
+tests = ["tests/test_store_esef.py"]
+note = "an LEI typed in lower case finds nothing"
+````
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -u tools/mutate.py --task p5-10
+```
+
+Esperado: 4 líneas `KILLED`, ninguna `SURVIVED` ni `BROKEN`; al final `KILLS by assertion 2, by error 2, unknown 0`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/valor/store.py tests/test_store.py tests/test_store_esef.py tools/mutations.toml
+git -c user.email=79694677+JMcordobamendez@users.noreply.github.com -c user.name=JMcordobamendez commit -m "feat(store): the evidence of a gap and the lookup by LEI or ISIN (migration 4)" -m "$TRAILERS"
+```
+
