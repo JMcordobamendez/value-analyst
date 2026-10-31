@@ -15782,3 +15782,11 @@ old = '    assets = {end: next(iter(v)) for end, v in by_date.items() if len(v) 
 new = '    assets = {end: next(iter(v)) for end, v in by_date.items()}'
 tests = ["tests/test_esef_scope.py"]
 note = "two different total assets at one date still decide the property share"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    latest = max(dates or [f.end for f in facts])'
+new = '    latest = max(f.end for f in facts)'
+tests = ["tests/test_esef_scope.py"]
+note = "a stray later fact moves the date past the balance sheet and a bank passes"

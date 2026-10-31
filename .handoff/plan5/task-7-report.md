@@ -14,3 +14,9 @@
 - 5: prueba parametrizada con los 5 conceptos de banco/aseguradora sin cubrir; se deja el filtro startswith.
 - Pruebas en rojo primero (3 fallaban contra el codigo anterior); 3 filas de mutacion nuevas (1, 3, 4); la fila 1 original se ajusto al nuevo orden de la tupla.
 - Puerta: 16 passed en la tarea; ruff sin salida; mutate p5-7: `KILLS by assertion 6, by error 0, unknown 0`; 1936 filas, 0 malas; suite completa `5179 passed in 454.65s (0:07:34)`.
+
+## Segunda correccion: un hecho posterior suelto
+
+- La fecha vigente es el `end` mas reciente de un hecho `ifrs-full:Assets` instantaneo (start None); solo sin ese hecho se usa el `end` mas reciente de cualquier hecho ifrs-full. Evita que un `DividendsProposed` a 2026-02-15 oculte un banco.
+- Prueba nueva en rojo primero (1 failed contra el codigo anterior). Fila de mutacion nueva, KILLED por asercion (la primera version de la prueba moria por TypeError; se reforzo con igualdad de tupla).
+- Puerta: 17 passed; ruff sin salida; mutate p5-7 `KILLS by assertion 7, by error 0, unknown 0`; 1937 filas, 0 malas; suite completa `5180 passed in 439.12s (0:07:19)`.
