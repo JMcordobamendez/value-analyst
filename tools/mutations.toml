@@ -13950,3 +13950,75 @@ old = "SENTENCE_END = re.compile(r\"[.!?]\\s+\")"
 new = "SENTENCE_END = re.compile(r\"[.]\\s+\")"
 tests = ["tests/test_interrogation_cli.py"]
 note = "a sentence ends only with a full stop"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'options = ["--out", "--dpi"]'
+new = 'options = ["--out", "--dpi", "--zoom"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract names an option the command does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review"]'
+new = 'reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review", "pngs"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract reads a field the answer does not have"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'review of `references/visual-review.md`. Last, `valor check-delivery "<note>" "<run file>"`'
+new = 'review of `references/visual-review.md`. Last, `valor check-delivery "<note>" "<run file>" --strict`'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill passes an option the contract does not list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'errors = ["not_a_report", "pages_not_empty", "usage"]'
+new = 'errors = ["not_a_report", "pages_not_empty", "pages_too_many", "usage"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract names a code the engine never gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'Read `order`, `tables` and `latest_note`.'
+new = 'Read `order`, `tables` and `ultima_nota`.'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads a field no command gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = "   its `hint` and the close"
+new = "   its `hunch` and the close"
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads a one-word field no command gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'codes = ["table_split", "summary_too_long",'
+new = 'codes = ["judgement_weak", "table_split", "summary_too_long",'
+tests = ["tests/test_skill_contract.py"]
+note = "a code listed under a command whose modules do not define it"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"reading_filing_year", '
+new = ''
+tests = ["tests/test_skill_contract.py"]
+note = "the skill names a code the contract no longer lists"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'of the wrong type, `audited_note_missing`'
+new = 'of the wrong type, `audited_note_gone`'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill names a code that is in neither the contract nor the engine"

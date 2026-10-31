@@ -1,0 +1,6 @@
+{
+  "name": "value-analyst",
+  "version": "0.1.0",
+  "description": "Value-investing analysis of a listed non-financial company on top of the valor engine: every figure from the filings, qualitative research with tiered sources, an adversarial interrogation and a checked PDF. No price target, no verdict.",
+  "author": {"name": "JMcordobamendez"}
+}
