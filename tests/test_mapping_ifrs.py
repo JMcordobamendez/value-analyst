@@ -107,3 +107,21 @@ def test_the_mapping_of_a_standard_is_chosen_by_name_and_an_unknown_one_is_refus
     assert load_for("us-gaap")[1].taxonomy == "us-gaap"
     with pytest.raises(ChartError, match="no mapping for the accounting standard"):
         load_for("hgb")
+
+
+def test_the_judgement_marks_of_the_wider_fallbacks_are_pinned_line_by_line():
+    _, mapping = load_ifrs()
+    flags = {line: [c.judgement for c in mapping.for_line(line)]
+             for line in ("amort_other", "restricted_cash", "capex_ppe", "da_total", "pension_deficit",
+                          "sbc", "dps")}
+    assert flags == {"amort_other": [True], "restricted_cash": [False, True],
+                     "capex_ppe": [False, True], "da_total": [False, False, True],
+                     "pension_deficit": [False, True], "sbc": [False, True],
+                     "dps": [False, True, True]}
+
+
+def test_the_dividend_per_share_is_the_all_owners_element_first_and_the_parent_one_a_fallback():
+    _, mapping = load_ifrs()
+    assert [c.concept for c in mapping.for_line("dps")][:2] == [
+        "ifrs-full:DividendsRecognisedAsDistributionsToOwnersPerShare",
+        "ifrs-full:DividendsRecognisedAsDistributionsToOwnersOfParentPerShare"]
