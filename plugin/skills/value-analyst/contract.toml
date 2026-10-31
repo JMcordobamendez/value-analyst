@@ -110,7 +110,7 @@ modules = ["pdfpages.py"]
 
 [commands.check-delivery]
 reads = ["ok", "notes", "findings", "findings.code", "findings.message"]
-errors = ["not_deliverable"]
+errors = ["not_deliverable", "io", "run_file", "internal"]
 
 # The codes of the findings and problems the skill branches on, by the command that reports them (each in
 # the `findings[].code`, `issues[].code` or `problems[].code` of that command's answer), and the modules that

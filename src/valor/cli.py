@@ -1034,7 +1034,8 @@ def cmd_pdf_pages(config: Config | None, args: argparse.Namespace) -> None:
 def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
     """Whether the analysis can be delivered: what each step left, read back; every gap by code."""
     note, run_path = Path(args.note), Path(args.run)
-    result = check_delivery(note, run_path, load_run(run_path))
+    text = _read_text(note, "the note")
+    result = check_delivery(note, text, run_path, load_run(run_path))
     if not result.ok:
         raise CliError("not_deliverable", f"{len(result.findings)} thing(s) missing before delivery; the "
                        f"first: {result.findings[0]['message']}", findings=result.findings)

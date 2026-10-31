@@ -197,12 +197,12 @@ def _interrogation_holds(note: Path, text: str, run: dict[str, Any], record_file
         result.add(p.code if p.code in OWN_CODES else "interrogation_not_held", f"{p.where}: {p.message}")
 
 
-def check_delivery(note: Path, run_path: Path, run: dict[str, Any]) -> Delivery:
-    """Everything a delivered analysis needs, from what the steps left beside the note."""
+def check_delivery(note: Path, text: str, run_path: Path, run: dict[str, Any]) -> Delivery:
+    """Everything a delivered analysis needs, from what the steps left beside the note (``text``: the
+    note, read by the command with LF line ends)."""
     from valor.pdfmap import is_valor_pdf, note_hash_of
 
     result = Delivery()
-    text = note.read_bytes().decode("utf-8").replace("\r\n", "\n")
     check_template(text, run, result)
     name = NAME.fullmatch(note.stem if note.suffix.lower() == ".md" else note.name)
     if name is None or name["ticker"] != run.get("ticker"):

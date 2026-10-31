@@ -15232,3 +15232,13 @@ old = '    r"|(?:est[aá]n?|parecen?|cotizan?|siguen?|quedan?)\s+(?:\w+\s+){0,2}
 new = '    r"|(?:infra|sobre)valorad[ao]s?"'
 tests = ["tests/test_check_delivery.py"]
 note = "final review m1: assets undervalued in the balance sheet are taken for a verdict"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/cli.py"
+old = '''    text = _read_text(note, "the note")
+    result = check_delivery('''
+new = '''    text = note.read_bytes().decode("utf-8")
+    result = check_delivery('''
+tests = ["tests/test_check_delivery.py"]
+note = "final review m2: a note that is not UTF-8 is an internal error of check-delivery, not io"
