@@ -20,3 +20,12 @@ Rama feat/plan5-t20, sobre 5f2f8eb. Ficheros: `docs/decisions/0010-esef-ifrs.md`
 - ruff: sin salida
 - mutate: no aplica (sin filas p5-20)
 - ningún test comprueba los docs (tests/test_documents.py es del lector de documentos, no de docs)
+
+## Ronda de correcciones (review task-20-review.md, 6 hallazgos, todos corregidos)
+- F1: «How Task 21 is run» reescrita en 6 pasos completos: captura con `git pull` + `pip install -e ".[dev]"`; pruebas doradas; comprobación a mano con `valor fetch`/`valor accounts` offline (HOME vacío, `VALOR_DATA_DIR`, `VALOR_OFFLINE=1`, caché de DEO/UL copiada para Diageo/Unilever) y relleno de SOURCES.md; suite completa con ambas puertas; las dos filas `p5-21` y `tools/mutate.py --task p5-21` (anclas `old` comprobadas: una aparición cada una; las filas no se añaden ahora porque sin los datos matarían nada); lista exacta de `git add` y qué no se commitea (`.capture-*`, bytecode).
+- F2: comando `pytest -s ... -k measured` y aviso de que `test_the_hand_checked_figures_are_the_engines` falla hasta tener 8 filas por empresa (MIN_CHECKED).
+- F3: README líneas de «Known limits of plan 2» en pasado (plan 5 dio candidatos IFRS y `FinanceCosts` con marca J).
+- F4: regla consolidated / parent_only / untagged exactamente como report.py (Assets sin dimensión; si no, miembro separado; si no, untagged).
+- F5: Plan 6 sin promesas (decide Josemi).
+- F6: límite aparcado del ticker compartido tras `fetch <LEI> --sec <TICKER>` en README y decisión; `sec:<CIK>` verificado (`store.company` busca por company_id). Líneas largas de mi texto envueltas.
+- Puerta: 5355 passed, 34 skipped in 538.11s (0:08:58); ruff sin salida.
