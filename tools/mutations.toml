@@ -14778,3 +14778,94 @@ old = 'if any(not (f.is_file() and OWN_FILE.fullmatch(f.name)) for f in old):'
 new = 'if False:'
 tests = ["tests/test_pdf_pages.py"]
 note = "a folder with foreign files is overwritten into"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        result = "passed" if all(o == ("sostenida", "respaldada") for o in outcomes) else "failed"'
+new = '        result = "passed"'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the sound claim passes even downgraded"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''    elif not about:
+        result = "not_attacked"'''
+new = '''    elif False:
+        result = "not_attacked"'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "a claim nobody asked about is not told apart"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        caught = any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)'
+new = '        caught = True'
+tests = ["tests/test_eval_interrogation.py"]
+note = "a seeded flaw upheld counts as caught"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = 'This is a closed-world audit'
+new = 'This is an audit'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the auditors of the bench are not kept off the web"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    if a.is_relative_to(b) or b.is_relative_to(a) or e.is_relative_to(a) or e.is_relative_to(b):'
+new = '    if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the expectations go where a subagent reads"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        result = "failed" if any(o in CAUGHT for o, _ in outcomes) else "passed"'
+new = '        result = "passed"'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the control passes downgraded"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        label = FOLDER.format(number)'
+new = '        label = case["id"]'
+tests = ["tests/test_eval_interrogation.py"]
+note = "the folders of the copies are named after the case they hold"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '        "# The interrogation of this folder",'
+new = '''        f"# Case {case['id']}",'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "the brief names the case"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''        return {"result": "no_record" if exc.code == "interrogation_missing" else "record_invalid",
+                "detail": exc.code}'''
+new = '''        return {"result": "no_record", "detail": exc.code}'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "a record of another format counts as missing, not refused"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '''    if audited_sha256 is not None and ('''
+new = '''    if False and ('''
+tests = ["tests/test_eval_interrogation.py"]
+note = "an audited copy touched after the preparation still scores"
+
+[[mutation]]
+task = "p4-16"
+file = "tools/eval_interrogation.py"
+old = '    except Exception as exc:  # the command'
+new = '    except KeyboardInterrupt as exc:  # the command'
+tests = ["tests/test_eval_interrogation.py"]
+note = "a record of a broken shape crashes the score"
