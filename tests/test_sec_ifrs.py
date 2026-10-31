@@ -4,7 +4,7 @@ adoption of IFRS 16 that its 20-Fs show is an event of the basis register."""
 
 import json
 
-from valor.chart import load_ifrs
+from valor.chart import load_ifrs, load_us_gaap
 from valor.cli import main
 
 from factories import ACME_CIK, facts_payload, seed_sec, seed_tickers
@@ -69,3 +69,65 @@ def test_an_override_of_an_ifrs_filer_takes_the_sign_of_the_ifrs_line(capsys, tm
     code, created = run(capsys, env, "override", "FORE", "fore:OtherInvesting", "other_investing", "--from",
                         "2017-12-31", "--to", "2020-12-31", "--reason", "the filer's own name for the line")
     assert code == 0 and created["sign"] == 1
+
+
+def _ifrs_wiring(capsys, tmp_path, monkeypatch, command):
+    """Runs a read command on the fetched 20-F filer, recording the mapping that ``latest`` receives."""
+    import valor.cli as cli
+    env = seed(tmp_path)
+    assert run(capsys, env, "fetch", "FORE")[0] == 0
+    seen = []
+    real = cli.latest
+
+    def spy(company, annual, interim, quote, fx, chart, mapping, **kw):
+        seen.append(mapping.version)
+        return real(company, annual, interim, quote, fx, chart, mapping, **kw)
+
+    monkeypatch.setattr(cli, "latest", spy)
+    return env, seen, command
+
+
+def test_latest_reads_a_20_f_filer_with_the_ifrs_mapping(capsys, tmp_path, monkeypatch):
+    env, seen, _ = _ifrs_wiring(capsys, tmp_path, monkeypatch, "latest")
+    assert run(capsys, env, "latest", "FORE")[0] == 0
+    assert seen == [load_ifrs()[1].version] != [load_us_gaap()[1].version]
+
+
+def test_report_tables_reads_a_20_f_filer_latest_with_the_ifrs_mapping(capsys, tmp_path, monkeypatch):
+    env, seen, _ = _ifrs_wiring(capsys, tmp_path, monkeypatch, "report-tables")
+    assert run(capsys, env, "report-tables", "FORE")[0] == 0
+    assert seen == [load_ifrs()[1].version]
+
+
+def test_the_run_of_a_20_f_filer_names_the_ifrs_mapping_in_its_engine(capsys, tmp_path):
+    env = seed(tmp_path)
+    assert run(capsys, env, "fetch", "FORE")[0] == 0
+    path = tmp_path / "run.json"
+    assert run(capsys, env, "report-tables", "FORE", "--run", str(path))[0] == 0
+    engine = json.loads(path.read_text())["engine"]
+    assert engine.endswith(f"mapping {load_ifrs()[1].version}")
+    assert load_us_gaap()[1].version != load_ifrs()[1].version
+
+
+def test_fetch_sec_without_the_ifrs_mapping_keeps_an_ifrs_filer_out_of_scope(tmp_path):
+    from datetime import date
+
+    import pytest
+
+    from valor.http import CachedFetcher
+    from valor.pipeline import OutOfScope, fetch_sec
+    from valor.sec.client import SecClient
+    from valor.store import Store
+    seed(tmp_path)
+    fetcher = CachedFetcher(tmp_path / "data" / "cache", user_agent="Test Agent test@example.com",
+                            min_interval=0, transport=lambda url, headers: (403, b""),
+                            today=lambda: date(2026, 10, 21))
+    chart, mapping = load_us_gaap()
+    store = Store(tmp_path / "valor.sqlite")
+    try:
+        with pytest.raises(OutOfScope, match="no IFRS mapping was given"):
+            fetch_sec(store, SecClient(fetcher), fetcher, tmp_path / "docs", chart, mapping,
+                      ACME_CIK, years=3)
+        assert store.company("FORE") is None
+    finally:
+        store.close()

@@ -16400,3 +16400,27 @@ old = '        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.
 new = '        ctx.mapping.default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)'
 tests = ["tests/test_sec_ifrs.py"]
 note = "an override of an IFRS filer takes the sign of the US GAAP line"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                     ctx.mapping_for(company), today=market.now().astimezone(market.EXCHANGE_TZ).date()))'
+new = '                     ctx.mapping, today=market.now().astimezone(market.EXCHANGE_TZ).date()))'
+tests = ["tests/test_sec_ifrs.py"]
+note = "valor latest reads a 20-F filer against the US GAAP table"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                        ctx.chart, ctx.mapping_for(company), today=today)'
+new = '                        ctx.chart, ctx.mapping, today=today)'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the latest period of the report tables of a 20-F filer is read against the US GAAP table"
+
+[[mutation]]
+task = "p5-12"
+file = "src/valor/cli.py"
+old = '                       f"mapping {ctx.mapping_for(company).version}",'
+new = '                       f"mapping {ctx.mapping.version}",'
+tests = ["tests/test_sec_ifrs.py"]
+note = "the run of a 20-F filer names the US GAAP mapping in its engine"

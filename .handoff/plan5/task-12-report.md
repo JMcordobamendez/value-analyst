@@ -31,3 +31,10 @@ Cambiado solo `old`/`new` de 3 filas de `tools/mutations.toml` (misma intención
 - task final: old `    if stored != (ctx.chart.version, ctx.mapping.version):` -> `    if stored != (ctx.chart.version, mapping.version):`; new `    if False:` sin cambio.
 
 Resultados: comprobación de anclajes 1986 filas, 0 malas. mutate --task 12: KILLS by assertion 54, by error 2, unknown 0. --task 14: by assertion 162, by error 3, unknown 0. --task final: by assertion 44, by error 5, unknown 0 (la fila reescrita KILLED). Sin SURVIVED ni BROKEN. Estado de los 3 concerns anteriores: resuelto.
+
+## Ronda de ajuste (2 huecos LOW de la revisión)
+Solo pruebas y filas p5-12; sin cambios de código.
+- Los dos mappings tienen las mismas `options`, y `latest` solo usa el mapping para las identidades, así que un resultado de `latest` no distingue las tablas. Las pruebas espían por tanto el argumento `mapping` que recibe `cli.latest` (comando `latest` y `report-tables`) y comprueban la versión IFRS, y leen `engine` de un `--run` de `report-tables`.
+- Nuevas en `tests/test_sec_ifrs.py` (4): `test_latest_reads_a_20_f_filer_with_the_ifrs_mapping`, `test_report_tables_reads_a_20_f_filer_latest_with_the_ifrs_mapping`, `test_the_run_of_a_20_f_filer_names_the_ifrs_mapping_in_its_engine`, `test_fetch_sec_without_the_ifrs_mapping_keeps_an_ifrs_filer_out_of_scope` (llamada directa a `fetch_sec` con `ifrs_mapping=None`: `OutOfScope`, y la empresa no se guarda).
+- 3 filas p5-12 nuevas (cmd_latest, latest de report-tables, cadena `engine`): las 3 KILLED.
+- Gate: test_sec_ifrs + test_pipeline_cli 188 passed; mutate --task p5-12: `KILLS by assertion 8, by error 0, unknown 0`; comprobación de anclajes 1989 filas, 0 malas; ruff sin salida.
