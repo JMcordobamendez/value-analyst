@@ -49,3 +49,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
   F7: relabel the non-primary basis events by `period_end`.
   F8: an ISIN-shaped code is checked before `_sec_ready`.
   Fix round in wt-fin (branch feat/plan5-final from 52317e0).
+- Final re-review (8f09075): F1-F8 FIXED. New: N1 (MED-LOW) an override on sec:<CIK> never applies when the ESEF --ticker equals the SEC ticker (the `next` text points to the wrong fetch); N2 (LOW) `chosen_by` nests "kept from..." on every re-fetch. Rulings: fix N1 (SKILL and `next` say `fetch <LEI> --sec <ticker>`, plus a test) and N2 (keep the original reason only). Minor ruled a defect: `_from_comparative` returns the ESEF comparative figure where the 20-F has none, which breaks "a year whole from one source". A comparative-only year is the 20-F's whole year; ESEF comparatives are only compared, never used. Same implementer, second round.
