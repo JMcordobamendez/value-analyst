@@ -13930,14 +13930,6 @@ note = "the contract reads a field the answer does not have"
 [[mutation]]
 task = "p4-13"
 file = "plugin/skills/value-analyst/contract.toml"
-old = 'errors = ["not_a_report", "pages_not_empty", "usage"]'
-new = 'errors = ["not_a_report", "pages_not_empty", "pages_too_many", "usage"]'
-tests = ["tests/test_skill_contract.py"]
-note = "the contract names a code the engine never gives"
-
-[[mutation]]
-task = "p4-13"
-file = "plugin/skills/value-analyst/contract.toml"
 old = '"reading_filing_year", '
 new = ''
 tests = ["tests/test_skill_contract.py"]
@@ -14869,3 +14861,43 @@ old = '    except Exception as exc:  # the command'
 new = '    except KeyboardInterrupt as exc:  # the command'
 tests = ["tests/test_eval_interrogation.py"]
 note = "a record of a broken shape crashes the score"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'errors = ["not_a_report", "pages_not_empty", "usage", "io"]'
+new = 'errors = ["not_a_report", "pages_not_empty", "pages_too_many", "usage", "io"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract names a code the engine never gives"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/references/interrogation.md"
+old = '`valor interrogation` refuses digits in any text'
+new = '`valor check-delivery` refuses digits in any text'
+tests = ["tests/test_skill_contract.py"]
+note = "a code of the interrogation attributed in a guide to check-delivery"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/references/writing.md"
+old = '(`valor render-note` answers `reference_without_value`)'
+new = '(`valor check-note` answers `reference_without_value`)'
+tests = ["tests/test_skill_contract.py"]
+note = "a guide gives a render-note code as a check-note one"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"audit_copy_bad_id", '
+new = ''
+tests = ["tests/test_skill_contract.py"]
+note = "a code audit-copy gives that the contract does not list"
+
+[[mutation]]
+task = "p4-13"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"verdict_in_note"'
+new = '"verdict_in_noted"'
+tests = ["tests/test_skill_contract.py"]
+note = "a delivery code the modules do not define"

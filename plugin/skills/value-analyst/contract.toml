@@ -85,7 +85,7 @@ errors = ["note_check_failed", "run_file", "io"]
 
 [commands.audit-copy]
 reads = ["folder", "files", "read_only_commands"]
-errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked", "note_changed_since_check"]
+errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked", "note_changed_since_check", "audit_copy_bad_id", "run_changed_since_check"]
 modules = ["auditcopy.py"]
 
 [commands.interrogation]
@@ -105,7 +105,7 @@ modules = ["pdfcheck.py"]
 
 [commands.pdf-pages]
 reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review"]
-errors = ["not_a_report", "pages_not_empty", "usage"]
+errors = ["not_a_report", "pages_not_empty", "usage", "io"]
 modules = ["pdfpages.py"]
 
 [commands.check-delivery]
@@ -133,7 +133,7 @@ codes = ["table_split", "summary_too_long", "heading_ends_page", "text_outside_m
 
 [findings.check-delivery]
 modules = ["delivery.py", "pdfpages.py"]
-codes = ["section_missing", "section_order", "table_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "interrogation_not_written", "interrogation_changed", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "pdf_missing", "pdf_not_checked", "pdf_of_another_note", "review_missing", "review_pages", "review_open_defects", "review_contact_sheet", "review_of_another_pdf", "file_name"]
+codes = ["section_missing", "section_order", "table_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "interrogation_not_written", "interrogation_changed", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "pdf_missing", "pdf_not_checked", "pdf_of_another_note", "review_missing", "review_pages", "review_open_defects", "review_contact_sheet", "review_of_another_pdf", "file_name", "review_shape", "verdict_in_note", "audited_note_missing", "audited_note_changed", "interrogation_not_held"]
 
 # The other words of the engine the files of the skill name: fields of the files the skill writes (the
 # record of the interrogation, the record of the visual review), fields of files it reads (the run, the
@@ -147,5 +147,4 @@ engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message
 # must be an engine word or be listed here, on purpose).
 prose = ["valor", "true", "false", "remove"]
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
-interrogation = ["auditors.model", "change", "reason", "verdict", "judgements", "seen"]
-interrogation_codes = ["thesis_length"]
+interrogation = ["auditors.model", "change", "reason", "verdict", "seen"]

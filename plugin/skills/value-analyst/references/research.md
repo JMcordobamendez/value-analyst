@@ -80,6 +80,8 @@ The keys and their values (`valor.judgements.KEYS`):
 - `promesa`: `cumplida`, `incumplida`, `parcial`, `pendiente` (one per promise; its result, an engine
   figure, in the same paragraph);
 - `voz.clientes`, `voz.empleados`: `favorable`, `desfavorable`, `mixta`, `no_lo_se`, with `muestra=N`.
+- `limite.financiera_cautiva`: `material`, `no_material`, `no_lo_se` (a captive finance arm that distorts
+  leverage and EV; read in the segment note of the annual report, an A source).
 
 The rule, in one line: **A alone; or two independent dated sources of tier B or C, one of them C; D
 never alone** (D supports or contradicts, for instance whether customers see the product as better or
@@ -128,7 +130,7 @@ for fake or brigaded reviews (bursts, identical wording). The marker states the 
 `[juicio: voz.clientes=mixta; fuentes: <two D ids or more>; muestra=120]` (and `voz.empleados` the
 same way, one marker per paragraph of the pattern); the engine asks for 30
 reviews at least (`valor.judgements.MIN_SAMPLE`). Cite a few stored examples. A `voz.*` marker always states its sample and its two sites, even with `no_lo_se`
-(`voice_sample`, `voice_one_site`): without such a sample write no marker and quote no review; say there
+(`valor check-note` answers `voice_sample`, `voice_one_site`): without such a sample write no marker and quote no review; say there
 is not enough of a sample. A D source quoted outside such a paragraph is opinion stated as fact
 (`opinion_as_fact`).
 

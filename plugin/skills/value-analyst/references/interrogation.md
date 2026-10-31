@@ -48,13 +48,13 @@ snapshot`) and cite that id. A new snapshot changes the run: run `valor check-no
 you ask any judge, rebuild the judge's copy in a new folder of the scratch (`$SCRATCH/judge-2`: the old
 one is not empty), so that the judge finds every source you cite.
 
-**A thesis out of the rules.** The engine wants a thesis of two or three sentences without digits
+**A thesis out of the rules.** `valor interrogation` wants a thesis of two or three sentences without digits
 (`thesis_length`, `digits_in_text`). If an auditor's thesis breaks either, rewrite it yourself in the
 same sense, shorter or without the figures; never change what it argues.
 
 **Merging.** Questions of two auditors about the same anchor and the same point become one, with every
 asker in `askers`. Keep the type the first asker gave. A merged question counts against the cap of each
-of its askers: never merge to get around the cap. The engine refuses more than 10 questions of one
+of its askers: never merge to get around the cap. `valor interrogation` refuses more than 10 questions of one
 auditor (`too_many_questions`) or more than 2 of type `dato` (`too_many_dato`), without the mandatory ones.
 
 ## 3. Answer, one by one
@@ -74,14 +74,14 @@ The outcome is one of four, never prose alone:
   `{"nota": "<the note's reading>", "contraria": "<the other>"}` and the claim stays with both side by side;
 - `no_lo_se`: the claim had no evidence; withdraw it or downgrade it to a judgement, and write in the
   question's `withdrawn` the text that moves to section 10 «Lo que no sé». Write that same text in
-  section 10 of the note: the engine looks for it there (`withdrawn_not_in_section_10`).
+  section 10 of the note: `valor interrogation` looks for it there (`withdrawn_not_in_section_10`).
 
 Answer on the evidence, not on who asked: give way when the question is right, hold when the evidence
-holds. No digits in any text of the record (`digits_in_text`), not even in a name («ASC 606», «10-K»,
+holds. `valor interrogation` refuses digits in any text of the record (`digits_in_text`), not even in a name («ASC 606», «10-K»,
 «FY»): write «la norma de ingresos», «el informe anual», «el último ejercicio», and put the figure in the
 evidence. An anchor has twelve characters at least and is copied from the audited note; a withdrawal
 has four words at least. A «corregida» rewrites the anchored text in the note, and a «no lo sé» takes
-it out of every section but 10 (`correction_not_made`, `withdrawn_still_in_note`).
+it out of every section but 10; `valor interrogation` checks both (`correction_not_made`, `withdrawn_still_in_note`).
 
 ## 4. Judge, separately
 
@@ -90,7 +90,7 @@ answer and its evidence in the prompt, and the path of the judge's copy (`$SCRAT
 output (the text of its JSON file) into the prompt: the judge cannot read the working folder, so it
 would not see it. Nothing else: never the auditor's contrary thesis, never the path of the working folder or of an auditor's copy, never what you hope it
 rules. Keep its `verdict` (and `reason`) for the round. The judge runs on Sonnet: `"judge": {"model":
-"sonnet"}` in the record (`judge_model` if it is missing).
+"sonnet"}` in the record (`valor interrogation` answers `judge_model` if it is missing).
 
 - `respaldada`: the round stands.
 - `no_respaldada`: give its reason back to yourself and answer once more (a second round), then a fresh

@@ -7,7 +7,7 @@ passes.
 
 1. `valor pdf-pages "<pdf>" --out "<working folder>/pages"`: one `page-NNN.png` per page and
    `contact.png`, every page small on one sheet; its answer gives the `pdf_sha256` of the print you are
-   about to review. It refuses a PDF that `render-pdf` did not write (`not_a_report`) and a folder that
+   about to review. It refuses a PDF that render-pdf did not write (`not_a_report`) and a folder that
    holds anything but pages of its own earlier pass (`pages_not_empty`); a new pass over the same folder
    replaces those pages.
 2. Look at `contact.png` first (the rhythm of the whole: landscape runs, half-empty pages), then at every
@@ -20,7 +20,7 @@ passes.
    is a change of the engine with its own test, outside what this skill can touch.)
 4. After a fix: `valor render-note`, `valor check-note`, `valor render-pdf`, `valor check-pdf`, and the
    review again on the new pages: a review is of one print only.
-5. Write the record beside the PDF (the path is the `review` of the `pdf-pages` answer, `<pdf stem>.review.json`).
+5. Write the record beside the PDF (the path is the `pdf-pages` answer's `review`, `<pdf stem>.review.json`).
    Use the fields of this shape and no others:
 
         {"format": "valor-review/1", "pdf_sha256": "<the pdf_sha256 pdf-pages gave>",
@@ -31,7 +31,7 @@ passes.
          "ok": true}
 
    One entry per page of the PDF, each `seen`; a defect is closed only with its `fixed_in`, which says
-   what closed it; `ok` is true only when none is open. If the engine rejects the shape of the record,
+   what closed it; the record is ok (true) only when none is open. If the engine rejects the shape of the record,
    its answer says what it expects: follow it. `valor check-delivery` refuses a review of another print
    (`review_of_another_pdf`), with a page missing (`review_pages`), without the contact sheet
    (`review_contact_sheet`) or with a defect open (`review_open_defects`).

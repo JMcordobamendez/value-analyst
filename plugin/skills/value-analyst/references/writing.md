@@ -9,13 +9,13 @@ padding and repetition, never evidence, counter-arguments or gaps.
 - An engine figure is a reference: `{{valor:line.revenue:2023}}`, `{{valor:metric.roic:2023}}`,
   `{{valor:avg.roce.last5}}`, `{{valor:market.per}}`, `{{valor:graham.passed}}`. The ids are in the
   references of the run file; `valor render-note` writes the figure, its unit and its mark. Never
-  type a sign before it: the engine writes the sign (`anchor_signed`).
+  type a sign before it: the engine writes the sign (`valor check-note` answers `anchor_signed`).
 - A figure without a value is said in words («el ROIC de 2016 no se puede calcular: falta el balance
-  de 2015»), never as a reference (`reference_without_value`). The summary says plainly when its key
+  de 2015»), never as a reference (`valor render-note` answers `reference_without_value`). The summary says plainly when its key
   figures are «—» (the interest cover, a ten-year CAGR without ten years).
 - A sentence that carries an engine figure and is the anchor of an interrogation question is copied
   with the `<!--valor:...-->` and `<!--/valor-->` comments that `render-note` leaves around each figure, exactly as it
-  stands in the rendered note: an anchor typed without them is not found (`anchor_not_in_note`). Copy
+  stands in the rendered note: an anchor typed without them is not found (`valor interrogation` answers `anchor_not_in_note`). Copy
   it from the rendered note, never from memory.
 - A trend without a number («los márgenes mejoran») points to a row of an engine table or carries a
   judgement marker. A trend is the easiest place for the wrong year: check it against the table.
@@ -57,7 +57,7 @@ have: quote the whole clause, negations included.
 6. Write characters, not HTML entities (`&` not `&amp;`).
 7. An ordered list is numbered `1.`, `2.`, `3.`, as the PDF prints it (`1)` and `2)` pass `check-note`
    and the PDF would number them differently).
-8. When the run has `latest_note` (no interim report after the last annual one), the section «Último
+8. When `valor report-tables` gave `latest_note` (no interim report after the last annual one), the section «Último
    periodo» says it in one line.
 
 ## The summary (section «Resumen», at most two pages)

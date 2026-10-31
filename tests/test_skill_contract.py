@@ -346,7 +346,7 @@ def test_every_field_and_code_the_skill_names_is_the_one_of_the_command_it_follo
     named = [(w, o, t) for w, o, k, t in events() if k == "word"]
     assert len(named) > 60  # SKILL.md names a hundred; the guides of Tasks 14 and 15 add more
     shared = engine_words()
-    wrong = sorted({(where, owner, word) for where, owner, word in named
+    wrong = sorted({(where, owner or "", word) for where, owner, word in named
                     if word not in shared and word not in (words_of(owner) if owner else set())})
     assert not wrong, wrong
 

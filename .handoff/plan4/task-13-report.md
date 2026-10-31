@@ -44,3 +44,10 @@ Suite completa 4841 passed in 328.51s; ruff sin salida; p4-13 24/24 KILLED (by a
 - check-delivery: el código de `audited.md` ausente/alterado y el de forma del registro de revisión visual (a `codes` de `[findings.check-delivery]`).
 - pdf-pages: los de id con `../` y `--out` que es un fichero (a `errors` de `[commands.pdf-pages]`).
 Al integrarlos, `test_the_contract_lists_every_*` los exigirá: es una palabra por código.
+
+## Contrato completo tras todas las rondas (rama feat/plan4-contract)
+- Códigos añadidos: audit-copy `audit_copy_bad_id`, `run_changed_since_check`; check-delivery `review_shape`, `verdict_in_note`, `audited_note_missing`, `audited_note_changed`, `interrogation_not_held`; pdf-pages `io`.
+- Guías atribuibles sin debilitar la prueba por orden: en `references/*.md` cada código va tras la orden que lo da (`valor interrogation`, `valor check-note`, `valor render-note`, `valor report-tables`, `pdf-pages`); `ok` del registro de revisión y `render-pdf` sin backticks donde cambiaban de dueño. `[vocabulary].interrogation_codes` (thesis_length) se retira (ya es código de `findings.interrogation`) y `judgements` se quita de `interrogation`.
+- research.md nombra `limite.financiera_cautiva` (lo exige test_skill_template).
+- Filas p4-13: 28 (4 nuevas: guía con la orden equivocada, código de render-note como de check-note, código de audit-copy retirado, código de entrega inexistente; la fila de pdf-pages actualizada).
+- Puerta: suite completa 4945 passed in 332.34s; ruff sin salida; p4-13 KILLS by assertion 28, by error 0, unknown 0; 1817 filas con `old` único; git status limpio.
