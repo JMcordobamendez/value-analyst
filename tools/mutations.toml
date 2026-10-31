@@ -15782,3 +15782,21 @@ new = '''    if not isinstance(lei, str):
         raise TypeError'''
 tests = ["tests/test_gleif.py"]
 note = "a record whose LEI fails its check is read"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '''    if address is not None and not isinstance(address, dict):
+        raise TypeError("the legal address is not an object")'''
+new = '''    if False:
+        raise TypeError("the legal address is not an object")'''
+tests = ["tests/test_gleif.py"]
+note = "a legal address that is text escapes as an AttributeError"
+
+[[mutation]]
+task = "p5-6"
+file = "src/valor/gleif.py"
+old = '            found.more = bool((data.get("links") or {}).get("next"))'
+new = '            found.more = False'
+tests = ["tests/test_gleif.py"]
+note = "a search cut at its cap does not say there are more"

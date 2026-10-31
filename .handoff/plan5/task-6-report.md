@@ -20,3 +20,9 @@ Estado: DONE. Rama feat/plan5-t6, worktree /home/user/wt-t6.
 - Unicidad de `old` en mutations.toml: 1935 filas, 0 incorrectas.
 - Suite completa: 5171 passed in 453.63s (0:07:33).
 - git status limpio; raíz temporal borrada.
+
+## Ronda de arreglos (revisión APROBADA, hallazgos 1 y 2)
+- (a) Formas JSON:API malformadas: `_record` valida que registro, `attributes`, `entity`, `legalName` y `legalAddress` sean objetos; `_read` exige `data` lista u objeto, `links` objeto y `links.next` texto; `_records` e `isins` exigen `data` lista. Todo da `GleifError("gleif_unreadable")`, nunca `AttributeError` ni `TypeError`. Pruebas: 2 parametrizadas (4 + 4 casos).
+- (b) Tope de `search`: elegí que `search` devuelva `Candidates`, subclase de `list` con el atributo `more` (true si GLEIF da `links.next`). Es el cambio mínimo: sigue comparándose con una lista y los usos actuales no cambian. La CLI (Task 14) debe avisar "hay más candidatos" cuando `more` sea true.
+- Filas nuevas p5-6 (dirección de texto; `more` forzado a falso): KILLED. Se dejan intactos el texto "HTTP 404" y el User-Agent.
+- Cifras: tests/test_gleif.py 17 passed; ruff sin salida; mutate p5-6: 7 KILLED, "KILLS by assertion 4, by error 3, unknown 0"; unicidad de `old`: 1937 filas, 0 incorrectas; suite completa 5180 passed in 452.27s (0:07:32); git status limpio.
