@@ -325,10 +325,10 @@ def test_a_refusal_from_the_sec_path_has_the_same_code(capsys, env, tmp_path, re
 
 def test_primary_without_sec_is_a_usage_error_not_ignored(capsys, env):
     code, err = run(capsys, env, "fetch", LEI, "--primary", "sec")
-    assert code == 2 and err["error"] == "usage" and "--sec" in err["message"]
+    assert code == 1 and err["error"] == "usage" and "--sec" in err["message"]
     run(capsys, env, "fetch", LEI)
     code, err = run(capsys, env, "fetch", LEI, "--primary", "sec")
-    assert code == 2 and err["error"] == "usage"
+    assert code == 1 and err["error"] == "usage"
 
 
 def test_find_by_isin_or_lei_needs_no_sec_contact_but_a_name_does(capsys, tmp_path):

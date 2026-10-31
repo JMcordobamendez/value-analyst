@@ -349,7 +349,7 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
     """An ESEF company, by its LEI or an ISIN of it; with ``--sec`` its 20-F as the cross-check."""
     if args.primary and not args.sec:
         raise CliError("usage", "--primary goes with --sec: it says which of the two sources is the "
-                                "primary one", EXIT_AMBIGUOUS)
+                                "primary one")
     gleif, name = GleifClient(_open_fetcher(ctx)), None
     isin = code if is_isin(code) else (args.isin.strip().upper() if args.isin else None)
     if is_isin(code):
