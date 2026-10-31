@@ -275,3 +275,137 @@ def test_the_esef_client_has_its_own_user_agent_and_an_esef_fetch_makes_no_sec_r
     assert code == 0 and seen
     assert not [u for u, _ in seen if "sec.gov" in u]
     assert {ua for _, ua in seen} == {USER_AGENT}
+
+
+# ---- fix round: the review of task 14 ------------------------------------------------------
+
+
+@pytest.fixture
+def refuse(monkeypatch):
+    """Make the hosts whose URL holds a given text answer HTTP 429."""
+    from valor.http import CachedFetcher, SourceRefused
+    real = CachedFetcher.get
+    hosts: list[str] = []
+
+    def get(self, url, *a, **kw):
+        if any(h in url for h in hosts):
+            raise SourceRefused(f"{url}: HTTP 429, refused")
+        return real(self, url, *a, **kw)
+    monkeypatch.setattr(CachedFetcher, "get", get)
+    return hosts
+
+
+def test_gleif_refusing_the_record_stops_find_by_lei(capsys, env, refuse):
+    refuse.append("api.gleif.org")
+    code, err = run(capsys, env, "find", LEI)
+    assert code == 1 and err["error"] == "fetch" and "HTTP 429" in err["message"]
+
+
+def test_gleif_refusing_the_record_stops_fetch_by_lei(capsys, env, refuse):
+    refuse.append("api.gleif.org")
+    code, err = run(capsys, env, "fetch", LEI)
+    assert code == 1 and err["error"] == "fetch" and "HTTP 429" in err["message"]
+    code, status = run(capsys, env, "status")
+    assert status["companies"] == []  # nothing stored under a bare LEI
+
+
+def test_the_register_refusing_the_name_search_stops_find(capsys, env, tmp_path, refuse):
+    seed_20f(tmp_path)
+    refuse.append("filings.xbrl.org")
+    code, err = run(capsys, env, "find", "EJM")
+    assert code == 1 and err["error"] == "fetch" and "HTTP 429" in err["message"]
+
+
+def test_a_refusal_from_the_sec_path_has_the_same_code(capsys, env, tmp_path, refuse):
+    seed_20f(tmp_path)
+    refuse.append("sec.gov")
+    code, err = run(capsys, env, "fetch", "EJM")
+    assert code == 1 and err["error"] == "fetch"
+
+
+def test_primary_without_sec_is_a_usage_error_not_ignored(capsys, env):
+    code, err = run(capsys, env, "fetch", LEI, "--primary", "sec")
+    assert code == 2 and err["error"] == "usage" and "--sec" in err["message"]
+    run(capsys, env, "fetch", LEI)
+    code, err = run(capsys, env, "fetch", LEI, "--primary", "sec")
+    assert code == 2 and err["error"] == "usage"
+
+
+def test_find_by_isin_or_lei_needs_no_sec_contact_but_a_name_does(capsys, tmp_path):
+    from datetime import date
+    cache = tmp_path / "data" / "cache"
+    seed_esef_world(cache, fetched_on=date.today().isoformat())
+    seed_gleif(cache, fetched_on=date.today().isoformat())
+    online = {"VALOR_DATA_DIR": str(tmp_path / "data")}  # no VALOR_SEC_USER_AGENT
+    assert run(capsys, online, "find", ISIN)[0] == 0
+    assert run(capsys, online, "find", LEI)[0] == 0
+    code, err = run(capsys, online, "find", "EJM")
+    assert code == 1 and err["error"] == "config"
+
+
+def test_two_stored_esef_companies_on_one_ticker_are_ambiguous_at_fetch(capsys, env, tmp_path):
+    from dataclasses import replace
+
+    from valor.store import Store
+    run(capsys, env, "fetch", LEI, "--ticker", "EJM")
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    company = store.company(f"lei:{LEI}")
+    store.upsert_company(replace(company, company_id="lei:529900OTRAENTIDAD094",
+                                 lei="529900OTRAENTIDAD094", isin=None))
+    store.close()
+    code, err = run(capsys, env, "fetch", "EJM")
+    assert code == 2 and err["error"] == "ambiguous"
+    assert {c["lei"] for c in err["candidates"]} == {LEI, "529900OTRAENTIDAD094"}
+
+
+def test_a_us_gaap_cross_check_is_fresh_by_its_own_mapping(capsys, env, tmp_path):
+    from dataclasses import replace
+
+    from valor.cli import load_us_gaap
+    from valor.store import Store
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    sec = store.company(f"sec:{SEC_CIK:010d}")
+    chart, mapping = load_us_gaap()
+    store.upsert_company(replace(sec, accounting_standard="us-gaap", detail={
+        **sec.detail, "chart_version": chart.version, "mapping_version": mapping.version}))
+    store.close()
+    code, out = run(capsys, env, "accounts", LEI)
+    assert code == 0, out
+
+
+def test_the_interim_figures_are_the_companys_own_never_merged(capsys, env, tmp_path, monkeypatch):
+    import valor.cli as cli
+    from valor.cli import _facts, _own_facts, build_context
+    from valor.config import load_config
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    ctx = build_context(load_config({**env}))
+    try:
+        company = ctx.store.company(f"lei:{LEI}")
+        assert cli._linked(ctx, company) is not None
+        monkeypatch.setattr(cli, "_linked", lambda *a: pytest.fail("the 20-F is read for interim figures"))
+        assert _facts(ctx, company, interim=True) == _own_facts(ctx, company, interim=True)
+    finally:
+        ctx.store.close()
+
+
+def test_the_documents_of_the_20f_are_listed_with_the_esef_ones(capsys, env, tmp_path):
+
+    from valor.cli import _documents, build_context
+    from valor.config import load_config
+    from valor.store import Document, Store
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    store.upsert_document(Document("https://sec.example/20f", f"sec:{SEC_CIK:010d}", "sec_filing",
+                                   "r", "t", "0" * 64, "2026-10-31"))
+    store.close()
+    ctx = build_context(load_config({**env}))
+    try:
+        company = ctx.store.company(f"lei:{LEI}")
+        urls = {d.url for d in _documents(ctx, company)}
+        assert "https://sec.example/20f" in urls and len(urls) > 1
+    finally:
+        ctx.store.close()

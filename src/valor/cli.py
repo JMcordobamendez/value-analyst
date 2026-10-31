@@ -252,7 +252,8 @@ def _analysable(ctx: Context, ref: str) -> Company:
     other = _linked(ctx, company)
     others = (other.detail or {}) if other is not None else None
     if stored != (ctx.chart.version, mapping.version) or (others is not None and (
-            others.get("chart_version"), others.get("mapping_version")) != stored):
+            others.get("chart_version"), others.get("mapping_version"))
+            != (ctx.chart.version, ctx.mapping_for(other).version)):
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {mapping.version})")
@@ -305,6 +306,8 @@ def _find_identifier(ctx: Context, code: str) -> dict[str, Any]:
     out = {"query": code, "ambiguous": False}
     try:
         record = gleif.record(code)
+    except SourceRefused:  # asked to be left alone: stop, never go on asking
+        raise
     except FetchError as exc:  # GLEIF down: the register can still be asked, and it is said
         record, out["gleif"] = None, f"source_unavailable:{exc}"
     row = _esef_row(ctx, code, record.name if record else None,
@@ -317,6 +320,7 @@ def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
     if is_isin(code) or is_lei(code):
         _emit(_find_identifier(ctx, code))
         return
+    _sec_ready(ctx)  # a ticker or a name is asked of the SEC, which needs its contact
     matches = ctx.client.candidates(args.query)
     rows = []
     for c in matches[:10]:
@@ -329,6 +333,8 @@ def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
     out: dict[str, Any] = {}
     try:  # the ESEF register by name: its answer, or why there is none, never a silent gap
         found = EsefClient(_open_fetcher(ctx)).search(args.query)
+    except SourceRefused:  # asked to be left alone: stop, never go on asking
+        raise
     except (FetchError, ClientError) as exc:
         found, out["esef_search"] = [], f"source_unavailable:{exc}"
     rows += [{"lei": e.lei, "name": e.name, "source": "esef"} for e in found[:10]]
@@ -341,6 +347,9 @@ ESEF_ONLY = ("--sec", "--primary", "--isin", "--ticker")
 
 def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, Any]:
     """An ESEF company, by its LEI or an ISIN of it; with ``--sec`` its 20-F as the cross-check."""
+    if args.primary and not args.sec:
+        raise CliError("usage", "--primary goes with --sec: it says which of the two sources is the "
+                                "primary one", EXIT_AMBIGUOUS)
     gleif, name = GleifClient(_open_fetcher(ctx)), None
     isin = code if is_isin(code) else (args.isin.strip().upper() if args.isin else None)
     if is_isin(code):
@@ -356,6 +365,8 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
         lei = code
         try:
             record = gleif.record(lei)
+        except SourceRefused:  # asked to be left alone: stop, never go on asking
+            raise
         except FetchError:  # the name is only a label: without GLEIF the company is its LEI
             record = None
         name = record.name if record else None
@@ -411,6 +422,10 @@ def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
     wanted = ticker_key(args.company)  # an ESEF company is fetched again by the ticker it was given
     esef = [c for c in ctx.store.companies() if c.lei and c.ticker and ticker_key(c.ticker) == wanted
             and _source_of(c) == Source.ESEF_XBRL]
+    if len(esef) > 1:
+        raise CliError("ambiguous", f"{len(esef)} ESEF companies hold the ticker {args.company!r}: "
+                                    "fetch the one wanted by its LEI", EXIT_AMBIGUOUS,
+                       candidates=[{"lei": c.lei, "name": c.name} for c in esef])
     if len(esef) == 1:
         _emit(_fetch_esef(ctx, args, esef[0].lei))
         return
@@ -1519,7 +1534,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         if getattr(args, "on_files", False):  # a note and a run file: no store, no network
             args.func(config, args)
         else:
-            ctx = build_context(config, sec=args.func is not cmd_fetch)
+            ctx = build_context(config, sec=args.func not in (cmd_fetch, cmd_find))
             try:
                 args.func(ctx, args)
             finally:

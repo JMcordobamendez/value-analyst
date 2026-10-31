@@ -13,11 +13,13 @@ version = "2026.2"
 
 [commands.find]
 reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope"]
-errors = []  # find never fails: no match is `total` 0
+errors = ["gleif_unreadable", "esef_unreadable", "esef_foreign_url", "usage", "config", "fetch"]  # no match is `total` 0, not an error
+modules = ["gleif.py", "esef/client.py"]
 
 [commands.fetch]
 reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes"]
-errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage"]
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url"]
+modules = ["gleif.py", "esef/client.py"]
 
 [commands.status]
 reads = ["companies"]
