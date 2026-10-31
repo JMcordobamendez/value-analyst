@@ -301,7 +301,8 @@ def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
         seen = [answers[n] for n in answers if n.split(" ")[0] == name]  # a success, and a failure if any
         missing = [f for f in entry["reads"] if not any(path_in(a, f) for a in seen)]
         assert not missing, (name, missing)
-        assert all(f'"{field}"' in SOURCE for field in entry.get("optional_reads", [])), name
+        # a dotted field is looked for by its last name (``findings.cause``: the key ``"cause"``)
+        assert all(f'"{field.split(".")[-1]}"' in SOURCE for field in entry.get("optional_reads", [])), name
 
 
 FIELD = re.compile(r"[a-z][a-z0-9_]*(?:(?:\.|\[\]\.)[a-z0-9_]+)*(?:\[\])?")

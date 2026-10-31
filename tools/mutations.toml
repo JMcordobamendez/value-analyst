@@ -15242,3 +15242,11 @@ new = '''    text = note.read_bytes().decode("utf-8")
     result = check_delivery('''
 tests = ["tests/test_check_delivery.py"]
 note = "final review m2: a note that is not UTF-8 is an internal error of check-delivery, not io"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '            result.add("interrogation_not_held", f"{p.where}: {p.message}", cause=p.code)'
+new = '            result.add("interrogation_not_held", f"{p.where}: {p.message}")'
+tests = ["tests/test_check_delivery.py"]
+note = "final review m3: interrogation_not_held swallows the code of the rule the note breaks"

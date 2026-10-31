@@ -62,8 +62,9 @@ class Delivery:
     findings: list[dict[str, str]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # what is said and does not block
 
-    def add(self, code: str, message: str) -> None:
-        self.findings.append({"code": code, "message": message})
+    def add(self, code: str, message: str, cause: str | None = None) -> None:
+        """A finding; ``cause``: the code of the rule behind it, when it stands for another check's."""
+        self.findings.append({"code": code, "message": message, **({"cause": cause} if cause else {})})
 
     @property
     def ok(self) -> bool:
@@ -193,8 +194,11 @@ def _interrogation_holds(note: Path, text: str, run: dict[str, Any], record_file
     except (OSError, UnicodeDecodeError):
         audited = ""  # unreadable: its hash will not match the record's
     _, problems = check_record(record, run, text, audited, record_file.parent)
-    for p in problems:
-        result.add(p.code if p.code in OWN_CODES else "interrogation_not_held", f"{p.where}: {p.message}")
+    for p in problems:  # the rule of the record it breaks is its ``cause``, by code
+        if p.code in OWN_CODES:
+            result.add(p.code, f"{p.where}: {p.message}")
+        else:
+            result.add("interrogation_not_held", f"{p.where}: {p.message}", cause=p.code)
 
 
 def check_delivery(note: Path, text: str, run_path: Path, run: dict[str, Any]) -> Delivery:

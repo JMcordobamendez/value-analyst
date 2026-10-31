@@ -264,6 +264,8 @@ def test_a_claim_the_interrogation_withdrew_and_the_session_put_back_is_not_deli
     note.write_text(text, encoding="utf-8")  # the claim is back; everything is checked and printed again
     reprint(note, run, pdf)
     assert codes(note, run, capsys) == ["interrogation_not_held"]
+    (finding,) = deliver(note, run, capsys)[1]["findings"]  # final review m3: the rule broken, by code
+    assert finding["cause"] == "withdrawn_still_in_note"
 
 
 def test_the_copy_the_auditors_read_is_needed_and_must_be_the_one_the_record_names(withdrawn, capsys):

@@ -110,6 +110,7 @@ modules = ["pdfpages.py"]
 
 [commands.check-delivery]
 reads = ["ok", "notes", "findings", "findings.code", "findings.message"]
+optional_reads = ["findings.cause"]  # only on interrogation_not_held: the code of the record's rule
 errors = ["not_deliverable", "io", "run_file", "internal"]
 
 # The codes of the findings and problems the skill branches on, by the command that reports them (each in

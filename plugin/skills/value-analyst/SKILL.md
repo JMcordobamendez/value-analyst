@@ -165,7 +165,9 @@ Each step names the command it runs; the fields and codes written after a comman
     `findings[].code`. Every table of the run stays in the note (`table_missing` otherwise): a table the
     visual review finds badly printed is an open defect to tell Josemi, never a table to drop, and the
     analysis is then not delivered. Read its `notes` on success: they are limits to tell Josemi (for example a
-    restatement whose document the engine could not identify). Then copy the note, the PDF and their JSON
+    restatement whose document the engine could not identify). An `interrogation_not_held` names in
+    `findings[].cause` the rule of the record the note now breaks: run `valor interrogation` again and fix
+    each `problems[].code` it answers. Then copy the note, the PDF and their JSON
     files to the vault and tell Josemi what is in «Lo que no sé».
 
 ## When Josemi asks only for part of it
