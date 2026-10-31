@@ -40,7 +40,7 @@ Local data (cache, SQLite, filings) lives in `~/.local/share/valor` (`VALOR_DATA
     valor basis-reading AAPL asc606 --first-year 2018 --method modified_retrospective --document <accession> --section "<section>" --quote "<text>" --reason "<text>"   # a cited reading of ASC 606 (the check is lexical)
     valor audit-copy notes/AAPL.md notes/AAPL.json --out <scratch dir>      # the copy the auditors read, outside the analysis folder
     valor interrogation notes/AAPL.md notes/AAPL.json                       # validates AAPL.interrogation.json, writes section 11 into the run
-    valor pdf-pages notes/AAPL.pdf notes/AAPL.json --out <pages dir>        # one PNG per page and a contact sheet, for the visual review
+    valor pdf-pages notes/AAPL.pdf --out <pages dir>                        # one PNG per page and a contact sheet, for the visual review
     valor check-delivery notes/AAPL.md notes/AAPL.json                      # the last gate: what is still missing, by code
 
 `valor quote` without `--price` needs an Alpha Vantage key (`VALOR_ALPHAVANTAGE_KEY`, or a top-level
