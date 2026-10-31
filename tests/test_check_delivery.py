@@ -466,3 +466,15 @@ def test_the_words_of_a_verdict_the_skill_forbids_are_not_deliverable(analysis, 
     "La empresa vio una oportunidad de adquisición."])
 def test_innocent_uses_of_the_words_of_a_verdict_stay_free(analysis, phrase):
     assert template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1)) == [], phrase
+
+
+def test_a_note_that_is_not_there_or_not_utf8_is_an_io_error(analysis, tmp_path, capsys):
+    """Final review m2: the codes of check-delivery are the contract's (a missing note was `io`, one that
+    is not UTF-8 was `internal`)."""
+    note, run, _ = copied(analysis, tmp_path)
+    for broken in (tmp_path / "Nada (AAPL) 2026-10-22.md", note):
+        if broken == note:
+            note.write_bytes(b"\xff\xfe no es UTF-8")
+        capsys.readouterr()
+        assert main(["check-delivery", str(broken), str(run)]) == 1
+        assert json.loads(capsys.readouterr().out)["error"] == "io", broken
