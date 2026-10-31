@@ -69,5 +69,5 @@ punto «officially appointed mechanism» de la guía), después la implementaci�
    duplicar el ancla de una fila de p4-13.
 
 Puerta: pytest 5365 passed, 34 skipped (VALOR_REQUIRE_GOLDEN=1); ruff sin salida; mutate p5-19 "KILLS by
-assertion 18, by error 0, unknown 0"; p4-13 y p4-14: 28 y 28 por aserccion; 2096 filas, todas con `old`
+assertion 18, by error 0, unknown 0"; p4-13 y p4-14: 28 y 28 por asercion; 2090 filas, todas con `old`
 una sola vez; git status limpio.
