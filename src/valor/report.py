@@ -34,9 +34,10 @@ TABLE_ORDER = (
     "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth", "metrics_per_share",
     "metrics_stability", "market", "latest_quarter", "latest_ytd", "latest_ltm", "latest_balance",
     "latest_market", "graham", "compare", "unknowns")
-# The tables of the run file that ``report_tables`` does not make: the sources the note may cite (the
-# run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
-RUN_ORDER = (*TABLE_ORDER, "interrogation", "sources")
+# The tables of the run file that ``report_tables`` does not make: who the company is and where its
+# figures come from (Plan 5, the Ficha, after the overrides that open it), the sources the note may cite
+# (the run knows its snapshots, the report does not) and the interrogation (``valor interrogation``).
+RUN_ORDER = (*TABLE_ORDER[:2], "identity", *TABLE_ORDER[2:], "interrogation", "sources")
 
 ASC606_YEAR = 2018
 ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
@@ -1000,7 +1001,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
 
 # ---- the sources a note may cite (the run file's, Plan 4) -----------------------------------------
 
-SOURCE_KIND = {"sec_filing": "informe SEC", "html": "web", "pdf": "PDF web"}
+SOURCE_KIND = {"sec_filing": "informe SEC", "esef_report": "informe ESEF", "html": "web", "pdf": "PDF web"}
 SOURCES_WRAP = 30
 
 
@@ -1051,6 +1052,43 @@ def sources_tables(documents: Sequence[dict[str, Any]],
                  rows, extra, text_columns=range(1, 7), wrap=SOURCES_WRAP)
 
 
+# ---- who the company is and where its figures come from: the Ficha (Plan 5) -----------------------
+
+STANDARD_NAME = {"us-gaap": "US GAAP", "ifrs-full": "NIIF (IFRS)"}
+SOURCE_NAME = {"sec_xbrl": "SEC (XBRL de los informes anuales)",
+               "esef_xbrl": "ESEF/UKSEF (filings.xbrl.org)"}
+
+
+def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
+    """The identifiers of the company (decision 0008 left ISIN and LEI to Plan 5) and the source of
+    every year: the primary one, the cross-check and what their comparison gave. Digits here are the
+    engine's, in a table ``check-note`` compares byte for byte, never typed in the prose."""
+    def code(key: str) -> str:
+        return cell_text(identity.get(key) or NO_VALUE)
+
+    years = identity.get("years") or {}
+    by_source = "; ".join(f"{SOURCE_NAME.get(source, source)}: {year_ranges(found)}"
+                          for source, found in sorted(years.items()) if found) or NO_VALUE
+    rows = [["Norma contable", STANDARD_NAME.get(identity.get("standard") or "", NO_VALUE)],
+            ["LEI", code("lei")], ["ISIN", code("isin")], ["CIK", code("cik")],
+            ["Fuente principal", SOURCE_NAME.get(identity.get("source") or "", NO_VALUE)]]
+    check = identity.get("cross_check")
+    if check:
+        summary = check.get("summary") or {}
+        rows += [["Fuente de contraste", f"{SOURCE_NAME.get(check['source'], check['source'])}, "
+                                         f"{cell_text(check['company_id'])}"],
+                 ["Contraste", f"{len(summary.get('compared_years', []))} años comparados, "
+                               f"{summary.get('agreed', 0)} cifras iguales, "
+                               f"{len(summary.get('conflicts', []))} en conflicto"]]
+    else:
+        rows.append(["Fuente de contraste", NO_VALUE])
+    rows.append(["Años por fuente", by_source])
+    extra = (["Una cifra en conflicto entre las dos fuentes sale «—» con sus dos valores en su nota"]
+             if check else [])
+    return {"identity": table("identity", "Identificación y fuentes de las cifras", ["Dato", "Valor"], rows,
+                              Notes(), extra, text_columns=(1,))}
+
+
 def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
                  snapshots: Sequence[dict[str, Any]]) -> dict[str, str]:
     """The tables of a run with its ``sources`` made again (the old parts dropped), in run order."""
@@ -1080,6 +1118,10 @@ GAP_TEXT = (
     ("ltm_basis_differs:", "los doce meses no salen en la misma base"),
     ("input_not_meaningful:", "una cifra de la que se calcula no es significativa"),
     ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
+    ("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada"),
+    ("other_currency:", "el informe la presenta en otra moneda: no se convierte"),
+    ("conflict:sources", "el informe ESEF y el 20-F de la SEC dan valores distintos"),
+    ("conflict:twins", "dos versiones del mismo informe ESEF dan valores distintos"),
 )
 # The notes of judgement the engine leaves on a figure that has a value (its mark carries J or E or M),
 # which the tables mark but do not explain (Plan 3, Task 7, decision 4).

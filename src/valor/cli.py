@@ -70,7 +70,7 @@ from valor.precedence import merge
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.redact import redact
 from valor.references import build_references
-from valor.report import in_spanish, label_es, report_tables, restrict_years, with_sources
+from valor.report import identity_tables, in_spanish, label_es, report_tables, restrict_years, with_sources
 from valor.runfile import (
     RUN_FORMAT,
     RunFileError,
@@ -221,6 +221,27 @@ def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fac
     if company.detail["sources"]["primary"] == _source_of(company).value:
         return merge(own, theirs)[0]
     return merge(theirs, own)[0]
+
+
+def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str, Any]:
+    """Who the company is and where the figures of ``years`` come from: the Ficha's table."""
+    by_source: dict[str, set[int]] = {}
+    for f in _facts(ctx, company):
+        if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:
+            by_source.setdefault(str(f.source), set()).add(f.fiscal_year)
+    link, own = (company.detail or {}).get("sources"), _source_of(company).value
+    check = None
+    if link:
+        other = _linked(ctx, company)
+        assert other is not None
+        mine, theirs = _own_facts(ctx, company), _own_facts(ctx, other)
+        if link["primary"] == own:
+            check = {**link["cross_check"], "summary": merge(mine, theirs)[1]}
+        else:
+            check = {"source": own, "company_id": company.company_id, "summary": merge(theirs, mine)[1]}
+    return {"standard": company.accounting_standard or "us-gaap", "lei": company.lei,
+            "isin": company.isin, "cik": company.cik, "source": link["primary"] if link else own,
+            "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()}}
 
 
 def _documents(ctx: Context, company: Company):
@@ -962,6 +983,7 @@ def cmd_report_tables(ctx: Context, args: argparse.Namespace) -> None:
         key=lambda row: row["id"])  # the figures of the peers' table carry theirs too
     documents = document_entries(_documents(ctx, company))
     made = report_tables(analysis, accounts, defensive, recent, comparison, in_force)
+    made.update(identity_tables(_identity(ctx, company, analysis["fiscal_years"])))
     tables = with_sources(made, documents, [])  # without a run there are no snapshots to list
     run_path = None
     if args.run:
