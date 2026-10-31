@@ -15734,3 +15734,35 @@ old = '                if number == 0 and "not valid JSON" not in str(exc):'
 new = '                if "not valid JSON" not in str(exc):'
 tests = ["tests/test_esef_client.py"]
 note = "a 404 on a later page is read as an entity the register does not know: nothing indexed"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]'
+new = '        return [dict(r) for r in rows]'
+tests = ["tests/test_store_esef.py"]
+note = "the evidence of a gap is returned as a JSON string"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '                 json.dumps(g.get("detail") or {}, sort_keys=True)) for g in gaps]'
+new = '                 json.dumps({}, sort_keys=True)) for g in gaps]'
+tests = ["tests/test_store_esef.py"]
+note = "the anchor of an extension is lost when its gap is stored"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR isin = ? "'
+new = '            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR name = ? "'
+tests = ["tests/test_store_esef.py"]
+note = "a company is not found by its ISIN"
+
+[[mutation]]
+task = "p5-10"
+file = "src/valor/store.py"
+old = '        code = ref.strip().upper()'
+new = '        code = ref'
+tests = ["tests/test_store_esef.py"]
+note = "an LEI typed in lower case finds nothing"

@@ -149,7 +149,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS basis_reading_event
     ON basis_reading (company_id, event) WHERE removed_at IS NULL;
 """
 
-MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
+# Plan 5: what an unmapped extension of an ESEF report says of itself (its label, its definition and
+# the IFRS element it is anchored to), kept with its gap as the evidence of an override.
+SCHEMA_V4 = """
+ALTER TABLE gap ADD COLUMN detail TEXT NOT NULL DEFAULT '{}';
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
 
 
 class StoreError(Exception):
@@ -312,12 +318,14 @@ class Store:
 
     def company(self, ref: str) -> Company | None:
         """Look a company up by company_id, CIK (stored padded to 10 digits; either spelling finds
-        it) or ticker. A ticker is compared the
+        it), LEI or ISIN (Plan 5) or ticker. A ticker is compared the
         way the SEC adapter compares it (``BRK.B``, ``brk b`` and ``BRK-B`` are one), against every
         ticker the company has, so a name that fetched a company also finds it afterwards."""
         cik = ref.zfill(10) if ref.isdigit() else ref
-        row = self.conn.execute("SELECT * FROM company WHERE company_id = ? OR cik = ?",
-                                (ref, cik)).fetchone()
+        code = ref.strip().upper()
+        row = self.conn.execute(
+            "SELECT * FROM company WHERE company_id = ? OR cik = ? OR lei = ? OR isin = ? "
+            "ORDER BY company_id = ? DESC LIMIT 1", (ref, cik, code, code, ref)).fetchone()
         if row is not None:
             return _company(row)
         wanted = ticker_key(ref)
@@ -393,21 +401,24 @@ class Store:
 
     def replace_gaps(self, company_id: str, gaps: Iterable[dict[str, Any]]) -> int:
         rows = [(company_id, g["concept"], g["period_end"], g.get("period_start"),
-                 format(Decimal(g["value"]), "f"), g.get("unit"), g["document"], g["reason"]) for g in gaps]
+                 format(Decimal(g["value"]), "f"), g.get("unit"), g["document"], g["reason"],
+                 json.dumps(g.get("detail") or {}, sort_keys=True)) for g in gaps]
         with self.transaction() as db:
             db.execute("DELETE FROM gap WHERE company_id = ?", (company_id,))
             db.executemany(
                 """INSERT OR REPLACE INTO gap (company_id, concept, period_end, period_start,
-                       value, unit, document, reason) VALUES (?,?,?,?,?,?,?,?)""",
+                       value, unit, document, reason, detail) VALUES (?,?,?,?,?,?,?,?,?)""",
                 rows,
             )
         return len(rows)
 
     def gaps(self, company_id: str) -> list[dict[str, Any]]:
+        """The unmapped extensions, each with its ``detail`` (an ESEF extension's label, definition
+        and anchors; empty for a SEC filing, whose extensions say nothing of themselves here)."""
         rows = self.conn.execute(
             "SELECT * FROM gap WHERE company_id = ? ORDER BY concept, period_end", (company_id,)
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]
 
     # ---- fx rates --------------------------------------------------------------------------
 
