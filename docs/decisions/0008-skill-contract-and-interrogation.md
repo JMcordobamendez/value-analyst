@@ -99,7 +99,10 @@ the full method and «no material effect» add none.
   is well, the command writes section 11 into the run as the engine table `interrogation` (added to
   `tables`, `order` and `required`); the note pastes it with `{{valor-table:interrogation}}` and
   `check-note` requires it. A new `report-tables --run` erases it (the run is another): the validation is
-  repeated. A malformed record is its own error (`record_shape`), not an internal one.
+  repeated. Over an existing run of the same company it keeps the run's `--peers`, `--fcf-window` and
+  `--lynch` when they are not given (the answer lists them in `kept_from_run`), so a rerun of step 9 does
+  not silently lose the window of a cyclical or the peers' table; a value given replaces the run's, and
+  `--peers` with no company drops the peers. A malformed record is its own error (`record_shape`), not an internal one.
 
 ### The copy of the auditors, and what is only a convention
 

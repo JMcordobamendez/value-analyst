@@ -120,7 +120,8 @@ Write `<note stem>.interrogation.json`:
 1. `valor interrogation "<note>" "<run file>"`. Fix every `problems[].code` and run it again. If it answers
    `override_not_removed` (or `basis_reading_not_removed`), the interrogation did not support that
    judgement: `valor override remove <id>` (or `valor basis-reading remove <id>`), `valor fetch <TICKER>
-   --years 12`, `valor report-tables <TICKER> ... --run "<run file>"` again (it drops section 11), fix the
+   --years 12`, `valor report-tables <TICKER> --run "<run file>"` again (it drops section 11; it keeps the
+   peers, the window and the category of the run, and lists them in `kept_from_run`), fix the
    note where its figures now say `missing:no_mapping`, `render-note`, `check-note`, and
    `valor interrogation` once more.
 2. Fill the holes «tras el interrogatorio» of the note (`{{valor-table:interrogation}}` alone on its line
