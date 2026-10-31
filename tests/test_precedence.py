@@ -5,7 +5,7 @@ same currency, never a year made of both."""
 from decimal import Decimal
 
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Source, Status
-from valor.precedence import SOURCES_CONFLICT, merge
+from valor.precedence import SOURCES_CONFLICT, merge, relabel_events
 
 
 def fig(line, year, value, source=Source.ESEF_XBRL, *, end=None, currency="EUR", reason=None):
@@ -144,3 +144,62 @@ def test_a_padding_row_of_the_cross_check_is_no_twin_and_not_compared_has_no_dup
     _, other = merge(ESEF, gbp)
     keys = [(e["fiscal_year"], e["why"]) for e in other["not_compared"]]
     assert len(keys) == len(set(keys)) and len(keys) == 3
+
+
+def test_a_year_the_primary_has_only_as_a_comparative_is_taken_from_the_cross_checks_own_year():
+    """The first ESEF report is FY2023; FY2022 is only its comparative. The 20-F reports FY2022 as its
+    own year: the lines the comparative does not carry are not padded, they are the 20-F's."""
+    esef = [fig("revenue", 2022, "700"), pad("capex_ppe", 2022),
+            fig("revenue", 2023, "800"), fig("capex_ppe", 2023, "-60")]
+    sec = [fig("revenue", 2022, "700", Source.SEC_XBRL), fig("capex_ppe", 2022, "-55", Source.SEC_XBRL),
+           fig("revenue", 2023, "800", Source.SEC_XBRL), fig("capex_ppe", 2023, "-60", Source.SEC_XBRL)]
+    merged, summary = merge(esef, sec, own_years={2023})
+    m = by(merged)
+    assert (m[("capex_ppe", 2022)].value, m[("capex_ppe", 2022)].source) == (-55, Source.SEC_XBRL)
+    assert m[("capex_ppe", 2022)].reason is None
+    assert m[("revenue", 2022)].value == 700 and 2022 in summary["compared_years"]
+    assert 2022 in summary["cross_check_years"] and summary["agreed"] >= 2
+    assert m[("capex_ppe", 2023)].source == Source.ESEF_XBRL
+    assert len(merged) == len(esef)
+    kept, _ = merge(esef, sec)  # without the own years, every year with a figure counts as own
+    assert by(kept)[("capex_ppe", 2022)].reason == NO_FILING_FOR_YEAR
+
+
+def test_a_comparative_that_disagrees_with_the_cross_checks_own_year_is_a_conflict():
+    esef = [fig("revenue", 2022, "700"), fig("revenue", 2023, "800")]
+    sec = [fig("revenue", 2022, "710", Source.SEC_XBRL), fig("revenue", 2023, "800", Source.SEC_XBRL)]
+    merged, summary = merge(esef, sec, own_years={2023})
+    assert by(merged)[("revenue", 2022)].status == Status.CONFLICT
+    assert [c["fiscal_year"] for c in summary["conflicts"]] == [2022]
+
+
+def test_a_comparative_year_with_another_period_end_or_currency_is_not_replaced():
+    esef = [fig("revenue", 2022, "700"), pad("capex_ppe", 2022), fig("revenue", 2023, "800")]
+    shifted = [fig("capex_ppe", 2022, "-55", Source.SEC_XBRL, end="2022-12-28"),
+               fig("revenue", 2022, "700", Source.SEC_XBRL, end="2022-12-28")]
+    merged, _ = merge(esef, shifted, own_years={2023})
+    assert by(merged)[("capex_ppe", 2022)].reason == NO_FILING_FOR_YEAR
+    usd = [fig("capex_ppe", 2022, "-55", Source.SEC_XBRL, currency="USD"),
+           fig("revenue", 2022, "700", Source.SEC_XBRL, currency="USD")]
+    merged, _ = merge(esef, usd, own_years={2023})
+    assert by(merged)[("capex_ppe", 2022)].reason == NO_FILING_FOR_YEAR
+
+
+def test_a_comparative_value_is_not_lost_to_a_cross_check_gap():
+    esef = [fig("revenue", 2022, "700"), fig("revenue", 2023, "800")]
+    sec = [fig("revenue", 2022, None, Source.SEC_XBRL), fig("revenue", 2023, "800", Source.SEC_XBRL)]
+    merged, _ = merge(esef, sec, own_years={2023})
+    assert by(merged)[("revenue", 2022)].value == 700
+
+
+def test_the_events_of_the_other_source_take_the_primarys_year_labels_by_period_end():
+    esef = [fig("revenue", 2023, "1000", end="2024-03-31"), fig("revenue", 2024, "1100", end="2025-03-31")]
+    sec = [fig("revenue", 2024, "1000", Source.SEC_XBRL, end="2024-03-31"),
+           fig("revenue", 2025, "1100", Source.SEC_XBRL, end="2025-03-31")]
+    event = {"id": "ifrs16", "first_fiscal_year": 2025, "period_end": "2025-03-31", "lines": []}
+    assert [e["first_fiscal_year"] for e in relabel_events(esef, sec, [event])] == [2024]
+    no_end = {"id": "ifrs16", "first_fiscal_year": 2025, "lines": []}  # no period end: the shift is used
+    assert [e["first_fiscal_year"] for e in relabel_events(esef, sec, [no_end])] == [2024]
+    assert event["first_fiscal_year"] == 2025  # the stored event is not changed
+    odd = {"id": "ifrs16", "first_fiscal_year": 2099, "period_end": "2024-03-31", "lines": []}
+    assert [e["first_fiscal_year"] for e in relabel_events(esef, sec, [odd])] == [2023]  # the end wins

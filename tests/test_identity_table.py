@@ -69,7 +69,7 @@ def test_the_run_of_an_esef_company_carries_its_identity_and_its_reports_as_sour
     assert code == 0 and out["order"][:2] == ["summary_figures", "identity"]
     identity = out["tables"]["identity"]
     assert f"| LEI | {LEI} |" in identity and f"| ISIN | {ISIN} |" in identity
-    assert "SEC (XBRL de los informes anuales): 2020-2021" in identity
+    assert "SEC (XBRL de los informes anuales): 2020-2022" in identity
     assert "informe ESEF" in out["tables"]["sources"]  # its stored reports are citable sources
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert "identity" in saved["tables"] and saved["company_id"] == f"lei:{LEI}"

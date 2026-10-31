@@ -66,7 +66,7 @@ from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfpages import PAGE_DPI, PagesError, render_pages
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
-from valor.precedence import merge
+from valor.precedence import merge, relabel_events
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
 from valor.redact import redact
 from valor.references import build_references
@@ -87,7 +87,13 @@ from valor.runfile import (
     write_json,
     write_text,
 )
-from valor.sec.client import CompanyMatch, SecClient, UnsupportedQuery, is_financial_sic
+from valor.sec.client import (
+    CompanyMatch,
+    SecClient,
+    UnsupportedQuery,
+    is_financial_sic,
+    refuse_isin_shape,
+)
 from valor.snapshots import (
     TIERS,
     WEB_USER_AGENT,
@@ -210,6 +216,16 @@ def _linked(ctx: Context, company: Company) -> Company | None:
     return other
 
 
+def _merged(company: Company, own: list[Fact], theirs: list[Fact], primary: str
+            ) -> tuple[list[Fact], dict[str, Any]]:
+    """``precedence.merge`` of an ESEF company's figures (``own``) and its 20-F's (``theirs``). The
+    ESEF primary's own years are those of its reports: a year it has only as a comparative is not."""
+    if primary != _source_of(company).value:
+        return merge(theirs, own)
+    reports = ((company.detail or {}).get("esef") or {}).get("reports")
+    return merge(own, theirs, None if reports is None else [int(y) for y in reports])
+
+
 def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:
     """The figures the analysis reads: the company's own, or, for a company in two sources, the
     primary source's years cross-checked against the other's (``precedence.merge``)."""
@@ -217,10 +233,7 @@ def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fac
     other = None if interim else _linked(ctx, company)
     if other is None:
         return own
-    theirs = _own_facts(ctx, other)
-    if company.detail["sources"]["primary"] == _source_of(company).value:
-        return merge(own, theirs)[0]
-    return merge(theirs, own)[0]
+    return _merged(company, own, _own_facts(ctx, other), company.detail["sources"]["primary"])[0]
 
 
 def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str, Any]:
@@ -238,10 +251,11 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
         # ISIN, which on the twin could belong to another security
         ids["cik"] = ids["cik"] or other.cik
         mine, theirs = _own_facts(ctx, company), _own_facts(ctx, other)
+        summary = _merged(company, mine, theirs, link["primary"])[1]
         if link["primary"] == own:
-            check = {**link["cross_check"], "summary": merge(mine, theirs)[1]}
+            check = {**link["cross_check"], "summary": summary}
         else:
-            check = {"source": own, "company_id": company.company_id, "summary": merge(theirs, mine)[1]}
+            check = {"source": own, "company_id": company.company_id, "summary": summary}
     return {"standard": company.accounting_standard or "us-gaap", **ids,
             "source": link["primary"] if link else own,
             "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()}}
@@ -283,8 +297,16 @@ def _analysable(ctx: Context, ref: str) -> Company:
                                      f"/ mapping {mapping.version})")
     if other is not None:  # the 20-F's years carry their own basis events (IFRS 16 before ESEF began)
         detail = company.detail or {}
+        mine, theirs = _own_facts(ctx, company), _own_facts(ctx, other)
+        if detail["sources"]["primary"] == _source_of(company).value:  # the events in the primary's labels
+            events = [*detail.get("basis_events", ()),
+                      *relabel_events(mine, theirs, others.get("basis_events", ()))]
+        else:
+            events = [*relabel_events(theirs, mine, detail.get("basis_events", ())),
+                      *others.get("basis_events", ())]
+            company = replace(company, currency=other.currency or company.currency)
         first: dict[str, dict[str, Any]] = {}
-        for event in [*detail.get("basis_events", ()), *others.get("basis_events", ())]:
+        for event in events:
             known = first.get(event["id"])
             if known is None or event["first_fiscal_year"] < known["first_fiscal_year"]:
                 first[event["id"]] = event  # the adoption is the first year either source shows it
@@ -344,6 +366,7 @@ def cmd_find(ctx: Context, args: argparse.Namespace) -> None:
     if is_isin(code) or is_lei(code):
         _emit(_find_identifier(ctx, code))
         return
+    refuse_isin_shape(code)  # a mistyped ISIN is no ticker, and needs no SEC contact to say so
     _sec_ready(ctx)  # a ticker or a name is asked of the SEC, which needs its contact
     matches = ctx.client.candidates(args.query)
     rows = []
@@ -410,8 +433,7 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
         if other is not None:
             own, theirs = _own_facts(ctx, stored), ctx.store.facts(other.company_id,
                                                                    source=Source.SEC_XBRL)
-            _, summary = (merge(own, theirs) if kept["primary"] == Source.ESEF_XBRL.value
-                          else merge(theirs, own))
+            _, summary = _merged(stored, own, theirs, kept["primary"])
             kept = {**kept, "summary": summary}
             ctx.store.upsert_company(replace(stored, detail={**(stored.detail or {}), "sources": kept}))
         out["cross_check"] = kept
@@ -425,11 +447,18 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
                         candidate.cik, years=args.years, ifrs_mapping=ctx.ifrs)
         company = ctx.store.company(report.company_id)
         assert company is not None
-        primary = Source.SEC_XBRL if args.primary == "sec" else Source.ESEF_XBRL
+        earlier = ((company.detail or {}).get("sources") or {})  # a fetch keeps what the last was given
+        if args.primary:
+            primary, chosen_by = Source.SEC_XBRL if args.primary == "sec" else Source.ESEF_XBRL, \
+                "the option --primary"
+        elif earlier.get("primary"):
+            primary, chosen_by = Source(earlier["primary"]), \
+                f"kept from the earlier fetch ({earlier.get('chosen_by')})"
+        else:
+            primary, chosen_by = Source.ESEF_XBRL, "default: the ESEF report of the home listing"
         own, theirs = _own_facts(ctx, company), ctx.store.facts(sec.company_id, source=Source.SEC_XBRL)
-        _, summary = merge(own, theirs) if primary == Source.ESEF_XBRL else merge(theirs, own)
-        link = {"primary": primary.value, "chosen_by": "the option --primary" if args.primary
-                else "default: the ESEF report of the home listing",
+        _, summary = _merged(company, own, theirs, primary.value)
+        link = {"primary": primary.value, "chosen_by": chosen_by,
                 "cross_check": {"source": Source.SEC_XBRL.value, "company_id": sec.company_id},
                 "summary": summary}
         ctx.store.upsert_company(replace(company, detail={**(company.detail or {}), "sources": link}))
@@ -443,6 +472,7 @@ def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
     if is_isin(code) or is_lei(code):
         _emit(_fetch_esef(ctx, args, code))
         return
+    refuse_isin_shape(code)  # a mistyped ISIN is no ticker, and needs no SEC contact to say so
     wanted = ticker_key(args.company)  # an ESEF company is fetched again by the ticker it was given
     esef = [c for c in ctx.store.companies() if c.lei and c.ticker and ticker_key(c.ticker) == wanted
             and _source_of(c) == Source.ESEF_XBRL]
@@ -530,6 +560,7 @@ def cmd_accounts(ctx: Context, args: argparse.Namespace) -> None:
 
 def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
     company = _resolve_stored(ctx, args.company)
+    link = (company.detail or {}).get("sources")
     facts = _own_facts(ctx, company)
     interim = _own_facts(ctx, company, interim=True)
     problems = [{"line_item": f.line_item, "fiscal_year": f.fiscal_year, "status": str(f.status),
@@ -580,6 +611,9 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
                                                                  include_removed=True)],
         "source": _source_of(company).value,
         "cross_check": (company.detail or {}).get("sources"),
+        # with the SEC as primary the analysis reads the 20-F: its gaps and overrides are asked there
+        "primary_gaps": (link["cross_check"]["company_id"]
+                         if link and link["primary"] != _source_of(company).value else None),
     })
 
 

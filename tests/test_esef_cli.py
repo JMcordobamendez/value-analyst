@@ -101,7 +101,7 @@ def test_the_20f_is_the_cross_check_and_gives_the_years_before_esef(capsys, env,
     assert code == 0
     link = report["cross_check"]
     assert (link["primary"], link["cross_check"]["company_id"]) == ("esef_xbrl", f"sec:{SEC_CIK:010d}")
-    assert link["summary"]["cross_check_years"] == [2020, 2021]
+    assert link["summary"]["cross_check_years"] == [2020, 2021, 2022]
     assert link["summary"]["conflicts"] == [] and link["summary"]["agreed"] > 0
     code, accounts = run(capsys, env, "accounts", LEI, "--years", "6")
     revenue = next(line for line in accounts["lines"] if line["line_item"] == "revenue")["values"]
@@ -409,3 +409,93 @@ def test_the_documents_of_the_20f_are_listed_with_the_esef_ones(capsys, env, tmp
         assert "https://sec.example/20f" in urls and len(urls) > 1
     finally:
         ctx.store.close()
+
+
+def _revenue(capsys, env, ref, years="6"):
+    accounts = run(capsys, env, "accounts", ref, "--years", years)[1]
+    return accounts, next(line for line in accounts["lines"] if line["line_item"] == "revenue")["values"]
+
+
+def test_with_the_sec_as_primary_the_figures_carry_the_currency_of_the_20f(capsys, env, tmp_path):
+    rows = sec_20f_rows()
+    for row in rows:
+        row["unit"] = "USD"
+    seed_sec(tmp_path / "data" / "cache", cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM",
+             sic="2300", facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", rows), filings=[])
+    code, report = run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "sec")
+    assert code == 0
+    accounts, revenue = _revenue(capsys, env, LEI)
+    assert revenue["2025"]["source"] == "sec_xbrl" and accounts["currency"] == "USD"
+    assert run(capsys, env, "metrics", LEI, "--years", "3")[1]["currency"] == "USD"
+    run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "esef")  # ESEF primary again: EUR
+    assert run(capsys, env, "accounts", LEI, "--years", "3")[1]["currency"] == "EUR"
+
+
+def test_a_year_the_esef_has_only_as_a_comparative_is_the_20fs_own_year(capsys, env, tmp_path):
+    rows = sec_20f_rows()
+    for y in (2021, 2022, 2023):
+        rows.append(dict(taxonomy="ifrs-full", unit="EUR", accn=f"0000888888-{y - 1999:02d}-000001",
+                         fy=y, form="20-F", filed=f"{y + 1}-04-01", end=f"{y}-12-31",
+                         start=f"{y}-01-01",
+                         concept="PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+                         val=55 * 10**6))
+    seed_sec(tmp_path / "data" / "cache", cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM",
+             sic="2300", facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", rows), filings=[])
+    code, report = run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    assert code == 0
+    summary = report["cross_check"]["summary"]
+    assert 2022 in summary["cross_check_years"] and 2022 in summary["compared_years"]
+    accounts = run(capsys, env, "accounts", LEI, "--years", "6")[1]
+    capex = next(line for line in accounts["lines"] if line["line_item"] == "capex_ppe")["values"]
+    assert (capex["2021"]["value"], capex["2021"]["source"]) == ("-55000000", "sec_xbrl")
+    assert (capex["2022"]["value"], capex["2022"]["source"]) == ("-55000000", "sec_xbrl")
+    assert capex["2022"]["reason"] is None
+    assert capex["2023"]["source"] == "esef_xbrl"  # an own ESEF year is the ESEF's
+
+
+def test_gaps_with_the_sec_as_primary_point_to_the_gaps_of_the_20f(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "sec")
+    gaps = run(capsys, env, "gaps", LEI)[1]
+    assert gaps["primary_gaps"] == f"sec:{SEC_CIK:010d}"
+    own = run(capsys, env, "gaps", gaps["primary_gaps"])[1]
+    assert own["source"] == "sec_xbrl" and own["primary_gaps"] is None
+    run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "esef")
+    assert run(capsys, env, "gaps", LEI)[1]["primary_gaps"] is None
+
+
+def test_fetching_the_20f_again_keeps_the_primary_unless_one_is_given(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "sec")
+    code, again = run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    assert code == 0 and again["cross_check"]["primary"] == "sec_xbrl"
+    assert "kept" in again["cross_check"]["chosen_by"]
+    assert _revenue(capsys, env, LEI)[1]["2025"]["source"] == "sec_xbrl"
+    code, back = run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "esef")
+    assert back["cross_check"]["primary"] == "esef_xbrl"
+    assert back["cross_check"]["chosen_by"] == "the option --primary"
+    assert run(capsys, env, "fetch", LEI, "--sec", "EJM")[1]["cross_check"]["primary"] == "esef_xbrl"
+
+
+def test_the_basis_events_of_the_20f_take_the_labels_of_the_primary(capsys, env, tmp_path):
+    from dataclasses import replace
+
+    from valor.store import Store
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM")
+    store = Store(tmp_path / "data" / "valor.sqlite")
+    sec = store.company(f"sec:{SEC_CIK:010d}")
+    event = {"id": "ifrs16", "first_fiscal_year": 2022, "period_end": "2023-12-31",
+             "lines": ["total_assets"], "evidence": "20-F"}  # the 20-F labels this period one year early
+    store.upsert_company(replace(sec, detail={**sec.detail, "basis_events": [event]}))
+    store.close()
+    out = run(capsys, env, "report-tables", LEI, "--years", "6")[1]
+    assert "NIIF 16 (arrendamientos) desde FY2023 (20-F)" in out["tables"]["accounts_is"]
+
+
+def test_a_mistyped_isin_is_unsupported_without_the_sec_contact(capsys, tmp_path):
+    online = {"VALOR_DATA_DIR": str(tmp_path / "data")}  # no VALOR_SEC_USER_AGENT
+    bad = "ES0000EJEMP4"  # the shape of an ISIN, the check digit wrong
+    for verb in ("find", "fetch"):
+        code, err = run(capsys, online, verb, bad)
+        assert code == 1 and err["error"] == "unsupported_query", (verb, err)

@@ -85,7 +85,8 @@ Each step names the command it runs; the fields and codes written after a comman
    ISINs; `--ticker` names the company in the report, `--isin` records the ISIN of the share and GLEIF
    must link it to the LEI, else `isin_not_of_lei`); after that, fetch it again by its LEI or by the
    `--ticker` it was first given: the ticker, the ISIN and the link to the 20-F are kept (`--sec` fetches
-   the 20-F again). If two stored ESEF companies hold the same ticker, `fetch` answers `ambiguous` (exit
+   the 20-F again and keeps the primary source unless `--primary` is given; `cross_check.chosen_by` then
+   says it was kept). If two stored ESEF companies hold the same ticker, `fetch` answers `ambiguous` (exit
    code 2): ask Josemi which and fetch it by its LEI (`sec:<CIK>` is no reference for fetch: only the
    commands that read what is stored take it). If the same company files a 20-F, add `--sec <TICKER>`: the 20-F is the cross-check of
    the ESEF years and gives the years before them; the primary source is the ESEF report of the home
@@ -114,9 +115,12 @@ Each step names the command it runs; the fields and codes written after a comman
      sé».
 
    **The name the later commands take.** After a fetch with `--sec`, the ticker belongs to two stored
-   companies, the ESEF one and its 20-F: every command after the fetch (accounts, gaps, metrics, graham,
+   companies, the ESEF one and its 20-F, when the `--ticker` given to the ESEF company is the SEC ticker:
+   every command after the fetch (accounts, gaps, metrics, graham,
    report-tables and the rest) answers `ambiguous` (exit
-   code 2) when it is given that ticker. Do not ask Josemi, the answer is known: give the LEI of the
+   code 2) when it is given that ticker. When `--ticker` is the exchange ticker and not the SEC one (DGE,
+   but DEO at the SEC), the SEC ticker names the 20-F company alone and answers without a warning: do not
+   use it. Do not ask Josemi, the answer is known: give the LEI of the
    ESEF company, which carries both sources. (`sec:<CIK>` asks for the 20-F company alone: use it only
    to look at the 20-F.) In every step below `<TICKER>` is that identifier: the LEI for an ESEF filer
    fetched with `--sec`, else the ticker.
@@ -125,7 +129,10 @@ Each step names the command it runs; the fields and codes written after a comman
    Ficha shows a bare «—» for an identifier the company lacks, and a linked ESEF company shows the CIK
    of its 20-F (only the CIK crosses, never an LEI or an ISIN). It shows the main source and the result
    of the comparison, not why that source is the main one: copy the table as it is.
-3. **Resolve the gaps.** `valor gaps <TICKER>`.
+3. **Resolve the gaps.** `valor gaps <TICKER>`. If the primary source in `cross_check.primary` is the
+   SEC one, the analysis reads the 20-F: `primary_gaps` of that answer names its company (`sec:<CIK>`), and
+   the gaps and the overrides are resolved there (run this step and the next with `sec:<CIK>` as the name),
+   because an override on the LEI changes only the ESEF series, the cross-check.
    - Where to look: `unmapped_extensions` (concepts of the company's own), and the items of
      `unavailable_or_disputed` whose `reason` is `no_mapping` (the filing reports a concept and nothing maps
      it; `line_item` and `fiscal_year` say where). For each one read the filing's own label and definition.

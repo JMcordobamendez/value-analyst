@@ -16430,18 +16430,16 @@ note = "the run of a 20-F filer names the US GAAP mapping in its engine"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '''    if company.detail["sources"]["primary"] == _source_of(company).value:
-        return merge(own, theirs)[0]'''
-new = '''    if company.detail["sources"]["primary"] == _source_of(company).value:
-        return own'''
+old = '''    return _merged(company, own, _own_facts(ctx, other), company.detail["sources"]["primary"])[0]'''
+new = '''    return own'''
 tests = ["tests/test_esef_cli.py"]
 note = "the 20-F of a company in two sources is never read: no cross-check, no early years"
 
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '    if company.detail["sources"]["primary"] == _source_of(company).value:'
-new = '    if True:'
+old = '''    if primary != _source_of(company).value:'''
+new = '''    if False:'''
 tests = ["tests/test_esef_cli.py"]
 note = "the primary source chosen with --primary is ignored"
 
@@ -16490,8 +16488,8 @@ note = "a name search shows no ESEF filer"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '        for event in [*detail.get("basis_events", ()), *others.get("basis_events", ())]:'
-new = '        for event in detail.get("basis_events", ()):'
+old = '''                      *relabel_events(mine, theirs, others.get("basis_events", ()))]'''
+new = '''                      ]'''
 tests = ["tests/test_esef_cli.py"]
 note = "the IFRS 16 adoption a 20-F shows before the ESEF years is lost in the analysis"
 
@@ -17006,8 +17004,8 @@ note = "the skill names the not_indexed reason of a candidate and the contract d
 [[mutation]]
 task = "p5-19"
 file = "plugin/skills/value-analyst/SKILL.md"
-old = 'ticker. Do not ask Josemi, the answer is known: give the LEI of the'
-new = 'ticker. Do not ask Josemi, the answer is known: give the ticker of the'
+old = 'use it. Do not ask Josemi, the answer is known: give the LEI of the'
+new = 'use it. Do not ask Josemi, the answer is known: give the ticker of the'
 tests = ["tests/test_skill_esef_claims.py"]
 note = "the skill names the ticker, not the LEI, as the name to use after --sec"
 
@@ -17090,3 +17088,77 @@ old = ', "cross_check.chosen_by"]'
 new = ']'
 tests = ["tests/test_skill_contract.py"]
 note = "the skill quotes the chosen_by of the cross-check and the contract does not list it"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''            company = replace(company, currency=other.currency or company.currency)'''
+new = '''            pass'''
+tests = ["tests/test_esef_cli.py"]
+note = "with the SEC as primary the figures keep the currency of the ESEF report"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''        if detail["sources"]["primary"] == _source_of(company).value:  # the events in the primary's labels'''
+new = '''        if True:  # the events in the primary's labels'''
+tests = ["tests/test_esef_cli.py"]
+note = "the primary is not looked at: the currency of the 20-F is never taken"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/precedence.py"
+old = '''        if (year not in own and year in theirs'''
+new = '''        if (False and year in theirs'''
+tests = ["tests/test_precedence.py", "tests/test_esef_cli.py"]
+note = "a year the ESEF has only as a comparative beats the 20-F's own year of it"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    return merge(own, theirs, None if reports is None else [int(y) for y in reports])'''
+new = '''    return merge(own, theirs)'''
+tests = ["tests/test_esef_cli.py"]
+note = "the own years of the ESEF reports are not passed: a comparative counts as an own year"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''                         if link and link["primary"] != _source_of(company).value else None),'''
+new = '''                         if False else None),'''
+tests = ["tests/test_esef_cli.py"]
+note = "gaps of a company whose primary is the 20-F do not say where the 20-F's gaps are"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''        elif earlier.get("primary"):'''
+new = '''        elif False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "fetching the 20-F again drops the primary chosen before"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/precedence.py"
+old = '''        event.get("period_end"), label.get('''
+new = '''        None, label.get('''
+tests = ["tests/test_precedence.py", "tests/test_esef_cli.py"]
+note = "the basis events of the other source are relabelled by shift, not by their period end"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    refuse_isin_shape(code)  # a mistyped ISIN is no ticker, and needs no SEC contact to say so
+    _sec_ready(ctx)  # a ticker or a name'''
+new = '''    _sec_ready(ctx)  # a ticker or a name'''
+tests = ["tests/test_esef_cli.py"]
+note = "find with a mistyped ISIN asks for the SEC contact first and answers config"
+
+[[mutation]]
+task = "p5-final"
+file = "src/valor/cli.py"
+old = '''    refuse_isin_shape(code)  # a mistyped ISIN is no ticker, and needs no SEC contact to say so
+    wanted = '''
+new = '''    wanted = '''
+tests = ["tests/test_esef_cli.py"]
+note = "fetch with a mistyped ISIN asks for the SEC contact first and answers config"

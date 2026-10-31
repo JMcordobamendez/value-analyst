@@ -31,7 +31,7 @@ reads = []
 errors = ["not_fetched", "stale_data", "ambiguous"]
 
 [commands.gaps]
-reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation"]
+reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation"]
 errors = ["not_fetched", "ambiguous"]
 
 [commands.override]

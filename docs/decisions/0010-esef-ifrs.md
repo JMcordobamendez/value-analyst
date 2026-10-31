@@ -58,7 +58,8 @@ every figure traceable to its fact and document, missing rather than invented?
   loop.
 - **A second fetch keeps what the first was given**: an ESEF company is fetched again by its LEI or by the
   `--ticker` it was given, and keeps its ticker, ISIN and link to the 20-F, compared again with the 20-F
-  as stored (`--sec` fetches the 20-F again). If two stored ESEF companies hold the same ticker, `fetch`
+  as stored (`--sec` fetches the 20-F again, and keeps the primary source unless `--primary` is given;
+  `chosen_by` says it was kept). If two stored ESEF companies hold the same ticker, `fetch`
   by that ticker is `ambiguous` (exit 2) and lists them: fetch it by its LEI. The two sources'
   years are paired by their period end, never by their label (a March year end that one source labels one
   year later).
@@ -67,9 +68,17 @@ every figure traceable to its fact and document, missing rather than invented?
   tags bank elements (e.g. `LoansAndAdvancesToCustomers`) stops as a bank: a known false positive,
   pinned by a test, that needs segment data (phase 3) to tell apart; an SEC filer that tags both `us-gaap`
   and `ifrs-full` is read as US GAAP; the summary of a two-source company is computed again by an ESEF
-  fetch, not by a fetch of its 20-F alone; after `fetch <LEI> --sec <TICKER>` the ticker is shared by
-  the `lei:` company and the `sec:` one, so `accounts` or `metrics` by that ticker answer `ambiguous`
-  (exit 2, clean message) and are asked by the LEI or by `sec:<CIK>` (the company id).
+  fetch, not by a fetch of its 20-F alone; when the `--ticker` of the ESEF company is the SEC ticker,
+  after `fetch <LEI> --sec <TICKER>` the ticker is shared by the `lei:` company and the `sec:` one, so
+  `accounts` or `metrics` by that ticker answer `ambiguous` (exit 2, clean message); when it is another
+  ticker (DGE, but DEO at the SEC), the SEC ticker names the 20-F company alone, with no warning. Either
+  way the analysis is asked by the LEI (`sec:<CIK>` asks for the 20-F alone).
+- **Two sources, one analysis**: the currency of the figures is that of the primary source. A year the
+  primary has only as the comparative of a later report is not its own year: where the other source
+  reports it as its own, that source's figures are taken, and the comparative ones are still compared.
+  The basis events of the other source take the primary's year labels, by period end. With `--primary
+  sec` the analysis reads the 20-F, so `gaps <LEI>` gives `primary_gaps` (`sec:<CIK>`): gaps and
+  overrides are resolved there.
 
 ## Frozen data
 

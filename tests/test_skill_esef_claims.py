@@ -28,8 +28,10 @@ def test_after_sec_the_ticker_is_ambiguous_and_the_lei_is_the_name_to_use(capsys
     code, err = run(capsys, env, "fetch", f"sec:{SEC_CIK:010d}")  # fetch does not
     assert code == 1 and err["error"] == "not_found"
     assert ("After a fetch with `--sec`, the ticker belongs to two stored companies, the ESEF one and its "
-            "20-F: every command after the fetch") in SKILL
-    assert "answers `ambiguous` (exit code 2) when it is given that ticker. Do not ask Josemi" in SKILL
+            "20-F, when the `--ticker` given to the ESEF company is the SEC ticker: every command after "
+            "the fetch") in SKILL
+    assert "answers `ambiguous` (exit code 2) when it is given that ticker." in SKILL
+    assert "Do not ask Josemi, the answer is known: give the LEI of the ESEF company" in SKILL
     assert "give the LEI of the ESEF company, which carries both sources" in SKILL
     assert ("`sec:<CIK>` is no reference for fetch: only the commands that read what is stored take it"
             in SKILL)
@@ -95,3 +97,35 @@ def test_a_register_that_was_not_asked_is_to_be_said_whatever_else_was_found(cap
 
 def test_fx_is_asked_for_every_currency_not_for_a_literal_one():
     assert "`valor fx <CCY>...`" in SKILL and "valor fx USD" not in SKILL
+
+
+def test_a_ticker_other_than_the_sec_one_names_the_20f_alone_and_the_texts_say_so(capsys, env, tmp_path):
+    root = Path(__file__).parent.parent
+    seed_20f(tmp_path)
+    assert run(capsys, env, "fetch", LEI, "--ticker", "EJMX", "--sec", "EJM")[0] == 0
+    code, out = run(capsys, env, "accounts", "EJM", "--years", "3")  # no warning: the 20-F company alone
+    assert code == 0 and out["company_id"] == f"sec:{SEC_CIK:010d}"
+    assert run(capsys, env, "accounts", LEI, "--years", "3")[1]["company_id"] == f"lei:{LEI}"
+    assert ("the SEC ticker names the 20-F company alone and answers without a warning" in SKILL)
+    for name in ("README.md", "docs/decisions/0010-esef-ifrs.md"):
+        text = " ".join((root / name).read_text(encoding="utf-8").split())
+        assert "the SEC ticker names the 20-F company alone" in text, name
+        assert "`--ticker` of an ESEF company is the SEC ticker" in text or \
+            "`--ticker` of the ESEF company is the SEC ticker" in text, name
+
+
+def test_the_skill_sends_the_gaps_of_a_sec_primary_to_the_20f(capsys, env, tmp_path):
+    seed_20f(tmp_path)
+    run(capsys, env, "fetch", LEI, "--sec", "EJM", "--primary", "sec")
+    assert run(capsys, env, "gaps", LEI)[1]["primary_gaps"] == f"sec:{SEC_CIK:010d}"
+    assert ("If the primary source in `cross_check.primary` is the SEC one, the analysis reads the 20-F: "
+            "`primary_gaps` of that answer names its company (`sec:<CIK>`), and the gaps and the "
+            "overrides are resolved there") in SKILL
+    assert "`--sec` fetches the 20-F again and keeps the primary source unless `--primary` is given" in SKILL
+
+
+def test_the_readme_does_not_claim_ifrs_candidates_for_all_four_empty_lines():
+    readme = " ".join((Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8").split())
+    assert "plan 5 gave them IFRS ones" not in readme
+    assert "`other_finance_costs` has none in either standard" in readme
+    assert "`client_funds_obligations` is an extension in both" in readme

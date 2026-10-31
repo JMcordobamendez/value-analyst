@@ -150,8 +150,13 @@ are proved on the frozen data of Task 21. A company outside the SEC whose own st
 or property elements is read as financial and stops the analysis; an industrial with a captive finance arm
 that tags bank elements is a known false positive, with no override. `--primary` needs `--sec` (otherwise
 a usage error, exit 1), and a ticker held by two ESEF companies is `ambiguous` at `fetch`: use the LEI.
-After `fetch <LEI> --sec <TICKER>` the ticker is shared by the ESEF company and its 20-F, so `accounts`
-and `metrics` by that ticker answer `ambiguous` (exit 2): ask by the LEI or by `sec:<CIK>`.
+When the `--ticker` of an ESEF company is the SEC ticker, `fetch <LEI> --sec <TICKER>` makes the ticker
+shared by the ESEF company and its 20-F, so `accounts` and `metrics` by that ticker answer `ambiguous`
+(exit 2). When it is another ticker (DGE for Diageo, DEO at the SEC), the SEC ticker names the 20-F
+company alone and answers without a warning: ask by the LEI, which carries both sources. A second
+`fetch --sec` keeps the primary source chosen before unless `--primary` is given. With `--primary sec`
+the analysis reads the 20-F, so `gaps <LEI>` says in `primary_gaps` where its gaps are (`sec:<CIK>`);
+resolve gaps and overrides there.
 
 ## Not yet (next plans)
 
@@ -202,7 +207,9 @@ never counts as passing a check (`pipeline.py`); the cash roll of the first year
 `not_checked`, for lack of an opening balance.
 
 Known limits of plan 2: the chart has 89 lines (`tests/test_chart_closure.py` says who reads each
-one) and four of them had no US GAAP candidate (plan 5 gave them IFRS ones); the interest cover falls back to
+one) and four of them had no US GAAP candidate (plan 5 gave IFRS candidates to two, `amort_other` and
+`provisions`; `other_finance_costs` has none in either standard, and `client_funds_obligations` is an
+extension in both: an override, plan 7); the interest cover falls back to
 the totals of interest that US GAAP tags (`InterestExpenseNonoperating`, `InterestAndDebtExpense`,
 mark J) and, since plan 5, to the total finance costs of IFRS (`FinanceCosts`, mark J); the per-share ratios are refused
 when the cover share count does not agree with the last annual report (a ratio of 1.4 or more), but

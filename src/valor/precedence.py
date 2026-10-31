@@ -9,6 +9,8 @@ across sources within one year (a balance sheet is never half from each):
 * a year the primary source reports is the primary's; each of its figures is compared with the
   cross-check's figure of the same line, year and period end: the same value within rounding is kept
   (``detail.cross_check`` says so), another value is a conflict with both values and both documents;
+* a year the primary has only as the comparative of a later report is not its own: where the cross-check
+  reports it as its own, the cross-check's figures are taken and the comparative ones still compared;
 * a year only the cross-check reports (a 20-F before the first ESEF report) is the cross-check's, with
   its own source on every figure, when it is in the same currency; in another currency it is left out
   and said, never converted;
@@ -53,9 +55,51 @@ def _relabel(mine: dict[int, set[str]], theirs: dict[int, set[str]]) -> dict[int
     return {year: paired.get(year, year + (shift[0][0] if shift else 0)) for year in theirs}
 
 
-def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[str, Any]]:
-    """(the facts the analysis reads, what was compared and with what result)."""
+def relabel_events(primary: list[Fact], secondary: list[Fact],
+                   events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The basis events of the secondary source with the primary's year labels: by the period end
+    the event carries, else by the shift ``_relabel`` finds. The secondary's own label may be a year
+    off (a year to March), and the analysis reads the primary's labels."""
     mine, theirs = _reported(primary), _reported(secondary)
+    label, label_of = _relabel(mine, theirs), {e: y for y, ends in mine.items() for e in ends}
+    return [{**event, "first_fiscal_year": label_of.get(
+        event.get("period_end"), label.get(event["first_fiscal_year"], event["first_fiscal_year"]))}
+        for event in events]
+
+
+def _from_comparative(f: Fact, twin: Fact, year: int, summary: dict[str, Any]) -> Fact:
+    """A year the primary has only as a comparative and the cross-check as its own: the cross-check's
+    figure (the primary's when the cross-check has none); two values are compared, as ever."""
+    if f.value is not None and twin.value is not None and year not in summary["compared_years"]:
+        summary["compared_years"].append(year)
+    if f.value is not None and twin.value is None:
+        return f
+    if f.value is not None and not same_value(f.value, twin.value):
+        alternatives = [{"source": str(x.source), "document": x.document, "concept": x.concept,
+                         "value": format(x.value, "f")} for x in (f, twin)]
+        summary["conflicts"].append({"line_item": f.line_item, "fiscal_year": year,
+                                     "values": alternatives})
+        return Fact(f.company_id, f.line_item, year, f.period_end, f.source, Status.CONFLICT,
+                    unit=f.unit, period_start=f.period_start, currency=f.currency,
+                    document=f.document, concept=f.concept,
+                    reason=SOURCES_CONFLICT, detail={"alternatives": alternatives})
+    detail = dict(twin.detail)
+    if twin.fiscal_year != year:
+        detail["fiscal_year_in_source"] = twin.fiscal_year
+    if f.value is not None:
+        summary["agreed"] += 1
+        detail["cross_check"] = {"source": str(f.source), "document": f.document, "agrees": True}
+    return Fact(**{**twin.__dict__, "fiscal_year": year, "detail": detail})
+
+
+def merge(primary: list[Fact], secondary: list[Fact], own_years: Iterable[int] | None = None
+          ) -> tuple[list[Fact], dict[str, Any]]:
+    """(the facts the analysis reads, what was compared and with what result). ``own_years``: the
+    years the primary's own reports present (default: every year it has a figure for). A year the
+    primary has only as the comparative of a later report is not its own: where the cross-check
+    reports it as its own, its figures are taken, and the comparative ones are still compared."""
+    mine, theirs = _reported(primary), _reported(secondary)
+    own = set(mine) if own_years is None else set(own_years)
     label = _relabel(mine, theirs)
     clash = {y for y, n in Counter(label.values()).items() if n > 1}  # two cross-check years, one label
     theirs = {label[year]: ends for year, ends in theirs.items() if label[year] not in clash}
@@ -83,6 +127,11 @@ def merge(primary: list[Fact], secondary: list[Fact]) -> tuple[list[Fact], dict[
                 out.append(f)
             continue
         twin = other.get((f.line_item, year))
+        if (year not in own and year in theirs and same_currency and theirs[year] == mine[year]
+                and twin is not None and twin.reason != NO_FILING_FOR_YEAR):
+            out.append(_from_comparative(f, twin, year, summary))  # a comparative-only year
+            taken.add(year)
+            continue
         if year not in theirs or twin is None or twin.reason == NO_FILING_FOR_YEAR:
             out.append(f)
             continue
