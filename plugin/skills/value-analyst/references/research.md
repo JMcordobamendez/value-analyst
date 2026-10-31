@@ -7,8 +7,9 @@ interrogation attacks. Both must hold.
 
 ## 1. Read the filings first
 
-For US filers (SEC) the sources are the 10-K (Items 1, 1A, 7 and the segment note), the auditor's report,
-the proxy statement (DEF 14A) for pay, ownership and related parties, and Form 4 for insider trades.
+This plan analyses US filers (SEC). Their sources are the 10-K (Items 1, 1A, 7 and the segment note), the
+auditor's report, the proxy statement (DEF 14A) for pay, ownership and related parties, and Form 4 for
+insider trades.
 
 For a company outside the US (ESEF/UKSEF) the stored ESEF report is the annual financial report itself:
 the management report, the consolidated statements with their notes and the auditor's report. Cite it by

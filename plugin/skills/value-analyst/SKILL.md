@@ -108,7 +108,8 @@ Each step names the command it runs; the fields and codes written after a comman
      sé».
 
    Then `valor accounts <TICKER> --years 10 --table` to look at what came in. PDF import is a later plan:
-   if the company is in neither register, tell Josemi and stop. In the Ficha's identity table an
+   if `valor find` gave `total` 0 because the company is neither an SEC registrant nor an ESEF
+   filer, tell Josemi and stop. In the Ficha's identity table an
    identifier the company lacks is a bare «—»; a linked ESEF company shows the CIK of its 20-F (only the
    CIK crosses, never an LEI or an ISIN): copy them as the table gives them.
 3. **Resolve the gaps.** `valor gaps <TICKER>`.
