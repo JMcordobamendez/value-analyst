@@ -15246,3 +15246,36 @@ old = '            result.add("interrogation_not_held", f"{p.where}: {p.message}
 new = '            result.add("interrogation_not_held", f"{p.where}: {p.message}")'
 tests = ["tests/test_check_delivery.py"]
 note = "final review m3: interrogation_not_held swallows the code of the rule the note breaks"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs16_leases(g, y):'
+new = '    if False:'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "an IFRS 16 lessee that does not tag its lease principal gets a rent-free FCF"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '               and (g.concept(line, y) or "").startswith("ifrs-full:") for line in _FINANCE_LEASE_LINES)'
+new = '               for line in _FINANCE_LEASE_LINES)'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "a US GAAP finance lessee loses its judged zero (decision 0006)"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '    return any((value := g.v(line, y).value) is not None and value > 0'
+new = '    return any((value := g.v(line, y).value) is not None and value >= 0'
+tests = ["tests/test_metrics_ifrs.py"]
+note = "an IFRS filer with no leases has an unknown FCF"
+
+[[mutation]]
+task = "p5-15"
+file = "src/valor/metrics/capex.py"
+old = '''    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+'''
+new = ''
+tests = ["tests/test_metrics_ifrs.py"]
+note = "the broad IFRS capex element is added to the intangibles again"

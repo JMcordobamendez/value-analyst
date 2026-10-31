@@ -17,7 +17,10 @@ from valor.model import NOT_TAGGED, Flag
 
 FLOOR_SHARE = Decimal("0.5")  # of the depreciation of PP&E
 # Concepts that already hold the capex of the intangibles: adding the separate line would count it twice.
-BROAD_CAPEX = frozenset({"us-gaap:PaymentsToAcquireProductiveAssets"})
+BROAD_CAPEX = frozenset({
+    "us-gaap:PaymentsToAcquireProductiveAssets",
+    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+})
 CAPEX_DOUBLE_COUNT = "capex_ppe_includes_intangibles"
 
 
@@ -112,6 +115,15 @@ def maintenance_capex(g: Grid, y: int) -> Val:
 
 LEASE_PRINCIPAL_NOT_TAGGED = "lease_principal_not_tagged"
 _FINANCE_LEASE_LINES = ("lease_current", "lease_noncurrent")
+# An IFRS 16 lessee pays the principal of ALL its leases in financing activities: a principal it does
+# not tag is unknown, never zero (the FCF would ignore the rent).
+IFRS16_PRINCIPAL_UNKNOWN = "not_tagged_but_ifrs16_lease_liabilities_reported"
+
+
+def _ifrs16_leases(g: Grid, y: int) -> bool:
+    """The year's balance sheet shows IFRS 16 lease liabilities (read from an ifrs-full concept)."""
+    return any((value := g.v(line, y).value) is not None and value > 0
+               and (g.concept(line, y) or "").startswith("ifrs-full:") for line in _FINANCE_LEASE_LINES)
 
 
 def _holds_finance_leases(g: Grid, y: int) -> bool:
@@ -128,7 +140,11 @@ def lease_principal(g: Grid, y: int) -> Val:
     under US GAAP the principal of operating leases is not in financing activities. That reason
     holds only while the balance sheet has no finance leases: with them and no principal tagged,
     the zero is a judgement (J) with the note ``lease_principal_not_tagged``, not a plain ✓
-    (decisions/0006)."""
+    (decisions/0006). An IFRS 16 lessee is not that case: under IFRS 16 every lease's principal is
+    a financing payment, so with lease liabilities and no principal tagged the figure is a gap."""
+    if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _ifrs16_leases(g, y):
+        return missing(f"lease_principal@{y}", f"missing_input:lease_principal_paid@{y}"
+                                               f"({IFRS16_PRINCIPAL_UNKNOWN})")
     out = calc(f"lease_principal@{y}", lambda paid: -paid, g.opt("lease_principal_paid", y))
     if g.v("lease_principal_paid", y).reason == NOT_TAGGED and _holds_finance_leases(g, y):
         return _flagged(out, LEASE_PRINCIPAL_NOT_TAGGED)
