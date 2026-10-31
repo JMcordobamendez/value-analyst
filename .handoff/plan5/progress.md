@@ -16,3 +16,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - Integrated so far on feat/plan5: T15, T13 (+fix), T1-T4 (+fix round 1), T5. Pending small fixes: c1 round 2 (NotJson, SourceRefused, skipped-fact trace), T10 (empty/duplicate/case LEI), T7 (latest date only, deterministic evidence, Assets duplicates).
 - Ruling T7 M2: captive finance arm tagging bank elements stops as bank (spec says continue with J mark) -> recorded in "deja fuera" as a known false positive, pinned by a test; needs segment data (phase 3).
 - Ruling T5 minors (schema basename, English label ranking, duplicate anchors, unrelated malformed XML rejects package): accepted as is, recorded here.
+- T10 re-review APROBADA; note on pre-existing lower-case LEI rows: none can exist (migration 4 adds the columns), accepted.

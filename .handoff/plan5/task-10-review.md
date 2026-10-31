@@ -31,3 +31,18 @@ Las filas 3 y 4 (`ISIN` y minúsculas) mueren con `AttributeError` y no con un `
 - `tools/mutate.py --task p5-10`: 4 KILLED, 0 SURVIVED/BROKEN; `KILLS by assertion 2, by error 2, unknown 0`.
 - Comprobación de unicidad de `old`: 1934 filas, 0 incorrectas (cada `old` aparece exactamente una vez).
 - `git status --short`: limpio al terminar. Borré `/home/user/tmp-rv10`. Suite completa omitida por encargo.
+
+## Re-revisión (head 0cf7565)
+
+Veredicto: **APROBADA**. Los 3 hallazgos anteriores quedan corregidos; 1 observación nueva baja, sin bloqueo.
+
+Verificado:
+- Referencia en blanco: `_code` devuelve `None` para vacío/espacios; `company('')` y `company('  ')` dan `None`; al guardar, `lei=''`/`isin='  '` se almacenan como `None` (prueba y mutación propias).
+- Duplicados: con dos empresas con el mismo LEI o ISIN, `company()` lanza `AmbiguousCompany` con `matches` de 2 (en cualquier capitalización). El `company_id` exacto gana por una primera consulta aparte (`company_id = ? OR cik = ?`, `ORDER BY company_id = ? DESC`), antes de mirar LEI/ISIN; cubierto también el caso company_id frente a CIK igual.
+- Normalización: se recorta y sube a mayúsculas al escribir (`upsert_company`) y al buscar.
+- Sin regresiones SEC: la consulta por company_id/CIK es la anterior sin cambios, el ticker sigue de tercera fase; comprobé `brk b` y CIK `1` en una base real y las pruebas de ticker/AmbiguousCompany del repositorio pasan.
+- Filas de mutación: las 2 reescritas siguen guardando lo mismo (rama ISIN; normalización en la búsqueda) y se añaden 4 más (blanco, ambigüedad, prioridad del id, normalización al escribir). Las 8 mueren por aserción (ya no hay muertes por error).
+
+Observación nueva (baja, no bloquea) — `src/valor/store.py` migración 4 / `company()`: filas antiguas con LEI/ISIN en minúsculas guardadas antes de este cambio NO se encuentran (comprobado: fila con `lei='abc123'` insertada a mano, `company('ABC123')` y `company('abc123')` devuelven `None`). Ningún adaptador actual guarda minúsculas y la migración 4 no las normaliza. Arreglo opcional: comparar `upper(trim(lei))` en la consulta, o añadir un `UPDATE company SET lei=NULLIF(upper(trim(lei)),''), isin=...` al SCHEMA_V4 (las migraciones de Plan 5 aún no se han publicado).
+
+Cifras: `tests/test_store.py tests/test_store_esef.py`: 44 passed (incluye las pruebas de ticker/AmbiguousCompany del store); ruff sin salida; `mutate --task p5-10`: 8 KILLED, `KILLS by assertion 8, by error 0, unknown 0`; comprobación de `old` único: 1938 filas, 0 incorrectas; `git status` limpio; temp root borrado.
