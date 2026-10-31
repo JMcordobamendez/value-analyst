@@ -15563,10 +15563,8 @@ note = "the parent-only dividend per share stands for the dividend per share wit
 [[mutation]]
 task = "p5-3"
 file = "src/valor/esef/report.py"
-old = '''        if (not isinstance(dims, dict) or dims.get("unit") is None
-                or _entity(str(dims.get("entity", "")), namespaces) != lei):'''
-new = '''        if (not isinstance(dims, dict) or "unit" not in dims
-                or _entity(str(dims.get("entity", "")), namespaces) != lei):'''
+old = '''        if dims["unit"] is None:  # a numeric fact always has a unit: never read, never silent'''
+new = '''        if False:  # a numeric fact always has a unit: never read, never silent'''
 tests = ["tests/test_esef_report.py"]
 note = "a fact with a null unit is read as numeric, in the unit called None"
 
@@ -15610,7 +15608,53 @@ note = "a failed page after the first ends the list quietly with the pages read 
 [[mutation]]
 task = "p5-4"
 file = "src/valor/esef/client.py"
-old = '                if number == 0 and "not valid JSON" not in str(exc):'
-new = '                if "not valid JSON" not in str(exc):'
+old = '                if number == 0:'
+new = '                if True:'
 tests = ["tests/test_esef_client.py"]
 note = "a 404 on a later page is read as an entity the register does not know: nothing indexed"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''            unreadable.append(f"{qname}: its unit is null, skipped"[:200])
+'''
+new = '''            pass
+'''
+tests = ["tests/test_esef_report.py"]
+note = "a numeric fact with a null unit is skipped without a trace"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''            unreadable.append("a fact: its dimensions are not an object, skipped")
+'''
+new = '''            pass
+'''
+tests = ["tests/test_esef_report.py"]
+note = "a fact whose dimensions are not an object is skipped without a trace"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '''            except SourceRefused:
+                raise  # stop, never retry: the callers tell it apart from a failure
+'''
+new = ''
+tests = ["tests/test_esef_client.py"]
+note = "a refusal (403/429) on a later page is wrapped in a ClientError and the stop signal is lost"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "            except NotJson as exc:  # unreadable (and evicted from the cache), on any page"
+new = "            except FetchError as exc:  # unreadable (and evicted from the cache), on any page"
+tests = ["tests/test_esef_client.py"]
+note = "a non-JSON first page is not told apart from a 404 and is read as not indexed or propagates raw"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/http.py"
+old = '            raise NotJson(f"{url}: the body is not valid JSON'
+new = '            raise FetchError(f"{url}: the body is not valid JSON'
+tests = ["tests/test_esef_client.py"]
+note = "get_json stops signalling a non-JSON body with its own type"

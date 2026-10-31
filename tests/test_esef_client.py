@@ -18,7 +18,7 @@ from valor.esef.client import (
     choose_reports,
 )
 from valor.esef.report import read_report
-from valor.http import CachedFetcher
+from valor.http import CachedFetcher, NotJson, SourceRefused
 from valor.identifiers import is_isin, is_lei
 
 OTHER_LEI = "529900OTRAENTIDAD094"
@@ -219,3 +219,21 @@ def test_a_200_that_is_not_json_is_an_unreadable_page_and_does_not_stay_cached(t
     site.pages[url] = page([filing_item(date(2025, 12, 31))])
     assert len(client(tmp_path, site).filings(LEI)) == 1  # fetched again, not served from the cache
     assert site.asked.count(url) == 2
+
+
+def test_a_refusal_on_a_later_page_propagates_unchanged_and_a_non_json_page_is_typed(tmp_path):
+    first = URL_FILINGS.format(lei=LEI)
+    body = page([filing_item(date(2025, 12, 31))], "/api/entities/x/filings?page=2")
+
+    def refusing(url, headers):
+        return (200, body) if url == first else (429, b"")
+
+    with pytest.raises(SourceRefused):
+        client(tmp_path / "a", refusing).filings(LEI)
+
+    def html(url, headers):
+        return (200, body) if url == first else (200, b"<html></html>")
+
+    with pytest.raises(ClientError) as caught:
+        client(tmp_path / "b", html).filings(LEI)
+    assert isinstance(caught.value.__cause__, NotJson) and caught.value.code == "esef_unreadable"

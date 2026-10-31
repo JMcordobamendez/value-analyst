@@ -176,6 +176,7 @@ def test_a_fact_whose_dimensions_are_not_an_object_is_skipped_never_an_error(dim
     good = [fact("ifrs-full:Revenue", 10, end, start=start), fact("ifrs-full:Assets", 5, end)]
     report = read_report(_raw(good + [{"value": "1", "dimensions": dimensions}]), filing_id="x")
     assert [f.concept for f in report.facts] == ["ifrs-full:Assets", "ifrs-full:Revenue"]
+    assert report.unreadable == ["a fact: its dimensions are not an object, skipped"]
     with pytest.raises(ReportError) as caught:
         read_report(_raw([{"value": "1", "dimensions": dimensions}]), filing_id="x")
     assert caught.value.code == "no_lei"
@@ -211,7 +212,8 @@ def test_a_fact_with_a_null_unit_is_not_numeric():
     body = _raw([fact("ifrs-full:Assets", 5, end), fact("ifrs-full:Revenue", 10, end, start=start), text])
     report = read_report(body, filing_id="x")
     assert [f.value for f in report.facts if f.concept == "ifrs-full:Revenue"] == [Decimal(10)]
-    assert not any(f.unit == "None" for f in report.facts) and not report.unreadable
+    assert not any(f.unit == "None" for f in report.facts)
+    assert report.unreadable == ["ifrs-full:Revenue: its unit is null, skipped"]
 
 
 @pytest.mark.parametrize("days,annual", [(299, False), (300, True), (400, True), (401, False)])
