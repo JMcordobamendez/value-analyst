@@ -137,11 +137,14 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
         data = json.loads(body)
         namespaces = dict(data["documentInfo"]["namespaces"])
         items = list(data["facts"].values())
+        if not all(isinstance(prefix, str) and isinstance(uri, str) for prefix, uri in namespaces.items()):
+            raise TypeError("a namespace that is not a string")
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise ReportError("not_xbrl_json", f"{filing_id}: not an xBRL-JSON report ({exc})") from exc
     names, extensions = _prefix_map(namespaces)
     entities = Counter(e for item in items if isinstance(item, dict)
-                       for e in [_entity(str(item.get("dimensions", {}).get("entity", "")), namespaces)]
+                       if isinstance(item.get("dimensions"), dict)
+                       for e in [_entity(str(item["dimensions"].get("entity", "")), namespaces)]
                        if e)
     if not entities:
         raise ReportError("no_lei", f"{filing_id}: no fact is reported for an entity identified by LEI")
@@ -152,15 +155,16 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
     unreadable: list[str] = []
     durations: list[date] = []  # the ends of the one-year periods of any numeric fact
     for item in items:
-        dims = item.get("dimensions", {}) if isinstance(item, dict) else {}
-        if "unit" not in dims or _entity(str(dims.get("entity", "")), namespaces) != lei:
+        dims = item.get("dimensions") if isinstance(item, dict) else None
+        if (not isinstance(dims, dict) or dims.get("unit") is None
+                or _entity(str(dims.get("entity", "")), namespaces) != lei):
             continue  # text facts and other entities
         qname = str(dims.get("concept", ""))
         try:
             start, end = _period(str(dims.get("period", "")))
             if start is not None and ANNUAL_FLOOR_DAYS <= (end - start).days + 1 <= ANNUAL_CEIL_DAYS:
                 durations.append(end)
-        except ValueError:
+        except (ValueError, OverflowError):
             pass  # said below, if it is a fact that would have been read
         if set(dims) - PLAIN_DIMENSIONS:
             dimensional += 1
@@ -179,7 +183,7 @@ def read_report(body: bytes, *, filing_id: str) -> EsefReport:
             value = Decimal(str(item["value"]))
             if not value.is_finite():
                 raise ValueError("not a finite number")
-        except (ValueError, KeyError, InvalidOperation) as exc:
+        except (ValueError, KeyError, InvalidOperation, OverflowError) as exc:
             unreadable.append(f"{qname}: {type(exc).__name__}: {exc}"[:200])
             continue
         plain.setdefault((concept, start, end, _unit(str(dims["unit"]), namespaces)), set()).add(value)

@@ -15679,3 +15679,40 @@ old = '{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare",
 new = '{ concept = "DividendsRecognisedAsDistributionsToOwnersOfParentPerShare" },'
 tests = ["tests/test_mapping_ifrs.py"]
 note = "the parent-only dividend per share stands for the dividend per share without the judgement mark"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        if (not isinstance(dims, dict) or dims.get("unit") is None
+                or _entity(str(dims.get("entity", "")), namespaces) != lei):'''
+new = '''        if (not isinstance(dims, dict) or "unit" not in dims
+                or _entity(str(dims.get("entity", "")), namespaces) != lei):'''
+tests = ["tests/test_esef_report.py"]
+note = "a fact with a null unit is read as numeric, in the unit called None"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''                       if isinstance(item.get("dimensions"), dict)
+'''
+new = ''
+tests = ["tests/test_esef_report.py"]
+note = "a fact whose dimensions are not an object crashes the reader"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = '''        if not all(isinstance(prefix, str) and isinstance(uri, str) for prefix, uri in namespaces.items()):
+            raise TypeError("a namespace that is not a string")
+'''
+new = ''
+tests = ["tests/test_esef_report.py"]
+note = "a namespace that is not a string crashes the reader instead of being a report error"
+
+[[mutation]]
+task = "p5-3"
+file = "src/valor/esef/report.py"
+old = "        except (ValueError, KeyError, InvalidOperation, OverflowError) as exc:"
+new = "        except (ValueError, KeyError, InvalidOperation) as exc:"
+tests = ["tests/test_esef_report.py"]
+note = "a period before the calendar overflows instead of being an unreadable fact"
