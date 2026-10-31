@@ -27,12 +27,14 @@ def _table() -> dict:
 def financial_kind(facts: Iterable[RawFact]) -> tuple[str, str] | None:
     """``(kind, evidence)`` when the facts are those of a financial company (bank, insurer,
     real_estate), else None. Only plain facts of the standard taxonomy count; a zero is no evidence.
-    Only the latest balance sheet date among them is read."""
+    Only the latest balance sheet date (that of the latest instant Assets fact, else the
+    latest fact) is read."""
     table = _table()
     facts = [f for f in facts if f.concept.startswith("ifrs-full:")]
     if not facts:
         return None
-    latest = max(f.end for f in facts)
+    dates = [f.end for f in facts if f.concept == "ifrs-full:Assets" and f.start is None]
+    latest = max(dates or [f.end for f in facts])
     facts = [f for f in facts if f.end == latest]
     for kind in ("bank", "insurer"):
         names = {f"ifrs-full:{c}" for c in table[kind]["concepts"]}

@@ -81,3 +81,9 @@ def test_an_industrial_with_a_captive_finance_arm_stops_as_a_bank_today():
     ("ifrs-full:LiabilitiesUnderInsuranceContractsAndReinsuranceContractsIssued", "insurer")])
 def test_the_other_bank_and_insurer_elements_tell_too(concept, kind):
     assert financial_kind([*BASE, f(concept, 5)])[0] == kind
+
+
+def test_a_stray_later_fact_does_not_move_the_balance_sheet_date():
+    stray = f("ifrs-full:DividendsProposed", 1, end=date(2026, 2, 15))
+    found = financial_kind([*BASE, f("ifrs-full:DepositsFromCustomers", 5), stray])
+    assert found == ("bank", "ifrs-full:DepositsFromCustomers tagged at 2025-12-31")
