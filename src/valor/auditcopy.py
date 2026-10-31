@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Any
 
 from valor.notecheck import check_note, note_hash
-from valor.runfile import check_path, load_run, write_json
+from valor.runfile import check_path, load_run, sha256_file, write_json
 
 MANIFEST = "MANIFEST.json"
 FORMAT = "valor-audit-copy/1"
@@ -38,24 +40,45 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _copy_text(entry: dict[str, Any], folder: Path) -> dict[str, Any]:
+def _checked_id(entry: dict[str, Any], seen: set[str]) -> str:
+    """The id a stored text is copied under: one plain file name, never twice (a run edited by hand
+    could name ``../../x``, and the copy writes only inside its own folder)."""
+    ident = entry.get("id")
+    if not isinstance(ident, str) or not ident or ident in (".", "..") or Path(ident).name != ident \
+            or "\\" in ident or ident in seen:
+        raise AuditCopyError("audit_copy_bad_id", f"{ident!r}: a source id is one plain file name and "
+                             "appears once in the run")
+    seen.add(ident)
+    return ident
+
+
+def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str, Any]:
     """The entry with its text copied into ``folder``, after checking it is the text the run recorded."""
+    ident = _checked_id(entry, seen)
     source = Path(str(entry.get("text_path") or ""))
     try:
         data = source.read_bytes()
     except OSError as exc:
-        raise AuditCopyError("audit_copy_source_missing", f"{entry['id']}: its stored text cannot be read "
+        raise AuditCopyError("audit_copy_source_missing", f"{ident}: its stored text cannot be read "
                              f"({exc.strerror or exc}): fetch it again and rerun report-tables") from exc
     if _sha(data) != entry.get("text_sha256"):
-        raise AuditCopyError("audit_copy_source_changed", f"{entry['id']}: the stored text is not the one "
+        raise AuditCopyError("audit_copy_source_changed", f"{ident}: the stored text is not the one "
                              "the run recorded (its hash differs)")
-    target = folder / f"{entry['id']}.txt"
-    target.write_bytes(data)
-    return {**entry, "text_path": str(target)}
+    (folder / f"{ident}.txt").write_bytes(data)
+    return dict(entry)
+
+
+def _pointing_at(run: dict[str, Any], folder: Path) -> dict[str, Any]:
+    """The run with every stored text read from ``folder/sources``."""
+    def point(entry: dict[str, Any]) -> dict[str, Any]:
+        return {**entry, "text_path": str(folder / "sources" / f"{entry['id']}.txt")}
+    return {**run, "documents": [point(d) for d in run.get("documents", [])],
+            "snapshots": [point(s) for s in run.get("snapshots", [])]}
 
 
 def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None) -> dict[str, Any]:
-    """Make the copy in ``out``; the manifest of what is in it."""
+    """Make the copy in ``out``; the manifest of what is in it. It is built in a temporary folder beside
+    ``out`` and renamed at the end: whatever fails, nothing is left where the copy was to go."""
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise AuditCopyError("audit_copy_not_empty", f"{out} exists and is not an empty folder: the copy "
                              "goes in a new one")
@@ -76,31 +99,43 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
     if original.get("note_sha256") != note_hash(text):
         raise AuditCopyError("note_changed_since_check", "the note is not the one check-note checked (its "
                              "hash differs): run check-note again before the interrogation")
-    out.mkdir(parents=True, exist_ok=True)
-    texts = out / "sources"
-    texts.mkdir()
-    copied = {**run,
-              "documents": [_copy_text(d, texts) for d in run.get("documents", [])],
-              "snapshots": [_copy_text(s, texts) for s in run.get("snapshots", [])]}
-    (out / note.name).write_bytes(note.read_bytes())
-    write_json(out / run_path.name, copied)
-    shutil.copyfile(checked, check_path(out / run_path.name))
-    if store is not None:
-        (out / "data").mkdir()
-        with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as source, \
-                sqlite3.connect(out / "data" / "valor.sqlite") as target:
-            source.backup(target)  # a consistent copy, even while valor writes
-    again = check_note(text, copied)
-    if original.get("ok") is True and not again.ok:
-        first = again.findings[0]
-        raise AuditCopyError("audit_copy_check_failed", "the note does not pass check-note in the copy "
-                             f"(line {first.line}: {first.message}): the copy is not what was checked")
-    files = sorted([*(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()), MANIFEST])
-    manifest = {"format": FORMAT, "note": note.name, "run": run_path.name,
-                "check": check_path(out / run_path.name).name, "sources": len(list(texts.iterdir())),
-                "store": "data/valor.sqlite" if store is not None else None,
-                "read_only_commands": f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor <command> ..."
-                if store is not None else None,
-                "files": files}
-    write_json(out / MANIFEST, manifest)
+    if original.get("run_sha256") != sha256_file(run_path):
+        raise AuditCopyError("run_changed_since_check", "the run file is not the one check-note checked "
+                             "the note against (its hash differs): run check-note again")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(dir=out.parent, prefix=f".{out.name}.", suffix=".tmp"))
+    try:
+        texts = work / "sources"
+        texts.mkdir()
+        seen: set[str] = set()
+        for entry in [*run.get("documents", []), *run.get("snapshots", [])]:
+            _copy_text(entry, texts, seen)
+        (work / note.name).write_bytes(note.read_bytes())
+        shutil.copyfile(checked, check_path(work / run_path.name))
+        if store is not None:
+            (work / "data").mkdir()
+            with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as source, \
+                    sqlite3.connect(work / "data" / "valor.sqlite") as target:
+                source.backup(target)  # a consistent copy, even while valor writes
+        write_json(work / run_path.name, _pointing_at(run, work))
+        again = check_note(text, _pointing_at(run, work))
+        if not again.ok:
+            first = again.findings[0]
+            raise AuditCopyError("audit_copy_check_failed", "the note does not pass check-note in the copy "
+                                 f"(line {first.line}: {first.message}): the copy is not what was checked")
+        write_json(work / run_path.name, _pointing_at(run, out))
+        files = sorted([*(str(p.relative_to(work)) for p in work.rglob("*") if p.is_file()), MANIFEST])
+        manifest = {"format": FORMAT, "note": note.name, "run": run_path.name,
+                    "check": check_path(work / run_path.name).name, "sources": len(list(texts.iterdir())),
+                    "store": "data/valor.sqlite" if store is not None else None,
+                    "read_only_commands": f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor <command> ..."
+                    if store is not None else None,
+                    "files": files}
+        write_json(work / MANIFEST, manifest)
+        if out.exists():
+            out.rmdir()  # the empty folder it was asked to fill
+        os.replace(work, out)
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
     return {**manifest, "folder": str(out)}

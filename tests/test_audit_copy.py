@@ -1,7 +1,9 @@
 """``valor audit-copy``: what the auditors of the interrogation get, and nothing else (Task 10)."""
 
+import hashlib
 import json
 
+import pytest
 from run_support import World
 from test_citation_cli import PAGE, QUOTE
 
@@ -139,3 +141,78 @@ def test_a_note_whose_check_failed_is_not_copied(aapl_world, tmp_path, capsys):
     code, out = copy(note, run, tmp_path / "copy", capsys)
     assert code == 1 and out.get("error") == "note_not_checked"
     assert not (tmp_path / "copy").exists()
+
+
+def test_a_run_changed_after_its_check_is_not_copied(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["params"] = {**saved["params"], "changed": True}
+    run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out.get("error") == "run_changed_since_check"
+    assert not (tmp_path / "copy").exists()
+
+
+def test_a_failed_copy_leaves_nothing_where_it_was_to_go(aapl_world, tmp_path, capsys):
+    from pathlib import Path
+
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    stored = Path(json.loads(run.read_text(encoding="utf-8"))["snapshots"][0]["text_path"])
+    good = stored.read_bytes()
+    stored.write_bytes(good + b"x")
+    out = tmp_path / "scratch" / "copy"
+    assert copy(note, run, out, capsys)[1].get("error") == "audit_copy_source_changed"
+    assert not out.exists() and list((tmp_path / "scratch").iterdir()) == []
+    stored.write_bytes(good)
+    missing = tmp_path / "no-such.sqlite"
+    code, made = copy(note, run, out, capsys, "--store", str(missing))
+    assert code == 1 and made.get("error") == "database"
+    assert not out.exists() and list((tmp_path / "scratch").iterdir()) == []
+    assert not missing.exists()  # the store is opened read only: a wrong path creates nothing
+    assert copy(note, run, out, capsys)[0] == 0  # and the same folder can be tried again
+
+
+def test_a_copy_that_does_not_pass_check_note_is_not_left_behind(aapl_world, tmp_path, capsys):
+    import hashlib
+
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    note.write_text(note.read_text(encoding="utf-8") + "Un número sin fuente: 12.345.\n", encoding="utf-8")
+    saved = run.with_name(run.stem + ".check.json")
+    forged = json.loads(saved.read_text(encoding="utf-8"))
+    forged["note_sha256"] = hashlib.sha256(note.read_bytes()).hexdigest()
+    saved.write_text(json.dumps(forged), encoding="utf-8")
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys)[1].get("error") == "audit_copy_check_failed"
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("ident", ["../../evil", "a/b", "..", "", 7])
+def test_a_source_id_that_is_not_a_plain_name_is_refused(aapl_world, tmp_path, capsys, ident):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["snapshots"][0]["id"] = ident
+    run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    sha = hashlib.sha256(run.read_bytes()).hexdigest()
+    check = run.with_name(run.stem + ".check.json")
+    forged = json.loads(check.read_text(encoding="utf-8"))
+    forged["run_sha256"] = sha
+    check.write_text(json.dumps(forged), encoding="utf-8")
+    out = tmp_path / "deep" / "copy"
+    code, made = copy(note, run, out, capsys)
+    assert code == 1 and made.get("error") == "audit_copy_bad_id"
+    assert not out.exists() and not (tmp_path / "evil.txt").exists()
+    assert not (tmp_path.parent / "evil.txt").exists()
+
+
+def test_a_file_or_a_link_into_the_analysis_is_not_a_place_for_the_copy(aapl_world, tmp_path, capsys):
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n")
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    a_file = scratch / "file"
+    a_file.write_text("x")
+    assert copy(note, run, a_file, capsys)[1].get("error") == "audit_copy_not_empty"
+    link = scratch / "link"
+    link.symlink_to(note.parent, target_is_directory=True)
+    code, out = copy(note, run, link / "audit", capsys)
+    assert code == 1 and out.get("error") == "audit_copy_inside_analysis"
+    assert not (note.parent / "audit").exists()

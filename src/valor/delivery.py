@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.citations import CITA, split_cita
-from valor.interrogation import record_path
+from valor.interrogation import RecordError, audited_path, check_record, load_record, record_path
 from valor.judgements import FISHER_POINTS, MANAGEMENT, MARKER, MOAT_SOURCES, VIRTUES, parse
 from valor.notecheck import note_hash
 from valor.pdfpages import check_review, read_review
@@ -129,6 +129,31 @@ def _json(path: Path) -> Any:
         return None
 
 
+# The codes of the record's rules that are the delivery's own: the copy the auditors read.
+OWN_CODES = ("audited_note_missing", "audited_note_changed")
+
+
+def _interrogation_holds(note: Path, text: str, run: dict[str, Any], record_file: Path,
+                         result: Delivery) -> None:
+    """The note as it stands still keeps what the interrogation decided (spec, step 10: «check-note
+    passes on the note as it stands after the interrogation»): the record is checked again against the
+    note, the copy the auditors read and the run, so a withdrawn claim put back or a correction undone
+    after ``valor interrogation`` is seen."""
+    try:
+        record = load_record(record_file)
+    except RecordError as exc:
+        result.add(exc.code, str(exc))
+        return
+    kept = audited_path(note)
+    try:
+        audited = kept.read_bytes().decode("utf-8").replace("\r\n", "\n") if kept.is_file() else None
+    except (OSError, UnicodeDecodeError):
+        audited = ""  # unreadable: its hash will not match the record's
+    _, problems = check_record(record, run, text, audited, record_file.parent)
+    for p in problems:
+        result.add(p.code if p.code in OWN_CODES else "interrogation_not_held", f"{p.where}: {p.message}")
+
+
 def check_delivery(note: Path, run_path: Path, run: dict[str, Any]) -> Delivery:
     """Everything a delivered analysis needs, from what the steps left beside the note."""
     from valor.pdfmap import is_valor_pdf, note_hash_of
@@ -157,6 +182,8 @@ def check_delivery(note: Path, run_path: Path, run: dict[str, Any]) -> Delivery:
     if written and (not record.is_file() or written.get("record_sha256") != sha256_file(record)):
         result.add("interrogation_changed", "section 11 of the run was not written from the record beside "
                                             "the note as it is: run `valor interrogation` again")
+    elif written:
+        _interrogation_holds(note, text, run, record, result)
     pdf = note.with_suffix(".pdf") if note.suffix.lower() == ".md" else note.with_name(note.name + ".pdf")
     if not is_valor_pdf(pdf):
         result.add("pdf_missing", f"{pdf.name} is not there: run render-pdf")
@@ -172,7 +199,6 @@ def check_delivery(note: Path, run_path: Path, run: dict[str, Any]) -> Delivery:
     if not isinstance(verdict, dict) or verdict.get("ok") is not True \
             or verdict.get("pdf_sha256") != hashlib.sha256(data).hexdigest():
         result.add("pdf_not_checked", "check-pdf has not passed on this PDF")
-        return result
     for code, message in check_review(read_review(pdf), data, int(verdict.get("pages") or 0)):
         result.add(code, message)
     return result

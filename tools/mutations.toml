@@ -13282,14 +13282,6 @@ note = "the copy is made over somebody's folder"
 [[mutation]]
 task = "p4-10"
 file = "src/valor/auditcopy.py"
-old = '    return {**entry, "text_path": str(target)}'
-new = '    return dict(entry)'
-tests = ["tests/test_audit_copy.py"]
-note = "the copy reads the original texts"
-
-[[mutation]]
-task = "p4-10"
-file = "src/valor/auditcopy.py"
 old = '    if out.resolve().is_relative_to(note.parent.resolve()):'
 new = '    if False:'
 tests = ["tests/test_audit_copy.py"]
@@ -13302,14 +13294,6 @@ old = '    if original.get("note_sha256") != note_hash(text):'
 new = '    if False:'
 tests = ["tests/test_audit_copy.py"]
 note = "a note edited after its check is copied"
-
-[[mutation]]
-task = "p4-10"
-file = "src/valor/auditcopy.py"
-old = '    if original.get("ok") is True and not again.ok:'
-new = '    if False:'
-tests = ["tests/test_audit_copy.py"]
-note = "a copy that no longer passes check-note"
 
 [[mutation]]
 task = "p4-10"
@@ -13330,26 +13314,10 @@ note = "a note whose check failed is copied"
 [[mutation]]
 task = "p4-11"
 file = "src/valor/pdfpages.py"
-old = '    if sorted(seen) != list(range(1, pages + 1)):'
-new = '    if False:'
-tests = ["tests/test_pdf_pages.py"]
-note = "a review that skips a page passes"
-
-[[mutation]]
-task = "p4-11"
-file = "src/valor/pdfpages.py"
 old = '    if review.get("pdf_sha256") != hashlib.sha256(pdf).hexdigest():'
 new = '    if False:'
 tests = ["tests/test_pdf_pages.py"]
 note = "a review of another print passes"
-
-[[mutation]]
-task = "p4-11"
-file = "src/valor/pdfpages.py"
-old = 'for d in p.get("defects", []) if isinstance(d, dict) and not d.get("fixed_in")]'
-new = 'for d in p.get("defects", []) if False]'
-tests = ["tests/test_pdf_pages.py"]
-note = "an open defect passes"
 
 [[mutation]]
 task = "p4-11"
@@ -14090,3 +14058,235 @@ old = '''`<!--valor:...-->` and `<!--/valor-->` comments'''
 new = '''comments'''
 tests = ["tests/test_skill_template.py"]
 note = "the writing guide forgets the anchor comments"
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "        return {**entry, \"text_path\": str(folder / \"sources\" / f\"{entry['id']}.txt\")}"
+new = "        return entry"
+tests = ["tests/test_audit_copy.py"]
+note = "the copy reads the original texts"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "        if not again.ok:"
+new = "        if False:"
+tests = ["tests/test_audit_copy.py"]
+note = "a copy that no longer passes check-note"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if original.get(\"run_sha256\") != sha256_file(run_path):"
+new = "    if False:"
+tests = ["tests/test_audit_copy.py"]
+note = "a run changed after its check is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    out.parent.mkdir(parents=True, exist_ok=True)\n    work = Path(tempfile.mkdtemp(dir=out.parent, prefix=f\".{out.name}.\", suffix=\".tmp\"))"
+new = "    out.mkdir(parents=True, exist_ok=True)\n    work = Path(tempfile.mkdtemp(dir=out, prefix=f\".{out.name}.\", suffix=\".tmp\"))"
+tests = ["tests/test_audit_copy.py"]
+note = "the copy is built in the final folder"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "        shutil.rmtree(work, ignore_errors=True)\n"
+new = "        pass\n"
+tests = ["tests/test_audit_copy.py"]
+note = "a failed copy is left behind"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "?mode=ro"
+new = "?mode=rwc"
+tests = ["tests/test_audit_copy.py"]
+note = "the store is opened able to create it"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if not isinstance(ident, str) or not ident or ident in (\".\", \"..\") or Path(ident).name != ident \\\n"
+new = "    if not isinstance(ident, str) or not ident or ident in (\".\", \"..\") \\\n"
+tests = ["tests/test_audit_copy.py"]
+note = "an id with a separator is copied"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if out.resolve().is_relative_to(note.parent.resolve()):"
+new = "    if out.is_relative_to(note.parent):"
+tests = ["tests/test_audit_copy.py"]
+note = "a link into the analysis is a place for the copy"
+
+[[mutation]]
+task = "p4-10"
+file = "src/valor/auditcopy.py"
+old = "    if out.exists() and (not out.is_dir() or any(out.iterdir())):"
+new = "    if out.exists() and any(out.iterdir()):"
+tests = ["tests/test_audit_copy.py"]
+note = "a file is a place for the copy"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    wrong = _shape_problem(review)\n    if wrong is not None:"
+new = "    wrong = None\n    if wrong is not None:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a malformed record is read as if it were whole"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "        if type(p.get(\"page\")) is not int:"
+new = "        if not isinstance(p.get(\"page\"), int):"
+tests = ["tests/test_pdf_pages.py"]
+note = "a boolean is a page number"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "        if not isinstance(p.get(\"seen\"), bool):"
+new = "        if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a seen that is not a boolean"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "        if not isinstance(defects, list):"
+new = "        if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "defects that are not a list"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "            if not isinstance(d, dict) or not isinstance(d.get(\"what\"), str) or not d[\"what\"].strip():"
+new = "            if not isinstance(d, dict):"
+tests = ["tests/test_pdf_pages.py"]
+note = "a defect written as text without a what"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "            if fixed is not None and (not isinstance(fixed, str) or not fixed.strip()):"
+new = "            if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a fixed_in that names nothing"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    if missing or twice or beyond:"
+new = "    if missing:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a page listed twice or beyond the PDF"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "                canvas.show_pdf_page(cell, doc, i)"
+new = "                pass"
+tests = ["tests/test_pdf_pages.py"]
+note = "the contact sheet is blank"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "SHEET_COLUMNS = 4"
+new = "SHEET_COLUMNS = 2"
+tests = ["tests/test_pdf_pages.py"]
+note = "the contact sheet has two columns"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    if not report.is_file():"
+new = "    if False:"
+tests = ["tests/test_pdf_pages.py"]
+note = "a missing PDF is said to be no report"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = "    if out.exists() and (not out.is_dir() or any(out.iterdir())):"
+new = "    if out.exists() and any(out.iterdir()):"
+tests = ["tests/test_pdf_pages.py"]
+note = "a file is a place for the pages"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "    _, problems = check_record(record, run, text, audited, record_file.parent)"
+new = "    problems = []"
+tests = ["tests/test_check_delivery.py"]
+note = "the note put back after the interrogation is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        result.add(p.code if p.code in OWN_CODES else \"interrogation_not_held\", f\"{p.where}: {p.message}\")"
+new = "        result.add(\"interrogation_not_held\", f\"{p.where}: {p.message}\")"
+tests = ["tests/test_check_delivery.py"]
+note = "the copy the auditors read has no code of its own"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "    except RecordError as exc:\n        result.add(exc.code, str(exc))\n        return"
+new = "    except RecordError as exc:\n        return"
+tests = ["tests/test_check_delivery.py"]
+note = "a record that cannot be read is delivered"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        result.add(\"pdf_not_checked\", \"check-pdf has not passed on this PDF\")\n"
+new = "        result.add(\"pdf_not_checked\", \"check-pdf has not passed on this PDF\")\n        return result\n"
+tests = ["tests/test_check_delivery.py"]
+note = "a failed check-pdf hides the visual review"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "    if name is None or name[\"ticker\"] != run.get(\"ticker\"):"
+new = "    if name is None:"
+tests = ["tests/test_check_delivery.py"]
+note = "a ticker that is not the run's in the file name"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        if name in bases and name not in pasted:"
+new = "        if name in bases and name not in pasted and name != \"overrides\":"
+tests = ["tests/test_check_delivery.py"]
+note = "the overrides table may be left out"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = "        if key not in keys:"
+new = "        if key not in keys and key != \"fisher.p15\":"
+tests = ["tests/test_check_delivery.py"]
+note = "the last Fisher point may be left out"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    missing = [n for n in wanted if n not in seen]'
+new = '    missing = []'
+tests = ["tests/test_pdf_pages.py"]
+note = "a review that skips a page passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    open_defects = [d for p in review["pages"] for d in p.get("defects", []) if not d.get("fixed_in")]'
+new = '    open_defects = []'
+tests = ["tests/test_pdf_pages.py"]
+note = "an open defect passes"
+

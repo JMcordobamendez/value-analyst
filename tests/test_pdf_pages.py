@@ -86,3 +86,61 @@ def test_a_review_of_every_page_with_its_defects_fixed_passes():
 def test_a_review_that_skips_a_page_or_is_of_another_pdf_is_a_finding(change, code):
     pdf = b"%PDF a print"
     assert [c for c, _ in check_review(review(pdf, 3, **change), pdf, 3)] == [code]
+
+
+def page(n, **extra):
+    return {"page": n, "seen": True, "defects": [], **extra}
+
+
+@pytest.mark.parametrize("pages", [
+    5, "x", [3], [{"page": "1", "seen": True}], [{"page": True, "seen": True}], [{"page": 1.0, "seen": True}],
+    [{"page": 1, "seen": "yes"}], [{"page": 1, "seen": True, "defects": None}],
+    [{"page": 1, "seen": True, "defects": "overlap"}],
+    [{"page": 1, "seen": True, "defects": ["solapado en la tabla"]}],
+    [{"page": 1, "seen": True, "defects": [{"what": "x", "fixed_in": True}]}],
+    [{"page": 1, "seen": True, "defects": [{"what": "x", "fixed_in": ""}]}],
+    [{"page": 1, "seen": True, "defects": [{"fixed_in": "render 2"}]}],
+])
+def test_a_malformed_record_is_its_own_finding_and_never_a_pass(pages):
+    pdf = b"%PDF a print"
+    assert [c for c, _ in check_review(review(pdf, 1, pages=pages), pdf, 1)] == ["review_shape"]
+
+
+def test_a_page_listed_twice_or_beyond_the_pdf_says_so():
+    pdf = b"%PDF a print"
+    ((code, message),) = check_review(review(pdf, 2, pages=[page(1), page(1), page(2), page(3)]), pdf, 2)
+    assert code == "review_pages" and "listed twice [1]" in message and "not in the PDF [3]" in message
+
+
+def test_a_defect_that_names_the_render_that_fixed_it_passes():
+    pdf = b"%PDF a print"
+    fixed = review(pdf, 1, pages=[page(1, defects=[{"what": "solapado", "fixed_in": "impresión 2"}])])
+    assert check_review(fixed, pdf, 1) == []
+
+
+def test_the_contact_sheet_holds_every_page_four_to_a_row(report, tmp_path, capsys):
+    out = tmp_path / "pages"
+    assert main(["pdf-pages", str(report), "--out", str(out)]) == 0
+    count = json.loads(capsys.readouterr().out)["pages"]
+    sheet = pymupdf.Pixmap(str(out / "contact.png"))
+    rows = -(-count // 4)
+    assert (sheet.width, sheet.height) == (round(595 * 4 / 2 * 60 / 72), round(842 * rows / 2 * 60 / 72))
+    cell_w, cell_h = sheet.width // 4, sheet.height // rows
+    for i in range(count):  # every page has left something on its cell of the sheet
+        x, y = (i % 4) * cell_w, (i // 4) * cell_h
+        box = pymupdf.IRect(x, y, x + cell_w, y + cell_h)
+        region = sheet.samples_mv
+        stride = sheet.stride
+        n = sheet.n
+        dark = sum(1 for yy in range(box.y0, box.y1, 3) for xx in range(box.x0, box.x1, 3)
+                   if min(region[yy * stride + xx * n:yy * stride + xx * n + 3]) < 200)
+        assert dark > 20, i
+
+
+def test_a_missing_pdf_is_an_io_error_and_a_file_is_no_folder(report, tmp_path, capsys):
+    assert main(["pdf-pages", str(tmp_path / "no-such.pdf"), "--out", str(tmp_path / "a")]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "io"
+    a_file = tmp_path / "file"
+    a_file.write_text("x")
+    assert main(["pdf-pages", str(report), "--out", str(a_file)]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "pages_not_empty"

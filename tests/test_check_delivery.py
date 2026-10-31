@@ -2,12 +2,13 @@
 must, for this note and this run (Task 12). Each seeded gap is seen to block."""
 
 import json
+import re
 
 import pytest
 from delivery_support import FILING, complete
 
 from valor.cli import main
-from valor.delivery import Delivery, check_template
+from valor.delivery import REQUIRED_JUDGEMENTS, TEMPLATE_TABLES, Delivery, check_template
 from valor.pdfpages import review_path
 
 
@@ -205,3 +206,131 @@ def test_an_external_marker_whose_url_no_snapshot_holds_blocks_delivery(analysis
     assert run_main(["check-note", str(note), str(run)], env={"VALOR_OFFLINE": "1"}) == 0
     found = codes(note, run, capsys)
     assert "external_without_tier" in found and "note_not_checked" not in found
+
+
+def reprint(note, run, pdf):
+    """The steps after an edit of the note, as a session that redoes everything would: render, check,
+    print, check the print, and a review of every page."""
+    import hashlib
+
+    from delivery_support import ENV
+
+    from valor.pdfpages import REVIEW_FORMAT
+
+    for argv in (["render-note", str(note), str(run)], ["check-note", str(note), str(run)],
+                 ["render-pdf", str(note), str(run)], ["check-pdf", str(pdf), str(run)]):
+        assert main(argv, env=ENV) == 0, argv
+    pages = json.loads(pdf.with_name(pdf.stem + ".pdfcheck.json").read_text(encoding="utf-8"))["pages"]
+    review_path(pdf).write_text(json.dumps({
+        "format": REVIEW_FORMAT, "pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
+        "contact_sheet_seen": True, "ok": True,
+        "pages": [{"page": n, "seen": True, "defects": []} for n in range(1, pages + 1)]}), encoding="utf-8")
+
+
+CLAIM = "Apple tiene un foso amplio por su marca."
+
+
+@pytest.fixture
+def withdrawn(analysis, tmp_path, capsys):
+    """The analysis again, but the interrogation withdrew the claim about the moat (it ended «no lo sé»):
+    the claim is out of the note, written in section 10, and the note is printed and reviewed."""
+    from delivery_support import ENV
+    from interrogation_support import backed, question, record
+
+    from valor.interrogation import audited_path, record_path
+
+    note, run, pdf = copied(analysis, tmp_path)
+    audited = audited_path(note).read_text(encoding="utf-8")
+    gone = [question("q1", ["A"], rounds=[backed("no_lo_se", None)],
+                     withdrawn="La cuota de mercado en servicios no la sé.")]
+    record_path(note).write_text(json.dumps(record(audited, gone)), encoding="utf-8")
+    text = note.read_text(encoding="utf-8")
+    assert CLAIM in text
+    note.write_text(text.replace(" " + CLAIM, ""), encoding="utf-8")
+    assert main(["interrogation", str(note), str(run)], env=ENV) == 0
+    stale = re.compile(r"<!-- valor-table:interrogation -->.*?<!-- /valor-table:interrogation -->", re.S)
+    note.write_text(stale.sub("{{valor-table:interrogation}}", note.read_text(encoding="utf-8")),
+                    encoding="utf-8")
+    reprint(note, run, pdf)
+    capsys.readouterr()
+    assert codes(note, run, capsys) == []
+    return note, run, pdf, stale.sub("{{valor-table:interrogation}}", text)
+
+
+def test_a_claim_the_interrogation_withdrew_and_the_session_put_back_is_not_deliverable(
+        withdrawn, capsys):
+    note, run, pdf, text = withdrawn
+    note.write_text(text, encoding="utf-8")  # the claim is back; everything is checked and printed again
+    reprint(note, run, pdf)
+    assert codes(note, run, capsys) == ["interrogation_not_held"]
+
+
+def test_the_copy_the_auditors_read_is_needed_and_must_be_the_one_the_record_names(withdrawn, capsys):
+    from valor.interrogation import audited_path
+
+    note, run, pdf, _ = withdrawn
+    kept = audited_path(note)
+    original = kept.read_text(encoding="utf-8")
+    kept.write_text(original + "\nOtra cosa.\n", encoding="utf-8")
+    assert codes(note, run, capsys) == ["audited_note_changed"]
+    kept.unlink()
+    assert codes(note, run, capsys) == ["audited_note_missing"]
+
+
+def test_every_gap_is_reported_together(analysis, tmp_path, capsys):
+    note, run, pdf = copied(analysis, tmp_path)
+    saved = pdf.with_name(pdf.stem + ".pdfcheck.json")
+    verdict = json.loads(saved.read_text(encoding="utf-8"))
+    saved.write_text(json.dumps({**verdict, "ok": False}), encoding="utf-8")
+    review_path(pdf).unlink()
+    assert codes(note, run, capsys) == ["pdf_not_checked", "review_missing"]
+
+
+def test_a_ticker_that_is_not_the_runs_is_refused(analysis, tmp_path, capsys):
+    import shutil
+
+    for path in analysis.note.parent.iterdir():
+        shutil.copy(path, tmp_path / path.name.replace("(AAPL)", "(MSFT)"))
+    note = tmp_path / analysis.note.name.replace("(AAPL)", "(MSFT)")
+    run = tmp_path / analysis.run.name.replace("(AAPL)", "(MSFT)")
+    assert "file_name" in codes(note, run, capsys)
+
+
+def template_gap(analysis, change):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    return template_codes(change(text), run)
+
+
+@pytest.mark.parametrize("key", REQUIRED_JUDGEMENTS)
+def test_each_judgement_the_template_asks_for_is_asked_for(analysis, key):
+    def drop(text):
+        marker = re.compile(rf"\[juicio: {re.escape(key)}=[^\]]*\]")
+        assert marker.search(text), key
+        return marker.sub("", text, count=1)
+
+    assert template_gap(analysis, drop) == ["judgement_missing"]
+
+
+@pytest.mark.parametrize("name", TEMPLATE_TABLES)
+def test_each_table_the_template_asks_for_is_asked_for(analysis, name):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    run["tables"].setdefault(name, "| x |\n|---|\n| 1 |")  # a run with overrides, say, the golden has none
+    blocks = re.compile(rf"<!-- valor-table:({name}(?:_\d+)?) -->.*?<!-- /valor-table:\1 -->\n?", re.S)
+    text = blocks.sub("", text)
+    result = Delivery()
+    check_template(text, run, result)
+    assert [(f["code"], name in f["message"]) for f in result.findings] == [("table_missing", True)]
+
+
+def test_a_record_that_is_no_record_is_its_own_finding(analysis, tmp_path, capsys):
+    from valor.interrogation import record_path
+    from valor.runfile import sha256_file
+
+    note, run, _ = copied(analysis, tmp_path)
+    record_path(note).write_text('{"format": "other"}', encoding="utf-8")
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["interrogation"]["record_sha256"] = sha256_file(record_path(note))  # as if it were written so
+    run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    assert "interrogation_record" in codes(note, run, capsys)
