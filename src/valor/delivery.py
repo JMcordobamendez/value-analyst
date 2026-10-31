@@ -1,6 +1,6 @@
 """``valor check-delivery``: whether an analysis can be delivered (spec, "The skill", steps 7 to 10, and
 "Report template"). It checks nothing a check already checks; it reads what each step left and says what
-is missing, by ``code``: the twelve sections of the template in order, the tables the template needs, the
+is missing, by ``code``: the twelve sections of the template in order, every table of the run, the
 judgements it needs, no hole of the template left, no table typed by hand, no bare URL, the line «Sin
 precio objetivo ni veredicto: la decisión es tuya», each restating filing cited, each external figure
 with a stored source (else it has no tier), and then the chain of the delivery: ``check.json`` of this
@@ -31,8 +31,6 @@ from valor.template import SECTIONS, sections
 FORMAT = "valor-delivery/1"
 NO_VERDICT = "Sin precio objetivo ni veredicto: la decisión es tuya"
 PLACEHOLDER = "<<"  # how the template marks what the skill has to write
-# The tables the note carries whenever the run has them (the interrogation, always).
-TEMPLATE_TABLES = ("summary_figures", "overrides", "unknowns", "sources")
 # The judgements the template asks for, each with its marker (``judgements.KEYS``).
 REQUIRED_JUDGEMENTS = (*(f"foso.{s}" for s in MOAT_SOURCES), "foso", "foso.confianza", "lynch",
                        *(f"fisher.{p}" for p in FISHER_POINTS), *(f"direccion.{m}" for m in MANAGEMENT),
@@ -83,16 +81,17 @@ def check_template(text: str, run: dict[str, Any], result: Delivery) -> None:
     if [t for t in found if t in SECTIONS] != wanted:
         result.add("section_order", "the sections of the template go in its order, 0 «Resumen» to 11 "
                                     "«Interrogatorio»")
-    pasted = {table_base(name) for _, _, name in table_blocks(text)}
-    bases = {table_base(name) for name in run.get("tables", {})}
-    for name in TEMPLATE_TABLES:
-        if name in bases and name not in pasted:
+    # Every table the run has goes in the note, each part of one the engine cut too: the template puts
+    # each in its section, and a table that cannot be printed well is a report to Josemi, never a cut.
+    tables = run.get("tables", {})
+    pasted = {name for _, _, name in table_blocks(text)}
+    bases = {table_base(name) for name in tables}
+    for name in dict.fromkeys([*run.get("order", []), *tables]):
+        if name in tables and name not in pasted:
             result.add("table_missing", f"the note does not carry the table {name} of the run")
     if "interrogation" not in bases:
         result.add("interrogation_not_written", "the run has no section 11: run `valor interrogation` "
                                                 "on the record of the interrogation")
-    elif "interrogation" not in pasted:
-        result.add("table_missing", "the note does not carry the table interrogation of the run")
     prose = _outside_tables(text)
     keys = {m.key for m in (parse(x[1], x.start(), x.end()) for x in MARKER.finditer(prose))
             if not isinstance(m, str)}

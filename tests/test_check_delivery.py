@@ -8,8 +8,9 @@ import pytest
 from delivery_support import FILING, complete
 
 from valor.cli import main
-from valor.delivery import REQUIRED_JUDGEMENTS, TEMPLATE_TABLES, Delivery, check_template
+from valor.delivery import REQUIRED_JUDGEMENTS, Delivery, check_template
 from valor.pdfpages import review_path
+from valor.report import RUN_ORDER
 
 
 @pytest.fixture(scope="module")
@@ -312,8 +313,8 @@ def test_each_judgement_the_template_asks_for_is_asked_for(analysis, key):
     assert template_gap(analysis, drop) == ["judgement_missing"]
 
 
-@pytest.mark.parametrize("name", TEMPLATE_TABLES)
-def test_each_table_the_template_asks_for_is_asked_for(analysis, name):
+@pytest.mark.parametrize("name", RUN_ORDER)
+def test_each_table_of_the_run_is_asked_for(analysis, name):
     text = analysis.note.read_text(encoding="utf-8")
     run = json.loads(analysis.run.read_text(encoding="utf-8"))
     run["tables"].setdefault(name, "| x |\n|---|\n| 1 |")  # a run with overrides, say, the golden has none
@@ -321,7 +322,8 @@ def test_each_table_the_template_asks_for_is_asked_for(analysis, name):
     text = blocks.sub("", text)
     result = Delivery()
     check_template(text, run, result)
-    assert [(f["code"], name in f["message"]) for f in result.findings] == [("table_missing", True)]
+    found = [(f["code"], name in f["message"]) for f in result.findings]  # one per part of the table
+    assert found and set(found) == {("table_missing", True)}
 
 
 def test_a_record_that_is_no_record_is_its_own_finding(analysis, tmp_path, capsys):
@@ -352,3 +354,32 @@ def test_a_recommendation_or_a_price_target_in_the_note_is_not_deliverable(analy
     "Sin precio objetivo ni veredicto: la decisión es tuya."])
 def test_innocent_uses_of_the_words_are_not_a_verdict(analysis, phrase):
     assert template_gap(analysis, lambda t: t.replace("Datos de la SEC.", phrase, 1)) == []
+
+
+def test_the_core_tables_of_the_run_cannot_be_dropped(analysis, tmp_path, capsys):
+    """Review I-1: a note that drops the accounts, the metrics, Graham and the latest period (to «fix» a
+    table the visual review found too wide, say) and is checked and printed again is not deliverable."""
+    note, run, pdf = copied(analysis, tmp_path)
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    core = sorted({n for n in saved["order"]
+                   if n.split("_")[0] in ("accounts", "metrics", "latest", "graham", "market")})
+    assert core and "accounts_is" in core
+    text = note.read_text(encoding="utf-8")
+    for name in core:
+        text = re.sub(rf"<!-- valor-table:{name} -->.*?<!-- /valor-table:{name} -->\n?", "", text, flags=re.S)
+    assert "accounts_is" not in text
+    note.write_text(text, encoding="utf-8")
+    reprint(note, run, pdf)
+    found = codes(note, run, capsys)
+    assert found and set(found) == {"table_missing"}
+
+
+def test_every_part_of_a_table_the_engine_cut_is_asked_for(analysis):
+    text = analysis.note.read_text(encoding="utf-8")
+    run = json.loads(analysis.run.read_text(encoding="utf-8"))
+    parts = [n for n in run["order"] if n.startswith("unknowns_")]
+    assert parts, run["order"]
+    one = re.compile(rf"<!-- valor-table:{parts[-1]} -->.*?<!-- /valor-table:{parts[-1]} -->\n?", re.S)
+    result = Delivery()
+    check_template(one.sub("", text), run, result)
+    assert [(f["code"], parts[-1] in f["message"]) for f in result.findings] == [("table_missing", True)]

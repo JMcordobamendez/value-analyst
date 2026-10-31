@@ -121,8 +121,11 @@ the full method and «no material effect» add none.
 ### Delivery: the last gate
 
 `valor check-delivery <note> <run>` replaces no check; it reads what the others left and reports what is
-missing, by `code`: the twelve sections in order, the tables the template requires (`summary_figures`,
-`sources`, `unknowns`, `interrogation`, and `overrides` if any), the mandatory judgement keys, no placeholder
+missing, by `code`: the twelve sections in order, **every table of the run** (each part of one the engine
+cut too: the accounts, the metrics, Graham, the latest period, the comparison when the run has peers, and
+`summary_figures`, `sources`, `unknowns`, `interrogation`, `overrides` and `restatements` when the run has
+them; a table that cannot be printed well is reported to Josemi and the analysis is not delivered, never
+cut), the mandatory judgement keys, no placeholder
 left, no hand-written table, no bare URL, the line «Sin precio objetivo ni veredicto: la decisión es tuya»,
 every restating filing cited (when the engine cannot name it, the delivery says «documento no
 identificado» and does not fail), no external URL without a snapshot, `check.json`, the PDF, its

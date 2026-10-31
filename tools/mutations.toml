@@ -14198,8 +14198,8 @@ note = "a ticker that is not the run's in the file name"
 [[mutation]]
 task = "p4-12"
 file = "src/valor/delivery.py"
-old = "        if name in bases and name not in pasted:"
-new = "        if name in bases and name not in pasted and name != \"overrides\":"
+old = "        if name in tables and name not in pasted:"
+new = "        if name in tables and name not in pasted and name != \"overrides\":"
 tests = ["tests/test_check_delivery.py"]
 note = "the overrides table may be left out"
 
@@ -15023,3 +15023,19 @@ old = '                              "forced_question": case.get("forced_questio
 new = '                              "forced_question": None,'
 tests = ["tests/test_eval_interrogation.py"]
 note = 'the expectations do not keep the imposed attack'
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    for name in dict.fromkeys([*run.get("order", []), *tables]):'
+new = '    for name in ("summary_figures", "overrides", "unknowns", "sources", "interrogation"):'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-1: the accounts, the metrics, Graham and the latest period may be dropped from the note"
+
+[[mutation]]
+task = "p4-12"
+file = "src/valor/delivery.py"
+old = '    pasted = {name for _, _, name in table_blocks(text)}'
+new = '    pasted = {table_base(name) for _, _, name in table_blocks(text)} | {n for n in tables if n != table_base(n)}'
+tests = ["tests/test_check_delivery.py"]
+note = "final review I-1: one part of a table the engine cut may be dropped"
