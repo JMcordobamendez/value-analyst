@@ -18,3 +18,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - Ruling T5 minors (schema basename, English label ranking, duplicate anchors, unrelated malformed XML rejects package): accepted as is, recorded here.
 - T10 re-review APROBADA; note on pre-existing lower-case LEI rows: none can exist (migration 4 adds the columns), accepted.
 - T6 fix: gleif.search returns Candidates (list subclass) with .more; Task 14 implementer must surface 'more candidates' in find output when .more is True.
+- T6 re-review APROBADA. Residual: gleif.isins with non-dict attributes -> AttributeError (API never does it), accepted. Task 14 must read Candidates.more right after search, before slicing.

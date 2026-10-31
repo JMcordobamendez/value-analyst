@@ -33,3 +33,27 @@ El código de `src/valor/gleif.py` es idéntico al del plan. Las 7 pruebas del p
 - `mutate.py --task p5-6`: 5 KILLED, `KILLS by assertion 3, by error 2, unknown 0`.
 - Unicidad de `old` en `tools/mutations.toml`: 1935 filas, 0 incorrectas.
 - `git status` limpio al terminar. Raíz temporal `/home/user/tmp-rv6` borrada. Suite completa omitida, por indicación.
+
+# Re-revisión (head 85e894f, diff 40b57ad..85e894f)
+
+Veredicto: APROBADA. 0 críticos, 0 importantes, 2 menores informativos.
+
+## (a) Formas JSON malformadas: arreglado
+- `_record` valida que el registro, `attributes`, `entity`, `legalName` y `legalAddress` sean objetos (gleif.py:48-63). Un elemento sin `attributes` da `KeyError`, que ya se capturaba. `_read` exige `data` como lista o dict, `links` como dict o ausente y `links.next` como texto o nulo. `_records` e `isins` exigen que `data` sea una lista. Todo termina en `GleifError("gleif_unreadable")`.
+- Las pruebas parametrizadas (4 registros y 4 respuestas) comprueban el código `gleif_unreadable` tanto por `by_isin` como por `record` o `isins`.
+- Mutación nueva "dirección como texto": muere por `AttributeError`. Es significativa, porque sin la comprobación escapa exactamente el error que se quería evitar. Aceptable.
+- Menor 1, residual: en `isins` (gleif.py:~129) un elemento con `attributes` que sea texto o una lista aún da `AttributeError` en `.get`. La API real no lo hace. Arreglo: `isinstance(attrs, dict)`.
+
+## (b) `Candidates` (subclase de list con `.more`)
+- `more` sale de `links.next` y la fila "found.more = False" muere por aserción. Significativa. `search(" ")` devuelve `Candidates()` con `more` False (probado).
+- Comprobado con un script: la igualdad con una lista funciona (`== [LeiRecord]`), pero `.more` no entra en la igualdad, así que `Candidates(...) == []` no distingue truncado de completo. El pickle conserva `.more` y la clase. `copy.copy` también. `json.dumps` serializa como una lista, y solo falla por `LeiRecord`, como con una lista normal. Un corte (`c[:1]`) y `c + []` devuelven `list` y pierden `.more`.
+- Menor 2: pérdida de `.more` al trocear o concatenar. Es seguro mientras Task 14 solo lo consuma tal cual, leyendo `.more` justo después de `search`. Si ese consumidor corta la lista (por ejemplo, los 5 primeros) antes de leer `.more`, lo pierde sin error.
+- ¿Mejor una tupla (lista, bool)? Con un solo consumidor, una tupla sería algo más explícita y no tiene esos peligros de corte e igualdad. Pero la subclase mantiene la firma compatible con `list[LeiRecord]` y está probada. No lo exijo; lo dejo anotado para la Task 14: leer `.more` antes de manipular la lista.
+- `by_isin` también devuelve `Candidates` (por `_records`) con `.more` posiblemente True. Es inofensivo, pero no se documenta.
+
+## Cifras de la puerta (vistas por mí)
+- `tests/test_gleif.py`: 17 passed in 0.09s.
+- `ruff`: sin salida (código 0).
+- `mutate.py --task p5-6`: 7 KILLED, `KILLS by assertion 4, by error 3, unknown 0`.
+- Unicidad de `old`: 1937 filas, 0 incorrectas.
+- `git status` limpio. Raíz temporal borrada.
