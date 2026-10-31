@@ -16943,3 +16943,62 @@ old = '        if (stage / "previous.txt").exists():'
 new = '        if False:'
 tests = ["tests/test_capture_esef.py"]
 note = "the previous record is not put back after a failed swap"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"candidates.source", "candidates.lei", '
+new = '"candidates.source", '
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads the LEI of a candidate the contract does not list"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = 'same company files a 20-F, add `--sec <TICKER>`:'
+new = 'same company files a 20-F, add `--cross-check <TICKER>`:'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill passes an option fetch does not have"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"cross_check", "cross_check.summary.conflicts",'
+new = '"cross_check", "cross_check.summary.conflictos",'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract reads a field of the cross-check that fetch does not give"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/references/research.md"
+old = '''the corporate governance and remuneration reports (often separate documents at the national officially
+appointed mechanism:'''
+new = '''the corporate governance and remuneration reports (often separate documents at the national
+register:'''
+tests = ["tests/test_skill_template.py"]
+note = "the research guide no longer sends the skill to the officially appointed mechanism"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''must link it to the LEI, else `isin_not_of_lei`); after that, fetch it again by its LEI or by the
+   `--ticker` it was first given: the ticker, the ISIN and the link to the 20-F are kept'''
+new = '''must link it to the LEI, else `isin_not_of_lei`); never fetch it by a ticker'''
+tests = ["tests/test_skill_contract.py"]
+note = "the skill tells Claude an ESEF company is never fetched again by its ticker"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'optional_reads = ["esef_search", "gleif", "more"]'
+new = 'optional_reads = ["esef_search", "gleif"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill reads the `more` of a find that GLEIF could not complete, and the contract does not list it"
+
+[[mutation]]
+task = "p5-19"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '"note_only", "narrower_than", "not_indexed"]'
+new = '"note_only", "narrower_than"]'
+tests = ["tests/test_skill_contract.py"]
+note = "the skill names the not_indexed reason of a candidate and the contract does not list it"

@@ -9,15 +9,16 @@
 # codes of that entry: a code is looked for in them and nowhere else, so to add a code the engine gains
 # later it is one word in `errors` (or in `codes` below).
 
-version = "2026.2"
+version = "2026.5"
 
 [commands.find]
-reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope"]
+reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope", "candidates.source", "candidates.lei", "candidates.esef_filings", "candidates.reason"]
+optional_reads = ["esef_search", "gleif", "more"]  # a register that could not be asked; GLEIF with more candidates
 errors = ["gleif_unreadable", "esef_unreadable", "esef_foreign_url", "usage", "config", "fetch"]  # no match is `total` 0, not an error
 modules = ["gleif.py", "esef/client.py"]
 
 [commands.fetch]
-reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes"]
+reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes", "reports", "ignored", "cross_check", "cross_check.summary.conflicts", "cross_check.summary.cross_check_years", "cross_check.summary.not_compared"]
 errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url"]
 modules = ["gleif.py", "esef/client.py"]
 
@@ -30,7 +31,7 @@ reads = []
 errors = ["not_fetched", "stale_data", "ambiguous"]
 
 [commands.gaps]
-reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent"]
+reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation"]
 errors = ["not_fetched", "ambiguous"]
 
 [commands.override]
@@ -145,7 +146,7 @@ codes = ["section_missing", "section_order", "table_missing", "judgement_missing
 [vocabulary]
 record = ["audited_note_sha256", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
 run = ["documents.id", "documents.kind", "documents.filed", "documents.text_path", "judgements.overrides", "judgements.basis_readings", "judgements.overrides.company", "read_only_commands"]
-engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where"]
+engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where", "note_only", "narrower_than", "not_indexed"]
 # Words the files of the skill put in code that are not a field or a code of the engine (a one-word span
 # must be an engine word or be listed here, on purpose).
 prose = ["valor", "true", "false", "remove"]

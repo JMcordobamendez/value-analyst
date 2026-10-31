@@ -226,6 +226,21 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
     }.items():
         code, got[name] = ask(data, *argv)
         assert code == 0, (name, got[name])
+    # an ESEF company with its 20-F (Plan 5), invented and frozen offline: the fields of its answers
+    from esef_support import LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed_gleif
+
+    from factories import facts_payload, seed_sec, seed_tickers
+
+    seed_esef_world(data / "cache")
+    seed_gleif(data / "cache")
+    seed_tickers(data / "cache", [(SEC_CIK, "EJM", "Ejemplo Industrial SA")])
+    seed_sec(data / "cache", cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM", sic="2300",
+             facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", sec_20f_rows()), filings=[])
+    for name, argv in {"find (esef)": ("find", LEI),
+                       "fetch (esef)": ("fetch", LEI, "--sec", "EJM", "--ticker", "EJM"),
+                       "gaps (esef)": ("gaps", LEI)}.items():
+        code, got[name] = ask(data, *argv)
+        assert code == 0, (name, got[name])
     text = data / "documents" / "policy.txt"
     text.write_text(POLICY, encoding="utf-8")
     store = Store(data / "valor.sqlite")
@@ -419,3 +434,12 @@ def test_the_plugin_and_its_marketplace_name_the_skill():
     assert "Sin precio objetivo ni veredicto: la decisión es tuya" in (SKILL / "SKILL.md").read_text(
         encoding="utf-8")
     assert FILING  # the frozen filing the delivered note cites
+
+
+def test_the_skill_says_how_an_esef_company_is_fetched_again():
+    """By its LEI or the ``--ticker`` it was first given (Plan 5): the engine keeps what it was given."""
+    prose = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+    assert "never by a ticker" not in prose
+    assert ("fetch it again by its LEI or by the `--ticker` it was first given: the ticker, the ISIN and "
+            "the link to the 20-F are kept") in prose
+    assert prose.count("(an ESEF filer: its LEI or that ticker)") == 2
