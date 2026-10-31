@@ -25,3 +25,13 @@ Sin cambios en ficheros golden. `VALOR_REQUIRE_GOLDEN=1` pasa; el golden de peer
 - mutate `--task p5-16`: KILLS by assertion 5, by error 0, unknown 0 (todas KILLED).
 - Anclajes de mutations.toml: 2041 filas, 0 malas.
 - `git status` limpio tras mutate.
+
+## Ronda de correcciones (revision task-16-review.md)
+
+- F1: `tests/test_identity_table.py` gana pruebas por CLI: SEC como principal en un par enlazado (fuente principal SEC, contraste ESEF con id `lei:`, conflictos), ESEF como principal visto del otro lado, `--years 2` (solo los años de la tabla), empresa IFRS solo SEC (NIIF, sin LEI, una fuente) y empresa US por `report-tables` (US GAAP, CIK, fuente y años; se fija el contenido, no solo la posicion). Para el filtro `NO_FILING_FOR_YEAR` ningun escenario por CLI genera un año de relleno dentro de los años del analisis (el mutante era equivalente por CLI), asi que se fija con una prueba que sustituye `cli._facts`. Filas p5-16 nuevas: primary/own invertido, filtro de años quitado, exclusion de NO_FILING quitada, "Fuente principal" fija, norma fija us-gaap.
+- F2: sin cambios (decision del coordinador: el guion es una ausencia explicita, el plan lo fija).
+- F3: `_identity` toma LEI, ISIN y CIK del par enlazado cuando la empresa no los tiene (el CIK del 20-F en el par `lei:`). Prueba y fila nuevas.
+- F4: tres pruebas de texto exacto y tres filas (`other_currency:`, `conflict:sources`, `conflict:twins`).
+- F5: reconocido: ningun golden fija la salida del informe; cada informe lleva ahora la tabla identity por la decision 2 del plan; ahora la prueba por CLI fija su contenido en US y en IFRS.
+
+Puerta: suite completa 5324 passed in 497.71s (0:08:17); ruff sin salida; mutate --task p5-16: KILLS by assertion 14, by error 0, unknown 0; anclajes 2050 filas, 0 malas; git status limpio.

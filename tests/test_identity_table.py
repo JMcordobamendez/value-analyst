@@ -10,7 +10,7 @@ from esef_support import ISIN, LEI, SEC_CIK, sec_20f_rows, seed_esef_world, seed
 from valor.cli import main
 from valor.report import GAP_TEXT, RUN_ORDER, SOURCE_KIND, identity_tables
 
-from factories import facts_payload, seed_sec, seed_tickers
+from factories import facts_payload, seed_acme, seed_sec, seed_tickers
 
 US = {"standard": "us-gaap", "lei": None, "isin": None, "cik": "0000320193", "source": "sec_xbrl",
       "cross_check": None, "years": {"sec_xbrl": [2019, 2020, 2021]}}
@@ -73,3 +73,94 @@ def test_the_run_of_an_esef_company_carries_its_identity_and_its_reports_as_sour
     assert "informe ESEF" in out["tables"]["sources"]  # its stored reports are citable sources
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert "identity" in saved["tables"] and saved["company_id"] == f"lei:{LEI}"
+
+
+# ---- the engine's own reading of the run: who is primary, which years, which standard ---------------
+
+@pytest.fixture
+def env_conflict(tmp_path):
+    """The same pair, with the 20-F disagreeing on the revenue of 2025."""
+    cache = tmp_path / "data" / "cache"
+    seed_esef_world(cache)
+    seed_gleif(cache)
+    seed_tickers(cache, [(SEC_CIK, "EJM", "Ejemplo Industrial SA")])
+    seed_sec(cache, cik=SEC_CIK, name="Ejemplo Industrial SA", ticker="EJM", sic="2300",
+             facts=facts_payload(SEC_CIK, "Ejemplo Industrial SA", sec_20f_rows(revenue_2025=900)),
+             filings=[])
+    return {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+
+
+def identity_of(capsys, env, *fetch, report=()):
+    assert run(capsys, env, "fetch", *fetch)[0] == 0
+    code, out = run(capsys, env, "report-tables", *report)
+    assert code == 0
+    return out["tables"]["identity"]
+
+
+def test_the_sec_as_primary_is_the_source_and_the_esef_report_is_the_contrast(capsys, env_conflict):
+    text = identity_of(capsys, env_conflict, ISIN, "--sec", "EJM", "--primary", "sec", report=(LEI,))
+    assert "| Fuente principal | SEC (XBRL de los informes anuales) |" in text
+    assert f"| Fuente de contraste | ESEF/UKSEF (filings.xbrl.org), lei:{LEI} |" in text
+    assert "| Contraste | 4 años comparados, 11 cifras iguales, 1 en conflicto |" in text
+    assert "| Años por fuente | SEC (XBRL de los informes anuales): 2020-2025 |" in text
+    assert "| Norma contable | NIIF (IFRS) |" in text
+
+
+def test_the_esef_as_primary_has_the_same_comparison_seen_from_the_other_side(capsys, env_conflict):
+    text = identity_of(capsys, env_conflict, ISIN, "--sec", "EJM", report=(LEI,))
+    assert "| Fuente principal | ESEF/UKSEF (filings.xbrl.org) |" in text
+    assert "| Fuente de contraste | SEC (XBRL de los informes anuales), sec:0000888888 |" in text
+    assert "| Contraste | 4 años comparados, 11 cifras iguales, 1 en conflicto |" in text
+
+
+def test_in_a_linked_pair_the_cik_is_the_one_of_the_20f_not_a_false_gap(capsys, env):
+    text = identity_of(capsys, env, ISIN, "--sec", "EJM", report=(LEI,))
+    assert f"| LEI | {LEI} |" in text and "| CIK | 0000888888 |" in text
+    text = identity_of(capsys, env, ISIN, "--sec", "EJM", "--primary", "sec", report=(LEI,))
+    assert f"| LEI | {LEI} |" in text and f"| ISIN | {ISIN} |" in text and "| CIK | 0000888888 |" in text
+
+
+def test_only_the_years_of_the_table_are_credited_to_their_source(capsys, env):
+    text = identity_of(capsys, env, ISIN, "--sec", "EJM", report=(LEI, "--years", "2"))
+    assert "| Años por fuente | ESEF/UKSEF (filings.xbrl.org): 2024-2025 |" in text
+
+
+def test_a_sec_only_ifrs_company_is_ifrs_with_one_source_and_no_lei(capsys, env):
+    text = identity_of(capsys, env, "EJM", "--years", "10", report=("EJM",))
+    assert "| Norma contable | NIIF (IFRS) |" in text and "| CIK | 0000888888 |" in text
+    assert "| LEI | — |" in text and "| Fuente de contraste | — |" in text
+    assert "| Fuente principal | SEC (XBRL de los informes anuales) |" in text
+    assert "| Años por fuente | SEC (XBRL de los informes anuales): 2020-2025 |" in text
+
+
+def test_a_us_company_shows_us_gaap_its_cik_and_its_one_source(capsys, tmp_path):
+    seed_acme(tmp_path / "data" / "cache", interim=True)
+    env = {"VALOR_DATA_DIR": str(tmp_path / "data"), "VALOR_OFFLINE": "1"}
+    text = identity_of(capsys, env, "ACME", "--years", "10", report=("ACME", "--years", "10"))
+    assert "| Norma contable | US GAAP |" in text and "| CIK | 0000999999 |" in text
+    assert "| Fuente principal | SEC (XBRL de los informes anuales) |" in text
+    assert "| Años por fuente | SEC (XBRL de los informes anuales): 2019-2021 |" in text
+
+
+def test_each_new_reason_says_what_it_is_in_the_words_of_the_note():
+    texts = dict(GAP_TEXT)
+    assert texts["note_only"] == "solo en las notas del informe ESEF: texto sin cifra etiquetada"
+    assert texts["other_currency:"] == "el informe la presenta en otra moneda: no se convierte"
+    assert texts["conflict:sources"] == "el informe ESEF y el 20-F de la SEC dan valores distintos"
+    assert texts["conflict:twins"] == "dos versiones del mismo informe ESEF dan valores distintos"
+
+
+def test_a_padded_year_without_a_report_is_credited_to_no_source(monkeypatch):
+    """A fact standing for «no report that year» is no figure of its source (``NO_FILING_FOR_YEAR``)."""
+    from types import SimpleNamespace as Fact
+
+    import valor.cli as cli
+    from valor.model import NO_FILING_FOR_YEAR, Source
+    from valor.store import Company
+
+    facts = [Fact(reason=None, fiscal_year=2021, source=Source.SEC_XBRL),
+             Fact(reason=NO_FILING_FOR_YEAR, fiscal_year=2020, source=Source.SEC_XBRL),
+             Fact(reason=NO_FILING_FOR_YEAR, fiscal_year=2021, source=Source.ESEF_XBRL)]
+    monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
+    identity = cli._identity(None, Company(company_id="sec:1", name="X"), [2020, 2021])
+    assert identity["years"] == {"sec_xbrl": [2021]}

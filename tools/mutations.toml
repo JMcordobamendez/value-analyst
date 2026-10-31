@@ -16692,3 +16692,77 @@ old = '''    ("note_only", "solo en las notas del informe ESEF: texto sin cifra 
 new = ''
 tests = ["tests/test_identity_table.py"]
 note = "«Lo que no sé» says «sin valor» for a line given only in the notes"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '''        if link["primary"] == own:
+'''
+new = '''        if link["primary"] != own:
+'''
+tests = ["tests/test_identity_table.py"]
+note = "with the SEC as primary the contrast is built as if the ESEF report were the primary"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = 'if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:'
+new = 'if f.reason != NO_FILING_FOR_YEAR:'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha lists years the tables do not show"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = 'if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:'
+new = 'if f.fiscal_year in years:'
+tests = ["tests/test_identity_table.py"]
+note = "a padded year without a report is credited to its source"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '            "source": link["primary"] if link else own,'
+new = '            "source": own,'
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha names the ESEF report as the primary source when the SEC one is"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = 'return {"standard": company.accounting_standard or "us-gaap", **ids,'
+new = 'return {"standard": "us-gaap", **ids,'
+tests = ["tests/test_identity_table.py"]
+note = "an IFRS company is shown as US GAAP"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/cli.py"
+old = '        ids = {key: value or getattr(other, key) for key, value in ids.items()}'
+new = '        pass'
+tests = ["tests/test_identity_table.py"]
+note = "the CIK of the linked 20-F is shown as absent in a linked pair"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '"el informe la presenta en otra moneda: no se convierte"'
+new = '"x"'
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a line given in another currency"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '"el informe ESEF y el 20-F de la SEC dan valores distintos"'
+new = '"x"'
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a conflict between the ESEF report and the 20-F"
+
+[[mutation]]
+task = "p5-16"
+file = "src/valor/report.py"
+old = '"dos versiones del mismo informe ESEF dan valores distintos"'
+new = '"x"'
+tests = ["tests/test_identity_table.py"]
+note = "«Lo que no sé» loses the words for a conflict between two versions of one ESEF report"

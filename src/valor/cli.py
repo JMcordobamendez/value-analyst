@@ -230,17 +230,19 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
         if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:
             by_source.setdefault(str(f.source), set()).add(f.fiscal_year)
     link, own = (company.detail or {}).get("sources"), _source_of(company).value
-    check = None
+    check, ids = None, {"lei": company.lei, "isin": company.isin, "cik": company.cik}
     if link:
         other = _linked(ctx, company)
         assert other is not None
+        # an identifier the company lacks but its linked pair has is not absent (the ESEF filer's CIK)
+        ids = {key: value or getattr(other, key) for key, value in ids.items()}
         mine, theirs = _own_facts(ctx, company), _own_facts(ctx, other)
         if link["primary"] == own:
             check = {**link["cross_check"], "summary": merge(mine, theirs)[1]}
         else:
             check = {"source": own, "company_id": company.company_id, "summary": merge(theirs, mine)[1]}
-    return {"standard": company.accounting_standard or "us-gaap", "lei": company.lei,
-            "isin": company.isin, "cik": company.cik, "source": link["primary"] if link else own,
+    return {"standard": company.accounting_standard or "us-gaap", **ids,
+            "source": link["primary"] if link else own,
             "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()}}
 
 
