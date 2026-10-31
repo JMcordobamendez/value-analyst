@@ -15279,3 +15279,51 @@ old = '''    "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOther
 new = ''
 tests = ["tests/test_metrics_ifrs.py"]
 note = "the broad IFRS capex element is added to the intangibles again"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '        elif same_value(f.value, twin.value):'
+new = '        elif True:'
+tests = ["tests/test_precedence.py"]
+note = "the primary source wins a disagreement silently"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '    same_currency = _currency(primary) == _currency(secondary) or not secondary or not primary'
+new = '    same_currency = True'
+tests = ["tests/test_precedence.py"]
+note = "a cross-check in another currency is mixed into the series"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '            if year in theirs and same_currency and (f.line_item, year) in other:'
+new = '            if False:'
+tests = ["tests/test_precedence.py"]
+note = "the years only the 20-F reports are dropped"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = '        if theirs[year] != mine[year] or not same_currency:'
+new = '        if not same_currency:'
+tests = ["tests/test_precedence.py"]
+note = "two different periods with one label are compared"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    label = _relabel(mine, theirs)"
+new = "    label = {year: year for year in theirs}"
+tests = ["tests/test_precedence.py"]
+note = "a year to March is paired by its label: the same period is never compared and a 20-F year is taken twice"
+
+[[mutation]]
+task = "p5-13"
+file = "src/valor/precedence.py"
+old = "    return {year: paired.get(year, year + (shift[0][0] if shift else 0)) for year in theirs}"
+new = "    return {year: paired.get(year, year) for year in theirs}"
+tests = ["tests/test_precedence.py"]
+note = "a year only the 20-F has keeps the SEC's label, one year off the primary's"

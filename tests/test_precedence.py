@@ -1,0 +1,104 @@
+"""Two sources for one company: the primary's years with every figure cross-checked (a disagreement
+beyond rounding is a conflict with both values), the cross-check's own years when they are in the
+same currency, never a year made of both."""
+
+from decimal import Decimal
+
+from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Source, Status
+from valor.precedence import SOURCES_CONFLICT, merge
+
+
+def fig(line, year, value, source=Source.ESEF_XBRL, *, end=None, currency="EUR", reason=None):
+    status = Status.OFFICIAL if value is not None else Status.MISSING
+    return Fact("lei:X" if source == Source.ESEF_XBRL else "sec:1", line, year, end or f"{year}-12-31",
+                source, status, value=None if value is None else Decimal(value), unit=currency,
+                currency=currency, document=f"{source}-{year}", concept=f"ifrs-full:{line}",
+                reason=reason or (None if value is not None else NOT_TAGGED))
+
+
+def pad(line, year, source=Source.ESEF_XBRL):
+    return fig(line, year, None, source, reason=NO_FILING_FOR_YEAR)
+
+
+ESEF = [pad("revenue", 2019), fig("revenue", 2020, "1000"), fig("revenue", 2021, "1100"),
+        pad("total_assets", 2019), fig("total_assets", 2020, "5000"), fig("total_assets", 2021, "5100")]
+SEC = [fig("revenue", 2019, "900", Source.SEC_XBRL), fig("revenue", 2020, "1000.4", Source.SEC_XBRL),
+       fig("revenue", 2021, "1150", Source.SEC_XBRL), fig("total_assets", 2019, "4900", Source.SEC_XBRL),
+       fig("total_assets", 2020, "5000", Source.SEC_XBRL), fig("total_assets", 2021, "5100", Source.SEC_XBRL)]
+
+
+def by(facts):
+    return {(f.line_item, f.fiscal_year): f for f in facts}
+
+
+def test_the_primary_years_are_cross_checked_line_by_line():
+    merged, summary = merge(ESEF, SEC)
+    m = by(merged)
+    assert m[("revenue", 2020)].source == Source.ESEF_XBRL and m[("revenue", 2020)].value == 1000
+    assert m[("revenue", 2020)].detail["cross_check"] == {"source": "sec_xbrl", "document": "sec_xbrl-2020",
+                                                          "agrees": True}  # 1000.4 rounds to 1000
+    assert summary["compared_years"] == [2020, 2021] and summary["agreed"] == 3
+
+
+def test_a_disagreement_beyond_rounding_is_a_conflict_with_both_values():
+    merged, summary = merge(ESEF, SEC)
+    revenue = by(merged)[("revenue", 2021)]
+    assert (revenue.status, revenue.value, revenue.reason) == (Status.CONFLICT, None, SOURCES_CONFLICT)
+    assert [(a["source"], a["value"]) for a in revenue.detail["alternatives"]] == [
+        ("esef_xbrl", "1100"), ("sec_xbrl", "1150")]
+    assert summary["conflicts"] == [{"line_item": "revenue", "fiscal_year": 2021,
+                                     "values": revenue.detail["alternatives"]}]
+
+
+def test_a_year_only_the_cross_check_reports_is_taken_whole_with_its_own_source():
+    merged, summary = merge(ESEF, SEC)
+    m = by(merged)
+    assert m[("revenue", 2019)].source == Source.SEC_XBRL and m[("revenue", 2019)].value == 900
+    assert m[("total_assets", 2019)].value == 4900
+    assert summary["cross_check_years"] == [2019] and summary["primary_years"] == [2020, 2021]
+
+
+def test_the_cross_check_in_another_currency_is_never_mixed_in():
+    gbp = [fig(f.line_item, f.fiscal_year, f.value, Source.SEC_XBRL, currency="GBP") for f in SEC]
+    merged, summary = merge(ESEF, gbp)
+    m = by(merged)
+    assert m[("revenue", 2019)].reason == NO_FILING_FOR_YEAR  # left out, not converted
+    assert m[("revenue", 2021)].status == Status.OFFICIAL  # not compared across currencies
+    assert {e["why"] for e in summary["not_compared"]} >= {"another currency"}
+
+
+def test_a_year_with_another_period_end_in_each_source_is_not_compared():
+    shifted = [fig(f.line_item, f.fiscal_year, f.value, Source.SEC_XBRL, end=f"{f.fiscal_year}-12-28")
+               for f in SEC]
+    merged, summary = merge(ESEF, shifted)
+    assert by(merged)[("revenue", 2021)].status == Status.OFFICIAL
+    assert {"fiscal_year": 2021, "why": "another period end"} in summary["not_compared"]
+
+
+def test_a_gap_of_the_primary_is_kept_never_filled_from_the_cross_check():
+    esef = [*ESEF, fig("goodwill", 2020, None)]
+    sec = [*SEC, fig("goodwill", 2020, "70", Source.SEC_XBRL)]
+    merged, _ = merge(esef, sec)
+    assert by(merged)[("goodwill", 2020)].reason == NOT_TAGGED
+
+
+def test_without_a_cross_check_the_primary_is_read_as_it_is():
+    merged, summary = merge(ESEF, [])
+    assert merged == ESEF and summary["compared_years"] == [] and summary["cross_check_years"] == []
+
+
+def test_the_years_are_paired_by_their_period_end_not_by_their_label():
+    """A year to March is 2024 in an ESEF report (decision 0002) and may be 2025 at the SEC: the same
+    period is the same year, and a year only the 20-F has takes the primary's label."""
+    esef = [pad("revenue", 2022), fig("revenue", 2023, "1000", end="2024-03-31"),
+            fig("revenue", 2024, "1100", end="2025-03-31")]
+    sec = [fig("revenue", 2023, "900", Source.SEC_XBRL, end="2023-03-31"),
+           fig("revenue", 2024, "1000", Source.SEC_XBRL, end="2024-03-31"),
+           fig("revenue", 2025, "1100", Source.SEC_XBRL, end="2025-03-31")]
+    merged, summary = merge(esef, sec)
+    assert summary["compared_years"] == [2023, 2024] and summary["agreed"] == 2
+    assert summary["not_compared"] == [] and summary["conflicts"] == []
+    early = by(merged)[("revenue", 2022)]
+    assert (early.source, early.value, early.period_end) == (Source.SEC_XBRL, 900, "2023-03-31")
+    assert early.detail["fiscal_year_in_source"] == 2023 and summary["cross_check_years"] == [2022]
+    assert len(merged) == len(esef)
