@@ -22,3 +22,10 @@ Rama feat/plan4-t9, base 9d6784e.
 - p3-10: by assertion 37, by error 4; p3-12: by assertion 78, by error 8; unknown 0.
 - 1625 filas, 0 con `old` distinto de una aparición.
 - Los `.pyc` están versionados en el repositorio: mutate/pytest los modifican; restaurados con `git checkout` antes de la confirmación.
+
+## Ronda de arreglos (rama feat/plan4-t9fix)
+- I-1: cualquier entrada del id de un override no respaldado en la corrida (en vigor, o `removed` con cifras que aún lo llevan) bloquea con `override_not_removed` (el mensaje nombra `valor fetch`); la prueba que fijaba el estado antiguo ahora exige el bloqueo y que pase cuando la entrada ya no está. La fila antigua de p4-9 se re-ancló.
+- I-2: pruebas que ven rechazar `basis_reading_not_removed`, la exclusión de las secciones 10 y 11, `section_10_missing`, repetir la orden (también con un registro más corto: no quedan partes viejas) y `audited_note_missing`.
+- Menores: sin `.lock` si la corrida no existe (se comprueba antes de bloquear); pruebas del contenido de la tabla (juez, razones, corregida, segunda ronda, obligatoria, pruebas sin repetir); `tests/test_template.py`; separador de partes y `tables_inserted` de `render-note`; frases terminadas en `!` y `?`.
+- Aceptado tal como está: marcador `no_lo_se` como rebaja a juicio; «corregida» con la frase vieja movida a la sección 10.
+- Puerta: suite 4710 passed in 303.33s (0:05:03); ruff sin salida; p4-9 (33 filas) KILLS by assertion 28, by error 5, unknown 0; 1644 filas, todas con `old` único; git status limpio.

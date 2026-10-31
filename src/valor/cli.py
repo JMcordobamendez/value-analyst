@@ -1016,6 +1016,8 @@ def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
     kept = audited_path(note)
     audited = _read_text(kept, "the audited note") if kept.exists() else None
+    if not run_path.is_file():
+        load_run(run_path)  # says why, without leaving a lock file behind
     with locked(run_path):  # a `valor snapshot` at the same time must not lose its entry
         run = load_run(run_path)
         finals, problems = check_record(record, run, text, audited, saved.parent)

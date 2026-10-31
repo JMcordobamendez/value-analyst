@@ -587,14 +587,14 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
         if not item or finals[q["id"]][0] != "no_lo_se":
             continue
         listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
-        if any(i.get("effect") != "removed" for i in listed):
+        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
             override = item["kind"] == "override"
             command = "valor override remove" if override else "valor basis-reading remove"
             problems.append(Problem("override_not_removed" if override else "basis_reading_not_removed",
                                     f"questions[{q['id']}]",
                                     f"the interrogation did not support {item['kind']} {item['id']}: run "
-                                    f"`{command} {item['id']}`, fetch and `report-tables --run` again, then "
-                                    "render-note, check-note and this command"))
+                                    f"`{command} {item['id']}`, `valor fetch` and `report-tables --run` "
+                                    "again, then render-note, check-note and this command"))
     return finals, problems
 
 

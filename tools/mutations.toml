@@ -13175,14 +13175,6 @@ note = "a withdrawal that is not in section 10 passes"
 
 [[mutation]]
 task = "p4-9"
-file = "src/valor/interrogation.py"
-old = '        if any(i.get("effect") != "removed" for i in listed):'
-new = '        if False:'
-tests = ["tests/test_interrogation_cli.py"]
-note = "an override the interrogation did not support stays in the run"
-
-[[mutation]]
-task = "p4-9"
 file = "src/valor/notes.py"
 old = 'name for name in run["order"] if name in tables and table_base(name) == match[1]]'
 new = 'name for name in run["order"] if name in tables and name == match[1]]'
@@ -13798,3 +13790,163 @@ old = "                 text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)"
 new = "                 wrap=UNKNOWNS_WRAP)"
 tests = ["tests/test_unknowns.py"]
 note = "the text columns of unknowns are right-aligned"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = '        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry'
+new = '        if False:'
+tests = ["tests/test_interrogation_cli.py"]
+note = "an override the interrogation did not support stays in the run"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry"
+new = "        if any(i.get(\"effect\") != \"removed\" for i in listed):"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a removed override whose figures still carry it passes"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        listed = [i for i in judged[MANDATORY_KINDS[item[\"kind\"]]] if i[\"id\"] == item[\"id\"]]"
+new = "        listed = [i for i in judged[\"overrides\"] if i[\"id\"] == item[\"id\"]]"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a basis reading the interrogation did not support never blocks"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    body = _outside_10_and_11(note)"
+new = "    body = note"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the claim copied into section 10 or 11 counts as still in the note"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "        if unknown is None:"
+new = "        if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a note without section 10 is an internal error"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "    kept = {n: b for n, b in run[\"tables\"].items() if table_base(n) != TABLE}"
+new = "    kept = dict(run[\"tables\"])"
+tests = ["tests/test_interrogation_cli.py"]
+note = "running again duplicates section 11"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = "    audited = _read_text(kept, \"the audited note\") if kept.exists() else None"
+new = "    audited = _read_text(kept, \"the audited note\") if kept.exists() else text"
+tests = ["tests/test_interrogation_cli.py"]
+note = "without the kept copy the note is audited against itself"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/cli.py"
+old = "    if not run_path.is_file():"
+new = "    if False:"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a missing run leaves a lock file behind"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "[f\"Juez: {cell_text(record['judge']['model'])}\"]"
+new = "[]"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the table does not name the judge"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "extra.append(f\"Pregunta {n}, no respaldada: {cell_text(r['reason'])}\")"
+new = "pass"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the reason of a no respaldada is not shown"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "extra.append(f\"Pregunta {n}, corregida: {cell_text(r['change'])}\")"
+new = "pass"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a correction is not shown"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "\" (segunda ronda)\" if len(q[\"rounds\"]) == 2 else \"\""
+new = "\"\""
+tests = ["tests/test_interrogation_cli.py"]
+note = "the second round is not shown"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "            text += f\" (obligatoria: {SHOWN_KIND[q['mandatory']['kind']]} {q['mandatory']['id']})\""
+new = "            pass"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a mandatory question is not marked"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "'; '.join(dict.fromkeys(shown))"
+new = "'; '.join(shown)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the same evidence is listed twice"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/template.py"
+old = "re.sub(r\"[*_`]\", \"\", heading)"
+new = "heading"
+tests = ["tests/test_template.py"]
+note = "a heading with emphasis is not the section"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/template.py"
+old = "if not any(a <= m.start() < b for a, b in inside)]"
+new = "if True]"
+tests = ["tests/test_template.py"]
+note = "a heading inside an engine table is a section"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/template.py"
+old = "text[newline + 1:self.end]"
+new = "text[newline:self.end]"
+tests = ["tests/test_template.py"]
+note = "the body of a section keeps its heading line"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/notes.py"
+old = "\"\\n\\n\".join(tables[name] for name in parts)"
+new = "\"\\n\".join(tables[name] for name in parts)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "the parts of a split table are pasted without a blank line"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/notes.py"
+old = "inserted.extend(parts)"
+new = "inserted.append(match[1])"
+tests = ["tests/test_interrogation_cli.py"]
+note = "render-note reports a split table by its base name"
+
+[[mutation]]
+task = "p4-9"
+file = "src/valor/interrogation.py"
+old = "SENTENCE_END = re.compile(r\"[.!?]\\s+\")"
+new = "SENTENCE_END = re.compile(r\"[.]\\s+\")"
+tests = ["tests/test_interrogation_cli.py"]
+note = "a sentence ends only with a full stop"

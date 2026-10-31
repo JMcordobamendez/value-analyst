@@ -128,7 +128,12 @@ def test_an_override_the_interrogation_did_not_support_must_be_removed_first(aap
     code, out = interrogate(note, run, capsys)
     assert code == 1 and [p["code"] for p in out["problems"]] == ["override_not_removed"]
     assert "valor override remove 1" in out["problems"][0]["message"]
-    saved["judgements"]["overrides"] = [{"id": 1, "effect": "removed"}]  # removed, not fetched yet
+    saved["judgements"]["overrides"] = [{"id": 1, "effect": "removed", "figures": 3}]  # removed, not fetched
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    code, out = interrogate(note, run, capsys)  # the figures still carry it: fetch and report-tables first
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["override_not_removed"]
+    assert "valor fetch" in out["problems"][0]["message"]
+    saved["judgements"]["overrides"] = []  # fetched again: the entry is gone
     run.write_text(json.dumps(saved), encoding="utf-8")
     assert interrogate(note, run, capsys)[0] == 0
 
@@ -260,9 +265,9 @@ def test_a_mandatory_question_that_ends_unknown_leaves_the_body_once_the_run_is_
     note, run = prepared(aapl_world, tmp_path, capsys, questions=asked,
                          note_text=NOTE.replace("no la sé.", "no la sé. Si el foso es amplio."))
     saved = json.loads(run.read_text(encoding="utf-8"))
-    saved["judgements"]["overrides"] = [{"id": 1, "effect": "removed"}]
+    saved["judgements"]["overrides"] = []
     run.write_text(json.dumps(saved), encoding="utf-8")
-    code, out = interrogate(note, run, capsys)  # removed from the run, but the note still says it
+    code, out = interrogate(note, run, capsys)  # gone from the run, but the note still says it
     assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_still_in_note"]
 
 
@@ -331,3 +336,147 @@ def test_an_anchor_the_comparison_cannot_place_is_not_taken_as_gone():
 
     assert _anchor_left("La STRASSE es larga hoy.", "la straße es larga") is False
     assert _anchor_left("La calle es larga hoy.", "la straße es larga") is True
+
+
+def _unsupported(kind, ident=1):
+    no = backed("sostenida", "no_respaldada", reason="El concepto no es esa línea.")
+    return question("m1", ["A" if kind == "override" else "B"], mandatory={"kind": kind, "id": ident},
+                    rounds=[no, no], withdrawn="La línea que daba el juicio.")
+
+
+def test_a_basis_reading_the_interrogation_did_not_support_must_be_removed_first(
+        aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=[_unsupported("basis_reading")],
+                         note_text=NOTE.replace("no la sé.", "no la sé. La línea que daba el juicio."))
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "Apple tiene un foso amplio por su marca.", "Apple tiene una marca conocida."), encoding="utf-8")
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["basis_readings"] = [{"id": 1}]
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["basis_reading_not_removed"]
+    saved["judgements"]["basis_readings"] = []
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 0
+
+
+def test_the_claim_copied_into_section_ten_is_not_still_in_the_note(aapl_world, tmp_path, capsys):
+    # the anchor is in section 10 (and 11 shows it) but gone from the body: the withdrawal is made
+    gone = [question("q1", ["A"], rounds=[backed("no_lo_se", None)], withdrawn="Apple tiene un foso amplio.",
+                     anchor="un foso amplio por su marca")]
+    text = NOTE.replace("no la sé.", "no la sé. Apple tiene un foso amplio.")
+    text = text.replace("Apple tiene un foso amplio por su marca.", "Apple tiene una marca conocida.")
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    audited_path(note).write_text(audited_path(note).read_text(encoding="utf-8").replace(
+        "Apple tiene una marca conocida.", "Apple tiene un foso amplio por su marca."), encoding="utf-8")
+    rec = record(audited_path(note).read_text(encoding="utf-8"), gone)
+    record_path(note).write_text(json.dumps(rec), encoding="utf-8")
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "no la sé. Apple tiene un foso amplio.", "no la sé. Apple tiene un foso amplio por su marca."),
+        encoding="utf-8")
+    gone[0]["withdrawn"] = "Apple tiene un foso amplio por su marca."
+    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"), gone)),
+                                 encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 0
+
+
+def test_a_withdrawal_without_section_ten_is_its_own_problem(aapl_world, tmp_path, capsys):
+    gone = [question("q1", ["A"], rounds=[backed("no_lo_se", None)], withdrawn="Si el foso es amplio.")]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone)
+    note.write_text(note.read_text(encoding="utf-8").replace("## 10. Lo que no sé", "## 10. Otra cosa"),
+                    encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and "section_10_missing" in [p["code"] for p in out["problems"]]
+    assert out["error"] == "interrogation_invalid"
+
+
+def test_running_the_command_again_leaves_one_section_eleven(aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    assert interrogate(note, run, capsys)[0] == 0
+    assert interrogate(note, run, capsys)[0] == 0
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    assert [n for n in saved["tables"] if n.startswith("interrogation")] == ["interrogation"]
+    assert saved["required"].count("interrogation") == 1 and saved["order"].count("interrogation") == 1
+
+
+def test_without_the_kept_copy_of_the_audited_note_nothing_is_written(aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    audited_path(note).unlink()
+    before = run.read_bytes()
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and "audited_note_missing" in [p["code"] for p in out["problems"]]
+    assert run.read_bytes() == before
+
+
+def test_a_missing_run_leaves_no_lock_behind(aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys)
+    ghost = tmp_path / "ghost" / "nope.json"
+    ghost.parent.mkdir()
+    code, out = interrogate(note, ghost, capsys)
+    assert code == 1 and out["error"] == "run_file" and list(ghost.parent.iterdir()) == []
+
+
+def test_the_table_shows_the_judge_the_rounds_the_reasons_and_what_was_asked(aapl_world, tmp_path, capsys):
+    no = backed("sostenida", "no_respaldada", reason="El concepto no es esa línea.")
+    again = backed("corregida", "respaldada", change="Rebajado el foso.")
+    asked = [question("q1", ["A", "B"], rounds=[no, again]),
+             question("o1", ["A"], mandatory={"kind": "override", "id": 1}, rounds=[backed()])]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=asked)
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["overrides"] = [{"id": 1, "effect": "applied"}]
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "Apple tiene un foso amplio por su marca.", "Apple tiene un foso estrecho por su marca."),
+        encoding="utf-8")
+    assert interrogate(note, run, capsys)[0] == 0
+    table = json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
+    assert "- Juez: sonnet" in table
+    assert "- Pregunta 1, no respaldada: El concepto no es esa línea." in table
+    assert "- Pregunta 1, corregida: Rebajado el foso." in table
+    assert "respaldada (segunda ronda) |" in table and "| A (sonnet), B (opus) |" in table
+    assert "(obligatoria: override 1)" in table
+    assert table.count("prueba: valor line.revenue 2023") == 2  # one line per question, repeated proofs once
+
+
+def test_the_evidence_of_a_question_is_listed_once():
+    finals = {"q1": ("sostenida", "respaldada")}
+    twice = backed(evidence=[{"kind": "valor", "ref": "line.revenue", "year": "2023"}] * 2)
+    rec = record(questions=[question("q1", ["A"], rounds=[twice])])
+    (block,) = interrogation_tables(rec, finals).values()
+    assert block.count("valor line.revenue 2023") == 1
+
+
+def test_render_note_pastes_the_parts_of_a_split_table_in_order_apart(aapl_world, tmp_path, capsys):
+    many = [question(f"q{i}", [("A", "B", "C")[i % 3]]) for i in range(30)]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=many)
+    out = interrogate(note, run, capsys)[1]
+    assert main(["render-note", str(note), str(run)], env=ENV) == 0
+    assert len(out["tables"]) > 1
+    assert json.loads(capsys.readouterr().out)["tables_inserted"] == out["tables"]
+    text = note.read_text(encoding="utf-8")
+    cuts = [text.index(f"<!-- valor-table:{name} -->") for name in out["tables"]]
+    assert cuts == sorted(cuts)
+    assert "<!-- /valor-table:interrogation_1 -->\n\n<!-- valor-table:interrogation_2 -->" in text
+
+
+def test_running_again_with_a_shorter_record_drops_the_parts_of_the_longer_one(aapl_world, tmp_path, capsys):
+    many = [question(f"q{i}", [("A", "B", "C")[i % 3]]) for i in range(30)]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=many)
+    assert len(interrogate(note, run, capsys)[1]["tables"]) > 1
+    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"))),
+                                 encoding="utf-8")
+    assert interrogate(note, run, capsys)[1]["tables"] == ["interrogation"]
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    assert [n for n in saved["tables"] if n.startswith("interrogation")] == ["interrogation"]
+    assert [n for n in saved["order"] if n.startswith("interrogation")] == ["interrogation"]
+
+
+def test_a_correction_in_a_sentence_ended_by_a_question_or_exclamation_mark(aapl_world, tmp_path, capsys):
+    base = NOTE.replace("Apple tiene un foso amplio por su marca.",
+                        "¿Hay foso? Apple tiene un foso amplio por su marca. ¡Qué marca!")
+    fixed = [question("q1", ["A"], rounds=[backed("corregida", "respaldada", change="Matizado el foso.")])]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=fixed, note_text=base)
+    text = note.read_text(encoding="utf-8")
+    for neighbour in ("¿Hay foso?", "¡Qué marca!"):
+        note.write_text(text.replace(neighbour, neighbour + " Y más."), encoding="utf-8")
+        assert interrogate(note, run, capsys)[1]["problems"][0]["code"] == "correction_not_made", neighbour
