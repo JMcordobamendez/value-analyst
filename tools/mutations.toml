@@ -15559,3 +15559,91 @@ old = "            if any(_concept(axis, names) == SEPARATE_AXIS"
 new = "            if any(axis == SEPARATE_AXIS"
 tests = ["tests/test_esef_report.py"]
 note = "a parent-only report whose document calls the IFRS taxonomy by another prefix is not told apart"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        group.sort(key=lambda pair: (pair[0].variant, pair[0].date_added, pair[0].filing_id))'
+new = '        group.sort(key=lambda pair: (pair[0].date_added, pair[0].filing_id))'
+tests = ["tests/test_esef_client.py"]
+note = "the latest upload wins over a higher re-submission number"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '                if mine[key] != theirs[key]:'
+new = '                if False:'
+tests = ["tests/test_esef_client.py"]
+note = "twins that disagree on a figure pass as agreeing"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        elif report.kind != CONSOLIDATED:'
+new = '        elif False:'
+tests = ["tests/test_esef_client.py"]
+note = "a parent-only report can be the year's report"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '        if report.lei != lei:'
+new = '        if False:'
+tests = ["tests/test_esef_client.py"]
+note = "another entity's report is taken as the company's"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '    if path.startswith(BASE + "/"):'
+new = '    if path.startswith("https://"):'
+tests = ["tests/test_esef_client.py"]
+note = "a file on another host is fetched as if it were the register's"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = '            following = (data.get("links") or {}).get("next")'
+new = '            following = None'
+tests = ["tests/test_esef_client.py"]
+note = "only the first page of filings is read"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/identifiers.py"
+old = '    return bool(_LEI.fullmatch(text)) and int(_digits(text)) % 97 == 1'
+new = '    return bool(_LEI.fullmatch(text))'
+tests = ["tests/test_esef_client.py"]
+note = "a mistyped LEI passes"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/identifiers.py"
+old = '    return (10 - total % 10) % 10 == int(text[-1])'
+new = '    return True'
+tests = ["tests/test_esef_client.py"]
+note = "a mistyped ISIN passes"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "        group.sort(key=lambda pair: (pair[0].variant, pair[0].date_added, pair[0].filing_id))"
+new = "        group.sort(key=lambda pair: (pair[0].variant, pair[0].filing_id))"
+tests = ["tests/test_esef_client.py"]
+note = "of two filings with the same re-submission number the earlier upload can win"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "        return sorted({e for e in found if e is not None and all(w in e.name.casefold() for w in words)},"
+new = "        return sorted({e for e in found if e is not None},"
+tests = ["tests/test_esef_client.py"]
+note = "a name search lists entities that have only the longest word of the name"
+
+[[mutation]]
+task = "p5-4"
+file = "src/valor/esef/client.py"
+old = "        pattern = longest.replace("
+new = "        pattern = longest or longest.replace("
+tests = ["tests/test_esef_client.py"]
+note = "a % or _ typed in a name is sent as a wildcard"

@@ -80,3 +80,33 @@ def statements(fy: int, *, revenue: int, assets: int, month: int = 12, day: int 
             fact("ifrs-full:CashAndCashEquivalents", total // 10, end),
         ]
     return out + (extra or [])
+
+
+def filing_id(fiscal_end: date, country: str = "ES", variant: int = 0, lei: str = LEI) -> str:
+    return f"{lei}-{fiscal_end.isoformat()}-ESEF-{country}-{variant}"
+
+
+def filing_item(fiscal_end: date, *, country: str = "ES", variant: int = 0, lei: str = LEI,
+                api_period_end: date | None = None, date_added: str | None = None,
+                published: str | None = None, package: bool = True) -> dict:
+    """One filing of ``/api/entities/<LEI>/filings`` (JSON:API), with relative file paths."""
+    fxo = filing_id(fiscal_end, country, variant, lei)
+    folder = f"/{lei}/{fiscal_end.isoformat()}/ESEF/{country}/{variant}"
+    attributes = {
+        "fxo_id": fxo, "period_end": (api_period_end or fiscal_end).isoformat(), "country": country,
+        "date_added": date_added or f"{fiscal_end.year + (fiscal_end.month > 9)}-04-0{variant + 1} 10:00:00",
+        "json_url": f"{folder}/{fxo}.json", "report_url": f"{folder}/reports/ejm-{fiscal_end}.xhtml",
+        "package_url": f"{folder}/ejm-{fiscal_end}.zip" if package else None,
+        "error_count": 0, "warning_count": 1, "inconsistency_count": 0}
+    if published:
+        attributes["published"] = published
+    return {"type": "filing", "id": str(abs(hash(fxo)) % 10**6), "attributes": attributes}
+
+
+def page(items: list[dict], next_url: str | None = None) -> bytes:
+    links = {"self": "x"} | ({"next": next_url} if next_url else {})
+    return json.dumps({"data": items, "links": links, "meta": {"count": len(items)}}).encode()
+
+
+def entity_item(lei: str, name: str) -> dict:
+    return {"type": "entity", "id": "17", "attributes": {"identifier": lei, "name": name}}
