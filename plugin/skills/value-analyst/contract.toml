@@ -166,3 +166,5 @@ engine = ["no_mapping", "single_source", "company", "message", "error", "code", 
 # Words the files of the skill put in code that are not a field or a code of the engine (a one-word span
 # must be an engine word or be listed here, on purpose).
 prose = ["valor", "true", "false", "remove"]
+# Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
+interrogation = ["auditors.model", "change", "reason", "verdict", "judgements", "seen"]

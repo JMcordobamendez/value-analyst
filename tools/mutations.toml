@@ -14058,6 +14058,7 @@ old = '''`<!--valor:...-->` and `<!--/valor-->` comments'''
 new = '''comments'''
 tests = ["tests/test_skill_template.py"]
 note = "the writing guide forgets the anchor comments"
+
 [[mutation]]
 task = "p4-10"
 file = "src/valor/auditcopy.py"
@@ -14290,3 +14291,74 @@ new = '    open_defects = []'
 tests = ["tests/test_pdf_pages.py"]
 note = "an open defect passes"
 
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-opus.md"
+old = 'model: opus'
+new = 'model: sonnet'
+tests = ["tests/test_skill_agents.py"]
+note = "two auditors on one model"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'tools: Read, Grep, Glob'
+new = 'tools: Read, Grep, Glob, Bash'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge can run commands"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'You cannot rule «no lo sé»'
+new = 'You may rule «no lo sé»'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge may say no lo sé"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-fable.md"
+old = '- at most 10 questions, and at most 2 of type `dato`'
+new = '- at most 12 questions, and at most 2 of type `dato`'
+tests = ["tests/test_skill_agents.py"]
+note = "one auditor is told another cap"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = 'note uses it for, in its own context?'
+new = 'note uses it for, or was it cut before a negation?'
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor is told the seeded failure"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-judge.md"
+old = 'Never read outside that folder'
+new = 'Read what you need'
+tests = ["tests/test_skill_agents.py"]
+note = "the judge is not kept to its copy"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-opus.md"
+old = '- You never use `valor find`: it needs the network and reaches outside your copy.'
+new = '- You may use `valor find` to look a company up.'
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor may use valor find"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = "`evals/`, `tools/`, `docs/`, `tests/`, `src/` or `plugin/` folders"
+new = "folders"
+tests = ["tests/test_skill_agents.py"]
+note = "an auditor is not kept out of the repository"
+
+[[mutation]]
+task = "p4-15"
+file = "plugin/skills/value-analyst/references/visual-review.md"
+old = 'Never the figures, never the PDF, and not the stylesheet or the tables, which belong to'
+new = 'Never the figures, never the PDF, and also the stylesheet and the tables, which belong to'
+tests = ["tests/test_skill_agents.py"]
+note = "the review asks the skill to fix what it cannot touch"

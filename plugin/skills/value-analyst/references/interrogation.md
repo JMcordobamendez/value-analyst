@@ -1,0 +1,118 @@
+# The interrogation
+
+Once the note passes `check-note`, three auditors try to break it and you answer them one by one, so that
+nothing stands only because you wrote it. You are the analyst: you never ask and you never judge. The
+engine checks the record you leave (`valor interrogation`); it refuses a record that breaks a rule and
+lists every problem by `code`.
+
+## 1. Freeze what the auditors read
+
+1. Copy the note as it stands to `<note stem>.audited.md` beside it. Every question is anchored to a text
+   of this copy, and the record keeps its SHA-256 (`audited_note_sha256`).
+2. Make a scratch folder of its own, outside the working folder and outside the vault:
+   `SCRATCH=$(mktemp -d)`. In it, one copy of the run per auditor, with the store for the read-only commands:
+   `valor audit-copy "<note>" "<run file>" --out "$SCRATCH/audit-A" --store "<data folder>/valor.sqlite"`
+   (and `audit-B`, `audit-C`; the data folder is `$VALOR_DATA_DIR`, or `~/.local/share/valor`), and one
+   more for the judges, without the store: `valor audit-copy "<note>" "<run file>" --out
+   "$SCRATCH/judge"`. The record of the interrogation stays in the working folder: no auditor and no
+   judge ever sees it. `audit-copy` refuses a folder that is not empty (`audit_copy_not_empty`), one
+   inside the working folder (`audit_copy_inside_analysis`), a note edited since its check
+   (`note_changed_since_check`) and a stored text that changed since the run
+   (`audit_copy_source_changed`): check again, or fetch again and rerun `report-tables`, before going on.
+
+## 2. Ask
+
+Dispatch the three auditor agents **in parallel and blind**: `value-auditor-sonnet` with `audit-A`,
+`value-auditor-opus` with `audit-B`, `value-auditor-fable` with `audit-C`. Give each only the path of its
+folder and, when it is its turn, its mandatory questions. Never give an auditor your reasoning, another
+auditor's questions, the working folder or anything from the vault. Each returns one JSON object: its
+contrary thesis and its questions. Their brief is fixed in the agent files: do not add to it hints about
+what to look for or what you expect. (To run an audit with no web, say in the dispatch that it is
+closed-world.)
+
+Each agent states its model in its file; write that model in `auditors[].model` of the record. If the
+runtime resolves a model name differently, write the model that really ran. The engine only requires
+three different models.
+
+**Mandatory questions.** One for each judgement of the run: the overrides of `judgements.overrides` and
+the readings of `judgements.basis_readings`. Its turn is fixed by its id: override 1 goes to auditor A,
+2 to B, 3 to C, 4 to A again, and so on; reading 1 goes to B, 2 to C, 3 to A. Removing one judgement
+never moves the turn of the others. Each is a question with `"mandatory": {"kind": "override", "id":
+<id>}` (or `"basis_reading"`), asked by that auditor alone, outside its cap.
+
+**Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
+question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
+snapshot`) and cite that id.
+
+**Merging.** Questions of two auditors about the same anchor and the same point become one, with every
+asker in `askers`. Keep the type the first asker gave. A merged question counts against the cap of each
+of its askers: never merge to get around the cap. The engine refuses more than 10 questions of one
+auditor (`too_many_questions`) or more than 2 of type `dato` (`too_many_dato`), without the mandatory ones.
+
+## 3. Answer, one by one
+
+Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason"}`.
+The outcome is one of four, never prose alone:
+
+- `sostenida`: backed by evidence the engine can check: `{"kind": "valor", "ref": "<id>", "year": "<FY>"}`
+  (a figure of the run), `{"kind": "cita", "quote": "<literal>", "source": "<id>", "locator": "<place>"}`
+  (a quotation the engine finds in the stored text), or `{"kind": "command", "argv": ["valor", "<read-only
+  command>", ...], "output": "evidence/<file>.json", "sha256": "<hash of that file>"}` (a read-only
+  command whose JSON answer you saved beside the record);
+- `corregida`: you changed the note (a figure, a wording, a mark, a conclusion); `change` names the
+  change. Make it in the note now;
+- `disputada`: the evidence is real but the judgement admits two readings; `positions` holds
+  `{"nota": "<the note's reading>", "contraria": "<the other>"}` and the claim stays with both side by side;
+- `no_lo_se`: the claim had no evidence; withdraw it or downgrade it to a judgement, and write in the
+  question's `withdrawn` the text that moves to section 10 «Lo que no sé». Write that same text in
+  section 10 of the note: the engine looks for it there (`withdrawn_not_in_section_10`).
+
+Answer on the evidence, not on who asked: give way when the question is right, hold when the evidence
+holds. No digits in any text of the record (`digits_in_text`), not even in a name («ASC 606», «10-K»,
+«FY»): write «la norma de ingresos», «el informe anual», «el último ejercicio», and put the figure in the
+evidence. An anchor has twelve characters at least and is copied from the audited note; a withdrawal
+has four words at least. A «corregida» rewrites the anchored text in the note, and a «no lo sé» takes
+it out of every section but 10 (`correction_not_made`, `withdrawn_still_in_note`).
+
+## 4. Judge, separately
+
+For each answer that is not `no_lo_se`, dispatch a **fresh** `value-judge` agent with the question, your
+answer and its evidence in the prompt, and the path `$SCRATCH/judge`. Nothing else: never the auditor's
+contrary thesis, never the path of the working folder or of an auditor's copy, never what you hope it
+rules. Keep its `verdict` (and `reason`) for the round. The judge runs on Sonnet: `"judge": {"model":
+"sonnet"}` in the record (`judge_model` if it is missing).
+
+- `respaldada`: the round stands.
+- `no_respaldada`: give its reason back to yourself and answer once more (a second round), then a fresh
+  judge rules again. If the second ruling is `no_respaldada` too, the engine makes the claim `no lo sé`:
+  write its `withdrawn` text and move it to section 10. There is no third round.
+- `disputada`: the claim stays disputed with both positions (the engine keeps it so; nobody, the judge
+  included, turns it into «no lo sé»).
+
+Never type the final outcome: the engine computes it from the rounds.
+
+## 5. Record, check, write section 11
+
+Write `<note stem>.interrogation.json`:
+
+    {"format": "valor-interrogation/1", "audited_note_sha256": "<sha256 of the .audited.md>",
+     "judge": {"model": "sonnet"},
+     "auditors": [{"id": "A", "model": "sonnet", "thesis": "..."}, {"id": "B", "model": "opus", ...},
+                  {"id": "C", "model": "fable", ...}],
+     "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "...", "text": "...",
+                    "mandatory": null, "sources": [], "withdrawn": null, "rounds": [...]}]}
+
+`templates/interrogation.example.json` is a complete example. Then:
+
+1. `valor interrogation "<note>" "<run file>"`. Fix every `problems[].code` and run it again. If it answers
+   `override_not_removed` (or `basis_reading_not_removed`), the interrogation did not support that
+   judgement: `valor override remove <id>` (or `valor basis-reading remove <id>`), `valor fetch <TICKER>
+   --years 12`, `valor report-tables <TICKER> ... --run "<run file>"` again (it drops section 11), fix the
+   note where its figures now say `missing:no_mapping`, `render-note`, `check-note`, and
+   `valor interrogation` once more.
+2. Fill the holes «tras el interrogatorio» of the note (`{{valor-table:interrogation}}` alone on its line
+   in section 11, the theses, the verdicts of the overrides, the withdrawals in section 10), then `valor
+   render-note` and `valor check-note`: the note is final only when check-note passes on it as it stands
+   now.
+3. In the summary, one line per auditor's contrary thesis, in your words, and in the Ficha the verdict of
+   each override.
