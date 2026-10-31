@@ -2,7 +2,8 @@
 nulls left out, repeats collapsed or kept as a conflict, the true fiscal end and its label, and the
 parent-only or untagged report told apart from the consolidated one."""
 
-from datetime import date
+import json
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -162,3 +163,64 @@ def test_the_separate_member_is_read_by_namespace_whatever_the_prefix():
     body = xbrl_json([fact("ifrs:Revenue", 10, end, start=start, **separate),
                       fact("ifrs:Assets", 5, end, **separate)], namespaces)
     assert read_report(body, filing_id="x").kind == PARENT_ONLY
+
+
+def _raw(facts, namespaces=None):
+    return json.dumps({"documentInfo": {"namespaces": NAMESPACES if namespaces is None else namespaces},
+                       "facts": {f"f-{i}": f for i, f in enumerate(facts, start=1)}}).encode()
+
+
+@pytest.mark.parametrize("dimensions", [[1], None, "text", 5])
+def test_a_fact_whose_dimensions_are_not_an_object_is_skipped_never_an_error(dimensions):
+    start, end = year(2025)
+    good = [fact("ifrs-full:Revenue", 10, end, start=start), fact("ifrs-full:Assets", 5, end)]
+    report = read_report(_raw(good + [{"value": "1", "dimensions": dimensions}]), filing_id="x")
+    assert [f.concept for f in report.facts] == ["ifrs-full:Assets", "ifrs-full:Revenue"]
+    with pytest.raises(ReportError) as caught:
+        read_report(_raw([{"value": "1", "dimensions": dimensions}]), filing_id="x")
+    assert caught.value.code == "no_lei"
+
+
+@pytest.mark.parametrize("value", [5, None, ["x"]])
+def test_a_namespace_that_is_not_a_string_is_a_report_error(value):
+    start, end = year(2025)
+    body = _raw([fact("ifrs-full:Revenue", 10, end, start=start)], {**NAMESPACES, "ifrs-full": value})
+    with pytest.raises(ReportError) as caught:
+        read_report(body, filing_id="x")
+    assert caught.value.code == "not_xbrl_json"
+
+
+def test_a_period_before_the_calendar_is_unreadable_never_an_overflow():
+    start, end = year(2025)
+    odd = fact("ifrs-full:Revenue", 7, end, start=start)
+    odd["dimensions"]["period"] = "0001-01-01T00:00:00"
+    report = read_report(_raw([fact("ifrs-full:Revenue", 10, end, start=start), odd]), filing_id="x")
+    assert [f.value for f in report.facts] == [Decimal(10)]
+    assert len(report.unreadable) == 1 and "OverflowError" in report.unreadable[0]
+    only = fact("ifrs-full:Assets", 1, end)
+    only["dimensions"]["period"] = "0001-01-01T00:00:00"
+    with pytest.raises(ReportError) as caught:
+        read_report(_raw([only]), filing_id="x")
+    assert caught.value.code == "no_annual_period"
+
+
+def test_a_fact_with_a_null_unit_is_not_numeric():
+    start, end = year(2025)
+    text = fact("ifrs-full:Revenue", "hello", end, start=start)
+    text["dimensions"]["unit"] = None
+    body = _raw([fact("ifrs-full:Assets", 5, end), fact("ifrs-full:Revenue", 10, end, start=start), text])
+    report = read_report(body, filing_id="x")
+    assert [f.value for f in report.facts if f.concept == "ifrs-full:Revenue"] == [Decimal(10)]
+    assert not any(f.unit == "None" for f in report.facts) and not report.unreadable
+
+
+@pytest.mark.parametrize("days,annual", [(299, False), (300, True), (400, True), (401, False)])
+def test_the_annual_window_is_300_to_400_days_inclusive(days, annual):
+    end = date(2025, 12, 31)
+    body = xbrl_json([fact("ifrs-full:Revenue", 1, end, start=end - timedelta(days=days - 1))])
+    if annual:
+        assert read_report(body, filing_id="x").fiscal_end == end
+    else:
+        with pytest.raises(ReportError) as caught:
+            read_report(body, filing_id="x")
+        assert caught.value.code == "no_annual_period"
