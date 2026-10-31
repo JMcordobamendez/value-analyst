@@ -940,7 +940,7 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
                              "graham": graham_table(graham)}
     built.update(restatements_tables(accounts))
     built.update(overrides_tables(overrides))
-    built.update(unknowns_tables(analysis, accounts))
+    built.update(unknowns_tables(analysis, accounts, graham, latest))
     if comparison is not None:
         built.update(compare_tables(comparison))
     rank = {base: i for i, base in enumerate(TABLE_ORDER)}
@@ -1015,14 +1015,18 @@ def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
 # printed beside it, so nothing is lost when the text is general.
 GAP_TEXT = (
     ("insufficient_history", "historia insuficiente: no hay años bastantes para calcularla"),
+    ("missing_input:price", "falta el precio: sin cotización guardada o sin tipo de cambio para convertirla"),
     ("missing_input:", "falta una cifra de la que se calcula"),
     ("denominator<=0", "denominador nulo o negativo: no significativa"),
     ("no_mapping", "un concepto del informe sin mapear a la línea"),
     ("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas"),
     ("filing_missing", "falta el informe de ese año en mitad de la serie"),
     ("per_share_refused:", "por acción, rechazada: el recuento de acciones no casa con el informe"),
-    ("quote_", "sin cotización confirmada por dos fuentes"),
-    ("ltm_", "los doce meses no salen en la misma base"),
+    ("quote_not_stored", "sin cotización guardada: `valor quote` la guarda"),
+    ("quote_", "la cotización guardada no sirve: le falta la moneda o la fecha"),
+    ("fx_unavailable", "sin tipo de cambio guardado para esa fecha"),
+    ("ltm_needs:", "falta una línea para los doce meses: el informe intermedio no la trae"),
+    ("ltm_basis_differs:", "los doce meses no salen en la misma base"),
     ("input_not_meaningful:", "una cifra de la que se calcula no es significativa"),
     ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
 )
@@ -1056,18 +1060,26 @@ def _explained(code: str, texts: tuple[tuple[str, str], ...]) -> str | None:
     return next((text for prefix, text in texts if code.startswith(prefix)), None)
 
 
-def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any]) -> dict[str, str]:
-    """Every figure of the accounts and the metrics that has no value for a reason other than a plain
-    absence, and every note of judgement on a figure that has one, grouped by figure and explanation
-    with the years they touch. It is what the engine does not know or decided by rule; the note adds
-    below it what the analysis does not know. Nothing if there is nothing to say."""
+COVERED_TEXT = "criterio cubierto, no superado: cumple en los años que hay y el criterio pide más"
+STABILITY_PARTS = (("stdev", "desviación típica"), ("min", "mínimo"), ("max", "máximo"))
+LEFT_OUT_YEAR = re.compile(r"^left_out:(\d{4})$")
+
+
+def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: dict[str, Any] | None = None,
+                    latest: dict[str, Any] | None = None) -> dict[str, str]:
+    """Every figure of the report the engine could not give or gave by a rule it applied for the
+    reader: the accounts and the metrics, the stability, the price-dependent ratios, the criteria of
+    Graham (unknown or only covered) and the latest period. A figure without a value for a reason other
+    than a plain absence, and every note of judgement on a figure that has one, grouped by figure and
+    explanation with the years they touch. It is what the engine does not know or decided by rule; the
+    note adds below it what the analysis does not know. Nothing if there is nothing to say."""
     found: dict[tuple[str, str], dict[str, Any]] = {}
 
     def add(label: str, key: str | None, code: str, text: str) -> None:
         entry = found.setdefault((label, text), {"years": [], "codes": []})
         if key is not None and key not in entry["years"]:
             entry["years"].append(key)
-        family = code.split(":")[0].split("@")[0]  # the kind of reason: its years are in their column
+        family = code.split(":")[0].split("@")[0].split("(")[0]  # the kind of reason; years: own column
         if family not in entry["codes"]:
             entry["codes"].append(family)
 
@@ -1081,7 +1093,8 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any]) -> dict[
             return
         for note in cell.get("notes", ()):
             if text := _explained(str(note), JUDGEMENT_TEXT):
-                add(label, key, str(note), text)
+                left_out = LEFT_OUT_YEAR.match(str(note))
+                add(label, key or (left_out[1] if left_out else None), str(note), text)
 
     for line in accounts.get("lines", []):
         for year in sorted(line["values"], key=int):
@@ -1093,6 +1106,50 @@ def unknowns_tables(analysis: dict[str, Any], accounts: dict[str, Any]) -> dict[
     for name, windows in analysis.get("averages", {}).items():
         for window, cell in windows.items():
             read(f"{name.upper()} medio ({WINDOW_NOMINAL.get(window, window)})", None, cell)
+    for key, label in STABILITY_ROWS:
+        for part, part_label in STABILITY_PARTS:
+            read(f"{label} ({part_label})", None, (analysis.get("stability", {}).get(key) or {}).get(part))
+    market = analysis.get("market")
+    if market:
+        read("Precio", None, market.get("price"))
+        read("Capitalización", None, market.get("market_cap"))
+        read("Acciones", None, market.get("shares"))
+        for key, cell in (market.get("ev") or {}).items():
+            read(f"VE {EV_ES[key]}", None, cell)
+        for key, label in (("per", "PER"), ("ev_ebit", "VE / EBIT"),
+                           ("price_book", "Precio / valor contable")):
+            read(label, None, (market.get("ratios") or {}).get(key))
+        for key, cell in (market.get("yields") or {}).items():
+            read(_yield_label(key, cell), None, cell)
+    if latest and latest.get("available"):
+        for name, title in (("quarter", "Trimestre"), ("year_to_date", "Acumulado")):
+            for key, label, _ in LATEST_ROWS:
+                for column in ("current", "prior", "change"):
+                    read(f"{title}: {label}", None, ((latest.get(name) or {}).get("lines", {}).get(key)
+                                                    or {}).get(column))
+        for key, label, _ in LATEST_ROWS[:LTM_ROWS]:
+            read(f"Últimos doce meses: {label}", None, latest["ltm"]["lines"].get(key))
+        balance = latest.get("balance_sheet") or {}
+        for key, label, _ in BALANCE_ROWS:
+            read(f"Balance intermedio: {label}", None,
+                 balance.get(key) or (_gap(str(balance["reason"])) if balance.get("reason") else None))
+        for key, label, _ in LATEST_MARKET_ROWS:
+            read(label if "últimos doce meses" in label else f"Últimos doce meses: {label}", None,
+                 (latest.get("market") or {}).get(key))
+    for criterion in (graham or {}).get("criteria", ()):
+        if criterion["verdict"] != "unknown":
+            continue
+        label = f"Graham: {clean(criterion['label'])}"
+        holds = (criterion.get("figures") or {}).get("holds_in_available_years")
+        if holds is True:
+            why, text = "insufficient_history", COVERED_TEXT
+        else:
+            why = str(criterion.get("why") or "not_computed")
+            text = _explained(why, GAP_TEXT) or "sin valor"
+        add(label, None, why, text)
+        for year in criterion["years"]:
+            if str(year) not in found[(label, text)]["years"]:
+                found[(label, text)]["years"].append(str(year))
     if not found:
         return {}
     # one row per explanation and years: the figures that share both are named together

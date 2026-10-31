@@ -13702,3 +13702,99 @@ old = "rows, extra, text_columns=range(1, 7), wrap=SOURCES_WRAP)"
 new = "rows, extra, wrap=SOURCES_WRAP)"
 tests = ["tests/test_sources.py"]
 note = "the text columns of the sources are right-aligned like figures"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    for criterion in (graham or {}).get(\"criteria\", ()):"
+new = "    for criterion in ():"
+tests = ["tests/test_unknowns.py"]
+note = "Graham unknown criteria are not listed"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "        if criterion[\"verdict\"] != \"unknown\":\n            continue"
+new = "        if criterion[\"verdict\"] == \"pass\":\n            continue"
+tests = ["tests/test_unknowns.py"]
+note = "a failed criterion of Graham is listed as unknown"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "            why, text = \"insufficient_history\", COVERED_TEXT"
+new = "            why, text = \"insufficient_history\", \"sin valor\""
+tests = ["tests/test_unknowns.py"]
+note = "a covered criterion is not told apart"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "        read(\"Precio\", None, market.get(\"price\"))"
+new = "        pass"
+tests = ["tests/test_unknowns.py"]
+note = "the missing price is not listed"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "        for key, cell in (market.get(\"yields\") or {}).items():\n            read(_yield_label(key, cell), None, cell)"
+new = "        pass"
+tests = ["tests/test_unknowns.py"]
+note = "the price-dependent yields are not listed"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    if latest and latest.get(\"available\"):"
+new = "    if False:"
+tests = ["tests/test_unknowns.py"]
+note = "the latest period is not read"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    for key, label in STABILITY_ROWS:\n        for part, part_label in STABILITY_PARTS:"
+new = "    for key, label in ():\n        for part, part_label in STABILITY_PARTS:"
+tests = ["tests/test_unknowns.py"]
+note = "the stability notes are not read"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "add(label, key or (left_out[1] if left_out else None), str(note), text)"
+new = "add(label, key, str(note), text)"
+tests = ["tests/test_unknowns.py"]
+note = "the year left out is not shown"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    (\"quote_not_stored\", \"sin cotizaci\u00f3n guardada: `valor quote` la guarda\"),"
+new = ""
+tests = ["tests/test_unknowns.py"]
+note = "a missing quote falls to the generic text"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    (\"fx_unavailable\", \"sin tipo de cambio guardado para esa fecha\"),"
+new = ""
+tests = ["tests/test_unknowns.py"]
+note = "a missing rate falls to the generic text"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "    (\"stale_share_count\", \"recuento de acciones de m\u00e1s de seis meses\"),"
+new = ""
+tests = ["tests/test_unknowns.py"]
+note = "a stale share count is not explained"
+
+[[mutation]]
+task = "p4-6"
+file = "src/valor/report.py"
+old = "                 text_columns=range(1, 4), wrap=UNKNOWNS_WRAP)"
+new = "                 wrap=UNKNOWNS_WRAP)"
+tests = ["tests/test_unknowns.py"]
+note = "the text columns of unknowns are right-aligned"

@@ -1481,10 +1481,10 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
     args = (full_analysis(), accounts_stub(), graham_stub(), latest_stub(), compare_stub())
     first, second = report_tables(*args), report_tables(*args)
     assert first == second
-    # none is restated here, no override is in force and the stubs leave the engine nothing unknown
-    assert list(first) == [n for n in TABLE_ORDER if n not in ("restatements", "overrides", "unknowns")]
+    # none is restated here and no override is in force; the stubs leave things unknown (Graham, market)
+    assert list(first) == [n for n in TABLE_ORDER if n not in ("restatements", "overrides")]
     assert list(report_tables(*args[:4], None)) == [
-        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides", "unknowns")]
+        n for n in TABLE_ORDER if n not in ("compare", "restatements", "overrides")]
     no_interim = report_tables(args[0], args[1], args[2], {"available": False, "note": "x"}, None)
     assert not any(n.startswith("latest_") for n in no_interim)
 
@@ -1492,7 +1492,7 @@ def test_the_tables_come_in_report_order_and_are_the_same_every_time():
 def test_the_restatements_come_right_after_the_accounts_when_there_are_any():
     args = (full_analysis(), restated_accounts_stub(), graham_stub(), latest_stub(), compare_stub())
     order = list(report_tables(*args))
-    assert order == [n for n in TABLE_ORDER if n not in ("overrides", "unknowns")]
+    assert order == [n for n in TABLE_ORDER if n not in ("overrides",)]
     assert order[order.index("accounts_cf") + 1] == "restatements"
 
 
