@@ -56,6 +56,7 @@ from valor.overrides import (
 )
 from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
+from valor.pdfpages import PAGE_DPI, PagesError, render_pages
 from valor.pdfreport import PdfError, render_pdf
 from valor.pipeline import NoAnnualReports, OutOfScope, fetch_sec
 from valor.readings import ReadingError, add_reading, readings_for, remove_reading, with_readings
@@ -975,6 +976,14 @@ def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
     _emit(made)
 
 
+def cmd_pdf_pages(config: Config | None, args: argparse.Namespace) -> None:
+    """The pages of the report as PNG files and a contact sheet, for the visual review."""
+    try:
+        _emit(render_pages(Path(args.report), Path(args.out), dpi=args.dpi))
+    except PagesError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+
+
 def cmd_interrogation(config: Config | None, args: argparse.Namespace) -> None:
     """Check the record of the interrogation (``<note>.interrogation.json``) against the note, the copy
     the auditors read (``<note>.audited.md``) and the run, and write section 11 into the run as the table
@@ -1179,6 +1188,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True, help="a new or empty folder for the copy")
     s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands")
     s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
+    s = sub.add_parser("pdf-pages", help="the pages of the report as PNG files, for the visual review")
+    s.add_argument("report", help="the PDF written by render-pdf")
+    s.add_argument("--out", required=True, help="a new or empty folder for the images")
+    s.add_argument("--dpi", type=int, default=PAGE_DPI, help=f"resolution (default {PAGE_DPI})")
+    s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
     return p
 
 

@@ -13334,3 +13334,35 @@ old = '    if original.get("ok") is not True:'
 new = '    if False:'
 tests = ["tests/test_audit_copy.py"]
 note = "a note whose check failed is copied"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if sorted(seen) != list(range(1, pages + 1)):'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "a review that skips a page passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if review.get("pdf_sha256") != hashlib.sha256(pdf).hexdigest():'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "a review of another print passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = 'for d in p.get("defects", []) if isinstance(d, dict) and not d.get("fixed_in")]'
+new = 'for d in p.get("defects", []) if False]'
+tests = ["tests/test_pdf_pages.py"]
+note = "an open defect passes"
+
+[[mutation]]
+task = "p4-11"
+file = "src/valor/pdfpages.py"
+old = '    if not is_valor_pdf(report):'
+new = '    if False:'
+tests = ["tests/test_pdf_pages.py"]
+note = "pages of any PDF are rendered"
