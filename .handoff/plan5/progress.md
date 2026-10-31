@@ -17,3 +17,4 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - Ruling T7 M2: captive finance arm tagging bank elements stops as bank (spec says continue with J mark) -> recorded in "deja fuera" as a known false positive, pinned by a test; needs segment data (phase 3).
 - Ruling T5 minors (schema basename, English label ranking, duplicate anchors, unrelated malformed XML rejects package): accepted as is, recorded here.
 - T10 re-review APROBADA; note on pre-existing lower-case LEI rows: none can exist (migration 4 adds the columns), accepted.
+- T6 fix: gleif.search returns Candidates (list subclass) with .more; Task 14 implementer must surface 'more candidates' in find output when .more is True.
