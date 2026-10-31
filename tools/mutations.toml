@@ -16164,3 +16164,81 @@ old = '''    return []  # a standard this report knows no basis notes of'''
 new = '''    return asc606_extra(years, data.get("asc606"))  # a standard this report knows no basis notes of'''
 tests = ["tests/test_basis_reading_ifrs.py"]
 note = "a standard the report does not know gets the ASC 606 note"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '        found = disagree.get((f.document, f.concept, f.period_start, f.period_end))'
+new = '        found = None'
+tests = ["tests/test_esef_pipeline.py"]
+note = "twins that disagree leave the winner's figure as official"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '                           source=Source.ESEF_XBRL, note_only=note_only_lines(mapping, chart))'
+new = '                           source=Source.ESEF_XBRL, note_only=frozenset())'
+tests = ["tests/test_esef_pipeline.py"]
+note = "an ESEF line given only in a note is stored as not tagged"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if kind is not None:
+        raise OutOfScope('''
+new = '''    if False:
+        raise OutOfScope('''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a bank outside the SEC is analysed"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '                evidence.update({c: info.evidence(c) for c in'
+new = '                evidence.update({c: {} for c in'
+tests = ["tests/test_esef_pipeline.py"]
+note = "an unmapped extension is listed without its anchor"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    if not rows:
+        raise NotIndexed('''
+new = '''    if False:
+        raise NotIndexed('''
+tests = ["tests/test_esef_pipeline.py"]
+note = "a company the register does not list reads as having no annual report"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '''    facts = _twin_conflicts(result.facts, chosen)
+    facts, identity_results = check_integrity(facts, chart, mapping)'''
+new = '''    facts = _twin_conflicts(result.facts, chosen)
+    identity_results = []'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "ESEF figures are stored without the accounting identities"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = "        ticker = ticker or before.ticker"
+new = "        ticker = ticker"
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again by its LEI loses the exchange ticker it was fetched with"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = '            **({"sources": kept} if kept else {}),'
+new = '            **({}),'
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again loses its link to the 20-F of the cross-check"
+
+[[mutation]]
+task = "p5-11"
+file = "src/valor/esef/pipeline.py"
+old = "        isin = isin or before.isin"
+new = "        isin = isin"
+tests = ["tests/test_esef_pipeline.py"]
+note = "fetching an ESEF company again loses the ISIN of its share"
