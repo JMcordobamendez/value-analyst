@@ -16,7 +16,8 @@ passes.
    put in a link. Never the figures, never the PDF, and not the stylesheet or the tables, which belong to
    the engine: a defect there (a table too wide, a cut point, a crowded column) you cannot close. Record
    it as open (a defect with no `fixed_in`), say so to Josemi, and do not deliver: an open defect blocks
-   `check-delivery`. (The spec lets a defect be fixed in the stylesheet or the layout of a table; that
+   `check-delivery`. Never drop the table to close it: `check-delivery` wants every table of the run in
+   the note (`table_missing`). (The spec lets a defect be fixed in the stylesheet or the layout of a table; that
    is a change of the engine with its own test, outside what this skill can touch.)
 4. After a fix: `valor render-note`, `valor check-note`, `valor render-pdf`, `valor check-pdf`, and the
    review again on the new pages: a review is of one print only.

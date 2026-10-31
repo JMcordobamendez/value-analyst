@@ -16,6 +16,7 @@ from valor.cli import main
 from valor.delivery import NO_VERDICT, REQUIRED_JUDGEMENTS
 from valor.interrogation import audited_path, record_path
 from valor.pdfpages import REVIEW_FORMAT, review_path
+from valor.report import table_base
 
 FILING = "0000320193-23-000106"
 ENV = {"VALOR_OFFLINE": "1"}
@@ -35,7 +36,22 @@ def judgements() -> str:
     return "\n\n".join(lines)
 
 
-def note_text() -> str:
+# Where the template puts each table of the run (``templates/note.md``); the interrogation is added after.
+PLACES = {"1": ("overrides",), "3": ("accounts_is", "accounts_bs", "accounts_cf", "restatements"),
+          "4": ("metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
+                "metrics_per_share", "metrics_stability", "market", "latest_quarter", "latest_ytd",
+                "latest_ltm", "latest_balance", "latest_market"),
+          "5": ("graham",), "8": ("compare",)}
+
+
+def markers(section: str, order: list[str]) -> str:
+    """The markers of the tables of ``section`` the run has, each alone on its line."""
+    bases = {table_base(name) for name in order}
+    return "".join(f"{{{{valor-table:{b}}}}}\n\n" for b in PLACES[section] if b in bases)
+
+
+def note_text(order: list[str]) -> str:
+    """The note of the analysis: every table of the run where the template puts it (``order``)."""
     return f"""# Apple (AAPL)
 
 ## Resumen
@@ -48,7 +64,7 @@ Las ventas de 2023 fueron {{{{valor:line.revenue:2023}}}}. Apple tiene un foso a
 
 ## 1. Ficha
 
-Datos de la SEC.
+{markers("1", order)}Datos de la SEC.
 
 ## 2. Clasificación de Lynch
 
@@ -56,15 +72,15 @@ Datos de la SEC.
 
 ## 3. Contabilidad a 10 años
 
-Las cuentas, del motor.
+{markers("3", order)}Las cuentas, del motor.
 
 ## 4. Métricas a 10 años
 
-Las métricas, del motor.
+{markers("4", order)}Las métricas, del motor.
 
 ## 5. Graham
 
-Los criterios, del motor.
+{markers("5", order)}Los criterios, del motor.
 
 ## 6. Fosos (Dorsey)
 
@@ -76,7 +92,7 @@ La dirección, arriba.
 
 ## 8. Competencia
 
-Sin pares en este ejemplo.
+{markers("8", order)}Sin pares en este ejemplo.
 
 ## 9. Señales de alerta contables
 
@@ -112,7 +128,7 @@ def complete(world: World, folder: Path, capsys) -> Analysis:
     saved["judgements"]["restatements"] = []  # the frozen cache keeps only the last 10-K: nothing to cite
     run.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     note = run.with_suffix(".md")
-    note.write_text(note_text(), encoding="utf-8")
+    note.write_text(note_text(saved["order"]), encoding="utf-8")
     run_ok("render-note", str(note), str(run))
     run_ok("check-note", str(note), str(run))
     audited = note.read_text(encoding="utf-8")
