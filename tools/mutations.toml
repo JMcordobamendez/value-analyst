@@ -15063,3 +15063,51 @@ old = '    tables = _outside_tables(text)  # the table blocks are comments too: 
 new = '    tables = text'
 tests = ["tests/test_check_delivery.py"]
 note = "final review I-4: the engine tables are blanked as comments"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    _number_words(live, result, counts, clauses)'
+new = '    pass'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: a figure written in words («cuarenta y cuatro por ciento») passes check-note"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    return bool(m["unit"]) or len(words) > 1 and any(_SCALE_WORD.match(w) for w in words)'
+new = '    return bool(m["unit"])'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: «mil millones» without a unit after it passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    return bool(m["unit"]) or len(words) > 1 and any(_SCALE_WORD.match(w) for w in words)'
+new = '    return True'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: a counting word alone («tres auditores») is refused"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '        if covered.holds(m.start(), m.end()):'
+new = '        if False:'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: a figure in words in the sentence of an external marker is refused"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = '    rf"(?P<unit>{_GAP}?%|{_GAP}(?:de{_GAP})?(?:por\s+cien(?:to)?|puntos?\s+porcentuales|d[oó]lares|euros|libras"'
+new = '    rf"(?P<unit>{_GAP}?%|{_GAP}(?:de{_GAP})?(?:por\s+cien(?:to)?|d[oó]lares|euros|libras"'
+tests = ["tests/test_notecheck.py"]
+note = "final review I-2: «tres puntos porcentuales» passes"
+
+[[mutation]]
+task = "p3-11"
+file = "src/valor/notecheck.py"
+old = 'SCALED = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "<!--/valor-->")'
+new = 'SCALED = ("<!--/valor-->",)'
+tests = ["tests/test_cite_check.py", "tests/test_notecheck.py"]
+note = "final review I-2: the scale after a number in digits is a second finding"

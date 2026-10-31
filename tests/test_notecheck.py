@@ -419,3 +419,50 @@ def test_the_brackets_of_the_pdf_marks_are_the_printers_refusal():
     text = "# Apple\n\n## Resumen\n\nUn ⟦corchete⟧.\n\n## Informe\n\nTexto.\n"
     found = [(f.rule, f.code, f.line) for f in check_note(text, run()).findings]
     assert found == [(6, "reserved_marker", 5)]
+
+
+@pytest.mark.parametrize("sentence, token", [
+    ("El margen bruto ronda el cuarenta y cuatro por ciento.", "cuarenta y cuatro por ciento"),
+    ("La caja neta supera los cincuenta mil millones de dólares.", "cincuenta mil millones de dólares"),
+    ("Las ventas crecen un doce % al año.", "doce %"),
+    ("Cotiza a veinte veces sus beneficios.", "veinte veces"),
+    ("Gana un millón de euros.", "un millón de euros"),
+    ("Debe miles de millones.", "miles de millones"),
+    ("Subió tres puntos porcentuales.", "tres puntos porcentuales"),
+    ("Recompra doscientos millones de acciones.", "doscientos millones"),
+    ("Un Margen De Treinta Por Ciento.", "Treinta Por Ciento"),
+])
+def test_a_magnitude_written_in_words_is_a_figure(sentence, token):
+    """Final review I-2: a figure the engine gave, typed in words, is still typed."""
+    assert codes(f"# Nota\n\n{sentence}\n") == [("number_in_words", 3, token)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Tres auditores leen la nota.", "Los quince puntos de Fisher.", "Hay dos clases de acciones.",
+    "En cinco años cambió de director.", "Una de cada tres tiendas.", "Lo dijo en dos ocasiones.",
+    "Punto uno.", "Vende millones de teléfonos.", "Un cliente fiel.",
+])
+def test_small_counting_words_stay_free(sentence):
+    assert codes(f"# Nota\n\n{sentence}\n") == []
+
+
+def test_a_magnitude_in_words_is_free_inside_a_quotation_or_an_external_marker():
+    marked = ("La cuota es del treinta por ciento [externa, no verificada: https://example.com/cuota].")
+    assert codes(f"# Nota\n\n{marked}\n") == []
+
+
+def test_a_magnitude_in_words_inside_a_table_or_a_comment_is_not_typed():
+    from valor.notecheck import NUMBER_WORDS, _magnitude
+
+    assert _magnitude(NUMBER_WORDS.search("unos **cuarenta** por ciento"))
+    table = TABLE.replace("| EBIT | 30,0 |", "| EBIT dos veces | 30,0 |")
+    tabled = {**run(), "tables": {"summary_figures": table}}
+    found = [f.code for f in check_note(f"# Nota\n\n{table}\n", tabled).findings]
+    assert "number_in_words" not in found
+    hidden = "# Nota\n\nTexto <!-- cuarenta por ciento --> sigue.\n"
+    assert [f.code for f in check_note(hidden, run()).findings] == []
+
+
+def test_the_scale_after_a_number_in_digits_is_that_number_s():
+    assert codes("# Nota\n\nGastará 1,2 mil millones.\n") == [("uncited_number", 3, "1,2")]
+    assert codes("# Nota\n\nGastará mil millones.\n") == [("number_in_words", 3, "mil millones")]

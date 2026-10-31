@@ -10,6 +10,13 @@ padding and repetition, never evidence, counter-arguments or gaps.
   `{{valor:avg.roce.last5}}`, `{{valor:market.per}}`, `{{valor:graham.passed}}`. The ids are in the
   references of the run file; `valor render-note` writes the figure, its unit and its mark. Never
   type a sign before it: the engine writes the sign (`valor check-note` answers `anchor_signed`).
+- A figure written in words is a figure: «el cuarenta y cuatro por ciento», «cincuenta mil millones de
+  dólares», «veinte veces» are typed figures, as forbidden as their digits. `valor check-note` refuses a
+  number word followed by a unit or a scale (`number_in_words`: «por ciento», «puntos porcentuales»,
+  «dólares», «euros», «veces», «mil millones», «un millón»), outside quotations, tables and the sentence of
+  an external marker. It is written as a reference, as a quotation with its citation, or as an external
+  figure, or it is left out. Counting words stay free («tres auditores», «dos clases de acciones»), and the
+  list is closed: a magnitude in other words («la mitad de sus ventas») is as forbidden.
 - A figure without a value is said in words («el ROIC de 2016 no se puede calcular: falta el balance
   de 2015»), never as a reference (`valor render-note` answers `reference_without_value`). The summary says plainly when its key
   figures are «—» (the interest cover, a ten-year CAGR without ten years).
@@ -45,11 +52,12 @@ have: quote the whole clause, negations included.
 ## What `check-note` cannot see, and you check before the interrogation
 
 1. A bare four-digit number passes as a year («hay 2000 en total» would pass; «2000 empleados» is
-   refused only because of the unit that follows): write numbers that are not years as references or
-   in words.
+   refused only because of the unit that follows): write a number that is not a year as a reference,
+   as a quotation with its citation, or with `[externa, no verificada: <URL>]`; otherwise leave it out.
 2. A page number is not bounded by the length of the document: check every `p. N` you wrote.
 3. A name with digits is refused as a number (`ROCE45`, `top-10`): only the closed names of the engine
-   (`Q4`, `H1`, `FY23`, `10-K`) and labels such as «Item 1A» are free. Write the rest in words.
+   (`Q4`, `H1`, `FY23`, `10-K`) and labels such as «Item 1A» are free. Name the rest without its digits
+   (the ROCE, with its reference).
 4. The fixed numbers of the template («de 7 criterios», «5 fuentes», «15 puntos de Fisher», «10 años»
    in a heading) are free only in those phrases: do not reuse them for counts of your own.
 5. A URL is never bare: write `[texto](URL)` (its digits are not checked, and a long one runs off the
