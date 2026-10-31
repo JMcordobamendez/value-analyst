@@ -13,3 +13,6 @@ Constraints carried: no live SEC/Alpha Vantage calls, no real config, no vault, 
 - Re-reviewer saw: 121 p5 rows KILLED, ruff clean, suite 5251 passed + 34 skipped, B2 scenario executed OK.
 - Ruling on minors: (1) Task 11 Consumes now names Task 6's esef_support tail — fixed. (2) shared ticker after `fetch --sec` -> `ambiguous`: recorded in "deja fuera", ask by LEI or sec:<CIK>. (3) `--terms` rejecting <> : accepted as is (placeholder guard). (4) Task 19 header count 1 vs 2 red: cosmetic, implementer reports actual count.
 - Implementation waves (from the plan's map): W1 = chain 1->2->3->4 + Task 13 + Task 15 in parallel; W2 = 5, 6, 7, 10, (8->9); W3 = 11 and 12; W4 = 14; W5 = 16, 17, 18; W6 = 19, 20. Each task reviewed by a fresh Sonnet.
+- Integrated so far on feat/plan5: T15, T13 (+fix), T1-T4 (+fix round 1), T5. Pending small fixes: c1 round 2 (NotJson, SourceRefused, skipped-fact trace), T10 (empty/duplicate/case LEI), T7 (latest date only, deterministic evidence, Assets duplicates).
+- Ruling T7 M2: captive finance arm tagging bank elements stops as bank (spec says continue with J mark) -> recorded in "deja fuera" as a known false positive, pinned by a test; needs segment data (phase 3).
+- Ruling T5 minors (schema basename, English label ranking, duplicate anchors, unrelated malformed XML rejects package): accepted as is, recorded here.
