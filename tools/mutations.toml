@@ -5700,7 +5700,8 @@ note = "the liquid lines stop being read while the table still calls them read"
 task = "final"
 file = "src/valor/cli.py"
 old = '''    if stored != (ctx.chart.version, mapping.version) or (others is not None and (
-            others.get("chart_version"), others.get("mapping_version")) != stored):'''
+            others.get("chart_version"), others.get("mapping_version"))
+            != (ctx.chart.version, ctx.mapping_for(other).version)):'''
 new = '    if False:'
 tests = ["tests/test_pipeline_cli.py"]
 note = "I1: stale chart/mapping versions are never refused"
@@ -16521,8 +16522,8 @@ note = "the summary of the kept 20-F is not compared again"
 [[mutation]]
 task = "p5-14"
 file = "src/valor/cli.py"
-old = '            ctx = build_context(config, sec=args.func is not cmd_fetch)'
-new = '            ctx = build_context(config)'
+old = '            ctx = build_context(config, sec=args.func not in (cmd_fetch, cmd_find))'
+new = '            ctx = build_context(config, sec=args.func is not cmd_find)'
 tests = ["tests/test_esef_cli.py"]
 note = "an ESEF fetch without a 20-F asks for the SEC contact"
 
@@ -16560,3 +16561,92 @@ old = '        if len(records) > 1 or records.more:'
 new = '        if len(records) > 1:'
 tests = ["tests/test_esef_cli.py"]
 note = "fetch by ISIN picks the only listed LEI although GLEIF has more"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    except SourceRefused:  # asked to be left alone: stop, never go on asking
+        raise
+    except FetchError as exc:  # GLEIF down'''
+new = '''    except FetchError as exc:  # GLEIF down'''
+tests = ["tests/test_esef_cli.py"]
+note = "find by LEI goes on asking GLEIF after it refused (HTTP 403/429)"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''        except SourceRefused:  # asked to be left alone: stop, never go on asking
+            raise
+        except FetchError:  # the name is only a label'''
+new = '''        except FetchError:  # the name is only a label'''
+tests = ["tests/test_esef_cli.py"]
+note = "fetch by LEI stores the company under its bare LEI after GLEIF refused"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    except SourceRefused:  # asked to be left alone: stop, never go on asking
+        raise
+    except (FetchError, ClientError) as exc:'''
+new = '''    except (FetchError, ClientError) as exc:'''
+tests = ["tests/test_esef_cli.py"]
+note = "find by name turns a refusal of the register into a note and goes on"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if args.primary and not args.sec:'''
+new = '''    if False:'''
+tests = ["tests/test_esef_cli.py"]
+note = "--primary without --sec is silently ignored"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''sec=args.func not in (cmd_fetch, cmd_find))'''
+new = '''sec=args.func is not cmd_fetch)'''
+tests = ["tests/test_esef_cli.py"]
+note = "find by ISIN or LEI needs the SEC contact it never uses"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    _sec_ready(ctx)  # a ticker or a name is asked of the SEC, which needs its contact
+'''
+new = ''''''
+tests = ["tests/test_esef_cli.py"]
+note = "find by ticker or name reaches the SEC without its contact"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    if len(esef) > 1:
+'''
+new = '''    if False:
+'''
+tests = ["tests/test_esef_cli.py"]
+note = "two ESEF companies on one ticker fall through to the SEC at fetch"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''            != (ctx.chart.version, ctx.mapping_for(other).version)):'''
+new = '''            != (ctx.chart.version, mapping.version)):'''
+tests = ["tests/test_esef_cli.py"]
+note = "a US GAAP cross-check is read as stale against the IFRS mapping"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''    other = None if interim else _linked(ctx, company)'''
+new = '''    other = _linked(ctx, company)'''
+tests = ["tests/test_esef_cli.py"]
+note = "the interim figures are merged with the cross-check's"
+
+[[mutation]]
+task = "p5-14"
+file = "src/valor/cli.py"
+old = '''            *(ctx.store.documents(other.company_id) if other is not None else [])]'''
+new = '''            ]'''
+tests = ["tests/test_esef_cli.py"]
+note = "the documents of the 20-F are not listed with the ESEF ones"

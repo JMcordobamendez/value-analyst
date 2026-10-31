@@ -26,3 +26,16 @@ Las sustituciones del plan eliminaron cinco anclajes. Cada fila se ha re-anclado
 ## Commits
 - 80ed74e feat(cli): find and fetch ESEF companies, with a 20-F as their cross-check
 - 2903a57 test(mutations): task 14 rows, and re-anchor five rows on _facts and _analysable
+
+## Ronda de correcciones (revisión de la Tarea 14)
+Commits: el de código `fix(cli): task 14 review ...` y el de filas de mutación/informe.
+
+- **F1**: `except SourceRefused: raise` antes de cada `except FetchError` en `_find_identifier`, `_fetch_esef` (alrededor de `gleif.record`) y `cmd_find` (búsqueda en el registro). Sale con el código `fetch` y exit 1, igual que el camino de la SEC. Tres pruebas, más una que compara con el rechazo de la SEC; tres filas.
+- **F2**: `--primary` sin `--sec` es un error `usage` con exit 2 (como se dictaminó; los demás `usage` de la CLI salen con 1), comprobado antes de cualquier petición, también en un segundo `fetch` con enlace guardado. Prueba y fila.
+- **F3**: `find` se construye con `sec=False`; `_sec_ready` solo en la ruta de ticker o nombre. `find <ISIN|LEI>` funciona sin contacto; `find EJM` sin contacto da `config`. Prueba y dos filas. La fila del plan "an ESEF fetch without a 20-F asks for the SEC contact" se re-ancló (p5-14): `old` pasa a `build_context(config, sec=args.func not in (cmd_fetch, cmd_find))` y `new` a `sec=args.func is not cmd_find`.
+- **F4**: dos empresas ESEF guardadas con un ticker dan `ambiguous` (exit 2, con los LEI) en `fetch`; una sola sigue ganando a la SEC. Prueba y fila.
+- **F5**: la prueba mostró el defecto (un 20-F con mapeo US GAAP se leía `stale_data`). Ahora el enlazado se compara con `ctx.mapping_for(other).version`. Prueba y fila. La fila `final` "I1: stale chart/mapping versions are never refused" se re-ancló: `old` incluye ahora la nueva condición de tres líneas, `new` sigue `if False:`; KILLED.
+- **F6**: contract.toml: `find` ya no dice "never fails" y lista `gleif_unreadable`, `esef_unreadable`, `esef_foreign_url`, `usage`, `config`, `fetch`; `fetch` gana los tres códigos `gleif_*`/`esef_*`. Ambos con `modules = ["gleif.py", "esef/client.py"]` para el contrato.
+- **Huecos de pruebas**: fila para `_documents` (con prueba directa de que salen los documentos del 20-F) y prueba más fila de que `_facts(interim=True)` devuelve solo las cifras propias.
+
+Puerta: pytest completo `5311 passed in 462.29s (0:07:42)`; ruff sin salida; `mutate --task p5-14` `KILLS by assertion 24, by error 2, unknown 0` (26 filas, todas KILLED); `mutate --task final` `KILLS by assertion 44, by error 5, unknown 0`; todos los `old` aparecen una vez (2036 filas); `git status` limpio.
