@@ -15734,3 +15734,27 @@ old = '                if number == 0 and "not valid JSON" not in str(exc):'
 new = '                if "not valid JSON" not in str(exc):'
 tests = ["tests/test_esef_client.py"]
 note = "a 404 on a later page is read as an entity the register does not know: nothing indexed"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '        found = sorted({(f.concept, f.end) for f in facts if f.concept in names and f.value != 0})'
+new = '        found = sorted({(f.concept, f.end) for f in facts if f.concept in names})'
+tests = ["tests/test_esef_scope.py"]
+note = "a bank line tagged at zero makes an industrial a bank"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/esef/scope.py"
+old = '    share = Decimal(rule["min_share_of_assets"])'
+new = '    share = Decimal("0.4")'
+tests = ["tests/test_esef_scope.py"]
+note = "a company with some investment property is taken for a property company"
+
+[[mutation]]
+task = "p5-7"
+file = "src/valor/data/financial_concepts.toml"
+old = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceRevenue", "InsuranceServiceResult",'
+new = 'concepts = ["InsuranceContractsIssuedThatAreLiabilities", "InsuranceServiceResult",'
+tests = ["tests/test_esef_scope.py"]
+note = "an insurer that reports insurance revenue passes as an industrial"
