@@ -30,3 +30,11 @@
 ## Comprobaciones comunes
 - Comprobación de `tools/mutations.toml` (cada `old` aparece exactamente una vez): 1905 filas, 0 incorrectas tras la Task 4.
 - `git status` limpio tras cada mutate. Sin bytecode en los commits.
+
+## Ronda de arreglos
+Un commit por tarea; cada prueba nueva falla antes del arreglo y pasa después (verificado).
+
+- Task 1 (960b5db): `dps` pasa a `DividendsRecognisedAsDistributionsToOwnersPerShare` primero; el `...OfParentPerShare` queda de respaldo con J (y el propuesto sigue con J). Pruebas nuevas que fijan las marcas J de amort_other, restricted_cash, capex_ppe, da_total, pension_deficit, sbc y dps, y el nombre de dps: `test_mapping_ifrs.py` 14 passed. Filas p5-1 nuevas: 4 (amort_other, restricted_cash, sbc, dps de la matriz); p5-1: "KILLS by assertion 10, by error 0, unknown 0".
+- Task 3 (a1e3211): `dimensions` que no es objeto se salta; espacios de nombres que no son cadenas dan `ReportError not_xbrl_json`; el periodo 0001-01-01 es un hecho ilegible (no `OverflowError`); unidad nula no es numérica; pruebas de frontera 299/300/400/401. `test_esef_report.py` 34 passed. Filas p5-3 nuevas: 4; p5-3: "KILLS by assertion 11, by error 3, unknown 0".
+- Task 4 (a72ff6a): `_pages` usa `get_json`; un fallo de una página posterior a la primera (404 u otro) es `ClientError esef_unreadable`; el 404 de la primera sigue siendo "no indexada" (`[]`); un 200 que no es JSON es `ClientError` y se expulsa de la caché (b). Comentario sobre la comparación de `date_added` (c). `test_esef_client.py` 27 passed. Filas p5-4 nuevas: 2; p5-4: "KILLS by assertion 12, by error 1, unknown 0". Limitación: el no-JSON se detecta por el texto "not valid JSON" del `FetchError` de `get_json`.
+- Comprobación de unicidad de `old`: 1915 filas, 0 incorrectas. ruff sin salida. Suite completa al final: 5143 passed in 445.90s. `git status` limpio.
