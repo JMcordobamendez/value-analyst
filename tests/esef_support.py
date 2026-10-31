@@ -110,3 +110,16 @@ def page(items: list[dict], next_url: str | None = None) -> bytes:
 
 def entity_item(lei: str, name: str) -> dict:
     return {"type": "entity", "id": "17", "attributes": {"identifier": lei, "name": name}}
+
+
+def lei_record(lei: str = LEI, name: str = "EJEMPLO INDUSTRIAL, S.A.", country: str = "ES") -> dict:
+    """One record of the GLEIF API (``/lei-records``), as JSON:API."""
+    return {"type": "lei-records", "id": lei, "attributes": {
+        "lei": lei, "entity": {"legalName": {"name": name, "language": "es"},
+                               "legalAddress": {"country": country, "city": "Madrid"},
+                               "status": "ACTIVE", "category": "GENERAL"},
+        "registration": {"status": "ISSUED"}}}
+
+
+def isin_items(*isins: str) -> list[dict]:
+    return [{"type": "isins", "attributes": {"lei": LEI, "isin": isin}} for isin in isins]
