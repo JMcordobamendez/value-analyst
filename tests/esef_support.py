@@ -168,7 +168,8 @@ def package_zip(fy: int) -> bytes:
     import zipfile
     ns = NAMESPACES["ejm"]
     xsd = (f'<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="{ns}">'
-           '<xs:element id="ejm_NetSales" name="NetSales"/></xs:schema>')
+           '<xs:element id="ejm_NetSales" name="NetSales"/>'
+           '<xs:element id="ejm_ExciseDuties" name="ExciseDuties"/></xs:schema>')
     ifrs = "https://xbrl.ifrs.org/taxonomy/2022-03-24/full_ifrs/full_ifrs-cor_2022-03-24.xsd"
     link = ('<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" '
             'xmlns:xlink="http://www.w3.org/1999/xlink">{}</link:linkbase>')
@@ -177,12 +178,18 @@ def package_zip(fy: int) -> bytes:
         f'<link:loc xlink:href="{ifrs}#ifrs-full_Revenue" xlink:label="a"/>'
         f'<link:loc xlink:href="ejm-{fy}-12-31.xsd#ejm_NetSales" xlink:label="b"/>'
         '<link:definitionArc xlink:arcrole="http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower" '
-        'xlink:from="a" xlink:to="b"/></link:definitionLink>')
+        'xlink:from="a" xlink:to="b"/>'
+        f'<link:loc xlink:href="ejm-{fy}-12-31.xsd#ejm_ExciseDuties" xlink:label="c"/>'
+        '<link:definitionArc xlink:arcrole="http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower" '
+        'xlink:from="a" xlink:to="c"/></link:definitionLink>')
     labels = link.format(
         '<link:labelLink xlink:type="extended">'
         f'<link:loc xlink:href="ejm-{fy}-12-31.xsd#ejm_NetSales" xlink:label="b"/>'
         '<link:label xlink:label="l" xlink:role="http://www.xbrl.org/2003/role/label" '
         'xml:lang="en">Net sales</link:label><link:labelArc xlink:from="b" xlink:to="l"/>'
+        f'<link:loc xlink:href="ejm-{fy}-12-31.xsd#ejm_ExciseDuties" xlink:label="c"/>'
+        '<link:label xlink:label="m" xlink:role="http://www.xbrl.org/2003/role/label" '
+        'xml:lang="en">Excise duties</link:label><link:labelArc xlink:from="c" xlink:to="m"/>'
         '</link:labelLink>')
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
