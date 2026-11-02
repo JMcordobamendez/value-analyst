@@ -5,7 +5,7 @@ from decimal import Decimal
 from rawfacts import flow as raw_flow
 from rawfacts import inst, run
 
-from valor.chart import load_us_gaap
+from valor.chart import Candidate, load_us_gaap
 from valor.integrity import (
     FAIL,
     NOT_CHECKED,
@@ -697,7 +697,7 @@ def test_the_parts_check_needs_both_parts_and_never_stands_in_for_an_unusable_to
     assert outcome(check_integrity(conflicted, CHART, MAPPING)[1], "bs_balance") == NOT_CHECKED
 
 
-def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021"):
+def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021", mapping=MAPPING):
     """Diageo's income statement: Sales - Excise duties = Net sales, - Cost of sales = Gross profit,
     with revenue the tagged Sales. The excise duties are an extension fact of the same report."""
     facts = [replace(f, document="A2021")
@@ -705,7 +705,7 @@ def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021"):
                                 gross_profit=12_173 * M)]
     others = [raw_flow("ExciseDuties", 2021, excise, prefix="deo", unit=unit, accn=document),
               *extra]
-    return check_integrity(facts, CHART, MAPPING, report_facts=others)
+    return check_integrity(facts, CHART, mapping, report_facts=others)
 
 
 def test_a_gross_profit_bridged_by_one_other_fact_of_the_report_passes_and_names_it():
@@ -744,3 +744,64 @@ def test_a_fact_of_another_period_unit_or_report_bridges_nothing():
                                 gross_profit=12_173 * M)]
     assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[other_year])[1],
                    "is_gross_profit") == FAIL
+
+
+def test_a_fact_of_a_standard_taxonomy_never_bridges_the_gap():
+    # a coincidence with an unrelated standard element (here 7,719M of an impairment) excuses nothing
+    unrelated = raw_flow("ImpairmentOfIntangibleAssetsExcludingGoodwill", 2021, 7_719 * M, accn="A2021")
+    assert outcome(_bridge_case(excise=1, extra=[unrelated])[1], "is_gross_profit") == FAIL
+    ifrs = raw_flow("OtherExpenseByNature", 2021, 7_719 * M, taxonomy="ifrs-full", accn="A2021")
+    assert outcome(_bridge_case(excise=1, extra=[ifrs])[1], "is_gross_profit") == FAIL
+
+
+def test_an_extension_fact_the_mapping_reads_for_a_line_never_bridges_the_gap():
+    lines = {**MAPPING.candidates, "sga": (*MAPPING.for_line("sga"), Candidate("deo:ExciseDuties"))}
+    mapped = replace(MAPPING, candidates=lines)
+    assert outcome(_bridge_case(mapping=mapped)[1], "is_gross_profit") == FAIL
+    assert outcome(_bridge_case()[1], "is_gross_profit") == PASS  # unmapped: it bridges
+
+
+def test_the_bridge_tolerates_the_rounding_of_the_figures_and_no_more():
+    # revenue, cost and gross profit are whole millions: three units of slack, never a unit more
+    assert outcome(_bridge_case(excise=7_719 * M + 3 * M)[1], "is_gross_profit") == PASS
+    assert outcome(_bridge_case(excise=7_719 * M - 3 * M)[1], "is_gross_profit") == PASS
+    assert outcome(_bridge_case(excise=7_719 * M + 3 * M + 1)[1], "is_gross_profit") == FAIL
+
+
+def test_the_bridge_has_the_sign_of_the_gap():
+    assert outcome(_bridge_case(excise=-7_719 * M)[1], "is_gross_profit") == FAIL
+
+
+def test_a_figure_of_the_identity_itself_never_bridges_it():
+    # gross profit 0 and cost of sales 0: the revenue (5M, an extension concept here) equals the gap
+    facts = [replace(f, document="A2021", concept="deo:Sales" if f.line_item == "revenue" else None)
+             for f in statement(2021, revenue=5 * M, cost_of_sales=0, gross_profit=0)]
+    same = raw_flow("Sales", 2021, 5 * M, prefix="deo", accn="A2021")
+    assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[same])[1],
+                   "is_gross_profit") == FAIL
+
+
+def test_the_parts_check_adds_a_tagged_temporary_equity():
+    def parts(temporary):
+        return (statement(2021, total_assets=500 * M, total_liabilities=300 * M, total_equity=180 * M,
+                          temporary_equity=temporary)
+                + [untagged("total_liabilities_and_equity", 2021)])
+    assert outcome(check_integrity(parts(20 * M), CHART, MAPPING)[1], "bs_balance") == PASS
+    assert outcome(check_integrity(parts(5 * M), CHART, MAPPING)[1], "bs_balance") == FAIL
+
+
+def test_the_parts_check_fails_a_gap_of_one_unit_on_unrounded_figures():
+    facts = (statement(2021, total_assets=500_123_457, total_liabilities=300_000_001,
+                       total_equity=201_123_457)
+             + [untagged("total_liabilities_and_equity", 2021)])
+    assert outcome(check_integrity(facts, CHART, MAPPING)[1], "bs_balance") == FAIL
+
+
+def test_a_parts_check_that_cannot_run_names_the_real_cause_besides_the_missing_total():
+    other = Fact("sec:1", "total_liabilities", 2021, "2021-09-30", Source.SEC_XBRL, Status.MISSING,
+                 reason="other_currency:GBP")
+    facts = (statement(2021, total_assets=500 * M, total_equity=200 * M)
+             + [other, untagged("total_liabilities_and_equity", 2021)])
+    [r] = [r for r in check_integrity(facts, CHART, MAPPING)[1] if r.identity == "bs_balance"]
+    assert r.outcome == NOT_CHECKED
+    assert "total_liabilities_and_equity" in r.detail and "other_currency:GBP" in r.detail

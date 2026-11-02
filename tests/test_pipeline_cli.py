@@ -1728,3 +1728,16 @@ def test_every_example_command_of_the_readme_parses():
             parser.parse_args(argv)
         except (SystemExit, CliError):
             raise AssertionError(line) from None
+
+
+def test_a_gross_profit_bridged_by_an_extension_fact_of_the_filing_is_consistent(capsys, tmp_path):
+    # FY2021: revenue 120M - cost of sales 72M = 48M, but the gross profit is 15M: the 33M between
+    # them is acme:SubscriptionRevenue, an extension fact of the same inline filing. The SEC fetch
+    # hands the scanned extension facts to the identities.
+    from factories import acme_rows
+    rows = [dict(r, val=15_000_000) if r["concept"] == "GrossProfit" and r["end"] == FY_END[2021]
+            else r for r in acme_rows()]
+    env = seed_acme_facts(tmp_path, rows)
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and rep["extension_scan"][ACCN[2021]] == "ok"
+    assert rep["inconsistent_years"] == []

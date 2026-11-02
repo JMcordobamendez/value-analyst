@@ -17,7 +17,7 @@ from typing import Any
 from valor.chart import Chart, Mapping
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Status
 from valor.numbers import unit_of
-from valor.sec.facts import RawFact
+from valor.sec.facts import RawFact, is_standard_concept
 from valor.select import LOWER_RANK
 
 PASS, FAIL, NOT_CHECKED = "pass", "fail", "not_checked"
@@ -218,10 +218,11 @@ def _unmarked(fact: Fact) -> Fact:
 
 
 def _bridges(terms: list[tuple[int, str, Fact, Decimal]], total: Decimal, tolerance: Decimal,
-             report_facts: Sequence[RawFact]) -> list[RawFact]:
+             report_facts: Sequence[RawFact], mapped: frozenset[str]) -> list[RawFact]:
     """The other facts of the report that close the gap: same document, period and unit as the
-    figures of the identity, a concept none of them is read from, and a value equal to the gap
-    (``-total``) within the rounding. One per concept."""
+    figures of the identity, a company-extension concept (a standard element is a coincidence, not a
+    presentation subtotal) that no line of the mapping reads and none of the figures is read from, and
+    a value equal to the gap (``-total``) within the rounding. One per concept."""
     kept = [f for _, _, f, _ in terms]
     anchor = kept[0]
     taken = {f.concept for f in kept}
@@ -230,6 +231,7 @@ def _bridges(terms: list[tuple[int, str, Fact, Decimal]], total: Decimal, tolera
         if (r.accession == anchor.document and r.unit == anchor.unit
                 and (r.start.isoformat() if r.start else None) == anchor.period_start
                 and r.end.isoformat() == anchor.period_end and r.concept not in taken
+                and not is_standard_concept(r.concept) and r.concept not in mapped
                 and abs(r.value + total) <= tolerance):
             found.setdefault(r.concept, r)
     return list(found.values())
@@ -239,6 +241,7 @@ def check_integrity(
     facts: list[Fact], chart: Chart, mapping: Mapping, report_facts: Sequence[RawFact] = ()
 ) -> tuple[list[Fact], list[IdentityResult]]:
     facts = [_unmarked(f) for f in facts]
+    mapped = frozenset(c.concept for line in chart.lines for c in mapping.for_line(line.id))
     by_key = {(f.line_item, f.fiscal_year): f for f in facts}
     by_line: dict[str, list[Fact]] = {}
     for f in facts:
@@ -285,12 +288,18 @@ def check_integrity(
             found = [t for t in found if not (t[1] in identity.optional
                                               and (t[3] is None or _untagged(t[3])))]
             unusable = sorted({(line, label) for _, line, label, f in found if not _usable(f)})
-            if unusable and spec is not identity.terms:  # the variant cannot run: the total is the gap
-                unusable = [(identity.fallback_for, year)]
+            reasons: dict[tuple[str, int], str] = {}
+            if unusable and spec is not identity.terms:
+                # the variant cannot run: the missing total is the gap, and so is whatever made a
+                # part unusable (another currency, a conflict); a part nobody tagged is not a cause
+                reasons = {(line, label): str(f.reason or f.status) for _, line, label, f in found
+                           if f is not None and not _usable(f) and not _untagged(f)}
+                unusable = sorted({(identity.fallback_for, year), *reasons})
             if unusable:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED, "missing input: " + ", ".join(
-                        f"{line} ({label})" for line, label in unusable)))
+                        f"{line} ({label}: {reasons[line, label]})" if (line, label) in reasons
+                        else f"{line} ({label})" for line, label in unusable)))
                 continue
             if why:
                 results.append(IdentityResult(identity.id, year, NOT_CHECKED, why))
@@ -316,7 +325,7 @@ def check_integrity(
                     identity.id, year, NOT_CHECKED,
                     f"other values reported for {', '.join(with_others)} would close the gap "
                     f"and only one is modelled: off by {total} (tolerance {tolerance})"))
-            elif (bridged := _bridges(terms, total, tolerance, report_facts)
+            elif (bridged := _bridges(terms, total, tolerance, report_facts, mapped)
                   if identity.bridgeable else []) and len(bridged) == 1:
                 results.append(IdentityResult(
                     identity.id, year, PASS,
