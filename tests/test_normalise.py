@@ -959,3 +959,21 @@ def test_a_lower_ranked_rival_on_another_line_is_not_a_judgement():
     f = pick(run(raw, years=3), "revenue", 2021)
     assert f.value == 100 and [e["why"] for e in f.detail["shadowed"]] == ["lower_rank"]
     assert Flag.JUDGEMENT not in f.flags
+
+
+def test_a_year_with_no_filing_never_borrows_the_period_of_another_year():
+    # A filer whose own fiscal-year labels drift against the calendar (Diageo: the report for the year
+    # to 30 Jun 2023 says fy=2022): the year with no filing at all is placed by shifting the latest end,
+    # and that shifted date can be the end of ANOTHER year. It must stay a missing year of its own:
+    # the figures of the other year are not its figures, and two rows of one key crash the store.
+    old = dict(accn="A2019", fy=2019, filed="2019-11-01")
+    new = dict(accn="A2020", fy=2020, filed="2021-11-01")
+    raw = [flow("Revenues", 2019, 190, **old), flow("Revenues", 2018, 180, **old),
+           flow("Revenues", 2017, 170, **old), flow("Revenues", 2021, 210, **new)]
+    r = run(raw, years=5)
+    revenue = [f for f in r.facts if f.line_item == "revenue"]
+    assert len({f.period_end for f in revenue}) == len(revenue)  # one row per period
+    assert (pick(r, "revenue", 2017).value, pick(r, "revenue", 2017).period_end) == (
+        Decimal(170), "2017-09-30")
+    missing = pick(r, "revenue", 2016)
+    assert (missing.value, missing.status, missing.reason) == (None, Status.MISSING, "no_filing_for_year")
