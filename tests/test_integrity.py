@@ -697,21 +697,26 @@ def test_the_parts_check_needs_both_parts_and_never_stands_in_for_an_unusable_to
     assert outcome(check_integrity(conflicted, CHART, MAPPING)[1], "bs_balance") == NOT_CHECKED
 
 
-def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021", mapping=MAPPING):
+def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021", mapping=MAPPING,
+                 subtotal="auto"):
     """Diageo's income statement: Sales - Excise duties = Net sales, - Cost of sales = Gross profit,
-    with revenue the tagged Sales. The excise duties are an extension fact of the same report."""
+    with revenue the tagged Sales. The excise duties and the net sales are extension facts of the
+    same report (``subtotal``: the net sales, by default Sales - excise; None leaves it out)."""
     facts = [replace(f, document="A2021")
              for f in statement(2021, revenue=27_964 * M, cost_of_sales=8_072 * M,
                                 gross_profit=12_173 * M)]
-    others = [raw_flow("ExciseDuties", 2021, excise, prefix="deo", unit=unit, accn=document),
-              *extra]
+    if subtotal == "auto":
+        subtotal = 27_964 * M - excise
+    others = [raw_flow("ExciseDuties", 2021, excise, prefix="deo", unit=unit, accn=document), *extra]
+    if subtotal is not None:
+        others.append(raw_flow("NetSales", 2021, subtotal, prefix="deo", unit=unit, accn=document))
     return check_integrity(facts, CHART, mapping, report_facts=others)
 
 
 def test_a_gross_profit_bridged_by_one_other_fact_of_the_report_passes_and_names_it():
     marked, results = _bridge_case()
     [r] = [r for r in results if r.identity == "is_gross_profit"]
-    assert r.outcome == PASS and "deo:ExciseDuties" in r.detail
+    assert r.outcome == PASS and "deo:ExciseDuties" in r.detail and "deo:NetSales" in r.detail
     assert all(f.status == Status.OFFICIAL for f in marked)
 
 
@@ -777,7 +782,8 @@ def test_a_figure_of_the_identity_itself_never_bridges_it():
     facts = [replace(f, document="A2021", concept="deo:Sales" if f.line_item == "revenue" else None)
              for f in statement(2021, revenue=5 * M, cost_of_sales=0, gross_profit=0)]
     same = raw_flow("Sales", 2021, 5 * M, prefix="deo", accn="A2021")
-    assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[same])[1],
+    printed = raw_flow("Remainder", 2021, 0, prefix="deo", accn="A2021")  # revenue - the gap
+    assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[same, printed])[1],
                    "is_gross_profit") == FAIL
 
 
@@ -805,3 +811,33 @@ def test_a_parts_check_that_cannot_run_names_the_real_cause_besides_the_missing_
     [r] = [r for r in check_integrity(facts, CHART, MAPPING)[1] if r.identity == "bs_balance"]
     assert r.outcome == NOT_CHECKED
     assert "total_liabilities_and_equity" in r.detail and "other_currency:GBP" in r.detail
+
+
+def test_a_gap_matching_one_fact_without_a_printed_subtotal_is_a_coincidence_and_fails():
+    marked, results = _bridge_case(subtotal=None)
+    assert outcome(results, "is_gross_profit") == FAIL
+    assert any(f.status == Status.OFFICIAL_INCONSISTENT for f in marked)
+
+
+def test_a_subtotal_that_is_not_revenue_less_the_bridge_does_not_corroborate_it():
+    assert outcome(_bridge_case(subtotal=20_000 * M)[1], "is_gross_profit") == FAIL
+    assert outcome(_bridge_case(subtotal=20_245 * M + 3 * M)[1], "is_gross_profit") == PASS  # rounding
+    assert outcome(_bridge_case(subtotal=20_245 * M + 3 * M + 1)[1], "is_gross_profit") == FAIL
+
+
+def test_two_candidate_subtotals_are_ambiguous_and_fail():
+    twin = raw_flow("NetSalesRestated", 2021, 20_245 * M, prefix="deo", accn="A2021")
+    assert outcome(_bridge_case(extra=[twin])[1], "is_gross_profit") == FAIL
+
+
+def test_a_standard_or_mapped_fact_is_no_subtotal():
+    standard = raw_flow("Revenues", 2021, 20_245 * M, accn="A2021")
+    assert outcome(_bridge_case(subtotal=None, extra=[standard])[1], "is_gross_profit") == FAIL
+    lines = {**MAPPING.candidates, "sga": (*MAPPING.for_line("sga"), Candidate("deo:NetSales"))}
+    assert outcome(_bridge_case(mapping=replace(MAPPING, candidates=lines))[1],
+                   "is_gross_profit") == FAIL
+
+
+def test_the_bridge_itself_is_not_its_own_subtotal():
+    # X = 7,719 and nothing else: S would have to be revenue - X = 20,245, not X
+    assert outcome(_bridge_case(subtotal=7_719 * M)[1], "is_gross_profit") == FAIL

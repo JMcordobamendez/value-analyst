@@ -153,12 +153,13 @@ def leases(fy: int) -> list[dict]:
 
 
 def presentation(fy: int) -> list[dict]:
-    """Sales 1000 - net-sales bridge (the extension ejm:NetSales 950 of ``leases``) - cost of sales 30
-    = gross profit 20: the identity gross profit = revenue - cost of sales holds only through the
-    extension fact (revenue stays the tagged Revenue)."""
+    """Sales 1000 (the tagged Revenue) - excise duties 50 = net sales 950 (``ejm:NetSales``, in
+    ``leases``) - cost of sales 30 = gross profit 920: the identity gross profit = revenue - cost of
+    sales holds only through the extension facts (revenue stays the tagged Revenue)."""
     start, end = year(fy)
     return [fact("ifrs-full:CostOfSales", 30 * 10**6, end, start=start),
-            fact("ifrs-full:GrossProfit", 20 * 10**6, end, start=start)]
+            fact("ifrs-full:GrossProfit", 920 * 10**6, end, start=start),
+            fact("ejm:ExciseDuties", 50 * 10**6, end, start=start)]
 
 
 def package_zip(fy: int) -> bytes:

@@ -218,23 +218,31 @@ def _unmarked(fact: Fact) -> Fact:
 
 
 def _bridges(terms: list[tuple[int, str, Fact, Decimal]], total: Decimal, tolerance: Decimal,
-             report_facts: Sequence[RawFact], mapped: frozenset[str]) -> list[RawFact]:
-    """The other facts of the report that close the gap: same document, period and unit as the
-    figures of the identity, a company-extension concept (a standard element is a coincidence, not a
-    presentation subtotal) that no line of the mapping reads and none of the figures is read from, and
-    a value equal to the gap (``-total``) within the rounding. One per concept."""
+             report_facts: Sequence[RawFact], mapped: frozenset[str]
+             ) -> tuple[list[RawFact], list[tuple[RawFact, RawFact]]]:
+    """The facts of the report that bridge the gap: ``(bridges, pairs)``.
+
+    A bridge is a fact of the same document, period and unit as the figures of the identity, a
+    company-extension concept (a standard element is a coincidence, not a presentation subtotal) that
+    no line of the mapping reads and none of the figures is read from, with a value equal to the gap
+    (``-total``) within the rounding; one per concept. One bridge alone is a coincidence: a pair
+    ``(bridge, subtotal)`` is corroborated by a second fact of the same kind equal to the revenue less
+    the bridge, the subtotal the statement prints between the lines (net sales)."""
     kept = [f for _, _, f, _ in terms]
     anchor = kept[0]
     taken = {f.concept for f in kept}
-    found: dict[str, RawFact] = {}
+    revenue = next(v for _, line, _, v in terms if line == "revenue")
+    candidates: dict[str, RawFact] = {}
     for r in report_facts:
         if (r.accession == anchor.document and r.unit == anchor.unit
                 and (r.start.isoformat() if r.start else None) == anchor.period_start
                 and r.end.isoformat() == anchor.period_end and r.concept not in taken
-                and not is_standard_concept(r.concept) and r.concept not in mapped
-                and abs(r.value + total) <= tolerance):
-            found.setdefault(r.concept, r)
-    return list(found.values())
+                and not is_standard_concept(r.concept) and r.concept not in mapped):
+            candidates.setdefault(r.concept, r)
+    bridges = [r for r in candidates.values() if abs(r.value + total) <= tolerance]
+    pairs = [(x, sub) for x in bridges for sub in candidates.values()
+             if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance]
+    return bridges, pairs
 
 
 def check_integrity(
@@ -315,6 +323,8 @@ def check_integrity(
                                               else "")))
                 continue
             closed, with_others = _closed_by_other_values(identity, terms, total, tolerance)
+            bridges, pairs = (_bridges(terms, total, tolerance, report_facts, mapped)
+                              if identity.bridgeable else ([], []))
             if closed is None:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,
@@ -325,12 +335,13 @@ def check_integrity(
                     identity.id, year, NOT_CHECKED,
                     f"other values reported for {', '.join(with_others)} would close the gap "
                     f"and only one is modelled: off by {total} (tolerance {tolerance})"))
-            elif (bridged := _bridges(terms, total, tolerance, report_facts, mapped)
-                  if identity.bridgeable else []) and len(bridged) == 1:
+            elif len(bridges) == 1 and len(pairs) == 1:
+                (bridge, subtotal), = pairs
                 results.append(IdentityResult(
                     identity.id, year, PASS,
-                    f"difference {total}, bridged by {bridged[0].concept} ({bridged[0].value}): "
-                    "the statement presents a subtotal between the lines"))
+                    f"difference {total}, bridged by {bridge.concept} ({bridge.value}) and the "
+                    f"printed subtotal {subtotal.concept} ({subtotal.value}): the statement "
+                    "presents a subtotal between the lines"))
             elif assumed:  # never accuse the statement of what an assumed zero cannot support
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,

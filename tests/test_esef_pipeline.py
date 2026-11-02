@@ -92,8 +92,8 @@ def test_the_balance_identity_is_checked_on_esef_figures(tmp_path):
 def test_an_unmapped_extension_is_a_gap_with_its_label_and_ifrs_anchor(tmp_path):
     store, _, ids = run(tmp_path)
     gaps = [g for g in store.gaps(f"lei:{LEI}") if g["document"] == ids[(2025, 1)]]
-    assert [g["concept"] for g in gaps] == ["ejm:NetSales"]
-    assert gaps[0]["detail"] == {"label": "Net sales", "definition": None,
+    assert [g["concept"] for g in gaps] == ["ejm:ExciseDuties", "ejm:NetSales"]
+    assert gaps[1]["detail"] == {"label": "Net sales", "definition": None,
                                  "anchors": [{"concept": "ifrs-full:Revenue", "relation": "narrower_than"}]}
 
 
@@ -295,8 +295,8 @@ def test_a_second_fetch_keeps_the_name_ticker_isin_and_link_to_the_20f_it_is_not
 
 
 def test_the_gross_profit_identity_is_bridged_by_an_extension_fact_of_the_same_report(tmp_path):
-    # Revenue 1000 - cost of sales 30 is not the gross profit 20: the report's ejm:NetSales 950 is
-    # the subtotal between them. The fetch hands the report's facts to the identity.
+    # Revenue 1000 - cost of sales 30 is not the gross profit 920: ejm:ExciseDuties 50 is the bridge and
+    # ejm:NetSales 950 the printed subtotal. The fetch hands the report's facts to the identity.
     store, report, _ = run(tmp_path)
     assert cells(store)[("revenue", 2025)].status == Status.OFFICIAL
     assert report.inconsistent_years == []
