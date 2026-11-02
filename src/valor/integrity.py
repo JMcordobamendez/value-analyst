@@ -57,6 +57,12 @@ class Identity:
     # Carry-over identities (offset -1 terms) pair the previous period by DATE with this line's
     # start: the figure of the previous period ends the day before the anchor's period starts.
     anchor: str = ""
+    # The variant for a filer that does not tag one of the lines (``fallback_for``): the same
+    # identity on the figures it does tag, with its own description. Only a line tagged by nobody
+    # triggers it; an unusable one (conflict, other currency) leaves the identity not checked.
+    fallback_for: str = ""
+    fallback_terms: tuple[tuple[int, str, int], ...] = ()
+    fallback_description: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,7 +87,13 @@ def identities(mapping: Mapping) -> list[Identity]:
         roll.append((-1, "fx_effect", 0))
     return [
         Identity("bs_balance", "bs", "total assets = total liabilities and equity",
-                 ((1, "total_assets", 0), (-1, "total_liabilities_and_equity", 0))),
+                 ((1, "total_assets", 0), (-1, "total_liabilities_and_equity", 0)),
+                 optional=("temporary_equity",), additive_parts=("temporary_equity",),
+                 fallback_for="total_liabilities_and_equity",
+                 fallback_terms=((1, "total_assets", 0), (-1, "total_liabilities", 0),
+                                 (-1, "temporary_equity", 0), (-1, "total_equity", 0)),
+                 fallback_description="total assets = total liabilities + temporary equity + "
+                                      "total equity (no total of liabilities and equity tagged)"),
         Identity("bs_liabilities_equity", "bs",
                  "total liabilities and equity = total liabilities + temporary equity + total equity",
                  ((1, "total_liabilities_and_equity", 0), (-1, "total_liabilities", 0),
@@ -226,7 +238,10 @@ def check_integrity(
             anchor = by_key.get((identity.anchor, year))
             found: list[tuple[int, str, int, Fact | None]] = []
             why: str | None = None
-            for sign, line, off in identity.terms:
+            spec, description = identity.terms, identity.description
+            if identity.fallback_for and _untagged(by_key.get((identity.fallback_for, year))):
+                spec, description = identity.fallback_terms, identity.fallback_description
+            for sign, line, off in spec:
                 if off == 0:
                     found.append((sign, line, year, by_key.get((line, year))))
                 else:
@@ -246,6 +261,8 @@ def check_integrity(
             found = [t for t in found if not (t[1] in identity.optional
                                               and (t[3] is None or _untagged(t[3])))]
             unusable = sorted({(line, label) for _, line, label, f in found if not _usable(f)})
+            if unusable and spec is not identity.terms:  # the variant cannot run: the total is the gap
+                unusable = [(identity.fallback_for, year)]
             if unusable:
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED, "missing input: " + ", ".join(
@@ -259,7 +276,10 @@ def check_integrity(
             total = sum((Decimal(s) * v for s, _, _, v in terms), Decimal(0))
             tolerance = sum((unit_of(v) for _, _, _, v in terms), Decimal(0))
             if abs(total) <= tolerance:
-                results.append(IdentityResult(identity.id, year, PASS, f"difference {total}"))
+                results.append(IdentityResult(
+                    identity.id, year, PASS,
+                    f"difference {total}" + (f" ({description})" if description != identity.description
+                                              else "")))
                 continue
             closed, with_others = _closed_by_other_values(identity, terms, total, tolerance)
             if closed is None:
@@ -281,7 +301,7 @@ def check_integrity(
             else:
                 results.append(IdentityResult(
                     identity.id, year, FAIL,
-                    f"{identity.description}: off by {total} (tolerance {tolerance})"))
+                    f"{description}: off by {total} (tolerance {tolerance})"))
                 failed.setdefault((identity.statement, year), []).append(identity.id)
 
     results += [IdentityResult(SKIPPED_YEARS, y, SKIPPED, f"no filing reports {y}")

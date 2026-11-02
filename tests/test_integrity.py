@@ -670,3 +670,28 @@ def test_without_that_cash_both_years_fail_and_a_wrong_amount_fails_too():
         assert outcome(results, "cf_cash_roll", 2022) == FAIL
         assert {f.status for f in marked if f.fiscal_year == 2022 and f.value is not None} == {
             Status.OFFICIAL_INCONSISTENT}
+
+
+def test_a_filer_that_tags_no_total_of_liabilities_and_equity_is_checked_on_the_parts():
+    # Diageo tags assets, liabilities and equity but not their total: assets = liabilities + equity
+    # is the same identity on tagged figures only.
+    def parts(equity):
+        return (statement(2021, total_assets=500 * M, total_liabilities=300 * M, total_equity=equity)
+                + [untagged("total_liabilities_and_equity", 2021)])
+    _, results = check_integrity(parts(200 * M), CHART, MAPPING)
+    [r] = [r for r in results if r.identity == "bs_balance"]
+    assert r.outcome == PASS and "total assets = total liabilities" in r.detail
+    marked, results = check_integrity(parts(210 * M), CHART, MAPPING)
+    assert outcome(results, "bs_balance") == FAIL
+    assert all(f.status == Status.OFFICIAL_INCONSISTENT for f in marked if f.value is not None)
+
+
+def test_the_parts_check_needs_both_parts_and_never_stands_in_for_an_unusable_total():
+    no_equity = statement(2021, total_assets=500 * M, total_liabilities=300 * M) + [
+        untagged("total_liabilities_and_equity", 2021), untagged("total_equity", 2021)]
+    assert outcome(check_integrity(no_equity, CHART, MAPPING)[1], "bs_balance") == NOT_CHECKED
+    conflicted = statement(2021, total_assets=500 * M, total_liabilities=300 * M,
+                           total_equity=200 * M) + [
+        Fact("sec:1", "total_liabilities_and_equity", 2021, "2021-09-30", Source.SEC_XBRL,
+             Status.CONFLICT, reason="conflict:concepts")]
+    assert outcome(check_integrity(conflicted, CHART, MAPPING)[1], "bs_balance") == NOT_CHECKED
