@@ -733,6 +733,10 @@ def test_the_same_fact_repeated_is_not_ambiguous():
 
 def test_a_fact_of_another_period_unit_or_report_bridges_nothing():
     other_year = raw_flow("ExciseDuties", 2020, 7_719 * M, prefix="deo", accn="A2021")
+    half_year = raw_flow("ExciseDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", start="2021-04-01")
+    assert outcome(_bridge_case(excise=1, extra=[half_year])[1], "is_gross_profit") == FAIL
+    nine_months = raw_flow("ExciseDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", end="2021-06-30")
+    assert outcome(_bridge_case(excise=1, extra=[nine_months])[1], "is_gross_profit") == FAIL
     assert outcome(_bridge_case(unit="GBP")[1], "is_gross_profit") == FAIL
     assert outcome(_bridge_case(document="A2020")[1], "is_gross_profit") == FAIL
     facts = [replace(f, document="A2021")

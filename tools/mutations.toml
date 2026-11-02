@@ -17194,3 +17194,95 @@ new = '''    if f.value is not None:
     if twin.fiscal_year != year:'''
 tests = ["tests/test_precedence.py"]
 note = "a comparative-only year is mixed line by line: the ESEF figure fills the 20-F's gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''            while end in taken:
+'''
+new = '''            while False:
+'''
+tests = ["tests/test_normalise.py"]
+note = "a missing year's placeholder end can be another year's end again: it borrows its figures and doubles the fact key"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''            if identity.fallback_for and _untagged(by_key.get((identity.fallback_for, year))):'''
+new = '''            if False:'''
+tests = ["tests/test_integrity.py"]
+note = "a filer with no total of liabilities and equity is not checked on the parts"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''            if unusable and spec is not identity.terms:'''
+new = '''            if False:'''
+tests = ["tests/test_integrity.py"]
+note = "the parts variant that cannot run hides the missing total of liabilities and equity"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''bridgeable=True)'''
+new = '''bridgeable=False)'''
+tests = ["tests/test_integrity.py"]
+note = "the gross profit identity never looks for a bridging fact"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and len(bridged) == 1:'''
+new = '''and len(bridged) >= 1:'''
+tests = ["tests/test_integrity.py"]
+note = "a gap matching two different facts passes (ambiguous)"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if (r.accession == anchor.document and r.unit == anchor.unit'''
+new = '''if (r.accession is not None and r.unit == anchor.unit'''
+tests = ["tests/test_integrity.py"]
+note = "a fact of another report bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and r.unit == anchor.unit
+'''
+new = '''
+'''
+tests = ["tests/test_integrity.py"]
+note = "a fact in another currency bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and (r.start.isoformat() if r.start else None) == anchor.period_start'''
+new = ''''''
+tests = ["tests/test_integrity.py"]
+note = "a fact of another period start bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and r.end.isoformat() == anchor.period_end'''
+new = ''''''
+tests = ["tests/test_integrity.py"]
+note = "a fact of another year bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(r.value + total) <= tolerance)'''
+new = '''and abs(r.value + total) <= tolerance + Decimal(10**12))'''
+tests = ["tests/test_integrity.py"]
+note = "a fact that does not equal the gap bridges it"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/esef/pipeline.py"
+old = '''check_integrity(facts, chart, mapping, raw)'''
+new = '''check_integrity(facts, chart, mapping)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the ESEF fetch does not hand the report's facts to the identities"
