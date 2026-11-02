@@ -17282,8 +17282,8 @@ note = "a fact that does not equal the gap bridges it"
 [[mutation]]
 task = "p5-21fix"
 file = "src/valor/esef/pipeline.py"
-old = '''check_integrity(facts, chart, mapping, raw)'''
-new = '''check_integrity(facts, chart, mapping)'''
+old = '''check_integrity(facts, chart, mapping, raw, active_concepts(overrides))'''
+new = '''check_integrity(facts, chart, mapping, (), active_concepts(overrides))'''
 tests = ["tests/test_esef_pipeline.py"]
 note = "the ESEF fetch does not hand the report's facts to the identities"
 
@@ -17315,8 +17315,10 @@ note = "a placeholder end can be a real annual end outside the window: it reads 
 [[mutation]]
 task = "p5-21fix"
 file = "src/valor/pipeline.py"
-old = '''check_integrity(result.facts, chart, mapping, raw_all)'''
-new = '''check_integrity(result.facts, chart, mapping)'''
+old = '''check_integrity(result.facts, chart, mapping, raw_all,
+                                              active_concepts(overrides))'''
+new = '''check_integrity(result.facts, chart, mapping, (),
+                                              active_concepts(overrides))'''
 tests = ["tests/test_pipeline_cli.py"]
 note = "the SEC fetch does not hand the scanned extension facts to the identities"
 
@@ -17415,23 +17417,91 @@ note = "two subtotals for one bridge pass"
 [[mutation]]
 task = "p5-21fix"
 file = "src/valor/integrity.py"
-old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance]'''
-new = '''if abs(sub.value - (revenue - x.value)) <= tolerance]'''
+old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance
+'''
+new = '''if abs(sub.value - (revenue - x.value)) <= tolerance
+'''
 tests = ["tests/test_integrity.py"]
 note = "the bridge is its own printed subtotal"
 
 [[mutation]]
 task = "p5-21fix"
 file = "src/valor/integrity.py"
-old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance]'''
-new = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance + 1]'''
+old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance
+'''
+new = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance + 1
+'''
 tests = ["tests/test_integrity.py"]
 note = "the subtotal tolerates one unit more than the rounding"
 
 [[mutation]]
 task = "p5-21fix"
 file = "src/valor/integrity.py"
-old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance]'''
-new = '''if sub is not x and abs(sub.value + x.value) <= tolerance]'''
+old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance
+'''
+new = '''if sub is not x and abs(sub.value + x.value) <= tolerance
+'''
 tests = ["tests/test_integrity.py"]
 note = "the subtotal need not be revenue less the bridge"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+new = '''and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+tests = ["tests/test_integrity.py"]
+note = "a bridge as small as the rounding is corroborated by any fact repeating the revenue"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+new = '''and abs(x.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+tests = ["tests/test_integrity.py"]
+note = "a nil fact corroborates a bridge as large as the revenue (subtotal)"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+new = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance]'''
+tests = ["tests/test_integrity.py"]
+note = "a subtotal as large as the revenue corroborates a nil bridge"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''mapped = frozenset(extra_mapped) | frozenset('''
+new = '''mapped = frozenset() | frozenset('''
+tests = ["tests/test_integrity.py"]
+note = "a concept an override maps to a line still bridges"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/pipeline.py"
+old = '''check_integrity(result.facts, chart, mapping, raw_all,
+                                              active_concepts(overrides))'''
+new = '''check_integrity(result.facts, chart, mapping, raw_all)'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "the SEC fetch does not tell the identities which concepts overrides map"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/esef/pipeline.py"
+old = '''check_integrity(facts, chart, mapping, raw, active_concepts(overrides))'''
+new = '''check_integrity(facts, chart, mapping, raw)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the ESEF fetch does not tell the identities which concepts overrides map"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/overrides.py"
+old = '''    return [o.key for o in overrides if o.active and o.key_kind == "concept"]'''
+new = '''    return []'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "active_concepts returns nothing"

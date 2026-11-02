@@ -2,7 +2,8 @@
 companies ... normalised lines asserted against their published statements, checked by hand once and
 recorded in the test»). Inditex (Spain, ESEF, year to 31 January, language twins), Diageo (UK, UKSEF,
 year to 30 June, reports in USD, a 20-F at the SEC) and Unilever (UK and Netherlands, jurisdiction
-twins, an API period end that is a filing date, a 20-F at the SEC that shows the IFRS 16 adoption).
+twins, an API period end that is a filing date, a 20-F at the SEC whose restated 2018 is the first year
+stored on the IFRS 16 basis).
 
 The fixtures are captured once with the network (Plan 5, Task 21, `tools/capture_esef.py` and
 `tools/capture_golden.py`); without them every test here is skipped, and with
