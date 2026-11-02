@@ -17194,3 +17194,330 @@ new = '''    if f.value is not None:
     if twin.fiscal_year != year:'''
 tests = ["tests/test_precedence.py"]
 note = "a comparative-only year is mixed line by line: the ESEF figure fills the 20-F's gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''            while end in taken:
+'''
+new = '''            while False:
+'''
+tests = ["tests/test_normalise.py"]
+note = "a missing year's placeholder end can be another year's end again: it borrows its figures and doubles the fact key"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''            if identity.fallback_for and _untagged(by_key.get((identity.fallback_for, year))):'''
+new = '''            if False:'''
+tests = ["tests/test_integrity.py"]
+note = "a filer with no total of liabilities and equity is not checked on the parts"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''            if unusable and spec is not identity.terms:'''
+new = '''            if False:'''
+tests = ["tests/test_integrity.py"]
+note = "the parts variant that cannot run hides the missing total of liabilities and equity"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''bridgeable=True)'''
+new = '''bridgeable=False)'''
+tests = ["tests/test_integrity.py"]
+note = "the gross profit identity never looks for a bridging fact"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''elif len(bridges) == 1 and len(pairs) == 1:'''
+new = '''elif len(bridges) >= 1 and len(pairs) >= 1:'''
+tests = ["tests/test_integrity.py"]
+note = "a gap matching two different facts passes (ambiguous)"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if (r.accession == anchor.document and r.unit == anchor.unit'''
+new = '''if (r.accession is not None and r.unit == anchor.unit'''
+tests = ["tests/test_integrity.py"]
+note = "a fact of another report bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and r.unit == anchor.unit
+'''
+new = '''
+'''
+tests = ["tests/test_integrity.py"]
+note = "a fact in another currency bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and (r.start.isoformat() if r.start else None) == anchor.period_start'''
+new = ''''''
+tests = ["tests/test_integrity.py"]
+note = "a fact of another period start bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and r.end.isoformat() == anchor.period_end'''
+new = ''''''
+tests = ["tests/test_integrity.py"]
+note = "a fact of another year bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if abs(r.value + total) <= tolerance]'''
+new = '''if abs(r.value + total) <= tolerance + Decimal(10**12)]'''
+tests = ["tests/test_integrity.py"]
+note = "a fact that does not equal the gap bridges it"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/esef/pipeline.py"
+old = '''check_integrity(facts, chart, mapping, raw, active_concepts(overrides))'''
+new = '''check_integrity(facts, chart, mapping, (), active_concepts(overrides))'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the ESEF fetch does not hand the report's facts to the identities"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''            taken.add(end)
+'''
+new = ''''''
+tests = ["tests/test_normalise.py"]
+note = "two missing years can share one placeholder end again: the same duplicate fact key"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''            while end in taken:'''
+new = '''            if end in taken:'''
+tests = ["tests/test_normalise.py"]
+note = "a placeholder end walks back only one year: it can still land on a real end"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''taken = set(labels.annual_ends) | set(window.values())'''
+new = '''taken = set(window.values())'''
+tests = ["tests/test_normalise.py"]
+note = "a placeholder end can be a real annual end outside the window: it reads that year's figures"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/pipeline.py"
+old = '''check_integrity(result.facts, chart, mapping, raw_all,
+                                              active_concepts(overrides))'''
+new = '''check_integrity(result.facts, chart, mapping, (),
+                                              active_concepts(overrides))'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "the SEC fetch does not hand the scanned extension facts to the identities"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and not is_standard_concept(r.concept) and r.concept not in mapped'''
+new = '''and r.concept not in mapped'''
+tests = ["tests/test_integrity.py"]
+note = "a standard-taxonomy fact bridges the gap on a coincidence"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and not is_standard_concept(r.concept) and r.concept not in mapped'''
+new = '''and not is_standard_concept(r.concept)'''
+tests = ["tests/test_integrity.py"]
+note = "an extension fact a line of the mapping reads bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if abs(r.value + total) <= tolerance]'''
+new = '''if abs(r.value + total) <= 0]'''
+tests = ["tests/test_integrity.py"]
+note = "the bridge wants an exact match, no rounding slack"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if abs(r.value + total) <= tolerance]'''
+new = '''if abs(r.value + total) <= tolerance + 1]'''
+tests = ["tests/test_integrity.py"]
+note = "the bridge tolerates one unit more than the rounding"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if abs(r.value + total) <= tolerance]'''
+new = '''if abs(r.value + total) <= tolerance or abs(r.value - total) <= tolerance]'''
+tests = ["tests/test_integrity.py"]
+note = "the bridge accepts a fact of the opposite sign"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''r.concept not in taken
+'''
+new = '''True
+'''
+tests = ["tests/test_integrity.py"]
+note = "a figure of the identity bridges the identity itself"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''                                 (-1, "temporary_equity", 0), (-1, "total_equity", 0)),
+                 fallback_description'''
+new = '''                                 (-1, "total_equity", 0)),
+                 fallback_description'''
+tests = ["tests/test_integrity.py"]
+note = "the parts variant of the balance ignores the temporary equity"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if f is not None and not _usable(f) and not _untagged(f)}'''
+new = '''if False}'''
+tests = ["tests/test_integrity.py"]
+note = "the parts variant that cannot run hides why a part is unusable"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''elif len(bridges) == 1 and len(pairs) == 1:'''
+new = '''elif len(bridges) == 1:'''
+tests = ["tests/test_integrity.py"]
+note = "a bridge without its printed subtotal passes on a coincidence"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''elif len(bridges) == 1 and len(pairs) == 1:'''
+new = '''elif len(pairs) == 1:'''
+tests = ["tests/test_integrity.py"]
+note = "two bridges with one subtotal each pass"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''elif len(bridges) == 1 and len(pairs) == 1:'''
+new = '''elif len(bridges) == 1 and len(pairs) >= 1:'''
+tests = ["tests/test_integrity.py"]
+note = "two subtotals for one bridge pass"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance
+'''
+new = '''if abs(sub.value - (revenue - x.value)) <= tolerance
+'''
+tests = ["tests/test_integrity.py"]
+note = "the bridge is its own printed subtotal"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance
+'''
+new = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance + 1
+'''
+tests = ["tests/test_integrity.py"]
+note = "the subtotal tolerates one unit more than the rounding"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance
+'''
+new = '''if sub is not x and abs(sub.value + x.value) <= tolerance
+'''
+tests = ["tests/test_integrity.py"]
+note = "the subtotal need not be revenue less the bridge"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+new = '''and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+tests = ["tests/test_integrity.py"]
+note = "a bridge as small as the rounding is corroborated by any fact repeating the revenue"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+new = '''and abs(x.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+tests = ["tests/test_integrity.py"]
+note = "a nil fact corroborates a bridge as large as the revenue (subtotal)"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]'''
+new = '''and abs(x.value) > tolerance and abs(sub.value) > tolerance]'''
+tests = ["tests/test_integrity.py"]
+note = "a subtotal as large as the revenue corroborates a nil bridge"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''mapped = frozenset(extra_mapped) | frozenset('''
+new = '''mapped = frozenset() | frozenset('''
+tests = ["tests/test_integrity.py"]
+note = "a concept an override maps to a line still bridges"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/pipeline.py"
+old = '''check_integrity(result.facts, chart, mapping, raw_all,
+                                              active_concepts(overrides))'''
+new = '''check_integrity(result.facts, chart, mapping, raw_all)'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "the SEC fetch does not tell the identities which concepts overrides map"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/esef/pipeline.py"
+old = '''check_integrity(facts, chart, mapping, raw, active_concepts(overrides))'''
+new = '''check_integrity(facts, chart, mapping, raw)'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "the ESEF fetch does not tell the identities which concepts overrides map"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/overrides.py"
+old = '''    return [o.key for o in overrides if o.active and o.key_kind == "concept"]'''
+new = '''    return []'''
+tests = ["tests/test_esef_pipeline.py"]
+note = "active_concepts returns nothing"
+
+[[mutation]]
+task = "p5-21"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+new = 'candidates = [{ concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+tests = ["tests/test_esef_golden.py"]
+note = "the revenue of the real ESEF reports is read from the IFRS 15 breakdown, not the face line"
+
+[[mutation]]
+task = "p5-21"
+file = "src/valor/esef/report.py"
+old = "    return end.year - 1 if end.month <= 3 else end.year"
+new = "    return end.year"
+tests = ["tests/test_esef_golden.py"]
+note = "Inditex's real years are labelled one year late"

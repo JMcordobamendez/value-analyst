@@ -39,7 +39,7 @@ from valor.http import CachedFetcher, FetchError, SourceRefused
 from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.model import Fact, Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
-from valor.overrides import override_effects, overrides_for
+from valor.overrides import active_concepts, override_effects, overrides_for
 from valor.pipeline import NoAnnualReports, OutOfScope, _passed, _remove_created
 from valor.store import Company, Store
 
@@ -195,7 +195,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     except ValueError as exc:
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts = _twin_conflicts(result.facts, chosen)
-    facts, identity_results = check_integrity(facts, chart, mapping)
+    facts, identity_results = check_integrity(facts, chart, mapping, raw, active_concepts(overrides))
     facts = derive(facts)
     gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
                                                         "anchors": []})}

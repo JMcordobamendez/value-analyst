@@ -2,7 +2,8 @@
 companies ... normalised lines asserted against their published statements, checked by hand once and
 recorded in the test»). Inditex (Spain, ESEF, year to 31 January, language twins), Diageo (UK, UKSEF,
 year to 30 June, reports in USD, a 20-F at the SEC) and Unilever (UK and Netherlands, jurisdiction
-twins, an API period end that is a filing date, a 20-F at the SEC that shows the IFRS 16 adoption).
+twins, an API period end that is a filing date, a 20-F at the SEC whose restated 2018 is the first year
+stored on the IFRS 16 basis).
 
 The fixtures are captured once with the network (Plan 5, Task 21, `tools/capture_esef.py` and
 `tools/capture_golden.py`); without them every test here is skipped, and with
@@ -29,7 +30,7 @@ from valor.chart import load_ifrs, load_us_gaap
 from valor.esef.client import EsefClient
 from valor.esef.pipeline import fetch_esef
 from valor.http import CachedFetcher
-from valor.model import Source, Status
+from valor.model import Flag, Source, Status
 from valor.pipeline import fetch_sec
 from valor.precedence import merge
 from valor.sec.client import SecClient
@@ -173,7 +174,12 @@ def test_the_20f_cross_check_compares_only_in_one_currency(world, tmp_path):
         assert any(e["why"] == "another currency" for e in summary["not_compared"])
 
 
-def test_unilevers_20f_shows_the_ifrs_16_adoption_in_2019(tmp_path):
+def test_unilevers_20f_shows_the_ifrs_16_basis_from_the_restated_2018(tmp_path):
+    # Unilever adopted IFRS 16 on 1 January 2019 but restated its comparatives (fully retrospective):
+    # the 2019 20-F (0001193125-20-067343) gives 2018 with EUR 1,981M of lease liabilities and total
+    # assets of 61,111M, against 59,456M in the 2018 20-F. The register's first_fiscal_year is the
+    # first year whose STORED figures are on the new basis (valor.basis), not the adoption year: 2018.
+    # 2017 stays on the old basis (nobody restated it), so the 2017-2018 average is what straddles.
     shutil.copytree(_sec_cache("UL"), tmp_path / "cache")
     fetcher = CachedFetcher(tmp_path / "cache", offline=True)
     store = Store(tmp_path / "v.sqlite")
@@ -182,7 +188,11 @@ def test_unilevers_20f_shows_the_ifrs_16_adoption_in_2019(tmp_path):
               ifrs_mapping=load_ifrs()[1])
     company = store.company("UL")
     assert company.accounting_standard == "ifrs-full"
-    assert ("ifrs16", 2019) in [(e["id"], e["first_fiscal_year"]) for e in company.detail["basis_events"]]
+    assert [(e["id"], e["first_fiscal_year"]) for e in company.detail["basis_events"]] == [("ifrs16", 2018)]
+    assets = {f.fiscal_year: f for f in store.facts(company.company_id) if f.line_item == "total_assets"}
+    assert Flag.RESTATED in assets[2018].flags and assets[2018].value == 61111 * M
+    assert assets[2018].detail["original_value"] == str(59456 * M)
+    assert assets[2017].value == 60285 * M and Flag.RESTATED not in assets[2017].flags
 
 
 def _cik(fetcher: CachedFetcher, ticker: str) -> str:

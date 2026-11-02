@@ -1728,3 +1728,35 @@ def test_every_example_command_of_the_readme_parses():
             parser.parse_args(argv)
         except (SystemExit, CliError):
             raise AssertionError(line) from None
+
+
+def test_a_gross_profit_bridged_by_an_extension_fact_of_the_filing_is_consistent(capsys, tmp_path):
+    # FY2021: revenue 120M - cost of sales 72M = 48M, but the gross profit is 15M: the 33M between
+    # them is acme:SubscriptionRevenue, an extension fact of the same inline filing, and the filing
+    # prints the subtotal 87M (120M - 33M) as acme:NetRevenue. The SEC fetch hands the scanned
+    # extension facts to the identities.
+    from factories import acme_rows
+    rows = [dict(r, val=15_000_000) if r["concept"] == "GrossProfit" and r["end"] == FY_END[2021]
+            else r for r in acme_rows()]
+    env = seed_acme_facts(tmp_path, rows)
+    printed = (b'<ix:nonFraction name="acme:NetRevenue" contextRef="FY" unitRef="usd" scale="6">87'
+               b"</ix:nonFraction></p>")
+    reseed_document(tmp_path, 2021, acme_html(2021).replace(b"</p>", printed))
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and rep["extension_scan"][ACCN[2021]] == "ok"
+    assert rep["inconsistent_years"] == []
+
+
+def test_an_extension_concept_an_override_maps_is_no_bridge_in_the_sec_fetch(capsys, tmp_path):
+    from factories import acme_rows
+    rows = [dict(r, val=15_000_000) if r["concept"] == "GrossProfit" and r["end"] == FY_END[2021]
+            else r for r in acme_rows()]
+    env = seed_acme_facts(tmp_path, rows)
+    printed = (b'<ix:nonFraction name="acme:NetRevenue" contextRef="FY" unitRef="usd" scale="6">87'
+               b"</ix:nonFraction></p>")
+    reseed_document(tmp_path, 2021, acme_html(2021).replace(b"</p>", printed))
+    assert run(capsys, env, "fetch", "ACME", "--years", "3")[1]["inconsistent_years"] == []
+    run(capsys, env, "override", "ACME", "acme:SubscriptionRevenue", "sga", "--from",
+        "2020-10-01", "--to", "2021-09-30", "--reason", "seeded: mapped by the skill")
+    code, rep = run(capsys, env, "fetch", "ACME", "--years", "3")
+    assert code == 0 and 2021 in rep["inconsistent_years"]

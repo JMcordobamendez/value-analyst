@@ -11,3 +11,47 @@ tests, it is never skipped.
 
 | Company | Line | FY | Value | Report | Page | Printed row |
 |---|---|---|---|---|---|---|
+| INDITEX | revenue | 2024 | 38,632 | Inditex FY2025 consolidated annual accounts (PDF) | 16 (printed 18) | Net sales (comparative) |
+| INDITEX | revenue | 2025 | 39,864 | Inditex FY2025 consolidated annual accounts (PDF) | 16 (printed 18) | Net sales |
+| INDITEX | ebit | 2024 | 7,554 | Inditex FY2025 consolidated annual accounts (PDF) | 16 (printed 18) | NET OPERATING PROFIT (EBIT) (comparative) |
+| INDITEX | ebit | 2025 | 7,997 | Inditex FY2025 consolidated annual accounts (PDF) | 16 (printed 18) | NET OPERATING PROFIT (EBIT) |
+| INDITEX | net_profit_attrib | 2024 | 5,866 | Inditex FY2025 consolidated annual accounts (PDF) | 16 (printed 18) | NET PROFIT ATTRIBUTABLE TO THE PARENT (comparative) |
+| INDITEX | net_profit_attrib | 2025 | 6,220 | Inditex FY2025 consolidated annual accounts (PDF) | 16 (printed 18) | NET PROFIT ATTRIBUTABLE TO THE PARENT |
+| INDITEX | total_assets | 2024 | 34,714 | Inditex FY2025 consolidated annual accounts (PDF) | 20 (printed 22) | TOTAL ASSETS (comparative) |
+| INDITEX | total_assets | 2025 | 35,638 | Inditex FY2025 consolidated annual accounts (PDF) | 20 (printed 22) | TOTAL ASSETS |
+| INDITEX | total_equity | 2024 | 19,676 | Inditex FY2025 consolidated annual accounts (PDF) | 20 (printed 22) | EQUITY (comparative) |
+| INDITEX | total_equity | 2025 | 20,395 | Inditex FY2025 consolidated annual accounts (PDF) | 20 (printed 22) | EQUITY |
+| INDITEX | cfo | 2024 | 9,288 | Inditex FY2025 consolidated annual accounts (PDF) | 22 (printed 24) | Cash flows from operating activities (comparative) |
+| INDITEX | cfo | 2025 | 9,232 | Inditex FY2025 consolidated annual accounts (PDF) | 22 (printed 24) | Cash flows from operating activities |
+| INDITEX | capex_ppe | 2024 | -2,207 | Inditex FY2025 consolidated annual accounts (PDF) | 22 (printed 24) | Payments relating to investments in property, plant and equipment (comparative) |
+| INDITEX | capex_ppe | 2025 | -2,193 | Inditex FY2025 consolidated annual accounts (PDF) | 22 (printed 24) | Payments relating to investments in property, plant and equipment |
+| INDITEX | cash | 2024 | 6,382 | Inditex FY2025 consolidated annual accounts (PDF) | 22 (printed 24) | Cash and cash equivalents at the end of the year (comparative) |
+| INDITEX | cash | 2025 | 5,276 | Inditex FY2025 consolidated annual accounts (PDF) | 22 (printed 24) | Cash and cash equivalents at the end of the year |
+| DIAGEO | revenue | 2025 | 27,964 | Diageo Annual Report 2025 (PDF) | 76 (printed 148) | Sales |
+| DIAGEO | revenue | 2026 | 27,762 | Diageo Annual Report 2026 (PDF) | 145 (printed 143) | Sales |
+| DIAGEO | ebit | 2025 | 4,335 | Diageo Annual Report 2025 (PDF) | 76 (printed 148) | Operating profit |
+| DIAGEO | ebit | 2026 | 3,156 | Diageo Annual Report 2026 (PDF) | 145 (printed 143) | Operating profit |
+| DIAGEO | net_profit_attrib | 2025 | 2,354 | Diageo Annual Report 2025 (PDF) | 76 (printed 148) | Attributable to: Equity shareholders of the parent company |
+| DIAGEO | net_profit_attrib | 2026 | 1,737 | Diageo Annual Report 2026 (PDF) | 145 (printed 143) | Attributable to: Equity shareholders of the parent company |
+| DIAGEO | total_assets | 2025 | 49,322 | Diageo Annual Report 2025 (PDF) | 77 (printed 150) | Total assets |
+| DIAGEO | total_assets | 2026 | 46,845 | Diageo Annual Report 2026 (PDF) | 147 (printed 145) | Total assets |
+| DIAGEO | total_equity | 2025 | 13,178 | Diageo Annual Report 2025 (PDF) | 77 (printed 150) | Total equity |
+| DIAGEO | total_equity | 2026 | 12,954 | Diageo Annual Report 2026 (PDF) | 147 (printed 145) | Total equity |
+| DIAGEO | cfo | 2025 | 4,297 | Diageo Annual Report 2025 (PDF) | 78 (printed 152) | Net cash inflow from operating activities |
+| DIAGEO | cfo | 2026 | 4,392 | Diageo Annual Report 2026 (PDF) | 149 (printed 147) | Net cash inflow from operating activities |
+| DIAGEO | cash | 2025 | 2,200 | Diageo Annual Report 2025 (PDF) | 78 (printed 152) | Cash and cash equivalents (at end of the year) |
+| DIAGEO | cash | 2026 | 1,520 | Diageo Annual Report 2026 (PDF) | 149 (printed 147) | Cash and cash equivalents (at end of the year) |
+| UNILEVER | revenue | 2024 | 52,479 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 128 | Turnover (comparative 2024(a), re-presented for the Ice Cream demerger) |
+| UNILEVER | revenue | 2025 | 50,503 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 128 | Turnover |
+| UNILEVER | ebit | 2024 | 8,829 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 128 | Operating profit (comparative 2024(a), re-presented for the Ice Cream demerger) |
+| UNILEVER | ebit | 2025 | 9,037 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 128 | Operating profit |
+| UNILEVER | net_profit_attrib | 2024 | 5,744 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 128 | Attributable to: Shareholders' equity (comparative 2024(a), re-presented for the Ice Cream demerger) |
+| UNILEVER | net_profit_attrib | 2025 | 9,469 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 128 | Attributable to: Shareholders' equity |
+| UNILEVER | total_assets | 2024 | 79,750 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 131 | Total assets (comparative 2024(a), re-presented for the Ice Cream demerger) |
+| UNILEVER | total_assets | 2025 | 70,471 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 131 | Total assets |
+| UNILEVER | total_equity | 2024 | 22,555 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 131 | Total equity (comparative 2024(a), re-presented for the Ice Cream demerger) |
+| UNILEVER | total_equity | 2025 | 17,587 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 131 | Total equity |
+| UNILEVER | cfo | 2024 | 9,519 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 132 | Total cash flows from operating activities (comparative 2024(a), re-presented for the Ice Cream demerger) |
+| UNILEVER | cfo | 2025 | 8,350 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 132 | Total cash flows from operating activities |
+| UNILEVER | capex_ppe | 2024 | -1,381 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 132 | Purchase of property, plant and equipment (comparative 2024(a), re-presented for the Ice Cream demerger) |
+| UNILEVER | capex_ppe | 2025 | -1,417 | Unilever ARA 2025, ESEF XHTML (549300MKFYEKVRWML317-2026-02-12-ESEF-NL-0) | printed 132 | Purchase of property, plant and equipment |

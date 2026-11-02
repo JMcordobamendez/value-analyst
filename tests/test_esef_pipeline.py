@@ -92,8 +92,8 @@ def test_the_balance_identity_is_checked_on_esef_figures(tmp_path):
 def test_an_unmapped_extension_is_a_gap_with_its_label_and_ifrs_anchor(tmp_path):
     store, _, ids = run(tmp_path)
     gaps = [g for g in store.gaps(f"lei:{LEI}") if g["document"] == ids[(2025, 1)]]
-    assert [g["concept"] for g in gaps] == ["ejm:NetSales"]
-    assert gaps[0]["detail"] == {"label": "Net sales", "definition": None,
+    assert [g["concept"] for g in gaps] == ["ejm:ExciseDuties", "ejm:NetSales"]
+    assert gaps[1]["detail"] == {"label": "Net sales", "definition": None,
                                  "anchors": [{"concept": "ifrs-full:Revenue", "relation": "narrower_than"}]}
 
 
@@ -292,3 +292,26 @@ def test_a_second_fetch_keeps_the_name_ticker_isin_and_link_to_the_20f_it_is_not
     fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
                ticker="EJM2", fetched_on=date(2026, 10, 31))
     assert store.company(f"lei:{LEI}").ticker == "EJM2"  # what is given replaces what was kept
+
+
+def test_the_gross_profit_identity_is_bridged_by_an_extension_fact_of_the_same_report(tmp_path):
+    # Revenue 1000 - cost of sales 30 is not the gross profit 920: ejm:ExciseDuties 50 is the bridge and
+    # ejm:NetSales 950 the printed subtotal. The fetch hands the report's facts to the identity.
+    store, report, _ = run(tmp_path)
+    assert cells(store)[("revenue", 2025)].status == Status.OFFICIAL
+    assert report.inconsistent_years == []
+
+
+def test_an_extension_concept_an_override_maps_is_no_bridge(tmp_path):
+    # the skill mapped ejm:ExciseDuties to a line: it is a figure of that line now, not a presentation
+    # bridge, so the gross profit identity is off by its 50M again
+    from valor.overrides import add_override
+    store, report, _ = run(tmp_path)
+    assert report.inconsistent_years == []
+    add_override(store, CHART, company_id=f"lei:{LEI}", key="ejm:ExciseDuties", line_item="sga",
+                 from_period="2025-01-01", to_period="2025-12-31", reason="seeded: mapped by the skill")
+    cache = tmp_path / "cache"
+    fetcher = CachedFetcher(cache, offline=True)
+    again = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
+                       name="EJEMPLO INDUSTRIAL, S.A.", fetched_on=date(2026, 10, 31))
+    assert 2025 in again.inconsistent_years

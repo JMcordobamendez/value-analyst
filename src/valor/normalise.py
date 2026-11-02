@@ -156,8 +156,17 @@ def normalise(
             window[label] = max(owned or ends)
             if len(owned) > 1:
                 collisions[label] = tuple(sorted(owned))
-        else:
-            window[label] = _shift_year(latest_end, label - latest_label)
+    # A year no filing reports is placed by shifting the latest end. Where the filer's labels drift
+    # against the calendar that date can be the end of ANOTHER year (or of another missing one): it
+    # moves back until it is nobody's, so the year stays missing and its row has a key of its own.
+    taken = set(labels.annual_ends) | set(window.values())
+    for label in range(latest_label, latest_label - years, -1):
+        if label not in window:
+            end = _shift_year(latest_end, label - latest_label)
+            while end in taken:
+                end = _shift_year(end, -1)
+            window[label] = end
+            taken.add(end)
 
     instant_gates = instant_gate_concepts(chart, mapping)
     anchors = balance_anchor_concepts(mapping)

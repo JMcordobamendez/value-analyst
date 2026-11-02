@@ -1,6 +1,7 @@
 """A SEC registrant that reports under IFRS (a 20-F) is fetched with the IFRS mapping (Plan 5): its
 figures are ifrs-full ones, its standard is said, its data are read against the IFRS table, and the
-adoption of IFRS 16 that its 20-Fs show is an event of the basis register."""
+first year its 20-Fs show on the IFRS 16 basis (as stored, restated comparatives included) is an
+event of the basis register."""
 
 import json
 

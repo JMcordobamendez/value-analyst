@@ -89,6 +89,73 @@ layout of the XHTML are dropped; the budget is 3 MB a company. The terms of use 
 the day, are written in each `CAPTURED.txt`. The figures the golden tests assert are checked by hand
 against the published annual reports in `tests/golden/esef/SOURCES.md`.
 
+### Captured 2026-11-02 (Task 21)
+
+Run on 2026-11-02 by the local session with Josemi's permission, as of 2026-11-02.
+
+- **Terms as read that day**, written in each `CAPTURED.txt`: filings.xbrl.org (docs/about): «At present,
+  there are no restrictions on the ways that the data can be used.»; GLEIF (lei-data-terms-of-use): LEI
+  data under the CC0 licence.
+- **What each company gave:**
+
+  | Company | LEI | Fiscal years | Filings | Size |
+  |---|---|---|---|---|
+  | INDITEX | 549300TTCXZOGZM2EY83 | 2020-2025 (year ending 31 January, labelled by the year it starts) | 11 | 3,952,088 B |
+  | DIAGEO | 213800ZVIELEA55JMJ32 | 2022-2026 (year ending 30 June) | 5 | 2,565,654 B |
+  | UNILEVER | 549300MKFYEKVRWML317 | 2021-2025 | 10 (GB and NL copies) | 4,073,643 B |
+  | DEO (20-F, SEC) | | | | 751,337 B |
+  | UL (20-F, SEC) | | | | 781,068 B |
+
+- **Ruling on the budget:** Inditex and Unilever do not fit 3 MB with every year; they were captured
+  with `--max-mb 4.5` rather than drop years (about 12.2 MB new in all against a 12 MB guideline). Cost
+  if wrong: about 2 MB of repository.
+- **Hand check:** 44 figures in `tests/golden/esef/SOURCES.md`, every one equal to the engine. Inditex 16 (8
+  lines, FY2024-2025, consolidated annual accounts PDF); Diageo 14 (7 lines, FY2025-2026, Annual
+  Reports 2025 and 2026, PDF); Unilever 14 (7 lines, FY2024-2025, the Annual Report 2025 as its official
+  ESEF XHTML, printed rows and printed pages, because unilever.com refuses automated downloads with a 403,
+  which was not worked around). Every checked figure is from the consolidated statements: the report
+  the engine chose each of those years is the group's.
+- **Findings, each with the test that fixes it:**
+  1. Diageo tags its attributable profit only with `ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity`:
+     added to `net_profit_attrib` as a second, judged candidate
+     (`test_the_attributable_profit_falls_back_to_the_ordinary_holders_element_as_a_judgement`).
+  2. Diageo's 20-F crashed the store with a duplicated fact key: its fiscal-year labels drift against
+     the calendar, and a year with no filing took the period end of another year and its figures. The
+     placeholder end now walks back until the date is free
+     (`test_a_year_with_no_filing_never_borrows_the_period_of_another_year`,
+     `test_two_consecutive_years_with_no_filing_get_ends_of_their_own`).
+  3. Diageo's revenue is Sales including excise duties (27,964 in 2025); its gross profit is struck on
+     net sales (20,245), so revenue - cost of sales != gross profit. Ruling: revenue stays the tagged
+     `Revenue`, as filed. The gross-profit identity passes when the gap is bridged **structurally**:
+     exactly one unmapped extension fact X of the same report, period and unit equals the gap
+     (`deo:ExciseDuties`), and exactly one other such fact S equals revenue - X (`deo:NetSales`), all three
+     clear of the tolerance; anything else fails as before. A single coincidence was measured to pass
+     13-36 % of the time on the real stores; with the subtotal, 0 of about 7,700 trials. The pass detail
+     names X and S (tests `test_a_gross_profit_bridged_by_one_other_fact_of_the_report_passes_and_names_it`
+     and the cases beside it in `tests/test_integrity.py`).
+  4. Diageo tags no `EquityAndLiabilities`: when that total is not tagged, the balance is checked as
+     total assets = total liabilities + total equity (+ temporary equity), on tagged figures only
+     (`test_a_filer_that_tags_no_total_of_liabilities_and_equity_is_checked_on_the_parts`).
+  5. Unilever's 20-F gives the IFRS 16 basis from 2018, not 2019: the 2019 20-F restates 2018 (total
+     assets 59,456 -> 61,111), and `first_fiscal_year` is the first stored year on the new basis. The
+     engine was right and the test was changed, with the evidence as assertions
+     (`test_unilevers_20f_shows_the_ifrs_16_basis_from_the_restated_2018`).
+- **What the hand check showed and is left as it is:** Unilever FY2024 is re-presented in the 2025
+  report for the Ice Cream demerger (turnover 60,761 -> 52,479), and the engine marks it R. Unilever's
+  lease principal is printed on the face ("Capital element of lease rental payments", -301 / -342) but
+  tagged only with an extension: unknown by design, an override recovers it. Inditex's "Lease payments
+  fixed charge" includes interest and Diageo's capex row includes computer software: both unknown,
+  correctly.
+- **Parked:**
+  - *For Josemi / Plan 6:* margins of a company with excise duties are struck on gross sales (Diageo EBIT
+    margin about 15.5 % on sales against about 21 % on net sales). Net sales is only an extension.
+  - *Plan 6:* Unilever 2025 mixes bases inside one year. Revenue, EBIT and capex are continuing
+    operations; net profit (9,469) and CFO (8,350; continuing 8,052) include the discontinued Ice Cream.
+    A year with discontinued operations should be flagged.
+  - The bridge concept is kept in the identity result, not in the stored company detail. The
+    bridge looks only at the gross profit's own document. The parts check does not run on
+    comparative-only SEC years, which is conservative.
+
 ### How Task 21 is run (needs the network; Josemi runs it)
 
 Everything below is run from the root of the repository, with the network to filings.xbrl.org,
@@ -233,6 +300,47 @@ Task 21 records here, for Inditex, Diageo and Unilever and their two latest year
 known and which unknown and why (the table `test_the_metrics_a_note_only_line_leaves_unknown_are_measured`
 prints, see step 2 above). Whether to read those lines from the notes, or to take the floor from the
 total amortisation, is for Josemi to decide with Plan 6; nothing here promises it.
+
+Measured on the frozen data of 2026-11-02 (step 2):
+
+| Company | Metric | FY | Value or reason |
+|---|---|---|---|
+| DIAGEO | maintenance_capex | 2025 | unknown: missing_input:capex_ppe@2025(not_tagged) |
+| DIAGEO | maintenance_capex | 2026 | unknown: missing_input:capex_ppe@2026(not_tagged) |
+| DIAGEO | fcf | 2025 | unknown: missing_input:capex_ppe@2025(not_tagged) |
+| DIAGEO | fcf | 2026 | unknown: missing_input:capex_ppe@2026(not_tagged) |
+| DIAGEO | ebit_without_leases | 2025 | unknown: missing_input:lease_interest@2025(note_only) |
+| DIAGEO | ebit_without_leases | 2026 | unknown: missing_input:lease_interest@2026(note_only) |
+| DIAGEO | roic_with_leases | 2025 | 0.09262318361763665976919554621 |
+| DIAGEO | roic_with_leases | 2026 | 0.07122936333865111487023651712 |
+| DIAGEO | interest_cover | 2025 | 3.465227817745803357314148681 |
+| DIAGEO | interest_cover | 2026 | 2.63 |
+| INDITEX | maintenance_capex | 2024 | unknown: missing_input:dep_ppe@2024(note_only) |
+| INDITEX | maintenance_capex | 2025 | unknown: missing_input:dep_ppe@2025(note_only) |
+| INDITEX | fcf | 2024 | unknown: missing_input:lease_principal_paid@2024(not_tagged_but_ifrs16_lease_liabilities_reported) |
+| INDITEX | fcf | 2025 | unknown: missing_input:lease_principal_paid@2025(not_tagged_but_ifrs16_lease_liabilities_reported) |
+| INDITEX | ebit_without_leases | 2024 | unknown: missing_input:lease_interest@2024(note_only) |
+| INDITEX | ebit_without_leases | 2025 | unknown: missing_input:lease_interest@2025(note_only) |
+| INDITEX | roic_with_leases | 2024 | 0.4385599067142210234407784668 |
+| INDITEX | roic_with_leases | 2025 | 0.4237462572857645112784260781 |
+| INDITEX | interest_cover | 2024 | unknown: missing_input:interest_expense_debt@2024(note_only) |
+| INDITEX | interest_cover | 2025 | unknown: missing_input:interest_expense_debt@2025(note_only) |
+| UNILEVER | maintenance_capex | 2024 | unknown: missing_input:ppe_net@2023(not_tagged) |
+| UNILEVER | maintenance_capex | 2025 | unknown: missing_input:dep_ppe@2025(note_only) |
+| UNILEVER | fcf | 2024 | unknown: missing_input:ppe_net@2023(not_tagged) |
+| UNILEVER | fcf | 2025 | unknown: missing_input:dep_ppe@2025(note_only) |
+| UNILEVER | ebit_without_leases | 2024 | unknown: missing_input:lease_interest@2024(note_only) |
+| UNILEVER | ebit_without_leases | 2025 | unknown: missing_input:lease_interest@2025(note_only) |
+| UNILEVER | roic_with_leases | 2024 | unknown: missing_input:st_debt+lt_debt@2023(not_tagged_but_interest_expense_reported) |
+| UNILEVER | roic_with_leases | 2025 | unknown: missing_input:st_debt+lt_debt@2024(not_tagged_but_interest_expense_reported) |
+| UNILEVER | interest_cover | 2024 | 8.882293762575452716297786720 |
+| UNILEVER | interest_cover | 2025 | 8.8251953125 |
+
+In short, **no free cash flow for any of the three companies in either year**. Inditex lacks the lease
+principal (extension only). Diageo lacks the capex (PP&E and software in one row). Unilever lacks the PP&E
+of 2023 (not tagged) and the depreciation (notes only). The EBIT without leases is unknown everywhere
+(lease interest is in the notes only). The interest cover is known for Diageo and Unilever. The ROIC with
+leases is known for Inditex and Diageo. Reading the notes (Plan 6) is what closes most of these.
 
 ## Residuals accepted during implementation
 
