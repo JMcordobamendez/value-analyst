@@ -695,3 +695,48 @@ def test_the_parts_check_needs_both_parts_and_never_stands_in_for_an_unusable_to
         Fact("sec:1", "total_liabilities_and_equity", 2021, "2021-09-30", Source.SEC_XBRL,
              Status.CONFLICT, reason="conflict:concepts")]
     assert outcome(check_integrity(conflicted, CHART, MAPPING)[1], "bs_balance") == NOT_CHECKED
+
+
+def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021"):
+    """Diageo's income statement: Sales - Excise duties = Net sales, - Cost of sales = Gross profit,
+    with revenue the tagged Sales. The excise duties are an extension fact of the same report."""
+    facts = [replace(f, document="A2021")
+             for f in statement(2021, revenue=27_964 * M, cost_of_sales=8_072 * M,
+                                gross_profit=12_173 * M)]
+    others = [raw_flow("ExciseDuties", 2021, excise, prefix="deo", unit=unit, accn=document),
+              *extra]
+    return check_integrity(facts, CHART, MAPPING, report_facts=others)
+
+
+def test_a_gross_profit_bridged_by_one_other_fact_of_the_report_passes_and_names_it():
+    marked, results = _bridge_case()
+    [r] = [r for r in results if r.identity == "is_gross_profit"]
+    assert r.outcome == PASS and "deo:ExciseDuties" in r.detail
+    assert all(f.status == Status.OFFICIAL for f in marked)
+
+
+def test_a_gap_that_matches_no_fact_of_the_report_still_fails():
+    marked, results = _bridge_case(excise=7_000 * M)
+    assert outcome(results, "is_gross_profit") == FAIL
+    assert any(f.status == Status.OFFICIAL_INCONSISTENT for f in marked)
+
+
+def test_a_gap_that_matches_two_different_facts_is_ambiguous_and_fails():
+    twin = raw_flow("OtherDuties", 2021, 7_719 * M, prefix="deo", accn="A2021")
+    assert outcome(_bridge_case(extra=[twin])[1], "is_gross_profit") == FAIL
+
+
+def test_the_same_fact_repeated_is_not_ambiguous():
+    again = raw_flow("ExciseDuties", 2021, 7_719 * M, prefix="deo", accn="A2021")
+    assert outcome(_bridge_case(extra=[again])[1], "is_gross_profit") == PASS
+
+
+def test_a_fact_of_another_period_unit_or_report_bridges_nothing():
+    other_year = raw_flow("ExciseDuties", 2020, 7_719 * M, prefix="deo", accn="A2021")
+    assert outcome(_bridge_case(unit="GBP")[1], "is_gross_profit") == FAIL
+    assert outcome(_bridge_case(document="A2020")[1], "is_gross_profit") == FAIL
+    facts = [replace(f, document="A2021")
+             for f in statement(2021, revenue=27_964 * M, cost_of_sales=8_072 * M,
+                                gross_profit=12_173 * M)]
+    assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[other_year])[1],
+                   "is_gross_profit") == FAIL

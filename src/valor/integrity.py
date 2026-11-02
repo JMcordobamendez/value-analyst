@@ -7,6 +7,7 @@ missing input is ``not_checked``, never assumed to pass.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -16,6 +17,7 @@ from typing import Any
 from valor.chart import Chart, Mapping
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Status
 from valor.numbers import unit_of
+from valor.sec.facts import RawFact
 from valor.select import LOWER_RANK
 
 PASS, FAIL, NOT_CHECKED = "pass", "fail", "not_checked"
@@ -63,6 +65,10 @@ class Identity:
     fallback_for: str = ""
     fallback_terms: tuple[tuple[int, str, int], ...] = ()
     fallback_description: str = ""
+    # The statement may present a subtotal the chart has no line for (Diageo: Sales - excise duties =
+    # net sales): the identity passes if its gap equals exactly one other numeric fact of the same
+    # report, period and unit, and says which.
+    bridgeable: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,7 +118,7 @@ def identities(mapping: Mapping) -> list[Identity]:
                  skip_if_untagged=("minorities_bs",)),
         Identity("is_gross_profit", "is", "gross profit = revenue - cost of sales",
                  ((1, "gross_profit", 0), (-1, "revenue", 0), (1, "cost_of_sales", 0)),
-                 alternative_parts=("revenue", "cost_of_sales")),
+                 alternative_parts=("revenue", "cost_of_sales"), bridgeable=True),
         Identity("cf_net_change", "cf", "net change in cash = CFO + CFI + CFF (+ FX effect)",
                  tuple([(1, "net_change_cash", 0)] + [(-s, line, o) for s, line, o in cash_flow]),
                  # a filer with no FX line has none: zero (it can pass on it, never fail), not unchecked
@@ -211,8 +217,26 @@ def _unmarked(fact: Fact) -> Fact:
     return replace(fact, status=Status.OFFICIAL, detail=detail)
 
 
+def _bridges(terms: list[tuple[int, str, Fact, Decimal]], total: Decimal, tolerance: Decimal,
+             report_facts: Sequence[RawFact]) -> list[RawFact]:
+    """The other facts of the report that close the gap: same document, period and unit as the
+    figures of the identity, a concept none of them is read from, and a value equal to the gap
+    (``-total``) within the rounding. One per concept."""
+    kept = [f for _, _, f, _ in terms]
+    anchor = kept[0]
+    taken = {f.concept for f in kept}
+    found: dict[str, RawFact] = {}
+    for r in report_facts:
+        if (r.accession == anchor.document and r.unit == anchor.unit
+                and (r.start.isoformat() if r.start else None) == anchor.period_start
+                and r.end.isoformat() == anchor.period_end and r.concept not in taken
+                and abs(r.value + total) <= tolerance):
+            found.setdefault(r.concept, r)
+    return list(found.values())
+
+
 def check_integrity(
-    facts: list[Fact], chart: Chart, mapping: Mapping
+    facts: list[Fact], chart: Chart, mapping: Mapping, report_facts: Sequence[RawFact] = ()
 ) -> tuple[list[Fact], list[IdentityResult]]:
     facts = [_unmarked(f) for f in facts]
     by_key = {(f.line_item, f.fiscal_year): f for f in facts}
@@ -292,6 +316,12 @@ def check_integrity(
                     identity.id, year, NOT_CHECKED,
                     f"other values reported for {', '.join(with_others)} would close the gap "
                     f"and only one is modelled: off by {total} (tolerance {tolerance})"))
+            elif (bridged := _bridges(terms, total, tolerance, report_facts)
+                  if identity.bridgeable else []) and len(bridged) == 1:
+                results.append(IdentityResult(
+                    identity.id, year, PASS,
+                    f"difference {total}, bridged by {bridged[0].concept} ({bridged[0].value}): "
+                    "the statement presents a subtotal between the lines"))
             elif assumed:  # never accuse the statement of what an assumed zero cannot support
                 results.append(IdentityResult(
                     identity.id, year, NOT_CHECKED,

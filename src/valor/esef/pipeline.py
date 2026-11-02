@@ -195,7 +195,7 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     except ValueError as exc:
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
     facts = _twin_conflicts(result.facts, chosen)
-    facts, identity_results = check_integrity(facts, chart, mapping)
+    facts, identity_results = check_integrity(facts, chart, mapping, raw)
     facts = derive(facts)
     gaps = [{**g, "detail": evidence.get(g["concept"], {"label": None, "definition": None,
                                                         "anchors": []})}

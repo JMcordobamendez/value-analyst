@@ -221,7 +221,7 @@ def _store_run(
                              "the program, not of the data") from exc
     except ValueError as exc:  # e.g. a year out of range: the input, not the program
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
-    facts, identity_results = check_integrity(result.facts, chart, mapping)
+    facts, identity_results = check_integrity(result.facts, chart, mapping, raw_all)
     # after the checks: a derived total never counts as passing one
     interim_facts = derive(result.interim, elsewhere=facts)
     facts = derive(facts, elsewhere=result.interim)
