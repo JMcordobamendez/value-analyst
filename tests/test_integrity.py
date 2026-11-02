@@ -738,10 +738,10 @@ def test_the_same_fact_repeated_is_not_ambiguous():
 
 def test_a_fact_of_another_period_unit_or_report_bridges_nothing():
     other_year = raw_flow("ExciseDuties", 2020, 7_719 * M, prefix="deo", accn="A2021")
-    half_year = raw_flow("ExciseDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", start="2021-04-01")
-    assert outcome(_bridge_case(excise=1, extra=[half_year])[1], "is_gross_profit") == FAIL
-    nine_months = raw_flow("ExciseDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", end="2021-06-30")
-    assert outcome(_bridge_case(excise=1, extra=[nine_months])[1], "is_gross_profit") == FAIL
+    half_year = raw_flow("HalfYearDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", start="2021-04-01")
+    assert outcome(_bridge_case(excise=1, extra=[half_year], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
+    nine_months = raw_flow("NineMonthDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", end="2021-06-30")
+    assert outcome(_bridge_case(excise=1, extra=[nine_months], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
     assert outcome(_bridge_case(unit="GBP")[1], "is_gross_profit") == FAIL
     assert outcome(_bridge_case(document="A2020")[1], "is_gross_profit") == FAIL
     facts = [replace(f, document="A2021")
@@ -754,9 +754,9 @@ def test_a_fact_of_another_period_unit_or_report_bridges_nothing():
 def test_a_fact_of_a_standard_taxonomy_never_bridges_the_gap():
     # a coincidence with an unrelated standard element (here 7,719M of an impairment) excuses nothing
     unrelated = raw_flow("ImpairmentOfIntangibleAssetsExcludingGoodwill", 2021, 7_719 * M, accn="A2021")
-    assert outcome(_bridge_case(excise=1, extra=[unrelated])[1], "is_gross_profit") == FAIL
+    assert outcome(_bridge_case(excise=1, extra=[unrelated], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
     ifrs = raw_flow("OtherExpenseByNature", 2021, 7_719 * M, taxonomy="ifrs-full", accn="A2021")
-    assert outcome(_bridge_case(excise=1, extra=[ifrs])[1], "is_gross_profit") == FAIL
+    assert outcome(_bridge_case(excise=1, extra=[ifrs], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
 
 
 def test_an_extension_fact_the_mapping_reads_for_a_line_never_bridges_the_gap():
@@ -841,3 +841,19 @@ def test_a_standard_or_mapped_fact_is_no_subtotal():
 def test_the_bridge_itself_is_not_its_own_subtotal():
     # X = 7,719 and nothing else: S would have to be revenue - X = 20,245, not X
     assert outcome(_bridge_case(subtotal=7_719 * M)[1], "is_gross_profit") == FAIL
+
+
+def test_two_bridges_of_which_only_one_has_a_subtotal_are_still_ambiguous():
+    # both are within the rounding of the gap (7,719M +- 3M), but only the first has a subtotal
+    other = raw_flow("OtherDuties", 2021, 7_722 * M, prefix="deo", accn="A2021")
+    assert outcome(_bridge_case(excise=7_716 * M, extra=[other])[1], "is_gross_profit") == FAIL
+
+
+def test_the_bridge_is_never_its_own_subtotal():
+    # revenue 28M, cost of sales 8M, gross profit 6M: the gap is 14M, half the revenue, so one fact of
+    # 14M would be both the bridge and "revenue less the bridge"
+    facts = [replace(f, document="A2021")
+             for f in statement(2021, revenue=28 * M, cost_of_sales=8 * M, gross_profit=6 * M)]
+    half = raw_flow("Half", 2021, 14 * M, prefix="deo", accn="A2021")
+    assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[half])[1],
+                   "is_gross_profit") == FAIL

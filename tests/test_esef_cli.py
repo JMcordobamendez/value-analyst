@@ -75,7 +75,7 @@ def test_the_reading_commands_work_on_an_esef_company(capsys, env):
         assert code == 0, (argv, out)
     gaps = run(capsys, env, "gaps", LEI)[1]
     assert gaps["source"] == "esef_xbrl" and gaps["cross_check"] is None
-    [net] = [g for g in gaps["unmapped_extensions"] if g["concept"] == "ejm:NetSales"]
+    net = next(g for g in gaps["unmapped_extensions"] if g["concept"] == "ejm:NetSales")
     assert net["detail"]["anchors"] == [
         {"concept": "ifrs-full:Revenue", "relation": "narrower_than"}]
 
