@@ -697,6 +697,10 @@ def test_the_parts_check_needs_both_parts_and_never_stands_in_for_an_unusable_to
     assert outcome(check_integrity(conflicted, CHART, MAPPING)[1], "bs_balance") == NOT_CHECKED
 
 
+def _gp(**kw):
+    return outcome(_bridge_case(**kw)[1], "is_gross_profit")
+
+
 def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021", mapping=MAPPING,
                  subtotal="auto"):
     """Diageo's income statement: Sales - Excise duties = Net sales, - Cost of sales = Gross profit,
@@ -739,9 +743,9 @@ def test_the_same_fact_repeated_is_not_ambiguous():
 def test_a_fact_of_another_period_unit_or_report_bridges_nothing():
     other_year = raw_flow("ExciseDuties", 2020, 7_719 * M, prefix="deo", accn="A2021")
     half_year = raw_flow("HalfYearDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", start="2021-04-01")
-    assert outcome(_bridge_case(excise=1, extra=[half_year], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
+    assert _gp(excise=1, extra=[half_year], subtotal=20_245 * M) == FAIL
     nine_months = raw_flow("NineMonthDuties", 2021, 7_719 * M, prefix="deo", accn="A2021", end="2021-06-30")
-    assert outcome(_bridge_case(excise=1, extra=[nine_months], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
+    assert _gp(excise=1, extra=[nine_months], subtotal=20_245 * M) == FAIL
     assert outcome(_bridge_case(unit="GBP")[1], "is_gross_profit") == FAIL
     assert outcome(_bridge_case(document="A2020")[1], "is_gross_profit") == FAIL
     facts = [replace(f, document="A2021")
@@ -754,9 +758,9 @@ def test_a_fact_of_another_period_unit_or_report_bridges_nothing():
 def test_a_fact_of_a_standard_taxonomy_never_bridges_the_gap():
     # a coincidence with an unrelated standard element (here 7,719M of an impairment) excuses nothing
     unrelated = raw_flow("ImpairmentOfIntangibleAssetsExcludingGoodwill", 2021, 7_719 * M, accn="A2021")
-    assert outcome(_bridge_case(excise=1, extra=[unrelated], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
+    assert _gp(excise=1, extra=[unrelated], subtotal=20_245 * M) == FAIL
     ifrs = raw_flow("OtherExpenseByNature", 2021, 7_719 * M, taxonomy="ifrs-full", accn="A2021")
-    assert outcome(_bridge_case(excise=1, extra=[ifrs], subtotal=20_245 * M)[1], "is_gross_profit") == FAIL
+    assert _gp(excise=1, extra=[ifrs], subtotal=20_245 * M) == FAIL
 
 
 def test_an_extension_fact_the_mapping_reads_for_a_line_never_bridges_the_gap():
