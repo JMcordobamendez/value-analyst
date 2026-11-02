@@ -702,7 +702,7 @@ def _gp(**kw):
 
 
 def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021", mapping=MAPPING,
-                 subtotal="auto"):
+                 subtotal="auto", extra_mapped=()):
     """Diageo's income statement: Sales - Excise duties = Net sales, - Cost of sales = Gross profit,
     with revenue the tagged Sales. The excise duties and the net sales are extension facts of the
     same report (``subtotal``: the net sales, by default Sales - excise; None leaves it out)."""
@@ -714,7 +714,7 @@ def _bridge_case(excise=7_719 * M, *, extra=(), unit="USD", document="A2021", ma
     others = [raw_flow("ExciseDuties", 2021, excise, prefix="deo", unit=unit, accn=document), *extra]
     if subtotal is not None:
         others.append(raw_flow("NetSales", 2021, subtotal, prefix="deo", unit=unit, accn=document))
-    return check_integrity(facts, CHART, mapping, report_facts=others)
+    return check_integrity(facts, CHART, mapping, report_facts=others, extra_mapped=extra_mapped)
 
 
 def test_a_gross_profit_bridged_by_one_other_fact_of_the_report_passes_and_names_it():
@@ -782,11 +782,11 @@ def test_the_bridge_has_the_sign_of_the_gap():
 
 
 def test_a_figure_of_the_identity_itself_never_bridges_it():
-    # gross profit 0 and cost of sales 0: the revenue (5M, an extension concept here) equals the gap
-    facts = [replace(f, document="A2021", concept="deo:Sales" if f.line_item == "revenue" else None)
-             for f in statement(2021, revenue=5 * M, cost_of_sales=0, gross_profit=0)]
-    same = raw_flow("Sales", 2021, 5 * M, prefix="deo", accn="A2021")
-    printed = raw_flow("Remainder", 2021, 0, prefix="deo", accn="A2021")  # revenue - the gap
+    # the cost of sales (30M, concept deo:Cost) equals the gap of 30M, and deo:Net is revenue less it
+    facts = [replace(f, document="A2021", concept="deo:Cost" if f.line_item == "cost_of_sales" else None)
+             for f in statement(2021, revenue=100 * M, cost_of_sales=30 * M, gross_profit=40 * M)]
+    same = raw_flow("Cost", 2021, 30 * M, prefix="deo", accn="A2021")
+    printed = raw_flow("Net", 2021, 70 * M, prefix="deo", accn="A2021")
     assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[same, printed])[1],
                    "is_gross_profit") == FAIL
 
@@ -842,9 +842,9 @@ def test_a_standard_or_mapped_fact_is_no_subtotal():
                    "is_gross_profit") == FAIL
 
 
-def test_the_bridge_itself_is_not_its_own_subtotal():
-    # X = 7,719 and nothing else: S would have to be revenue - X = 20,245, not X
-    assert outcome(_bridge_case(subtotal=7_719 * M)[1], "is_gross_profit") == FAIL
+def test_two_facts_equal_to_the_gap_are_two_bridges_even_when_one_is_the_subtotal_of_the_other():
+    # X = 7,719 and nothing else but a fact of 7,719: both are bridges, so it is ambiguous
+    assert _gp(subtotal=7_719 * M) == FAIL
 
 
 def test_two_bridges_of_which_only_one_has_a_subtotal_are_still_ambiguous():
@@ -861,3 +861,45 @@ def test_the_bridge_is_never_its_own_subtotal():
     half = raw_flow("Half", 2021, 14 * M, prefix="deo", accn="A2021")
     assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[half])[1],
                    "is_gross_profit") == FAIL
+
+
+def test_a_bridge_near_zero_is_corroborated_by_nothing():
+    # gap 4M (tolerance 3M): a 1.5M restructuring fact and an extension fact repeating the revenue
+    facts = [replace(f, document="A2021")
+             for f in statement(2021, revenue=1000 * M, cost_of_sales=600 * M, gross_profit=396 * M)]
+    small = raw_flow("RestructuringCosts", 2021, 1_500_000, prefix="deo", accn="A2021")
+    turnover = raw_flow("Turnover", 2021, 1000 * M, prefix="deo", accn="A2021")
+    assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[small, turnover])[1],
+                   "is_gross_profit") == FAIL
+
+
+def test_a_bridge_as_large_as_the_revenue_is_corroborated_by_a_nil_fact():
+    facts = [replace(f, document="A2021")
+             for f in statement(2021, revenue=100 * M, cost_of_sales=0, gross_profit=0)]
+    whole = raw_flow("Turnover", 2021, 100 * M, prefix="deo", accn="A2021")
+    nil = raw_flow("NilItem", 2021, 0, prefix="deo", accn="A2021")
+    assert outcome(check_integrity(facts, CHART, MAPPING, report_facts=[whole, nil])[1],
+                   "is_gross_profit") == FAIL
+
+
+def test_an_extension_concept_an_override_maps_to_a_line_never_bridges_the_gap():
+    kw = dict(extra_mapped=["deo:ExciseDuties"])
+    assert outcome(_bridge_case(**kw)[1], "is_gross_profit") == FAIL
+
+
+def _thin_gap(bridge, subtotal):
+    """Revenue 1000M, cost of sales 600M, gross profit 397M - 1: a gap of 2,999,999 over a tolerance of
+    2,000,001, with a bridge and a subtotal that close it as the rule asks, but for the thin ends."""
+    facts = [replace(f, document="A2021")
+             for f in statement(2021, revenue=1000 * M, cost_of_sales=600 * M,
+                                gross_profit=397 * M - 1)]
+    others = [raw_flow("Bridge", 2021, bridge, prefix="deo", accn="A2021"),
+              raw_flow("Subtotal", 2021, subtotal, prefix="deo", accn="A2021")]
+    return outcome(check_integrity(facts, CHART, MAPPING, report_facts=others)[1], "is_gross_profit")
+
+
+def test_each_thin_end_of_the_corroboration_is_refused_on_its_own():
+    # a normal pair: the bridge and the subtotal well away from 0 and from the revenue
+    assert _thin_gap(2_999_999, 997 * M + 1) == PASS
+    assert _thin_gap(1_500_000, 996_500_000) == FAIL  # the bridge is within the rounding of nothing
+    assert _thin_gap(2_900_000, 999 * M) == FAIL  # the subtotal is within the rounding of the revenue

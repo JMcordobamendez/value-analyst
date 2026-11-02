@@ -158,6 +158,11 @@ def conflict_detail(selection: Selection, active: Iterable[Override]) -> dict[st
     return detail
 
 
+def active_concepts(overrides: Iterable[Override]) -> list[str]:
+    """The concepts the active concept overrides read for a line (normalise treats them as candidates)."""
+    return [o.key for o in overrides if o.active and o.key_kind == "concept"]
+
+
 def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> dict[int, dict[str, Any]]:
     """What each override did to the stored figures: how many carry it, or why none does.
 

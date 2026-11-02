@@ -7,7 +7,7 @@ missing input is ``not_checked``, never assumed to pass.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -240,16 +240,23 @@ def _bridges(terms: list[tuple[int, str, Fact, Decimal]], total: Decimal, tolera
                 and not is_standard_concept(r.concept) and r.concept not in mapped):
             candidates.setdefault(r.concept, r)
     bridges = [r for r in candidates.values() if abs(r.value + total) <= tolerance]
+    # a subtotal and a bridge that are nil, or as large as the revenue, corroborate nothing: a bridge
+    # of about 0 leaves "revenue" as its subtotal, one of about the revenue leaves 0
     pairs = [(x, sub) for x in bridges for sub in candidates.values()
-             if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance]
+             if sub is not x and abs(sub.value - (revenue - x.value)) <= tolerance
+             and abs(x.value) > tolerance and abs(sub.value) > tolerance
+             and abs(revenue - sub.value) > tolerance]
     return bridges, pairs
 
 
 def check_integrity(
-    facts: list[Fact], chart: Chart, mapping: Mapping, report_facts: Sequence[RawFact] = ()
+    facts: list[Fact], chart: Chart, mapping: Mapping, report_facts: Sequence[RawFact] = (),
+    extra_mapped: Iterable[str] = (),
 ) -> tuple[list[Fact], list[IdentityResult]]:
     facts = [_unmarked(f) for f in facts]
-    mapped = frozenset(c.concept for line in chart.lines for c in mapping.for_line(line.id))
+    # the concepts some line reads: the mapping's candidates and the concepts of active overrides
+    mapped = frozenset(extra_mapped) | frozenset(
+        c.concept for line in chart.lines for c in mapping.for_line(line.id))
     by_key = {(f.line_item, f.fiscal_year): f for f in facts}
     by_line: dict[str, list[Fact]] = {}
     for f in facts:

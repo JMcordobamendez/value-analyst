@@ -300,3 +300,18 @@ def test_the_gross_profit_identity_is_bridged_by_an_extension_fact_of_the_same_r
     store, report, _ = run(tmp_path)
     assert cells(store)[("revenue", 2025)].status == Status.OFFICIAL
     assert report.inconsistent_years == []
+
+
+def test_an_extension_concept_an_override_maps_is_no_bridge(tmp_path):
+    # the skill mapped ejm:ExciseDuties to a line: it is a figure of that line now, not a presentation
+    # bridge, so the gross profit identity is off by its 50M again
+    from valor.overrides import add_override
+    store, report, _ = run(tmp_path)
+    assert report.inconsistent_years == []
+    add_override(store, CHART, company_id=f"lei:{LEI}", key="ejm:ExciseDuties", line_item="sga",
+                 from_period="2025-01-01", to_period="2025-12-31", reason="seeded: mapped by the skill")
+    cache = tmp_path / "cache"
+    fetcher = CachedFetcher(cache, offline=True)
+    again = fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
+                       name="EJEMPLO INDUSTRIAL, S.A.", fetched_on=date(2026, 10, 31))
+    assert 2025 in again.inconsistent_years

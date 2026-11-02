@@ -18,7 +18,7 @@ from valor.integrity import NOT_CHECKED, PASS, SKIPPED, check_integrity
 from valor.interim import InterimFault
 from valor.model import Flag, Source, Status
 from valor.normalise import NormaliseError, extension_gaps, normalise
-from valor.overrides import override_effects, overrides_for
+from valor.overrides import active_concepts, override_effects, overrides_for
 from valor.periods import YearLabels, build_year_labels
 from valor.redact import redact
 from valor.sec.client import SecClient, Submissions, document_url, is_financial_sic
@@ -221,7 +221,8 @@ def _store_run(
                              "the program, not of the data") from exc
     except ValueError as exc:  # e.g. a year out of range: the input, not the program
         raise NormaliseError(f"these facts cannot be normalised ({exc})") from exc
-    facts, identity_results = check_integrity(result.facts, chart, mapping, raw_all)
+    facts, identity_results = check_integrity(result.facts, chart, mapping, raw_all,
+                                              active_concepts(overrides))
     # after the checks: a derived total never counts as passing one
     interim_facts = derive(result.interim, elsewhere=facts)
     facts = derive(facts, elsewhere=result.interim)
