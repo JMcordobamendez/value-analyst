@@ -152,6 +152,15 @@ def leases(fy: int) -> list[dict]:
             fact("ejm:NetSales", 950 * m, end, start=start)]
 
 
+def presentation(fy: int) -> list[dict]:
+    """Sales 1000 - net-sales bridge (the extension ejm:NetSales 950 of ``leases``) - cost of sales 30
+    = gross profit 20: the identity gross profit = revenue - cost of sales holds only through the
+    extension fact (revenue stays the tagged Revenue)."""
+    start, end = year(fy)
+    return [fact("ifrs-full:CostOfSales", 30 * 10**6, end, start=start),
+            fact("ifrs-full:GrossProfit", 20 * 10**6, end, start=start)]
+
+
 def package_zip(fy: int) -> bytes:
     """The report package of fiscal year ``fy``: its extension schema, labels and anchors."""
     import io
@@ -202,10 +211,10 @@ def seed_esef_world(cache_dir, fetched_on: str = "2026-10-31") -> dict:
                                     extra=leases(2024)),
         (2025, 0, "ES"): statements(2025, revenue=1000, assets=5000, comparative={"revenue": 900,
                                                                                   "assets": 4800},
-                                    extra=[*leases(2025), income(12)]),
+                                    extra=[*leases(2025), income(12), *presentation(2025)]),
         (2025, 1, "ES"): statements(2025, revenue=1000, assets=5000, comparative={"revenue": 900,
                                                                                   "assets": 4800},
-                                    extra=[*leases(2025), income(13)]),
+                                    extra=[*leases(2025), income(13), *presentation(2025)]),
         (2025, 2, "ES"): [fact("ifrs-full:Revenue", 10 * m, end25, start=start25, **SEPARATE),
                           fact("ifrs-full:Assets", 90 * m, end25, **SEPARATE)],
     }

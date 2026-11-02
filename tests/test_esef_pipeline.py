@@ -292,3 +292,11 @@ def test_a_second_fetch_keeps_the_name_ticker_isin_and_link_to_the_20f_it_is_not
     fetch_esef(store, EsefClient(fetcher), fetcher, tmp_path / "documents", CHART, MAPPING, LEI,
                ticker="EJM2", fetched_on=date(2026, 10, 31))
     assert store.company(f"lei:{LEI}").ticker == "EJM2"  # what is given replaces what was kept
+
+
+def test_the_gross_profit_identity_is_bridged_by_an_extension_fact_of_the_same_report(tmp_path):
+    # Revenue 1000 - cost of sales 30 is not the gross profit 20: the report's ejm:NetSales 950 is
+    # the subtotal between them. The fetch hands the report's facts to the identity.
+    store, report, _ = run(tmp_path)
+    assert cells(store)[("revenue", 2025)].status == Status.OFFICIAL
+    assert report.inconsistent_years == []
