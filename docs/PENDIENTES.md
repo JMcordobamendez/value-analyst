@@ -1,7 +1,7 @@
 # Tareas pendientes
 
-Lo que queda por hacer después del Plan 5, en el orden recomendado. Las dos primeras necesitan la red
-y la máquina de Josemi; no corren en la nube ni en la suite sin red.
+Lo que queda por hacer después del Plan 5, en el orden recomendado. La primera necesita la red
+y la máquina de Josemi; no corre en la nube ni en la suite sin red.
 
 ## 1. Plan 4, Task 18: el banco de interrogatorio y el primer análisis real de EE. UU.
 
@@ -20,24 +20,23 @@ En la máquina de Josemi (SEC, Alpha Vantage, BCE, Claude Code con el plugin, la
 Se recomienda hacerla antes del Plan 6: es la primera vez que el motor y la skill se prueban con datos reales
 de punta a punta, y lo que salga puede cambiar las prioridades.
 
-## 2. Plan 5, Task 21: los datos reales congelados de Inditex, Diageo y Unilever
+## 2. Plan 5, Task 21: hecha (2026-11-02)
 
-En la máquina de Josemi (filings.xbrl.org, GLEIF y, para Unilever, la SEC).
-
-- Captura real de las tres empresas como fixtures, y el golden de las tres.
-- Las dos filas de mutación `p5-21` (candidatos de ingresos IFRS y el año fiscal de cierre en enero-marzo)
-  van en `tools/mutations.toml`; el bloque TOML exacto está en la decisión 0010.
-- Paso a paso: `docs/decisions/0010-esef-ifrs.md`, «How Task 21 is run».
-- Cuidado: si una captura se corta a la fuerza (SIGKILL), queda una carpeta oculta `.capture-*` junto a la
-  fixture. Se borra a mano y **nunca** se sube al repositorio.
-
-Hasta esta tarea, los candidatos IFRS del mapeo solo están probados con datos sintéticos.
+Datos reales de Inditex, Diageo y Unilever congelados y comprobados a mano (44 cifras, todas iguales al
+motor), con cinco fallos arreglados y sus pruebas. El detalle, en la decisión 0010, «Captured 2026-11-02».
+Lo que deja abierto va abajo, en el Plan 6 y en «Límites conocidos».
 
 ## 3. Plan 6: importar PDF
 
 - Importar cuentas desde PDF, incluidos los años de una escisión (carve-out) que no están en XBRL.
 - Informes intermedios de empresas europeas.
-- Quizá las líneas `note_only` (las que el ESEF solo trae en notas). Lo decide Josemi.
+- Quizá las líneas `note_only` (las que el ESEF solo trae en notas). Lo decide Josemi. Con los datos reales
+  ninguna de las tres empresas europeas tiene FCF en sus dos últimos años (tabla en la decisión 0010).
+- **Para Josemi:** los márgenes de una empresa con impuestos especiales (Diageo) salen sobre las ventas
+  brutas (margen EBIT ~15,5 % frente a ~21 % sobre ventas netas); las ventas netas solo vienen como
+  extensión. ¿Se calculan sobre ventas netas?
+- Avisar de un año con actividades interrumpidas: Unilever 2025 mezcla ventas y capex sin los helados con
+  beneficio y caja operativa que los incluyen.
 
 ## 4. Plan 7: servidor MCP y prueba final
 
@@ -69,4 +68,9 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   de banco se para como financiera, sin forma de forzarlo. Hace falta información por segmentos (fase 3).
 - **Ficha (Task 16):** un dato que falta se muestra con un «—» sin más, como fija el plan.
 - **Del README («Known limits of plan 5»):** las líneas `note_only`; sin número de acciones ESEF hasta el
-  Plan 7; las cotizaciones europeas se dan a mano; los candidatos IFRS solo los prueba la Task 21.
+  Plan 7; las cotizaciones europeas se dan a mano.
+- **Puente del beneficio bruto (Task 21):** el concepto que puentea no se guarda en el detalle de la
+  empresa (solo en el resultado de la comprobación); el puente solo mira el documento del beneficio bruto;
+  la comprobación del balance por partes no corre en años solo comparativos de la SEC (conservador).
+- **Principal de arrendamientos con extensión propia** (Inditex, Unilever): desconocido por diseño; un
+  override lo recupera.

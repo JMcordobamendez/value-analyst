@@ -146,7 +146,8 @@ Known limits of plan 5: a line given only in the notes of an ESEF report is `not
 plan 6 may read it); an ESEF company has no cover share count, so its market capitalisation is missing
 until plan 7; quotes of European shares are given by hand; standard IFRS concepts that no line maps are
 not listed as gaps (only extensions are); the IFRS candidate names were written from the IFRS taxonomy and
-are proved on the frozen data of Task 21. A company outside the SEC whose own statements tag bank, insurer
+are proved on the frozen data of Task 21 (Inditex, Diageo and Unilever, captured 2026-11-02, 44 figures
+checked by hand). A company outside the SEC whose own statements tag bank, insurer
 or property elements is read as financial and stops the analysis; an industrial with a captive finance arm
 that tags bank elements is a known false positive, with no override. `--primary` needs `--sec` (otherwise
 a usage error, exit 1), and a ticker held by two ESEF companies is `ambiguous` at `fetch`: use the LEI.
@@ -175,8 +176,7 @@ no SEC contact, except `fetch --sec`, and `find` by ISIN says when GLEIF has `mo
 lists), the IFRS mapping (also for SEC 20-F filers), GLEIF, a 20-F as the
 cross-check of an ESEF company (`--sec`, `--primary`), IFRS 16 from the tags and IFRS 15/9 as readings,
 financial companies told by their own statements, and the Ficha's `identity` table; see
-`docs/decisions/0010-esef-ifrs.md`. Its frozen real data are its Task 21, on a machine with the
-network. Plan 6: PDF import (including carve-out years) and
+`docs/decisions/0010-esef-ifrs.md`. Its frozen real data (Task 21) were captured on 2026-11-02. Plan 6: PDF import (including carve-out years) and
 EU interim reports. Plan 7: the read-only MCP server, Pluxee as the final test, the blind comparison.
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 What is left, in order, and the parked limits: `docs/PENDIENTES.md` (in Spanish).
