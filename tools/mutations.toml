@@ -17505,3 +17505,19 @@ old = '''    return [o.key for o in overrides if o.active and o.key_kind == "con
 new = '''    return []'''
 tests = ["tests/test_esef_pipeline.py"]
 note = "active_concepts returns nothing"
+
+[[mutation]]
+task = "p5-21"
+file = "src/valor/data/mapping_ifrs.toml"
+old = 'candidates = [{ concept = "Revenue" }, { concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+new = 'candidates = [{ concept = "RevenueFromContractsWithCustomers", judgement = true }]'
+tests = ["tests/test_esef_golden.py"]
+note = "the revenue of the real ESEF reports is read from the IFRS 15 breakdown, not the face line"
+
+[[mutation]]
+task = "p5-21"
+file = "src/valor/esef/report.py"
+old = "    return end.year - 1 if end.month <= 3 else end.year"
+new = "    return end.year"
+tests = ["tests/test_esef_golden.py"]
+note = "Inditex's real years are labelled one year late"
