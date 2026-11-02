@@ -125,3 +125,12 @@ def test_the_dividend_per_share_is_the_all_owners_element_first_and_the_parent_o
     assert [c.concept for c in mapping.for_line("dps")][:2] == [
         "ifrs-full:DividendsRecognisedAsDistributionsToOwnersPerShare",
         "ifrs-full:DividendsRecognisedAsDistributionsToOwnersOfParentPerShare"]
+
+
+def test_the_attributable_profit_falls_back_to_the_ordinary_holders_element_as_a_judgement():
+    # Diageo (ESEF 2022-2026) tags its attributable profit only with the ordinary-holders element:
+    # a part of the owners of the parent (no preference shares), so it is a judgement, ranked second
+    _, mapping = load_ifrs()
+    assert [(c.concept, c.judgement) for c in mapping.for_line("net_profit_attrib")] == [
+        ("ifrs-full:ProfitLossAttributableToOwnersOfParent", False),
+        ("ifrs-full:ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity", True)]
