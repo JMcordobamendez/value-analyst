@@ -17286,3 +17286,104 @@ old = '''check_integrity(facts, chart, mapping, raw)'''
 new = '''check_integrity(facts, chart, mapping)'''
 tests = ["tests/test_esef_pipeline.py"]
 note = "the ESEF fetch does not hand the report's facts to the identities"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''            taken.add(end)
+'''
+new = ''''''
+tests = ["tests/test_normalise.py"]
+note = "two missing years can share one placeholder end again: the same duplicate fact key"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''            while end in taken:'''
+new = '''            if end in taken:'''
+tests = ["tests/test_normalise.py"]
+note = "a placeholder end walks back only one year: it can still land on a real end"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/normalise.py"
+old = '''taken = set(labels.annual_ends) | set(window.values())'''
+new = '''taken = set(window.values())'''
+tests = ["tests/test_normalise.py"]
+note = "a placeholder end can be a real annual end outside the window: it reads that year's figures"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/pipeline.py"
+old = '''check_integrity(result.facts, chart, mapping, raw_all)'''
+new = '''check_integrity(result.facts, chart, mapping)'''
+tests = ["tests/test_pipeline_cli.py"]
+note = "the SEC fetch does not hand the scanned extension facts to the identities"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and not is_standard_concept(r.concept) and r.concept not in mapped'''
+new = '''and r.concept not in mapped'''
+tests = ["tests/test_integrity.py"]
+note = "a standard-taxonomy fact bridges the gap on a coincidence"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and not is_standard_concept(r.concept) and r.concept not in mapped'''
+new = '''and not is_standard_concept(r.concept)'''
+tests = ["tests/test_integrity.py"]
+note = "an extension fact a line of the mapping reads bridges the gap"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(r.value + total) <= tolerance)'''
+new = '''and abs(r.value + total) <= 0)'''
+tests = ["tests/test_integrity.py"]
+note = "the bridge wants an exact match, no rounding slack"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(r.value + total) <= tolerance)'''
+new = '''and abs(r.value + total) <= tolerance + 1)'''
+tests = ["tests/test_integrity.py"]
+note = "the bridge tolerates one unit more than the rounding"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''and abs(r.value + total) <= tolerance)'''
+new = '''and (abs(r.value + total) <= tolerance or abs(r.value - total) <= tolerance))'''
+tests = ["tests/test_integrity.py"]
+note = "the bridge accepts a fact of the opposite sign"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''r.concept not in taken
+'''
+new = '''True
+'''
+tests = ["tests/test_integrity.py"]
+note = "a figure of the identity bridges the identity itself"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''                                 (-1, "temporary_equity", 0), (-1, "total_equity", 0)),
+                 fallback_description'''
+new = '''                                 (-1, "total_equity", 0)),
+                 fallback_description'''
+tests = ["tests/test_integrity.py"]
+note = "the parts variant of the balance ignores the temporary equity"
+
+[[mutation]]
+task = "p5-21fix"
+file = "src/valor/integrity.py"
+old = '''if f is not None and not _usable(f) and not _untagged(f)}'''
+new = '''if False}'''
+tests = ["tests/test_integrity.py"]
+note = "the parts variant that cannot run hides why a part is unusable"
