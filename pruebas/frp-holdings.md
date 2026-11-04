@@ -9,10 +9,15 @@ comparar el resultado con lo que dicen estos dos vídeos.
 - «Repasando la tesis de inversión en FRP Holdings», de Manuel Fernández Ramírez (Invertir en Bolsa):
   https://youtu.be/ANeGTCmVsr4
 
-Las transcripciones no están guardadas todavía. YouTube bloquea las descargas desde servidores en la nube
-(«Sign in to confirm you're not a bot», IP bloqueada), así que hay que copiarlas a mano (en YouTube:
-«…más» → «Mostrar transcripción»). Van en esta carpeta como `frp-holdings-video-1.md` y
-`frp-holdings-video-2.md`.
+Transcripciones conseguidas el 2026-11-03 en la máquina de Josemi. Se guardan fuera del repo (en
+`~/.cache/frph/sealed/`) y no se abrieron hasta guardar el análisis a ciegas.
+
+## Resultado (2026-11-04)
+
+- `frp-holdings-analisis.md`: análisis manual a ciegas, fuera del motor, con datos a 30-06-2026
+  (commit `9cac46e`, antes de abrir los vídeos). Revisado dos veces.
+- `frp-holdings-comparacion.md`: comparación punto por punto con los dos vídeos. El de Quintana es de
+  mediados de 2022 (precios antes del desdoblamiento) y el de Fernández, del verano de 2025.
 
 ## Datos de la SEC (comprobados el 2026-10-31)
 
@@ -38,5 +43,4 @@ Las transcripciones no están guardadas todavía. YouTube bloquea las descargas 
 - Para la Task 18 tal como está planeada: otra empresa de EE. UU. no financiera (ver `docs/PENDIENTES.md`).
 - Para FRP en concreto: un plan que admita inmobiliarias, con sus propias métricas (valor de los activos
   frente al coste, NAV, ingresos por alquiler, regalías). Es un cambio de alcance, no un arreglo.
-- Mientras tanto, la comparación con los vídeos se puede hacer a mano: qué cifras de su tesis se pueden
-  comprobar en los 10-K y cuáles no.
+- La comparación con los vídeos ya está hecha a mano (ver «Resultado»).
