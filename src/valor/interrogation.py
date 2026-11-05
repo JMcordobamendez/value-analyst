@@ -653,7 +653,7 @@ def without_engine_tables(body: str) -> str:
     for start, end, _ in table_blocks(body):
         out.append(body[pos:start])
         pos = end
-    return "\n".join([*out, body[pos:]])
+    return "\n\n".join([*out, body[pos:]])  # a block is a paragraph of its own
 
 
 def anchor_unit(audited: str, anchor: str) -> str | None:
