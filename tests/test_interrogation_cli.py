@@ -11,7 +11,6 @@ from valor.http import seed_cache
 from valor.interrogation import (
     audited_path,
     check_record,
-    in_engine_tables,
     interrogation_tables,
     record_path,
 )
@@ -569,12 +568,33 @@ def test_text_that_looks_like_a_table_but_has_no_markers_is_prose(aapl_world, tm
     assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_still_in_note"]
 
 
-def test_every_occurrence_of_an_anchor_must_lie_in_a_block_closed_by_its_own_name():
-    block = "<!-- valor-table:a -->\nuno dos\n<!-- /valor-table:a -->"
-    assert in_engine_tables(f"x {block} y", "uno dos")
-    assert in_engine_tables(f"{block}\n{block}", "uno dos")  # all of them inside
-    assert not in_engine_tables(f"{block}\nuno dos", "uno dos")  # one outside is enough
-    assert not in_engine_tables("nada", "uno dos")  # no occurrence: nothing to say
-    assert not in_engine_tables("<!-- valor-table:a -->\nuno dos", "uno dos")  # never closed
-    stray = "<!-- valor-table:a -->\nx\n<!-- /valor-table:b -->\nuno dos\n<!-- /valor-table:a -->"
-    assert in_engine_tables(stray, "uno dos")  # the block of a ends at the closing of a
+def test_an_anchor_in_a_table_and_in_a_sentence_closed_by_an_unknown_marker_is_withdrawn(
+        aapl_world, tmp_path, capsys):
+    gone, text = engine_unknown(prose="Cifras clave aparte. Otra frase que nadie toca.")
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    note.write_text(note.read_text(encoding="utf-8").replace(
+        "Cifras clave aparte.",
+        "Cifras clave aparte. [juicio: foso.intangibles=no_lo_se; fuentes: web-aaaaaaaaaaaa]"),
+        encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert code == 0 and out["outcomes"] == {"no_lo_se": 1}
+
+
+def test_crossed_blocks_leave_the_prose_between_their_tags_in_the_note(aapl_world, tmp_path, capsys):
+    prose = ("<!-- valor-table:a -->\n<!-- valor-table:b -->\n<!-- /valor-table:a -->\n"
+             "Cifras clave en prosa.\n<!-- /valor-table:b -->\nOtra frase que nadie toca.")
+    gone, text = engine_unknown(prose=prose)
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    body = note.read_text(encoding="utf-8")
+    code, out = interrogate(note, run, capsys)
+    assert "Cifras clave en prosa." in body
+    assert code == 1 and "withdrawn_still_in_note" in [p["code"] for p in out["problems"]]
+
+
+def test_a_correction_of_engine_table_text_is_not_made_by_leaving_the_table_alone(
+        aapl_world, tmp_path, capsys):
+    fixed = [question("q1", ["A"], anchor="Cifras clave",
+                      rounds=[backed("corregida", "respaldada", change="Matizadas las cifras.")])]
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=fixed)
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["correction_not_made"]

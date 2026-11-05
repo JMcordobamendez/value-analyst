@@ -45,7 +45,7 @@ from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
 from valor.references import RefError, resolve
 from valor.runfile import judgements_of
-from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN
+from valor.tablesyntax import table_blocks
 
 FORMAT = "valor-interrogation/1"
 AUDITORS = 3
@@ -570,10 +570,11 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
             problems.append(Problem("withdrawn_not_in_section_10", f"questions[{q['id']}]",
                                     "what the question withdrew is not written in section 10 «Lo que no sé»"))
     body = outside_10_and_11(note)
+    prose = without_engine_tables(body)
     for q in record["questions"]:  # «no lo sé» withdraws the claim, «corregida» rewrites it: never left as is
         outcome = finals[q["id"]][0]  # a mandatory question is no exception: its anchor is in the note too
-        if outcome == "no_lo_se" and not anchor_left(body, q["anchor"], audited or "") \
-                and not in_engine_tables(body, q["anchor"]):  # the table stays: section 10 alone withdraws it
+        # the engine tables stay as the engine wrote them: section 10 alone withdraws text printed in them
+        if outcome == "no_lo_se" and not anchor_left(prose, q["anchor"], audited or ""):
             problems.append(Problem("withdrawn_still_in_note", f"questions[{q['id']}]",
                                     "the anchored text is still in the note as the auditors read it: take "
                                     "it out, or close its sentence with a new judgement marker whose "
@@ -645,17 +646,14 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
     return True
 
 
-def in_engine_tables(body: str, anchor: str) -> bool:
-    """Whether every occurrence of the anchor in the body lies inside an engine table block. A block runs
-    from a table's opening tag to the next closing tag of the same name; one that is never closed is not a
-    block. An anchor that is also in the prose, or that is nowhere, is not in the tables."""
-    blocks = []
-    for opener in TABLE_OPEN.finditer(body):
-        closer = next((c for c in TABLE_CLOSE.finditer(body, opener.end()) if c[1] == opener[1]), None)
-        if closer is not None:
-            blocks.append((opener.start(), closer.end()))
-    places = list(anchor_regex(anchor).finditer(body))
-    return bool(places) and all(any(a <= p.start() and p.end() <= b for a, b in blocks) for p in places)
+def without_engine_tables(body: str) -> str:
+    """The body without its engine table blocks (those ``check-note`` pairs): what is left is what the
+    analyst wrote, the only place a withdrawn claim can still stand."""
+    out, pos = [], 0
+    for start, end, _ in table_blocks(body):
+        out.append(body[pos:start])
+        pos = end
+    return "\n".join([*out, body[pos:]])
 
 
 def anchor_unit(audited: str, anchor: str) -> str | None:

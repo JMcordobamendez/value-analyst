@@ -45,6 +45,10 @@ ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes; obligatoria desde l
                "después del 15 de diciembre de 2017, y el ejercicio en que la adoptó esta empresa no se ha "
                "leído): los años pueden cruzar esa adopción; las cifras de ingresos, y las que se calculan "
                "con ellas, pueden no ser comparables entre antes y después")
+# The same warning beside a reading, which says the year: nothing is left unread.
+ASC606_WITH_READING = ("ASC 606 (ingresos de contratos con clientes): los años cruzan esa adopción; "
+                       "las cifras de ingresos, y las que se calculan con ellas, pueden no ser comparables "
+                       "entre antes y después")
 STDEV_NOTE = ("Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
               "muestra de la historia de la empresa")
 YEAR_IN_INPUT = re.compile(r"@(\d{4})")
@@ -119,7 +123,7 @@ def asc606_extra(years: Iterable[int], reading: dict[str, Any] | None = None) ->
                                                  section=clean(reading["section"]))
     # no reading silences the generic warning: the engine only checked the words of the quotation, and
     # the interrogation (its mandatory question on readings) is where the reading is supported
-    return [ASC606_NOTE, read]
+    return [ASC606_WITH_READING, read]
 
 
 # The basis notes of an IFRS filer (Plan 5): IFRS 15 and IFRS 9 came in 2018, IFRS 16 when the tags

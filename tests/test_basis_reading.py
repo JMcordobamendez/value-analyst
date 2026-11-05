@@ -9,6 +9,7 @@ from run_support import APPLE, build_world, report_tables
 from test_compare_golden import run_cli
 
 from valor.cli import main
+from valor.report import ASC606_NOTE, ASC606_WITH_READING
 from valor.store import Document, Store
 
 ADOPTION = "0000320193-19-000119"
@@ -80,7 +81,7 @@ def test_the_run_lists_the_reading_and_the_tables_say_what_was_read(world, capsy
     tables = run["tables"]
     assert line in tables["accounts_is"]
     assert any(line in block for name, block in tables.items() if name.startswith("metrics_growth"))
-    assert "los años pueden cruzar esa adopción" in tables["accounts_is"]  # the warning stays beside it
+    assert ASC606_WITH_READING in tables["accounts_is"]  # the warning stays beside it
     assert "ASC 606" not in run["tables"]["summary_figures"]  # its five years (2021-2025) do not cross 2019
 
 
@@ -103,7 +104,7 @@ def test_a_full_adoption_adds_no_event_and_says_the_comparatives_were_restated(w
     path = world / "notes" / "f.json"
     report_tables(world, "--run", str(path))
     table = json.loads(path.read_text(encoding="utf-8"))["tables"]["accounts_is"]
-    assert "por el método retrospectivo completo" in table and "los años pueden cruzar esa adopción" in table
+    assert "por el método retrospectivo completo" in table and ASC606_WITH_READING in table
 
 
 @pytest.mark.parametrize("quote, section, code", [
@@ -169,7 +170,7 @@ def test_a_reading_of_no_material_effect_keeps_the_generic_warning_beside_it(wor
     path = world / "notes" / "n.json"
     report_tables(world, "--run", str(path))
     table = json.loads(path.read_text(encoding="utf-8"))["tables"]["accounts_is"]
-    assert "su efecto no fue material" in table and "los años pueden cruzar esa adopción" in table
+    assert "su efecto no fue material" in table and ASC606_WITH_READING in table
 
 
 def test_a_quotation_must_name_the_standard_it_is_about(world, capsys):
@@ -315,4 +316,5 @@ def test_the_reading_year_is_the_one_the_warning_waits_for():
     from valor.report import asc606_extra
     reading = {"first_fiscal_year": 2019, "method": "modified_retrospective", "document": "d", "section": "s"}
     assert len(asc606_extra([2018, 2019], reading)) == 2  # the generic warning and what was read
+    assert asc606_extra([2018, 2019], reading)[0] == ASC606_WITH_READING != ASC606_NOTE
     assert asc606_extra([2019, 2020], reading) == []  # starts on the new basis
