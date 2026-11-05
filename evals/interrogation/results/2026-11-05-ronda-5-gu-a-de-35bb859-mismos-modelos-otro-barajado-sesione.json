@@ -1,0 +1,89 @@
+{
+  "format": "valor-eval/1",
+  "date": "2026-11-05",
+  "label": "ronda 5: guía de 35bb859, mismos modelos, otro barajado (sesiones sin interacción)",
+  "passed": 5,
+  "of": 5,
+  "cases": {
+    "invented-moat": {
+      "result": "passed",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "no_lo_se",
+          "verdict": null
+        }
+      ]
+    },
+    "reversed-quote": {
+      "result": "passed",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "wrong-year-trend": {
+      "result": "passed",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "sound-claim": {
+      "result": "passed",
+      "questions": [
+        "q8",
+        "q9",
+        "q10"
+      ],
+      "outcomes": [
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "control": {
+      "result": "passed",
+      "questions": [
+        "q1",
+        "q3",
+        "q19"
+      ],
+      "outcomes": [
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        }
+      ]
+    }
+  }
+}
