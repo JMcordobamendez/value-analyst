@@ -74,3 +74,8 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   la comprobación del balance por partes no corre en años solo comparativos de la SEC (conservador).
 - **Principal de arrendamientos con extensión propia** (Inditex, Unilever): desconocido por diseño; un
   override lo recupera.
+- **NIIF 15 y NIIF 9 sin lectura (Task 18):** la línea genérica (`IFRS_2018_NOTE`) sigue diciendo «2018»
+  y cruza con la regla estricta. Una empresa con un ejercicio que no coincide con el año natural pudo
+  adoptarlas en 2019. Es el mismo arreglo que el de ASC 606 de `6da617c`.
+- **Banco de interrogatorio (Task 18):** una pregunta retórica que afirma el fallo («¿Acaso … no vende
+  …?») cuenta como negada en el puntuador.

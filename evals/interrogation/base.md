@@ -14,7 +14,7 @@ Apple vende sobre todo teléfonos, ordenadores y servicios. Las ventas de 2023 f
 
 ## 6. Fosos (Dorsey)
 
-Apple cobra más que sus rivales: «Apple cobra una prima de precio sobre sus rivales en teléfonos de gama alta» [cita: {S1}]. [juicio: foso.intangibles=presente; fuentes: {S1}; evidencia débil]
+En teléfonos de gama alta, Apple cobra más que sus rivales: «Apple cobra una prima de precio sobre sus rivales en teléfonos de gama alta» [cita: {S1}]. [juicio: foso.intangibles=presente; fuentes: {S1}; evidencia débil]
 
 {{SEEDED_6}}
 
