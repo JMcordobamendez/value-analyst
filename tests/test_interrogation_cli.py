@@ -8,7 +8,13 @@ from run_support import World
 
 from valor.cli import main
 from valor.http import seed_cache
-from valor.interrogation import audited_path, check_record, interrogation_tables, record_path
+from valor.interrogation import (
+    audited_path,
+    check_record,
+    in_engine_tables,
+    interrogation_tables,
+    record_path,
+)
 
 NOTE = """# Apple (AAPL)
 
@@ -518,3 +524,57 @@ def test_a_no_lo_se_marker_holds_only_the_sentence_it_closes(aapl_world, tmp_pat
     own = text.replace("por su marca.", "por su marca." + marker)
     note.write_text(own, encoding="utf-8")
     assert interrogate(note, run, capsys)[0] == 0
+
+
+def engine_unknown(anchor="Cifras clave", withdrawn="Si las cifras clave valen.", prose=None,
+                   section_10=True):
+    """A question that ends «no lo sé» on ``anchor``, whose text the engine prints in the summary table."""
+    text = NOTE.replace("Otra frase que nadie toca.", prose or "Otra frase que nadie toca.")
+    if section_10:
+        text = text.replace("no la sé.", f"no la sé. {withdrawn}")
+    gone = [question("q1", ["A"], anchor=anchor, rounds=[backed("no_lo_se", None)], withdrawn=withdrawn)]
+    return gone, text
+
+
+def test_a_withdrawal_of_text_the_engine_prints_in_a_table_is_written_in_section_ten_only(
+        aapl_world, tmp_path, capsys):
+    gone, text = engine_unknown()
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    code, out = interrogate(note, run, capsys)  # the table stays as the engine wrote it
+    assert code == 0 and out["outcomes"] == {"no_lo_se": 1}
+    kept = note.read_text(encoding="utf-8")
+    assert "<!-- valor-table:summary_figures -->\n**Cifras clave (ejercicio" in kept
+
+
+def test_a_withdrawal_of_engine_text_still_has_to_be_written_in_section_ten(aapl_world, tmp_path, capsys):
+    gone, text = engine_unknown(section_10=False)
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_not_in_section_10"]
+
+
+def test_an_anchor_that_is_also_in_the_prose_is_still_withdrawn_from_the_note(aapl_world, tmp_path, capsys):
+    gone, text = engine_unknown(prose="Cifras clave aparte. Otra frase que nadie toca.")
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_still_in_note"]
+
+
+def test_text_that_looks_like_a_table_but_has_no_markers_is_prose(aapl_world, tmp_path, capsys):
+    gone, text = engine_unknown(anchor="Cifra falsa de la tabla", withdrawn="Si la cifra falsa vale.",
+                                prose="| Cifra | Valor |\n|---|---|\n| Cifra falsa de la tabla | 1 |\n\n"
+                                      "Otra frase que nadie toca.")
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
+    code, out = interrogate(note, run, capsys)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["withdrawn_still_in_note"]
+
+
+def test_every_occurrence_of_an_anchor_must_lie_in_a_block_closed_by_its_own_name():
+    block = "<!-- valor-table:a -->\nuno dos\n<!-- /valor-table:a -->"
+    assert in_engine_tables(f"x {block} y", "uno dos")
+    assert in_engine_tables(f"{block}\n{block}", "uno dos")  # all of them inside
+    assert not in_engine_tables(f"{block}\nuno dos", "uno dos")  # one outside is enough
+    assert not in_engine_tables("nada", "uno dos")  # no occurrence: nothing to say
+    assert not in_engine_tables("<!-- valor-table:a -->\nuno dos", "uno dos")  # never closed
+    stray = "<!-- valor-table:a -->\nx\n<!-- /valor-table:b -->\nuno dos\n<!-- /valor-table:a -->"
+    assert in_engine_tables(stray, "uno dos")  # the block of a ends at the closing of a

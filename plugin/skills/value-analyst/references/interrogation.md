@@ -80,6 +80,8 @@ The outcome is one of four, never prose alone:
 - `no_lo_se`: the claim had no evidence; withdraw it or downgrade it to a judgement, and write in the
   question's `withdrawn` the text that moves to section 10 «Lo que no sé». Write that same text in
   section 10 of the note: `valor interrogation` looks for it there (`withdrawn_not_in_section_10`).
+  If the anchor is text the engine prints in one of its tables, the table stays as the engine wrote it:
+  the withdrawal is written in section 10 only.
 
 Answer on the evidence, not on who asked: give way when the question is right, hold when the evidence
 holds.

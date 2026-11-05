@@ -17617,3 +17617,51 @@ old = '                       and q.group(1)[:1].isupper() and any(squash(q.grou
 new = '                       and any(squash(q.group(1)).find(c) > 0 for c in cut)'
 tests = ["tests/test_eval_interrogation.py"]
 note = "Task 18 review: a quotation lengthened by a word in front is still cut"
+
+[[mutation]]
+task = "t18-engine"
+file = "src/valor/report.py"
+old = "    return bool(found) and min(found) < ASC606_LATEST_YEAR and max(found) >= ASC606_YEAR"
+new = "    return bool(found) and min(found) < ASC606_YEAR and max(found) >= ASC606_YEAR"
+tests = ["tests/test_report.py"]
+note = "Task 18 engine: a window that starts in 2018 may still cross (a fiscal year adopting in 2019)"
+
+[[mutation]]
+task = "t18-engine"
+file = "src/valor/report.py"
+old = "    return bool(found) and min(found) < ASC606_LATEST_YEAR and max(found) >= ASC606_YEAR"
+new = "    return bool(found) and min(found) < ASC606_LATEST_YEAR and max(found) >= ASC606_LATEST_YEAR"
+tests = ["tests/test_report.py"]
+note = "Task 18 engine: a window that ends in 2018 may still cross (a calendar fiscal year adopting in 2018)"
+
+[[mutation]]
+task = "t18-engine"
+file = "src/valor/interrogation.py"
+old = "    return bool(places) and all(any(a <= p.start() and p.end() <= b for a, b in blocks) for p in places)"
+new = "    return bool(places) and any(any(a <= p.start() and p.end() <= b for a, b in blocks) for p in places)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "Task 18 engine: one occurrence outside the tables is enough to keep the anchor in the note"
+
+[[mutation]]
+task = "t18-engine"
+file = "src/valor/interrogation.py"
+old = "    return bool(places) and all("
+new = "    return all("
+tests = ["tests/test_interrogation_cli.py"]
+note = "Task 18 engine: an anchor found nowhere is not «inside the tables»"
+
+[[mutation]]
+task = "t18-engine"
+file = "src/valor/interrogation.py"
+old = "        closer = next((c for c in TABLE_CLOSE.finditer(body, opener.end()) if c[1] == opener[1]), None)"
+new = "        closer = next(iter(TABLE_CLOSE.finditer(body, opener.end())), None)"
+tests = ["tests/test_interrogation_cli.py"]
+note = "Task 18 engine: a block is closed by the closing tag of its own name, not by any"
+
+[[mutation]]
+task = "t18-engine"
+file = "src/valor/interrogation.py"
+old = "                and not in_engine_tables(body, q[\"anchor\"]):  # the table stays: section 10 alone withdraws it"
+new = "                and True:  # the table stays: section 10 alone withdraws it"
+tests = ["tests/test_interrogation_cli.py"]
+note = "Task 18 engine: the withdrawal of engine table text is satisfied by section 10 alone"

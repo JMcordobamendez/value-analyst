@@ -23,6 +23,7 @@ from valor.report import (
     latest_market_tables,
     latest_tables,
     market_table,
+    may_cross_asc606,
     metrics_tables,
     report_tables,
     restatements_tables,
@@ -107,20 +108,30 @@ def test_the_summary_notes_asc_606_when_one_figure_draws_on_years_across_the_ado
     cagr["inputs"] = ["revenue@2013", "revenue@2023"]
     assert summary_figures(analysis).endswith(
         f"- [1] insufficient_history:eps_cagr10\n{ASC606_LINE}\n<!-- /valor-table:summary_figures -->")
-    cagr["inputs"] = ["revenue@2018", "revenue@2023"]
+    cagr["inputs"] = ["revenue@2019", "revenue@2023"]
     assert "ASC 606" not in summary_figures(analysis)
 
 
-ASC606_LINE = ("- ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
-               "las cifras de ingresos, y las que se calculan con ellas, pueden no ser comparables "
-               "entre antes y después")
+ASC606_LINE = ("- ASC 606 (ingresos de contratos con clientes; obligatoria desde los ejercicios que empiezan "
+               "después del 15 de diciembre de 2017, y el ejercicio en que la adoptó esta empresa no se ha "
+               "leído): los años pueden cruzar esa adopción; las cifras de ingresos, y las que se calculan "
+               "con ellas, pueden no ser comparables entre antes y después")
 
 
 @pytest.mark.parametrize("years, crosses", [
-    ([2017, 2018], True), ([2013, 2023], True), ([2010], False), ([2018, 2019], False),
-    ([2019, 2023], False), ([], False)])
-def test_a_window_crosses_asc_606_only_if_it_starts_before_2018_and_reaches_it(years, crosses):
-    assert crosses_asc606(years) is crosses  # a window that starts in 2018 is all on the new basis
+    ([2017, 2018], True), ([2013, 2023], True), ([2010], False), ([2018, 2019], True),
+    ([2018], True), ([2019, 2023], False), ([2020, 2023], False), ([], False)])
+def test_a_window_may_cross_asc_606_if_it_starts_before_2019_and_reaches_2018(years, crosses):
+    # without a reading the first year on the new basis is 2018 (calendar fiscal year) or 2019
+    assert may_cross_asc606(years) is crosses
+
+
+@pytest.mark.parametrize("years, first, crosses", [
+    ([2017, 2018], 2018, True), ([2018, 2019], 2018, False), ([2018, 2019], 2019, True),
+    ([2019, 2020], 2019, False), ([2010, 2018], 2019, False), ([], 2019, False)])
+def test_with_a_reading_a_window_crosses_only_if_it_starts_before_the_year_read_and_reaches_it(
+        years, first, crosses):
+    assert crosses_asc606(years, first) is crosses
 
 
 def test_the_note_is_the_fixed_line_the_tables_print():
@@ -188,6 +199,8 @@ def test_the_income_statement_of_a_window_that_crosses_2018_says_so_the_other_ta
     assert tables["accounts_is"].endswith(f"\n{ASC606_LINE}\n<!-- /valor-table:accounts_is -->")
     assert "ASC 606" not in tables["accounts_bs"] and "ASC 606" not in tables["accounts_cf"]
     stub["fiscal_years"] = [2018, 2019]
+    assert ASC606_LINE in accounts_tables(stub)["accounts_is"]  # 2018 may be the last year on the old basis
+    stub["fiscal_years"] = [2019, 2020]
     assert "ASC 606" not in accounts_tables(stub)["accounts_is"]
 
 

@@ -45,6 +45,7 @@ from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
 from valor.references import RefError, resolve
 from valor.runfile import judgements_of
+from valor.tablesyntax import TABLE_CLOSE, TABLE_OPEN
 
 FORMAT = "valor-interrogation/1"
 AUDITORS = 3
@@ -571,7 +572,8 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
     body = outside_10_and_11(note)
     for q in record["questions"]:  # «no lo sé» withdraws the claim, «corregida» rewrites it: never left as is
         outcome = finals[q["id"]][0]  # a mandatory question is no exception: its anchor is in the note too
-        if outcome == "no_lo_se" and not anchor_left(body, q["anchor"], audited or ""):
+        if outcome == "no_lo_se" and not anchor_left(body, q["anchor"], audited or "") \
+                and not in_engine_tables(body, q["anchor"]):  # the table stays: section 10 alone withdraws it
             problems.append(Problem("withdrawn_still_in_note", f"questions[{q['id']}]",
                                     "the anchored text is still in the note as the auditors read it: take "
                                     "it out, or close its sentence with a new judgement marker whose "
@@ -641,6 +643,19 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
         if not unknown or squash(sentence) in squash(audited):
             return False
     return True
+
+
+def in_engine_tables(body: str, anchor: str) -> bool:
+    """Whether every occurrence of the anchor in the body lies inside an engine table block. A block runs
+    from a table's opening tag to the next closing tag of the same name; one that is never closed is not a
+    block. An anchor that is also in the prose, or that is nowhere, is not in the tables."""
+    blocks = []
+    for opener in TABLE_OPEN.finditer(body):
+        closer = next((c for c in TABLE_CLOSE.finditer(body, opener.end()) if c[1] == opener[1]), None)
+        if closer is not None:
+            blocks.append((opener.start(), closer.end()))
+    places = list(anchor_regex(anchor).finditer(body))
+    return bool(places) and all(any(a <= p.start() and p.end() <= b for a, b in blocks) for p in places)
 
 
 def anchor_unit(audited: str, anchor: str) -> str | None:

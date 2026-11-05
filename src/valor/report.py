@@ -40,9 +40,11 @@ TABLE_ORDER = (
 RUN_ORDER = (*TABLE_ORDER[:2], "identity", *TABLE_ORDER[2:], "interrogation", "sources")
 
 ASC606_YEAR = 2018
-ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes, 2018): los años cruzan esa adopción; "
-               "las cifras de ingresos, y las que se calculan con ellas, pueden no ser comparables "
-               "entre antes y después")
+ASC606_LATEST_YEAR = 2019  # a fiscal year that starts in 2018 and ends in 2019 adopts it then
+ASC606_NOTE = ("ASC 606 (ingresos de contratos con clientes; obligatoria desde los ejercicios que empiezan "
+               "después del 15 de diciembre de 2017, y el ejercicio en que la adoptó esta empresa no se ha "
+               "leído): los años pueden cruzar esa adopción; las cifras de ingresos, y las que se calculan "
+               "con ellas, pueden no ser comparables entre antes y después")
 STDEV_NOTE = ("Desviación típica muestral (n − 1), no poblacional: de 3 a 10 ejercicios son una "
               "muestra de la historia de la empresa")
 YEAR_IN_INPUT = re.compile(r"@(\d{4})")
@@ -80,6 +82,14 @@ def crosses_asc606(years: Iterable[int], first: int = ASC606_YEAR) -> bool:
     return bool(found) and min(found) < first <= max(found)
 
 
+def may_cross_asc606(years: Iterable[int]) -> bool:
+    """True if the years may cross the adoption when nothing says which year this company adopted ASC 606:
+    the first year on the new basis is 2018 for a calendar fiscal year, 2019 for one that starts in 2018,
+    so the window needs a year before the latest possible one and a year at or after the earliest."""
+    found = list(years)
+    return bool(found) and min(found) < ASC606_LATEST_YEAR and max(found) >= ASC606_YEAR
+
+
 # What the line says once the skill has read the company's accounting policy (``valor basis-reading``).
 ASC606_READ = {
     "modified_retrospective": (
@@ -101,7 +111,7 @@ def asc606_extra(years: Iterable[int], reading: dict[str, Any] | None = None) ->
     skill has read the company's policy (``reading``, an entry of ``judgements.basis_readings``), what
     it read, with the filing and the section it was read in."""
     if reading is None:
-        return [ASC606_NOTE] if crosses_asc606(years) else []
+        return [ASC606_NOTE] if may_cross_asc606(years) else []
     if not crosses_asc606(years, int(reading["first_fiscal_year"])):
         return []
     read = ASC606_READ[reading["method"]].format(year=reading["first_fiscal_year"],

@@ -50,11 +50,12 @@ PEERS = ("AAPL", "KO", "WMT")
 CLOCK = datetime(2026, 10, 21, 10, 0, 0, tzinfo=UTC)
 # a different instant and a different time of day: nothing a report prints may depend on it
 OTHER_CLOCK = datetime(2026, 10, 21, 15, 42, 7, 123456, tzinfo=UTC)
-# the comparison is two pages
+# the comparison is two pages, and so is the growth table: the ASC 606 line it carries takes one line more
 TABLE_NAMES = ["summary_figures", "accounts_is", "accounts_bs", "accounts_cf", "restatements",
-               "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth",
-               "metrics_per_share", "metrics_stability", "market", "latest_quarter", "latest_ytd",
-               "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1", "compare_2"]
+               "metrics_returns", "metrics_cash", "metrics_solidity", "metrics_growth_1",
+               "metrics_growth_2", "metrics_per_share", "metrics_stability", "market", "latest_quarter",
+               "latest_ytd", "latest_ltm", "latest_balance", "latest_market", "graham", "compare_1",
+               "compare_2"]
 
 
 def run_cli(data_dir, *argv) -> dict:
