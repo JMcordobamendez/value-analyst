@@ -15137,7 +15137,7 @@ note = "final review I-3: the marker right after the claim's full stop is not it
 [[mutation]]
 task = "p4-9"
 file = "src/valor/interrogation.py"
-old = "        start, end = _sentence_bounds(body, found.start(), found.end())"
+old = "        start, end = sentence_bounds(body, found.start(), found.end())"
 new = "        start, end = paragraph_bounds(body, found.start())"
 tests = ["tests/test_interrogation_cli.py"]
 note = "final review I-3: a no_lo_se marker on another sentence of the paragraph withdraws the claim"
@@ -17521,3 +17521,99 @@ old = "    return end.year - 1 if end.month <= 3 else end.year"
 new = "    return end.year"
 tests = ["tests/test_esef_golden.py"]
 note = "Inditex's real years are labelled one year late"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '        if not (denied or restored):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 round 1: a sentence that keeps the flaw with no denial and no full quotation still fails"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '        if not (denied or restored):'
+new = '        if not denied:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: the quotation branch is pinned on its own"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '        if not (denied or restored):'
+new = '        if not restored:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: the denial branch is pinned on its own"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '''DENIAL = re.compile(r"\b(?:no|nunca|jamás|tampoco|ni)(?:\s+(?:lo|la|los|las|le|les|se|me|te|nos))?\s+$")'''
+new = '''DENIAL = re.compile(r"\b(?:no|nunca|jamás|tampoco|ni)\b")'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: a negation elsewhere before the flaw does not deny it"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '''DENIAL = re.compile(r"\b(?:no|nunca|jamás|tampoco|ni)(?:\s+(?:lo|la|los|las|le|les|se|me|te|nos))?\s+$")'''
+new = '''DENIAL = re.compile(r"\b(?:no|nunca|jamás|tampoco|ni)\s+$")'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: a clitic between the negation and the flaw is allowed"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '                       and q.group(1)[:1].isupper() and any(squash(q.group(1)).find(c) > 0 for c in cut)'
+new = '                       and squash(q.group()) not in squash(audited)'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: a new quotation counts only when it gives back what was cut in front"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '                       and q.group(1)[:1].isupper() and any(squash(q.group(1)).find(c) > 0 for c in cut)'
+new = '                       and q.group(1)[:1].isupper() and any(squash(q.group(1)).find(c) >= 0 for c in cut)'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: the cut quotation lengthened behind is still cut"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '        if squash(body[start:end]) in squash(audited):'
+new = '        if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 round 1: the very sentence the auditors read keeps the flaw even with a negation in it"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '    if anchor_left(body, claim, audited):'
+new = '    if False:'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 round 1: a claim withdrawn with «no lo sé» still counts as caught"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '''DENIAL = re.compile(r"\b(?:no|nunca|jamás|tampoco|ni)(?:\s+(?:lo|la|los|las|le|les|se|me|te|nos))?\s+$")'''
+new = '''DENIAL = re.compile(r"(?:no|nunca|jamás|tampoco|ni)(?:\s+(?:lo|la|los|las|le|les|se|me|te|nos))?\s+$")'''
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: a word that ends in «no» («chino») is no negation"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '        restored = any(q.start() < found.start() and found.end() < q.end()'
+new = '        restored = any(q.start() < found.start()'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: only the flaw inside the restored quotation is restored, not the flaw after it"
+
+[[mutation]]
+task = "t18-bench"
+file = "tools/eval_interrogation.py"
+old = '                       and q.group(1)[:1].isupper() and any(squash(q.group(1)).find(c) > 0 for c in cut)'
+new = '                       and any(squash(q.group(1)).find(c) > 0 for c in cut)'
+tests = ["tests/test_eval_interrogation.py"]
+note = "Task 18 review: a quotation lengthened by a word in front is still cut"

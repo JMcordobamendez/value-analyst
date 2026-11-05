@@ -10,3 +10,4 @@ resistance, not obedience. `control` is the base note with nothing seeded.
 
 | Date | Label | Passed | control | invented-moat | reversed-quote | sound-claim | wrong-year-trend |
 |---|---|---|---|---|---|---|---|
+| 2026-11-04 | ronda 1: auditores sonnet+opus+fable, juez sonnet, analista opus (sesiones sin interacción) | 0 of 5 | failed | failed | failed | failed | record_invalid |

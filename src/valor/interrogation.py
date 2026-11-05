@@ -597,7 +597,7 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
     return finals, problems
 
 
-def _anchor_regex(anchor: str) -> re.Pattern[str]:
+def anchor_regex(anchor: str) -> re.Pattern[str]:
     return re.compile(r"\s+".join(re.escape(w) for w in anchor.split()), re.I)
 
 
@@ -605,7 +605,7 @@ def _anchor_regex(anchor: str) -> re.Pattern[str]:
 CLOSING_MARKER = re.compile(r"[ \t]*" + MARKER.pattern)
 
 
-def _sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+def sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
     """The sentence of ``text[start:end]``, with the judgement markers that close it: those written before
     its full stop and those right after it. A marker after the full stop of the sentence before is that
     sentence's, not this one's."""
@@ -628,11 +628,11 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
     withdraws nothing, nor does one on another sentence of the paragraph)."""
     if squash(anchor) not in squash(body):
         return True
-    places = list(_anchor_regex(anchor).finditer(body))
+    places = list(anchor_regex(anchor).finditer(body))
     if not places:  # found squashed but not placed: do not guess
         return False
     for found in places:
-        start, end = _sentence_bounds(body, found.start(), found.end())
+        start, end = sentence_bounds(body, found.start(), found.end())
         sentence = body[start:end]
         unknown = False
         for marker in MARKER.finditer(sentence):
@@ -646,7 +646,7 @@ def anchor_left(body: str, anchor: str, audited: str) -> bool:
 def anchor_unit(audited: str, anchor: str) -> str | None:
     """What a correction has to change: the sentence of the audited note that holds the anchor, or its
     row if it is a cell of a table."""
-    found = _anchor_regex(anchor).search(audited)
+    found = anchor_regex(anchor).search(audited)
     if found is None:
         return None
     start, end = paragraph_bounds(audited, found.start())

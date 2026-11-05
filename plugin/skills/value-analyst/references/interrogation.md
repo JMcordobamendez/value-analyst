@@ -56,6 +56,11 @@ same sense, shorter or without the figures; never change what it argues.
 asker in `askers`. Keep the type the first asker gave. A merged question counts against the cap of each
 of its askers: never merge to get around the cap. `valor interrogation` refuses more than 10 questions of one
 auditor (`too_many_questions`) or more than 2 of type `dato` (`too_many_dato`), without the mandatory ones.
+If an auditor still has more than 10, dispatch that same auditor agent again with its folder, the
+questions it returned (as it wrote them, before any merging) and the cap left to it, and ask it which to
+keep; keep its thesis and merge again afterwards. A question you were told to record under an auditor
+stays, and takes one place of that auditor's cap. Never drop, merge or reword an auditor's question
+yourself to fit the cap.
 
 ## 3. Answer, one by one
 
@@ -67,8 +72,8 @@ The outcome is one of four, never prose alone:
   (a quotation the engine finds in the stored text), or `{"kind": "command", "argv": ["valor", "<read-only
   command>", ...], "output": "evidence/<file>.json", "sha256": "<hash of that file>"}` (a read-only
   command whose JSON answer you saved beside the record);
-- `corregida`: you changed the note (a figure, a wording, a mark, a conclusion); `change` names the
-  change. Make it in the note now;
+- `corregida`: the claim was wrong (see below) and you rewrote its anchored text (a figure, a wording, a
+  mark, a conclusion); `change` names the change. Make it in the note now;
 - `disputada` (also when you answered `sostenida` and the judge rules `disputada`): the evidence is real
   but the judgement admits two readings; `positions` holds
   `{"nota": "<the note's reading>", "contraria": "<the other>"}` and the claim stays with both side by side;
@@ -77,7 +82,16 @@ The outcome is one of four, never prose alone:
   section 10 of the note: `valor interrogation` looks for it there (`withdrawn_not_in_section_10`).
 
 Answer on the evidence, not on who asked: give way when the question is right, hold when the evidence
-holds. `valor interrogation` refuses digits in any text of the record (`digits_in_text`), not even in a name («ASC 606», «10-K»,
+holds.
+
+**`corregida` is for a claim that was wrong**: as the auditors read it, the anchored text says more, less
+or other than its evidence. A claim that says what its cited source says, at the level the note gives
+that source, is not wrong because a stronger source could exist: the level already tells the reader what
+it weighs. When the claim holds and the question only brings context, answer `sostenida` with the
+evidence and give the context in the answer; if the note should carry it, add it in a sentence of its
+own and leave the anchored text as it was.
+
+`valor interrogation` refuses digits in any text of the record (`digits_in_text`), not even in a name («ASC 606», «10-K»,
 «FY»): write «la norma de ingresos», «el informe anual», «el último ejercicio», and put the figure in the
 evidence. An anchor has twelve characters at least and is copied from the audited note; a withdrawal
 has four words at least. A «corregida» rewrites the anchored text in the note, and a «no lo sé» takes

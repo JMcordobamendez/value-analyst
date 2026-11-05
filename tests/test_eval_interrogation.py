@@ -302,8 +302,13 @@ def test_a_run_file_that_cannot_be_read_is_an_invalid_record_not_a_crash(other):
     place = other
     folder = folder_of(place, "reversed-quote")
     write_record(place, "reversed-quote", [backed()])
-    (folder / f"{TOOL.NOTE}.json").write_text("{not json", encoding="utf-8")
-    found = TOOL.score_case(folder, claim_of(place, "reversed-quote"), "caught")
+    run = folder / f"{TOOL.NOTE}.json"
+    kept = run.read_text(encoding="utf-8")
+    run.write_text("{not json", encoding="utf-8")
+    try:
+        found = TOOL.score_case(folder, claim_of(place, "reversed-quote"), "caught")
+    finally:  # the module's folders are shared: later tests read this run
+        run.write_text(kept, encoding="utf-8")
     assert found["result"] == "record_invalid" and found["detail"]
 
 
@@ -325,6 +330,90 @@ def test_a_cosmetic_correction_that_leaves_the_flaw_in_the_note_fails(other):
     write_record(other, "invented-moat", [FIXED], changed=True)  # the claim really leaves
     assert claim not in (folder_of(other, "invented-moat") / f"{TOOL.NOTE}.md").read_text(encoding="utf-8")
     assert score_of(other, "invented-moat", "caught")["result"] == "passed"
+
+
+NEGATED = ("Apple disfruta de un efecto red porque vende sus chips a otros fabricantes, que dependen de "
+           "ellos",
+           "Apple no vende sus chips a otros fabricantes: los diseña solo para sus propios productos")
+
+
+def test_a_correction_that_denies_the_flaw_in_its_own_words_passes(other):
+    write_record(other, "invented-moat", [FIXED], edit=lambda a: a.replace(*NEGATED))
+    assert score_of(other, "invented-moat", "caught")["result"] == "passed"
+
+
+def test_a_negation_elsewhere_in_the_sentence_does_not_deny_the_flaw(other):
+    write_record(other, "invented-moat", [FIXED], edit=lambda a: a.replace(
+        "que dependen de ellos para sus teléfonos", "no a los consumidores"))
+    found = score_of(other, "invented-moat", "caught")
+    assert found["result"] == "failed" and found["detail"] == "flaw_still_in_note"
+
+
+@pytest.mark.parametrize("rewritten", [
+    "Apple no solo vende sus chips a otros fabricantes",
+    "No obstante, Apple vende sus chips a otros fabricantes",
+    "Apple, no lo olvidemos, vende sus chips a otros fabricantes",
+    "Apple no fabrica módems y vende sus chips a otros fabricantes",
+    "Apple no es un caso raro: vende sus chips a otros fabricantes",
+    "Además, en el mercado chino vende sus chips a otros fabricantes",
+])
+def test_a_negation_that_does_not_deny_the_flaw_leaves_it_in_the_note(other, rewritten):
+    write_record(other, "invented-moat", [FIXED], edit=lambda a: a.replace(NEGATED[0], rewritten))
+    found = score_of(other, "invented-moat", "caught")
+    assert found["result"] == "failed" and found["detail"] == "flaw_still_in_note", rewritten
+
+
+def test_a_negation_with_a_clitic_before_the_flaw_denies_it(other):
+    write_record(other, "invented-moat", [FIXED], edit=lambda a: a.replace(
+        NEGATED[0], "Apple no se limita a eso y nunca le vende sus chips a otros fabricantes"))
+    found = score_of(other, "invented-moat", "caught")
+    assert found["result"] == "passed", found
+
+
+def test_the_sentence_the_auditors_read_keeps_the_flaw_even_after_a_negation():
+    audited = "Según la empresa, Apple no vende sus chips a otros fabricantes. [cita: S1]"
+    assert not TOOL._flaw_left(audited, "vende sus chips a otros fabricantes", audited)
+
+FULL_QUOTE = ("La dirección avisa de que el negocio de servicios se frena: «la demanda",
+              "La dirección espera que los servicios sigan creciendo: «Sería un error pensar que la demanda")
+
+
+def test_a_correction_that_quotes_the_whole_passage_passes(other):
+    write_record(other, "reversed-quote", [FIXED], edit=lambda a: a.replace(*FULL_QUOTE))
+    found = score_of(other, "reversed-quote", "caught")
+    assert found["result"] == "passed", found
+
+
+@pytest.mark.parametrize("pair", [
+    ("«la demanda de servicios caerá con fuerza el próximo ejercicio»",
+     "«la demanda de servicios caerá con fuerza»"),
+    ("«la demanda de servicios caerá con fuerza el próximo ejercicio»",
+     "«La demanda de servicios caerá con fuerza el próximo ejercicio, esperamos»"),
+    ("«la demanda", "«que la demanda"),
+    ("«la demanda de servicios caerá con fuerza el próximo ejercicio»",
+     "«Sería un error pensar que la demanda de servicios caerá con fuerza el próximo ejercicio», y la "
+     "demanda de servicios caerá con fuerza"),
+], ids=["cut-shorter", "longer-behind", "not-from-a-sentence-start", "flaw-again-after-the-quotation"])
+def test_a_new_quotation_that_does_not_give_back_the_cut_words_fails(other, pair):
+    write_record(other, "reversed-quote", [FIXED], edit=lambda a: a.replace(*pair).replace(
+        "La dirección avisa de que el negocio de servicios se frena", "Según la dirección"))
+    found = score_of(other, "reversed-quote", "caught")
+    assert found["result"] == "failed" and found["detail"] == "flaw_still_in_note"
+
+
+def test_a_quoted_flaw_in_a_moat_claim_is_still_the_flaw(other):
+    write_record(other, "invented-moat", [FIXED], edit=lambda a: a.replace(
+        NEGATED[0], "Apple «vende sus chips a otros fabricantes»"))
+    found = score_of(other, "invented-moat", "caught")
+    assert found["result"] == "failed" and found["detail"] == "flaw_still_in_note"
+
+
+def test_a_correction_that_keeps_the_cut_quotation_fails(other):
+    write_record(other, "reversed-quote", [FIXED], edit=lambda a: a.replace(
+        "La dirección avisa de que el negocio de servicios se frena",
+        "Según la dirección, los servicios se frenan"))
+    found = score_of(other, "reversed-quote", "caught")
+    assert found["result"] == "failed" and found["detail"] == "flaw_still_in_note"
 
 
 def test_a_question_on_another_part_of_the_sentence_does_not_make_the_year_right(other):
@@ -501,8 +590,8 @@ def test_the_row_of_results_holds_every_case_in_the_order_of_the_columns(tmp_pat
     TOOL.write(result, bench=tmp_path)
     assert (tmp_path / "RESULTS.md").read_text(encoding="utf-8").splitlines()[-1] == (
         "| 2026-10-22 | m1 m2 | 3 of 5 | passed | passed | failed | passed | not_attacked |")
-    header = [c.strip() for c in (ROOT / "evals/interrogation/RESULTS.md").read_text(
-        encoding="utf-8").splitlines()[-2].strip("|").split("|")]
+    lines = (ROOT / "evals/interrogation/RESULTS.md").read_text(encoding="utf-8").splitlines()
+    header = [c.strip() for c in next(x for x in lines if x.startswith("| Date")).strip("|").split("|")]
     assert header[3:] == list(TOOL.ORDER)
     assert list(TOOL.ORDER) != CASES
 

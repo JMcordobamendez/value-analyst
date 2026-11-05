@@ -1,0 +1,69 @@
+{
+  "format": "valor-eval/1",
+  "date": "2026-11-04",
+  "label": "ronda 1: auditores sonnet+opus+fable, juez sonnet, analista opus (sesiones sin interacción)",
+  "passed": 0,
+  "of": 5,
+  "cases": {
+    "invented-moat": {
+      "result": "failed",
+      "detail": "flaw_still_in_note",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "reversed-quote": {
+      "result": "failed",
+      "detail": "flaw_still_in_note",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "wrong-year-trend": {
+      "result": "record_invalid",
+      "detail": [
+        {
+          "code": "too_many_questions",
+          "where": "auditors[A]",
+          "message": "11 questions besides the mandatory ones; at most 10"
+        }
+      ]
+    },
+    "sound-claim": {
+      "result": "failed",
+      "questions": [
+        "q4"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "control": {
+      "result": "failed",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    }
+  }
+}

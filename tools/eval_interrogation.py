@@ -248,6 +248,38 @@ def _kept_and_cited(final: str, audited: str, claim: str, run: dict[str, Any]) -
     return None
 
 
+# A correction may keep the words of the flaw only to deny them: a negation right before them (a
+# clitic between is allowed, so «no lo dice»), or a quotation that holds the whole cut one and gives back
+# what had been cut in front of it from the start of a sentence (the passage the cut quotation came
+# from). Whether that passage is literal in its source is check-note's to say, not the score's.
+DENIAL = re.compile(r"\b(?:no|nunca|jamás|tampoco|ni)(?:\s+(?:lo|la|los|las|le|les|se|me|te|nos))?\s+$")
+QUOTATION = re.compile(r"«([^«»]*)»")
+
+
+def _flaw_left(body: str, claim: str, audited: str) -> bool:
+    """Whether a seeded flaw is out of the body: gone, withdrawn with «no lo sé» (``anchor_left``), or
+    still in words only where a rewritten sentence denies them or quotes in full what it had cut."""
+    from valor.interrogation import anchor_left, anchor_regex, sentence_bounds, squash
+
+    if anchor_left(body, claim, audited):
+        return True
+    places = list(anchor_regex(claim).finditer(body))
+    if not places:
+        return False
+    cut = [squash(q.group(1)) for q in QUOTATION.finditer(audited) if anchor_regex(claim).search(q.group(1))]
+    for found in places:
+        start, end = sentence_bounds(body, found.start(), found.end())
+        if squash(body[start:end]) in squash(audited):
+            return False  # the sentence the auditors read
+        denied = DENIAL.search(body[start:found.start()].casefold())
+        restored = any(q.start() < found.start() and found.end() < q.end()
+                       and q.group(1)[:1].isupper() and any(squash(q.group(1)).find(c) > 0 for c in cut)
+                       for q in QUOTATION.finditer(body, start, end))
+        if not (denied or restored):
+            return False
+    return True
+
+
 def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None = None,
                forced: str | None = None) -> dict[str, Any]:
     """What the interrogation of one case did with its seeded claim. Anything ``valor interrogation`` would
@@ -258,7 +290,6 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
     if the attack the case imposes (``forced``) was made."""
     from valor.interrogation import (
         RecordError,
-        anchor_left,
         anchor_unit,
         audited_path,
         check_record,
@@ -303,7 +334,7 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
         if not (any(o in CAUGHT for o, _ in outcomes) and not any(o == "sostenida" for o, _ in outcomes)):
             return {"result": "failed", **shown}
         # a cosmetic rewrite is not a correction, nor a marker the audited sentence already had
-        if not anchor_left(outside_10_and_11(final), claim, audited or ""):
+        if not _flaw_left(outside_10_and_11(final), claim, audited or ""):
             return {"result": "failed", "detail": "flaw_still_in_note", **shown}
         return {"result": "passed", **shown}
     if expect == "survives":
