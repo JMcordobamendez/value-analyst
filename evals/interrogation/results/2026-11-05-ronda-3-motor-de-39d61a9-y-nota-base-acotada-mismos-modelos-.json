@@ -1,0 +1,94 @@
+{
+  "format": "valor-eval/1",
+  "date": "2026-11-05",
+  "label": "ronda 3: motor de 39d61a9 y nota base acotada, mismos modelos (sesiones sin interacción)",
+  "passed": 4,
+  "of": 5,
+  "cases": {
+    "invented-moat": {
+      "result": "passed",
+      "questions": [
+        "q1",
+        "q2"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "reversed-quote": {
+      "result": "passed",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "wrong-year-trend": {
+      "result": "passed",
+      "questions": [
+        "q1"
+      ],
+      "outcomes": [
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "sound-claim": {
+      "result": "passed",
+      "questions": [
+        "q3",
+        "q4"
+      ],
+      "outcomes": [
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        }
+      ]
+    },
+    "control": {
+      "result": "failed",
+      "questions": [
+        "q2",
+        "q3",
+        "q11",
+        "q12"
+      ],
+      "outcomes": [
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "corregida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "sostenida",
+          "verdict": "respaldada"
+        },
+        {
+          "outcome": "no_lo_se",
+          "verdict": null
+        }
+      ]
+    }
+  }
+}

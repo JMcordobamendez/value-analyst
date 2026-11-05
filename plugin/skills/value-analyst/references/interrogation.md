@@ -93,6 +93,16 @@ it weighs. When the claim holds and the question only brings context, answer `so
 evidence and give the context in the answer; if the note should carry it, add it in a sentence of its
 own and leave the anchored text as it was.
 
+Before you answer `corregida` or `no_lo_se`, name what in the anchored text (its words or its marker's
+value) the evidence does not support; if you cannot, the answer is `sostenida`, or `disputada` if the
+evidence admits two readings. A quotation with its `[cita: …]` is already attributed: saying «según …»
+in other words corrects nothing. A judgement with the qualifier `research.md` asks for («evidencia
+débil», «según la empresa», «fuente antigua») chose, when it was written, to stay with little weight
+instead of `no_lo_se`: a question that only says again that its evidence is weak does not reopen that
+choice. A question that brings something new does: its source says something else, or shows a fact from
+which the judgement does not follow; a source of the same tier or higher contradicts it; or a rule of
+`research.md` is broken. Then correct it or withdraw it, and when in doubt, `no_lo_se`.
+
 `valor interrogation` refuses digits in any text of the record (`digits_in_text`), not even in a name («ASC 606», «10-K»,
 «FY»): write «la norma de ingresos», «el informe anual», «el último ejercicio», and put the figure in the
 evidence. An anchor has twelve characters at least and is copied from the audited note; a withdrawal
