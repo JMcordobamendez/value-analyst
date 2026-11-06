@@ -56,7 +56,7 @@ def test_the_copy_holds_what_the_auditors_need_and_nothing_of_the_config(aapl_wo
             assert SECRET.encode() not in data and b"KEY123" not in data, path
     copied = json.loads((out / run.name).read_text(encoding="utf-8"))
     assert all(str(out) in s["text_path"] for s in [*copied["documents"], *copied["snapshots"]])
-    assert made["read_only_commands"].startswith(f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor ")
+    assert made["read_only_commands"].startswith(f"valor --copy {out} ")
 
 
 def test_the_read_only_commands_run_on_the_copy_of_the_store(aapl_world, tmp_path, capsys):

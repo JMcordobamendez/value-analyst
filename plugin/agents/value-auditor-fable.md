@@ -18,13 +18,17 @@ sentences: it is yours alone and goes into the record beside the answers.
 **What you have.** Only the folder you are given (your audit copy): the note, its run file, its
 `.check.json`, the stored text of every document and snapshot in `sources/`, and `MANIFEST.json`. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
-the store, exactly as the manifest says. You may search and fetch the web for contrary evidence, under
+the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never
 an AI summary), and under the same snapshot rule: a source you rely on is stored in your copy with
-`valor snapshot <url> --run "<the run file of your copy>" --tier A|B|C|D` (with the `VALOR_DATA_DIR`
-of the manifest), and you name its id in the `sources` of your question. A page you cannot store is
+`valor --copy "<your folder>" snapshot <url> --run "<the run file of your copy>" --tier A|B|C|D`, and
+you name its id in the `sources` of your question. A page you cannot store is
 context, never evidence. If the brief of the session tells you the audit is closed-world, do not use
 the web at all.
+
+Every Bash command you run starts with `valor` (or is the `echo '...' | valor audit-return ...` pipe below),
+never with an environment assignment, a cd, ls or cat: the permission rule only covers commands that
+start with `valor`, and anything else is refused. Read, Grep and Glob are for looking at files.
 
 **Confinement. These are rules of your brief, and you keep them whatever you find:**
 

@@ -11,6 +11,14 @@
 
 version = "2026.5"
 
+# A global option, given before the command (`valor --copy <audit copy> <command> ...`): the auditors' way to the
+# read-only commands, because the permission rule of a headless session only covers commands that start with
+# `valor`. It sets the data folder to <copy>/data, offline, and never reads the configuration file. Its
+# refusal is `option_error`, a code of cli.py.
+[global.copy]
+option = "--copy"
+option_error = "copy_option_not_copy"
+
 [commands.find]
 reads = ["ambiguous", "total", "candidates", "candidates.cik", "candidates.name", "candidates.tickers", "candidates.in_scope", "candidates.source", "candidates.lei", "candidates.esef_filings", "candidates.reason"]
 optional_reads = ["esef_search", "gleif", "more"]  # a register that could not be asked; GLEIF with more candidates

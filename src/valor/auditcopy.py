@@ -5,7 +5,7 @@ text) and the read-only valor commands … They never get vault access»).
 The copy holds the note, the run with the paths of every stored text rewritten to the copy, the note's
 check result, the text of every document and snapshot the run lists (each checked against the hash the
 run recorded) and, if asked, a copy of the database for the read-only commands
-(``VALOR_DATA_DIR=<copy>/data VALOR_OFFLINE=1 valor metrics ...``). It never reads the configuration and
+(``valor --copy <copy> metrics ...``). It never reads the configuration and
 never writes outside the folder it is given, which must be new or empty and outside the folder of the
 analysis (the auditors must not reach the record of the interrogation or each other's copies). Before it
 answers it checks the copied note against the copied run: a quotation that verifies in the original
@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import sqlite3
 import tempfile
@@ -128,7 +129,7 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
         manifest = {"format": FORMAT, "note": note.name, "run": run_path.name,
                     "check": check_path(work / run_path.name).name, "sources": len(list(texts.iterdir())),
                     "store": "data/valor.sqlite" if store is not None else None,
-                    "read_only_commands": f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor <command> ..."
+                    "read_only_commands": f"valor --copy {shlex.quote(str(out))} <command> ..."
                     if store is not None else None,
                     "files": files}
         write_json(work / MANIFEST, manifest)

@@ -18520,3 +18520,87 @@ new = '''        if f.value is None:
             out.append'''
 tests = ["tests/test_capexzero.py"]
 note = "a refused zero of the cross-check is compared as if it were a figure"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '    return Config(data_dir=path / "data", offline=True)'
+new = '    return Config(data_dir=path / "data", offline=False)'
+tests = ["tests/test_copy_flag.py"]
+note = "valor --copy reaches the network: the copy is not offline"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '    return Config(data_dir=path / "data", offline=True)'
+new = '    return Config(data_dir=path, offline=True)'
+tests = ["tests/test_copy_flag.py"]
+note = "valor --copy reads the copy folder as the data folder, not its data/ store"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '        config = copied or load_config(env)'
+new = '        config = load_config(env)'
+tests = ["tests/test_copy_flag.py"]
+note = "the copy is checked but the environment and the configuration file still decide the data folder"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '''    if manifest is None:
+        raise CliError("copy_option_not_copy"'''
+new = '''    if False:
+        raise CliError("copy_option_not_copy"'''
+tests = ["tests/test_copy_flag.py"]
+note = "a folder that is not an audit copy is accepted by --copy"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '''    if manifest.get("store") is None:
+        raise CliError("copy_option_not_copy"'''
+new = '''    if False:
+        raise CliError("copy_option_not_copy"'''
+tests = ["tests/test_copy_flag.py"]
+note = "the copy of a judge (no store) is accepted by --copy and the store is created inside it"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '        copied = _copy_config(args.audit_copy) if args.audit_copy else None'
+new = '        copied = _copy_config(args.audit_copy) if args.audit_copy and not getattr(args, "no_config", False) else None'
+tests = ["tests/test_copy_flag.py"]
+note = "a --copy that is not an audit copy is let through before a command that reads no configuration"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/auditcopy.py"
+old = '''f"valor --copy {shlex.quote(str(out))} <command> ..."'''
+new = '''f"VALOR_DATA_DIR={out / 'data'} VALOR_OFFLINE=1 valor <command> ..."'''
+tests = ["tests/test_copy_flag.py"]
+note = "the manifest teaches the environment prefix again, which a headless session refuses"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "plugin/agents/value-auditor-opus.md"
+old = "never with an environment assignment, a cd, ls or cat: the permission rule only covers commands that"
+new = "the permission rule only covers commands that"
+tests = ["tests/test_copy_flag.py"]
+note = "an auditor file no longer says every command starts with valor"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '`valor --copy "<your folder>" snapshot <url> --run'
+new = 'VALOR_DATA_DIR="<your folder>/data" `valor snapshot <url> --run'
+tests = ["tests/test_copy_flag.py"]
+note = "an auditor file shows the environment assignment before valor again"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "plugin/skills/value-analyst/contract.toml"
+old = 'option_error = "copy_option_not_copy"'
+new = 'option_error = "copy_option_not_there"'
+tests = ["tests/test_skill_contract.py"]
+note = "the contract names a code of the --copy option the engine does not define"

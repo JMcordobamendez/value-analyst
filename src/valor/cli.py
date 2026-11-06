@@ -36,7 +36,7 @@ from valor.delivery import check_delivery
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
 from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
 from valor.esef.pipeline import NotIndexed, fetch_esef
-from valor.evidence import VerbatimError
+from valor.evidence import VerbatimError, read_manifest
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
@@ -1470,6 +1470,9 @@ def _years(text: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = _Parser(prog="valor", description="value-analyst engine")
+    p.add_argument("--copy", dest="audit_copy", metavar="AUDIT_COPY",
+                   help="work on an audit copy that has a store: its data folder, offline, and never the "
+                        "configuration file (the environment is ignored); goes before the command")
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("find", help="resolve a ticker, a name, an ISIN or an LEI to SEC registrants "
                                     "and ESEF filers")
@@ -1639,6 +1642,20 @@ def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None]
     return exit_code
 
 
+def _copy_config(folder: str) -> Config:
+    """The configuration of ``valor --copy <folder>``: the store of that audit copy, offline, and nothing
+    from the environment or the configuration file (the copy wins over both)."""
+    path = Path(folder)
+    manifest = read_manifest(path)
+    if manifest is None:
+        raise CliError("copy_option_not_copy", f"{path} is not an audit copy (no MANIFEST.json of format "
+                       "valor-audit-copy/1): it is the folder `valor audit-copy` made for you")
+    if manifest.get("store") is None:
+        raise CliError("copy_option_not_copy", f"{path} is the copy of a judge (it has no store): there is "
+                       "nothing for the read-only commands to read")
+    return Config(data_dir=path / "data", offline=True)
+
+
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
     environ = os.environ if env is None else env
     secrets: list[str | None] = [environ.get("VALOR_SEC_USER_AGENT")]
@@ -1646,10 +1663,11 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
     try:
         args = build_parser().parse_args(argv)
+        copied = _copy_config(args.audit_copy) if args.audit_copy else None
         if getattr(args, "no_config", False):  # only files: not even the configuration is read
             args.func(None, args)
             return EXIT_OK
-        config = load_config(env)
+        config = copied or load_config(env)
         secrets.append(config.sec_user_agent)
         tokens.append(config.alpha_vantage_key)  # a key has no "@": replaced whatever its length
         if getattr(args, "on_files", False):  # a note and a run file: no store, no network

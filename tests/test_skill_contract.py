@@ -109,6 +109,18 @@ def test_every_command_and_option_the_skill_names_exists():
         assert set(OPTION.findall(text)) <= real[owner], (where, owner, text)
 
 
+def test_the_global_option_of_the_contract_is_the_real_one_and_its_code_is_defined():
+    """``valor --copy <audit copy> <command>``: the option is on the main parser (before the command), not
+    on a command, and its refusal is a code of cli.py. The auditor files teach this form and no other."""
+    entry = CONTRACT["global"]["copy"]
+    top = {o for a in build_parser()._actions for o in a.option_strings}
+    assert entry["option"] in top
+    assert f'CliError("{entry["option_error"]}"' in module_text("cli.py")
+    for name in ("sonnet", "opus", "fable"):
+        assert f'valor {entry["option"]} "<your folder>"' in (PLUGIN / "agents" / f"value-auditor-{name}.md"
+                                                                ).read_text(encoding="utf-8"), name
+
+
 def source_of(modules: list[str]) -> str:
     """The text of cli.py and of the modules a contract entry names as the ones that define its codes."""
     return "\n".join((ROOT / "src" / "valor" / m).read_text(encoding="utf-8") for m in ["cli.py", *modules])
