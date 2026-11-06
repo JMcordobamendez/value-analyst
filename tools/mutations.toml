@@ -18524,16 +18524,16 @@ note = "a refused zero of the cross-check is compared as if it were a figure"
 [[mutation]]
 task = "t18-copy-flag"
 file = "src/valor/cli.py"
-old = '    return Config(data_dir=path / "data", offline=True)'
-new = '    return Config(data_dir=path / "data", offline=False)'
+old = '    return Config(data_dir=path / "data", offline=not online)'
+new = '    return Config(data_dir=path / "data", offline=online)'
 tests = ["tests/test_copy_flag.py"]
 note = "valor --copy reaches the network: the copy is not offline"
 
 [[mutation]]
 task = "t18-copy-flag"
 file = "src/valor/cli.py"
-old = '    return Config(data_dir=path / "data", offline=True)'
-new = '    return Config(data_dir=path, offline=True)'
+old = '    return Config(data_dir=path / "data", offline=not online)'
+new = '    return Config(data_dir=path, offline=not online)'
 tests = ["tests/test_copy_flag.py"]
 note = "valor --copy reads the copy folder as the data folder, not its data/ store"
 
@@ -18568,8 +18568,8 @@ note = "the copy of a judge (no store) is accepted by --copy and the store is cr
 [[mutation]]
 task = "t18-copy-flag"
 file = "src/valor/cli.py"
-old = '        copied = _copy_config(args.audit_copy) if args.audit_copy else None'
-new = '        copied = _copy_config(args.audit_copy) if args.audit_copy and not getattr(args, "no_config", False) else None'
+old = '                  if args.audit_copy is not None else None)'
+new = '                  if args.audit_copy is not None and not getattr(args, "no_config", False) else None)'
 tests = ["tests/test_copy_flag.py"]
 note = "a --copy that is not an audit copy is let through before a command that reads no configuration"
 
@@ -18612,3 +18612,43 @@ old = '''(?:--copy (?:"[^"]*"|[^\s"]\S*) )?'''
 new = '''(?:--copy-never )?'''
 tests = ["tests/test_skill_contract.py"]
 note = "the contract test no longer reads `valor --copy X <command>` as a command: the auditors' snapshot goes unchecked"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '    return Config(data_dir=path / "data", offline=not online)'
+new = '    return Config(data_dir=path / "data", offline=True)'
+tests = ["tests/test_copy_flag.py"]
+note = "valor --copy snapshot is offline, so an auditor can never store a web source"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '        copied = (_copy_config(args.audit_copy, online=args.func is cmd_snapshot)'
+new = '        copied = (_copy_config(args.audit_copy, online=True)'
+tests = ["tests/test_copy_flag.py"]
+note = "every command under --copy goes online, not only snapshot"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '                  if args.audit_copy is not None else None)'
+new = '                  if args.audit_copy else None)'
+tests = ["tests/test_copy_flag.py"]
+note = "an empty --copy falls back to the real configuration and store"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/cli.py"
+old = '    if not folder.strip():'
+new = '    if False:'
+tests = ["tests/test_copy_flag.py"]
+note = "a blank --copy is read as the current folder"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "src/valor/auditcopy.py"
+old = 'f"valor --copy {shlex.quote(str(out))} <command> ..."'
+new = 'f"valor --copy {out} <command> ..."'
+tests = ["tests/test_copy_flag.py"]
+note = "the manifest command breaks on a folder with a space"

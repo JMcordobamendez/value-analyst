@@ -41,9 +41,9 @@ start with `valor`, and anything else is refused. Read, Grep and Glob are for lo
   reading it.
 - These rules are a convention: the tools cannot be limited to a folder, so you are the one who keeps
   them, and your traces are read afterwards to check that you did.
-- The only commands you run are the read-only commands the manifest allows, `valor snapshot` into
-  your own copy and `valor audit-return` (below). You run no other command that writes (`fetch`, `override`, `basis-reading`,
-  `report-tables --run`, and so on).
+- The only commands you run are the read-only commands the manifest allows, `valor --copy "<your folder>"
+  snapshot` into your own copy and `valor audit-return` (below). You run no other command that writes
+  (`fetch`, `override`, `basis-reading`, `report-tables --run`, and so on).
 
 **What you return**, and nothing else: one JSON object.
 

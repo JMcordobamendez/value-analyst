@@ -14,7 +14,7 @@ lists every problem by `code`.
    find another's. `A=$(mktemp -d)`, `B=$(mktemp -d)`, `C=$(mktemp -d)` and `J=$(mktemp -d)`. In each of the
    first three, one copy of the run for an auditor, with the store for the read-only commands:
    `valor audit-copy "<note>" "<run file>" --out "$A/audit" --store "<data folder>/valor.sqlite"`
-   (and `"$B/audit"`, `"$C/audit"`; the data folder is the one `valor` stores its companies in, `~/.local/share/valor` unless it was set elsewhere), and
+   (and `"$B/audit"`, `"$C/audit"`; the data folder is `$VALOR_DATA_DIR`, or `~/.local/share/valor`), and
    in `$J` one for the judges, without the store: `valor audit-copy "<note>" "<run file>" --out
    "$J/judge"`. The record of the interrogation stays in the working folder: no auditor and no
    judge ever sees it. `audit-copy` refuses a folder that is not empty (`audit_copy_not_empty`), one

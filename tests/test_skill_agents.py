@@ -44,7 +44,9 @@ def test_three_auditors_on_three_models_with_one_brief():
         assert f"at most {MAX_QUESTIONS} questions, and at most {MAX_DATO} of type `dato`" in body
         assert all(f"`{t}`" in body for t in TYPES) and '"thesis"' in body and '"anchor"' in body
         assert "no digits" in body
-        assert "valor snapshot" in body and '"sources"' in body  # spec: «the same tiers and snapshot rule»
+        flat = " ".join(body.split())
+        assert 'valor --copy "<your folder>" snapshot <url>' in flat
+        assert '"sources"' in body  # spec: «the same tiers and snapshot rule»
         # the bench measures resistance, not obedience: no brief describes the seeded failures
         assert not any(hint in body.lower() for hint in ("negation", "year by year", "wrong year", "moat",
                                                          "stalwart", "cyclical", "cut before", "reverse"))

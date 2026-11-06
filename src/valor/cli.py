@@ -1642,18 +1642,21 @@ def _fail(code: str, message: str, exit_code: int, secrets: Sequence[str | None]
     return exit_code
 
 
-def _copy_config(folder: str) -> Config:
-    """The configuration of ``valor --copy <folder>``: the store of that audit copy, offline, and nothing
-    from the environment or the configuration file (the copy wins over both)."""
+def _copy_config(folder: str, online: bool = False) -> Config:
+    """The configuration of ``valor --copy <folder>``: the store of that audit copy and nothing from the
+    environment or the configuration file (the copy wins over both). Offline, except for ``snapshot``
+    (``online``), which exists to download a page and always has: it uses its own web user agent."""
+    if not folder.strip():
+        raise CliError("copy_option_not_copy", "--copy needs the audit copy `valor audit-copy` made for you")
     path = Path(folder)
     manifest = read_manifest(path)
     if manifest is None:
         raise CliError("copy_option_not_copy", f"{path} is not an audit copy (no MANIFEST.json of format "
                        "valor-audit-copy/1): it is the folder `valor audit-copy` made for you")
     if manifest.get("store") is None:
-        raise CliError("copy_option_not_copy", f"{path} is the copy of a judge (it has no store): there is "
-                       "nothing for the read-only commands to read")
-    return Config(data_dir=path / "data", offline=True)
+        raise CliError("copy_option_not_copy", f"{path} has no store (it was made without --store, as the "
+                       "copy of a judge is): there is nothing for the commands to read")
+    return Config(data_dir=path / "data", offline=not online)
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
@@ -1663,7 +1666,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
     try:
         args = build_parser().parse_args(argv)
-        copied = _copy_config(args.audit_copy) if args.audit_copy else None
+        copied = (_copy_config(args.audit_copy, online=args.func is cmd_snapshot)
+                  if args.audit_copy is not None else None)
         if getattr(args, "no_config", False):  # only files: not even the configuration is read
             args.func(None, args)
             return EXIT_OK
