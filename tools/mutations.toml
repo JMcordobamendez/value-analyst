@@ -17693,8 +17693,8 @@ note = "Task 18 paging: the lines of a row are printed, and counted by fits"
 [[mutation]]
 task = "t18-paging"
 file = "src/valor/report.py"
-old = "        return block_lines(render(part, name, caption), wrap) <= BLOCK_BUDGET"
-new = "        return block_lines(render(part[:1], name, caption), wrap) <= BLOCK_BUDGET"
+old = "        return block_lines(render(part, name, caption), wrap) <= budget"
+new = "        return block_lines(render(part[:1], name, caption), wrap) <= budget"
 tests = ["tests/test_report_paging.py", "tests/test_interrogation_cli.py"]
 note = "Task 18 paging: fits counts every row of the part with its lines, not the first only"
 
@@ -17729,3 +17729,11 @@ old = "    if not fits(()):  # the common lines alone fill a page"
 new = "    if not fits(()) and False:  # the common lines alone fill a page"
 tests = ["tests/test_report_paging.py"]
 note = "Task 18 paging: common lines that alone fill a page leave the table whole"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/report.py"
+old = "wrap) <= budget\n\n    everything"
+new = "wrap) <= BLOCK_BUDGET\n\n    everything"
+tests = ["tests/test_report_paging.py", "tests/test_interrogation_cli.py"]
+note = "Task 18 paging: a table is cut at the budget it is given"

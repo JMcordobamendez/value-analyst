@@ -220,6 +220,16 @@ def test_a_long_record_pages_with_the_lines_of_each_question_in_the_part_of_its_
         assert len(holders) == 1 and mentions == holders
 
 
+def test_the_parts_of_the_interrogation_are_as_long_as_its_own_budget_not_the_landscape_one():
+    from valor.interrogation import INTERROGATION_BUDGET, INTERROGATION_WRAP
+    from valor.report import BLOCK_BUDGET, block_lines
+    rec = record(questions=long_questions())
+    tables = interrogation_tables(rec, finals_of(rec))
+    sizes = [block_lines(b, INTERROGATION_WRAP) for b in tables.values()]
+    assert INTERROGATION_BUDGET > BLOCK_BUDGET and max(sizes) <= INTERROGATION_BUDGET
+    assert max(sizes) > BLOCK_BUDGET  # a part uses the room a portrait page has
+
+
 def test_the_theses_and_the_judge_close_only_the_first_part_of_a_paged_interrogation():
     rec = record(questions=long_questions())
     tables = interrogation_tables(rec, finals_of(rec))

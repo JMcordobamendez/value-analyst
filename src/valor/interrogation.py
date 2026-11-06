@@ -501,6 +501,12 @@ SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base"}
 # (four full portrait pages of about 68 lines, and a dozen lines more). With 30, as before, it said 602.
 # A shorter question next to a long list of askers may take more lines than this says: check-pdf catches it.
 INTERROGATION_WRAP = 50
+# The lines a part of the table may take (``report.paged``). BLOCK_BUDGET is a landscape page at 7 pt; this
+# table is printed on portrait pages at 8 pt, which hold about 68 lines (measured on the Golar LNG pages:
+# a page of rows 6 to 14 is about 67 lines). Both figures here overestimate the lines the page prints (the
+# wrap above is about 40% under the real width, the 7 pt notes count as 8 pt), so 60 leaves a margin of
+# more than the page's 8 lines on top of that.
+INTERROGATION_BUDGET = 60
 SENTENCE_END = re.compile(r"[.!?]\s+")
 
 
@@ -555,7 +561,8 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
     if row_extra:  # the theses and the judge close the first part only: they alone are half a page
         row_extra[0] = [*theses, *row_extra[0]]
     return paged(TABLE, "Interrogatorio", ["N.º", "Pregunta", "Tipo", "Quién", "Resultado", "Veredicto"],
-                 rows, text_columns=range(1, 6), wrap=INTERROGATION_WRAP, row_extra=row_extra)
+                 rows, text_columns=range(1, 6), wrap=INTERROGATION_WRAP, row_extra=row_extra,
+                 budget=INTERROGATION_BUDGET)
 
 
 def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited: str | None,

@@ -148,6 +148,15 @@ def test_common_lines_that_alone_fill_a_page_leave_the_table_whole_whatever_the_
     assert list(out) == ["t"] and len(labels(out["t"])) == 45
 
 
+def test_a_table_is_cut_at_the_budget_it_is_given_not_at_the_default_one():
+    rows = [plain(f"r{i}") for i in range(50)]  # 2 + 1 + 50 = 53 lines
+    assert len(paged("t", "Cuenta (M)", HEADER, rows)) == 2  # over BLOCK_BUDGET
+    assert list(paged("t", "Cuenta (M)", HEADER, rows, budget=60)) == ["t"]
+    out = paged("t", "Cuenta (M)", HEADER, rows, budget=30)
+    assert len(out) == 2 and all(block_lines(b) <= 30 for b in out.values())
+    assert max(block_lines(b) for b in out.values()) > BLOCK_BUDGET - 20  # parts as full as the budget lets
+
+
 def test_the_name_of_a_part_has_the_table_it_belongs_to_for_its_base():
     assert [table_base(n) for n in ("accounts_bs", "accounts_bs_2", "restatements_10", "latest_ltm")] == [
         "accounts_bs", "accounts_bs", "restatements", "latest_ltm"]

@@ -374,7 +374,7 @@ def block_lines(block: str, wrap: int | None = None) -> int:
 def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
           extra: Sequence[str] = (), ends: Collection[int] = (),
           text_columns: Collection[int] = (), wrap: int | None = None,
-          row_extra: Sequence[Sequence[str]] = ()) -> dict[str, str]:
+          row_extra: Sequence[Sequence[str]] = (), budget: int = BLOCK_BUDGET) -> dict[str, str]:
     """The table, or its parts when it would not fit one page: each part a complete table with its
     caption (``— parte i de n``), header and its own footnotes, numbered again. ``ends`` are the
     numbers of rows after which a fixed boundary falls: the parts are cut there if they can be, by
@@ -383,7 +383,8 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     list of closing lines per row (a row without one has none): a part is closed by ``extra`` and
     then by the lines of the rows it holds, in row order, and ``fits`` counts exactly that. A row
     whose own lines do not fit a page sits alone in its part (``check-pdf`` rejects it). Parts are
-    named ``<name>_1``, ``<name>_2``..."""
+    named ``<name>_1``, ``<name>_2``... ``budget`` is the lines a part may take: a table printed on
+    other pages than the landscape ones gives its own."""
 
     own = [list(lines) for lines in row_extra] + [[] for _ in range(len(rows) - len(row_extra))]
 
@@ -394,7 +395,7 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
         return table(label, text, header, cells, notes, closing, text_columns)
 
     def fits(part: Sequence[int]) -> bool:  # everything the part prints, as the part prints it
-        return block_lines(render(part, name, caption), wrap) <= BLOCK_BUDGET
+        return block_lines(render(part, name, caption), wrap) <= budget
 
     everything = range(len(rows))
     if not fits(()):  # the common lines alone fill a page
