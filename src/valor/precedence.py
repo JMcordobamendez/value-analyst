@@ -10,6 +10,9 @@ compared, never used in place of the other source's figure):
 * a year the primary source reports is the primary's; each of its figures is compared with the
   cross-check's figure of the same line, year and period end: the same value within rounding is kept
   (``detail.cross_check`` says so), another value is a conflict with both values and both documents;
+* a zero that ``capexzero`` refused is a gap on its side, like any other: it never conflicts and
+  never agrees, the primary's fact stays as it is (a gap is not filled from the cross-check), and
+  the other side's refused zero is noted in ``detail.refused_twin``;
 * a year the primary has only as the comparative of a later report is not its own: where the cross-check
   reports it as its own, that year is the cross-check's whole (a gap of it stays a gap) and the
   comparative figures are only compared with it;
@@ -26,7 +29,6 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from decimal import Decimal
 from typing import Any
 
 from valor.model import NO_FILING_FOR_YEAR, Fact, Status
@@ -35,13 +37,14 @@ from valor.numbers import same_value
 SOURCES_CONFLICT = "conflict:sources"
 
 
-def _compared(f: Fact) -> Decimal | None:
-    """The value a source stands for in the cross-check: its figure, or the zero that
-    ``capexzero`` refused (a refused zero is a gap for the reader, not a silence in the other
-    source's eyes: the two sources still disagree)."""
-    if f.value is not None or "refused" not in (f.detail or {}):
-        return f.value
-    return Decimal(f.detail["refused"]["value"])
+def _with_refused_twin(f: Fact, twin: Fact) -> Fact:
+    """``f`` as it is, noting the zero ``capexzero`` refused on the other source's side (a refused
+    zero is a gap there, not a figure: it never conflicts, but stays traceable)."""
+    refused = (twin.detail or {}).get("refused")
+    if refused is None:
+        return f
+    return Fact(**{**f.__dict__, "detail": {**f.detail, "refused_twin": {
+        "source": str(twin.source), **refused}}})
 
 
 def _reported(facts: Iterable[Fact]) -> dict[int, set[str]]:
@@ -95,6 +98,8 @@ def _from_comparative(f: Fact, twin: Fact, year: int, summary: dict[str, Any]) -
                     document=f.document, concept=f.concept,
                     reason=SOURCES_CONFLICT, detail={"alternatives": alternatives})
     detail = dict(twin.detail)
+    if (refused := (f.detail or {}).get("refused")) is not None:  # the comparative's refused zero
+        detail["refused_twin"] = {"source": str(f.source), **refused}
     if twin.fiscal_year != year:
         detail["fiscal_year_in_source"] = twin.fiscal_year
     if f.value is not None and twin.value is not None:
@@ -155,23 +160,15 @@ def merge(primary: list[Fact], secondary: list[Fact], own_years: Iterable[int] |
             continue
         if year not in summary["compared_years"]:
             summary["compared_years"].append(year)
-        mine_value, their_value = _compared(f), _compared(twin)
-        if mine_value is None or their_value is None:
-            out.append(f)
-            continue
-        agree = same_value(mine_value, their_value)
-        alternatives = [{"source": str(x.source), "document": x.document, "concept": x.concept,
-                         "value": format(v, "f")} for x, v in ((f, mine_value), (twin, their_value))]
-        if f.value is None or twin.value is None:  # a refused zero (capexzero): no figure to agree on
-            if not agree:  # the sources still disagree, and the gap keeps its own reason
-                summary["conflicts"].append({"line_item": f.line_item, "fiscal_year": year,
-                                             "values": alternatives})
-            out.append(f)
-        elif agree:
+        if f.value is None or twin.value is None:
+            out.append(_with_refused_twin(f, twin))
+        elif same_value(f.value, twin.value):
             summary["agreed"] += 1
             out.append(Fact(**{**f.__dict__, "detail": {**f.detail, "cross_check": {
                 "source": str(twin.source), "document": twin.document, "agrees": True}}}))
         else:
+            alternatives = [{"source": str(x.source), "document": x.document, "concept": x.concept,
+                             "value": format(x.value, "f")} for x in (f, twin)]
             summary["conflicts"].append({"line_item": f.line_item, "fiscal_year": year,
                                          "values": alternatives})
             out.append(Fact(f.company_id, f.line_item, year, f.period_end, f.source, Status.CONFLICT,

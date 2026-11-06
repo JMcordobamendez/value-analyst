@@ -157,7 +157,7 @@ def test_the_gap_keeps_the_presentation_flag_and_the_shadowed_values_for_valor_g
         assert out.detail[key] == kept, key
 
 
-# --- the cross-check of an ESEF filer with its 20-F: a refused zero is still a disagreement ---
+# --- the cross-check of an ESEF filer with its 20-F: a refused zero is a gap on its side ---
 
 def _esef(fact_):
     from dataclasses import replace
@@ -167,29 +167,46 @@ def _esef(fact_):
 def _cross(esef_capex, sec_capex):
     # as the CLI reads them: each source through Store.facts, so the refusal is already done
     esef = refuse_contradicted_zero_capex([_esef(f) for f in year(esef_capex, -300)])
-    return merge(esef, refuse_contradicted_zero_capex(year(sec_capex, -300)))
+    merged, summary = merge(esef, refuse_contradicted_zero_capex(year(sec_capex, -300)))
+    return {(f.line_item, f.fiscal_year): f for f in merged}, summary
 
 
-def test_a_refused_zero_still_disagrees_with_the_other_source_and_stays_a_gap():
-    merged, summary = _cross(0, -250)
-    capex = next(f for f in merged if f.line_item == "capex_ppe")
+def test_a_refused_zero_of_the_primary_is_a_gap_the_other_source_does_not_fill_nor_contradict():
+    merged, summary = _cross(0, -250)  # a gap on the primary stays (the rule for a missing value)
+    capex = merged["capex_ppe", 2023]
     assert capex.value is None and capex.reason == CAPEX_ZERO_AGAINST_INVESTING
-    assert [c["line_item"] for c in summary["conflicts"]] == ["capex_ppe"]
-    assert [v["value"] for v in summary["conflicts"][0]["values"]] == ["0", "-250"]
+    assert capex.detail["refused"]["value"] == "0" and "cross_check" not in capex.detail
+    assert summary["conflicts"] == [] and summary["agreed"] == 2  # cfi and revenue agree
 
 
-def test_the_other_source_refused_not_this_one_is_the_same_disagreement():
-    esef = refuse_contradicted_zero_capex([_esef(f) for f in year(-250, -300)])
-    merged, summary = merge(esef, refuse_contradicted_zero_capex(year(0, -300)))
-    assert next(f for f in merged if f.line_item == "capex_ppe").value == -250
-    assert len(summary["conflicts"]) == 1
+def test_a_refused_zero_of_the_cross_check_leaves_the_primary_figure_and_is_noted():
+    merged, summary = _cross(-250, 0)
+    capex = merged["capex_ppe", 2023]
+    assert capex.value == -250 and capex.status == Status.OFFICIAL
+    assert capex.detail["refused_twin"] == {"source": "sec_xbrl", "value": "0", "concept": PLAIN,
+                                            "document": "0000000001-24-000001"}
+    assert summary["conflicts"] == [] and summary["agreed"] == 2  # not counted as an agreement either
 
 
-def test_two_refused_zeros_agree_on_nothing_and_stay_a_gap_without_a_conflict():
+def test_two_refused_zeros_are_one_gap_with_the_other_noted_and_no_conflict():
     merged, summary = _cross(0, 0)
-    capex = next(f for f in merged if f.line_item == "capex_ppe")
-    assert capex.value is None and summary["conflicts"] == []
-    assert "cross_check" not in capex.detail
+    capex = merged["capex_ppe", 2023]
+    assert capex.value is None and capex.reason == CAPEX_ZERO_AGAINST_INVESTING
+    assert capex.detail["refused_twin"]["source"] == "sec_xbrl" and "cross_check" not in capex.detail
+    assert summary["conflicts"] == []
+
+
+def test_in_a_comparative_only_year_the_primarys_refused_zero_is_a_note_not_a_conflict():
+    esef = refuse_contradicted_zero_capex([_esef(f) for f in year(0, -300, year=2022, start="2022-01-01",
+                                                                  end="2022-12-31")])
+    esef += [_esef(f) for f in year(-10, -300)]
+    sec = refuse_contradicted_zero_capex(year(-250, -300, year=2022, start="2022-01-01", end="2022-12-31"))
+    sec += year(-10, -300)
+    merged, summary = merge(esef, sec, [2023])
+    capex = next(f for f in merged if f.line_item == "capex_ppe" and f.fiscal_year == 2022)
+    assert capex.value == -250 and capex.source == Source.SEC_XBRL
+    assert capex.detail["refused_twin"]["source"] == "esef_xbrl" and summary["conflicts"] == []
+    assert capex.detail["refused_twin"]["value"] == "0"
 
 
 def test_the_reader_text_says_why_the_capex_is_missing():

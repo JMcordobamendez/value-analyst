@@ -18471,32 +18471,6 @@ note = "the gap loses the N flag"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/precedence.py"
-old = '''    if f.value is not None or "refused" not in (f.detail or {}):
-        return f.value'''
-new = '''    if True:
-        return f.value'''
-tests = ["tests/test_capexzero.py"]
-note = "the cross-check cannot see a refused zero"
-
-[[mutation]]
-task = "t18-capex-zero"
-file = "src/valor/precedence.py"
-old = '''            if not agree:  # the sources still disagree'''
-new = '''            if False:  # the sources still disagree'''
-tests = ["tests/test_capexzero.py"]
-note = "a refused zero disagreeing with the other source is not counted"
-
-[[mutation]]
-task = "t18-capex-zero"
-file = "src/valor/precedence.py"
-old = '''        if f.value is None or twin.value is None:  # a refused zero'''
-new = '''        if False:  # a refused zero'''
-tests = ["tests/test_capexzero.py"]
-note = "a refused zero is taken as a figure the other source agrees with"
-
-[[mutation]]
-task = "t18-capex-zero"
 file = "src/valor/report.py"
 old = '''"capex cero en el concepto amplio de inversiones'''
 new = '''"sin explicar'''
@@ -18510,3 +18484,39 @@ old = '''"capex cero con salidas de inversión materiales en el mismo periodo: n
 new = '''"sin explicar"'''
 tests = ["tests/test_capexzero.py"]
 note = "the investing-outflow refusal has no reader text"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/precedence.py"
+old = '''            out.append(_with_refused_twin(f, twin))'''
+new = '''            out.append(f)'''
+tests = ["tests/test_capexzero.py"]
+note = "the cross-check's refused zero is not noted on the primary figure"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/precedence.py"
+old = '''    if refused is None:
+        return f'''
+new = '''    if True:
+        return f'''
+tests = ["tests/test_capexzero.py"]
+note = "the refused twin is never noted"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/precedence.py"
+old = '''        detail["refused_twin"] = {"source": str(f.source), **refused}'''
+new = '''        pass'''
+tests = ["tests/test_capexzero.py"]
+note = "a comparative's refused zero is not noted on the cross-check's own figure"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/precedence.py"
+old = '''        if f.value is None or twin.value is None:
+            out.append'''
+new = '''        if f.value is None:
+            out.append'''
+tests = ["tests/test_capexzero.py"]
+note = "a refused zero of the cross-check is compared as if it were a figure"
