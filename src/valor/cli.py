@@ -109,6 +109,7 @@ from valor.snapshots import (
 )
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 from valor.tickers import ticker_key
+from valor.verbatim import VerbatimError, audit_collect, audit_return, judge_brief
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100
@@ -1334,6 +1335,36 @@ def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
     _emit(made)
 
 
+def cmd_audit_return(config: Config | None, args: argparse.Namespace) -> None:
+    """The auditor saves its own JSON object (on stdin) as ``returned.json`` in its copy, byte for byte,
+    after the rules the record will apply to it."""
+    try:
+        _emit(audit_return(Path(args.copy), sys.stdin.buffer.read()))
+    except VerbatimError as exc:
+        raise CliError(exc.code, str(exc), **exc.extra) from exc
+
+
+def cmd_audit_collect(config: Config | None, args: argparse.Namespace) -> None:
+    """The analyst takes an auditor's ``returned.json`` as it is into ``evidence/auditor-<id>.json``."""
+    try:
+        _emit(audit_collect(Path(args.returned), args.auditor, Path(args.note)))
+    except VerbatimError as exc:
+        raise CliError(exc.code, str(exc), **exc.extra) from exc
+
+
+def cmd_judge_brief(config: Config | None, args: argparse.Namespace) -> None:
+    """The engine builds from the record what the judge of one round reads, and writes it in the judge's
+    copy and in ``evidence/``."""
+    note = Path(args.note)
+    try:
+        record = load_record(record_path(note))
+        _emit(judge_brief(note, record, args.question, args.round, Path(args.copy)))
+    except RecordError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    except VerbatimError as exc:
+        raise CliError(exc.code, str(exc), **exc.extra) from exc
+
+
 def cmd_pdf_pages(config: Config | None, args: argparse.Namespace) -> None:
     """The pages of the report as PNG files and a contact sheet, for the visual review."""
     try:
@@ -1569,6 +1600,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True, help="a new or empty folder for the copy")
     s.add_argument("--store", help="the database (valor.sqlite) to copy for the read-only commands")
     s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
+    s = sub.add_parser("audit-return", help="an auditor saves its JSON object (stdin) in its own copy")
+    s.add_argument("--copy", required=True, help="the auditor's own copy (the folder it was given)")
+    s.set_defaults(func=cmd_audit_return, on_files=True, no_config=True)
+    s = sub.add_parser("audit-collect", help="take an auditor's returned.json, as it is, into evidence/")
+    s.add_argument("returned", help="the returned.json in the auditor's copy")
+    s.add_argument("--auditor", required=True, help="the id of the auditor in the record (A, B, C)")
+    s.add_argument("--note", required=True, help="the note; evidence/ goes in its folder")
+    s.set_defaults(func=cmd_audit_collect, on_files=True, no_config=True)
+    s = sub.add_parser("judge-brief", help="build what the judge of one round reads, from the record")
+    s.add_argument("note", help="the note; its record is <note>.interrogation.json beside it")
+    s.add_argument("--question", required=True, help="the id of the question in the record")
+    s.add_argument("--round", required=True, type=int, help="the round (1 or 2)")
+    s.add_argument("--copy", required=True, help="the judge's copy; the brief goes in its briefs/")
+    s.set_defaults(func=cmd_judge_brief, on_files=True, no_config=True)
     s = sub.add_parser("pdf-pages", help="the pages of the report as PNG files, for the visual review")
     s.add_argument("report", help="the PDF written by render-pdf")
     s.add_argument("--out", required=True, help="a new or empty folder for the images")

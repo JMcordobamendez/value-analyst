@@ -10,14 +10,25 @@ command) and computes the outcome of each question from its rounds, so nobody ty
 11 of the note is then a table of the engine (``interrogation_tables``), which ``check-note`` compares
 byte for byte; that is why the free text of the record carries no figures.
 
+Two more things are checkable, and checked (``valor.verbatim``): that the record holds each auditor's
+questions exactly as the auditor wrote them (``evidence/auditor-<id>.json``, taken by ``valor
+audit-collect`` from the auditor's own ``valor audit-return``), and that each ruling was given on the
+brief the engine built from the record (``valor judge-brief``; the round keeps its hash,
+``brief_sha256``). The engine cannot tell whether the analyst wrote an auditor's ``returned.json``
+itself: only the traces of the subagents show that.
+
+Records delivered before this change (``valor-interrogation/1``) are not re-checked: the engine refuses
+them (``interrogation_old_format``) and the analysis they belong to stands as it was delivered.
+
 The record::
 
-    {"format": "valor-interrogation/1", "audited_note_sha256": "<hash of <note>.audited.md>",
+    {"format": "valor-interrogation/2", "audited_note_sha256": "<hash of <note>.audited.md>",
      "judge": {"model": "sonnet"},
      "auditors": [{"id": "A", "model": "sonnet", "thesis": "Two or three sentences."}, ...],
      "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "<text of the note>",
                     "text": "...", "mandatory": null | {"kind": "override", "id": 1},
                     "sources": ["<ids the auditor stored in its own copy>"],
+                    "imposed": absent | true,   # a question the analyst was told to record: in no return
                     "withdrawn": null | "<what goes to section 10>",
                     "rounds": [{"outcome": "sostenida", "answer": "...",
                                 "evidence": [{"kind": "valor", "ref": "line.revenue", "year": "2023"},
@@ -26,7 +37,8 @@ The record::
                                              {"kind": "command", "argv": ["valor", "gaps", "AAPL"],
                                               "output": "evidence/q1.json", "sha256": "<hash>"}],
                                 "change": null, "positions": null | {"nota": "...", "contraria": "..."},
-                                "verdict": "respaldada", "reason": null}]}]}
+                                "verdict": "respaldada", "reason": null,
+                                "brief_sha256": "<hash of evidence/judge-<id>-<n>.md>"}]}]}
 """
 
 from __future__ import annotations
@@ -47,7 +59,8 @@ from valor.references import RefError, resolve
 from valor.runfile import judgements_of
 from valor.tablesyntax import table_blocks
 
-FORMAT = "valor-interrogation/1"
+FORMAT = "valor-interrogation/2"
+OLD_FORMATS = ("valor-interrogation/1",)
 AUDITORS = 3
 MAX_QUESTIONS = 10  # spec: «at most 10 questions»
 MAX_DATO = 2  # spec: «at most 2 of them dato»
@@ -117,6 +130,11 @@ def load_record(path: Path) -> dict[str, Any]:
                                                    "interrogation there") from None
     except (OSError, ValueError, RecursionError) as exc:
         raise RecordError("interrogation_record", f"{path} is not readable JSON ({exc})") from None
+    if isinstance(record, dict) and record.get("format") in OLD_FORMATS:
+        raise RecordError("interrogation_old_format", f"{path} is a record of format {record['format']!r}, "
+                          f"written before the engine checked the auditors' words and the briefs of the "
+                          f"judges: the engine checks {FORMAT!r} only (an analysis delivered with the old "
+                          "one stands as it was delivered)")
     if not isinstance(record, dict) or record.get("format") != FORMAT:
         raise RecordError("interrogation_record", f"{path} is not a record of format {FORMAT!r}")
     return record
@@ -205,6 +223,8 @@ def check_shape(record: Any) -> list[Problem]:
         askers = q.get("askers")
         if not isinstance(askers, list) or not all(isinstance(a, str) for a in askers):
             no(f"{where}.askers", "askers is a list of auditor ids")
+        if q.get("imposed") is not None and not isinstance(q["imposed"], bool):
+            no(f"{where}.imposed", "imposed is true when the question was imposed on the record")
         item = q.get("mandatory")
         if item is not None:
             ident = item.get("id") if isinstance(item, dict) else None
@@ -220,7 +240,7 @@ def check_shape(record: Any) -> list[Problem]:
             if not isinstance(r, dict):
                 no(rw, "a round is an object")
                 continue
-            for key in ("outcome", "verdict", "answer", "change", "reason"):
+            for key in ("outcome", "verdict", "answer", "change", "reason", "brief_sha256"):
                 if not _text_ok(r.get(key)):
                     no(f"{rw}.{key}", f"{key} is a text")
             positions = r.get("positions")
@@ -583,6 +603,11 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
     if problems:
         return {}, problems
     problems = check_answers(record, run, folder)
+    if problems:
+        return {}, problems
+    from valor.verbatim import check_verbatim  # it reads this module's rules: imported here
+
+    problems = check_verbatim(record, folder, audited or "")
     if problems:
         return {}, problems
     finals, problems = check_finals(record, run)
