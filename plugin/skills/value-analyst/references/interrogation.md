@@ -59,8 +59,9 @@ auditor (`too_many_questions`) or more than 2 of type `dato` (`too_many_dato`), 
 If an auditor still has more than 10, dispatch that same auditor agent again with its folder, the
 questions it returned (as it wrote them, before any merging) and the cap left to it, and ask it which to
 keep; keep its thesis and merge again afterwards. A question you were told to record under an auditor
-stays, and takes one place of that auditor's cap. Never drop, merge or reword an auditor's question
-yourself to fit the cap.
+stays, and takes one place of that auditor's cap. A mandatory question that ended «no lo sé», whose
+judgement you then removed from the run, stays outside the cap. Never drop, merge or reword an auditor's
+question yourself to fit the cap.
 
 ## 3. Answer, one by one
 

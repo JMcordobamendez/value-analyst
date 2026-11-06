@@ -17817,3 +17817,35 @@ old = "    return _state(fact) == \"absent\""
 new = "    return fact.status == Status.MISSING or fact.reason in _ABSENT"
 tests = ["tests/test_derive.py"]
 note = "Task 18 NFE: a conflict gap is not a placeholder to drop"
+
+[[mutation]]
+task = "t18-stale"
+file = "src/valor/interrogation.py"
+old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
+new = 'not in present:'
+tests = ["tests/test_interrogation_record.py"]
+note = "Task 18 stale: a withdrawn judgement's mandatory question that ended no lo se counts against the cap"
+
+[[mutation]]
+task = "t18-stale"
+file = "src/valor/interrogation.py"
+old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
+new = 'not in present and False:'
+tests = ["tests/test_interrogation_record.py"]
+note = "Task 18 stale: a stale mandatory question never counts against the cap (a way round it)"
+
+[[mutation]]
+task = "t18-stale"
+file = "src/valor/interrogation.py"
+old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
+new = 'not in present and final_outcome(q)[0] == "no_lo_se":'
+tests = ["tests/test_interrogation_record.py"]
+note = "Task 18 stale: only the stale questions that ended no lo se count"
+
+[[mutation]]
+task = "t18-stale"
+file = "src/valor/interrogation.py"
+old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
+new = 'not in present and final_outcome(q)[0] is None:'
+tests = ["tests/test_interrogation_record.py"]
+note = "Task 18 stale: only a stale question with no outcome counts"

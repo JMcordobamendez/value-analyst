@@ -315,7 +315,11 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
                                                            "basis reading: {\"kind\": ..., \"id\": ...}"))
         else:
             mandatory.setdefault((item["kind"], item.get("id")), []).append(q)
-            if (item["kind"], item.get("id")) not in present:  # gone from the run: not a way round the cap
+            # Gone from the run: not a way round the cap, unless it ended «no lo sé» (that is why the
+            # judgement was removed, and the analyst cannot drop the question to fit the cap).
+            # The shape was checked above, so ``final_outcome`` reads rounds of the right type (a question
+            # with no rounds has no outcome, and counts).
+            if (item["kind"], item.get("id")) not in present and final_outcome(q)[0] != "no_lo_se":
                 for a in askers:
                     asked[(a, "all")] += 1
                     asked[(a, q.get("type"))] += 1

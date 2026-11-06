@@ -7,6 +7,7 @@ from valor.interrogation import (
     MAX_DATO,
     MAX_QUESTIONS,
     audited_path,
+    check_finals,
     check_structure,
     mandatory_items,
     record_path,
@@ -156,6 +157,40 @@ def test_a_question_about_a_judgement_gone_from_the_run_still_counts_for_the_cap
     ten = [question(f"q{i}", ["A"]) for i in range(MAX_QUESTIONS)]
     stale = question("o50", ["A"], mandatory={"kind": "override", "id": 50})
     assert codes(record(questions=[*ten, stale]), aapl_world.run) == ["too_many_questions"]
+
+
+def _withdrawn_reading_world(aapl_world, outcome, verdict):
+    """Auditor B with ten ordinary questions and the mandatory question of basis reading 1, which the
+    run no longer has (the analyst removed the reading)."""
+    ten = [question(f"q{i}", ["B"]) for i in range(MAX_QUESTIONS)]
+    gone = question("r1", ["B"], mandatory={"kind": "basis_reading", "id": 1},
+                    withdrawn="La lectura de base.",
+                    rounds=[backed(outcome, verdict)])
+    return record(questions=[*ten, gone]), run_with(aapl_world.run)
+
+
+def test_a_withdrawn_judgements_mandatory_question_that_ended_no_lo_se_stays_outside_the_cap(aapl_world):
+    rec, run = _withdrawn_reading_world(aapl_world, "no_lo_se", None)
+    assert codes(rec, run) == []
+    assert check_finals(rec, run)[1] == []
+
+
+def test_a_withdrawn_judgements_mandatory_question_that_did_not_end_no_lo_se_counts_and_is_stale(aapl_world):
+    rec, run = _withdrawn_reading_world(aapl_world, "sostenida", "respaldada")
+    assert codes(rec, run) == ["too_many_questions"]
+    assert [p.code for p in check_finals(rec, run)[1]] == ["mandatory_question_stale"]
+
+
+def test_a_withdrawn_judgements_question_with_no_rounds_has_no_outcome_and_counts(aapl_world):
+    ten = [question(f"q{i}", ["B"]) for i in range(MAX_QUESTIONS)]
+    odd = question("r1", ["B"], mandatory={"kind": "basis_reading", "id": 1}, rounds=[])
+    assert "too_many_questions" in codes(record(questions=[*ten, odd]), run_with(aapl_world.run))
+
+
+def test_a_mandatory_question_of_a_judgement_still_in_the_run_is_outside_the_cap(aapl_world):
+    ten = [question(f"q{i}", ["B"]) for i in range(MAX_QUESTIONS)]
+    kept = question("r1", ["B"], mandatory={"kind": "basis_reading", "id": 1})
+    assert codes(record(questions=[*ten, kept]), run_with(aapl_world.run, readings=(1,))) == []
 
 
 def test_a_mandatory_question_has_one_asker_only(aapl_world):
