@@ -199,6 +199,62 @@ def test_a_long_interrogation_is_cut_into_parts_and_render_note_pastes_them_all(
     capsys.readouterr()
 
 
+def long_questions(count=27):
+    """Questions each with lines of their own: a disputed one, with both positions, and its evidence."""
+    disputed = backed("disputada", "disputada", positions={"nota": "La nota dice que el foso es amplio. " * 3,
+                                                           "contraria": "La contraria dice que no. " * 3})
+    return [question(f"q{i}", [("A", "B", "C")[i % 3]], rounds=[disputed]) for i in range(count)]
+
+
+def finals_of(rec):
+    return {q["id"]: ("disputada", "disputada") for q in rec["questions"]}
+
+
+def test_a_long_record_pages_with_the_lines_of_each_question_in_the_part_of_its_row():
+    rec = record(questions=long_questions())
+    tables = interrogation_tables(rec, finals_of(rec))
+    assert len(tables) >= 2 and list(tables) == [f"interrogation_{i}" for i in range(1, len(tables) + 1)]
+    for n in range(1, 28):
+        holders = [name for name, block in tables.items() if f"\n| {n} | " in block]
+        mentions = [name for name, block in tables.items() if f"- Pregunta {n}, disputada." in block]
+        assert len(holders) == 1 and mentions == holders
+
+
+def test_the_theses_and_the_judge_close_only_the_first_part_of_a_paged_interrogation():
+    rec = record(questions=long_questions())
+    tables = interrogation_tables(rec, finals_of(rec))
+    assert len(tables) >= 2
+    for a in rec["auditors"]:
+        assert [name for name, b in tables.items() if f"- Tesis contraria de {a['id']} " in b] == [
+            "interrogation_1"]
+    assert [name for name, b in tables.items() if "- Juez: sonnet" in b] == ["interrogation_1"]
+
+
+def test_the_theses_come_before_the_lines_of_the_first_question_and_each_question_keeps_its_order():
+    rec = record(questions=[question("q1", ["A"], rounds=[
+        backed("sostenida", "no_respaldada", reason="El concepto no es esa línea."),
+        backed("corregida", "respaldada", change="Rebajado el foso.")])])
+    (block,) = interrogation_tables(rec, {"q1": ("corregida", "respaldada")}).values()
+    order = ["- Tesis contraria de A", "- Juez: sonnet", "- Pregunta 1, no respaldada:",
+             "- Pregunta 1, corregida:", "- Pregunta 1, prueba:"]
+    assert [block.index(x) for x in order] == sorted(block.index(x) for x in order)
+
+
+def test_many_long_questions_write_several_parts_into_section_eleven_and_check_note_accepts_it(
+        aapl_world, tmp_path, capsys):
+    note, run = prepared(aapl_world, tmp_path, capsys, questions=long_questions())
+    code, out = interrogate(note, run, capsys)
+    assert code == 0 and out["tables"] == [f"interrogation_{i}" for i in range(1, len(out["tables"]) + 1)]
+    assert len(out["tables"]) >= 3
+    assert main(["render-note", str(note), str(run)], env=ENV) == 0
+    capsys.readouterr()
+    assert main(["check-note", str(note), str(run)], env=ENV) == 0
+    text = note.read_text(encoding="utf-8")
+    assert all(f"<!-- valor-table:{name} -->" in text for name in out["tables"])
+    assert text.count("- Tesis contraria de A") == 1  # the theses are in the first part only
+    capsys.readouterr()
+
+
 def test_the_table_carries_no_figure_the_record_did_not_get_from_the_engine():
     finals = {"q1": ("disputada", "disputada")}
     both = {"nota": "El foso es amplio.", "contraria": "El foso es estrecho."}

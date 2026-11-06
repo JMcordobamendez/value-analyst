@@ -373,31 +373,39 @@ def block_lines(block: str, wrap: int | None = None) -> int:
 
 def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
           extra: Sequence[str] = (), ends: Collection[int] = (),
-          text_columns: Collection[int] = (), wrap: int | None = None) -> dict[str, str]:
+          text_columns: Collection[int] = (), wrap: int | None = None,
+          row_extra: Sequence[Sequence[str]] = ()) -> dict[str, str]:
     """The table, or its parts when it would not fit one page: each part a complete table with its
     caption (``— parte i de n``), header and its own footnotes, numbered again. ``ends`` are the
     numbers of rows after which a fixed boundary falls: the parts are cut there if they can be, by
     rows if a section alone is too long. ``extra`` closes every part, so each reads alone; if it
-    alone fills a page the table is left whole (``check-pdf`` rejects it). Parts are named
-    ``<name>_1``, ``<name>_2``..."""
+    alone fills a page the table is left whole (``check-pdf`` rejects it). ``row_extra`` holds one
+    list of closing lines per row (a row without one has none): a part is closed by ``extra`` and
+    then by the lines of the rows it holds, in row order, and ``fits`` counts exactly that. A row
+    whose own lines do not fit a page sits alone in its part (``check-pdf`` rejects it). Parts are
+    named ``<name>_1``, ``<name>_2``..."""
 
-    def render(part: Sequence[Row], label: str, text: str, closing: Sequence[str]) -> str:
+    own = [list(lines) for lines in row_extra] + [[] for _ in range(len(rows) - len(row_extra))]
+
+    def render(part: Sequence[int], label: str, text: str) -> str:  # a part is the indexes of its rows
         notes = Notes()
-        cells = [row(notes) for row in part]
+        cells = [rows[i](notes) for i in part]
+        closing = [*extra, *(line for i in part for line in own[i])]
         return table(label, text, header, cells, notes, closing, text_columns)
 
-    def fits(part: Sequence[Row]) -> bool:  # the extra lines counted in every part: on the safe side
-        return block_lines(render(part, name, caption, extra), wrap) <= BLOCK_BUDGET
+    def fits(part: Sequence[int]) -> bool:  # everything the part prints, as the part prints it
+        return block_lines(render(part, name, caption), wrap) <= BLOCK_BUDGET
 
-    if not fits(()):
-        return {name: render(rows, name, caption, extra)}
+    everything = range(len(rows))
+    if not fits(()):  # the common lines alone fill a page
+        return {name: render(everything, name, caption)}
     units, start = [], 0
     for stop in sorted({*ends, len(rows)}):
         if stop > start:
-            units.append(rows[start:stop])
+            units.append(list(range(start, stop)))
             start = stop
-    parts: list[list[Row]] = []
-    current: list[Row] = []
+    parts: list[list[int]] = []
+    current: list[int] = []
     for unit in units:
         if fits([*current, *unit]):
             current += unit
@@ -416,9 +424,8 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     if current:
         parts.append(current)
     if len(parts) <= 1:
-        return {name: render(rows, name, caption, extra)}
-    return {f"{name}_{i}": render(part, f"{name}_{i}", f"{caption} — parte {i} de {len(parts)}",
-                                  extra)
+        return {name: render(everything, name, caption)}
+    return {f"{name}_{i}": render(part, f"{name}_{i}", f"{caption} — parte {i} de {len(parts)}")
             for i, part in enumerate(parts, start=1)}
 
 

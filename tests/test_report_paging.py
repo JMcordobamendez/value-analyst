@@ -96,6 +96,58 @@ def test_the_closing_lines_count_toward_the_page_of_the_part_that_carries_them()
     assert len(out) == 2 and all(block_lines(b) <= BLOCK_BUDGET for b in out.values())  # 37 rows fit alone
 
 
+def part_of(out, text):
+    """The names of the parts whose block holds ``text``."""
+    return [name for name, block in out.items() if text in block]
+
+
+def test_the_lines_of_a_row_close_only_the_part_that_holds_the_row():
+    rows = [plain(f"r{i}") for i in range(40)]
+    out = paged("t", "Cuenta (M)", HEADER, rows, row_extra=[[f"E{i} sobre r{i}"] for i in range(40)])
+    assert len(out) > 1 and all(block_lines(b) <= BLOCK_BUDGET for b in out.values())
+    for i in range(40):
+        (holder,) = part_of(out, f"| r{i} |")
+        assert part_of(out, f"- E{i} sobre r{i}") == [holder]
+
+
+def test_the_common_lines_close_every_part_before_the_lines_of_the_rows():
+    rows = [plain(f"r{i}") for i in range(40)]
+    out = paged("t", "Cuenta (M)", HEADER, rows, ["Nota final"], row_extra=[[f"E{i}"] for i in range(40)])
+    assert len(out) > 1 and all(b.count("- Nota final") == 1 for b in out.values())
+    assert all(b.index("- Nota final") < b.index("- E") for b in out.values())
+
+
+def test_the_lines_of_the_rows_count_toward_the_page_of_the_part_that_prints_them():
+    rows = [plain(f"r{i}") for i in range(20)]  # 2 + 1 + 20 = 23 lines: one page; 20 notes more are not
+    assert list(paged("t", "Cuenta (M)", HEADER, rows)) == ["t"]
+    out = paged("t", "Cuenta (M)", HEADER, rows, row_extra=[[f"E{i}"] for i in range(20)])
+    assert len(out) == 2 and all(block_lines(b) <= BLOCK_BUDGET for b in out.values())
+
+
+def test_a_table_that_fits_one_page_prints_the_lines_of_its_rows_after_the_common_ones():
+    rows = [plain(f"r{i}") for i in range(3)]
+    out = paged("t", "Cuenta (M)", HEADER, rows, ["Nota final"], row_extra=[["a", "b"], [], ["c"]])
+    assert list(out) == ["t"]
+    assert out["t"].endswith("- Nota final\n- a\n- b\n- c\n<!-- /valor-table:t -->")
+
+
+def test_a_row_whose_own_lines_fill_a_page_sits_alone_in_its_part():
+    rows = [plain(f"r{i}") for i in range(10)]
+    extra = [[] for _ in rows]
+    extra[4] = ["x" * 4400]
+    out = paged("t", "Cuenta (M)", HEADER, rows, row_extra=extra)
+    (holder,) = part_of(out, "| r4 |")
+    assert labels(out[holder]) == ["r4"] and len(out) == 3
+    assert [labels(out[n]) for n in out if n != holder] == [["r0", "r1", "r2", "r3"],
+                                                            ["r5", "r6", "r7", "r8", "r9"]]
+
+
+def test_common_lines_that_alone_fill_a_page_leave_the_table_whole_whatever_the_rows_say():
+    rows = [plain(f"r{i}") for i in range(45)]
+    out = paged("t", "Cuenta (M)", HEADER, rows, ["x" * 4400], row_extra=[["y"]] * 45)
+    assert list(out) == ["t"] and len(labels(out["t"])) == 45
+
+
 def test_the_name_of_a_part_has_the_table_it_belongs_to_for_its_base():
     assert [table_base(n) for n in ("accounts_bs", "accounts_bs_2", "restatements_10", "latest_ltm")] == [
         "accounts_bs", "accounts_bs", "restatements", "latest_ltm"]

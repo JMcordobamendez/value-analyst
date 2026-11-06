@@ -493,7 +493,14 @@ SHOWN_VERDICT = {"respaldada": "respaldada", "no_respaldada": "no respaldada", "
                  None: "— (sin juez: retirada)"}
 SHOWN_TYPE = {"dato": "dato", "cita": "cita", "juicio": "juicio", "omision": "omisión"}
 SHOWN_KIND = {"override": "override", "basis_reading": "lectura de base"}
-INTERROGATION_WRAP = 30
+# The characters of a cell per printed line, for the lines of the table (``report.row_lines``). The table
+# is printed on portrait pages at 8 pt, where the question column holds 62 to 73 characters a line
+# (measured on the five pages of the Golar LNG interrogation: 559 characters in 9 lines, 493 in 7, 1173
+# in about 16). The estimate takes 50, so it errs high: the 28 rows and 48 closing lines of that note come
+# to 414 lines (the 7 pt notes counted as 8 pt lines, at 110 characters), where the pages hold about 300
+# (four full portrait pages of about 68 lines, and a dozen lines more). With 30, as before, it said 602.
+# A shorter question next to a long list of askers may take more lines than this says: check-pdf catches it.
+INTERROGATION_WRAP = 50
 SENTENCE_END = re.compile(r"[.!?]\s+")
 
 
@@ -509,11 +516,13 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
     """Section 11: one row per question (question, type, askers, outcome, ruling), then each auditor's
     contrary thesis, each disputed claim with its two positions, each correction, each withdrawal, each
     reason of a «no respaldada» and the evidence of each answer. Only what the record says, and no
-    figure the engine did not write (the free text has none)."""
+    figure the engine did not write (the free text has none). When the table is cut into parts, each
+    question's lines close the part that holds its row; the theses and the judge close the first part
+    only, ahead of the lines of the first question."""
     from valor.report import cell_text, paged  # report imports the engine's figures: only here
 
     models = {a["id"]: a["model"] for a in record["auditors"]}
-    rows, extra = [], []
+    rows, row_extra = [], []
     for n, q in enumerate(record["questions"], start=1):
         outcome, verdict = finals[q["id"]]
         text = q["text"]
@@ -524,6 +533,8 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
         cells = [str(n), cell_text(text), SHOWN_TYPE[q["type"]], cell_text(askers), SHOWN_OUTCOME[outcome],
                  ruled]
         rows.append(lambda notes, cells=cells: cells)
+        extra: list[str] = []  # the lines of this question: they close the part that holds its row
+        row_extra.append(extra)
         last = q["rounds"][-1]
         if outcome == "disputada":
             positions = last.get("positions") or {}
@@ -541,8 +552,10 @@ def interrogation_tables(record: dict[str, Any], finals: dict[str, tuple[str, st
             extra.append(f"Pregunta {n}, prueba: {cell_text('; '.join(dict.fromkeys(shown)))}")
     theses = [f"Tesis contraria de {a['id']} ({cell_text(a['model'])}): {cell_text(a['thesis'])}"
               for a in record["auditors"]] + [f"Juez: {cell_text(record['judge']['model'])}"]
+    if row_extra:  # the theses and the judge close the first part only: they alone are half a page
+        row_extra[0] = [*theses, *row_extra[0]]
     return paged(TABLE, "Interrogatorio", ["N.º", "Pregunta", "Tipo", "Quién", "Resultado", "Veredicto"],
-                 rows, [*theses, *extra], text_columns=range(1, 6), wrap=INTERROGATION_WRAP)
+                 rows, text_columns=range(1, 6), wrap=INTERROGATION_WRAP, row_extra=row_extra)
 
 
 def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited: str | None,

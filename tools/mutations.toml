@@ -17673,3 +17673,59 @@ old = "    return [ASC606_WITH_READING, read]"
 new = "    return [ASC606_NOTE, read]"
 tests = ["tests/test_basis_reading.py"]
 note = "Task 18 engine: beside a reading the generic line does not say the year was not read"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/report.py"
+old = "        closing = [*extra, *(line for i in part for line in own[i])]"
+new = "        closing = [*extra, *(line for i in everything for line in own[i])]"
+tests = ["tests/test_report_paging.py", "tests/test_interrogation_cli.py"]
+note = "Task 18 paging: the lines of a row close the part that holds the row, not every part"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/report.py"
+old = "        closing = [*extra, *(line for i in part for line in own[i])]"
+new = "        closing = [*extra]"
+tests = ["tests/test_report_paging.py", "tests/test_interrogation_cli.py"]
+note = "Task 18 paging: the lines of a row are printed, and counted by fits"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/report.py"
+old = "        return block_lines(render(part, name, caption), wrap) <= BLOCK_BUDGET"
+new = "        return block_lines(render(part[:1], name, caption), wrap) <= BLOCK_BUDGET"
+tests = ["tests/test_report_paging.py", "tests/test_interrogation_cli.py"]
+note = "Task 18 paging: fits counts every row of the part with its lines, not the first only"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/interrogation.py"
+old = "        row_extra[0] = [*theses, *row_extra[0]]"
+new = "        row_extra = [[*theses, *lines] for lines in row_extra]"
+tests = ["tests/test_interrogation_cli.py"]
+note = "Task 18 paging: the theses and the judge close the first part only, not every part"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/interrogation.py"
+old = "        row_extra[0] = [*theses, *row_extra[0]]"
+new = "        row_extra[0] = [*row_extra[0], *theses]"
+tests = ["tests/test_interrogation_cli.py"]
+note = "Task 18 paging: the theses come ahead of the lines of the first question"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/interrogation.py"
+old = "        row_extra.append(extra)"
+new = "        row_extra.append([])"
+tests = ["tests/test_interrogation_cli.py"]
+note = "Task 18 paging: each question's lines go with its own row"
+
+[[mutation]]
+task = "t18-paging"
+file = "src/valor/report.py"
+old = "    if not fits(()):  # the common lines alone fill a page"
+new = "    if not fits(()) and False:  # the common lines alone fill a page"
+tests = ["tests/test_report_paging.py"]
+note = "Task 18 paging: common lines that alone fill a page leave the table whole"
