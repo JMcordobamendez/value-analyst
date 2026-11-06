@@ -47,6 +47,9 @@ def audit_collect(source: Path, auditor: str, note: Path) -> dict[str, str]:
         raise VerbatimError(code, str(exc), problems=exc.problems) from None
     target = working / "evidence" / f"auditor-{auditor}.json"
     for other in sorted(target.parent.glob("auditor-*.json")):
+        if other.is_symlink() or not other.is_file():
+            raise VerbatimError("audit_collect_evidence", f"{other} is not a plain file: something odd is in "
+                                                         "evidence/, look at it before collecting")
         if other != target and other.read_bytes() == data:
             raise VerbatimError("audit_collect_duplicate", f"{source} is the very return of {other.name}: "
                                                           "each auditor writes its own")

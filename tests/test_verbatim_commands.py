@@ -259,6 +259,24 @@ def test_audit_collect_refuses_the_return_of_another_auditor(tmp_path, monkeypat
     assert collect(capsys, source, working, "A")[0] == 0  # the same auditor can collect again
 
 
+@pytest.mark.parametrize("odd", ["dir", "broken_link", "link"])
+def test_audit_collect_names_an_odd_entry_of_the_evidence(tmp_path, monkeypatch, capsys, odd):
+    working = tmp_path / "work"
+    (working / "evidence").mkdir(parents=True)
+    entry = working / "evidence" / "auditor-C.json"
+    if odd == "dir":
+        entry.mkdir()
+    elif odd == "broken_link":
+        entry.symlink_to(working / "nowhere.json")
+    else:
+        (working / "real.json").write_bytes(b"{}")
+        entry.symlink_to(working / "real.json")
+    source = returned(tmp_path, monkeypatch, capsys)
+    code, out = collect(capsys, source, working)
+    assert code == 1 and out["error"] == "audit_collect_evidence" and "auditor-C.json" in out["message"]
+    assert not (working / "evidence" / "auditor-A.json").exists()
+
+
 def test_what_the_commands_write_gets_the_mode_of_any_other_file(tmp_path, monkeypatch, capsys):
     old = os.umask(0o022)
     try:

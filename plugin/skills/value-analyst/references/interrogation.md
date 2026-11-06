@@ -70,9 +70,9 @@ you ask any judge, rebuild the judge's copy in a new folder of the scratch (`$J2
 same sense, shorter or without the figures; never change what it argues.
 
 **Merging.** Questions of two auditors about the same anchor and the same point become one, with every
-asker in `askers`. The question is the first asker's, copied as it returned it; each other asker must
-have returned a question on that anchor that no other question of the record takes
-(`merged_asker_not_returned`), and one question is taken once. The accepted limit: «same anchor, same
+asker in `askers`, each auditor named once (`question_askers`). The question is the first asker's,
+copied as it returned it; each other asker must have returned a question on that anchor that no other
+question of the record takes (`merged_asker_not_returned`), and one question is taken once. The accepted limit: «same anchor, same
 point» lets a different question of B on that anchor be absorbed into a merge, so merge only what is
 really the same point. Keep the type the first asker gave. A merged question counts against the cap of each
 of its askers: never merge to get around the cap. `valor interrogation` refuses more than 10 questions of one
@@ -100,7 +100,8 @@ The outcome is one of four, never prose alone:
   command>", ...], "output": "evidence/<file>.json", "sha256": "<hash of that file>"}` (a read-only
   command whose JSON answer you saved beside the record);
 - `corregida`: the claim was wrong (see below) and you rewrote its anchored text (a figure, a wording, a
-  mark, a conclusion); `change` names the change. Make it in the note now;
+  mark, a conclusion); `change` names the change and is written on this outcome only
+  (`change_not_allowed`, because no judge reads the change of any other answer). Make it in the note now;
 - `disputada` (also when you answered `sostenida` and the judge rules `disputada`): the evidence is real
   but the judgement admits two readings; `positions` holds
   `{"nota": "<the note's reading>", "contraria": "<the other>"}` and the claim stays with both side by side;
@@ -153,7 +154,7 @@ folder or of an auditor's copy, never what you hope it rules. Keep its `verdict`
 round, and write the `sha256` the command printed as the round's `brief_sha256`, together with the
 verdict. If the answer changes after its judge ruled, `valor interrogation` answers `judge_brief_stale`:
 remove `verdict`, `reason` and `brief_sha256` from the round, run `judge-brief` again and dispatch a new
-judge; never keep the old verdict. A `change` is written only on a `corregida` round, and an auditor is named once in a question's `askers`. The judge runs on Sonnet: `"judge": {"model":
+judge; never keep the old verdict. The judge runs on Sonnet: `"judge": {"model":
 "sonnet"}` in the record (`valor interrogation` answers `judge_model` if it is missing).
 
 - `respaldada`: the round stands.

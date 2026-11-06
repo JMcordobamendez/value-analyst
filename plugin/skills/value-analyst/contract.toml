@@ -98,7 +98,7 @@ modules = ["auditreturn.py"]
 
 [commands.audit-collect]
 reads = ["auditor", "file", "sha256"]
-errors = ["audit_collect_auditor", "audit_collect_name", "audit_collect_symlink", "audit_collect_inside_analysis", "audit_collect_not_copy", "audit_collect_judge_copy", "audit_collect_missing", "audit_collect_duplicate", "audit_collect_unreadable", "audit_collect_invalid", "io"]
+errors = ["audit_collect_auditor", "audit_collect_name", "audit_collect_symlink", "audit_collect_inside_analysis", "audit_collect_not_copy", "audit_collect_judge_copy", "audit_collect_missing", "audit_collect_duplicate", "audit_collect_evidence", "audit_collect_unreadable", "audit_collect_invalid", "io"]
 modules = ["auditcollect.py"]
 
 [commands.judge-brief]
@@ -159,7 +159,7 @@ codes = ["section_missing", "section_order", "table_missing", "judgement_missing
 # manifest of a copy), reasons and statuses of the engine. The judgement keys and values, the outcomes and
 # rulings, the Lynch categories and the names of the tables are read from the engine itself.
 [vocabulary]
-record = ["audited_note_sha256", "brief_sha256", "type", "text", "imposed", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
+record = ["audited_note_sha256", "brief_sha256", "type", "text", "imposed", "change_not_allowed", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
 run = ["documents.id", "documents.kind", "documents.filed", "documents.text_path", "judgements.overrides", "judgements.basis_readings", "judgements.overrides.company", "read_only_commands"]
 engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where", "note_only", "narrower_than", "not_indexed"]
 # Words the files of the skill put in code that are not a field or a code of the engine (a one-word span

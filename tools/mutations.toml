@@ -18332,3 +18332,11 @@ old = 'remove verdict, reason and "'
 new = 'remove nothing and "'
 tests = ["tests/test_verbatim_commands.py"]
 note = "a ruled round does not say how to get a new brief"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = '        if other.is_symlink() or not other.is_file():'
+new = '        if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "an odd entry of the evidence makes audit-collect fail with an I/O error"
