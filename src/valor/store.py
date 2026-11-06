@@ -12,6 +12,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from valor.capexzero import refuse_contradicted_zero_capex
 from valor.model import Fact, Flag, Source, Status
 from valor.tickers import ticker_key
 
@@ -385,14 +386,15 @@ class Store:
     def facts(self, company_id: str, *, source: Source | None = None,
               interim: bool = False) -> list[Fact]:
         """The annual figures; ``interim=True`` asks for the quarterly ones instead, never both:
-        an interim figure must not slip into a 10-year series by accident."""
+        an interim figure must not slip into a 10-year series by accident. A capex of 0 that the
+        period's other figures contradict is handed out as a gap (``valor.capexzero``)."""
         sql = "SELECT * FROM fact WHERE company_id = ? AND interim = ?"
         args: list[Any] = [company_id, int(interim)]
         if source is not None:
             sql += " AND source = ?"
             args.append(str(source))
         sql += " ORDER BY line_item, fiscal_year, period_end, period_start"
-        return [_fact(r) for r in self.conn.execute(sql, args).fetchall()]
+        return refuse_contradicted_zero_capex(_fact(r) for r in self.conn.execute(sql, args).fetchall())
 
     # ---- documents -------------------------------------------------------------------------
 

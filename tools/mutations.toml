@@ -18343,62 +18343,104 @@ note = "an odd entry of the evidence makes audit-collect fail with an I/O error"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/metrics/capex.py"
-old = '''    if concept in BROAD_CAPEX:
+file = "src/valor/capexzero.py"
+old = '''    if capex.concept in BROAD_CAPEX:
         return CAPEX_ZERO_FROM_WIDE'''
 new = '''    if False:
         return CAPEX_ZERO_FROM_WIDE'''
-tests = ["tests/test_capex.py"]
+tests = ["tests/test_capexzero.py"]
 note = "a zero read from the wide concept stands as no capex"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/metrics/capex.py"
-old = '''    if ppe.value != 0:
+file = "src/valor/capexzero.py"
+old = '''    if capex.value != 0:
         return None'''
-new = '''    if ppe.value is None:
+new = '''    if capex.value is None:
         return None'''
-tests = ["tests/test_capex.py"]
+tests = ["tests/test_capexzero.py"]
 note = "any capex, not only a zero, is judged against the investing flow"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/metrics/capex.py"
-old = '    if cfi.value is None or cfi.value >= 0:'
-new = '    if cfi.value is None or cfi.value > 0:'
-tests = ["tests/test_capex.py"]
+file = "src/valor/capexzero.py"
+old = '''cfi.value >= 0:'''
+new = '''cfi.value > 0:'''
+tests = ["tests/test_capexzero.py"]
 note = "a zero investing flow is read as an outflow"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/metrics/capex.py"
-old = '-cfi.value > INVESTING_MATERIAL_SHARE * revenue.value'
-new = '-cfi.value >= INVESTING_MATERIAL_SHARE * revenue.value'
-tests = ["tests/test_capex.py"]
+file = "src/valor/capexzero.py"
+old = '''-cfi.value > INVESTING_MATERIAL_SHARE'''
+new = '''-cfi.value >= INVESTING_MATERIAL_SHARE'''
+tests = ["tests/test_capexzero.py"]
 note = "an outflow of exactly the threshold is material"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/metrics/capex.py"
-old = 'INVESTING_MATERIAL_SHARE = Decimal("0.05")'
-new = 'INVESTING_MATERIAL_SHARE = Decimal("0.5")'
-tests = ["tests/test_capex.py"]
+file = "src/valor/capexzero.py"
+old = '''Decimal("0.05")'''
+new = '''Decimal("0.5")'''
+tests = ["tests/test_capexzero.py"]
 note = "the materiality threshold is ten times too high"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/metrics/capex.py"
-old = 'revenue.value is None or -cfi.value >'
-new = 'revenue.value is not None and -cfi.value >'
-tests = ["tests/test_capex.py"]
+file = "src/valor/capexzero.py"
+old = '''revenue is None or revenue.value is None or -cfi.value >'''
+new = '''revenue is not None and revenue.value is not None and -cfi.value >'''
+tests = ["tests/test_capexzero.py"]
 note = "without a revenue the outflow is never material"
 
 [[mutation]]
 task = "t18-capex-zero"
-file = "src/valor/metrics/capex.py"
-old = '''    if zero:
-        return missing(f"capex@{y}", zero)'''
-new = '''    if False:
-        return missing(f"capex@{y}", zero)'''
-tests = ["tests/test_capex.py"]
-note = "total capex ignores the contradicted zero"
+file = "src/valor/capexzero.py"
+old = '''(Flag.INTERIM in f.flags, f.period_start, f.period_end, f.line_item): f for f in facts'''
+new = '''(Flag.INTERIM in f.flags, None, f.period_end, f.line_item): f for f in facts'''
+tests = ["tests/test_capexzero.py"]
+note = "a period is matched by its end only: a quarter is judged by the year-to-date flow"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/capexzero.py"
+old = '''            key = (Flag.INTERIM in f.flags, f.period_start, f.period_end)
+'''
+new = '''            key = (Flag.INTERIM in f.flags, None, f.period_end)
+'''
+tests = ["tests/test_capexzero.py"]
+note = "the capex looks its flows up by end date only"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/capexzero.py"
+old = '''        detail = {key: capex.detail[key] for key in _PERIOD_KEYS if key in capex.detail}'''
+new = '''        detail = {}'''
+tests = ["tests/test_capexzero.py"]
+note = "an interim gap loses its months and form, so latest cannot place it"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/capexzero.py"
+old = '''flags=tuple(f for f in capex.flags if f == Flag.INTERIM)'''
+new = '''flags=capex.flags'''
+tests = ["tests/test_capexzero.py"]
+note = "the gap keeps the judgement flag of the zero it refuses"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/capexzero.py"
+old = '''            if why:
+                f = _refused(f, why)'''
+new = '''            if False:
+                f = _refused(f, why)'''
+tests = ["tests/test_capexzero.py"]
+note = "the refused zero is not replaced"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/store.py"
+old = '''        return refuse_contradicted_zero_capex(_fact(r) for r in self.conn.execute(sql, args).fetchall())'''
+new = '''        return [_fact(r) for r in self.conn.execute(sql, args).fetchall()]'''
+tests = ["tests/test_capexzero.py"]
+note = "no consumer sees the refusal: the store hands out the stored zero"

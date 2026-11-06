@@ -135,8 +135,10 @@ NO_US_CANDIDATE = {
 SRC = Path(valor.__file__).parent
 READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "metrics/*.py")
 # normalise.py and interim.py name the anchor lines of the ingestion (a statement is judged by
-# them); they do not compute anything from a line, so they count as support.
-SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py")
+# them); they do not compute anything from a line, so they count as support. capexzero.py judges a
+# stored capex of 0 by the investing flow and the revenue of its period and computes nothing either.
+SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
+              "capexzero.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {
