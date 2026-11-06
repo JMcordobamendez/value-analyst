@@ -98,7 +98,7 @@ modules = ["auditreturn.py"]
 
 [commands.audit-collect]
 reads = ["auditor", "file", "sha256"]
-errors = ["audit_collect_auditor", "audit_collect_name", "audit_collect_symlink", "audit_collect_inside_analysis", "audit_collect_not_copy", "audit_collect_judge_copy", "audit_collect_unreadable", "audit_collect_invalid", "io"]
+errors = ["audit_collect_auditor", "audit_collect_name", "audit_collect_symlink", "audit_collect_inside_analysis", "audit_collect_not_copy", "audit_collect_judge_copy", "audit_collect_missing", "audit_collect_duplicate", "audit_collect_unreadable", "audit_collect_invalid", "io"]
 modules = ["auditcollect.py"]
 
 [commands.judge-brief]
@@ -144,7 +144,7 @@ codes = ["uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "
 
 [findings.interrogation]
 modules = ["interrogation.py", "verbatim.py"]
-codes = ["question_not_returned", "merged_asker_not_returned", "returned_question_missing", "auditor_return_missing", "auditor_return_invalid", "imposed_mandatory", "evidence_path", "judge_brief_missing", "judge_brief_hash", "judge_brief_stale", "record_shape", "too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "auditors_count", "auditor_models", "evidence_not_backed", "evidence_missing", "second_round_missing", "second_round_not_allowed", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "change_missing", "override_not_removed", "basis_reading_not_removed", "section_10_missing", "audited_note_missing", "audited_note_changed", "auditor_id", "mandatory_duplicate", "mandatory_question_stale", "mandatory_unknown", "outcome_unknown", "positions_missing", "question_askers", "question_id", "question_sources", "question_text", "question_type", "questions", "reason_missing", "round", "rounds_missing", "thesis_length", "too_many_rounds", "verdict_missing", "verdict_not_allowed", "withdrawn_missing"]
+codes = ["question_not_returned", "merged_asker_not_returned", "returned_question_missing", "auditor_return_missing", "auditor_return_invalid", "auditor_return_duplicate", "imposed_mandatory", "evidence_path", "judge_brief_missing", "judge_brief_hash", "judge_brief_stale", "record_shape", "too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "auditors_count", "auditor_models", "evidence_not_backed", "evidence_missing", "second_round_missing", "second_round_not_allowed", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "change_missing", "change_not_allowed", "override_not_removed", "basis_reading_not_removed", "section_10_missing", "audited_note_missing", "audited_note_changed", "auditor_id", "mandatory_duplicate", "mandatory_question_stale", "mandatory_unknown", "outcome_unknown", "positions_missing", "question_askers", "question_id", "question_sources", "question_text", "question_type", "questions", "reason_missing", "round", "rounds_missing", "thesis_length", "too_many_rounds", "verdict_missing", "verdict_not_allowed", "withdrawn_missing"]
 
 [findings.check-pdf]
 modules = ["pdfcheck.py"]

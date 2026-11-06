@@ -152,7 +152,8 @@ prompt is written by hand. Nothing else: never the auditor's contrary thesis, ne
 folder or of an auditor's copy, never what you hope it rules. Keep its `verdict` (and `reason`) for the
 round, and write the `sha256` the command printed as the round's `brief_sha256`, together with the
 verdict. If the answer changes after its judge ruled, `valor interrogation` answers `judge_brief_stale`:
-dispatch a new judge with a new brief. The judge runs on Sonnet: `"judge": {"model":
+remove `verdict`, `reason` and `brief_sha256` from the round, run `judge-brief` again and dispatch a new
+judge; never keep the old verdict. A `change` is written only on a `corregida` round, and an auditor is named once in a question's `askers`. The judge runs on Sonnet: `"judge": {"model":
 "sonnet"}` in the record (`valor interrogation` answers `judge_model` if it is missing).
 
 - `respaldada`: the round stands.

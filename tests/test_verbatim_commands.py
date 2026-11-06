@@ -240,6 +240,41 @@ def test_audit_collect_refuses_a_return_the_record_would_refuse(tmp_path, capsys
     assert not (working / "evidence").exists()
 
 
+def test_audit_collect_says_the_auditor_has_not_returned_when_the_file_is_not_there(tmp_path, capsys):
+    working = tmp_path / "work"
+    working.mkdir()
+    folder = fake_copy(tmp_path / "scratch" / "audit-A")
+    code, out = collect(capsys, folder / "returned.json", working)
+    assert code == 1 and out["error"] == "audit_collect_missing" and "has not returned" in out["message"]
+
+
+def test_audit_collect_refuses_the_return_of_another_auditor(tmp_path, monkeypatch, capsys):
+    working = tmp_path / "work"
+    working.mkdir()
+    source = returned(tmp_path, monkeypatch, capsys)
+    assert collect(capsys, source, working, "A")[0] == 0
+    code, out = collect(capsys, source, working, "B")
+    assert code == 1 and out["error"] == "audit_collect_duplicate"
+    assert not (working / "evidence" / "auditor-B.json").exists()
+    assert collect(capsys, source, working, "A")[0] == 0  # the same auditor can collect again
+
+
+def test_what_the_commands_write_gets_the_mode_of_any_other_file(tmp_path, monkeypatch, capsys):
+    old = os.umask(0o022)
+    try:
+        working = tmp_path / "work"
+        working.mkdir()
+        source = returned(tmp_path, monkeypatch, capsys)
+        assert (source.stat().st_mode & 0o777) == 0o644
+        assert collect(capsys, source, working)[0] == 0
+        assert ((working / "evidence" / "auditor-A.json").stat().st_mode & 0o777) == 0o644
+        note = working_with(tmp_path / "w2", [question("q1", ["A"], rounds=[FIRST])])
+        assert brief(capsys, note, fake_copy(tmp_path / "scratch" / "judge", judge=True))[0] == 0
+        assert ((note.parent / "evidence" / "judge-q1-1.md").stat().st_mode & 0o777) == 0o644
+    finally:
+        os.umask(old)
+
+
 def test_audit_collect_names_its_auditor_as_a_plain_id(tmp_path, monkeypatch, capsys):
     working = tmp_path / "work"
     working.mkdir()
@@ -415,3 +450,42 @@ def test_judge_brief_refuses_a_saved_output_that_is_not_the_one_the_answer_named
     code, out = brief(capsys, note, judge)
     assert code == 1 and out["error"] == "judge_brief_output"
     assert not (judge / "briefs").exists()
+
+
+def test_judge_brief_to_check_verbatim_end_to_end_with_the_scratch_deleted(tmp_path, capsys):
+    """What the skill does: the brief of the engine, its hash in the round, then the check, with the judge's
+    copy gone and with a rebuilt one."""
+    import shutil
+
+    from valor.verbatim import check_verbatim
+
+    note = working_with(tmp_path, [question("q1", ["A"], rounds=[FIRST])])
+    work = note.parent
+    rec = json.loads(record_path(note).read_text(encoding="utf-8"))
+    seal(work, {**rec, "questions": []})  # the returns of the auditors only
+    (work / "evidence" / "auditor-A.json").write_text(json.dumps({
+        "thesis": THESIS_A, "questions": [{"type": "juicio", "anchor": "un foso amplio por su marca",
+                                           "text": rec["questions"][0]["text"], "sources": []}]},
+        ensure_ascii=False), encoding="utf-8")
+    for auditor in ("B", "C"):
+        (work / "evidence" / f"auditor-{auditor}.json").write_text(json.dumps({
+            "thesis": rec["auditors"]["ABC".index(auditor)]["thesis"], "questions": []}), encoding="utf-8")
+    scratch = tmp_path / "scratch"
+    code, out = brief(capsys, note, fake_copy(scratch / "judge", judge=True))
+    assert code == 0
+    round_ = rec["questions"][0]["rounds"][0]
+    round_["verdict"], round_["brief_sha256"] = "respaldada", out["sha256"]
+    assert check_verbatim(rec, work, AUDITED) == []
+    shutil.rmtree(scratch)
+    assert check_verbatim(rec, work, AUDITED) == []
+    again = fake_copy(tmp_path / "scratch2" / "judge-2", judge=True)
+    round_["verdict"] = round_["brief_sha256"] = None
+    assert brief(capsys, note, again)[1]["sha256"] == out["sha256"]
+
+
+def test_the_errors_about_a_ruled_round_say_how_to_get_a_new_brief(tmp_path, capsys):
+    ruled = backed("sostenida", "respaldada")
+    note = working_with(tmp_path, [question("q1", ["A"], rounds=[ruled])])
+    code, out = brief(capsys, note, fake_copy(tmp_path / "scratch" / "judge", judge=True))
+    assert code == 1 and out["error"] == "judge_brief_ruled"
+    assert all(w in out["message"] for w in ("remove verdict, reason", "brief_sha256"))

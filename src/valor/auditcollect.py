@@ -11,8 +11,8 @@ from valor.evidence import (
     SIMPLE,
     VerbatimError,
     sha256_bytes,
-    write_atomically,
 )
+from valor.runfile import write_bytes
 
 
 def audit_collect(source: Path, auditor: str, note: Path) -> dict[str, str]:
@@ -33,9 +33,12 @@ def audit_collect(source: Path, auditor: str, note: Path) -> dict[str, str]:
                                                               "auditor's return comes from its own copy")
     try:
         data = source.read_bytes()
+    except FileNotFoundError:
+        raise VerbatimError("audit_collect_missing", f"{source} is not there: the auditor has not returned "
+                                                    "(it runs `valor audit-return`)") from None
     except OSError as exc:
-        raise VerbatimError("audit_collect_name", f"{source} cannot be read ({exc.strerror or exc}): the "
-                                                  "auditor has not returned") from None
+        raise VerbatimError("audit_collect_unreadable",
+                            f"{source} cannot be read ({exc.strerror or exc})") from None
     _, text = auditor_copy(source.parent, "audit_collect_not_copy", "audit_collect_judge_copy")
     try:
         parse_return(data, text)
@@ -43,5 +46,9 @@ def audit_collect(source: Path, auditor: str, note: Path) -> dict[str, str]:
         code = "audit_collect_unreadable" if exc.kind == "unreadable" else "audit_collect_invalid"
         raise VerbatimError(code, str(exc), problems=exc.problems) from None
     target = working / "evidence" / f"auditor-{auditor}.json"
-    write_atomically(target, data)
+    for other in sorted(target.parent.glob("auditor-*.json")):
+        if other != target and other.read_bytes() == data:
+            raise VerbatimError("audit_collect_duplicate", f"{source} is the very return of {other.name}: "
+                                                          "each auditor writes its own")
+    write_bytes(target, data)
     return {"auditor": auditor, "file": str(target), "sha256": sha256_bytes(data)}

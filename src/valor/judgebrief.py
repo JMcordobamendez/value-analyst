@@ -19,9 +19,9 @@ from valor.evidence import (
     evidence_file,
     read_manifest,
     sha256_bytes,
-    write_atomically,
 )
 from valor.interrogation import check_shape
+from valor.runfile import write_bytes
 
 
 def _evidence_block(item: dict[str, Any], folder: Path) -> str:
@@ -96,12 +96,14 @@ def judge_brief(note: Path, record: dict[str, Any], qid: str, n: int, copy: Path
     text = build_brief(record, qid, n, note.parent)  # says the question and round that are missing
     rounds = next(q for q in record["questions"] if q.get("id") == qid)["rounds"]
     if rounds[n - 1].get("verdict") is not None:
-        raise VerbatimError("judge_brief_ruled", f"round {n} of {qid!r} has its verdict: if the answer "
-                                                 "changed, it is a new round or a new judge")
+        raise VerbatimError(
+            "judge_brief_ruled",
+            f"round {n} of {qid!r} has its verdict: if the answer changed, remove verdict, reason and "
+            "brief_sha256 from the round first (the old verdict is not kept), then run this again")
     data = text.encode("utf-8")
-    write_atomically(note.parent / "evidence" / f"judge-{qid}-{n}.md", data)
+    write_bytes(note.parent / "evidence" / f"judge-{qid}-{n}.md", data)
     target = copy / "briefs" / f"{qid}-{n}.md"
-    write_atomically(target, data)
+    write_bytes(target, data)
     return {"brief": str(target), "sha256": sha256_bytes(data)}
 
 

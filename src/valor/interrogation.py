@@ -304,8 +304,10 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
         if q.get("type") not in TYPES:
             out.append(Problem("question_type", where, f"the type is one of {', '.join(TYPES)}"))
         askers = q.get("askers")
-        if not isinstance(askers, list) or not askers or not set(askers) <= set(ids):
-            out.append(Problem("question_askers", where, "a question names the auditors who asked it"))
+        if (not isinstance(askers, list) or not askers or not set(askers) <= set(ids)
+                or len(set(askers)) != len(askers)):
+            out.append(Problem("question_askers", where,
+                               "a question names, once each, the auditors who asked it"))
             askers = []
         if not (q.get("text") or "").strip():
             out.append(Problem("question_text", where, "a question has its text"))
@@ -441,6 +443,10 @@ def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> 
                     out.append(Problem("evidence_not_backed", where, why))
             if outcome == "corregida" and not (r.get("change") or "").strip():
                 out.append(Problem("change_missing", where, "a correction names the change made to the note"))
+            if outcome != "corregida" and (r.get("change") or "").strip():
+                out.append(Problem("change_not_allowed", where,
+                                   "only a correction has a change: no judge reads the change of any other "
+                                   "answer"))
             positions = r.get("positions") or {}
             if (outcome == "disputada" or verdict == "disputada") and not (
                     (positions.get("nota") or "").strip() and (positions.get("contraria") or "").strip()):

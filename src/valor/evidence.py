@@ -1,13 +1,11 @@
 """What the checks of the auditors' words and the judges' briefs share: the refusal they raise, the guard of
-the files of ``evidence/``, an atomic write and the manifest of an audit copy."""
+the files of ``evidence/``, the manifest of an audit copy."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -33,19 +31,6 @@ def sha256_bytes(data: bytes) -> str:
 def words(text: str) -> str:
     """A text compared as the auditor wrote it: blanks as one space, case exact (``squash`` folds case)."""
     return " ".join(text.split())
-
-
-def write_atomically(path: Path, data: bytes) -> None:
-    """The bytes at ``path`` through a temporary file and a rename: whatever fails, the earlier file stays."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        os.replace(name, path)
-    except BaseException:
-        Path(name).unlink(missing_ok=True)
-        raise
 
 
 def evidence_file(folder: Path, name: str) -> Path | None:

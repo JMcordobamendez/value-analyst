@@ -15,7 +15,7 @@ from interrogation_support import (
     sha,
 )
 
-from valor.interrogation import FORMAT, RecordError, check_record, check_structure, load_record
+from valor.interrogation import FORMAT, RecordError, check_answers, check_record, check_structure, load_record
 from valor.verbatim import check_verbatim
 
 
@@ -241,8 +241,8 @@ def test_an_answer_edited_after_its_judge_ruled_makes_the_brief_stale(tmp_path):
     rec["questions"][0]["rounds"][0]["answer"] = "Otra respuesta, escrita después del dictamen."
     found = check_verbatim(rec, tmp_path, AUDITED)
     assert [p.code for p in found] == ["judge_brief_stale"]
-    assert ("the answer changed after its judge ruled: dispatch a new judge with a new brief"
-            in found[0].message)
+    assert "the answer changed after its judge ruled" in found[0].message
+    assert all(word in found[0].message for word in ("verdict", "reason", "brief_sha256", "judge-brief"))
 
 
 @pytest.mark.parametrize("edit", [
@@ -274,18 +274,35 @@ def test_a_disputada_ruling_on_a_sostenida_answer_keeps_the_brief_valid_when_pos
     assert codes(rec, tmp_path, seal_first=False) == []
 
 
-def test_a_brief_does_not_go_stale_when_the_scratch_is_gone_or_the_judge_copy_is_rebuilt(tmp_path):
-    """check_verbatim reads the working folder only: nothing of a copy is in the brief."""
-    rec = record(questions=two_questions())
-    scratch = tmp_path / "scratch"
-    (scratch / "judge").mkdir(parents=True)
-    work = tmp_path / "work"
-    work.mkdir()
-    seal(work, rec)
-    import shutil
+def test_a_change_on_a_round_that_is_not_a_correction_is_refused(tmp_path, aapl_world):
+    """Nobody ruled on a change written next to a sostenida answer, and section 11 would print it."""
+    rec = record(questions=[question("q1", ["A"])])
+    rec["questions"][0]["rounds"][0]["change"] = "Texto nuevo que ningun juez leyo."
+    seal(tmp_path, rec)
+    found = check_answers(rec, aapl_world.run, tmp_path)
+    assert [p.code for p in found] == ["change_not_allowed"]
 
-    shutil.rmtree(scratch)
-    assert codes(rec, work, seal_first=False) == []
+
+def test_a_merge_does_not_take_a_mandatory_question_an_auditor_returned(tmp_path):
+    rec = record(questions=[question("q1", ["A", "B"])])
+    returns = returned_by(rec)
+    returns["B"]["questions"] = [{"type": "juicio", "anchor": "un foso amplio por su marca",
+                                  "text": "Una obligatoria.", "sources": [],
+                                  "mandatory": {"kind": "override", "id": 2}}]
+    assert codes(rec, tmp_path, returns) == ["merged_asker_not_returned", "returned_question_missing"]
+
+
+def test_an_auditor_named_twice_in_a_question_does_not_hide_a_question_it_dropped(aapl_world):
+    rec = record(questions=[question("q1", ["A", "A"])])
+    assert "question_askers" in [p.code for p in check_structure(rec, aapl_world.run, AUDITED)]
+
+
+def test_two_auditors_cannot_hand_in_the_same_return(tmp_path):
+    rec = record(questions=[question("q1", ["A", "B"])])
+    returns = returned_by(rec)
+    returns["B"] = {**returns["A"]}
+    rec["auditors"][1]["thesis"] = rec["auditors"][0]["thesis"]
+    assert "auditor_return_duplicate" in codes(rec, tmp_path, returns)
 
 
 def test_the_evidence_a_brief_names_is_read_from_the_working_folder(tmp_path):

@@ -178,6 +178,17 @@ def copied(analysis, tmp_path):
     return tmp_path / analysis.note.name, tmp_path / analysis.run.name, tmp_path / analysis.pdf.name
 
 
+def test_without_the_evidence_of_the_interrogation_it_is_not_deliverable(analysis, tmp_path, capsys):
+    import shutil
+
+    note, run, _ = copied(analysis, tmp_path)
+    assert codes(note, run, capsys) == []
+    shutil.rmtree(tmp_path / "evidence")
+    findings = deliver(note, run, capsys)[1]["findings"]
+    assert {f["code"] for f in findings} == {"interrogation_not_held"}
+    assert {f["cause"] for f in findings} == {"auditor_return_missing", "judge_brief_missing"}
+
+
 def test_without_a_passing_check_of_the_note_it_is_not_deliverable(analysis, tmp_path, capsys):
     note, run, _ = copied(analysis, tmp_path)
     check = run.with_name(run.stem + ".check.json")

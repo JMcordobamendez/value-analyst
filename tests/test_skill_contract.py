@@ -499,3 +499,11 @@ def test_the_skill_says_how_an_esef_company_is_fetched_again():
     assert ("fetch it again by its LEI or by the `--ticker` it was first given: the ticker, the ISIN and "
             "the link to the 20-F are kept") in prose
     assert prose.count("(an ESEF filer: its LEI or that ticker)") == 2
+
+
+def test_each_brief_hash_of_the_record_template_names_the_brief_of_its_own_round():
+    path = ROOT / "plugin/skills/value-analyst/templates/interrogation.example.json"
+    for q in json.loads(path.read_text(encoding="utf-8"))["questions"]:
+        for n, r in enumerate(q["rounds"], start=1):
+            if r.get("brief_sha256"):
+                assert q["id"] in r["brief_sha256"] and f"-{n}.md" in r["brief_sha256"]

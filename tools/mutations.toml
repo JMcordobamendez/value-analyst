@@ -18006,9 +18006,9 @@ note = "an evidence path may go out of the folder through a link"
 
 [[mutation]]
 task = "t18-verbatim"
-file = "src/valor/evidence.py"
-old = '        os.replace(name, path)'
-new = '        path.write_bytes(data)'
+file = "src/valor/runfile.py"
+old = "        with os.fdopen(fd, \"wb\") as handle:\n            handle.write(data)\n        _give_mode(path, tmp)\n        os.replace(tmp, path)"
+new = "        with os.fdopen(fd, \"wb\") as handle:\n            handle.write(data)\n        _give_mode(path, tmp)\n        path.write_bytes(data)"
 tests = ["tests/test_verbatim_commands.py"]
 note = "a return is written in place, not through a rename"
 
@@ -18250,3 +18250,85 @@ old = '    if outcome == "no_lo_se":'
 new = '    if False:'
 tests = ["tests/test_verbatim_commands.py"]
 note = "a withdrawn answer gets a judge"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    data = text.encode("utf-8")'
+new = '    data = (text + "\n").encode("utf-8")'
+tests = ["tests/test_verbatim_commands.py"]
+note = "judge-brief writes a brief the check never rebuilds the same"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/interrogation.py"
+old = '''
+                or len(set(askers)) != len(askers)):'''
+new = '):'
+tests = ["tests/test_verbatim_check.py"]
+note = "an auditor named twice in a question passes"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/interrogation.py"
+old = 'if outcome != "corregida" and (r.get("change") or "").strip():'
+new = 'if False:'
+tests = ["tests/test_verbatim_check.py"]
+note = "a change on an answer that is not a correction passes"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''lambda ret, anchor=anchor: not ret.get("mandatory")
+                and squash'''
+new = 'lambda ret, anchor=anchor: squash'
+tests = ["tests/test_verbatim_check.py"]
+note = "a merge takes a mandatory question of an auditor"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = 'if (other := seen.setdefault(data, auditor)) != auditor:'
+new = 'if (other := seen.setdefault(data, auditor)) is None:'
+tests = ["tests/test_verbatim_check.py"]
+note = "two auditors hand in the same file"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = 'if other != target and other.read_bytes() == data:'
+new = 'if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "the return of an auditor is collected as another auditor's"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = 'if other != target and other.read_bytes() == data:'
+new = 'if other.read_bytes() == data:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "an auditor cannot collect its own return again"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = '    except FileNotFoundError:'
+new = '    except ZeroDivisionError:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a missing return is named as an unreadable one"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = 'from the round, run `valor judge-brief` again and dispatch a new judge; never keep "'
+new = 'from the round, dispatch a new judge; never keep "'
+tests = ["tests/test_verbatim_check.py"]
+note = "a stale brief does not say how to get a new one"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = 'remove verdict, reason and "'
+new = 'remove nothing and "'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a ruled round does not say how to get a new brief"

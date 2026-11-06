@@ -10,7 +10,7 @@ from typing import Any
 
 from valor.auditcopy import FORMAT as COPY_FORMAT
 from valor.auditcopy import MANIFEST
-from valor.evidence import RETURNED, VerbatimError, read_manifest, sha256_bytes, write_atomically
+from valor.evidence import RETURNED, VerbatimError, read_manifest, sha256_bytes
 from valor.interrogation import (
     MANDATORY_KINDS,
     MIN_ANCHOR_CHARS,
@@ -19,6 +19,7 @@ from valor.interrogation import (
     has_figures,
     squash,
 )
+from valor.runfile import write_bytes
 
 
 class ReturnError(Exception):
@@ -123,5 +124,5 @@ def audit_return(folder: Path, data: bytes) -> dict[str, str]:
         code = "audit_return_unreadable" if exc.kind == "unreadable" else "audit_return_invalid"
         raise VerbatimError(code, str(exc), problems=exc.problems) from None
     target = folder / RETURNED
-    write_atomically(target, data)
+    write_bytes(target, data)
     return {"file": str(target), "sha256": sha256_bytes(data)}

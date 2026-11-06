@@ -28,7 +28,8 @@ from valor.interrogation import Problem, check_shape, squash
 from valor.judgebrief import build_brief
 
 
-def _read_return(folder: Path, auditor: str, audited: str, out: list[Problem]) -> list[dict[str, Any]] | None:
+def _read_return(folder: Path, auditor: str, audited: str, out: list[Problem],
+                 seen: dict[bytes, str]) -> list[dict[str, Any]] | None:
     where = f"auditors[{auditor}]"
     path = evidence_file(folder, f"evidence/auditor-{auditor}.json") if SIMPLE.fullmatch(auditor) else None
     if path is None:
@@ -41,6 +42,11 @@ def _read_return(folder: Path, auditor: str, audited: str, out: list[Problem]) -
         out.append(Problem("auditor_return_missing", where,
                            f"evidence/auditor-{auditor}.json is not there: run `valor audit-collect` on the "
                            "return of the auditor"))
+        return None
+    if (other := seen.setdefault(data, auditor)) != auditor:
+        out.append(Problem("auditor_return_duplicate", where,
+                           f"evidence/auditor-{auditor}.json is the very file of auditor {other}: each "
+                           "auditor writes its own return"))
         return None
     try:
         return parse_return(data, audited)["questions"]
@@ -63,8 +69,9 @@ def check_verbatim(record: dict[str, Any], folder: Path, audited: str) -> list[P
         return shape
     out: list[Problem] = []
     returns: dict[str, list[dict[str, Any]]] = {}
+    seen: dict[bytes, str] = {}
     for a in record["auditors"]:
-        if (found := _read_return(folder, a["id"], audited, out)) is not None:
+        if (found := _read_return(folder, a["id"], audited, out, seen)) is not None:
             returns[a["id"]] = found
     consumed: dict[str, set[int]] = {a: set() for a in returns}
 
@@ -93,7 +100,8 @@ def check_verbatim(record: dict[str, Any], folder: Path, audited: str) -> list[P
     for q, other in merges:  # after every exact match: a merge takes what is left of an auditor
         anchor = squash(q.get("anchor") or "")
         if other in returns and not take(
-                other, lambda ret, anchor=anchor: squash(ret.get("anchor") or "") == anchor):
+                other, lambda ret, anchor=anchor: not ret.get("mandatory")
+                and squash(ret.get("anchor") or "") == anchor):
             out.append(Problem("merged_asker_not_returned", f"questions[{q['id']}]",
                                f"auditor {other} has no question left on this anchor to be merged into it"))
     for auditor, rets in returns.items():
@@ -132,6 +140,8 @@ def _check_brief(record: dict[str, Any], qid: str, n: int, r: dict[str, Any], fo
     except VerbatimError as exc:
         return [Problem("judge_brief_stale", where, f"the brief cannot be built from the record ({exc})")]
     if built != data:
-        return [Problem("judge_brief_stale", where, "the answer changed after its judge ruled: dispatch a "
-                                                    "new judge with a new brief")]
+        return [Problem("judge_brief_stale", where,
+                        "the answer changed after its judge ruled: remove verdict, reason and brief_sha256 "
+                        "from the round, run `valor judge-brief` again and dispatch a new judge; never keep "
+                        "the old verdict")]
     return []
