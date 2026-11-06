@@ -184,7 +184,8 @@ def test_an_imposed_question_does_not_stand_in_for_a_returned_one(tmp_path):
 
 
 def test_an_imposed_mandatory_question_is_refused(tmp_path):
-    rec = record(questions=[{**question("o1", ["A"], mandatory={"kind": "override", "id": 1}), "imposed": True}])
+    asked = question("o1", ["A"], mandatory={"kind": "override", "id": 1})
+    rec = record(questions=[{**asked, "imposed": True}])
     assert "imposed_mandatory" in codes(rec, tmp_path)
 
 
@@ -240,7 +241,8 @@ def test_an_answer_edited_after_its_judge_ruled_makes_the_brief_stale(tmp_path):
     rec["questions"][0]["rounds"][0]["answer"] = "Otra respuesta, escrita después del dictamen."
     found = check_verbatim(rec, tmp_path, AUDITED)
     assert [p.code for p in found] == ["judge_brief_stale"]
-    assert "the answer changed after its judge ruled: dispatch a new judge with a new brief" in found[0].message
+    assert ("the answer changed after its judge ruled: dispatch a new judge with a new brief"
+            in found[0].message)
 
 
 @pytest.mark.parametrize("edit", [

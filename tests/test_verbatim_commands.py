@@ -4,6 +4,7 @@ file as it is) and ``valor judge-brief`` (the engine builds what the judge reads
 import io
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -251,7 +252,8 @@ def test_audit_collect_names_its_auditor_as_a_plain_id(tmp_path, monkeypatch, ca
 # ---- judge-brief ----------------------------------------------------------------------------------
 
 DISPUTED = backed("disputada", None, answer="La trayectoria es real; admite dos lecturas.",
-                  positions={"nota": "Las decisiones fueron acertadas.", "contraria": "Fue un periodo favorable."})
+                  positions={"nota": "Las decisiones fueron acertadas.",
+                             "contraria": "Fue un periodo favorable."})
 FIRST = backed("sostenida", None, answer="Es la cifra del motor para ese ejercicio.")
 THESIS_A = "Una tesis contraria muy reconocible. Y su segunda frase."
 
@@ -312,10 +314,11 @@ def test_judge_brief_holds_the_parts_of_the_round_in_order(tmp_path, capsys):
     assert "Las decisiones fueron acertadas." in disputed and "Fue un periodo favorable." in disputed
     assert "Matizada" not in disputed
     sustained = working_with(tmp_path / "b", [question("q1", ["A"], rounds=[
-        backed("sostenida", None, positions={"nota": "Postura que no entra.", "contraria": "Otra."})])])
+        backed("sostenida", None, change="Un cambio que no entra.",
+               positions={"nota": "Postura que no entra.", "contraria": "Otra."})])])
     judge2 = fake_copy(tmp_path / "b" / "scratch" / "judge", judge=True)
-    assert "Postura que no entra." not in open(brief(capsys, sustained, judge2)[1]["brief"],
-                                               encoding="utf-8").read()
+    text = open(brief(capsys, sustained, judge2)[1]["brief"], encoding="utf-8").read()
+    assert "Postura que no entra." not in text and "Un cambio que no entra." not in text
 
 
 def test_judge_brief_carries_the_quotation_and_the_text_of_a_saved_command_output(tmp_path, capsys):
@@ -326,7 +329,8 @@ def test_judge_brief_carries_the_quotation_and_the_text_of_a_saved_command_outpu
     cited = backed("sostenida", None, evidence=[
         {"kind": "cita", "quote": "Las ventas netas fueron récord", "source": "0000320193-23-000106",
          "locator": "Item 7"},
-        {"kind": "command", "argv": ["valor", "gaps", "AAPL"], "output": "evidence/q1.json", "sha256": sha(saved)}])
+        {"kind": "command", "argv": ["valor", "gaps", "AAPL"], "output": "evidence/q1.json",
+         "sha256": sha(saved)}])
     rec = json.loads(record_path(note).read_text())
     rec["questions"] = [question("q1", ["A"], rounds=[cited])]
     record_path(note).write_text(json.dumps(rec), encoding="utf-8")
@@ -345,6 +349,7 @@ def test_judge_brief_never_holds_the_thesis_the_models_the_askers_the_paths_or_a
     out = brief(capsys, note, judge, "q1", "2")[1]
     text = open(out["brief"], encoding="utf-8").read()
     assert "Segunda respuesta, con la misma prueba." in text
+    assert not re.search(r"\b[ABC]\b", text)  # no asker, whatever the way it is written
     for leaked in (THESIS_A, "Una tesis contraria", "sonnet", "opus", "fable", "A (", "B (", "askers",
                    str(note.parent), str(judge), str(tmp_path), "Razón de la primera ronda", "primera ronda"):
         assert leaked not in text, leaked
@@ -395,3 +400,18 @@ def test_seal_helper_leaves_the_files_the_checks_read(tmp_path):
     assert (tmp_path / "evidence" / "auditor-A.json").is_file()
     assert (tmp_path / "evidence" / "judge-q1-1.md").is_file()
     assert rec["questions"][0]["rounds"][0]["brief_sha256"]
+
+
+def test_judge_brief_refuses_a_saved_output_that_is_not_the_one_the_answer_named(tmp_path, capsys):
+    note = working_with(tmp_path, [])
+    (note.parent / "evidence").mkdir()
+    (note.parent / "evidence" / "q1.json").write_text('{"a": 1}\n', encoding="utf-8")
+    cmd = backed("sostenida", None, evidence=[{"kind": "command", "argv": ["valor", "gaps", "AAPL"],
+                                              "output": "evidence/q1.json", "sha256": "0" * 64}])
+    rec = json.loads(record_path(note).read_text())
+    rec["questions"] = [question("q1", ["A"], rounds=[cmd])]
+    record_path(note).write_text(json.dumps(rec), encoding="utf-8")
+    judge = fake_copy(tmp_path / "scratch" / "judge", judge=True)
+    code, out = brief(capsys, note, judge)
+    assert code == 1 and out["error"] == "judge_brief_output"
+    assert not (judge / "briefs").exists()

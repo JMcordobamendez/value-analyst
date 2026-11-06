@@ -9,12 +9,12 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from interrogation_support import question, record
+from interrogation_support import question, record, write_record
 from run_support import World
 
 from valor.cli import main
 from valor.delivery import NO_VERDICT, REQUIRED_JUDGEMENTS
-from valor.interrogation import audited_path, record_path
+from valor.interrogation import audited_path
 from valor.pdfpages import REVIEW_FORMAT, review_path
 from valor.report import table_base
 
@@ -143,7 +143,7 @@ def complete(world: World, folder: Path, capsys) -> Analysis:
     run_ok("check-note", str(note), str(run))
     audited = note.read_text(encoding="utf-8")
     audited_path(note).write_text(audited, encoding="utf-8")
-    record_path(note).write_text(json.dumps(record(audited, [asked("q1")])), encoding="utf-8")
+    write_record(note, record(audited, [asked("q1")]))
     run_ok("interrogation", str(note), str(run))
     note.write_text(audited + "\n{{valor-table:interrogation}}\n", encoding="utf-8")
     run_ok("render-note", str(note), str(run))

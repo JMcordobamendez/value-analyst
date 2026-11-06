@@ -23,7 +23,9 @@ import valor.fx as fx
 import valor.quote as market
 from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
+from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
+from valor.auditreturn import audit_return
 from valor.chart import Chart, ChartError, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
@@ -34,6 +36,7 @@ from valor.delivery import check_delivery
 from valor.esef.client import NOT_INDEXED, ClientError, EsefClient
 from valor.esef.client import USER_AGENT as ESEF_USER_AGENT
 from valor.esef.pipeline import NotIndexed, fetch_esef
+from valor.evidence import VerbatimError
 from valor.gleif import GleifClient, GleifError
 from valor.http import CachedFetcher, FetchError, SourceRefused, guarding
 from valor.identifiers import is_isin, is_lei
@@ -46,6 +49,7 @@ from valor.interrogation import (
     record_path,
     with_interrogation,
 )
+from valor.judgebrief import judge_brief
 from valor.latest import latest
 from valor.marks import NO_VALUE, legend, mark
 from valor.metrics.graham import MIN_REVENUE_EUR, graham
@@ -109,7 +113,6 @@ from valor.snapshots import (
 )
 from valor.store import AmbiguousCompany, Company, QuoteRow, Store, StoreError
 from valor.tickers import ticker_key
-from valor.verbatim import VerbatimError, audit_collect, audit_return, judge_brief
 
 EXIT_OK, EXIT_ERROR, EXIT_AMBIGUOUS, EXIT_OUT_OF_SCOPE = 0, 1, 2, 3
 MAX_YEARS = 100

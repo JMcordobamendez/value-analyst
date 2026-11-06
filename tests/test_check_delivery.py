@@ -92,7 +92,10 @@ def test_a_note_edited_after_its_check_or_a_pdf_of_another_note_is_not_deliverab
     import shutil
 
     for path in analysis.note.parent.iterdir():
-        shutil.copy(path, tmp_path / path.name)
+        if path.is_dir():  # evidence/: the returns of the auditors and the briefs of the judges
+            shutil.copytree(path, tmp_path / path.name)
+        else:
+            shutil.copy(path, tmp_path / path.name)
     note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
     note.write_text(note.read_text(encoding="utf-8").replace("Datos de la SEC.", "Datos de la SEC, leídos."),
                     encoding="utf-8")
@@ -103,7 +106,10 @@ def test_a_review_that_skips_a_page_or_is_of_another_pdf_blocks_delivery(analysi
     import shutil
 
     for path in analysis.note.parent.iterdir():
-        shutil.copy(path, tmp_path / path.name)
+        if path.is_dir():  # evidence/: the returns of the auditors and the briefs of the judges
+            shutil.copytree(path, tmp_path / path.name)
+        else:
+            shutil.copy(path, tmp_path / path.name)
     note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
     pdf = tmp_path / analysis.pdf.name
     review = json.loads(review_path(pdf).read_text(encoding="utf-8"))
@@ -118,7 +124,10 @@ def test_without_section_eleven_or_the_pdf_it_says_what_is_missing(analysis, tmp
     import shutil
 
     for path in analysis.note.parent.iterdir():
-        shutil.copy(path, tmp_path / path.name)
+        if path.is_dir():  # evidence/: the returns of the auditors and the briefs of the judges
+            shutil.copytree(path, tmp_path / path.name)
+        else:
+            shutil.copy(path, tmp_path / path.name)
     note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
     (tmp_path / analysis.pdf.name).unlink()
     assert codes(note, run, capsys) == ["pdf_missing"]
@@ -135,7 +144,10 @@ def test_a_record_changed_after_section_eleven_was_written_is_a_finding(analysis
     from valor.interrogation import record_path
 
     for path in analysis.note.parent.iterdir():
-        shutil.copy(path, tmp_path / path.name)
+        if path.is_dir():  # evidence/: the returns of the auditors and the briefs of the judges
+            shutil.copytree(path, tmp_path / path.name)
+        else:
+            shutil.copy(path, tmp_path / path.name)
     note, run = tmp_path / analysis.note.name, tmp_path / analysis.run.name
     record_path(note).write_text(record_path(note).read_text(encoding="utf-8") + " ", encoding="utf-8")
     assert codes(note, run, capsys) == ["interrogation_changed"]
@@ -145,7 +157,11 @@ def test_the_name_of_the_note_is_company_ticker_and_date(analysis, tmp_path, cap
     import shutil
 
     for path in analysis.note.parent.iterdir():
-        shutil.copy(path, tmp_path / path.name.replace(" (AAPL) ", " "))
+        target = tmp_path / path.name.replace(" (AAPL) ", " ")
+        if path.is_dir():
+            shutil.copytree(path, target)
+        else:
+            shutil.copy(path, target)
     note = tmp_path / analysis.note.name.replace(" (AAPL) ", " ")
     run = tmp_path / analysis.run.name.replace(" (AAPL) ", " ")
     assert "file_name" in codes(note, run, capsys)
@@ -155,7 +171,10 @@ def copied(analysis, tmp_path):
     import shutil
 
     for path in analysis.note.parent.iterdir():
-        shutil.copy(path, tmp_path / path.name)
+        if path.is_dir():  # evidence/: the returns of the auditors and the briefs of the judges
+            shutil.copytree(path, tmp_path / path.name)
+        else:
+            shutil.copy(path, tmp_path / path.name)
     return tmp_path / analysis.note.name, tmp_path / analysis.run.name, tmp_path / analysis.pdf.name
 
 
@@ -237,15 +256,15 @@ def withdrawn(analysis, tmp_path, capsys):
     """The analysis again, but the interrogation withdrew the claim about the moat (it ended «no lo sé»):
     the claim is out of the note, written in section 10, and the note is printed and reviewed."""
     from delivery_support import ENV, asked
-    from interrogation_support import backed, record
+    from interrogation_support import backed, record, write_record
 
-    from valor.interrogation import audited_path, record_path
+    from valor.interrogation import audited_path
 
     note, run, pdf = copied(analysis, tmp_path)
     audited = audited_path(note).read_text(encoding="utf-8")
     gone = [asked("q1", rounds=[backed("no_lo_se", None)],
                   withdrawn="La cuota de mercado en servicios no la sé.")]
-    record_path(note).write_text(json.dumps(record(audited, gone)), encoding="utf-8")
+    write_record(note, record(audited, gone))
     text = note.read_text(encoding="utf-8")
     assert CLAIM in text
     note.write_text(text.replace(" " + CLAIM, ""), encoding="utf-8")
@@ -294,7 +313,11 @@ def test_a_ticker_that_is_not_the_runs_is_refused(analysis, tmp_path, capsys):
     import shutil
 
     for path in analysis.note.parent.iterdir():
-        shutil.copy(path, tmp_path / path.name.replace("(AAPL)", "(MSFT)"))
+        target = tmp_path / path.name.replace("(AAPL)", "(MSFT)")
+        if path.is_dir():
+            shutil.copytree(path, target)
+        else:
+            shutil.copy(path, target)
     note = tmp_path / analysis.note.name.replace("(AAPL)", "(MSFT)")
     run = tmp_path / analysis.run.name.replace("(AAPL)", "(MSFT)")
     assert "file_name" in codes(note, run, capsys)

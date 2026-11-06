@@ -3,7 +3,7 @@ the run as a table of the engine that the note pastes and ``check-note`` compare
 
 import json
 
-from interrogation_support import THESES, backed, question, record, sha
+from interrogation_support import THESES, backed, question, record, sha, write_record
 from run_support import World
 
 from valor.cli import main
@@ -49,7 +49,7 @@ def prepared(world: World, tmp_path, capsys, questions=None, note_text=NOTE):
     audited = note.read_text(encoding="utf-8")
     audited_path(note).write_text(audited, encoding="utf-8")
     note.write_text(audited + "\n{{valor-table:interrogation}}\n", encoding="utf-8")
-    record_path(note).write_text(json.dumps(record(audited, questions)), encoding="utf-8")
+    write_record(note, record(audited, questions))
     capsys.readouterr()
     return note, run
 
@@ -166,15 +166,13 @@ def test_a_quotation_of_a_snapshot_backs_an_answer(aapl_world, tmp_path, capsys)
     ident = json.loads(capsys.readouterr().out)["id"]
     cited = [question("q1", ["A"], rounds=[backed(evidence=[
         {"kind": "cita", "quote": QUOTE, "source": ident, "locator": ""}])])]
-    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"), cited)),
-                                 encoding="utf-8")
+    write_record(note, record(audited_path(note).read_text(encoding="utf-8"), cited))
     code, out = interrogate(note, run, capsys)
     assert code == 0
     assert f"prueba: cita {ident}" in json.loads(run.read_text(encoding="utf-8"))["tables"]["interrogation"]
     wrong = [question("q1", ["A"], rounds=[backed(evidence=[
         {"kind": "cita", "quote": QUOTE.replace("recompra", "venta"), "source": ident, "locator": ""}])])]
-    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"), wrong)),
-                                 encoding="utf-8")
+    write_record(note, record(audited_path(note).read_text(encoding="utf-8"), wrong))
     code, out = interrogate(note, run, capsys)
     assert code == 1 and "citation_quote_not_found" in out["problems"][0]["message"]
 
@@ -447,14 +445,11 @@ def test_the_claim_copied_into_section_ten_is_not_still_in_the_note(aapl_world, 
     note, run = prepared(aapl_world, tmp_path, capsys, questions=gone, note_text=text)
     audited_path(note).write_text(audited_path(note).read_text(encoding="utf-8").replace(
         "Apple tiene una marca conocida.", "Apple tiene un foso amplio por su marca."), encoding="utf-8")
-    rec = record(audited_path(note).read_text(encoding="utf-8"), gone)
-    record_path(note).write_text(json.dumps(rec), encoding="utf-8")
     note.write_text(note.read_text(encoding="utf-8").replace(
         "no la sé. Apple tiene un foso amplio.", "no la sé. Apple tiene un foso amplio por su marca."),
         encoding="utf-8")
     gone[0]["withdrawn"] = "Apple tiene un foso amplio por su marca."
-    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"), gone)),
-                                 encoding="utf-8")
+    write_record(note, record(audited_path(note).read_text(encoding="utf-8"), gone))
     assert interrogate(note, run, capsys)[0] == 0
 
 
@@ -541,8 +536,7 @@ def test_running_again_with_a_shorter_record_drops_the_parts_of_the_longer_one(a
     many = [question(f"q{i}", [("A", "B", "C")[i % 3]]) for i in range(30)]
     note, run = prepared(aapl_world, tmp_path, capsys, questions=many)
     assert len(interrogate(note, run, capsys)[1]["tables"]) > 1
-    record_path(note).write_text(json.dumps(record(audited_path(note).read_text(encoding="utf-8"))),
-                                 encoding="utf-8")
+    write_record(note, record(audited_path(note).read_text(encoding="utf-8")))
     assert interrogate(note, run, capsys)[1]["tables"] == ["interrogation"]
     saved = json.loads(run.read_text(encoding="utf-8"))
     assert [n for n in saved["tables"] if n.startswith("interrogation")] == ["interrogation"]
