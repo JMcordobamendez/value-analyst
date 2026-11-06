@@ -17849,3 +17849,404 @@ old = 'not in present and final_outcome(q)[0] != "no_lo_se":'
 new = 'not in present and final_outcome(q)[0] is None:'
 tests = ["tests/test_interrogation_record.py"]
 note = "Task 18 stale: only a stale question with no outcome counts"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''            and words(q.get("text") or "") == words(ret.get("text") or "")
+'''
+new = '''            and True
+'''
+tests = ["tests/test_verbatim_check.py"]
+note = "the text of a question need not be the auditor's"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = 'and words(q.get("text") or "") == words(ret.get("text") or "")'
+new = 'and squash(q.get("text") or "") == squash(ret.get("text") or "")'
+tests = ["tests/test_verbatim_check.py"]
+note = "a question that differs in case only passes for the auditor's"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''            and list(q.get("sources") or []) == list(ret.get("sources") or [])
+'''
+new = '''            and True
+'''
+tests = ["tests/test_verbatim_check.py"]
+note = "the sources of the auditor may be dropped"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''    return (q.get("type") == ret.get("type")
+'''
+new = '''    return (True
+'''
+tests = ["tests/test_verbatim_check.py"]
+note = "the type of a question need not be the auditor's"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''            and words(q.get("anchor") or "") == words(ret.get("anchor") or "")
+'''
+new = '''            and True
+'''
+tests = ["tests/test_verbatim_check.py"]
+note = "the anchor of a question need not be the auditor's"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '            and (q.get("mandatory") or None) == (ret.get("mandatory") or None))'
+new = '            and True)'
+tests = ["tests/test_verbatim_check.py"]
+note = "a mandatory question matches any return"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = 'if i not in consumed[auditor] and fits(ret):'
+new = 'if fits(ret):'
+tests = ["tests/test_verbatim_check.py"]
+note = "a returned question backs any number of questions"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''            if i not in consumed[auditor]:
+'''
+new = '''            if False:
+'''
+tests = ["tests/test_verbatim_check.py"]
+note = "a dropped question of an auditor is not missing"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '        merges.extend((q, other) for other in others)'
+new = '        merges.extend([])'
+tests = ["tests/test_verbatim_check.py"]
+note = "a merged asker needs nothing returned"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''        if q.get("imposed"):
+'''
+new = '''        if False:
+'''
+tests = ["tests/test_verbatim_check.py"]
+note = "an imposed question is matched against the returns"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''            if q.get("mandatory"):
+                out.append(Problem("imposed_mandatory"'''
+new = '''            if False:
+                out.append(Problem("imposed_mandatory"'''
+tests = ["tests/test_verbatim_check.py"]
+note = "a mandatory question may be imposed"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '    if r["brief_sha256"] != sha256_bytes(data):'
+new = '    if False:'
+tests = ["tests/test_verbatim_check.py"]
+note = "the hash of the brief is not compared"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '    if r.get("brief_sha256") is None:'
+new = '    if False:'
+tests = ["tests/test_verbatim_check.py"]
+note = "a verdict without the hash of its brief passes"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '    if built != data:'
+new = '    if False:'
+tests = ["tests/test_verbatim_check.py"]
+note = "a brief that the record no longer builds passes"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '''            if r.get("verdict") is None:
+                continue
+'''
+new = '''            if True:
+                continue
+'''
+tests = ["tests/test_verbatim_check.py"]
+note = "no brief is checked"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/verbatim.py"
+old = '        out.append(Problem("auditor_return_missing", where,'
+new = '        out.append(Problem("auditor_return_gone", where,'
+tests = ["tests/test_verbatim_check.py"]
+note = "the code of a missing return changes"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/evidence.py"
+old = '        return path if path.resolve().is_relative_to(folder.resolve()) else None'
+new = '        return path'
+tests = ["tests/test_verbatim_check.py"]
+note = "an evidence path may go out of the folder through a link"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/evidence.py"
+old = '        os.replace(name, path)'
+new = '        path.write_bytes(data)'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a return is written in place, not through a rename"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/interrogation.py"
+old = '    problems = check_verbatim(record, folder, audited or "")'
+new = '    problems = []'
+tests = ["tests/test_verbatim_check.py"]
+note = "check_record does not run the verbatim check"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/interrogation.py"
+old = '    if isinstance(record, dict) and record.get("format") in OLD_FORMATS:'
+new = '    if False:'
+tests = ["tests/test_verbatim_check.py"]
+note = "a record of the first format is read"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '    elif has_figures(thesis):'
+new = '    elif False:'
+tests = ["tests/test_verbatim_check.py", "tests/test_verbatim_commands.py"]
+note = "a thesis with figures is saved"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '        elif has_figures(text):'
+new = '        elif False:'
+tests = ["tests/test_verbatim_check.py", "tests/test_verbatim_commands.py"]
+note = "a question with figures is saved"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '        if q.get("type") not in TYPES:'
+new = '        if False:'
+tests = ["tests/test_verbatim_check.py", "tests/test_verbatim_commands.py"]
+note = "a question of an unknown type is saved"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '        elif squash(anchor) not in squashed:'
+new = '        elif False:'
+tests = ["tests/test_verbatim_check.py", "tests/test_verbatim_commands.py"]
+note = "an anchor that is not in the note is saved"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '        if not isinstance(sources, list) or not all(isinstance(s, str) for s in sources):'
+new = '        if False:'
+tests = ["tests/test_verbatim_check.py", "tests/test_verbatim_commands.py"]
+note = "sources of any shape are saved"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '    if manifest.get("store") is None:'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "an auditor returns in a judge copy"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '    if manifest is None:'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "an auditor returns in a folder that is no copy"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditreturn.py"
+old = '''        parse_return(data, note)
+    except ReturnError as exc:
+        code = "audit_return_unreadable"'''
+new = '''        pass
+    except ReturnError as exc:
+        code = "audit_return_unreadable"'''
+tests = ["tests/test_verbatim_commands.py"]
+note = "audit-return saves what it does not check"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = '    if source.is_symlink():'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a symbolic link is collected"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = '    if source.name != RETURNED:'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "any file is collected"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = '    if source.parent.resolve().is_relative_to(working.resolve()):'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a source inside the working folder is collected"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = '''        parse_return(data, text)
+    except ReturnError as exc:
+        code = "audit_collect_unreadable"'''
+new = '''        pass
+    except ReturnError as exc:
+        code = "audit_collect_unreadable"'''
+tests = ["tests/test_verbatim_commands.py"]
+note = "audit-collect takes a return the record would refuse"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/auditcollect.py"
+old = '    if not SIMPLE.fullmatch(auditor):'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "an auditor id may be a path"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    parts = ["# Answer to judge", '
+new = '''    parts = ["# Answer to judge", f"## Thesis\n\n{record['auditors'][0].get('thesis')}", '''
+tests = ["tests/test_verbatim_commands.py"]
+note = "the brief holds a thesis"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    parts = ["# Answer to judge", '
+new = '''    parts = ["# Answer to judge", f"## Asked by\n\n{', '.join(q.get('askers', []))} {record['auditors'][0].get('model')}", '''
+tests = ["tests/test_verbatim_commands.py"]
+note = "the brief holds the askers and a model"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '''    evidence = [e for e in r.get("evidence") or [] if isinstance(e, dict)]
+'''
+new = '''    parts.append(f"## Folder\n\n{folder}")
+    evidence = [e for e in r.get("evidence") or [] if isinstance(e, dict)]
+'''
+tests = ["tests/test_verbatim_commands.py"]
+note = "the brief holds the working folder"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '''    evidence = [e for e in r.get("evidence") or [] if isinstance(e, dict)]
+'''
+new = '''    if n > 1:
+        parts.append(f"## Earlier\n\n{rounds[0].get('reason')}")
+    evidence = [e for e in r.get("evidence") or [] if isinstance(e, dict)]
+'''
+tests = ["tests/test_verbatim_commands.py"]
+note = "the brief holds the reason of an earlier round"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    if outcome == "disputada":'
+new = '    if True:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "positions go into every brief"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    if outcome == "corregida":'
+new = '    if True:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "the change goes into every brief"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    if rounds[n - 1].get("verdict") is not None:'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a round with its verdict gets a new brief"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    if manifest is None or manifest.get("store") is not None or (copy / RETURNED).exists():'
+new = '    if manifest is None or (copy / RETURNED).exists():'
+tests = ["tests/test_verbatim_commands.py"]
+note = "an auditor copy is taken for a judge copy"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    if manifest is None or manifest.get("store") is not None or (copy / RETURNED).exists():'
+new = '    if manifest is None or manifest.get("store") is not None:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a copy with a return is taken for a judge copy"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '            text = data.decode("utf-8").rstrip("\n")'
+new = '            text = ""'
+tests = ["tests/test_verbatim_commands.py"]
+note = "the text of a saved output is not in the brief"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '            if sha256_bytes(data) != item.get("sha256"):'
+new = '            if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a saved output that changed is read"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    if not SIMPLE.fullmatch(qid):'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a question id may be a path"
+
+[[mutation]]
+task = "t18-verbatim"
+file = "src/valor/judgebrief.py"
+old = '    if outcome == "no_lo_se":'
+new = '    if False:'
+tests = ["tests/test_verbatim_commands.py"]
+note = "a withdrawn answer gets a judge"
