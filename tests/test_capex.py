@@ -378,3 +378,62 @@ def test_the_headline_fcf_inside_the_debt_reads_no_lease_principal_at_all():
                                                               reason="conflict:filings")]}, years=Y)
     assert fcf(conflict, 2023).value == 271 and fcf_before_leases(conflict, 2023).value == 271
     assert fcf_simple(conflict, 2023).value is None
+
+
+# --- a tagged zero must not stand as a year's capex against the cash-flow statement's own outflow ---
+
+ZERO_VS_INVESTING = "capex_zero_against_investing_outflow"
+ZERO_FROM_WIDE = "capex_zero_from_wide_concept"
+
+
+def zero_capex(cfi, **extra):
+    """Revenue 1000 in 2023; capex tagged 0 on the plain concept; the year's investing cash flow."""
+    return base(capex_ppe=[-90, C(0, concept="us-gaap:PaymentsToAcquirePropertyPlantAndEquipment")],
+                cfo=[300, 320], cfi=[-5, cfi], **extra)
+
+
+def test_a_zero_capex_against_a_materially_negative_investing_cash_flow_is_a_gap():
+    g = zero_capex(-300)  # the Golar shape: capex 0 while the year spent 300
+    out = total_capex(g, 2023)
+    assert out.value is None and out.reason == ZERO_VS_INVESTING
+    for built in (fcf_simple(g, 2023), maintenance_capex(g, 2023), fcf(g, 2023),
+                  fcf_before_leases(g, 2023)):
+        assert built.value is None
+        assert built.reason == f"missing_input:capex@2023({ZERO_VS_INVESTING})", built
+
+
+def test_a_genuine_zero_capex_with_no_investing_outflow_is_still_a_figure():
+    for cfi in (0, -10, 25):  # nothing, a rounding-size outflow (1 % of revenue), an inflow
+        out = total_capex(zero_capex(cfi), 2023)
+        assert out.value == 0 and out.reason is None, cfi
+
+
+def test_the_investing_outflow_is_material_above_five_percent_of_revenue_and_not_at_it():
+    assert total_capex(zero_capex(-50), 2023).value == 0  # exactly 5 % of the revenue of 1000
+    assert total_capex(zero_capex(-51), 2023).reason == ZERO_VS_INVESTING
+
+
+def test_only_a_zero_capex_is_contradicted_by_the_investing_cash_flow():
+    out = total_capex(base(capex_ppe=[-90, -100], cfi=[-5, -900]), 2023)
+    assert out.value == 100 and out.reason is None
+
+
+def test_without_a_revenue_to_size_the_outflow_any_investing_outflow_makes_the_zero_a_gap():
+    ppe = [-90, C(0, concept="us-gaap:PaymentsToAcquirePropertyPlantAndEquipment")]
+    assert total_capex(grid({"capex_ppe": ppe, "cfi": [-5, -1]}, years=Y), 2023).reason == ZERO_VS_INVESTING
+    assert total_capex(grid({"capex_ppe": ppe, "cfi": [-5, 0]}, years=Y), 2023).value == 0
+
+
+def test_without_an_investing_cash_flow_the_zero_cannot_be_judged_and_stays_a_figure():
+    assert total_capex(zero_capex(None), 2023).value == 0
+
+
+def test_a_zero_read_from_the_wide_concept_is_no_proof_of_no_capex_even_with_a_quiet_investing_flow():
+    # Golar 2016: the wide concept tagged a dash row ("Additions to other long-term assets") while
+    # the investing flow was netted to ~0 by 220 M of disposals
+    wide_zero = [-90, C(0, flags=(Flag.JUDGEMENT,), concept=BROAD)]
+    g = base(capex_ppe=wide_zero, cfo=[300, 320], cfi=[-5, 4])
+    out = total_capex(g, 2023)
+    assert out.value is None and out.reason == ZERO_FROM_WIDE
+    assert fcf(g, 2023).reason == f"missing_input:capex@2023({ZERO_FROM_WIDE})"
+    assert total_capex(grid({"capex_ppe": wide_zero}, years=Y), 2023).reason == ZERO_FROM_WIDE

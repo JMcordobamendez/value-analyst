@@ -22,6 +22,30 @@ BROAD_CAPEX = frozenset({
     "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
 })
 CAPEX_DOUBLE_COUNT = "capex_ppe_includes_intangibles"
+CAPEX_ZERO_AGAINST_INVESTING = "capex_zero_against_investing_outflow"
+CAPEX_ZERO_FROM_WIDE = "capex_zero_from_wide_concept"
+# An investing outflow above this share of the revenue is too big to be rounding next to a capex of 0.
+INVESTING_MATERIAL_SHARE = Decimal("0.05")
+
+
+def zero_capex_reason(ppe: Val, concept: str | None, cfi: Val, revenue: Val) -> str | None:
+    """Why a capex of exactly 0 cannot stand as the year's capex, or ``None`` when it can.
+
+    Golar LNG 2016: the wide concept was tagged on a dash row ("Additions to other long-term
+    assets") and read as 0 capex, while the cash-flow statement printed 234 M of additions.
+    (a) a 0 read from the wide concept is no proof of "no capex": the filer may have used it for one
+    narrow line, and the netted investing flow (disposals) can hide the outlay; (b) a 0 in a year
+    whose investing cash flow is materially negative contradicts it. Without a revenue to size
+    "material" any outflow counts; without an investing flow the zero cannot be judged."""
+    if ppe.value != 0:
+        return None
+    if concept in BROAD_CAPEX:
+        return CAPEX_ZERO_FROM_WIDE
+    if cfi.value is None or cfi.value >= 0:
+        return None
+    if revenue.value is None or -cfi.value > INVESTING_MATERIAL_SHARE * revenue.value:
+        return CAPEX_ZERO_AGAINST_INVESTING
+    return None
 
 
 def double_counts(ppe_concepts: Iterable[str | None], intangibles: Val) -> bool:
@@ -47,6 +71,10 @@ def total_capex(g: Grid, y: int) -> Val:
     """PP&E plus capitalised intangibles, as a positive amount (the chart stores outflows < 0)."""
     if double_counts([g.concept("capex_ppe", y)], g.v("capex_intangibles", y)):
         return missing(f"capex@{y}", CAPEX_DOUBLE_COUNT)
+    zero = zero_capex_reason(g.v("capex_ppe", y), g.concept("capex_ppe", y),
+                             g.v("cfi", y), g.v("revenue", y))
+    if zero:
+        return missing(f"capex@{y}", zero)
     return calc(f"capex@{y}", lambda ppe, intangibles: -ppe - intangibles,
                 g.v("capex_ppe", y), g.opt("capex_intangibles", y))
 

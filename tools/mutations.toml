@@ -18340,3 +18340,65 @@ old = '        if other.is_symlink() or not other.is_file():'
 new = '        if False:'
 tests = ["tests/test_verbatim_commands.py"]
 note = "an odd entry of the evidence makes audit-collect fail with an I/O error"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/metrics/capex.py"
+old = '''    if concept in BROAD_CAPEX:
+        return CAPEX_ZERO_FROM_WIDE'''
+new = '''    if False:
+        return CAPEX_ZERO_FROM_WIDE'''
+tests = ["tests/test_capex.py"]
+note = "a zero read from the wide concept stands as no capex"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/metrics/capex.py"
+old = '''    if ppe.value != 0:
+        return None'''
+new = '''    if ppe.value is None:
+        return None'''
+tests = ["tests/test_capex.py"]
+note = "any capex, not only a zero, is judged against the investing flow"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/metrics/capex.py"
+old = '    if cfi.value is None or cfi.value >= 0:'
+new = '    if cfi.value is None or cfi.value > 0:'
+tests = ["tests/test_capex.py"]
+note = "a zero investing flow is read as an outflow"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/metrics/capex.py"
+old = '-cfi.value > INVESTING_MATERIAL_SHARE * revenue.value'
+new = '-cfi.value >= INVESTING_MATERIAL_SHARE * revenue.value'
+tests = ["tests/test_capex.py"]
+note = "an outflow of exactly the threshold is material"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/metrics/capex.py"
+old = 'INVESTING_MATERIAL_SHARE = Decimal("0.05")'
+new = 'INVESTING_MATERIAL_SHARE = Decimal("0.5")'
+tests = ["tests/test_capex.py"]
+note = "the materiality threshold is ten times too high"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/metrics/capex.py"
+old = 'revenue.value is None or -cfi.value >'
+new = 'revenue.value is not None and -cfi.value >'
+tests = ["tests/test_capex.py"]
+note = "without a revenue the outflow is never material"
+
+[[mutation]]
+task = "t18-capex-zero"
+file = "src/valor/metrics/capex.py"
+old = '''    if zero:
+        return missing(f"capex@{y}", zero)'''
+new = '''    if False:
+        return missing(f"capex@{y}", zero)'''
+tests = ["tests/test_capex.py"]
+note = "total capex ignores the contradicted zero"
