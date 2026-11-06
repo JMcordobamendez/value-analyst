@@ -9,12 +9,14 @@ lists every problem by `code`.
 
 1. Copy the note as it stands to `<note stem>.audited.md` beside it. Every question is anchored to a text
    of this copy, and the record keeps its SHA-256 (`audited_note_sha256`).
-2. Make a scratch folder of its own, outside the working folder and outside the vault:
-   `SCRATCH=$(mktemp -d)`. In it, one copy of the run per auditor, with the store for the read-only commands:
-   `valor audit-copy "<note>" "<run file>" --out "$SCRATCH/audit-A" --store "<data folder>/valor.sqlite"`
-   (and `audit-B`, `audit-C`; the data folder is `$VALOR_DATA_DIR`, or `~/.local/share/valor`), and one
-   more for the judges, without the store: `valor audit-copy "<note>" "<run file>" --out
-   "$SCRATCH/judge"`. The record of the interrogation stays in the working folder: no auditor and no
+2. Make a scratch folder of its own for each copy, outside the working folder and outside the vault, so that
+   no copy is a sibling of another: the returns of the auditors now sit on disk, and an auditor must not
+   find another's. `A=$(mktemp -d)`, `B=$(mktemp -d)`, `C=$(mktemp -d)` and `J=$(mktemp -d)`. In each of the
+   first three, one copy of the run for an auditor, with the store for the read-only commands:
+   `valor audit-copy "<note>" "<run file>" --out "$A/audit" --store "<data folder>/valor.sqlite"`
+   (and `"$B/audit"`, `"$C/audit"`; the data folder is `$VALOR_DATA_DIR`, or `~/.local/share/valor`), and
+   in `$J` one for the judges, without the store: `valor audit-copy "<note>" "<run file>" --out
+   "$J/judge"`. The record of the interrogation stays in the working folder: no auditor and no
    judge ever sees it. `audit-copy` refuses a folder that is not empty (`audit_copy_not_empty`), one
    inside the working folder (`audit_copy_inside_analysis`), a note edited since its check
    (`note_changed_since_check`) and a stored text that changed since the run
@@ -24,13 +26,28 @@ lists every problem by `code`.
 
 Dispatch the three auditor agents **in parallel and blind**: `value-auditor-sonnet` with `audit-A`,
 `value-auditor-opus` with `audit-B`, `value-auditor-fable` with `audit-C`. Give each only the path of its
-folder and, when it is its turn, its mandatory questions. Never give an auditor your reasoning, another
-auditor's questions, the working folder or anything from the vault. Each returns one JSON object: its
-contrary thesis and its questions. Their brief is fixed in the agent files: do not add to it hints about
+folder (`$A/audit`, `$B/audit`, `$C/audit`) and, when it is its turn, its mandatory questions. Never give an auditor your reasoning, another
+auditor's questions, the working folder or anything from the vault. Each saves its JSON object (its
+contrary thesis and its questions) with `valor audit-return --copy <its folder>`, which checks it against the
+rules of the record and writes it as `returned.json` in its copy, and returns the same object. You never
+write an auditor's return. When all three are back, collect each as it is:
+`valor audit-collect "$A/audit/returned.json" --auditor A --note "<note>"` (and `B`, `C`). That copies it
+byte for byte to `evidence/auditor-A.json` beside the record, overwriting an earlier one (the latest return
+is the one that counts), and refuses a file that is not named `returned.json`, a symbolic link, a folder
+that is not an audit copy, a file inside the working folder or a return the record would refuse. If a
+return is missing or `audit-return` refused it, dispatch that auditor again. Their brief is fixed in the agent files: do not add to it hints about
 what to look for or what you expect. (To run an audit with no web, say in the dispatch that it is
 closed-world.) The confinement of the auditors and of the judge (their folder only, no vault, no
 repository) is a rule of their brief, not a wall: Claude Code cannot limit their tools to a folder, so it
-is a convention, and the traces of the subagents are read afterwards to check it.
+is a convention, and the traces of the subagents are read afterwards to check it. The returns of the
+auditors and the briefs of the judge are on disk now, each copy in a temp folder of its own, so an auditor
+that walks up one folder finds nothing of another. The engine cannot tell whether you wrote an auditor's
+`returned.json` yourself: only those traces show it, so never do.
+
+**Copy, never reword.** Every question of the record is copied from `evidence/auditor-X.json` exactly:
+its `type`, `anchor`, `text` and `sources`, to the letter. `valor interrogation` compares them
+(`question_not_returned`), and refuses an auditor's question that the record does not hold
+(`returned_question_missing`), so a question cannot be paraphrased or dropped.
 
 Each agent states its model in its file; write that model in `auditors[].model` of the record. If the
 runtime resolves a model name differently, write the model that really ran. The engine only requires
@@ -45,27 +62,36 @@ never moves the turn of the others. Each is a question with `"mandatory": {"kind
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor
 snapshot`) and cite that id. A new snapshot changes the run: run `valor check-note` again, and before
-you ask any judge, rebuild the judge's copy in a new folder of the scratch (`$SCRATCH/judge-2`: the old
-one is not empty), so that the judge finds every source you cite.
+you ask any judge, rebuild the judge's copy in a new folder of the scratch (`$J2/judge`, with a new
+`J2=$(mktemp -d)`: the old one is not empty), so that the judge finds every source you cite.
 
 **A thesis out of the rules.** `valor interrogation` wants a thesis of two or three sentences without digits
 (`thesis_length`, `digits_in_text`). If an auditor's thesis breaks either, rewrite it yourself in the
 same sense, shorter or without the figures; never change what it argues.
 
 **Merging.** Questions of two auditors about the same anchor and the same point become one, with every
-asker in `askers`. Keep the type the first asker gave. A merged question counts against the cap of each
+asker in `askers`. The question is the first asker's, copied as it returned it; each other asker must
+have returned a question on that anchor that no other question of the record takes
+(`merged_asker_not_returned`), and one question is taken once. The accepted limit: «same anchor, same
+point» lets a different question of B on that anchor be absorbed into a merge, so merge only what is
+really the same point. Keep the type the first asker gave. A merged question counts against the cap of each
 of its askers: never merge to get around the cap. `valor interrogation` refuses more than 10 questions of one
 auditor (`too_many_questions`) or more than 2 of type `dato` (`too_many_dato`), without the mandatory ones.
 If an auditor still has more than 10, dispatch that same auditor agent again with its folder, the
 questions it returned (as it wrote them, before any merging) and the cap left to it, and ask it which to
-keep; keep its thesis and merge again afterwards. A question you were told to record under an auditor
-stays, and takes one place of that auditor's cap. A mandatory question that ended «no lo sé», whose
+keep. It rereads its own `returned.json` and runs `valor audit-return` again with its thesis, the
+questions it keeps and all its mandatory questions; collect it again and copy the questions from the new
+file. Keep its thesis and merge again afterwards. A question you were told to record under an auditor is
+recorded with `"imposed": true`: it is in no return, so it is not compared with one, and it takes one place
+of that auditor's cap. (`imposed` does not launder a paraphrase: the original stays in the return, and
+the record would miss it.) A mandatory question that ended «no lo sé», whose
 judgement you then removed from the run, stays outside the cap. Never drop, merge or reword an auditor's
 question yourself to fit the cap.
 
 ## 3. Answer, one by one
 
-Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason"}`.
+Each answer is one round: `{"outcome", "answer", "evidence", "change", "positions", "verdict", "reason",
+"brief_sha256"}` (the last two come from the judge, in step 4).
 The outcome is one of four, never prose alone:
 
 - `sostenida`: backed by evidence the engine can check: `{"kind": "valor", "ref": "<id>", "year": "<FY>"}`
@@ -115,11 +141,18 @@ on another sentence of the paragraph, withdraws nothing); `valor interrogation` 
 
 ## 4. Judge, separately
 
-For each answer that is not `no_lo_se`, dispatch a **fresh** `value-judge` agent with the question, your
-answer and its evidence in the prompt, and the path of the judge's copy (`$SCRATCH/judge`, or the rebuilt one). When the evidence is a saved command output, paste the saved
-output (the text of its JSON file) into the prompt: the judge cannot read the working folder, so it
-would not see it. Nothing else: never the auditor's contrary thesis, never the path of the working folder or of an auditor's copy, never what you hope it
-rules. Keep its `verdict` (and `reason`) for the round. The judge runs on Sonnet: `"judge": {"model":
+For each answer that is not `no_lo_se`, build its brief with the engine, never by hand:
+`valor judge-brief "<note>" --question <id> --round <n> --copy "$J/judge"` (or the rebuilt copy). It writes
+`briefs/<id>-<n>.md` in the judge's copy and `evidence/judge-<id>-<n>.md` beside the record, from the record
+and the saved command outputs it names (their text is in the brief, because the judge cannot read the
+working folder), and prints `{"brief", "sha256"}`. It refuses a round that already has its verdict
+(`judge_brief_ruled`) and a copy that is not a judge's. Then dispatch a **fresh** `value-judge` agent
+with only two paths: the judge's copy and the brief inside it. The judge reads the brief from the file: no
+prompt is written by hand. Nothing else: never the auditor's contrary thesis, never the path of the working
+folder or of an auditor's copy, never what you hope it rules. Keep its `verdict` (and `reason`) for the
+round, and write the `sha256` the command printed as the round's `brief_sha256`, together with the
+verdict. If the answer changes after its judge ruled, `valor interrogation` answers `judge_brief_stale`:
+dispatch a new judge with a new brief. The judge runs on Sonnet: `"judge": {"model":
 "sonnet"}` in the record (`valor interrogation` answers `judge_model` if it is missing).
 
 - `respaldada`: the round stands.
@@ -127,7 +160,9 @@ rules. Keep its `verdict` (and `reason`) for the round. The judge runs on Sonnet
   judge rules again. If the second ruling is `no_respaldada` too, the engine makes the claim `no lo sé`:
   write its `withdrawn` text and move it to section 10. There is no third round.
 - `disputada`: the claim stays disputed with both positions (the engine keeps it so;
-  nobody, the judge included, turns it into «no lo sé»).
+  nobody, the judge included, turns it into «no lo sé»). When the judge rules `disputada` on an answer you
+  gave as `sostenida`, keep `"outcome": "sostenida"` and add `positions`: the engine already yields
+  `disputada`, and since `positions` is not in the brief of a `sostenida` answer, the brief stays valid.
 
 Never type the final outcome: the engine computes it from the rounds.
 
@@ -135,12 +170,15 @@ Never type the final outcome: the engine computes it from the rounds.
 
 Write `<note stem>.interrogation.json`:
 
-    {"format": "valor-interrogation/1", "audited_note_sha256": "<sha256 of the .audited.md>",
+    {"format": "valor-interrogation/2", "audited_note_sha256": "<sha256 of the .audited.md>",
      "judge": {"model": "sonnet"},
      "auditors": [{"id": "A", "model": "sonnet", "thesis": "..."}, {"id": "B", "model": "opus", ...},
                   {"id": "C", "model": "fable", ...}],
      "questions": [{"id": "q1", "askers": ["A"], "type": "juicio", "anchor": "...", "text": "...",
                     "mandatory": null, "sources": [], "withdrawn": null, "rounds": [...]}]}
+
+A question you were told to record carries `"imposed": true`. In a round, `brief_sha256` is the hash that
+`judge-brief` printed.
 
 `templates/interrogation.example.json` is a complete example. Then:
 

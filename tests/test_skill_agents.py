@@ -113,7 +113,7 @@ def test_the_guides_name_the_fields_the_engine_reads():
     guide = flat(SKILL / "references" / "interrogation.md")
     for word in ("audited_note_sha256", "askers", "mandatory", "withdrawn", "positions", "evidence",
                  "value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge",
-                 "mktemp -d", "$SCRATCH/judge", '"judge": {"model": "sonnet"}', "fixed by its id"):
+                 "mktemp -d", "$J/judge", '"judge": {"model": "sonnet"}', "fixed by its id"):
         assert word in guide, word
     review = flat(SKILL / "references" / "visual-review.md")
     for word in (REVIEW_FORMAT, "pdf_sha256", "contact_sheet_seen", '"seen"', '"defects"', '"fixed_in"',
@@ -136,9 +136,28 @@ def test_the_guide_keeps_the_rules_the_engine_enforces():
     assert f"reading 1 goes to {letters[turn_of('basis_reading', 1)]}, {readings}" in guide
     assert "There is no third round" in guide and "nobody, the judge included," in guide
     # the judge sees all the evidence it judges, and a copy that holds every source cited
-    assert "paste the saved output" in guide and "$SCRATCH/judge-2" in guide
+    # the judge reads a brief the engine built, from a file: nobody pastes a prompt by hand
+    assert "valor judge-brief" in guide and "no prompt is written by hand" in guide and "$J2/judge" in guide
+    assert "paste the saved output" not in guide and "brief_sha256" in guide and "judge_brief_stale" in guide
+    assert "keep `\"outcome\": \"sostenida\"` and add `positions`" in guide
     assert "also when you answered `sostenida` and the judge rules `disputada`" in guide
     assert "is a convention" in guide and "thesis_length" in guide
+
+
+def test_the_guide_has_the_analyst_copy_the_auditors_words_and_the_auditors_save_them():
+    guide = flat(SKILL / "references" / "interrogation.md")
+    for word in ("valor audit-collect", "evidence/auditor-A.json", "Copy, never reword",
+                 "question_not_returned", "returned_question_missing", "merged_asker_not_returned",
+                 "\"imposed\": true", "valor audit-return", "A=$(mktemp -d)", "J=$(mktemp -d)",
+                 "no copy is a sibling of another", "«same anchor, same point»",
+                 "cannot tell whether you wrote an auditor's `returned.json`"):
+        assert word in guide, word
+    for model in ("sonnet", "opus", "fable"):
+        body = " ".join(agent(f"value-auditor-{model}")[1].split())
+        assert "`valor audit-return`" in body and "valor audit-return --copy <your folder>" in body
+        assert "reread your own `returned.json`" in body and '"mandatory": {"kind"' in body
+    judge = " ".join(agent("value-judge")[1].split())
+    assert "briefs/<id>-<n>.md" in judge and "paste" not in judge
 
 
 def test_the_judge_has_one_task_and_josemi_decides_the_disputed():

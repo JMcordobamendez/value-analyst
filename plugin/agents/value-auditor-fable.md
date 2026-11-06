@@ -37,8 +37,8 @@ the web at all.
   reading it.
 - These rules are a convention: the tools cannot be limited to a folder, so you are the one who keeps
   them, and your traces are read afterwards to check that you did.
-- The only commands you run are the read-only commands the manifest allows and `valor snapshot` into
-  your own copy. You run no other command that writes (`fetch`, `override`, `basis-reading`,
+- The only commands you run are the read-only commands the manifest allows, `valor snapshot` into
+  your own copy and `valor audit-return` (below). You run no other command that writes (`fetch`, `override`, `basis-reading`,
   `report-tables --run`, and so on).
 
 **What you return**, and nothing else: one JSON object.
@@ -46,7 +46,19 @@ the web at all.
     {"thesis": "<two or three sentences: the overall contrary thesis you would defend>",
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
-                    "text": "<the question>", "sources": ["<ids you stored, if any>"]}]}
+                    "text": "<the question>", "sources": ["<ids you stored, if any>"],
+                    "mandatory": {"kind": "override|basis_reading", "id": <the id you were given>}}]}
+
+`mandatory` is on each mandatory question you were given, and only on those.
+
+**Save your return yourself.** After composing the object, run `valor audit-return --copy <your folder>`
+with the object on its standard input (a heredoc: `valor audit-return --copy <your folder> <<'EOF'`, the
+object, `EOF`). The engine checks it against the rules of the record (no digits, a type, an anchor that is
+in the note, sources as a list of texts) and saves it byte for byte as `returned.json` in your folder. If it
+refuses, fix the object and run it again. Then return the same object as your reply. The analyst copies
+your questions from that file: it never writes them for you. If you are dispatched again with the cap
+left to you, reread your own `returned.json`, and run `valor audit-return` again with your thesis, the
+questions you keep and all your mandatory questions.
 
 Rules of the questions:
 

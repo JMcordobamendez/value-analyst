@@ -11,6 +11,7 @@ import io
 import json
 import re
 import shutil
+import sys
 import tomllib
 from pathlib import Path
 
@@ -131,7 +132,7 @@ FINDING = re.compile(
     r"(?:\bFinding\(\s*\d+\s*,\s*|\bProblem\(\s*|\bproblem\(\s*|\bPdfFinding\(\s*|\bRefError\(\s*"
     r"|\.add\(\s*|\bRenderIssue\([^\"\n)]*?)\"([a-z][a-z0-9_]*)\"")
 RAISED = re.compile(r"\b(?:ReadingError|SnapshotError|AuditCopyError|PagesError|RecordError|PdfCheckError|"
-                    r"PdfError|AnalysisError|CliError)\(\s*\"([a-z][a-z0-9_]*)\"")
+                    r"PdfError|AnalysisError|VerbatimError|CliError)\(\s*\"([a-z][a-z0-9_]*)\"")
 # Codes given in a form the patterns above do not read (a table of rules, a tuple): a regex per group.
 OTHER_FORMS = {
     "check-note": [("notecheck.py", r'"([a-z_]+_not_allowed)"'), ("citations.py", r'"(citation_[a-z_]+)"')],
@@ -224,6 +225,13 @@ def ask(data: Path | None, *argv: str) -> tuple[int, dict]:
     return code, (json.loads(text) if text.lstrip().startswith("{") else {})
 
 
+def ask_with_stdin(data: bytes, *argv: str) -> tuple[int, dict]:
+    """``ask`` for a command that reads its standard input (``audit-return``)."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(data), encoding="utf-8"))
+        return ask(None, *argv)
+
+
 @pytest.fixture(scope="module")
 def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
     """Every command of the contract, run on a copy of the frozen Apple world, offline."""
@@ -288,6 +296,36 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
                        "audit-copy": ("audit-copy", note, run, "--out", str(root / "audit"))}.items():
         code, got[name] = ask(None, *argv)
         assert code == 0, (name, got[name])
+    # the auditor saves its words, the analyst collects them, the engine builds the brief of a judge
+    from delivery_support import ANCHOR
+    from interrogation_support import backed, question, record
+
+    code, got["audit-copy (with store)"] = ask(None, "audit-copy", note, run, "--out", str(root / "auditor"),
+                                               "--store", str(data / "valor.sqlite"))
+    assert code == 0, got["audit-copy (with store)"]
+    mine = json.dumps({"thesis": "Una tesis contraria, de dos frases. Sin cifras.", "questions": [
+        {"type": "juicio", "anchor": ANCHOR, "text": "¿Qué prueba esa frase?", "sources": []}]},
+        ensure_ascii=False).encode()
+    code, got["audit-return"] = ask_with_stdin(mine, "audit-return", "--copy", str(root / "auditor"))
+    assert code == 0, got["audit-return"]
+    code, got["audit-return (failed)"] = ask_with_stdin(
+        mine.replace(ANCHOR.encode(), b"una frase que la nota no tiene"), "audit-return", "--copy",
+        str(root / "auditor"))
+    assert code == 1
+    (root / "collect").mkdir()
+    code, got["audit-collect"] = ask(None, "audit-collect", str(root / "auditor" / "returned.json"),
+                                     "--auditor", "A", "--note", str(root / "collect" / "n.md"))
+    assert code == 0, got["audit-collect"]
+    (root / "brief").mkdir()
+    pending = backed("sostenida", None)
+    (root / "brief" / "n.interrogation.json").write_text(json.dumps(
+        record("x", [question("q1", ["A"], rounds=[pending])])), encoding="utf-8")
+    code, got["judge-brief"] = ask(None, "judge-brief", str(root / "brief" / "n.md"), "--question", "q1",
+                                   "--round", "1", "--copy", str(root / "audit"))
+    assert code == 0, got["judge-brief"]
+    code, got["judge-brief (failed)"] = ask(None, "judge-brief", str(root / "brief" / "n.md"), "--question",
+                                            "q1", "--round", "1", "--copy", str(root / "auditor"))
+    assert code == 1
     broken = root / "broken.md"  # an answer with findings, for the fields of a finding (its own run)
     shutil.copy(done.run, root / "broken.json")
     broken.write_text("{{valor-table:summary_figures}}\n\nUn número sin fuente: 12.345.\n", encoding="utf-8")

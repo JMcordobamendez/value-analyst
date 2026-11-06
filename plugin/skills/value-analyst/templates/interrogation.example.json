@@ -1,5 +1,5 @@
 {
-  "format": "valor-interrogation/1",
+  "format": "valor-interrogation/2",
   "audited_note_sha256": "<sha256 of the .audited.md>",
   "judge": {
     "model": "sonnet"
@@ -46,7 +46,8 @@
           "change": null,
           "positions": null,
           "verdict": "respaldada",
-          "reason": null
+          "reason": null,
+          "brief_sha256": "<sha256 of evidence/judge-q1-1.md>"
         }
       ]
     },
@@ -106,7 +107,8 @@
           "change": "Matizada la frase sobre la base de clientes.",
           "positions": null,
           "verdict": "respaldada",
-          "reason": null
+          "reason": null,
+          "brief_sha256": "<sha256 of evidence/judge-q1-1.md>"
         }
       ]
     },

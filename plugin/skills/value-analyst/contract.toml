@@ -91,9 +91,24 @@ reads = ["folder", "files", "read_only_commands"]
 errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_source_changed", "audit_copy_source_missing", "audit_copy_check_failed", "note_not_checked", "note_changed_since_check", "audit_copy_bad_id", "run_changed_since_check"]
 modules = ["auditcopy.py"]
 
+[commands.audit-return]
+reads = ["file", "sha256", "problems", "problems.code", "problems.where"]
+errors = ["audit_return_not_copy", "audit_return_judge_copy", "audit_return_unreadable", "audit_return_invalid", "io"]
+modules = ["auditreturn.py"]
+
+[commands.audit-collect]
+reads = ["auditor", "file", "sha256"]
+errors = ["audit_collect_auditor", "audit_collect_name", "audit_collect_symlink", "audit_collect_inside_analysis", "audit_collect_not_copy", "audit_collect_judge_copy", "audit_collect_unreadable", "audit_collect_invalid", "io"]
+modules = ["auditcollect.py"]
+
+[commands.judge-brief]
+reads = ["brief", "sha256"]
+errors = ["judge_brief_not_judge_copy", "judge_brief_ruled", "judge_brief_qid", "judge_brief_question", "judge_brief_round", "judge_brief_withdrawn", "judge_brief_record", "judge_brief_output", "interrogation_missing", "interrogation_record", "interrogation_old_format", "io"]
+modules = ["judgebrief.py", "interrogation.py"]
+
 [commands.interrogation]
 reads = ["ok", "tables", "questions", "outcomes", "verdicts", "next", "problems", "problems.code", "problems.where"]
-errors = ["interrogation_invalid", "interrogation_missing", "interrogation_record", "io"]
+errors = ["interrogation_invalid", "interrogation_missing", "interrogation_record", "interrogation_old_format", "io"]
 modules = ["interrogation.py"]
 
 [commands.render-pdf]
@@ -128,8 +143,8 @@ modules = ["notecheck.py", "judgements.py", "citations.py"]
 codes = ["uncited_number", "anchor_signed", "anchor_unknown", "table_changed", "table_required", "anchor_wrong_year", "anchor_wrong_line", "unrendered_reference", "citation_quote_not_found", "citation_quote_elsewhere", "quote_without_citation", "judgement_malformed", "judgement_weak", "judgement_company_only", "judgement_d_alone", "judgement_without_source", "opinion_as_fact", "promise_without_result", "lynch_without_figures", "voice_sample", "voice_one_site", "judgement_stale_source", "anchor_malformed", "anchor_shape", "bidi_control", "citation_locator_unsupported", "citation_malformed", "citation_page_missing", "citation_pieces_far_apart", "citation_quote_too_short", "citation_section_missing", "citation_text_changed", "citation_text_missing", "comment_nested", "comment_unterminated", "duplicate_table", "entity_not_allowed", "external_malformed", "external_not_printed", "external_without_url", "image_not_allowed", "judgement_unknown", "judgement_unknown_source", "list_numbering", "markup_unplaced", "table_unknown", "table_unterminated", "number_in_words"]
 
 [findings.interrogation]
-modules = ["interrogation.py"]
-codes = ["record_shape", "too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "auditors_count", "auditor_models", "evidence_not_backed", "evidence_missing", "second_round_missing", "second_round_not_allowed", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "change_missing", "override_not_removed", "basis_reading_not_removed", "section_10_missing", "audited_note_missing", "audited_note_changed", "auditor_id", "mandatory_duplicate", "mandatory_question_stale", "mandatory_unknown", "outcome_unknown", "positions_missing", "question_askers", "question_id", "question_sources", "question_text", "question_type", "questions", "reason_missing", "round", "rounds_missing", "thesis_length", "too_many_rounds", "verdict_missing", "verdict_not_allowed", "withdrawn_missing"]
+modules = ["interrogation.py", "verbatim.py"]
+codes = ["question_not_returned", "merged_asker_not_returned", "returned_question_missing", "auditor_return_missing", "auditor_return_invalid", "imposed_mandatory", "evidence_path", "judge_brief_missing", "judge_brief_hash", "judge_brief_stale", "record_shape", "too_many_questions", "too_many_dato", "mandatory_missing", "mandatory_asker", "digits_in_text", "anchor_not_in_note", "anchor_too_short", "judge_model", "auditors_count", "auditor_models", "evidence_not_backed", "evidence_missing", "second_round_missing", "second_round_not_allowed", "withdrawn_not_in_section_10", "withdrawn_still_in_note", "correction_not_made", "change_missing", "override_not_removed", "basis_reading_not_removed", "section_10_missing", "audited_note_missing", "audited_note_changed", "auditor_id", "mandatory_duplicate", "mandatory_question_stale", "mandatory_unknown", "outcome_unknown", "positions_missing", "question_askers", "question_id", "question_sources", "question_text", "question_type", "questions", "reason_missing", "round", "rounds_missing", "thesis_length", "too_many_rounds", "verdict_missing", "verdict_not_allowed", "withdrawn_missing"]
 
 [findings.check-pdf]
 modules = ["pdfcheck.py"]
@@ -144,7 +159,7 @@ codes = ["section_missing", "section_order", "table_missing", "judgement_missing
 # manifest of a copy), reasons and statuses of the engine. The judgement keys and values, the outcomes and
 # rulings, the Lynch categories and the names of the tables are read from the engine itself.
 [vocabulary]
-record = ["audited_note_sha256", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
+record = ["audited_note_sha256", "brief_sha256", "type", "text", "imposed", "judge.model", "askers", "anchor", "mandatory", "withdrawn", "positions", "evidence", "sources", "fixed_in", "contact_sheet_seen", "pdf_sha256"]
 run = ["documents.id", "documents.kind", "documents.filed", "documents.text_path", "judgements.overrides", "judgements.basis_readings", "judgements.overrides.company", "read_only_commands"]
 engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message", "error", "code", "where", "note_only", "narrower_than", "not_indexed"]
 # Words the files of the skill put in code that are not a field or a code of the engine (a one-word span
