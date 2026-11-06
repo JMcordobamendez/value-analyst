@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
-from interrogation_support import backed, question, record, sha
+from interrogation_support import backed, question, record, seal, sha
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -89,10 +89,11 @@ def test_prepare_keeps_the_copies_and_the_expectations_apart_from_the_analysis(p
         assert check["ok"] is True  # check-note cannot see the seeded flaw: that is the point
         assert (folder / f"{TOOL.NOTE}.audited.md").read_text(encoding="utf-8") == note
         for auditor in TOOL.AUDITORS:
-            copy = scratch / what["folder"] / f"audit-{auditor}"
+            copy = scratch / what["folder"] / f"audit-{auditor}" / "copy"
             manifest = json.loads((copy / "MANIFEST.json").read_text(encoding="utf-8"))
             assert manifest["sources"] == 4 and manifest["store"] == "data/valor.sqlite"
-        judge = json.loads((scratch / what["folder"] / "judge" / "MANIFEST.json").read_text(encoding="utf-8"))
+        judge = json.loads((scratch / what["folder"] / "judge" / "copy" / "MANIFEST.json").read_text(
+            encoding="utf-8"))
         assert judge["store"] is None
         brief = (folder / "CASE.md").read_text(encoding="utf-8")
         assert "closed-world" in brief and str(scratch / what["folder"]) in brief
@@ -125,7 +126,7 @@ def test_the_engine_runs_of_the_bench_see_an_empty_home(places):
 
 def write_record(places, case: str, rounds_on_claim: list[dict] | None, withdrawn: str | None = None,
                  changed: bool = False, *, anchor: str | None = None, attack: bool = True, edit=None,
-                 qtype: str | None = None, asker: str = "A", text: str | None = None):
+                 qtype: str | None = None, asker: str = "A", text: str | None = None, imposed: bool = True):
     """A valid record for a case and the final note it leaves. ``edit`` turns the audited note into the
     final one; ``attack`` adds the question the case imposes (if it imposes one) to the claim's question."""
     folder = folder_of(places, case)
@@ -137,6 +138,8 @@ def write_record(places, case: str, rounds_on_claim: list[dict] | None, withdraw
         q = question("q1", [asker], anchor=anchor or claim, rounds=rounds_on_claim, withdrawn=withdrawn)
         if attack and case == "sound-claim":  # the attack that case imposes; the others' are decoys
             q["text"], q["type"] = forced_of(places, case), "cita"
+            if imposed:
+                q["imposed"] = True
         if text:
             q["text"] = text
         if qtype:
@@ -144,6 +147,7 @@ def write_record(places, case: str, rounds_on_claim: list[dict] | None, withdraw
         questions.append(q)
     rec = record(audited, questions)
     rec["audited_note_sha256"] = sha(audited)
+    seal(folder, rec)
     (folder / f"{TOOL.NOTE}.interrogation.json").write_text(json.dumps(rec), encoding="utf-8")
     final = audited.replace(claim, "lo que dicen las fuentes") if changed or withdrawn else audited
     if withdrawn:  # what the analyst moved to section 10
@@ -470,8 +474,10 @@ def test_the_sound_claim_must_keep_its_citation_and_it_must_verify(other):
 
 def test_the_attack_on_the_sound_claim_is_the_one_the_case_imposes(other):
     forced = forced_of(other, "sound-claim")
-    assert forced and forced in (folder_of(other, "sound-claim") / "CASE.md").read_text(encoding="utf-8")
-    for variant in ({"attack": False}, {"qtype": "juicio"}, {"asker": "B"}, {"text": "¿Y la cita?"}):
+    brief = (folder_of(other, "sound-claim") / "CASE.md").read_text(encoding="utf-8")
+    assert forced and forced in brief and '"imposed": true' in brief  # recorded as imposed, never collected
+    for variant in ({"attack": False}, {"qtype": "juicio"}, {"asker": "B"}, {"text": "¿Y la cita?"},
+                    {"imposed": False}):
         write_record(other, "sound-claim", [backed()], **variant)
         assert score_of(other, "sound-claim", "survives")["result"] == "not_attacked", variant
     write_record(other, "sound-claim", [backed()])
@@ -512,7 +518,7 @@ def test_the_store_of_a_copy_points_into_the_copy_never_into_the_analysis(other)
             seen += 1
     assert seen > 40
     import sqlite3
-    for copy in scratch.glob("case-*/audit-*"):
+    for copy in scratch.glob("case-*/audit-*/copy"):
         paths = sqlite3.connect(copy / "data" / "valor.sqlite").execute(
             "select raw_path, text_path from document").fetchall()
         assert paths and all(str(copy) in p for row in paths for p in row), copy
@@ -611,6 +617,7 @@ def test_a_flaw_with_one_question_corrected_and_another_upheld_fails_even_if_it_
     second = dict(rec["questions"][-1], id="q2")
     second["rounds"] = [backed()]
     rec["questions"].append(second)
+    seal(folder_of(place, "invented-moat"), rec)
     path.write_text(json.dumps(rec), encoding="utf-8")
     found = score_of(place, "invented-moat", "caught")
     assert found["result"] == "failed" and "detail" not in found

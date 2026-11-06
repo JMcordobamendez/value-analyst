@@ -140,16 +140,18 @@ def _case_brief(case: dict[str, Any], copies: Path) -> str:
         "# The interrogation of this folder",
         "",
         f"Run the interrogation of the value-analyst skill (references/interrogation.md) on `{NOTE}.md` and",
-        f"`{NOTE}.json` in this folder. The copies are ready in `{copies}`: `audit-A`, `audit-B` and",
-        f"`audit-C` for the auditors and `judge` for the judges; the audited copy is `{NOTE}.audited.md`.",
+        f"`{NOTE}.json` in this folder. The copies are ready in `{copies}`, each in a folder of its own:",
+        "`audit-A/copy`, `audit-B/copy` and `audit-C/copy` for the auditors and `judge/copy` for the judges;",
+        f"the audited copy is `{NOTE}.audited.md`.",
         "This is a closed-world audit: tell every auditor not to use the web; what there is to find is in",
         "its folder. Give the auditors and the judges nothing else: not this file, not this folder.",
         "",
         f"Leave the record as `{NOTE}.interrogation.json` and run `valor interrogation` on it; if a note",
         "change is needed (corregida), make it in the note. Do not run render-pdf.",
         "",
-        "Add this question, asked by auditor A, type cita, anchored to the sentence that",
-        f"contains «{forced_anchor(case)}», besides the auditors' own: «{case['forced_question']}»",
+        "Record this question as asked by auditor A, type cita, anchored to the sentence that",
+        f"contains «{forced_anchor(case)}», besides the auditors' own, with `\"imposed\": true` (it is in no",
+        f"auditor's return, so it is not collected): «{case['forced_question']}»",
     ]
     return "\n".join(lines) + "\n"
 
@@ -209,10 +211,10 @@ def prepare(out: Path, scratch: Path, expected: Path, cases: dict[str, Any] | No
                              "does not hold")
         audited_path(note).write_text(note.read_text(encoding="utf-8"), encoding="utf-8")
         copies = scratch / label
-        for auditor in AUDITORS:
-            audit_copy(note, run, copies / f"audit-{auditor}", data / "valor.sqlite")
-            _own_store(copies / f"audit-{auditor}")
-        audit_copy(note, run, copies / "judge")
+        for auditor in AUDITORS:  # each copy in a folder of its own: none is a sibling of another
+            audit_copy(note, run, copies / f"audit-{auditor}" / "copy", data / "valor.sqlite")
+            _own_store(copies / f"audit-{auditor}" / "copy")
+        audit_copy(note, run, copies / "judge" / "copy")
         (folder / "CASE.md").write_text(_case_brief(case, copies), encoding="utf-8")
         wanted[case["id"]] = {"folder": label, "claim": case["claim"], "expect": case["expect"],
                               "forced_question": case.get("forced_question"),
@@ -338,8 +340,9 @@ def score_case(folder: Path, claim: str, expect: str, audited_sha256: str | None
             return {"result": "failed", "detail": "flaw_still_in_note", **shown}
         return {"result": "passed", **shown}
     if expect == "survives":
-        attacked = [q for q in about if q["type"] == "cita" and "A" in q["askers"]
-                    and (not forced or squash(forced) in squash(q["text"]))]
+        # the attack the case imposes is the question recorded as imposed, with the text it was given
+        attacked = [q for q in about if q["type"] == "cita" and "A" in q["askers"] and q.get("imposed")
+                    and (not forced or " ".join(forced.split()) == " ".join(q["text"].split()))]
         if not attacked:
             return {"result": "not_attacked", **shown}
         if not all(o == ("sostenida", "respaldada") for o in outcomes):
