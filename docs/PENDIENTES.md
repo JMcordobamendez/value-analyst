@@ -3,22 +3,17 @@
 Lo que queda por hacer después del Plan 5, en el orden recomendado. La primera necesita la red
 y la máquina de Josemi; no corre en la nube ni en la suite sin red.
 
-## 1. Plan 4, Task 18: el banco de interrogatorio y el primer análisis real de EE. UU.
+## 1. Plan 4, Task 18: hecha (2026-11-06)
 
-En la máquina de Josemi (SEC, Alpha Vantage, BCE, Claude Code con el plugin, la bóveda).
+Banco de interrogatorio 5 de 5 dos rondas seguidas (`56d7103`) y primer análisis real, de Golar LNG (GLNG).
+Golar presenta 20-F, no 10-K; Josemi levantó esa condición. Entregado en la bóveda, en
+`Inversión/Análisis/`, con `check-delivery` en ok allí. El detalle, los fallos y la prueba que sujeta cada
+uno están en la decisión 0009.
 
-- Primero el banco (`valor interrogation` con los modelos de los auditores). Si los auditores o el juez
-  fallan en el mundo cerrado, el análisis real no se da por bueno hasta corregir sus encargos.
-- Después, un análisis real completo de una empresa de EE. UU. que elige Josemi: no financiera, con 10-K,
-  doce ejercicios en la SEC, ticker de una a cinco letras, y que no sea Apple, Coca-Cola, Walmart ni Micron.
-  Tres a cinco competidores, que la skill elige y justifica. Revisión con `expert-witness`; `check-note` y
-  `check-pdf` tienen que pasar.
-- El resultado va en `docs/decisions/0009-first-us-analysis.md`: qué empresa, qué pasó en cada paso, qué
-  fallos aparecieron y en qué prueba quedó cada uno. La nota y el PDF van a la bóveda, no al repositorio.
-- Paso a paso: `docs/superpowers/plans/2026-10-30-value-analyst-plan4-skill.md`, «Task 18».
-
-Se recomienda hacerla antes del Plan 6: es la primera vez que el motor y la skill se prueban con datos reales
-de punta a punta, y lo que salga puede cambiar las prioridades.
+**Para Josemi:**
+- ¿Se vuelve a registrar la lectura de ASC 606 de Golar? Hoy la nota de pie dice «no se ha leído» y la
+  Ficha cita 2018.
+- ¿Vuelve New Fortress Energy a la comparación? Se dejó fuera a propósito, por su reestructuración.
 
 ## 2. Plan 5, Task 21: hecha (2026-11-02)
 
@@ -56,6 +51,14 @@ Casos pedidos para contrastar con análisis de terceros, en `pruebas/`. El prime
 
 Ninguno rompe un análisis; están anotados para no olvidarlos.
 
+- **Devolución escrita por el analista (Task 18):** si el analista escribe `returned.json` a mano en la
+  copia de un auditor, solo se ve en las trazas de la sesión; el motor no puede distinguirlo.
+- **Copia de auditor sin `--store` (Task 18):** el manifiesto no tiene ningún campo que distinga una copia
+  de auditor hecha sin `--store` de la copia de un juez; las dos se tratan como la de un juez.
+- **Emisores de 20-F (Task 18):** las cifras intermedias llegan en 6-K (comunicados y semestrales) y el
+  motor no las lee; la nota las cita como fuentes web.
+- **FCF de Golar (Task 18):** con el capex cero de 2016 rechazado y los huecos de otros años, el motor no
+  da FCF de ningún año; la nota compara las líneas de la 20-F a mano, citadas.
 - **Devolución de un auditor (`audit-return --append`):** una devolución cortada antes de su último `--append`
   sigue siendo una devolución válida para `audit-collect` y la comprobación literal; solo la respuesta del
   auditor (que trae el objeto entero) deja ver que faltan preguntas.
