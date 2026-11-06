@@ -386,6 +386,8 @@ def paged(name: str, caption: str, header: Sequence[str], rows: Sequence[Row],
     named ``<name>_1``, ``<name>_2``... ``budget`` is the lines a part may take: a table printed on
     other pages than the landscape ones gives its own."""
 
+    if len(row_extra) > len(rows):
+        raise ValueError(f"row_extra has lines for {len(row_extra)} rows and the table has {len(rows)}")
     own = [list(lines) for lines in row_extra] + [[] for _ in range(len(rows) - len(row_extra))]
 
     def render(part: Sequence[int], label: str, text: str) -> str:  # a part is the indexes of its rows

@@ -2,6 +2,7 @@
 
 import re
 
+import pytest
 from test_report import cell, full_analysis, graham_stub, latest_stub
 
 from valor.report import (
@@ -155,6 +156,11 @@ def test_a_table_is_cut_at_the_budget_it_is_given_not_at_the_default_one():
     out = paged("t", "Cuenta (M)", HEADER, rows, budget=30)
     assert len(out) == 2 and all(block_lines(b) <= 30 for b in out.values())
     assert max(block_lines(b) for b in out.values()) > BLOCK_BUDGET - 20  # parts as full as the budget lets
+
+
+def test_lines_for_more_rows_than_the_table_has_are_an_error_not_dropped():
+    with pytest.raises(ValueError, match="row_extra"):
+        paged("t", "Cuenta (M)", HEADER, [plain("r0")], row_extra=[["a"], ["b"]])
 
 
 def test_the_name_of_a_part_has_the_table_it_belongs_to_for_its_base():

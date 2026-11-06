@@ -230,6 +230,13 @@ def test_the_parts_of_the_interrogation_are_as_long_as_its_own_budget_not_the_la
     assert max(sizes) > BLOCK_BUDGET  # a part uses the room a portrait page has
 
 
+def test_a_record_without_questions_still_prints_the_theses_and_the_judge():
+    rec = record(questions=[])
+    (block,) = interrogation_tables(rec, {}).values()
+    assert all(f"- Tesis contraria de {a['id']} " in block for a in rec["auditors"])
+    assert "- Juez: sonnet" in block
+
+
 def test_the_theses_and_the_judge_close_only_the_first_part_of_a_paged_interrogation():
     rec = record(questions=long_questions())
     tables = interrogation_tables(rec, finals_of(rec))
