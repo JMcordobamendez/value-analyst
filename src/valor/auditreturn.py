@@ -7,7 +7,10 @@ rules as one return. The same rules decide ``valor audit-collect`` and the check
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -76,7 +79,8 @@ def return_problems(ret: Any, note: str) -> list[Problem]:
             out.append(Problem("question_sources", where, "sources is a list of the ids you stored"))
         item = q.get("mandatory")
         if item is not None and not (
-                isinstance(item, dict) and item.get("kind") in MANDATORY_KINDS and set(item) == {"kind", "id"}
+                isinstance(item, dict) and isinstance(item.get("kind"), str)
+                and item["kind"] in MANDATORY_KINDS and set(item) == {"kind", "id"}
                 and isinstance(item.get("id"), int) and not isinstance(item["id"], bool)):
             out.append(Problem("mandatory_unknown", where, "mandatory is {\"kind\": \"override\" or "
                                                            "\"basis_reading\", \"id\": a whole number}"))
@@ -97,7 +101,8 @@ def _cap_problems(questions: list[Any]) -> list[Problem]:
     seen: set[tuple[Any, Any]] = set()
     for n, q in enumerate(questions, start=1):
         item = q.get("mandatory") if isinstance(q, dict) else None
-        if isinstance(item, dict) and item.get("kind") in MANDATORY_KINDS and isinstance(item.get("id"), int):
+        if (isinstance(item, dict) and isinstance(item.get("kind"), str) and item["kind"] in MANDATORY_KINDS
+                and isinstance(item.get("id"), int)):
             if (key := (item["kind"], item["id"])) in seen:
                 out.append(Problem("mandatory_duplicate", f"questions[{n}]",
                                    f"the {key[0]} {key[1]} has more than one question"))
@@ -142,30 +147,57 @@ def auditor_copy(folder: Path, not_copy: str, judge_copy: str) -> tuple[dict[str
     return manifest, _copy_note(folder, manifest, not_copy)
 
 
+LOCK = ".returned.lock"  # beside returned.json; nothing but this module opens it
+
+
+@contextlib.contextmanager
+def _locked(folder: Path) -> Iterator[None]:
+    """One writer of ``returned.json`` at a time: two commands of one auditor that run together would
+    otherwise both read the same file and the second write would drop the questions of the first."""
+    with open(folder / LOCK, "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+def _canonical(ret: dict[str, Any]) -> bytes:
+    """Sorted keys, no layout, UTF-8; ASCII escapes only when a text holds a lone surrogate (no UTF-8 file
+    can hold it, and it must come back as the auditor sent it)."""
+    try:
+        return json.dumps(ret, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(ret, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
 def _refuse(exc: ReturnError) -> VerbatimError:
     code = "audit_return_unreadable" if exc.kind == "unreadable" else "audit_return_invalid"
     return VerbatimError(code, str(exc), problems=exc.problems)
 
 
-def audit_return(folder: Path, data: bytes) -> dict[str, str]:
+def audit_return(folder: Path, data: bytes) -> dict[str, str | int]:
     """Save the auditor's return as ``folder/returned.json``, byte for byte, if it keeps the rules. A
     return that is refused leaves the earlier one untouched."""
     _, note = auditor_copy(folder, "audit_return_not_copy", "audit_return_judge_copy")
     try:
-        parse_return(data, note)
+        ret = parse_return(data, note)
     except ReturnError as exc:
         raise _refuse(exc) from None
     target = folder / RETURNED
-    write_bytes(target, data)
-    return {"file": str(target), "sha256": sha256_bytes(data)}
+    with _locked(folder):
+        write_bytes(target, data)
+    return {"file": str(target), "sha256": sha256_bytes(data), "questions": len(ret["questions"])}
 
 
-def append_return(folder: Path, data: bytes) -> dict[str, str]:
+def append_return(folder: Path, data: bytes) -> dict[str, str | int]:
     """Add the questions in ``data`` (``{"questions": [...]}``) after those of ``folder/returned.json``, if
     the merged return keeps every rule of one return. The merged file is canonical JSON; a refused append
     leaves the earlier file untouched."""
     _, note = auditor_copy(folder, "audit_return_not_copy", "audit_return_judge_copy")
     target = folder / RETURNED
+    with _locked(folder):
+        return _append_locked(target, data, note)
+
+
+def _append_locked(target: Path, data: bytes, note: str) -> dict[str, str | int]:
     try:
         earlier = target.read_bytes()
     except FileNotFoundError:
@@ -183,9 +215,9 @@ def append_return(folder: Path, data: bytes) -> dict[str, str]:
             shape = "an append is {\"questions\": [...]} and nothing else"
             raise ReturnError("invalid", shape, [Problem("return_shape", "return", shape).as_dict()])
         merged = {**kept, "questions": [*kept["questions"], *more["questions"]]}
-        out = json.dumps(merged, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        out = _canonical(merged)
         parse_return(out, note)
     except ReturnError as exc:
         raise _refuse(exc) from None
     write_bytes(target, out)
-    return {"file": str(target), "sha256": sha256_bytes(out)}
+    return {"file": str(target), "sha256": sha256_bytes(out), "questions": len(merged["questions"])}

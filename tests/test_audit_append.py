@@ -6,6 +6,7 @@ import pytest
 from interrogation_support import AUDITED, fake_copy, question, record, seal
 from test_verbatim_commands import ANCHOR, ENV, RETURN, raw, run_return, stdin
 
+from valor.auditreturn import LOCK
 from valor.cli import main
 from valor.interrogation import record_path
 from valor.verbatim import check_verbatim
@@ -47,15 +48,17 @@ def test_append_adds_the_questions_in_order_and_keeps_every_string(tmp_path, mon
     assert got == {"thesis": RETURN["thesis"], "questions": first + more + last}
     assert list(got["questions"][0]) == ["anchor", "sources", "text", "type"]  # canonical
     data = (folder / "returned.json").read_bytes()
-    assert out["sha256"] == __import__("hashlib").sha256(data).hexdigest()
-    assert [p.name for p in folder.iterdir() if p.name.endswith(".tmp") or p.name.startswith(".")] == []
+    assert out["sha256"] == __import__("hashlib").sha256(data).hexdigest() and out["questions"] == 4
+    assert [p.name for p in folder.iterdir() if p.name.endswith(".tmp") or p.name.startswith(".")] == [LOCK]
 
 
-def test_append_keeps_a_text_no_utf8_file_could_hold_and_writes_plain_ascii(tmp_path, monkeypatch, capsys):
-    lone = q(1, text="¿Qué prueba sostiene el punto \ud800 y el punto ñ?")
+def test_append_writes_readable_utf8_and_escapes_only_what_utf8_cannot_hold(tmp_path, monkeypatch, capsys):
     folder = started(tmp_path, monkeypatch, capsys, [q(0)])
+    assert run_append(monkeypatch, capsys, folder, {"questions": [q(1)]})[0] == 0
+    assert "«ñ»" in (folder / "returned.json").read_text(encoding="utf-8")
+    lone = q(2, text="¿Qué prueba sostiene el punto \ud800 y el punto ñ?")
     code, _ = run_append(monkeypatch, capsys, folder, '{"questions": [' + json.dumps(lone) + "]}")
-    assert code == 0 and saved(folder)["questions"][1] == lone
+    assert code == 0 and saved(folder)["questions"][2] == lone and saved(folder)["questions"][1] == q(1)
     assert (folder / "returned.json").read_bytes().isascii()
 
 
@@ -191,3 +194,45 @@ def test_audit_collect_and_the_verbatim_check_take_a_merged_return(tmp_path, mon
     rec["questions"][1]["text"] += " (reworded)"
     assert {"question_not_returned", "returned_question_missing"} <= {
         p.code for p in check_verbatim(rec, work, AUDITED)}
+
+
+def test_a_save_says_how_many_questions_the_file_holds(tmp_path, monkeypatch, capsys):
+    folder = fake_copy(tmp_path / "audit-A")
+    code, out = run_return(monkeypatch, capsys, folder, raw({**RETURN, "questions": [q(0), q(1)]}))
+    assert code == 0 and out["questions"] == 2
+
+
+@pytest.mark.parametrize("kind", [["override"], {"a": 1}, 3, None])
+def test_an_odd_mandatory_kind_is_a_problem_not_a_crash(tmp_path, monkeypatch, capsys, kind):
+    folder = fake_copy(tmp_path / "audit-A")
+    bad = raw({**RETURN, "questions": [q(0, mandatory={"kind": kind, "id": 1})]})
+    code, out = run_return(monkeypatch, capsys, folder, bad)
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["mandatory_unknown"]
+    first = raw({**RETURN, "questions": [q(0)]})
+    run_return(monkeypatch, capsys, folder, first)
+    odd = q(1, mandatory={"kind": kind, "id": 1})
+    code, out = run_append(monkeypatch, capsys, folder, {"questions": [odd]})
+    assert code == 1 and [p["code"] for p in out["problems"]] == ["mandatory_unknown"]
+
+
+def test_appends_that_run_together_lose_no_question(tmp_path):
+    """Real processes, started together: each reads, merges and writes under the lock of the copy."""
+    import subprocess
+    import sys
+    import time
+
+    folder = fake_copy(tmp_path / "audit-A")
+    (folder / "returned.json").write_text(json.dumps({**RETURN, "questions": [q(0)]}), encoding="utf-8")
+    go = time.time() + 1.5
+    code = ("import sys, time; from valor.cli import main; "
+            f"time.sleep(max(0, {go} - time.time())); "
+            "sys.exit(main(['audit-return', '--copy', sys.argv[1], '--append'], env={'VALOR_OFFLINE': '1'}))")
+    procs = [subprocess.Popen([sys.executable, "-c", code, str(folder)], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE) for _ in range(6)]
+    for n, proc in enumerate(procs, start=1):
+        proc.stdin.write(json.dumps({"questions": [q(n)]}).encode())
+        proc.stdin.close()
+    outs = [(proc.wait(timeout=60), json.loads(proc.stdout.read())) for proc in procs]
+    assert [c for c, _ in outs] == [0] * 6
+    assert sorted(o["questions"] for _, o in outs) == [2, 3, 4, 5, 6, 7]
+    assert sorted(x["text"] for x in saved(folder)["questions"]) == sorted(q(n)["text"] for n in range(7))

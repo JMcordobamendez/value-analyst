@@ -63,16 +63,20 @@ checks it against the rules of the record (no digits, a type, an anchor that is 
 a list of texts, the cap of 10 questions and 2 of type `dato`) and saves it as `returned.json` in your
 folder. If it refuses, fix the object and run it again.
 
-Keep every command under 4,000 characters: the permission check refuses a longer one as too complex. When
-the object is longer, save the thesis and the first questions with `valor audit-return --copy <your
-folder>`, then add the rest with `echo '{"questions": [...]}' | valor audit-return --copy <your folder>
---append`, in as many commands as you need. An append adds your questions after those already saved and
-checks the whole return again; if it refuses, nothing changes, so fix it and run it again. Do not append a
-question twice. Then return the same object as your reply. The analyst copies
-your questions from that file: it never writes them for you. If you are dispatched again with the cap
-left to you, reread your own `returned.json`, and save again, **without `--append`**, with your thesis, the
-questions you keep and all your mandatory questions (that replaces the earlier return; use `--append`
-again only for the commands after the first).
+Keep every command under 4,000 characters: the permission check refuses a longer one as too complex
+(about four questions per command is safe). When the object is longer, save the thesis and the first
+questions with `valor audit-return --copy <your folder>`, then add the rest with `echo '{"questions":
+[...]}' | valor audit-return --copy <your folder> --append`, in as many commands as you need. An append
+adds your questions after those already saved and checks the whole return again. Run these commands one
+after another, never in parallel, and read the `questions` count each one answers: it is how many questions
+`returned.json` holds now, and it must be what you have sent so far. Do not append a question twice. If an
+append is refused, nothing changes: fix that part and append it again. Only if the questions already saved
+are wrong, start again without `--append`. Your return is complete only after the last append has
+succeeded. Then reply with the whole object (the thesis and every question, as one JSON object), not with
+the last command. The analyst copies your questions from `returned.json`: it never writes them for you. If
+you are dispatched again with the cap left to you, reread your own `returned.json`, and save again,
+**without `--append`**, with your thesis, the questions you keep and all your mandatory questions (that
+replaces the earlier return; use `--append` again only for the commands after the first).
 
 Rules of the questions:
 

@@ -169,6 +169,10 @@ def test_each_auditor_saves_a_long_return_in_several_short_commands():
         assert "under 4,000 characters" in body, model
         assert "valor audit-return --copy <your folder> --append" in body, model
         assert "**without `--append`**" in body, model
+        for phrase in ("one after another, never in parallel", "`questions` count",
+                       "about four questions per command", "fix that part and append it again",
+                       "complete only after the last append", "reply with the whole object"):
+            assert phrase in body, (model, phrase)
     guide = flat(SKILL / "references" / "interrogation.md")
     assert "`--append`" in guide and "without `--append`" in guide
 

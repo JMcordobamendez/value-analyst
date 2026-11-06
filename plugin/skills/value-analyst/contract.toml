@@ -100,7 +100,7 @@ errors = ["audit_copy_not_empty", "audit_copy_inside_analysis", "audit_copy_sour
 modules = ["auditcopy.py"]
 
 [commands.audit-return]
-reads = ["file", "sha256", "problems", "problems.code", "problems.where"]
+reads = ["file", "sha256", "questions", "problems", "problems.code", "problems.where"]
 errors = ["audit_return_not_copy", "audit_return_judge_copy", "audit_return_unreadable", "audit_return_invalid", "audit_return_no_earlier", "io"]
 modules = ["auditreturn.py"]
 

@@ -10,6 +10,7 @@ import sys
 import pytest
 from interrogation_support import AUDITED, backed, fake_copy, question, record, seal, sha
 
+from valor.auditreturn import LOCK
 from valor.cli import main
 from valor.interrogation import record_path
 
@@ -44,8 +45,8 @@ def test_audit_return_writes_the_input_byte_for_byte_and_says_its_hash(tmp_path,
     data = raw()
     code, out = run_return(monkeypatch, capsys, folder, data)
     assert code == 0 and (folder / "returned.json").read_bytes() == data
-    assert out == {"file": str(folder / "returned.json"), "sha256": sha(data.decode("utf-8"))}
-    assert [p.name for p in folder.iterdir() if p.name.endswith(".tmp") or p.name.startswith(".")] == []
+    assert out == {"file": str(folder / "returned.json"), "sha256": sha(data.decode("utf-8")), "questions": 1}
+    assert [p.name for p in folder.iterdir() if p.name.endswith(".tmp") or p.name.startswith(".")] == [LOCK]
 
 
 def test_audit_return_overwrites_the_earlier_return(tmp_path, monkeypatch, capsys):
@@ -131,7 +132,7 @@ def test_audit_return_is_atomic(tmp_path, monkeypatch, capsys):
     assert main(["audit-return", "--copy", str(folder)], env=ENV) == 1
     capsys.readouterr()
     assert (folder / "returned.json").read_bytes() == kept
-    assert sorted(p.name for p in folder.iterdir()) == ["MANIFEST.json", "note.md", "returned.json"]
+    assert sorted(p.name for p in folder.iterdir()) == [LOCK, "MANIFEST.json", "note.md", "returned.json"]
 
 
 def test_audit_return_works_on_a_copy_made_by_audit_copy(aapl_world, tmp_path, capsys, monkeypatch):

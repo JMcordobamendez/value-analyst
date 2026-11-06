@@ -56,6 +56,9 @@ Casos pedidos para contrastar con análisis de terceros, en `pruebas/`. El prime
 
 Ninguno rompe un análisis; están anotados para no olvidarlos.
 
+- **Devolución de un auditor (`audit-return --append`):** una devolución cortada antes de su último `--append`
+  sigue siendo una devolución válida para `audit-collect` y la comprobación literal; solo la respuesta del
+  auditor (que trae el objeto entero) deja ver que faltan preguntas.
 - **Captura (Plan 5, Task 17):** si la restauración falla dos veces seguidas, se puede perder la captura
   anterior (git la conserva). Un SIGKILL deja la carpeta `.capture-*` (ver arriba).
 - **Documentos ESEF (Task 11):** un XML malformado o demasiado anidado que lxml rechace con

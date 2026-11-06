@@ -18672,16 +18672,18 @@ note = "the appended questions go before the earlier ones"
 [[mutation]]
 task = "t18-append"
 file = "src/valor/auditreturn.py"
-old = '''sort_keys=True, separators=(",", ":")'''
-new = '''sort_keys=False, separators=(",", ":")'''
+old = '''        return json.dumps(ret, ensure_ascii=False, sort_keys=True,'''
+new = '''        return json.dumps(ret, ensure_ascii=False, sort_keys=False,'''
 tests = ["tests/test_audit_append.py"]
 note = "the merged file is not canonical (key order of the sender)"
 
 [[mutation]]
 task = "t18-append"
 file = "src/valor/auditreturn.py"
-old = '''ensure_ascii=True, sort_keys'''
-new = '''ensure_ascii=False, sort_keys'''
+old = '''    except UnicodeEncodeError:
+        return json.dumps(ret, ensure_ascii=True,'''
+new = '''    except UnicodeEncodeError:
+        return json.dumps(ret, ensure_ascii=False,'''
 tests = ["tests/test_audit_append.py"]
 note = "a lone surrogate in a text crashes the merged write"
 
@@ -18822,7 +18824,58 @@ note = "the fable auditor is not told the append command"
 [[mutation]]
 task = "t18-append"
 file = "plugin/agents/value-auditor-sonnet.md"
-old = '''save again, **without `--append`**'''
-new = '''save again'''
+old = '''**without `--append`**,'''
+new = '''without anything,'''
 tests = ["tests/test_skill_agents.py"]
 note = "the sonnet auditor is not told a re-dispatch restarts without --append"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''        return json.dumps(ret, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    except'''
+new = '''        return json.dumps(ret, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    except'''
+tests = ["tests/test_audit_append.py"]
+note = "the merged file is ASCII-escaped again"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''        fcntl.flock(handle, fcntl.LOCK_EX)'''
+new = '''        pass'''
+tests = ["tests/test_audit_append.py"]
+note = "two appends at once lose a question"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''"sha256": sha256_bytes(out), "questions": len(merged["questions"])}'''
+new = '''"sha256": sha256_bytes(out), "questions": len(kept["questions"])}'''
+tests = ["tests/test_audit_append.py"]
+note = "an append says the count before it, not the count the file holds"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''"sha256": sha256_bytes(data), "questions": len(ret["questions"])}'''
+new = '''"sha256": sha256_bytes(data), "questions": 0}'''
+tests = ["tests/test_audit_append.py"]
+note = "a save does not say how many questions it holds"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''isinstance(item, dict) and isinstance(item.get("kind"), str)
+                and item["kind"] in MANDATORY_KINDS and set(item)'''
+new = '''isinstance(item, dict) and item.get("kind") in MANDATORY_KINDS and set(item)'''
+tests = ["tests/test_audit_append.py"]
+note = "an unhashable mandatory kind crashes the check"
+
+[[mutation]]
+task = "t18-append"
+file = "plugin/agents/value-auditor-opus.md"
+old = '''after another, never in parallel'''
+new = '''after another, or in parallel'''
+tests = ["tests/test_skill_agents.py"]
+note = "the opus auditor is not told never to run the commands in parallel"
