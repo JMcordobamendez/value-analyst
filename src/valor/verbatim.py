@@ -4,7 +4,8 @@ In the first real interrogation the analyst paraphrased the auditors' questions 
 the record, and briefed the judges with the paraphrases, so the rulings were given on texts no auditor
 wrote. The engine now checks what a model could get wrong:
 
-* ``valor audit-return`` (``auditreturn``): the auditor saves its own return, byte for byte;
+* ``valor audit-return`` (``auditreturn``): the auditor saves its own return (as it sent it, or merged by
+  ``--append`` into canonical JSON);
 * ``valor audit-collect`` (``auditcollect``): the analyst takes it as it is into
   ``evidence/auditor-<id>.json``;
 * ``valor judge-brief`` (``judgebrief``): the engine builds the brief of a round from the record;

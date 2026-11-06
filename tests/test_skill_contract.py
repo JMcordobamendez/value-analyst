@@ -339,6 +339,17 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
         mine.replace(ANCHOR.encode(), b"una frase que la nota no tiene"), "audit-return", "--copy",
         str(root / "auditor"))
     assert code == 1
+    more = json.dumps({"questions": [{"type": "cita", "anchor": ANCHOR, "text": "¿Quién lo dijo?",
+                                      "sources": []}]}, ensure_ascii=False).encode()
+    code, got["audit-return (append)"] = ask_with_stdin(more, "audit-return", "--copy", str(root / "auditor"),
+                                                        "--append")
+    assert code == 0, got["audit-return (append)"]
+    code, _ = ask(None, "audit-copy", note, run, "--out", str(root / "fresh"), "--store",
+                  str(data / "valor.sqlite"))
+    assert code == 0
+    code, got["audit-return (append failed)"] = ask_with_stdin(
+        more, "audit-return", "--copy", str(root / "fresh"), "--append")
+    assert code == 1 and got["audit-return (append failed)"]["error"] == "audit_return_no_earlier"
     (root / "collect").mkdir()
     code, got["audit-collect"] = ask(None, "audit-collect", str(root / "auditor" / "returned.json"),
                                      "--auditor", "A", "--note", str(root / "collect" / "n.md"))

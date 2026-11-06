@@ -25,7 +25,7 @@ from valor import __version__
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
-from valor.auditreturn import audit_return
+from valor.auditreturn import append_return, audit_return
 from valor.chart import Chart, ChartError, load_ifrs, load_us_gaap
 from valor.chart import Mapping as ChartMapping
 from valor.citations import sources_of
@@ -1340,9 +1340,11 @@ def cmd_audit_copy(config: Config | None, args: argparse.Namespace) -> None:
 
 def cmd_audit_return(config: Config | None, args: argparse.Namespace) -> None:
     """The auditor saves its own JSON object (on stdin) as ``returned.json`` in its copy, byte for byte,
-    after the rules the record will apply to it."""
+    after the rules the record will apply to it; with ``--append``, the questions on stdin go after those
+    already saved."""
     try:
-        _emit(audit_return(Path(args.copy), sys.stdin.buffer.read()))
+        save = append_return if args.append else audit_return
+        _emit(save(Path(args.copy), sys.stdin.buffer.read()))
     except VerbatimError as exc:
         raise CliError(exc.code, str(exc), **exc.extra) from exc
 
@@ -1608,6 +1610,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_audit_copy, on_files=True, no_config=True)
     s = sub.add_parser("audit-return", help="an auditor saves its JSON object (stdin) in its own copy")
     s.add_argument("--copy", required=True, help="the auditor's own copy (the folder it was given)")
+    s.add_argument("--append", action="store_true",
+                   help="stdin is {\"questions\": [...]}: add them after the questions already saved")
     s.set_defaults(func=cmd_audit_return, on_files=True, no_config=True)
     s = sub.add_parser("audit-collect", help="take an auditor's returned.json, as it is, into evidence/")
     s.add_argument("returned", help="the returned.json in the auditor's copy")

@@ -101,7 +101,7 @@ modules = ["auditcopy.py"]
 
 [commands.audit-return]
 reads = ["file", "sha256", "problems", "problems.code", "problems.where"]
-errors = ["audit_return_not_copy", "audit_return_judge_copy", "audit_return_unreadable", "audit_return_invalid", "io"]
+errors = ["audit_return_not_copy", "audit_return_judge_copy", "audit_return_unreadable", "audit_return_invalid", "audit_return_no_earlier", "io"]
 modules = ["auditreturn.py"]
 
 [commands.audit-collect]

@@ -29,7 +29,9 @@ Dispatch the three auditor agents **in parallel and blind**: `value-auditor-sonn
 folder (`$A/audit`, `$B/audit`, `$C/audit`) and, when it is its turn, its mandatory questions. Never give an auditor your reasoning, another
 auditor's questions, the working folder or anything from the vault. Each saves its JSON object (its
 contrary thesis and its questions) with `valor audit-return --copy <its folder>`, which checks it against the
-rules of the record and writes it as `returned.json` in its copy, and returns the same object. You never
+rules of the record and writes it as `returned.json` in its copy (a long object goes in several short
+commands: the first with the thesis, the rest with `--append`, which adds questions and checks the whole
+return again), and returns the same object. You never
 write an auditor's return. When all three are back, collect each as it is:
 `valor audit-collect "$A/audit/returned.json" --auditor A --note "<note>"` (and `B`, `C`). That copies it
 byte for byte to `evidence/auditor-A.json` beside the record, overwriting an earlier one (the latest return
@@ -79,8 +81,8 @@ of its askers: never merge to get around the cap. `valor interrogation` refuses 
 auditor (`too_many_questions`) or more than 2 of type `dato` (`too_many_dato`), without the mandatory ones.
 If an auditor still has more than 10, dispatch that same auditor agent again with its folder, the
 questions it returned (as it wrote them, before any merging) and the cap left to it, and ask it which to
-keep. It rereads its own `returned.json` and runs `valor audit-return` again with its thesis, the
-questions it keeps and all its mandatory questions; collect it again and copy the questions from the new
+keep. It rereads its own `returned.json` and runs `valor audit-return` again (without `--append`: that
+replaces the earlier return) with its thesis, the questions it keeps and all its mandatory questions; collect it again and copy the questions from the new
 file. Keep its thesis and merge again afterwards. A question you were told to record under an auditor is
 recorded with `"imposed": true`: it is in no return, so it is not compared with one, and it takes one place
 of that auditor's cap. (`imposed` does not launder a paraphrase: the original stays in the return, and

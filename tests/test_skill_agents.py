@@ -162,6 +162,17 @@ def test_the_guide_has_the_analyst_copy_the_auditors_words_and_the_auditors_save
     assert "briefs/<id>-<n>.md" in judge and "paste" not in judge
 
 
+def test_each_auditor_saves_a_long_return_in_several_short_commands():
+    """A command over about 10,000 characters was refused as too complex: the files teach the append."""
+    for model in ("sonnet", "opus", "fable"):
+        body = " ".join(agent(f"value-auditor-{model}")[1].split())
+        assert "under 4,000 characters" in body, model
+        assert "valor audit-return --copy <your folder> --append" in body, model
+        assert "**without `--append`**" in body, model
+    guide = flat(SKILL / "references" / "interrogation.md")
+    assert "`--append`" in guide and "without `--append`" in guide
+
+
 def test_the_judge_has_one_task_and_josemi_decides_the_disputed():
     body = " ".join(agent("value-judge")[1].split())
     assert "Decide only whether **the cited evidence supports the claim as worded**" in body

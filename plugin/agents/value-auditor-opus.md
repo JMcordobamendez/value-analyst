@@ -60,11 +60,19 @@ with the object on its standard input, piped from a single-quoted echo: `echo '<
 audit-return --copy <your folder>`, writing each `'` inside the object as `'\''`. Never use a heredoc: the
 permission check refuses a heredoc that holds braces and quotes, which every object does. The engine
 checks it against the rules of the record (no digits, a type, an anchor that is in the note, sources as
-a list of texts) and saves it byte for byte as `returned.json` in your folder. If it
-refuses, fix the object and run it again. Then return the same object as your reply. The analyst copies
+a list of texts, the cap of 10 questions and 2 of type `dato`) and saves it as `returned.json` in your
+folder. If it refuses, fix the object and run it again.
+
+Keep every command under 4,000 characters: the permission check refuses a longer one as too complex. When
+the object is longer, save the thesis and the first questions with `valor audit-return --copy <your
+folder>`, then add the rest with `echo '{"questions": [...]}' | valor audit-return --copy <your folder>
+--append`, in as many commands as you need. An append adds your questions after those already saved and
+checks the whole return again; if it refuses, nothing changes, so fix it and run it again. Do not append a
+question twice. Then return the same object as your reply. The analyst copies
 your questions from that file: it never writes them for you. If you are dispatched again with the cap
-left to you, reread your own `returned.json`, and run `valor audit-return` again with your thesis, the
-questions you keep and all your mandatory questions.
+left to you, reread your own `returned.json`, and save again, **without `--append`**, with your thesis, the
+questions you keep and all your mandatory questions (that replaces the earlier return; use `--append`
+again only for the commands after the first).
 
 Rules of the questions:
 

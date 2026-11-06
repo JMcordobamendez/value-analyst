@@ -1,6 +1,9 @@
 """``valor audit-return --copy <audit copy>``: the auditor saves its own JSON object, byte for byte, as
-``<copy>/returned.json``, after the rules the record will apply to it. The same rules decide
-``valor audit-collect`` and the check of the record (``valor.verbatim``)."""
+``<copy>/returned.json``, after the rules the record will apply to it. With ``--append`` it adds questions
+to the return already saved (a long return does not fit one short command): the merged return is written
+as canonical JSON (sorted keys, no layout), every string as the auditor sent it, and it keeps the same
+rules as one return. The same rules decide ``valor audit-collect`` and the check of the record
+(``valor.verbatim``); none of them needs the bytes of one command, they read the JSON."""
 
 from __future__ import annotations
 
@@ -13,6 +16,8 @@ from valor.auditcopy import MANIFEST
 from valor.evidence import RETURNED, VerbatimError, read_manifest, sha256_bytes
 from valor.interrogation import (
     MANDATORY_KINDS,
+    MAX_DATO,
+    MAX_QUESTIONS,
     MIN_ANCHOR_CHARS,
     TYPES,
     Problem,
@@ -32,7 +37,8 @@ class ReturnError(Exception):
 
 def return_problems(ret: Any, note: str) -> list[Problem]:
     """What the record would refuse in an auditor's return: a thesis and questions without figures, each
-    question with a type, a text and an anchor of the note, the sources a list of texts."""
+    question with a type, a text and an anchor of the note, the sources a list of texts; at most 10 questions
+    besides the mandatory ones, at most 2 of them ``dato``, and one question for each mandatory item."""
     if not isinstance(ret, dict):
         return [Problem("return_shape", "return", "the return is a JSON object")]
     out: list[Problem] = []
@@ -74,6 +80,28 @@ def return_problems(ret: Any, note: str) -> list[Problem]:
                 and isinstance(item.get("id"), int) and not isinstance(item["id"], bool)):
             out.append(Problem("mandatory_unknown", where, "mandatory is {\"kind\": \"override\" or "
                                                            "\"basis_reading\", \"id\": a whole number}"))
+    out.extend(_cap_problems(questions))
+    return out
+
+
+def _cap_problems(questions: list[Any]) -> list[Problem]:
+    """The cap and the duplicates the record applies to the questions of one auditor."""
+    asked = [q for q in questions if isinstance(q, dict) and q.get("mandatory") is None]
+    out: list[Problem] = []
+    if len(asked) > MAX_QUESTIONS:
+        out.append(Problem("too_many_questions", "questions",
+                           f"{len(asked)} questions besides the mandatory ones; at most {MAX_QUESTIONS}"))
+    if (datos := sum(q.get("type") == "dato" for q in asked)) > MAX_DATO:
+        out.append(Problem("too_many_dato", "questions",
+                           f"{datos} questions of type dato; at most {MAX_DATO}"))
+    seen: set[tuple[Any, Any]] = set()
+    for n, q in enumerate(questions, start=1):
+        item = q.get("mandatory") if isinstance(q, dict) else None
+        if isinstance(item, dict) and item.get("kind") in MANDATORY_KINDS and isinstance(item.get("id"), int):
+            if (key := (item["kind"], item["id"])) in seen:
+                out.append(Problem("mandatory_duplicate", f"questions[{n}]",
+                                   f"the {key[0]} {key[1]} has more than one question"))
+            seen.add(key)
     return out
 
 
@@ -114,6 +142,11 @@ def auditor_copy(folder: Path, not_copy: str, judge_copy: str) -> tuple[dict[str
     return manifest, _copy_note(folder, manifest, not_copy)
 
 
+def _refuse(exc: ReturnError) -> VerbatimError:
+    code = "audit_return_unreadable" if exc.kind == "unreadable" else "audit_return_invalid"
+    return VerbatimError(code, str(exc), problems=exc.problems)
+
+
 def audit_return(folder: Path, data: bytes) -> dict[str, str]:
     """Save the auditor's return as ``folder/returned.json``, byte for byte, if it keeps the rules. A
     return that is refused leaves the earlier one untouched."""
@@ -121,8 +154,38 @@ def audit_return(folder: Path, data: bytes) -> dict[str, str]:
     try:
         parse_return(data, note)
     except ReturnError as exc:
-        code = "audit_return_unreadable" if exc.kind == "unreadable" else "audit_return_invalid"
-        raise VerbatimError(code, str(exc), problems=exc.problems) from None
+        raise _refuse(exc) from None
     target = folder / RETURNED
     write_bytes(target, data)
     return {"file": str(target), "sha256": sha256_bytes(data)}
+
+
+def append_return(folder: Path, data: bytes) -> dict[str, str]:
+    """Add the questions in ``data`` (``{"questions": [...]}``) after those of ``folder/returned.json``, if
+    the merged return keeps every rule of one return. The merged file is canonical JSON; a refused append
+    leaves the earlier file untouched."""
+    _, note = auditor_copy(folder, "audit_return_not_copy", "audit_return_judge_copy")
+    target = folder / RETURNED
+    try:
+        earlier = target.read_bytes()
+    except FileNotFoundError:
+        raise VerbatimError("audit_return_no_earlier",
+                            f"{target} is not there: save the thesis and the first questions without "
+                            "--append, then add the rest") from None
+    try:
+        kept = parse_return(earlier, note)
+        try:
+            more = json.loads(data.decode("utf-8"))
+        except (ValueError, RecursionError) as exc:
+            raise ReturnError("unreadable", f"the questions are not UTF-8 JSON ({exc})") from None
+        if (not isinstance(more, dict) or set(more) != {"questions"}
+                or not isinstance(more["questions"], list)):
+            shape = "an append is {\"questions\": [...]} and nothing else"
+            raise ReturnError("invalid", shape, [Problem("return_shape", "return", shape).as_dict()])
+        merged = {**kept, "questions": [*kept["questions"], *more["questions"]]}
+        out = json.dumps(merged, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        parse_return(out, note)
+    except ReturnError as exc:
+        raise _refuse(exc) from None
+    write_bytes(target, out)
+    return {"file": str(target), "sha256": sha256_bytes(out)}

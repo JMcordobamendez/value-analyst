@@ -18652,3 +18652,177 @@ old = 'f"valor --copy {shlex.quote(str(out))} <command> ..."'
 new = 'f"valor --copy {out} <command> ..."'
 tests = ["tests/test_copy_flag.py"]
 note = "the manifest command breaks on a folder with a space"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''set(more) != {"questions"}'''
+new = '''"questions" not in more'''
+tests = ["tests/test_audit_append.py"]
+note = "an append may carry other keys (a new thesis rides in unchecked)"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''[*kept["questions"], *more["questions"]]'''
+new = '''[*more["questions"], *kept["questions"]]'''
+tests = ["tests/test_audit_append.py"]
+note = "the appended questions go before the earlier ones"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''sort_keys=True, separators=(",", ":")'''
+new = '''sort_keys=False, separators=(",", ":")'''
+tests = ["tests/test_audit_append.py"]
+note = "the merged file is not canonical (key order of the sender)"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''ensure_ascii=True, sort_keys'''
+new = '''ensure_ascii=False, sort_keys'''
+tests = ["tests/test_audit_append.py"]
+note = "a lone surrogate in a text crashes the merged write"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''        parse_return(out, note)
+    except ReturnError as exc:
+        raise _refuse(exc) from None
+    write_bytes(target, out)'''
+new = '''        pass
+    except ReturnError as exc:
+        raise _refuse(exc) from None
+    write_bytes(target, out)'''
+tests = ["tests/test_audit_append.py"]
+note = "the merged return is not checked before it is written"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''        kept = parse_return(earlier, note)'''
+new = '''        kept = json.loads(earlier.decode("utf-8"))'''
+tests = ["tests/test_audit_append.py"]
+note = "an earlier file that is no valid return is merged into"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''raise VerbatimError("audit_return_no_earlier",'''
+new = '''raise VerbatimError("audit_return_invalid",'''
+tests = ["tests/test_audit_append.py"]
+note = "an append with nothing to append to has no code of its own"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''    if len(asked) > MAX_QUESTIONS:'''
+new = '''    if len(asked) > MAX_QUESTIONS + 1:'''
+tests = ["tests/test_audit_append.py"]
+note = "eleven questions pass the cap"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''    if len(asked) > MAX_QUESTIONS:'''
+new = '''    if len(asked) >= MAX_QUESTIONS:'''
+tests = ["tests/test_audit_append.py"]
+note = "ten questions are refused as over the cap"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''isinstance(q, dict) and q.get("mandatory") is None]'''
+new = '''isinstance(q, dict)]'''
+tests = ["tests/test_audit_append.py"]
+note = "mandatory questions count against the cap"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''q.get("type") == "dato" for q in asked)) > MAX_DATO'''
+new = '''q.get("type") == "dato" for q in asked)) > MAX_DATO + 1'''
+tests = ["tests/test_audit_append.py"]
+note = "three dato questions pass"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''q.get("type") == "dato" for q in asked)) > MAX_DATO'''
+new = '''q.get("type") == "dato" for q in asked)) >= MAX_DATO'''
+tests = ["tests/test_audit_append.py"]
+note = "two dato questions are refused"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''            if (key := (item["kind"], item["id"])) in seen:'''
+new = '''            if (key := (item["kind"], item["id"])) in ():'''
+tests = ["tests/test_audit_append.py"]
+note = "a mandatory item can be asked twice"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''            seen.add(key)'''
+new = '''            pass'''
+tests = ["tests/test_audit_append.py"]
+note = "a mandatory item asked twice is only seen within one batch"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/auditreturn.py"
+old = '''    out.extend(_cap_problems(questions))'''
+new = '''    pass'''
+tests = ["tests/test_audit_append.py"]
+note = "a single save ignores the cap"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/cli.py"
+old = '''        save = append_return if args.append else audit_return'''
+new = '''        save = audit_return'''
+tests = ["tests/test_audit_append.py"]
+note = "--append saves over the earlier return"
+
+[[mutation]]
+task = "t18-append"
+file = "src/valor/cli.py"
+old = '''        save = append_return if args.append else audit_return'''
+new = '''        save = append_return'''
+tests = ["tests/test_audit_append.py"]
+note = "a save without --append appends"
+
+[[mutation]]
+task = "t18-append"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"audit_return_invalid", "audit_return_no_earlier", "io"]'''
+new = '''"audit_return_invalid", "io"]'''
+tests = ["tests/test_skill_contract.py"]
+note = "the contract does not list the new code"
+
+[[mutation]]
+task = "t18-append"
+file = "plugin/agents/value-auditor-opus.md"
+old = '''Keep every command under 4,000 characters'''
+new = '''Keep every command short'''
+tests = ["tests/test_skill_agents.py"]
+note = "the opus auditor loses the 4,000-character limit"
+
+[[mutation]]
+task = "t18-append"
+file = "plugin/agents/value-auditor-fable.md"
+old = '''then add the rest with `echo'''
+new = '''then add the rest with `printf'''
+tests = ["tests/test_skill_agents.py"]
+note = "the fable auditor is not told the append command"
+
+[[mutation]]
+task = "t18-append"
+file = "plugin/agents/value-auditor-sonnet.md"
+old = '''save again, **without `--append`**'''
+new = '''save again'''
+tests = ["tests/test_skill_agents.py"]
+note = "the sonnet auditor is not told a re-dispatch restarts without --append"
