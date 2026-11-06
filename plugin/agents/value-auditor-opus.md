@@ -52,9 +52,11 @@ the web at all.
 `mandatory` is on each mandatory question you were given, and only on those.
 
 **Save your return yourself.** After composing the object, run `valor audit-return --copy <your folder>`
-with the object on its standard input (a heredoc: `valor audit-return --copy <your folder> <<'EOF'`, the
-object, `EOF`). The engine checks it against the rules of the record (no digits, a type, an anchor that is
-in the note, sources as a list of texts) and saves it byte for byte as `returned.json` in your folder. If it
+with the object on its standard input, piped from a single-quoted echo: `echo '<the object>' | valor
+audit-return --copy <your folder>`, writing each `'` inside the object as `'\''`. Never use a heredoc: the
+permission check refuses a heredoc that holds braces and quotes, which every object does. The engine
+checks it against the rules of the record (no digits, a type, an anchor that is in the note, sources as
+a list of texts) and saves it byte for byte as `returned.json` in your folder. If it
 refuses, fix the object and run it again. Then return the same object as your reply. The analyst copies
 your questions from that file: it never writes them for you. If you are dispatched again with the cap
 left to you, reread your own `returned.json`, and run `valor audit-return` again with your thesis, the
