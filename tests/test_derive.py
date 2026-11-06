@@ -551,3 +551,25 @@ def test_a_derived_figure_records_the_concept_each_component_was_read_from():
     assert debt.detail["component_concepts"] == {"commercial_paper": "us-gaap:commercial_paper",
                                                  "lt_debt_current": "us-gaap:lt_debt_current"}
     assert list(debt.detail["component_concepts"]) == list(debt.detail["components"])
+
+
+def test_a_year_before_the_first_filing_does_not_keep_its_gap_beside_the_derived_figure():
+    # the later 10-K's comparatives give 2017 a revenue and a cost of sales, so gross profit is
+    # derived; the placeholder normalise made for the same year (no start date) must not stay
+    start, end = "2017-01-01", "2017-12-31"
+    gap = Fact("c", "gross_profit", 2017, end, Source.SEC_XBRL, Status.MISSING,
+               reason="no_filing_for_year")
+    lines = [gap, flow("revenue", 6_000, start=start, end=end, year=2017),
+             flow("cost_of_sales", 2_600, start=start, end=end, year=2017)]
+    out = derive(lines)
+    assert [f.period_start for f in out if f.line_item == "gross_profit"] == [start]
+    assert get(out, "gross_profit", end=end).value == 3_400 * M
+
+
+def test_the_gap_of_another_year_stays_when_a_neighbour_year_is_derived():
+    start, end = "2017-01-01", "2017-12-31"
+    other = Fact("c", "gross_profit", 2016, "2016-12-31", Source.SEC_XBRL, Status.MISSING,
+                 reason="no_filing_for_year")
+    lines = [other, flow("revenue", 6_000, start=start, end=end, year=2017),
+             flow("cost_of_sales", 2_600, start=start, end=end, year=2017)]
+    assert get(derive(lines), "gross_profit", end="2016-12-31").reason == "no_filing_for_year"

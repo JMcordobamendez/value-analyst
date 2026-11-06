@@ -17737,3 +17737,19 @@ old = "wrap) <= budget\n\n    everything"
 new = "wrap) <= BLOCK_BUDGET\n\n    everything"
 tests = ["tests/test_report_paging.py", "tests/test_interrogation_cli.py"]
 note = "Task 18 paging: a table is cut at the budget it is given"
+
+[[mutation]]
+task = "t18-nfe"
+file = "src/valor/derive.py"
+old = "    return fact.status == Status.MISSING and fact.reason in _ABSENT"
+new = "    return fact.status == Status.MISSING and fact.reason == NOT_TAGGED"
+tests = ["tests/test_derive.py"]
+note = "Task 18 NFE: the gap of a year before the first filing stays beside its derived figure"
+
+[[mutation]]
+task = "t18-nfe"
+file = "src/valor/derive.py"
+old = "        elif _gap(f) and (key[0], f.period_end, f.line_item) in derived_lines:"
+new = "        elif _gap(f) and (key[0], f.line_item) in {(i, l) for i, _, l in derived_lines}:"
+tests = ["tests/test_derive.py"]
+note = "Task 18 NFE: only the gap of the very year that was derived is dropped"

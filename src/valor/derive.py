@@ -62,6 +62,11 @@ def _state(fact: Fact | None) -> str:
     return "unusable"
 
 
+def _gap(fact: Fact) -> bool:
+    """A placeholder for a line with no figure at all: not tagged, or no filing for the year."""
+    return fact.status == Status.MISSING and fact.reason in _ABSENT
+
+
 def _needs(fact: Fact | None) -> bool:
     """The line is a gap that may be filled: absent, never an explicit 'no mapping' or conflict."""
     return fact is None or (fact.status == Status.MISSING and fact.reason == NOT_TAGGED)
@@ -255,8 +260,10 @@ def derive(facts: Iterable[Fact], elsewhere: Iterable[Fact] = ()) -> list[Fact]:
         if key in made:
             out.append(made[key])
             placed.add(key)
-        elif _needs(f) and (key[0], f.period_end, f.line_item) in derived_lines:
-            continue  # the gap of a flow has no start date: the derived figure replaces it
+        elif _gap(f) and (key[0], f.period_end, f.line_item) in derived_lines:
+            # the gap of a flow has no start date: the derived figure replaces it, also the one
+            # of a year before the first filing (its comparatives can still give the components)
+            continue
         else:
             out.append(f)
     out.extend(fact for key, fact in made.items() if key not in placed)
