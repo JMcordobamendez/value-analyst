@@ -18604,3 +18604,11 @@ old = 'option_error = "copy_option_not_copy"'
 new = 'option_error = "copy_option_not_there"'
 tests = ["tests/test_skill_contract.py"]
 note = "the contract names a code of the --copy option the engine does not define"
+
+[[mutation]]
+task = "t18-copy-flag"
+file = "tests/test_skill_contract.py"
+old = '''(?:--copy (?:"[^"]*"|[^\s"]\S*) )?'''
+new = '''(?:--copy-never )?'''
+tests = ["tests/test_skill_contract.py"]
+note = "the contract test no longer reads `valor --copy X <command>` as a command: the auditors' snapshot goes unchecked"

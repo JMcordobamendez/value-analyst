@@ -31,7 +31,8 @@ PLUGIN = ROOT / "plugin"
 SKILL = PLUGIN / "skills" / "value-analyst"
 CONTRACT = tomllib.loads((SKILL / "contract.toml").read_text(encoding="utf-8"))
 CODE_SPAN = re.compile(r"`([^`]+)`|^ {4,}(valor [^\n]+)$", re.M)  # inline code, or an indented code line
-COMMAND = re.compile(r"(?:^|\s)valor ([a-z][a-z-]*)")
+COPY = r'(?:--copy (?:"[^"]*"|[^\s"]\S*) )?'  # the global option: `valor --copy <audit copy> <command>`
+COMMAND = re.compile(rf"(?:^|\s)valor {COPY}([a-z][a-z-]*)")
 HEADING = re.compile(r"^#{1,6} ", re.M)
 OPTION = re.compile(r"(?<![\w-])(--[a-z][a-z-]*)")
 SOURCE = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src" / "valor").rglob("*.py"))
@@ -65,7 +66,7 @@ def events() -> list[tuple[str, str | None, str, str]]:
         for at, span in spans(text):
             if len(HEADING.findall(text, 0, at)) != section:
                 owner, section = None, len(HEADING.findall(text, 0, at))
-            if run := re.match(r"valor ([a-z][a-z-]*)", span):
+            if run := re.match(rf"valor {COPY}([a-z][a-z-]*)", span):
                 owner = run[1]
                 found.append((path.name, owner, "command", span))
             elif span in CONTRACT["commands"]:
@@ -94,6 +95,20 @@ def test_the_skill_names_commands_and_every_command_of_the_contract_exists():
     real = parsers()
     for name in CONTRACT["commands"]:
         assert name in real, name
+
+
+def test_valor_copy_x_command_is_read_like_valor_command():
+    """The auditor files write ``valor --copy "<folder>" snapshot ...``: the global option and its value are
+    skipped, so the command after them, its options and the fields that follow are checked as ever."""
+    seen = [(w, c, o) for w, c, o in mentions() if w.startswith("value-auditor-") and c == "snapshot"]
+    assert len([1 for _, _, o in seen if {"--run", "--tier"} <= o]) == 3
+    wrong = 'valor --copy "<your folder>" snapshot <url> --nope'
+    assert [(m[1], set(OPTION.findall(wrong[m.end():]))) for m in COMMAND.finditer(wrong)] == [
+        ("snapshot", {"--nope"})]
+    assert not {"--nope"} <= parsers()["snapshot"]
+    assert re.match(rf"valor {COPY}([a-z][a-z-]*)", wrong)[1] == "snapshot"  # owner of what follows
+    assert COMMAND.search("valor --copy /tmp/a b status")[1] != "status"  # a bare path is one word only
+    assert COMMAND.search("valor --copy /tmp/a status")[1] == "status"
 
 
 def test_every_command_and_option_the_skill_names_exists():
