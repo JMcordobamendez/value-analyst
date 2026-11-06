@@ -1144,6 +1144,10 @@ GAP_TEXT = (
     ("cagr_", "un extremo del crecimiento compuesto no es positivo: no significativo"),
     ("note_only", "solo en las notas del informe ESEF: texto sin cifra etiquetada"),
     ("other_currency:", "el informe la presenta en otra moneda: no se convierte"),
+    ("capex_zero_from_wide_concept",
+     "capex cero en el concepto amplio de inversiones: no se toma como cero (puede ser una sola fila)"),
+    ("capex_zero_against_investing_outflow",
+     "capex cero con salidas de inversión materiales en el mismo periodo: no se toma como cero"),
     ("conflict:sources", "el informe ESEF y el 20-F de la SEC dan valores distintos"),
     ("conflict:twins", "dos versiones del mismo informe ESEF dan valores distintos"),
 )

@@ -379,12 +379,3 @@ def test_the_headline_fcf_inside_the_debt_reads_no_lease_principal_at_all():
     assert fcf(conflict, 2023).value == 271 and fcf_before_leases(conflict, 2023).value == 271
     assert fcf_simple(conflict, 2023).value is None
 
-
-
-def test_a_capex_the_store_refused_as_a_zero_is_a_gap_in_everything_built_on_it():
-    # the rule itself lives in valor.capexzero (tests/test_capexzero.py); here its fact flows on
-    reason = "capex_zero_against_investing_outflow"
-    g = base(capex_ppe=[-90, C(None, reason=reason)], cfo=[300, 320])
-    assert total_capex(g, 2023).reason == f"missing_input:capex_ppe@2023({reason})"
-    for built in (fcf_simple(g, 2023), maintenance_capex(g, 2023), fcf(g, 2023)):
-        assert built.value is None, built

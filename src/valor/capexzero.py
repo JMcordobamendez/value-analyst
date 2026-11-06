@@ -21,10 +21,11 @@ Two rules, for a capex of exactly 0 of one period:
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from decimal import Decimal
-from typing import Any
 
-from valor.model import Fact, Flag, Status
+from valor.derive import _refused as derive_refused
+from valor.model import Fact, Flag
 
 # Concepts that already hold the capex of the intangibles: adding the separate line would count it twice.
 BROAD_CAPEX = frozenset({
@@ -34,7 +35,6 @@ BROAD_CAPEX = frozenset({
 CAPEX_ZERO_AGAINST_INVESTING = "capex_zero_against_investing_outflow"
 CAPEX_ZERO_FROM_WIDE = "capex_zero_from_wide_concept"
 INVESTING_MATERIAL_SHARE = Decimal("0.05")  # of the revenue of the same period
-_PERIOD_KEYS = ("months", "cumulative", "form", "filing_fp", "filed")  # as derive._PERIOD_KEYS
 
 
 def zero_capex_reason(capex: Fact, cfi: Fact | None, revenue: Fact | None) -> str | None:
@@ -50,16 +50,18 @@ def zero_capex_reason(capex: Fact, cfi: Fact | None, revenue: Fact | None) -> st
     return None
 
 
+# What of the refused zero's detail the gap keeps: the override that produced it (so that
+# ``override_effects`` does not call the override a no-op), the values it shadowed and the filing
+# that no longer presents it (rule N, shown by ``valor gaps``).
+_KEPT = ("override_id", "override_ids", "override_semantic", "shadowed", "latest_presentation", "filed")
+
+
 def _refused(capex: Fact, why: str) -> Fact:
-    detail: dict[str, Any] = {}
-    if Flag.INTERIM in capex.flags:
-        detail = {key: capex.detail[key] for key in _PERIOD_KEYS if key in capex.detail}
-    detail["refused"] = {"value": str(capex.value), "concept": capex.concept,
-                         "document": capex.document}
-    return Fact(company_id=capex.company_id, line_item=capex.line_item,
-                fiscal_year=capex.fiscal_year, period_end=capex.period_end, source=capex.source,
-                status=Status.MISSING, period_start=capex.period_start, reason=why,
-                flags=tuple(f for f in capex.flags if f == Flag.INTERIM), detail=detail)
+    gap = derive_refused(capex.line_item, capex, why)  # the period detail of an interim figure
+    kept = {key: capex.detail[key] for key in _KEPT if key in capex.detail}
+    refused = {"value": str(capex.value), "concept": capex.concept, "document": capex.document}
+    flags = (*gap.flags, *(f for f in capex.flags if f == Flag.NOT_IN_LATEST_PRESENTATION))
+    return replace(gap, flags=flags, detail={**gap.detail, **kept, "refused": refused})
 
 
 def refuse_contradicted_zero_capex(facts: Iterable[Fact]) -> list[Fact]:

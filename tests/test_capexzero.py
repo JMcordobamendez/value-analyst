@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -13,6 +14,9 @@ from valor.capexzero import (
 )
 from valor.cli import main
 from valor.model import Fact, Flag, Source, Status
+from valor.overrides import Override, override_effects
+from valor.precedence import merge
+from valor.report import unknowns_tables
 from valor.store import Company, Store
 
 from factories import seed_acme
@@ -113,6 +117,88 @@ def test_the_store_hands_out_the_gap_not_the_stored_zero():
     assert got["capex_ppe"].reason == CAPEX_ZERO_AGAINST_INVESTING and got["capex_ppe"].value is None
     assert got["cfi"].value == -300
     s.close()
+
+
+def test_a_conflicting_investing_flow_in_the_period_cannot_judge_the_zero_and_does_not_break_the_read():
+    facts = year(0, None)
+    facts.append(Fact("sec:1", "cfi", 2023, "2023-12-31", Source.SEC_XBRL, Status.CONFLICT,
+                      period_start="2023-01-01", reason="conflict:concepts"))
+    facts.append(fact("revenue", 1000))
+    assert capex_of(facts).value == 0
+
+
+def test_a_conflicting_revenue_cannot_size_the_outflow_so_any_outflow_counts():
+    facts = year(0, -1, revenue=None)
+    facts.append(Fact("sec:1", "revenue", 2023, "2023-12-31", Source.SEC_XBRL, Status.CONFLICT,
+                      period_start="2023-01-01", reason="conflict:concepts"))
+    assert capex_of(facts).reason == CAPEX_ZERO_AGAINST_INVESTING
+
+
+def test_the_gap_keeps_the_override_that_produced_the_zero_so_the_override_is_not_a_no_op():
+    zero = year(0, -300, detail={"override_id": 1, "override_semantic": False})
+    gap = capex_of(zero)
+    assert gap.detail["override_id"] == 1 and gap.detail["override_semantic"] is False
+    override = Override(1, "sec:1", "concept", "acme:AdditionsToVessels", "capex_ppe", date(2023, 1, 1),
+                        date(2023, 12, 31), "the vessels row", "2026-11-01")
+    effect = override_effects([override], refuse_contradicted_zero_capex(zero))[1]
+    assert effect["effect"] == "applied"  # (the helper gives the same detail to cfi and revenue)
+    only_capex = [f for f in refuse_contradicted_zero_capex(zero) if f.line_item == "capex_ppe"]
+    assert override_effects([override], only_capex)[1]["figures"] == 1
+    two = year(0, -300, detail={"override_ids": [1, 2]})
+    assert capex_of(two).detail["override_ids"] == [1, 2]
+
+
+def test_the_gap_keeps_the_presentation_flag_and_the_shadowed_values_for_valor_gaps():
+    detail = {"latest_presentation": "0001-19-000008", "filed": "2019-03-29",
+              "shadowed": [{"concept": "x:Wide", "value": "-234"}]}
+    out = capex_of(year(0, -300, flags=(Flag.NOT_IN_LATEST_PRESENTATION,), detail=detail))
+    assert Flag.NOT_IN_LATEST_PRESENTATION in out.flags and Flag.JUDGEMENT not in out.flags
+    for key, kept in detail.items():
+        assert out.detail[key] == kept, key
+
+
+# --- the cross-check of an ESEF filer with its 20-F: a refused zero is still a disagreement ---
+
+def _esef(fact_):
+    from dataclasses import replace
+    return replace(fact_, source=Source.ESEF_XBRL, company_id="lei:X")
+
+
+def _cross(esef_capex, sec_capex):
+    # as the CLI reads them: each source through Store.facts, so the refusal is already done
+    esef = refuse_contradicted_zero_capex([_esef(f) for f in year(esef_capex, -300)])
+    return merge(esef, refuse_contradicted_zero_capex(year(sec_capex, -300)))
+
+
+def test_a_refused_zero_still_disagrees_with_the_other_source_and_stays_a_gap():
+    merged, summary = _cross(0, -250)
+    capex = next(f for f in merged if f.line_item == "capex_ppe")
+    assert capex.value is None and capex.reason == CAPEX_ZERO_AGAINST_INVESTING
+    assert [c["line_item"] for c in summary["conflicts"]] == ["capex_ppe"]
+    assert [v["value"] for v in summary["conflicts"][0]["values"]] == ["0", "-250"]
+
+
+def test_the_other_source_refused_not_this_one_is_the_same_disagreement():
+    esef = refuse_contradicted_zero_capex([_esef(f) for f in year(-250, -300)])
+    merged, summary = merge(esef, refuse_contradicted_zero_capex(year(0, -300)))
+    assert next(f for f in merged if f.line_item == "capex_ppe").value == -250
+    assert len(summary["conflicts"]) == 1
+
+
+def test_two_refused_zeros_agree_on_nothing_and_stay_a_gap_without_a_conflict():
+    merged, summary = _cross(0, 0)
+    capex = next(f for f in merged if f.line_item == "capex_ppe")
+    assert capex.value is None and summary["conflicts"] == []
+    assert "cross_check" not in capex.detail
+
+
+def test_the_reader_text_says_why_the_capex_is_missing():
+    for reason, words in ((CAPEX_ZERO_FROM_WIDE, "concepto amplio"),
+                          (CAPEX_ZERO_AGAINST_INVESTING, "salidas de inversión")):
+        accounts = {"lines": [{"label": "Inversión en inmovilizado material", "values": {
+            "2016": {"value": None, "reason": reason, "notes": [], "mark": "—"}}}]}
+        (block,) = unknowns_tables({"series": {}, "averages": {}}, accounts).values()
+        assert words in block and "sin valor" not in block, block
 
 
 # --- the consumers: the accounts table and `valor latest` (end to end on the synthetic company) ---
