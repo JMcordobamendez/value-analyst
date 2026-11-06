@@ -1,7 +1,13 @@
 from dataclasses import replace
 from decimal import Decimal
 
+from rawfacts import CHART, MAPPING, run
+from rawfacts import flow as rawflow
+from rawfacts import inst as rawinst
+
+from valor.calc import Grid
 from valor.derive import derive
+from valor.integrity import check_integrity
 from valor.model import Fact, Flag, Source, Status
 
 M = Decimal(10**6)
@@ -564,6 +570,7 @@ def test_a_year_before_the_first_filing_does_not_keep_its_gap_beside_the_derived
     out = derive(lines)
     assert [f.period_start for f in out if f.line_item == "gross_profit"] == [start]
     assert get(out, "gross_profit", end=end).value == 3_400 * M
+    Grid(out)  # the pair used to make the grid refuse the company
 
 
 def test_the_gap_of_another_year_stays_when_a_neighbour_year_is_derived():
@@ -573,3 +580,35 @@ def test_the_gap_of_another_year_stays_when_a_neighbour_year_is_derived():
     lines = [other, flow("revenue", 6_000, start=start, end=end, year=2017),
              flow("cost_of_sales", 2_600, start=start, end=end, year=2017)]
     assert get(derive(lines), "gross_profit", end="2016-12-31").reason == "no_filing_for_year"
+
+
+def _gap_beside_components(gap):
+    start, end = "2017-01-01", "2017-12-31"
+    return [gap, flow("revenue", 6_000, start=start, end=end, year=2017),
+            flow("cost_of_sales", 2_600, start=start, end=end, year=2017)]
+
+
+def test_a_gap_the_engine_never_fills_stays_alone_with_no_figure_derived_beside_it():
+    gaps = [Fact("c", "gross_profit", 2017, "2017-12-31", Source.SEC_XBRL, Status.MISSING,
+                 reason="no_mapping"),
+            Fact("c", "gross_profit", 2017, "2017-12-31", Source.SEC_XBRL, Status.CONFLICT,
+                 reason="conflict:concepts")]
+    for gap in gaps:
+        out = derive(_gap_beside_components(gap))
+        [kept] = [f for f in out if f.line_item == "gross_profit"]
+        assert (kept.status, kept.reason, kept.period_start) == (gap.status, gap.reason, None)
+        Grid(out)
+
+
+def test_a_ten_k_with_only_comparatives_for_the_early_years_still_makes_a_grid():
+    raw = []
+    for year, revenue, cost in ((2019, 100, 60), (2018, 90, 50), (2017, 80, 45)):
+        for concept, value in (("Revenues", revenue), ("CostOfRevenue", cost)):
+            raw.append(rawflow(concept, year, value, accn="A2019", fy=2019, filed="2019-11-01"))
+    for year, assets in ((2019, 500), (2018, 450)):
+        raw.append(rawinst("Assets", year, assets, accn="A2019", fy=2019, filed="2019-11-01"))
+    result = run(raw, years=5)
+    facts, _ = check_integrity(result.facts, CHART, MAPPING, raw, frozenset())
+    grid = Grid(derive(facts, elsewhere=result.interim))
+    assert [grid.v("gross_profit", y).value for y in (2017, 2018, 2019)] == [
+        Decimal(35), Decimal(40), Decimal(40)]

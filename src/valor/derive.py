@@ -63,8 +63,10 @@ def _state(fact: Fact | None) -> str:
 
 
 def _gap(fact: Fact) -> bool:
-    """A placeholder for a line with no figure at all: not tagged, or no filing for the year."""
-    return fact.status == Status.MISSING and fact.reason in _ABSENT
+    """A placeholder for a line with no figure at all: not tagged, or no filing for the year.
+    ``_needs`` refuses the second because a figure is only derived into a period the filer
+    reported; this is for the placeholder a derived figure replaces, which may be that kind."""
+    return _state(fact) == "absent"
 
 
 def _needs(fact: Fact | None) -> bool:
@@ -247,6 +249,9 @@ def derive(facts: Iterable[Fact], elsewhere: Iterable[Fact] = ()) -> list[Fact]:
                             ("gross_profit", lambda b, t=template: _gross_profit(b, t))):
             if not _needs(by_line.get(line)):
                 continue
+            undated = groups.get((interim, None, end), {}).get(line)
+            if start is not None and undated is not None and not (_needs(undated) or _gap(undated)):
+                continue  # the engine never fills a no-mapping, a currency gap or a conflict
             derived = build(by_line)
             if derived is None:
                 continue
