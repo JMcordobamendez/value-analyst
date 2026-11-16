@@ -54,7 +54,8 @@ class Override:
 
 def key_kind_of(key: str) -> str:
     """A qualified XBRL name has a prefix ("aapl:Foo"); anything else is a printed label."""
-    return "concept" if ":" in key and " " not in key else "label"
+    prefix, colon, name = key.partition(":")
+    return "concept" if colon and prefix and name and " " not in key else "label"
 
 
 def add_override(

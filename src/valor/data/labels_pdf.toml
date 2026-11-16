@@ -5,7 +5,9 @@
 # company (a company id; empty = any company) with from / to (ISO dates of the period end; empty = open).
 # Labels are compared normalised, without a trailing ":" or ".". A label belongs to ONE line per
 # language and company (src/valor/pdf/labels.py refuses a duplicate). Seeded here: the generic faces of
-# the IFRS statements; the companies' own labels are added from the frozen extracts (Plan 6, Task 18).
+# the IFRS statements, minus any label that is a judgement or ambiguous in XBRL, that means another
+# line in another statement or that needs a sign (per company, Task 18); the
+# companies' own labels are added from the frozen extracts (Plan 6, Task 18).
 
 version = "2026.1"
 
@@ -118,12 +120,6 @@ line = "sga"
 sign = 1
 
 [[label]]
-label = "Gastos de administración"
-language = "es"
-line = "sga"
-sign = 1
-
-[[label]]
 label = "Frais commerciaux, généraux et administratifs"
 language = "fr"
 line = "sga"
@@ -205,30 +201,6 @@ sign = 1
 label = "Finanzerträge"
 language = "de"
 line = "finance_income"
-sign = 1
-
-[[label]]
-label = "Finance costs"
-language = "en"
-line = "other_finance_costs"
-sign = 1
-
-[[label]]
-label = "Gastos financieros"
-language = "es"
-line = "other_finance_costs"
-sign = 1
-
-[[label]]
-label = "Charges financières"
-language = "fr"
-line = "other_finance_costs"
-sign = 1
-
-[[label]]
-label = "Finanzaufwendungen"
-language = "de"
-line = "other_finance_costs"
 sign = 1
 
 [[label]]
@@ -370,18 +342,6 @@ line = "minorities_pl"
 sign = 1
 
 [[label]]
-label = "Intérêts minoritaires"
-language = "fr"
-line = "minorities_pl"
-sign = 1
-
-[[label]]
-label = "Anteile nicht beherrschender Gesellschafter"
-language = "de"
-line = "minorities_pl"
-sign = 1
-
-[[label]]
 label = "Basic earnings per share"
 language = "en"
 line = "eps_basic"
@@ -475,30 +435,6 @@ sign = 1
 label = "Zahlungsmittel und Zahlungsmitteläquivalente"
 language = "de"
 line = "cash"
-sign = 1
-
-[[label]]
-label = "Trade and other receivables"
-language = "en"
-line = "trade_receivables"
-sign = 1
-
-[[label]]
-label = "Deudores comerciales y otras cuentas a cobrar"
-language = "es"
-line = "trade_receivables"
-sign = 1
-
-[[label]]
-label = "Clients et autres débiteurs"
-language = "fr"
-line = "trade_receivables"
-sign = 1
-
-[[label]]
-label = "Forderungen aus Lieferungen und Leistungen"
-language = "de"
-line = "trade_receivables"
 sign = 1
 
 [[label]]
@@ -670,30 +606,6 @@ line = "total_assets"
 sign = 1
 
 [[label]]
-label = "Trade and other payables"
-language = "en"
-line = "trade_payables"
-sign = 1
-
-[[label]]
-label = "Acreedores comerciales y otras cuentas a pagar"
-language = "es"
-line = "trade_payables"
-sign = 1
-
-[[label]]
-label = "Fournisseurs et autres créditeurs"
-language = "fr"
-line = "trade_payables"
-sign = 1
-
-[[label]]
-label = "Verbindlichkeiten aus Lieferungen und Leistungen"
-language = "de"
-line = "trade_payables"
-sign = 1
-
-[[label]]
 label = "Total current liabilities"
 language = "en"
 line = "total_current_liabilities"
@@ -766,30 +678,6 @@ line = "lease_noncurrent"
 sign = 1
 
 [[label]]
-label = "Provisions"
-language = "en"
-line = "provisions"
-sign = 1
-
-[[label]]
-label = "Provisiones"
-language = "es"
-line = "provisions"
-sign = 1
-
-[[label]]
-label = "Provisions"
-language = "fr"
-line = "provisions"
-sign = 1
-
-[[label]]
-label = "Rückstellungen"
-language = "de"
-line = "provisions"
-sign = 1
-
-[[label]]
 label = "Total liabilities"
 language = "en"
 line = "total_liabilities"
@@ -835,30 +723,6 @@ sign = 1
 label = "Eigenkapital der Aktionäre der Muttergesellschaft"
 language = "de"
 line = "equity_attrib"
-sign = 1
-
-[[label]]
-label = "Non-controlling interests"
-language = "en"
-line = "minorities_bs"
-sign = 1
-
-[[label]]
-label = "Intereses minoritarios"
-language = "es"
-line = "minorities_bs"
-sign = 1
-
-[[label]]
-label = "Participations ne donnant pas le contrôle"
-language = "fr"
-line = "minorities_bs"
-sign = 1
-
-[[label]]
-label = "Nicht beherrschende Anteile"
-language = "de"
-line = "minorities_bs"
 sign = 1
 
 [[label]]
@@ -957,74 +821,3 @@ language = "de"
 line = "cfi"
 sign = 1
 
-[[label]]
-label = "Purchase of property, plant and equipment"
-language = "en"
-line = "capex_ppe"
-sign = -1
-
-[[label]]
-label = "Adquisición de inmovilizado material"
-language = "es"
-line = "capex_ppe"
-sign = -1
-
-[[label]]
-label = "Acquisitions d'immobilisations corporelles"
-language = "fr"
-line = "capex_ppe"
-sign = -1
-
-[[label]]
-label = "Auszahlungen für Sachanlagen"
-language = "de"
-line = "capex_ppe"
-sign = -1
-
-[[label]]
-label = "Purchase of intangible assets"
-language = "en"
-line = "capex_intangibles"
-sign = -1
-
-[[label]]
-label = "Adquisición de activos intangibles"
-language = "es"
-line = "capex_intangibles"
-sign = -1
-
-[[label]]
-label = "Acquisitions d'immobilisations incorporelles"
-language = "fr"
-line = "capex_intangibles"
-sign = -1
-
-[[label]]
-label = "Auszahlungen für immaterielle Vermögenswerte"
-language = "de"
-line = "capex_intangibles"
-sign = -1
-
-[[label]]
-label = "Share-based payment expense"
-language = "en"
-line = "sbc"
-sign = 1
-
-[[label]]
-label = "Pagos basados en acciones"
-language = "es"
-line = "sbc"
-sign = 1
-
-[[label]]
-label = "Paiements fondés sur des actions"
-language = "fr"
-line = "sbc"
-sign = 1
-
-[[label]]
-label = "Aktienbasierte Vergütung"
-language = "de"
-line = "sbc"
-sign = 1

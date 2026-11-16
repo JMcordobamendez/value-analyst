@@ -222,3 +222,10 @@ def test_a_label_override_no_figure_uses_says_no_effect_with_the_reason(env):
     got = override_effects([o], [fact(None)])[o.id]
     assert got["effect"] == "no_effect" and got["figures"] == 0
     assert "spelling" in got["why"] and "--from/--to" in got["why"] and "imported" in got["why"]
+
+
+def test_only_a_prefixed_name_without_spaces_is_a_concept_key():
+    for key in ("us-gaap:Revenues", "ifrs-full:Revenue", "acme:SubscriptionRevenue"):
+        assert key_kind_of(key) == "concept"
+    for key in ("Revenue:", ":Revenue", ":", "Revenue", "Net profit: total"):
+        assert key_kind_of(key) == "label"

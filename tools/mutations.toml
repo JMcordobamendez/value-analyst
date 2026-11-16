@@ -18967,3 +18967,21 @@ old = '''                if (e.label == wanted and e.language == language and e.
 new = '''                if (e.label == wanted and e.language == language and e.company is not None'''
 tests = ["tests/test_pdf_labels.py"]
 note = "the table of another company applies to this one"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''                and o.covers(period_end) and normalise(o.key) == wanted)]'''
+new = '''                and o.covers(period_end) and normalise(o.key) == wanted
+                    or o.company_id != company_id)]'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an override of another company maps"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''        return ((self.from_period is None or self.from_period <= period_end)
+                and (self.to_period is None or period_end <= self.to_period))'''
+new = '''        return True'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an entry's from/to range is ignored"

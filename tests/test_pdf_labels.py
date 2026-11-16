@@ -134,3 +134,76 @@ def test_the_sign_of_an_entry_is_one_or_minus_one(table, chart):
     with pytest.raises(LabelError) as err:
         LabelTable.load(chart, text=TEXT.replace("sign = -1", "sign = 2"))
     assert err.value.code == "label_table_sign"
+
+
+RANGED = '''
+version = "t"
+[[label]]
+label = "Total sales"
+language = "en"
+line = "revenue"
+sign = 1
+[[label]]
+label = "Total sales"
+language = "en"
+line = "gross_profit"
+sign = 1
+company = "c:1"
+from = "2022-01-01"
+to = 2022-12-31
+'''
+
+
+def test_an_entrys_range_is_honoured_as_an_iso_string_and_as_a_toml_date(chart):
+    t = LabelTable.load(chart, text=RANGED)
+    assert lookup(t, "Total sales", period=date(2021, 12, 31)).source == "generic"
+    assert lookup(t, "Total sales", period=date(2022, 1, 1)).source == "company"
+    assert lookup(t, "Total sales", period=date(2022, 12, 31)).source == "company"
+    assert lookup(t, "Total sales", period=date(2023, 1, 1)).source == "generic"
+
+
+@pytest.mark.parametrize("bad", ['from = "2022-13-01"', 'from = "soon"', "from = 2022-01-01T10:00:00"])
+def test_an_invalid_date_or_a_datetime_is_refused(chart, bad):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=RANGED.replace('from = "2022-01-01"', bad))
+    assert err.value.code == "label_table_date"
+
+
+def test_a_missing_sign_or_a_bad_language_is_refused(chart):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=TEXT.replace("sign = 1\n", "", 1))
+    assert err.value.code == "label_table_sign"
+    for lang in ("EN", "english", "", "e1"):
+        with pytest.raises(LabelError) as err:
+            LabelTable.load(chart, text=TEXT.replace('language = "en"', f'language = "{lang}"', 1))
+        assert err.value.code == "label_table_language"
+
+
+def test_an_override_of_another_company_does_not_map(chart):
+    t = LabelTable.load(chart, text=TEXT)
+    other = override(key="Total sales", line="ebit", company="c:9")
+    assert lookup(t, "Total sales", overrides=[other]).source == "company"
+
+
+def test_two_active_overrides_for_one_label_and_period_are_a_conflict_not_a_pick(chart):
+    t = LabelTable.load(chart, text=TEXT)
+    a = override(1, key="Total sales", line="ebit")
+    b = override(2, key="total sales:", line="cfo", start=date(2023, 1, 1))
+    with pytest.raises(LabelError) as err:
+        lookup(t, "Total sales", overrides=[a, b])
+    assert err.value.code == "label_override_conflict"
+    # apart in time, or one of them removed, there is no conflict
+    assert lookup(t, "Total sales", period=date(2022, 6, 1), overrides=[a, b]).override_id == 1
+    gone = override(2, key="total sales", line="cfo", removed_at="2026-11-16T00:00:00")
+    assert lookup(t, "Total sales", overrides=[a, gone]).override_id == 1
+
+
+def test_the_seed_holds_only_labels_that_are_right_for_every_company(table):
+    assert all(e.sign == 1 and e.company == "" for e in table.entries)
+    seeded = {(e.label, e.language) for e in table.entries}
+    for label in ("finance costs", "gastos de administración", "provisions", "non-controlling interests",
+                  "trade and other receivables", "trade and other payables", "intérêts minoritaires"):
+        assert not any(lab == label for lab, _ in seeded)
+    lines = {e.line for e in table.entries}
+    assert not lines & {"other_finance_costs", "sbc", "capex_ppe", "capex_intangibles",
+                        "trade_receivables", "trade_payables", "provisions"}

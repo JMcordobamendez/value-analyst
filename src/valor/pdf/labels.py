@@ -3,8 +3,14 @@
 A label is compared normalised (``documents.normalise_for_match``, without a trailing ``:`` or
 ``.``). Precedence: an active label override of the company (by label and period range) outranks
 a company entry, which outranks a generic one; an unknown label is ``None`` (the caller says
-``unverified:label_not_mapped``). A label names ONE line per language and company: two entries
-that disagree are a load error, never a silent pick.
+``unverified:label_not_mapped``). Two active label overrides that match one label and period but
+name different lines are a conflict (``label_override_conflict``), never a pick. A label names
+ONE line per language and company: two entries that disagree are a load error, never a silent
+pick.
+
+A label can sit on the face of more than one statement (a minority share is a profit and an equity
+line). The table does not know which statement a row was read in: the caller checks
+``chart.line(mapped.line).statement`` against the statement of the row before using a mapping.
 """
 
 from __future__ import annotations
@@ -12,13 +18,15 @@ from __future__ import annotations
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from importlib import resources
 from typing import Any, Literal
 
 from valor.chart import Chart
 from valor.documents import normalise_for_match
 from valor.overrides import Override
+
+LANGUAGES = frozenset({"en", "es", "fr", "de"})
 
 
 class LabelError(ValueError):
@@ -59,6 +67,8 @@ def normalise(label: str) -> str:
 def _date(raw: Any, where: str) -> date | None:
     if raw in ("", None):
         return None
+    if isinstance(raw, datetime):
+        raise LabelError("label_table_date", f"{where}: {raw!r} is a datetime, not a date")
     try:
         return raw if isinstance(raw, date) else date.fromisoformat(raw)
     except (TypeError, ValueError) as exc:
@@ -81,10 +91,13 @@ class LabelTable:
         seen: dict[tuple[str, str, str], str] = {}
         for raw in data.get("label", []):
             where = f"label {raw.get('label')!r}"
-            line, sign = raw["line"], raw["sign"]
+            line, sign = raw["line"], raw.get("sign")
+            if raw.get("language") not in LANGUAGES:
+                raise LabelError("label_table_language",
+                                 f"{where}: language must be one of {sorted(LANGUAGES)}")
             if line not in ids:
                 raise LabelError("label_table_line", f"{where}: {line!r} is not a chart line")
-            if sign not in (1, -1) or isinstance(sign, bool):
+            if sign not in (1, -1) or isinstance(sign, bool):  # also a missing sign
                 raise LabelError("label_table_sign", f"{where}: sign must be 1 or -1")
             entry = Entry(normalise(raw["label"]), raw["language"], line, sign,
                           raw.get("company", ""), _date(raw.get("from", ""), where),
@@ -99,10 +112,16 @@ class LabelTable:
     def lookup(self, label: str, *, language: str, company_id: str, period_end: date,
                overrides: Sequence[Override]) -> Mapped | None:
         wanted = normalise(label)
-        for o in overrides:
-            if (o.active and o.key_kind == "label" and o.company_id == company_id
-                    and o.covers(period_end) and normalise(o.key) == wanted):
-                return Mapped(o.line_item, o.sign, "override", o.id)
+        hits = [o for o in overrides
+                if (o.active and o.key_kind == "label" and o.company_id == company_id
+                    and o.covers(period_end) and normalise(o.key) == wanted)]
+        if len({(o.line_item, o.sign) for o in hits}) > 1:
+            raise LabelError("label_override_conflict",
+                             f"overrides {sorted(o.id for o in hits)} map {label!r} to different "
+                             f"lines for {period_end}: remove one")
+        if hits:
+            o = hits[0]
+            return Mapped(o.line_item, o.sign, "override", o.id)
         for source, owner in (("company", company_id), ("generic", "")):
             for e in self.entries:
                 if (e.label == wanted and e.language == language and e.company == owner
