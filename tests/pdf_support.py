@@ -165,6 +165,26 @@ def _ImageSource(png: bytes):
     return ImageReader(io.BytesIO(png))
 
 
+TITLE = "Consolidated Financial Statements of the Nestle Group"
+
+
+def running_title_pages(first: int, count: int, *, title: str = TITLE, year: int = 2022,
+                        extra=()) -> list[Page]:
+    """Pages printed ``first`` on, with the number first on even pages and last on odd ones (Nestle's
+    «70 Consolidated Financial Statements of the Nestle Group 2022»); ``extra`` rows go on every page."""
+    pages = []
+    for n in range(first, first + count):
+        foot = f"{n} {title} {year}" if n % 2 == 0 else f"{title} {year} {n}"
+        pages.append(Page("Notes to the statements", (("Revenue", 1, 2), *extra), footer=foot))
+    return pages
+
+
+def spread_pages(first: int, count: int, *, title: str = "Diageo Annual Report 2025") -> list[Page]:
+    """Spreads (1270 pt wide) printing ``first``, ``first + 1`` on the first, and so on, as Diageo's."""
+    return [Page("Notes to the statements", (("Revenue", 1, 2),), footer=f"{n} {title}",
+                 footer_right=f"{n + 1} {title}") for n in range(first, first + 2 * count, 2)]
+
+
 # ---------------------------------------------------------------------------------------------------
 # A made-up company whose statements balance
 

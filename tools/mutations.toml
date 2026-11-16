@@ -19188,3 +19188,53 @@ old = '''JOIN_GAP_EM = 0.45  # a space'''
 new = '''JOIN_GAP_EM = 0  # a space'''
 tests = ["tests/test_pdf_text.py"]
 note = "words split by a space of thousands are never joined"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if shared[(gap, text)] > 0:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_text.py"]
+note = "an integer the running title shares with another page (its year) is a page number candidate"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if len(left) != 1 or left[0] not in (0, len(edge.tokens) - 1):'''
+new = '''    if not left or left[0] not in (0, len(edge.tokens) - 1):'''
+tests = ["tests/test_pdf_text.py"]
+note = "a running title with two integers left over gives the first instead of unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        else:
+            number = _title_number(edge, index)'''
+new = '''        elif not found:
+            number = _title_number(edge, index)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a running title that disagrees with a lone number is ignored instead of making the page unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    pair = left is not None and right is not None and right == left + 1'''
+new = '''    pair = left is not None and right is not None and right > left'''
+tests = ["tests/test_pdf_text.py"]
+note = "a spread whose right number is not the left plus one is read as a pair"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if len(theirs) == 1 and theirs[0] in (0, len(other.tokens) - 1):'''
+new = '''        if True:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a row of the same words with many integers confirms a title (a dated table row)"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''MIN_TITLE_WORDS = 3  # a running'''
+new = '''MIN_TITLE_WORDS = 0  # a running'''
+tests = ["tests/test_pdf_text.py"]
+note = "a two-word row ending in an integer on two pages is a running title"

@@ -76,15 +76,30 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
   `JOIN_GAP_EM = 0.45` times the row's height (a space is ~0.25 to 0.3 em) and the joined text reads as a
   number in the format the report declares. The gap decides and the reading confirms, so a year header
   and the figure beside it (`2024 354` is no number) stay apart.
-- **The printed page** is the only text of one of the first or last three rows (a whole number of up to
-  four digits), or a number beside a page word (`Page`, `Página`, `Seite`, `S.`) and nothing else. Two
-  different numbers give `None`: it is never guessed. The simpler rule of `tools/fetch_pdfs.py` (any
-  standalone integer on the first or last two text lines) misread five real pages; checked on the local
-  extracts, this rule reads Inditex 2018 right on every page (the five included, 331 and 334 among them)
-  and answers `None`, never a wrong number, on the pages whose number shares its row with a running title
-  (Nestlé, Diageo, Inditex 2024 and 2025). `locate` returns every page that claims a number: the caller
-  decides on a collision. A **spread** (Diageo 2025: a PDF page 1270 pt wide with two printed pages, 148 at
-  the left and 149 at the right, on one row) gives `None`, and `locate` finds neither number there.
+- **The printed page** (`printed_page`; the whole truth is `printed_numbers`) is read from the first or last
+  three rows of the page, by three rules that must agree:
+  1. a row that is a whole number of up to four digits;
+  2. a row that is a page word (`Page`, `Página`, `Seite`, `S.`) and a number, and nothing else;
+  3. a **running title** with a number at its start or its end (Nestlé «70 Consolidated Financial
+     Statements of the Nestlé Group 2022», and «... 2022 75» on the odd pages). Rule 3 applies to an edge
+     row that is neither of the other two and holds only when (a) another page of the same PDF has an edge
+     row with the same words that are not integers (case-folded, in order, at least three words, so
+     «Total 17» is never a title); (b) the integers the two rows share, at the same place among the words
+     (the year of the title), are the title's, and the other row reads the same way (exactly one integer of
+     its own, at one end), so «As at December 31, 2023» is not confirmed by a table row «As at December 31,
+     2022 2 203 152»; (c) exactly one integer remains, at the start or the end. Every page that has the
+     same words must agree on which one.
+  Two different numbers, a title and a lone number that disagree, a one-page PDF, or nothing: `None`. It is
+  never guessed. The simpler rule of `tools/fetch_pdfs.py` (any standalone integer on the first or last two
+  text lines) misread five real pages. With rule 3 the local extracts give 0 wrong numbers in 92 kept
+  pages and 87 right; the two `None` are the Inditex 2024 and 2025 contents pages, whose foot has another
+  text than the other pages'. Task 15 sends a candidate to quarantine when its page is not in
+  `printed_numbers` (`check_failed = "page"`).
+- **Spreads** (Diageo 2025: a PDF page 1270 pt wide with two printed pages, 148 at the left and 149 at the
+  right, on one row). A page wider than tall is read once whole and once as two halves (words by the
+  horizontal middle). `printed_numbers` is `(left, right)` when each half gives a number by the three
+  rules and right = left + 1, `()` when not; `printed_page` stays `None` for a spread and `locate(n)`
+  finds the page by either number (`locate(148)` and `locate(149)` give the same page).
 - **The trap PDFs of `spikes/make_trap_pdfs.py`** (about 13 words, no year header) cannot exercise check 0
   (below 20 words they have no text layer, and without a year header the column is unknown), so
   `tests/pdf_support.trap_pdf` remakes the six kinds with a year header, more than 20 words and a table

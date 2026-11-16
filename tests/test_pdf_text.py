@@ -9,11 +9,14 @@ from pdf_support import (
     EN,
     NBSP,
     SPACE,
+    TITLE,
     TRAP_KINDS,
     Page,
     acme_candidates,
     acme_pages,
     make_pdf,
+    running_title_pages,
+    spread_pages,
     trap_pdf,
 )
 from PIL import Image
@@ -143,20 +146,94 @@ def test_a_footer_that_is_a_number_and_a_running_title_is_unknown_not_a_table_nu
     assert text.printed_page(pdf, 1) is None  # the foot is not a lone number: unknown, never 184
 
 
-def test_a_spread_page_with_two_printed_numbers_is_unknown_and_locate_does_not_pick_one(tmp_path):
+def test_a_spread_prints_two_numbers_and_locate_finds_either(tmp_path):
     # Diageo 2025: a PDF page 1270 pt wide carries two printed pages (148 at the left, 149 at the right)
-    rows = (("Revenue", 1, 2),)
-    spread = Page("Income statement", rows, footer="148", footer_right="149")
-    single = Page("Next", rows, footer="150")
-    pdf = pages_of(tmp_path, spread, single)
+    pdf = pages_of(tmp_path, *spread_pages(148, 3), Page("Next", (("Revenue", 1, 2),), footer="Page 160"))
+    assert text.printed_numbers(pdf, 1) == (148, 149)
+    assert text.printed_numbers(pdf, 3) == (152, 153)
+    assert text.printed_page(pdf, 1) is None  # a spread has no single number
+    assert text.locate(pdf, 148) == [1] and text.locate(pdf, 149) == [1]
+    assert text.locate(pdf, 150) == [2] and text.locate(pdf, 153) == [3]
+    assert text.printed_numbers(pdf, 4) == (160,)
+    assert text.locate(pdf, 160) == [4]
+
+
+def test_a_spread_whose_right_number_is_not_the_left_plus_one_is_unknown(tmp_path):
+    pages = [Page("Notes to the statements", (("Revenue", 1, 2),), footer=f"{n} Diageo Annual Report 2025",
+                  footer_right=f"{n + 2} Diageo Annual Report 2025") for n in (148, 152, 156)]
+    pdf = pages_of(tmp_path, *pages)
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 148) == [] and text.locate(pdf, 150) == []
+
+
+def test_a_spread_with_lone_numbers_at_each_foot_reads_the_pair_with_no_title(tmp_path):
+    pdf = pages_of(tmp_path, Page("Income statement", (("Revenue", 1, 2),), footer="148", footer_right="149"))
+    assert text.printed_numbers(pdf, 1) == (148, 149)
     assert text.printed_page(pdf, 1) is None
-    assert text.printed_page(pdf, 2) == 150
-    assert text.locate(pdf, 148) == [] and text.locate(pdf, 149) == []
-    assert text.locate(pdf, 150) == [2]
-    # the same, with the running title that Diageo prints beside each number
-    titled = Page("Income statement", rows, footer="148 Diageo Annual Report 2025",
-                  footer_right="Diageo Annual Report 2025 149")
-    assert text.printed_page(pages_of(tmp_path, titled), 1) is None
+    assert text.locate(pdf, 149) == [1]
+
+
+def test_a_single_spread_has_no_other_page_to_confirm_its_title(tmp_path):
+    pdf = pages_of(tmp_path, *spread_pages(148, 1))
+    assert text.printed_numbers(pdf, 1) == ()
+
+
+def test_a_running_title_with_the_number_first_or_last_gives_the_number_not_the_year(tmp_path):
+    # «70 Consolidated Financial Statements of the Nestle Group 2022» / «... 2022 71»
+    pdf = pages_of(tmp_path, *running_title_pages(70, 6))
+    got = [text.printed_page(pdf, p) for p in range(1, 7)]
+    assert got == [70, 71, 72, 73, 74, 75]
+    assert 2022 not in got
+    assert text.locate(pdf, 73) == [4] and text.locate(pdf, 2022) == []
+
+
+def test_a_title_year_that_is_the_only_integer_is_not_taken_for_the_page(tmp_path):
+    pages = [Page("Notes", (("Revenue", 1, 2),), footer=f"{TITLE} 2022") for _ in range(3)]
+    pdf = pages_of(tmp_path, *pages)
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [None, None, None]
+
+
+def test_two_integers_left_after_the_title_make_the_page_unknown(tmp_path):
+    # page 1 leaves 10 and 17 after the title's year; page 2 leaves only 11: the first page stays unknown
+    first = Page("Notes", (("Revenue", 1, 2),), footer=f"10 {TITLE} 17 2022")
+    second = Page("Notes", (("Revenue", 1, 2),), footer=f"{TITLE} 2022 11")
+    pdf = pages_of(tmp_path, first, second)
+    assert text.printed_page(pdf, 1) is None
+
+
+def test_a_table_row_on_an_edge_row_is_not_a_page_number(tmp_path):
+    rows = (("Revenue", 1, 2), ("Total", 17, -5))
+    pdf = pages_of(tmp_path, Page("Notes", rows), Page("Notes", (("Revenue", 1, 2), ("Total", 23, -4))))
+    assert [text.printed_page(pdf, p) for p in (1, 2)] == [None, None]
+
+
+def test_a_two_word_row_ending_in_an_integer_is_not_a_running_title(tmp_path):
+    pages = [Page("Notes", (("Revenue", 1, 2), (f"Total {n}", None, None))) for n in (17, 23, 31)]
+    pdf = pages_of(tmp_path, *pages)
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [None, None, None]
+
+
+def test_a_dated_row_with_a_year_is_not_a_page_number_beside_a_table_row_of_the_same_words(tmp_path):
+    # «As at December 31, 2023» on one page and «As at December 31, 2022 2 203 152 246» on another
+    first = Page("Notes", (("As at December 31, 2023", None, None),))
+    second = Page("Notes", (("As at December 31, 2022 2 203 152 246", None, None),))
+    pdf = pages_of(tmp_path, first, second)
+    assert [text.printed_page(pdf, p) for p in (1, 2)] == [None, None]
+
+
+def test_a_one_page_pdf_cannot_confirm_a_running_title(tmp_path):
+    pdf = pages_of(tmp_path, *running_title_pages(70, 1))
+    assert text.printed_page(pdf, 1) is None
+
+
+def test_a_running_title_that_disagrees_with_a_lone_number_makes_the_page_unknown(tmp_path):
+    pdf = pages_of(tmp_path, *running_title_pages(70, 3, extra=(("99", None, None),)))
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [None, None, None]
+    # and the lone number agreeing with the title is fine
+    pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),), footer=f"70 {TITLE} 2022"),
+                   Page("Notes", (("Revenue", 1, 2), ("70", None, None)), footer=f"{TITLE} 2022 71"))
+    assert text.printed_page(pdf, 1) == 70
+    assert text.printed_page(pdf, 2) is None
 
 
 def test_locate_returns_every_page_that_claims_the_number(tmp_path):
