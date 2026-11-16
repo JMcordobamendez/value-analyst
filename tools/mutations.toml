@@ -19242,7 +19242,7 @@ note = "a two-word row ending in an integer on two pages is a running title"
 [[mutation]]
 task = "p6-5"
 file = "src/valor/pdf/text.py"
-old = '''        box = pymupdf.Rect(w[:4]) * page.rotation_matrix'''
+old = '''        box = pymupdf.Rect(w[:4]) * matrix'''
 new = '''        box = pymupdf.Rect(w[:4])'''
 tests = ["tests/test_pdf_text.py"]
 note = "words of a rotated page are read in the unrotated sheet"
@@ -19258,8 +19258,8 @@ note = "a lone year is a page number"
 [[mutation]]
 task = "p6-5"
 file = "src/valor/pdf/text.py"
-old = '''        if other.page == edge.page or abs(other.row.y0 - edge.row.y0) > TITLE_HEIGHT_TOLERANCE:'''
-new = '''        if other.page == edge.page:'''
+old = '''                or abs(other.row.y0 - edge.row.y0) > TITLE_HEIGHT_TOLERANCE):'''
+new = '''                or False):'''
 tests = ["tests/test_pdf_text.py"]
 note = "a row of the same words at another height confirms a running title"
 
@@ -19360,7 +19360,110 @@ note = "a missing file raises OSError instead of pdf_unreadable"
 [[mutation]]
 task = "p6-5"
 file = "src/valor/pdf/text.py"
-old = '''    if single is None and (left is not None or right is not None):'''
-new = '''    if False:'''
+old = '''            upright[(block["number"], n)] = abs(dx * matrix.b + dy * matrix.d) < SIDEWAYS'''
+new = '''            upright[(block["number"], n)] = True'''
 tests = ["tests/test_pdf_text.py"]
-note = "a spread of which one half reads is unknown"
+note = "sideways text is read as upright text"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if not edge.row.upright:  # sideways text: a column of a table turned on its side
+            continue
+'''
+new = ''''''
+tests = ["tests/test_pdf_text.py"]
+note = "a row of sideways words is a page number candidate"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if len(edge.key) < MIN_TITLE_WORDS or not edge.ints or not edge.margin:'''
+new = '''    if len(edge.key) < MIN_TITLE_WORDS or not edge.ints:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a row in the middle of the page is a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if (other.page == edge.page or not other.margin
+'''
+new = '''        if (other.page == edge.page
+'''
+tests = ["tests/test_pdf_text.py"]
+note = "a matching row in the middle of the other page confirms a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    return tuple(e for e in edges if e.margin) if margin_only else edges'''
+new = '''    return edges'''
+tests = ["tests/test_pdf_text.py"]
+note = "a pair of numbers in the middle of a spread is a pair of pages"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''TITLE_HEIGHT_TOLERANCE = 2.0  #'''
+new = '''TITLE_HEIGHT_TOLERANCE = 12.0  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "a title row 2.1 pt higher on the other page still confirms"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''TITLE_HEIGHT_TOLERANCE = 2.0  #'''
+new = '''TITLE_HEIGHT_TOLERANCE = 0.0  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "a title row 1.9 pt higher on the other page no longer confirms"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''MIN_YEAR, MAX_YEAR = 1900, 2100  #'''
+new = '''MIN_YEAR, MAX_YEAR = 1901, 2100  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "1900 is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''MIN_YEAR, MAX_YEAR = 1900, 2100  #'''
+new = '''MIN_YEAR, MAX_YEAR = 1900, 2099  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "2100 is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            if gap < 0 or gap >= JOIN_GAP_EM * row.height:'''
+new = '''            if gap < -3 or gap >= JOIN_GAP_EM * row.height:'''
+tests = ["tests/test_pdf_text.py"]
+note = "an overlap of up to 3 pt still joins two words"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if right == left + 1:'''
+new = '''        if abs(right - left) == 1:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a pair in reverse order is a pair"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        return (single,) if single else ()
+    return (single,)'''
+new = '''        return ()
+    return (single,)'''
+tests = ["tests/test_pdf_text.py"]
+note = "two halves that print the same number give unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''@lru_cache(maxsize=8)
+def _numbers'''
+new = '''def _numbers'''
+tests = ["tests/test_pdf_text.py"]
+note = "the printed numbers are computed again for every page"

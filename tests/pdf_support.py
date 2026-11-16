@@ -159,19 +159,21 @@ def make_pdf(path, pages, fmt: NumberFormat = EN) -> Path:
     return path
 
 
-def landscape_pdf(path, pages, rotate: int = 0) -> Path:
+def landscape_pdf(path, pages, rotate: int = 0, *, marked: bool = True) -> Path:
     """Landscape pages (842 x 595 pt as read) from ``pages``, each a list of ``(x, y, text, size)`` drawn
     upright, ``y`` up from the bottom. ``rotate`` 90 or 270 stores the page as a portrait sheet with
-    ``/Rotate`` set (a landscape table in a portrait report): the reader sees the same page either way."""
+    ``/Rotate`` set (a landscape table in a portrait report): the reader sees the same page either way.
+    ``marked=False`` leaves the ``/Rotate`` out: the text then runs sideways on a portrait sheet."""
     path = Path(path)
-    # reportlab swaps the sheet itself when it is turned
-    c = canvas.Canvas(str(path), pagesize=(PAGE_H, PAGE_W))
+    turned = rotate in (90, 270)
+    # reportlab swaps the sheet itself when it is turned and marked
+    c = canvas.Canvas(str(path), pagesize=(PAGE_W, PAGE_H) if turned and not marked else (PAGE_H, PAGE_W))
     for words in pages:
         if rotate == 90:  # shown turned clockwise: a displayed point (x, y up) is stored at (PAGE_W - y, x)
             c.transform(0, 1, -1, 0, PAGE_W, 0)
         elif rotate == 270:  # shown turned anticlockwise: stored at (y, PAGE_H - x)
             c.transform(0, -1, 1, 0, 0, PAGE_H)
-        c.setPageRotation(rotate)
+        c.setPageRotation(rotate if marked else 0)
         for x, y, word, size in words:
             c.setFont("Helvetica", size)
             c.drawString(x, y, word)

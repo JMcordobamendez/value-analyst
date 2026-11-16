@@ -564,17 +564,18 @@ def test_a_missing_file_is_an_unreadable_pdf_not_an_oserror(tmp_path, call):
     assert raised.value.code == "pdf_unreadable"
 
 
-def test_a_spread_with_only_one_half_read_prints_that_number_alone(tmp_path):
+def test_a_spread_with_only_one_half_read_is_not_trusted_alone(tmp_path):
     # the left half's foot is 148; the right half has two lone numbers among its first rows, so it is
-    # ambiguous and the whole page is too: the one half that reads is still the page it is
+    # ambiguous and so is the whole page: a half that reads next to one that does not is no answer (it
+    # could be a table cell: a column that ends in «482» on a landscape page is not page 482)
     right = [(600, 560, "12", 9), (600, 540, "13", 9)]
     words = [(50, 540, "Notes to the statements", 12), *right, (50, 500, "Revenue", 10),
              (100, 30, "148", 9)]
     words += [(50, 460 - 20 * i, f"Some line of the page {i}", 10) for i in range(10)]
     pdf = landscape_pdf(tmp_path / "half.pdf", [words])
-    assert text.printed_numbers(pdf, 1) == (148,)
-    assert text.printed_page(pdf, 1) == 148
-    assert text.locate(pdf, 148) == [1]
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.printed_page(pdf, 1) is None
+    assert text.locate(pdf, 148) == []
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -643,3 +644,160 @@ def test_a_row_of_the_same_words_with_many_integers_at_the_same_height_confirms_
     second = Page("Total of all items 23 4 5 6", (("Revenue", 1, 2),), years=None)
     pdf = pages_of(tmp_path, first, second)
     assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 3: a table cell is not a page, sideways text is no candidate, a pair needs the margin
+
+
+def region_table(tag, last, foot=None):
+    """A landscape table: a label column, a figure column and a right column whose last cell is ``last``."""
+    words = [(50, 560, f"Segment results {tag}", 12), (300, 535, "Revenue", 9), (650, 535, "Margin", 9)]
+    for i in range(12):
+        words += [(50, 510 - 16 * i, f"Region {tag} line number {i}", 10),
+                  (300, 510 - 16 * i, f"{1234 + i * 111:,}", 10),
+                  (650, 510 - 16 * i, "n/a" if i != 11 else str(last), 10)]
+    if foot:
+        words.append((300, 20, foot, 9))
+    return words
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 270])
+@pytest.mark.parametrize("foot", ["Group Annual Report", None])
+def test_a_column_that_ends_in_a_number_is_not_the_page_number_of_a_landscape_page(tmp_path, rotate, foot):
+    # the same label on both pages and only the last cell differs: a table row, not a running title
+    pages = [region_table("north", 482, foot), region_table("north", 391, foot)]
+    pdf = landscape_pdf(tmp_path / "table.pdf", pages, rotate)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+    assert text.locate(pdf, 482) == [] and text.locate(pdf, 391) == []
+
+
+def test_a_lone_footer_still_reads_beside_a_table_whose_last_cell_is_a_number(tmp_path):
+    pages = [region_table("north", 482, "31"), region_table("north", 391, "32")]
+    pdf = landscape_pdf(tmp_path / "table.pdf", pages)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(31,), (32,)]
+
+
+def test_two_cells_in_one_row_of_a_landscape_table_are_not_a_pair_of_pages(tmp_path):
+    def page(tag, a, b):
+        words = [(50, 560, f"Key figures {tag}", 12)]
+        for i in range(10):
+            words += [(50, 520 - 16 * i, f"Indicator {tag} number {i}", 10), (600, 520 - 16 * i, "n/a", 10)]
+        words += [(60, 330, str(a), 10), (650, 330, str(b), 10), (300, 20, "Group Annual Report", 9)]
+        return words
+
+    for rotate in (0, 90, 270):
+        pdf = landscape_pdf(tmp_path / f"pair{rotate}.pdf", [page("north", 14, 15), page("south", 22, 23)],
+                            rotate)
+        assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+        assert text.locate(pdf, 15) == []
+
+
+def sideways_statement(n):
+    """A landscape statement whose cells are lone numbers, with NO page number printed anywhere."""
+    import random
+
+    rnd = random.Random(n)
+    words = [(50, 540, "Consolidated segment note", 12)]
+    for i in range(14):
+        words.append((50, 490 - 16 * i, f"Segment item {i + 1}", 10))
+        words += [(x, 490 - 16 * i, str(rnd.randint(1, 999)), 10) for x in (600, 700, 800)]
+    return words
+
+
+def test_sideways_text_without_a_rotate_never_gives_a_page_number(tmp_path):
+    pages = [sideways_statement(n) for n in (30, 31, 32)]
+    pdf = landscape_pdf(tmp_path / "sideways.pdf", pages, 90, marked=False)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2, 3)] == [(), (), ()]
+    # the same pages turned with /Rotate read upright: the cells are no page numbers there either
+    pdf = landscape_pdf(tmp_path / "marked.pdf", pages, 90)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2, 3)] == [(), (), ()]
+
+
+def test_a_running_title_row_may_differ_in_height_by_less_than_two_points(tmp_path):
+    def pdf_with(delta):
+        one = draw(tmp_path / f"one{delta}.pdf", [(50, 30, "Group Annual Report 2022 10", 9)])
+        two = draw(tmp_path / f"two{delta}.pdf", [(50, 30 + delta, "Group Annual Report 2022 11", 9)])
+        return pages_of_files(tmp_path, one, two, name=f"joined{delta}.pdf")
+
+    near, far = pdf_with(1.9), pdf_with(2.1)
+    assert [text.printed_numbers(near, p) for p in (1, 2)] == [(10,), (11,)]
+    assert [text.printed_numbers(far, p) for p in (1, 2)] == [(), ()]
+
+
+def pages_of_files(tmp_path, *parts, name="joined.pdf"):
+    """The first page of each of the PDFs ``parts``, in one PDF."""
+    import pymupdf
+
+    out = pymupdf.open()
+    for part in parts:
+        with pymupdf.open(part) as doc:
+            out.insert_pdf(doc)
+    path = tmp_path / name
+    out.save(path)
+    out.close()
+    return path
+
+
+@pytest.mark.parametrize("number, expected",
+                         [("1899", (1899,)), ("1900", ()), ("2100", ()), ("2101", (2101,))])
+def test_the_years_1900_to_2100_are_never_page_numbers(tmp_path, number, expected):
+    assert text.printed_numbers(twelve_rows(tmp_path, 11, number), 1) == expected
+
+
+def test_a_pair_in_reverse_order_is_not_a_pair(tmp_path):
+    pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),), footer="149", footer_right="148"))
+    assert text.printed_numbers(pdf, 1) == ()
+
+
+def test_a_spread_whose_halves_print_the_same_number_gives_that_number(tmp_path):
+    words = [(50, 540, "Notes to the statements", 12), (100, 30, "17", 9), (600, 45, "17", 9)]
+    words += [(50, 500 - 20 * i, f"Some line of the page {i}", 10) for i in range(10)]
+    pdf = landscape_pdf(tmp_path / "same.pdf", [words])
+    assert text.printed_numbers(pdf, 1) == (17,)
+
+
+def test_two_overlapping_words_overlapping_by_two_points_are_not_joined(tmp_path):
+    pdf = draw(tmp_path / "two.pdf", [(50, 700, "Sales", 10), (209.12, 700, "354", 10), (200, 700, "91", 10)])
+    assert figures(row_with(pdf, 1, "Sales")) == ["91", "354"]
+
+
+def test_the_printed_numbers_of_all_pages_come_from_one_open_of_the_file(tmp_path, monkeypatch):
+    import pymupdf
+
+    pdf = pages_of(tmp_path, *running_title_pages(1, 6))
+    real, calls = pymupdf.open, []
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pymupdf, "open", spy)
+    read, worked = [], text._page_numbers
+
+    def count(*args):
+        read.append(args)
+        return worked(*args)
+
+    monkeypatch.setattr(text, "_page_numbers", count)
+    assert [text.printed_page(pdf, p) for p in range(1, 7)] == [1, 2, 3, 4, 5, 6]
+    assert len(calls) == 1
+    assert text.locate(pdf, 3) == [3] and text.printed_numbers(pdf, 2) == (2,)
+    assert len(calls) == 1  # the second call opens nothing
+    assert len(read) == 6  # and each page is worked out once, not once per call
+
+
+def test_a_title_row_in_the_margin_of_one_page_and_mid_page_on_the_other_confirms_nothing(tmp_path):
+    # the same words at the same distance from the top, on a sheet of 842 pt and on one of 2000 pt: the
+    # row is in the bottom margin of the first and in the middle of the second, whichever page asks
+    path = tmp_path / "sizes.pdf"
+    c = canvas.Canvas(str(path), pagesize=(595, 842))
+    c.setFont("Helvetica", 9)
+    c.drawString(50, 30, "Group Annual Report 2022 10")
+    c.showPage()
+    c.setPageSize((595, 2000))
+    c.setFont("Helvetica", 9)
+    c.drawString(50, 2000 - (842 - 30), "Group Annual Report 2022 11")
+    c.showPage()
+    c.save()
+    assert [text.printed_numbers(path, p) for p in (1, 2)] == [(), ()]

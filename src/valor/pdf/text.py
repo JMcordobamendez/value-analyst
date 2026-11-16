@@ -23,6 +23,8 @@ EDGE_ROWS = 3  # the printed page number is one of the first or last rows
 PAGE_WORD = re.compile(r"(?:page|p[aá]gina|seite|s\.)\s*(\d{1,4})", re.IGNORECASE)
 LONE_NUMBER = re.compile(r"\d{1,4}")
 TITLE_HEIGHT_TOLERANCE = 2.0  # pt: a running title sits at the same height on every page
+EDGE_MARGIN = 0.2  # a running title or a pair of numbers sits in the top or bottom fifth of the sheet
+SIDEWAYS = 0.1  # a line whose direction leans more than this (sine) from the horizontal runs sideways
 MIN_YEAR, MAX_YEAR = 1900, 2100  # a year is never a page number
 MIN_TITLE_WORDS = 3  # a running title is a phrase: «Total 17» on two pages is a table row, not a title
 
@@ -42,6 +44,7 @@ class Word:
     x1: float
     y0: float
     y1: float
+    upright: bool = True  # False for a word of a line that runs sideways as the reader sees it
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,10 @@ class Row:
     @property
     def height(self) -> float:
         return self.y1 - self.y0
+
+    @property
+    def upright(self) -> bool:
+        return all(w.upright for w in self.words)
 
 
 @dataclass(frozen=True)
@@ -91,10 +98,16 @@ def _shown(page) -> list[Word]:
     and ``page.rect`` is the rotated one (a landscape table of a portrait report has ``/Rotate``)."""
     import pymupdf
 
+    matrix = page.rotation_matrix
+    upright = {}
+    for block in page.get_text("dict")["blocks"]:
+        for n, line in enumerate(block.get("lines", ())):
+            dx, dy = line["dir"]
+            upright[(block["number"], n)] = abs(dx * matrix.b + dy * matrix.d) < SIDEWAYS
     out = []
     for w in page.get_text("words"):
-        box = pymupdf.Rect(w[:4]) * page.rotation_matrix
-        out.append(Word(w[4], box.x0, box.x1, box.y0, box.y1))
+        box = pymupdf.Rect(w[:4]) * matrix
+        out.append(Word(w[4], box.x0, box.x1, box.y0, box.y1, upright.get((w[5], w[6]), True)))
     return out
 
 
@@ -189,6 +202,7 @@ class _Edge:
     tokens: tuple[str, ...]
     key: tuple[str, ...]  # the words that are not integers, case-folded, in order
     ints: tuple[tuple[int, int, str], ...]  # (token index, words before it, text)
+    margin: bool  # the row sits in the top or the bottom fifth of the sheet
 
 
 @dataclass(frozen=True)
@@ -198,7 +212,7 @@ class _PageEdges:
     halves: tuple[tuple[_Edge, ...], ...]  # the left and the right half of a spread
 
 
-def _edge(page: int, row: Row) -> _Edge:
+def _edge(page: int, row: Row, height: float) -> _Edge:
     tokens = tuple(row.text.split())
     key, ints = [], []
     for i, token in enumerate(tokens):
@@ -206,12 +220,15 @@ def _edge(page: int, row: Row) -> _Edge:
             ints.append((i, len(key), token))
         else:
             key.append(token.casefold())
-    return _Edge(page, row, tokens, tuple(key), tuple(ints))
+    centre = (row.y0 + row.y1) / 2
+    margin = centre <= EDGE_MARGIN * height or centre >= (1 - EDGE_MARGIN) * height
+    return _Edge(page, row, tokens, tuple(key), tuple(ints), margin)
 
 
-def _edges(page: int, layout: list[Row]) -> tuple[_Edge, ...]:
+def _edges(page: int, layout: list[Row], height: float, *, margin_only: bool = False) -> tuple[_Edge, ...]:
     keep = layout if len(layout) <= 2 * EDGE_ROWS else layout[:EDGE_ROWS] + layout[-EDGE_ROWS:]
-    return tuple(_edge(page, row) for row in keep)
+    edges = tuple(_edge(page, row, height) for row in keep)
+    return tuple(e for e in edges if e.margin) if margin_only else edges
 
 
 @dataclass(frozen=True)
@@ -227,13 +244,16 @@ def _index(path: str, mtime_ns: int, size: int) -> _Index:
         for n, page in enumerate(doc, 1):
             words = _shown(page)
             spread = page.rect.width > page.rect.height
-            whole = _edges(n, _group(words))
+            height = page.rect.height
+            whole = _edges(n, _group(words), height)
             halves = ()
             if spread:
                 middle = page.rect.width / 2
                 left = [w for w in words if (w.x0 + w.x1) / 2 < middle]
                 right = [w for w in words if (w.x0 + w.x1) / 2 >= middle]
-                halves = (_edges(n, _group(left)), _edges(n, _group(right)))
+                # a number of a half is a page only in the margin: a cell of a table is not
+                halves = (_edges(n, _group(left), height, margin_only=True),
+                          _edges(n, _group(right), height, margin_only=True))
             pages.append(_PageEdges(spread, whole, halves))
             for edge in whole + sum(halves, ()):
                 by_key.setdefault(edge.key, []).append(edge)
@@ -258,11 +278,12 @@ def _title_number(edge: _Edge, index: _Index) -> int | None:
     Another page has a row with the same words; the integers the two rows share, at the same place among
     the words (a year of the title), are the title's; exactly one other integer must remain, at the start
     or the end of the row; every page that has the same words must agree on which one."""
-    if len(edge.key) < MIN_TITLE_WORDS or not edge.ints:
+    if len(edge.key) < MIN_TITLE_WORDS or not edge.ints or not edge.margin:
         return None
     remainders = set()
     for other in index.by_key.get(edge.key, ()):
-        if other.page == edge.page or abs(other.row.y0 - edge.row.y0) > TITLE_HEIGHT_TOLERANCE:
+        if (other.page == edge.page or not other.margin
+                or abs(other.row.y0 - edge.row.y0) > TITLE_HEIGHT_TOLERANCE):
             continue
         mine, theirs = _unshared(edge, other), _unshared(other, edge)
         # the other row must read the same way: one number at an end, the rest the title's
@@ -281,6 +302,8 @@ def _number_of(edges: tuple[_Edge, ...], index: _Index) -> int | None:
     number. The two kinds must agree; two different numbers give ``None``."""
     found: set[int] = set()
     for edge in edges:
+        if not edge.row.upright:  # sideways text: a column of a table turned on its side
+            continue
         marked = _printed_candidates(edge.row)
         if marked:
             found |= marked
@@ -302,8 +325,6 @@ def _page_numbers(info: _PageEdges, index: _Index) -> tuple[int, ...]:
         if right == left + 1:
             return (left, right) if single is None else ()
         return (single,) if single else ()
-    if single is None and (left is not None or right is not None):
-        return (left if left is not None else right,)  # one half reads, the other does not
     return (single,) if single else ()
 
 
@@ -325,7 +346,7 @@ def _all_numbers(pdf: Path) -> tuple[tuple[int, ...], ...]:
 def printed_numbers(pdf: Path, page: int) -> tuple[int, ...]:
     """The numbers the page prints for itself: ``()`` when unknown, ``(n,)`` for a page and
     ``(left, right)`` for a spread (wider than tall, a number at the foot of each half, right = left + 1).
-    A spread of which only one half reads gives that half's ``(n,)``."""
+    A spread of which only one half reads is the whole sheet's single number or ``()``."""
     numbers = _all_numbers(pdf)
     if not 1 <= page <= len(numbers):
         raise TextError("page_out_of_range", f"page {page} of a PDF of {len(numbers)} pages")
