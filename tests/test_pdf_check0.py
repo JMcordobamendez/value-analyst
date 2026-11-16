@@ -9,11 +9,15 @@ from pdf_support import (
     SPACE,
     TRAP_KINDS,
     Page,
+    _draw_text,
+    _Item,
     acme_candidates,
     acme_pages,
     make_pdf,
     trap_pdf,
 )
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
 
 from valor.pdf import checks
 from valor.pdf.candidates import load
@@ -251,3 +255,195 @@ def test_each_seeded_trap_is_refused_for_the_reason_it_seeds(tmp_path, kind):
         assert whys == {None}
     else:
         assert f"text_lookup:{trap.expected_why}" in whys
+
+
+# ---------------------------------------------------------------------------- fix round 1
+
+NOTE = "Amounts in EUR million unless otherwise stated. The notes form part of these statements."
+INTERIM = dict(kind="interim", months=6, period_start="2025-01-01", period_end="2025-06-30",
+               comparative={"period_start": "2024-01-01", "period_end": "2024-06-30"})
+
+
+def drawn(tmp_path, title, heads, xs, rows, size=10):
+    """A page drawn item by item: ``heads`` over the columns at ``xs``, ``rows`` of (label, cells)."""
+    items = [_Item(50, 800, title, 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
+    items += [_Item(x, 770, h, size, "r", True) for h, x in zip(heads, xs, strict=True)]
+    for n, (label, cells) in enumerate(rows):
+        y = 725 - 16 * n
+        items.append(_Item(50, y, label, 10, "l"))
+        items += [_Item(x, y, c, size, "r") for c, x in zip(cells, xs, strict=True)]
+    path = tmp_path / "drawn.pdf"
+    c = canvas.Canvas(str(path), pagesize=A4)
+    _draw_text(c, items, invisible=False)
+    c.showPage()
+    c.save()
+    return path
+
+
+def on_drawn(tmp_path, pdf, label, printed_text, column="current", statement="income", fiscal=2024,
+             **report):
+    header, cands = loaded(tmp_path, acme_candidates(pdf, fiscal, **report))
+    base = dataclasses.replace(pick(cands, "Revenue", column), label=label, printed=printed_text,
+                               statement=statement, page=1)
+    return checks.text_lookup(pdf, header, base)
+
+
+QUARTERS = [("Revenue", ["600", "560", "1,150", "1,080"]),
+            ("Cost of sales", ["(360)", "(336)", "(690)", "(648)"])]
+
+
+@pytest.mark.parametrize("heads", [["Q2 2025", "Q2 2024", "H1 2025", "H1 2024"],
+                                   ["H1 2025", "H1 2024", "Q2 2025", "Q2 2024"]])
+def test_a_quarter_beside_a_half_year_leaves_the_column_unknown(tmp_path, heads):
+    pdf = drawn(tmp_path, "Consolidated income statement", heads, (300, 370, 450, 530), QUARTERS)
+    cells = QUARTERS[0][1] if heads[0] == "Q2 2025" else QUARTERS[0][1][2:] + QUARTERS[0][1][:2]
+    for cell in cells:
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cell, fiscal=2025, **INTERIM)
+        assert (verdict.ok, verdict.why) == (False, "text_lookup:column_unknown"), cell
+
+
+def test_two_columns_of_one_year_leave_the_column_unknown(tmp_path):
+    pdf = drawn(tmp_path, "Consolidated income statement", ["Q2 2025", "H1 2025"], (430, 530),
+                [("Revenue", ["600", "1,150"])])
+    verdict = on_drawn(tmp_path, pdf, "Revenue", "600", fiscal=2025, **INTERIM)
+    assert verdict.why == "text_lookup:column_unknown"
+
+
+def test_a_balance_with_three_dates_leaves_the_column_unknown(tmp_path):
+    pdf = drawn(tmp_path, "Consolidated balance sheet", ["30 June 2025", "30 June 2024", "31 December 2024"],
+                (330, 430, 530), [("Cash and cash equivalents", ["210", "190", "205"])])
+    for cell, column in (("190", "comparative"), ("205", "comparative"), ("210", "current")):
+        verdict = on_drawn(tmp_path, pdf, "Cash and cash equivalents", cell, column=column,
+                           statement="balance", fiscal=2025,
+                           balance_comparative_end="2024-12-31", **INTERIM)
+        assert verdict.why == "text_lookup:column_unknown", cell
+
+
+def test_a_three_year_table_of_a_january_close_leaves_the_column_unknown(tmp_path):
+    heads = ["31/01/2025", "31/01/2024", "2023"]
+    pdf = drawn(tmp_path, "Consolidated income statement", heads, (330, 430, 530),
+                [("Revenue", ["1,200", "1,150", "1,100"])])
+    ov = dict(period_start="2024-02-01", period_end="2025-01-31",
+              comparative={"period_start": "2023-02-01", "period_end": "2024-01-31"})
+    verdict = on_drawn(tmp_path, pdf, "Revenue", "1,150", column="comparative", **ov)
+    assert verdict.why == "text_lookup:column_unknown"
+
+
+@pytest.mark.parametrize("row, label, cited", [
+    ((("Revenue from related parties", 30, 20), ("Other income", 5, 4)), "Revenue", "30"),
+    ((("Trade payables and other current liabilities", 100, 90),), "Trade payables", "100"),
+    ((("Cash flow hedges reserve", 12, 10),), "Cash", "12"),
+])
+def test_a_label_that_is_only_the_start_of_a_row_label_is_not_on_the_page(tmp_path, row, label, cited):
+    pdf = make_pdf(tmp_path / "p.pdf", [Page("Consolidated income statement", row, years=(2024, 2023))])
+    verdict = on_drawn(tmp_path, pdf, label, cited)
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:label_not_on_page")
+
+
+def test_a_note_reference_after_the_label_is_not_part_of_it(tmp_path):
+    rows = (("Revenue 5", 1200, 1150), ("Trade payables (note 12)", 100, 90))
+    pdf = make_pdf(tmp_path / "n.pdf", [Page("Consolidated income statement", rows, years=(2024, 2023))])
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").ok
+    assert on_drawn(tmp_path, pdf, "Trade payables", "100").ok
+
+
+@pytest.mark.parametrize("language, title", [
+    ("en", "Non-consolidated balance sheet (EUR million)"),
+    ("en", "Non consolidated income statement"),
+    ("en", "Parent company (not consolidated) income statement"),
+    ("en", "Unconsolidated balance sheet"),
+    ("es", "Balance no consolidado"),
+    ("fr", "Bilan non consolidé"),
+    ("de", "Bilanz nicht konsolidiert"),
+    ("it", "Stato patrimoniale non consolidato"),
+    ("en", "Company balance sheet"),
+    ("en", "Company statement of financial position of Acme Group plc"),
+    ("en", "Company statement of cash flows"),
+    ("en", "Company financial statements"),
+    ("en", "Company income statement"),
+])
+def test_a_negation_or_a_company_only_title_is_not_consolidated(tmp_path, language, title):
+    pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, title), language=language)
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+def test_a_company_name_with_group_on_a_company_balance_sheet_is_not_consolidated(tmp_path):
+    pages = acme_pages(2024)
+    pages[1] = dataclasses.replace(pages[1], title="Company balance sheet", note="Acme Group plc")
+    pdf, header, cands = build(tmp_path, pages)
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+def test_group_undertakings_in_a_note_is_no_consolidated_marker(tmp_path):
+    pages = _notes("Income statement", "Note 4 Investments in Group undertakings")
+    pdf, header, cands = build(tmp_path, pages)
+    deep = dataclasses.replace(pick(cands, "Revenue"), page=3)
+    assert checks.consolidated(pdf, header, deep).why == "not_consolidated"
+
+
+@pytest.mark.parametrize("title", ["Group income statement", "Group balance sheet (EUR million)",
+                                   "Group statement of cash flows", "Group financial statements"])
+def test_a_group_statement_phrase_is_a_consolidated_marker(tmp_path, title):
+    pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, title))
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).ok
+
+
+def test_the_group_alone_is_no_consolidated_marker(tmp_path):
+    pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, "Acme Group plc income statement"))
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+BORROWINGS = (("Borrowings", 300, 280), ("Other liabilities", 20, 10), ("Borrowings", 120, 100))
+
+
+def test_a_label_on_two_rows_with_different_figures_is_ambiguous(tmp_path):
+    pdf = make_pdf(tmp_path / "b.pdf", [Page("Consolidated balance sheet", BORROWINGS, years=(2024, 2023))])
+    for cited in ("300", "120"):
+        verdict = on_drawn(tmp_path, pdf, "Borrowings", cited, statement="balance")
+        assert (verdict.ok, verdict.why) == (False, "text_lookup:label_ambiguous"), cited
+
+
+def test_a_label_on_two_rows_with_the_same_figure_passes(tmp_path):
+    rows = (("Other", 15, 14), ("Total current assets", 400, 380), ("Other", 15, 50))
+    pdf = make_pdf(tmp_path / "o.pdf", [Page("Consolidated balance sheet", rows, years=(2024, 2023))])
+    assert on_drawn(tmp_path, pdf, "Other", "15", statement="balance").ok
+
+
+def test_a_figure_between_two_close_columns_belongs_to_the_nearer(tmp_path):
+    pdf = drawn(tmp_path, "Consolidated income statement", ["2024", "2023"], (430, 452),
+                [("Revenue", ["12", "34"])], size=7)
+    assert on_drawn(tmp_path, pdf, "Revenue", "12").ok
+    verdict = on_drawn(tmp_path, pdf, "Revenue", "34")
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:value_in_other_column")
+    verdict = on_drawn(tmp_path, pdf, "Revenue", "12", column="comparative")
+    assert verdict.why == "text_lookup:value_in_other_column"
+
+
+def _scanned_walk(tmp_path, cited_scanned):
+    rows = (("Revenue", 1200, 1150),)
+    pages = [Page("Acme annual report", (), years=None, note="Annual report."),
+             Page("Consolidated income statement", rows, years=(2024, 2023)),
+             Page("Note 3 Leases", rows, years=(2024, 2023), text_layer=not cited_scanned),
+             Page("Note 4 Segments", rows, years=(2024, 2023))]
+    return build(tmp_path, pages)
+
+
+def test_a_scanned_page_between_the_statement_and_the_cited_page_stops_inheritance(tmp_path):
+    pdf, header, cands = _scanned_walk(tmp_path, True)
+    verdict = checks.consolidated(pdf, header, dataclasses.replace(pick(cands, "Revenue"), page=4))
+    assert (verdict.ok, verdict.why) == (False, "no_text_layer")
+
+
+def test_a_scanned_cited_page_has_no_consolidated_lookup(tmp_path):
+    pdf, header, cands = _scanned_walk(tmp_path, True)
+    verdict = checks.consolidated(pdf, header, dataclasses.replace(pick(cands, "Revenue"), page=3))
+    assert (verdict.ok, verdict.why) == (False, "no_text_layer")
+
+
+def test_a_page_out_of_range_is_a_failing_verdict_not_an_exception(tmp_path):
+    pdf, header, cands = build(tmp_path, acme_pages(2024))
+    far = dataclasses.replace(pick(cands, "Revenue"), page=99)
+    assert (checks.consolidated(pdf, header, far).ok, checks.consolidated(pdf, header, far).why) == (
+        False, "page_out_of_range")
+    verdict = checks.text_lookup(pdf, header, far)
+    assert (verdict.ok, verdict.check, verdict.why) == (False, "0", "page_out_of_range")

@@ -19363,7 +19363,7 @@ note = "words split by a space of thousands are never joined"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''            if abs(figure.x1 - edge) <= COLUMN_TOLERANCE_PT:'''
+old = '''            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):'''
 new = '''            if True:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the column is not checked: a figure of any column of the row passes"
@@ -19371,7 +19371,7 @@ note = "the column is not checked: a figure of any column of the row passes"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''        if starts(row.text):
+old = '''        if is_label(own):
             found.append(i)'''
 new = '''        if True:
             found.append(i)'''
@@ -19411,7 +19411,75 @@ note = "words split by a space of thousands are not joined before the comparison
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''    rows = text.rows(pdf, page)[:HEADING_ROWS]'''
-new = '''    rows = text.rows(pdf, page)'''
+old = '''    heading = _fold(" ".join(row.text for row in rows[:HEADING_ROWS]))'''
+new = '''    heading = _fold(" ".join(row.text for row in rows))'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the whole page, not its first rows, is the heading searched for markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(found) > 2:
+            return None
+'''
+new = '''        found = found[:2]
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a heading with more than two accepted years takes its first two (a quarter beside a half-year)"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
+new = '''        return value.startswith(want)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row whose label only starts with the cited label is taken for that label"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''          "non-consolidated", "non consolidated", "not consolidated", "unconsolidated",
+'''
+new = ''''''
+tests = ["tests/test_pdf_check0.py"]
+note = "the English negations of consolidated are no longer parent-only markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''consolidated = ["consolidated", "group income statement", "group balance sheet", "group statement of",'''
+new = '''consolidated = ["consolidated", "group", "group income statement", "group balance sheet", "group statement of",'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a bare group counts as a consolidated marker"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a label on two rows with different figures in the cited column is not ambiguous"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):'''
+new = '''            if near <= COLUMN_TOLERANCE_PT:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a figure within the tolerance of the cited column is in it even when the other column is nearer"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if marker == "no_layer":'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer between the statement and the cited page does not stop the inheritance"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if own == "no_layer":'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a cited page with no text layer is refused as not consolidated, not as having no layer"

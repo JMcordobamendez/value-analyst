@@ -1,26 +1,36 @@
 # Heading markers for check 0b (Plan 6, Task 7): is a page of the consolidated statements or of the
-# parent's own? A marker is searched as a word in the first rows of a page, without regard to case or
-# accents. `consolidated` words say the group; `single` words say the parent or the entity alone. A page
-# with both is single: the check would rather refuse than let a parent's figure through. The report's
-# language and English are searched.
+# parent's own? A marker is searched as a word (or phrase) in the first rows of a page, without regard to
+# case or accents. `consolidated` says the group; `single` says the parent or the entity alone, and its
+# negations ("non-consolidated"). A page with both is single: the check would rather refuse than let a
+# parent's figure through. A bare "group" is no marker (a company name, "Group undertakings" in a
+# parent's note): it counts only inside a statement phrase. The report's language and English are searched.
 
 [en]
-consolidated = ["consolidated", "group"]
+consolidated = ["consolidated", "group income statement", "group balance sheet", "group statement of",
+                "group cash flow", "group financial statements"]
 single = ["parent company", "parent-only", "company only", "statutory", "holding company",
-          "separate financial statements", "individual", "standalone"]
+          "separate financial statements", "individual", "standalone",
+          "non-consolidated", "non consolidated", "not consolidated", "unconsolidated",
+          "company balance sheet", "company statement of", "company financial statements",
+          "company income statement"]
 
 [es]
-consolidated = ["consolidado", "consolidada", "consolidados", "consolidadas", "grupo"]
-single = ["individual", "individuales", "sociedad dominante", "sociedad matriz", "matriz", "separado"]
+consolidated = ["consolidado", "consolidada", "consolidados", "consolidadas",
+                "estados financieros del grupo", "cuentas anuales del grupo"]
+single = ["individual", "individuales", "sociedad dominante", "sociedad matriz", "matriz", "separado",
+          "no consolidado", "no consolidada", "no consolidados", "no consolidadas"]
 
 [fr]
-consolidated = ["consolidé", "consolidée", "consolidés", "consolidées", "groupe"]
-single = ["société mère", "comptes sociaux", "individuel", "individuels", "social"]
+consolidated = ["consolidé", "consolidée", "consolidés", "consolidées"]
+single = ["société mère", "comptes sociaux", "individuel", "individuels", "social",
+          "non consolidé", "non consolidée", "non consolidés", "non consolidées"]
 
 [de]
 consolidated = ["konzern", "konzernabschluss", "konzernbilanz", "konsolidiert", "konzernabschlusses"]
-single = ["einzelabschluss", "muttergesellschaft", "jahresabschluss der ag", "einzelgesellschaft"]
+single = ["einzelabschluss", "muttergesellschaft", "jahresabschluss der ag", "einzelgesellschaft",
+          "nicht konsolidiert", "nicht konsolidierte"]
 
 [it]
-consolidated = ["consolidato", "consolidata", "consolidati", "consolidate", "gruppo"]
-single = ["bilancio separato", "individuale", "capogruppo", "società controllante", "d'esercizio"]
+consolidated = ["consolidato", "consolidata", "consolidati", "consolidate"]
+single = ["bilancio separato", "individuale", "capogruppo", "società controllante", "d'esercizio",
+          "non consolidato", "non consolidata", "non consolidati", "non consolidate"]

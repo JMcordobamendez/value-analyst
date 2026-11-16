@@ -47,10 +47,14 @@ def _markers(language: str) -> tuple[list[re.Pattern], list[re.Pattern]]:
     return consolidated, single
 
 
-def _heading(pdf: Path, page: int, header: ReportHeader) -> str | None:
-    """``consolidated``, ``single`` or ``None`` (no marker) for the first rows of a page."""
-    rows = text.rows(pdf, page)[:HEADING_ROWS]
-    heading = _fold(" ".join(row.text for row in rows))
+NOTE_REF = re.compile(r"\s+\(?(?:note\s+)?\d{1,2}[a-z]?(?:\s*[,\-\u2013]\s*\d{1,2}[a-z]?)*\)?$")
+
+
+def _heading(rows: list, header: ReportHeader) -> str | None:
+    """``consolidated``, ``single``, ``None`` (no marker) or ``no_layer`` for the first rows of a page."""
+    if sum(len(row.words) for row in rows) < text.MIN_WORDS:
+        return "no_layer"
+    heading = _fold(" ".join(row.text for row in rows[:HEADING_ROWS]))
     consolidated, single = _markers(header.language)
     if any(pattern.search(heading) for pattern in single):
         return "single"
@@ -61,15 +65,24 @@ def _heading(pdf: Path, page: int, header: ReportHeader) -> str | None:
 
 def consolidated(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdict:
     """Check 0b: the cited page, or the page where its statement starts, says it is the group's."""
+    try:
+        return _consolidated(pdf, header, candidate)
+    except text.TextError as exc:
+        return Verdict(False, "0b", exc.code, {"page": candidate.page, "reason": str(exc)})
+
+
+def _consolidated(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdict:
     pages = header.statements.get(candidate.statement)
     start = pages.pdf_page if pages else None
     detail = {"page": candidate.page, "statement_page": start, "inherited_from": None}
 
-    def refuse(why: str) -> Verdict:
-        return Verdict(False, "0b", "not_consolidated", {**detail, "reason": why})
+    def refuse(why: str, code: str = "not_consolidated") -> Verdict:
+        return Verdict(False, "0b", code, {**detail, "reason": why})
 
-    own = _heading(pdf, candidate.page, header)
+    own = _heading(text.rows(pdf, candidate.page), header)
     detail["marker"] = own
+    if own == "no_layer":
+        return refuse("the cited page has no text layer: its heading is unknown", "no_text_layer")
     if own == "single":
         return refuse("the page heading names the parent or the entity alone")
     if own == "consolidated":
@@ -77,7 +90,10 @@ def consolidated(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
     if start is None or candidate.page <= start:
         return refuse("the page heading carries no marker and no statement starts above it")
     for page in range(start, candidate.page):
-        marker = _heading(pdf, page, header)
+        marker = _heading(text.rows(pdf, page), header)
+        if marker == "no_layer":
+            return refuse(f"page {page}, between the statement and the cited page, has no text layer",
+                          "no_text_layer")
         if marker == "single":
             return refuse(f"page {page}, between the statement and the cited page, names the parent alone")
         if page == start and marker is None:
@@ -91,37 +107,50 @@ def _years(word: str) -> list[int]:
 
 
 def _column_edges(rows: list, at: int, header: ReportHeader) -> dict[str, float] | None:
-    """The right edges of the two year headings above row ``at``: the nearest row that carries both."""
+    """The right edges of the two year headings above row ``at``. The nearest row with two accepted
+    years in two different words is the heading; a row whose years are more than two, or repeated, is
+    ambiguous (a quarter beside a half-year, three dates) and gives no column at all."""
     current = {header.fiscal_year, header.period_end.year}
     comparative = {header.fiscal_year - 1, header.period_end.year - 1, header.comparative_end.year}
     for row in reversed(rows[max(0, at - HEADER_SEARCH_ROWS):at]):
-        edge: dict[int, float] = {}
-        for word in row.words:
-            for year in _years(word.text):
-                if year in current | comparative:
-                    edge.setdefault(year, word.x1)
-        if len(edge) >= 2:
-            # the later year heads the current column; the one before it, the comparative
-            late, early = max(edge), min(edge)
-            if late in current and early in comparative:
-                return {"current": edge[late], "comparative": edge[early]}
+        found = [(year, word) for word in row.words for year in _years(word.text)
+                 if year in current | comparative]
+        if len(found) < 2:
+            continue
+        if len(found) > 2:
+            return None
+        (first, one), (second, two) = found
+        if first == second or one is two:
+            return None
+        (late, head), (early, tail) = sorted(found, key=lambda pair: -pair[0])
+        if late in current and early in comparative:
+            return {"current": head.x1, "comparative": tail.x1}
     return None
 
 
+def _label_of(row, header: ReportHeader) -> str:
+    """The words of the row before its first figure."""
+    figures = _row_figures(row, header)
+    words = [w for w in row.words if not figures or w.x0 < figures[0].x0]
+    return " ".join(w.text for w in words)
+
+
 def _label_rows(rows: list, label: str, header: ReportHeader) -> list[int]:
-    """Indices of the rows whose figures belong to ``label``: the row starts with it, or the row before
-    (which has no figure) and this one together do (a label wrapped onto two rows)."""
+    """Indices of the rows whose figures belong to ``label``: the words before the row's first figure
+    (less a trailing note reference) are the label, or the row before (which has no figure) and this one
+    together are it (a label wrapped onto two rows)."""
     want = labels.normalise(label)
 
-    def starts(value: str) -> bool:
+    def is_label(value: str) -> bool:
         value = normalise_for_match(value)
-        return value == want or value.startswith(want + " ")
+        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want
 
     found = []
     for i, row in enumerate(rows):
-        if starts(row.text):
+        own = _label_of(row, header)
+        if is_label(own):
             found.append(i)
-        elif i and starts(f"{rows[i - 1].text} {row.text}") and not _row_figures(rows[i - 1], header):
+        elif i and not _row_figures(rows[i - 1], header) and is_label(f"{rows[i - 1].text} {own}"):
             found.append(i)
     return found
 
@@ -132,7 +161,13 @@ def _row_figures(row, header: ReportHeader):
 
 def text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdict:
     """Check 0: the cited printed value is on the label's row, in the cited column, of the text layer."""
+    try:
+        return _text_lookup(pdf, header, candidate)
+    except text.TextError as exc:
+        return Verdict(False, "0", exc.code, {"page": candidate.page, "reason": str(exc)})
 
+
+def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdict:
     def refuse(reason: str, **more) -> Verdict:
         return Verdict(False, "0", f"text_lookup:{reason}", {"page": candidate.page, **more})
 
@@ -142,27 +177,40 @@ def text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdic
     indices = _label_rows(rows, candidate.label, header)
     if not indices:
         return refuse("label_not_on_page", label=candidate.label)
-    seen = None
-    other = None
+    want = printed.normalise(candidate.printed, thousands=header.thousands)
+    other_column = "comparative" if candidate.column == "current" else "current"
+    in_column: list[tuple[int, object]] = []  # (row, figure) in the cited column
+    elsewhere: list[tuple[int, object]] = []  # a figure of the row in no cited column
     unknown = None
     for i in indices:
         edges = _column_edges(rows, i, header)
         if edges is None:
             unknown = unknown or rows[i].text
             continue
-        want = printed.normalise(candidate.printed, thousands=header.thousands)
-        edge = edges[candidate.column]
+        edge, away = edges[candidate.column], edges[other_column]
         for figure in _row_figures(rows[i], header):
-            if printed.normalise(figure.text, thousands=header.thousands) != want:
-                continue
-            detail = {"page": candidate.page, "row": rows[i].text, "column": candidate.column,
-                      "column_edge": edge, "figure_edge": figure.x1}
-            if abs(figure.x1 - edge) <= COLUMN_TOLERANCE_PT:
-                return Verdict(True, "0", None, detail)
-            other = other or detail
-        seen = seen or rows[i].text
-    if other is not None:
-        return Verdict(False, "0", "text_lookup:value_in_other_column", other)
-    if seen is None:
-        return refuse("column_unknown", row=unknown)
-    return refuse("value_not_in_row", row=seen, column=candidate.column)
+            near = abs(figure.x1 - edge)
+            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):
+                in_column.append((i, figure))
+            else:
+                elsewhere.append((i, figure))
+    if not in_column and not elsewhere:
+        if unknown is not None:
+            return refuse("column_unknown", row=unknown)
+        return refuse("value_not_in_row", row=rows[indices[0]].text, column=candidate.column)
+
+    def same(figure) -> bool:
+        return printed.normalise(figure.text, thousands=header.thousands) == want
+
+    shown = {printed.normalise(f.text, thousands=header.thousands) for _, f in in_column}
+    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:
+        return refuse("label_ambiguous", rows=[rows[i].text for i in indices], column=candidate.column)
+    for i, figure in in_column:
+        if same(figure):
+            return Verdict(True, "0", None, {"page": candidate.page, "row": rows[i].text,
+                                             "column": candidate.column, "figure_edge": figure.x1})
+    for i, figure in elsewhere:
+        if same(figure):
+            return refuse("value_in_other_column", row=rows[i].text, column=candidate.column,
+                          figure_edge=figure.x1)
+    return refuse("value_not_in_row", row=rows[indices[0]].text, column=candidate.column)
