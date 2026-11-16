@@ -100,7 +100,7 @@ def fetch_pdf(url: str, folder: Path, *, offline: bool = False,
         raise _refused(exc) from None
     try:
         raw = _download(url, transport)
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:  # ValueError: a malformed Location
         raise PdfFetchError("pdf_refused", f"the download failed ({type(exc).__name__})") from None
     if not raw.startswith(b"%PDF-"):
         raise PdfFetchError("pdf_not_a_pdf", "the body does not start with %PDF-")

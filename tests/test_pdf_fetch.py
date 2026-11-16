@@ -163,3 +163,90 @@ def test_offline_never_touches_the_network(tmp_path):
         fetch_pdf(URL, tmp_path, offline=True, transport=server.transport)
     assert err.value.code == "pdf_offline"
     assert server.requests == []
+
+
+@pytest.mark.parametrize("location", ["http://[bad/x.pdf", "https://xn--.org/x"])
+def test_a_malformed_location_is_a_refusal_not_a_crash(tmp_path, location):
+    server = Server(lambda request: httpx.Response(302, headers={"location": location}))
+    with pytest.raises(PdfFetchError) as err:
+        fetch_pdf(URL, tmp_path, transport=server.transport)
+    assert err.value.code == "pdf_refused"
+
+
+def test_a_body_of_exactly_the_cap_is_kept_and_one_byte_more_is_refused(tmp_path, monkeypatch):
+    pdf = make_pdf([WORDS])
+    monkeypatch.setattr(fetch, "MAX_PDF_BYTES", len(pdf))
+    assert fetch_pdf(URL, tmp_path, transport=serving(pdf).transport).bytes == len(pdf)
+    monkeypatch.setattr(fetch, "MAX_PDF_BYTES", len(pdf) - 1)
+    with pytest.raises(PdfFetchError) as err:
+        fetch_pdf(URL, tmp_path / "other", transport=serving(pdf).transport)
+    assert err.value.code == "pdf_too_large"
+
+
+def test_the_download_is_cut_when_it_passes_the_cap_not_read_to_the_end(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "MAX_PDF_BYTES", 1000)
+    monkeypatch.setattr(fetch, "CHUNK", 100)
+    served = []
+
+    class Endless(httpx.SyncByteStream):
+        def __iter__(self):
+            for i in range(10_000):
+                served.append(i)
+                yield b"x" * 100
+
+    server = Server(lambda request: httpx.Response(200, stream=Endless()))
+    with pytest.raises(PdfFetchError) as err:
+        fetch_pdf(URL, tmp_path, transport=server.transport)
+    assert err.value.code == "pdf_too_large"
+    assert len(served) <= 12
+
+
+def test_more_than_ten_redirect_hops_are_refused(tmp_path):
+    server = Server(lambda request: httpx.Response(302, headers={"location": "/next"}))
+    with pytest.raises(PdfFetchError) as err:
+        fetch_pdf(URL, tmp_path, transport=server.transport)
+    assert err.value.code == "pdf_refused"
+    assert len(server.requests) == fetch.MAX_HOPS + 1
+
+
+@pytest.mark.parametrize("status", [404, 503])
+def test_any_other_failing_status_is_a_refusal(tmp_path, status):
+    with pytest.raises(PdfFetchError) as err:
+        fetch_pdf(URL, tmp_path, transport=serving(b"no", status).transport)
+    assert err.value.code == "pdf_refused"
+
+
+def test_a_transport_error_is_a_refusal(tmp_path):
+    def broken(request):
+        raise httpx.ConnectError("boom")
+
+    with pytest.raises(PdfFetchError) as err:
+        fetch_pdf(URL, tmp_path, transport=Server(broken).transport)
+    assert err.value.code == "pdf_refused"
+
+
+def test_an_encrypted_pdf_is_refused_as_not_a_pdf(tmp_path):
+    from reportlab.lib import pdfencrypt
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    pdf = canvas.Canvas(buf, encrypt=pdfencrypt.StandardEncryption("secret", canPrint=0))
+    pdf.drawString(72, 700, WORDS)
+    pdf.save()
+    with pytest.raises(PdfFetchError) as err:
+        fetch_pdf(URL, tmp_path, transport=serving(buf.getvalue()).transport)
+    assert err.value.code == "pdf_not_a_pdf"
+    assert "encrypted" in str(err.value)
+
+
+def test_a_relative_location_is_resolved_against_the_current_address(tmp_path):
+    pdf = make_pdf([WORDS])
+
+    def handler(request):
+        if request.url.path == "/report.pdf":
+            return httpx.Response(302, headers={"location": "files/real.pdf"})
+        return httpx.Response(200, content=pdf)
+
+    server = Server(handler)
+    fetch_pdf(URL, tmp_path, transport=server.transport)
+    assert [str(r.url) for r in server.requests] == [URL, "https://example.com/files/real.pdf"]

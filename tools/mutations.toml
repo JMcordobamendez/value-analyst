@@ -18915,3 +18915,23 @@ old = '''        url = check_url(url)'''
 new = '''        url = url'''
 tests = ["tests/test_pdf_fetch.py"]
 note = "check_url is not called before asking"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                    if len(body) > MAX_PDF_BYTES:'''
+new = '''                    if len(body) >= MAX_PDF_BYTES:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "a body of exactly the cap is refused"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                for chunk in response.iter_bytes(CHUNK):
+                    body += chunk
+                    if len(body) > MAX_PDF_BYTES:'''
+new = '''                for chunk in [response.read()]:
+                    body += chunk
+                    if len(body) > MAX_PDF_BYTES:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "the whole body is read before the cap is looked at"
