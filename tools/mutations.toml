@@ -19164,3 +19164,57 @@ old = '''    if not CURRENCY.fullmatch(raw["currency"]):'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_candidates.py"]
 note = "the currency of the company is not checked"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ? AND report_id = ?",
+                           (r.company_id, r.report_id))
+                db.executemany('''
+new = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ?",
+                           (r.company_id,))
+                db.executemany('''
+tests = ["tests/test_store_pdf.py"]
+note = "putting a report again deletes the candidates of the company's other reports"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_quarantine WHERE company_id = ?", (company_id,))'''
+new = '''                db.execute("DELETE FROM pdf_quarantine")'''
+tests = ["tests/test_store_pdf.py"]
+note = "replacing the quarantine of a company deletes that of the others"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''int(r.carve_out)'''
+new = '''0'''
+tests = ["tests/test_store_pdf.py"]
+note = "a carve-out report is stored as a whole one"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ? AND report_id = ?",
+                           (r.company_id, r.report_id))'''
+new = '''                db.execute("DELETE FROM pdf_candidate WHERE report_id = ?", (r.report_id,))'''
+tests = ["tests/test_store_pdf.py"]
+note = "replacing a report deletes the candidates of the same report_id under other companies"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute(f"DELETE FROM {table} WHERE company_id = ? AND report_id = ?",
+                           (company_id, report_id))'''
+new = '''                db.execute(f"DELETE FROM {table} WHERE report_id = ?", (report_id,))'''
+tests = ["tests/test_store_pdf.py"]
+note = "removing a report deletes the candidates and quarantine of the same report_id under other companies"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''            for table in ("pdf_candidate", "pdf_quarantine"):'''
+new = '''            for table in ("pdf_candidate",):'''
+tests = ["tests/test_store_pdf.py"]
+note = "removing a report leaves its quarantine rows behind"
