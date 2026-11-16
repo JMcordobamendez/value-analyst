@@ -19052,3 +19052,115 @@ old = '''    status = weakest(f.status for _, f in parts)'''
 new = '''    status = weakest(f.status for _, f in parts[:2])'''
 tests = ["tests/test_derive.py"]
 note = "the derived status ignores every input after the second"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''        raise PrintedError("printed_dash", text)'''
+new = '''        return Decimal(0)'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a dash is read as zero"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''any(ch not in _DIGITS + seps for ch in integer)'''
+new = '''any(ch not in _DIGITS + seps + _PUNCTUATION for ch in integer)'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a separator the report does not declare is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''        if ch in _PUNCTUATION and ch != decimal and ch not in seps:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_printed.py"]
+note = "an undeclared mark is called unparseable, not a separator"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''_bool(raw, where, "net_change_includes_fx", False)'''
+new = '''_bool(raw, where, "net_change_includes_fx", True)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "net_change_includes_fx is true when the report does not say"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''all(len(g) == 3 for g in groups[1:])'''
+new = '''all(len(g) >= 1 for g in groups[1:])'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a thousands group of any length is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''_get(obj, where, "in_total", 1)'''
+new = '''_get(obj, where, "in_total", -1)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "in_total defaults to minus one"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''want = report.fiscal_year if cand.column == "current" else report.fiscal_year - 1'''
+new = '''want = cand.year'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the year of a column is not checked"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''groups[0].startswith("0")'''
+new = '''groups[0].startswith("x")'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a first thousands group that starts with zero is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if decimal == thousands:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the thousands separator may be the decimal mark"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if spanned != report.months:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the months are not checked against the dates"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if (table is None) != (role is None):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "table without role is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if report.kind == "interim" and report.months not in INTERIM_MONTHS:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "an interim of months other than 3, 6, 9 or 12 is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''    if len(thousands) != 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a thousands declaration of several characters is read"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if not CURRENCY.fullmatch(raw["currency"]):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the currency of the company is not checked"
