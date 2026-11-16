@@ -539,8 +539,9 @@ class Store:
 
     def remove_pdf_report(self, company_id: str, report_id: str) -> bool:
         with self.transaction() as db:
-            db.execute("DELETE FROM pdf_candidate WHERE company_id = ? AND report_id = ?",
-                       (company_id, report_id))
+            for table in ("pdf_candidate", "pdf_quarantine"):
+                db.execute(f"DELETE FROM {table} WHERE company_id = ? AND report_id = ?",
+                           (company_id, report_id))
             return db.execute("DELETE FROM pdf_report WHERE company_id = ? AND report_id = ?",
                               (company_id, report_id)).rowcount > 0
 

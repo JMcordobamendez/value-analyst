@@ -66,6 +66,14 @@ def test_a_report_with_its_candidates_round_trips(store):
     assert store.pdf_candidates(CID) == [("a" * 64, "c1", cands[1][1]), ("a" * 64, "c2", cands[0][1])]
 
 
+def test_a_carve_out_report_without_a_publication_date_round_trips(store):
+    report = _report("e" * 64, carve_out=True, published=None)
+    store.put_pdf_report(report, [])
+    [back] = store.pdf_reports(CID)
+    assert back == report
+    assert back.carve_out is True and back.published is None
+
+
 def test_reports_come_ordered_by_period_end_then_kind(store):
     late = _report("b" * 64, period_end="2024-09-30", fiscal_year=2024)
     interim = _report("c" * 64, kind="interim")
@@ -130,3 +138,33 @@ def test_a_report_of_an_unknown_company_is_refused(store):
 def test_a_quarantine_of_an_unknown_company_is_refused(store):
     with pytest.raises(StoreError, match="unknown company"):
         store.replace_pdf_quarantine("sec:nope", [_quarantine_row()])
+
+
+def test_the_same_report_id_under_another_company_is_left_alone_when_replacing(store):
+    mine, theirs = _report(), _report(company_id="sec:2")
+    store.put_pdf_report(mine, [("c1", {"v": 1})])
+    store.put_pdf_report(theirs, [("c1", {"v": 2})])
+    store.put_pdf_report(mine, [("c9", {"v": 9})])
+    assert store.pdf_candidates(CID) == [("a" * 64, "c9", {"v": 9})]
+    assert store.pdf_candidates("sec:2") == [("a" * 64, "c1", {"v": 2})]
+    assert store.pdf_reports("sec:2") == [theirs]
+
+
+def test_the_same_report_id_under_another_company_is_left_alone_when_removing(store):
+    store.put_pdf_report(_report(), [("c1", {"v": 1})])
+    theirs = _report(company_id="sec:2")
+    store.put_pdf_report(theirs, [("c1", {"v": 2})])
+    store.replace_pdf_quarantine("sec:2", [_quarantine_row()])
+    assert store.remove_pdf_report(CID, "a" * 64) is True
+    assert store.pdf_reports("sec:2") == [theirs]
+    assert store.pdf_candidates("sec:2") == [("a" * 64, "c1", {"v": 2})]
+    assert len(store.pdf_quarantine("sec:2")) == 1
+
+
+def test_removing_a_report_removes_its_quarantine_rows_and_only_those(store):
+    store.put_pdf_report(_report("a" * 64), [])
+    store.put_pdf_report(_report("b" * 64, fiscal_year=2022, period_end="2022-09-30"), [])
+    store.replace_pdf_quarantine(CID, [_quarantine_row("a" * 64, "c1"),
+                                       _quarantine_row("b" * 64, "c2")])
+    store.remove_pdf_report(CID, "a" * 64)
+    assert [r["cid"] for r in store.pdf_quarantine(CID)] == ["c2"]
