@@ -196,7 +196,7 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
                        "price_book": _d(mk.price_book(g, last, m))}},
         "xbrl_lag": lag,
         "warnings": xbrl_lag_warnings(lag) + discontinued.warnings(
-            f for f in facts if f.fiscal_year in shown),
+            f for f in facts if f.fiscal_year in stored),  # as the means and counts, all years
         "cost_of_capital": format(cost_of_capital, "f"),
         "window_minimum_years": WINDOW_MIN,
     }

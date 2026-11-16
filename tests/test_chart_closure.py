@@ -50,6 +50,8 @@ ROLES = {
     "associates_share": ("display", ()),
     "pretax_profit": ("metric", ()),
     "income_tax": ("metric", ()),
+    # read by discontinued.py, a reader: the warning on a year that mixes continuing and
+    # discontinued operations (Plan 6); it computes no figure from it
     "discontinued_ops": ("metric", ()),
     "net_profit": ("metric", ()),
     "minorities_pl": ("support", ()),

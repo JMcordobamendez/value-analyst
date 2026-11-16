@@ -27,6 +27,13 @@ def test_a_year_with_discontinued_operations_warns_and_a_year_without_does_not()
     assert [w[:4] for w in discontinued.warnings(facts)] == ["2023", "2024"]
 
 
+def test_the_years_come_in_order_whatever_the_order_of_the_facts():
+    facts = lines([None, D("1"), D("2"), D("3")])
+    scrambled = [facts[3], facts[1], facts[2], facts[0], *facts[4:]]
+    assert list(discontinued.years(scrambled)) == [2023, 2024, 2025]
+    assert [w[:4] for w in discontinued.warnings(scrambled)] == ["2023", "2024", "2025"]
+
+
 def test_a_zero_discontinued_line_does_not_warn():
     facts = lines([0, 0, D("0.00"), 3])
     assert discontinued.years(facts) == {2025: D("3")}
@@ -62,19 +69,43 @@ def test_metrics_carries_the_warning_in_its_warnings_list():
     assert "discontinued" not in str(out["latest_balance"])
 
 
-def test_the_identity_table_lists_the_years_with_discontinued_operations():
+def test_the_warning_covers_every_stored_year_not_only_the_years_shown():
+    facts = lines([D("-8"), None, None, None])
+    out = analyse(company(), facts, None, FxBook({}), years=2, today=date(2026, 4, 5))
+    assert out["fiscal_years"] == [2024, 2025]
+    assert [w[:4] for w in out["warnings"]] == ["2022"]
+
+
+NOTE = "El motor solo ve las actividades interrumpidas que la empresa etiqueta en su cuenta de resultados"
+
+
+def test_the_identity_table_lists_the_years_with_discontinued_operations_in_millions():
     identity = {"standard": "ifrs-full", "lei": None, "isin": None, "cik": None, "source": "sec_xbrl",
-                "cross_check": None, "years": {"sec_xbrl": [2024, 2025]},
-                "discontinued": {2024: D("-5"), 2025: D("7.5")}}
+                "cross_check": None, "years": {"sec_xbrl": [2024, 2025]}, "currency": "EUR",
+                "discontinued": {2025: D("7500000"), 2024: D("-5000000")}}
     text = identity_tables(identity)["identity"]
-    assert "| Años con actividades interrumpidas | 2024: -5; 2025: 7.5 |" in text
+    assert "| Años con actividades interrumpidas | 2024: -5,0 M EUR; 2025: 7,5 M EUR |" in text
+    assert NOTE in text
     del identity["discontinued"]
-    assert "actividades interrumpidas" not in identity_tables(identity)["identity"]
+    without = identity_tables(identity)["identity"]
+    assert "Años con actividades interrumpidas" not in without
+    assert NOTE in without  # the absence of a row is when the reader needs the sentence
+
+
+def test_latest_gives_no_discontinued_warning():
+    from test_latest import annual
+    from test_latest import run as latest_run
+    out = latest_run(yearly=[*annual(), *lines([None, None, D("-3"), D("4")])])
+    assert not any("discontinued" in w for w in out.get("warnings", []))
 
 
 def test_the_warning_changes_no_figure():
-    base = analysed(lines([None] * 4))
-    with_line = analysed(lines([None, None, D("40"), D("50")]))
-    for key in ("series", "counts", "stability", "averages", "normalised_fcf", "market"):
-        assert with_line[key] == base[key], key
-    assert base["warnings"] == [] and len(with_line["warnings"]) == 2
+    base = {"revenue": [100, 110, 120, 130], "ebit": [20, 22, 24, 26],
+            "net_profit_attrib": [15, 16, 17, 18], "cfo": [30, 31, 32, 33],
+            "capex_ppe": [-10, -10, -11, -11]}
+    plain = analysed(facts_of({**base, "discontinued_ops": [None] * 4}, years=YEARS))
+    marked = analysed(facts_of({**base, "discontinued_ops": [None, None, 40, 50]}, years=YEARS))
+    assert marked["series"] == plain["series"] and marked["averages"] == plain["averages"]
+    for key in ("counts", "stability", "normalised_fcf", "market"):
+        assert marked[key] == plain[key], key
+    assert plain["warnings"] == [] and len(marked["warnings"]) == 2

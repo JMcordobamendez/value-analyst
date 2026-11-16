@@ -264,6 +264,7 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
     return {"standard": company.accounting_standard or "us-gaap", **ids,
             "source": link["primary"] if link else own,
             "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()},
+            "currency": company.currency,
             "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
 
 

@@ -185,12 +185,12 @@ def test_the_ficha_lists_the_years_with_discontinued_operations_the_engine_sees(
         template = next(f for f in found if f.value is not None)
         year = template.fiscal_year
         kept = [f for f in found if (f.line_item, f.fiscal_year) != ("discontinued_ops", year)]
-        return [*kept, replace(template, line_item="discontinued_ops", value=Decimal("-42"))]
+        return [*kept, replace(template, line_item="discontinued_ops", value=Decimal("-42000000"))]
 
     _, plain = run(capsys, env, "report-tables", "ACME")
-    assert "actividades interrumpidas" not in plain["tables"]["identity"]
+    assert "Años con actividades interrumpidas" not in plain["tables"]["identity"]
     monkeypatch.setattr(cli, "_facts", with_line)
     _, out = run(capsys, env, "report-tables", "ACME")
     row = [r for r in out["tables"]["identity"].splitlines()
            if r.startswith("| Años con actividades interrumpidas |")]
-    assert len(row) == 1 and ": -42" in row[0]
+    assert len(row) == 1 and ": -42,0 M USD" in row[0]
