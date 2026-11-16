@@ -1,0 +1,26 @@
+# Heading markers for check 0b (Plan 6, Task 7): is a page of the consolidated statements or of the
+# parent's own? A marker is searched as a word in the first rows of a page, without regard to case or
+# accents. `consolidated` words say the group; `single` words say the parent or the entity alone. A page
+# with both is single: the check would rather refuse than let a parent's figure through. The report's
+# language and English are searched.
+
+[en]
+consolidated = ["consolidated", "group"]
+single = ["parent company", "parent-only", "company only", "statutory", "holding company",
+          "separate financial statements", "individual", "standalone"]
+
+[es]
+consolidated = ["consolidado", "consolidada", "consolidados", "consolidadas", "grupo"]
+single = ["individual", "individuales", "sociedad dominante", "sociedad matriz", "matriz", "separado"]
+
+[fr]
+consolidated = ["consolidé", "consolidée", "consolidés", "consolidées", "groupe"]
+single = ["société mère", "comptes sociaux", "individuel", "individuels", "social"]
+
+[de]
+consolidated = ["konzern", "konzernabschluss", "konzernbilanz", "konsolidiert", "konzernabschlusses"]
+single = ["einzelabschluss", "muttergesellschaft", "jahresabschluss der ag", "einzelgesellschaft"]
+
+[it]
+consolidated = ["consolidato", "consolidata", "consolidati", "consolidate", "gruppo"]
+single = ["bilancio separato", "individuale", "capogruppo", "società controllante", "d'esercizio"]

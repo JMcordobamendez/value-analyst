@@ -19359,3 +19359,59 @@ old = '''JOIN_GAP_EM = 0.45  # a space'''
 new = '''JOIN_GAP_EM = 0  # a space'''
 tests = ["tests/test_pdf_text.py"]
 note = "words split by a space of thousands are never joined"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''            if abs(figure.x1 - edge) <= COLUMN_TOLERANCE_PT:'''
+new = '''            if True:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column is not checked: a figure of any column of the row passes"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if starts(row.text):
+            found.append(i)'''
+new = '''        if True:
+            found.append(i)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the row is not checked: every row of the page is searched for the value"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if marker == "single":
+            return refuse(f"page {page}'''
+new = '''        if False:
+            return refuse(f"page {page}'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the heading inheritance skips a parent marker on a page between the statement and the cited one"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if not text.has_text_layer(pdf, candidate.page):
+        return refuse("no_text_layer")
+'''
+new = '''    if False:
+        return refuse("no_text_layer")
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer is not refused for it"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    return text.figures(row, decimal=header.decimal, thousands=header.thousands)'''
+new = '''    return [text.Figure(w.text, w.x0, w.x1) for w in row.words]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "words split by a space of thousands are not joined before the comparison"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    rows = text.rows(pdf, page)[:HEADING_ROWS]'''
+new = '''    rows = text.rows(pdf, page)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the whole page, not its first rows, is the heading searched for markers"
