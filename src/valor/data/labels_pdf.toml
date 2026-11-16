@@ -5,7 +5,8 @@
 # company (a company id; empty = any company) with from / to (ISO dates of the period end; empty = open).
 # Labels are compared normalised, without a trailing ":" or ".". A label belongs to ONE line per
 # language and company (src/valor/pdf/labels.py refuses a duplicate). Seeded here: the generic faces of
-# the IFRS statements, minus any label that is a judgement or ambiguous in XBRL, that means another
+# the IFRS statements, minus any label that is a judgement or ambiguous in XBRL (paid or proposed, with or without leases,
+# attributable or total), that means another
 # line in another statement or that needs a sign (per company, Task 18); the
 # companies' own labels are added from the frozen extracts (Plan 6, Task 18).
 
@@ -276,36 +277,6 @@ line = "income_tax"
 sign = 1
 
 [[label]]
-label = "Net profit"
-language = "en"
-line = "net_profit"
-sign = 1
-
-[[label]]
-label = "Profit for the year"
-language = "en"
-line = "net_profit"
-sign = 1
-
-[[label]]
-label = "Resultado del ejercicio"
-language = "es"
-line = "net_profit"
-sign = 1
-
-[[label]]
-label = "Résultat net de l'exercice"
-language = "fr"
-line = "net_profit"
-sign = 1
-
-[[label]]
-label = "Jahresüberschuss"
-language = "de"
-line = "net_profit"
-sign = 1
-
-[[label]]
 label = "Profit attributable to owners of the parent"
 language = "en"
 line = "net_profit_attrib"
@@ -314,12 +285,6 @@ sign = 1
 [[label]]
 label = "Resultado atribuido a la sociedad dominante"
 language = "es"
-line = "net_profit_attrib"
-sign = 1
-
-[[label]]
-label = "Part du groupe"
-language = "fr"
 line = "net_profit_attrib"
 sign = 1
 
@@ -387,30 +352,6 @@ sign = 1
 label = "Verwässertes Ergebnis je Aktie"
 language = "de"
 line = "eps_diluted"
-sign = 1
-
-[[label]]
-label = "Dividends per share"
-language = "en"
-line = "dps"
-sign = 1
-
-[[label]]
-label = "Dividendo por acción"
-language = "es"
-line = "dps"
-sign = 1
-
-[[label]]
-label = "Dividende par action"
-language = "fr"
-line = "dps"
-sign = 1
-
-[[label]]
-label = "Dividende je Aktie"
-language = "de"
-line = "dps"
 sign = 1
 
 [[label]]
@@ -483,30 +424,6 @@ sign = 1
 label = "Summe kurzfristige Vermögenswerte"
 language = "de"
 line = "total_current_assets"
-sign = 1
-
-[[label]]
-label = "Property, plant and equipment"
-language = "en"
-line = "ppe_net"
-sign = 1
-
-[[label]]
-label = "Inmovilizado material"
-language = "es"
-line = "ppe_net"
-sign = 1
-
-[[label]]
-label = "Immobilisations corporelles"
-language = "fr"
-line = "ppe_net"
-sign = 1
-
-[[label]]
-label = "Sachanlagen"
-language = "de"
-line = "ppe_net"
 sign = 1
 
 [[label]]
@@ -680,12 +597,6 @@ sign = 1
 [[label]]
 label = "Total liabilities"
 language = "en"
-line = "total_liabilities"
-sign = 1
-
-[[label]]
-label = "Total pasivo"
-language = "es"
 line = "total_liabilities"
 sign = 1
 

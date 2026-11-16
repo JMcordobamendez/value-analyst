@@ -91,13 +91,16 @@ class LabelTable:
         seen: dict[tuple[str, str, str], str] = {}
         for raw in data.get("label", []):
             where = f"label {raw.get('label')!r}"
+            missing = [k for k in ("label", "language", "line") if not isinstance(raw.get(k), str)]
+            if missing:
+                raise LabelError("label_table_missing", f"entry {raw!r}: no {missing}")
             line, sign = raw["line"], raw.get("sign")
             if raw.get("language") not in LANGUAGES:
                 raise LabelError("label_table_language",
                                  f"{where}: language must be one of {sorted(LANGUAGES)}")
             if line not in ids:
                 raise LabelError("label_table_line", f"{where}: {line!r} is not a chart line")
-            if sign not in (1, -1) or isinstance(sign, bool):  # also a missing sign
+            if type(sign) is not int or sign not in (1, -1):  # also a missing sign
                 raise LabelError("label_table_sign", f"{where}: sign must be 1 or -1")
             entry = Entry(normalise(raw["label"]), raw["language"], line, sign,
                           raw.get("company", ""), _date(raw.get("from", ""), where),
@@ -107,7 +110,9 @@ class LabelTable:
                 raise LabelError("label_table_duplicate",
                                  f"{where} ({entry.language}) names {seen[key]!r} and {line!r}")
             entries.append(entry)
-        return cls(str(data["version"]), tuple(entries))
+        if not isinstance(data.get("version"), str):
+            raise LabelError("label_table_missing", "the table has no version")
+        return cls(data["version"], tuple(entries))
 
     def lookup(self, label: str, *, language: str, company_id: str, period_end: date,
                overrides: Sequence[Override]) -> Mapped | None:

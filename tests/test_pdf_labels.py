@@ -64,7 +64,7 @@ def test_the_same_text_in_another_language_does_not_map(table):
 
 def test_labels_are_compared_normalised(table):
     assert lookup(table, "  REVENUE  ").line == "revenue"
-    assert lookup(table, "Net  profit:").line == lookup(table, "net profit").line
+    assert lookup(table, "Total  assets:").line == lookup(table, "total assets").line == "total_assets"
     assert normalise("Net profit.") == "net profit" == normalise("NET  PROFIT :")
 
 
@@ -204,6 +204,46 @@ def test_the_seed_holds_only_labels_that_are_right_for_every_company(table):
     for label in ("finance costs", "gastos de administración", "provisions", "non-controlling interests",
                   "trade and other receivables", "trade and other payables", "intérêts minoritaires"):
         assert not any(lab == label for lab, _ in seeded)
+    for label in ("part du groupe", "total pasivo", "net profit", "profit for the year",
+                  "resultado del ejercicio", "jahresüberschuss", "intereses minoritarios",
+                  "nicht beherrschende anteile", "participations ne donnant pas le contrôle",
+                  "dividends per share", "property, plant and equipment", "inmovilizado material"):
+        assert not any(lab == label for lab, _ in seeded)
     lines = {e.line for e in table.entries}
     assert not lines & {"other_finance_costs", "sbc", "capex_ppe", "capex_intangibles",
-                        "trade_receivables", "trade_payables", "provisions"}
+                        "trade_receivables", "trade_payables", "provisions", "dps", "ppe_net",
+                        "net_profit"}
+    for entry in table.entries:  # no bare minority label: it prints in two statements
+        assert entry.line not in ("minorities_bs", "minorities_pl") or "attributable" in entry.label \
+            or "atribuido" in entry.label
+
+
+def test_two_overrides_that_differ_only_in_sign_are_a_conflict(chart):
+    t = LabelTable.load(chart, text=TEXT)
+    a = override(1, key="Total sales", line="ebit", sign=1)
+    b = override(2, key="Total sales", line="ebit", sign=-1)
+    with pytest.raises(LabelError) as err:
+        lookup(t, "Total sales", overrides=[a, b])
+    assert err.value.code == "label_override_conflict"
+    same = override(3, key="Total sales", line="ebit", sign=1)
+    assert lookup(t, "Total sales", overrides=[a, same]).override_id == 1
+
+
+@pytest.mark.parametrize("bad", ["sign = 1.0", "sign = true", 'sign = "1"'])
+def test_a_sign_that_is_not_an_int_is_refused(chart, bad):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=TEXT.replace("sign = 1\n", bad + "\n", 1))
+    assert err.value.code == "label_table_sign"
+
+
+@pytest.mark.parametrize("drop", ['line = "revenue"\n', 'label = "Total sales"\n'])
+def test_a_missing_line_or_label_is_a_label_error(chart, drop):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=TEXT.replace(drop, "", 1))
+    assert err.value.code == "label_table_missing"
+
+
+def test_a_missing_version_is_a_label_error(chart):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=TEXT.replace('version = "t"\n', ""))
+    assert err.value.code == "label_table_missing"
