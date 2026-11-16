@@ -30,6 +30,12 @@ tells the missing remainder from zero without comparing values. A component that
 but is unusable (in conflict, unmapped by a removed override) makes the sum refused, never zero,
 and so do contradictory inputs (borrowings below their own commercial paper, a negative
 liability): a debt total that silently leaves out a conflicting part is worse than no total.
+
+The same rules hold for the figures read from a PDF (``pdf_checked``, ``pdf_checked_partial``,
+``pdf_single``). A derived figure takes the weakest status of its inputs (``calc.weakest``): one
+``pdf_single`` input makes it ``pdf_single``. A PDF figure in quarantine (``unverified``, no value)
+exists but is not usable: it refuses the sum like a conflict, never counts as zero, and is never
+filled in itself.
 """
 
 from __future__ import annotations
@@ -38,9 +44,11 @@ from collections.abc import Iterable
 from decimal import Decimal
 from typing import Any
 
+from valor.calc import weakest
 from valor.model import NO_FILING_FOR_YEAR, NOT_TAGGED, Fact, Flag, Status
 
-USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)
+USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED,
+          Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE)
 _ABSENT = (NOT_TAGGED, NO_FILING_FOR_YEAR)  # a year before the first filing is no tag either
 
 _DEBT_HOW = "sum of the reported short-term debt rows of the balance sheet"
@@ -89,9 +97,7 @@ def _period_detail(template: Fact) -> dict[str, Any]:
 def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal,
            absent: tuple[str, ...] = ()) -> Fact:
     first = parts[0][1]
-    weakest = (Status.OFFICIAL_INCONSISTENT
-               if any(f.status == Status.OFFICIAL_INCONSISTENT for _, f in parts)
-               else Status.OFFICIAL)
+    status = weakest(f.status for _, f in parts)
     flags = tuple(dict.fromkeys(flag for _, f in parts for flag in f.flags))
     if absent and Flag.JUDGEMENT not in flags:
         flags = (*flags, Flag.JUDGEMENT)
@@ -117,7 +123,7 @@ def _build(line: str, parts: list[tuple[str, Fact]], how: str, value: Decimal,
             detail["filed"] = evidence.get("filed")
     return Fact(
         company_id=first.company_id, line_item=line, fiscal_year=first.fiscal_year,
-        period_end=first.period_end, source=first.source, status=weakest,
+        period_end=first.period_end, source=first.source, status=status,
         period_start=first.period_start, value=value, unit=first.unit, currency=first.currency,
         document=", ".join(documents) or None, flags=flags, detail=detail)
 

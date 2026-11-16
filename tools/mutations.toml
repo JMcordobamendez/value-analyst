@@ -19001,3 +19001,28 @@ old = '''default=600)'''
 new = '''default=6000)'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "the default budget is ten times 600 KB"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''source=first.source, status=status,'''
+new = '''source=first.source, status=Status.OFFICIAL,'''
+tests = ["tests/test_derive.py"]
+note = "a derived figure is always official, whatever its inputs"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED,
+          Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE)'''
+new = '''USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)'''
+tests = ["tests/test_derive.py"]
+note = "the PDF statuses are not usable inputs of a derivation"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''    status = weakest(f.status for _, f in parts)'''
+new = '''    status = first.status'''
+tests = ["tests/test_derive.py"]
+note = "a derived figure takes the status of its first input, not the weakest"
