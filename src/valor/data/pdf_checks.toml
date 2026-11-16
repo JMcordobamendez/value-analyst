@@ -45,11 +45,12 @@ why = "the depreciation and amortisation of the note is the one of the cash flow
 # part of covers: derive would add it with the wrong sign. A zero is never a sign failure.
 #
 # Left out because they may carry either sign: gross_profit, ebit, other_operating, pretax_profit,
-# income_tax (a credit), net_profit and its attributions, minorities_pl, discontinued_ops, finance_income,
-# other_finance_costs, associates_share, eps_basic and eps_diluted (a loss), the equity lines and
-# pension_deficit (a surplus), treasury_shares, the other_* lines, the totals of the cash flow (cfo, cfi,
-# cff), net_change_cash and fx_effect, disposals, other_investing and the issues (debt_issued,
-# share_issuance), which are nets in some reports.
+# net_profit and its attributions, minorities_pl, discontinued_ops, finance_income, other_finance_costs,
+# associates_share, eps_basic and eps_diluted (a loss), the equity lines (equity_attrib, minorities_bs,
+# total_equity), the other_* lines, the totals of the cash flow (cfo, cfi, cff), net_change_cash and
+# fx_effect, disposals, other_investing and the issues (debt_issued, share_issuance), which are nets in
+# some reports. income_tax and pension_deficit are positive on purpose: a tax credit or a pension surplus
+# goes to quarantine, which costs coverage in a loss year and is accepted.
 
 [[sign]]
 line = "revenue"
@@ -230,3 +231,59 @@ stored = "negative"
 [[sign]]
 line = "interest_paid"
 stored = "negative"
+
+[[sign]]
+line = "income_tax"
+stored = "positive"
+
+[[sign]]
+line = "pension_deficit"
+stored = "positive"
+
+[[sign]]
+line = "st_borrowings_total"
+stored = "positive"
+
+[[sign]]
+line = "st_borrowings_other"
+stored = "positive"
+
+[[sign]]
+line = "liquid_investments"
+stored = "positive"
+
+[[sign]]
+line = "marketable_current"
+stored = "positive"
+
+[[sign]]
+line = "marketable_noncurrent"
+stored = "positive"
+
+[[sign]]
+line = "associates_investments"
+stored = "positive"
+
+[[sign]]
+line = "restricted_cash"
+stored = "positive"
+
+[[sign]]
+line = "client_funds_assets"
+stored = "positive"
+
+[[sign]]
+line = "client_funds_obligations"
+stored = "positive"
+
+[[sign]]
+line = "provisions"
+stored = "positive"
+
+[[sign]]
+line = "temporary_equity"
+stored = "positive"
+
+[[sign]]
+line = "treasury_shares"
+stored = "positive"

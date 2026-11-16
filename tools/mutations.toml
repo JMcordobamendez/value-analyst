@@ -19454,14 +19454,6 @@ note = "an optional line assumed absent adds a unit of tolerance"
 [[mutation]]
 task = "p6-8"
 file = "src/valor/pdf/identities.py"
-old = '''    if not rows or len({r.value for r in rows}) != 1:'''
-new = '''    if not rows:'''
-tests = ["tests/test_pdf_identities.py"]
-note = "a line read twice with two different values still gives one figure"
-
-[[mutation]]
-task = "p6-8"
-file = "src/valor/pdf/identities.py"
 old = '''    return min(rows, key=lambda r: r.unit)'''
 new = '''    return rows[0]'''
 tests = ["tests/test_pdf_identities.py"]
@@ -19520,7 +19512,7 @@ note = "the EPS covers profit and shares by the half digit as well"
 [[mutation]]
 task = "p6-8"
 file = "src/valor/pdf/identities.py"
-old = '''            if len({r.value for r in rows}) > 1:  # the report says two things about one line'''
+old = '''            if not _agree(rows):  # the report says two things about one line'''
 new = '''            if False:'''
 tests = ["tests/test_pdf_identities.py"]
 note = "two readings of one line that disagree are not a failure"
@@ -19534,3 +19526,57 @@ old = '''        if any(r.key in self.bad_sign for r in readings):
 new = ''''''
 tests = ["tests/test_pdf_identities.py"]
 note = "a check that holds a wrongly signed reading covers it"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if not rows or not _agree(rows):'''
+new = '''    if not rows:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "two readings of one line that do not agree still give one figure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(r.value - finest.value) <= r.unit * HALF for r in rows)'''
+new = '''    return all(r.value == finest.value for r in rows)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings of one line agree only when they are equal"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(r.value - finest.value) <= r.unit * HALF for r in rows)'''
+new = '''    return all(abs(r.value - finest.value) <= 10 * r.unit for r in rows)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings of one line agree within ten units of the coarser"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = ''' or any(r.key in acc.bad_sign for r in rows):'''
+new = ''':'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an EPS check with a wrongly signed reading still covers the EPS"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/data/pdf_checks.toml"
+old = '''[[sign]]
+line = "income_tax"
+stored = "positive"
+'''
+new = ''''''
+tests = ["tests/test_pdf_identities.py"]
+note = "a tax credit is no longer a sign failure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/data/pdf_checks.toml"
+old = '''[[sign]]
+line = "st_borrowings_total"
+stored = "positive"
+'''
+new = ''''''
+tests = ["tests/test_pdf_identities.py"]
+note = "borrowings stored negative are no longer a sign failure"

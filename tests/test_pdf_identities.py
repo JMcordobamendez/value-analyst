@@ -639,3 +639,99 @@ def test_the_checks_file_is_refused_with_a_code_for_each_fault():
     assert code_of(GOOD.replace('"0.05"', '"-1"')) == "pdf_checks_number"
     assert code_of(GOOD.replace('"positive"', '"up"')) == "pdf_checks_sign"
     assert code_of(GOOD + '[[sign]]\nline = "revenue"\nstored = "positive"\n') == "pdf_checks_duplicate"
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 2
+
+
+def test_a_tax_credit_stored_negative_fails_with_sign_in_a_table_that_sums():
+    rows = [rd("pretax_profit", mm(1000), table="np", role="part"),
+            rd("income_tax", mm(-250), table="np", role="part", printed="(250)"),
+            rd("net_profit", mm(750), table="np", role="total")]
+    cov = run(rows)
+    assert [(f.check_id, f.why) for f in cov.failed] == [("sign:income_tax", "sign")]
+    assert cov.covered == {}
+    assert verdicts(rows, cov)[rows[1].candidate.id].why == "sign"
+    positive = rows[:1] + [rd("income_tax", mm(250), table="np", role="part", printed="(250)")] + rows[2:]
+    assert run(positive).failed == []
+    assert by_line(acme(), "income_tax").value == mm(55)  # the fixture stores the convention
+
+
+def test_borrowings_stored_negative_in_a_balance_table_fail_with_sign():
+    rows = [rd("trade_payables", mm(300), table="cl", role="part"),
+            rd("st_borrowings_total", mm(-250), table="cl", role="part", printed="250"),
+            rd("total_current_liabilities", mm(550), table="cl", role="total")]
+    cov = run(rows)
+    assert [(f.check_id, f.why) for f in cov.failed] == [("sign:st_borrowings_total", "sign")]
+    assert cov.covered == {}
+
+
+def test_the_sign_list_is_exactly_this_one():
+    positive = set("""revenue cost_of_sales sga rnd dep_ppe dep_rou amort_acquired_intangibles amort_other
+        da_total interest_expense_debt lease_interest shares_basic shares_diluted dps cash trade_receivables
+        inventories total_current_assets ppe_net ppe_gross rou_assets goodwill other_intangibles total_assets
+        trade_payables st_debt commercial_paper lt_debt_current lease_current total_current_liabilities
+        lt_debt lease_noncurrent total_liabilities total_liabilities_and_equity sbc cash_cf shares_issued
+        income_tax pension_deficit st_borrowings_total st_borrowings_other liquid_investments
+        marketable_current marketable_noncurrent associates_investments restricted_cash
+        client_funds_assets client_funds_obligations provisions temporary_equity
+        treasury_shares""".split())
+    negative = set("""capex_ppe capex_intangibles acquisitions dividends_paid buybacks debt_repaid
+        lease_principal_paid interest_paid""".split())
+    assert SIGNS == {**dict.fromkeys(positive, 1), **dict.fromkeys(negative, -1)}
+
+
+def test_an_eps_with_a_wrongly_signed_share_count_covers_nothing():
+    rows = [rd("net_profit_attrib", mm(100)), rd("shares_basic", mm(-100), printed="(100)"),
+            rd("eps_basic", Decimal("-1.00"), unit=CENT, printed="(1.00)")]
+    cov = run(rows)
+    assert [f.check_id for f in cov.failed] == ["sign:shares_basic"]
+    assert cov.covered == {}
+    assert verdicts(rows, cov)[rows[2].candidate.id].why == "no_check"
+
+
+def test_readings_within_half_a_unit_of_the_coarser_agree_and_the_finer_is_taken():
+    # 100 million shares against 100,412 thousand
+    rows = [rd("net_profit_attrib", mm(100)), rd("shares_basic", mm(100)),
+            rd("shares_basic", Decimal(100_412_000), unit=K, statement="notes"),
+            rd("eps_basic", Decimal("1.00"), unit=CENT)]
+    cov = run(rows)
+    assert cov.failed == [] and cov.covered["eps_basic"] == ["eps_basic"]
+    # 1,234 against 1,234.4 (a unit of a tenth)
+    rows = [rd("total_assets", mm(1234)),
+            rd("total_assets", mm("1234.4"), unit=M / 10, statement="notes"),
+            rd("total_liabilities_and_equity", mm(1234))]
+    assert run(rows).failed == [] and run(rows).covered["total_assets"] == ["bs_balance"]
+    # the finer reading is the one whose unit counts: a gap of 0.3 against two units of 0.1
+    rows[2] = rd("total_liabilities_and_equity", mm("1234.7"), unit=M / 10)
+    assert [f.check_id for f in run(rows).failed] == ["bs_balance"]
+
+
+def test_readings_further_apart_than_half_a_unit_are_a_conflict():
+    rows = [rd("total_assets", mm(1234)), rd("total_assets", mm(1236), statement="notes"),
+            rd("total_liabilities_and_equity", mm(1234))]
+    cov = run(rows)
+    assert [f.check_id for f in cov.failed] == ["conflict:total_assets"]
+    assert "total_assets" not in cov.covered
+
+
+def test_a_note_total_against_a_face_that_disagrees_fails_whatever_the_official_figure_says():
+    face = rd("da_total", mm(90), statement="cash_flow")
+    cov = run(note_table() + [face], official={("da_total", date(2024, 12, 31)): mm(100)})
+    assert {"conflict:da_total"} <= {f.check_id for f in cov.failed}
+    total = next(r for r in note_table() if r.line_item == "da_total")
+    bad = rd("da_total", mm(-100), statement="cash_flow", printed="(100)")
+    cov = run(note_table() + [bad])
+    assert "sign:da_total" in [f.check_id for f in cov.failed]
+    assert "tie:da_total" not in cov.covered.get("da_total", []) and total
+
+
+def test_the_checks_file_is_refused_when_empty_malformed_or_oddly_shaped():
+    empty_eps = GOOD.replace('[[eps]]\nid = "e"\neps = "eps_basic"\nprofit = "net_profit_attrib"\n'
+                             'shares = "shares_basic"\nrelative = "0.01"\nwhy = "w"\n', "eps = []\n")
+    assert code_of(empty_eps) == "pdf_checks_missing"
+    assert code_of(GOOD.replace('[[sign]]\nline = "revenue"\nstored = "positive"\n', "sign = []\n")
+                   ) == "pdf_checks_missing"
+    assert code_of(GOOD + "\n[[sign\n") == "pdf_checks_syntax"
+    assert code_of(GOOD.replace("[[sign]]", "[sign]")) == "pdf_checks_missing"

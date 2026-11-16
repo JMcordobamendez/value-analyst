@@ -88,8 +88,8 @@ class Coverage:
 
 class PdfChecksError(ValueError):
     """``data/pdf_checks.toml`` is wrong; ``code`` is one of ``pdf_checks_missing``,
-    ``pdf_checks_unknown``, ``pdf_checks_line``, ``pdf_checks_number``, ``pdf_checks_sign`` and
-    ``pdf_checks_duplicate``."""
+    ``pdf_checks_syntax``, ``pdf_checks_unknown``, ``pdf_checks_line``, ``pdf_checks_number``,
+    ``pdf_checks_sign`` and ``pdf_checks_duplicate``."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(f"{code}: {message}")
@@ -165,7 +165,10 @@ def load_checks(chart: Chart, *, text: str | None = None) -> Checks:
     number a decimal, every line named once."""
     if text is None:
         text = resources.files("valor.data").joinpath("pdf_checks.toml").read_text(encoding="utf-8")
-    data = tomllib.loads(text)
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise PdfChecksError("pdf_checks_syntax", f"the file is not valid TOML: {exc}") from None
     unknown = sorted(set(data) - {"version", "eps", "dividends", "tie", "sign"})
     if unknown:
         raise PdfChecksError("pdf_checks_unknown", f"unknown sections {unknown}")
@@ -174,6 +177,9 @@ def load_checks(chart: Chart, *, text: str | None = None) -> Checks:
             raise PdfChecksError("pdf_checks_missing", f"the file has no {key!r}")
     if not isinstance(data["version"], str) or not data["version"]:
         raise PdfChecksError("pdf_checks_missing", "'version' must be a text")
+    for key in ("eps", "sign"):
+        if not isinstance(data[key], list) or not data[key]:
+            raise PdfChecksError("pdf_checks_missing", f"{key!r} must be a non-empty list of tables")
     ids = set(chart.ids())
     eps = []
     for i, raw in enumerate(data["eps"]):
@@ -249,10 +255,16 @@ class _Acc:
         return self.cov
 
 
+def _agree(rows: Sequence[Reading]) -> bool:
+    """Readings of one line agree when each is within half a unit of its own last digit of the finest."""
+    finest = min(rows, key=lambda r: r.unit)
+    return all(abs(r.value - finest.value) <= r.unit * HALF for r in rows)
+
+
 def _single(rows: Sequence[Reading]) -> Reading | None:
     """The one figure of a line in a column (the reading with the finest unit when it is read twice);
     ``None`` when the report reads two different values: the conflict is a failure of its own."""
-    if not rows or len({r.value for r in rows}) != 1:
+    if not rows or not _agree(rows):
         return None
     return min(rows, key=lambda r: r.unit)
 
@@ -375,7 +387,7 @@ def _eps(group: dict[str, list[Reading]], acc: _Acc) -> None:
         if all(r is None for r in rows):
             continue
         eps, profit, shares = rows if None not in rows else (None, None, None)
-        if eps is None or shares.value == 0:
+        if eps is None or shares.value == 0 or any(r.key in acc.bad_sign for r in rows):
             acc.not_checked(spec.id)
             continue
         computed = profit.value / shares.value
@@ -442,7 +454,7 @@ def covering(
                      f"{'positive' if want > 0 else 'negative'}")
     for (report, column), group in groups.items():
         for line, rows in group.items():
-            if len({r.value for r in rows}) > 1:  # the report says two things about one line
+            if not _agree(rows):  # the report says two things about one line
                 acc.fail(f"conflict:{line}", rows, "identity",
                          f"{line} is read as {sorted({r.value for r in rows})}")
         acc.scope = (report, column)
