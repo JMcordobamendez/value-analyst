@@ -19295,3 +19295,43 @@ old = '''    for name, key in sorted(set(given) - used):'''
 new = '''    for name, key in []:'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "a --file key that matches no entry is ignored silently"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''f.value is not None and f.value != 0'''
+new = '''f.value is not None'''
+tests = ["tests/test_discontinued.py"]
+note = "a zero discontinued line warns"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''f.value is not None and f.value != 0'''
+new = '''(f.value is None or f.value != 0)'''
+tests = ["tests/test_discontinued.py"]
+note = "a year without a value is taken as a discontinued year"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/analysis.py"
+old = '''f for f in facts if f.fiscal_year in stored)'''
+new = '''f for f in facts if f.fiscal_year in shown)'''
+tests = ["tests/test_discontinued.py"]
+note = "the warning covers only the years shown"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''    return dict(sorted(found.items()))'''
+new = '''    return found'''
+tests = ["tests/test_discontinued.py"]
+note = "the years come in the order of the facts"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/cli.py"
+old = '''if y in years}}'''
+new = '''}}'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha lists discontinued years outside the ones it shows"

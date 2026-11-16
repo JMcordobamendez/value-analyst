@@ -50,7 +50,9 @@ ROLES = {
     "associates_share": ("display", ()),
     "pretax_profit": ("metric", ()),
     "income_tax": ("metric", ()),
-    "discontinued_ops": ("display", ()),
+    # read by discontinued.py, a reader: the warning on a year that mixes continuing and
+    # discontinued operations (Plan 6); it computes no figure from it
+    "discontinued_ops": ("metric", ()),
     "net_profit": ("metric", ()),
     "minorities_pl": ("support", ()),
     "net_profit_attrib": ("metric", ()),
@@ -133,7 +135,7 @@ NO_US_CANDIDATE = {
 }
 
 SRC = Path(valor.__file__).parent
-READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "metrics/*.py")
+READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.py", "metrics/*.py")
 # normalise.py and interim.py name the anchor lines of the ingestion (a statement is judged by
 # them); they do not compute anything from a line, so they count as support. capexzero.py judges a
 # stored capex of 0 by the investing flow and the revenue of its period and computes nothing either.

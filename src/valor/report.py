@@ -1107,8 +1107,17 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     else:
         rows.append(["Fuente de contraste", NO_VALUE])
     rows.append(["Años por fuente", by_source])
+    if identity.get("discontinued"):
+        unit = f" M {identity['currency']}" if identity.get("currency") else " M"
+        rows.append(["Años con actividades interrumpidas",
+                     "; ".join(f"{year}: {spanish(amount / MILLION, 1)}{unit}"
+                               for year, amount in sorted(identity["discontinued"].items()))])
     extra = (["Una cifra en conflicto entre las dos fuentes sale «—» con sus dos valores en su nota"]
              if check else [])
+    # always: the absence of the row is when the reader needs it, the engine says nothing of a year
+    # whose line is not tagged
+    extra.append("El motor solo ve las actividades interrumpidas que la empresa etiqueta en su "
+                 "cuenta de resultados")
     return {"identity": table("identity", "Identificación y fuentes de las cifras", ["Dato", "Valor"], rows,
                               Notes(), extra, text_columns=(1,))}
 

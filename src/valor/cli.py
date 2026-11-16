@@ -21,7 +21,7 @@ from typing import Any
 
 import valor.fx as fx
 import valor.quote as market
-from valor import __version__
+from valor import __version__, discontinued
 from valor.analysis import COST_OF_CAPITAL, LYNCH_CATEGORIES, AnalysisError, analyse
 from valor.auditcollect import audit_collect
 from valor.auditcopy import AuditCopyError, audit_copy
@@ -243,7 +243,8 @@ def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fac
 def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str, Any]:
     """Who the company is and where the figures of ``years`` come from: the Ficha's table."""
     by_source: dict[str, set[int]] = {}
-    for f in _facts(ctx, company):
+    facts = _facts(ctx, company)
+    for f in facts:
         if f.reason != NO_FILING_FOR_YEAR and f.fiscal_year in years:
             by_source.setdefault(str(f.source), set()).add(f.fiscal_year)
     link, own = (company.detail or {}).get("sources"), _source_of(company).value
@@ -262,7 +263,9 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
             check = {"source": own, "company_id": company.company_id, "summary": summary}
     return {"standard": company.accounting_standard or "us-gaap", **ids,
             "source": link["primary"] if link else own,
-            "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()}}
+            "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()},
+            "currency": company.currency,
+            "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
 
 
 def _documents(ctx: Context, company: Company):

@@ -158,9 +158,27 @@ def test_a_padded_year_without_a_report_is_credited_to_no_source(monkeypatch):
     from valor.model import NO_FILING_FOR_YEAR, Source
     from valor.store import Company
 
-    facts = [Fact(reason=None, fiscal_year=2021, source=Source.SEC_XBRL),
-             Fact(reason=NO_FILING_FOR_YEAR, fiscal_year=2020, source=Source.SEC_XBRL),
-             Fact(reason=NO_FILING_FOR_YEAR, fiscal_year=2021, source=Source.ESEF_XBRL)]
+    def one(reason, year, source):
+        return Fact(line_item="revenue", value=None, reason=reason, fiscal_year=year, source=source)
+
+    facts = [one(None, 2021, Source.SEC_XBRL), one(NO_FILING_FOR_YEAR, 2020, Source.SEC_XBRL),
+             one(NO_FILING_FOR_YEAR, 2021, Source.ESEF_XBRL)]
     monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
     identity = cli._identity(None, Company(company_id="sec:1", name="X"), [2020, 2021])
     assert identity["years"] == {"sec_xbrl": [2021]}
+
+
+def test_the_discontinued_years_are_those_of_the_ficha_only(monkeypatch):
+    from decimal import Decimal
+
+    import valor.cli as cli
+    from valor.model import Fact, Source, Status
+    from valor.store import Company
+
+    def one(year, value):
+        return Fact("c", "discontinued_ops", year, f"{year}-12-31", Source.SEC_XBRL,
+                    Status.OFFICIAL, value=Decimal(value))
+
+    monkeypatch.setattr(cli, "_facts", lambda ctx, company: [one(2019, "5"), one(2020, "-6")])
+    identity = cli._identity(None, Company(company_id="sec:1", name="X", currency="USD"), [2020, 2021])
+    assert identity["discontinued"] == {2020: Decimal("-6")} and identity["currency"] == "USD"
