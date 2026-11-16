@@ -98,8 +98,17 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
 - **Spreads** (Diageo 2025: a PDF page 1270 pt wide with two printed pages, 148 at the left and 149 at the
   right, on one row). A page wider than tall is read once whole and once as two halves (words by the
   horizontal middle). `printed_numbers` is `(left, right)` when each half gives a number by the three
-  rules and right = left + 1, `()` when not; `printed_page` stays `None` for a spread and `locate(n)`
-  finds the page by either number (`locate(148)` and `locate(149)` give the same page).
+  rules and right = left + 1, `()` when not. `printed_page` is `None` for a spread whose two halves read
+  (it prints two numbers) and `locate(n)` finds the page by either number (`locate(148)` and
+  `locate(149)` give the same page). When only one half reads, `printed_numbers` is `(n,)` and
+  `printed_page` is `n`: that half is the page it is. A sheet whose halves read as a pair while the whole
+  sheet reads one number gives `()`.
+- **Never a wrong number, so some pages read `None`** (fix round 2). Word boxes are taken where the reader
+  sees them (`page.rotation_matrix`), so a `/Rotate` 90 or 270 page reads like the upright one. A number of
+  1900 to 2100 is never a page number (a cover with «2024», a row «2023 2024» of a landscape page). A row of
+  the same words confirms a running title only when it sits at the same height (2 pt) on the other page:
+  a table row «Total equity and liabilities 482» / «... 391» is no title. Two words that overlap are never
+  joined into one figure and a word printed twice (a fake bold) is one word.
 - **The trap PDFs of `spikes/make_trap_pdfs.py`** (about 13 words, no year header) cannot exercise check 0
   (below 20 words they have no text layer, and without a year header the column is unknown), so
   `tests/pdf_support.trap_pdf` remakes the six kinds with a year header, more than 20 words and a table

@@ -19218,8 +19218,8 @@ note = "a running title that disagrees with a lone number is ignored instead of 
 [[mutation]]
 task = "p6-5"
 file = "src/valor/pdf/text.py"
-old = '''    pair = left is not None and right is not None and right == left + 1'''
-new = '''    pair = left is not None and right is not None and right > left'''
+old = '''        if right == left + 1:'''
+new = '''        if right > left:'''
 tests = ["tests/test_pdf_text.py"]
 note = "a spread whose right number is not the left plus one is read as a pair"
 
@@ -19238,3 +19238,129 @@ old = '''MIN_TITLE_WORDS = 3  # a running'''
 new = '''MIN_TITLE_WORDS = 0  # a running'''
 tests = ["tests/test_pdf_text.py"]
 note = "a two-word row ending in an integer on two pages is a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        box = pymupdf.Rect(w[:4]) * page.rotation_matrix'''
+new = '''        box = pymupdf.Rect(w[:4])'''
+tests = ["tests/test_pdf_text.py"]
+note = "words of a rotated page are read in the unrotated sheet"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    found = {n for n in found if not MIN_YEAR <= n <= MAX_YEAR}'''
+new = '''    found = set(found)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a lone year is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if other.page == edge.page or abs(other.row.y0 - edge.row.y0) > TITLE_HEIGHT_TOLERANCE:'''
+new = '''        if other.page == edge.page:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a row of the same words at another height confirms a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''EDGE_ROWS = 3  #'''
+new = '''EDGE_ROWS = 2  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "only the first and last two rows hold the page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''EDGE_ROWS = 3  #'''
+new = '''EDGE_ROWS = 4  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "the first and last four rows hold the page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if len(remainders) != 1:
+        return None
+    (left,) = remainders'''
+new = '''    if not remainders:
+        return None
+    left = min(remainders)'''
+tests = ["tests/test_pdf_text.py"]
+note = "two other pages that leave different numbers are not unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            key.append(token.casefold())'''
+new = '''            key.append(token)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a running title in another case is another title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''                middle = page.rect.width / 2'''
+new = '''                middle = page.rect.width / 3'''
+tests = ["tests/test_pdf_text.py"]
+note = "a spread is split at a third of its width"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    for negative in ("parentheses", "minus"):'''
+new = '''    for negative in ("parentheses",):'''
+tests = ["tests/test_pdf_text.py"]
+note = "a figure with a minus sign and a space of thousands is not read when joined"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''LONE_NUMBER = re.compile(r"\d{1,4}")'''
+new = '''LONE_NUMBER = re.compile(r"\d{1,5}")'''
+tests = ["tests/test_pdf_text.py"]
+note = "a lone number of five digits is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            return (left, right) if single is None else ()'''
+new = '''            return (left, right)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a pair of halves is read although the whole sheet reads one number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            if gap < 0 or gap >= JOIN_GAP_EM * row.height:'''
+new = '''            if gap >= JOIN_GAP_EM * row.height:'''
+tests = ["tests/test_pdf_text.py"]
+note = "two overlapping words are joined into one number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if words and word.text == words[-1].text and word.x0 < words[-1].x1:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a word printed twice (fake bold) is two words"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        raise TextError("pdf_unreadable", f"cannot open {pdf}: {exc}") from None
+    return _numbers'''
+new = '''        raise TextError("page_out_of_range", f"cannot open {pdf}: {exc}") from None
+    return _numbers'''
+tests = ["tests/test_pdf_text.py"]
+note = "a missing file raises OSError instead of pdf_unreadable"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if single is None and (left is not None or right is not None):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a spread of which one half reads is unknown"
