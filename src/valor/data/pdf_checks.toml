@@ -1,0 +1,45 @@
+# Cross-checks on the figures read from a PDF (Plan 6, decision 6): the lines that have no identity of
+# their own (EPS, shares, DPS, notes) are checked against each other. Josemi can change any of these.
+#
+# ``relative`` is the allowed gap as a share of the figure; the EPS check also allows half a unit of the
+# last printed digit of the EPS, and takes the larger of the two.
+
+version = "2026.1"
+
+[[eps]]
+id = "eps_basic"
+eps = "eps_basic"
+profit = "net_profit_attrib"
+shares = "shares_basic"
+relative = "0.01"
+why = "basic EPS is the profit attributable to the parent over the weighted basic shares"
+
+[[eps]]
+id = "eps_diluted"
+eps = "eps_diluted"
+profit = "net_profit_attrib"
+shares = "shares_diluted"
+relative = "0.01"
+why = "diluted EPS is the profit attributable to the parent over the weighted diluted shares"
+
+# Dividends paid in N against the DPS declared for N-1 (printed in the comparative column of the same
+# report) times the weighted shares of N. It only warns: the DPS of N is the one declared for N, and the
+# cash of N pays mostly the one of N-1, so the gap is a flag and never takes a line out.
+[dividends]
+id = "dividends_paid"
+paid = "dividends_paid"
+per_share = "dps"
+shares = "shares_basic"
+relative = "0.05"
+warns_only = true
+why = "dividends paid in N are about the DPS of N-1 times the weighted shares of N"
+
+# A table of a note that ties to a line of the plan: its total must equal the figure the face of the same
+# report prints for that line or, for an ESEF year, the official one.
+[[tie]]
+line = "da_total"
+why = "the depreciation and amortisation of the note is the one of the cash flow statement"
+
+[[tie]]
+line = "ppe_net"
+why = "gross PP&E less depreciation in the note is the PP&E of the balance sheet"

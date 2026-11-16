@@ -19319,3 +19319,109 @@ old = '''JOIN_GAP_EM = 0.45  # a space'''
 new = '''JOIN_GAP_EM = 0  # a space'''
 tests = ["tests/test_pdf_text.py"]
 note = "words split by a space of thousands are never joined"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for r in rows), Decimal(0))
+    if abs(gap) <= tolerance:'''
+new = '''    tolerance = sum((2 * r.unit for r in rows), Decimal(0))
+    if abs(gap) <= tolerance:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance of a table is two units per summed line"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for r in rows), Decimal(0))
+    if abs(gap) <= tolerance:'''
+new = '''    tolerance = sum((__import__("valor.numbers", fromlist=["unit_of"]).unit_of(r.value) for r in rows),
+                    Decimal(0))
+    if abs(gap) <= tolerance:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance is guessed from the trailing zeros (numbers.unit_of) instead of the printed unit"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for _, r in used), Decimal(0))'''
+new = '''    tolerance = sum((2 * r.unit for _, r in used), Decimal(0))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance of an identity is two units per summed line"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''            acc.not_checked(identity.id)
+        return'''
+new = '''            acc.not_checked(identity.id)
+            acc.cover(identity.id, required)
+        return'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an identity with a missing term covers the lines it did read"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        acc.fail("table_shape", rows, "table_shape",'''
+new = '''        acc.cover(f"table:{name}", rows) or acc.fail("table_shape", [], "table_shape",'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a table without a total, or with two, passes instead of being a candidate error"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    else:  # it only warns: the line keeps whatever cover another check gives it'''
+new = '''    else:  # it only warns: the line keeps whatever cover another check gives it
+        acc.fail(spec["id"], [paid, dps], "identity", "dividends")'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a failing dividend cross-check fails dividends_paid instead of only flagging"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''bool(layouts.get(report, False))'''
+new = '''False'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the cash identity ignores the layout the report declares and always uses the form of the spec"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        for identity in integrity.identities(shape):'''
+new = '''        other = Mapping("", "", {"net_change_cash_includes_fx": not layouts.get(report, False)}, {})
+        for identity in integrity.identities(shape) + integrity.identities(other):'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the cash identity passes when either form closes, not only the one the report declares"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if (report, name) in unmapped_tables:'''
+new = '''        if False and (report, name) in unmapped_tables:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a table with a row that maps to no line counts as a table that sums"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return -abs(r.value) if negative else abs(r.value)'''
+new = '''    return r.value'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a table adds the plan's signed value instead of the printed one"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if r.candidate.derived:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a derived reading counts in a sum"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''eps.unit * HALF)'''
+new = '''Decimal(0))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the EPS tolerance ignores half the last printed digit"
