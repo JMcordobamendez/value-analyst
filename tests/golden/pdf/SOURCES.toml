@@ -9,11 +9,11 @@ captured = "2026-11-16"
 terms = "diageo.com Website Conditions of Use (legal.diageo.com/en-us/website-conditions-of-use, read 2026-11-16), section 3: unless authorised by law or by Diageo or its licensor in writing, users may not reproduce, transmit, license, sell, distribute, adapt, modify or otherwise make available any content of the site, or use it for commercial purposes; no personal-use allowance is stated. Personal local reading copy, not uploaded to git or GitHub (decision of Josemi, 2026-11-16: copia personal en local, no se sube a git)."
 pages_kept = [
   { pdf_page = 1, printed_page = 139 },
-  { pdf_page = 6, printed_page = 149 },
-  { pdf_page = 7, printed_page = 151 },
-  { pdf_page = 8, printed_page = 153 },
-  { pdf_page = 10, printed_page = 157 },
-  { pdf_page = 19, printed_page = 175 },
+  { pdf_page = 6, printed_page = 148, printed_by_hand = true, printed_page_tool = 149, spread = true },
+  { pdf_page = 7, printed_page = 150, printed_by_hand = true, printed_page_tool = 151, spread = true },
+  { pdf_page = 8, printed_page = 152, printed_by_hand = true, printed_page_tool = 153, spread = true },
+  { pdf_page = 10, printed_page = 157, spread = true },
+  { pdf_page = 19, printed_page = 174, printed_by_hand = true, printed_page_tool = 175, spread = true },
 ]
 text_layer = [
   { pdf_page = 1, words = 337 },

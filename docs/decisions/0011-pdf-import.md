@@ -43,6 +43,22 @@ original, the PDF and printed page of every page kept, and the words of each pag
   financial-statements PDF, which is the Group's, not Nestlé S.A.'s): contents, income statement,
   balance sheet, cash flow statement, the segment page with depreciation and amortisation, and the notes
   on property, plant and equipment and leases. The number sits at the top and the printed page is the PDF page plus 66, 70 and 74 (2022, 2023, 2024).
+- **Diageo 2025** (`financial-statements.pdf`, 49 pages) has the contents page (printed 139) and then
+  **spread pages**: each PDF page is 1270 pt wide and carries two printed pages side by side. Kept: the
+  income statement (PDF page 6, printed 148), balance sheet (7, printed 150), cash flow statement (8,
+  printed 152), the segment page (10, printed 156-157; the depreciation table is on 157) and the property,
+  plant and equipment note (19, printed 174; leases are note 12 on the right half, 175). For a spread
+  page `printed_page` is the half that holds the kept statement or note; the tool reads the right half,
+  so those values are corrected by hand (`printed_by_hand = true`, `printed_page_tool` = the tool's
+  value) and every spread page carries `spread = true` in `SOURCES.toml`.
+- **Diageo 2026** (`financial-statements-2026.pdf`, 70 pages) is single pages: income statement, balance
+  sheet, cash flow statement, segment pages, notes 10 and 11 (PDF pages 10, 12, 14, 18-19, 36-37); the
+  printed number sits in the foot. The cover page is not kept (1.6 MB).
+- **Pluxee**: the fiscal 2023 prospectus (PDF pages 164, 166, 168: combined income statement F-1,
+  statement of financial position, assets, F-3, and cash flow statement F-5) has **no text layer** (the
+  scan case) and prints «F-n», so its pages have no `printed_page`. The fiscal 2024 annual report (PDF
+  pages 92-94, 109, 121: income statement, balance sheet, cash flow statement, operating expenses, a lease
+  note) has a text layer on all five.
 
 ## Findings
 
@@ -93,8 +109,9 @@ golden PDF tests skip when the local files are missing and fail under `VALOR_REQ
 To rebuild the extracts on another machine: `python tools/fetch_pdfs.py --rebuild [NAME ...]`. For each
 entry it downloads the original from the recorded URL, **refuses it if its SHA-256 is not the recorded
 one** (the site changed the file: nothing is written for that entry and the exit code is 1) and trims it
-to the recorded `pages_kept`. It never edits `SOURCES.toml`. An entry that was given by hand (Unilever,
-whose file Josemi drops by hand) is skipped with «needs the file by hand» unless
-`--rebuild --file NAME YEAR-KIND PATH` gives the original. Five printed page numbers were corrected by
-hand and are marked in `SOURCES.toml` with `printed_by_hand = true`, keeping the tool's own reading in
-`printed_page_tool`.
+to the recorded `pages_kept`. It never edits `SOURCES.toml`. An entry given by hand is skipped with «needs the file by hand» unless
+`--rebuild --file NAME YEAR-KIND PATH` gives the original. Unilever has no entry yet: Josemi drops the
+file by hand with `--file` and `--url`, which adds the entry (with its URL and a manual `source`);
+after that, `--rebuild` treats it like any manual entry. Five printed page numbers (Inditex 2018,
+Nestlé) and four Diageo 2025 spread pages were corrected by hand and are marked in `SOURCES.toml` with
+`printed_by_hand = true`, keeping the tool's own reading in `printed_page_tool`.

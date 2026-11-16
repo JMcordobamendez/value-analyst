@@ -264,7 +264,7 @@ def test_the_committed_sources_file_marks_the_five_hand_corrections(tool):
     sources = toml.loads((tool.GOLDEN_DIR / "SOURCES.toml").read_text(encoding="utf-8"))
     marked = {(name, report, item["pdf_page"]): (item["printed_page"], item["printed_page_tool"])
               for name, reports in sources.items() for report, body in reports.items()
-              for item in body["pages_kept"] if item.get("printed_by_hand")}
+              for item in body["pages_kept"] if item.get("printed_by_hand") and not item.get("spread")}
     assert marked == {
         ("INDITEX", "2018-annual", 331): (331, 17), ("INDITEX", "2018-annual", 334): (334, 436),
         ("NESTLE", "2022-consolidated-fs", 4): (70, 184), ("NESTLE", "2023-consolidated-fs", 4): (74, 188),
@@ -286,7 +286,10 @@ def seed(tool, tmp_path, *, original=ORIGINAL, source="download", url="https://e
                         captured="2026-11-16", terms=TERMS)
     if sha256:
         record["sha256"] = sha256
-    (tmp_path / "SOURCES.toml").write_text(tool.render({name: {"2025-annual": record}}), encoding="utf-8")
+    record_file = tmp_path / "SOURCES.toml"
+    known = tomllib.loads(record_file.read_text(encoding="utf-8")) if record_file.exists() else {}
+    known.setdefault(name, {})["2025-annual"] = record
+    record_file.write_text(tool.render(known), encoding="utf-8")
     return record
 
 
@@ -380,3 +383,65 @@ def test_rebuild_reports_a_refused_download_and_goes_on(tool, tmp_path, capsys):
 
     assert tool.main(["--rebuild"], golden_dir=tmp_path, fetch=refusing) == 1
     assert "403" in capsys.readouterr().err and not list(tmp_path.rglob("*.pdf"))
+
+
+def test_spread_pages_keep_their_marks_through_a_later_capture(tool, tmp_path):
+    assert run(tool, tmp_path) == 0
+    text = (tmp_path / "SOURCES.toml").read_text(encoding="utf-8")
+    first = "{ pdf_page = 1, printed_page = 7 }"
+    marked = ("{ pdf_page = 1, printed_page = 6, printed_by_hand = true, printed_page_tool = 7, "
+              "spread = true }")
+    (tmp_path / "SOURCES.toml").write_text(text.replace(first, marked), encoding="utf-8")
+    assert run(tool, tmp_path, name="OTHER") == 0
+    assert captured(tmp_path, "ACME", 2025)["pages_kept"][0] == {
+        "pdf_page": 1, "printed_page": 6, "printed_by_hand": True, "printed_page_tool": 7, "spread": True}
+
+
+def test_the_committed_sources_file_gives_diageo_2025_the_half_that_holds_the_statement(tool):
+    import tomllib as toml
+
+    sources = toml.loads((tool.GOLDEN_DIR / "SOURCES.toml").read_text(encoding="utf-8"))
+    kept = {item["pdf_page"]: item for item in sources["DIAGEO"]["2025-financial-statements"]["pages_kept"]}
+    assert kept[1] == {"pdf_page": 1, "printed_page": 139}  # the contents page is not a spread
+    assert [(n, kept[n]["printed_page"], kept[n].get("printed_page_tool"), kept[n].get("printed_by_hand"),
+             kept[n]["spread"]) for n in (6, 7, 8, 10, 19)] == [
+        (6, 148, 149, True, True), (7, 150, 151, True, True), (8, 152, 153, True, True),
+        (10, 157, None, None, True), (19, 174, 175, True, True)]
+
+
+def test_rebuild_skips_a_manual_entry_that_has_a_url_too(tool, tmp_path, capsys):
+    seed(tool, tmp_path, source=MANUAL)  # the Unilever shape: a recorded url, but given by hand
+    asked = []
+    assert tool.main(["--rebuild"], golden_dir=tmp_path, fetch=fetcher(tmp_path, ORIGINAL, asked)) == 0
+    assert asked == [] and not list(tmp_path.rglob("*.pdf"))
+    assert "needs the file by hand" in capsys.readouterr().out
+
+
+def test_rebuild_goes_on_after_a_refused_entry(tool, tmp_path, capsys):
+    seed(tool, tmp_path, url="https://example.com/changed.pdf")  # ACME comes first and is refused
+    seed(tool, tmp_path, name="ZED", url="https://example.com/same.pdf")
+    held = {"https://example.com/changed.pdf": make_pdf([(9, 1), (9, 2), (9, 3)]),
+            "https://example.com/same.pdf": ORIGINAL}
+
+    def fake_fetch(url, folder):
+        path = tmp_path.parent / f"{tmp_path.name}-{hashlib.sha256(url.encode()).hexdigest()[:8]}.pdf"
+        path.write_bytes(held[url])
+        return type("Fetched", (), {"path": path})()
+
+    assert tool.main(["--rebuild"], golden_dir=tmp_path, fetch=fake_fetch) == 1
+    assert not (tmp_path / "ACME").exists() and (tmp_path / "ZED" / "2025-annual.pdf").exists()
+    assert "ACME 2025-annual" in capsys.readouterr().err
+
+
+def test_rebuild_keeps_the_order_of_pages_kept(tool, tmp_path):
+    seed(tool, tmp_path, pages=(3, 1))
+    assert tool.main(["--rebuild"], golden_dir=tmp_path, fetch=fetcher(tmp_path, ORIGINAL, [])) == 0
+    rebuilt = (tmp_path / "ACME" / "2025-annual.pdf").read_bytes()
+    assert "w3x79" in page_text(rebuilt, 1) and "w1x59" in page_text(rebuilt, 2)
+
+
+def test_rebuild_reports_a_file_whose_key_matches_no_entry(tool, tmp_path, capsys):
+    seed(tool, tmp_path)
+    argv = ["--rebuild", "--file", "ACME", "2030-annual", "/nowhere.pdf"]
+    assert tool.main(argv, golden_dir=tmp_path, fetch=fetcher(tmp_path, ORIGINAL, [])) == 1
+    assert "ACME 2030-annual" in capsys.readouterr().err
