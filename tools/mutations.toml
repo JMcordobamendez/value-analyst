@@ -19019,3 +19019,36 @@ new = '''    if isinstance(value, bool):  # before int: bool is an int
         return str(value)'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "a boolean is written as True, which TOML does not read"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''source=first.source, status=status,'''
+new = '''source=first.source, status=Status.OFFICIAL,'''
+tests = ["tests/test_derive.py"]
+note = "a derived figure is always official, whatever its inputs"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED,
+          Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE)'''
+new = '''USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)'''
+tests = ["tests/test_derive.py"]
+note = "the PDF statuses are not usable inputs of a derivation"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''    status = weakest(f.status for _, f in parts)'''
+new = '''    status = first.status'''
+tests = ["tests/test_derive.py"]
+note = "a derived figure takes the status of its first input, not the weakest"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''    status = weakest(f.status for _, f in parts)'''
+new = '''    status = weakest(f.status for _, f in parts[:2])'''
+tests = ["tests/test_derive.py"]
+note = "the derived status ignores every input after the second"

@@ -1,12 +1,13 @@
 from dataclasses import replace
 from decimal import Decimal
 
+import pytest
 from rawfacts import CHART, MAPPING, run
 from rawfacts import flow as rawflow
 from rawfacts import inst as rawinst
 
-from valor.calc import Grid
-from valor.derive import derive
+from valor.calc import DERIVED_IDENTITY, STRENGTH, Grid
+from valor.derive import USABLE, derive
 from valor.integrity import check_integrity
 from valor.model import Fact, Flag, Source, Status
 
@@ -612,3 +613,113 @@ def test_a_ten_k_with_only_comparatives_for_the_early_years_still_makes_a_grid()
     grid = Grid(derive(facts, elsewhere=result.interim))
     assert [grid.v("gross_profit", y).value for y in (2017, 2018, 2019)] == [
         Decimal(35), Decimal(40), Decimal(40)]
+
+
+def pdf(fact, status=Status.PDF_CHECKED):
+    """The same figure as read from a PDF, with the status the reconciliation gave it."""
+    if fact.status == Status.MISSING:  # a line the PDF never gave keeps its placeholder status
+        return replace(fact, source=Source.PDF)
+    return replace(fact, source=Source.PDF, status=status)
+
+
+def pdf_gross(revenue_status=Status.PDF_CHECKED, cost_status=Status.PDF_CHECKED, **kept):
+    return [pdf(flow("gross_profit", None)),
+            pdf(flow("revenue", 300, **kept), revenue_status),
+            pdf(flow("cost_of_sales", 200, **kept), cost_status)]
+
+
+def test_gross_profit_derived_from_two_pdf_checked_inputs_is_pdf_checked():
+    gross = get(derive(pdf_gross()), "gross_profit")
+    assert (gross.status, gross.source, gross.value) == (Status.PDF_CHECKED, Source.PDF, 100 * M)
+    assert "gross profit = revenue - cost of sales" in gross.detail["derived"]
+    assert gross.detail["components"] == {"revenue": "300000000", "cost_of_sales": "200000000"}
+
+
+def test_a_line_derived_with_one_pdf_checked_partial_input_is_partial():
+    gross = get(derive(pdf_gross(cost_status=Status.PDF_CHECKED_PARTIAL)), "gross_profit")
+    assert (gross.status, gross.value) == (Status.PDF_CHECKED_PARTIAL, 100 * M)
+
+
+def test_a_line_derived_with_one_pdf_single_input_is_single():
+    gross = get(derive(pdf_gross(revenue_status=Status.PDF_SINGLE)), "gross_profit")
+    assert (gross.status, gross.value) == (Status.PDF_SINGLE, 100 * M)
+
+
+@pytest.mark.parametrize("revenue, cost", [(Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE),
+                                            (Status.PDF_SINGLE, Status.PDF_CHECKED_PARTIAL)])
+def test_the_weakest_status_wins_whatever_the_order_of_the_inputs(revenue, cost):
+    gross = get(derive(pdf_gross(revenue_status=revenue, cost_status=cost)), "gross_profit")
+    assert gross.status == Status.PDF_SINGLE
+
+
+def test_the_weakest_status_counts_every_input_not_only_the_first_two():
+    lines = [pdf(f) for f in liabilities_lines(total_liabilities_and_equity=100, total_equity=40,
+                                               temporary_equity=10)]
+    lines[-1] = replace(lines[-1], status=Status.PDF_SINGLE)  # the third part of the sum
+    liabilities = get(derive(lines), "total_liabilities")
+    assert (liabilities.value, liabilities.status) == (50 * M, Status.PDF_SINGLE)
+
+
+def test_every_usable_status_has_a_place_in_the_strength_order_weakest_reads():
+    assert set(USABLE) <= set(STRENGTH)
+
+
+def test_a_derived_pdf_figure_keeps_the_carve_out_interim_and_judgement_flags():
+    lines = [replace(f, flags=(Flag.INTERIM,)) for f in pdf_gross()]  # one period: all interim
+    lines[1] = replace(lines[1], flags=(Flag.CARVE_OUT, Flag.INTERIM))
+    lines[2] = replace(lines[2], flags=(Flag.JUDGEMENT, Flag.INTERIM))
+    gross = get(derive(lines), "gross_profit", interim=True)
+    assert set(gross.flags) == {Flag.CARVE_OUT, Flag.INTERIM, Flag.JUDGEMENT}
+
+
+def test_a_derived_pdf_interim_flow_keeps_its_months_filed_and_form():
+    quarter = dict(start="2023-07-01", end="2023-09-30", flags=(Flag.INTERIM,))
+
+    def part(line, millions, status=Status.PDF_CHECKED):
+        fact = flow(line, millions, **quarter)
+        return pdf(replace(fact, detail={"months": 3, "form": "10-Q", "filed": "2023-11-01"}),
+                   status)
+
+    out = derive([part("gross_profit", None), part("revenue", 300), part("cost_of_sales", 200)])
+    [gross] = [f for f in out if f.line_item == "gross_profit"]
+    assert gross.value == 100 * M and gross.status == Status.PDF_CHECKED
+    assert (gross.detail["months"], gross.detail["form"], gross.detail["filed"]) == (
+        3, "10-Q", "2023-11-01")
+
+
+def test_a_quarantined_pdf_input_refuses_the_derivation_instead_of_counting_as_zero():
+    lines = pdf_gross()
+    lines[2] = replace(lines[2], status=Status.UNVERIFIED, value=None, reason="unverified")
+    gross = get(derive(lines), "gross_profit")
+    assert (gross.status, gross.value) == (Status.MISSING, None)
+    assert gross.reason == "component_unusable:cost_of_sales"
+
+
+def test_a_quarantined_pdf_line_is_never_filled_by_a_derivation():
+    lines = pdf_gross()
+    lines[0] = replace(lines[0], status=Status.UNVERIFIED, value=None, reason="unverified")
+    [kept] = [f for f in derive(lines) if f.line_item == "gross_profit"]
+    assert (kept.status, kept.value, kept.reason) == (Status.UNVERIFIED, None, "unverified")
+
+
+def test_a_pdf_line_never_read_is_derived_and_leaves_one_row_for_the_period():
+    gap = pdf(flow("gross_profit", None, start=None))
+    out = derive([gap, *pdf_gross()[1:]])
+    rows = [f for f in out if f.line_item == "gross_profit"]
+    assert len(rows) == 1 and rows[0].value == 100 * M and rows[0].status == Status.PDF_CHECKED
+    Grid(out)
+
+
+def test_a_derived_pdf_figure_reads_in_calc_with_its_pdf_status_and_the_derived_note():
+    out = derive(pdf_gross(cost_status=Status.PDF_CHECKED_PARTIAL))
+    seen = Grid(out).v("gross_profit", 2023)
+    assert seen.status == Status.PDF_CHECKED_PARTIAL
+    assert seen.notes == (DERIVED_IDENTITY,)
+
+
+def test_the_derived_status_of_official_facts_is_unchanged():
+    plain = get(derive(gross_lines(revenue=300, cost_of_sales=200)), "gross_profit")
+    assert plain.status == Status.OFFICIAL
+    lines = gross_lines(revenue=300, cost_of_sales=200)
+    lines[1] = flow("revenue", 300, status=Status.OFFICIAL_INCONSISTENT)
+    assert get(derive(lines), "gross_profit").status == Status.OFFICIAL_INCONSISTENT
