@@ -18935,3 +18935,19 @@ new = '''                for chunk in [response.read()]:
                     if len(body) > MAX_PDF_BYTES:'''
 tests = ["tests/test_pdf_fetch.py"]
 note = "the whole body is read before the cap is looked at"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    if len(extract) > args.max_kb * 1024:'''
+new = '''    if False:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "an extract over the budget is written all the same"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    if not args.terms.strip() or "<" in args.terms or ">" in args.terms:'''
+new = '''    if not args.terms.strip():'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a --terms with the placeholder left unreplaced is accepted"
