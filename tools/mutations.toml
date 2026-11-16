@@ -19026,3 +19026,11 @@ old = '''    status = weakest(f.status for _, f in parts)'''
 new = '''    status = first.status'''
 tests = ["tests/test_derive.py"]
 note = "a derived figure takes the status of its first input, not the weakest"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''    status = weakest(f.status for _, f in parts)'''
+new = '''    status = weakest(f.status for _, f in parts[:2])'''
+tests = ["tests/test_derive.py"]
+note = "the derived status ignores every input after the second"

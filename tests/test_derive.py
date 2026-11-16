@@ -1,12 +1,13 @@
 from dataclasses import replace
 from decimal import Decimal
 
+import pytest
 from rawfacts import CHART, MAPPING, run
 from rawfacts import flow as rawflow
 from rawfacts import inst as rawinst
 
-from valor.calc import DERIVED_IDENTITY, Grid
-from valor.derive import derive
+from valor.calc import DERIVED_IDENTITY, STRENGTH, Grid
+from valor.derive import USABLE, derive
 from valor.integrity import check_integrity
 from valor.model import Fact, Flag, Source, Status
 
@@ -644,11 +645,23 @@ def test_a_line_derived_with_one_pdf_single_input_is_single():
     assert (gross.status, gross.value) == (Status.PDF_SINGLE, 100 * M)
 
 
-def test_the_weakest_status_wins_whatever_the_order_of_the_inputs():
-    for revenue, cost in ((Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE),
-                          (Status.PDF_SINGLE, Status.PDF_CHECKED_PARTIAL)):
-        gross = get(derive(pdf_gross(revenue_status=revenue, cost_status=cost)), "gross_profit")
-        assert gross.status == Status.PDF_SINGLE
+@pytest.mark.parametrize("revenue, cost", [(Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE),
+                                            (Status.PDF_SINGLE, Status.PDF_CHECKED_PARTIAL)])
+def test_the_weakest_status_wins_whatever_the_order_of_the_inputs(revenue, cost):
+    gross = get(derive(pdf_gross(revenue_status=revenue, cost_status=cost)), "gross_profit")
+    assert gross.status == Status.PDF_SINGLE
+
+
+def test_the_weakest_status_counts_every_input_not_only_the_first_two():
+    lines = [pdf(f) for f in liabilities_lines(total_liabilities_and_equity=100, total_equity=40,
+                                               temporary_equity=10)]
+    lines[-1] = replace(lines[-1], status=Status.PDF_SINGLE)  # the third part of the sum
+    liabilities = get(derive(lines), "total_liabilities")
+    assert (liabilities.value, liabilities.status) == (50 * M, Status.PDF_SINGLE)
+
+
+def test_every_usable_status_has_a_place_in_the_strength_order_weakest_reads():
+    assert set(USABLE) <= set(STRENGTH)
 
 
 def test_a_derived_pdf_figure_keeps_the_carve_out_interim_and_judgement_flags():
