@@ -129,10 +129,12 @@ def test_a_derived_candidate_is_refused(tmp_path):
 
 
 def test_an_interim_report_must_say_3_6_9_or_12_months(tmp_path):
+    ends = {3: "2024-03-31", 6: "2024-06-30", 9: "2024-09-30", 12: "2024-12-31"}
     for months in (3, 6, 9, 12):
         doc = base()
         doc["report"]["kind"] = "interim"
         doc["report"]["months"] = months
+        doc["report"]["period_end"] = ends[months]
         assert load(write(tmp_path, doc)).report.months == months
     for months in (1, 5, 13):
         doc = base()
@@ -230,3 +232,94 @@ def test_the_loader_does_not_touch_the_file_it_reads(tmp_path):
     path = write(tmp_path, doc)
     load(path)
     assert json.loads(path.read_text(encoding="utf-8")) == before
+
+
+def test_a_thousands_separator_must_be_one_the_reader_knows_and_not_the_decimal_mark(tmp_path):
+    doc = base()
+    doc["report"]["decimal"], doc["report"]["thousands"] = ",", ","
+    assert "thousands" in refused(tmp_path, doc, "candidates_shape")
+    doc = base()
+    doc["report"]["thousands"] = "5"
+    assert "thousands" in refused(tmp_path, doc, "candidates_shape")
+    doc["report"]["thousands"] = ""
+    assert "thousands" in refused(tmp_path, doc, "candidates_shape")
+    for spelt, kept in (("\u00a0", " "), ("\u2009", " "), ("\u202f", " "), ("\u2019", "'"),
+                        (".", "."), ("'", "'")):
+        doc = base()
+        doc["report"]["thousands"] = spelt
+        doc["report"]["decimal"] = "," if spelt == "." else "."
+        assert load(write(tmp_path, doc)).report.thousands == kept, repr(spelt)
+
+
+def test_the_months_must_be_the_months_the_dates_span(tmp_path):
+    doc = base()
+    doc["report"]["months"] = 6  # an annual that says 6 months
+    refused(tmp_path, doc, "candidates_months")
+    doc = base()  # a 52-week year is 12 months
+    doc["report"]["period_start"], doc["report"]["period_end"] = "2024-01-01", "2024-12-29"
+    assert load(write(tmp_path, doc)).report.months == 12
+    doc = base()  # a transition year of 15 months is real: it loads when it says so
+    doc["report"]["period_start"] = "2023-10-01"
+    doc["report"]["comparative"] = {"period_start": "2022-10-01", "period_end": "2023-09-30"}
+    doc["report"]["months"] = 15
+    assert load(write(tmp_path, doc)).report.months == 15
+
+
+def test_a_period_must_start_before_it_ends_and_the_comparative_before_the_period(tmp_path):
+    doc = base()
+    doc["report"]["period_start"] = "2025-01-01"
+    refused(tmp_path, doc, "candidates_months")
+    doc = base()
+    doc["report"]["comparative"] = {"period_start": "2023-12-31", "period_end": "2023-01-01"}
+    refused(tmp_path, doc, "candidates_months")
+    doc = base()
+    doc["report"]["comparative"] = {"period_start": "2023-06-01", "period_end": "2024-05-31"}
+    refused(tmp_path, doc, "candidates_months")
+
+
+def test_the_company_carries_its_six_keys_as_text(tmp_path):
+    for key in ("name", "isin", "standard", "currency", "country", "ticker"):
+        doc = base()
+        del doc["company"][key]
+        assert key in refused(tmp_path, doc, "candidates_shape")
+        doc = base()
+        doc["company"][key] = ""
+        assert key in refused(tmp_path, doc, "candidates_shape")
+
+
+def test_a_candidate_must_belong_to_a_statement_the_report_lists(tmp_path):
+    doc = base()
+    doc["candidates"][0]["statement"] = "balance"
+    message = refused(tmp_path, doc, "candidates_shape")
+    assert "c1" in message and "statement" in message
+
+
+def test_table_and_role_come_together(tmp_path):
+    for field in ("table", "role"):
+        doc = base()
+        del doc["candidates"][1][field]
+        assert "c2" in refused(tmp_path, doc, "candidates_shape")
+
+
+def test_a_file_with_no_candidates_or_no_statements_is_refused(tmp_path):
+    doc = base()
+    doc["candidates"] = []
+    assert "candidates" in refused(tmp_path, doc, "candidates_shape")
+    doc = base()
+    doc["report"]["statements"] = {}
+    assert "statements" in refused(tmp_path, doc, "candidates_shape")
+
+
+def test_a_currency_is_three_capital_letters(tmp_path):
+    for bad in ("chf", "CHFF", "C1F", "Fr."):
+        doc = base()
+        doc["candidates"][0]["currency"] = bad
+        assert "currency" in refused(tmp_path, doc, "candidates_shape"), bad
+
+
+def test_json_nested_too_deep_is_a_format_error_not_a_crash(tmp_path):
+    path = tmp_path / "deep.json"
+    path.write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
+    with pytest.raises(CandidateError) as raised:
+        load(path)
+    assert raised.value.code == "candidates_format"

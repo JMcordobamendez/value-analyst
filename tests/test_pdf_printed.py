@@ -104,3 +104,15 @@ def test_normalise_gives_one_canonical_text_for_one_printed_number():
     assert normalise("1 234", thousands=" ") == "1 234"
     assert normalise("1’234", thousands="'") == "1'234"
     assert normalise("1 234", thousands=",") == "1 234"  # not this report's separator
+
+
+@pytest.mark.parametrize("text", ["0,123", "012,345", "00,001"])
+def test_a_first_thousands_group_that_starts_with_zero_is_refused(text):
+    with pytest.raises(PrintedError) as raised:
+        parse(text, decimal=".", thousands=",", negative="minus")
+    assert raised.value.code == "printed_separator"
+
+
+def test_a_zero_before_the_decimal_mark_is_still_a_number():
+    assert parse("0,123", decimal=",", thousands=".", negative="minus") == Decimal("0.123")
+    assert parse("0.5", decimal=".", thousands=",", negative="minus") == Decimal("0.5")

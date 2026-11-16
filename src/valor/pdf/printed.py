@@ -31,9 +31,9 @@ class PrintedError(Exception):
 
 
 def _thousands_chars(thousands: str) -> str:
-    if thousands == " ":
+    if thousands in _SPACES:
         return _SPACES
-    if thousands == "'":
+    if thousands in _APOSTROPHES:
         return _APOSTROPHES
     return thousands
 
@@ -64,6 +64,8 @@ def parse(text: str, *, decimal: str, thousands: str, negative: str) -> Decimal:
     if any(ch in seps for ch in integer):
         groups = _split(integer, seps)
         if not (1 <= len(groups[0]) <= 3 and all(len(g) == 3 for g in groups[1:])):
+            raise PrintedError("printed_separator", text)
+        if groups[0].startswith("0"):  # "0,123" is not a thousands group: it would read as 123
             raise PrintedError("printed_separator", text)
         integer = "".join(groups)
     if point and (not fraction or any(ch not in _DIGITS for ch in fraction)):

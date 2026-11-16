@@ -18971,12 +18971,10 @@ note = "a separator the report does not declare is accepted"
 [[mutation]]
 task = "p6-4"
 file = "src/valor/pdf/printed.py"
-old = '''        return _SPACES
-'''
-new = '''        return " "
-'''
+old = '''        if ch in _PUNCTUATION and ch != decimal and ch not in seps:'''
+new = '''        if False:'''
 tests = ["tests/test_pdf_printed.py"]
-note = "the hard space is not taken for the thousands separator"
+note = "an undeclared mark is called unparseable, not a separator"
 
 [[mutation]]
 task = "p6-4"
@@ -19009,3 +19007,35 @@ old = '''want = report.fiscal_year if cand.column == "current" else report.fisca
 new = '''want = cand.year'''
 tests = ["tests/test_pdf_candidates.py"]
 note = "the year of a column is not checked"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''groups[0].startswith("0")'''
+new = '''groups[0].startswith("x")'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a first thousands group that starts with zero is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if decimal == thousands:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the thousands separator may be the decimal mark"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if spanned != report.months:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the months are not checked against the dates"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if (table is None) != (role is None):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "table without role is accepted"

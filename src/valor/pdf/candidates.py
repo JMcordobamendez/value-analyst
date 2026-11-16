@@ -3,6 +3,8 @@
 Format ``valor-pdf-candidates/1``. This module only checks the shape and the few facts that need no
 engine (the year of a column, the months of an interim, no derived row): it reads no number, and the
 printed text stays text until ``printed.parse`` meets it with the format the report declares.
+``ReportHeader`` carries the comparative period as ``comparative_start`` and ``comparative_end`` (the
+file nests them under ``comparative``).
 """
 
 from __future__ import annotations
@@ -20,6 +22,10 @@ STATEMENTS = ("income", "balance", "cash_flow", "notes")
 KINDS = ("annual", "interim", "prospectus")
 INTERIM_MONTHS = (3, 6, 9, 12)
 SHA256 = re.compile(r"[0-9a-f]{64}")
+CURRENCY = re.compile(r"[A-Z]{3}")
+COMPANY_KEYS = ("name", "isin", "standard", "currency", "country", "ticker")
+THOUSANDS = (" ", ".", ",", "'")
+DAYS_PER_MONTH = 30.4375
 
 
 class CandidateError(Exception):
@@ -167,8 +173,15 @@ def _report(raw: dict) -> ReportHeader:
     where = "report"
     comparative = _object(_get(raw, where, "comparative"), where, "comparative")
     thousands = _get(raw, where, "thousands")  # a space is a valid value, so no strip() check
-    if not isinstance(thousands, str) or len(thousands) != 1:
-        raise _shape(where, "thousands", "must be one character")
+    if isinstance(thousands, str) and thousands in "\u00a0\u2009\u202f" and thousands:
+        thousands = " "
+    elif thousands == "\u2019":
+        thousands = "'"
+    if not isinstance(thousands, str) or thousands not in THOUSANDS:
+        raise _shape(where, "thousands", "must be a space, '.', ',' or an apostrophe")
+    decimal = _choice(raw, where, "decimal", (".", ","))
+    if decimal == thousands:
+        raise _shape(where, "thousands", "must differ from the decimal separator")
     return ReportHeader(
         file=_text(raw, where, "file"),
         sha256=_sha(raw),
@@ -183,7 +196,7 @@ def _report(raw: dict) -> ReportHeader:
         balance_comparative_end=_date(raw, where, "balance_comparative_end", optional=True),
         net_change_includes_fx=_bool(raw, where, "net_change_includes_fx", False),
         language=_text(raw, where, "language"),
-        decimal=_choice(raw, where, "decimal", (".", ",")),
+        decimal=decimal,
         thousands=thousands,
         negative=_choice(raw, where, "negative", ("parentheses", "minus")),
         carve_out=_bool(raw, where, "carve_out", False),
@@ -201,6 +214,19 @@ def _sha(raw: dict) -> str:
     return value
 
 
+def _currency(obj: dict, where: str) -> str:
+    value = _text(obj, where, "currency")
+    if not CURRENCY.fullmatch(value):
+        raise _shape(where, "currency", "must be a three-letter ISO code in capitals")
+    return value
+
+
+def _company(raw: dict) -> dict:
+    for key in COMPANY_KEYS:
+        _text(raw, "company", key)
+    return raw
+
+
 def _candidate(raw, index: int) -> Candidate:
     obj = _object(raw, f"candidates[{index}]", "(the entry)")
     ident = obj.get("id")
@@ -210,6 +236,10 @@ def _candidate(raw, index: int) -> Candidate:
     in_total = _get(obj, where, "in_total", 1)
     if type(in_total) is not int or in_total not in (1, -1):
         raise _shape(where, "in_total", "must be 1 or -1")
+    table = _text(obj, where, "table", optional=True)
+    role = _choice(obj, where, "role", ("part", "total"), optional=True)
+    if (table is None) != (role is None):
+        raise _shape(where, "table", "and 'role' must both be given or both left out")
     return Candidate(
         id=ident,
         statement=_choice(obj, where, "statement", STATEMENTS),
@@ -219,28 +249,51 @@ def _candidate(raw, index: int) -> Candidate:
         year=_int(obj, where, "year"),
         page=_int(obj, where, "page"),
         scale=_choice(obj, where, "scale", tuple(SCALES)),
-        currency=_text(obj, where, "currency"),
-        table=_text(obj, where, "table", optional=True),
-        role=_choice(obj, where, "role", ("part", "total"), optional=True),
+        currency=_currency(obj, where),
+        table=table,
+        role=role,
         in_total=in_total,
         restatement_page=_int(obj, where, "restatement_page", optional=True),
         derived=_bool(obj, where, "derived", False),
     )
 
 
+def _periods(report: ReportHeader) -> None:
+    """The months the report says are the months its dates span; the comparative ends first."""
+    for start, end, what in ((report.period_start, report.period_end, "period"),
+                             (report.comparative_start, report.comparative_end, "comparative")):
+        if start >= end:
+            raise CandidateError("candidates_months", f"the {what} starts on {start}, not before {end}")
+    if report.comparative_end >= report.period_start:
+        raise CandidateError("candidates_months", "the comparative must end before the period starts")
+    spanned = round(((report.period_end - report.period_start).days + 1) / DAYS_PER_MONTH)
+    if spanned != report.months:
+        raise CandidateError(
+            "candidates_months",
+            f"the report says {report.months} months but its dates span {spanned}",
+        )
+
+
 def load(path: Path) -> CandidateFile:
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise CandidateError("candidates_format", f"cannot read {path}: {exc}") from None
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
         raise CandidateError("candidates_format", f"the file is not {FORMAT}")
-    company = _object(_get(doc, "file", "company"), "file", "company")
+    company = _company(_object(_get(doc, "file", "company"), "file", "company"))
     report = _report(_object(_get(doc, "file", "report"), "file", "report"))
     entries = _get(doc, "file", "candidates")
     if not isinstance(entries, list):
         raise _shape("file", "candidates", "must be a list")
+    if not entries:
+        raise _shape("file", "candidates", "must not be empty")
+    if not report.statements:
+        raise _shape("report", "statements", "must not be empty")
     candidates = tuple(_candidate(raw, i) for i, raw in enumerate(entries))
+    for cand in candidates:
+        if cand.statement not in report.statements:
+            raise _shape(f"candidate {cand.id}", "statement", "is not one of the report's statements")
     seen = set()
     for cand in candidates:
         if cand.id in seen:
@@ -256,6 +309,7 @@ def load(path: Path) -> CandidateFile:
         raise CandidateError(
             "candidates_months", f"an interim report covers 3, 6, 9 or 12 months, not {report.months}"
         )
+    _periods(report)
     for cand in candidates:
         want = report.fiscal_year if cand.column == "current" else report.fiscal_year - 1
         if cand.year != want:
