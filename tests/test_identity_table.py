@@ -158,9 +158,11 @@ def test_a_padded_year_without_a_report_is_credited_to_no_source(monkeypatch):
     from valor.model import NO_FILING_FOR_YEAR, Source
     from valor.store import Company
 
-    facts = [Fact(reason=None, fiscal_year=2021, source=Source.SEC_XBRL),
-             Fact(reason=NO_FILING_FOR_YEAR, fiscal_year=2020, source=Source.SEC_XBRL),
-             Fact(reason=NO_FILING_FOR_YEAR, fiscal_year=2021, source=Source.ESEF_XBRL)]
+    def one(reason, year, source):
+        return Fact(line_item="revenue", value=None, reason=reason, fiscal_year=year, source=source)
+
+    facts = [one(None, 2021, Source.SEC_XBRL), one(NO_FILING_FOR_YEAR, 2020, Source.SEC_XBRL),
+             one(NO_FILING_FOR_YEAR, 2021, Source.ESEF_XBRL)]
     monkeypatch.setattr(cli, "_facts", lambda ctx, company: facts)
     identity = cli._identity(None, Company(company_id="sec:1", name="X"), [2020, 2021])
     assert identity["years"] == {"sec_xbrl": [2021]}

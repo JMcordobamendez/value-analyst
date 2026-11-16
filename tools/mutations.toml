@@ -19164,3 +19164,19 @@ old = '''    if not CURRENCY.fullmatch(raw["currency"]):'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_candidates.py"]
 note = "the currency of the company is not checked"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''f.value is not None and f.value != 0'''
+new = '''f.value is not None'''
+tests = ["tests/test_discontinued.py"]
+note = "a zero discontinued line warns"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''f.value is not None and f.value != 0'''
+new = '''(f.value is None or f.value != 0)'''
+tests = ["tests/test_discontinued.py"]
+note = "a year without a value is taken as a discontinued year"

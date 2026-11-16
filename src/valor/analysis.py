@@ -12,6 +12,7 @@ from decimal import Decimal
 from functools import partial
 from typing import Any
 
+from valor import discontinued
 from valor.calc import Grid, Val
 from valor.fx import FxBook
 from valor.metrics import blocks, capex, growth, ratios, returns
@@ -194,7 +195,8 @@ def analyse(company: Company, facts: list[Fact], quote: QuoteRow | None, fx: FxB
                        "ev_ebit": _d(mk.ev_ebit(g, last, evs["adjusted"])),
                        "price_book": _d(mk.price_book(g, last, m))}},
         "xbrl_lag": lag,
-        "warnings": xbrl_lag_warnings(lag),
+        "warnings": xbrl_lag_warnings(lag) + discontinued.warnings(
+            f for f in facts if f.fiscal_year in shown),
         "cost_of_capital": format(cost_of_capital, "f"),
         "window_minimum_years": WINDOW_MIN,
     }
