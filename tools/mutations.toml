@@ -19373,7 +19373,7 @@ task = "p6-8"
 file = "src/valor/pdf/identities.py"
 old = '''    else:  # it only warns: the line keeps whatever cover another check gives it'''
 new = '''    else:  # it only warns: the line keeps whatever cover another check gives it
-        acc.fail(spec["id"], [paid, dps], "identity", "dividends")'''
+        acc.fail(spec.id, [paid, dps], "identity", "dividends")'''
 tests = ["tests/test_pdf_identities.py"]
 note = "a failing dividend cross-check fails dividends_paid instead of only flagging"
 
@@ -19425,3 +19425,112 @@ old = '''eps.unit * HALF)'''
 new = '''Decimal(0))'''
 tests = ["tests/test_pdf_identities.py"]
 note = "the EPS tolerance ignores half the last printed digit"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if want is not None and r.value != 0 and (r.value > 0) != (want > 0):'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the sign check is skipped"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for _, r in used), Decimal(0))'''
+new = '''    tolerance = sum((__import__("valor.numbers", fromlist=["unit_of"]).unit_of(r.value) for _, r in used),
+                    Decimal(0))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance of an identity is guessed from the trailing zeros (numbers.unit_of)"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for _, r in used), Decimal(0))'''
+new = '''    tolerance = sum((r.unit for _, r in used), Decimal(0)) + len(assumed) * Decimal(10**6)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an optional line assumed absent adds a unit of tolerance"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if not rows or len({r.value for r in rows}) != 1:'''
+new = '''    if not rows:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a line read twice with two different values still gives one figure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return min(rows, key=lambda r: r.unit)'''
+new = '''    return rows[0]'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a line read twice takes the unit of the first reading, not the finest"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''("(", "-", "−")'''
+new = '''("(", "-")'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a printed U+2212 minus is not a negative"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        acc.cover(spec.id, [paid, dps])'''
+new = '''        acc.cover(spec.id, [paid, dps, shares])'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the dividend cross-check covers the shares"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    dps = _single(previous_year.get(spec.per_share, []))'''
+new = '''    dps = _single(group.get(spec.per_share, []))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the dividend cross-check uses the DPS of the current year"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if (line, total.period_end) in official:
+        gap = total.value - official[line, total.period_end]'''
+new = '''    if any(k[0] == line for k in official):
+        gap = total.value - next(v for k, v in official.items() if k[0] == line)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an official figure of another year is the one a note ties to"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if identity.fallback_for and identity.fallback_for not in group:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the balance sheet without a total of liabilities and equity is not checked on its parts"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''            if gap <= close:'''
+new = '''            if True:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the EPS covers profit and shares by the half digit as well"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''            if len({r.value for r in rows}) > 1:  # the report says two things about one line'''
+new = '''            if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "two readings of one line that disagree are not a failure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if any(r.key in self.bad_sign for r in readings):
+            return
+'''
+new = ''''''
+tests = ["tests/test_pdf_identities.py"]
+note = "a check that holds a wrongly signed reading covers it"

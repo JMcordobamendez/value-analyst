@@ -1,8 +1,10 @@
 """Check 1 on a PDF candidate: the identities of the chart, tables that sum, cross-checks (Plan 6, Task 8)."""
 
+import ast
 import itertools
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from pdf_support import acme_statements
@@ -11,9 +13,10 @@ from valor import derive
 from valor.chart import load_ifrs
 from valor.pdf import identities
 from valor.pdf.candidates import Candidate
-from valor.pdf.identities import Reading, covering, verdicts
+from valor.pdf.identities import PdfChecksError, Reading, covering, load_checks, verdicts
 
 CHART, MAPPING = load_ifrs()
+SIGNS = load_checks(CHART).signs
 M, K, CENT = Decimal(10**6), Decimal(10**3), Decimal("0.01")
 STATEMENT = {"is": "income", "bs": "balance", "cf": "cash_flow"}
 DATES = {"current": (date(2024, 1, 1), date(2024, 12, 31)),
@@ -78,8 +81,9 @@ def acme(year=2024, report="r1", tweak=None) -> list[Reading]:
                 continue
             for col, value in (("current", ln.current), ("comparative", ln.comparative)):
                 value = mm(value) if tweak is None else tweak(line, col, mm(value))
-                out.append(rd(line, value, col=col, report=report, table=ln.table, role=ln.role,
-                              in_total=ln.in_total))
+                stored = abs(value) if SIGNS.get(line) == 1 else value  # the plan's sign, not the page's
+                out.append(rd(line, stored, col=col, report=report, table=ln.table, role=ln.role,
+                              in_total=ln.in_total, printed=_text(value, M)))
     return out
 
 
@@ -224,7 +228,7 @@ def test_a_table_with_an_unmapped_row_is_not_checked_and_covers_nothing():
     rows = [rd("revenue", mm(100), table="t", role="part"), rd("ebit", mm(100), table="t", role="total")]
     assert run(rows).covered["ebit"] == ["table:t"]
     cov = run(rows, unmapped_tables={("r1", "t")})
-    assert cov.covered == {} and cov.failed == [] and "table:t" in cov.not_checked
+    assert cov.covered == {} and cov.failed == [] and ("r1", "current", "table:t") in cov.not_checked
     assert verdicts(rows, cov)[rows[0].candidate.id].why == "no_check"
     # another report's table of the same name is not the unmapped one
     assert run(rows, unmapped_tables={("r2", "t")}).covered["ebit"] == ["table:t"]
@@ -256,7 +260,7 @@ def test_a_derived_other_line_cannot_make_a_subtotal_close():
 def test_an_identity_with_a_missing_entry_is_not_checked_and_covers_nothing():
     rows = [rd("net_change_cash", mm(20)), rd("cfo", mm(50)), rd("cfi", mm(-30))]  # no cff
     cov = run(rows)
-    assert "cf_net_change" in cov.not_checked
+    assert ("r1", "current", "cf_net_change") in cov.not_checked
     assert cov.covered == {} and cov.failed == []
 
 
@@ -313,7 +317,7 @@ def test_the_cash_identity_pairs_a_52_week_year_by_date_not_by_twelve_months():
     far = cash(net_change=20, fx=30, closing=150, flow_dates=year,
                dates=(date(2022, 12, 31), date(2023, 12, 10)))
     cov = run(far)
-    assert "cash_cf" not in cov.covered and "cf_cash_roll" in cov.not_checked
+    assert "cash_cf" not in cov.covered and ("r1", "current", "cf_cash_roll") in cov.not_checked
 
 
 def test_a_report_without_an_fx_row_covers_cash_cf_through_the_cash_roll():
@@ -329,7 +333,7 @@ def test_a_report_without_an_fx_row_covers_cash_cf_through_the_cash_roll():
 def test_the_same_report_declared_false_leaves_cash_cf_without_a_check():
     rows = cash(net_change=20, closing=120)
     cov = run(rows, layouts={"r1": False})
-    assert "cash_cf" not in cov.covered and "cf_cash_roll" in cov.not_checked
+    assert "cash_cf" not in cov.covered and ("r1", "current", "cf_cash_roll") in cov.not_checked
     assert verdicts(rows, cov)[rows[4].candidate.id].why == "no_check"
 
 
@@ -340,24 +344,55 @@ def eps_rows(eps, *, profit=100, shares=100, unit=CENT, name="eps_basic", share_
 
 def test_eps_is_cross_checked_against_profit_and_weighted_shares():
     cov = run(eps_rows("1.00"))
-    assert cov.failed == []
+    assert cov.failed == [] and cov.flags == []
     for line in ("eps_basic", "net_profit_attrib", "shares_basic"):
         assert cov.covered[line] == ["eps_basic"]
+    # a gap leaves the EPS uncovered and says so; it fails nothing
     bad = run(eps_rows("1.05"))
-    assert [(f.check_id, f.why) for f in bad.failed] == [("eps_basic", "identity")]
-    assert set(bad.failed[0].lines) == {"eps_basic", "net_profit_attrib", "shares_basic"}
+    assert bad.failed == [] and [f.check_id for f in bad.flags] == ["eps_basic"]
+    assert bad.covered == {}
     # the diluted EPS uses the diluted shares
-    assert run(eps_rows("0.80", shares=125, name="eps_diluted", share_line="shares_diluted")).failed == []
-    assert run(eps_rows("0.80", shares=100, name="eps_diluted", share_line="shares_diluted")).failed != []
+    assert run(eps_rows("0.80", shares=125, name="eps_diluted", share_line="shares_diluted")).covered
+    assert not run(eps_rows("0.80", shares=100, name="eps_diluted", share_line="shares_diluted")).covered
 
 
 def test_eps_tolerance_is_the_larger_of_one_percent_and_half_the_last_printed_digit():
     # 0.25: one percent is 0.0025, half a cent is 0.005
-    assert run(eps_rows("0.25", profit="25.4")).failed == []      # 0.254, off by 0.004
-    assert run(eps_rows("0.25", profit="25.6")).failed != []      # 0.256, off by 0.006
+    assert "eps_basic" in run(eps_rows("0.25", profit="25.4")).covered       # 0.254, off by 0.004
+    assert "eps_basic" not in run(eps_rows("0.25", profit="25.6")).covered   # 0.256, off by 0.006
     # 10.00: one percent is 0.10, half a cent 0.005
-    assert run(eps_rows("10.00", profit=1009)).failed == []       # 10.09
-    assert run(eps_rows("10.00", profit=1011)).failed != []       # 10.11
+    assert "eps_basic" in run(eps_rows("10.00", profit=1009)).covered        # 10.09
+    assert "eps_basic" not in run(eps_rows("10.00", profit=1011)).covered    # 10.11
+
+
+def test_profit_and_shares_are_covered_by_the_eps_only_within_one_percent():
+    cov = run(eps_rows("0.25", profit="25.4"))  # passes on the half digit, not within 1 %
+    assert list(cov.covered) == ["eps_basic"]
+
+
+def test_a_failing_eps_does_not_fail_a_profit_the_table_covers():
+    # a hybrid coupon: the EPS is after it, the attributable profit before it
+    rows = [rd("net_profit_attrib", mm(100), table="p", role="part"),
+            rd("net_profit", mm(100), table="p", role="total"),
+            rd("shares_basic", mm(100)), rd("eps_basic", Decimal("0.90"), unit=CENT)]
+    cov = run(rows)
+    assert cov.failed == [] and [f.check_id for f in cov.flags] == ["eps_basic"]
+    v = verdicts(rows, cov)
+    assert v[rows[0].candidate.id].ok and v[rows[1].candidate.id].ok
+    assert v[rows[3].candidate.id].why == "no_check" and v[rows[2].candidate.id].why == "no_check"
+
+
+def test_a_tiny_profit_over_many_shares_leaves_the_eps_uncovered_and_the_rest_alone():
+    rows = [rd("net_profit_attrib", mm(5)), rd("shares_basic", mm(100)),
+            rd("eps_basic", Decimal("0.055"), unit=Decimal("0.001"))]
+    cov = run(rows)
+    assert cov.failed == [] and cov.covered == {}
+    assert [f.check_id for f in cov.flags] == ["eps_basic"]
+
+
+def test_shares_printed_as_zero_are_not_checked_never_a_division_by_zero():
+    cov = run(eps_rows("1.00", shares=0))
+    assert ("r1", "current", "eps_basic") in cov.not_checked and cov.failed == [] and cov.covered == {}
 
 
 def dividends(paid, *, dps="1.10", shares=100, financing=False):
@@ -416,7 +451,7 @@ def test_a_note_table_ties_to_the_official_esef_total_when_given():
     assert cov.failed == [] and "tie:da_total" in cov.covered["da_total"]
     assert "tie_official:da_total" not in cov.covered["da_total"]
     cov = run(note_table() + [rd("da_total", mm(90), statement="cash_flow")])
-    assert [f.check_id for f in cov.failed] == ["tie:da_total"]
+    assert "tie:da_total" in [f.check_id for f in cov.failed]
 
 
 def test_a_swapped_pair_inside_a_subtotal_still_sums_and_is_left_to_check_0():
@@ -433,9 +468,174 @@ def test_the_identities_never_call_derive(monkeypatch):
             monkeypatch.setattr(derive, name, boom)
     readings = acme()
     verdicts(readings, run(readings))
+    tree = ast.parse(Path(identities.__file__).read_text(encoding="utf-8"))
+    imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    imported += [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+                 for alias in node.names]
+    imported += [alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+                 for alias in node.names]
+    assert not [name for name in imported if "derive" in name.split(".")]
 
 
 def test_verdicts_refuse_ids_repeated_across_reports():
     readings = [rd("total_assets", mm(1), cid="c1"), rd("total_assets", mm(1), cid="c1", report="r2")]
     with pytest.raises(ValueError):
         verdicts(readings, run(readings))
+
+
+# ---------------------------------------------------------------------------------------------------
+# The sign the plan stores
+
+
+def test_a_cost_printed_in_brackets_and_stored_negative_fails_with_sign():
+    rows = [rd("revenue", mm(1000), table="t", role="part"),
+            rd("cost_of_sales", mm(-600), table="t", role="part", printed="(600)"),
+            rd("ebit", mm(400), table="t", role="total")]
+    cov = run(rows)
+    assert [(f.check_id, f.why) for f in cov.failed] == [("sign:cost_of_sales", "sign")]
+    assert cov.covered == {}  # the table sums on the printed figures, and still covers nothing
+    v = verdicts(rows, cov)
+    assert (v[rows[1].candidate.id].ok, v[rows[1].candidate.id].why) == (False, "sign")
+    assert v[rows[0].candidate.id].why == "no_check" and v[rows[2].candidate.id].why == "no_check"
+
+
+def test_the_same_cost_stored_positive_is_covered():
+    rows = [rd("revenue", mm(1000), table="t", role="part"),
+            rd("cost_of_sales", mm(600), table="t", role="part", printed="(600)"),
+            rd("ebit", mm(400), table="t", role="total")]
+    cov = run(rows)
+    assert cov.failed == [] and cov.covered["cost_of_sales"] == ["table:t"]
+
+
+def test_a_capex_stored_positive_fails_with_sign_and_a_zero_never_does():
+    rows = [rd("capex_ppe", mm(500))]
+    cov = run(rows)
+    assert [(f.check_id, f.why) for f in cov.failed] == [("sign:capex_ppe", "sign")]
+    assert verdicts(rows, cov)[rows[0].candidate.id].why == "sign"
+    zero = [rd("capex_ppe", Decimal(0), printed="0")]
+    assert run(zero).failed == [] and verdicts(zero, run(zero))[zero[0].candidate.id].why == "no_check"
+    assert run([rd("capex_ppe", mm(-500))]).failed == []
+
+
+# ---------------------------------------------------------------------------------------------------
+# Tolerance, repeated readings, fallbacks
+
+
+def test_an_identity_takes_its_tolerance_from_the_printed_unit_not_from_the_zeros():
+    # «1,000» and «1,004» in thousands: 4 thousand apart, two units of 10^3 allow 2 thousand
+    rows = [rd("total_assets", Decimal(1_000_000), unit=K), rd("total_liabilities_and_equity",
+                                                                Decimal(1_004_000), unit=K)]
+    assert [f.check_id for f in run(rows).failed] == ["bs_balance"]
+    rows[1] = rd("total_liabilities_and_equity", Decimal(1_002_000), unit=K)
+    assert run(rows).failed == []
+
+
+def test_an_absent_optional_line_adds_no_tolerance():
+    # net change 24 against 50 - 20 - 10 = 20: four units pass, five do not (the absent fx adds none)
+    assert run(cash(net_change=24, closing=124), layouts={"r1": True}).failed == []
+    assert [f.check_id for f in run(cash(net_change=25, closing=125), layouts={"r1": True}).failed
+            ] == ["cf_net_change"]
+
+
+def test_a_line_read_twice_takes_the_finest_unit_in_either_order():
+    big = Decimal(10**9)
+    for first, second in ((M, K), (K, M)):
+        rows = [rd("total_assets", big, unit=first), rd("total_assets", big, unit=second,
+                                                         statement="notes"),
+                rd("total_liabilities_and_equity", big + 3 * K, unit=K)]
+        # the finest unit is 10^3: two of them do not cover a gap of three
+        assert [f.check_id for f in run(rows).failed] == ["bs_balance"]
+
+
+def test_two_different_readings_of_one_line_are_a_failure_and_close_nothing():
+    rows = [rd("total_assets", mm(100)), rd("total_assets", mm(150), statement="notes"),
+            rd("total_liabilities_and_equity", mm(100))]
+    cov = run(rows)
+    assert [f.check_id for f in cov.failed] == ["conflict:total_assets"]
+    assert "bs_balance" not in cov.covered.get("total_liabilities_and_equity", [])
+    v = verdicts(rows, cov)
+    assert v[rows[0].candidate.id].why == "identity" and v[rows[1].candidate.id].why == "identity"
+
+
+def test_a_minus_sign_of_unicode_counts_as_negative_in_a_table():
+    rows = [rd("revenue", mm(1000), table="t", role="part"),
+            rd("cost_of_sales", mm(600), table="t", role="part", printed="\u2212600"),
+            rd("ebit", mm(400), table="t", role="total")]
+    assert run(rows).failed == []
+
+
+def test_the_balance_sheet_without_a_total_of_liabilities_and_equity_closes_on_its_parts():
+    rows = [rd("total_assets", mm(100)), rd("total_liabilities", mm(60)), rd("total_equity", mm(40))]
+    assert run(rows).covered.get("total_assets") == ["bs_balance"]
+    rows[2] = rd("total_equity", mm(30))
+    assert [f.check_id for f in run(rows).failed] == ["bs_balance"]
+
+
+def test_the_dividend_cross_check_covers_neither_shares_nor_the_dps_of_the_current_year():
+    rows = dividends(110) + [rd("dps", Decimal("5.00"), unit=CENT)]  # the DPS of N, declared later
+    cov = run(rows)
+    assert cov.flags == [] and "shares_basic" not in cov.covered
+    assert set(cov.covered) == {"dps", "dividends_paid"}
+    assert cov.covered_cids[(rows[2].report_id, rows[2].candidate.id)] == ["dividends_paid"]
+    assert (rows[-1].report_id, rows[-1].candidate.id) not in cov.covered_cids
+
+
+def test_an_official_figure_of_another_year_is_not_the_official_figure():
+    cov = run(note_table(), official={("da_total", date(2023, 12, 31)): mm(300)})
+    assert cov.failed == [] and "tie_official:da_total" not in cov.covered.get("da_total", [])
+    assert ("r1", "current", "tie:da_total") in cov.not_checked
+
+
+# ---------------------------------------------------------------------------------------------------
+# The checks file
+
+
+GOOD = """
+version = "t"
+[[eps]]
+id = "e"
+eps = "eps_basic"
+profit = "net_profit_attrib"
+shares = "shares_basic"
+relative = "0.01"
+why = "w"
+[dividends]
+id = "d"
+paid = "dividends_paid"
+per_share = "dps"
+shares = "shares_basic"
+relative = "0.05"
+why = "w"
+[[tie]]
+line = "da_total"
+why = "w"
+[[sign]]
+line = "revenue"
+stored = "positive"
+"""
+
+
+def code_of(text) -> str:
+    with pytest.raises(PdfChecksError) as caught:
+        load_checks(CHART, text=text)
+    return caught.value.code
+
+
+def test_the_checks_file_loads_and_its_shipped_version_validates():
+    assert load_checks(CHART, text=GOOD).signs == {"revenue": 1}
+    assert load_checks(CHART).version
+
+
+def test_the_checks_file_is_refused_with_a_code_for_each_fault():
+    assert code_of(GOOD.replace('version = "t"\n', "")) == "pdf_checks_missing"
+    assert code_of(GOOD.replace('why = "w"\n[dividends]', "[dividends]", 1)) == "pdf_checks_missing"
+    extra = GOOD.replace('stored = "positive"', 'stored = "positive"\nextra = 1')
+    assert code_of(extra) == "pdf_checks_unknown"
+    assert code_of(GOOD + "[extra]\nx = 1\n") == "pdf_checks_unknown"
+    assert code_of(GOOD.replace('"eps_basic"', '"no_such_line"')) == "pdf_checks_line"
+    assert code_of(GOOD.replace('line = "revenue"', 'line = "nope"')) == "pdf_checks_line"
+    assert code_of(GOOD.replace('"0.01"', '"abc"')) == "pdf_checks_number"
+    assert code_of(GOOD.replace('"0.01"', "0.01")) == "pdf_checks_number"
+    assert code_of(GOOD.replace('"0.05"', '"-1"')) == "pdf_checks_number"
+    assert code_of(GOOD.replace('"positive"', '"up"')) == "pdf_checks_sign"
+    assert code_of(GOOD + '[[sign]]\nline = "revenue"\nstored = "positive"\n') == "pdf_checks_duplicate"

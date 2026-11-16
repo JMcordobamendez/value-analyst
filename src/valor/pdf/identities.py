@@ -53,7 +53,7 @@ class Reading:
 
 @dataclass(frozen=True)
 class Failure:
-    """A check that does not hold. ``why`` is the verdict code: ``identity`` or ``table_shape``."""
+    """A check that does not hold. ``why`` is the verdict code: ``sign``, ``identity`` or ``table_shape``."""
 
     check_id: str
     lines: tuple[str, ...]
@@ -76,33 +76,154 @@ class CrossFlag:
 class Coverage:
     covered: dict[str, list[str]] = field(default_factory=dict)  # line -> checks that cover it and pass
     failed: list[Failure] = field(default_factory=list)
-    not_checked: list[str] = field(default_factory=list)
+    not_checked: list[tuple[str, str, str]] = field(default_factory=list)  # (report_id, column, check_id)
     flags: list[CrossFlag] = field(default_factory=list)
     covered_cids: dict[Key, list[str]] = field(default_factory=dict)
     assumed_absent: dict[Key, list[str]] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------------------------------
-# The cross-checks file
+# The checks file
+
+
+class PdfChecksError(ValueError):
+    """``data/pdf_checks.toml`` is wrong; ``code`` is one of ``pdf_checks_missing``,
+    ``pdf_checks_unknown``, ``pdf_checks_line``, ``pdf_checks_number``, ``pdf_checks_sign`` and
+    ``pdf_checks_duplicate``."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+
+
+@dataclass(frozen=True)
+class EpsCheck:
+    id: str
+    eps: str
+    profit: str
+    shares: str
+    relative: Decimal
+    why: str
+
+
+@dataclass(frozen=True)
+class DividendCheck:
+    id: str
+    paid: str
+    per_share: str
+    shares: str
+    relative: Decimal
+    why: str
+
+
+@dataclass(frozen=True)
+class Checks:
+    version: str
+    eps: tuple[EpsCheck, ...]
+    dividends: DividendCheck
+    ties: frozenset[str]
+    signs: dict[str, int]  # line -> +1 (stored positive) or -1 (stored negative)
+
+
+_EPS_KEYS = ("id", "eps", "profit", "shares", "relative", "why")
+_DIVIDEND_KEYS = ("id", "paid", "per_share", "shares", "relative", "why")
+_LINE_KEYS = {"eps": ("eps", "profit", "shares"), "dividends": ("paid", "per_share", "shares"),
+              "tie": ("line",), "sign": ("line",)}
+
+
+def _entry(raw, where: str, keys: Sequence[str]) -> dict:
+    if not isinstance(raw, dict):
+        raise PdfChecksError("pdf_checks_missing", f"{where} must be a table")
+    for key in keys:
+        if key not in raw:
+            raise PdfChecksError("pdf_checks_missing", f"{where}: missing {key!r}")
+    unknown = sorted(set(raw) - set(keys))
+    if unknown:
+        raise PdfChecksError("pdf_checks_unknown", f"{where}: unknown keys {unknown}")
+    return raw
+
+
+def _number(raw: dict, where: str) -> Decimal:
+    try:
+        value = Decimal(raw["relative"]) if isinstance(raw["relative"], str) else None
+    except ArithmeticError:
+        value = None
+    if value is None or not value.is_finite() or value <= 0:
+        raise PdfChecksError("pdf_checks_number", f"{where}: 'relative' must be a positive decimal "
+                                                  f"in quotes, not {raw['relative']!r}")
+    return value
+
+
+def _lines(raw: dict, where: str, kind: str, ids: set[str]) -> None:
+    for key in _LINE_KEYS[kind]:
+        if raw[key] not in ids:
+            raise PdfChecksError("pdf_checks_line", f"{where}: {raw[key]!r} is not a chart line")
+
+
+def load_checks(chart: Chart, *, text: str | None = None) -> Checks:
+    """The cross-checks file, validated: every key present and known, every line a chart line, every
+    number a decimal, every line named once."""
+    if text is None:
+        text = resources.files("valor.data").joinpath("pdf_checks.toml").read_text(encoding="utf-8")
+    data = tomllib.loads(text)
+    unknown = sorted(set(data) - {"version", "eps", "dividends", "tie", "sign"})
+    if unknown:
+        raise PdfChecksError("pdf_checks_unknown", f"unknown sections {unknown}")
+    for key in ("version", "eps", "dividends", "tie", "sign"):
+        if key not in data:
+            raise PdfChecksError("pdf_checks_missing", f"the file has no {key!r}")
+    if not isinstance(data["version"], str) or not data["version"]:
+        raise PdfChecksError("pdf_checks_missing", "'version' must be a text")
+    ids = set(chart.ids())
+    eps = []
+    for i, raw in enumerate(data["eps"]):
+        where = f"eps[{i}]"
+        raw = _entry(raw, where, _EPS_KEYS)
+        _lines(raw, where, "eps", ids)
+        eps.append(EpsCheck(raw["id"], raw["eps"], raw["profit"], raw["shares"], _number(raw, where),
+                            raw["why"]))
+    if len({e.id for e in eps}) != len(eps):
+        raise PdfChecksError("pdf_checks_duplicate", "two eps checks share an id")
+    raw = _entry(data["dividends"], "dividends", _DIVIDEND_KEYS)
+    _lines(raw, "dividends", "dividends", ids)
+    dividends = DividendCheck(raw["id"], raw["paid"], raw["per_share"], raw["shares"],
+                              _number(raw, "dividends"), raw["why"])
+    ties = []
+    for i, raw in enumerate(data["tie"]):
+        raw = _entry(raw, f"tie[{i}]", ("line", "why"))
+        _lines(raw, f"tie[{i}]", "tie", ids)
+        ties.append(raw["line"])
+    signs: dict[str, int] = {}
+    for i, raw in enumerate(data["sign"]):
+        where = f"sign[{i}]"
+        raw = _entry(raw, where, ("line", "stored"))
+        _lines(raw, where, "sign", ids)
+        if raw["stored"] not in ("positive", "negative"):
+            raise PdfChecksError("pdf_checks_sign", f"{where}: 'stored' must be positive or negative")
+        signs[raw["line"]] = 1 if raw["stored"] == "positive" else -1
+    if len(set(ties)) != len(ties) or len(signs) != len(data["sign"]):
+        raise PdfChecksError("pdf_checks_duplicate", "a line is named twice in 'tie' or in 'sign'")
+    return Checks(data["version"], tuple(eps), dividends, frozenset(ties), signs)
 
 
 @cache
-def _config() -> dict:
-    text = resources.files("valor.data").joinpath("pdf_checks.toml").read_text(encoding="utf-8")
-    return tomllib.loads(text)
-
-
-# ---------------------------------------------------------------------------------------------------
+def _default(chart: Chart) -> Checks:
+    return load_checks(chart)
 
 
 class _Acc:
     """What the checks found, kept in one place and turned into a ``Coverage`` at the end."""
 
-    def __init__(self) -> None:
+    def __init__(self, checks: Checks) -> None:
         self.cov = Coverage()
+        self.checks = checks
         self.line_of: dict[Key, str] = {}
+        self.bad_sign: set[Key] = set()  # readings stored with the wrong sign: nothing they are in covers
+        self.scope: tuple[str, str] = ("", "")  # (report_id, column) of the checks being run
 
     def cover(self, check_id: str, readings: Sequence[Reading], assumed: Sequence[str] = ()) -> None:
+        if any(r.key in self.bad_sign for r in readings):
+            return
         for r in readings:
             self.line_of[r.key] = r.line_item
             checks = self.cov.covered_cids.setdefault(r.key, [])
@@ -117,8 +238,9 @@ class _Acc:
                                        tuple(r.key for r in readings), detail))
 
     def not_checked(self, check_id: str) -> None:
-        if check_id not in self.cov.not_checked:
-            self.cov.not_checked.append(check_id)
+        entry = (*self.scope, check_id)
+        if entry not in self.cov.not_checked:
+            self.cov.not_checked.append(entry)
 
     def done(self) -> Coverage:
         for key, checks in self.cov.covered_cids.items():
@@ -128,8 +250,11 @@ class _Acc:
 
 
 def _single(rows: Sequence[Reading]) -> Reading | None:
-    """The one figure of a line in a column; ``None`` when the report reads two different ones."""
-    return rows[0] if rows and len({r.value for r in rows}) == 1 else None
+    """The one figure of a line in a column (the reading with the finest unit when it is read twice);
+    ``None`` when the report reads two different values: the conflict is a failure of its own."""
+    if not rows or len({r.value for r in rows}) != 1:
+        return None
+    return min(rows, key=lambda r: r.unit)
 
 
 def _printed(r: Reading) -> Decimal:
@@ -219,8 +344,7 @@ def _tie(name: str, rows: list[Reading], total: Reading, group: dict[str, list[R
          official: MappingABC, acc: _Acc) -> None:
     """A table of a note that ties to a line of the plan: to the official figure of an ESEF year when
     given, else to the same line on the face of the same report."""
-    if total.candidate.statement != "notes" or not any(t["line"] == total.line_item
-                                                       for t in _config()["tie"]):
+    if total.candidate.statement != "notes" or total.line_item not in acc.checks.ties:
         return
     line = total.line_item
     if (line, total.period_end) in official:
@@ -243,39 +367,46 @@ def _tie(name: str, rows: list[Reading], total: Reading, group: dict[str, list[R
 
 
 def _eps(group: dict[str, list[Reading]], acc: _Acc) -> None:
-    for spec in _config()["eps"]:
-        rows = [_single(group.get(spec[k], [])) for k in ("eps", "profit", "shares")]
+    """EPS against profit and weighted shares. A gap makes no verdict on the profit or the shares (the
+    profit may be after a hybrid coupon): the EPS just stays uncovered and the gap is a flag. Profit and
+    shares are covered only when the figures agree within the relative gap, not by the half-digit."""
+    for spec in acc.checks.eps:
+        rows = [_single(group.get(line, [])) for line in (spec.eps, spec.profit, spec.shares)]
         if all(r is None for r in rows):
             continue
-        if any(r is None for r in rows):
-            acc.not_checked(spec["id"])
+        eps, profit, shares = rows if None not in rows else (None, None, None)
+        if eps is None or shares.value == 0:
+            acc.not_checked(spec.id)
             continue
-        eps, profit, shares = rows
         computed = profit.value / shares.value
-        allowed = max(Decimal(spec["relative"]) * abs(eps.value), eps.unit * HALF)
-        if abs(computed - eps.value) <= allowed:
-            acc.cover(spec["id"], rows)
+        gap = abs(computed - eps.value)
+        close = spec.relative * abs(eps.value)
+        if gap <= max(close, eps.unit * HALF):
+            acc.cover(spec.id, [eps])
+            if gap <= close:
+                acc.cover(spec.id, [profit, shares])
         else:
-            acc.fail(spec["id"], rows, "identity", f"{spec['why']}: {computed} against {eps.value}")
+            acc.cov.flags.append(CrossFlag(spec.id, (eps.line_item,),
+                                           f"{spec.why}: {computed} against {eps.value}", (eps.key,)))
 
 
 def _dividends(group: dict[str, list[Reading]], previous_year: dict[str, list[Reading]],
                acc: _Acc) -> None:
-    spec = _config()["dividends"]
-    paid, shares = (_single(group.get(spec[k], [])) for k in ("paid", "shares"))
-    dps = _single(previous_year.get(spec["per_share"], []))
+    spec = acc.checks.dividends
+    paid, shares = (_single(group.get(line, [])) for line in (spec.paid, spec.shares))
+    dps = _single(previous_year.get(spec.per_share, []))
     rows = [paid, dps, shares]
     if all(r is None for r in rows):
         return
     if any(r is None for r in rows):
-        acc.not_checked(spec["id"])
+        acc.not_checked(spec.id)
         return
     expected = dps.value * shares.value
-    if abs(abs(paid.value) - expected) <= Decimal(spec["relative"]) * expected:
-        acc.cover(spec["id"], [paid, dps])
+    if abs(abs(paid.value) - expected) <= spec.relative * expected:
+        acc.cover(spec.id, [paid, dps])
     else:  # it only warns: the line keeps whatever cover another check gives it
-        acc.cov.flags.append(CrossFlag(spec["id"], (paid.line_item, dps.line_item),
-                                       f"{spec['why']}: {abs(paid.value)} against {expected}",
+        acc.cov.flags.append(CrossFlag(spec.id, (paid.line_item, dps.line_item),
+                                       f"{spec.why}: {abs(paid.value)} against {expected}",
                                        (paid.key, dps.key)))
 
 
@@ -292,7 +423,8 @@ def covering(
     ``layouts`` maps a report to its ``net_change_includes_fx`` (``False`` when missing); the identity
     of the cash flow takes only the form the report declares. ``unmapped_tables`` are the
     ``(report_id, table)`` that hold a row with no line: a sum without it proves nothing."""
-    acc = _Acc()
+    checks = _default(chart)
+    acc = _Acc(checks)
     groups: dict[tuple[str, str], dict[str, list[Reading]]] = {}
     tables: dict[tuple[str, str, str], list[Reading]] = {}
     for r in readings:
@@ -302,7 +434,18 @@ def covering(
         groups.setdefault((r.report_id, r.column), {}).setdefault(r.line_item, []).append(r)
         if r.candidate.table is not None:
             tables.setdefault((r.report_id, r.column, r.candidate.table), []).append(r)
+        want = checks.signs.get(r.line_item)
+        if want is not None and r.value != 0 and (r.value > 0) != (want > 0):
+            acc.bad_sign.add(r.key)
+            acc.fail(f"sign:{r.line_item}", [r], "sign",
+                     f"{r.line_item} is stored {r.value}, and the plan stores it "
+                     f"{'positive' if want > 0 else 'negative'}")
     for (report, column), group in groups.items():
+        for line, rows in group.items():
+            if len({r.value for r in rows}) > 1:  # the report says two things about one line
+                acc.fail(f"conflict:{line}", rows, "identity",
+                         f"{line} is read as {sorted({r.value for r in rows})}")
+        acc.scope = (report, column)
         # the options of the mapping are never read: only the form the report declares
         shape = Mapping("", "", {"net_change_cash_includes_fx": bool(layouts.get(report, False))}, {})
         previous = groups.get((report, "comparative")) if column == "current" else None
@@ -312,6 +455,7 @@ def covering(
         if column == "current" and (report, "comparative") in groups:
             _dividends(group, groups[report, "comparative"], acc)
     for (report, column, name), rows in tables.items():
+        acc.scope = (report, column)
         if (report, name) in unmapped_tables:
             acc.not_checked(f"table:{name}")
         else:
@@ -321,7 +465,8 @@ def covering(
 
 def verdicts(readings: Sequence[Reading], coverage: Coverage) -> dict[str, Verdict]:
     """Check 1 per candidate id: it passes when something covers the reading and nothing that names it
-    fails; ``identity`` or ``table_shape`` when a check that names it fails; ``no_check`` otherwise."""
+    fails; ``sign``, ``identity`` or ``table_shape`` when a check that names it fails; ``no_check``
+    otherwise."""
     ids = [r.key for r in readings]
     if len({cid for _, cid in ids}) != len(ids):
         raise ValueError("candidate ids repeat across the reports: ask for the verdicts of one report")
@@ -333,7 +478,8 @@ def verdicts(readings: Sequence[Reading], coverage: Coverage) -> dict[str, Verdi
     for r in readings:
         failed = failures.get(r.key, [])
         if failed:
-            why = "identity" if any(f.why == "identity" for f in failed) else failed[0].why
+            whys = [f.why for f in failed]
+            why = next(w for w in ("sign", "identity", "table_shape") if w in whys)
             out[r.candidate.id] = Verdict(False, "1", why, {
                 "failed": [f.check_id for f in failed], "messages": [f.detail for f in failed]})
         elif r.key in coverage.covered_cids:
