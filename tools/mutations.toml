@@ -18951,3 +18951,61 @@ old = '''    if not args.terms.strip() or "<" in args.terms or ">" in args.terms
 new = '''    if not args.terms.strip():'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "a --terms with the placeholder left unreplaced is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''        raise PrintedError("printed_dash", text)'''
+new = '''        return Decimal(0)'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a dash is read as zero"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''any(ch not in _DIGITS + seps for ch in integer)'''
+new = '''any(ch not in _DIGITS + seps + _PUNCTUATION for ch in integer)'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a separator the report does not declare is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''        return _SPACES
+'''
+new = '''        return " "
+'''
+tests = ["tests/test_pdf_printed.py"]
+note = "the hard space is not taken for the thousands separator"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''_bool(raw, where, "net_change_includes_fx", False)'''
+new = '''_bool(raw, where, "net_change_includes_fx", True)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "net_change_includes_fx is true when the report does not say"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''all(len(g) == 3 for g in groups[1:])'''
+new = '''all(len(g) >= 1 for g in groups[1:])'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a thousands group of any length is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''_get(obj, where, "in_total", 1)'''
+new = '''_get(obj, where, "in_total", -1)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "in_total defaults to minus one"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''want = report.fiscal_year if cand.column == "current" else report.fiscal_year - 1'''
+new = '''want = cand.year'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the year of a column is not checked"
