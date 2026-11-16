@@ -18951,3 +18951,19 @@ old = '''    if not args.terms.strip() or "<" in args.terms or ">" in args.terms
 new = '''    if not args.terms.strip():'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "a --terms with the placeholder left unreplaced is accepted"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''            if (o.active and o.key_kind == "label" and o.company_id == company_id'''
+new = '''            if (o.key_kind == "label" and o.company_id == company_id'''
+tests = ["tests/test_pdf_labels.py"]
+note = "a removed override still maps"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''                if (e.label == wanted and e.language == language and e.company == owner'''
+new = '''                if (e.label == wanted and e.language == language and e.company is not None'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the table of another company applies to this one"

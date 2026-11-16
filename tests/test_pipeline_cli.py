@@ -444,12 +444,13 @@ def test_an_override_that_changes_nothing_says_why_instead_of_claiming_it_applie
     assert gaps["overrides"][0]["effect"] == "no_effect"
 
 
-def test_a_label_key_override_is_stored_but_says_it_is_inactive(capsys, env):
+def test_a_label_key_override_says_to_run_pdf_recheck(capsys, env):
     run(capsys, env, "fetch", "ACME", "--years", "3")
     code, created = run(capsys, env, "override", "ACME", "Subscription revenue", "ebit", *ARGS)
-    assert code == 0 and "plan 6" in created["next"] and "valor fetch" not in created["next"]
+    assert code == 0 and "valor pdf-recheck ACME" in created["next"]
+    assert "valor fetch" not in created["next"] and "changes nothing" not in created["next"]
     _, gaps = run(capsys, env, "gaps", "ACME")
-    assert gaps["overrides"][0]["effect"] == "inactive"
+    assert gaps["overrides"][0]["effect"] == "no_effect"
 
 
 def test_a_removed_override_reports_as_removed(capsys, env):

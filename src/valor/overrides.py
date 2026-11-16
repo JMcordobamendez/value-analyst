@@ -163,11 +163,20 @@ def active_concepts(overrides: Iterable[Override]) -> list[str]:
     return [o.key for o in overrides if o.active and o.key_kind == "concept"]
 
 
+_NO_EFFECT = {
+    "concept": "no figure uses it: the concept is not reported for this line, unit and range of "
+               "years (check its spelling and --from/--to), or the company has not been fetched "
+               "since",
+    "label": "no PDF figure uses this label: check its spelling, the language and the "
+             "--from/--to range, or that the report has been imported",
+}
+
+
 def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> dict[int, dict[str, Any]]:
     """What each override did to the stored figures: how many carry it, or why none does.
 
     An override that changes nothing must say so (a typo in the concept, a range with no report,
-    a printed-label key that only PDF figures use): "applied" is never claimed without a figure.
+    a printed-label key no PDF figure reads): "applied" is never claimed without a figure.
     A figure left in ``conflict:concepts`` by two colliding overrides lists both in
     ``detail.override_ids`` and counts for each: they did change it.
     """
@@ -186,15 +195,8 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
             out[o.id] = {"figures": 0, "effect": "removed",
                          "why": "undone: its figures revert to the mapped value, or to "
                                 "missing:no_mapping if no mapped concept is reported"}
-        elif o.key_kind == "label":
-            out[o.id] = {"figures": 0, "effect": "inactive",
-                         "why": "a printed-label key maps PDF figures (plan 6); it changes nothing "
-                                "in XBRL figures"}
         elif figures:
             out[o.id] = {"figures": figures, "effect": "applied", "why": None}
         else:
-            out[o.id] = {"figures": 0, "effect": "no_effect",
-                         "why": "no figure uses it: the concept is not reported for this line, "
-                                "unit and range of years (check its spelling and --from/--to), or "
-                                "the company has not been fetched since"}
+            out[o.id] = {"figures": 0, "effect": "no_effect", "why": _NO_EFFECT[o.key_kind]}
     return out
