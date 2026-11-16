@@ -9,7 +9,10 @@ report to tests/golden/pdf/SOURCES.toml: where it came from, the SHA-256 and siz
 the original page number and printed page number of each page kept, the words of the text layer of each,
 the day of the capture and the terms as read. ``--url`` downloads with ``valor.pdf.fetch`` (a 403 is
 final: the file is asked for and given with ``--file``); an extract over ``--max-kb`` or an empty or
-placeholder ``--terms`` is refused and nothing is written. Both files go in by write-then-``os.replace``.
+placeholder ``--terms`` is refused and nothing is written. In SOURCES.toml ``pdf_page`` is always the
+page of the ORIGINAL; the position of a page in the extract is its index in ``pages_kept``. ``--file``
+may come with ``--url`` (recorded, not downloaded) and ``--note`` (why it was given by hand). Both files go in
+by write-then-``os.replace``, the extract first.
 """
 
 from __future__ import annotations
@@ -100,7 +103,9 @@ def _value(value) -> str:
         return "{ " + ", ".join(f"{k} = {_value(v)}" for k, v in value.items()) + " }"
     if isinstance(value, list):
         return "[\n" + "".join(f"  {_value(v)},\n" for v in value) + "]"
-    return str(value) if isinstance(value, int) else json.dumps(value, ensure_ascii=False)
+    if isinstance(value, int):
+        return str(value)
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")  # DEL is not allowed raw
 
 
 def render(sources: dict) -> str:
@@ -125,15 +130,17 @@ def _replace(path: Path, data: bytes) -> None:
 def main(argv: list[str], *, golden_dir: Path = GOLDEN_DIR, fetch=fetch_pdf) -> int:
     parser = argparse.ArgumentParser(prog="fetch_pdfs")
     parser.add_argument("name", help="the folder name, in capitals (INDITEX)")
-    where = parser.add_mutually_exclusive_group(required=True)
-    where.add_argument("--url")
-    where.add_argument("--file", help="a PDF given by hand, read instead of downloaded")
+    parser.add_argument("--url", help="downloaded, or only recorded when --file is given")
+    parser.add_argument("--file", help="a PDF given by hand, read instead of downloaded")
+    parser.add_argument("--note", help=f"why the file was given by hand (default: {MANUAL})")
     parser.add_argument("--year", type=int, required=True)
     parser.add_argument("--kind", required=True, help="annual, prospectus, ...")
     parser.add_argument("--pages", required=True, help="1-based, as in 3,58-64")
     parser.add_argument("--terms", required=True, help="the terms of use of the site, as read today")
     parser.add_argument("--max-kb", type=int, default=600)
     args = parser.parse_args(argv)
+    if not args.url and not args.file:
+        parser.error("one of --url or --file is required")
     if not _NAME.fullmatch(args.name) or not _KIND.fullmatch(args.kind):
         print("fetch_pdfs: NAME is capitals and digits, --kind lowercase words", file=sys.stderr)
         return 1
@@ -149,27 +156,31 @@ def main(argv: list[str], *, golden_dir: Path = GOLDEN_DIR, fetch=fetch_pdf) -> 
     with tempfile.TemporaryDirectory() as tmp:
         try:
             if args.file:
-                original, url, source = Path(args.file).read_bytes(), "", MANUAL
+                original, url, source = Path(args.file).read_bytes(), args.url or "", args.note or MANUAL
             else:
                 original = fetch(args.url, Path(tmp)).path.read_bytes()
-                url, source = args.url, "download"
+                url, source = args.url, args.note or "download"
             extract = trim(original, pages)
+            if len(extract) > args.max_kb * 1024:
+                print(f"fetch_pdfs: the extract is {len(extract)} bytes, over the budget of "
+                      f"{args.max_kb} KB: nothing was written; keep fewer pages", file=sys.stderr)
+                return 2
+            rows = measure(extract)
+            record = golden_dir / "SOURCES.toml"
+            sources: dict = (tomllib.loads(record.read_text(encoding="utf-8"))
+                             if record.exists() else {})
+            key = f"{args.year}-{args.kind}"
+            sources.setdefault(args.name, {})[key] = entry(
+                url=url, source=source, original=original, pages=pages, rows=rows,
+                captured=date.today().isoformat(), terms=args.terms)
+            text = render(sources)
+            if tomllib.loads(text) != sources:  # what is written must read back as what is meant
+                raise ValueError("SOURCES.toml would not read back as written")
         except (PdfFetchError, OSError, ValueError, RuntimeError) as exc:
             print(f"fetch_pdfs: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
-    if len(extract) > args.max_kb * 1024:
-        print(f"fetch_pdfs: the extract is {len(extract)} bytes, over the budget of {args.max_kb} KB: "
-              "nothing was written; keep fewer pages", file=sys.stderr)
-        return 2
-    rows = measure(extract)
-    record = golden_dir / "SOURCES.toml"
-    sources: dict = tomllib.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
-    key = f"{args.year}-{args.kind}"
-    sources.setdefault(args.name, {})[key] = entry(
-        url=url, source=source, original=original, pages=pages, rows=rows,
-        captured=date.today().isoformat(), terms=args.terms)
     _replace(golden_dir / args.name / f"{key}.pdf", extract)
-    _replace(record, render(sources).encode("utf-8"))
+    _replace(record, text.encode("utf-8"))
     layered = sum(row["words"] >= MIN_WORDS for row in rows)
     print(f"captured {args.name} {args.year}: {len(extract) / 1024:.0f} KB, {len(rows)} pages, "
           f"text layer on {layered} of {len(rows)}")

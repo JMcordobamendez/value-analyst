@@ -117,3 +117,129 @@ def test_a_second_capture_is_added_beside_the_first(tool, tmp_path):
     assert run(tool, tmp_path) == 0
     assert run(tool, tmp_path, name="OTHER") == 0
     assert set(sources(tmp_path)) == {"ACME", "OTHER"}
+
+
+def captured(tmp_path, name, year):
+    return sources(tmp_path)[name][f"{year}-annual"]
+
+
+def run_year(tool, tmp_path, name, year, **kwargs):
+    source = tmp_path.parent / f"{tmp_path.name}-in.pdf"
+    source.write_bytes(kwargs.get("data", ORIGINAL))
+    argv = [name, "--file", str(source), "--year", str(year), "--kind", "annual",
+            "--pages", kwargs.get("pages", "1,3"), "--terms", kwargs.get("terms", TERMS)]
+    return tool.main(argv + kwargs.get("extra", []), golden_dir=tmp_path)
+
+
+def test_a_second_year_of_the_same_company_keeps_the_first(tool, tmp_path):
+    assert run_year(tool, tmp_path, "ACME", 2024, data=make_pdf([(60, 7), (50, 8)]), pages="1") == 0
+    first = captured(tmp_path, "ACME", 2024)
+    assert run_year(tool, tmp_path, "ACME", 2025) == 0
+    assert captured(tmp_path, "ACME", 2024) == first
+    assert set(sources(tmp_path)["ACME"]) == {"2024-annual", "2025-annual"}
+
+
+def test_capturing_the_same_year_and_kind_again_replaces_only_that_entry(tool, tmp_path):
+    assert run_year(tool, tmp_path, "ACME", 2024) == 0
+    assert run_year(tool, tmp_path, "ACME", 2025) == 0
+    first = captured(tmp_path, "ACME", 2024)
+    assert run_year(tool, tmp_path, "ACME", 2025, pages="1", terms="newer terms") == 0
+    assert captured(tmp_path, "ACME", 2024) == first
+    again = captured(tmp_path, "ACME", 2025)
+    assert again["terms"] == "newer terms" and len(again["pages_kept"]) == 1
+
+
+def test_a_file_may_come_with_its_url_and_a_note_on_why(tool, tmp_path):
+    assert run(tool, tmp_path, "--url", "https://example.com/ar.pdf", "--note", "behind a cookie wall") == 0
+    entry = captured(tmp_path, "ACME", 2025)
+    assert (entry["url"], entry["source"]) == ("https://example.com/ar.pdf", "behind a cookie wall")
+    assert run(tool, tmp_path, "--url", "https://example.com/ar.pdf", name="PLAIN") == 0
+    assert captured(tmp_path, "PLAIN", 2025)["source"] == MANUAL
+
+
+def test_without_a_url_or_a_file_nothing_is_asked(tool, tmp_path):
+    with pytest.raises(SystemExit) as stop:
+        tool.main(["ACME", "--year", "2025", "--kind", "annual", "--pages", "1", "--terms", TERMS],
+                  golden_dir=tmp_path)
+    assert stop.value.code == 2
+
+
+def test_control_characters_in_the_terms_still_give_a_readable_sources_file(tool, tmp_path):
+    terms = "line\x01 one\x7f and\ttab"
+    assert run(tool, tmp_path, terms=terms) == 0
+    assert captured(tmp_path, "ACME", 2025)["terms"] == terms
+
+
+def test_a_sources_file_that_would_not_read_back_is_refused_before_anything_is_written(
+        tool, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(tool, "render", lambda sources: "not = [toml")
+    assert run(tool, tmp_path) == 1
+    assert not list(tmp_path.rglob("*.pdf")) and not (tmp_path / "SOURCES.toml").exists()
+
+
+def test_a_broken_sources_file_is_reported_not_a_traceback(tool, tmp_path, capsys):
+    (tmp_path / "SOURCES.toml").write_text("not = [toml", encoding="utf-8")
+    assert run(tool, tmp_path) == 1
+    assert "fetch_pdfs:" in capsys.readouterr().err
+    assert not list(tmp_path.rglob("ACME"))
+
+
+def test_the_url_branch_downloads_and_records_the_real_url_hash_and_size(tool, tmp_path):
+    held = tmp_path.parent / f"{tmp_path.name}-held.pdf"
+    held.write_bytes(ORIGINAL)
+    asked = []
+
+    def fake_fetch(url, folder):
+        asked.append(url)
+        return type("Fetched", (), {"path": held})()
+
+    argv = ["ACME", "--url", "https://example.com/a.pdf", "--year", "2025", "--kind", "annual",
+            "--pages", "1,3", "--terms", TERMS]
+    assert tool.main(argv, golden_dir=tmp_path, fetch=fake_fetch) == 0
+    assert asked == ["https://example.com/a.pdf"]
+    entry = captured(tmp_path, "ACME", 2025)
+    assert entry["url"] == "https://example.com/a.pdf"
+    assert entry["sha256"] == hashlib.sha256(ORIGINAL).hexdigest() and entry["bytes"] == len(ORIGINAL)
+    assert entry["source"] != MANUAL and entry["captured"]
+
+
+def test_a_printed_number_at_the_top_of_the_page_is_found(tool):
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pageCompression=0)
+    pdf.drawString(300, 800, "12")
+    for row in range(6):  # more than the two lines at each end, so only the header rule finds it
+        pdf.drawString(40, 700 - 20 * row, f"body text of the page line {row}")
+    pdf.showPage()
+    pdf.save()
+    assert tool.measure(buffer.getvalue())[0]["printed_page"] == 12
+
+
+def test_the_pages_kept_are_numbered_as_in_the_original_not_in_the_extract(tool, tmp_path):
+    assert run(tool, tmp_path, "--pages", "2,3", data=make_pdf([(60, 7), (50, 8), (40, 9)])) == 0
+    entry = captured(tmp_path, "ACME", 2025)
+    assert entry["pages_kept"] == [{"pdf_page": 2, "printed_page": 8}, {"pdf_page": 3, "printed_page": 9}]
+    assert [p["pdf_page"] for p in entry["text_layer"]] == [2, 3]
+
+
+def test_trim_keeps_the_order_asked(tool):
+    trimmed = tool.trim(ORIGINAL, (3, 1))
+    assert "w3x79" in page_text(trimmed, 1) and "w1x59" in page_text(trimmed, 2)
+
+
+def test_by_default_an_extract_of_over_600_kb_is_refused(tool, tmp_path, capsys):
+    import random
+
+    rng = random.Random(1)
+    words = [f"{rng.getrandbits(40):010x}" for _ in range(100_000)]
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    for start in range(0, len(words), 500):
+        text = pdf.beginText(10, 800)
+        text.setFont("Helvetica", 4)
+        for row in range(start, start + 500, 25):
+            text.textLine(" ".join(words[row:row + 25]))
+        pdf.drawText(text)
+        pdf.showPage()
+    pdf.save()
+    assert run(tool, tmp_path, "--pages", "1-200", data=buffer.getvalue()) == 2
+    assert "budget of 600 KB" in capsys.readouterr().err

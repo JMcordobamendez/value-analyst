@@ -18951,3 +18951,53 @@ old = '''    if not args.terms.strip() or "<" in args.terms or ">" in args.terms
 new = '''    if not args.terms.strip():'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "a --terms with the placeholder left unreplaced is accepted"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                url, source = args.url, args.note or "download"'''
+new = '''                url, source = "", args.note or "download"'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "the --url branch records no url"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    for line in [*reversed(lines[-2:]), *lines[:2]]:'''
+new = '''    for line in [*reversed(lines[-2:])]:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a printed number at the top of the page is not looked for"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''        item = {"pdf_page": number}'''
+new = '''        item = {"pdf_page": row["pdf_page"]}'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "pages_kept numbers the pages of the extract, not of the original"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''            "text_layer": [{"pdf_page": number, "words": row["words"]}'''
+new = '''            "text_layer": [{"pdf_page": row["pdf_page"], "words": row["words"]}'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "text_layer numbers the pages of the extract, not of the original"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''        for number in pages:
+            if not 1 <='''
+new = '''        for number in sorted(pages):
+            if not 1 <='''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "trim keeps the pages in sorted order, not in the order asked"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''default=600)'''
+new = '''default=6000)'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "the default budget is ten times 600 KB"
