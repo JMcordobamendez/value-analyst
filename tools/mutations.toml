@@ -18879,3 +18879,39 @@ old = '''after another, never in parallel'''
 new = '''after another, or in parallel'''
 tests = ["tests/test_skill_agents.py"]
 note = "the opus auditor is not told never to run the commands in parallel"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                    if len(body) > MAX_PDF_BYTES:
+                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")'''
+new = '''                    if False:
+                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "the download cap is not applied"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''    if not raw.startswith(b"%PDF-"):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "a body without the %PDF- magic is accepted"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                if response.status_code in (403, 429):'''
+new = '''                if response.status_code in (403, 429):
+                    continue
+                if False:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "a 403 is retried"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''        url = check_url(url)'''
+new = '''        url = url'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "check_url is not called before asking"
