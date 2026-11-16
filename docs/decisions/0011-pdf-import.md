@@ -1,7 +1,7 @@
 # 0011 — PDF import: where the public annual reports are, and what was frozen
 
-Date: 2026-11-16 (Plan 6, Task 2b). Only the section «Where the archives are» exists so far; the rest of
-the decision is written with the later tasks of Plan 6. Task 2c (same day) added «Why the extracts are
+Date: 2026-11-16 (Plan 6, Task 2b). The sections «Where the archives are» and «The text layer» exist so
+far; the rest of the decision is written with the later tasks of Plan 6. Task 2c (same day) added «Why the extracts are
 not in git» and froze Diageo and Pluxee.
 
 ## Question
@@ -57,6 +57,38 @@ original, the PDF and printed page of every page kept, and the words of each pag
   two candidates.
 - A page that is mostly one image can cost the whole extract budget (Inditex 2019 contents, 567 KB;
   Diageo 2026 cover, 1.6 MB). The budget was not raised.
+
+## The text layer
+
+Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is correct.
+
+- **PyMuPDF, not `pdftotext`.** It gives every word its box, which the checks need: the cited row is the
+  words whose vertical centres agree, and the cited column is where a figure ends. It is already the
+  dependency of the download (Task 1). What Claude reads is the PNG of the page (`rasterise`, 200 dpi:
+  `pdfpages.PAGE_DPI`, 110, is for looking at forty pages); the text layer is what the checks compare
+  that reading with.
+- **Rows.** Two words are on one row when their vertical centres differ by less than half the height of
+  the lower one. The top edge is not used: an 8 pt label and a 14 pt figure on one baseline have tops
+  further apart than that and centres that agree.
+- **No text layer** means fewer than `MIN_WORDS = 20` words on the page, the threshold of the download.
+- **Figures with a space of thousands.** PyMuPDF splits `91 354` into `91` and `354`, and
+  `(1\u00a0234)` into `(1` and `234)`. `figures` joins contiguous words when the gap is under
+  `JOIN_GAP_EM = 0.45` times the row's height (a space is ~0.25 to 0.3 em) and the joined text reads as a
+  number in the format the report declares. The gap decides and the reading confirms, so a year header
+  and the figure beside it (`2024 354` is no number) stay apart.
+- **The printed page** is the only text of one of the first or last three rows (a whole number of up to
+  four digits), or a number beside a page word (`Page`, `Página`, `Seite`, `S.`) and nothing else. Two
+  different numbers give `None`: it is never guessed. The simpler rule of `tools/fetch_pdfs.py` (any
+  standalone integer on the first or last two text lines) misread five real pages; checked on the local
+  extracts, this rule reads Inditex 2018 right on every page (the five included, 331 and 334 among them)
+  and answers `None`, never a wrong number, on the pages whose number shares its row with a running title
+  (Nestlé, Diageo, Inditex 2024 and 2025). `locate` returns every page that claims a number: the caller
+  decides on a collision. A **spread** (Diageo 2025: a PDF page 1270 pt wide with two printed pages, 148 at
+  the left and 149 at the right, on one row) gives `None`, and `locate` finds neither number there.
+- **The trap PDFs of `spikes/make_trap_pdfs.py`** (about 13 words, no year header) cannot exercise check 0
+  (below 20 words they have no text layer, and without a year header the column is unknown), so
+  `tests/pdf_support.trap_pdf` remakes the six kinds with a year header, more than 20 words and a table
+  that balances. The ones in `spikes/` stay as the evidence of decision 0003.
 
 ## Terms of use, read on 2026-11-16
 
