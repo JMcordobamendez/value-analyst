@@ -18951,3 +18951,23 @@ old = '''    if not args.terms.strip() or "<" in args.terms or ">" in args.terms
 new = '''    if not args.terms.strip():'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "a --terms with the placeholder left unreplaced is accepted"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ? AND report_id = ?",
+                           (r.company_id, r.report_id))
+                db.executemany('''
+new = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ?",
+                           (r.company_id,))
+                db.executemany('''
+tests = ["tests/test_store_pdf.py"]
+note = "putting a report again deletes the candidates of the company's other reports"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_quarantine WHERE company_id = ?", (company_id,))'''
+new = '''                db.execute("DELETE FROM pdf_quarantine")'''
+tests = ["tests/test_store_pdf.py"]
+note = "replacing the quarantine of a company deletes that of the others"
