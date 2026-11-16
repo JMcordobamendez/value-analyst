@@ -136,11 +136,13 @@ def test_an_interim_report_must_say_3_6_9_or_12_months(tmp_path):
         doc["report"]["months"] = months
         doc["report"]["period_end"] = ends[months]
         assert load(write(tmp_path, doc)).report.months == months
-    for months in (1, 5, 13):
+    wrong = {1: "2024-01-31", 5: "2024-05-31", 13: "2025-01-31"}  # dates that agree with the months
+    for months, end in wrong.items():
         doc = base()
         doc["report"]["kind"] = "interim"
         doc["report"]["months"] = months
-        refused(tmp_path, doc, "candidates_months")
+        doc["report"]["period_end"] = end
+        assert "3, 6, 9 or 12" in refused(tmp_path, doc, "candidates_months"), months
 
 
 def test_a_current_column_must_be_the_reports_year_and_a_comparative_the_one_before(tmp_path):
@@ -323,3 +325,17 @@ def test_json_nested_too_deep_is_a_format_error_not_a_crash(tmp_path):
     with pytest.raises(CandidateError) as raised:
         load(path)
     assert raised.value.code == "candidates_format"
+
+
+def test_a_thousands_value_that_only_contains_a_known_separator_is_refused(tmp_path):
+    for bad in ("", "  ", "\u00a0\u2009", ",,", " ,"):
+        doc = base()
+        doc["report"]["thousands"] = bad
+        assert "thousands" in refused(tmp_path, doc, "candidates_shape"), repr(bad)
+
+
+def test_the_company_currency_is_three_capital_letters(tmp_path):
+    for bad in ("chf", "CHFF", "Fr."):
+        doc = base()
+        doc["company"]["currency"] = bad
+        assert "currency" in refused(tmp_path, doc, "candidates_shape"), bad

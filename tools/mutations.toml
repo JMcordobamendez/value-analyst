@@ -19039,3 +19039,27 @@ old = '''    if (table is None) != (role is None):'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_candidates.py"]
 note = "table without role is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if report.kind == "interim" and report.months not in INTERIM_MONTHS:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "an interim of months other than 3, 6, 9 or 12 is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''    if len(thousands) != 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a thousands declaration of several characters is read"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if not CURRENCY.fullmatch(raw["currency"]):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the currency of the company is not checked"

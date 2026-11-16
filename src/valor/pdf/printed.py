@@ -31,9 +31,11 @@ class PrintedError(Exception):
 
 
 def _thousands_chars(thousands: str) -> str:
-    if thousands in _SPACES:
+    if len(thousands) != 1:
+        raise ValueError(f"thousands must be one character, not {thousands!r}")
+    if thousands in tuple(_SPACES):
         return _SPACES
-    if thousands in _APOSTROPHES:
+    if thousands in tuple(_APOSTROPHES):
         return _APOSTROPHES
     return thousands
 

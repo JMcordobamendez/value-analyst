@@ -116,3 +116,9 @@ def test_a_first_thousands_group_that_starts_with_zero_is_refused(text):
 def test_a_zero_before_the_decimal_mark_is_still_a_number():
     assert parse("0,123", decimal=",", thousands=".", negative="minus") == Decimal("0.123")
     assert parse("0.5", decimal=".", thousands=",", negative="minus") == Decimal("0.5")
+
+
+@pytest.mark.parametrize("thousands", ["", "  ", "\u00a0\u2009", ",,"])
+def test_a_thousands_declaration_that_is_not_one_character_is_not_read(thousands):
+    with pytest.raises(ValueError):
+        parse("91 354", decimal=".", thousands=thousands, negative="minus")

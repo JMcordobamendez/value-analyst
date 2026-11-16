@@ -173,7 +173,7 @@ def _report(raw: dict) -> ReportHeader:
     where = "report"
     comparative = _object(_get(raw, where, "comparative"), where, "comparative")
     thousands = _get(raw, where, "thousands")  # a space is a valid value, so no strip() check
-    if isinstance(thousands, str) and thousands in "\u00a0\u2009\u202f" and thousands:
+    if thousands in ("\u00a0", "\u2009", "\u202f"):
         thousands = " "
     elif thousands == "\u2019":
         thousands = "'"
@@ -224,6 +224,8 @@ def _currency(obj: dict, where: str) -> str:
 def _company(raw: dict) -> dict:
     for key in COMPANY_KEYS:
         _text(raw, "company", key)
+    if not CURRENCY.fullmatch(raw["currency"]):
+        raise _shape("company", "currency", "must be a three-letter ISO code in capitals")
     return raw
 
 
@@ -288,8 +290,6 @@ def load(path: Path) -> CandidateFile:
         raise _shape("file", "candidates", "must be a list")
     if not entries:
         raise _shape("file", "candidates", "must not be empty")
-    if not report.statements:
-        raise _shape("report", "statements", "must not be empty")
     candidates = tuple(_candidate(raw, i) for i, raw in enumerate(entries))
     for cand in candidates:
         if cand.statement not in report.statements:
