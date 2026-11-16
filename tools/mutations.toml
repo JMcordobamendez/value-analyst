@@ -19260,3 +19260,38 @@ old = '''        if len({(o.line_item, o.sign) for o in hits}) > 1:'''
 new = '''        if len({o.line_item for o in hits}) > 1:'''
 tests = ["tests/test_pdf_labels.py"]
 note = "two overrides differing only in sign are not a conflict"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                    elif report["source"] == "download" and report["url"]:'''
+new = '''                    elif report["url"]:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a manual entry that has a url is downloaded instead of skipped"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                        status = 1
+                        continue
+                    extract'''
+new = '''                        return 1
+                    extract'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a refused entry stops the rebuild of the entries after it"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                    extract = trim(original, [item["pdf_page"] for item in report["pages_kept"]])'''
+new = '''                    extract = trim(original, sorted(item["pdf_page"] for item in report["pages_kept"]))'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a rebuild puts the pages in sorted order, not in the order recorded"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    for name, key in sorted(set(given) - used):'''
+new = '''    for name, key in []:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a --file key that matches no entry is ignored silently"

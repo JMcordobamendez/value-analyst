@@ -21,7 +21,9 @@ downloaded from its recorded ``url`` (an entry given by hand is skipped unless `
 SHA-256 must be the recorded one (otherwise the site changed the file: that entry is refused and nothing
 is written for it, exit 1) and the pages kept are trimmed again. SOURCES.toml is never edited.
 Two keys of a ``pages_kept`` item are only read, never written: ``printed_by_hand = true`` marks a
-printed page number corrected by hand and ``printed_page_tool`` is what the tool had read.
+printed page number corrected by hand and ``printed_page_tool`` is what the tool had read;
+``spread = true`` marks a page of a PDF that prints two pages side by side (``printed_page`` is then the
+half that holds what was kept).
 """
 
 from __future__ import annotations
@@ -157,8 +159,10 @@ def rebuild(argv: list[str], *, golden_dir: Path, fetch) -> int:
         return 1
     given = {(name, key): path for name, key, path in args.file}
     status = 0
+    used = set()
     for name in args.names or sorted(sources):
         for key in sorted(sources[name]):
+            used.add((name, key))
             report, label = sources[name][key], f"{name} {key}"
             try:
                 with tempfile.TemporaryDirectory() as tmp:
@@ -182,6 +186,10 @@ def rebuild(argv: list[str], *, golden_dir: Path, fetch) -> int:
                 continue
             _replace(golden_dir / name / f"{key}.pdf", extract)
             print(f"rebuilt {label}: {len(extract) / 1024:.0f} KB, {len(report['pages_kept'])} pages")
+    for name, key in sorted(set(given) - used):
+        print(f"fetch_pdfs: --file {name} {key}: no such entry in SOURCES.toml (or not among the names "
+              "asked)", file=sys.stderr)
+        status = 1
     return status
 
 
