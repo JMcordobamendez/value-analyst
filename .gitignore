@@ -8,3 +8,5 @@ __pycache__/
 # local data (cache, database, stored filings) lives outside the repo; never commit it
 /data/
 /spikes/out/
+# frozen PDF extracts stay on this machine only (decision 0011: the sites' terms); SOURCES.toml is committed
+/tests/golden/pdf/**/*.pdf

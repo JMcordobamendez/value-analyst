@@ -1,0 +1,74 @@
+# 0011 — PDF import: where the public annual reports are, and what was frozen
+
+Date: 2026-11-16 (Plan 6, Task 2b). Only the section «Where the archives are» exists so far; the rest of
+the decision is written with the later tasks of Plan 6.
+
+## Question
+
+The spec leaves open «where is each test company's annual-report archive, how far back does it go, and
+do those PDFs have a text layer». The answer was measured on 2026-11-16 with `valor.pdf.fetch` (the web
+User-Agent, no retries) and PyMuPDF, never assumed. A page with fewer than 20 words has no text layer.
+
+## Where the archives are
+
+Fiscal years are the company's own label: Inditex's «2025» ends 31 January 2026, Diageo's «2026» ends
+30 June 2026.
+
+| Company | Archive | How far back | Text layer (measured) | Frozen |
+|---|---|---|---|---|
+| Inditex | `static.inditex.com/annual_report_2018/`, `.../annual_report_2019/`, `.../annualreport2024/`, `annualreport.inditex.com/anrpxxvui/` (2025, «Download centre»); the 2021 microsite's «Prior-year annual reports» page lists annual reports and consolidated accounts for 2016 to 2020 | 2016 to 2025 as PDF | Yes on every page read, except the cover and the chapter title pages (a few words each). The **2025 audit report is a scan with an OCR layer** (misreadings such as «wlth confldence»), outside the frozen pages | 2018, 2019, 2024, 2025 |
+| Nestlé | `nestle.com/sites/default/files/<yyyy-mm>/<yyyy>-financial-statements-en.pdf` (2022, 2023, 2024 confirmed; the brief's 2024 address is right) | Not measured: the publications archive page answers 403 to an automated client and was not tried again | Yes, 125 to 131 pages of 134 to 140 in each file | 2022, 2023, 2024 |
+| Diageo | `diageo.com/en/investors/results-reports-and-events/annual-reports` (and `annual-report-<yyyy>`); `.../annual-reports/<yyyy>/financial-statements[-2026].pdf` is the financial section on its own (49 and 70 pages) | The page lists Annual Report 2009 to 2026 | Yes on every statement and note page (the 2026 cover page is a 1.6 MB image) | Not frozen: terms (see below) |
+| Unilever | `unilever.com/files/unilever-annual-report-and-accounts-2025.pdf` (from a search result; never fetched by this task) | Archive page exists | Not measured | Left for Josemi (`--file`) |
+| Pluxee | Site is `pluxeegroup.com` (not `pluxee.com`, which does not answer): `/regulated-information/` lists the listing prospectus (January 2024, `2024-01/Pluxee - Prospectus_compressed.pdf`, 290 pages), the bond prospectus of 29 February 2024 (no statements), and the annual reports for fiscal 2024 (`2024-10/Pluxee_Annual_Report_2024.pdf`, 306 pages), 2025 and 2026 | Fiscal 2021 to 2023 only inside the January 2024 prospectus; standalone reports from fiscal 2024 | **The prospectus has no text layer on its combined financial statements** (PDF pages 164-225 and 229-285, 123 of 290 pages are image-only); the fiscal 2024 annual report has a layer on 289 of 306 pages (the statements start at PDF page 92) | Not frozen: terms (see below) |
+
+What a frozen file is, per report (`tests/golden/pdf/SOURCES.toml` has the URL, SHA-256 and size of the whole
+original, the PDF and printed page of every page kept, and the words of each page's text layer):
+
+- **Inditex 2018** is taken from the full Annual Report 2018 (pages 310-313 contents and statements, 330-331
+  notes 6.3 to 6.7, 333-335 notes 6.13 and 6.14, 342 note 6.24, operating leases). Printed page equals PDF
+  page, the number sits at the top of the page.
+- **Inditex 2019** is taken from `annual-accounts.pdf` of the 2019 report (the Annual Report's «annual
+  accounts» section, printed from page 344 of the full report), not from the 16.5 MB full report, which
+  PyMuPDF cannot trim. Statements, notes 3 to 7, 13 to 15 (IFRS 16 year, note 15 Leases). **The contents page
+  is not kept**: it is 567 KB alone (one embedded image) and the extract budget is 600 KB. The number sits
+  in the foot and the offset to the PDF page is 331.
+- **Inditex 2024 and 2025** are taken from the Inditex Group Annual Report «consolidated annual accounts»
+  PDF of each year (the Financial Annual Report, 81 and 406 pages): contents page, income statement,
+  balance sheet, cash flow statement, notes 4 to 8 (net sales to amortisation and depreciation) and 14
+  to 16 (property, plant and equipment, other intangibles, leases). The printed page is the PDF page plus 2
+  from the income statement on; the contents page itself is printed 3.
+- **Nestlé 2022, 2023, 2024** are the «Consolidated Financial Statements of the Nestlé Group» (the
+  financial-statements PDF, which is the Group's, not Nestlé S.A.'s): contents, income statement,
+  balance sheet, cash flow statement, the segment page with depreciation and amortisation, and the notes
+  on property, plant and equipment and leases. The number sits at the top and the printed page is the PDF page plus 66, 70 and 74 (2022, 2023, 2024).
+
+## Findings
+
+- A text layer is the rule for Inditex, Nestlé and Diageo from at least 2018, 2022 and 2025
+  respectively. The one scan found is Pluxee's public prospectus (its combined statements), which is
+  also the only public source of fiscal 2021 to 2023: the `carve_out` mechanism test must either use
+  the image-only pages (the «scan» case of Task 17) or the fabricated PDF.
+- Pages of **tables ending in a number** fool the printed-page rule of `tools/fetch_pdfs.py` (the last
+  line wins over the first): five values were corrected by hand in `SOURCES.toml` (Inditex 2018 PDF pages
+  331 and 334: printed 331 and 334, not 17 and 436; the contents page of Nestlé 2022, 2023 and 2024:
+  printed 70, 74 and 78, not 184, 188, 188). The tool should prefer the header line or refuse a page with
+  two candidates.
+- A page that is mostly one image can cost the whole extract budget (Inditex 2019 contents, 567 KB;
+  Diageo 2026 cover, 1.6 MB). The budget was not raised.
+
+## Terms of use, read on 2026-11-16
+
+- **Inditex** (`inditex.com/itxcomweb/en/info/legal`): no copy or distribution of the content for
+  commercial use without written consent; downloading is for strictly personal, non-commercial purposes
+  (the text says one copy, «whenever Inditex so expressly authorises in writing»). A private,
+  non-commercial test fixture was judged inside that, but the condition is ambiguous: Josemi to confirm.
+- **Nestlé** (`nestle.com/info/copyright`, `/info/tc`): both pages answered 403 to the automated client
+  and were **not read**. A same-day search summary says extracts may be reproduced for private,
+  non-commercial use with the copyright notices intact (the copyright page; the terms page is stricter
+  on scope). To be confirmed by hand.
+- **Diageo** (`legal.diageo.com/en-us/website-conditions-of-use`): users may not reproduce, distribute,
+  adapt or make available the site's materials, or use them commercially, except as authorised by law
+  or in writing. No personal-use allowance. **Not frozen.**
+- **Pluxee** (`pluxeegroup.com/general-terms-use/`): all rights of reproduction and representation of the
+  website content are reserved and prohibited without prior written authorisation. **Not frozen.**

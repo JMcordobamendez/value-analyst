@@ -1,0 +1,227 @@
+# Written by tools/fetch_pdfs.py: one table per frozen report.
+
+[INDITEX."2018-annual"]
+url = "https://static.inditex.com/annual_report_2018/pdfs/en/Inditex%20Annual%20Report%202018.pdf"
+source = "download"
+sha256 = "322bf17caa60599d21b270bd53ccd6150de20d108905d1771c583e7a42d2a3bc"
+bytes = 28697823
+captured = "2026-11-16"
+terms = "inditex.com legal notice (read 2026-11-16): content may not be copied or distributed for commercial use without written consent; access and download of one copy of content is for strictly personal, non-commercial purposes; no other licence granted. Kept here as a private, non-commercial test fixture."
+pages_kept = [
+  { pdf_page = 310, printed_page = 310 },
+  { pdf_page = 311, printed_page = 311 },
+  { pdf_page = 312, printed_page = 312 },
+  { pdf_page = 313, printed_page = 313 },
+  { pdf_page = 330, printed_page = 330 },
+  { pdf_page = 331, printed_page = 331 },
+  { pdf_page = 333, printed_page = 333 },
+  { pdf_page = 334, printed_page = 334 },
+  { pdf_page = 335, printed_page = 335 },
+  { pdf_page = 342, printed_page = 342 },
+]
+text_layer = [
+  { pdf_page = 310, words = 211 },
+  { pdf_page = 311, words = 251 },
+  { pdf_page = 312, words = 198 },
+  { pdf_page = 313, words = 283 },
+  { pdf_page = 330, words = 473 },
+  { pdf_page = 331, words = 616 },
+  { pdf_page = 333, words = 586 },
+  { pdf_page = 334, words = 352 },
+  { pdf_page = 335, words = 480 },
+  { pdf_page = 342, words = 825 },
+]
+
+[INDITEX."2019-annual"]
+url = "https://static.inditex.com/annual_report_2019/pdfs/en/memoria/annual-accounts.pdf"
+source = "download"
+sha256 = "63645f916e31783f7216d772d5a51366ede04cc53f0aa81ebca7febe755bab36"
+bytes = 2143074
+captured = "2026-11-16"
+terms = "inditex.com legal notice (read 2026-11-16): content may not be copied or distributed for commercial use without written consent; access and download of one copy of content is for strictly personal, non-commercial purposes; no other licence granted. Kept here as a private, non-commercial test fixture."
+pages_kept = [
+  { pdf_page = 14, printed_page = 345 },
+  { pdf_page = 15, printed_page = 346 },
+  { pdf_page = 16, printed_page = 347 },
+  { pdf_page = 34, printed_page = 365 },
+  { pdf_page = 35, printed_page = 366 },
+  { pdf_page = 37, printed_page = 368 },
+  { pdf_page = 38, printed_page = 369 },
+  { pdf_page = 39, printed_page = 370 },
+  { pdf_page = 40, printed_page = 371 },
+  { pdf_page = 41, printed_page = 372 },
+]
+text_layer = [
+  { pdf_page = 14, words = 249 },
+  { pdf_page = 15, words = 211 },
+  { pdf_page = 16, words = 270 },
+  { pdf_page = 34, words = 450 },
+  { pdf_page = 35, words = 600 },
+  { pdf_page = 37, words = 432 },
+  { pdf_page = 38, words = 361 },
+  { pdf_page = 39, words = 399 },
+  { pdf_page = 40, words = 401 },
+  { pdf_page = 41, words = 456 },
+]
+
+[INDITEX."2024-annual"]
+url = "https://www.inditex.com/itxcomweb/api/media/84135f02-0208-4439-b9c0-b13608fbfeb5/Annualaccountsanddirectorsreport2024consolidated.pdf?t=1742203067340"
+source = "download"
+sha256 = "f8622e93b8215ce7cc87d08f58c80605c068b5b9d43c1b9483e69b7534e60cff"
+bytes = 5196038
+captured = "2026-11-16"
+terms = "inditex.com legal notice (read 2026-11-16): content may not be copied or distributed for commercial use without written consent; access and download of one copy of content is for strictly personal, non-commercial purposes; no other licence granted. Kept here as a private, non-commercial test fixture."
+pages_kept = [
+  { pdf_page = 2, printed_page = 3 },
+  { pdf_page = 15, printed_page = 17 },
+  { pdf_page = 16, printed_page = 18 },
+  { pdf_page = 19, printed_page = 21 },
+  { pdf_page = 20, printed_page = 22 },
+  { pdf_page = 21, printed_page = 23 },
+  { pdf_page = 22, printed_page = 24 },
+  { pdf_page = 40, printed_page = 42 },
+  { pdf_page = 41, printed_page = 43 },
+  { pdf_page = 44, printed_page = 46 },
+  { pdf_page = 45, printed_page = 47 },
+  { pdf_page = 46, printed_page = 48 },
+]
+text_layer = [
+  { pdf_page = 2, words = 4139 },
+  { pdf_page = 15, words = 18 },
+  { pdf_page = 16, words = 126 },
+  { pdf_page = 19, words = 18 },
+  { pdf_page = 20, words = 212 },
+  { pdf_page = 21, words = 22 },
+  { pdf_page = 22, words = 271 },
+  { pdf_page = 40, words = 481 },
+  { pdf_page = 41, words = 579 },
+  { pdf_page = 44, words = 438 },
+  { pdf_page = 45, words = 600 },
+  { pdf_page = 46, words = 508 },
+]
+
+[INDITEX."2025-annual"]
+url = "https://www.inditex.com/itxcomweb/api/media/59f58f71-301d-4a50-85a6-0441fb9f37c5/ENGL-CCAAeIGGrupo2025.pdf?t=1773650984481"
+source = "download"
+sha256 = "29fb9ce3b586e3dc4e29d6a9fa158085fd52ad95e786ddc6df59d02863565e0e"
+bytes = 27103172
+captured = "2026-11-16"
+terms = "inditex.com legal notice (read 2026-11-16): content may not be copied or distributed for commercial use without written consent; access and download of one copy of content is for strictly personal, non-commercial purposes; no other licence granted. Kept here as a private, non-commercial test fixture."
+pages_kept = [
+  { pdf_page = 3, printed_page = 3 },
+  { pdf_page = 15, printed_page = 17 },
+  { pdf_page = 16, printed_page = 18 },
+  { pdf_page = 19, printed_page = 21 },
+  { pdf_page = 20, printed_page = 22 },
+  { pdf_page = 21, printed_page = 23 },
+  { pdf_page = 22, printed_page = 24 },
+  { pdf_page = 40, printed_page = 42 },
+  { pdf_page = 41, printed_page = 43 },
+  { pdf_page = 45, printed_page = 47 },
+  { pdf_page = 46, printed_page = 48 },
+  { pdf_page = 47, printed_page = 49 },
+]
+text_layer = [
+  { pdf_page = 3, words = 3658 },
+  { pdf_page = 15, words = 18 },
+  { pdf_page = 16, words = 149 },
+  { pdf_page = 19, words = 18 },
+  { pdf_page = 20, words = 233 },
+  { pdf_page = 21, words = 22 },
+  { pdf_page = 22, words = 305 },
+  { pdf_page = 40, words = 420 },
+  { pdf_page = 41, words = 556 },
+  { pdf_page = 45, words = 433 },
+  { pdf_page = 46, words = 574 },
+  { pdf_page = 47, words = 460 },
+]
+
+[NESTLE."2022-consolidated-fs"]
+url = "https://www.nestle.com/sites/default/files/2023-02/2022-financial-statements-en.pdf"
+source = "download"
+sha256 = "0e9a34d80e6c9760c66a250cd232fbc4115634a5ce78cf99b7741c9c199fb7a9"
+bytes = 2299116
+captured = "2026-11-16"
+terms = "nestle.com /info/copyright and /info/tc answered 403 to an automated client on 2026-11-16 and were NOT read directly; per a same-day search summary of them: extracts may be reproduced (printing, saving to disk) for private, non-commercial use with copyright and proprietary notices left intact; commercial sale or distribution, modification and inclusion in other works are not allowed. Kept as a private, non-commercial test fixture."
+pages_kept = [
+  { pdf_page = 4, printed_page = 70 },
+  { pdf_page = 6, printed_page = 72 },
+  { pdf_page = 8, printed_page = 74 },
+  { pdf_page = 9, printed_page = 75 },
+  { pdf_page = 10, printed_page = 76 },
+  { pdf_page = 21, printed_page = 87 },
+  { pdf_page = 35, printed_page = 101 },
+  { pdf_page = 37, printed_page = 103 },
+  { pdf_page = 38, printed_page = 104 },
+]
+text_layer = [
+  { pdf_page = 4, words = 210 },
+  { pdf_page = 6, words = 219 },
+  { pdf_page = 8, words = 163 },
+  { pdf_page = 9, words = 196 },
+  { pdf_page = 10, words = 383 },
+  { pdf_page = 21, words = 411 },
+  { pdf_page = 35, words = 278 },
+  { pdf_page = 37, words = 573 },
+  { pdf_page = 38, words = 337 },
+]
+
+[NESTLE."2023-consolidated-fs"]
+url = "https://www.nestle.com/sites/default/files/2024-02/2023-financial-statements-en.pdf"
+source = "download"
+sha256 = "b4b71d8027210bcc31361bee01b94c6e6af0c4d92a91c0fa356f584af497d6af"
+bytes = 1817224
+captured = "2026-11-16"
+terms = "nestle.com /info/copyright and /info/tc answered 403 to an automated client on 2026-11-16 and were NOT read directly; per a same-day search summary of them: extracts may be reproduced (printing, saving to disk) for private, non-commercial use with copyright and proprietary notices left intact; commercial sale or distribution, modification and inclusion in other works are not allowed. Kept as a private, non-commercial test fixture."
+pages_kept = [
+  { pdf_page = 4, printed_page = 74 },
+  { pdf_page = 6, printed_page = 76 },
+  { pdf_page = 8, printed_page = 78 },
+  { pdf_page = 9, printed_page = 79 },
+  { pdf_page = 10, printed_page = 80 },
+  { pdf_page = 19, printed_page = 89 },
+  { pdf_page = 33, printed_page = 103 },
+  { pdf_page = 35, printed_page = 105 },
+  { pdf_page = 36, printed_page = 106 },
+]
+text_layer = [
+  { pdf_page = 4, words = 206 },
+  { pdf_page = 6, words = 219 },
+  { pdf_page = 8, words = 167 },
+  { pdf_page = 9, words = 196 },
+  { pdf_page = 10, words = 395 },
+  { pdf_page = 19, words = 392 },
+  { pdf_page = 33, words = 277 },
+  { pdf_page = 35, words = 573 },
+  { pdf_page = 36, words = 338 },
+]
+
+[NESTLE."2024-consolidated-fs"]
+url = "https://www.nestle.com/sites/default/files/2025-02/2024-financial-statements-en.pdf"
+source = "download"
+sha256 = "9eb0aabc88b582ed12b93ab3cc2ae9b9cb7fe67ab657b663c448c7611d9a472b"
+bytes = 1698530
+captured = "2026-11-16"
+terms = "nestle.com /info/copyright and /info/tc answered 403 to an automated client on 2026-11-16 and were NOT read directly; per a same-day search summary of them: extracts may be reproduced (printing, saving to disk) for private, non-commercial use with copyright and proprietary notices left intact; commercial sale or distribution, modification and inclusion in other works are not allowed. Kept as a private, non-commercial test fixture."
+pages_kept = [
+  { pdf_page = 4, printed_page = 78 },
+  { pdf_page = 6, printed_page = 80 },
+  { pdf_page = 8, printed_page = 82 },
+  { pdf_page = 9, printed_page = 83 },
+  { pdf_page = 10, printed_page = 84 },
+  { pdf_page = 17, printed_page = 91 },
+  { pdf_page = 32, printed_page = 106 },
+  { pdf_page = 34, printed_page = 108 },
+  { pdf_page = 35, printed_page = 109 },
+]
+text_layer = [
+  { pdf_page = 4, words = 205 },
+  { pdf_page = 6, words = 218 },
+  { pdf_page = 8, words = 166 },
+  { pdf_page = 9, words = 196 },
+  { pdf_page = 10, words = 394 },
+  { pdf_page = 17, words = 393 },
+  { pdf_page = 32, words = 277 },
+  { pdf_page = 34, words = 551 },
+  { pdf_page = 35, words = 349 },
+]
