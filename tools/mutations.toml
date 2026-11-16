@@ -19001,3 +19001,21 @@ old = '''default=600)'''
 new = '''default=6000)'''
 tests = ["tests/test_fetch_pdfs.py"]
 note = "the default budget is ten times 600 KB"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                    if hashlib.sha256(original).hexdigest() != report["sha256"]:'''
+new = '''                    if False:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a rebuilt original whose SHA-256 differs from the recorded one is written all the same"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    if isinstance(value, bool):  # before int: bool is an int
+        return "true" if value else "false"'''
+new = '''    if isinstance(value, bool):  # before int: bool is an int
+        return str(value)'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a boolean is written as True, which TOML does not read"

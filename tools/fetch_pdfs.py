@@ -13,6 +13,15 @@ placeholder ``--terms`` is refused and nothing is written. In SOURCES.toml ``pdf
 page of the ORIGINAL; the position of a page in the extract is its index in ``pages_kept``. ``--file``
 may come with ``--url`` (recorded, not downloaded) and ``--note`` (why it was given by hand). Both files go in
 by write-then-``os.replace``, the extract first.
+
+    python tools/fetch_pdfs.py --rebuild [NAME ...] [--file NAME YEAR-KIND PATH]
+
+rebuilds the extracts from SOURCES.toml alone (they are not in git: decision 0011): each original is
+downloaded from its recorded ``url`` (an entry given by hand is skipped unless ``--file`` names it), its
+SHA-256 must be the recorded one (otherwise the site changed the file: that entry is refused and nothing
+is written for it, exit 1) and the pages kept are trimmed again. SOURCES.toml is never edited.
+Two keys of a ``pages_kept`` item are only read, never written: ``printed_by_hand = true`` marks a
+printed page number corrected by hand and ``printed_page_tool`` is what the tool had read.
 """
 
 from __future__ import annotations
@@ -103,6 +112,8 @@ def _value(value) -> str:
         return "{ " + ", ".join(f"{k} = {_value(v)}" for k, v in value.items()) + " }"
     if isinstance(value, list):
         return "[\n" + "".join(f"  {_value(v)},\n" for v in value) + "]"
+    if isinstance(value, bool):  # before int: bool is an int
+        return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
     return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")  # DEL is not allowed raw
@@ -127,7 +138,56 @@ def _replace(path: Path, data: bytes) -> None:
         temp.unlink(missing_ok=True)
 
 
+def rebuild(argv: list[str], *, golden_dir: Path, fetch) -> int:
+    parser = argparse.ArgumentParser(prog="fetch_pdfs --rebuild")
+    parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("names", nargs="*", help="only these folders (default: all)")
+    parser.add_argument("--file", nargs=3, action="append", default=[],
+                        metavar=("NAME", "YEAR-KIND", "PATH"), help="the original of an entry given by hand")
+    args = parser.parse_args(argv)
+    record = golden_dir / "SOURCES.toml"
+    try:
+        sources = tomllib.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"fetch_pdfs: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    unknown = [name for name in args.names if name not in sources]
+    if unknown:
+        print(f"fetch_pdfs: not in SOURCES.toml: {', '.join(unknown)}", file=sys.stderr)
+        return 1
+    given = {(name, key): path for name, key, path in args.file}
+    status = 0
+    for name in args.names or sorted(sources):
+        for key in sorted(sources[name]):
+            report, label = sources[name][key], f"{name} {key}"
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    if (name, key) in given:
+                        original = Path(given[name, key]).read_bytes()
+                    elif report["source"] == "download" and report["url"]:
+                        original = fetch(report["url"], Path(tmp)).path.read_bytes()
+                    else:
+                        print(f"skipped {label}: needs the file by hand "
+                              f"(--rebuild --file {name} {key} PATH)")
+                        continue
+                    if hashlib.sha256(original).hexdigest() != report["sha256"]:
+                        print(f"fetch_pdfs: {label}: the SHA-256 of the original is not the recorded one "
+                              "(the file changed at its source): nothing was written", file=sys.stderr)
+                        status = 1
+                        continue
+                    extract = trim(original, [item["pdf_page"] for item in report["pages_kept"]])
+            except (PdfFetchError, OSError, ValueError, RuntimeError) as exc:
+                print(f"fetch_pdfs: {label}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                status = 1
+                continue
+            _replace(golden_dir / name / f"{key}.pdf", extract)
+            print(f"rebuilt {label}: {len(extract) / 1024:.0f} KB, {len(report['pages_kept'])} pages")
+    return status
+
+
 def main(argv: list[str], *, golden_dir: Path = GOLDEN_DIR, fetch=fetch_pdf) -> int:
+    if "--rebuild" in argv:
+        return rebuild(argv, golden_dir=golden_dir, fetch=fetch)
     parser = argparse.ArgumentParser(prog="fetch_pdfs")
     parser.add_argument("name", help="the folder name, in capitals (INDITEX)")
     parser.add_argument("--url", help="downloaded, or only recorded when --file is given")

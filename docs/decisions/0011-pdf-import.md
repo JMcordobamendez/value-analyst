@@ -1,7 +1,8 @@
 # 0011 — PDF import: where the public annual reports are, and what was frozen
 
 Date: 2026-11-16 (Plan 6, Task 2b). Only the section «Where the archives are» exists so far; the rest of
-the decision is written with the later tasks of Plan 6.
+the decision is written with the later tasks of Plan 6. Task 2c (same day) added «Why the extracts are
+not in git» and froze Diageo and Pluxee.
 
 ## Question
 
@@ -18,9 +19,9 @@ Fiscal years are the company's own label: Inditex's «2025» ends 31 January 202
 |---|---|---|---|---|
 | Inditex | `static.inditex.com/annual_report_2018/`, `.../annual_report_2019/`, `.../annualreport2024/`, `annualreport.inditex.com/anrpxxvui/` (2025, «Download centre»); the 2021 microsite's «Prior-year annual reports» page lists annual reports and consolidated accounts for 2016 to 2020 | 2016 to 2025 as PDF | Yes on every page read, except the cover and the chapter title pages (a few words each). The **2025 audit report is a scan with an OCR layer** (misreadings such as «wlth confldence»), outside the frozen pages | 2018, 2019, 2024, 2025 |
 | Nestlé | `nestle.com/sites/default/files/<yyyy-mm>/<yyyy>-financial-statements-en.pdf` (2022, 2023, 2024 confirmed; the brief's 2024 address is right) | Not measured: the publications archive page answers 403 to an automated client and was not tried again | Yes, 125 to 131 pages of 134 to 140 in each file | 2022, 2023, 2024 |
-| Diageo | `diageo.com/en/investors/results-reports-and-events/annual-reports` (and `annual-report-<yyyy>`); `.../annual-reports/<yyyy>/financial-statements[-2026].pdf` is the financial section on its own (49 and 70 pages) | The page lists Annual Report 2009 to 2026 | Yes on every statement and note page (the 2026 cover page is a 1.6 MB image) | Not frozen: terms (see below) |
+| Diageo | `diageo.com/en/investors/results-reports-and-events/annual-reports` (and `annual-report-<yyyy>`); `.../annual-reports/<yyyy>/financial-statements[-2026].pdf` is the financial section on its own (49 and 70 pages) | The page lists Annual Report 2009 to 2026 | Yes on every statement and note page (the 2026 cover page is a 1.6 MB image) | 2025, 2026 (local copy, see «Why the extracts are not in git») |
 | Unilever | `unilever.com/files/unilever-annual-report-and-accounts-2025.pdf` (from a search result; never fetched by this task) | Archive page exists | Not measured | Left for Josemi (`--file`) |
-| Pluxee | Site is `pluxeegroup.com` (not `pluxee.com`, which does not answer): `/regulated-information/` lists the listing prospectus (January 2024, `2024-01/Pluxee - Prospectus_compressed.pdf`, 290 pages), the bond prospectus of 29 February 2024 (no statements), and the annual reports for fiscal 2024 (`2024-10/Pluxee_Annual_Report_2024.pdf`, 306 pages), 2025 and 2026 | Fiscal 2021 to 2023 only inside the January 2024 prospectus; standalone reports from fiscal 2024 | **The prospectus has no text layer on its combined financial statements** (PDF pages 164-225 and 229-285, 123 of 290 pages are image-only); the fiscal 2024 annual report has a layer on 289 of 306 pages (the statements start at PDF page 92) | Not frozen: terms (see below) |
+| Pluxee | Site is `pluxeegroup.com` (not `pluxee.com`, which does not answer): `/regulated-information/` lists the listing prospectus (January 2024, `2024-01/Pluxee - Prospectus_compressed.pdf`, 290 pages), the bond prospectus of 29 February 2024 (no statements), and the annual reports for fiscal 2024 (`2024-10/Pluxee_Annual_Report_2024.pdf`, 306 pages), 2025 and 2026 | Fiscal 2021 to 2023 only inside the January 2024 prospectus; standalone reports from fiscal 2024 | **The prospectus has no text layer on its combined financial statements** (PDF pages 164-225 and 229-285, 123 of 290 pages are image-only); the fiscal 2024 annual report has a layer on 289 of 306 pages (the statements start at PDF page 92) | Prospectus (fiscal 2023, three scan pages) and the fiscal 2024 annual report (local copy) |
 
 What a frozen file is, per report (`tests/golden/pdf/SOURCES.toml` has the URL, SHA-256 and size of the whole
 original, the PDF and printed page of every page kept, and the words of each page's text layer):
@@ -67,8 +68,33 @@ original, the PDF and printed page of every page kept, and the words of each pag
   and were **not read**. A same-day search summary says extracts may be reproduced for private,
   non-commercial use with the copyright notices intact (the copyright page; the terms page is stricter
   on scope). To be confirmed by hand.
-- **Diageo** (`legal.diageo.com/en-us/website-conditions-of-use`): users may not reproduce, distribute,
-  adapt or make available the site's materials, or use them commercially, except as authorised by law
-  or in writing. No personal-use allowance. **Not frozen.**
+- **Diageo** (`legal.diageo.com/en-us/website-conditions-of-use`, section 3): users may not reproduce,
+  distribute, adapt or make available the site's materials, or use them commercially, except as
+  authorised by law or in writing. No personal-use allowance. Frozen as a personal local copy only (see
+  below).
 - **Pluxee** (`pluxeegroup.com/general-terms-use/`): all rights of reproduction and representation of the
-  website content are reserved and prohibited without prior written authorisation. **Not frozen.**
+  website content are reserved and prohibited without prior written authorisation. No personal-use allowance. Frozen as a personal local
+  copy only (see below).
+
+## Why the extracts are not in git
+
+The terms above allow at most a personal copy: Diageo and Pluxee forbid reproduction without written
+authorisation, Inditex allows one personal copy for non-commercial use, and Nestlé's terms pages could
+not be read. Committing the extracts to a repository that is pushed to GitHub would be redistribution.
+Josemi decided on 2026-11-16 that **no PDF enters git or GitHub**: only `tests/golden/pdf/SOURCES.toml`
+is committed (URL, SHA-256 and size of the original, the pages kept with their PDF and printed numbers,
+the text-layer word counts, the terms as read and the day of capture). The extracts live under
+`tests/golden/pdf/<NAME>/` on this machine as a personal local reading copy, and `.gitignore` excludes
+`/tests/golden/pdf/**/*.pdf`. With that, Diageo (2025, 2026) and Pluxee (the fiscal 2023 prospectus,
+three image-only statement pages, and the fiscal 2024 annual report, five pages) are frozen too. The
+golden PDF tests skip when the local files are missing and fail under `VALOR_REQUIRE_PDF_GOLDEN=1`
+(Task 18's gate).
+
+To rebuild the extracts on another machine: `python tools/fetch_pdfs.py --rebuild [NAME ...]`. For each
+entry it downloads the original from the recorded URL, **refuses it if its SHA-256 is not the recorded
+one** (the site changed the file: nothing is written for that entry and the exit code is 1) and trims it
+to the recorded `pages_kept`. It never edits `SOURCES.toml`. An entry that was given by hand (Unilever,
+whose file Josemi drops by hand) is skipped with «needs the file by hand» unless
+`--rebuild --file NAME YEAR-KIND PATH` gives the original. Five printed page numbers were corrected by
+hand and are marked in `SOURCES.toml` with `printed_by_hand = true`, keeping the tool's own reading in
+`printed_page_tool`.

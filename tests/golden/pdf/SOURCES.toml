@@ -1,5 +1,55 @@
 # Written by tools/fetch_pdfs.py: one table per frozen report.
 
+[DIAGEO."2025-financial-statements"]
+url = "https://www.diageo.com/~/media/Files/D/Diageo-V2/Diageo-Corp/investors/results-reports-and-events/annual-reports/2025/financial-statements.pdf"
+source = "download"
+sha256 = "f98fd1d7532238f23a2ef1d10f2410ea85c1b5d83079befcd4f9b8406e03708d"
+bytes = 2803796
+captured = "2026-11-16"
+terms = "diageo.com Website Conditions of Use (legal.diageo.com/en-us/website-conditions-of-use, read 2026-11-16), section 3: unless authorised by law or by Diageo or its licensor in writing, users may not reproduce, transmit, license, sell, distribute, adapt, modify or otherwise make available any content of the site, or use it for commercial purposes; no personal-use allowance is stated. Personal local reading copy, not uploaded to git or GitHub (decision of Josemi, 2026-11-16: copia personal en local, no se sube a git)."
+pages_kept = [
+  { pdf_page = 1, printed_page = 139 },
+  { pdf_page = 6, printed_page = 149 },
+  { pdf_page = 7, printed_page = 151 },
+  { pdf_page = 8, printed_page = 153 },
+  { pdf_page = 10, printed_page = 157 },
+  { pdf_page = 19, printed_page = 175 },
+]
+text_layer = [
+  { pdf_page = 1, words = 337 },
+  { pdf_page = 6, words = 726 },
+  { pdf_page = 7, words = 1265 },
+  { pdf_page = 8, words = 1537 },
+  { pdf_page = 10, words = 1032 },
+  { pdf_page = 19, words = 1413 },
+]
+
+[DIAGEO."2026-financial-statements"]
+url = "https://www.diageo.com/~/media/Files/D/Diageo-V2/Diageo-Corp/investors/results-reports-and-events/annual-reports/2026/financial-statements-2026.pdf"
+source = "download"
+sha256 = "4cd5f420510022be62abf63c922938641fdaa96ed4030e9d396d031bc115b1e1"
+bytes = 2202787
+captured = "2026-11-16"
+terms = "diageo.com Website Conditions of Use (legal.diageo.com/en-us/website-conditions-of-use, read 2026-11-16), section 3: unless authorised by law or by Diageo or its licensor in writing, users may not reproduce, transmit, license, sell, distribute, adapt, modify or otherwise make available any content of the site, or use it for commercial purposes; no personal-use allowance is stated. Personal local reading copy, not uploaded to git or GitHub (decision of Josemi, 2026-11-16: copia personal en local, no se sube a git)."
+pages_kept = [
+  { pdf_page = 10, printed_page = 143 },
+  { pdf_page = 12, printed_page = 145 },
+  { pdf_page = 14, printed_page = 147 },
+  { pdf_page = 18, printed_page = 151 },
+  { pdf_page = 19, printed_page = 152 },
+  { pdf_page = 36, printed_page = 169 },
+  { pdf_page = 37, printed_page = 170 },
+]
+text_layer = [
+  { pdf_page = 10, words = 209 },
+  { pdf_page = 12, words = 304 },
+  { pdf_page = 14, words = 474 },
+  { pdf_page = 18, words = 405 },
+  { pdf_page = 19, words = 473 },
+  { pdf_page = 36, words = 685 },
+  { pdf_page = 37, words = 692 },
+]
+
 [INDITEX."2018-annual"]
 url = "https://static.inditex.com/annual_report_2018/pdfs/en/Inditex%20Annual%20Report%202018.pdf"
 source = "download"
@@ -13,9 +63,9 @@ pages_kept = [
   { pdf_page = 312, printed_page = 312 },
   { pdf_page = 313, printed_page = 313 },
   { pdf_page = 330, printed_page = 330 },
-  { pdf_page = 331, printed_page = 331 },
+  { pdf_page = 331, printed_page = 331, printed_by_hand = true, printed_page_tool = 17 },
   { pdf_page = 333, printed_page = 333 },
-  { pdf_page = 334, printed_page = 334 },
+  { pdf_page = 334, printed_page = 334, printed_by_hand = true, printed_page_tool = 436 },
   { pdf_page = 335, printed_page = 335 },
   { pdf_page = 342, printed_page = 342 },
 ]
@@ -144,7 +194,7 @@ bytes = 2299116
 captured = "2026-11-16"
 terms = "nestle.com /info/copyright and /info/tc answered 403 to an automated client on 2026-11-16 and were NOT read directly; per a same-day search summary of them: extracts may be reproduced (printing, saving to disk) for private, non-commercial use with copyright and proprietary notices left intact; commercial sale or distribution, modification and inclusion in other works are not allowed. Kept as a private, non-commercial test fixture."
 pages_kept = [
-  { pdf_page = 4, printed_page = 70 },
+  { pdf_page = 4, printed_page = 70, printed_by_hand = true, printed_page_tool = 184 },
   { pdf_page = 6, printed_page = 72 },
   { pdf_page = 8, printed_page = 74 },
   { pdf_page = 9, printed_page = 75 },
@@ -174,7 +224,7 @@ bytes = 1817224
 captured = "2026-11-16"
 terms = "nestle.com /info/copyright and /info/tc answered 403 to an automated client on 2026-11-16 and were NOT read directly; per a same-day search summary of them: extracts may be reproduced (printing, saving to disk) for private, non-commercial use with copyright and proprietary notices left intact; commercial sale or distribution, modification and inclusion in other works are not allowed. Kept as a private, non-commercial test fixture."
 pages_kept = [
-  { pdf_page = 4, printed_page = 74 },
+  { pdf_page = 4, printed_page = 74, printed_by_hand = true, printed_page_tool = 188 },
   { pdf_page = 6, printed_page = 76 },
   { pdf_page = 8, printed_page = 78 },
   { pdf_page = 9, printed_page = 79 },
@@ -204,7 +254,7 @@ bytes = 1698530
 captured = "2026-11-16"
 terms = "nestle.com /info/copyright and /info/tc answered 403 to an automated client on 2026-11-16 and were NOT read directly; per a same-day search summary of them: extracts may be reproduced (printing, saving to disk) for private, non-commercial use with copyright and proprietary notices left intact; commercial sale or distribution, modification and inclusion in other works are not allowed. Kept as a private, non-commercial test fixture."
 pages_kept = [
-  { pdf_page = 4, printed_page = 78 },
+  { pdf_page = 4, printed_page = 78, printed_by_hand = true, printed_page_tool = 188 },
   { pdf_page = 6, printed_page = 80 },
   { pdf_page = 8, printed_page = 82 },
   { pdf_page = 9, printed_page = 83 },
@@ -224,4 +274,44 @@ text_layer = [
   { pdf_page = 32, words = 277 },
   { pdf_page = 34, words = 551 },
   { pdf_page = 35, words = 349 },
+]
+
+[PLUXEE."2023-prospectus"]
+url = "https://www.pluxeegroup.com/sites/g/files/jclxxe221/files/2024-01/Pluxee%20-%20Prospectus_compressed.pdf"
+source = "download"
+sha256 = "c09d2bc870dd2481512033bfcc3dfe2b4969bf1b2faf707a024d121c9dde157a"
+bytes = 8604927
+captured = "2026-11-16"
+terms = "pluxeegroup.com general terms of use (pluxeegroup.com/general-terms-use/, Copyright section, read 2026-11-16): the website content is the property of the editor or of a third party who authorised its use; all rights of reproduction and representation are reserved and prohibited without the prior written authorisation of the editor; no personal-use allowance is stated. Personal local reading copy, not uploaded to git or GitHub (decision of Josemi, 2026-11-16: copia personal en local, no se sube a git)."
+pages_kept = [
+  { pdf_page = 164 },
+  { pdf_page = 166 },
+  { pdf_page = 168 },
+]
+text_layer = [
+  { pdf_page = 164, words = 0 },
+  { pdf_page = 166, words = 0 },
+  { pdf_page = 168, words = 0 },
+]
+
+[PLUXEE."2024-annual"]
+url = "https://www.pluxeegroup.com/sites/g/files/jclxxe221/files/2024-10/Pluxee_Annual_Report_2024.pdf"
+source = "download"
+sha256 = "8ae06b28041c8e00c97156c8d0ab14b9c402507f6e877ca5fe2bd0c927f5792e"
+bytes = 8655112
+captured = "2026-11-16"
+terms = "pluxeegroup.com general terms of use (pluxeegroup.com/general-terms-use/, Copyright section, read 2026-11-16): the website content is the property of the editor or of a third party who authorised its use; all rights of reproduction and representation are reserved and prohibited without the prior written authorisation of the editor; no personal-use allowance is stated. Personal local reading copy, not uploaded to git or GitHub (decision of Josemi, 2026-11-16: copia personal en local, no se sube a git)."
+pages_kept = [
+  { pdf_page = 92, printed_page = 90 },
+  { pdf_page = 93, printed_page = 91 },
+  { pdf_page = 94, printed_page = 92 },
+  { pdf_page = 109, printed_page = 107 },
+  { pdf_page = 121, printed_page = 119 },
+]
+text_layer = [
+  { pdf_page = 92, words = 335 },
+  { pdf_page = 93, words = 283 },
+  { pdf_page = 94, words = 366 },
+  { pdf_page = 109, words = 428 },
+  { pdf_page = 121, words = 416 },
 ]
