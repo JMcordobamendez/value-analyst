@@ -19218,3 +19218,45 @@ old = '''            for table in ("pdf_candidate", "pdf_quarantine"):'''
 new = '''            for table in ("pdf_candidate",):'''
 tests = ["tests/test_store_pdf.py"]
 note = "removing a report leaves its quarantine rows behind"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''            if (o.active and o.key_kind == "label" and o.company_id == company_id'''
+new = '''            if (o.key_kind == "label" and o.company_id == company_id'''
+tests = ["tests/test_pdf_labels.py"]
+note = "a removed override still maps"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''                if (e.label == wanted and e.language == language and e.company == owner'''
+new = '''                if (e.label == wanted and e.language == language and e.company is not None'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the table of another company applies to this one"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''                and o.covers(period_end) and normalise(o.key) == wanted)]'''
+new = '''                and o.covers(period_end) and normalise(o.key) == wanted
+                    or o.company_id != company_id)]'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an override of another company maps"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''        return ((self.from_period is None or self.from_period <= period_end)
+                and (self.to_period is None or period_end <= self.to_period))'''
+new = '''        return True'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an entry's from/to range is ignored"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''        if len({(o.line_item, o.sign) for o in hits}) > 1:'''
+new = '''        if len({o.line_item for o in hits}) > 1:'''
+tests = ["tests/test_pdf_labels.py"]
+note = "two overrides differing only in sign are not a conflict"

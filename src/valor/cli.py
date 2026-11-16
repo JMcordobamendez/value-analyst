@@ -662,8 +662,8 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
     ref = company.ticker or company.company_id
     refetch = _refetch_command(ctx, company) or f"valor fetch {ref}"
     if created.key_kind == "label":
-        note = ("stored, but a printed-label key maps PDF figures (plan 6): it changes nothing in "
-                "XBRL figures")
+        note = (f"stored; a printed-label key maps PDF figures: run `valor pdf-recheck {ref}` "
+                "to apply it")
     else:
         note = (f"stored; it takes effect at the next `{refetch}`, whose report (and "
                 f"`valor gaps {ref}`) says how many figures it changed, or why none; every figure "

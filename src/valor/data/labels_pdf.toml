@@ -1,0 +1,734 @@
+# Row labels of PDF financial statements mapped to chart lines (spec, "Normaliser").
+# One [[label]] per printed label: label, language (en/es/fr/de), line (a chart line id), sign (how the
+# plan stores the line against what is printed: -1 when a row printed positive is an outflow the plan
+# stores negative, or a cost the plan stores positive that is printed in brackets), and optionally
+# company (a company id; empty = any company) with from / to (ISO dates of the period end; empty = open).
+# Labels are compared normalised, without a trailing ":" or ".". A label belongs to ONE line per
+# language and company (src/valor/pdf/labels.py refuses a duplicate). Seeded here: the generic faces of
+# the IFRS statements, minus any label that is a judgement or ambiguous in XBRL (paid or proposed, with or without leases,
+# attributable or total), that means another
+# line in another statement or that needs a sign (per company, Task 18); the
+# companies' own labels are added from the frozen extracts (Plan 6, Task 18).
+
+version = "2026.1"
+
+[[label]]
+label = "Revenue"
+language = "en"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Revenues"
+language = "en"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Net sales"
+language = "en"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Turnover"
+language = "en"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Ingresos de explotación"
+language = "es"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Ingresos"
+language = "es"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Importe neto de la cifra de negocios"
+language = "es"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Chiffre d'affaires"
+language = "fr"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Umsatzerlöse"
+language = "de"
+line = "revenue"
+sign = 1
+
+[[label]]
+label = "Cost of sales"
+language = "en"
+line = "cost_of_sales"
+sign = 1
+
+[[label]]
+label = "Coste de ventas"
+language = "es"
+line = "cost_of_sales"
+sign = 1
+
+[[label]]
+label = "Coût des ventes"
+language = "fr"
+line = "cost_of_sales"
+sign = 1
+
+[[label]]
+label = "Umsatzkosten"
+language = "de"
+line = "cost_of_sales"
+sign = 1
+
+[[label]]
+label = "Gross profit"
+language = "en"
+line = "gross_profit"
+sign = 1
+
+[[label]]
+label = "Beneficio bruto"
+language = "es"
+line = "gross_profit"
+sign = 1
+
+[[label]]
+label = "Marge brute"
+language = "fr"
+line = "gross_profit"
+sign = 1
+
+[[label]]
+label = "Bruttoergebnis vom Umsatz"
+language = "de"
+line = "gross_profit"
+sign = 1
+
+[[label]]
+label = "Selling, general and administrative expenses"
+language = "en"
+line = "sga"
+sign = 1
+
+[[label]]
+label = "Frais commerciaux, généraux et administratifs"
+language = "fr"
+line = "sga"
+sign = 1
+
+[[label]]
+label = "Vertriebs- und Verwaltungskosten"
+language = "de"
+line = "sga"
+sign = 1
+
+[[label]]
+label = "Research and development"
+language = "en"
+line = "rnd"
+sign = 1
+
+[[label]]
+label = "Investigación y desarrollo"
+language = "es"
+line = "rnd"
+sign = 1
+
+[[label]]
+label = "Frais de recherche et développement"
+language = "fr"
+line = "rnd"
+sign = 1
+
+[[label]]
+label = "Forschung und Entwicklung"
+language = "de"
+line = "rnd"
+sign = 1
+
+[[label]]
+label = "Operating profit"
+language = "en"
+line = "ebit"
+sign = 1
+
+[[label]]
+label = "Resultado de explotación"
+language = "es"
+line = "ebit"
+sign = 1
+
+[[label]]
+label = "Résultat opérationnel"
+language = "fr"
+line = "ebit"
+sign = 1
+
+[[label]]
+label = "Betriebsergebnis"
+language = "de"
+line = "ebit"
+sign = 1
+
+[[label]]
+label = "Finance income"
+language = "en"
+line = "finance_income"
+sign = 1
+
+[[label]]
+label = "Ingresos financieros"
+language = "es"
+line = "finance_income"
+sign = 1
+
+[[label]]
+label = "Produits financiers"
+language = "fr"
+line = "finance_income"
+sign = 1
+
+[[label]]
+label = "Finanzerträge"
+language = "de"
+line = "finance_income"
+sign = 1
+
+[[label]]
+label = "Share of profit of associates"
+language = "en"
+line = "associates_share"
+sign = 1
+
+[[label]]
+label = "Participación en el resultado de asociadas"
+language = "es"
+line = "associates_share"
+sign = 1
+
+[[label]]
+label = "Quote-part du résultat des entreprises associées"
+language = "fr"
+line = "associates_share"
+sign = 1
+
+[[label]]
+label = "Ergebnis aus assoziierten Unternehmen"
+language = "de"
+line = "associates_share"
+sign = 1
+
+[[label]]
+label = "Profit before tax"
+language = "en"
+line = "pretax_profit"
+sign = 1
+
+[[label]]
+label = "Resultado antes de impuestos"
+language = "es"
+line = "pretax_profit"
+sign = 1
+
+[[label]]
+label = "Résultat avant impôt"
+language = "fr"
+line = "pretax_profit"
+sign = 1
+
+[[label]]
+label = "Ergebnis vor Steuern"
+language = "de"
+line = "pretax_profit"
+sign = 1
+
+[[label]]
+label = "Income tax expense"
+language = "en"
+line = "income_tax"
+sign = 1
+
+[[label]]
+label = "Impuesto sobre beneficios"
+language = "es"
+line = "income_tax"
+sign = 1
+
+[[label]]
+label = "Impôt sur le résultat"
+language = "fr"
+line = "income_tax"
+sign = 1
+
+[[label]]
+label = "Ertragsteuern"
+language = "de"
+line = "income_tax"
+sign = 1
+
+[[label]]
+label = "Profit attributable to owners of the parent"
+language = "en"
+line = "net_profit_attrib"
+sign = 1
+
+[[label]]
+label = "Resultado atribuido a la sociedad dominante"
+language = "es"
+line = "net_profit_attrib"
+sign = 1
+
+[[label]]
+label = "Anteil der Aktionäre der Muttergesellschaft"
+language = "de"
+line = "net_profit_attrib"
+sign = 1
+
+[[label]]
+label = "Profit attributable to non-controlling interests"
+language = "en"
+line = "minorities_pl"
+sign = 1
+
+[[label]]
+label = "Resultado atribuido a intereses minoritarios"
+language = "es"
+line = "minorities_pl"
+sign = 1
+
+[[label]]
+label = "Basic earnings per share"
+language = "en"
+line = "eps_basic"
+sign = 1
+
+[[label]]
+label = "Beneficio básico por acción"
+language = "es"
+line = "eps_basic"
+sign = 1
+
+[[label]]
+label = "Résultat de base par action"
+language = "fr"
+line = "eps_basic"
+sign = 1
+
+[[label]]
+label = "Unverwässertes Ergebnis je Aktie"
+language = "de"
+line = "eps_basic"
+sign = 1
+
+[[label]]
+label = "Diluted earnings per share"
+language = "en"
+line = "eps_diluted"
+sign = 1
+
+[[label]]
+label = "Beneficio diluido por acción"
+language = "es"
+line = "eps_diluted"
+sign = 1
+
+[[label]]
+label = "Résultat dilué par action"
+language = "fr"
+line = "eps_diluted"
+sign = 1
+
+[[label]]
+label = "Verwässertes Ergebnis je Aktie"
+language = "de"
+line = "eps_diluted"
+sign = 1
+
+[[label]]
+label = "Cash and cash equivalents"
+language = "en"
+line = "cash"
+sign = 1
+
+[[label]]
+label = "Efectivo y otros activos líquidos equivalentes"
+language = "es"
+line = "cash"
+sign = 1
+
+[[label]]
+label = "Trésorerie et équivalents de trésorerie"
+language = "fr"
+line = "cash"
+sign = 1
+
+[[label]]
+label = "Zahlungsmittel und Zahlungsmitteläquivalente"
+language = "de"
+line = "cash"
+sign = 1
+
+[[label]]
+label = "Inventories"
+language = "en"
+line = "inventories"
+sign = 1
+
+[[label]]
+label = "Existencias"
+language = "es"
+line = "inventories"
+sign = 1
+
+[[label]]
+label = "Stocks"
+language = "fr"
+line = "inventories"
+sign = 1
+
+[[label]]
+label = "Vorräte"
+language = "de"
+line = "inventories"
+sign = 1
+
+[[label]]
+label = "Total current assets"
+language = "en"
+line = "total_current_assets"
+sign = 1
+
+[[label]]
+label = "Total activo corriente"
+language = "es"
+line = "total_current_assets"
+sign = 1
+
+[[label]]
+label = "Total des actifs courants"
+language = "fr"
+line = "total_current_assets"
+sign = 1
+
+[[label]]
+label = "Summe kurzfristige Vermögenswerte"
+language = "de"
+line = "total_current_assets"
+sign = 1
+
+[[label]]
+label = "Right-of-use assets"
+language = "en"
+line = "rou_assets"
+sign = 1
+
+[[label]]
+label = "Activos por derecho de uso"
+language = "es"
+line = "rou_assets"
+sign = 1
+
+[[label]]
+label = "Droits d'utilisation"
+language = "fr"
+line = "rou_assets"
+sign = 1
+
+[[label]]
+label = "Nutzungsrechte"
+language = "de"
+line = "rou_assets"
+sign = 1
+
+[[label]]
+label = "Goodwill"
+language = "en"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Fondo de comercio"
+language = "es"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Écarts d'acquisition"
+language = "fr"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Geschäfts- oder Firmenwert"
+language = "de"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Intangible assets"
+language = "en"
+line = "other_intangibles"
+sign = 1
+
+[[label]]
+label = "Otros activos intangibles"
+language = "es"
+line = "other_intangibles"
+sign = 1
+
+[[label]]
+label = "Immobilisations incorporelles"
+language = "fr"
+line = "other_intangibles"
+sign = 1
+
+[[label]]
+label = "Immaterielle Vermögenswerte"
+language = "de"
+line = "other_intangibles"
+sign = 1
+
+[[label]]
+label = "Total assets"
+language = "en"
+line = "total_assets"
+sign = 1
+
+[[label]]
+label = "Total activo"
+language = "es"
+line = "total_assets"
+sign = 1
+
+[[label]]
+label = "Total de l'actif"
+language = "fr"
+line = "total_assets"
+sign = 1
+
+[[label]]
+label = "Summe Aktiva"
+language = "de"
+line = "total_assets"
+sign = 1
+
+[[label]]
+label = "Total current liabilities"
+language = "en"
+line = "total_current_liabilities"
+sign = 1
+
+[[label]]
+label = "Total pasivo corriente"
+language = "es"
+line = "total_current_liabilities"
+sign = 1
+
+[[label]]
+label = "Total des passifs courants"
+language = "fr"
+line = "total_current_liabilities"
+sign = 1
+
+[[label]]
+label = "Summe kurzfristige Schulden"
+language = "de"
+line = "total_current_liabilities"
+sign = 1
+
+[[label]]
+label = "Current lease liabilities"
+language = "en"
+line = "lease_current"
+sign = 1
+
+[[label]]
+label = "Pasivos por arrendamiento corrientes"
+language = "es"
+line = "lease_current"
+sign = 1
+
+[[label]]
+label = "Dettes locatives courantes"
+language = "fr"
+line = "lease_current"
+sign = 1
+
+[[label]]
+label = "Kurzfristige Leasingverbindlichkeiten"
+language = "de"
+line = "lease_current"
+sign = 1
+
+[[label]]
+label = "Non-current lease liabilities"
+language = "en"
+line = "lease_noncurrent"
+sign = 1
+
+[[label]]
+label = "Pasivos por arrendamiento no corrientes"
+language = "es"
+line = "lease_noncurrent"
+sign = 1
+
+[[label]]
+label = "Dettes locatives non courantes"
+language = "fr"
+line = "lease_noncurrent"
+sign = 1
+
+[[label]]
+label = "Langfristige Leasingverbindlichkeiten"
+language = "de"
+line = "lease_noncurrent"
+sign = 1
+
+[[label]]
+label = "Total liabilities"
+language = "en"
+line = "total_liabilities"
+sign = 1
+
+[[label]]
+label = "Total du passif"
+language = "fr"
+line = "total_liabilities"
+sign = 1
+
+[[label]]
+label = "Summe Schulden"
+language = "de"
+line = "total_liabilities"
+sign = 1
+
+[[label]]
+label = "Equity attributable to owners of the parent"
+language = "en"
+line = "equity_attrib"
+sign = 1
+
+[[label]]
+label = "Patrimonio neto atribuido a la sociedad dominante"
+language = "es"
+line = "equity_attrib"
+sign = 1
+
+[[label]]
+label = "Capitaux propres part du groupe"
+language = "fr"
+line = "equity_attrib"
+sign = 1
+
+[[label]]
+label = "Eigenkapital der Aktionäre der Muttergesellschaft"
+language = "de"
+line = "equity_attrib"
+sign = 1
+
+[[label]]
+label = "Total equity"
+language = "en"
+line = "total_equity"
+sign = 1
+
+[[label]]
+label = "Total patrimonio neto"
+language = "es"
+line = "total_equity"
+sign = 1
+
+[[label]]
+label = "Total des capitaux propres"
+language = "fr"
+line = "total_equity"
+sign = 1
+
+[[label]]
+label = "Summe Eigenkapital"
+language = "de"
+line = "total_equity"
+sign = 1
+
+[[label]]
+label = "Total equity and liabilities"
+language = "en"
+line = "total_liabilities_and_equity"
+sign = 1
+
+[[label]]
+label = "Total patrimonio neto y pasivo"
+language = "es"
+line = "total_liabilities_and_equity"
+sign = 1
+
+[[label]]
+label = "Total du passif et des capitaux propres"
+language = "fr"
+line = "total_liabilities_and_equity"
+sign = 1
+
+[[label]]
+label = "Summe Eigenkapital und Schulden"
+language = "de"
+line = "total_liabilities_and_equity"
+sign = 1
+
+[[label]]
+label = "Net cash from operating activities"
+language = "en"
+line = "cfo"
+sign = 1
+
+[[label]]
+label = "Flujos de efectivo de las actividades de explotación"
+language = "es"
+line = "cfo"
+sign = 1
+
+[[label]]
+label = "Flux de trésorerie liés aux activités opérationnelles"
+language = "fr"
+line = "cfo"
+sign = 1
+
+[[label]]
+label = "Cashflow aus betrieblicher Tätigkeit"
+language = "de"
+line = "cfo"
+sign = 1
+
+[[label]]
+label = "Net cash used in investing activities"
+language = "en"
+line = "cfi"
+sign = 1
+
+[[label]]
+label = "Flujos de efectivo de las actividades de inversión"
+language = "es"
+line = "cfi"
+sign = 1
+
+[[label]]
+label = "Flux de trésorerie liés aux activités d'investissement"
+language = "fr"
+line = "cfi"
+sign = 1
+
+[[label]]
+label = "Cashflow aus Investitionstätigkeit"
+language = "de"
+line = "cfi"
+sign = 1
+
