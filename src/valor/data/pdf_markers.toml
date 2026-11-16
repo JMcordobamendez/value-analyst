@@ -12,18 +12,25 @@ single = ["parent company", "parent-only", "company only", "statutory", "holding
           "separate financial statements", "individual", "standalone",
           "non-consolidated", "non consolidated", "not consolidated", "unconsolidated",
           "company balance sheet", "company statement of", "company financial statements",
-          "company income statement"]
+          "company income statement",
+          "balance sheet of the company", "income statement of the company",
+          "statement of financial position of the company", "statement of cash flows of the company",
+          "statement of comprehensive income of the company", "statement of changes in equity of the company"]
 
 [es]
 consolidated = ["consolidado", "consolidada", "consolidados", "consolidadas",
                 "estados financieros del grupo", "cuentas anuales del grupo"]
 single = ["individual", "individuales", "sociedad dominante", "sociedad matriz", "matriz", "separado",
-          "no consolidado", "no consolidada", "no consolidados", "no consolidadas"]
+          "no consolidado", "no consolidada", "no consolidados", "no consolidadas",
+          "balance de la sociedad", "cuenta de perdidas y ganancias de la sociedad",
+          "estado de flujos de efectivo de la sociedad", "estado de situacion financiera de la sociedad"]
 
 [fr]
 consolidated = ["consolidé", "consolidée", "consolidés", "consolidées"]
 single = ["société mère", "comptes sociaux", "individuel", "individuels", "social",
-          "non consolidé", "non consolidée", "non consolidés", "non consolidées"]
+          "non consolidé", "non consolidée", "non consolidés", "non consolidées",
+          "bilan de la société", "compte de résultat de la société",
+          "tableau des flux de trésorerie de la société"]
 
 [de]
 consolidated = ["konzern", "konzernabschluss", "konzernbilanz", "konsolidiert", "konzernabschlusses"]

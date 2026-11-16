@@ -264,6 +264,15 @@ INTERIM = dict(kind="interim", months=6, period_start="2025-01-01", period_end="
                comparative={"period_start": "2024-01-01", "period_end": "2024-06-30"})
 
 
+def render(tmp_path, items):
+    path = tmp_path / "drawn.pdf"
+    c = canvas.Canvas(str(path), pagesize=A4)
+    _draw_text(c, items, invisible=False)
+    c.showPage()
+    c.save()
+    return path
+
+
 def drawn(tmp_path, title, heads, xs, rows, size=10):
     """A page drawn item by item: ``heads`` over the columns at ``xs``, ``rows`` of (label, cells)."""
     items = [_Item(50, 800, title, 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
@@ -272,12 +281,7 @@ def drawn(tmp_path, title, heads, xs, rows, size=10):
         y = 725 - 16 * n
         items.append(_Item(50, y, label, 10, "l"))
         items += [_Item(x, y, c, size, "r") for c, x in zip(cells, xs, strict=True)]
-    path = tmp_path / "drawn.pdf"
-    c = canvas.Canvas(str(path), pagesize=A4)
-    _draw_text(c, items, invisible=False)
-    c.showPage()
-    c.save()
-    return path
+    return render(tmp_path, items)
 
 
 def on_drawn(tmp_path, pdf, label, printed_text, column="current", statement="income", fiscal=2024,
@@ -447,3 +451,154 @@ def test_a_page_out_of_range_is_a_failing_verdict_not_an_exception(tmp_path):
         False, "page_out_of_range")
     verdict = checks.text_lookup(pdf, header, far)
     assert (verdict.ok, verdict.check, verdict.why) == (False, "0", "page_out_of_range")
+
+
+# ---------------------------------------------------------------------------- fix round 2
+
+
+@pytest.mark.parametrize("row_label, cited", [
+    ("Trade receivables 3 months overdue", "Trade receivables"),
+    ("Revenue 2025 forecast", "Revenue"),
+    ("Cash and cash equivalents 1 January 2024", "Cash and cash equivalents"),
+])
+def test_a_number_inside_a_row_label_does_not_cut_it_short(tmp_path, row_label, cited):
+    pdf = make_pdf(tmp_path / "l.pdf", [Page("Consolidated notes", ((row_label, 100, 90),),
+                                             years=(2024, 2023))])
+    verdict = on_drawn(tmp_path, pdf, cited, "100")
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:label_not_on_page")
+    if not row_label[-1].isdigit():  # a label ending in a number reads as a figure: a known limit
+        assert on_drawn(tmp_path, pdf, row_label, "100").ok
+
+
+def test_a_note_column_before_the_figures_is_not_part_of_the_label(tmp_path):
+    rows = (("Revenue 3", 1200, 1150),)
+    pdf = make_pdf(tmp_path / "r.pdf", [Page("Consolidated income statement", rows, years=(2024, 2023))])
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").ok
+
+
+COMPANY_TITLES = [
+    "Company balance sheet", "Company statement of financial position",
+    "Notes to the Company financial statements", "Company income statement",
+    "Statement of financial position of the Company", "Balance sheet of the Company",
+    "Income statement of the company", "Statement of cash flows of the company",
+]
+
+
+@pytest.mark.parametrize("title", COMPANY_TITLES)
+def test_a_company_title_between_the_statement_and_a_deep_note_stops_the_inheritance(tmp_path, title):
+    pages = _notes("Consolidated income statement", title, "Note 3 Investments in subsidiaries")
+    pdf, header, cands = build(tmp_path, pages)
+    deep = dataclasses.replace(pick(cands, "Revenue"), page=4)
+    verdict = checks.consolidated(pdf, header, deep)
+    assert (verdict.ok, verdict.why) == (False, "not_consolidated")
+
+
+@pytest.mark.parametrize("title, note", [
+    ("Statement of financial position of the Company", "Group financial statements"),
+    ("Balance sheet of the Company", "Acme Group plc"),
+])
+def test_a_title_of_the_company_beats_a_group_word_on_the_page(tmp_path, title, note):
+    pages = acme_pages(2024)
+    pages[1] = dataclasses.replace(pages[1], title=title, note=note)
+    pdf, header, cands = build(tmp_path, pages)
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+@pytest.mark.parametrize("language, title", [
+    ("fr", "Bilan non-consolidé"), ("es", "Balance no-consolidado"), ("de", "Bilanz nicht-konsolidiert"),
+    ("en", "Not-consolidated balance sheet"), ("en", "Non\u2014consolidated balance sheet"),
+    ("en", "Non\u2013consolidated balance sheet"), ("en", "NON-CONSOLIDATED BALANCE SHEET"),
+])
+def test_a_hyphen_or_a_dash_inside_a_negation_is_a_space(tmp_path, language, title):
+    pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, title), language=language)
+    assert checks.consolidated(pdf, header, pick(cands, "Revenue")).why == "not_consolidated"
+
+
+@pytest.mark.parametrize("language, title", [
+    ("es", "Balance del Grupo Acme"), ("fr", "Bilan du groupe Acme"), ("it", "Bilancio del gruppo Acme"),
+])
+def test_a_bare_group_in_any_language_is_no_consolidated_marker(tmp_path, language, title):
+    pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, title), language=language)
+    verdict = checks.consolidated(pdf, header, pick(cands, "Revenue"))
+    assert (verdict.ok, verdict.why, verdict.detail["marker"]) == (False, "not_consolidated", None)
+
+
+def test_a_heading_repeating_one_year_gives_no_column_even_with_a_good_heading_above(tmp_path):
+    items = [_Item(50, 800, "Consolidated income statement", 12, "l", True)]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in ((430, "2024"), (530, "2023"))]
+    items += [_Item(x, 745, h, 10, "r", True) for x, h in ((430, "2024"), (530, "2024"))]
+    items += [_Item(50, 725, "Revenue", 10, "l"), _Item(430, 725, "1,200", 10, "r"),
+              _Item(530, 725, "1,150", 10, "r"), _Item(50, 600, NOTE, 8, "l")]
+    verdict = on_drawn(tmp_path, render(tmp_path, items), "Revenue", "1,200")
+    assert verdict.why == "text_lookup:column_unknown"
+
+
+def test_one_word_holding_both_years_gives_no_column(tmp_path):
+    items = [_Item(50, 800, "Consolidated income statement", 12, "l", True),
+             _Item(430, 770, "2024/2023", 10, "r", True),
+             _Item(50, 725, "Revenue", 10, "l"), _Item(430, 725, "1,200", 10, "r"),
+             _Item(530, 725, "1,150", 10, "r"), _Item(50, 600, NOTE, 8, "l")]
+    verdict = on_drawn(tmp_path, render(tmp_path, items), "Revenue", "1,200")
+    assert verdict.why == "text_lookup:column_unknown"
+
+
+def test_a_third_year_that_is_not_the_reports_still_makes_the_heading_ambiguous(tmp_path):
+    pdf = drawn(tmp_path, "Consolidated income statement", ["2024", "2023", "2022"], (400, 422, 444),
+                [("Revenue", ["12", "11", "10"])], size=7)
+    for cell, column in (("10", "comparative"), ("11", "comparative"), ("12", "current")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cell, column=column)
+        assert verdict.why == "text_lookup:column_unknown", cell
+
+
+def _with_note_column(tmp_path, at, cell="3"):
+    items = [_Item(50, 800, "Consolidated income statement", 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in ((430, "2024"), (530, "2023"))]
+    items += [_Item(50, 725, "Revenue", 10, "l"), _Item(at, 725, cell, 10, "r"),
+              _Item(430, 725, "1,200", 10, "r"), _Item(530, 725, "1,150", 10, "r")]
+    return render(tmp_path, items)
+
+
+def test_a_note_reference_a_hundred_points_left_is_not_in_the_column(tmp_path):
+    verdict = on_drawn(tmp_path, _with_note_column(tmp_path, 330), "Revenue", "3")
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:value_in_other_column")
+
+
+def test_a_figure_a_little_left_of_the_edge_is_still_in_the_column(tmp_path):
+    items = [_Item(50, 800, "Consolidated income statement", 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in ((430, "2024"), (530, "2023"))]
+    items += [_Item(50, 725, "Revenue", 10, "l"), _Item(410, 725, "12", 10, "r")]
+    assert on_drawn(tmp_path, render(tmp_path, items), "Revenue", "12").ok
+
+
+@pytest.mark.parametrize("filler, why", [(23, None), (24, "text_lookup:column_unknown")])
+def test_the_year_heading_is_looked_for_25_rows_up(tmp_path, filler, why):
+    rows = tuple((f"Line {i}", i, i) for i in range(1, filler + 1)) + (("Revenue", 1200, 1150),)
+    pdf = make_pdf(tmp_path / "f.pdf", [Page("Consolidated income statement", rows, years=(2024, 2023))])
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").why == why
+
+
+def test_a_figure_halfway_between_two_columns_belongs_to_neither(tmp_path):
+    items = [_Item(50, 800, "Consolidated income statement", 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in ((430, "2024"), (470, "2023"))]
+    items += [_Item(50, 725, "Revenue", 10, "l"), _Item(450, 725, "12", 10, "r")]
+    pdf = render(tmp_path, items)
+    for column in ("current", "comparative"):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", "12", column=column)
+        assert verdict.why == "text_lookup:value_in_other_column", column
+
+
+def test_a_repeated_label_under_a_heading_of_unreadable_columns_is_ambiguous(tmp_path):
+    ov = dict(period_start="2024-02-01", period_end="2025-01-31",
+              comparative={"period_start": "2023-02-01", "period_end": "2024-01-31"})
+    items = [_Item(50, 800, "Consolidated income statement", 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in ((430, "31/01/2025"), (530, "31/01/2024"))]
+    items += [_Item(50, 725, "Revenue", 10, "l"), _Item(430, 725, "1,200", 10, "r"),
+              _Item(530, 725, "1,150", 10, "r")]
+    items += [_Item(x, 600, h, 10, "r", True) for x, h in ((330, "31/01/2025"), (430, "31/01/2024"),
+                                                          (530, "31/01/2023"))]
+    items += [_Item(50, 584, "Revenue", 10, "l")]
+    items += [_Item(x, 584, c, 10, "r") for x, c in ((330, "700"), (430, "650"), (530, "600"))]
+    pdf = render(tmp_path, items)
+    for cited in ("1,200", "700"):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, **ov)
+        assert verdict.why == "text_lookup:label_ambiguous", cited

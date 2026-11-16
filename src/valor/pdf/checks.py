@@ -30,10 +30,14 @@ class Verdict:
     detail: dict  # compared like the other fields; a Verdict is therefore not hashable
 
 
+HYPHENS = re.compile("[-\u2010-\u2015\u2212\u00ad]+")  # a hyphen or a dash is a space: "non-consolidated"
+
+
 def _fold(value: str) -> str:
-    """Case and accents gone, so ``Consolidé`` and ``CONSOLIDE`` are one word."""
+    """Case, accents and hyphens gone: ``Consolidé`` is ``CONSOLIDE``, ``Non-consolidated`` two words."""
     decomposed = unicodedata.normalize("NFKD", normalise_for_match(value))
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", HYPHENS.sub(" ", plain)).strip()
 
 
 def _markers(language: str) -> tuple[list[re.Pattern], list[re.Pattern]]:
@@ -107,14 +111,14 @@ def _years(word: str) -> list[int]:
 
 
 def _column_edges(rows: list, at: int, header: ReportHeader) -> dict[str, float] | None:
-    """The right edges of the two year headings above row ``at``. The nearest row with two accepted
-    years in two different words is the heading; a row whose years are more than two, or repeated, is
+    """The right edges of the two year headings above row ``at``. The nearest row with two years in
+    two different words is the heading; a row whose years are more than two, or repeated, is
     ambiguous (a quarter beside a half-year, three dates) and gives no column at all."""
     current = {header.fiscal_year, header.period_end.year}
     comparative = {header.fiscal_year - 1, header.period_end.year - 1, header.comparative_end.year}
     for row in reversed(rows[max(0, at - HEADER_SEARCH_ROWS):at]):
-        found = [(year, word) for word in row.words for year in _years(word.text)
-                 if year in current | comparative]
+        # every year of the heading counts, accepted or not: a third year is a third column
+        found = [(year, word) for word in row.words for year in _years(word.text)]
         if len(found) < 2:
             continue
         if len(found) > 2:
@@ -128,17 +132,27 @@ def _column_edges(rows: list, at: int, header: ReportHeader) -> dict[str, float]
     return None
 
 
+DASHES = {"\u2014", "\u2013", "-", "\u2212"}
+
+
 def _label_of(row, header: ReportHeader) -> str:
-    """The words of the row before its first figure."""
+    """The words of the row less the trailing run of figures and dashes: a number inside a label
+    (``Trade receivables 3 months overdue``) stays in it."""
     figures = _row_figures(row, header)
-    words = [w for w in row.words if not figures or w.x0 < figures[0].x0]
+
+    def tail(word) -> bool:
+        return any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures) or word.text in DASHES
+
+    words = list(row.words)
+    while words and tail(words[-1]):
+        words.pop()
     return " ".join(w.text for w in words)
 
 
 def _label_rows(rows: list, label: str, header: ReportHeader) -> list[int]:
-    """Indices of the rows whose figures belong to ``label``: the words before the row's first figure
-    (less a trailing note reference) are the label, or the row before (which has no figure) and this one
-    together are it (a label wrapped onto two rows)."""
+    """Indices of the rows whose figures belong to ``label``: the words of the row less its trailing
+    figures (and a trailing note reference) are the label, or the row before (which has no figure) and
+    this one together are it (a label wrapped onto two rows)."""
     want = labels.normalise(label)
 
     def is_label(value: str) -> bool:
@@ -202,6 +216,8 @@ def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
     def same(figure) -> bool:
         return printed.normalise(figure.text, thousands=header.thousands) == want
 
+    if unknown is not None:  # another row of the label has columns that cannot be read
+        return refuse("label_ambiguous", rows=[rows[i].text for i in indices], column=candidate.column)
     shown = {printed.normalise(f.text, thousands=header.thousands) for _, f in in_column}
     if len({i for i, _ in in_column}) > 1 and len(shown) > 1:
         return refuse("label_ambiguous", rows=[rows[i].text for i in indices], column=candidate.column)

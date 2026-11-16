@@ -19483,3 +19483,94 @@ old = '''    if own == "no_layer":'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a cited page with no text layer is refused as not consolidated, not as having no layer"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    while words and tail(words[-1]):'''
+new = '''    while words and figures and words[-1].x0 >= figures[0].x0:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row label is cut at its first figure again, so a longer label passes as the cited one"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''          "company balance sheet", "company statement of", "company financial statements",
+          "company income statement",
+'''
+new = ''''''
+tests = ["tests/test_pdf_check0.py"]
+note = "the UK company-only title phrases are no longer parent markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        found = [(year, word) for word in row.words for year in _years(word.text)]'''
+new = '''        found = [(year, word) for word in row.words for year in _years(word.text)
+                 if year in current | comparative]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "only the accepted years count in a heading: a third year goes unseen"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if unknown is not None:  # another row of the label has columns that cannot be read'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a repeated label with a row of unreadable columns passes on the other row"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    return re.sub(r"\s+", " ", HYPHENS.sub(" ", plain)).strip()'''
+new = '''    return re.sub(r"\s+", " ", plain).strip()'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a hyphen or a dash inside a negation is not a space"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if first == second or one is two:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a heading whose two years are one year or one word is read as a heading"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_TOLERANCE_PT = 24 '''
+new = '''COLUMN_TOLERANCE_PT = 200 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column tolerance is far wider than a column"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_TOLERANCE_PT = 24 '''
+new = '''COLUMN_TOLERANCE_PT = 10 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column tolerance is narrower than the figures' own misalignment"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''HEADER_SEARCH_ROWS = 25 '''
+new = '''HEADER_SEARCH_ROWS = 24 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the year heading is looked for one row too few"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''HEADER_SEARCH_ROWS = 25 '''
+new = '''HEADER_SEARCH_ROWS = 26 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the year heading is looked for one row too many"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = ''' and near < abs(figure.x1 - away):'''
+new = ''' and near <= abs(figure.x1 - away):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a figure halfway between two columns is taken for the cited one"
