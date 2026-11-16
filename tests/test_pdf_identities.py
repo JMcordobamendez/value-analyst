@@ -616,9 +616,12 @@ stored = "positive"
 
 
 def code_of(text) -> str:
-    with pytest.raises(PdfChecksError) as caught:
+    try:
         load_checks(CHART, text=text)
-    return caught.value.code
+    except Exception as exc:  # anything but the coded error is an assertion failure
+        assert isinstance(exc, PdfChecksError), repr(exc)
+        return exc.code
+    pytest.fail("the file was accepted")
 
 
 def test_the_checks_file_loads_and_its_shipped_version_validates():
@@ -735,3 +738,103 @@ def test_the_checks_file_is_refused_when_empty_malformed_or_oddly_shaped():
                    ) == "pdf_checks_missing"
     assert code_of(GOOD + "\n[[sign\n") == "pdf_checks_syntax"
     assert code_of(GOOD.replace("[[sign]]", "[sign]")) == "pdf_checks_missing"
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 3
+
+
+def balance_face(note_first=False, note=("1233.6", M / 10)):
+    cash = rd("cash", mm(700), table="ba", role="part")
+    ppe = rd("ppe_net", mm(534), table="ba", role="part")
+    face = rd("total_assets", mm(1234), table="ba", role="total")
+    tle = rd("total_liabilities_and_equity", mm(1237))
+    extra = rd("total_assets", mm(note[0]), unit=note[1], statement="notes")
+    return ([cash, ppe, extra, face, tle] if note_first else [cash, ppe, face, extra, tle]), face, extra
+
+
+def test_a_failing_identity_fails_every_reading_of_its_lines_not_only_the_one_it_took():
+    for first in (False, True):
+        rows, face, note = balance_face(first)
+        cov = run(rows)
+        assert [f.check_id for f in cov.failed] == ["bs_balance"]
+        v = verdicts(rows, cov)
+        assert v[face.candidate.id].why == "identity" and v[note.candidate.id].why == "identity"
+    # without the note the face fails alone, as before
+    rows = [r for r in rows if r is not note]
+    assert verdicts(rows, run(rows))[face.candidate.id].why == "identity"
+
+
+def test_two_equal_readings_fail_together_in_either_order():
+    for first in (False, True):
+        rows, face, note = balance_face(first, note=("1234", M))
+        v = verdicts(rows, run(rows))
+        assert v[face.candidate.id].why == v[note.candidate.id].why == "identity"
+
+
+def test_a_failing_tie_fails_every_face_reading():
+    # the gap that fails a tie also makes the readings of the line conflict, which fails them all (so the
+    # tie needs no list of its own)
+    faces = [rd("da_total", mm(90), statement="cash_flow"), rd("da_total", mm(90), statement="income")]
+    rows = note_table() + faces
+    v = verdicts(rows, run(rows))
+    assert all(v[r.candidate.id].why == "identity" for r in faces)
+
+
+def test_agreement_is_judged_between_every_two_readings_whatever_the_order():
+    a, b = rd("total_assets", mm(1234)), rd("total_assets", mm(1235), statement="notes")
+    between = rd("total_assets", mm("1234.5"), unit=M / 10, statement="notes")
+    for rows in ([between, a, b], [a, between, b], [a, b, between]):
+        assert not identities._agree(rows)
+
+
+def test_one_reading_that_sits_between_two_that_disagree_does_not_make_them_agree():
+    a, b = rd("total_assets", mm(1234)), rd("total_assets", mm(1235), statement="notes")
+    between = rd("total_assets", mm("1234.5"), unit=M / 10, statement="notes")
+    tle = rd("total_liabilities_and_equity", mm(1234))
+    assert not identities._agree([a, b, between])
+    cov = run([a, b, between, tle])
+    assert [f.check_id for f in cov.failed] == ["conflict:total_assets"]
+    assert [f.check_id for f in run([a, b, tle]).failed] == ["conflict:total_assets"]
+
+
+def test_half_a_unit_of_the_coarser_reading_is_the_boundary_of_agreement():
+    agree = identities._agree
+    coarse = rd("revenue", mm(1234))
+    assert agree([coarse, rd("revenue", mm("1234.5"), unit=M / 10)])        # on the boundary
+    assert not agree([coarse, rd("revenue", mm("1234.7"), unit=M / 10)])    # a unit would let it in
+    assert agree([rd("revenue", Decimal(10**9), unit=Decimal(10**9)), rd("revenue", mm(1500))])
+    assert not agree([rd("revenue", Decimal(10**9), unit=Decimal(10**9)), rd("revenue", mm(1501))])
+    assert not agree([rd("revenue", mm(1234)), rd("revenue", mm(1236))])
+    rows = [rd("total_assets", mm(1234)), rd("total_assets", mm("1234.7"), unit=M / 10, statement="notes"),
+            rd("total_liabilities_and_equity", mm(1234))]
+    assert [f.check_id for f in run(rows).failed] == ["conflict:total_assets"]
+
+
+def test_a_coarse_and_a_fine_reading_that_agree_take_the_fine_one():
+    big = Decimal(10**9)
+    rows = [rd("total_assets", big, unit=big), rd("total_assets", mm(1400), statement="notes"),
+            rd("total_liabilities_and_equity", mm(1400))]
+    assert run(rows).failed == [] and run(rows).covered["total_assets"] == ["bs_balance"]
+
+
+def test_a_relative_gap_above_the_loosest_shipped_one_is_refused():
+    for bad in ("0.06", "1", "50", "1e400"):
+        assert code_of(GOOD.replace('"0.01"', f'"{bad}"')) == "pdf_checks_number", bad
+        assert code_of(GOOD.replace('"0.05"', f'"{bad}"')) == "pdf_checks_number", bad
+    assert load_checks(CHART, text=GOOD.replace('"0.01"', '"0.05"')).eps[0].relative == Decimal("0.05")
+
+
+def test_the_check_ids_of_the_file_are_text_unique_and_nobodys_else():
+    assert code_of(GOOD.replace('id = "d"', 'id = "e"')) == "pdf_checks_duplicate"
+    for bad in ('id = 7', 'id = ""', 'id = "bs_balance"', 'id = "tie_official:da_total"',
+                'id = "table:x"', 'id = "tie:x"', 'id = "sign:x"', 'id = "conflict:x"',
+                'id = "table_shape"'):
+        assert code_of(GOOD.replace('id = "e"', bad)) == "pdf_checks_id", bad
+    assert code_of(GOOD.replace('id = "d"', 'id = "cf_cash_roll"')) == "pdf_checks_id"
+
+
+def test_an_empty_tie_list_is_refused():
+    text = GOOD.replace('[[tie]]\nline = "da_total"\nwhy = "w"\n', "").replace(
+        'version = "t"\n', 'version = "t"\ntie = []\n')
+    assert code_of(text) == "pdf_checks_missing"

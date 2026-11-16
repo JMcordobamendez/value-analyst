@@ -88,8 +88,8 @@ class Coverage:
 
 class PdfChecksError(ValueError):
     """``data/pdf_checks.toml`` is wrong; ``code`` is one of ``pdf_checks_missing``,
-    ``pdf_checks_syntax``, ``pdf_checks_unknown``, ``pdf_checks_line``, ``pdf_checks_number``,
-    ``pdf_checks_sign`` and ``pdf_checks_duplicate``."""
+    ``pdf_checks_syntax``, ``pdf_checks_id``, ``pdf_checks_unknown``, ``pdf_checks_line``,
+    ``pdf_checks_number``, ``pdf_checks_sign`` and ``pdf_checks_duplicate``."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(f"{code}: {message}")
@@ -143,14 +143,18 @@ def _entry(raw, where: str, keys: Sequence[str]) -> dict:
     return raw
 
 
+MAX_RELATIVE = Decimal("0.05")  # the loosest gap the file ships: a typo for 1 % must not pass anything
+
+
 def _number(raw: dict, where: str) -> Decimal:
     try:
         value = Decimal(raw["relative"]) if isinstance(raw["relative"], str) else None
     except ArithmeticError:
         value = None
-    if value is None or not value.is_finite() or value <= 0:
-        raise PdfChecksError("pdf_checks_number", f"{where}: 'relative' must be a positive decimal "
-                                                  f"in quotes, not {raw['relative']!r}")
+    if value is None or not value.is_finite() or value <= 0 or value > MAX_RELATIVE:
+        raise PdfChecksError("pdf_checks_number", f"{where}: 'relative' must be a decimal in quotes "
+                                                  f"above 0 and up to {MAX_RELATIVE}, not "
+                                                  f"{raw['relative']!r}")
     return value
 
 
@@ -158,6 +162,21 @@ def _lines(raw: dict, where: str, kind: str, ids: set[str]) -> None:
     for key in _LINE_KEYS[kind]:
         if raw[key] not in ids:
             raise PdfChecksError("pdf_checks_line", f"{where}: {raw[key]!r} is not a chart line")
+
+
+_RESERVED = ("table:", "tie:", "tie_official:", "sign:", "conflict:")
+
+
+def _check_ids(ids: Sequence) -> None:
+    """The ids of the cross-checks are check ids in the coverage: text, unique, and no other check's."""
+    taken = {i.id for i in integrity.identities(Mapping("", "", {}, {}))} | {"table_shape"}
+    for each in ids:
+        if not isinstance(each, str) or not each.strip():
+            raise PdfChecksError("pdf_checks_id", f"a check id must be a non-empty text, not {each!r}")
+        if each in taken or each.startswith(_RESERVED):
+            raise PdfChecksError("pdf_checks_id", f"the check id {each!r} is another check's")
+    if len(set(ids)) != len(ids):
+        raise PdfChecksError("pdf_checks_duplicate", "two cross-checks share an id")
 
 
 def load_checks(chart: Chart, *, text: str | None = None) -> Checks:
@@ -188,12 +207,13 @@ def load_checks(chart: Chart, *, text: str | None = None) -> Checks:
         _lines(raw, where, "eps", ids)
         eps.append(EpsCheck(raw["id"], raw["eps"], raw["profit"], raw["shares"], _number(raw, where),
                             raw["why"]))
-    if len({e.id for e in eps}) != len(eps):
-        raise PdfChecksError("pdf_checks_duplicate", "two eps checks share an id")
     raw = _entry(data["dividends"], "dividends", _DIVIDEND_KEYS)
     _lines(raw, "dividends", "dividends", ids)
+    _check_ids([e.id for e in eps] + [raw["id"]])
     dividends = DividendCheck(raw["id"], raw["paid"], raw["per_share"], raw["shares"],
                               _number(raw, "dividends"), raw["why"])
+    if not isinstance(data["tie"], list) or not data["tie"]:
+        raise PdfChecksError("pdf_checks_missing", "'tie' must be a non-empty list of tables")
     ties = []
     for i, raw in enumerate(data["tie"]):
         raw = _entry(raw, f"tie[{i}]", ("line", "why"))
@@ -256,9 +276,9 @@ class _Acc:
 
 
 def _agree(rows: Sequence[Reading]) -> bool:
-    """Readings of one line agree when each is within half a unit of its own last digit of the finest."""
-    finest = min(rows, key=lambda r: r.unit)
-    return all(abs(r.value - finest.value) <= r.unit * HALF for r in rows)
+    """Readings of one line agree when every two of them are within half a unit of the coarser reading."""
+    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])
 
 
 def _single(rows: Sequence[Reading]) -> Reading | None:
@@ -303,10 +323,12 @@ def _identity(identity: integrity.Identity, group: dict[str, list[Reading]],
         terms = identity.fallback_terms
     anchor = _single(group.get(identity.anchor, [])) if identity.anchor else None
     used: list[tuple[int, Reading]] = []
+    every: list[Reading] = []  # every reading of every term line: a failure names them all
     assumed: list[str] = []
     missing = False
     for sign, line, offset in terms:
         rows = group.get(line, []) if offset == 0 else _carried(line, anchor, previous)
+        every.extend(rows)
         if not rows and line in identity.optional:
             assumed.append(line)
             continue
@@ -326,7 +348,7 @@ def _identity(identity: integrity.Identity, group: dict[str, list[Reading]],
     if abs(total) <= tolerance:
         acc.cover(identity.id, rows, assumed)
     else:
-        acc.fail(identity.id, rows, "identity",
+        acc.fail(identity.id, every, "identity",
                  f"{identity.description}: off by {total} (tolerance {tolerance})")
 
 

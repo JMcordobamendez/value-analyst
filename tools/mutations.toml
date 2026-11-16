@@ -19538,16 +19538,19 @@ note = "two readings of one line that do not agree still give one figure"
 [[mutation]]
 task = "p6-8"
 file = "src/valor/pdf/identities.py"
-old = '''    return all(abs(r.value - finest.value) <= r.unit * HALF for r in rows)'''
-new = '''    return all(r.value == finest.value for r in rows)'''
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(a.value == b.value for i, a in enumerate(rows) for b in rows[i + 1:])'''
 tests = ["tests/test_pdf_identities.py"]
 note = "readings of one line agree only when they are equal"
 
 [[mutation]]
 task = "p6-8"
 file = "src/valor/pdf/identities.py"
-old = '''    return all(abs(r.value - finest.value) <= r.unit * HALF for r in rows)'''
-new = '''    return all(abs(r.value - finest.value) <= 10 * r.unit for r in rows)'''
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(abs(a.value - b.value) <= 10 * max(a.unit, b.unit)
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
 tests = ["tests/test_pdf_identities.py"]
 note = "readings of one line agree within ten units of the coarser"
 
@@ -19580,3 +19583,78 @@ stored = "positive"
 new = ''''''
 tests = ["tests/test_pdf_identities.py"]
 note = "borrowings stored negative are no longer a sign failure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit)
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings agree within a whole unit of the coarser, not half"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(abs(a.value - rows[0].value) <= max(a.unit, rows[0].unit) * HALF for a in rows)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings are compared with the first one only, not every two"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        acc.fail(identity.id, every, "identity",'''
+new = '''        acc.fail(identity.id, rows, "identity",'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a failing identity fails only the reading it took"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''value <= 0 or value > MAX_RELATIVE:'''
+new = '''value <= 0:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the relative gap of a cross-check has no upper bound"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    except tomllib.TOMLDecodeError as exc:'''
+new = '''    except ZeroDivisionError as exc:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a malformed checks file is not a coded error"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if not isinstance(each, str) or not each.strip():'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a check id that is not a text is accepted"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if each in taken or each.startswith(_RESERVED):'''
+new = '''        if each.startswith(_RESERVED):'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a check id equal to an identity id is accepted"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if len(set(ids)) != len(ids):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "two cross-checks may share an id"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if not isinstance(data["tie"], list) or not data["tie"]:'''
+new = '''    if not isinstance(data["tie"], list):'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an empty tie list is accepted"
