@@ -19913,3 +19913,103 @@ old = ''' and near < abs(figure.x1 - away):'''
 new = ''' and near <= abs(figure.x1 - away):'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a figure halfway between two columns is taken for the cited one"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if cited and balances(pair.second):'''
+new = '''    if cited:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a mismatch with a cited page passes without the restated statement adding up"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''"flag": Flag.RESTATED,
+                                         "used": "second",'''
+new = '''"flag": Flag.RESTATED,
+                                         "used": "first",'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the restatement uses the figure of the old report"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''        if later_report.currency_change_page is not None:'''
+new = '''        if True:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a change of currency passes without the cited page"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''outcomes.setdefault((line, end, a.months), []).append(("own", verdict))'''
+new = '''outcomes.setdefault((line, end, 12), []).append(("own", verdict))'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the half-year and the year of one close share a key"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''cited = all(r.candidate.restatement_page is not None for r in second)'''
+new = '''cited = any(r.candidate.restatement_page is not None for r in second)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement is cited when any of its readings cites it, not all"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if not (_agree(first) and _agree(second)):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "two readings of one line that disagree do not stop the pair"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''if a.kind == "interim" and second:'''
+new = '''if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "an interim pair that matches does not vouch for the newer report"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''(a.kind == "interim") == (b.kind == "interim")'''
+new = '''True'''
+tests = ["tests/test_pdf_check24.py"]
+note = "an interim is paired with a report of another kind"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''SCALE_BAND = Decimal("0.4")'''
+new = '''SCALE_BAND = Decimal("0.5")'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the band of a scale error is 50 % wide"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''YEAR_GAP_DAYS = 10 '''
+new = '''YEAR_GAP_DAYS = 0 '''
+tests = ["tests/test_pdf_check24.py"]
+note = "a year is the next one only on the same day"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if later_report.scale_note_page is not None:
+        return None'''
+new = '''    if later_report.scale_note_page is None:
+        return None'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the scale note of the report does not excuse a jump"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''if earlier_months != months or abs('''
+new = '''if abs('''
+tests = ["tests/test_pdf_check24.py"]
+note = "periods of different lengths are compared"
