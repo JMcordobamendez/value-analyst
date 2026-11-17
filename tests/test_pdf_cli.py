@@ -275,11 +275,13 @@ def test_a_report_with_no_url_gets_a_document_url_of_its_own_and_does_not_crash_
     store = store_of(tmp_path)
     [doc] = store.documents(COMPANY)
     assert doc.url == f"pdf:{rid}" and store.pdf_reports(COMPANY)[0].url == doc.url
+    assert doc.detail["url"] is None
     [entry] = runfile.document_entries([doc])
     assert entry["id"] == rid and entry["text_sha256"]
 
 
-def test_a_scanned_report_imports_but_every_candidate_is_quarantined_no_text_layer(capsys, tmp_path):
+def test_a_scanned_report_imports_but_every_candidate_is_quarantined_its_pages_unreadable(
+        capsys, tmp_path):
     statements = acme_statements(2024)
     pages = [Page("Acme Holdings annual report", (), years=None, note="Annual report and accounts.")]
     for statement, pdf_page in ACME_PDF_PAGES.items():
@@ -287,9 +289,9 @@ def test_a_scanned_report_imports_but_every_candidate_is_quarantined_no_text_lay
         pages.append(Page(ACME_TITLES[statement], rows, footer=str(pdf_page - 1), years=(2024, 2023),
                           text_layer=False))
     out = imported(capsys, tmp_path, 2024, pages=pages)
-    mapped = out["report"]["candidates"] - 2 * len(UNMAPPED)
-    assert sum(q["check"] == "text_lookup" for q in out["quarantine"]) == mapped
-    assert all("no_text_layer" in q["why"] for q in out["quarantine"] if q["check"] == "text_lookup")
+    assert {q["check"] for q in out["quarantine"]} == {"page"}  # before the labels are even looked up
+    assert len(out["quarantine"]) == out["report"]["candidates"]
+    assert all("cannot be read" in q["why"] for q in out["quarantine"])
     assert out["read"] == 0
     assert [f for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF) if f.value is not None] == []
 
@@ -304,6 +306,103 @@ def test_a_candidate_from_a_page_never_rasterised_is_noted_but_not_blocked(capsy
     noted = [n for n in out["notes"] if n.startswith("page_not_rasterised")]
     assert len(noted) == 1 and "PDF page 4" in noted[0]
     assert out["years"]["2024"] == {"pdf_single": 24}  # read all the same
+
+
+def test_a_statement_page_with_no_text_layer_is_a_page_discrepancy(capsys, tmp_path):
+    """Its printed number cannot be read, so the page the header gives is not verified: its candidates are
+    refused (``page``), even one read on another page whose heading says consolidated (check 0b)."""
+    statements = acme_statements(2024)
+    pages = [Page("Acme Holdings annual report", (), years=None, note="Annual report and accounts.")]
+    for statement, pdf_page in ACME_PDF_PAGES.items():
+        rows = tuple((ln.label, ln.current, ln.comparative) for ln in statements[statement])
+        pages.append(Page(ACME_TITLES[statement], rows, footer=str(pdf_page - 1), years=(2024, 2023),
+                          text_layer=statement != "income"))
+    out = imported(capsys, tmp_path, 2024, pages=pages)
+    income = 2 * len(statements["income"])
+    refused = [q for q in out["quarantine"] if q["check"] == "page"]
+    assert len(refused) == income
+    assert all("cannot be read" in q["why"] and "PDF page 2" in q["why"] for q in refused)
+    lines = {f.line_item for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF) if f.value is not None}
+    assert "revenue" not in lines and "total_assets" in lines
+
+
+def test_the_page_check_refuses_a_page_with_no_text_layer(tmp_path):
+    from valor.pdf.candidates import load
+    statements = acme_statements(2024)
+    pages = [Page("Acme Holdings annual report", (), years=None, note="Annual report and accounts.")]
+    for statement, pdf_page in ACME_PDF_PAGES.items():
+        rows = tuple((ln.label, ln.current, ln.comparative) for ln in statements[statement])
+        pages.append(Page(ACME_TITLES[statement], rows, footer=str(pdf_page - 1), years=(2024, 2023),
+                          text_layer=statement != "balance"))
+    header = load(report(tmp_path, 2024, pages=pages)).report
+    wrong = importer.page_mismatches(tmp_path / "reports" / "acme-2024.pdf", header)
+    assert set(wrong) == {"balance"} and "cannot be read" in wrong["balance"]
+
+
+def test_an_issuer_of_great_britain_is_one_of_the_esef_register(capsys, tmp_path):
+    """filings.xbrl.org holds the British reports too (the ESEF client reads them): a PDF-only company
+    of a GB issuer would be a second company beside the one a later fetch stores."""
+    path = report(tmp_path, 2024, company={"isin": "GB0000000017", "country": "GB"})
+    code, err = run(capsys, tmp_path, "pdf-import", "GB0000000017", str(path))
+    assert (code, err.get("error")) == (1, "esef_not_fetched")
+    path = report(tmp_path, 2024, name="acme-2024-us", company={"isin": "GB0000000017", "country": "US"})
+    code, err = run(capsys, tmp_path, "pdf-import", "GB0000000017", str(path))
+    assert (code, err.get("error")) == (1, "esef_not_fetched")  # by its ISIN as well
+
+
+def test_a_fetch_is_refused_while_a_pdf_only_company_holds_the_isin(capsys, tmp_path, esef_env):
+    path = report(tmp_path, 2021, company={"isin": ESEF_ISIN, "country": "ES"})
+    code, out = run(capsys, tmp_path, "pdf-import", ESEF_ISIN, str(path), "--no-esef", **esef_env)
+    assert code == 0 and out["company_id"] == f"pdf:{ESEF_ISIN}"
+    for ref in (ESEF_ISIN, LEI):  # by its ISIN, and by its LEI (GLEIF links the ISIN to it)
+        code, err = run(capsys, tmp_path, "fetch", ref, "--years", "3", **esef_env)
+        assert (code, err.get("error")) == (1, "pdf_company_exists"), ref
+        assert f"pdf:{ESEF_ISIN}" in err["message"] and "pdf-import" in err["message"]
+    store = store_of(tmp_path)
+    assert store.company(f"lei:{LEI}") is None  # nothing merged, nothing moved
+    assert len(store.pdf_reports(f"pdf:{ESEF_ISIN}")) == 1
+    assert "pdf_company_exists" in CONTRACT["commands"]["fetch"]["errors"]
+
+
+def test_two_reports_with_the_same_url_keep_their_documents_and_their_citations(capsys, tmp_path):
+    """An investor-relations address reused for every year's report: the document of each report is
+    its own (``pdf:<sha256>``), the address kept beside it."""
+    url = "https://ir.example.com/annual-report.pdf"
+    older = imported(capsys, tmp_path, 2023, url=url)
+    newer = imported(capsys, tmp_path, 2024, ref=COMPANY, url=url)
+    store = store_of(tmp_path)
+    docs = {d.url: d for d in store.documents(COMPANY)}
+    rids = (older["report"]["report_id"], newer["report"]["report_id"])
+    assert set(docs) == {f"pdf:{rid}" for rid in rids}
+    assert all(d.detail["url"] == url for d in docs.values())
+    entries = {e["id"]: e for e in runfile.document_entries(docs.values())}
+    assert set(entries) == set(rids) and all(e["text_sha256"] for e in entries.values())
+    for rid, year in zip(rids, (2023, 2024), strict=True):
+        source = citations.Source(rid, "pdf_report", entries[rid]["text_path"], entries[rid]["text_sha256"])
+        [page] = citations._pages(citations.load_text(source), "p. 2")
+        assert str(year) in page and str(year + 1) not in page
+    # the same PDF is not imported for a second company: its document is the first company's
+    code, err = run(capsys, tmp_path, "pdf-import", "CH0000000023",
+                    str(_same_pdf_for(tmp_path, "acme-2024", {"isin": "CH0000000023", "ticker": "ACME2"})))
+    assert (code, err.get("error")) == (1, "report_of_another_company")
+    assert store_of(tmp_path).documents(COMPANY)[0].company_id == COMPANY
+
+
+def _same_pdf_for(tmp_path, name, company) -> Path:
+    data = json.loads((tmp_path / "reports" / f"{name}.json").read_text(encoding="utf-8"))
+    data["company"].update(company)
+    path = tmp_path / "reports" / f"{name}-other.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_a_stored_copy_that_is_not_its_report_is_refused_by_the_recheck(capsys, tmp_path):
+    out = imported(capsys, tmp_path, 2024)
+    copy = tmp_path / "data" / "documents" / "pdf" / f"{out['report']['report_id']}.pdf"
+    copy.write_bytes((tmp_path / "reports" / "acme-2024.pdf").read_bytes() + b"\n% changed\n")
+    code, err = run(capsys, tmp_path, "pdf-recheck", COMPANY)
+    assert (code, err.get("error")) == (1, "pdf_hash_differs")
+    assert out["report"]["report_id"] in err["message"]
 
 
 # ---- recheck, overrides and versions -------------------------------------------------------------
@@ -543,8 +642,24 @@ def test_two_refused_derived_figures_of_an_annual_and_an_interim_period_ending_t
                                                                           interim=True)) == 4
 
 
-def test_two_figures_that_still_share_a_key_are_both_left_out_and_said(tmp_path):
+def test_two_refused_figures_of_no_report_are_both_kept_and_neither_reads_as_zero(tmp_path):
+    """A line left out would read as not tagged, an assumed zero: both are kept, apart by a document of
+    their own kind, and both stay a gap."""
+    from valor.calc import Grid
     facts = [_refused(False), _refused(True)]  # no figure of either period was read in a report
     out, notes = importer._distinct(facts)
-    assert out == [] and len(notes) == 2 and all("not stored" in n for n in notes)
+    assert notes == [] and len(out) == 2
+    assert {Flag.INTERIM in f.flags: f.document for f in out} == {False: "refused:annual",
+                                                                    True: "refused:interim"}
+    assert all(f.value is None and f.reason == "component_unmapped" for f in out)
     assert importer._distinct([_refused(False)]) == ([_refused(False)], [])
+    store = Store(tmp_path / "s.sqlite")
+    from valor.store import Company
+    store.upsert_company(Company(COMPANY, "Acme"))
+    store.replace_facts(COMPANY, Source.PDF, out)
+    annual = store.facts(COMPANY, source=Source.PDF)
+    assert len(annual) + len(store.facts(COMPANY, source=Source.PDF, interim=True)) == 2
+    read = replace(_refused(False), line_item="total_assets", value=Decimal(1), status=Status.PDF_SINGLE,
+                   reason=None, document="r2")  # the year has figures
+    assert Grid([*annual, read], chart=CHART).opt("total_liabilities", 2024).value is None
+    assert Grid([read], chart=CHART).opt("total_liabilities", 2024).value == 0  # what leaving it out reads

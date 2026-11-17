@@ -20680,7 +20680,57 @@ note = "PDF figures assembled by an older label table are analysed as if they we
 [[mutation]]
 task = "p6-15"
 file = "src/valor/pdf/importer.py"
-old = '''        if count[_store_key(f)] > 1 and f.value is None and f.document is None:'''
+old = '''        out.append(replace(f, document=", ".join(sorted(reports))) if reports else f)'''
+new = '''        out.append(f)'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a refused derived figure sharing a fact_key does not name the reports its period was read in"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''            if not pdf_text.has_text_layer(pdf, pages.pdf_page):
+                out[name] = ('''
+new = '''            if not pdf_text.has_text_layer(pdf, pages.pdf_page):
+                continue
+                out[name] = ('''
+tests = ["tests/test_pdf_cli.py"]
+note = "a statement page with no text layer is left unverified and its candidates are read"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''    _no_pdf_company(ctx, gleif, lei, isin)
+    fetcher = _open_fetcher(ctx)'''
+new = '''    fetcher = _open_fetcher(ctx)'''
+tests = ["tests/test_pdf_cli.py"]
+note = "an ESEF fetch stores a second company beside the PDF-only company of the same issuer"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''    url = f"pdf:{digest}"  # the primary key'''
+new = '''    url = header.url or f"pdf:{digest}"  # the primary key'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a report whose address another year reuses rewrites that year's document"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''    out = [replace(f, document=f"refused:{'interim' if Flag.INTERIM in f.flags else 'annual'}")
+           if i in moved and again[_store_key(f)] > 1 else f for i, f in enumerate(out)]
+    last = Counter(_store_key(f) for f in out)
+    if any(n > 1 for n in last.values()):
+        twice = sorted(k for k, n in last.items() if n > 1)
+        raise ValueError(f"the assembly gave two figures on one fact_key: {twice}")
+    return out, []'''
+new = '''    return [f for f in out if again[_store_key(f)] == 1], []'''
+tests = ["tests/test_pdf_cli.py"]
+note = "two refused figures that still share a fact_key are left out, and read as an assumed zero"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        if sha256_file(copy) != row.report_id:'''
 new = '''        if False:'''
 tests = ["tests/test_pdf_cli.py"]
-note = "two refused derived figures of an annual and an interim period ending together are both dropped"
+note = "a stored copy that is not the report its candidates were read from is assembled"

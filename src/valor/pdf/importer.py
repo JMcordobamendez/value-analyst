@@ -36,10 +36,11 @@ from valor.store import Company, Document, PdfReport, Store
 from valor.tickers import ticker_key
 
 KIND = "pdf_report"  # the kind of the Document of a report (report.SOURCE_KIND names it)
-# the ESEF regime: the European Union, Iceland, Liechtenstein and Norway
+# the issuers filings.xbrl.org holds: the ESEF regime (the European Union, Iceland, Liechtenstein and
+# Norway) and Great Britain, whose reports the ESEF client reads as well
 ESEF_COUNTRIES = frozenset({
     "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT",
-    "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"})
+    "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB"})
 STANDARDS = ("ifrs-full", "us-gaap")  # the mappings the engine has
 # the order of the states, best first: a change towards the front is an upgrade
 RANK = {Status.PDF_CHECKED: 0, Status.PDF_CHECKED_PARTIAL: 1, Status.PDF_SINGLE: 2}
@@ -162,11 +163,15 @@ def _rasterised(folder: Path, digest: str) -> set[int]:
 
 def page_mismatches(pdf: Path, header: ReportHeader) -> dict[str, str]:
     """The statements whose printed page is not printed on the PDF page the header gives (``text.printed
-    _numbers``: a spread prints two). A page with no text layer is left to check 0, which refuses it."""
+    _numbers``: a spread prints two). A page with no text layer is one: its number cannot be read, so the
+    page is not verified (and check 0b could take a candidate of another page for it)."""
     out = {}
     for name, pages in sorted(header.statements.items()):
         try:
             if not pdf_text.has_text_layer(pdf, pages.pdf_page):
+                out[name] = (f"the {name} is printed page {pages.printed_page}, but the printed number of "
+                             f"PDF page {pages.pdf_page} cannot be read (the page has no text layer): the "
+                             "page given is not verified")
                 continue
             numbers = pdf_text.printed_numbers(pdf, pages.pdf_page)
         except pdf_text.TextError as exc:
@@ -214,7 +219,9 @@ def _store_key(f: Fact) -> tuple:  # the fact_key of the store: no interim, the 
 def _distinct(facts: list[Fact]) -> tuple[list[Fact], list[str]]:
     """The facts with no two on one ``fact_key``. Two refused derived figures (no value, no report) of an
     annual and an interim period that end on the same day would share it: each then takes as its document
-    the reports its period was read in. Whatever still shares a key is written by neither, and said."""
+    the reports its period was read in, or ``refused:annual`` / ``refused:interim`` when there are none
+    or they are the same. Neither is ever left out: a line missing from the store reads as not tagged,
+    an assumed zero. Two figures still on one key are a fault of the assembly, which raises."""
     count = Counter(_store_key(f) for f in facts)
     if all(n == 1 for n in count.values()):
         return facts, []
@@ -222,18 +229,20 @@ def _distinct(facts: list[Fact]) -> tuple[list[Fact], list[str]]:
     for f in facts:
         if f.document:
             read_in.setdefault((Flag.INTERIM in f.flags, f.period_end), set()).update(f.document.split(", "))
+    moved = {i for i, f in enumerate(facts)
+             if count[_store_key(f)] > 1 and f.value is None and f.document is None}
     out = []
-    for f in facts:
-        if count[_store_key(f)] > 1 and f.value is None and f.document is None:
-            reports = read_in.get((Flag.INTERIM in f.flags, f.period_end))
-            if reports:
-                f = replace(f, document=", ".join(sorted(reports)))
-        out.append(f)
+    for i, f in enumerate(facts):
+        reports = read_in.get((Flag.INTERIM in f.flags, f.period_end)) if i in moved else None
+        out.append(replace(f, document=", ".join(sorted(reports))) if reports else f)
     again = Counter(_store_key(f) for f in out)
-    notes = [f"{f.line_item} {f.period_start or ''}..{f.period_end} "
-             f"({'interim' if Flag.INTERIM in f.flags else 'annual'}) is not stored: another figure has "
-             "the same period and report" for f in out if again[_store_key(f)] > 1]
-    return [f for f in out if again[_store_key(f)] == 1], notes
+    out = [replace(f, document=f"refused:{'interim' if Flag.INTERIM in f.flags else 'annual'}")
+           if i in moved and again[_store_key(f)] > 1 else f for i, f in enumerate(out)]
+    last = Counter(_store_key(f) for f in out)
+    if any(n > 1 for n in last.values()):
+        twice = sorted(k for k, n in last.items() if n > 1)
+        raise ValueError(f"the assembly gave two figures on one fact_key: {twice}")
+    return out, []
 
 
 def stored_facts(store: Store, company_id: str) -> list[Fact]:
@@ -265,9 +274,13 @@ def reassemble(ctx, company_id: str, reports: list[PdfReport]) -> dict[str, Any]
     assert company is not None and company.company_id == company_id
     folder = pdf_dir(ctx)
     for row in reports:
-        if not (folder / f"{row.report_id}.pdf").is_file():
+        copy = folder / f"{row.report_id}.pdf"
+        if not copy.is_file():
             raise pdf_text.TextError("pdf_unreadable", f"the stored copy of report {row.report_id} is "
                                                        f"missing from {folder}: import the report again")
+        if sha256_file(copy) != row.report_id:  # the candidates were read from another file
+            raise PdfImportError("pdf_hash_differs", f"the stored copy {copy} is not report {row.report_id} "
+                                                     "(its sha256 differs): import the report again")
     bodies: dict[str, list[tuple[str, dict]]] = {}
     for rid, cid, body in store.pdf_candidates(company_id):
         bodies.setdefault(rid, []).append((cid, body))
@@ -309,6 +322,19 @@ def _figures(facts: list[Fact], rid: str | None) -> list[Fact]:
 # ---- the commands -----------------------------------------------------------------------------------
 
 
+def _not_of_another(store: Store, company: Company, digest: str) -> None:
+    """The same PDF is one company's: its document (``pdf:<sha256>``) and its report row are never taken
+    from the company that imported it first."""
+    for other in store.companies():
+        if other.company_id == company.company_id:
+            continue
+        if any(r.report_id == digest for r in store.pdf_reports(other.company_id)) or any(
+                d.url == f"pdf:{digest}" for d in store.documents(other.company_id)):
+            raise PdfImportError("report_of_another_company",
+                                 f"this PDF (sha256 {digest}) is a report of {other.company_id} already, "
+                                 f"not of {company.company_id}")
+
+
 def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                   base: Path | None = None) -> dict[str, Any]:
     """``valor pdf-import``: the report of ``cand`` (its PDF beside the candidates file, ``base``) into its
@@ -342,10 +368,12 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
               f"{len(ids)} candidate(s) are read on it ({ids[0]} first): look at the page if a figure "
               "is doubted"
               for page, ids in sorted(never.items())]
-    url = header.url or f"pdf:{digest}"  # the primary key of a Document: never None
+    _not_of_another(store, company, digest)
+    url = f"pdf:{digest}"  # the primary key of a Document: the file's own, not an address a year reuses
     raw_header = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in asdict(header).items()}
     row = PdfReport(company.company_id, digest, header.kind, header.fiscal_year,
-                    header.period_end.isoformat(), header.months, header.language, header.carve_out, url,
+                    header.period_end.isoformat(), header.months, header.language, header.carve_out,
+                    header.url or url,
                     Path(header.file).name,
                     header.published.isoformat(), raw_header, datetime.now().isoformat(timespec="seconds"))
     bodies = [(c.id, asdict(c)) for c in cand.candidates]
@@ -355,7 +383,8 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
         store.upsert_document(Document(url, company.company_id, KIND, str(kept), str(text_path), digest,
                                        date.today().isoformat(), accession=digest,
                                        filed=header.published.isoformat(),
-                                       detail={"file": Path(header.file).name, "pages": pages}))
+                                       detail={"file": Path(header.file).name, "pages": pages,
+                                               "url": header.url}))
         store.put_pdf_report(row, bodies)
         result = reassemble(ctx, company.company_id, store.pdf_reports(company.company_id))
     done = result["assembled"]
@@ -417,7 +446,7 @@ def after_fetch(ctx, company_id: str, box: dict) -> None:
         return
     try:
         result = reassemble(ctx, company_id, reports)
-    except pdf_text.TextError as exc:
+    except (pdf_text.TextError, PdfImportError) as exc:
         box["pdf"] = {"reports": len(reports), "error": exc.code, "why": str(exc),
                       "next": "fix the stored PDF and run `valor pdf-recheck`"}
         return

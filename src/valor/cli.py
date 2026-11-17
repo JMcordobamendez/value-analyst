@@ -453,6 +453,7 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
         name = record.name if record else None
         if isin is not None and isin not in gleif.isins(lei):
             raise CliError("isin_not_of_lei", f"GLEIF does not link the ISIN {isin} to the LEI {lei}")
+    _no_pdf_company(ctx, gleif, lei, isin)
     fetcher = _open_fetcher(ctx)
     try:
         report = fetch_esef(ctx.store, EsefClient(fetcher), fetcher, ctx.config.docs_dir, ctx.chart,
@@ -502,6 +503,25 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
         out["cross_check"] = {**link, "fetch": {"company_id": sec.company_id,
                                                 "fiscal_years": sec.fiscal_years, "notes": sec.notes}}
     return out
+
+
+def _no_pdf_company(ctx: Context, gleif: GleifClient, lei: str, isin: str | None) -> None:
+    """An ESEF fetch is refused while a PDF-only company holds the issuer (by its LEI, or an ISIN GLEIF links
+    to it): the fetch would store a second company of the same issuer. Nothing is merged or moved."""
+    pdf_only = [c for c in ctx.store.companies() if _source_of(c) == Source.PDF]
+    if not pdf_only:
+        return
+    stored = ctx.store.company(f"lei:{lei}")
+    isins = {i for i in (isin, stored.isin if stored else None) if i}
+    if not any(c.lei == lei or c.isin in isins for c in pdf_only):
+        isins |= set(gleif.isins(lei))  # fetched by its LEI: the ISINs GLEIF links to it
+    for c in pdf_only:
+        if c.lei == lei or c.isin in isins:
+            raise CliError("pdf_company_exists",
+                           f"{c.company_id} ({c.name}) holds PDF reports of this issuer (ISIN {c.isin}): a "
+                           f"fetch would store a second company beside it. valor merges nothing: ask Josemi "
+                           f"to remove {c.company_id} from the store, then fetch the ESEF company and import "
+                           "its reports into it again with `valor pdf-import <ISIN> <candidates>`")
 
 
 def _pdf_after_fetch(ctx: Context):
@@ -1475,7 +1495,10 @@ def cmd_pdf_import(ctx: Context, args: argparse.Namespace) -> None:
 def cmd_pdf_recheck(ctx: Context, args: argparse.Namespace) -> None:
     """The company's PDF figures assembled again from the stored candidates: after a label override, a new
     label table or chart. Needs no network."""
-    _emit(pdf_importer.recheck(ctx, _resolve_stored(ctx, args.company)))
+    try:
+        _emit(pdf_importer.recheck(ctx, _resolve_stored(ctx, args.company)))
+    except pdf_importer.PdfImportError as exc:
+        raise CliError(exc.code, str(exc)) from exc
 
 
 def _page_numbers(spec: str, count: int) -> list[int]:
