@@ -20807,3 +20807,19 @@ old = '''        elif cand.statement == "notes" and mapped.line not in NOTE_LINE
 new = '''        elif False:'''
 tests = ["tests/test_pdf_assemble.py"]
 note = "a note row may give any line of the chart again (a profit before tax with discontinued operations)"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''        elif r.candidate.statement == "notes" and r.line in ties and not _tied(r):'''
+new = '''        elif False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a note da_total whose tie never ran stands (a note total wider by an unmapped impairment row)"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''    return any(c in (f"tie:{r.line}", f"tie_official:{r.line}") for c in passed)'''
+new = '''    return False'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a note da_total is refused even when its tie to the face or the official figure passed"

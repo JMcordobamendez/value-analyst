@@ -299,7 +299,7 @@ def test_a_pdf_check_failed_gap_and_a_label_not_mapped_gap_have_their_own_text()
     from valor.report import GAP_TEXT, _explained, unknowns_tables
 
     for check in ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
-                  "table_shape", "scale", "currency", "comparative", "esef_overlap"):
+                  "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check"):
         text = _explained(f"pdf_check_failed:{check}", GAP_TEXT)
         assert text and check in text and text != _explained("pdf_check_failed:other", GAP_TEXT), check
     assert _explained("pdf_check_failed:something_new", GAP_TEXT)  # a check we do not know still has a text
@@ -343,6 +343,7 @@ def test_the_ficha_says_the_statement_rule_as_it_is_with_its_crossings():
     text = ficha()
     assert "solo da una línea del estado que su tabla presenta" in text
     assert "depreciación y amortización" in text and "(CROSSINGS)" in text and "(NOTE_LINES)" in text
+    assert "el total de depreciación y amortización de una nota solo vale si casa" in text
     assert "STATEMENT_LINES" not in text
 
 

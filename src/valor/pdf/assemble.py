@@ -80,7 +80,7 @@ NOTE_LINES = {
 }
 # the order in which the failures of the readings of one figure name it
 PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
-              "table_shape", "scale", "currency", "comparative", "esef_overlap")
+              "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check")
 # the statement of each line derive() can fill (a derived figure is refused when that statement of
 # the period holds a row with no line)
 CHART_STATEMENT = {"st_debt": "bs", "total_liabilities": "bs", "net_profit": "is", "gross_profit": "is"}
@@ -367,14 +367,26 @@ def _check_1(rep: _Report, own: list[_Read], chart: Chart, mapping: Mapping, unm
                                    unmapped_tables=unmapped, official=official)
     verdicts = identities.verdicts(readings, coverage)
     by_key = {r.reading.key: r for r in good}
+    ties = identities._default(chart).ties
     for r in good:
         r.verdict1 = verdicts[r.cid]
         if not r.verdict1.ok and r.verdict1.why != "no_check":
             r.fail(r.verdict1.why, "; ".join(r.verdict1.detail.get("messages", [])))
+        elif r.candidate.statement == "notes" and r.line in ties and not _tied(r):
+            # a note may print a wider total (an impairment row with no line): only its tie says it is
+            # the figure of the face, and checks 2 and 4 compare it only with itself
+            r.fail("no_check", f"the {r.line} of a note is tied to neither the face of the report nor the "
+                               "official figure: nothing says it is the line's")
     for flag in coverage.flags:
         for key in flag.cids:
             if key in by_key:
                 by_key[key].cross.append({"check": flag.check_id, "why": flag.why})
+
+
+def _tied(r: _Read) -> bool:
+    """A note figure of a line ``pdf_checks.toml`` ties stands only on a tie that ran and passed."""
+    passed = r.verdict1.detail.get("checks", []) if r.verdict1 is not None and r.verdict1.ok else []
+    return any(c in (f"tie:{r.line}", f"tie_official:{r.line}") for c in passed)
 
 
 def _convert(rep: _Report, own: list[_Read], want_fx: bool) -> None:

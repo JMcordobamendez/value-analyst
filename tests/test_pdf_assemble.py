@@ -387,6 +387,7 @@ def test_a_note_table_that_ties_to_the_official_figure_counts_as_check_3(tmp_pat
     fact = one(out, "dep_ppe", 2020)
     assert fact.status == Status.PDF_CHECKED and fact.detail["esef_overlap"] == "tied_to_official"
     assert one(out, "dep_ppe", 2021).detail.get("esef_overlap") != "tied_to_official"
+    assert one(out, "da_total", 2020).value == Decimal(80) * M  # the note total that ties stands
 
 
 def test_no_pre_esef_year_in_the_pdfs_gives_partial_no_overlap_year(tmp_path):
@@ -991,3 +992,45 @@ def test_da_total_on_a_by_nature_income_statement_is_read(tmp_path):
     assert one(out, "da_total", 2024).detail["statement"] == "income"
     assert not [q for q in out.quarantine if q.check_failed == "label_not_mapped"
                 and q.body["label"] == "Total depreciation and amortisation"]
+
+
+def _da_note_with(year: int, *, impairment: bool) -> list[Line]:
+    """``da_note`` with, if asked, an «Impairment of assets» row (no line) that the total includes."""
+    rows = da_note(year)
+    if not impairment:
+        return rows
+    total = rows[-1]
+    return [*rows[:-1], Line("Impairment of assets", 10, 10, role="part", table="da"),
+            replace(total, current=total.current + 10, comparative=total.comparative + 10)]
+
+
+@pytest.mark.parametrize("impairment", [False, True])
+def test_a_note_da_total_with_no_tie_that_ran_is_quarantined(tmp_path, impairment):
+    # no face da_total and no ESEF figure: the tie of the note total never runs, so nothing says the note
+    # total is the cash flow's (with the impairment row it is 10 wider, and checks 0, 2 and 4 still pass)
+    reports = [build(tmp_path, y, statements={**acme_statements(y),
+                                              "notes": _da_note_with(y, impairment=impairment)})
+               for y in (2023, 2024, 2025)]
+    out = run(reports, tmp_path)
+    for year in (2023, 2024, 2025):
+        facts = facts_of(out, "da_total", year)
+        assert facts and not [f for f in facts if f.value is not None], year
+        assert {(f.status, f.reason) for f in facts} == {(Status.UNVERIFIED, "pdf_check_failed:no_check")}
+    rows = [q for q in out.quarantine if q.line_item == "da_total"]
+    assert rows and all(q.check_failed == "no_check" and "tie" in q.why for q in rows)
+    assert one(out, "dep_ppe", 2024).value == Decimal(70) * M  # the components are not touched
+
+
+def test_a_note_da_total_that_ties_to_the_face_still_stands(tmp_path):
+    reports = []
+    for year in (2023, 2024, 2025):
+        total = da_note(year)[-1]
+        face = build_statements(acme_statements(year), "income",
+                                Line("Total depreciation and amortisation", total.current, total.comparative))
+        reports.append(build(tmp_path, year, statements={**face, "notes": da_note(year)}))
+    out = run(reports, tmp_path)
+    fact = one(out, "da_total", 2024)
+    assert fact.value == Decimal(108) * M and fact.status != Status.UNVERIFIED
+    assert not [q for q in out.quarantine if q.line_item == "da_total"]
+    note = [r for r in [fact.detail, *fact.detail["also_read"]] if r["statement"] == "notes"]
+    assert note  # the note reading is one of the figure's, and its tie passed

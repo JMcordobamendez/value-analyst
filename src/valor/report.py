@@ -1162,7 +1162,9 @@ def _pdf_ficha(pdf: dict[str, Any]) -> tuple[list[list[str]], list[str]]:
     extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
                  "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
                  "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS); "
-                 "una fila de una nota solo da las líneas que una nota imprime (NOTE_LINES)")
+                 "una fila de una nota solo da las líneas que una nota imprime (NOTE_LINES), y el total de "
+                 "depreciación y amortización de una nota solo vale si casa con el del estado o con la "
+                 "cifra oficial")
     return rows, extra
 
 
@@ -1233,6 +1235,8 @@ PDF_CHECK_TEXT = (
     ("currency", "la moneda de la cifra no cuadra con la del informe"),
     ("comparative", "la cifra no coincide con el comparativo de otro informe"),
     ("esef_overlap", "la cifra no coincide con el año que el primer informe ESEF etiqueta"),
+    ("no_check", "ninguna comprobación ata la cifra: el total de una nota que no se pudo cotejar con el "
+                 "estado ni con la cifra oficial"),
 )
 # Why a figure has no value, by the start of its reason; the first that matches. The code itself is
 # printed beside it, so nothing is lost when the text is general.
