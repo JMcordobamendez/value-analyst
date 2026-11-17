@@ -20218,3 +20218,149 @@ old = '''    return upright and inside'''
 new = '''    return upright'''
 tests = ["tests/test_pdf_text.py"]
 note = "a word is not checked to lie in the box of its line"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if cited and balances(pair.second):'''
+new = '''    if cited:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a mismatch with a cited page passes without the restated statement adding up"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''"flag": Flag.RESTATED,
+                                         "used": "second",'''
+new = '''"flag": Flag.RESTATED,
+                                         "used": "first",'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the restatement uses the figure of the old report"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''        if later_report.currency_change_page is not None:'''
+new = '''        if True:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a change of currency passes without the cited page"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''outcomes.setdefault((line, end, a.months), []).append(("own", verdict))'''
+new = '''outcomes.setdefault((line, end, 12), []).append(("own", verdict))'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the half-year and the year of one close share a key"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''cited = all(r.candidate.restatement_page is not None for r in second)'''
+new = '''cited = any(r.candidate.restatement_page is not None for r in second)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement is cited when any of its readings cites it, not all"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if not (_agree(first) and _agree(second)):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "two readings of one line that disagree do not stop the pair"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''if a.kind == "interim" and second:'''
+new = '''if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "an interim pair that matches does not vouch for the newer report"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''(a.kind == "interim") == (b.kind == "interim")'''
+new = '''True'''
+tests = ["tests/test_pdf_check24.py"]
+note = "an interim is paired with a report of another kind"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''SCALE_BAND = Decimal("0.4")'''
+new = '''SCALE_BAND = Decimal("0.5")'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the band of a scale error is 50 % wide"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''YEAR_GAP_DAYS = 10 '''
+new = '''YEAR_GAP_DAYS = 0 '''
+tests = ["tests/test_pdf_check24.py"]
+note = "a year is the next one only on the same day"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''if earlier_months != months or abs('''
+new = '''if abs('''
+tests = ["tests/test_pdf_check24.py"]
+note = "periods of different lengths are compared"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''(not coverage.failed and not coverage.not_checked, own,'''
+new = '''(not coverage.failed, own,'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement passes although check 1 could not run a check on the restated statement"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(currencies) > 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a change of currency passes check 2"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/identities.py"
+old = '''abs(a.value - b.value) <= max(a.unit, b.unit) * HALF'''
+new = '''abs(a.value - b.value) <= max(a.unit, b.unit)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the tolerance between two readings is a whole unit instead of half"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    ratio = abs(after.value / before.value)
+'''
+new = '''    if later_report.scale_note_page is not None:
+        return True, None
+    ratio = abs(after.value / before.value)
+'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the scale note excuses a jump again"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''            if compared[k]:
+                out[k] = Verdict(True, "4", None, {"compared": compared[k]})
+'''
+new = '''            if True:
+                out[k] = Verdict(True, "4", None, {"compared": compared[k]})
+'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a period with nothing compared passes check 4"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''return all(checked[_finest(rows).candidate.id].ok for rows in statement.values())'''
+new = '''return checked[_finest(statement[figure.line_item]).candidate.id].ok'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement is accepted when only the cited figure is covered, not its whole statement"

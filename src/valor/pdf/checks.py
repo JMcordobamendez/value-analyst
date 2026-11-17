@@ -8,13 +8,23 @@ from __future__ import annotations
 import re
 import tomllib
 import unicodedata
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 from importlib import resources
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from valor.documents import normalise_for_match
+from valor.model import Flag
 from valor.pdf import labels, printed, text
-from valor.pdf.candidates import Candidate, ReportHeader
+from valor.pdf.candidates import DAYS_PER_MONTH, Candidate, ReportHeader
+
+if TYPE_CHECKING:  # identities imports Verdict from here, so it is imported where it is used
+    from valor.chart import Chart
+    from valor.chart import Mapping as ChartMapping
+    from valor.pdf.identities import Reading
 
 HEADING_ROWS = 12  # the heading of a page: its first rows of text
 HEADER_SEARCH_ROWS = 25  # how far above a row its year header may sit
@@ -230,3 +240,254 @@ def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
             return refuse("value_in_other_column", row=rows[i].text, column=candidate.column,
                           figure_edge=figure.x1)
     return refuse("value_not_in_row", row=rows[indices[0]].text, column=candidate.column)
+
+
+# ---------------------------------------------------------------------------------------------------
+# Checks 2 and 4 (Plan 6, Task 9): the comparative column, and the continuity of scale and currency.
+# Pure functions over readings; a verdict is keyed by (line, period_end, months), so that the half-year
+# and the year of one close never share one. A check may refuse a right figure but must never pass a
+# wrong one: wherever the data does not say, the answer is a refusal.
+
+VerdictKey = tuple[str, date, int]
+YEAR_GAP_DAYS = 10  # consecutive years close 365 days apart, give or take a leap day or a 52/53-week year
+SCALE_POWERS = (3, 6, -3, -6)  # a figure read in the wrong unit is off by one of these powers of ten
+SCALE_BAND = Decimal("0.4")  # within 40 % of such a power is a scale error
+
+
+@dataclass(frozen=True)
+class Pair:
+    """One figure of report N and its comparative in report N+1 (``second`` is ``None`` when the next
+    report does not repeat the line); each side is the reading with the finest unit of its column."""
+
+    line_item: str
+    period_end: date
+    months: int
+    first: Reading
+    second: Reading | None
+
+
+def _months(header: ReportHeader, column: str) -> int:
+    if column == "current":
+        return header.months
+    return round(((header.comparative_end - header.comparative_start).days + 1) / DAYS_PER_MONTH)
+
+
+def _headers(readings: Sequence[Reading], reports: Sequence[ReportHeader]) -> dict[str, ReportHeader]:
+    headers = {h.sha256: h for h in reports}
+    for r in readings:
+        if r.report_id not in headers:
+            raise ValueError(
+                f"the reading {r.candidate.id} is of report {r.report_id}, which is not declared")
+    return headers
+
+
+def _agree(rows: Sequence[Reading]) -> bool:
+    """Readings of one line agree when every two are within half a unit of the coarser one: the rule of
+    check 1, which is where it lives (``Reading.unit`` is the unit of the last printed digit)."""
+    from valor.pdf import identities  # here, not at the top: identities imports Verdict from this module
+
+    return identities._agree(rows)
+
+
+def _finest(rows: Sequence[Reading]) -> Reading:
+    return min(rows, key=lambda r: r.unit)
+
+
+def _ids(rows: Sequence[Reading]) -> list[tuple[str, str]]:
+    return [(r.report_id, r.candidate.id) for r in rows]
+
+
+def _follows(a: ReportHeader, b: ReportHeader) -> bool:
+    """``b`` is the report whose comparative column is the period ``a`` reports: the same kind of
+    report (a half-year is never matched with a full year) and the same length."""
+    return (a.sha256 != b.sha256 and (a.kind == "interim") == (b.kind == "interim")
+            and b.comparative_end == a.period_end and _months(b, "comparative") == a.months)
+
+
+def _restated_statement_balances(b: ReportHeader, rows: Sequence[Reading], figure: Reading,
+                                 chart: Chart, mapping: ChartMapping, cache: dict, **rest) -> bool:
+    """The restated statement adds up in full: check 1 on the comparative readings of ``b`` alone finds
+    no failure and leaves no check it could not run (``not_checked``), and every figure of the cited
+    statement is covered by a check that passes (the readings of a line agree, so one stands for them).
+    A statement thinner than it should be, or with a line nothing ties, proves nothing."""
+    from valor.pdf import identities  # here, not at the top: identities imports Verdict from this module
+
+    if b.sha256 not in cache:
+        own = [r for r in rows if r.report_id == b.sha256 and r.column == "comparative"]
+        layouts = {b.sha256: b.net_change_includes_fx}
+        coverage = identities.covering(own, chart, mapping, layouts=layouts, **rest)
+        cache[b.sha256] = (not coverage.failed and not coverage.not_checked, own,
+                           identities.verdicts(own, coverage))
+    clean, own, checked = cache[b.sha256]
+    if not clean:
+        return False
+    statement: dict[str, list[Reading]] = {}
+    for r in own:
+        if r.candidate.statement == figure.candidate.statement and not r.candidate.derived:
+            statement.setdefault(r.line_item, []).append(r)
+    return all(checked[_finest(rows).candidate.id].ok for rows in statement.values())
+
+
+def _compare(a: ReportHeader, b: ReportHeader, pair: Pair, first: Sequence[Reading],
+             second: Sequence[Reading], balances) -> Verdict:
+    detail = {"restated": False, "original": None, "used": "first", "first": pair.first.value,
+              "first_report": a.sha256, "second_report": b.sha256, "readings": _ids([*first, *second])}
+    if pair.second is None:
+        return Verdict(False, "2", "line_not_in_next_report", {**detail, "line_not_in_next_report": True})
+    detail["second"] = pair.second.value
+    currencies = list(dict.fromkeys(r.candidate.currency for r in [*first, *second]))
+    if len(currencies) > 1:  # never converted: a restatement is not a change of currency
+        return Verdict(False, "2", "comparative", {**detail, "currencies": currencies})
+    if not (_agree(first) and _agree(second)):  # a report that says two things about one line
+        return Verdict(False, "2", "comparative", {**detail, "conflict": True})
+    if _agree([pair.first, pair.second]):  # equal up to the rounding of the coarser of the two
+        return Verdict(True, "2", None, detail)
+    cited = all(r.candidate.restatement_page is not None for r in second)
+    if cited and balances(pair.second):
+        return Verdict(True, "2", None, {**detail, "restated": True, "flag": Flag.RESTATED,
+                                         "used": "second", "original": pair.first.value,
+                                         "original_report": a.sha256})
+    return Verdict(False, "2", "comparative", {**detail, "cited": cited})
+
+
+def _vouched_by_comparative(verdict: Verdict) -> Verdict:
+    """What a pair that matches gives the current readings of the newer interim report: the check
+    passes, with nothing restated (the restatement is of the older report's figure)."""
+    if not verdict.ok:
+        return verdict
+    keep = ("first_report", "second_report", "readings")
+    return Verdict(True, "2", None, {"restated": False, "original": None, "used": "second",
+                                     **{k: verdict.detail[k] for k in keep}})
+
+
+def _combine(outcomes: Sequence[tuple[str, Verdict]]) -> Verdict:
+    """One verdict for a key that several pairs speak about: a failure wins over everything, a pair of
+    the key's own report over one that vouches for it from the next, and any pass over a line the next
+    report does not repeat. Two newer reports that tell two things about one figure refuse it."""
+    failed = [v for _, v in outcomes if not v.ok and v.why == "comparative"]
+    if failed:
+        return failed[0]
+    own = [v for side, v in outcomes if side == "own" and v.ok]
+    restated = [v for v in own if v.detail["restated"]]
+    if restated and (len(restated) != len(own) or len({v.detail["second"] for v in restated}) > 1):
+        return Verdict(False, "2", "comparative", {
+            "restated": False, "original": None, "used": "first", "conflict": True,
+            "readings": [x for v in own for x in v.detail["readings"]]})
+    if own:
+        return (restated or own)[0]
+    vouched = [v for _, v in outcomes if v.ok]
+    return vouched[0] if vouched else outcomes[0][1]
+
+
+def comparative(readings: Sequence[Reading], reports: Sequence[ReportHeader], chart: Chart,
+                mapping: ChartMapping, *, unmapped_tables: Collection[tuple[str, str]] = (),
+                official: Mapping[tuple[str, date], Decimal] = {}) -> dict[VerdictKey, Verdict]:
+    """Check 2: the figures of a report against the comparative column of the report that follows it.
+
+    A ``current`` reading of the report that closes on ``E`` meets the ``comparative`` reading of the
+    line in the report whose comparative column is that period (for an annual or a prospectus the report
+    of the next year; for an interim the report of the same period of the next year). Equal values
+    pass: they agree within half a unit of the coarser one (``Reading.unit``, as check 1 does), not
+    ``numbers.same_value``, which guesses the unit from trailing zeros. A change of currency between the
+    two sides, or inside one, fails (never converted). Different values are a restatement only when
+    every comparative reading cites a restatement page *and* check 1 finds the restated statement adding
+    up in full, with every one of its figures covered and no check it could not run
+    (``detail.original`` keeps the old figure, the new one is used, ``detail.flag`` is ``Flag.RESTATED``);
+    otherwise ``comparative`` fails. A line the next report does not repeat is ``line_not_in_next_report``.
+    A period nothing follows has no verdict at all. Between two interim reports a pair that matches also
+    gives the check to the current readings of the newer report, and one that fails fails them too.
+    Derived readings are not printed figures and take no part."""
+    _headers(readings, reports)  # a reading of an undeclared report is a bug of the caller
+    cells: dict[tuple[str, str], dict[tuple[str, date], list[Reading]]] = {}
+    for r in readings:
+        if not r.candidate.derived:
+            column = cells.setdefault((r.report_id, r.column), {})
+            column.setdefault((r.line_item, r.period_end), []).append(r)
+    cache: dict = {}
+    outcomes: dict[VerdictKey, list[tuple[str, Verdict]]] = {}
+    for a in reports:
+        for b in reports:
+            if not _follows(a, b):
+                continue
+            for (line, end), first in cells.get((a.sha256, "current"), {}).items():
+                second = cells.get((b.sha256, "comparative"), {}).get((line, end), [])
+                pair = Pair(line, end, a.months, _finest(first), _finest(second) if second else None)
+
+                def balances(figure, b=b):
+                    return _restated_statement_balances(b, readings, figure, chart, mapping, cache,
+                                                        unmapped_tables=unmapped_tables, official=official)
+
+                verdict = _compare(a, b, pair, first, second, balances)
+                outcomes.setdefault((line, end, a.months), []).append(("own", verdict))
+                if a.kind == "interim" and second:  # the newer report is vouched by the same pair
+                    for (other, other_end), _ in cells.get((b.sha256, "current"), {}).items():
+                        if other == line:
+                            outcomes.setdefault((line, other_end, b.months), []).append(
+                                ("next", _vouched_by_comparative(verdict)))
+    return {k: _combine(v) for k, v in outcomes.items()}
+
+
+def continuity(readings: Sequence[Reading], reports: Sequence[ReportHeader]) -> dict[VerdictKey, Verdict]:
+    """Check 4: scale and currency are continuous from year to year, per line.
+
+    Two periods of the same length that close a year apart are compared (readings of every report and
+    column, so a report that reprints a year in another unit is caught), skipping zeros. A ratio within
+    40 % of 10^3, 10^6, 10^-3 or 10^-6 fails as ``scale``. A reading is already in absolute units, so a
+    jump that remains is a misread: ``scale_note_page`` never excuses it (it is recorded in the detail
+    for the reader). A change of currency fails as ``currency`` unless the report of the later reading
+    carries ``currency_change_page``; a figure is never converted, and two currencies are not compared
+    for scale. Both keys of a failing pair fail: nothing says which of the two is wrong. A period with
+    no scale comparison made (a single year, zeros, another length, an excused currency change) has no
+    verdict, as in check 2. Derived readings take no part."""
+    headers = _headers(readings, reports)
+    periods: dict[str, dict[tuple[date, int], list[Reading]]] = {}
+    for r in readings:
+        if not r.candidate.derived:
+            months = _months(headers[r.report_id], r.column)
+            periods.setdefault(r.line_item, {}).setdefault((r.period_end, months), []).append(r)
+    compared: dict[VerdictKey, int] = {}  # scale comparisons made
+    found: dict[VerdictKey, list[tuple[str, dict]]] = {}
+    for line, by_period in periods.items():
+        for (later_end, months), later in by_period.items():
+            for (earlier_end, earlier_months), earlier in by_period.items():
+                if earlier_months != months or abs((later_end - earlier_end).days - 365) > YEAR_GAP_DAYS:
+                    continue
+                for before in earlier:
+                    for after in later:
+                        if before.value == 0 or after.value == 0:
+                            continue
+                        made_scale_comparison, problem = _discontinuity(before, after,
+                                                                        headers[after.report_id])
+                        for k in ((line, later_end, months), (line, earlier_end, earlier_months)):
+                            compared[k] = compared.get(k, 0) + made_scale_comparison
+                            found.setdefault(k, [])
+                            if problem is not None:
+                                why, detail = problem
+                                found[k].append((why, {**detail, "earlier": earlier_end, "later": later_end,
+                                                       "readings": _ids([before, after])}))
+    out = {}
+    for k, problems in found.items():
+        if not problems:
+            if compared[k]:
+                out[k] = Verdict(True, "4", None, {"compared": compared[k]})
+            continue
+        why = "currency" if any(w == "currency" for w, _ in problems) else "scale"
+        detail = next(d for w, d in problems if w == why)
+        out[k] = Verdict(False, "4", why, {**detail, "readings": sorted({x for _, d in problems
+                                                                         for x in d["readings"]})})
+    return out
+
+
+def _discontinuity(before: Reading, after: Reading,
+                   later_report: ReportHeader) -> tuple[bool, tuple[str, dict] | None]:
+    """``(a scale comparison was made, why the later figure does not follow from the earlier one)``."""
+    if before.candidate.currency != after.candidate.currency:
+        if later_report.currency_change_page is not None:
+            return False, None  # explained; in two currencies there is no scale to compare either
+        return False, ("currency", {"currencies": [before.candidate.currency, after.candidate.currency]})
+    ratio = abs(after.value / before.value)
+    for power in SCALE_POWERS:
+        if abs(ratio / Decimal(10) ** power - 1) <= SCALE_BAND:
+            return True, ("scale", {"ratio": ratio, "power": power,
+                                    "scale_note_page": later_report.scale_note_page})
+    return True, None
