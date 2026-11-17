@@ -6,9 +6,10 @@ import hashlib
 import json
 import re
 
+import httpx
 import pymupdf
 import pytest
-from pdf_support import Page, running_title_pages
+from pdf_support import TITLE, Page, running_title_pages
 from test_pdf_fetch import URL, WORDS, make_pdf, serving
 
 import valor.cli
@@ -72,12 +73,29 @@ def test_pdf_fetch_stores_the_pdf_under_its_sha256_and_answers_path_pages_and_te
     assert target.read_bytes() == body
 
 
-def test_pdf_fetch_refuses_a_403_and_says_to_ask_for_the_file(server, tmp_path, capsys):
-    fake = server(b"no", 403)
+@pytest.mark.parametrize("status", [403, 429])
+def test_pdf_fetch_refuses_a_403_and_a_429_and_says_to_ask_for_the_file(server, tmp_path, capsys, status):
+    fake = server(b"no", status)
     code, out = run(capsys, tmp_path, "pdf-fetch", URL)
     assert code == 1 and out["error"] == "pdf_refused"
     assert "ask Josemi for the file" in out["message"] and "stop" in out["message"]
     assert len(fake.requests) == 1  # final: never retried
+
+
+def test_pdf_fetch_does_not_say_stop_for_a_refusal_that_is_not_final(server, tmp_path, capsys, monkeypatch):
+    server(b"gone", 404)
+    code, out = run(capsys, tmp_path, "pdf-fetch", URL)
+    assert (code, out["error"]) == (1, "pdf_refused") and "404" in out["message"]
+    assert "Josemi" not in out["message"] and "stop" not in out["message"]
+
+    def times_out(request):
+        raise httpx.ConnectTimeout("slow", request=request)
+
+    slow = functools.partial(valor.cli.pdf_fetch.fetch_pdf, transport=httpx.MockTransport(times_out))
+    monkeypatch.setattr(valor.cli.pdf_fetch, "fetch_pdf", slow)  # a later transport wins over the earlier
+    code, out = run(capsys, tmp_path, "pdf-fetch", URL)
+    assert (code, out["error"]) == (1, "pdf_refused") and "ConnectTimeout" in out["message"]
+    assert "Josemi" not in out["message"]
 
 
 def test_pdf_fetch_needs_no_sec_contact_and_sends_the_web_user_agent(server, tmp_path, capsys):
@@ -191,3 +209,75 @@ def test_every_error_code_of_these_commands_is_in_the_error_vocabulary():
     assert codes <= set(valor.cli.PDF_ERROR_CODES)
     assert all(re.fullmatch(r"[a-z]+(_[a-z]+)*", c) for c in valor.cli.PDF_ERROR_CODES)
     assert valor.cli.error_code(text.TextError("pdf_unreadable", "x")) == "pdf_unreadable"
+
+
+def test_pdf_locate_says_text_layer_only_if_every_located_page_has_one(tmp_path, capsys):
+    from pdf_support import make_pdf as draw
+
+    page = Page("Notes", (), footer=f"{TITLE} 2022 7", note=None, years=None)  # a footer and a title only
+    pages = [*running_title_pages(5, 2, extra=ROWS), page]
+    thin = draw(tmp_path / "thin.pdf", pages)
+    assert text.locate(thin, 7) == [3] and text.locate(thin, 5) == [1]
+    assert not text.has_text_layer(thin, 3) and text.has_text_layer(thin, 1)
+    assert run(capsys, tmp_path, "pdf-locate", str(thin), "7")[1]["text_layer"] is False
+    assert run(capsys, tmp_path, "pdf-locate", str(thin), "5")[1]["text_layer"] is True
+    assert run(capsys, tmp_path, "pdf-locate", str(thin), "99")[1]["text_layer"] is False
+
+
+def test_a_text_error_that_escapes_a_command_keeps_its_own_code(report, tmp_path, capsys, monkeypatch):
+    def out_of_range(pdf, printed):
+        raise text.TextError("page_out_of_range", "page 9 of a PDF of 6 pages")
+
+    monkeypatch.setattr(valor.cli.pdf_text, "locate", out_of_range)
+    code, err = run(capsys, tmp_path, "pdf-locate", str(report), "7")
+    assert (code, err["error"]) == (1, "page_out_of_range")
+
+
+def test_a_page_that_cannot_be_drawn_leaves_no_png_and_the_batch_can_be_asked_again(
+        report, tmp_path, capsys, monkeypatch):
+    real = text.rasterise
+
+    def fails_on_the_second(pdf, page, dpi=text.RASTER_DPI):
+        if page == 3:
+            raise RuntimeError("cannot draw")
+        return real(pdf, page, dpi)
+
+    monkeypatch.setattr(valor.cli.pdf_text, "rasterise", fails_on_the_second)
+    fresh, empty = tmp_path / "fresh", tmp_path / "empty"
+    empty.mkdir()
+    for folder in (fresh, empty):
+        code, err = run(capsys, tmp_path, "pdf-rasterise", str(report), "--pages", "2-4", str(folder))
+        assert (code, err.get("error")) == (1, "pdf_unreadable") and "page 3" in err["message"]
+    assert not fresh.exists()  # the folder this call made goes too
+    assert list(empty.iterdir()) == []  # the one it was given stays, as it was
+    assert not list((tmp_path / "data").rglob("*.rasterised.json"))
+    monkeypatch.setattr(valor.cli.pdf_text, "rasterise", real)
+    code, out = run(capsys, tmp_path, "pdf-rasterise", str(report), "--pages", "2-4", str(empty))
+    assert (code, out["pages"]) == (0, [2, 3, 4])
+
+
+def test_the_store_record_keeps_only_pages_of_this_pdf_at_this_resolution(report, tmp_path, capsys):
+    digest = hashlib.sha256(report.read_bytes()).hexdigest()
+    record = tmp_path / "data" / "documents" / "pdf" / f"{digest}.rasterised.json"
+    record.parent.mkdir(parents=True)
+
+    def batch(name):
+        code, _ = run(capsys, tmp_path, "pdf-rasterise", str(report), "--pages", "1", str(tmp_path / name))
+        assert code == 0
+        return json.loads(record.read_text(encoding="utf-8"))
+
+    def earlier(**fields):
+        record.write_text(json.dumps({"pdf_sha256": digest, "pages": [4], "dpi": 200, **fields}))
+
+    earlier(pages=[0, 4, 6, 7, 99, "5", True, 2.0])  # only 4 and 6 are pages of a PDF of six
+    assert batch("a")["pages"] == [1, 4, 6]
+    earlier(pdf_sha256="0" * 64)
+    assert batch("b")["pages"] == [1]  # another PDF's record
+    earlier(dpi=110)
+    assert batch("c") == {"pdf_sha256": digest, "pages": [1], "dpi": 200}  # another resolution
+    record.write_text("{ not json")
+    assert batch("d")["pages"] == [1]
+    record.write_text("[1, 2]")
+    assert batch("e")["pages"] == [1]
+    earlier(pages="4")  # not a list
+    assert batch("f")["pages"] == [1]

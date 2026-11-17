@@ -125,18 +125,20 @@ MAX_YEARS = 100
 ERROR_CODES: dict[type[BaseException], str] = {
     ConfigError: "config", OverrideError: "override", UnsupportedQuery: "unsupported_query",
     FetchError: "fetch", NormaliseError: "normalise", StoreError: "store", ChartError: "chart",
-    RunFileError: "run_file", pdf_text.TextError: "pdf_unreadable",
+    RunFileError: "run_file",
     sqlite3.Error: "database", OSError: "io",
 }
 INTERNAL = "internal"
 # The codes of ``pdf-fetch``, ``pdf-locate`` and ``pdf-rasterise``. A ``PdfFetchError`` and a ``TextError``
-# carry their own code (the commands raise it as a ``CliError``), so only the class that has one code is
-# in ``ERROR_CODES``; this is the whole list the skill contract names.
+# carry their own code, which ``error_code`` returns (so they are not in ``ERROR_CODES``, one code a class);
+# this is the whole list the skill contract names, plus ``page_out_of_range`` of a page outside a PDF.
 PDF_ERROR_CODES = ("pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "pdf_unreadable",
                    "pages_not_empty")
 
 
 def error_code(exc: BaseException) -> str:
+    if isinstance(exc, (pdf_text.TextError, pdf_fetch.PdfFetchError)):
+        return exc.code
     return next((code for cls, code in ERROR_CODES.items() if isinstance(exc, cls)), INTERNAL)
 
 
@@ -1394,11 +1396,10 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
     try:
         got = pdf_fetch.fetch_pdf(args.url, config.docs_dir / "pdf", offline=config.offline)
     except pdf_fetch.PdfFetchError as exc:
-        message = str(exc)
-        if exc.code == "pdf_refused":
-            message += ("; stop here: do not try another way to the PDF, ask Josemi for the file and import "
-                        "the one he gives you")
-        raise CliError(exc.code, message) from exc
+        if not exc.final:  # a 404, a timeout, a bad address: said as it is
+            raise
+        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the PDF, ask Josemi for the "
+                                 "file and import the one he gives you") from exc
     _emit({"path": str(got.path), "sha256": got.sha256, "bytes": got.bytes, "pages": got.pages,
            "text_layer_pages": got.text_layer_pages, "url": got.url})
 
@@ -1406,11 +1407,9 @@ def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
 def cmd_pdf_locate(config: Config, args: argparse.Namespace) -> None:
     """The PDF pages that print a page number of the report (``text.locate``: either half of a spread)."""
     pdf = Path(args.pdf)
-    try:
-        found = pdf_text.locate(pdf, args.printed)
-        layer = any(pdf_text.has_text_layer(pdf, p) for p in range(1, pdf_text.page_count(pdf) + 1))
-    except pdf_text.TextError as exc:
-        raise CliError(exc.code, str(exc)) from exc
+    found = pdf_text.locate(pdf, args.printed)
+    # every located page must read as text, or the skill looks at its image (none located: nothing to read)
+    layer = bool(found) and all(pdf_text.has_text_layer(pdf, p) for p in found)
     _emit({"pdf_pages": found, "text_layer": layer, "pdf_sha256": sha256_file(pdf)})
 
 
@@ -1438,33 +1437,50 @@ def cmd_pdf_rasterise(config: Config, args: argparse.Namespace) -> None:
     take from the text. ``rasterised.json`` (this call's pages) goes in the folder, and the pages of every
     call add up in ``<docs_dir>/pdf/<sha256>.rasterised.json``, which ``pdf-import`` finds by the hash."""
     pdf, out = Path(args.pdf), Path(args.folder)
-    try:
-        pages = _page_numbers(args.pages, pdf_text.page_count(pdf))
-        digest = sha256_file(pdf)
-        if out.exists() and (not out.is_dir() or any(out.iterdir())):
-            raise CliError("pages_not_empty", f"{out} is not an empty folder: use a new one for each batch")
-        out.mkdir(parents=True, exist_ok=True)
-        files = []
-        for page in pages:  # the record goes last: a cut halfway leaves no record of pages that are not there
-            write_bytes(out / f"page-{page:03d}.png", pdf_text.rasterise(pdf, page))
-            files.append(f"page-{page:03d}.png")
-    except pdf_text.TextError as exc:
-        raise CliError(exc.code, str(exc)) from exc
+    count = pdf_text.page_count(pdf)
+    pages = _page_numbers(args.pages, count)
+    digest = sha256_file(pdf)
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise CliError("pages_not_empty", f"{out} is not an empty folder: use a new one for each batch")
+    made = not out.exists()
+    out.mkdir(parents=True, exist_ok=True)
     record = {"pdf_sha256": digest, "pages": pages, "dpi": pdf_text.RASTER_DPI}
-    write_json(out / "rasterised.json", record)
-    _remember_rasterised(config.docs_dir / "pdf" / f"{digest}.rasterised.json", record)
-    _emit({**record, "files": files, "folder": str(out)})
+    written: list[Path] = []
+    try:  # the record goes last: a cut halfway leaves no record of pages that are not there
+        for page in pages:
+            try:
+                png = pdf_text.rasterise(pdf, page)
+            except pdf_text.TextError:
+                raise
+            except Exception as exc:  # pymupdf raises its own family for a page it cannot draw
+                raise pdf_text.TextError("pdf_unreadable", f"cannot draw page {page}: {exc}") from None
+            written.append(out / f"page-{page:03d}.png")
+            write_bytes(written[-1], png)
+        written.append(out / "rasterised.json")
+        write_json(written[-1], record)
+    except BaseException:  # leave the folder as it was found, so the batch can be asked again
+        for f in written:
+            f.unlink(missing_ok=True)
+        if made:
+            try:
+                out.rmdir()
+            except OSError:
+                pass
+        raise
+    _remember_rasterised(config.docs_dir / "pdf" / f"{digest}.rasterised.json", record, count)
+    _emit({**record, "files": [f.name for f in written[:-1]], "folder": str(out)})
 
 
-def _remember_rasterised(path: Path, record: dict[str, Any]) -> None:
+def _remember_rasterised(path: Path, record: dict[str, Any], count: int) -> None:
     """Add the pages of a batch to those the store already knows for the PDF (the skill rasterises by
-    batches). An earlier record that cannot be read is dropped: fewer pages recorded is the safe side."""
+    batches). An earlier record that cannot be read, is of another PDF or of another resolution is dropped,
+    and so is any page of it outside the PDF: fewer pages recorded is the safe side."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with locked(path):
         try:
             before = json.loads(path.read_text(encoding="utf-8"))
-            known = before["pages"] if before["pdf_sha256"] == record["pdf_sha256"] else []
-            known = [p for p in known if type(p) is int]
+            same = before["pdf_sha256"] == record["pdf_sha256"] and before["dpi"] == record["dpi"]
+            known = [p for p in before["pages"] if type(p) is int and 1 <= p <= count] if same else []
         except (OSError, ValueError, KeyError, TypeError):
             known = []
         write_json(path, {**record, "pages": sorted({*known, *record["pages"]})})
@@ -1798,7 +1814,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         return _fail("no_annual_reports", str(exc), EXIT_ERROR, secrets, tokens)
     except (ClientError, GleifError) as exc:  # the answer of filings.xbrl.org or GLEIF, by its code
         return _fail(exc.code, str(exc), EXIT_ERROR, secrets, tokens)
-    except tuple(ERROR_CODES) as exc:
+    except (*ERROR_CODES, pdf_text.TextError, pdf_fetch.PdfFetchError) as exc:
         return _fail(error_code(exc), str(exc), EXIT_ERROR, secrets, tokens)
     except Exception as exc:  # a fault of the program: one redacted line, a traceback on request
         if _is_on(environ.get("VALOR_DEBUG")):  # the usual JSON line, and the traceback beside it

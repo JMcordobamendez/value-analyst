@@ -20222,35 +20222,33 @@ note = "a word is not checked to lie in the box of its line"
 [[mutation]]
 task = "p6-14"
 file = "src/valor/cli.py"
-old = '''            message += ("; stop here: do not try another way to the PDF, ask Josemi for the file and import "
-                        "the one he gives you")'''
-new = '''            message += ""'''
+old = '''        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the PDF, ask Josemi for the "
+                                 "file and import the one he gives you") from exc'''
+new = '''        raise CliError(exc.code, f"{exc}") from exc'''
 tests = ["tests/test_pdf_cli_pages.py"]
 note = "pdf-fetch gives pdf_refused without the instruction to ask Josemi for the file"
 
 [[mutation]]
 task = "p6-14"
 file = "src/valor/cli.py"
-old = '''write_bytes(out / f"page-{page:03d}.png", pdf_text.rasterise(pdf, page))'''
-new = '''write_bytes(out / f"page-{page:03d}.png", pdf_text.rasterise(pdf, page, 110))'''
+old = '''                png = pdf_text.rasterise(pdf, page)'''
+new = '''                png = pdf_text.rasterise(pdf, page, 110)'''
 tests = ["tests/test_pdf_cli_pages.py"]
 note = "pdf-rasterise uses the DPI of pdf-pages (110)"
 
 [[mutation]]
 task = "p6-14"
 file = "src/valor/cli.py"
-old = '''        if out.exists() and (not out.is_dir() or any(out.iterdir())):'''
-new = '''        if False:'''
+old = '''    if out.exists() and (not out.is_dir() or any(out.iterdir())):'''
+new = '''    if False:'''
 tests = ["tests/test_pdf_cli_pages.py"]
 note = "pdf-rasterise writes into a folder that has files"
 
 [[mutation]]
 task = "p6-14"
 file = "src/valor/cli.py"
-old = '''    record = {"pdf_sha256": digest, "pages": pages, "dpi": pdf_text.RASTER_DPI}
-    write_json(out / "rasterised.json", record)'''
-new = '''    record = {"pdf_sha256": digest, "pages": pages, "dpi": pdf_text.RASTER_DPI}
-    write_json(out / "rasterised.json", {k: v for k, v in record.items() if k != "pdf_sha256"})'''
+old = '''        write_json(written[-1], record)'''
+new = '''        write_json(written[-1], {k: v for k, v in record.items() if k != "pdf_sha256"})'''
 tests = ["tests/test_pdf_cli_pages.py"]
 note = "the rasterised.json of the folder loses the sha256"
 
@@ -20261,3 +20259,49 @@ old = '''        write_json(path, {**record, "pages": sorted({*known, *record["p
 new = '''        write_json(path, record)'''
 tests = ["tests/test_pdf_cli_pages.py"]
 note = "the store record replaces the pages instead of adding to them"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        if not exc.final:  # a 404, a timeout, a bad address: said as it is
+            raise'''
+new = '''        if False:
+            raise'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the stop-and-ask-Josemi suffix is shown for every pdf_refused, final or not"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''    if isinstance(exc, (pdf_text.TextError, pdf_fetch.PdfFetchError)):
+        return exc.code
+'''
+new = ''''''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "error_code ignores the code a TextError or a PdfFetchError carries"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        for f in written:
+            f.unlink(missing_ok=True)'''
+new = '''        for f in []:
+            f.unlink(missing_ok=True)'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "a page that fails to draw leaves the PNGs already written"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''if type(p) is int and 1 <= p <= count]'''
+new = '''if type(p) is int]'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the store record keeps pages outside the PDF"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''    layer = bool(found) and all(pdf_text.has_text_layer(pdf, p) for p in found)'''
+new = '''    layer = any(pdf_text.has_text_layer(pdf, p) for p in range(1, pdf_text.page_count(pdf) + 1))'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "text_layer is true if any page of the PDF has one, not every located page"
