@@ -1161,7 +1161,8 @@ def _pdf_ficha(pdf: dict[str, Any]) -> tuple[list[list[str]], list[str]]:
                      "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen (ltm:mixed_sources)")
     extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
                  "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
-                 "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS)")
+                 "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS); "
+                 "una fila de una nota solo da las líneas que una nota imprime (NOTE_LINES)")
     return rows, extra
 
 

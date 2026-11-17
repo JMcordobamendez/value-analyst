@@ -48,7 +48,7 @@ from valor.pdf.labels import normalise as normalise_label
 from valor.store import Company, PdfReport
 
 FORM = "pdf-interim"
-# the statements of the chart a row of each statement of a report may be (a note may be any)
+# the statements of the chart a row of each statement of a report may be
 STATEMENT_OF = {"balance": "bs", "income": "is", "cash_flow": "cf"}
 # The only rows a table may give to a line of another statement: the same accounting quantity on both
 # (never tax, interest or any pair that differs accrual against cash). One reason each.
@@ -57,6 +57,26 @@ CROSSINGS = {
                             "the expense the cash flow adds back",
     ("cash_flow", "net_profit"): "the profit for the year that opens an indirect cash flow is the "
                                  "income statement's",
+}
+# The only lines a row of a note may give: the ones whose figure is printed in the notes (a face line is
+# read on the face of its statement: a note may print a wider or narrower figure, e.g. a profit before tax
+# that includes discontinued operations). One reason each.
+NOTE_LINES = {
+    "dep_ppe": "depreciation of PP&E is given in the note on PP&E",
+    "dep_rou": "depreciation of right-of-use assets is given in the note on leases",
+    "amort_acquired_intangibles": "the amortisation of acquired intangibles is given in the intangibles note",
+    "amort_other": "other amortisation is given in the intangibles note",
+    "da_total": "the depreciation and amortisation note ties to the cash flow line",
+    "ppe_gross": "gross PP&E is given in the note on PP&E",
+    "rnd": "research and development expense is given in the notes",
+    "sbc": "stock-based compensation is given in the notes",
+    "interest_expense_debt": "interest on financial debt is given in the finance costs note",
+    "lease_interest": "lease interest is given in the note on leases",
+    "dps": "dividends per share are given in the notes",
+    "shares_issued": "shares issued are given in the equity note",
+    "treasury_shares": "treasury shares are given in the equity note",
+    "lease_current": "current lease liabilities are given in the note on leases",
+    "lease_noncurrent": "non-current lease liabilities are given in the note on leases",
 }
 # the order in which the failures of the readings of one figure name it
 PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
@@ -256,6 +276,9 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
               and (cand.statement, mapped.line) not in CROSSINGS):
             why = (f"the label {cand.label!r} names {mapped.line!r}, a line of another statement than "
                    f"the {cand.statement} where it was read")
+        elif cand.statement == "notes" and mapped.line not in NOTE_LINES:
+            why = (f"the label {cand.label!r} names {mapped.line!r}, a line that is read on the face of its "
+                   "statement, not in a note")
         if why is not None:
             refuse("label_not_mapped", why)
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,

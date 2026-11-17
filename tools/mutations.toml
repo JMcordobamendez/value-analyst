@@ -20799,3 +20799,11 @@ old = '''        if (row.get("line_item") is None and statement is not None'''
 new = '''        if (row.get("check_failed") == "label_not_mapped" and statement is not None'''
 tests = ["tests/test_pdf_merge.py"]
 note = "a row refused before any line is known, other than an unmapped label, is not counted as unread"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''        elif cand.statement == "notes" and mapped.line not in NOTE_LINES:'''
+new = '''        elif False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a note row may give any line of the chart again (a profit before tax with discontinued operations)"

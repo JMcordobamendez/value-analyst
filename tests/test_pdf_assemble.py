@@ -936,6 +936,47 @@ def test_profit_before_tax_read_in_a_cash_flow_table_is_refused_never_stored_as_
     assert ("cash_flow", "pretax_profit") not in asm.CROSSINGS
 
 
+def test_a_note_row_cannot_give_a_face_line_a_profit_before_tax_with_discontinued_operations_is_refused(
+        tmp_path):
+    # the income statement prints «Profit before tax from continuing operations» (no label: unmapped); a tax
+    # note prints «Profit before tax» that includes discontinued operations (+13): it is no pretax_profit
+    reports = []
+    for year in (2023, 2024, 2025):
+        face = relabel(acme_statements(year), "Profit before tax",
+                       "Profit before tax from continuing operations")
+        pbt = next(ln for ln in acme_statements(year)["income"] if ln.label == "Profit before tax")
+        notes = [Line("Profit before tax", pbt.current + 13, pbt.comparative + 13)]
+        reports.append(build(tmp_path, year, statements={**face, "notes": notes}))
+    out = run(reports, tmp_path)
+    for year in (2023, 2024, 2025):
+        assert not [f for f in facts_of(out, "pretax_profit", year) if f.value is not None]
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+            and q.body["label"] == "Profit before tax"]
+    assert rows and all(q.body["statement"] == "notes" and "face of its statement" in q.why
+                        for q in rows)
+
+
+def test_a_note_row_for_a_line_a_note_gives_still_maps(tmp_path):
+    statements = {**acme_statements(2024), "notes": [Line("Current lease liabilities", 7, 6)]}
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path,
+              labels=_labels({"Current lease liabilities": "lease_current"}))
+    fact = one(out, "lease_current", 2024)
+    assert fact.value == Decimal(7) * M and fact.detail["statement"] == "notes"
+    assert not [q for q in out.quarantine if q.body.get("label") == "Current lease liabilities"]
+
+
+def test_the_note_lines_are_given_a_reason_and_are_lines_of_the_chart_never_a_headline_figure():
+    assert all(reason for reason in asm.NOTE_LINES.values())
+    assert set(asm.NOTE_LINES) <= set(CHART.ids())
+    for headline in ("revenue", "pretax_profit", "income_tax", "net_profit", "ebit", "cash", "total_assets",
+                     "cfo", "net_change_cash"):
+        assert headline not in asm.NOTE_LINES
+    # every line a mapping says a report gives only in its notes may be read from one
+    from valor.chart import load_us_gaap
+    for _, mapping in (load_ifrs(), load_us_gaap()):
+        assert set(mapping.options.get("note_only", [])) <= set(asm.NOTE_LINES)
+
+
 def test_the_crossings_are_the_two_quantities_that_are_the_same_on_both_statements():
     assert set(asm.CROSSINGS) == {("income", "da_total"), ("cash_flow", "net_profit")}
     assert all(reason for reason in asm.CROSSINGS.values())

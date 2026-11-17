@@ -342,7 +342,7 @@ def test_the_net_change_row_is_after_fx_in_every_year_of_the_accounts_table():
 def test_the_ficha_says_the_statement_rule_as_it_is_with_its_crossings():
     text = ficha()
     assert "solo da una línea del estado que su tabla presenta" in text
-    assert "depreciación y amortización" in text and "(CROSSINGS)" in text
+    assert "depreciación y amortización" in text and "(CROSSINGS)" in text and "(NOTE_LINES)" in text
     assert "STATEMENT_LINES" not in text
 
 
