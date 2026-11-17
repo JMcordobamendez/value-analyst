@@ -27,7 +27,7 @@ modules = ["gleif.py", "esef/client.py", "sec/client.py"]
 
 [commands.fetch]
 reads = ["fiscal_years", "restated_years", "inconsistent_years", "extension_scan", "overrides", "notes", "reports", "ignored", "cross_check", "cross_check.summary.conflicts", "cross_check.summary.cross_check_years", "cross_check.summary.not_compared", "cross_check.chosen_by"]
-errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url", "unsupported_query"]
+errors = ["not_found", "ambiguous", "out_of_scope", "no_annual_reports", "fetch", "not_indexed", "isin_not_of_lei", "usage", "gleif_unreadable", "esef_unreadable", "esef_foreign_url", "unsupported_query", "pdf_company_exists"]
 modules = ["gleif.py", "esef/client.py", "sec/client.py"]
 
 [commands.status]
@@ -133,6 +133,31 @@ modules = ["pdfcheck.py"]
 reads = ["pages", "files", "contact", "folder", "pdf_sha256", "review"]
 errors = ["not_a_report", "pages_not_empty", "usage", "io"]
 modules = ["pdfpages.py"]
+
+[commands.pdf-fetch]
+reads = []
+errors = ["pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "io"]
+modules = ["pdf/fetch.py"]
+
+[commands.pdf-locate]
+reads = []
+errors = ["pdf_unreadable", "page_out_of_range", "io"]
+modules = ["pdf/text.py"]
+
+[commands.pdf-rasterise]
+reads = []
+errors = ["pdf_unreadable", "page_out_of_range", "pages_not_empty", "usage", "io"]
+modules = ["pdf/text.py"]
+
+[commands.pdf-import]
+reads = []
+errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs", "esef_not_fetched", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io"]
+modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py"]
+
+[commands.pdf-recheck]
+reads = []
+errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
+modules = ["pdf/text.py"]
 
 [commands.check-delivery]
 reads = ["ok", "notes", "findings", "findings.code", "findings.message"]

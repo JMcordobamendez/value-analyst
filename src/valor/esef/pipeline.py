@@ -22,6 +22,7 @@ is particular to ESEF:
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -70,6 +71,7 @@ class EsefFetchReport:
     documents: int
     source: str = Source.ESEF_XBRL.value
     notes: list[str] = field(default_factory=list)
+    pdf: dict[str, Any] | None = None  # the PDF years assembled again (``after_store``), if it has any
 
     def as_dict(self) -> dict[str, Any]:
         return self.__dict__.copy()
@@ -119,8 +121,12 @@ def _twin_conflicts(facts: list[Fact], chosen: dict[date, YearChoice]) -> list[F
 
 def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_dir, chart: Chart,
                mapping: Mapping, lei: str, *, name: str | None = None, isin: str | None = None,
-               ticker: str | None = None, years: int = 12, fetched_on: date | None = None
+               ticker: str | None = None, years: int = 12, fetched_on: date | None = None,
+               after_store: Callable[[str], tuple[list[Fact], dict[str, Any] | None]] | None = None
                ) -> EsefFetchReport:
+    """``after_store(company_id)`` runs in the same transaction once the ESEF figures are stored: it
+    assembles the company's PDF years again (check 3 compares them with these figures) and gives their
+    figures, which the label overrides are counted over too, and what it says (``report.pdf``)."""
     scan: dict[str, str] = {}
     chosen, ignored = choose_reports(_read_all(client, fetcher, lei, scan), lei)
     if not chosen:
@@ -146,7 +152,7 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
                                          accounting_standard="ifrs-full"))
             return _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan,
                               company_id, name or lei, isin, ticker, lei, years, created,
-                              fetched_on or date.today(), kept)
+                              fetched_on or date.today(), kept, after_store)
     except BaseException:
         if not store.committed:
             _remove_created(created)
@@ -154,7 +160,8 @@ def fetch_esef(store: Store, client: EsefClient, fetcher: CachedFetcher, docs_di
 
 
 def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored, scan, company_id,
-               name, isin, ticker, lei, years, created, fetched_on, kept=None) -> EsefFetchReport:
+               name, isin, ticker, lei, years, created, fetched_on, kept=None, after_store=None
+               ) -> EsefFetchReport:
     raw = [f for end in window for f in chosen[end].report.facts]
     evidence: dict[str, dict[str, Any]] = {}
     documents = 0
@@ -214,9 +221,6 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
     unread = sorted(k for k, v in scan.items() if v != "ok")
     if unread:
         notes.append(f"{len(unread)} files could not be read: {'; '.join(f'{k}: {scan[k]}' for k in unread)}")
-    effects = override_effects(overrides, facts)
-    applied = [{"id": o.id, "key": o.key, "line_item": o.line_item, **effects[o.id]}
-               for o in overrides if o.active]
     reports = {str(chosen[end].report.fiscal_year): {
         "filing": chosen[end].row.filing_id, "period_end": end.isoformat(), "day": chosen[end].row.day,
         "country": chosen[end].row.country, "twins": chosen[end].twins,
@@ -246,6 +250,10 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         }))
     store.replace_facts(company_id, Source.ESEF_XBRL, facts)
     store.replace_gaps(company_id, gaps)
+    pdf_facts, pdf = after_store(company_id) if after_store is not None else ([], None)
+    effects = override_effects(overrides, [*facts, *pdf_facts])  # a label override acts on the PDF years
+    applied = [{"id": o.id, "key": o.key, "line_item": o.line_item, **effects[o.id]}
+               for o in overrides if o.active]
     return EsefFetchReport(
         company_id=company_id, name=name, currency=result.currency,
         fiscal_years=sorted({f.fiscal_year for f in facts}), facts=len(facts), counts=dict(counts),
@@ -255,5 +263,5 @@ def _store_run(store, fetcher, docs_dir, chart, mapping, chosen, window, ignored
         not_checked=sum(r.outcome == NOT_CHECKED for r in identity_results),
         reports=reports, ignored=ignored, extension_scan=scan, overrides=applied,
         dropped_other_currency=result.dropped_other_currency, fetched_on=fetched_on.isoformat(),
-        documents=documents, notes=notes)
+        documents=documents, notes=notes, pdf=pdf)
 
