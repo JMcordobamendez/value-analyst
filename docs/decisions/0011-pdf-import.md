@@ -113,7 +113,10 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
   joined into one figure and a word printed twice (a fake bold) is one word. A running-title row, on this page
   and on the other, sits in the top or bottom fifth of the sheet (a table row of the same words in the
   middle of a landscape page is no title), and text that runs sideways (a line whose direction, after the
-  rotation, is not horizontal) is never a page-number candidate.
+  rotation, is not horizontal) is never a page-number candidate. A word takes its direction from its line
+  only when the line is read with the words' own flags (`TEXTFLAGS_WORDS`: the dict's default keeps image
+  blocks, so a logo drawn first would shift every block number by one) and the word's box lies in the line's
+  (`BOX_TOLERANCE`, 1 pt); a word with no such line has no direction and is taken as sideways (fix round 4).
 - **The trap PDFs of `spikes/make_trap_pdfs.py`** (about 13 words, no year header) cannot exercise check 0
   (below 20 words they have no text layer, and without a year header the column is unknown), so
   `tests/pdf_support.trap_pdf` remakes the six kinds with a year header, more than 20 words and a table

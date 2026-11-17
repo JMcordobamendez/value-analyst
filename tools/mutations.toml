@@ -19360,8 +19360,8 @@ note = "a missing file raises OSError instead of pdf_unreadable"
 [[mutation]]
 task = "p6-5"
 file = "src/valor/pdf/text.py"
-old = '''            upright[(block["number"], n)] = abs(dx * matrix.b + dy * matrix.d) < SIDEWAYS'''
-new = '''            upright[(block["number"], n)] = True'''
+old = '''(line["bbox"], abs(dx * matrix.b + dy * matrix.d) < SIDEWAYS)'''
+new = '''(line["bbox"], True)'''
 tests = ["tests/test_pdf_text.py"]
 note = "sideways text is read as upright text"
 
@@ -19467,3 +19467,29 @@ def _numbers'''
 new = '''def _numbers'''
 tests = ["tests/test_pdf_text.py"]
 note = "the printed numbers are computed again for every page"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''page.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)'''
+new = '''page.get_text("dict")'''
+tests = ["tests/test_pdf_text.py"]
+note = "the lines are read with the dict's own flags, so a logo shifts the block numbers"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if line is None:
+        return False'''
+new = '''    if line is None:
+        return True'''
+tests = ["tests/test_pdf_text.py"]
+note = "a word whose line is not found is upright"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    return upright and inside'''
+new = '''    return upright'''
+tests = ["tests/test_pdf_text.py"]
+note = "a word is not checked to lie in the box of its line"

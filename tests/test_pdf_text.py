@@ -801,3 +801,88 @@ def test_a_title_row_in_the_margin_of_one_page_and_mid_page_on_the_other_confirm
     c.showPage()
     c.save()
     assert [text.printed_numbers(path, p) for p in (1, 2)] == [(), ()]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 4: an image before the text must not shift which line a word's direction is read from
+
+
+def without_rotate(path):
+    """``path`` with the ``/Rotate`` key taken out of every page (reportlab always writes one)."""
+    import pymupdf
+
+    out = path.with_name(f"bare-{path.name}")
+    with pymupdf.open(path) as doc:
+        for page in doc:
+            doc.xref_set_key(page.xref, "Rotate", "null")
+        doc.save(out)
+    return out
+
+
+@pytest.mark.parametrize("bare", [False, True])
+def test_sideways_text_after_a_logo_never_gives_a_page_number(tmp_path, bare):
+    # a sideways «37» is the first text after the logo and the top row of the sheet: with the logo the
+    # numbering of the text blocks moves by one, and the word must not borrow the next line's direction
+    pages = [[(820, 300, "37", 10), *sideways_statement(n)] for n in (30, 31)]
+    pdf = landscape_pdf(tmp_path / "logo.pdf", pages, 90, marked=False, logo=True)
+    if bare:
+        pdf = without_rotate(pdf)
+    import pymupdf
+
+    with pymupdf.open(pdf) as doc:
+        assert doc[0].rotation == 0 and doc[0].get_images()
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+    assert not any(w.upright for w in text._words(pdf, 1))
+    assert text.locate(pdf, 37) == []
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 270])
+def test_an_upright_page_with_a_logo_still_reads_its_footer(tmp_path, rotate):
+    pages = [landscape_words(footer) for footer in ("30", "31", "32")]
+    pdf = landscape_pdf(tmp_path / "logo.pdf", pages, rotate, logo=True)
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [30, 31, 32]
+    assert all(w.upright for w in text._words(pdf, 2))
+
+
+class FakePage:
+    """What ``text._shown`` asks of a PyMuPDF page: its words, its lines and its rotation."""
+
+    def __init__(self, words, blocks):
+        import pymupdf
+
+        self.rotation_matrix = pymupdf.Identity
+        self._words, self._blocks = words, blocks
+
+    def get_text(self, kind, **_):
+        return self._words if kind == "words" else {"blocks": self._blocks}
+
+
+def fake_line(bbox, direction=(1.0, 0.0)):
+    return {"bbox": bbox, "dir": direction}
+
+
+WORD_37 = (100.0, 700.0, 112.0, 710.0, "37", 0, 0, 0)
+
+
+def test_a_word_upright_in_its_own_line_is_upright():
+    page = FakePage([WORD_37], [{"number": 0, "lines": [fake_line((90.0, 699.0, 200.0, 711.0))]}])
+    assert [w.upright for w in text._shown(page)] == [True]
+
+
+def test_a_word_whose_line_is_missing_is_not_upright():
+    # no block 0 among the lines: the direction is unknown, and unknown is never upright
+    page = FakePage([WORD_37], [{"number": 1, "lines": [fake_line((90.0, 699.0, 200.0, 711.0))]}])
+    assert [w.upright for w in text._shown(page)] == [False]
+
+
+def test_a_word_outside_the_box_of_its_line_is_not_upright():
+    # the key finds a horizontal line, but somewhere else on the page: it is another word's line
+    page = FakePage([WORD_37], [{"number": 0, "lines": [fake_line((90.0, 300.0, 200.0, 311.0))]}])
+    assert [w.upright for w in text._shown(page)] == [False]
+
+
+@pytest.mark.parametrize("bbox, upright", [((100.9, 699.1, 111.1, 710.9), True),
+                                           ((101.5, 700.0, 112.0, 710.0), False)])
+def test_a_word_may_stick_out_of_its_line_by_less_than_the_tolerance(bbox, upright):
+    page = FakePage([WORD_37], [{"number": 0, "lines": [fake_line(bbox)]}])
+    assert [w.upright for w in text._shown(page)] == [upright]

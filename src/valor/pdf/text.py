@@ -25,6 +25,7 @@ LONE_NUMBER = re.compile(r"\d{1,4}")
 TITLE_HEIGHT_TOLERANCE = 2.0  # pt: a running title sits at the same height on every page
 EDGE_MARGIN = 0.2  # a running title or a pair of numbers sits in the top or bottom fifth of the sheet
 SIDEWAYS = 0.1  # a line whose direction leans more than this (sine) from the horizontal runs sideways
+BOX_TOLERANCE = 1.0  # pt: a word's box lies within its line's, up to this
 MIN_YEAR, MAX_YEAR = 1900, 2100  # a year is never a page number
 MIN_TITLE_WORDS = 3  # a running title is a phrase: «Total 17» on two pages is a table row, not a title
 
@@ -99,16 +100,30 @@ def _shown(page) -> list[Word]:
     import pymupdf
 
     matrix = page.rotation_matrix
-    upright = {}
-    for block in page.get_text("dict")["blocks"]:
+    # the lines with the words' own flags: the dict's default keeps image blocks, and a logo drawn first
+    # would move every block number by one
+    lines = {}
+    for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"]:
         for n, line in enumerate(block.get("lines", ())):
             dx, dy = line["dir"]
-            upright[(block["number"], n)] = abs(dx * matrix.b + dy * matrix.d) < SIDEWAYS
+            lines[(block["number"], n)] = (line["bbox"], abs(dx * matrix.b + dy * matrix.d) < SIDEWAYS)
     out = []
-    for w in page.get_text("words"):
+    for w in page.get_text("words", flags=pymupdf.TEXTFLAGS_WORDS):
         box = pymupdf.Rect(w[:4]) * matrix
-        out.append(Word(w[4], box.x0, box.x1, box.y0, box.y1, upright.get((w[5], w[6]), True)))
+        out.append(Word(w[4], box.x0, box.x1, box.y0, box.y1, _upright(w, lines.get((w[5], w[6])))))
     return out
+
+
+def _upright(word, line) -> bool:
+    """A word is upright only when its line is found and holds the word's box: a word whose line is
+    unknown, or is some other line, has no direction, and no direction is never upright."""
+    if line is None:
+        return False
+    (lx0, ly0, lx1, ly1), upright = line
+    x0, y0, x1, y1 = word[:4]
+    t = BOX_TOLERANCE
+    inside = x0 >= lx0 - t and y0 >= ly0 - t and x1 <= lx1 + t and y1 <= ly1 + t
+    return upright and inside
 
 
 def _words(pdf: Path, page: int) -> list[Word]:

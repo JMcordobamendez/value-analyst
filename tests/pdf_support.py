@@ -159,16 +159,19 @@ def make_pdf(path, pages, fmt: NumberFormat = EN) -> Path:
     return path
 
 
-def landscape_pdf(path, pages, rotate: int = 0, *, marked: bool = True) -> Path:
+def landscape_pdf(path, pages, rotate: int = 0, *, marked: bool = True, logo: bool = False) -> Path:
     """Landscape pages (842 x 595 pt as read) from ``pages``, each a list of ``(x, y, text, size)`` drawn
     upright, ``y`` up from the bottom. ``rotate`` 90 or 270 stores the page as a portrait sheet with
     ``/Rotate`` set (a landscape table in a portrait report): the reader sees the same page either way.
-    ``marked=False`` leaves the ``/Rotate`` out: the text then runs sideways on a portrait sheet."""
+    ``marked=False`` sets ``/Rotate 0``: the text then runs sideways on a portrait sheet. ``logo`` draws a
+    small image before any text, as a logo or a background is."""
     path = Path(path)
     turned = rotate in (90, 270)
     # reportlab swaps the sheet itself when it is turned and marked
     c = canvas.Canvas(str(path), pagesize=(PAGE_W, PAGE_H) if turned and not marked else (PAGE_H, PAGE_W))
     for words in pages:
+        if logo:
+            c.drawImage(_ImageSource(_logo()), 20, 20, width=20, height=20)
         if rotate == 90:  # shown turned clockwise: a displayed point (x, y up) is stored at (PAGE_W - y, x)
             c.transform(0, 1, -1, 0, PAGE_W, 0)
         elif rotate == 270:  # shown turned anticlockwise: stored at (y, PAGE_H - x)
@@ -180,6 +183,12 @@ def landscape_pdf(path, pages, rotate: int = 0, *, marked: bool = True) -> Path:
         c.showPage()
     c.save()
     return path
+
+
+def _logo() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (20, 20), "red").save(out, "PNG")
+    return out.getvalue()
 
 
 def _ImageSource(png: bytes):
