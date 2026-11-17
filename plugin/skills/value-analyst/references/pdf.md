@@ -173,8 +173,10 @@ each:
   consolidated statement and name it; never the parent's figures.
 - `text_lookup`: the engine did not find that figure in that row and that column of the text layer. Check your
   reading against the PNG again, and the label exactly as printed; never fix a value or a label just to pass.
-  A page that is a scan does not come here: it is quarantined as `page`, see that item. `label_ambiguous` (the label is printed twice on the page with different
-  figures) is a right refusal: leave it a gap.
+  `label_ambiguous` (the label is printed twice on the page with different figures) is a right refusal: leave
+  it a gap. A candidate whose own page is a scan (a continuation page, say) comes here with `no_text_layer` in
+  its `why`: the engine cannot check it, so leave it a gap and say «no lo sé». If the declared page of a whole
+  statement is the scan, it is quarantined as `page` instead (see that item).
 - `duplicate_disagrees`: the report prints one line twice with two values (the profit in the income statement
   and the cash flow): look at both in the PNG; one is wrong, or the two labels are not the same quantity.
 - `sign`: the figure has the opposite sign to what the chart stores; check the brackets in the PNG, or the sign

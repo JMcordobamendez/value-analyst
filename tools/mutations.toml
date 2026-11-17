@@ -21087,3 +21087,14 @@ old = '''- `candidates_shape`, `candidates_duplicate_id` and `candidates_year`:'
 new = '''- `candidates_shape` and `candidates_year`:'''
 tests = ["tests/test_skill_pdf.py"]
 note = "the guide drops candidates_duplicate_id from its list item"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''A candidate whose own page is a scan (a continuation page, say) comes here with `no_text_layer` in
+  its `why`: the engine cannot check it, so leave it a gap and say «no lo sé». If the declared page of a whole
+  statement is the scan, it is quarantined as `page` instead (see that item).'''
+new = '''If the declared page of a whole statement is the scan, it is quarantined as `page` instead (see that
+  item).'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops the case of a candidate whose own page is a scan (text_lookup with no_text_layer)"

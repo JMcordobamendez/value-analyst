@@ -148,22 +148,54 @@ def raised_codes(path: str, function: str | None = None, error: str = "") -> set
             and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)}
 
 
+# The codes of ``candidates.py`` and ``labels.py`` that a reading never reaches: they are given while the
+# file or the table is loaded (``candidates.load``, ``_periods``, ``labels.load``), and ``valor pdf-import``
+# refuses the whole import with them, before anything is quarantined. Section 6 of the guide names the
+# candidates ones.
+LOAD_ONLY = {
+    "candidates_format": "load: the file cannot be read or is not valor-pdf-candidates/1",
+    "candidates_months": "load and _periods: the months or the periods of the header",
+    "candidates_derived": "load: a candidate with derived: true is refused at import, never stored",
+    "label_table_date": "labels._date, while the label table loads",
+    "label_table_missing": "labels.load",
+    "label_table_language": "labels.load",
+    "label_table_line": "labels.load",
+    "label_table_sign": "labels.load",
+    "label_table_duplicate": "labels.load",
+}
+
+
+def every_code(path: str, error: str) -> set[str]:
+    """Every literal code of every ``error(...)`` call in a module, wherever it is raised."""
+    return raised_codes(path, error=error)
+
+
 def quarantine_codes() -> set[str]:
     """The codes a reading can be quarantined with, read from the code: the order the failures of a figure
     are named by, the unmapped label of ``assemble``, the page the importer refuses, and what ``assemble``
-    does with the error of a reading (``refuse(exc.code, ...)``): the ``CandidateError`` of its own checks and
-    of ``candidates._shape``, and the ``LabelError`` of ``Table.lookup``."""
+    does with the error of a reading (``refuse(exc.code, ...)``): every ``CandidateError`` code of
+    ``candidates.py`` and every ``LabelError`` code of ``labels.py``, but the ones that are only given while a
+    file or a table loads (``LOAD_ONLY``): a new code in those files fails the test until the guide and the
+    contract name it, or it joins that list with its reason."""
     importer_text = (ROOT / "src/valor/pdf/importer.py").read_text(encoding="utf-8")
     assemble_text = (ROOT / "src/valor/pdf/assemble.py").read_text(encoding="utf-8")
     return (set(assemble.PRECEDENCE) | set(re.findall(r'\brefuse\(\s*"([a-z_]+)"', assemble_text))
             | set(re.findall(r'= \("([a-z_]+)", wrong\[', importer_text))
             | raised_codes("assemble.py", error="CandidateError")
-            | raised_codes("candidates.py", "_shape", error="CandidateError")
-            | raised_codes("labels.py", "lookup", error="LabelError"))
+            | (every_code("candidates.py", "CandidateError") | every_code("labels.py", "LabelError"))
+            - LOAD_ONLY.keys())
 
 
 def test_the_guide_names_every_quarantine_code_the_engine_can_give():
     codes = quarantine_codes()
+    # the exclusions are what they say: codes of those files that assemble never raises, nor refuses with
+    everything = every_code("candidates.py", "CandidateError") | every_code("labels.py", "LabelError")
+    assert LOAD_ONLY.keys() <= everything
+    assemble_text = (ROOT / "src/valor/pdf/assemble.py").read_text(encoding="utf-8")
+    assert not [c for c in LOAD_ONLY if f'"{c}"' in assemble_text]
+    assert raised_codes("labels.py", "load", error="LabelError") | raised_codes("labels.py", "_date",
+                                                                                 error="LabelError") \
+        == {c for c in LOAD_ONLY if c.startswith("label_table_")}
     assert {"label_not_mapped", "page", "sign", "table_shape", "no_check"} <= codes  # the plan lacks two
     assert {"label_override_conflict", "candidates_shape", "candidates_year"} <= codes  # from the raise sites
     heads = item_heads()
@@ -180,6 +212,12 @@ def test_what_the_guide_does_with_the_codes_that_have_a_rule_of_their_own():
     assert re.search(r"never[^.]*(fix|change|adjust)[^.]*(value|figure)", line("text_lookup"), re.I)
     assert "consolidated" in line("not_consolidated") and "page" in line("not_consolidated")
     assert "no text layer" in PROSE and "no lo sé" in PROSE  # a scanned statement page
+    # a scan has two doors: the declared page of a statement is `page`; the page of one candidate (a
+    # continuation page) is `text_lookup` with `no_text_layer`: a gap (assemble.py records it that way)
+    lookup = line("text_lookup")
+    assert "no_text_layer" in lookup and re.search(r"(?i)own page is a scan", lookup)
+    assert re.search(r"no_text_layer[^.]*(gap|no lo sé)|(gap|no lo sé)[^.]*no_text_layer", lookup)
+    assert "`page`" in lookup and re.search(r"(?i)scan", line("page"))
 
 
 def test_the_guide_never_asks_for_a_derived_row_or_a_dash_as_zero():
