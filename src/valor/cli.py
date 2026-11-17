@@ -66,7 +66,10 @@ from valor.overrides import (
     remove_override,
 )
 from valor.pdf import fetch as pdf_fetch
+from valor.pdf import importer as pdf_importer
 from valor.pdf import text as pdf_text
+from valor.pdf.candidates import CandidateError
+from valor.pdf.candidates import load as load_candidates
 from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfpages import PAGE_DPI, PagesError, render_pages
@@ -134,6 +137,12 @@ INTERNAL = "internal"
 # this is the whole list the skill contract names, plus ``page_out_of_range`` of a page outside a PDF.
 PDF_ERROR_CODES = ("pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "pdf_unreadable",
                    "pages_not_empty")
+# The codes of ``pdf-import`` and ``pdf-recheck`` besides those: the candidates file (``CandidateError``), the
+# file it names and the company it is of (``PdfImportError``), and a page outside the PDF (``TextError``).
+PDF_IMPORT_ERROR_CODES = ("candidates_format", "candidates_shape", "candidates_duplicate_id",
+                          "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs",
+                          "esef_not_fetched", "report_of_another_company", "pdf_unreadable",
+                          "page_out_of_range", "not_fetched", "ambiguous")
 
 
 def error_code(exc: BaseException) -> str:
@@ -305,12 +314,21 @@ def _analysable(ctx: Context, ref: str) -> Company:
     mapping = ctx.mapping_for(company)
     other = _linked(ctx, company)
     others = (other.detail or {}) if other is not None else None
-    if stored != (ctx.chart.version, mapping.version) or (others is not None and (
+    pdf_only = _source_of(company) == Source.PDF  # its chart is the one its PDF figures were assembled by
+    if not pdf_only and (stored != (ctx.chart.version, mapping.version) or (others is not None and (
             others.get("chart_version"), others.get("mapping_version"))
-            != (ctx.chart.version, ctx.mapping_for(other).version)):
+            != (ctx.chart.version, ctx.mapping_for(other).version))):
         raise CliError("stale_data", f"run valor fetch {ref} again (data stored by chart {stored[0]} "
                                      f"/ mapping {stored[1]}; running chart {ctx.chart.version} "
                                      f"/ mapping {mapping.version})")
+    if pdf_only or ctx.store.pdf_reports(company.company_id):
+        made = (company.detail or {}).get("pdf") or {}
+        running = pdf_importer.versions(ctx, company)
+        if any(made.get(k) != v for k, v in running.items()):
+            said = " / ".join(f"{k.removesuffix('_version')} {made.get(k) or 'none'}" for k in running)
+            now = " / ".join(f"{k.removesuffix('_version')} {v}" for k, v in running.items())
+            raise CliError("stale_data", f"run valor pdf-recheck {ref} (its PDF figures were assembled by "
+                                         f"{said}; running {now})")
     if other is not None:  # the 20-F's years carry their own basis events (IFRS 16 before ESEF began)
         detail = company.detail or {}
         mine, theirs = _own_facts(ctx, company), _own_facts(ctx, other)
@@ -438,7 +456,8 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
     fetcher = _open_fetcher(ctx)
     try:
         report = fetch_esef(ctx.store, EsefClient(fetcher), fetcher, ctx.config.docs_dir, ctx.chart,
-                            ctx.ifrs, lei, name=name, isin=isin, ticker=args.ticker, years=args.years)
+                            ctx.ifrs, lei, name=name, isin=isin, ticker=args.ticker, years=args.years,
+                            after_store=_pdf_after_fetch(ctx))
     except NotIndexed as exc:
         raise CliError("not_indexed", str(exc), reason=NOT_INDEXED) from exc
     out = report.as_dict()
@@ -483,6 +502,16 @@ def _fetch_esef(ctx: Context, args: argparse.Namespace, code: str) -> dict[str, 
         out["cross_check"] = {**link, "fetch": {"company_id": sec.company_id,
                                                 "fiscal_years": sec.fiscal_years, "notes": sec.notes}}
     return out
+
+
+def _pdf_after_fetch(ctx: Context):
+    """The hook of ``fetch_esef``: the company's PDF years assembled again against the ESEF figures just
+    stored (``pdf_importer.after_fetch``), and the PDF figures, for the effects of the label overrides."""
+    def after(company_id: str) -> tuple[list[Fact], dict[str, Any] | None]:
+        box: dict[str, Any] = {}
+        pdf_importer.after_fetch(ctx, company_id, box)
+        return pdf_importer.stored_facts(ctx.store, company_id), box.get("pdf")
+    return after
 
 
 def cmd_fetch(ctx: Context, args: argparse.Namespace) -> None:
@@ -601,8 +630,11 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
                       "latest_presentation": f.detail["latest_presentation"],
                       "filed": f.detail["filed"]}
                      for f in facts if Flag.NOT_IN_LATEST_PRESENTATION in f.flags]
+    # a label override maps PDF figures: they are counted too when the company's own source is another
+    pdf_facts = (pdf_importer.stored_facts(ctx.store, company.company_id)
+                 if _source_of(company) != Source.PDF else [])
     effects = override_effects(overrides_for(ctx.store, company.company_id, include_removed=True),
-                               [*facts, *interim])
+                               [*facts, *interim, *pdf_facts])
     _emit({
         "company": company.name,
         "unavailable_or_disputed": problems,
@@ -632,6 +664,7 @@ def cmd_gaps(ctx: Context, args: argparse.Namespace) -> None:
         # with the SEC as primary the analysis reads the 20-F: its gaps and overrides are asked there
         "primary_gaps": (link["cross_check"]["company_id"]
                          if link and link["primary"] != _source_of(company).value else None),
+        "pdf": pdf_importer.gaps(ctx.store, company),
     })
 
 
@@ -655,9 +688,13 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
         company = ctx.store.company(removed.company_id)
         ref = company.ticker or company.company_id if company else removed.company_id
         refetch = (company and _refetch_command(ctx, company)) or f"valor fetch {ref}"
-        _emit({**_override_row(removed),
-               "next": f"removed; after `{refetch}` its figures revert to the mapped value, "
-                       "or to missing:no_mapping if no mapped concept is reported"})
+        if removed.key_kind == "label":
+            nxt = (f"removed; after `valor pdf-recheck {ref}` the PDF figures it mapped go back to the "
+                   "label table, or to the quarantine (label_not_mapped) if no label of it names a line")
+        else:
+            nxt = (f"removed; after `{refetch}` its figures revert to the mapped value, "
+                   "or to missing:no_mapping if no mapped concept is reported")
+        _emit({**_override_row(removed), "next": nxt})
         return
     if len(rest) != 3 or not (args.from_period and args.to_period and args.reason):
         raise CliError("usage", "usage: valor override <company> <concept|label> <line_item> "
@@ -1121,6 +1158,8 @@ def _kept_params(args: argparse.Namespace, company: Company) -> dict[str, Any]:
 
 RETIRED_WHY = ("undone, but the stored figures keep the value it gave until the next `valor fetch`: "
                "fetch again before the report is printed")
+RETIRED_WHY_LABEL = ("undone, but the stored PDF figures keep the line it gave until the next `valor "
+                     "pdf-recheck`: recheck before the report is printed")
 
 
 def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -> list[dict[str, Any]]:
@@ -1136,6 +1175,8 @@ def _overrides_in_force(ctx: Context, company: Company, facts: Sequence[Fact]) -
             effect = effects[o.id]
         elif pending[o.id]["figures"]:
             effect = {"figures": pending[o.id]["figures"], "effect": "removed", "why": RETIRED_WHY}
+            if o.key_kind == "label":
+                effect["why"] = RETIRED_WHY_LABEL
         else:
             continue
         rows.append({"id": o.id, "company": company.name, "key": o.key, "line_item": o.line_item,
@@ -1411,6 +1452,30 @@ def cmd_pdf_locate(config: Config, args: argparse.Namespace) -> None:
     # every located page must read as text, or the skill looks at its image (none located: nothing to read)
     layer = bool(found) and all(pdf_text.has_text_layer(pdf, p) for p in found)
     _emit({"pdf_pages": found, "text_layer": layer, "pdf_sha256": sha256_file(pdf)})
+
+
+def cmd_pdf_import(ctx: Context, args: argparse.Namespace) -> None:
+    """A report's candidates (the JSON the skill wrote) into the store, and every PDF figure of its company
+    assembled again: check 2 and check 3 cross reports, so the state of report N changes with report N+1."""
+    path = Path(args.candidates)
+    try:
+        cand = load_candidates(path)
+        _emit(pdf_importer.import_report(ctx, args.company, cand, no_esef=args.no_esef,
+                                         base=path.parent))
+    except CandidateError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    except pdf_importer.PdfImportError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    except AmbiguousCompany as exc:
+        raise CliError("ambiguous", f"{exc}", EXIT_AMBIGUOUS, candidates=[
+            {"company_id": c.company_id, "name": c.name, "ticker": c.ticker}
+            for c in exc.matches]) from exc
+
+
+def cmd_pdf_recheck(ctx: Context, args: argparse.Namespace) -> None:
+    """The company's PDF figures assembled again from the stored candidates: after a label override, a new
+    label table or chart. Needs no network."""
+    _emit(pdf_importer.recheck(ctx, _resolve_stored(ctx, args.company)))
 
 
 def _page_numbers(spec: str, count: int) -> list[int]:
@@ -1749,6 +1814,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--pages", required=True, help="PDF pages, such as 5-7 or 2,5-6")
     s.add_argument("folder", help="a new or empty folder for the images")
     s.set_defaults(func=cmd_pdf_rasterise, on_files=True)
+    s = sub.add_parser("pdf-import", help="a report's candidates into the store; its company's PDF years "
+                                          "assembled again")
+    s.add_argument("company", help="the stored company, or the ISIN or ticker of a new PDF-only one")
+    s.add_argument("candidates", help="the candidates file (JSON) the skill wrote")
+    s.add_argument("--no-esef", action="store_true",
+                   help="an issuer of the ESEF regime with no ESEF report at all: a PDF-only company")
+    s.set_defaults(func=cmd_pdf_import)
+    s = sub.add_parser("pdf-recheck", help="the PDF years of a company assembled again from what is stored")
+    s.add_argument("company")
+    s.set_defaults(func=cmd_pdf_recheck)
     s = sub.add_parser("check-delivery", help="whether the analysis can be delivered: every step, read back")
     s.add_argument("note", help="the final note")
     s.add_argument("run", help="the run file written by `report-tables --run`")
@@ -1801,7 +1876,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         if getattr(args, "on_files", False):  # a note and a run file: no store, no network
             args.func(config, args)
         else:
-            ctx = build_context(config, sec=args.func not in (cmd_fetch, cmd_find))
+            ctx = build_context(config, sec=args.func not in (cmd_fetch, cmd_find, cmd_pdf_import,
+                                                              cmd_pdf_recheck))
             try:
                 args.func(ctx, args)
             finally:

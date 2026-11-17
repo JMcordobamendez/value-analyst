@@ -29,6 +29,7 @@ figure is refused or left a step lower.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping as Lookup
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -201,7 +202,7 @@ def _esef_years(company: Company, esef_facts: Sequence[Fact]) -> set[int]:
 
 def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, chart: Chart,
                  overrides: Sequence[Override], quarantine: list, not_mapped: list,
-                 unmapped: set) -> list[_Read]:
+                 unmapped: set, refused: Lookup[tuple[str, str], tuple[str, str]]) -> list[_Read]:
     """Steps 1 and 2 for one report: map, parse, checks 0b and 0, and the readings read twice."""
     header, ids = rep.header, set(chart.ids())
     own: list[_Read] = []
@@ -228,6 +229,12 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             refuse(exc.code, str(exc))
             continue
         seen.add(cid)
+        if (rep.rid, cid) in refused:  # a check of the caller (the page of its statement): never read
+            check, why = refused[(rep.rid, cid)]
+            refuse(check, why)
+            not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
+                               "period": _row_period(header, cand), "refused": True})
+            continue
         current = cand.column == "current"
         end = header.period_end if current else header.comparative_end
         try:
@@ -439,7 +446,12 @@ def _readings_why(verdict: checks.Verdict) -> str:
 
 def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple[str, dict]]]],
              pdf_dir: Path, *, labels: LabelTable, chart: Chart, mapping: Mapping,
-             overrides: Sequence[Override], esef_facts: Sequence[Fact] = ()) -> Assembled:
+             overrides: Sequence[Override], esef_facts: Sequence[Fact] = (),
+             refused: Lookup[tuple[str, str], tuple[str, str]] | None = None) -> Assembled:
+    """``refused`` maps ``(report_id, cid)`` to ``(check_failed, why)``: candidates a check of the caller
+    refused before this one reads them (``pdf-import``'s page check). Each goes to the quarantine with
+    that check, and the derived lines of its period are refused as for an unmapped label."""
+    refused = dict(refused or {})
     quarantine: list[QuarantineRow] = []
     not_mapped: list[dict] = []
     unmapped: set[tuple[str, str]] = set()
@@ -470,7 +482,7 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
     per_report = []
     for rep, (_, _, bodies) in zip(reps, parsed, strict=True):
         own = _read_report(rep, bodies, company, labels, chart, overrides, quarantine, not_mapped,
-                           unmapped)
+                           unmapped, refused)
         per_report.append((rep, own))
         reads.extend(own)
     want_fx = bool(mapping.options.get("net_change_cash_includes_fx", False))
@@ -828,6 +840,7 @@ def _summary(facts, groups, reps, not_mapped, mode, first_esef, overlap_year, ou
         "check3": {"mode": mode, "first_esef_year": first_esef, "year": overlap_year,
                    "lines": {line: result for line, (result, _) in sorted(outcome.items())}},
         "label_not_mapped": sorted(({k: e[k] for k in ("report_id", "cid", "label")}
-                                    for e in not_mapped if not e.get("conflict")),
+                                    for e in not_mapped
+                                    if not e.get("conflict") and not e.get("refused")),
                                    key=lambda e: (e["report_id"], e["cid"])),
     }

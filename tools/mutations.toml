@@ -20628,3 +20628,59 @@ old = '''            rows = [r for r in rows if r.report.rid != v2.detail.get("o
 new = '''            rows = list(rows)'''
 tests = ["tests/test_pdf_assemble.py"]
 note = "the original report of an accepted restatement is not set aside when the reports must agree"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        result = reassemble(ctx, company.company_id, store.pdf_reports(company.company_id))'''
+new = '''        result = reassemble(ctx, company.company_id, [row])'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a new report is assembled alone: report N is never compared with it, so nothing is upgraded"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''                            after_store=_pdf_after_fetch(ctx))'''
+new = '''                            after_store=None)'''
+tests = ["tests/test_pdf_cli.py"]
+note = "an ESEF fetch leaves the PDF years as they were assembled against the ESEF figures of before"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''    if digest != header.sha256:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a PDF that is not the file the candidates were read from is imported"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        if pages.printed_page not in numbers:'''
+new = '''        if pages.printed_page not in numbers and not numbers:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a statement whose PDF page prints another page number is read as if it were on it"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''                               [*facts, *interim, *pdf_facts])'''
+new = '''                               [*facts, *interim])'''
+tests = ["tests/test_pdf_cli.py"]
+note = "gaps counts the label overrides of an ESEF company over its ESEF figures only: an applied one says no_effect"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''        if any(made.get(k) != v for k, v in running.items()):'''
+new = '''        if any(made.get(k) != v for k, v in running.items() if k != "labels_version"):'''
+tests = ["tests/test_pdf_cli.py"]
+note = "PDF figures assembled by an older label table are analysed as if they were current"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        if count[_store_key(f)] > 1 and f.value is None and f.document is None:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "two refused derived figures of an annual and an interim period ending together are both dropped"

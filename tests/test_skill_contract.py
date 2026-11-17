@@ -159,7 +159,8 @@ FINDING = re.compile(
     r"(?:\bFinding\(\s*\d+\s*,\s*|\bProblem\(\s*|\bproblem\(\s*|\bPdfFinding\(\s*|\bRefError\(\s*"
     r"|\.add\(\s*|\bRenderIssue\([^\"\n)]*?)\"([a-z][a-z0-9_]*)\"")
 RAISED = re.compile(r"\b(?:ReadingError|SnapshotError|AuditCopyError|PagesError|RecordError|PdfCheckError|"
-                    r"PdfError|AnalysisError|VerbatimError|CliError)\(\s*\"([a-z][a-z0-9_]*)\"")
+                    r"PdfError|AnalysisError|VerbatimError|CliError|TextError|PdfFetchError|CandidateError|"
+                    r"PdfImportError)\(\s*\"([a-z][a-z0-9_]*)\"")
 # Codes given in a form the patterns above do not read (a table of rules, a tuple): a regex per group.
 OTHER_FORMS = {
     "check-note": [("notecheck.py", r'"([a-z_]+_not_allowed)"'), ("citations.py", r'"(citation_[a-z_]+)"')],
