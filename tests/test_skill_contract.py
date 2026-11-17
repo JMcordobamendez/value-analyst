@@ -176,6 +176,11 @@ OTHER_FORMS = {
         ("pdf/checks.py", r'return (?:False|True), \("([a-z_]+)", \{'),
         ("pdf/identities.py", r'"([a-z_]+)"(?=(?:,\s*"[a-z_]+")*\) if w in whys)'),
         ("pdf/importer.py", r'= \("([a-z_]+)", wrong\['),
+        # what ``refuse(exc.code, ...)`` gives for a reading: a candidate that is no one (assemble, and the
+        # shape of ``candidates._shape``) and two overrides that disagree about a label (``labels.lookup``)
+        ("pdf/assemble.py", r'\bCandidateError\(\s*"([a-z_]+)"'),
+        ("pdf/candidates.py", r'return CandidateError\(\s*"([a-z_]+)"'),
+        ("pdf/labels.py", r'raise LabelError\(\s*"(label_override_[a-z_]+)"'),
     ],
 }
 

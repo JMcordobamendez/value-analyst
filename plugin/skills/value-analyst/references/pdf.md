@@ -173,7 +173,7 @@ each:
   consolidated statement and name it; never the parent's figures.
 - `text_lookup`: the engine did not find that figure in that row and that column of the text layer. Check your
   reading against the PNG again, and the label exactly as printed; never fix a value or a label just to pass.
-  `no_text_layer` is a scan. `label_ambiguous` (the label is printed twice on the page with different
+  A page that is a scan does not come here: it is quarantined as `page`, see that item. `label_ambiguous` (the label is printed twice on the page with different
   figures) is a right refusal: leave it a gap.
 - `duplicate_disagrees`: the report prints one line twice with two values (the profit in the income statement
   and the cash flow): look at both in the PNG; one is wrong, or the two labels are not the same quantity.
@@ -197,7 +197,14 @@ each:
 - `page`: the printed page of a statement is not the PDF page you gave, or that page has no text layer (a
   scan): locate it again (section 3); a scanned statement cannot be imported from that report.
 - `label_not_mapped`: no chart line is named by that printed label: propose a label override (section 8) or
-  leave it a gap.
+  leave it a gap. The same code is given when the label does map, but to a line of another statement than the
+  one where it was read, or to a line that is read on the face of its statement and is not allowed from a
+  note: an override does not fix that, so leave it a gap.
+- `label_override_conflict`: two overrides map this label to different lines (or signs) for the same period:
+  remove one with `valor override remove <id>` and then run `valor pdf-recheck <company>`.
+- `candidates_shape`, `candidates_duplicate_id` and `candidates_year`: the candidates file is malformed for
+  that candidate (a field of the wrong shape, an id used twice, a column whose year is not the report's): fix
+  the file and import it again, the whole report at once.
 
 ## 8. Label overrides and recheck
 

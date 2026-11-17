@@ -4,6 +4,7 @@ read back from the text, so a guide that stops saying one fails here."""
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -33,11 +34,24 @@ def with_word(word: str) -> list[str]:
     return [s for s in sentences(PROSE) if re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", s)]
 
 
-def item(code: str) -> str:
-    """The list item of the guide that opens with the code: its lines, up to the next item or paragraph."""
-    found = re.search(rf"^- `{code}`.*?(?=^- |\n\n|\Z)", GUIDE, re.M | re.S)
-    assert found, code
+def bullet(start: str) -> str:
+    """The list item of the guide that opens with ``start``: its lines, up to the next item or paragraph."""
+    found = re.search(rf"^- {re.escape(start)}.*?(?=^- |\n\n|\Z)", GUIDE, re.M | re.S)
+    assert found, f"the guide has no list item that opens with {start!r}"
     return " ".join(found[0].split())
+
+
+def item(code: str) -> str:
+    """The list item whose head names the code (one item may name several: «`a`, `b` and `c`: ...»)."""
+    found = re.search(rf"^- (?:`[a-z_]+`(?:,\s*|\s+and\s+))*`{code}`.*?(?=^- |\n\n|\Z)", GUIDE, re.M | re.S)
+    assert found, f"the guide has no list item for {code}"
+    return " ".join(found[0].split())
+
+
+def item_heads() -> list[str]:
+    """Every code named at the head of a list item, once per mention."""
+    return [c for head in re.findall(r"^- ((?:`[a-z_]+`(?:,\s*|\s+and\s+))*`[a-z_]+`):", GUIDE, re.M)
+            for c in re.findall(r"`([a-z_]+)`", head)]
 
 
 def test_the_guide_exists_and_the_skill_lists_it():
@@ -114,31 +128,49 @@ def test_the_guide_tells_claude_to_declare_net_change_includes_fx_from_the_cash_
              if p.startswith("**How the cash flow states the net change**")]
     assert len(found) == 1, "the guide has no paragraph on how the cash flow states the net change"
     paragraph = found[0]
-    assert "net_change_includes_fx" in paragraph
-    assert "true" in paragraph and "false" in paragraph and "cash flow" in paragraph
+    assert "net_change_includes_fx" in paragraph and "cash flow" in paragraph
+    # the direction: the printed net increase includes the effect -> true; it comes before it -> false
+    assert re.search(r"already includes the effect of exchange rates, declare `true`", paragraph)
+    assert re.search(r"comes before that effect[^.;]*declare `false`", paragraph)
     # no row for the effect of exchange rates: `true` (the two forms agree and `false` would need a row)
     assert re.search(r"has no row for the effect of exchange rates, declare `true`", PROSE)
     assert re.search(r"(?i)fx_effect", PROSE) and re.search(r"(?i)cash roll-forward", PROSE)
 
 
+def raised_codes(path: str, function: str | None = None, error: str = "") -> set[str]:
+    """The literal first argument of every ``error(...)`` call in a module (or in one of its functions)."""
+    tree = ast.parse((ROOT / "src/valor/pdf" / path).read_text(encoding="utf-8"))
+    scope = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == function] \
+        if function else [tree]
+    assert scope, (path, function)
+    return {c.args[0].value for part in scope for c in ast.walk(part)
+            if isinstance(c, ast.Call) and getattr(c.func, "id", "") == error and c.args
+            and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)}
+
+
 def quarantine_codes() -> set[str]:
     """The codes a reading can be quarantined with, read from the code: the order the failures of a figure
-    are named by, the unmapped label of ``assemble`` and the page the importer refuses."""
+    are named by, the unmapped label of ``assemble``, the page the importer refuses, and what ``assemble``
+    does with the error of a reading (``refuse(exc.code, ...)``): the ``CandidateError`` of its own checks and
+    of ``candidates._shape``, and the ``LabelError`` of ``Table.lookup``."""
     importer_text = (ROOT / "src/valor/pdf/importer.py").read_text(encoding="utf-8")
     assemble_text = (ROOT / "src/valor/pdf/assemble.py").read_text(encoding="utf-8")
     return (set(assemble.PRECEDENCE) | set(re.findall(r'\brefuse\(\s*"([a-z_]+)"', assemble_text))
-            | set(re.findall(r'= \("([a-z_]+)", wrong\[', importer_text)))
+            | set(re.findall(r'= \("([a-z_]+)", wrong\[', importer_text))
+            | raised_codes("assemble.py", error="CandidateError")
+            | raised_codes("candidates.py", "_shape", error="CandidateError")
+            | raised_codes("labels.py", "lookup", error="LabelError"))
 
 
 def test_the_guide_names_every_quarantine_code_the_engine_can_give():
     codes = quarantine_codes()
     assert {"label_not_mapped", "page", "sign", "table_shape", "no_check"} <= codes  # the plan lacks two
-    items = set(re.findall(r"^- `([a-z_]+)`", GUIDE, re.M))
-    assert codes <= items, sorted(codes - items)
+    assert {"label_override_conflict", "candidates_shape", "candidates_year"} <= codes  # from the raise sites
+    heads = item_heads()
+    assert codes <= set(heads), sorted(codes - set(heads))
     assert codes == set(CONTRACT["findings"]["pdf-import"]["codes"])
     for code in codes:  # an item each, and it says what to do next
-        assert len(item(code)) > 100 and GUIDE.count(f"\n- `{code}`") == 1, code
-    assert len(items & codes) == len(codes)
+        assert len(item(code)) > 100 and heads.count(code) == 1, code
 
 
 def test_what_the_guide_does_with_the_codes_that_have_a_rule_of_their_own():
@@ -195,16 +227,19 @@ def test_the_guide_orders_the_reports_and_asks_nothing_of_a_company_xbrl_already
 def test_the_identity_fields_and_the_file_come_from_a_page_never_from_memory():
     assert re.search(r"(?i)never from memory", PROSE)
     assert re.search(r"(?i)published[^.]*(board|auditor)", PROSE) and "ISIN" in PROSE
-    assert re.search(r"(?i)absolute path", PROSE) and "pdf_unreadable" in PROSE
+    file = bullet("`report.file`")  # its own bullet: a relative path made the import fail
+    assert re.search(r"(?i)absolute path", file) and "pdf_unreadable" in file
     assert re.search(r"(?i)ask Josemi", PROSE)
 
 
 def test_the_guide_leaves_out_what_the_engine_cannot_take_and_what_is_not_a_figure():
-    assert re.search(r"(?i)cents|hundredths", PROSE) and re.search(r"(?i)cents[^.]*omit", PROSE)
-    assert re.search(r"(?i)never convert", PROSE)
-    assert re.search(r"(?i)(unlabelled|no label)[^.]*subtotal[^.]*never a candidate|"
-                     r"subtotal[^.]*no (row )?label[^.]*(omit|never)", PROSE)
-    assert re.search(r"(?i)no text layer", PROSE) and "page" in PROSE
+    cents = bullet("A figure printed in cents")  # each rule in its own bullet: deleting it must fail
+    assert re.search(r"(?i)cents|hundredths", cents) and re.search(r"(?i)omit it", cents)
+    assert re.search(r"(?i)never convert", cents)
+    subtotal = bullet("A printed subtotal with no row label")
+    assert re.search(r"(?i)never a candidate", subtotal) and "omit" in subtotal
+    scan = bullet("A page with no text layer")
+    assert "cannot be imported" in scan and "no lo sé" in scan
 
 
 def test_the_guide_has_the_rules_of_a_label_override():
@@ -219,10 +254,11 @@ def test_the_guide_has_the_rules_of_a_label_override():
 # ---- the contract ---------------------------------------------------------------------------------------
 
 
-def test_the_contract_is_version_2026_6_and_gives_the_pdf_findings_their_four_modules():
+def test_the_contract_is_version_2026_6_and_gives_the_pdf_findings_their_modules():
     assert CONTRACT["version"] == "2026.6"
     group = CONTRACT["findings"]["pdf-import"]
-    assert group["modules"] == ["pdf/assemble.py", "pdf/checks.py", "pdf/identities.py", "pdf/importer.py"]
+    assert set(group["modules"]) == {f"pdf/{m}.py" for m in (
+        "assemble", "candidates", "checks", "identities", "importer", "labels")}
     assert {"pdf", "pdf.quarantine", "pdf.label_not_mapped"} <= {
         *CONTRACT["commands"]["gaps"]["reads"], *CONTRACT["commands"]["gaps"].get("optional_reads", [])}
 

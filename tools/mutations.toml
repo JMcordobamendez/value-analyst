@@ -21043,3 +21043,47 @@ old = '''"duplicate_disagrees", "sign", "identity", "table_shape", "scale"'''
 new = '''"duplicate_disagrees", "identity", "table_shape", "scale"'''
 tests = ["tests/test_skill_contract.py"]
 note = "the contract leaves the quarantine code sign out of the findings of pdf-import"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `label_override_conflict`: two overrides'''
+new = '''- `label_overrides`: two overrides'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops the quarantine code label_override_conflict"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''already includes the effect of exchange rates, declare `true`; if it comes
+before that effect, which appears in its own row, declare `false`.'''
+new = '''already includes the effect of exchange rates, declare `false`; if it comes
+before that effect, which appears in its own row, declare `true`.'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide swaps true and false in the declaration of net_change_includes_fx"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- A figure printed in cents or any hundredths (an EPS in cents) cannot be declared, as no scale says it:
+  omit it and say so in your note. Never convert it by hand: that would be a derived figure.
+'''
+new = ''''''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops its bullet on figures printed in cents"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `report.file` is the absolute path that'''
+new = '''- `report.file` is the path that'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide no longer says that report.file is an absolute path"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `candidates_shape`, `candidates_duplicate_id` and `candidates_year`:'''
+new = '''- `candidates_shape` and `candidates_year`:'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops candidates_duplicate_id from its list item"
