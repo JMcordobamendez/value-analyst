@@ -19759,10 +19759,12 @@ note = "the whole page, not its first rows, is the heading searched for markers"
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
 old = '''        if len(found) < 2:
+            between.append(row)
             continue
         years = '''
 new = '''        found = found[:2]
         if len(found) < 2:
+            between.append(row)
             continue
         years = '''
 tests = ["tests/test_pdf_check0.py"]
@@ -19796,7 +19798,7 @@ note = "a bare group counts as a consolidated marker"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:'''
+old = '''    if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a label on two rows with different figures in the cited column is not ambiguous"
@@ -21214,8 +21216,8 @@ note = "C undone: a heading of three years gives no column again"
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''        return edge, (other, *(word.x1 for _, word in order[2:]))'''
-new = '''        return edge, (other,)'''
+old = '''        return edge, (other, *(word.x1 for _, word in order[2:]), *away)'''
+new = '''        return edge, (other, *away)'''
 tests = ["tests/test_pdf_check0.py"]
 note = "C loosened: the away column is off, a figure nearest to the third heading can be the cited one's"
 
@@ -21330,3 +21332,101 @@ old = '''_MINUS = ("-", "−")'''
 new = '''_MINUS = ("-", "−", "\u2011")'''
 tests = ["tests/test_pdf_printed.py"]
 note = "U+2011 loosened in printed.py: U+2011 before digits is read as a minus sign"
+
+# ---- Task Y1, fix round 1: the walk stops at another table's heading; one row, one figure; words away
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if any(_heads_a_table(between_row, header, (head.x1, tail.x1)) for between_row in between):'''
+new = '''        if 0 and any(_heads_a_table(between_row, header, (head.x1, tail.x1)) for between_row in between):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 undone: a second table with text headings is read under the years of the table above"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    if any(not YEAR.fullmatch(figure.text) for figure in _row_figures(row, header)):'''
+new = '''    if _row_figures(row, header):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 loosened: a row of one year alone (2019) is a row of figures and heads no table"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return any(word.x0 < edge and -COLUMN_LEFT_PT <= word.x1 - edge <= COLUMN_RIGHT_PT'''
+new = '''    return any(-COLUMN_LEFT_PT <= word.x1 - edge <= COLUMN_RIGHT_PT'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 tightened: prose of the next text column, right of the heading, ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return any(word.x0 < edge and -COLUMN_LEFT_PT <= word.x1 - edge <= COLUMN_RIGHT_PT'''
+new = '''    return any(word.x0 < edge'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 with no window: any word left of a heading (a label) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''               and not _heads_nothing(word.text) for word in row.words for edge in edges)'''
+new = '''               for word in row.words for edge in edges)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 tightened: a row of units, dashes or percentages ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return word in DASHES or word == "n/a" or bool(PERCENTAGE.fullmatch(word)) or bool('''
+new = '''    return word == "n/a" or bool(PERCENTAGE.fullmatch(word)) or bool('''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 tightened: a row of dashes («- -», Inditex) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return word in DASHES or word == "n/a" or bool(PERCENTAGE.fullmatch(word)) or bool('''
+new = '''    return word in DASHES or word == "n/a" or bool('''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 tightened: a row of percentages («56.7% 56.3%», Inditex) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        UNIT_WORD.fullmatch(plain))'''
+new = '''        UNIT_WORD.fullmatch(plain) and False)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 1 tightened: a row of units («$ million», Diageo) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?'''
+new = '''    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 2 undone: two different figures of one row in the cited column both pass"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        return edge, (other, *(word.x1 for _, word in order[2:]), *away)'''
+new = '''        return edge, (other, *(word.x1 for _, word in order[2:]))'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 undone: a «%» or «Change» column right of the comparative is read as the comparative"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    words = [word for group in groups if not any(id(w) in years for w in group) for word in group]'''
+new = '''    words = [word for group in groups for word in group if id(word) not in years]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: the date words of a heading («31 December») are columns away"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return tuple(word.x1 for word in words if word.x1 > min(edges) - COLUMN_LEFT_PT)'''
+new = '''    return tuple(word.x1 for word in words)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: a word of the heading row left of the figures («Notes») is a column away"

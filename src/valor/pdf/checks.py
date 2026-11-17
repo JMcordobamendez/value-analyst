@@ -122,21 +122,64 @@ def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 
 
+# a word of a row between a heading and its figures that heads no table: a unit, a dash, a percentage
+UNIT_WORD = re.compile(r"(?:us)?[$\u20ac\u00a3\u00a5]?(?:chf|eur|usd|gbp)?(?:m|mn|bn|k|'000|000|million|"
+                       r"millions|thousand|thousands|billion|billions|euros?|dollars?|francs?|pounds?|in|of)?")
+PERCENTAGE = re.compile(r"[(+\-\u2212]?\d*(?:[.,]\d+)?%\)?")
+
+
+def _heads_nothing(word: str) -> bool:
+    plain = word.strip("()[]").lower()
+    return word in DASHES or word == "n/a" or bool(PERCENTAGE.fullmatch(word)) or bool(
+        UNIT_WORD.fullmatch(plain))
+
+
+def _heads_a_table(row, header: ReportHeader, edges: tuple[float, float]) -> bool:
+    """A row with no figure (a year alone is none) and a word in one of the two columns: it starts left
+    of the heading's right edge and ends in its window. It is the text heading of another table
+    («Carrying amount | Fair value», «Group | Company», «2019»), whose figures are not the report's.
+    A unit, a dash or a percentage heads nothing, nor does prose of the next text column, which starts
+    right of the heading."""
+    if any(not YEAR.fullmatch(figure.text) for figure in _row_figures(row, header)):
+        return False
+    return any(word.x0 < edge and -COLUMN_LEFT_PT <= word.x1 - edge <= COLUMN_RIGHT_PT
+               and not _heads_nothing(word.text) for word in row.words for edge in edges)
+
+
+def _away_words(row, found: list, edges: tuple[float, float]) -> tuple[float, ...]:
+    """The right edges of the words of the heading row that head a column of their own («%»,
+    «Change»): in the figures zone and not part of a year's heading, whose date words («31 December»)
+    are printed a space apart from the year."""
+    gap = text.JOIN_GAP_EM * row.height
+    years = {id(word) for _, word in found}
+    groups: list[list] = []  # runs of words a space apart: «31 December 2024» is one heading
+    for word in row.words:
+        if groups and 0 <= word.x0 - groups[-1][-1].x1 < gap:
+            groups[-1].append(word)
+        else:
+            groups.append([word])
+    words = [word for group in groups if not any(id(w) in years for w in group) for word in group]
+    return tuple(word.x1 for word in words if word.x1 > min(edges) - COLUMN_LEFT_PT)
+
+
 def _column_edges(rows: list, at: int, header: ReportHeader,
                   column: str) -> tuple[float, tuple[float, ...]] | None:
-    """The right edge of the cited column's year heading above row ``at``, and those of the other year
+    """The right edge of the cited column's year heading above row ``at``, and those of the other
     headings of that row. The heading is the nearest row above, anywhere on the page, with two or more
     years in as many words: its latest year is the current column, the next one the comparative, and
-    any other year a column away from both (Diageo prints three years). The walk ends with no column at
-    a row whose years repeat or share a word (a quarter beside a half-year, three dates), and at a row
-    of years that are not the report's: it heads another table, and the rows below it are that table's.
-    With three or more years, the cited column's years must name one heading alone."""
+    any other year (Diageo prints three) or word in the figures zone («%») a column away from both. The
+    walk ends with no column at a row whose years repeat or share a word (a quarter beside a half-year,
+    three dates), at a row of years that are not the report's, and below the heading at a row that heads
+    a table of its own: the rows below either are that table's. With three or more years, the cited
+    column's years must name one heading alone."""
     current = {header.fiscal_year, header.period_end.year}
     comparative = {header.fiscal_year - 1, header.period_end.year - 1, header.comparative_end.year}
+    between = []  # the rows walked up, from row ``at`` to the heading
     for row in reversed(rows[:at]):
         # every year of the heading counts, accepted or not: a third year is a third column
         found = [(year, word) for word in row.words for year in _years(word.text)]
         if len(found) < 2:
+            between.append(row)
             continue
         years = [year for year, _ in found]
         if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):
@@ -148,8 +191,11 @@ def _column_edges(rows: list, at: int, header: ReportHeader,
         cited = current if column == "current" else comparative
         if len(found) > 2 and sum(year in cited for year in years) != 1:
             return None
+        if any(_heads_a_table(between_row, header, (head.x1, tail.x1)) for between_row in between):
+            return None
         edge, other = (head.x1, tail.x1) if column == "current" else (tail.x1, head.x1)
-        return edge, (other, *(word.x1 for _, word in order[2:]))
+        away = _away_words(row, found, (head.x1, tail.x1))
+        return edge, (other, *(word.x1 for _, word in order[2:]), *away)
     return None
 
 
@@ -240,7 +286,7 @@ def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
     if unknown is not None:  # another row of the label has columns that cannot be read
         return refuse("label_ambiguous", rows=[rows[i].text for i in indices], column=candidate.column)
     shown = {printed.normalise(f.text, thousands=header.thousands) for _, f in in_column}
-    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:
+    if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?
         return refuse("label_ambiguous", rows=[rows[i].text for i in indices], column=candidate.column)
     for i, figure in in_column:
         if same(figure):

@@ -238,3 +238,26 @@ printed; a figure 36 pt right of its heading but nearer the next one is in the n
 right or 30 pt left is in none; «Lease liabilities IFRS 16 12/16» loses only its note reference; U+2011
 before digits is neither a nil nor a minus. `tests/test_pdf_check0_real.py` reads the named rows of the
 extracts through `checks` and skips where they are absent.
+
+**Fix round 1 (task review).** The Opus review of Y1 found two wrong-figure passes and one smaller hole of
+the same class, and three rules close them:
+- **The walk up stops at a table's own heading.** H's walk used to skip every row with no years. Because of
+  that, a second table with text headings was read under the years of the table above it: «Carrying amount
+  | Fair value» passed a fair value as the 2023 figure, and «Group | Company» passed the company's figure as
+  the group's. The 25-row window had the same hole over a shorter reach. Now the walk ends with no column at
+  a row below the heading that holds no figure (a year alone counts as no figure, «2019») and has a word
+  that starts left of a heading's right edge and ends in its window. The rows that head nothing are units
+  («$ million»), dashes, percentages and prose of the next text column, which starts right of the heading.
+- **One row, one figure.** Two different figures in the cited column's window are `label_ambiguous`, also
+  when they sit in one row. The case is a Diageo-shaped row with a line item 20 pt left of the heading and a
+  subtotal 34 pt right of it.
+- **Words of the heading row are columns away.** A «%» or «Change» heading right of the comparative is a
+  column away. The heading row counts only words in the figures zone (ending right of 24 pt left of the
+  leftmost year), and a year's date words («31 December»), a space apart from it, belong to that year.
+
+Evidence over the nine yield files: the 1,321 candidates still pass and no verdict changed. 8 of 3,305
+wrong-figure mutants still pass, all of them same-text rows. A new mutant class, «a figure from a table
+further down the page», cites every figure of every row of the cited pages under each column: 6,754
+readings. With the stop, the rows crossed between a passing reading and its heading are only units, dashes,
+percentages and prose. The stop refuses 11 readings, none of them a candidate. They are the EPS rows of
+Diageo 2026 under «cents cents cents», a unit other than the statement's, and figures inside prose.
