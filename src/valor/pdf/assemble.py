@@ -375,13 +375,53 @@ def _fx_failed(reads: list[_Read]) -> None:
             r.fail(r.fx.failed[0], f"converted with an exchange-rate effect that failed: {r.fx.failed[1]}")
 
 
-def _agree_across(g: _Group, v2) -> None:
+FX_REFUSED = "converted with an exchange-rate effect that failed"
+
+
+def _fx_groups(groups: list[_Group]) -> None:
+    """A net change converted with an effect whose figure failed fails with it, under its check."""
+    group_of = {id(r): g for g in groups for r in g.reads}
+    for g in groups:
+        effects = [group_of[id(r.fx)] for r in g.reads if r.fx is not None and id(r.fx) in group_of]
+        failed = next((e.failed for e in effects if e.failed), None)
+        if failed is not None and not g.failed:
+            g.failed = (failed[0], f"{FX_REFUSED}: {failed[1]}")
+
+
+def _fx_refusal(g: _Group, group_of: dict, outcome: dict) -> str | None:
+    """Why the net change of the overlap year stands refused through its effect, if it does: the
+    effect's figure failed before check 3, or the effect itself fails check 3."""
+    for r in g.reads:
+        effect = group_of.get(id(r.fx)) if r.fx is not None else None
+        if effect is None:
+            continue
+        if effect.failed:
+            return f"{FX_REFUSED}: {effect.failed[1]}"
+        result, why = outcome.get(effect.line, (None, None)) if effect.year == g.year else (None, None)
+        if result == "fail":
+            return f"{FX_REFUSED} check 3: {why}"
+    return None
+
+
+def _agreement_key(g: _Group) -> tuple:
+    """What must agree across reports: a flow with its own start and end (a half-year is never a year),
+    a balance by its date alone, interim or annual (the close of a year is one figure)."""
+    c = g.chosen
+    if c.period_start is None:
+        return ("balance", g.line, c.period_end)
+    return ("flow", g.interim, g.line, c.period_start, c.period_end)
+
+
+def _agree_across(pairs: Sequence[tuple[_Group, Any]]) -> None:
     """Readings of one period from several reports must agree within half the coarser unit, as two
     readings of one report must: two reports that say two things of a year are not one figure. Only a
     restatement that check 2 accepted explains a difference (the original report is set aside)."""
-    live = [r for r in g.reads if r.failed is None]
-    if v2 is not None and v2.ok and v2.detail.get("restated"):
-        live = [r for r in live if r.report.rid != v2.detail.get("original_report")]
+    live = []
+    for g, v2 in pairs:
+        rows = [r for r in g.reads if r.failed is None]
+        if v2 is not None and v2.ok and v2.detail.get("restated"):
+            rows = [r for r in rows if r.report.rid != v2.detail.get("original_report")]
+        live.extend(rows)
     if len({r.report.rid for r in live}) < 2 or identities._agree([r.stored for r in live]):
         return
     values = sorted({format(r.stored.value, "f") for r in live})
@@ -476,8 +516,12 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
         c = g.chosen
         return (g.line, c.period_end, c.months)
 
+    buckets: dict[tuple, list] = {}
     for g in groups:
-        _agree_across(g, second.get(key_of(g)))
+        buckets.setdefault(_agreement_key(g), []).append((g, second.get(key_of(g))))
+    for pairs in buckets.values():
+        _agree_across(pairs)
+    for g in groups:
         failures = [r.failed for r in g.reads if r.failed]
         v2, v4 = second.get(key_of(g)), fourth.get(key_of(g))
         if v2 is not None and not v2.ok and v2.why == "comparative":
@@ -486,6 +530,8 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
             failures.append((v4.why, f"the {v4.why} of the line jumps from one year to the next"))
         if failures:
             g.failed = min(failures, key=lambda f: PRECEDENCE.index(f[0]))
+
+    _fx_groups(groups)
 
     # step 5: check 3 -----------------------------------------------------------------------------
     country = _country(company)
@@ -513,6 +559,15 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
             if previous is None or rank.index(result[0]) < rank.index(previous[0]):
                 outcome[g.line] = result
             layout_at[g.line] = layout_at.get(g.line, frozenset()) | g.layout()
+        group_of = {id(r): g for g in groups for r in g.reads}
+        for g in annual:  # a net change refused through its effect fails check 3 itself: it spreads
+            if g.year != overlap_year:
+                continue
+            why = _fx_refusal(g, group_of, outcome)
+            if why is not None and (not g.failed or g.failed[1].startswith(FX_REFUSED)):
+                outcome[g.line] = ("fail", why)
+                layout_at[g.line] = layout_at.get(g.line, frozenset()) | g.layout()
+                g.failed = ("esef_overlap", why)  # and the same layout of the line, below
         for line, (result, why) in outcome.items():
             if result != "fail":
                 continue
@@ -520,12 +575,7 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
             for g in groups:
                 if g.line == line and not g.failed and (len(shape) != 1 or g.layout() & shape):
                     g.failed = ("esef_overlap", why)
-    group_of = {id(r): g for g in groups for r in g.reads}
-    for g in groups:  # a net change converted with an effect whose figure failed fails with it
-        effects = [group_of[id(r.fx)] for r in g.reads if r.fx is not None and id(r.fx) in group_of]
-        failed = next((e.failed for e in effects if e.failed), None)
-        if failed is not None and not g.failed:
-            g.failed = (failed[0], f"converted with an exchange-rate effect that failed: {failed[1]}")
+    _fx_groups(groups)
 
     def overlap(g: _Group) -> str:
         if g.chosen.conversion.get("not_converted"):

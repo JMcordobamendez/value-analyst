@@ -36,9 +36,9 @@ EXTRA = {"Net sales": "revenue", "Profit for the year": "net_profit",
 SKIP = {"Share capital", "Retained earnings", "Cash at beginning of the year"}  # no line: not read
 
 
-def _labels() -> LabelTable:
+def _labels(more: dict[str, str] | None = None) -> LabelTable:
     rows = ['version = "test-1"']
-    for label, line in {**ACME_LINE, **EXTRA}.items():
+    for label, line in {**ACME_LINE, **EXTRA, **(more or {})}.items():
         sign = -1 if label in PRINTED_NEGATIVE else 1
         rows.append(f'[[label]]\nlabel = "{label}"\nlanguage = "en"\nline = "{line}"\nsign = {sign}')
     return LabelTable.load(CHART, text="\n".join(rows))
@@ -788,6 +788,27 @@ def test_a_net_change_converted_with_an_effect_that_fails_check_2_fails_with_it(
     assert fact.status == Status.UNVERIFIED and fact.value is None
 
 
+def test_a_net_change_of_another_layout_fails_with_an_effect_that_check_3_refuses_by_design(tmp_path):
+    # ESEF tags another 2019 effect: check 3 refuses the effect, and by design the effect of 2017,
+    # printed alike. The net change of 2017 is printed under another label (no shared layout), but
+    # it was converted with the 2017 effect, so it fails with it
+    def other(year):
+        return build(tmp_path, year, statements=relabel(with_fx(year), "Net change in cash", NEW_CHANGE))
+
+    reports = [other(2017), other(2018), build(tmp_path, 2019, statements=with_fx(2019))]
+    official = [replace(f, value=f.value - M) if f.line_item == "fx_effect" else f
+                for f in fx_esef(2019, own=False)]
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=official,
+              labels=_labels({NEW_CHANGE: "net_change_cash"}))
+    assert one(out, "fx_effect", 2017).reason == "pdf_check_failed:esef_overlap"
+    fact = one(out, "net_change_cash", 2017)
+    assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")
+    assert fact.detail["why"].startswith("converted with an exchange-rate effect that failed")
+
+
+NEW_CHANGE = "Net increase in cash"
+
+
 def test_a_derived_line_is_refused_when_its_statement_holds_an_unmapped_row(tmp_path):
     unread = {("Total liabilities", "current"), ("Total liabilities", "comparative")}
     clean = run([build(tmp_path / "a", 2024, drop=unread)], tmp_path / "a")
@@ -798,3 +819,75 @@ def test_a_derived_line_is_refused_when_its_statement_holds_an_unmapped_row(tmp_
     assert (fact.status, fact.value, fact.reason) == (Status.MISSING, None, "component_unmapped")
     assert fact.detail["unmapped"] == ["Share capital"]
     assert one(out, "gross_profit", 2024).value is not None  # another statement: derived as before
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 2
+
+
+def test_an_interim_comparative_balance_that_disagrees_with_the_annual_one_is_quarantined(tmp_path):
+    # the half-year of 2025 prints its comparative balance at the close of 2024, one million above
+    # the annual reports of that close
+    half = acme_statements(2025)
+    for label in ("Trade receivables", "Total assets", "Trade payables", "Total liabilities",
+                  "Total equity and liabilities"):
+        half = tweak(half, label, comparative=1)
+    reports = [build(tmp_path, 2024), build(tmp_path, 2025),
+               interim(tmp_path, 2025, statements=half, balance_comparative_end="2024-12-31")]
+    out = run(reports, tmp_path)
+    for kw in ({}, {"interim": True}):
+        fact = one(out, "total_assets", 2024, **kw)
+        assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:duplicate_disagrees")
+    rows = [q for q in out.quarantine if q.line_item == "total_assets" and q.body["year"] == 2024]
+    assert {q.report_id for q in rows} == {r[0].report_id for r in reports}
+    assert {q.check_failed for q in rows} == {"duplicate_disagrees"}
+
+
+def test_an_interim_comparative_balance_that_agrees_with_the_annual_one_stands(tmp_path):
+    reports = [build(tmp_path, 2024), interim(tmp_path, 2025, balance_comparative_end="2024-12-31")]
+    out = run(reports, tmp_path)
+    assert one(out, "total_assets", 2024).value is not None
+    assert one(out, "total_assets", 2024, interim=True).value is not None
+    assert not [q for q in out.quarantine if q.line_item == "total_assets"]
+
+
+OLD_FX = "Exchange differences on cash"
+
+
+def test_a_net_change_refused_through_its_exchange_effect_vouches_for_no_other_year(tmp_path):
+    # 2017 and 2018 print the effect under an older label; ESEF tags another 2019 effect, so the 2019
+    # effect fails check 3 and the 2019 net change with it: it vouches for nothing by design
+    def old(year):
+        return build(tmp_path, year, statements=relabel(with_fx(year), FX, OLD_FX))
+
+    reports = [old(2017), old(2018), build(tmp_path, 2019, statements=with_fx(2019))]
+    official = [replace(f, value=f.value - M) if f.line_item == "fx_effect" else f
+                for f in fx_esef(2019, own=False)]
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=official,
+              labels=_labels({OLD_FX: "fx_effect"}))
+    assert one(out, "net_change_cash", 2019).reason == "pdf_check_failed:esef_overlap"
+    assert out.summary["check3"]["lines"]["net_change_cash"] == "fail"
+    for year in (2017, 2018):  # the same layout of the net change: refused with the year that failed
+        fact = one(out, "net_change_cash", year)
+        assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")
+        assert "esef_vouched" not in fact.detail
+
+
+def test_a_restatement_that_check_2_accepts_is_one_figure_with_the_original_in_also_read(tmp_path):
+    def income(cost, previous):
+        return {"income": [Line("Revenue", Decimal(1000), Decimal(1000)),
+                           Line("Cost of sales", Decimal(-cost), Decimal(-previous)),
+                           Line("Gross profit", Decimal(1000 - cost), Decimal(1000 - previous))]}
+
+    older = build(tmp_path, 2023, statements=income(600, 600), skip=set())
+    row, bodies = build(tmp_path, 2024, statements=income(600, 630), skip=set())
+    cited = ("Cost of sales", "Gross profit")  # every changed figure cites the restatement note
+    bodies = [(cid, {**b, "restatement_page": 7} if b["label"] in cited and b["column"] == "comparative"
+               else b) for cid, b in bodies]
+    out = run([older, (row, bodies)], tmp_path, labels=_labels({"Gross profit": "gross_profit"}))
+    fact = one(out, "cost_of_sales", 2023)
+    assert fact.value == Decimal(630) * M and Flag.RESTATED in fact.flags
+    assert fact.detail["checks"]["2"] == "restated" and fact.detail["original"] == str(600 * M)
+    assert [(t["report"], t["printed"]) for t in fact.detail["also_read"]] == [
+        (older[0].report_id, "(600)")]
+    assert not [q for q in out.quarantine if q.line_item == "cost_of_sales"]

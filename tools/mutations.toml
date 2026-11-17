@@ -20517,3 +20517,27 @@ old = '''        if f.detail.get("derived") and where in unmapped:'''
 new = '''        if False:'''
 tests = ["tests/test_pdf_assemble.py"]
 note = "a derived line is made although its statement and period hold a row with no line"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        return ("balance", g.line, c.period_end)'''
+new = '''        return ("balance", g.interim, g.line, c.period_end)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "an interim's comparative balance is no longer compared with the annual balance of the same date"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                outcome[g.line] = ("fail", why)'''
+new = '''                outcome.setdefault(g.line, ("fail", why))'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a net change refused through its exchange-rate effect leaves its check-3 outcome at pass"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''            rows = [r for r in rows if r.report.rid != v2.detail.get("original_report")]'''
+new = '''            rows = list(rows)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the original report of an accepted restatement is not set aside when the reports must agree"
