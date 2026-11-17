@@ -160,11 +160,28 @@ FINDING = re.compile(
     r"|\.add\(\s*|\bRenderIssue\([^\"\n)]*?)\"([a-z][a-z0-9_]*)\"")
 RAISED = re.compile(r"\b(?:ReadingError|SnapshotError|AuditCopyError|PagesError|RecordError|PdfCheckError|"
                     r"PdfError|AnalysisError|VerbatimError|CliError|TextError|PdfFetchError|CandidateError|"
-                    r"PdfImportError)\(\s*\"([a-z][a-z0-9_]*)\"")
+                    r"PdfImportError|PrintedError|LabelError)\(\s*\"([a-z][a-z0-9_]*)\"")
 # Codes given in a form the patterns above do not read (a table of rules, a tuple): a regex per group.
 OTHER_FORMS = {
     "check-note": [("notecheck.py", r'"([a-z_]+_not_allowed)"'), ("citations.py", r'"(citation_[a-z_]+)"')],
     "check-delivery": [("pdfpages.py", r'"(review_[a-z_]+)"')],
+    # The codes a candidate is quarantined with (``check_failed``), where each is written literally: the order
+    # the failures of a figure are named by (a tuple, read item by item), the unmapped label, what a failing
+    # check gives (a scale or a currency that jumps), the sums and the signs, and the importer's page.
+    "pdf-import": [
+        ("pdf/assemble.py", r'"([a-z_]+)"(?=(?:,\s*"[a-z_]+")*\)\n# the statement of each line derive)'),
+        ("pdf/assemble.py", r'\brefuse\(\s*"([a-z_]+)"'),
+        ("pdf/assemble.py", r'\.fail\(\s*"([a-z_]+)"'),
+        ("pdf/assemble.py", r'\.failed = \("([a-z_]+)"'),
+        ("pdf/checks.py", r'return (?:False|True), \("([a-z_]+)", \{'),
+        ("pdf/identities.py", r'"([a-z_]+)"(?=(?:,\s*"[a-z_]+")*\) if w in whys)'),
+        ("pdf/importer.py", r'= \("([a-z_]+)", wrong\['),
+        # what ``refuse(exc.code, ...)`` gives for a reading: a candidate that is no one (assemble, and the
+        # shape of ``candidates._shape``) and two overrides that disagree about a label (``labels.lookup``)
+        ("pdf/assemble.py", r'\bCandidateError\(\s*"([a-z_]+)"'),
+        ("pdf/candidates.py", r'return CandidateError\(\s*"([a-z_]+)"'),
+        ("pdf/labels.py", r'raise LabelError\(\s*"(label_override_[a-z_]+)"'),
+    ],
 }
 
 
@@ -403,7 +420,9 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
 
 
 def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
-    untested = {"accounts", "fx"}  # a table for people, and the ECB (network): read in the source instead
+    # a table for people, the ECB (network), and the PDF commands, which need a PDF: test_skill_pdf runs them
+    # on a made-up report (``pdf-fetch`` needs a server: test_pdf_cli_pages runs it): the source instead
+    untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-rasterise", "pdf-import", "pdf-recheck"}
     for name, entry in CONTRACT["commands"].items():
         if name in untested:
             assert all(f'"{field.split(".")[0]}"' in SOURCE for field in entry["reads"]), name

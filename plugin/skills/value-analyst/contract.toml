@@ -9,7 +9,7 @@
 # codes of that entry: a code is looked for in them and nowhere else, so to add a code the engine gains
 # later it is one word in `errors` (or in `codes` below).
 
-version = "2026.5"
+version = "2026.6"
 
 # A global option, given before the command (`valor --copy <audit copy> <command> ...`): the auditors' way to the
 # read-only commands, because the permission rule of a headless session only covers commands that start with
@@ -39,7 +39,8 @@ reads = []
 errors = ["not_fetched", "stale_data", "ambiguous"]
 
 [commands.gaps]
-reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation"]
+reads = ["unavailable_or_disputed", "unavailable_or_disputed.line_item", "unavailable_or_disputed.fiscal_year", "unavailable_or_disputed.reason", "unmapped_extensions", "primary_gaps", "cross_check.primary", "overrides", "basis_readings", "also_reported_not_used", "not_in_latest_presentation", "official_inconsistent", "unmapped_extensions.detail.label", "unmapped_extensions.detail.definition", "unmapped_extensions.detail.anchors", "unmapped_extensions.detail.anchors.concept", "unmapped_extensions.detail.anchors.relation", "pdf"]
+optional_reads = ["pdf.quarantine", "pdf.quarantine.check", "pdf.quarantine.why", "pdf.unverified", "pdf.unverified.reason", "pdf.single_year", "pdf.label_not_mapped", "pdf.label_not_mapped.label", "pdf.source_counts"]  # lists: empty for a company with no PDF report
 errors = ["not_fetched", "ambiguous"]
 
 [commands.override]
@@ -135,27 +136,28 @@ errors = ["not_a_report", "pages_not_empty", "usage", "io"]
 modules = ["pdfpages.py"]
 
 [commands.pdf-fetch]
-reads = []
+reads = ["path", "sha256", "bytes", "pages", "text_layer_pages", "url"]
 errors = ["pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "io"]
 modules = ["pdf/fetch.py"]
 
 [commands.pdf-locate]
-reads = []
+reads = ["pdf_pages", "text_layer", "pdf_sha256"]
 errors = ["pdf_unreadable", "page_out_of_range", "io"]
 modules = ["pdf/text.py"]
 
 [commands.pdf-rasterise]
-reads = []
+reads = ["pdf_sha256", "pages", "files", "folder"]
 errors = ["pdf_unreadable", "page_out_of_range", "pages_not_empty", "usage", "io"]
 modules = ["pdf/text.py"]
 
 [commands.pdf-import]
-reads = []
+reads = ["company_id", "report.report_id", "read", "quarantined", "unverified", "years", "quarantine", "label_not_mapped", "upgraded", "downgraded", "notes"]
+optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year"]  # lists: empty until a report has one
 errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs", "esef_not_fetched", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py"]
 
 [commands.pdf-recheck]
-reads = []
+reads = ["company_id", "reports", "read", "quarantined", "unverified", "years", "upgraded", "downgraded", "label_not_mapped", "notes"]
 errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/text.py"]
 
@@ -187,6 +189,13 @@ codes = ["table_split", "summary_too_long", "heading_ends_page", "text_outside_m
 modules = ["delivery.py", "pdfpages.py"]
 codes = ["section_missing", "section_order", "table_missing", "judgement_missing", "template_placeholder", "hand_table", "bare_url", "no_verdict_line_missing", "restatement_not_cited", "external_without_tier", "interrogation_not_written", "interrogation_changed", "note_not_checked", "note_changed_since_check", "run_changed_since_check", "pdf_missing", "pdf_not_checked", "pdf_of_another_note", "review_missing", "review_pages", "review_open_defects", "review_contact_sheet", "review_of_another_pdf", "file_name", "review_shape", "verdict_in_note", "audited_note_missing", "audited_note_changed", "interrogation_not_held"]
 
+# What `valor pdf-import` (and `pdf-recheck`) quarantine a candidate for: its `quarantine[].check`, and the same
+# in the `pdf.quarantine[].check` of `valor gaps`. The reasons a check gives (`why`) are words of the vocabulary.
+[findings.pdf-import]
+modules = ["pdf/assemble.py", "pdf/candidates.py", "pdf/checks.py", "pdf/identities.py", "pdf/importer.py",
+           "pdf/labels.py"]
+codes = ["printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity", "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check", "page", "label_not_mapped", "label_override_conflict", "candidates_shape", "candidates_duplicate_id", "candidates_year"]
+
 # The other words of the engine the files of the skill name: fields of the files the skill writes (the
 # record of the interrogation, the record of the visual review), fields of files it reads (the run, the
 # manifest of a copy), reasons and statuses of the engine. The judgement keys and values, the outcomes and
@@ -198,5 +207,12 @@ engine = ["no_mapping", "source_unavailable", "unscannable", "company", "message
 # Words the files of the skill put in code that are not a field or a code of the engine (a one-word span
 # must be an engine word or be listed here, on purpose).
 prose = ["valor", "true", "false", "remove"]
+# Added by Task 16: what the guide of the PDF import names that belongs to no one command. `pdf`: the states
+# of a PDF figure, the reasons a reading is quarantined for (the `why` of a quarantined candidate) and the lines
+# of the chart the guide names. `candidates`: the fields and values of the candidates file.
+pdf = ["pdf_checked", "pdf_checked_partial", "pdf_single", "printed_dash", "printed_unparseable", "printed_separator", "label_ambiguous", "no_text_layer", "fx_effect", "net_profit", "candidates_shape", "candidates_duplicate_id",
+       "candidates_year"]
+candidates = ["company.name", "company.isin", "company.standard", "company.currency", "company.country", "company.ticker", "report.file", "report.sha256", "report.url", "report.kind", "report.fiscal_year", "report.period_start", "report.period_end", "report.months", "report.comparative.period_start", "report.comparative.period_end", "report.balance_comparative_end", "report.net_change_includes_fx", "report.language", "report.decimal", "report.thousands", "report.negative", "report.carve_out", "report.published", "report.statements.income.printed_page", "report.statements.income.pdf_page", "report.scale_note_page", "report.currency_change_page", "id", "statement", "label", "printed", "column", "year", "page", "scale", "currency", "table", "role", "in_total", "restatement_page", "derived", "income", "balance", "cash_flow", "notes", "annual", "interim", "prospectus", "current", "comparative", "part", "total", "units", "thousands", "millions", "billions", "parentheses", "minus", "candidates"]
+
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).
 interrogation = ["auditors.model", "change", "reason", "verdict", "seen"]
