@@ -20364,3 +20364,114 @@ old = '''return all(checked[_finest(rows).candidate.id].ok for rows in statement
 new = '''return checked[_finest(statement[figure.line_item]).candidate.id].ok'''
 tests = ["tests/test_pdf_check24.py"]
 note = "a restatement is accepted when only the cited figure is covered, not its whole statement"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        status, check2 = Status.PDF_SINGLE, _no_check_2(g, v2)'''
+new = '''        status, check2 = Status.PDF_CHECKED, _no_check_2(g, v2)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a year with no report N+1 (pdf_single) is promoted to pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if mode is not None:
+            return mode
+'''
+new = '''        if mode is not None:
+            return "design" if mode == "not_applicable" else mode
+'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a Swiss company gets pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        return "other_layout" if result == "fail" else "not_compared"'''
+new = '''        return "other_layout" if result == "fail" else "design"'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a line check 3 did not compare comes out pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                if g.line == line and not g.failed and (len(shape) != 1 or g.layout() & shape):'''
+new = '''                if g.line == line and not g.failed and g.year == overlap_year:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a failure of check 3 leaves the other PDF years of the layout untouched"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    if any(r.report.header.carve_out for r in g.reads):'''
+new = '''    if False and any(r.report.header.carve_out for r in g.reads):'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a carve-out year loses its Flag.CARVE_OUT"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if g.failed:
+            facts.append(_unverified(company, g, chart))'''
+new = '''        if g.failed and g.failed[0] != "text_lookup":
+            facts.append(_unverified(company, g, chart))'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a candidate in quarantine (check 0) still gives a value"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if identities._agree([r.reading for r in rows]):'''
+new = '''        if True:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "two readings of one report that disagree are taken as one figure (the last one wins)"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''            why = f"no line for the label {cand.label!r} ({header.language})"'''
+new = '''            mapped = Mapped("other_operating", 1, "generic")'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "an unmapped label is stored as a fact"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    for f in [*derive(annual, elsewhere=interim), *derive(interim, elsewhere=annual)]:'''
+new = '''    for f in [*annual, *interim]:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble does not derive in the PDF years"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                f = replace(f, detail={**f.detail, **extra})'''
+new = '''                f = replace(f, detail={**f.detail, **extra}, status=Status.PDF_CHECKED
+                            if f.status == Status.PDF_CHECKED_PARTIAL else f.status)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the figure derived from a pdf_checked_partial input comes out pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''            status, esef, check2, is_check3 = Status.PDF_CHECKED, "direct", "esef_comparative", True'''
+new = '''            status, esef, check2, is_check3 = Status.PDF_SINGLE, None, "esef_comparative", True'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the last pre-ESEF year without a PDF of N+1 stays pdf_single"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        r.stored = replace(r.reading, value=value, unit=max(r.reading.unit, effect.unit))'''
+new = '''        r.stored = r.reading'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble stores the net change before the exchange-rate effect without converting it"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                    g.failed = ("esef_overlap", why)'''
+new = '''                    g.failed = ("esef_overlap", why) if g.year != overlap_year else ("comparative", why)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a mismatch with the first ESEF comparative is booked as a check 2 discrepancy (restated/comparative), not esef_overlap"

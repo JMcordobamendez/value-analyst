@@ -1,0 +1,691 @@
+"""The assembly of a company's PDF figures: check 3, the statuses, carve-out, interims, the derived lines
+and the quarantine (Plan 6, Task 11). ``assemble`` is pure: it reads the stored candidates and the PDF
+copies, and returns facts, quarantine rows and a summary; nothing here touches a store."""
+
+import hashlib
+import json
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from pdf_support import ACME_TITLES, EN, Line, Page, acme_candidates, acme_statements, make_pdf
+from test_pdf_identities import ACME_LINE
+
+from valor.chart import load_ifrs
+from valor.model import Fact, Flag, Source, Status
+from valor.overrides import Override
+from valor.pdf import assemble as asm
+from valor.pdf.candidates import load
+from valor.pdf.identities import load_checks
+from valor.pdf.labels import LabelTable
+from valor.store import Company, PdfReport
+
+CHART, MAPPING = load_ifrs()
+SIGNS = load_checks(CHART).signs
+M = Decimal(10**6)
+
+# the labels Acme prints, and the extra ones some tests print; a cost printed in brackets that the plan
+# stores positive has sign -1 (the plan's sign is not the page's)
+PRINTED_NEGATIVE = {"Cost of sales", "Operating expenses", "Finance costs", "Income tax"}
+EXTRA = {"Net sales": "revenue", "Profit for the year": "net_profit",
+         "Effect of exchange rate changes": "fx_effect",
+         "Depreciation of property, plant and equipment": "dep_ppe",
+         "Amortisation of other intangibles": "amort_other",
+         "Total depreciation and amortisation": "da_total"}
+SKIP = {"Share capital", "Retained earnings", "Cash at beginning of the year"}  # no line: not read
+
+
+def _labels() -> LabelTable:
+    rows = ['version = "test-1"']
+    for label, line in {**ACME_LINE, **EXTRA}.items():
+        sign = -1 if label in PRINTED_NEGATIVE else 1
+        rows.append(f'[[label]]\nlabel = "{label}"\nlanguage = "en"\nline = "{line}"\nsign = {sign}')
+    return LabelTable.load(CHART, text="\n".join(rows))
+
+
+LABELS = _labels()
+EU = Company("pdf:XS0000000000", "Acme Holdings", isin="XS0000000000",
+             detail={"source": "pdf", "country": "ES"})
+SWISS = Company("pdf:CH0000000000", "Acme Holdings", isin="CH0000000000",
+                detail={"source": "pdf", "country": "CH"})
+
+
+def esef_company(first: int) -> Company:
+    reports = {str(y): {"filing": f"esef-{y}", "country": "ES"} for y in range(first, first + 3)}
+    return Company("esef:LEI0000000000000000", "Acme Holdings", isin="XS0000000000",
+                   detail={"source": "esef_xbrl", "esef": {"reports": reports}})
+
+
+# ---------------------------------------------------------------------------------------------------
+# Building reports
+
+
+NOTES_TITLE = "Notes to the consolidated financial statements (EUR million)"
+
+
+def da_note(year: int) -> list[Line]:
+    """A note table of depreciation and amortisation that sums to its total (``da_total`` ties)."""
+    def values(y):
+        d = y - 2020
+        return Decimal(50 + 5 * d), Decimal(30 + 2 * d)
+
+    (dep, amort), (dep0, amort0) = values(year), values(year - 1)
+    note = dict(table="da")
+    return [Line("Depreciation of property, plant and equipment", dep, dep0, role="part", **note),
+            Line("Amortisation of other intangibles", amort, amort0, role="part", **note),
+            Line("Total depreciation and amortisation", dep + amort, dep0 + amort0, role="total", **note)]
+
+
+def with_fx(year: int) -> dict[str, list[Line]]:
+    """Acme with an exchange-rate effect of -5 and a net change printed before it (the spec's form):
+    financing pays 5 less, the change is 25 and the cash still ends 20 up."""
+    statements = acme_statements(year)
+    flows = []
+    for ln in statements["cash_flow"]:
+        if ln.label == "Net cash from financing activities":
+            ln = replace(ln, current=Decimal(-5), comparative=Decimal(-5))
+        elif ln.label == "Net change in cash":
+            ln = replace(ln, current=Decimal(25), comparative=Decimal(25))
+        flows.append(ln)
+        if ln.label == "Net change in cash":
+            flows.append(Line("Effect of exchange rate changes", Decimal(-5), Decimal(-5)))
+    return {**statements, "cash_flow": flows}
+
+
+def relabel(statements, old, new, columns=("current", "comparative")):
+    """The same figures, ``old`` printed as ``new``."""
+    return {name: [replace(ln, label=new) if ln.label == old else ln for ln in lines]
+            for name, lines in statements.items()}
+
+
+def tweak(statements, label, *, current=None, comparative=None):
+    out = {}
+    for name, lines in statements.items():
+        out[name] = [replace(ln, current=ln.current + (current or 0),
+                             comparative=ln.comparative + (comparative or 0))
+                     if ln.label == label else ln for ln in lines]
+    return out
+
+
+def build(pdf_dir, year, *, statements=None, skip=SKIP, misprint=None, drop=(), extra=(),
+          **header) -> tuple[PdfReport, list[tuple[str, dict]]]:
+    """Acme's report of ``year`` as the store keeps it: the PDF under ``pdf_dir/<sha256>.pdf``, the
+    report row and its candidate bodies. ``misprint`` maps (label, column) to a printed text the page
+    does not show; ``drop`` lists (label, column) never read; ``extra`` are more candidate bodies."""
+    statements = statements or acme_statements(year)
+    order = [name for name in ("income", "balance", "cash_flow", "notes") if name in statements]
+    pdf_pages = {name: n + 2 for n, name in enumerate(order)}
+    titles = {**ACME_TITLES, "notes": NOTES_TITLE}
+    kind = header.get("kind", "annual")
+    years = (year, year - 1)
+    pages = [Page("Acme Holdings annual report", (), years=None, note="Annual report and accounts.")]
+    for name in order:
+        rows = tuple((ln.label, ln.current, ln.comparative) for ln in statements[name])
+        pages.append(Page(titles[name], rows, footer=str(pdf_pages[name] - 1), years=years))
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    scratch = make_pdf(pdf_dir / "scratch.pdf", pages, EN)
+    sha = hashlib.sha256(scratch.read_bytes()).hexdigest()
+    path = scratch.rename(pdf_dir / f"{sha}.pdf")
+    bodies = []
+    for name in order:
+        for ln in statements[name]:
+            for column, value, cyear in (("current", ln.current, year),
+                                         ("comparative", ln.comparative, year - 1)):
+                if value is None or ln.label in skip or (ln.label, column) in drop:
+                    continue
+                body = {"id": f"c{len(bodies) + 1}", "statement": name, "label": ln.label,
+                        "printed": (misprint or {}).get((ln.label, column), EN.render(value)),
+                        "column": column, "year": cyear, "page": pdf_pages[name],
+                        "scale": "millions", "currency": "EUR"}
+                if ln.table:
+                    body.update(table=ln.table, role=ln.role, in_total=ln.in_total)
+                bodies.append(body)
+    bodies.extend(extra)
+    doc = acme_candidates(path, year, candidates=bodies, **header)
+    doc["report"]["statements"] = {name: {"printed_page": page - 1, "pdf_page": page}
+                                   for name, page in pdf_pages.items()}
+    check = pdf_dir / f"{sha}.json"
+    check.write_text(json.dumps(doc), encoding="utf-8")
+    load(check)  # the file is one pdf-import would take
+    r = doc["report"]
+    report = PdfReport(company_id="", report_id=sha, kind=kind, fiscal_year=year,
+                       period_end=r["period_end"], months=r["months"], language="en",
+                       carve_out=r.get("carve_out", False), url="", file_name=path.name,
+                       published=r["published"], header=r, imported_at="2026-11-17T00:00:00")
+    return report, [(b["id"], b) for b in bodies]
+
+
+def interim(pdf_dir, year, *, end_month=6, **kw):
+    """Acme's half-year report: six months to the end of ``end_month``, against the same months before."""
+    start_month = end_month - 5
+    end_day = 30 if end_month in (6, 9, 11, 4) else 31
+
+    def span(y):
+        return {"period_start": f"{y}-{start_month:02d}-01", "period_end": f"{y}-{end_month:02d}-{end_day}"}
+
+    return build(pdf_dir, year, kind="interim", months=6, **span(year),
+                 comparative=span(year - 1), published=f"{year}-{end_month:02d}-28", **kw)
+
+
+def run(reports, pdf_dir, company=EU, **kw) -> asm.Assembled:
+    kw.setdefault("labels", LABELS)
+    kw.setdefault("overrides", ())
+    return asm.assemble(company, reports, pdf_dir, chart=CHART, mapping=MAPPING, **kw)
+
+
+def facts_of(out, line, year, *, interim=False) -> list[Fact]:
+    return [f for f in out.facts if f.line_item == line and f.fiscal_year == year
+            and (Flag.INTERIM in f.flags) == interim]
+
+
+def one(out, line, year, **kw) -> Fact:
+    found = facts_of(out, line, year, **kw)
+    assert len(found) == 1, found
+    return found[0]
+
+
+def revenue(year: int) -> Decimal:
+    return Decimal(1000 + 50 * (year - 2020)) * M
+
+
+def esef(year: int, *, own: bool, drop=(), change=None, statements=None) -> list[Fact]:
+    """Official ESEF figures of Acme for ``year`` (an own year, or the comparative of the first report),
+    in the plan's sign, from the same statements the PDFs print; ``change`` adds to a line's value."""
+    out = []
+    for lines in (statements or acme_statements(year)).values():
+        for ln in lines:
+            line = {**ACME_LINE, **EXTRA}.get(ln.label)
+            if line is None or line in drop or ln.label not in ACME_LINE and line == "revenue":
+                continue
+            value = ln.current * M
+            if ln.label in PRINTED_NEGATIVE:
+                value = -value
+            value += (change or {}).get(line, 0)
+            flow = CHART.line(line).kind == "flow"
+            out.append(Fact("esef:LEI0000000000000000", line, year, f"{year}-12-31", Source.ESEF_XBRL,
+                            Status.OFFICIAL, period_start=f"{year}-01-01" if flow else None,
+                            value=value, unit="EUR", currency="EUR", document=f"esef-{year + (not own)}",
+                            detail={} if own else {"fiscal_year_derived": True}))
+    return out
+
+
+def fx_esef(year, *, own):
+    """The ESEF figures of the Acme with an exchange-rate effect: its net change is after the effect."""
+    facts = esef(year, own=own, statements=with_fx(year))
+    return [replace(f, value=Decimal(20) * M) if f.line_item == "net_change_cash" else f for f in facts]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Check 2 and the statuses without ESEF
+
+
+def test_three_consecutive_reports_give_checked_years_and_a_single_last_year(tmp_path):
+    out = run([build(tmp_path, y) for y in (2022, 2023, 2024)], tmp_path)
+    for year in (2022, 2023):
+        fact = one(out, "revenue", year)
+        assert fact.status == Status.PDF_CHECKED_PARTIAL and fact.value == revenue(year)
+        assert fact.source == Source.PDF and fact.detail["esef_overlap"] == "no_esef_report"
+    last = one(out, "revenue", 2024)
+    assert last.status == Status.PDF_SINGLE and last.detail["check2"] == "no_next_report"
+    oldest = one(out, "revenue", 2021)  # only the comparative of the first report: nothing pairs it
+    assert oldest.status == Status.PDF_SINGLE and oldest.detail["check2"] == "comparative_only"
+    assert not [f for f in out.facts if f.status == Status.PDF_CHECKED]
+    assert out.summary["years"]["2023"]["statuses"]["pdf_checked_partial"] > 0
+
+
+def test_a_report_n_plus_1_upgrades_pdf_single_to_pdf_checked(tmp_path):
+    first, esef_facts = esef_company(2025), esef(2024, own=False) + esef(2025, own=True)
+    reports = [build(tmp_path, y) for y in (2022, 2023)]
+    before = run(reports, tmp_path, first, esef_facts=esef_facts)
+    assert one(before, "revenue", 2023).status == Status.PDF_SINGLE
+    after = run(reports + [build(tmp_path, 2024)], tmp_path, first, esef_facts=esef_facts)
+    assert one(after, "revenue", 2023).status == Status.PDF_CHECKED
+    assert one(after, "revenue", 2023).detail["esef_overlap"] == "design"
+    assert one(after, "revenue", 2024).status == Status.PDF_CHECKED
+
+
+def test_a_swiss_company_never_gets_pdf_checked(tmp_path):
+    out = run([build(tmp_path, y) for y in (2022, 2023, 2024)], tmp_path, SWISS)
+    fact = one(out, "revenue", 2023)
+    assert fact.status == Status.PDF_CHECKED_PARTIAL and fact.detail["esef_overlap"] == "not_applicable"
+    assert not [f for f in out.facts if f.status == Status.PDF_CHECKED]
+
+
+def test_an_eu_company_without_an_esef_report_is_partial_with_the_reason(tmp_path):
+    out = run([build(tmp_path, y) for y in (2023, 2024)], tmp_path)
+    passed = [f for f in out.facts if f.fiscal_year == 2023 and f.value is not None]
+    assert passed and not [f for f in out.facts if f.status == Status.PDF_CHECKED]
+    assert {f.detail["esef_overlap"] for f in passed
+            if f.status == Status.PDF_CHECKED_PARTIAL} == {"no_esef_report"}
+
+
+def test_a_mismatch_with_the_comparative_of_the_next_report_quarantines_both_readings(tmp_path):
+    # report 2024 prints a 2023 revenue (and so an operating profit) one million above report 2023's
+    later = tweak(tweak(acme_statements(2024), "Revenue", comparative=1), "Operating profit",
+                  comparative=1)
+    reports = [build(tmp_path, 2023), build(tmp_path, 2024, statements=later)]
+    out = run(reports, tmp_path)
+    fact = one(out, "revenue", 2023)
+    assert (fact.status, fact.value, fact.reason) == (Status.UNVERIFIED, None,
+                                                       "pdf_check_failed:comparative")
+    rows = [q for q in out.quarantine if q.line_item == "revenue" and q.body["year"] == 2023]
+    assert {q.report_id for q in rows} == {reports[0][0].report_id, reports[1][0].report_id}
+    assert {q.check_failed for q in rows} == {"comparative"}
+
+
+# ---------------------------------------------------------------------------------------------------
+# Check 3, the ESEF overlap
+
+
+def test_check_3_passes_when_the_last_pre_esef_year_matches_the_first_esef_comparative(tmp_path):
+    reports = [build(tmp_path, y) for y in (2019, 2020, 2021)]
+    out = run(reports, tmp_path, esef_company(2020),
+              esef_facts=esef(2019, own=False) + esef(2020, own=True))
+    fact = one(out, "revenue", 2019)
+    assert fact.status == Status.PDF_CHECKED and fact.detail["esef_overlap"] == "direct"
+    later = one(out, "revenue", 2020)  # a year ESEF reports itself: the PDF only fills it
+    assert later.status == Status.PDF_CHECKED_PARTIAL and later.detail["esef_overlap"] == "esef_year"
+
+
+def test_a_year_that_shares_the_layout_of_a_passing_check_3_is_checked_by_design(tmp_path):
+    reports = [build(tmp_path, y) for y in (2018, 2019)]
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=esef(2019, own=False))
+    fact = one(out, "revenue", 2018)
+    assert fact.status == Status.PDF_CHECKED and fact.detail["esef_overlap"] == "design"
+    assert fact.detail["esef_vouched"] == {"year": 2019, "direct": False}
+
+
+def _layouts(tmp_path, labels: dict[int, str]):
+    """One report a year, revenue printed under the label of the year."""
+    out = []
+    for year, label in labels.items():
+        statements = acme_statements(year)
+        out.append(build(tmp_path, year, statements=relabel(statements, "Revenue", label)))
+    return out
+
+
+def test_check_3_failing_leaves_the_years_that_share_the_layout_unverified(tmp_path):
+    reports = _layouts(tmp_path, {2016: "Net sales", 2017: "Net sales", 2018: "Revenue",
+                                  2019: "Revenue"})
+    wrong = esef(2019, own=False, change={"revenue": 7 * M})
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=wrong)
+    for year in (2017, 2018, 2019):  # 2017 is printed «Revenue» as the comparative of 2018
+        fact = one(out, "revenue", year)
+        assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")
+    kept = one(out, "revenue", 2016)  # «Net sales» in both of its reports: another layout
+    assert kept.status == Status.PDF_CHECKED_PARTIAL and kept.detail["esef_overlap"] == "other_layout"
+    assert one(out, "total_assets", 2019).status == Status.PDF_CHECKED  # line by line
+    assert {q.check_failed for q in out.quarantine if q.line_item == "revenue"} == {"esef_overlap"}
+
+
+def test_check_3_failing_with_an_indistinguishable_layout_leaves_every_pdf_year_unverified(tmp_path):
+    reports = _layouts(tmp_path, {2016: "Net sales", 2019: "Revenue", 2020: "Net sales"})
+    wrong = esef(2019, own=False, change={"revenue": 7 * M}) + esef(2020, own=True)
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=wrong)
+    revenue_facts = [f for f in out.facts if f.line_item == "revenue"]
+    assert {f.fiscal_year for f in revenue_facts} == {2015, 2016, 2018, 2019, 2020}
+    assert {(f.status, f.reason) for f in revenue_facts} == {
+        (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")}
+
+
+def test_a_year_with_another_layout_is_partial_not_checked(tmp_path):
+    reports = _layouts(tmp_path, {2017: "Net sales", 2018: "Net sales", 2019: "Revenue"})
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=esef(2019, own=False))
+    assert one(out, "revenue", 2019).status == Status.PDF_CHECKED
+    for year in (2017, 2018):  # 2018: «Net sales» in its own report, «Revenue» in the next one
+        fact = one(out, "revenue", year)
+        assert fact.status == Status.PDF_CHECKED_PARTIAL
+        assert fact.detail["esef_overlap"] == "other_layout"
+
+
+def test_a_line_the_esef_comparative_does_not_tag_is_partial_not_checked(tmp_path):
+    reports = [build(tmp_path, y) for y in (2018, 2019)]
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=esef(2019, own=False, drop={"cfo"}))
+    fact = one(out, "cfo", 2018)
+    assert fact.status == Status.PDF_CHECKED_PARTIAL and fact.detail["esef_overlap"] == "not_compared"
+    assert one(out, "cfi", 2018).status == Status.PDF_CHECKED
+
+
+def test_the_last_pre_esef_year_line_the_esef_comparative_does_not_tag_is_single_with_its_reason(
+        tmp_path):
+    out = run([build(tmp_path, 2019)], tmp_path, esef_company(2020),
+              esef_facts=esef(2019, own=False, drop={"cfo"}))
+    fact = one(out, "cfo", 2019)
+    assert fact.status == Status.PDF_SINGLE
+    assert fact.detail["check2"] == "esef_comparative_untagged"
+
+
+def test_a_mismatch_against_the_first_esef_comparative_is_esef_overlap_never_restated(tmp_path):
+    wrong = esef(2019, own=False, change={"revenue": 7 * M})
+    out = run([build(tmp_path, 2019)], tmp_path, esef_company(2020), esef_facts=wrong)
+    fact = one(out, "revenue", 2019)
+    assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")
+    assert Flag.RESTATED not in fact.flags and not fact.detail.get("restated")
+    assert [q.check_failed for q in out.quarantine if q.line_item == "revenue"
+            and q.body["year"] == 2019] == ["esef_overlap"]
+
+
+def test_a_note_only_year_filled_from_the_pdf_is_partial_with_esef_year(tmp_path):
+    reports = [build(tmp_path, y, statements={**acme_statements(y), "notes": da_note(y)})
+               for y in (2020, 2021)]
+    official = [f for f in esef(2020, own=True) + esef(2021, own=True)]  # no da_total tagged
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=official)
+    fact = one(out, "dep_ppe", 2020)
+    assert fact.status == Status.PDF_CHECKED_PARTIAL and fact.detail["esef_overlap"] == "esef_year"
+
+
+def test_a_note_table_that_ties_to_the_official_figure_counts_as_check_3(tmp_path):
+    reports = [build(tmp_path, y, statements={**acme_statements(y), "notes": da_note(y)})
+               for y in (2020, 2021)]
+    da = Fact("esef:LEI0000000000000000", "da_total", 2020, "2020-12-31", Source.ESEF_XBRL,
+              Status.OFFICIAL, period_start="2020-01-01", value=Decimal(80) * M, unit="EUR",
+              currency="EUR", document="esef-2020")
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=esef(2020, own=True) + [da])
+    fact = one(out, "dep_ppe", 2020)
+    assert fact.status == Status.PDF_CHECKED and fact.detail["esef_overlap"] == "tied_to_official"
+    assert one(out, "dep_ppe", 2021).detail.get("esef_overlap") != "tied_to_official"
+
+
+def test_no_pre_esef_year_in_the_pdfs_gives_partial_no_overlap_year(tmp_path):
+    reports = [build(tmp_path, y) for y in (2016, 2017)]
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=esef(2019, own=False))
+    fact = one(out, "revenue", 2016)
+    assert fact.status == Status.PDF_CHECKED_PARTIAL and fact.detail["esef_overlap"] == "no_overlap_year"
+
+
+def test_a_pass_of_check_3_says_which_year_it_vouches_for_directly(tmp_path):
+    reports = [build(tmp_path, y) for y in (2017, 2018, 2019, 2020)]
+    out = run(reports, tmp_path, esef_company(2020),
+              esef_facts=esef(2019, own=False) + esef(2020, own=True))
+    assert one(out, "revenue", 2019).detail["esef_vouched"] == {"year": 2019, "direct": True}
+    for year in (2017, 2018):
+        assert one(out, "revenue", year).detail["esef_vouched"] == {"year": 2019, "direct": False}
+    assert "esef_vouched" not in one(out, "revenue", 2020).detail
+    assert out.summary["check3"]["year"] == 2019
+
+
+def test_the_last_pre_esef_year_is_checked_directly_by_the_first_esef_comparative_without_a_second_pdf_report(
+        tmp_path):
+    out = run([build(tmp_path, 2019)], tmp_path, esef_company(2020), esef_facts=esef(2019, own=False))
+    fact = one(out, "revenue", 2019)
+    assert fact.status == Status.PDF_CHECKED and fact.detail["esef_overlap"] == "direct"
+    assert fact.detail["check2"] == "esef_comparative" and fact.detail["check2_is_check3"] is True
+    assert out.summary["years"]["2019"]["check2_is_check3"] is True
+
+
+# ---------------------------------------------------------------------------------------------------
+# The net change of cash, after the exchange-rate effect
+
+
+def test_a_net_change_declared_before_fx_is_stored_after_fx_with_the_printed_value_in_as_printed(
+        tmp_path):
+    out = run([build(tmp_path, 2024, statements=with_fx(2024))], tmp_path)
+    fact = one(out, "net_change_cash", 2024)
+    assert fact.value == Decimal(20) * M and fact.value is not None
+    assert fact.detail["as_printed"] == str(Decimal(25) * M)
+    assert fact.detail["net_change_includes_fx"] is False
+    assert one(out, "fx_effect", 2024).value == Decimal(-5) * M
+
+
+def test_check_3_compares_the_converted_net_change_directly_with_the_esef_one(tmp_path):
+    out = run([build(tmp_path, 2019, statements=with_fx(2019))], tmp_path, esef_company(2020),
+              esef_facts=fx_esef(2019, own=False))
+    fact = one(out, "net_change_cash", 2019)
+    assert fact.status == Status.PDF_CHECKED and fact.detail["esef_overlap"] == "direct"
+    assert fact.value == Decimal(20) * M
+
+
+def test_a_net_change_before_fx_without_a_read_fx_effect_is_not_converted_and_is_not_compared(tmp_path):
+    unread = {("Effect of exchange rate changes", "current"), ("Effect of exchange rate changes",
+                                                               "comparative")}
+    reports = [build(tmp_path, y, statements=with_fx(y), drop=unread) for y in (2018, 2019)]
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=fx_esef(2019, own=False))
+    for year in (2018, 2019):
+        fact = one(out, "net_change_cash", year)
+        assert fact.detail["not_converted"] == "no_fx_effect" and fact.value == Decimal(25) * M
+    assert one(out, "net_change_cash", 2018).status == Status.PDF_CHECKED_PARTIAL
+    assert one(out, "net_change_cash", 2018).detail["esef_overlap"] == "not_compared"
+    assert one(out, "net_change_cash", 2019).status == Status.PDF_SINGLE  # nothing compared it
+
+
+# ---------------------------------------------------------------------------------------------------
+# A figure read twice in one report
+
+
+def _profit_twice(year, delta=0):
+    statements = acme_statements(year)
+    net = next(ln for ln in statements["income"] if ln.label == "Net profit")
+    flows = [Line("Profit for the year", net.current + delta, net.comparative), *statements["cash_flow"]]
+    return {**statements, "cash_flow": flows}
+
+
+def test_the_same_figure_twice_in_a_report_is_one_figure_with_its_twin_in_also_read(tmp_path):
+    out = run([build(tmp_path, 2024, statements=_profit_twice(2024))], tmp_path)
+    fact = one(out, "net_profit", 2024)
+    assert fact.value is not None and fact.detail["statement"] == "income"
+    twins = fact.detail["also_read"]
+    assert [(t["statement"], t["label"]) for t in twins] == [("cash_flow", "Profit for the year")]
+    assert fact.detail["checks"]["1"] == ["twin"]  # the agreeing twin is its cross-check
+
+
+def test_two_readings_that_disagree_quarantine_both(tmp_path):
+    out = run([build(tmp_path, 2024, statements=_profit_twice(2024, delta=1))], tmp_path)
+    fact = one(out, "net_profit", 2024)
+    assert (fact.status, fact.value, fact.reason) == (Status.UNVERIFIED, None,
+                                                       "pdf_check_failed:duplicate_disagrees")
+    rows = [q for q in out.quarantine if q.line_item == "net_profit" and q.body["year"] == 2024]
+    assert len(rows) == 2 and {q.check_failed for q in rows} == {"duplicate_disagrees"}
+
+
+# ---------------------------------------------------------------------------------------------------
+# The derived lines
+
+
+def test_gross_profit_is_derived_in_a_pdf_year_from_two_checked_figures_and_is_checked(tmp_path):
+    report = build(tmp_path, 2019)
+    out = run([report], tmp_path, esef_company(2020), esef_facts=esef(2019, own=False))
+    fact = one(out, "gross_profit", 2019)
+    assert fact.status == Status.PDF_CHECKED and fact.source == Source.PDF
+    assert fact.value == revenue(2019) - revenue(2019) * 6 / 10
+    assert set(fact.detail["components"]) == {"revenue", "cost_of_sales"}
+    assert fact.detail["derived"] and fact.detail["esef_overlap"] == "direct"
+    assert fact.detail["report"] == report[0].report_id
+
+
+def test_a_line_derived_from_a_partial_input_is_partial_and_names_why_in_esef_overlap(tmp_path):
+    reports = [build(tmp_path, y) for y in (2018, 2019)]
+    out = run(reports, tmp_path, esef_company(2020),
+              esef_facts=esef(2019, own=False, drop={"cost_of_sales"}))
+    assert one(out, "revenue", 2018).status == Status.PDF_CHECKED
+    assert one(out, "cost_of_sales", 2018).status == Status.PDF_CHECKED_PARTIAL
+    fact = one(out, "gross_profit", 2018)
+    assert fact.status == Status.PDF_CHECKED_PARTIAL and fact.detail["esef_overlap"] == "not_compared"
+
+
+def test_a_derived_line_is_not_a_reading_so_it_covers_no_identity_and_no_cross_check(tmp_path):
+    out = run([build(tmp_path, 2024)], tmp_path)
+    derived = one(out, "gross_profit", 2024)
+    assert derived.detail["derived"] and "checks" not in derived.detail
+    for line in ("revenue", "cost_of_sales"):
+        assert "is_gross_profit" not in one(out, line, 2024).detail["checks"]["1"]
+    assert not [q for q in out.quarantine if q.line_item == "gross_profit"]
+
+
+def test_a_quarantined_input_leaves_the_line_without_a_derived_figure_and_says_why(tmp_path):
+    out = run([build(tmp_path, 2024, misprint={("Cost of sales", "current"): "(601)"})], tmp_path)
+    cost = one(out, "cost_of_sales", 2024)
+    assert (cost.status, cost.reason) == (Status.UNVERIFIED, "pdf_check_failed:text_lookup")
+    fact = one(out, "gross_profit", 2024)
+    assert (fact.status, fact.value, fact.reason) == (Status.MISSING, None,
+                                                       "component_unusable:cost_of_sales")
+
+
+def test_the_derived_figure_of_a_carve_out_or_interim_year_keeps_the_flags_and_the_period(tmp_path):
+    out = run([build(tmp_path, 2019, kind="prospectus", carve_out=True)], tmp_path)
+    assert Flag.CARVE_OUT in one(out, "gross_profit", 2019).flags
+    half = run([interim(tmp_path / "h", 2024)], tmp_path / "h")
+    fact = one(half, "gross_profit", 2024, interim=True)
+    assert Flag.INTERIM in fact.flags and fact.period_start == "2024-01-01"
+    assert fact.period_end == "2024-06-30"
+    assert (fact.detail["months"], fact.detail["form"]) == (6, "pdf-interim")
+
+
+# ---------------------------------------------------------------------------------------------------
+# The quarantine and the labels
+
+
+def test_a_candidate_that_fails_check_0_is_quarantined_and_its_year_line_unverified(tmp_path):
+    out = run([build(tmp_path, 2024, misprint={("Revenue", "current"): "1,201"})], tmp_path)
+    fact = one(out, "revenue", 2024)
+    assert (fact.status, fact.value, fact.reason) == (Status.UNVERIFIED, None,
+                                                       "pdf_check_failed:text_lookup")
+    assert fact.page == 2 and fact.label == "Revenue"
+    assert one(out, "revenue", 2023).value == revenue(2023)  # the other column is another figure
+
+
+def test_the_quarantined_candidate_keeps_its_body_and_the_failing_check(tmp_path):
+    report, bodies = build(tmp_path, 2024, misprint={("Revenue", "current"): "1,201"})
+    out = run([(report, bodies)], tmp_path)
+    body = next(b for _, b in bodies if b["label"] == "Revenue" and b["column"] == "current")
+    row = next(q for q in out.quarantine if q.cid == body["id"])
+    assert (row.report_id, row.line_item, row.check_failed) == (report.report_id, "revenue",
+                                                                "text_lookup")
+    assert row.body == body and "value_not_in_row" in row.why
+
+
+def test_an_unmapped_label_goes_to_the_quarantine_and_the_summary_and_is_no_fact(tmp_path):
+    report, bodies = build(tmp_path, 2024, skip=SKIP - {"Share capital"})
+    out = run([(report, bodies)], tmp_path)
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"]
+    assert {q.body["label"] for q in rows} == {"Share capital"} and len(rows) == 2
+    assert {q.line_item for q in rows} == {None}
+    assert sorted(e["cid"] for e in out.summary["label_not_mapped"]) == sorted(q.cid for q in rows)
+    assert {e["label"] for e in out.summary["label_not_mapped"]} == {"Share capital"}
+    assert not [f for f in out.facts if f.label == "Share capital"]
+
+
+def test_two_unmapped_labels_in_one_report_do_not_collide(tmp_path):
+    report, bodies = build(tmp_path, 2024, skip=SKIP - {"Share capital", "Retained earnings"})
+    out = run([(report, bodies)], tmp_path)
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"]
+    assert len(rows) == 4 and len({q.cid for q in rows}) == 4
+    assert len(out.summary["label_not_mapped"]) == 4
+    assert not [f for f in out.facts if f.label in ("Share capital", "Retained earnings")]
+
+
+def test_a_label_override_maps_the_row_marks_it_j_and_names_the_override(tmp_path):
+    statements = relabel(acme_statements(2024), "Revenue", "Sales of goods")
+    report = build(tmp_path, 2024, statements=statements)
+    override = Override(7, EU.company_id, "label", "Sales of goods", "revenue", date(2000, 1, 1),
+                        date(2100, 12, 31), "printed as sales of goods", "2026-11-17", sign=1)
+    out = run([report], tmp_path, overrides=[override])
+    fact = one(out, "revenue", 2024)
+    assert fact.value == revenue(2024) and Flag.JUDGEMENT in fact.flags
+    assert fact.detail["override_id"] == 7
+    without = run([report], tmp_path)
+    assert not facts_of(without, "revenue", 2024)
+
+
+def test_two_label_overrides_that_disagree_quarantine_the_row_never_crash(tmp_path):
+    statements = relabel(acme_statements(2024), "Revenue", "Sales of goods")
+    report = build(tmp_path, 2024, statements=statements)
+    overrides = [Override(n, EU.company_id, "label", "Sales of goods", line, date(2000, 1, 1),
+                          date(2100, 12, 31), "why", "2026-11-17") for n, line in
+                 ((7, "revenue"), (8, "other_operating"))]
+    out = run([report], tmp_path, overrides=overrides)
+    rows = [q for q in out.quarantine if q.body["label"] == "Sales of goods"]
+    assert {q.check_failed for q in rows} == {"label_override_conflict"} and len(rows) == 2
+    assert not facts_of(out, "revenue", 2024)
+
+
+# ---------------------------------------------------------------------------------------------------
+# Carve-out, interims, and a year read twice
+
+
+def test_a_prospectus_with_carve_out_marks_its_years_and_its_check_2_is_the_first_standalone_comparative(
+        tmp_path):
+    reports = [build(tmp_path, 2019, kind="prospectus", carve_out=True), build(tmp_path, 2020)]
+    out = run(reports, tmp_path)
+    for year in (2018, 2019):
+        assert Flag.CARVE_OUT in one(out, "revenue", year).flags
+    assert Flag.CARVE_OUT not in one(out, "revenue", 2020).flags
+    assert one(out, "revenue", 2019).status == Status.PDF_CHECKED_PARTIAL
+    assert out.summary["years"]["2019"]["carve_out"] is True
+    assert out.summary["years"]["2020"]["carve_out"] is False
+
+
+def test_a_carve_out_year_without_the_first_standalone_report_is_pdf_single(tmp_path):
+    out = run([build(tmp_path, 2019, kind="prospectus", carve_out=True)], tmp_path)
+    fact = one(out, "revenue", 2019)
+    assert fact.status == Status.PDF_SINGLE and Flag.CARVE_OUT in fact.flags
+
+
+def test_an_interim_report_is_flagged_interim_and_carries_months_filed_form_and_period_start(tmp_path):
+    report = interim(tmp_path, 2024)
+    out = run([report], tmp_path)
+    fact = one(out, "revenue", 2024, interim=True)
+    assert Flag.INTERIM in fact.flags and fact.period_start == "2024-01-01"
+    assert fact.period_end == "2024-06-30"
+    assert fact.detail["months"] == 6 and fact.detail["filed"] == "2024-06-28"
+    assert fact.detail["form"] == "pdf-interim" and fact.detail["fiscal_year"] == 2024
+    assert fact.detail["report"] == report[0].report_id
+    balance = one(out, "total_assets", 2024, interim=True)
+    assert balance.period_start is None and Flag.INTERIM in balance.flags
+
+
+def test_an_interim_that_passes_check_2_is_partial_and_one_without_the_previous_year_is_single(tmp_path):
+    alone = run([interim(tmp_path / "a", 2025)], tmp_path / "a")
+    assert one(alone, "revenue", 2025, interim=True).status == Status.PDF_SINGLE
+    both = run([interim(tmp_path, 2024), interim(tmp_path, 2025)], tmp_path)
+    for year in (2024, 2025):  # a pair that matches vouches for the current figures of both reports
+        fact = one(both, "revenue", year, interim=True)
+        assert fact.status == Status.PDF_CHECKED_PARTIAL
+        assert fact.detail["esef_overlap"] == "not_applicable_interim"
+
+
+def test_an_interim_never_reaches_pdf_checked_even_when_both_reports_are_present(tmp_path):
+    reports = [interim(tmp_path, 2019), interim(tmp_path, 2020), build(tmp_path, 2019),
+               build(tmp_path, 2020)]
+    out = run(reports, tmp_path, esef_company(2020),
+              esef_facts=esef(2019, own=False) + esef(2020, own=True))
+    assert one(out, "revenue", 2019).status == Status.PDF_CHECKED  # the annual one can
+    halves = [f for f in out.facts if Flag.INTERIM in f.flags]
+    assert halves and not [f for f in halves if f.status == Status.PDF_CHECKED]
+
+
+def test_an_interim_and_the_annual_of_the_same_close_are_two_facts_not_a_collision(tmp_path):
+    reports = [build(tmp_path, 2024), interim(tmp_path, 2024, end_month=12)]
+    out = run(reports, tmp_path)
+    flows = [f for f in out.facts if f.line_item == "revenue" and f.period_end == "2024-12-31"]
+    assert sorted(f.period_start for f in flows) == ["2024-01-01", "2024-07-01"]
+    keys = [(f.line_item, f.period_start, f.period_end, f.document) for f in out.facts]
+    assert len(keys) == len(set(keys))
+    assert len([f for f in out.facts if f.line_item == "total_assets"
+                and f.period_end == "2024-12-31"]) == 2
+
+
+def test_a_year_in_two_reports_takes_the_most_recent_and_keeps_the_other_as_also_read(tmp_path):
+    older, newer = build(tmp_path, 2023), build(tmp_path, 2024)
+    out = run([newer, older], tmp_path)  # the order they come in does not matter
+    fact = one(out, "revenue", 2023)
+    assert fact.document == newer[0].report_id and fact.detail["column"] == "comparative"
+    assert [(t["report"], t["column"]) for t in fact.detail["also_read"]] == [
+        (older[0].report_id, "current")]
+
+
+def test_the_same_inputs_give_the_same_output(tmp_path):
+    reports = [build(tmp_path, y) for y in (2018, 2019)]
+    kw = dict(esef_facts=esef(2019, own=False))
+    first = run(reports, tmp_path, esef_company(2020), **kw)
+    second = run(list(reversed(reports)), tmp_path, esef_company(2020), **kw)
+    assert first.facts == second.facts and first.quarantine == second.quarantine
+    assert first.summary == second.summary
+
+
+@pytest.mark.parametrize("bad", ["—", "1.2.3"])
+def test_a_figure_that_is_not_a_number_is_quarantined_as_printed(tmp_path, bad):
+    out = run([build(tmp_path, 2024, misprint={("Revenue", "current"): bad})], tmp_path)
+    fact = one(out, "revenue", 2024)
+    assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:printed")
+    assert [q.check_failed for q in out.quarantine if q.line_item == "revenue"] == ["printed"]

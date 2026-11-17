@@ -127,6 +127,21 @@ def _upright(word, line) -> bool:
 
 
 def _words(pdf: Path, page: int) -> list[Word]:
+    """The words of one page, read once per version of the file: checks 0b and 0 ask for the same page
+    once per candidate (Task 11 assembles every candidate of every report of a company)."""
+    try:
+        stat = Path(pdf).stat()
+    except OSError:  # _open says why it cannot be read
+        return _read_words(pdf, page)
+    return list(_page_words(str(pdf), stat.st_mtime_ns, stat.st_size, page))
+
+
+@lru_cache(maxsize=256)
+def _page_words(path: str, mtime_ns: int, size: int, page: int) -> tuple[Word, ...]:
+    return tuple(_read_words(Path(path), page))
+
+
+def _read_words(pdf: Path, page: int) -> list[Word]:
     with _open(pdf) as doc:
         return _shown(_page(doc, page))
 
