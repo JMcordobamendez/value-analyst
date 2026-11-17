@@ -527,11 +527,13 @@ def test_a_line_a_pdf_year_did_not_give_is_a_gap_where_its_statement_printed_a_r
     assert income_line.value == D(0) and income_line.status == Status.PDF_CHECKED_PARTIAL
     assert [f for f in facts if f.fiscal_year == 2020] == [f for f in out if f.fiscal_year == 2020]
     assert not [f for f in facts if f.fiscal_year == 2019 and f.reason == NOT_READ_IN_PDF]  # not PDF's
-    def row(report, check, statement, year):
-        return {"report_id": report, "check_failed": check, "body": {"statement": statement, "year": year}}
+    def row(report, check, statement, year, line=None):
+        return {"report_id": report, "check_failed": check, "line_item": line,
+                "body": {"statement": statement, "year": year}}
     rows = [row("r1", "label_not_mapped", "balance", 2018), row("r2", "label_not_mapped", "balance", 2017),
-            row("r1", "sign", "income", 2018), row("r1", "label_not_mapped", "notes", 2018)]
-    assert unmapped_periods(rows) == {("bs", 2018), ("bs", 2017)}  # a note has no statement
+            row("r1", "sign", "income", 2018, "revenue"), row("r1", "label_not_mapped", "notes", 2018)]
+    assert unmapped_periods(rows) == {("bs", 2018), ("bs", 2017)}  # a note has no statement; a row with a
+    # line was read (and failed a check): it is no row nobody read
     assert unmapped_periods(rows, interim_reports=["r2"]) == {("bs", 2018)}  # an interim is no annual year
 
 
@@ -550,6 +552,32 @@ def test_a_company_only_in_pdf_reads_an_absent_line_as_a_gap_when_its_statement_
     gaps = {f.line_item for f in facts if f.reason == "not_read_in_pdf"}
     assert {"st_debt", "lt_debt"} <= gaps and "revenue" not in gaps and "dep_rou" not in gaps
     assert all(f.fiscal_year == 2022 for f in facts)
+
+
+def test_a_row_refused_before_any_line_is_known_also_counts_as_a_row_nobody_read():
+    from valor.pdf.merge import unmapped_periods
+
+    rows = [{"report_id": "r1", "check_failed": code, "line_item": None,
+             "body": {"statement": "balance", "year": 2018, "label": "Bank borrowings"}}
+            for code in ("label_override_conflict", "candidates_shape", "candidates_duplicate_id")]
+    assert unmapped_periods(rows) == {("bs", 2018)}
+    assert unmapped_periods([{**rows[0], "line_item": "st_debt"}]) == set()
+
+
+def test_a_company_only_in_pdf_does_not_assume_a_zero_where_a_row_was_refused_by_an_override_conflict(
+        tmp_path):
+    ctx = ctx_of(tmp_path)
+    company = only_pdf_company()
+    figures = [replace(pdf(line, 2022, v, currency="CHF"), company_id=company.company_id)
+               for line, v in (("revenue", "800"), ("total_assets", "4000"))]
+    store_company(ctx, company, pdf=figures)
+    ctx.store.replace_pdf_quarantine(company.company_id, [
+        {"report_id": "r1", "cid": "c1", "check_failed": "label_override_conflict", "why": "two overrides",
+         "body": {"statement": "balance", "year": 2022, "label": "Bank borrowings"}}])
+    facts = _facts(ctx, company)
+    gaps = {f.line_item for f in facts if f.reason == "not_read_in_pdf"}
+    assert {"st_debt", "lt_debt"} <= gaps and "revenue" not in gaps
+    assert Grid(facts, chart=ctx.chart).opt("st_debt", 2022).value is None  # never an assumed zero
 
 
 def test_a_pdf_interim_never_shadows_an_own_one_whose_end_is_a_day_further():

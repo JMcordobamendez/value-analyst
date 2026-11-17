@@ -57,8 +57,6 @@ CROSSINGS = {
                             "the expense the cash flow adds back",
     ("cash_flow", "net_profit"): "the profit for the year that opens an indirect cash flow is the "
                                  "income statement's",
-    ("cash_flow", "pretax_profit"): "the profit before tax that opens an indirect cash flow is the "
-                                    "income statement's",
 }
 # the order in which the failures of the readings of one figure name it
 PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",

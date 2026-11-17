@@ -923,9 +923,21 @@ def test_interest_and_a_balance_row_cannot_cross_either(tmp_path):
             table, label)
 
 
-def test_the_crossings_are_the_three_quantities_that_are_the_same_on_both_statements():
-    assert set(asm.CROSSINGS) == {("income", "da_total"), ("cash_flow", "net_profit"),
-                                  ("cash_flow", "pretax_profit")}
+def test_profit_before_tax_read_in_a_cash_flow_table_is_refused_never_stored_as_the_income_figure(tmp_path):
+    # IFRS 5: the cash flow may open with a profit before tax that includes discontinued operations (233)
+    # while the income statement prints the continuing figure (220): the two are not one quantity
+    statements = build_statements(acme_statements(2024), "cash_flow", Line("Profit before tax", 233, 215))
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+            and q.body["label"] == "Profit before tax" and q.body["statement"] == "cash_flow"]
+    assert len(rows) == 2 and all("another statement" in q.why for q in rows)
+    stored = facts_of(out, "pretax_profit", 2024)
+    assert stored and {f.detail["statement"] for f in stored} == {"income"}  # the income statement's only
+    assert ("cash_flow", "pretax_profit") not in asm.CROSSINGS
+
+
+def test_the_crossings_are_the_two_quantities_that_are_the_same_on_both_statements():
+    assert set(asm.CROSSINGS) == {("income", "da_total"), ("cash_flow", "net_profit")}
     assert all(reason for reason in asm.CROSSINGS.values())
     for (statement, line), _ in asm.CROSSINGS.items():  # each really is a line of the other statement
         assert CHART.line(line).statement != asm.STATEMENT_OF[statement]

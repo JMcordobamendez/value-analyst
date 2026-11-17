@@ -20782,3 +20782,20 @@ old = '''        abs((_days(f.period_end) - end).days) <= SAME_PERIOD_DAYS'''
 new = '''        abs((_days(f.period_end) - end).days) == 0'''
 tests = ["tests/test_pdf_merge.py"]
 note = "a PDF interim a day nearer than an own one shadows it"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''                                 "income statement's",'''
+new = '''                                 "income statement's",
+    ("cash_flow", "pretax_profit"): "profit before tax opening a cash flow",'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the profit before tax of a cash flow (IFRS 5, with discontinued operations) crosses to the income statement's line"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''        if (row.get("line_item") is None and statement is not None'''
+new = '''        if (row.get("check_failed") == "label_not_mapped" and statement is not None'''
+tests = ["tests/test_pdf_merge.py"]
+note = "a row refused before any line is known, other than an unmapped label, is not counted as unread"
