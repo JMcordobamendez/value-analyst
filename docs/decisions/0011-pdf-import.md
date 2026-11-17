@@ -179,3 +179,24 @@ file by hand with `--file` and `--url`, which adds the entry (with its URL and a
 after that, `--rebuild` treats it like any manual entry. Five printed page numbers (Inditex 2018,
 Nestlé) and four Diageo 2025 spread pages were corrected by hand and are marked in `SOURCES.toml` with
 `printed_by_hand = true`, keeping the tool's own reading in `printed_page_tool`.
+
+## Gaps the seeded failures found (Task 17)
+
+`tests/test_pdf_seeded.py` writes the spec's seeded failures into fabricated PDFs and runs them through
+the commands. One gap was fixed in the task that owns its check:
+
+- **Check 3 compared the wrong year after a real fetch (Task 11).** A fetch stores every line of a year
+  before the first ESEF report as `missing`/`no_filing_for_year`, and those placeholders do not carry
+  `fiscal_year_derived`. `assemble._esef_years` counted them as an own ESEF year, so the first ESEF
+  year moved one year back and check 3 ran against nothing. Placeholders no longer make an ESEF year
+  (`test_the_placeholders_of_a_year_before_the_first_esef_report_do_not_make_it_an_esef_year`, with a
+  `p6-11` mutation row).
+
+Two things were seen and left as they are:
+
+- `valor override` refuses an overlap only for the same key as written, but a label matches its override
+  once normalised. So «Turnover» and «turnover:» can both be active, which makes a
+  `label_override_conflict` (the reading is refused, never picked). That is the way the seeded test
+  reaches the conflict through the commands.
+- A single line read in thousands fails check 1. Check 4 never sees it, because it runs only on readings
+  that passed check 1. Check 4 catches a whole report read in thousands, whose tables still add up.

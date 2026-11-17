@@ -21098,3 +21098,73 @@ new = '''If the declared page of a whole statement is the scan, it is quarantine
   item).'''
 tests = ["tests/test_skill_pdf.py"]
 note = "the guide drops the case of a candidate whose own page is a scan (text_lookup with no_text_layer)"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")
+              and f.reason != NO_FILING_FOR_YEAR}'''
+new = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")}'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the placeholders of a year before the first ESEF report make it an ESEF year (check 3 moves a year back)"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/text.py"
+old = '''    return [p for p, numbers in enumerate(_all_numbers(pdf), 1) if printed in numbers]'''
+new = '''    return [printed]'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the index offset is not applied: the printed page is taken for the PDF page"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/checks.py"
+old = '''    cited = all(r.candidate.restatement_page is not None for r in second)'''
+new = '''    cited = True'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the quarantine does not look at restatement_page: every comparative mismatch passes as restated"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/assemble.py"
+old = '''    if overlap_year is not None:
+        tagged: dict[tuple[str, str], list[Fact]] = {}'''
+new = '''    if False:
+        tagged: dict[tuple[str, str], list[Fact]] = {}'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "check 3 does not run: the last pre-ESEF year is never compared with the first ESEF comparative"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/assemble.py"
+old = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")
+              and f.reason != NO_FILING_FOR_YEAR}'''
+new = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")}'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the placeholders of a fetch's short history make the last pre-ESEF year an ESEF year, end to end"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/assemble.py"
+old = '''        elif r.candidate.statement == "notes" and r.line in ties and not _tied(r):'''
+new = '''        elif False:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "a note da_total that nothing ties is not refused as no_check"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/labels.py"
+old = '''        if len({(o.line_item, o.sign) for o in hits}) > 1:'''
+new = '''        if len({(o.line_item, o.sign) for o in hits}) > 2:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "two active label overrides to different lines are a pick, not label_override_conflict"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/checks.py"
+old = '''            return refuse("value_in_other_column", row=rows[i].text, column=candidate.column,
+                          figure_edge=figure.x1)'''
+new = '''            return Verdict(True, "0", None, {"page": candidate.page, "row": rows[i].text,
+                                             "column": candidate.column, "figure_edge": figure.x1})'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the same printed value in the other year column passes check 0"
