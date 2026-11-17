@@ -19999,17 +19999,63 @@ note = "a year is the next one only on the same day"
 [[mutation]]
 task = "p6-9"
 file = "src/valor/pdf/checks.py"
-old = '''    if later_report.scale_note_page is not None:
-        return None'''
-new = '''    if later_report.scale_note_page is None:
-        return None'''
-tests = ["tests/test_pdf_check24.py"]
-note = "the scale note of the report does not excuse a jump"
-
-[[mutation]]
-task = "p6-9"
-file = "src/valor/pdf/checks.py"
 old = '''if earlier_months != months or abs('''
 new = '''if abs('''
 tests = ["tests/test_pdf_check24.py"]
 note = "periods of different lengths are compared"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''(not coverage.failed and not coverage.not_checked, own,'''
+new = '''(not coverage.failed, own,'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement passes although check 1 could not run a check on the restated statement"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(currencies) > 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a change of currency passes check 2"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/identities.py"
+old = '''abs(a.value - b.value) <= max(a.unit, b.unit) * HALF'''
+new = '''abs(a.value - b.value) <= max(a.unit, b.unit)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the tolerance between two readings is a whole unit instead of half"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    ratio = abs(after.value / before.value)
+'''
+new = '''    if later_report.scale_note_page is not None:
+        return True, None
+    ratio = abs(after.value / before.value)
+'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the scale note excuses a jump again"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''            if compared[k]:
+                out[k] = Verdict(True, "4", None, {"compared": compared[k]})
+'''
+new = '''            if True:
+                out[k] = Verdict(True, "4", None, {"compared": compared[k]})
+'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a period with nothing compared passes check 4"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''return all(checked[_finest(rows).candidate.id].ok for rows in statement.values())'''
+new = '''return checked[_finest(statement[figure.line_item]).candidate.id].ok'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement is accepted when only the cited figure is covered, not its whole statement"

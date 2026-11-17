@@ -11,7 +11,7 @@ from pdf_support import acme_statements
 from test_pdf_identities import ACME_LINE, CHART, MAPPING, SIGNS, mm, rd
 
 from valor.model import Flag
-from valor.pdf import checks
+from valor.pdf import checks, identities
 from valor.pdf.candidates import Candidate, ReportHeader
 from valor.pdf.checks import Verdict
 from valor.pdf.identities import Reading
@@ -68,10 +68,11 @@ def key(line, end, months=12):
     return (line, end, months)
 
 
-def comparative_pair(first, second, *, line="revenue", cited=None, scale=None):
+def comparative_pair(first, second, *, line="revenue", cited=None, unit=M, currency="EUR"):
     """The reports N and N+1 of one line: ``first`` read in N, ``second`` as N's comparative in N+1."""
     a, b = header("a24", ANNUAL_24), header("a25", ANNUAL_25)
-    rows = [reading(line, first, a), reading(line, second, b, "comparative", restatement_page=cited)]
+    rows = [reading(line, first, a, unit=unit),
+            reading(line, second, b, "comparative", restatement_page=cited, unit=unit, currency=currency)]
     return rows, [a, b]
 
 
@@ -93,6 +94,39 @@ def test_two_values_that_differ_by_rounding_alone_are_the_same():
     rows = [reading("revenue", Decimal("1234000000"), a),  # printed in millions
             reading("revenue", Decimal("1234400000"), b, "comparative", unit=Decimal(1000))]  # in thousands
     assert run(rows, [a, b])[key("revenue", ANNUAL_24)].ok
+
+
+def test_two_values_are_equal_within_half_the_coarser_unit_not_by_a_guess_from_trailing_zeros():
+    k = Decimal(1000)  # both printed in thousands: 1,000 against 1,004 are four units apart
+    rows, reports = comparative_pair(Decimal(1000000), Decimal(1004000), unit=k)
+    verdict = run(rows, reports)[key("revenue", ANNUAL_24)]
+    assert (verdict.ok, verdict.why) == (False, "comparative")
+    rows, reports = comparative_pair(Decimal(1000000), Decimal(1000400), unit=k)  # 0.4 of a unit
+    assert run(rows, reports)[key("revenue", ANNUAL_24)].ok
+
+
+def test_the_half_unit_boundary_agrees_and_a_whole_unit_does_not():
+    one = Decimal(1)
+    rows, reports = comparative_pair(Decimal("1234.5"), Decimal("1234"), unit=one)
+    assert run(rows, reports)[key("revenue", ANNUAL_24)].ok
+    rows, reports = comparative_pair(Decimal("1235"), Decimal("1234"), unit=one)
+    assert run(rows, reports)[key("revenue", ANNUAL_24)].why == "comparative"
+
+
+def test_a_change_of_currency_fails_check_2_and_is_never_converted():
+    rows, reports = comparative_pair(mm(1000), mm(1000), currency="USD")  # the same number, another money
+    verdict = run(rows, reports)[key("revenue", ANNUAL_24)]
+    assert (verdict.ok, verdict.check, verdict.why) == (False, "2", "comparative")
+    assert verdict.detail["currencies"] == ["EUR", "USD"]
+    assert verdict.detail["restated"] is False and [r.value for r in rows] == [mm(1000)] * 2
+
+
+def test_two_currencies_inside_one_column_fail_check_2():
+    rows, reports = comparative_pair(mm(1000), mm(1000))
+    rows.append(reading("revenue", mm(1000), reports[1], "comparative", currency="USD"))
+    verdict = run(rows, reports)[key("revenue", ANNUAL_24)]
+    assert (verdict.ok, verdict.why) == (False, "comparative")
+    assert verdict.detail["currencies"] == ["EUR", "USD"]
 
 
 def test_a_mismatch_without_a_cited_page_fails_comparative():
@@ -166,59 +200,98 @@ def test_acme_unrestated_passes_check_2_for_every_line():
     assert {k[1:] for k in out} == {(ANNUAL_24, 12)}  # only the year N has a report N+1
 
 
+def gross_pair(*, cost=630, gross=370, cited=True, currency="EUR", more=lambda b: []):
+    """Reports N and N+1: revenue, cost of sales and the gross profit they give. N+1 restates the cost of
+    N (600) to ``cost`` and cites page 7 for it; ``more(b)`` adds readings to N+1's comparative column."""
+    a, b = header("a24", ANNUAL_24), header("a25", ANNUAL_25)
+    rows = [reading("revenue", mm(1000), a), reading("cost_of_sales", mm(600), a),
+            reading("gross_profit", mm(400), a),
+            reading("revenue", mm(1000), b, "comparative", currency=currency),
+            reading("cost_of_sales", mm(cost), b, "comparative", currency=currency,
+                    restatement_page=7 if cited else None),
+            reading("gross_profit", mm(gross), b, "comparative", currency=currency), *more(b)]
+    return rows, [a, b]
+
+
 def test_a_mismatch_with_a_cited_page_and_a_balanced_restated_statement_is_restated():
-    rows, reports = acme_pair(reclassify(30), cited=("cost_of_sales",))
-    original = next(r.value for r in rows if (r.line_item, r.report_id, r.column) ==
-                    ("cost_of_sales", "a24", "current"))
+    rows, reports = gross_pair()
     verdict = run(rows, reports)[key("cost_of_sales", ANNUAL_24)]
     assert verdict.ok and verdict.check == "2" and verdict.why is None
     assert verdict.detail["restated"] is True
     assert verdict.detail["flag"] == Flag.RESTATED
     assert verdict.detail["used"] == "second"
-    assert verdict.detail["original"] == original
+    assert verdict.detail["original"] == mm(600)
     assert verdict.detail["original_report"] == "a24"
-    assert verdict.detail["second"] == original + mm(30)  # the figure of the new report is the one used
+    assert verdict.detail["second"] == mm(630)  # the figure of the new report is the one used
     assert verdict.detail["second_report"] == "a25"
-    # the line the restatement leaves alone is a plain pass
+    # the lines the restatement leaves alone are plain passes
     assert run(rows, reports)[key("revenue", ANNUAL_24)].detail["restated"] is False
 
 
 def test_a_mismatch_with_a_cited_page_but_an_unbalanced_restated_statement_fails():
-    rows, reports = acme_pair(lambda line, v: v + mm(30) if line == "cost_of_sales" else v)
+    rows, reports = gross_pair(gross=400)  # the cost moved and the gross profit did not
     verdict = run(rows, reports)[key("cost_of_sales", ANNUAL_24)]
     assert (verdict.ok, verdict.why) == (False, "comparative")
     assert verdict.detail["restated"] is False and verdict.detail["original"] is None
 
 
 def test_a_balanced_restatement_the_report_does_not_cite_fails():
-    rows, reports = acme_pair(reclassify(30), cited=())
+    rows, reports = gross_pair(cited=False)
     verdict = run(rows, reports)[key("cost_of_sales", ANNUAL_24)]
     assert (verdict.ok, verdict.why) == (False, "comparative")
 
 
-def test_a_restated_statement_that_adds_up_but_does_not_cover_the_line_fails():
+def test_a_restated_figure_that_check_1_cannot_cover_fails():
     # a line no identity or table names cannot be vouched by the restated statement
-    rows, reports = acme_pair(lambda line, v: v + mm(30) if line == "cash" else v, cited=("cash",))
-    verdict = run(rows, reports)[key("cash", ANNUAL_24)]
-    assert (verdict.ok, verdict.why) == (False, "comparative")
+    a, b = header("a24", ANNUAL_24), header("a25", ANNUAL_25)
+    rows = [reading("cash", mm(200), a), reading("cash", mm(230), b, "comparative", restatement_page=7)]
+    assert run(rows, [a, b])[key("cash", ANNUAL_24)].why == "comparative"
 
 
 def test_a_restated_statement_with_a_failing_identity_elsewhere_fails():
-    # the cited line is covered by its table, but the restated balance sheet does not balance
-    def restate(line, v):
-        return {"cost_of_sales": v + mm(30), "sga": v - mm(30), "total_assets": v + mm(5)}.get(line, v)
-    rows, reports = acme_pair(restate)
+    def unbalanced(b):  # the restated balance sheet does not balance
+        return [reading("total_assets", mm(100), b, "comparative"),
+                reading("total_liabilities_and_equity", mm(105), b, "comparative")]
+    rows, reports = gross_pair(more=unbalanced)
     assert run(rows, reports)[key("cost_of_sales", ANNUAL_24)].why == "comparative"
 
 
-def test_every_reading_of_the_comparative_must_cite_the_restatement():
+def test_a_restated_statement_with_a_figure_nothing_ties_fails():
+    # the cited line is covered, but the income statement also prints a figure no check covers
+    rows, reports = gross_pair(more=lambda b: [reading("net_profit", mm(5), b, "comparative")])
+    assert run(rows, reports)[key("cost_of_sales", ANNUAL_24)].why == "comparative"
+
+
+def test_an_uncovered_figure_of_another_statement_does_not_stop_a_restatement():
+    rows, reports = gross_pair(more=lambda b: [reading("cash", mm(5), b, "comparative")])
+    assert run(rows, reports)[key("cost_of_sales", ANNUAL_24)].ok
+
+
+def test_a_restated_statement_with_a_check_that_could_not_run_fails():
+    # the thin statement of the reviewer: only the table of the operating profit was read, it covers the
+    # restated cost, and the gross profit that would tie it is missing (check 1 says not_checked)
     rows, reports = acme_pair(reclassify(30))
-    twin = next(r for r in rows
-                if (r.line_item, r.column, r.report_id) == ("cost_of_sales", "comparative", "a25"))
-    # read again outside any table, so that it adds nothing to a sum, and without the citation
-    uncited = replace(twin, candidate=replace(twin.candidate, id="twin", restatement_page=None,
-                                              table=None, role=None))
-    verdict = run(rows + [uncited], reports)[key("cost_of_sales", ANNUAL_24)]
+    thin = [r for r in rows if not (r.report_id == "a25" and r.column == "comparative")
+            or r.candidate.table == "ebit"]
+    own = [r for r in thin if r.report_id == "a25" and r.column == "comparative"]
+    coverage = identities.covering(own, CHART, MAPPING)
+    assert not coverage.failed and ("a25", "comparative", "is_gross_profit") in coverage.not_checked
+    assert identities.verdicts(own, coverage)[next(r.candidate.id for r in own
+                                                   if r.line_item == "cost_of_sales")].ok
+    assert run(thin, reports)[key("cost_of_sales", ANNUAL_24)].why == "comparative"
+
+
+def test_a_restatement_in_another_currency_is_not_a_restatement():
+    rows, reports = gross_pair(currency="USD")  # cited, balanced and in dollars: a conversion in disguise
+    verdict = run(rows, reports)[key("cost_of_sales", ANNUAL_24)]
+    assert (verdict.ok, verdict.why) == (False, "comparative")
+    assert verdict.detail["currencies"] == ["EUR", "USD"] and verdict.detail["restated"] is False
+
+
+def test_every_reading_of_the_comparative_must_cite_the_restatement():
+    rows, reports = gross_pair()
+    uncited = reading("cost_of_sales", mm(630), reports[1], "comparative")  # read twice, one uncited
+    verdict = run([*rows, uncited], reports)[key("cost_of_sales", ANNUAL_24)]
     assert (verdict.ok, verdict.why) == (False, "comparative")
 
 
@@ -388,16 +461,13 @@ def test_the_band_of_a_scale_error_is_forty_percent_of_the_power_of_ten(ratio, f
     assert (checks.continuity(rows, reports)[key("revenue", ANNUAL_25)].why == "scale") is fails
 
 
-def test_x1000_explained_by_the_scale_note_page_passes():
+def test_a_scale_note_does_not_excuse_a_jump_it_is_recorded_for_the_reader():
+    # readings are already in absolute units: a jump that remains is a misread, whatever the report notes
     rows, reports = years(mm(1000), mm(1000) * 1000, scale_note_page=12)
     out = checks.continuity(rows, reports)
-    assert out[key("revenue", ANNUAL_24)].ok and out[key("revenue", ANNUAL_25)].ok
-
-
-def test_the_note_of_the_earlier_report_does_not_explain_the_jump():
-    a, b = header("a24", ANNUAL_24, scale_note_page=12), header("a25", ANNUAL_25)
-    rows = [reading("revenue", mm(1000), a), reading("revenue", mm(1000) * 1000, b)]
-    assert checks.continuity(rows, [a, b])[key("revenue", ANNUAL_25)].why == "scale"
+    for end in (ANNUAL_24, ANNUAL_25):
+        assert (out[key("revenue", end)].ok, out[key("revenue", end)].why) == (False, "scale")
+    assert out[key("revenue", ANNUAL_25)].detail["scale_note_page"] == 12
 
 
 def test_a_scale_note_does_not_explain_a_currency_change():
@@ -408,6 +478,7 @@ def test_a_scale_note_does_not_explain_a_currency_change():
 def test_a_currency_change_without_a_cited_page_fails_and_is_never_converted():
     rows, reports = years(mm(1000), mm(1100), second_currency="USD")
     out = checks.continuity(rows, reports)
+    assert set(out) == {key("revenue", ANNUAL_24), key("revenue", ANNUAL_25)}
     verdict = out[key("revenue", ANNUAL_25)]
     assert (verdict.ok, verdict.check, verdict.why) == (False, "4", "currency")
     assert verdict.detail["currencies"] == ["EUR", "USD"]
@@ -415,54 +486,53 @@ def test_a_currency_change_without_a_cited_page_fails_and_is_never_converted():
     assert [r.value for r in rows] == [mm(1000), mm(1100)]  # nothing is converted
 
 
-def test_a_currency_change_with_the_cited_page_passes():
+def test_a_currency_change_with_the_cited_page_is_excused_and_compares_nothing():
     rows, reports = years(mm(1000), mm(1100), second_currency="USD", currency_change_page=9)
-    out = checks.continuity(rows, reports)
-    assert out[key("revenue", ANNUAL_24)].ok and out[key("revenue", ANNUAL_25)].ok
+    assert checks.continuity(rows, reports) == {}  # no failure, and no scale comparison was made either
 
 
 def test_a_x1000_between_two_currencies_is_a_currency_change_not_a_scale_error():
     rows, reports = years(mm(1000), mm(1000) * 1000, second_currency="USD", currency_change_page=9)
-    assert checks.continuity(rows, reports)[key("revenue", ANNUAL_25)].ok
+    assert checks.continuity(rows, reports) == {}
 
 
 def test_ordinary_growth_never_trips_check_4():
     rows, reports = years(mm(1000), mm(1800))  # +80 %
     out = checks.continuity(rows, reports)
-    assert out[key("revenue", ANNUAL_24)] == Verdict(True, "4", None, out[key("revenue", ANNUAL_24)].detail)
-    assert out[key("revenue", ANNUAL_25)].ok
+    assert out[key("revenue", ANNUAL_24)] == Verdict(True, "4", None, {"compared": 1})
+    assert out[key("revenue", ANNUAL_25)] == Verdict(True, "4", None, {"compared": 1})
 
 
-def test_a_line_with_a_single_year_has_nothing_to_be_inconsistent_with():
+def test_a_line_with_a_single_year_has_no_verdict():
     a = header("a24", ANNUAL_24)
-    verdict = checks.continuity([reading("revenue", mm(1000), a)], [a])[key("revenue", ANNUAL_24)]
-    assert verdict.ok and verdict.detail["compared"] == 0
+    assert checks.continuity([reading("revenue", mm(1000), a)], [a]) == {}
 
 
 def test_a_zero_is_never_compared():
     rows, reports = years(0, mm(1000) * 1000)
-    assert checks.continuity(rows, reports)[key("revenue", ANNUAL_25)].ok
+    assert checks.continuity(rows, reports) == {}
     rows, reports = years(mm(1000), 0)
-    assert checks.continuity(rows, reports)[key("revenue", ANNUAL_25)].ok
+    assert checks.continuity(rows, reports) == {}
 
 
 def test_check_4_only_compares_periods_of_the_same_length():
     short, nxt = header("a24", ANNUAL_24, months=6), header("a25", ANNUAL_25)  # a transition year
     rows = [reading("revenue", mm(500), short), reading("revenue", mm(500) * 1000, nxt)]
-    out = checks.continuity(rows, [short, nxt])
-    assert out[key("revenue", ANNUAL_24, 6)].ok and out[key("revenue", ANNUAL_25)].ok
+    assert checks.continuity(rows, [short, nxt]) == {}
 
 
 def test_check_4_only_compares_consecutive_years():
     a, c = header("a24", ANNUAL_24), header("a26", ANNUAL_26)  # 2025 is missing
     rows = [reading("revenue", mm(1000), a), reading("revenue", mm(1000) * 1000, c)]
-    assert all(v.ok for v in checks.continuity(rows, [a, c]).values())
+    assert checks.continuity(rows, [a, c]) == {}
 
 
 def test_a_52_or_53_week_year_is_still_the_next_year():
     a, b = header("a24", date(2024, 12, 28)), header("a25", date(2026, 1, 3))
     rows = [reading("revenue", mm(1000), a), reading("revenue", mm(1000) * 1000, b)]
-    assert checks.continuity(rows, [a, b])[key("revenue", date(2026, 1, 3))].why == "scale"
+    out = checks.continuity(rows, [a, b])
+    assert set(out) == {key("revenue", date(2024, 12, 28)), key("revenue", date(2026, 1, 3))}
+    assert out[key("revenue", date(2026, 1, 3))].why == "scale"
 
 
 def test_the_comparative_column_takes_part_in_check_4():
@@ -491,4 +561,4 @@ def test_each_line_is_judged_on_its_own():
 def test_a_derived_reading_is_not_compared():
     rows, reports = years(mm(1000), mm(1000) * 1000)
     rows[1] = replace(rows[1], candidate=replace(rows[1].candidate, derived=True))
-    assert key("revenue", ANNUAL_25) not in checks.continuity(rows, reports)
+    assert checks.continuity(rows, reports) == {}
