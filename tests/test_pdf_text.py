@@ -886,3 +886,25 @@ def test_a_word_outside_the_box_of_its_line_is_not_upright():
 def test_a_word_may_stick_out_of_its_line_by_less_than_the_tolerance(bbox, upright):
     page = FakePage([WORD_37], [{"number": 0, "lines": [fake_line(bbox)]}])
     assert [w.upright for w in text._shown(page)] == [upright]
+
+
+def test_a_file_rewritten_in_place_with_the_same_size_and_mtime_is_read_again(tmp_path):
+    """The page cache is keyed by the file's identity and change time, not only size and mtime."""
+    import os
+
+    def page(value):
+        return [Page("Consolidated income statement", (("Revenue", Decimal(value), Decimal(1100)),))]
+
+    first = make_pdf(tmp_path / "first.pdf", page(1200)).read_bytes()
+    other = make_pdf(tmp_path / "other.pdf", page(1201)).read_bytes()
+    size = max(len(first), len(other))  # the same size (a PDF reader ignores what follows %%EOF)
+    first, other = first.ljust(size, b"\n"), other.ljust(size, b"\n")
+    path = tmp_path / "r.pdf"
+    path.write_bytes(first)
+    before = path.stat()
+    assert "1,200" in [w.text for row in text.rows(path, 1) for w in row.words]
+    with open(path, "r+b") as handle:  # in place: the same inode
+        handle.write(other)
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert path.stat().st_mtime_ns == before.st_mtime_ns and path.stat().st_size == before.st_size
+    assert "1,201" in [w.text for row in text.rows(path, 1) for w in row.words]

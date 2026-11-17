@@ -256,8 +256,10 @@ def test_an_eu_company_without_an_esef_report_is_partial_with_the_reason(tmp_pat
     out = run([build(tmp_path, y) for y in (2023, 2024)], tmp_path)
     passed = [f for f in out.facts if f.fiscal_year == 2023 and f.value is not None]
     assert passed and not [f for f in out.facts if f.status == Status.PDF_CHECKED]
-    assert {f.detail["esef_overlap"] for f in passed
-            if f.status == Status.PDF_CHECKED_PARTIAL} == {"no_esef_report"}
+    assert {f.detail["esef_overlap"] for f in passed if f.status == Status.PDF_CHECKED_PARTIAL
+            and not f.detail.get("not_converted")} == {"no_esef_report"}
+    # a net change left before the exchange-rate effect (Acme prints none) is never compared at all
+    assert one(out, "net_change_cash", 2023).detail["esef_overlap"] == "not_compared"
 
 
 def test_a_mismatch_with_the_comparative_of_the_next_report_quarantines_both_readings(tmp_path):
@@ -689,3 +691,110 @@ def test_a_figure_that_is_not_a_number_is_quarantined_as_printed(tmp_path, bad):
     fact = one(out, "revenue", 2024)
     assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:printed")
     assert [q.check_failed for q in out.quarantine if q.line_item == "revenue"] == ["printed"]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 1: what the review found
+
+
+def _together(tmp_path, *parts):
+    """Reports built apart (two PDFs of one year) and gathered in one PDF folder."""
+    for part in parts:
+        for pdf in (tmp_path / part).glob("*.pdf"):
+            pdf.rename(tmp_path / pdf.name)
+    return tmp_path
+
+
+@pytest.mark.parametrize("column", ["current", "comparative"])
+def test_two_reports_of_one_period_that_disagree_quarantine_every_reading(tmp_path, column):
+    # two reports of 2024 and no 2025 one: nothing pairs them, yet they say two things of one year
+    year = 2024 if column == "current" else 2023
+    other = tweak(tweak(acme_statements(2024), "Revenue", **{column: 1}), "Operating profit",
+                  **{column: 1})
+    a = build(tmp_path / "a", 2024)
+    b = build(tmp_path / "b", 2024, statements=other, published="2025-05-01")
+    out = run([a, b], _together(tmp_path, "a", "b"))
+    fact = one(out, "revenue", year)
+    assert (fact.status, fact.value, fact.reason) == (Status.UNVERIFIED, None,
+                                                       "pdf_check_failed:duplicate_disagrees")
+    rows = [q for q in out.quarantine if q.line_item == "revenue" and q.body["year"] == year]
+    assert {q.report_id for q in rows} == {a[0].report_id, b[0].report_id}
+    assert {q.check_failed for q in rows} == {"duplicate_disagrees"}
+
+
+def test_two_reports_of_one_period_that_agree_are_one_figure(tmp_path):
+    a = build(tmp_path / "a", 2024)
+    b = build(tmp_path / "b", 2024, published="2025-05-01")
+    out = run([a, b], _together(tmp_path, "a", "b"))
+    fact = one(out, "revenue", 2024)
+    assert fact.value == revenue(2024) and fact.document == b[0].report_id
+    assert not [q for q in out.quarantine if q.line_item == "revenue"]
+
+
+def test_the_same_cell_read_twice_is_no_twin_and_no_cross_check(tmp_path):
+    report, bodies = build(tmp_path, 2024)
+    base = run([(report, bodies)], tmp_path)
+    source = next(b for _, b in bodies if b["label"] == "Net profit" and b["column"] == "comparative")
+    copy = {**source, "id": "dup1"}
+    out = run([(report, [*bodies, ("dup1", copy)])], tmp_path)
+    fact, before = one(out, "net_profit", 2023), one(base, "net_profit", 2023)
+    assert fact.detail["checks"]["1"] == "no_check" and fact.status == before.status
+    assert [t["cid"] for t in fact.detail["also_read"]] == ["dup1"]
+
+
+FX = "Effect of exchange rate changes"
+
+
+def test_a_net_change_that_is_not_converted_is_never_vouched_by_design(tmp_path):
+    r18 = build(tmp_path, 2018, statements=with_fx(2018), drop={(FX, "current"), (FX, "comparative")})
+    r19 = build(tmp_path, 2019, statements=with_fx(2019), drop={(FX, "comparative")})
+    out = run([r18, r19], tmp_path, esef_company(2020), esef_facts=fx_esef(2019, own=False))
+    assert one(out, "net_change_cash", 2019).detail["esef_overlap"] == "direct"  # converted, it passes
+    fact = one(out, "net_change_cash", 2018)
+    assert fact.detail["not_converted"] == "no_fx_effect" and fact.value == Decimal(25) * M
+    assert fact.status == Status.PDF_CHECKED_PARTIAL and fact.detail["esef_overlap"] == "not_compared"
+
+
+def test_a_net_change_that_is_not_converted_is_not_compared_in_an_esef_year_too(tmp_path):
+    reports = [build(tmp_path, y, statements=with_fx(y), drop={(FX, "current"), (FX, "comparative")})
+               for y in (2020, 2021)]
+    out = run(reports, tmp_path, esef_company(2020), esef_facts=fx_esef(2020, own=True))
+    fact = one(out, "net_change_cash", 2020)
+    assert fact.detail["not_converted"] == "no_fx_effect"
+    assert fact.detail["esef_overlap"] == "not_compared" and fact.status == Status.PDF_CHECKED_PARTIAL
+
+
+def test_a_net_change_converted_with_an_exchange_effect_that_fails_fails_with_it(tmp_path):
+    # ESEF tags the net change after the effect as the PDF converts it, but another effect: the effect
+    # fails check 3, and the net change computed from it cannot stand
+    official = fx_esef(2019, own=False)
+    official = [replace(f, value=f.value - M) if f.line_item == "fx_effect" else f for f in official]
+    out = run([build(tmp_path, 2019, statements=with_fx(2019))], tmp_path, esef_company(2020),
+              esef_facts=official)
+    assert one(out, "fx_effect", 2019).reason == "pdf_check_failed:esef_overlap"
+    fact = one(out, "net_change_cash", 2019)
+    assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")
+    assert "esef_overlap" in {q.check_failed for q in out.quarantine if q.line_item == "net_change_cash"}
+
+
+def test_a_net_change_converted_with_an_effect_that_fails_check_2_fails_with_it(tmp_path):
+    # report 2020 prints the 2019 effect one million apart, the net change it prints the same
+    later = tweak(tweak(with_fx(2020), FX, comparative=-1), "Net cash from financing activities",
+                  comparative=1)
+    reports = [build(tmp_path, 2019, statements=with_fx(2019)), build(tmp_path, 2020, statements=later)]
+    out = run(reports, tmp_path)
+    assert one(out, "fx_effect", 2019).reason == "pdf_check_failed:comparative"
+    fact = one(out, "net_change_cash", 2019)
+    assert fact.status == Status.UNVERIFIED and fact.value is None
+
+
+def test_a_derived_line_is_refused_when_its_statement_holds_an_unmapped_row(tmp_path):
+    unread = {("Total liabilities", "current"), ("Total liabilities", "comparative")}
+    clean = run([build(tmp_path / "a", 2024, drop=unread)], tmp_path / "a")
+    assert one(clean, "total_liabilities", 2024).detail["derived"]  # derived when nothing is unmapped
+    report = build(tmp_path, 2024, drop=unread, skip=SKIP - {"Share capital"})
+    out = run([report], tmp_path)
+    fact = one(out, "total_liabilities", 2024)
+    assert (fact.status, fact.value, fact.reason) == (Status.MISSING, None, "component_unmapped")
+    assert fact.detail["unmapped"] == ["Share capital"]
+    assert one(out, "gross_profit", 2024).value is not None  # another statement: derived as before

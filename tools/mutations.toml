@@ -20475,3 +20475,45 @@ old = '''                    g.failed = ("esef_overlap", why)'''
 new = '''                    g.failed = ("esef_overlap", why) if g.year != overlap_year else ("comparative", why)'''
 tests = ["tests/test_pdf_assemble.py"]
 note = "a mismatch with the first ESEF comparative is booked as a check 2 discrepancy (restated/comparative), not esef_overlap"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    if len({r.report.rid for r in live}) < 2 or identities._agree([r.stored for r in live]):'''
+new = '''    if True:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "two reports of one period that disagree are not compared with each other (the newest wins)"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                r.twin = any(o is not r and _elsewhere(o, r) for o in rows)'''
+new = '''                r.twin = any(o is not r for o in rows)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the same cell read twice counts as a twin that cross-checks it"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if g.chosen.conversion.get("not_converted"):
+            return "not_compared"'''
+new = '''        if False:
+            return "not_compared"'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a net change not converted to the mapping's form is vouched like any other figure"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if failed is not None and not g.failed:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a net change converted with an exchange-rate effect that failed does not fail with it"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if f.detail.get("derived") and where in unmapped:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a derived line is made although its statement and period hold a row with no line"

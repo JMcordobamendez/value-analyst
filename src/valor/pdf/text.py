@@ -133,11 +133,14 @@ def _words(pdf: Path, page: int) -> list[Word]:
         stat = Path(pdf).stat()
     except OSError:  # _open says why it cannot be read
         return _read_words(pdf, page)
-    return list(_page_words(str(pdf), stat.st_mtime_ns, stat.st_size, page))
+    # the inode and the change time too: a file rewritten in place within one mtime tick, at the same
+    # size, is another file (a write always moves ctime, which no utime call can set back)
+    version = (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+    return list(_page_words(str(pdf), version, page))
 
 
 @lru_cache(maxsize=256)
-def _page_words(path: str, mtime_ns: int, size: int, page: int) -> tuple[Word, ...]:
+def _page_words(path: str, version: tuple[int, int, int, int], page: int) -> tuple[Word, ...]:
     return tuple(_read_words(Path(path), page))
 
 

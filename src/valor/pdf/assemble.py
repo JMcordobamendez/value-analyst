@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.chart import Chart, Mapping
-from valor.derive import derive
+from valor.derive import _refused, derive
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import Override
 from valor.pdf import checks, identities, printed
@@ -53,6 +53,9 @@ STATEMENT_LINES = {"balance": ("bs",), "income": ("is", "cf"), "cash_flow": ("is
 # the order in which the failures of the readings of one figure name it
 PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
               "table_shape", "scale", "currency", "comparative", "esef_overlap")
+# the statement of each line derive() can fill (a derived figure is refused when that statement of
+# the period holds a row with no line)
+CHART_STATEMENT = {"st_debt": "bs", "total_liabilities": "bs", "net_profit": "is", "gross_profit": "is"}
 VOUCHED = ("direct", "design", "tied_to_official")  # the esef_overlap that lets a figure be pdf_checked
 
 
@@ -102,6 +105,7 @@ class _Read:
     twin: bool = False
     conversion: dict = field(default_factory=dict)
     cross: list = field(default_factory=list)
+    fx: _Read | None = None  # the exchange-rate effect the net change was converted with
 
     @property
     def line(self) -> str:
@@ -231,6 +235,8 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
                                    period_end=end, overrides=overrides)
         except LabelError as exc:
             refuse(exc.code, str(exc))
+            not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
+                               "period": _row_period(header, cand), "conflict": True})
             continue
         why = None
         if mapped is None:
@@ -243,7 +249,8 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
                    f"the {cand.statement} where it was read")
         if why is not None:
             refuse("label_not_mapped", why)
-            not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label})
+            not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
+                               "period": _row_period(header, cand)})
             continue
         instant = chart.line(mapped.line).kind == "instant"
         start = header.period_start if current else header.comparative_start
@@ -278,8 +285,8 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         if len(rows) < 2:
             continue
         if identities._agree([r.reading for r in rows]):
-            for r in rows:
-                r.twin = True
+            for r in rows:  # the same cell read twice is one reading: only another place cross-checks
+                r.twin = any(o is not r and _elsewhere(o, r) for o in rows)
         else:
             values = sorted({format(r.reading.value, "f") for r in rows})
             for r in rows:
@@ -288,6 +295,35 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         if r.failed is not None and r.candidate.table is not None:
             unmapped.add((rep.rid, r.candidate.table))
     return own
+
+
+ROW_STATEMENT = {"balance": "bs", "income": "is", "cash_flow": "cf"}  # a note is no statement's
+
+
+def _row_period(header: ReportHeader, cand: Candidate) -> tuple | None:
+    """(interim, chart statement, period_start, period_end) of a row with no line, as a derived figure
+    of that statement and period is keyed; ``None`` for a note."""
+    statement = ROW_STATEMENT.get(cand.statement)
+    if statement is None:
+        return None
+    current = cand.column == "current"
+    start = header.period_start if current else header.comparative_start
+    end = header.period_end if current else header.comparative_end
+    if statement == "bs":
+        start = None
+        if not current and header.balance_comparative_end is not None:
+            end = header.balance_comparative_end
+    return (header.kind == "interim", statement, _iso(start), _iso(end))
+
+
+def _elsewhere(a: _Read, b: _Read) -> bool:
+    """Two readings from two places of the report: another statement, or another page under another
+    label. Check 0 accepts a repeated row with the same figure, so a page and label repeated prove
+    nothing."""
+    if a.candidate.statement != b.candidate.statement:
+        return True
+    return (a.candidate.page != b.candidate.page
+            and normalise_label(a.candidate.label) != normalise_label(b.candidate.label))
 
 
 def _check_1(rep: _Report, own: list[_Read], chart: Chart, mapping: Mapping, unmapped: set,
@@ -325,9 +361,32 @@ def _convert(rep: _Report, own: list[_Read], want_fx: bool) -> None:
             r.conversion["not_converted"] = "no_fx_effect"
             continue
         effect = min(fx, key=lambda x: x.unit)
+        r.fx = next(x for x in live if x.reading is effect)
         value = r.reading.value + effect.value if want_fx else r.reading.value - effect.value
         r.stored = replace(r.reading, value=value, unit=max(r.reading.unit, effect.unit))
-        r.conversion.update(as_printed=format(r.reading.value, "f"), fx_effect=format(effect.value, "f"))
+        r.conversion.update(as_printed=format(r.reading.value, "f"), fx_effect=format(effect.value, "f"),
+                            fx_cid=r.fx.cid)
+
+
+def _fx_failed(reads: list[_Read]) -> None:
+    """A net change converted with an exchange-rate effect that failed a check fails it too."""
+    for r in reads:
+        if r.fx is not None and r.fx.failed is not None and r.failed is None:
+            r.fail(r.fx.failed[0], f"converted with an exchange-rate effect that failed: {r.fx.failed[1]}")
+
+
+def _agree_across(g: _Group, v2) -> None:
+    """Readings of one period from several reports must agree within half the coarser unit, as two
+    readings of one report must: two reports that say two things of a year are not one figure. Only a
+    restatement that check 2 accepted explains a difference (the original report is set aside)."""
+    live = [r for r in g.reads if r.failed is None]
+    if v2 is not None and v2.ok and v2.detail.get("restated"):
+        live = [r for r in live if r.report.rid != v2.detail.get("original_report")]
+    if len({r.report.rid for r in live}) < 2 or identities._agree([r.stored for r in live]):
+        return
+    values = sorted({format(r.stored.value, "f") for r in live})
+    for r in live:
+        r.fail("duplicate_disagrees", f"the reports read {r.line} as {', '.join(values)}")
 
 
 def _readings_why(verdict: checks.Verdict) -> str:
@@ -405,6 +464,8 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
                                                        f"{verdict.detail.get('earlier')} and "
                                                        f"{verdict.detail.get('later')}")
 
+    _fx_failed(reads)
+
     # step 4: one figure per period ---------------------------------------------------------------
     grouped: dict[tuple, list[_Read]] = {}
     for r in reads:
@@ -416,6 +477,7 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
         return (g.line, c.period_end, c.months)
 
     for g in groups:
+        _agree_across(g, second.get(key_of(g)))
         failures = [r.failed for r in g.reads if r.failed]
         v2, v4 = second.get(key_of(g)), fourth.get(key_of(g))
         if v2 is not None and not v2.ok and v2.why == "comparative":
@@ -458,8 +520,16 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
             for g in groups:
                 if g.line == line and not g.failed and (len(shape) != 1 or g.layout() & shape):
                     g.failed = ("esef_overlap", why)
+    group_of = {id(r): g for g in groups for r in g.reads}
+    for g in groups:  # a net change converted with an effect whose figure failed fails with it
+        effects = [group_of[id(r.fx)] for r in g.reads if r.fx is not None and id(r.fx) in group_of]
+        failed = next((e.failed for e in effects if e.failed), None)
+        if failed is not None and not g.failed:
+            g.failed = (failed[0], f"converted with an exchange-rate effect that failed: {failed[1]}")
 
     def overlap(g: _Group) -> str:
+        if g.chosen.conversion.get("not_converted"):
+            return "not_compared"  # the figure is not in the form the ESEF one is: nothing compared it
         if mode is not None:
             return mode
         if g.year >= first_esef:
@@ -487,7 +557,7 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
         facts.append(_fact(company, g, chart, headers, second.get(key_of(g)), fourth.get(key_of(g)),
                            overlap, overlap_year, outcome))
 
-    facts = _derived(facts)
+    facts = _derived(facts, not_mapped)
     facts.sort(key=lambda f: (f.fiscal_year, f.line_item, f.period_end, f.period_start or "",
                               Flag.INTERIM in f.flags, f.document or ""))
     quarantine.sort(key=lambda q: (q.report_id, q.cid or "", q.check_failed, q.why))
@@ -649,15 +719,25 @@ def _no_check_2(g: _Group, v2) -> str:
     return "no_next_report"
 
 
-def _derived(facts: list[Fact]) -> list[Fact]:
+def _derived(facts: list[Fact], not_mapped: list[dict]) -> list[Fact]:
     """The lines ``derive`` fills in the PDF years, annual and interim apart, with the ``esef_overlap``
-    and the report of the component that gives the derived figure its status."""
+    and the report of the component that gives the derived figure its status. A derived figure whose
+    statement and period hold a row with no line is refused (``component_unmapped``): that row may be
+    one of its components, and a sum without it would be taken for the whole."""
+    unmapped: dict[tuple, list[str]] = {}
+    for entry in not_mapped:
+        if entry.get("period") is not None:
+            unmapped.setdefault(entry["period"], []).append(entry["label"])
     annual = [f for f in facts if Flag.INTERIM not in f.flags]
     interim = [f for f in facts if Flag.INTERIM in f.flags]
     index = {(Flag.INTERIM in f.flags, f.line_item, f.period_start, f.period_end): f for f in facts}
     out = []
     for f in [*derive(annual, elsewhere=interim), *derive(interim, elsewhere=annual)]:
-        if f.detail.get("derived"):
+        where = (Flag.INTERIM in f.flags, CHART_STATEMENT.get(f.line_item), f.period_start, f.period_end)
+        if f.detail.get("derived") and where in unmapped:
+            refused = _refused(f.line_item, f, "component_unmapped")
+            f = replace(refused, detail={**refused.detail, "unmapped": sorted(set(unmapped[where]))})
+        elif f.detail.get("derived"):
             parts = [index.get((Flag.INTERIM in f.flags, name, f.period_start, f.period_end))
                      for name in f.detail.get("components", {})]
             source = next((p for p in parts if p is not None and p.status == f.status), None)
@@ -697,5 +777,7 @@ def _summary(facts, groups, reps, not_mapped, mode, first_esef, overlap_year, ou
         "interim": dict(sorted(interims.items())),
         "check3": {"mode": mode, "first_esef_year": first_esef, "year": overlap_year,
                    "lines": {line: result for line, (result, _) in sorted(outcome.items())}},
-        "label_not_mapped": sorted(not_mapped, key=lambda e: (e["report_id"], e["cid"])),
+        "label_not_mapped": sorted(({k: e[k] for k in ("report_id", "cid", "label")}
+                                    for e in not_mapped if not e.get("conflict")),
+                                   key=lambda e: (e["report_id"], e["cid"])),
     }
