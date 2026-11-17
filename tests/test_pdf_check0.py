@@ -860,9 +860,9 @@ def test_a_heading_whose_latest_year_is_after_the_report_gives_no_column(tmp_pat
 
 
 # ---------------------------------------------------------------------------- Task Y1, fix round 2
-# the walk up goes on only through plain data rows: inside each of the two column windows, every group of
-# words a space apart is a figure, a dash, a percentage or a unit the two windows share, or runs on past
-# the window (prose of the next text column); anything else is a table's own heading
+# the walk up goes on only through plain data rows: every group of words a space apart is a figure, a dash,
+# a percentage or a unit, or runs on past the columns (prose of the next text column); anything else is a
+# table's own heading (round 4 reads the whole figures band, not the two column windows)
 
 
 def _under_a_second_heading(tmp_path, cells):
@@ -952,8 +952,8 @@ def test_a_short_line_of_prose_ending_by_a_column_ends_the_walk(tmp_path):
 
 
 # ---------------------------------------------------------------------------- Task Y1, fix round 3
-# a heading spanning several columns is no prose (prose starts right of both headings), and a unit is
-# read in the one window nearest it, so that close columns cannot share a change of currency or scale
+# a heading spanning several columns is no prose (prose starts right of both headings), and close columns
+# cannot share a change of currency or scale
 
 
 def test_a_line_from_the_label_column_across_both_columns_ends_the_walk(tmp_path):
@@ -993,7 +993,7 @@ def test_a_long_heading_centred_over_the_comparative_ends_the_walk(tmp_path):
     ("EUR millions", "USD millions", 36), ("EUR millions", "USD millions", 40),
 ])
 def test_a_change_of_currency_over_close_columns_ends_the_walk(tmp_path, left, right, spacing):
-    # 36 to 44 pt apart, each centred unit reaches into both windows: it is read in the nearer one only
+    # 36 to 44 pt apart, each centred unit reaches into both windows: still two currencies
     edge = 530 - spacing
     rows = (("Revenue", ((edge, "1,200"), (530, "1,150"))),
             ("", ((edge - 12, left, "c", "bold"), (518, right, "c", "bold"))),
@@ -1016,16 +1016,19 @@ def test_one_group_naming_two_currencies_or_two_scales_ends_the_walk(tmp_path, m
     _refused_both(tmp_path, pdf)
 
 
-def test_a_unit_over_one_column_only_ends_the_walk(tmp_path):
-    pdf = _under_a_second_heading(tmp_path, ((430, "\u20acm"),))
-    _refused_both(tmp_path, pdf)
+def test_a_unit_over_one_column_only_does_not_end_the_walk(tmp_path):
+    # round 4: the band reads one unit wherever over the figures it is printed (a known limit, 0011)
+    pdf = placed(tmp_path, TWO, (("", ((430, "\u20acm"),)), REVENUE), title="Consolidated notes")
+    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert verdict.ok, (cited, verdict)
 
 
 DIAGEO_P7 = ((541, "2026"), (585, "2025"))  # Diageo 2026 p7: columns 44 pt apart
 
 
 def test_one_unit_over_close_columns_does_not_end_the_walk(tmp_path):
-    # each «$ million» reaches into both windows, and each is read in its nearer one: one unit
+    # each «$ million» reaches into both columns' windows: one unit
     rows = (("", ((541, "$ million"), (585, "$ million"))),
             ("Lease liabilities", ((541, "(118)"), (585, "(112)"))))
     pdf = placed(tmp_path, DIAGEO_P7, rows, title="Consolidated notes")
@@ -1036,9 +1039,94 @@ def test_one_unit_over_close_columns_does_not_end_the_walk(tmp_path):
 
 def test_a_unit_over_each_sub_column_of_one_year_does_not_end_the_walk(tmp_path):
     # a line item 20 pt left of 2024 and a subtotal 34 pt right of it, each under its «$ million»: the
-    # window of 2024 reads that unit twice, the window of 2023 once, and it is one unit
+    # band reads that unit three times, and it is one unit
     rows = (("", ((410, "$ million"), (464, "$ million"), (530, "$ million"))), REVENUE)
     pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
     for cited, column in (("1,200", "current"), ("1,150", "comparative")):
         verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
         assert verdict.ok, (cited, verdict)
+
+
+# ---------------------------------------------------------------------------- Task Y1, fix round 4
+# one rule over the whole figures band, from 24 pt left of the leftmost heading to 36 pt right of the
+# rightmost: every group of words a crossed row holds there is a figure, a dash, a percentage, a unit or
+# prose of the next text column, and the units of all the crossed rows name one currency and one scale
+
+
+@pytest.mark.parametrize("merged", ["€m USDm", "€m USD m", "$m EURm", "€ USD", "$ thousand EUR"])
+def test_a_symbol_and_a_code_in_one_group_are_two_currencies(tmp_path, merged):
+    pdf = _under_a_second_heading(tmp_path, ((430, merged, "r", "bold"), (530, merged, "r", "bold")))
+    _refused_both(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("left, right", [("$m", "USDm"), ("US$m", "$m"), ("€m", "EUR m")])
+def test_a_currency_symbol_is_a_name_of_its_own(tmp_path, left, right):
+    # «$» names several currencies (US$, A$, C$), so it is never taken for a code: two names, two units
+    pdf = _under_a_second_heading(tmp_path, ((430, left, "r", "bold"), (530, right, "r", "bold")))
+    _refused_both(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("left, right", [("In", "Of"), ("in", "in"), ("US", "US"), ("US", "Of")])
+def test_words_that_name_no_unit_end_the_walk(tmp_path, left, right):
+    pdf = _under_a_second_heading(tmp_path, ((430, left, "r", "bold"), (530, right, "r", "bold")))
+    _refused_both(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("unit", ["(in millions of euros)", "(in millions of US dollars)"])
+def test_words_that_name_no_unit_inside_a_unit_do_not_end_the_walk(tmp_path, unit):
+    pdf = placed(tmp_path, TWO, (("", ((480, unit, "c"),)), REVENUE), title="Consolidated notes")
+    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert verdict.ok, (cited, verdict)
+
+
+@pytest.mark.parametrize("x0", [432, 440, 450])
+@pytest.mark.parametrize("heading", ["Fair value through other comprehensive income",
+                                     "Amounts reclassified to profit or loss"])
+@pytest.mark.parametrize("cells", [((330, "40"), (462, "75"), (540, "90")), ((462, "75"), (540, "90"))])
+def test_a_long_heading_starting_left_of_the_cited_row_s_figure_ends_the_walk(tmp_path, heading, x0, cells):
+    # it starts right of both headings, but over a figure of the row below: it heads that figure's column
+    rows = (("Revenue", ((330, "1,200"), (430, "1,150"))), ("", ((x0, heading, "l"),)),
+            ("Financial assets", cells))
+    pdf = placed(tmp_path, STATEMENT_330, rows, title="Consolidated notes")
+    cited = (("40", "current"), ("75", "comparative")) if len(cells) == 3 else (("75", "comparative"),)
+    _refused_both(tmp_path, pdf, cells=cited)
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,150", column="comparative").ok
+
+
+@pytest.mark.parametrize("spacing", [100, 130, 160])
+@pytest.mark.parametrize("heading", ["Group", "Company", "Bank", "Stage 2", "IFRS 9"])
+def test_a_heading_between_the_columns_ends_the_walk(tmp_path, heading, spacing):
+    # centred halfway between columns far apart, it touches neither column's window: the band holds it
+    edge = 530 - spacing
+    rows = (("Revenue", ((edge, "1,200"), (530, "1,150"))), ("", (((edge + 530) / 2, heading, "c", "bold"),)),
+            ("Financial assets", ((edge, "40"), (530, "75"))))
+    pdf = placed(tmp_path, ((edge, "2024"), (530, "2023")), rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("units", [("EUR", "USD", "EUR", "USD"), ("m", "bn", "m", "bn")])
+def test_units_alternating_over_sub_columns_end_the_walk(tmp_path, units):
+    # each column window sees one unit alone; the band sees two currencies, or two scales
+    xs = (400, 430, 500, 530)
+    rows = (REVENUE, ("", tuple((x, u, "r", "bold") for x, u in zip(xs, units, strict=True))),
+            ("Financial assets", tuple((x, str(10 + n)) for n, x in enumerate(xs))))
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf, cells=(("11", "current"), ("13", "comparative")))
+
+
+def test_the_units_of_all_the_crossed_rows_name_one_currency(tmp_path):
+    # the statement's «€m» under its years, and a second table's «USD m» further down: one row alone
+    # names one currency each, the walk up from the second table crosses both
+    rows = (("", ((430, "€m"), (530, "€m"))), REVENUE, ("", ((430, "USD m"), (530, "USD m"))),
+            ("Financial assets", ((430, "40"), (530, "75"))))
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf)
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").ok
+
+
+@pytest.mark.parametrize("left, right", [("CHF 000", "CHF m"), ("000", "m")])
+def test_a_scale_printed_as_000_is_a_scale_not_a_figure(tmp_path, left, right):
+    # «000» alone is no figure of a data row (a nil is «-» or «0»): it is thousands, and «m» millions
+    pdf = _under_a_second_heading(tmp_path, ((430, left, "r", "bold"), (530, right, "r", "bold")))
+    _refused_both(tmp_path, pdf)

@@ -239,25 +239,36 @@ right or 30 pt left is in none; «Lease liabilities IFRS 16 12/16» loses only i
 before digits is neither a nil nor a minus. `tests/test_pdf_check0_real.py` reads the named rows of the
 extracts through `checks` and skips where they are absent.
 
-**Fix rounds 1 and 2 (task review).** The Opus reviews of Y1 found wrong-figure passes and a smaller hole of
-the same class, and three rules close them:
-- **The walk up goes on only through plain data rows** (fix round 2 turned the test round, after two
-  rounds of patching the shapes a heading can take). H's walk used to skip every row without years. So a
-  second table with headings of its own was read under the years above it: «Carrying amount | Fair value»,
-  «Group | Company», «Level 1 | Level 2», «Stage 1», «Note 12», «Within 1 year», «EUR m | USD m», or a
-  heading right-aligned or centred 30 pt right of the edge. Now a row between the heading and the cited
-  row lets the walk on only if, inside each of the two column windows, every group of words a space apart
-  (`text.JOIN_GAP_EM`) is one of these:
-  - figures (a year alone is none), dashes or percentages;
-  - unit words, which must be the same unit in both windows once the currency symbol is stripped, and
-    with no two different symbols: «$ million» over «million» is the same unit (Diageo p2), «€m | $m» is
-    not;
-  - a group that starts right of both headings and runs on more than `PROSE_PAST_PT` (72 pt) past them,
-    which is prose of the next text column (Inditex 2024 p9 starts 13 pt right of the comparative and runs
-    to the margin). Round 3 added the start: before it, a group running 72 pt past either edge was prose.
+**Fix rounds 1 to 4 (task reviews).** The Opus reviews of Y1 found wrong-figure passes of one class: H's
+walk used to skip every row without years, so a second table further down the page was read under the
+statement's years. Rounds 1 to 3 closed it one heading shape at a time, and each review found another;
+round 4 replaced those mechanics with the one rule below. Two smaller rules came with round 1.
 
-  Any other group overlapping a window ends the walk with `column_unknown`. A row with nothing in either
-  window, such as a label or a sub-heading, lets the walk on.
+**Header walk: plain data rows.** The walk up from the cited row to its year heading crosses a row only if
+every group of words a space apart (`text.JOIN_GAP_EM`) that overlaps the figures band is plain. The band runs
+from `COLUMN_LEFT_PT` (24 pt) left of the leftmost heading to `COLUMN_RIGHT_PT` (36 pt) right of the
+rightmost, between the columns too. A plain group is one of these:
+- **figures, dashes or percentages**, by the check's own parser. A year alone is no figure: it heads a
+  column. Nor is «000» alone, which is a scale (thousands);
+- **a unit**: words that name a currency or a scale. «in», «of», «US» and brackets may sit inside a unit
+  («(in millions of US dollars)»), but a group made only of them names nothing and is not plain. A currency
+  symbol is a currency name of its own and is not mapped to a code: «$» names several currencies (US$, A$,
+  C$), so «$m» and «USDm» are two names, as are «US$m» and «$m», and «€m» and «EUR m». Across all the rows
+  crossed, the units name one currency and one scale at most. So «$ million» over «million» is one unit
+  (Diageo p2 and p7), and «EUR m | USD m», «€m USDm», «thousand | million», «EUR | USD | EUR | USD» over
+  sub-columns, or the statement's «€m» followed lower down by a second table's «USD m» are not;
+- **prose of the next text column**: a group that starts right of both headings and right of every figure
+  the cited row prints in the band, and runs on more than `PROSE_PAST_PT` (72 pt) past the rightmost
+  heading. Inditex 2024 p9 starts 13 pt right of the comparative heading, right of its figures, and runs to
+  the margin. A spanning heading starts over the columns, and «Fair value through OCI» left-aligned just
+  right of the comparative heading starts over the second table's figure below it.
+
+Any other group in the band ends the walk with `column_unknown`, wherever it sits: «Level 1», «Note 12»,
+«Within 1 year», «Group» centred between columns 160 pt apart, a lone «2019», «Carrying amount | Fair
+value», a spanning «Maturity analysis of financial liabilities». A row with nothing in the band, such as a
+label or a sub-heading in the label column, lets the walk on.
+
+Round 1 also added:
 - **One row, one figure.** Two different figures in the cited column's window are `label_ambiguous`, also
   when they sit in one row. The case is a Diageo-shaped row with a line item 20 pt left of the heading and a
   subtotal 34 pt right of it.
@@ -265,35 +276,28 @@ the same class, and three rules close them:
   column away. The heading row counts only words in the figures zone (ending right of 24 pt left of the
   leftmost year), and a year's date words («31 December»), a space apart from it, belong to that year.
 
-Evidence over the nine yield files, after round 2: the 1,321 candidates still pass and no verdict
-changed, in either round. 8 of 3,305 wrong-figure mutants still pass, all of them same-text rows. A new
-mutant class, «a figure from a table further down the page», cites every figure of every row of the cited
-pages under each column: 6,754 readings.
-- The rows crossed between a passing reading and its heading are only units, dashes, percentages and prose
-  running past the window. Round 2 lists every row, those with figures too.
-- The rule refuses 32 readings, none of them a candidate:
+Evidence over the nine yield files. In every round the 1,321 candidates still pass and no verdict changed,
+and 8 of 3,305 wrong-figure mutants still pass, all of them same-text rows. A further mutant class, «a figure
+from a table further down the page», cites every figure of every row of the cited pages under each column:
+6,754 readings, of which 1,509 distinct readings pass, the same set in rounds 2, 3 and 4.
+- The rows crossed between a passing reading and its heading hold only units («$ million»), dashes,
+  percentages, and prose running past the columns.
+- The rule refuses 32 readings that pass without it, none of them a candidate:
   - the EPS rows of Diageo 2026 under «cents», a unit other than the statement's;
   - figures inside prose;
   - rows of Inditex 2019 p4 and 2024/2025 p8 sitting below a row of the headcount table printed beside them
     («Categories Women Men», «Stores 119,507»). These are right figures refused, which the bar allows.
 
-**Fix round 3 (task re-review).** The re-review found two more ways past the walk, both closed:
-- **A heading spanning the columns is no prose.** Centred over a second table of four columns,
-  «Maturity analysis of financial liabilities» starts over the statement's columns and runs 72 pt past
-  them, so the prose rule let it through, and the 40 and 75 below were read under 2024 and 2023. Prose now
-  has to start right of both headings as well.
-- **A unit is read in one window.** With columns 36 to 44 pt apart, a centred «EUR million» over one and
-  «USD million» over the other each reach into both windows, so both windows held both units and matched.
-  Each group's unit now goes to the window whose edge is nearest the group's right end, and the two windows
-  must hold the same set of units. A unit is compared by what it names, a currency and a scale («EURm» is
-  eur and million). A group naming two currencies or two scales («EUR m USD m», «thousand million»: two
-  headings a space apart) ends the walk. Diageo 2026 p7 keeps passing: its «$ million» over columns 44 pt
-  apart reaches into both windows, and each is read in its nearer one.
+**Known limit.** Whatever falls inside the band and reads as plain is taken for the statement's own rows,
+so a second table whose only headers are plain is read under the years above. That covers:
+- the statement's unit repeated or respelled over the columns: «€m | €m», «$ | $», «000 | 000», «millions |
+  million», «thousand | '000», «Euros | EUR», «mn | m»;
+- one unit printed once anywhere over the figures, over one column or centred between them («€m», «EUR
+  million»);
+- «% | %»;
+- sub-headers of lone numbers («1 | 2», as under «Stage»).
 
-Neither rule costs anything on the nine files: the 1,321 candidates, the 8 same-text mutants and the 1,509
-lower-table readings are all unchanged.
-
-**Known limit (parked).** A second table whose only header is the statement's own unit («€m | €m»), «% | %»,
-or sub-headers of lone numbers («1 | 2», as under «Stage») cannot be told from a unit row or a data row of
-the statement, so its figures are read under the years above. Telling them apart needs more than one row
-of text: the table's ruling, a gap in the rows, or the label column. That is beyond check 0's text lookup.
+One row of text cannot tell these from a unit row or a data row of the statement: a centred «(in millions of
+euros)» is the statement's own unit line. Telling them apart needs the table's ruling, a gap in the rows, or
+the label column, which is beyond check 0's text lookup. «EUR | USD | EUR | USD» is no longer in this limit:
+the band sees two currencies.

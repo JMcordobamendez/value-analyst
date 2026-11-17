@@ -125,18 +125,17 @@ def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 
 
-# a unit word over a column: a currency symbol or code, a scale, or both («$ million», «EURm», «'000»)
-UNIT_WORD = re.compile(r"(?:us)?[$\u20ac\u00a3\u00a5]?(?:chf|eur|usd|gbp)?(?:m|mn|bn|k|'000|000|million|"
-                       r"millions|thousand|thousands|billion|billions|euros?|dollars?|francs?|pounds?|in|of)?")
-PERCENTAGE = re.compile(r"[(+\-\u2212]?\d*(?:[.,]\d+)?%\)?")
-CURRENCY_SYMBOLS = "$\u20ac\u00a3\u00a5"
-# what a unit word names, its symbol aside: a currency and a scale («EURm» is eur and million)
+# a unit word over the figures: a currency (a symbol, a code or a name), a scale, or both («$ million»,
+# «EURm», «'000»); a symbol is a currency of its own, since «$» names several (US$, A$, C$)
 CURRENCIES = {"chf": "chf", "eur": "eur", "usd": "usd", "gbp": "gbp", "euro": "eur", "euros": "eur",
               "dollar": "dollar", "dollars": "dollar", "franc": "franc", "francs": "franc", "pound": "pound",
               "pounds": "pound"}
 SCALES = {"m": "million", "mn": "million", "million": "million", "millions": "million", "k": "thousand",
           "'000": "thousand", "000": "thousand", "thousand": "thousand", "thousands": "thousand",
           "bn": "billion", "billion": "billion", "billions": "billion"}
+CONNECTIVES = {"in", "of", "us", ""}  # «(in millions of US dollars)»; "" is a bracket alone
+UNIT = re.compile(r"((?:us)?[$\u20ac\u00a3\u00a5])?(chf|eur|usd|gbp)?(.*)")
+PERCENTAGE = re.compile(r"[(+\-\u2212]?\d*(?:[.,]\d+)?%\)?")
 
 
 def _groups(row) -> list[list]:
@@ -152,57 +151,58 @@ def _groups(row) -> list[list]:
     return groups
 
 
-def _unit_parts(word: str) -> tuple[set[str], set[str]]:
-    """The currencies and the scales a unit word names, with no symbol: «eurm» names eur and million,
-    «in» and «of» name nothing."""
+def _unit_names(word: str) -> tuple[set[str], set[str]] | None:
+    """The currencies and the scales a unit word names («€m» names € and million, «in» nothing), or
+    ``None`` for a word that is no unit."""
+    word = word.strip("()[]").lower()
+    if word in CONNECTIVES:
+        return set(), set()
     if word in CURRENCIES:
         return {CURRENCIES[word]}, set()
-    if word in SCALES:
-        return set(), {SCALES[word]}
-    code, rest = re.fullmatch(r"(?:us)?(chf|eur|usd|gbp)?(.*)", word).groups()
-    return ({code} if code else set()), ({SCALES[rest]} if rest in SCALES else set())
+    symbol, code, rest = UNIT.fullmatch(word).groups()
+    if rest and rest not in SCALES:
+        return None
+    return {name for name in (symbol, code) if name}, ({SCALES[rest]} if rest else set())
 
 
-def _plain_data_row(row, header: ReportHeader, edges: tuple[float, float]) -> bool:
-    """Whether the walk up may go on through ``row``. Every group of words that overlaps one of the two
-    column windows must be made of figures (a year alone is none: «2019» heads a column), dashes,
-    percentages and unit words. A group's unit is read in one window, the one whose edge is nearest
-    the group's end: over columns 36 to 44 pt apart a centred unit reaches into both. The two windows
-    must read one unit: «$ million» over one column and «million» over the other, as Diageo prints,
-    but never «EUR m» and «USD m», «€m» and «$m», or a unit over one column only; and a group naming
-    two currencies or two scales («EUR m USD m», two headings a space apart) is two units. Prose of
-    the next text column starts right of both headings and runs on more than ``PROSE_PAST_PT`` past
-    them (Inditex 2024 p9 runs to the margin); a heading spanning the columns starts over them. Any
-    other group («Level 1», «Note 12», «Group» centred, a lone «2019») heads a table of its own."""
-    figures = [f for f in _row_figures(row, header) if not YEAR.fullmatch(f.text)]
-    units: tuple[list, list] = ([], [])  # the unit of each group, in the window it is read in
-    symbols: set[str] = set()
-    for group in _groups(row):
-        windows = [k for k, edge in enumerate(edges)
-                   if group[-1].x1 >= edge - COLUMN_LEFT_PT and group[0].x0 <= edge + COLUMN_RIGHT_PT]
-        if not windows:
-            continue
-        if group[0].x0 > max(edges) and group[-1].x1 > max(edges) + PROSE_PAST_PT:
-            continue  # prose of the next text column
-        currencies: set[str] = set()
-        scales: set[str] = set()
-        for word in group:
-            covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)
-            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):
-                continue
-            plain = word.text.strip("()[]").lower()
-            if not UNIT_WORD.fullmatch(plain):
-                return False
-            symbols |= {ch for ch in plain if ch in CURRENCY_SYMBOLS}
-            named = _unit_parts("".join(ch for ch in plain if ch not in CURRENCY_SYMBOLS))
-            currencies |= named[0]
-            scales |= named[1]
-        if len(currencies) > 1 or len(scales) > 1:
-            return False  # two units run together
-        if currencies or scales:
-            nearest = min(windows, key=lambda k: abs(group[-1].x1 - edges[k]))
-            units[nearest].append((frozenset(currencies), frozenset(scales)))
-    return set(units[0]) == set(units[1]) and len(symbols) <= 1
+def _plain_data_rows(between: list, cited, header: ReportHeader, edges: tuple[float, float]) -> bool:
+    """Whether the walk up from the ``cited`` row may cross the rows ``between`` it and the heading.
+    Each group of words that overlaps the figures band (from ``COLUMN_LEFT_PT`` left of the leftmost
+    heading to ``COLUMN_RIGHT_PT`` right of the rightmost, between the columns too) must be one of:
+    figures, dashes and percentages; a unit, whose words name a currency or a scale («in», «of», «US»
+    alone name nothing); or prose of the next text column, which starts right of both headings and of
+    every figure the cited row prints in the band, and runs on more than ``PROSE_PAST_PT`` past them
+    (Inditex 2024 p9). The units of all the rows crossed name one currency and one scale at most:
+    «$ million» over «million», as Diageo prints, but never «EUR m» and «USD m», «€m» and «$m», or
+    «thousand» and «million». Any other group («Level 1», «Group», «Fair value through OCI» over the
+    figures) heads a table of its own."""
+    low, high = min(edges) - COLUMN_LEFT_PT, max(edges) + COLUMN_RIGHT_PT
+    reach = max([*edges, *(f.x1 for f in _row_figures(cited, header) if low <= f.x1 <= high)])
+    currencies: set[str] = set()
+    scales: set[str] = set()
+    for row in between:
+        # a year alone is no figure («2019» heads a column), nor is «000» (thousands)
+        figures = [f for f in _row_figures(row, header) if not (YEAR.fullmatch(f.text) or f.text in SCALES)]
+        for group in _groups(row):
+            if group[-1].x1 < low or group[0].x0 > high:
+                continue  # outside the figures band
+            if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:
+                continue  # prose of the next text column
+            named = []
+            for word in group:
+                covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)
+                if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):
+                    continue
+                unit = _unit_names(word.text)
+                if unit is None:
+                    return False
+                named.append(unit)
+            if named and not any(c or s for c, s in named):
+                return False  # only words that name no unit: «In», «of»
+            for c, s in named:
+                currencies |= c
+                scales |= s
+    return len(currencies) <= 1 and len(scales) <= 1
 
 
 def _away_words(row, found: list, edges: tuple[float, float]) -> tuple[float, ...]:
@@ -243,7 +243,7 @@ def _column_edges(rows: list, at: int, header: ReportHeader,
         cited = current if column == "current" else comparative
         if len(found) > 2 and sum(year in cited for year in years) != 1:
             return None
-        if not all(_plain_data_row(between_row, header, (head.x1, tail.x1)) for between_row in between):
+        if not _plain_data_rows(between, rows[at], header, (head.x1, tail.x1)):
             return None
         edge, other = (head.x1, tail.x1) if column == "current" else (tail.x1, head.x1)
         away = _away_words(row, found, (head.x1, tail.x1))
