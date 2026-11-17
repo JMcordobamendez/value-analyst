@@ -20628,3 +20628,101 @@ old = '''            rows = [r for r in rows if r.report.rid != v2.detail.get("o
 new = '''            rows = list(rows)'''
 tests = ["tests/test_pdf_assemble.py"]
 note = "the original report of an accepted restatement is not set aside when the reports must agree"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''NOTE_ONLY_FROM_PDF: bool = True'''
+new = '''NOTE_ONLY_FROM_PDF: bool = False'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "note_only gaps are no longer filled from the PDF"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''note_only = gap and f.reason == NOTE_ONLY and year in own'''
+new = '''note_only = gap and year in own'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a not_tagged gap of an own year is filled from the PDF"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''if (months := _short(facts)) is not None:'''
+new = '''if False:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a short period PDF year enters the series"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''elif own_currency is not None and {f.currency for f in valued if f.currency} - {own_currency}:'''
+new = '''elif False:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a PDF year in another currency is taken whole"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''    has = {(f.line_item, f.period_start, f.period_end) for f in own if f.value is not None}'''
+new = '''    has: set = set()'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a PDF interim figure sits beside the primary's of the same line and period"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/marks.py"
+old = '''Status.PDF_CHECKED_PARTIAL: "P½"'''
+new = '''Status.PDF_CHECKED_PARTIAL: "P"'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a partly checked PDF figure is marked as a fully checked one"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/integrity.py"
+old = '''Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL,
+          Status.PDF_SINGLE)'''
+new = '''Status.PDF_CHECKED,
+          Status.PDF_SINGLE)'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a partly checked PDF figure no longer feeds the identities"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/latest.py"
+old = '''    if not pdf and a.concept != b.concept:'''
+new = '''    if a.concept != b.concept:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a PDF piece is refused in a last-twelve-months figure for having no concept"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/latest.py"
+old = '''        notes.append(MIXED_SOURCES)'''
+new = '''        pass'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a last-twelve-months figure of two sources does not say so"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/latest.py"
+old = '''    facts = [f for f in facts if not (f.detail or {}).get("not_converted")]'''
+new = '''    facts = list(facts)'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a net change printed before an unread FX effect fails the cash identity"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/report.py"
+old = '''    if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert'''
+new = '''    if False:  # a PDF net change the engine could not convert'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "an unconverted net change of cash is shown without its footnote"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/cli.py"
+old = '''    if _source_of(company) == Source.PDF and not interim:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a short period year of a company only in PDF reaches the analysis"

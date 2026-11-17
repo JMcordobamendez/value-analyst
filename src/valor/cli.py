@@ -66,6 +66,7 @@ from valor.overrides import (
     remove_override,
 )
 from valor.pdf import fetch as pdf_fetch
+from valor.pdf import merge as pdf_merge
 from valor.pdf import text as pdf_text
 from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
@@ -213,8 +214,12 @@ def _source_of(company: Company) -> Source:
 
 
 def _own_facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:
-    """The figures of the company's own source, as its fetch stored them."""
-    return ctx.store.facts(company.company_id, source=_source_of(company), interim=interim)
+    """The figures of the company's own source, as its fetch stored them. A company only in PDF has
+    its short period years left out here: a transition year is never one of the ten years."""
+    facts = ctx.store.facts(company.company_id, source=_source_of(company), interim=interim)
+    if _source_of(company) == Source.PDF and not interim:
+        return pdf_merge.without_short_periods(facts)[0]
+    return facts
 
 
 def _linked(ctx: Context, company: Company) -> Company | None:
@@ -239,14 +244,46 @@ def _merged(company: Company, own: list[Fact], theirs: list[Fact], primary: str
     return merge(own, theirs, None if reports is None else [int(y) for y in reports])
 
 
+def _pdf_own_years(company: Company) -> list[int] | None:
+    """The years the primary's own reports present (``merge_pdf``): those of an ESEF primary's reports, and
+    for any other (the SEC) every year it has a figure for."""
+    link = (company.detail or {}).get("sources")
+    primary = link["primary"] if link else _source_of(company).value
+    reports = ((company.detail or {}).get("esef") or {}).get("reports")
+    if primary != _source_of(company).value or reports is None:
+        return None
+    return [int(y) for y in reports]
+
+
+def _facts_and_pdf(ctx: Context, company: Company) -> tuple[list[Fact], dict[str, Any] | None]:
+    """The annual figures the analysis reads and what the PDF added to them: the company's own, or, for a
+    company in two sources, the primary source's years cross-checked against the other's
+    (``precedence.merge``); then the PDF years and ``note_only`` gaps (``pdf.merge``). A company only in
+    PDF reads its PDF figures as they are."""
+    own = _own_facts(ctx, company)
+    if _source_of(company) == Source.PDF:
+        return own, {"short_periods": pdf_merge.without_short_periods(
+            ctx.store.facts(company.company_id, source=Source.PDF))[1], "left_out": []}
+    other = _linked(ctx, company)
+    primary = own if other is None else _merged(
+        company, own, _own_facts(ctx, other), company.detail["sources"]["primary"])[0]
+    stored = ctx.store.facts(company.company_id, source=Source.PDF)
+    if not stored:
+        return primary, None
+    return pdf_merge.merge_pdf(primary, stored, _pdf_own_years(company), pdf_merge.facts_currency(primary))
+
+
 def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:
     """The figures the analysis reads: the company's own, or, for a company in two sources, the
-    primary source's years cross-checked against the other's (``precedence.merge``)."""
-    own = _own_facts(ctx, company, interim=interim)
-    other = None if interim else _linked(ctx, company)
-    if other is None:
-        return own
-    return _merged(company, own, _own_facts(ctx, other), company.detail["sources"]["primary"])[0]
+    primary source's years cross-checked against the other's (``precedence.merge``), with the years
+    and gaps the company's PDF reports add. The interim ones are the company's own and its PDF ones."""
+    if interim:
+        own = _own_facts(ctx, company, interim=True)
+        if _source_of(company) == Source.PDF:
+            return own
+        return pdf_merge.with_interims(own, ctx.store.facts(company.company_id, source=Source.PDF,
+                                                            interim=True))
+    return _facts_and_pdf(ctx, company)[0]
 
 
 def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str, Any]:
@@ -270,11 +307,27 @@ def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str,
             check = {**link["cross_check"], "summary": summary}
         else:
             check = {"source": own, "company_id": company.company_id, "summary": summary}
-    return {"standard": company.accounting_standard or "us-gaap", **ids,
-            "source": link["primary"] if link else own,
-            "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()},
-            "currency": company.currency,
-            "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
+    found = {"standard": company.accounting_standard or "us-gaap", **ids,
+             "source": link["primary"] if link else own,
+             "cross_check": check, "years": {s: sorted(y) for s, y in by_source.items()},
+             "currency": company.currency,
+             "discontinued": {y: a for y, a in discontinued.years(facts).items() if y in years}}
+    if (pdf := _pdf_ficha(ctx, company, facts, years)) is not None:
+        found["pdf"] = pdf
+    return found
+
+
+def _pdf_ficha(ctx: Context | None, company: Company, facts: list[Fact], years: Sequence[int]
+               ) -> dict[str, Any] | None:
+    """What the Ficha says of the company's PDF reports (``pdf_merge.pdf_identity``), or ``None`` when it
+    has none. ``facts`` are the ones the analysis reads (the PDF's own are among them)."""
+    if ctx is None:  # a Ficha built from facts alone has no store to ask what the PDF left out
+        return None
+    added = _facts_and_pdf(ctx, company)[1]
+    if added is None:
+        return None
+    halves = ctx.store.facts(company.company_id, source=Source.PDF, interim=True)
+    return pdf_merge.pdf_identity(facts, halves, added, years)
 
 
 def _documents(ctx: Context, company: Company):

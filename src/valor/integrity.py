@@ -128,9 +128,16 @@ def identities(mapping: Mapping) -> list[Identity]:
     ]
 
 
+# The statuses of a figure an identity may be run on: official ones and the three of a PDF (a PDF figure
+# that failed an identity never reaches the store, so ``official_inconsistent`` is still only the
+# official ones' mark).
+USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL,
+          Status.PDF_SINGLE)
+
+
 def _usable(fact: Fact | None) -> bool:
     return (fact is not None and fact.value is not None
-            and fact.status in (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT))
+            and fact.status in USABLE)
 
 
 def _untagged(fact: Fact | None) -> bool:

@@ -47,7 +47,7 @@ def _with_refused_twin(f: Fact, twin: Fact) -> Fact:
         "source": str(twin.source), **refused}}})
 
 
-def _reported(facts: Iterable[Fact]) -> dict[int, set[str]]:
+def reported_years(facts: Iterable[Fact]) -> dict[int, set[str]]:
     """fiscal year -> its period ends, for the years some figure of the source reports."""
     out: dict[int, set[str]] = {}
     for f in facts:
@@ -75,7 +75,7 @@ def relabel_events(primary: list[Fact], secondary: list[Fact],
     """The basis events of the secondary source with the primary's year labels: by the period end
     the event carries, else by the shift ``_relabel`` finds. The secondary's own label may be a year
     off (a year to March), and the analysis reads the primary's labels."""
-    mine, theirs = _reported(primary), _reported(secondary)
+    mine, theirs = reported_years(primary), reported_years(secondary)
     label, label_of = _relabel(mine, theirs), {e: y for y, ends in mine.items() for e in ends}
     return [{**event, "first_fiscal_year": label_of.get(
         event.get("period_end"), label.get(event["first_fiscal_year"], event["first_fiscal_year"]))}
@@ -114,7 +114,7 @@ def merge(primary: list[Fact], secondary: list[Fact], own_years: Iterable[int] |
     years the primary's own reports present (default: every year it has a figure for). A year the
     primary has only as the comparative of a later report is not its own: where the cross-check
     reports it as its own, its figures are taken, and the comparative ones are still compared."""
-    mine, theirs = _reported(primary), _reported(secondary)
+    mine, theirs = reported_years(primary), reported_years(secondary)
     own = set(mine) if own_years is None else set(own_years)
     label = _relabel(mine, theirs)
     clash = {y for y, n in Counter(label.values()).items() if n > 1}  # two cross-check years, one label

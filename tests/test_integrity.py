@@ -286,11 +286,15 @@ def test_the_balance_variant_follows_what_the_filer_tags_for_equity():
     assert "bs_liabilities_equity_no_minorities" not in _ids(results)
 
 
-def test_only_official_figures_feed_an_identity():
-    single = Fact("sec:1", "total_assets", 2021, "2021-09-30", Source.PDF, Status.PDF_SINGLE,
-                  value=Decimal(500 * M), unit="USD")
-    facts = [single] + statement(2021, total_liabilities_and_equity=500 * M)
-    assert outcome(check_integrity(facts, CHART, MAPPING)[1], "bs_balance") == NOT_CHECKED
+def test_only_figures_with_a_value_and_a_trusted_status_feed_an_identity():
+    # Plan 6, Task 12: a PDF figure that passed its checks is a term too (it was official-only before);
+    # a figure no one vouches for (unverified, missing) still is not
+    for status, expected in ((Status.PDF_SINGLE, PASS), (Status.UNVERIFIED, NOT_CHECKED)):
+        value = (dict(value=Decimal(500 * M), unit="USD") if status == Status.PDF_SINGLE
+                 else dict(reason="pdf_check_failed:identity"))
+        term = Fact("sec:1", "total_assets", 2021, "2021-09-30", Source.PDF, status, **value)
+        facts = [term] + statement(2021, total_liabilities_and_equity=500 * M)
+        assert outcome(check_integrity(facts, CHART, MAPPING)[1], "bs_balance") == expected, status
 
 
 def test_every_failing_identity_of_a_statement_is_listed_and_the_rest_is_preserved():
@@ -903,3 +907,31 @@ def test_each_thin_end_of_the_corroboration_is_refused_on_its_own():
     assert _thin_gap(2_999_999, 997 * M + 1) == PASS
     assert _thin_gap(1_500_000, 996_500_000) == FAIL  # the bridge is within the rounding of nothing
     assert _thin_gap(2_900_000, 999 * M) == FAIL  # the subtotal is within the rounding of the revenue
+
+
+# ---- a PDF figure is a term of the identities, never marked inconsistent (Plan 6, Task 12) ---------------
+
+
+def pdf_statement(status, **lines):
+    return [replace(fact(line, 2021, v), source=Source.PDF, status=status, unit="USD", concept=None)
+            for line, v in lines.items()]
+
+
+def test_the_identities_run_on_figures_of_any_pdf_status():
+    for status in (Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE):
+        facts = pdf_statement(status, total_assets=500 * M, total_liabilities_and_equity=500 * M)
+        _, results = check_integrity(facts, CHART, MAPPING)
+        assert outcome(results, "bs_balance") == PASS, status
+        off = pdf_statement(status, total_assets=500 * M, total_liabilities_and_equity=450 * M)
+        _, results = check_integrity(off, CHART, MAPPING)
+        assert outcome(results, "bs_balance") == FAIL, status
+
+
+def test_a_failed_identity_marks_only_official_figures_and_leaves_a_pdf_figure_as_it_is():
+    facts = pdf_statement(Status.PDF_CHECKED_PARTIAL, total_assets=500 * M,
+                          total_liabilities_and_equity=450 * M)
+    marked, _ = check_integrity(facts, CHART, MAPPING)
+    assert [f.status for f in marked] == [Status.PDF_CHECKED_PARTIAL] * 2
+    official = statement(2021, total_assets=500 * M, total_liabilities_and_equity=450 * M)
+    marked, _ = check_integrity(official, CHART, MAPPING)
+    assert {f.status for f in marked} == {Status.OFFICIAL_INCONSISTENT}
