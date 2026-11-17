@@ -49,11 +49,39 @@ from valor.pdf.labels import normalise as normalise_label
 from valor.store import Company, PdfReport
 
 FORM = "pdf-interim"
-# the statements of the chart a row of each statement of a report may be (a note may be any)
-STATEMENT_LINES = {"balance": ("bs",), "income": ("is", "cf"), "cash_flow": ("is", "cf")}
+# the statements of the chart a row of each statement of a report may be
+STATEMENT_OF = {"balance": "bs", "income": "is", "cash_flow": "cf"}
+# The only rows a table may give to a line of another statement: the same accounting quantity on both
+# (never tax, interest or any pair that differs accrual against cash). One reason each.
+CROSSINGS = {
+    ("income", "da_total"): "depreciation and amortisation printed on a by-nature income statement is "
+                            "the expense the cash flow adds back",
+    ("cash_flow", "net_profit"): "the profit for the year that opens an indirect cash flow is the "
+                                 "income statement's",
+}
+# The only lines a row of a note may give: the ones whose figure is printed in the notes (a face line is
+# read on the face of its statement: a note may print a wider or narrower figure, e.g. a profit before tax
+# that includes discontinued operations). One reason each.
+NOTE_LINES = {
+    "dep_ppe": "depreciation of PP&E is given in the note on PP&E",
+    "dep_rou": "depreciation of right-of-use assets is given in the note on leases",
+    "amort_acquired_intangibles": "the amortisation of acquired intangibles is given in the intangibles note",
+    "amort_other": "other amortisation is given in the intangibles note",
+    "da_total": "the depreciation and amortisation note ties to the cash flow line",
+    "ppe_gross": "gross PP&E is given in the note on PP&E",
+    "rnd": "research and development expense is given in the notes",
+    "sbc": "stock-based compensation is given in the notes",
+    "interest_expense_debt": "interest on financial debt is given in the finance costs note",
+    "lease_interest": "lease interest is given in the note on leases",
+    "dps": "dividends per share are given in the notes",
+    "shares_issued": "shares issued are given in the equity note",
+    "treasury_shares": "treasury shares are given in the equity note",
+    "lease_current": "current lease liabilities are given in the note on leases",
+    "lease_noncurrent": "non-current lease liabilities are given in the note on leases",
+}
 # the order in which the failures of the readings of one figure name it
 PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
-              "table_shape", "scale", "currency", "comparative", "esef_overlap")
+              "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check")
 # the statement of each line derive() can fill (a derived figure is refused when that statement of
 # the period holds a row with no line)
 CHART_STATEMENT = {"st_debt": "bs", "total_liabilities": "bs", "net_profit": "is", "gross_profit": "is"}
@@ -250,10 +278,14 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             why = f"no line for the label {cand.label!r} ({header.language})"
         elif mapped.line not in ids:
             why = f"the label {cand.label!r} names {mapped.line!r}, which is no chart line"
-        elif (cand.statement in STATEMENT_LINES
-              and chart.line(mapped.line).statement not in STATEMENT_LINES[cand.statement]):
+        elif (cand.statement in STATEMENT_OF
+              and chart.line(mapped.line).statement != STATEMENT_OF[cand.statement]
+              and (cand.statement, mapped.line) not in CROSSINGS):
             why = (f"the label {cand.label!r} names {mapped.line!r}, a line of another statement than "
                    f"the {cand.statement} where it was read")
+        elif cand.statement == "notes" and mapped.line not in NOTE_LINES:
+            why = (f"the label {cand.label!r} names {mapped.line!r}, a line that is read on the face of its "
+                   "statement, not in a note")
         if why is not None:
             refuse("label_not_mapped", why)
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
@@ -342,14 +374,26 @@ def _check_1(rep: _Report, own: list[_Read], chart: Chart, mapping: Mapping, unm
                                    unmapped_tables=unmapped, official=official)
     verdicts = identities.verdicts(readings, coverage)
     by_key = {r.reading.key: r for r in good}
+    ties = identities._default(chart).ties
     for r in good:
         r.verdict1 = verdicts[r.cid]
         if not r.verdict1.ok and r.verdict1.why != "no_check":
             r.fail(r.verdict1.why, "; ".join(r.verdict1.detail.get("messages", [])))
+        elif r.candidate.statement == "notes" and r.line in ties and not _tied(r):
+            # a note may print a wider total (an impairment row with no line): only its tie says it is
+            # the figure of the face, and checks 2 and 4 compare it only with itself
+            r.fail("no_check", f"the {r.line} of a note is tied to neither the face of the report nor the "
+                               "official figure: nothing says it is the line's")
     for flag in coverage.flags:
         for key in flag.cids:
             if key in by_key:
                 by_key[key].cross.append({"check": flag.check_id, "why": flag.why})
+
+
+def _tied(r: _Read) -> bool:
+    """A note figure of a line ``pdf_checks.toml`` ties stands only on a tie that ran and passed."""
+    passed = r.verdict1.detail.get("checks", []) if r.verdict1 is not None and r.verdict1.ok else []
+    return any(c in (f"tie:{r.line}", f"tie_official:{r.line}") for c in passed)
 
 
 def _convert(rep: _Report, own: list[_Read], want_fx: bool) -> None:

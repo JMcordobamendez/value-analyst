@@ -24,6 +24,7 @@ from valor.model import (
     NOT_TAGGED,
     Fact,
     Flag,
+    Source,
     Status,
 )
 
@@ -119,8 +120,10 @@ def missing(name: str, reason: str, status: Status = Status.MISSING) -> Val:
     return Val(name, None, status, reason)
 
 
-def assumed_zero(name: str, what: str) -> Val:
-    return Val(name, Decimal(0), Status.OFFICIAL, notes=(f"{ASSUMED_ZERO}{what}",))
+def assumed_zero(name: str, what: str, status: Status = Status.OFFICIAL) -> Val:
+    """A zero the engine puts in where the filer gave nothing. In a year only a PDF reports, the zero is
+    no stronger than the year's weakest figure (``Grid.opt``): it is never an official one."""
+    return Val(name, Decimal(0), status, notes=(f"{ASSUMED_ZERO}{what}",))
 
 
 def derived_note(how: str) -> str:
@@ -187,6 +190,15 @@ class Grid:
                 raise ValueError(f"two figures for {f.line_item}@{f.fiscal_year}")
             self._facts[key] = f
         self._chart = chart
+        # a year only a PDF reports: the weakest state of its figures, which an assumed zero takes
+        self._pdf_years: dict[int, Status] = {}
+        by_year: dict[int, list[Fact]] = {}
+        for f in annual:
+            if f.value is not None:
+                by_year.setdefault(f.fiscal_year, []).append(f)
+        for year, valued in by_year.items():
+            if all(f.source == Source.PDF for f in valued):
+                self._pdf_years[year] = weakest(f.status for f in valued)
         covered = {f.fiscal_year for f in annual
                    if f.reason != NO_FILING_FOR_YEAR or _displaced(f)}
         self.years: list[int] = sorted(covered)  # the years with a report
@@ -251,7 +263,7 @@ class Grid:
         line that is not in the chart is a typo and raises ``KeyError`` (so does ``v``)."""
         found = self.v(line, year)
         if found.value is None and found.reason == NOT_TAGGED:
-            return assumed_zero(found.name, f"{line}@{year}")
+            return assumed_zero(found.name, f"{line}@{year}", self._pdf_years.get(year, Status.OFFICIAL))
         return found
 
     def average(self, name: str, year: int, series: Callable[[int], Val],

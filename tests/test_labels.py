@@ -70,18 +70,26 @@ def test_the_labels_that_are_easy_to_confuse_say_what_their_line_is():
 
 
 def test_the_spanish_legend_explains_every_mark_the_engine_prints():
-    from valor.marks import MARKET, NO_VALUE, legend, mark_of
+    from valor.marks import MARKET, NO_VALUE, legend, mark_of, split_mark
     from valor.model import Flag, Status
 
     flags = [Flag.ESTIMATE, Flag.JUDGEMENT, Flag.RESTATED, "gate_unchecked", "basis_unknown",
-             Flag.NOT_IN_LATEST_PRESENTATION, Flag.BASIS_BREAK]
+             Flag.NOT_IN_LATEST_PRESENTATION, Flag.BASIS_BREAK, Flag.CARVE_OUT]
     printed = {mark_of(Decimal(1), status, [*extra, flag])
-               for status in (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)
+               for status in (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED,
+                              Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE)
                for extra in ([], [MARKET]) for flag in flags} | {NO_VALUE}
-    symbols = {"Q" if m[0] == "Q" else ("✓!" if m[1:2] == "!" else m[0]) for m in printed}
-    symbols |= {c for m in printed for c in (m[2:] if m[1:2] == "!" else m[1:]) if c not in "!"}
+    symbols = {part for m in printed for part in split_mark(m)}
+    symbols = {"Q" if s == "Q!" else s for s in symbols} | ({"✓!"} if "Q!" in symbols else set())
     assert symbols <= set(LEGEND_ES) and symbols == set(LEGEND_ES)
     assert legend(printed).count(" · ") + 1 == len(LEGEND)
     assert LEGEND_ES["R"] == "reexpresada por un informe posterior"
     assert LEGEND_ES["N"].startswith("no vuelta a informar") and "otra línea" in LEGEND_ES["N"]
     assert LEGEND_ES["M"].startswith("media a caballo de un cambio de base contable")
+
+
+def test_legend_and_legend_es_keep_the_same_keys_in_the_same_order_with_the_new_marks():
+    assert list(LEGEND_ES) == list(LEGEND) == [
+        "✓", "✓!", "Q", "P", "P½", "P¹", "E", "J", "R", "G", "S", "N", "M", "C", "—"]
+    for key in ("P", "P½", "P¹", "C"):
+        assert LEGEND[key] and LEGEND_ES[key] and LEGEND_ES[key] != LEGEND[key]

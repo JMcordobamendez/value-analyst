@@ -47,6 +47,7 @@ INTERIM_LABEL = "interim"
 NEVER_CHECKED = "cf_cash_roll"
 DEBT_LINES = ("st_debt", "lt_debt")
 DEBT_UNTAGGED = "debt_untagged_in_interim"
+MIXED_SOURCES = "ltm:mixed_sources"  # a last-twelve-months figure whose pieces come from two sources
 
 
 def _interim(val: Val) -> Val:
@@ -124,10 +125,17 @@ class Index:
 
 
 def _basis_difference(a: Fact, b: Fact) -> str | None:
-    if a.concept != b.concept:
+    """Why two pieces of one last-twelve-months figure are not on one basis. A PDF figure has no concept
+    (and a derived one no component concepts) to compare: where either piece is a PDF figure the line is
+    the same by construction, and what still has to agree is the unit (the currency) and, in
+    ``ltm_line``, the basis events."""
+    pdf = Source.PDF in (a.source, b.source)
+    if not pdf and a.concept != b.concept:
         return f"concept:{a.concept}!={b.concept}"
     if a.unit != b.unit:
         return f"unit:{a.unit}!={b.unit}"
+    if pdf:
+        return None
     # a derived figure has no concept of its own (both None above): its basis is its components'
     mine = (a.detail or {}).get("component_concepts")  # ``detail`` is None on a hand-built fact
     theirs = (b.detail or {}).get("component_concepts")
@@ -290,10 +298,14 @@ def ltm_line(line: str, annual: Fact | None, annual_val: Val, current: Slice, pr
             return missing(name, f"ltm_basis_differs:basis_break:{event['id']}")
     year = replace(annual_val, inputs=(f"{line}@fy{annual.fiscal_year}",)
                    if annual_val.inputs else ())
+    detail: dict[str, Any] = {"sources": _sorted_sources([_source(f) for f in present])}
+    notes = ["ltm:fy+ytd-prior_ytd"]
+    kinds = sorted({str(f.source) for f in present})
+    if len(kinds) > 1:  # an ESEF year and PDF half-years: one figure from two sources, and it says so
+        notes.append(MIXED_SOURCES)
+        detail["mixed_sources"] = kinds
     return calc(name, lambda fy, ytd, before_ytd: fy + ytd - before_ytd, year,
-                _piece(now, "ytd"), _piece(before, "prior_ytd"),
-                notes=["ltm:fy+ytd-prior_ytd"],
-                detail={"sources": _sorted_sources([_source(f) for f in present])})
+                _piece(now, "ytd"), _piece(before, "prior_ytd"), notes=notes, detail=detail)
 
 
 def _rekeyed(facts: list[Fact]) -> list[Fact]:
@@ -323,7 +335,10 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
     identity written the other way round, so it never takes part in the outcomes (it would pass
     by construction); it is still marked with the rest of its statement when that fails."""
     marked, _ = check_integrity(_rekeyed(facts), chart, mapping)
-    swap = {id(f): replace(f, status=m.status, detail={**f.detail, **m.detail})
+    # an official figure of a failing statement is marked inconsistent; a PDF one goes to quarantine
+    # (no value, its reason: ``integrity.PDF_IDENTITY_FAILED``)
+    swap = {id(f): replace(f, status=m.status, value=m.value, reason=m.reason,
+                           detail={**f.detail, **m.detail})
             for f, m in zip(facts, marked, strict=True) if m.status != f.status}
     _, results = check_integrity(_rekeyed([f for f in facts if "derived" not in f.detail]),
                                  chart, mapping)

@@ -387,6 +387,7 @@ def test_a_note_table_that_ties_to_the_official_figure_counts_as_check_3(tmp_pat
     fact = one(out, "dep_ppe", 2020)
     assert fact.status == Status.PDF_CHECKED and fact.detail["esef_overlap"] == "tied_to_official"
     assert one(out, "dep_ppe", 2021).detail.get("esef_overlap") != "tied_to_official"
+    assert one(out, "da_total", 2020).value == Decimal(80) * M  # the note total that ties stands
 
 
 def test_no_pre_esef_year_in_the_pdfs_gives_partial_no_overlap_year(tmp_path):
@@ -891,3 +892,145 @@ def test_a_restatement_that_check_2_accepts_is_one_figure_with_the_original_in_a
     assert [(t["report"], t["printed"]) for t in fact.detail["also_read"]] == [
         (older[0].report_id, "(600)")]
     assert not [q for q in out.quarantine if q.line_item == "cost_of_sales"]
+
+
+# ---- the statement guard: equality, with an explicit allowlist of crossings (Plan 6, Task 12 fix 1) ----
+
+
+def build_statements(statements, table, line):
+    return {**statements, table: [*statements[table], line]}
+
+
+def test_a_label_shared_with_another_statement_is_refused_in_a_cash_flow_table(tmp_path):
+    # «Income tax» maps to the income statement's tax line; read in a cash flow table it is the tax PAID
+    # (cash against accrual): the row is no fact and is said
+    statements = build_statements(acme_statements(2024), "cash_flow", Line("Income tax", 40, 38))
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"]
+    assert {q.body["label"] for q in rows} == {"Income tax"} and len(rows) == 2
+    assert all("another statement" in q.why for q in rows)
+    assert one(out, "income_tax", 2024).detail["statement"] == "income"  # the income statement's stays
+
+
+def test_interest_and_a_balance_row_cannot_cross_either(tmp_path):
+    for table, label in (("income", "Cash and cash equivalents"), ("cash_flow", "Finance costs"),
+                         ("balance", "Revenue")):
+        statements = build_statements(acme_statements(2024), table, Line(label, 5, 4))
+        out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+        assert [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+                and q.body["label"] == label and q.body["statement"] == {"cash_flow": "cash_flow",
+                                                                       "income": "income",
+                                                                       "balance": "balance"}[table]], (
+            table, label)
+
+
+def test_profit_before_tax_read_in_a_cash_flow_table_is_refused_never_stored_as_the_income_figure(tmp_path):
+    # IFRS 5: the cash flow may open with a profit before tax that includes discontinued operations (233)
+    # while the income statement prints the continuing figure (220): the two are not one quantity
+    statements = build_statements(acme_statements(2024), "cash_flow", Line("Profit before tax", 233, 215))
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+            and q.body["label"] == "Profit before tax" and q.body["statement"] == "cash_flow"]
+    assert len(rows) == 2 and all("another statement" in q.why for q in rows)
+    stored = facts_of(out, "pretax_profit", 2024)
+    assert stored and {f.detail["statement"] for f in stored} == {"income"}  # the income statement's only
+    assert ("cash_flow", "pretax_profit") not in asm.CROSSINGS
+
+
+def test_a_note_row_cannot_give_a_face_line_a_profit_before_tax_with_discontinued_operations_is_refused(
+        tmp_path):
+    # the income statement prints «Profit before tax from continuing operations» (no label: unmapped); a tax
+    # note prints «Profit before tax» that includes discontinued operations (+13): it is no pretax_profit
+    reports = []
+    for year in (2023, 2024, 2025):
+        face = relabel(acme_statements(year), "Profit before tax",
+                       "Profit before tax from continuing operations")
+        pbt = next(ln for ln in acme_statements(year)["income"] if ln.label == "Profit before tax")
+        notes = [Line("Profit before tax", pbt.current + 13, pbt.comparative + 13)]
+        reports.append(build(tmp_path, year, statements={**face, "notes": notes}))
+    out = run(reports, tmp_path)
+    for year in (2023, 2024, 2025):
+        assert not [f for f in facts_of(out, "pretax_profit", year) if f.value is not None]
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+            and q.body["label"] == "Profit before tax"]
+    assert rows and all(q.body["statement"] == "notes" and "face of its statement" in q.why
+                        for q in rows)
+
+
+def test_a_note_row_for_a_line_a_note_gives_still_maps(tmp_path):
+    statements = {**acme_statements(2024), "notes": [Line("Current lease liabilities", 7, 6)]}
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path,
+              labels=_labels({"Current lease liabilities": "lease_current"}))
+    fact = one(out, "lease_current", 2024)
+    assert fact.value == Decimal(7) * M and fact.detail["statement"] == "notes"
+    assert not [q for q in out.quarantine if q.body.get("label") == "Current lease liabilities"]
+
+
+def test_the_note_lines_are_given_a_reason_and_are_lines_of_the_chart_never_a_headline_figure():
+    assert all(reason for reason in asm.NOTE_LINES.values())
+    assert set(asm.NOTE_LINES) <= set(CHART.ids())
+    for headline in ("revenue", "pretax_profit", "income_tax", "net_profit", "ebit", "cash", "total_assets",
+                     "cfo", "net_change_cash"):
+        assert headline not in asm.NOTE_LINES
+    # every line a mapping says a report gives only in its notes may be read from one
+    from valor.chart import load_us_gaap
+    for _, mapping in (load_ifrs(), load_us_gaap()):
+        assert set(mapping.options.get("note_only", [])) <= set(asm.NOTE_LINES)
+
+
+def test_the_crossings_are_the_two_quantities_that_are_the_same_on_both_statements():
+    assert set(asm.CROSSINGS) == {("income", "da_total"), ("cash_flow", "net_profit")}
+    assert all(reason for reason in asm.CROSSINGS.values())
+    for (statement, line), _ in asm.CROSSINGS.items():  # each really is a line of the other statement
+        assert CHART.line(line).statement != asm.STATEMENT_OF[statement]
+
+
+def test_da_total_on_a_by_nature_income_statement_is_read(tmp_path):
+    statements = build_statements(acme_statements(2024), "income",
+                                  Line("Total depreciation and amortisation", 90, 85))
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+    assert one(out, "da_total", 2024).detail["statement"] == "income"
+    assert not [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+                and q.body["label"] == "Total depreciation and amortisation"]
+
+
+def _da_note_with(year: int, *, impairment: bool) -> list[Line]:
+    """``da_note`` with, if asked, an «Impairment of assets» row (no line) that the total includes."""
+    rows = da_note(year)
+    if not impairment:
+        return rows
+    total = rows[-1]
+    return [*rows[:-1], Line("Impairment of assets", 10, 10, role="part", table="da"),
+            replace(total, current=total.current + 10, comparative=total.comparative + 10)]
+
+
+@pytest.mark.parametrize("impairment", [False, True])
+def test_a_note_da_total_with_no_tie_that_ran_is_quarantined(tmp_path, impairment):
+    # no face da_total and no ESEF figure: the tie of the note total never runs, so nothing says the note
+    # total is the cash flow's (with the impairment row it is 10 wider, and checks 0, 2 and 4 still pass)
+    reports = [build(tmp_path, y, statements={**acme_statements(y),
+                                              "notes": _da_note_with(y, impairment=impairment)})
+               for y in (2023, 2024, 2025)]
+    out = run(reports, tmp_path)
+    for year in (2023, 2024, 2025):
+        facts = facts_of(out, "da_total", year)
+        assert facts and not [f for f in facts if f.value is not None], year
+        assert {(f.status, f.reason) for f in facts} == {(Status.UNVERIFIED, "pdf_check_failed:no_check")}
+    rows = [q for q in out.quarantine if q.line_item == "da_total"]
+    assert rows and all(q.check_failed == "no_check" and "tie" in q.why for q in rows)
+    assert one(out, "dep_ppe", 2024).value == Decimal(70) * M  # the components are not touched
+
+
+def test_a_note_da_total_that_ties_to_the_face_still_stands(tmp_path):
+    reports = []
+    for year in (2023, 2024, 2025):
+        total = da_note(year)[-1]
+        face = build_statements(acme_statements(year), "income",
+                                Line("Total depreciation and amortisation", total.current, total.comparative))
+        reports.append(build(tmp_path, year, statements={**face, "notes": da_note(year)}))
+    out = run(reports, tmp_path)
+    fact = one(out, "da_total", 2024)
+    assert fact.value == Decimal(108) * M and fact.status != Status.UNVERIFIED
+    assert not [q for q in out.quarantine if q.line_item == "da_total"]
+    note = [r for r in [fact.detail, *fact.detail["also_read"]] if r["statement"] == "notes"]
+    assert note  # the note reading is one of the figure's, and its tie passed

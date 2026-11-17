@@ -35,7 +35,7 @@ ROLES = {
     "cost_of_sales": ("support", ("is_gross_profit",)),
     "gross_profit": ("metric", ("is_gross_profit",)),
     "sga": ("display", ()),
-    "rnd": ("display", ()),
+    "rnd": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "dep_ppe": ("metric", ()),
     "dep_rou": ("metric", ()),
     "amort_acquired_intangibles": ("metric", ()),
@@ -72,7 +72,7 @@ ROLES = {
     "other_current_assets": ("display", ()),
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),
-    "ppe_gross": ("display", ()),
+    "ppe_gross": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "rou_assets": ("support", ()),  # the IFRS 16 event of basis.py names it
     "goodwill": ("metric", ()),
     "other_intangibles": ("metric", ()),
@@ -101,8 +101,8 @@ ROLES = {
     "total_equity": ("metric", ("bs_equity_split", "bs_liabilities_equity")),
     "total_liabilities_and_equity": (
         "support", ("bs_balance", "bs_liabilities_equity", "bs_liabilities_equity_no_minorities")),
-    "shares_issued": ("display", ()),
-    "treasury_shares": ("display", ()),
+    "shares_issued": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
+    "treasury_shares": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "cfo": ("metric", ("cf_net_change",)),
     "sbc": ("metric", ()),
     "capex_ppe": ("metric", ()),

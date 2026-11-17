@@ -215,6 +215,30 @@ def _margins(number: int, width: float, height: float, body: list[Line], footer:
     return out
 
 
+def _legend_lines(lines: list[Line], sizes: list[tuple[float, float]]) -> set[int]:
+    """The indexes of the lines that hold the marks legend, as ``legend_missing`` finds it (the whole of
+    ``LEGEND_LINE``, however wrapped). The legend is the engine's own constant text, not the note's: its
+    digits (the ``1`` of ``P¹``) are no figure of the note, and ``check-note`` never counted them. A
+    legend that is not there is ``legend_missing``'s to say, and nothing is left out."""
+    heights = {number: height for number, (_, height) in enumerate(sizes, start=1)}
+    order = sorted((i for i, line in enumerate(lines) if not _is_footer(line, heights.get(line.page, 0.0))),
+                   key=lambda i: (lines[i].page, lines[i].y0, lines[i].x0))
+    flat, spans = "", []
+    for i in order:
+        text = " ".join(lines[i].text.split())
+        if not text:
+            continue
+        start = len(flat) + (1 if flat else 0)
+        flat = f"{flat} {text}" if flat else text
+        spans.append((i, start, len(flat)))
+    wanted = " ".join(LEGEND_LINE.split())
+    at = flat.find(wanted)
+    if at < 0:
+        return set()
+    end = at + len(wanted)
+    return {i for i, start, stop in spans if start >= at and stop <= end}
+
+
 def _number_findings(lines: list[Line], sizes: list[tuple[float, float]],
                      printed: dict[str, int]) -> list[PdfFinding]:
     """The second door. The numbers of the page, read back from the PDF with the tokenizer of
@@ -223,8 +247,10 @@ def _number_findings(lines: list[Line], sizes: list[tuple[float, float]],
     than that is a figure no one read. The footer is left out; the digits are compared without their
     sign, because a sign can come out of the page glued to a word or apart from it."""
     left, seen, out = dict(printed), set(), []
+    legend = _legend_lines(lines, sizes)
     for number, (_, height) in enumerate(sizes, start=1):
-        page = "\n".join(line.text for line in lines if line.page == number and not _is_footer(line, height))
+        page = "\n".join(line.text for i, line in enumerate(lines)
+                         if line.page == number and not _is_footer(line, height) and i not in legend)
         for token in numeric_tokens(page):
             digits = token.text.lstrip("-−+")
             if left.get(digits, 0) > 0:

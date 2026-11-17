@@ -1036,3 +1036,138 @@ def test_a_derived_quarter_cannot_be_checked_when_one_year_to_date_figure_is_unr
     got = line(run(rows), "quarter", "gross_profit")
     assert got["value"] is None
     assert got["reason"] == "derived_basis_differs:components:not_recorded"
+
+
+# ---- PDF interims and annuals in the last twelve months (Plan 6, Task 12) -------------------------
+
+
+def as_pdf(fact, status=Status.PDF_CHECKED_PARTIAL, **over):
+    """A figure of the fixture as a PDF report gives it: no concept, a PDF state, a PDF form."""
+    detail = {**(fact.detail or {}), **({"form": "pdf-interim"} if Flag.INTERIM in fact.flags else {})}
+    return replace(fact, source=Source.PDF, status=status, concept=None, detail=detail, **over)
+
+
+def pdf_halves(revenue=("N", "PN"), **over):
+    return [as_pdf(flow("revenue", p, v), **over) for p, v in zip(revenue, (330, 290), strict=True)]
+
+
+def esef_annual():
+    return [replace(f, source=Source.ESEF_XBRL, concept="ifrs-full:Revenue") if f.line_item == "revenue"
+            else f for f in annual()]
+
+
+def ltm(out, name="revenue"):
+    return out["ltm"]["lines"][name]
+
+
+def test_an_ltm_of_an_esef_annual_and_two_pdf_half_years_has_its_value_and_says_it_mixes_sources():
+    out = run(pdf_halves(), yearly=esef_annual(), balance=False)
+    revenue = ltm(out)
+    assert revenue["value"] == D(440)  # 400 + 330 - 290
+    assert revenue["status"] == "pdf_checked_partial" and revenue["mark"] == "P½"
+    assert revenue["notes"] == ["ltm:fy+ytd-prior_ytd", "ltm:mixed_sources"]
+    assert revenue["detail"]["mixed_sources"] == ["esef_xbrl", "pdf"]
+    assert {s["document"] for s in revenue["detail"]["sources"]} == {"DOC", "0000000000-22-000003"}
+
+
+def test_an_ltm_of_three_pdf_pieces_has_its_value_and_no_mixed_sources_note():
+    annual_pdf = [as_pdf(f, Status.PDF_CHECKED) if f.line_item == "revenue" else f for f in annual()]
+    out = run(pdf_halves(), yearly=annual_pdf, balance=False)
+    revenue = ltm(out)
+    assert revenue["value"] == D(440) and revenue["status"] == "pdf_checked_partial"
+    assert "ltm:mixed_sources" not in revenue["notes"] and "mixed_sources" not in revenue.get("detail", {})
+
+
+def test_an_ltm_of_three_official_pieces_of_one_source_is_not_called_mixed():
+    revenue = ltm(run())
+    assert "ltm:mixed_sources" not in revenue["notes"] and revenue["status"] == "official"
+
+
+def test_an_ltm_still_refuses_a_pdf_piece_of_another_currency():
+    halves = pdf_halves(currency="EUR", unit="EUR")
+    out = run(halves, yearly=esef_annual(), balance=False)
+    assert ltm(out)["value"] is None
+    assert ltm(out)["reason"] == "ltm_basis_differs:unit:USD!=EUR"
+
+
+def test_an_ltm_still_refuses_a_concept_that_differs_between_esef_pieces():
+    halves = [replace(f, source=Source.ESEF_XBRL, concept="ifrs-full:RevenueFromSaleOfGoods")
+              for f in interim() if f.line_item == "revenue"]
+    out = run(halves, yearly=esef_annual(), balance=False)
+    assert ltm(out)["value"] is None
+    assert ltm(out)["reason"].startswith("ltm_basis_differs:concept:ifrs-full:Revenue!=ifrs-full:")
+
+
+def test_a_derived_ltm_of_a_pdf_and_an_esef_piece_does_not_compare_their_components():
+    # a derived figure has no concept: its basis is its components'; a PDF fact has none to compare
+    components = {"revenue": "ifrs-full:Revenue", "cost_of_sales": "ifrs-full:CostOfSales"}
+    derived = {"derived": "accounting identity: gross profit = revenue - cost of sales",
+               "component_concepts": components}
+    esef_gp = [replace(f, source=Source.ESEF_XBRL, concept=None, detail=derived)
+               if f.line_item == "gross_profit" else f for f in annual()]
+    halves = [as_pdf(flow("gross_profit", p, v, derived=derived["derived"], component_concepts={
+        "revenue": None, "cost_of_sales": None})) for p, v in (("N", 130), ("PN", 110))]
+    out = run([*pdf_halves(), *halves], yearly=esef_gp, balance=False)
+    assert ltm(out, "gross_profit")["value"] == D(180)  # 160 + 130 - 110
+    assert ltm(out, "gross_profit")["notes"][-1] == "ltm:mixed_sources"
+
+
+def cash_flow_half(net_change, *, fx=None, not_converted=False, flows=(70, -30, 40)):
+    rows = [flow(line, "H", v) for line, v in zip(("cfo", "cfi", "cff"), flows, strict=True)]
+    rows.append(flow("net_change_cash", "H", net_change,
+                     **({"not_converted": "no_fx_effect"} if not_converted else {})))
+    if fx is not None:
+        rows.append(flow("fx_effect", "H", fx))
+    return [as_pdf(f) for f in rows]
+
+
+def identity_outcomes(out):
+    return {(i["period"], i["identity"]): (i["outcome"], i["detail"]) for i in out["identities"]}
+
+
+def test_a_pdf_interim_printed_before_fx_passes_its_cash_identity_in_latest():
+    # CFO + CFI + CFF = 80, the effect of the exchange rate is -5, the report printed 80 and the engine
+    # stored 75 (the form of the mapping: after the effect): the identity holds on the stored figure
+    rows = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(75, fx=-5, flows=(70, -30, 40))]
+    out = run(rows, balance=False)
+    assert identity_outcomes(out)[("year_to_date", "cf_net_change")][0] == "pass"
+
+
+def test_a_pdf_figure_is_a_term_of_the_identities_not_only_an_official_one():
+    rows = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(76, fx=-5, flows=(70, -30, 40))]
+    outcome = identity_outcomes(run(rows, balance=False))[("year_to_date", "cf_net_change")][0]
+    assert outcome == "fail"  # off by one: it ran, and it can fail
+
+
+def test_a_not_converted_net_change_is_left_out_of_the_interim_identities():
+    # printed before an effect the engine could not take (no_fx_effect), though an effect of -5 is among
+    # the figures: CFO + CFI + CFF = 100 against a printed 100 would fail the identity for what the
+    # figure is not, a net change after the effect
+    rows = [as_pdf(flow("revenue", "H", 500)),
+            *cash_flow_half(100, fx=-5, not_converted=True, flows=(70, -30, 60))]
+    outcome, why = identity_outcomes(run(rows, balance=False))[("year_to_date", "cf_net_change")]
+    assert outcome == "not_checked" and "net_change_cash" in why  # not a false fail
+    converted = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(100, fx=-5, flows=(70, -30, 60))]
+    assert identity_outcomes(run(converted, balance=False))[("year_to_date", "cf_net_change")][0] == "fail"
+
+
+# ---- fix round 1: a failed identity does not leave a PDF figure checked --------------------------------
+
+
+def test_a_pdf_figure_of_a_statement_that_fails_its_identity_is_quarantined_and_leaves_the_ltm():
+    # CFO + CFI + CFF = 80 with an effect of -5 is 75, printed (and stored) 76: the identity fails
+    rows = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(76, fx=-5, flows=(70, -30, 40))]
+    rows += [as_pdf(flow(line, "PH", v)) for line, v in (
+        ("cfo", 60), ("cfi", -20), ("cff", 30), ("net_change_cash", 65), ("fx_effect", -5))]
+    out = run(rows, balance=False)
+    assert identity_outcomes(out)[("year_to_date", "cf_net_change")][0] == "fail"
+    current = out["year_to_date"]["lines"]["cfo"]["current"]
+    assert current["value"] is None and current["status"] == "unverified"
+    assert current["reason"] == "pdf_check_failed:identity" and current["mark"] == "—"
+    assert out["ltm"]["lines"]["cfo"]["value"] is None  # the figure does not enter the last twelve months
+
+
+def test_a_pdf_figure_of_a_statement_that_passes_stays_checked():
+    rows = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(75, fx=-5, flows=(70, -30, 40))]
+    current = run(rows, balance=False)["year_to_date"]["lines"]["cfo"]["current"]
+    assert current["value"] == D(70) and current["mark"] == "P½"
