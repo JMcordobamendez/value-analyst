@@ -1,26 +1,33 @@
 """The text layer of a PDF: rows, figures split by a space of thousands, the printed page, the PNG."""
 
 import io
+import json
 from decimal import Decimal
 
 import pytest
 from pdf_support import (
     ACME_PDF_PAGES,
     EN,
+    ES,
     NBSP,
     SPACE,
+    TITLE,
     TRAP_KINDS,
+    NumberFormat,
     Page,
     acme_candidates,
     acme_pages,
+    landscape_pdf,
     make_pdf,
+    running_title_pages,
+    spread_pages,
     trap_pdf,
 )
 from PIL import Image
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from valor.pdf import fetch, printed, text
+from valor.pdf import candidates, fetch, printed, text
 
 
 def pages_of(tmp_path, *pages, fmt=EN):
@@ -143,20 +150,94 @@ def test_a_footer_that_is_a_number_and_a_running_title_is_unknown_not_a_table_nu
     assert text.printed_page(pdf, 1) is None  # the foot is not a lone number: unknown, never 184
 
 
-def test_a_spread_page_with_two_printed_numbers_is_unknown_and_locate_does_not_pick_one(tmp_path):
+def test_a_spread_prints_two_numbers_and_locate_finds_either(tmp_path):
     # Diageo 2025: a PDF page 1270 pt wide carries two printed pages (148 at the left, 149 at the right)
-    rows = (("Revenue", 1, 2),)
-    spread = Page("Income statement", rows, footer="148", footer_right="149")
-    single = Page("Next", rows, footer="150")
-    pdf = pages_of(tmp_path, spread, single)
+    pdf = pages_of(tmp_path, *spread_pages(148, 3), Page("Next", (("Revenue", 1, 2),), footer="Page 160"))
+    assert text.printed_numbers(pdf, 1) == (148, 149)
+    assert text.printed_numbers(pdf, 3) == (152, 153)
+    assert text.printed_page(pdf, 1) is None  # a spread has no single number
+    assert text.locate(pdf, 148) == [1] and text.locate(pdf, 149) == [1]
+    assert text.locate(pdf, 150) == [2] and text.locate(pdf, 153) == [3]
+    assert text.printed_numbers(pdf, 4) == (160,)
+    assert text.locate(pdf, 160) == [4]
+
+
+def test_a_spread_whose_right_number_is_not_the_left_plus_one_is_unknown(tmp_path):
+    pages = [Page("Notes to the statements", (("Revenue", 1, 2),), footer=f"{n} Diageo Annual Report 2025",
+                  footer_right=f"{n + 2} Diageo Annual Report 2025") for n in (148, 152, 156)]
+    pdf = pages_of(tmp_path, *pages)
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 148) == [] and text.locate(pdf, 150) == []
+
+
+def test_a_spread_with_lone_numbers_at_each_foot_reads_the_pair_with_no_title(tmp_path):
+    pdf = pages_of(tmp_path, Page("Income statement", (("Revenue", 1, 2),), footer="148", footer_right="149"))
+    assert text.printed_numbers(pdf, 1) == (148, 149)
     assert text.printed_page(pdf, 1) is None
-    assert text.printed_page(pdf, 2) == 150
-    assert text.locate(pdf, 148) == [] and text.locate(pdf, 149) == []
-    assert text.locate(pdf, 150) == [2]
-    # the same, with the running title that Diageo prints beside each number
-    titled = Page("Income statement", rows, footer="148 Diageo Annual Report 2025",
-                  footer_right="Diageo Annual Report 2025 149")
-    assert text.printed_page(pages_of(tmp_path, titled), 1) is None
+    assert text.locate(pdf, 149) == [1]
+
+
+def test_a_single_spread_has_no_other_page_to_confirm_its_title(tmp_path):
+    pdf = pages_of(tmp_path, *spread_pages(148, 1))
+    assert text.printed_numbers(pdf, 1) == ()
+
+
+def test_a_running_title_with_the_number_first_or_last_gives_the_number_not_the_year(tmp_path):
+    # «70 Consolidated Financial Statements of the Nestle Group 2022» / «... 2022 71»
+    pdf = pages_of(tmp_path, *running_title_pages(70, 6))
+    got = [text.printed_page(pdf, p) for p in range(1, 7)]
+    assert got == [70, 71, 72, 73, 74, 75]
+    assert 2022 not in got
+    assert text.locate(pdf, 73) == [4] and text.locate(pdf, 2022) == []
+
+
+def test_a_title_year_that_is_the_only_integer_is_not_taken_for_the_page(tmp_path):
+    pages = [Page("Notes", (("Revenue", 1, 2),), footer=f"{TITLE} 2022") for _ in range(3)]
+    pdf = pages_of(tmp_path, *pages)
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [None, None, None]
+
+
+def test_two_integers_left_after_the_title_make_the_page_unknown(tmp_path):
+    # page 1 leaves 10 and 17 after the title's year; page 2 leaves only 11: the first page stays unknown
+    first = Page("Notes", (("Revenue", 1, 2),), footer=f"10 {TITLE} 17 2022")
+    second = Page("Notes", (("Revenue", 1, 2),), footer=f"{TITLE} 2022 11")
+    pdf = pages_of(tmp_path, first, second)
+    assert text.printed_page(pdf, 1) is None
+
+
+def test_a_table_row_on_an_edge_row_is_not_a_page_number(tmp_path):
+    rows = (("Revenue", 1, 2), ("Total", 17, -5))
+    pdf = pages_of(tmp_path, Page("Notes", rows), Page("Notes", (("Revenue", 1, 2), ("Total", 23, -4))))
+    assert [text.printed_page(pdf, p) for p in (1, 2)] == [None, None]
+
+
+def test_a_two_word_row_ending_in_an_integer_is_not_a_running_title(tmp_path):
+    pages = [Page("Notes", (("Revenue", 1, 2), (f"Total {n}", None, None))) for n in (17, 23, 31)]
+    pdf = pages_of(tmp_path, *pages)
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [None, None, None]
+
+
+def test_a_dated_row_with_a_year_is_not_a_page_number_beside_a_table_row_of_the_same_words(tmp_path):
+    # «As at December 31, 2023» on one page and «As at December 31, 2022 2 203 152 246» on another
+    first = Page("Notes", (("As at December 31, 2023", None, None),))
+    second = Page("Notes", (("As at December 31, 2022 2 203 152 246", None, None),))
+    pdf = pages_of(tmp_path, first, second)
+    assert [text.printed_page(pdf, p) for p in (1, 2)] == [None, None]
+
+
+def test_a_one_page_pdf_cannot_confirm_a_running_title(tmp_path):
+    pdf = pages_of(tmp_path, *running_title_pages(70, 1))
+    assert text.printed_page(pdf, 1) is None
+
+
+def test_a_running_title_that_disagrees_with_a_lone_number_makes_the_page_unknown(tmp_path):
+    pdf = pages_of(tmp_path, *running_title_pages(70, 3, extra=(("99", None, None),)))
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [None, None, None]
+    # and the lone number agreeing with the title is fine
+    pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),), footer=f"70 {TITLE} 2022"),
+                   Page("Notes", (("Revenue", 1, 2), ("70", None, None)), footer=f"{TITLE} 2022 71"))
+    assert text.printed_page(pdf, 1) == 70
+    assert text.printed_page(pdf, 2) is None
 
 
 def test_locate_returns_every_page_that_claims_the_number(tmp_path):
@@ -349,6 +430,459 @@ def test_the_acme_pdf_and_its_candidates_agree_with_the_pages(tmp_path):
     for name, pdf_page in ACME_PDF_PAGES.items():
         assert text.printed_page(pdf, pdf_page) == doc["report"]["statements"][name]["printed_page"]
         assert text.has_text_layer(pdf, pdf_page)
-    for cand in doc["candidates"][:6]:
-        assert any(cand["printed"] in row.text or cand["printed"].split(" ")[0] in row.text
-                   for row in text.rows(pdf, cand["page"]))
+
+
+@pytest.mark.parametrize("fmt", [EN, SPACE, NBSP, ES], ids=["EN", "SPACE", "NBSP", "ES"])
+@pytest.mark.parametrize("year", [2024, 2025])
+def test_every_acme_candidate_is_found_in_its_row_and_column_of_the_page(tmp_path, fmt, year):
+    pdf = make_pdf(tmp_path / "acme.pdf", acme_pages(year, fmt), fmt)
+    path = tmp_path / "candidates.json"
+    path.write_text(json.dumps(acme_candidates(pdf, year, fmt)), encoding="utf-8")
+    loaded = candidates.load(path)
+    assert len(loaded.candidates) > 30
+
+    def read(text_, report):
+        return printed.parse(text_, decimal=report.decimal, thousands=report.thousands,
+                             negative=report.negative)
+
+    for cand in loaded.candidates:
+        rows = []
+        for row in text.rows(pdf, cand.page):
+            figs = text.figures(row, decimal=loaded.report.decimal, thousands=loaded.report.thousands)
+            label = row.text
+            for fig in figs:
+                label = label.replace(fig.text, "", 1)
+            if label.strip() == cand.label and len(figs) == 2:
+                rows.append(figs)
+        assert len(rows) == 1, cand.label
+        fig = rows[0][0 if cand.column == "current" else 1]
+        assert read(fig.text, loaded.report) == read(cand.printed, loaded.report), cand.label
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 2: rotated pages, lone years, running titles at different heights, overlapping words
+
+
+def landscape_words(footer=None, extra=()):
+    words = [(50, 540, "Notes to the statements", 12), (50, 500, "Revenue", 10), (300, 500, "1,234", 10),
+             *extra]
+    # enough rows that only the first and the last three are edge rows
+    words += [(50, 460 - 20 * i, f"Some line of the page {i}", 10) for i in range(10)]
+    # and a margin of notes either side of the footer's place, so the footer is neither first nor last
+    # whichever way the sheet is turned
+    words += [(x, 300, "note", 10) for x in range(500, 800, 50)]
+    words += [(x, 300, "note", 10) for x in range(220, 400, 40)]
+    if footer is not None:
+        words.append((400, 30, footer, 9))
+    return words
+
+
+@pytest.mark.parametrize("rotate", [90, 270])
+def test_a_rotated_page_reads_its_footer_where_the_reader_sees_it(tmp_path, rotate):
+    pages = [landscape_words(footer) for footer in ("30", "31", "32")]
+    pdf = landscape_pdf(tmp_path / "turned.pdf", pages, rotate)
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [30, 31, 32]
+    assert text.locate(pdf, 31) == [2]
+    bare = landscape_pdf(tmp_path / "bare.pdf", [landscape_words()] * 3, rotate)
+    assert [text.printed_numbers(bare, p) for p in (1, 2, 3)] == [(), (), ()]
+
+
+@pytest.mark.parametrize("rotate", [90, 270])
+def test_a_rotated_page_gives_the_same_rows_as_the_unrotated_page(tmp_path, rotate):
+    words = landscape_words("31", extra=[(50, 480, "Costs", 10), (300, 480, "(900)", 10)])
+    plain = landscape_pdf(tmp_path / "plain.pdf", [words])
+    turned = landscape_pdf(tmp_path / "turned.pdf", [words], rotate)
+
+    def shape(pdf):
+        return [(row.text, [round(w.x0) for w in row.words], round(row.y0)) for row in text.rows(pdf, 1)]
+
+    assert shape(turned) == shape(plain)
+    assert [row.text for row in text.rows(turned, 1)][-1] == "31"
+
+
+def test_a_lone_year_on_a_cover_is_not_a_page_number(tmp_path):
+    pdf = pages_of(tmp_path, Page("2024", (), years=None, note=None), Page("Notes", (("Revenue", 1, 2),)))
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 2024) == []
+
+
+def test_two_years_on_a_landscape_row_are_not_a_pair_of_pages(tmp_path):
+    pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),), footer="2023", footer_right="2024"))
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.locate(pdf, 2023) == [] and text.locate(pdf, 2024) == []
+
+
+def test_a_year_row_beside_a_real_footer_leaves_the_footer(tmp_path):
+    pdf = pages_of(tmp_path, Page("2024", (("Revenue", 1, 2),), footer="17", years=None))
+    assert text.printed_numbers(pdf, 1) == (17,)
+
+
+def title_row_pages(tmp_path, first, second, *, gap=1):
+    """Two pages, each with a row of text; the second has ``gap`` more rows above it (lower on the page)."""
+    one = Page("Notes", (("Revenue", 1, 2), (first, None, None)), years=None)
+    two = Page("Notes", (("Revenue", 1, 2),) + (("Other", 3, 4),) * gap + ((second, None, None),),
+               years=None)
+    return pages_of(tmp_path, one, two)
+
+
+@pytest.mark.parametrize("first, second", [
+    ("Total equity and liabilities 482", "Total equity and liabilities 391"),
+    ("12 Trade and other receivables", "8 Trade and other receivables"),
+    ("As at December 31, 2023", "As at December 31, 2022"),
+    ("Consolidated Financial Statements 2022", "Consolidated Financial Statements 2021"),
+])
+def test_a_row_with_the_same_words_at_another_height_is_not_a_running_title(tmp_path, first, second):
+    pdf = title_row_pages(tmp_path, first, second)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+
+
+def test_a_running_title_at_the_same_height_on_both_pages_still_reads(tmp_path):
+    one = Page("Notes", (("Revenue", 1, 2),), footer="12 Trade and other receivables")
+    two = Page("Notes", (("Revenue", 1, 2),), footer="8 Trade and other receivables")
+    pdf = pages_of(tmp_path, one, two)
+    assert [text.printed_page(pdf, p) for p in (1, 2)] == [12, 8]
+
+
+def test_words_drawn_twice_in_the_same_place_are_one_figure(tmp_path):
+    # a fake bold: the same «354» printed twice a hair apart; the thousands separator is a space, so
+    # «354 354» would read as 354354
+    pdf = draw(tmp_path / "bold.pdf", [(50, 700, "Sales", 10), (200, 700, "354", 10),
+                                       (200.3, 700, "354", 10)])
+    assert figures(row_with(pdf, 1, "Sales")) == ["354"]
+
+
+def test_two_overlapping_words_are_never_joined_into_one_number(tmp_path):
+    # drawn right to left, so PyMuPDF keeps them two words that overlap by 6 pt
+    pdf = draw(tmp_path / "over.pdf", [(50, 700, "Sales", 10), (205, 700, "354", 10), (200, 700, "91", 10)])
+    assert figures(row_with(pdf, 1, "Sales")) == ["91", "354"]
+
+
+@pytest.mark.parametrize("call", [text.printed_numbers, text.printed_page, text.locate])
+def test_a_missing_file_is_an_unreadable_pdf_not_an_oserror(tmp_path, call):
+    with pytest.raises(text.TextError) as raised:
+        call(tmp_path / "missing.pdf", 1)
+    assert raised.value.code == "pdf_unreadable"
+
+
+def test_a_spread_with_only_one_half_read_is_not_trusted_alone(tmp_path):
+    # the left half's foot is 148; the right half has two lone numbers among its first rows, so it is
+    # ambiguous and so is the whole page: a half that reads next to one that does not is no answer (it
+    # could be a table cell: a column that ends in «482» on a landscape page is not page 482)
+    right = [(600, 560, "12", 9), (600, 540, "13", 9)]
+    words = [(50, 540, "Notes to the statements", 12), *right, (50, 500, "Revenue", 10),
+             (100, 30, "148", 9)]
+    words += [(50, 460 - 20 * i, f"Some line of the page {i}", 10) for i in range(10)]
+    pdf = landscape_pdf(tmp_path / "half.pdf", [words])
+    assert text.printed_numbers(pdf, 1) == ()
+    assert text.printed_page(pdf, 1) is None
+    assert text.locate(pdf, 148) == []
+
+
+# ---------------------------------------------------------------------------------------------------
+# The edge of the rules: each of these tests fails when its rule is moved a notch
+
+
+def twelve_rows(tmp_path, at, number="42"):
+    """Twelve rows of text, one top to bottom; the ``at``-th (0-based) is the lone ``number``."""
+    words = [(50, 800 - 20 * k, number if k == at else f"Some line of the page {k}", 10) for k in range(12)]
+    return draw(tmp_path / f"row{at}.pdf", words)
+
+
+@pytest.mark.parametrize("at, expected", [(2, 42), (3, None), (9, 42), (8, None)])
+def test_only_the_first_and_the_last_three_rows_can_hold_the_page_number(tmp_path, at, expected):
+    assert text.printed_page(twelve_rows(tmp_path, at), 1) == expected
+
+
+def test_a_lone_number_of_five_digits_is_not_a_page_number(tmp_path):
+    assert text.printed_numbers(twelve_rows(tmp_path, 11, "12345"), 1) == ()
+    assert text.printed_numbers(twelve_rows(tmp_path, 11, "1234"), 1) == (1234,)
+
+
+def test_two_other_pages_that_leave_different_numbers_make_the_page_unknown(tmp_path):
+    first = Page("Notes", (("Revenue", 1, 2),), footer=f"10 {TITLE} 2022")
+    second = Page("Notes", (("Revenue", 1, 2),), footer=f"{TITLE} 2022 11")
+    third = Page("Notes", (("Revenue", 1, 2),), footer=f"{TITLE} 12")
+    assert text.printed_page(pages_of(tmp_path, first, second), 1) == 10
+    # the third page leaves 12 where the first has 10 and its year: two readings of the first page
+    assert text.printed_page(pages_of(tmp_path, first, second, third), 1) is None
+
+
+def test_a_running_title_in_another_case_is_the_same_title(tmp_path):
+    first = Page("Notes", (("Revenue", 1, 2),), footer=f"10 {TITLE} 2022")
+    second = Page("Notes", (("Revenue", 1, 2),), footer=f"{TITLE.upper()} 2022 11")
+    pdf = pages_of(tmp_path, first, second)
+    assert [text.printed_page(pdf, p) for p in (1, 2)] == [10, 11]
+
+
+def test_a_spread_is_split_at_its_middle(tmp_path):
+    # 148 sits at 45 % of the width (left half), 149 at 71 % (right): a split at a third would give
+    # the right half both numbers
+    words = [(50, 540, "Notes to the statements", 12), (380, 30, "148", 9), (600, 30, "149", 9)]
+    words += [(50, 500 - 20 * i, f"Some line of the page {i}", 10) for i in range(10)]
+    pdf = landscape_pdf(tmp_path / "split.pdf", [words])
+    assert text.printed_numbers(pdf, 1) == (148, 149)
+
+
+def test_a_spread_that_reads_as_a_pair_and_as_one_number_is_unknown(tmp_path):
+    # the foot of the left half (148) is the fourth row from the bottom of the whole sheet, because the
+    # right half has two more rows below it: the sheet reads 149, the halves 148 and 149; no answer
+    words = [(50, 540, "Notes to the statements", 12), (100, 100, "148", 9), (600, 30, "149", 9),
+             (600, 50, "right note", 9), (600, 70, "another note", 9)]
+    words += [(50, 460 - 20 * i, f"Some line of the page {i}", 10) for i in range(10)]
+    pdf = landscape_pdf(tmp_path / "both.pdf", [words])
+    assert text.printed_numbers(pdf, 1) == ()
+
+
+def test_a_negative_with_a_minus_sign_and_a_space_of_thousands_is_one_figure(tmp_path):
+    fmt = NumberFormat(".", " ", "minus")
+    pdf = pages_of(tmp_path, Page("Income", (("Costs", -91354, -93000),)), fmt=fmt)
+    assert figures(row_with(pdf, 1, "Costs")) == ["-91 354", "-93 000"]
+
+
+def test_a_row_of_the_same_words_with_many_integers_at_the_same_height_confirms_nothing(tmp_path):
+    first = Page("Total of all items 17", (("Revenue", 1, 2),), years=None)
+    second = Page("Total of all items 23 4 5 6", (("Revenue", 1, 2),), years=None)
+    pdf = pages_of(tmp_path, first, second)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 3: a table cell is not a page, sideways text is no candidate, a pair needs the margin
+
+
+def region_table(tag, last, foot=None):
+    """A landscape table: a label column, a figure column and a right column whose last cell is ``last``."""
+    words = [(50, 560, f"Segment results {tag}", 12), (300, 535, "Revenue", 9), (650, 535, "Margin", 9)]
+    for i in range(12):
+        words += [(50, 510 - 16 * i, f"Region {tag} line number {i}", 10),
+                  (300, 510 - 16 * i, f"{1234 + i * 111:,}", 10),
+                  (650, 510 - 16 * i, "n/a" if i != 11 else str(last), 10)]
+    if foot:
+        words.append((300, 20, foot, 9))
+    return words
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 270])
+@pytest.mark.parametrize("foot", ["Group Annual Report", None])
+def test_a_column_that_ends_in_a_number_is_not_the_page_number_of_a_landscape_page(tmp_path, rotate, foot):
+    # the same label on both pages and only the last cell differs: a table row, not a running title
+    pages = [region_table("north", 482, foot), region_table("north", 391, foot)]
+    pdf = landscape_pdf(tmp_path / "table.pdf", pages, rotate)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+    assert text.locate(pdf, 482) == [] and text.locate(pdf, 391) == []
+
+
+def test_a_lone_footer_still_reads_beside_a_table_whose_last_cell_is_a_number(tmp_path):
+    pages = [region_table("north", 482, "31"), region_table("north", 391, "32")]
+    pdf = landscape_pdf(tmp_path / "table.pdf", pages)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(31,), (32,)]
+
+
+def test_two_cells_in_one_row_of_a_landscape_table_are_not_a_pair_of_pages(tmp_path):
+    def page(tag, a, b):
+        words = [(50, 560, f"Key figures {tag}", 12)]
+        for i in range(10):
+            words += [(50, 520 - 16 * i, f"Indicator {tag} number {i}", 10), (600, 520 - 16 * i, "n/a", 10)]
+        words += [(60, 330, str(a), 10), (650, 330, str(b), 10), (300, 20, "Group Annual Report", 9)]
+        return words
+
+    for rotate in (0, 90, 270):
+        pdf = landscape_pdf(tmp_path / f"pair{rotate}.pdf", [page("north", 14, 15), page("south", 22, 23)],
+                            rotate)
+        assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+        assert text.locate(pdf, 15) == []
+
+
+def sideways_statement(n):
+    """A landscape statement whose cells are lone numbers, with NO page number printed anywhere."""
+    import random
+
+    rnd = random.Random(n)
+    words = [(50, 540, "Consolidated segment note", 12)]
+    for i in range(14):
+        words.append((50, 490 - 16 * i, f"Segment item {i + 1}", 10))
+        words += [(x, 490 - 16 * i, str(rnd.randint(1, 999)), 10) for x in (600, 700, 800)]
+    return words
+
+
+def test_sideways_text_without_a_rotate_never_gives_a_page_number(tmp_path):
+    pages = [sideways_statement(n) for n in (30, 31, 32)]
+    pdf = landscape_pdf(tmp_path / "sideways.pdf", pages, 90, marked=False)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2, 3)] == [(), (), ()]
+    # the same pages turned with /Rotate read upright: the cells are no page numbers there either
+    pdf = landscape_pdf(tmp_path / "marked.pdf", pages, 90)
+    assert [text.printed_numbers(pdf, p) for p in (1, 2, 3)] == [(), (), ()]
+
+
+def test_a_running_title_row_may_differ_in_height_by_less_than_two_points(tmp_path):
+    def pdf_with(delta):
+        one = draw(tmp_path / f"one{delta}.pdf", [(50, 30, "Group Annual Report 2022 10", 9)])
+        two = draw(tmp_path / f"two{delta}.pdf", [(50, 30 + delta, "Group Annual Report 2022 11", 9)])
+        return pages_of_files(tmp_path, one, two, name=f"joined{delta}.pdf")
+
+    near, far = pdf_with(1.9), pdf_with(2.1)
+    assert [text.printed_numbers(near, p) for p in (1, 2)] == [(10,), (11,)]
+    assert [text.printed_numbers(far, p) for p in (1, 2)] == [(), ()]
+
+
+def pages_of_files(tmp_path, *parts, name="joined.pdf"):
+    """The first page of each of the PDFs ``parts``, in one PDF."""
+    import pymupdf
+
+    out = pymupdf.open()
+    for part in parts:
+        with pymupdf.open(part) as doc:
+            out.insert_pdf(doc)
+    path = tmp_path / name
+    out.save(path)
+    out.close()
+    return path
+
+
+@pytest.mark.parametrize("number, expected",
+                         [("1899", (1899,)), ("1900", ()), ("2100", ()), ("2101", (2101,))])
+def test_the_years_1900_to_2100_are_never_page_numbers(tmp_path, number, expected):
+    assert text.printed_numbers(twelve_rows(tmp_path, 11, number), 1) == expected
+
+
+def test_a_pair_in_reverse_order_is_not_a_pair(tmp_path):
+    pdf = pages_of(tmp_path, Page("Notes", (("Revenue", 1, 2),), footer="149", footer_right="148"))
+    assert text.printed_numbers(pdf, 1) == ()
+
+
+def test_a_spread_whose_halves_print_the_same_number_gives_that_number(tmp_path):
+    words = [(50, 540, "Notes to the statements", 12), (100, 30, "17", 9), (600, 45, "17", 9)]
+    words += [(50, 500 - 20 * i, f"Some line of the page {i}", 10) for i in range(10)]
+    pdf = landscape_pdf(tmp_path / "same.pdf", [words])
+    assert text.printed_numbers(pdf, 1) == (17,)
+
+
+def test_two_overlapping_words_overlapping_by_two_points_are_not_joined(tmp_path):
+    pdf = draw(tmp_path / "two.pdf", [(50, 700, "Sales", 10), (209.12, 700, "354", 10), (200, 700, "91", 10)])
+    assert figures(row_with(pdf, 1, "Sales")) == ["91", "354"]
+
+
+def test_the_printed_numbers_of_all_pages_come_from_one_open_of_the_file(tmp_path, monkeypatch):
+    import pymupdf
+
+    pdf = pages_of(tmp_path, *running_title_pages(1, 6))
+    real, calls = pymupdf.open, []
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pymupdf, "open", spy)
+    read, worked = [], text._page_numbers
+
+    def count(*args):
+        read.append(args)
+        return worked(*args)
+
+    monkeypatch.setattr(text, "_page_numbers", count)
+    assert [text.printed_page(pdf, p) for p in range(1, 7)] == [1, 2, 3, 4, 5, 6]
+    assert len(calls) == 1
+    assert text.locate(pdf, 3) == [3] and text.printed_numbers(pdf, 2) == (2,)
+    assert len(calls) == 1  # the second call opens nothing
+    assert len(read) == 6  # and each page is worked out once, not once per call
+
+
+def test_a_title_row_in_the_margin_of_one_page_and_mid_page_on_the_other_confirms_nothing(tmp_path):
+    # the same words at the same distance from the top, on a sheet of 842 pt and on one of 2000 pt: the
+    # row is in the bottom margin of the first and in the middle of the second, whichever page asks
+    path = tmp_path / "sizes.pdf"
+    c = canvas.Canvas(str(path), pagesize=(595, 842))
+    c.setFont("Helvetica", 9)
+    c.drawString(50, 30, "Group Annual Report 2022 10")
+    c.showPage()
+    c.setPageSize((595, 2000))
+    c.setFont("Helvetica", 9)
+    c.drawString(50, 2000 - (842 - 30), "Group Annual Report 2022 11")
+    c.showPage()
+    c.save()
+    assert [text.printed_numbers(path, p) for p in (1, 2)] == [(), ()]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Fix round 4: an image before the text must not shift which line a word's direction is read from
+
+
+def without_rotate(path):
+    """``path`` with the ``/Rotate`` key taken out of every page (reportlab always writes one)."""
+    import pymupdf
+
+    out = path.with_name(f"bare-{path.name}")
+    with pymupdf.open(path) as doc:
+        for page in doc:
+            doc.xref_set_key(page.xref, "Rotate", "null")
+        doc.save(out)
+    return out
+
+
+@pytest.mark.parametrize("bare", [False, True])
+def test_sideways_text_after_a_logo_never_gives_a_page_number(tmp_path, bare):
+    # a sideways «37» is the first text after the logo and the top row of the sheet: with the logo the
+    # numbering of the text blocks moves by one, and the word must not borrow the next line's direction
+    pages = [[(820, 300, "37", 10), *sideways_statement(n)] for n in (30, 31)]
+    pdf = landscape_pdf(tmp_path / "logo.pdf", pages, 90, marked=False, logo=True)
+    if bare:
+        pdf = without_rotate(pdf)
+    import pymupdf
+
+    with pymupdf.open(pdf) as doc:
+        assert doc[0].rotation == 0 and doc[0].get_images()
+    assert [text.printed_numbers(pdf, p) for p in (1, 2)] == [(), ()]
+    assert not any(w.upright for w in text._words(pdf, 1))
+    assert text.locate(pdf, 37) == []
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 270])
+def test_an_upright_page_with_a_logo_still_reads_its_footer(tmp_path, rotate):
+    pages = [landscape_words(footer) for footer in ("30", "31", "32")]
+    pdf = landscape_pdf(tmp_path / "logo.pdf", pages, rotate, logo=True)
+    assert [text.printed_page(pdf, p) for p in (1, 2, 3)] == [30, 31, 32]
+    assert all(w.upright for w in text._words(pdf, 2))
+
+
+class FakePage:
+    """What ``text._shown`` asks of a PyMuPDF page: its words, its lines and its rotation."""
+
+    def __init__(self, words, blocks):
+        import pymupdf
+
+        self.rotation_matrix = pymupdf.Identity
+        self._words, self._blocks = words, blocks
+
+    def get_text(self, kind, **_):
+        return self._words if kind == "words" else {"blocks": self._blocks}
+
+
+def fake_line(bbox, direction=(1.0, 0.0)):
+    return {"bbox": bbox, "dir": direction}
+
+
+WORD_37 = (100.0, 700.0, 112.0, 710.0, "37", 0, 0, 0)
+
+
+def test_a_word_upright_in_its_own_line_is_upright():
+    page = FakePage([WORD_37], [{"number": 0, "lines": [fake_line((90.0, 699.0, 200.0, 711.0))]}])
+    assert [w.upright for w in text._shown(page)] == [True]
+
+
+def test_a_word_whose_line_is_missing_is_not_upright():
+    # no block 0 among the lines: the direction is unknown, and unknown is never upright
+    page = FakePage([WORD_37], [{"number": 1, "lines": [fake_line((90.0, 699.0, 200.0, 711.0))]}])
+    assert [w.upright for w in text._shown(page)] == [False]
+
+
+def test_a_word_outside_the_box_of_its_line_is_not_upright():
+    # the key finds a horizontal line, but somewhere else on the page: it is another word's line
+    page = FakePage([WORD_37], [{"number": 0, "lines": [fake_line((90.0, 300.0, 200.0, 311.0))]}])
+    assert [w.upright for w in text._shown(page)] == [False]
+
+
+@pytest.mark.parametrize("bbox, upright", [((100.9, 699.1, 111.1, 710.9), True),
+                                           ((101.5, 700.0, 112.0, 710.0), False)])
+def test_a_word_may_stick_out_of_its_line_by_less_than_the_tolerance(bbox, upright):
+    page = FakePage([WORD_37], [{"number": 0, "lines": [fake_line(bbox)]}])
+    assert [w.upright for w in text._shown(page)] == [upright]
