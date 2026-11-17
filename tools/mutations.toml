@@ -21389,48 +21389,48 @@ note = "fix 2 loosened: a lone year («2019») over a column is a figure of a da
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)'''
-new = '''                covered = any(f.x0 <= w.x0 and w.x1 <= f.x1 for f in figures for w in group)'''
+old = '''            covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)'''
+new = '''            covered = any(f.x0 <= w.x0 and w.x1 <= f.x1 for f in figures for w in group)'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 loosened: a group that holds a figure is a figure («Level 1», «Note 12»)"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                if not UNIT_WORD.fullmatch(plain):'''
-new = '''                if False:'''
+old = '''            if not UNIT_WORD.fullmatch(plain):'''
+new = '''            if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 loosened: any word over a column is a unit, so headings the two columns share go through"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
-new = '''                if covered or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 tightened: a row of dashes («- -», Inditex) ends the walk"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
-new = '''                if covered or word.text in DASHES or word.text == "n/a":'''
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text in DASHES or word.text == "n/a":'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 tightened: a row of percentages («56.7% 56.3%», Inditex) ends the walk"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''            if group[-1].x1 < edge - COLUMN_LEFT_PT or group[0].x0 > edge + COLUMN_RIGHT_PT \'''
-new = '''            if not -COLUMN_LEFT_PT <= group[-1].x1 - edge <= COLUMN_RIGHT_PT or 0 \'''
+old = '''                   if group[-1].x1 >= edge - COLUMN_LEFT_PT and group[0].x0 <= edge + COLUMN_RIGHT_PT]'''
+new = '''                   if -COLUMN_LEFT_PT <= group[-1].x1 - edge <= COLUMN_RIGHT_PT]'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 loosened: only groups ending inside the window count, so a centred heading overrunning it goes through"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                    or group[-1].x1 > edge + PROSE_PAST_PT:'''
-new = '''                    or False:'''
+old = '''        if group[0].x0 > max(edges) and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 tightened: prose of the next text column, running on to the margin, ends the walk"
 
@@ -21445,23 +21445,76 @@ note = "fix 2 loosened: a heading centred over a shifted column runs past the wi
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                unit += "".join(ch for ch in plain if ch not in CURRENCY_SYMBOLS)'''
-new = '''                unit += plain'''
+old = '''            named = _unit_parts("".join(ch for ch in plain if ch not in CURRENCY_SYMBOLS))'''
+new = '''            named = _unit_parts(plain)'''
 tests = ["tests/test_pdf_check0.py"]
-note = "fix 2 tightened: units compared with the symbol kept («$ million» over «million», Diageo p2, ends the walk)"
+note = "fix 2 tightened: units read with the symbol kept («€m» over «m» ends the walk)"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''    return units[0] == units[1] and len(symbols) <= 1'''
-new = '''    return units[0] == units[1]'''
+old = '''    return set(units[0]) == set(units[1]) and len(symbols) <= 1'''
+new = '''    return set(units[0]) == set(units[1])'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 loosened: the currency symbols are not compared («€m» over «$m» goes through)"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''    return units[0] == units[1] and len(symbols) <= 1'''
+old = '''    return set(units[0]) == set(units[1]) and len(symbols) <= 1'''
 new = '''    return len(symbols) <= 1'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 2 loosened: the units of the two columns are not compared («EUR m | USD m», «thousand | million»)"
+
+# ---- Task Y1, fix round 3: a spanning header and a change of unit stop the header walk
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if group[0].x0 > max(edges) and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 loosened: a group running past both columns is prose wherever it starts, so a spanning heading goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            nearest = min(windows, key=lambda k: abs(group[-1].x1 - edges[k]))
+            units[nearest].append((frozenset(currencies), frozenset(scales)))'''
+new = '''            for nearest in windows:
+                units[nearest].append((frozenset(currencies), frozenset(scales)))'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 loosened: a group is read in every window it reaches, so «EUR million | USD million» 36 pt apart goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            nearest = min(windows, key=lambda k: abs(group[-1].x1 - edges[k]))'''
+new = '''            nearest = windows[0]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: a group is read in the first window it reaches, so «$ million» over close columns ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return set(units[0]) == set(units[1]) and len(symbols) <= 1'''
+new = '''    return units[0] == units[1] and len(symbols) <= 1'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: the units of a window are concatenated, so a unit over each sub-column of one year ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return set(units[0]) == set(units[1]) and len(symbols) <= 1'''
+new = '''    return (set(units[0]) <= set(units[1]) or set(units[1]) <= set(units[0])) and len(symbols) <= 1'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 loosened: the units pass when one window's are among the other's, so a unit over one column goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(currencies) > 1 or len(scales) > 1:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 loosened: a group naming two currencies or two scales is one unit («EUR m USD m» over each column)"
+

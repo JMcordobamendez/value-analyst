@@ -31,8 +31,8 @@ HEADING_ROWS = 12  # the heading of a page: its first rows of text
 # of it: a subtotal's sub-column ends 30 to 33 pt right of its heading (Diageo)
 COLUMN_LEFT_PT = 24
 COLUMN_RIGHT_PT = 36
-# a group of words ending this far right of a heading's edge runs on past any heading of that column,
-# even a centred one: it is prose of the next text column, not a heading
+# a group of words that starts right of both headings and ends this far right of them runs on past any
+# heading of those columns, even a centred one: it is prose of the next text column, not a heading
 PROSE_PAST_PT = 2 * COLUMN_RIGHT_PT
 YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
 
@@ -130,6 +130,13 @@ UNIT_WORD = re.compile(r"(?:us)?[$\u20ac\u00a3\u00a5]?(?:chf|eur|usd|gbp)?(?:m|m
                        r"millions|thousand|thousands|billion|billions|euros?|dollars?|francs?|pounds?|in|of)?")
 PERCENTAGE = re.compile(r"[(+\-\u2212]?\d*(?:[.,]\d+)?%\)?")
 CURRENCY_SYMBOLS = "$\u20ac\u00a3\u00a5"
+# what a unit word names, its symbol aside: a currency and a scale («EURm» is eur and million)
+CURRENCIES = {"chf": "chf", "eur": "eur", "usd": "usd", "gbp": "gbp", "euro": "eur", "euros": "eur",
+              "dollar": "dollar", "dollars": "dollar", "franc": "franc", "francs": "franc", "pound": "pound",
+              "pounds": "pound"}
+SCALES = {"m": "million", "mn": "million", "million": "million", "millions": "million", "k": "thousand",
+          "'000": "thousand", "000": "thousand", "thousand": "thousand", "thousands": "thousand",
+          "bn": "billion", "billion": "billion", "billions": "billion"}
 
 
 def _groups(row) -> list[list]:
@@ -145,37 +152,57 @@ def _groups(row) -> list[list]:
     return groups
 
 
+def _unit_parts(word: str) -> tuple[set[str], set[str]]:
+    """The currencies and the scales a unit word names, with no symbol: «eurm» names eur and million,
+    «in» and «of» name nothing."""
+    if word in CURRENCIES:
+        return {CURRENCIES[word]}, set()
+    if word in SCALES:
+        return set(), {SCALES[word]}
+    code, rest = re.fullmatch(r"(?:us)?(chf|eur|usd|gbp)?(.*)", word).groups()
+    return ({code} if code else set()), ({SCALES[rest]} if rest in SCALES else set())
+
+
 def _plain_data_row(row, header: ReportHeader, edges: tuple[float, float]) -> bool:
-    """Whether the walk up may go on through ``row``: inside each of the two column windows, every group
-    of words that overlaps it is made of figures (a year alone is none: «2019» heads a column), dashes,
-    percentages and unit words, and the unit words of the two windows are one unit («$ million» over
-    one column and «million» over the other, as Diageo prints; never «EUR m» and «USD m», nor «€m»
-    and «$m»). A group in a window that runs on more than ``PROSE_PAST_PT`` right of the edge is prose
-    of the next text column (Inditex 2024 p9 runs to the margin). Any other group in a window
-    («Level 1», «Note 12», «Group» centred, a lone «2019») heads a table of its own."""
+    """Whether the walk up may go on through ``row``. Every group of words that overlaps one of the two
+    column windows must be made of figures (a year alone is none: «2019» heads a column), dashes,
+    percentages and unit words. A group's unit is read in one window, the one whose edge is nearest
+    the group's end: over columns 36 to 44 pt apart a centred unit reaches into both. The two windows
+    must read one unit: «$ million» over one column and «million» over the other, as Diageo prints,
+    but never «EUR m» and «USD m», «€m» and «$m», or a unit over one column only; and a group naming
+    two currencies or two scales («EUR m USD m», two headings a space apart) is two units. Prose of
+    the next text column starts right of both headings and runs on more than ``PROSE_PAST_PT`` past
+    them (Inditex 2024 p9 runs to the margin); a heading spanning the columns starts over them. Any
+    other group («Level 1», «Note 12», «Group» centred, a lone «2019») heads a table of its own."""
     figures = [f for f in _row_figures(row, header) if not YEAR.fullmatch(f.text)]
-    units: list[set[str]] = []  # per window, the unit of each group in it (close columns share groups)
+    units: tuple[list, list] = ([], [])  # the unit of each group, in the window it is read in
     symbols: set[str] = set()
-    for edge in edges:
-        seen = set()
-        for group in _groups(row):
-            if group[-1].x1 < edge - COLUMN_LEFT_PT or group[0].x0 > edge + COLUMN_RIGHT_PT \
-                    or group[-1].x1 > edge + PROSE_PAST_PT:
-                continue  # outside the window, or prose running on past it
-            unit = ""
-            for word in group:
-                covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)
-                if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):
-                    continue
-                plain = word.text.strip("()[]").lower()
-                if not UNIT_WORD.fullmatch(plain):
-                    return False
-                symbols |= {ch for ch in plain if ch in CURRENCY_SYMBOLS}
-                unit += "".join(ch for ch in plain if ch not in CURRENCY_SYMBOLS)
-            if unit:
-                seen.add(unit)
-        units.append(seen)
-    return units[0] == units[1] and len(symbols) <= 1
+    for group in _groups(row):
+        windows = [k for k, edge in enumerate(edges)
+                   if group[-1].x1 >= edge - COLUMN_LEFT_PT and group[0].x0 <= edge + COLUMN_RIGHT_PT]
+        if not windows:
+            continue
+        if group[0].x0 > max(edges) and group[-1].x1 > max(edges) + PROSE_PAST_PT:
+            continue  # prose of the next text column
+        currencies: set[str] = set()
+        scales: set[str] = set()
+        for word in group:
+            covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)
+            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):
+                continue
+            plain = word.text.strip("()[]").lower()
+            if not UNIT_WORD.fullmatch(plain):
+                return False
+            symbols |= {ch for ch in plain if ch in CURRENCY_SYMBOLS}
+            named = _unit_parts("".join(ch for ch in plain if ch not in CURRENCY_SYMBOLS))
+            currencies |= named[0]
+            scales |= named[1]
+        if len(currencies) > 1 or len(scales) > 1:
+            return False  # two units run together
+        if currencies or scales:
+            nearest = min(windows, key=lambda k: abs(group[-1].x1 - edges[k]))
+            units[nearest].append((frozenset(currencies), frozenset(scales)))
+    return set(units[0]) == set(units[1]) and len(symbols) <= 1
 
 
 def _away_words(row, found: list, edges: tuple[float, float]) -> tuple[float, ...]:

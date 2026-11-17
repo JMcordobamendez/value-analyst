@@ -252,8 +252,9 @@ the same class, and three rules close them:
   - unit words, which must be the same unit in both windows once the currency symbol is stripped, and
     with no two different symbols: «$ million» over «million» is the same unit (Diageo p2), «€m | $m» is
     not;
-  - a group that runs on more than `PROSE_PAST_PT` (72 pt) right of the edge, which is prose of the next
-    text column (Inditex 2024 p9 runs to the margin).
+  - a group that starts right of both headings and runs on more than `PROSE_PAST_PT` (72 pt) past them,
+    which is prose of the next text column (Inditex 2024 p9 starts 13 pt right of the comparative and runs
+    to the margin). Round 3 added the start: before it, a group running 72 pt past either edge was prose.
 
   Any other group overlapping a window ends the walk with `column_unknown`. A row with nothing in either
   window, such as a label or a sub-heading, lets the walk on.
@@ -275,3 +276,24 @@ pages under each column: 6,754 readings.
   - figures inside prose;
   - rows of Inditex 2019 p4 and 2024/2025 p8 sitting below a row of the headcount table printed beside them
     («Categories Women Men», «Stores 119,507»). These are right figures refused, which the bar allows.
+
+**Fix round 3 (task re-review).** The re-review found two more ways past the walk, both closed:
+- **A heading spanning the columns is no prose.** Centred over a second table of four columns,
+  «Maturity analysis of financial liabilities» starts over the statement's columns and runs 72 pt past
+  them, so the prose rule let it through, and the 40 and 75 below were read under 2024 and 2023. Prose now
+  has to start right of both headings as well.
+- **A unit is read in one window.** With columns 36 to 44 pt apart, a centred «EUR million» over one and
+  «USD million» over the other each reach into both windows, so both windows held both units and matched.
+  Each group's unit now goes to the window whose edge is nearest the group's right end, and the two windows
+  must hold the same set of units. A unit is compared by what it names, a currency and a scale («EURm» is
+  eur and million). A group naming two currencies or two scales («EUR m USD m», «thousand million»: two
+  headings a space apart) ends the walk. Diageo 2026 p7 keeps passing: its «$ million» over columns 44 pt
+  apart reaches into both windows, and each is read in its nearer one.
+
+Neither rule costs anything on the nine files: the 1,321 candidates, the 8 same-text mutants and the 1,509
+lower-table readings are all unchanged.
+
+**Known limit (parked).** A second table whose only header is the statement's own unit («€m | €m»), «% | %»,
+or sub-headers of lone numbers («1 | 2», as under «Stage») cannot be told from a unit row or a data row of
+the statement, so its figures are read under the years above. Telling them apart needs more than one row
+of text: the table's ruling, a gap in the rows, or the label column. That is beyond check 0's text lookup.

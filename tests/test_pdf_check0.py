@@ -624,14 +624,15 @@ def test_a_repeated_label_under_a_heading_of_unreadable_columns_is_ambiguous(tmp
 
 def placed(tmp_path, heads, rows, title="Consolidated income statement", font=None):
     """A page with ``heads`` as (x, text) right-aligned over the columns and ``rows`` of
-    (label, ((x, text), ...)), each cell right-aligned at its own x and drawn in ``font``."""
-    items = [_Item(50, 800, title, 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
+    (label, ((x, text), ...)), each cell right-aligned at its own x and drawn in ``font``. The note sits
+    above the heading: a line under it that crosses a column would end the walk up."""
+    items = [_Item(50, 800, title, 12, "l", True), _Item(50, 785, NOTE, 8, "l")]
     items += [_Item(x, 770, h, 10, "r", True) for x, h in heads]
     for n, (label, cells) in enumerate(rows):
         y = 725 - 16 * n
         items.append(_Item(50, y, label, 10, "l"))
-        # a cell is (x, text), right-aligned at x, or (x, text, align)
-        items += [_Item(x, y, c, 10, (*align, "r")[0], font=font) for x, c, *align in cells]
+        # a cell is (x, text), right-aligned at x, or (x, text, align), or (x, text, align, "bold")
+        items += [_Item(x, y, c, 10, (*more, "r")[0], "bold" in more, font=font) for x, c, *more in cells]
     return render(tmp_path, items)
 
 
@@ -947,3 +948,97 @@ def test_a_short_line_of_prose_ending_by_a_column_ends_the_walk(tmp_path):
     pdf = placed(tmp_path, INDITEX_P9, rows, title="Consolidated notes")
     verdict = on_drawn(tmp_path, pdf, "Revenue", "1,150", column="comparative")
     assert (verdict.ok, verdict.why) == (False, "text_lookup:column_unknown"), verdict
+
+
+
+# ---------------------------------------------------------------------------- Task Y1, fix round 3
+# a heading spanning several columns is no prose (prose starts right of both headings), and a unit is
+# read in the one window nearest it, so that close columns cannot share a change of currency or scale
+
+
+def test_a_line_from_the_label_column_across_both_columns_ends_the_walk(tmp_path):
+    # the INDITEX_P9 twin: a line that starts in the label column and crosses both windows is no prose of
+    # the next text column, however far it runs
+    line = "This heading includes the costs incurred in the year as well as the changes in the prices"
+    rows = (("", ((50, line, "l"),)), ("Revenue", ((244, "1,200"), (292, "1,150"))))
+    pdf = placed(tmp_path, INDITEX_P9, rows, title="Consolidated notes")
+    verdict = on_drawn(tmp_path, pdf, "Revenue", "1,150", column="comparative")
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:column_unknown"), verdict
+
+
+STATEMENT_330 = ((330, "2024"), (430, "2023"))
+FOUR_COLUMNS = ("Lease liabilities", ((330, "40"), (430, "75"), (500, "90"), (560, "120")))
+
+
+@pytest.mark.parametrize("heading", ["Maturity analysis of financial liabilities",
+                                     "Contractual undiscounted cash flows", "Carrying amount and fair value"])
+@pytest.mark.parametrize("units", [False, True])
+def test_a_heading_spanning_the_columns_of_a_second_table_ends_the_walk(tmp_path, heading, units):
+    # centred over a table of four columns, it starts over the statement's columns: it is no prose
+    under = (("", ((330, "\u20acm"), (430, "\u20acm"), (500, "\u20acm"), (560, "\u20acm"))),) if units else ()
+    rows = (("Revenue", ((330, "1,200"), (430, "1,150"))), ("", ((445, heading, "c"),)), *under, FOUR_COLUMNS)
+    pdf = placed(tmp_path, STATEMENT_330, rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf, "Lease liabilities")
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").ok
+
+
+def test_a_long_heading_centred_over_the_comparative_ends_the_walk(tmp_path):
+    pdf = _under_a_second_heading(tmp_path, ((518, "Gross carrying amount before impairment", "c", "bold"),))
+    _refused_both(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("left, right, spacing", [
+    ("EUR million", "USD million", 36), ("EUR million", "USD million", 40),
+    ("CHF million", "EUR million", 36),
+    ("EUR millions", "USD millions", 36), ("EUR millions", "USD millions", 40),
+])
+def test_a_change_of_currency_over_close_columns_ends_the_walk(tmp_path, left, right, spacing):
+    # 36 to 44 pt apart, each centred unit reaches into both windows: it is read in the nearer one only
+    edge = 530 - spacing
+    rows = (("Revenue", ((edge, "1,200"), (530, "1,150"))),
+            ("", ((edge - 12, left, "c", "bold"), (518, right, "c", "bold"))),
+            ("Financial assets", ((edge, "40"), (530, "75"))))
+    pdf = placed(tmp_path, ((edge, "2024"), (530, "2023")), rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("merged", ["EUR m USD m", "Euros Dollars", "thousand million"])
+@pytest.mark.parametrize("twins", [False, True])
+def test_one_group_naming_two_currencies_or_two_scales_ends_the_walk(tmp_path, merged, twins):
+    # two headings a space apart run into one group: two units are never one, centred over columns 36 pt
+    # apart or printed over each of them alike (a table of four columns under the two of the statement)
+    edge = 430 if twins else 494
+    over = ((430, merged, "r", "bold"), (530, merged, "r", "bold")) if twins \
+        else ((512, merged, "c", "bold"),)
+    rows = (("Revenue", ((edge, "1,200"), (530, "1,150"))), ("", over),
+            ("Financial assets", ((edge, "40"), (530, "75"))))
+    pdf = placed(tmp_path, ((edge, "2024"), (530, "2023")), rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf)
+
+
+def test_a_unit_over_one_column_only_ends_the_walk(tmp_path):
+    pdf = _under_a_second_heading(tmp_path, ((430, "\u20acm"),))
+    _refused_both(tmp_path, pdf)
+
+
+DIAGEO_P7 = ((541, "2026"), (585, "2025"))  # Diageo 2026 p7: columns 44 pt apart
+
+
+def test_one_unit_over_close_columns_does_not_end_the_walk(tmp_path):
+    # each «$ million» reaches into both windows, and each is read in its nearer one: one unit
+    rows = (("", ((541, "$ million"), (585, "$ million"))),
+            ("Lease liabilities", ((541, "(118)"), (585, "(112)"))))
+    pdf = placed(tmp_path, DIAGEO_P7, rows, title="Consolidated notes")
+    for cited, column in (("(118)", "current"), ("(112)", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Lease liabilities", cited, column=column, fiscal=2026, **JUNE)
+        assert verdict.ok, (cited, verdict)
+
+
+def test_a_unit_over_each_sub_column_of_one_year_does_not_end_the_walk(tmp_path):
+    # a line item 20 pt left of 2024 and a subtotal 34 pt right of it, each under its «$ million»: the
+    # window of 2024 reads that unit twice, the window of 2023 once, and it is one unit
+    rows = (("", ((410, "$ million"), (464, "$ million"), (530, "$ million"))), REVENUE)
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert verdict.ok, (cited, verdict)
