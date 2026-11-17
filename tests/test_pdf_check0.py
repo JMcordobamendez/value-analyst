@@ -798,7 +798,6 @@ QUIET = {  # rows between a heading and its figures that head no table (Diageo, 
     "units": ("", ((430, "$ million"), (530, "$ million"))),
     "dashes": ("", ((430, "-"), (530, "-"))),
     "percentages": ("Gross margin", ((430, "56.7%"), (530, "56.3%"))),
-    "prose of the next text column": ("", ((537, "the Group", "l"),)),  # it starts right of the heading
 }
 
 
@@ -857,3 +856,94 @@ def test_a_heading_whose_latest_year_is_after_the_report_gives_no_column(tmp_pat
     for cited, column in (("1,200", "current"), ("1,150", "comparative")):
         verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
         assert (verdict.ok, verdict.why) == (False, "text_lookup:column_unknown"), (cited, verdict)
+
+
+# ---------------------------------------------------------------------------- Task Y1, fix round 2
+# the walk up goes on only through plain data rows: inside each of the two column windows, every group of
+# words a space apart is a figure, a dash, a percentage or a unit the two windows share, or runs on past
+# the window (prose of the next text column); anything else is a table's own heading
+
+
+def _under_a_second_heading(tmp_path, cells):
+    rows = (REVENUE, ("", cells), ("Financial assets", ((430, "40"), (530, "75"))))
+    return placed(tmp_path, TWO, rows, title="Consolidated notes")
+
+
+def _refused_both(tmp_path, pdf, label="Financial assets", cells=(("40", "current"), ("75", "comparative"))):
+    for cited, column in cells:
+        verdict = on_drawn(tmp_path, pdf, label, cited, column=column)
+        assert (verdict.ok, verdict.why) == (False, "text_lookup:column_unknown"), (cited, verdict)
+
+
+@pytest.mark.parametrize("left, right", [
+    ("Level 1", "Level 2"),  # the fair-value hierarchy
+    ("Stage 1", "Stage 2"),  # IFRS 9 stages
+    ("Within 1 year", "1-5 years"),  # maturities
+    ("Note 12", "Note 13"),
+])
+def test_a_heading_that_carries_a_number_ends_the_walk(tmp_path, left, right):
+    pdf = _under_a_second_heading(tmp_path, ((430, left), (530, right)))
+    _refused_both(tmp_path, pdf)
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").ok
+
+
+@pytest.mark.parametrize("left, right", [
+    ("EUR m", "USD m"), ("€m", "$m"), ("USD", "EUR"), ("Euros", "Dollars"), ("thousand", "million"),
+])
+def test_units_that_differ_between_the_columns_end_the_walk(tmp_path, left, right):
+    # a table per currency or per scale is not the statement's: its figures are no 2024 and 2023 ones
+    pdf = _under_a_second_heading(tmp_path, ((430, left), (530, right)))
+    _refused_both(tmp_path, pdf)
+
+
+@pytest.mark.parametrize("shift", [30, 36])
+@pytest.mark.parametrize("left, right, align", [("Bank", "Group", "r"), ("Group", "Company", "c")])
+def test_a_heading_that_starts_right_of_the_edge_ends_the_walk(tmp_path, left, right, align, shift):
+    # the second table's columns sit right of the first one's; centred headings sit over their figures
+    at = (430 + shift - 12, 530 + shift - 12) if align == "c" else (430 + shift, 530 + shift)
+    rows = (REVENUE, ("", ((at[0], left, align), (at[1], right, align))),
+            ("Loans", ((430 + shift, "40"), (530 + shift, "75"))))
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf, "Loans")
+
+
+def test_a_lone_year_right_of_the_edge_ends_the_walk(tmp_path):
+    rows = (REVENUE, ("", ((460, "2019"),)), ("Dividends", ((460, "40"),)))
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf, "Dividends", (("40", "current"),))
+
+
+@pytest.mark.parametrize("cells", [
+    ((430, "$ million"), (530, "million")),  # Diageo p2: the symbol over one column only
+    ((430, "€m"), (530, "m")),
+])
+def test_a_unit_shared_by_both_columns_does_not_end_the_walk(tmp_path, cells):
+    pdf = placed(tmp_path, TWO, (("", cells), REVENUE), title="Consolidated notes")
+    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert verdict.ok, (cited, verdict)
+
+
+INDITEX_P9 = ((244, "2024"), (292, "2023"))  # Inditex 2024 p9: a table in the left text column
+PROSE = "the currencies with which the Group operates"  # the right text column, from x=305 to the margin
+
+
+@pytest.mark.parametrize("between", [
+    ("", ((305, PROSE, "l"),)),  # a row of prose alone
+    ("Finance income", ((244, "442"), (292, "380"), (305, PROSE, "l"))),  # prose beside a data row
+])
+def test_prose_of_the_next_text_column_does_not_end_the_walk(tmp_path, between):
+    # the prose starts 13 pt right of the comparative heading, inside its window, and runs on to the margin
+    rows = (between, ("Revenue", ((244, "1,200"), (292, "1,150"))))
+    pdf = placed(tmp_path, INDITEX_P9, rows, title="Consolidated notes")
+    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert verdict.ok, (cited, verdict)
+
+
+def test_a_short_line_of_prose_ending_by_a_column_ends_the_walk(tmp_path):
+    # the twin: a group that ends within PROSE_PAST_PT of the edge may be a centred heading; refused
+    rows = (("", ((305, "the Group", "l"),)), ("Revenue", ((244, "1,200"), (292, "1,150"))))
+    pdf = placed(tmp_path, INDITEX_P9, rows, title="Consolidated notes")
+    verdict = on_drawn(tmp_path, pdf, "Revenue", "1,150", column="comparative")
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:column_unknown"), verdict

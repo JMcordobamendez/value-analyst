@@ -31,6 +31,9 @@ HEADING_ROWS = 12  # the heading of a page: its first rows of text
 # of it: a subtotal's sub-column ends 30 to 33 pt right of its heading (Diageo)
 COLUMN_LEFT_PT = 24
 COLUMN_RIGHT_PT = 36
+# a group of words ending this far right of a heading's edge runs on past any heading of that column,
+# even a centred one: it is prose of the next text column, not a heading
+PROSE_PAST_PT = 2 * COLUMN_RIGHT_PT
 YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
 
 
@@ -122,43 +125,65 @@ def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 
 
-# a word of a row between a heading and its figures that heads no table: a unit, a dash, a percentage
+# a unit word over a column: a currency symbol or code, a scale, or both («$ million», «EURm», «'000»)
 UNIT_WORD = re.compile(r"(?:us)?[$\u20ac\u00a3\u00a5]?(?:chf|eur|usd|gbp)?(?:m|mn|bn|k|'000|000|million|"
                        r"millions|thousand|thousands|billion|billions|euros?|dollars?|francs?|pounds?|in|of)?")
 PERCENTAGE = re.compile(r"[(+\-\u2212]?\d*(?:[.,]\d+)?%\)?")
+CURRENCY_SYMBOLS = "$\u20ac\u00a3\u00a5"
 
 
-def _heads_nothing(word: str) -> bool:
-    plain = word.strip("()[]").lower()
-    return word in DASHES or word == "n/a" or bool(PERCENTAGE.fullmatch(word)) or bool(
-        UNIT_WORD.fullmatch(plain))
+def _groups(row) -> list[list]:
+    """The words of a row in runs a space apart (``text.JOIN_GAP_EM``): «31 December 2024», «Level 1»,
+    «Within 1 year» are one group each; two columns are never one."""
+    gap = text.JOIN_GAP_EM * row.height
+    groups: list[list] = []
+    for word in row.words:
+        if groups and 0 <= word.x0 - groups[-1][-1].x1 < gap:
+            groups[-1].append(word)
+        else:
+            groups.append([word])
+    return groups
 
 
-def _heads_a_table(row, header: ReportHeader, edges: tuple[float, float]) -> bool:
-    """A row with no figure (a year alone is none) and a word in one of the two columns: it starts left
-    of the heading's right edge and ends in its window. It is the text heading of another table
-    («Carrying amount | Fair value», «Group | Company», «2019»), whose figures are not the report's.
-    A unit, a dash or a percentage heads nothing, nor does prose of the next text column, which starts
-    right of the heading."""
-    if any(not YEAR.fullmatch(figure.text) for figure in _row_figures(row, header)):
-        return False
-    return any(word.x0 < edge and -COLUMN_LEFT_PT <= word.x1 - edge <= COLUMN_RIGHT_PT
-               and not _heads_nothing(word.text) for word in row.words for edge in edges)
+def _plain_data_row(row, header: ReportHeader, edges: tuple[float, float]) -> bool:
+    """Whether the walk up may go on through ``row``: inside each of the two column windows, every group
+    of words that overlaps it is made of figures (a year alone is none: «2019» heads a column), dashes,
+    percentages and unit words, and the unit words of the two windows are one unit («$ million» over
+    one column and «million» over the other, as Diageo prints; never «EUR m» and «USD m», nor «€m»
+    and «$m»). A group in a window that runs on more than ``PROSE_PAST_PT`` right of the edge is prose
+    of the next text column (Inditex 2024 p9 runs to the margin). Any other group in a window
+    («Level 1», «Note 12», «Group» centred, a lone «2019») heads a table of its own."""
+    figures = [f for f in _row_figures(row, header) if not YEAR.fullmatch(f.text)]
+    units: list[set[str]] = []  # per window, the unit of each group in it (close columns share groups)
+    symbols: set[str] = set()
+    for edge in edges:
+        seen = set()
+        for group in _groups(row):
+            if group[-1].x1 < edge - COLUMN_LEFT_PT or group[0].x0 > edge + COLUMN_RIGHT_PT \
+                    or group[-1].x1 > edge + PROSE_PAST_PT:
+                continue  # outside the window, or prose running on past it
+            unit = ""
+            for word in group:
+                covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)
+                if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):
+                    continue
+                plain = word.text.strip("()[]").lower()
+                if not UNIT_WORD.fullmatch(plain):
+                    return False
+                symbols |= {ch for ch in plain if ch in CURRENCY_SYMBOLS}
+                unit += "".join(ch for ch in plain if ch not in CURRENCY_SYMBOLS)
+            if unit:
+                seen.add(unit)
+        units.append(seen)
+    return units[0] == units[1] and len(symbols) <= 1
 
 
 def _away_words(row, found: list, edges: tuple[float, float]) -> tuple[float, ...]:
     """The right edges of the words of the heading row that head a column of their own («%»,
     «Change»): in the figures zone and not part of a year's heading, whose date words («31 December»)
     are printed a space apart from the year."""
-    gap = text.JOIN_GAP_EM * row.height
     years = {id(word) for _, word in found}
-    groups: list[list] = []  # runs of words a space apart: «31 December 2024» is one heading
-    for word in row.words:
-        if groups and 0 <= word.x0 - groups[-1][-1].x1 < gap:
-            groups[-1].append(word)
-        else:
-            groups.append([word])
-    words = [word for group in groups if not any(id(w) in years for w in group) for word in group]
+    words = [word for group in _groups(row) if not any(id(w) in years for w in group) for word in group]
     return tuple(word.x1 for word in words if word.x1 > min(edges) - COLUMN_LEFT_PT)
 
 
@@ -169,9 +194,9 @@ def _column_edges(rows: list, at: int, header: ReportHeader,
     years in as many words: its latest year is the current column, the next one the comparative, and
     any other year (Diageo prints three) or word in the figures zone («%») a column away from both. The
     walk ends with no column at a row whose years repeat or share a word (a quarter beside a half-year,
-    three dates), at a row of years that are not the report's, and below the heading at a row that heads
-    a table of its own: the rows below either are that table's. With three or more years, the cited
-    column's years must name one heading alone."""
+    three dates), at a row of years that are not the report's, and below the heading at any row that
+    is not a plain data row (a table's own heading): the rows below either are that table's. With
+    three or more years, the cited column's years must name one heading alone."""
     current = {header.fiscal_year, header.period_end.year}
     comparative = {header.fiscal_year - 1, header.period_end.year - 1, header.comparative_end.year}
     between = []  # the rows walked up, from row ``at`` to the heading
@@ -191,7 +216,7 @@ def _column_edges(rows: list, at: int, header: ReportHeader,
         cited = current if column == "current" else comparative
         if len(found) > 2 and sum(year in cited for year in years) != 1:
             return None
-        if any(_heads_a_table(between_row, header, (head.x1, tail.x1)) for between_row in between):
+        if not all(_plain_data_row(between_row, header, (head.x1, tail.x1)) for between_row in between):
             return None
         edge, other = (head.x1, tail.x1) if column == "current" else (tail.x1, head.x1)
         away = _away_words(row, found, (head.x1, tail.x1))

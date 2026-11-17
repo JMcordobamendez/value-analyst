@@ -239,15 +239,24 @@ right or 30 pt left is in none; «Lease liabilities IFRS 16 12/16» loses only i
 before digits is neither a nil nor a minus. `tests/test_pdf_check0_real.py` reads the named rows of the
 extracts through `checks` and skips where they are absent.
 
-**Fix round 1 (task review).** The Opus review of Y1 found two wrong-figure passes and one smaller hole of
+**Fix rounds 1 and 2 (task review).** The Opus reviews of Y1 found wrong-figure passes and a smaller hole of
 the same class, and three rules close them:
-- **The walk up stops at a table's own heading.** H's walk used to skip every row with no years. Because of
-  that, a second table with text headings was read under the years of the table above it: «Carrying amount
-  | Fair value» passed a fair value as the 2023 figure, and «Group | Company» passed the company's figure as
-  the group's. The 25-row window had the same hole over a shorter reach. Now the walk ends with no column at
-  a row below the heading that holds no figure (a year alone counts as no figure, «2019») and has a word
-  that starts left of a heading's right edge and ends in its window. The rows that head nothing are units
-  («$ million»), dashes, percentages and prose of the next text column, which starts right of the heading.
+- **The walk up goes on only through plain data rows** (fix round 2 turned the test round, after two
+  rounds of patching the shapes a heading can take). H's walk used to skip every row without years. So a
+  second table with headings of its own was read under the years above it: «Carrying amount | Fair value»,
+  «Group | Company», «Level 1 | Level 2», «Stage 1», «Note 12», «Within 1 year», «EUR m | USD m», or a
+  heading right-aligned or centred 30 pt right of the edge. Now a row between the heading and the cited
+  row lets the walk on only if, inside each of the two column windows, every group of words a space apart
+  (`text.JOIN_GAP_EM`) is one of these:
+  - figures (a year alone is none), dashes or percentages;
+  - unit words, which must be the same unit in both windows once the currency symbol is stripped, and
+    with no two different symbols: «$ million» over «million» is the same unit (Diageo p2), «€m | $m» is
+    not;
+  - a group that runs on more than `PROSE_PAST_PT` (72 pt) right of the edge, which is prose of the next
+    text column (Inditex 2024 p9 runs to the margin).
+
+  Any other group overlapping a window ends the walk with `column_unknown`. A row with nothing in either
+  window, such as a label or a sub-heading, lets the walk on.
 - **One row, one figure.** Two different figures in the cited column's window are `label_ambiguous`, also
   when they sit in one row. The case is a Diageo-shaped row with a line item 20 pt left of the heading and a
   subtotal 34 pt right of it.
@@ -255,9 +264,14 @@ the same class, and three rules close them:
   column away. The heading row counts only words in the figures zone (ending right of 24 pt left of the
   leftmost year), and a year's date words («31 December»), a space apart from it, belong to that year.
 
-Evidence over the nine yield files: the 1,321 candidates still pass and no verdict changed. 8 of 3,305
-wrong-figure mutants still pass, all of them same-text rows. A new mutant class, «a figure from a table
-further down the page», cites every figure of every row of the cited pages under each column: 6,754
-readings. With the stop, the rows crossed between a passing reading and its heading are only units, dashes,
-percentages and prose. The stop refuses 11 readings, none of them a candidate. They are the EPS rows of
-Diageo 2026 under «cents cents cents», a unit other than the statement's, and figures inside prose.
+Evidence over the nine yield files, after round 2: the 1,321 candidates still pass and no verdict
+changed, in either round. 8 of 3,305 wrong-figure mutants still pass, all of them same-text rows. A new
+mutant class, «a figure from a table further down the page», cites every figure of every row of the cited
+pages under each column: 6,754 readings.
+- The rows crossed between a passing reading and its heading are only units, dashes, percentages and prose
+  running past the window. Round 2 lists every row, those with figures too.
+- The rule refuses 32 readings, none of them a candidate:
+  - the EPS rows of Diageo 2026 under «cents», a unit other than the statement's;
+  - figures inside prose;
+  - rows of Inditex 2019 p4 and 2024/2025 p8 sitting below a row of the headcount table printed beside them
+    («Categories Women Men», «Stores 119,507»). These are right figures refused, which the bar allows.
