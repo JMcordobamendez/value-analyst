@@ -20218,3 +20218,46 @@ old = '''    return upright and inside'''
 new = '''    return upright'''
 tests = ["tests/test_pdf_text.py"]
 note = "a word is not checked to lie in the box of its line"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''            message += ("; stop here: do not try another way to the PDF, ask Josemi for the file and import "
+                        "the one he gives you")'''
+new = '''            message += ""'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "pdf-fetch gives pdf_refused without the instruction to ask Josemi for the file"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''write_bytes(out / f"page-{page:03d}.png", pdf_text.rasterise(pdf, page))'''
+new = '''write_bytes(out / f"page-{page:03d}.png", pdf_text.rasterise(pdf, page, 110))'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "pdf-rasterise uses the DPI of pdf-pages (110)"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        if out.exists() and (not out.is_dir() or any(out.iterdir())):'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "pdf-rasterise writes into a folder that has files"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''    record = {"pdf_sha256": digest, "pages": pages, "dpi": pdf_text.RASTER_DPI}
+    write_json(out / "rasterised.json", record)'''
+new = '''    record = {"pdf_sha256": digest, "pages": pages, "dpi": pdf_text.RASTER_DPI}
+    write_json(out / "rasterised.json", {k: v for k, v in record.items() if k != "pdf_sha256"})'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the rasterised.json of the folder loses the sha256"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        write_json(path, {**record, "pages": sorted({*known, *record["pages"]})})'''
+new = '''        write_json(path, record)'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the store record replaces the pages instead of adding to them"

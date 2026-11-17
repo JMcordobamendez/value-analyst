@@ -65,6 +65,8 @@ from valor.overrides import (
     overrides_for,
     remove_override,
 )
+from valor.pdf import fetch as pdf_fetch
+from valor.pdf import text as pdf_text
 from valor.pdfcheck import PdfCheckError, check_pdf
 from valor.pdfmap import is_valor_pdf, read_page_map
 from valor.pdfpages import PAGE_DPI, PagesError, render_pages
@@ -123,10 +125,15 @@ MAX_YEARS = 100
 ERROR_CODES: dict[type[BaseException], str] = {
     ConfigError: "config", OverrideError: "override", UnsupportedQuery: "unsupported_query",
     FetchError: "fetch", NormaliseError: "normalise", StoreError: "store", ChartError: "chart",
-    RunFileError: "run_file",
+    RunFileError: "run_file", pdf_text.TextError: "pdf_unreadable",
     sqlite3.Error: "database", OSError: "io",
 }
 INTERNAL = "internal"
+# The codes of ``pdf-fetch``, ``pdf-locate`` and ``pdf-rasterise``. A ``PdfFetchError`` and a ``TextError``
+# carry their own code (the commands raise it as a ``CliError``), so only the class that has one code is
+# in ``ERROR_CODES``; this is the whole list the skill contract names.
+PDF_ERROR_CODES = ("pdf_refused", "pdf_too_large", "pdf_not_a_pdf", "pdf_offline", "pdf_unreadable",
+                   "pages_not_empty")
 
 
 def error_code(exc: BaseException) -> str:
@@ -1381,6 +1388,88 @@ def cmd_pdf_pages(config: Config | None, args: argparse.Namespace) -> None:
         raise CliError(exc.code, str(exc)) from exc
 
 
+def cmd_pdf_fetch(config: Config, args: argparse.Namespace) -> None:
+    """Put a public PDF on disk as ``<docs_dir>/pdf/<sha256>.pdf``: the only way to get one under
+    ``Bash(valor:*)``. A 403 or a 429 is final: the skill stops and asks Josemi for the file."""
+    try:
+        got = pdf_fetch.fetch_pdf(args.url, config.docs_dir / "pdf", offline=config.offline)
+    except pdf_fetch.PdfFetchError as exc:
+        message = str(exc)
+        if exc.code == "pdf_refused":
+            message += ("; stop here: do not try another way to the PDF, ask Josemi for the file and import "
+                        "the one he gives you")
+        raise CliError(exc.code, message) from exc
+    _emit({"path": str(got.path), "sha256": got.sha256, "bytes": got.bytes, "pages": got.pages,
+           "text_layer_pages": got.text_layer_pages, "url": got.url})
+
+
+def cmd_pdf_locate(config: Config, args: argparse.Namespace) -> None:
+    """The PDF pages that print a page number of the report (``text.locate``: either half of a spread)."""
+    pdf = Path(args.pdf)
+    try:
+        found = pdf_text.locate(pdf, args.printed)
+        layer = any(pdf_text.has_text_layer(pdf, p) for p in range(1, pdf_text.page_count(pdf) + 1))
+    except pdf_text.TextError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    _emit({"pdf_pages": found, "text_layer": layer, "pdf_sha256": sha256_file(pdf)})
+
+
+def _page_numbers(spec: str, count: int) -> list[int]:
+    """``5-7``, ``2,5-6``: the pages of a PDF of ``count`` pages, sorted and each once."""
+    pages: set[int] = set()
+    for part in spec.split(","):
+        match = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+        if match is None:
+            raise CliError("usage", f"--pages is a list of pages and ranges such as 5-7 or 2,5-6, "
+                                    f"not {spec!r}")
+        first = int(match[1])
+        last = int(match[2]) if match[2] else first
+        if last < first:
+            raise CliError("usage", f"--pages: the range {part.strip()} runs backwards")
+        if first < 1 or last > count:
+            raise CliError("page_out_of_range",
+                           f"--pages: {part.strip()} is outside the {count} pages of the PDF")
+        pages.update(range(first, last + 1))
+    return sorted(pages)
+
+
+def cmd_pdf_rasterise(config: Config, args: argparse.Namespace) -> None:
+    """The pages asked for as PNG files at ``RASTER_DPI``, for the skill to read the figures it cannot
+    take from the text. ``rasterised.json`` (this call's pages) goes in the folder, and the pages of every
+    call add up in ``<docs_dir>/pdf/<sha256>.rasterised.json``, which ``pdf-import`` finds by the hash."""
+    pdf, out = Path(args.pdf), Path(args.folder)
+    try:
+        pages = _page_numbers(args.pages, pdf_text.page_count(pdf))
+        digest = sha256_file(pdf)
+        if out.exists() and (not out.is_dir() or any(out.iterdir())):
+            raise CliError("pages_not_empty", f"{out} is not an empty folder: use a new one for each batch")
+        out.mkdir(parents=True, exist_ok=True)
+        files = []
+        for page in pages:  # the record goes last: a cut halfway leaves no record of pages that are not there
+            write_bytes(out / f"page-{page:03d}.png", pdf_text.rasterise(pdf, page))
+            files.append(f"page-{page:03d}.png")
+    except pdf_text.TextError as exc:
+        raise CliError(exc.code, str(exc)) from exc
+    record = {"pdf_sha256": digest, "pages": pages, "dpi": pdf_text.RASTER_DPI}
+    write_json(out / "rasterised.json", record)
+    _remember_rasterised(config.docs_dir / "pdf" / f"{digest}.rasterised.json", record)
+    _emit({**record, "files": files, "folder": str(out)})
+
+
+def _remember_rasterised(path: Path, record: dict[str, Any]) -> None:
+    """Add the pages of a batch to those the store already knows for the PDF (the skill rasterises by
+    batches). An earlier record that cannot be read is dropped: fewer pages recorded is the safe side."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with locked(path):
+        try:
+            before = json.loads(path.read_text(encoding="utf-8"))
+            known = before["pages"] if before["pdf_sha256"] == record["pdf_sha256"] else []
+            known = [p for p in known if type(p) is int]
+        except (OSError, ValueError, KeyError, TypeError):
+            known = []
+        write_json(path, {**record, "pages": sorted({*known, *record["pages"]})})
+
+
 def cmd_check_delivery(config: Config | None, args: argparse.Namespace) -> None:
     """Whether the analysis can be delivered: what each step left, read back; every gap by code."""
     note, run_path = Path(args.note), Path(args.run)
@@ -1632,6 +1721,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True, help="a new or empty folder for the images")
     s.add_argument("--dpi", type=int, default=PAGE_DPI, help=f"resolution (default {PAGE_DPI})")
     s.set_defaults(func=cmd_pdf_pages, on_files=True, no_config=True)
+    s = sub.add_parser("pdf-fetch", help="download a public PDF into the document store")
+    s.add_argument("url", help="the address of the PDF (a 403 or a 429 is final: ask Josemi for the file)")
+    s.set_defaults(func=cmd_pdf_fetch, on_files=True)
+    s = sub.add_parser("pdf-locate", help="the PDF pages that print a page number of the report")
+    s.add_argument("pdf", help="the PDF")
+    s.add_argument("printed", type=int, help="the number printed on the page")
+    s.set_defaults(func=cmd_pdf_locate, on_files=True)
+    s = sub.add_parser("pdf-rasterise", help="pages of a PDF as PNG files, for reading what text cannot give")
+    s.add_argument("pdf", help="the PDF")
+    s.add_argument("--pages", required=True, help="PDF pages, such as 5-7 or 2,5-6")
+    s.add_argument("folder", help="a new or empty folder for the images")
+    s.set_defaults(func=cmd_pdf_rasterise, on_files=True)
     s = sub.add_parser("check-delivery", help="whether the analysis can be delivered: every step, read back")
     s.add_argument("note", help="the final note")
     s.add_argument("run", help="the run file written by `report-tables --run`")
