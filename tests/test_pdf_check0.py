@@ -15,6 +15,7 @@ from pdf_support import (
     acme_pages,
     make_pdf,
     trap_pdf,
+    unicode_font,
 )
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -329,8 +330,11 @@ def test_a_three_year_table_of_a_january_close_leaves_the_column_unknown(tmp_pat
                 [("Revenue", ["1,200", "1,150", "1,100"])])
     ov = dict(period_start="2024-02-01", period_end="2025-01-31",
               comparative={"period_start": "2023-02-01", "period_end": "2024-01-31"})
-    verdict = on_drawn(tmp_path, pdf, "Revenue", "1,150", column="comparative", **ov)
-    assert verdict.why == "text_lookup:column_unknown"
+    # «2024» is a year of the current period and of the comparative one: with three columns, each of the
+    # two cited columns has two headings that could be it, so neither is read
+    for cell, column in (("1,150", "comparative"), ("1,200", "current")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cell, column=column, **ov)
+        assert verdict.why == "text_lookup:column_unknown", cell
 
 
 @pytest.mark.parametrize("row, label, cited", [
@@ -542,12 +546,19 @@ def test_one_word_holding_both_years_gives_no_column(tmp_path):
     assert verdict.why == "text_lookup:column_unknown"
 
 
-def test_a_third_year_that_is_not_the_reports_still_makes_the_heading_ambiguous(tmp_path):
+@pytest.mark.parametrize("cell, column, why", [
+    ("12", "current", None), ("11", "comparative", None),
+    # the oldest column is away from both: 22 pt right of the comparative heading, but on its own
+    ("10", "comparative", "text_lookup:value_in_other_column"),
+    ("10", "current", "text_lookup:value_in_other_column"),
+    ("11", "current", "text_lookup:value_in_other_column"),
+    ("12", "comparative", "text_lookup:value_in_other_column"),
+])
+def test_a_third_year_that_is_not_the_reports_is_a_column_away_from_both(tmp_path, cell, column, why):
     pdf = drawn(tmp_path, "Consolidated income statement", ["2024", "2023", "2022"], (400, 422, 444),
                 [("Revenue", ["12", "11", "10"])], size=7)
-    for cell, column in (("10", "comparative"), ("11", "comparative"), ("12", "current")):
-        verdict = on_drawn(tmp_path, pdf, "Revenue", cell, column=column)
-        assert verdict.why == "text_lookup:column_unknown", cell
+    verdict = on_drawn(tmp_path, pdf, "Revenue", cell, column=column)
+    assert (verdict.ok, verdict.why) == (why is None, why)
 
 
 def _with_note_column(tmp_path, at, cell="3"):
@@ -570,11 +581,14 @@ def test_a_figure_a_little_left_of_the_edge_is_still_in_the_column(tmp_path):
     assert on_drawn(tmp_path, render(tmp_path, items), "Revenue", "12").ok
 
 
-@pytest.mark.parametrize("filler, why", [(23, None), (24, "text_lookup:column_unknown")])
-def test_the_year_heading_is_looked_for_25_rows_up(tmp_path, filler, why):
+@pytest.mark.parametrize("filler", [23, 24, 40])
+def test_the_year_heading_is_looked_for_anywhere_above_on_the_page(tmp_path, filler):
+    # a full statement page puts its heading 26 to 47 rows above its last lines (Inditex, Nestle)
     rows = tuple((f"Line {i}", i, i) for i in range(1, filler + 1)) + (("Revenue", 1200, 1150),)
     pdf = make_pdf(tmp_path / "f.pdf", [Page("Consolidated income statement", rows, years=(2024, 2023))])
-    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").why == why
+    verdict = on_drawn(tmp_path, pdf, "Revenue", "1,200")
+    assert (verdict.ok, verdict.why) == (True, None), verdict
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,150").why == "text_lookup:value_in_other_column"
 
 
 def test_a_figure_halfway_between_two_columns_belongs_to_neither(tmp_path):
@@ -602,3 +616,149 @@ def test_a_repeated_label_under_a_heading_of_unreadable_columns_is_ambiguous(tmp
     for cited in ("1,200", "700"):
         verdict = on_drawn(tmp_path, pdf, "Revenue", cited, **ov)
         assert verdict.why == "text_lookup:label_ambiguous", cited
+
+
+# ---------------------------------------------------------------------------- Task Y1: real layouts
+
+
+def placed(tmp_path, heads, rows, title="Consolidated income statement", font=None):
+    """A page with ``heads`` as (x, text) right-aligned over the columns and ``rows`` of
+    (label, ((x, text), ...)), each cell right-aligned at its own x and drawn in ``font``."""
+    items = [_Item(50, 800, title, 12, "l", True), _Item(50, 752, NOTE, 8, "l")]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in heads]
+    for n, (label, cells) in enumerate(rows):
+        y = 725 - 16 * n
+        items.append(_Item(50, y, label, 10, "l"))
+        items += [_Item(x, y, c, 10, "r", font=font) for x, c in cells]
+    return render(tmp_path, items)
+
+
+FILLER = tuple((f"Line {i}", i, i) for i in range(1, 31))
+
+
+@pytest.mark.parametrize("cited", ["1,200", "700"])
+def test_a_second_table_lower_on_the_page_with_the_same_label_makes_it_ambiguous(tmp_path, cited):
+    # H's twin: with no heading of its own, the second table is read under the first one's, and the label
+    # then has two rows with two figures in the cited column; neither may pass as the other's, so both are
+    # refused as ambiguous (the way out is the reader naming the section, not a guess)
+    rows = (("Revenue", 1200, 1150),) + FILLER + (("Revenue", 700, 650),)
+    pdf = make_pdf(tmp_path / "t.pdf", [Page("Consolidated income statement", rows, years=(2024, 2023))])
+    verdict = on_drawn(tmp_path, pdf, "Revenue", cited)
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:label_ambiguous")
+
+
+@pytest.mark.parametrize("years", [("2019", "2018"), ("2019 2018", "2017")])
+def test_a_table_headed_by_other_years_is_not_read_under_the_report_heading_above(tmp_path, years):
+    # the rows under a heading of other years belong to that table: the walk up ends there, it never
+    # reaches the report's own heading above and reads a 2019 figure as the 2024 one
+    rows = (("Other income", 30, 20), ("Earlier years", *years), ("Revenue", 900, 850))
+    pdf = make_pdf(tmp_path / "o.pdf", [Page("Consolidated notes", rows, years=(2024, 2023))])
+    for cited, column in (("900", "current"), ("850", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert (verdict.ok, verdict.why) == (False, "text_lookup:column_unknown"), cited
+    assert on_drawn(tmp_path, pdf, "Other income", "30").ok
+
+
+def test_a_heading_repeating_a_year_far_above_still_ends_the_walk(tmp_path):
+    items = [_Item(50, 800, "Consolidated income statement", 12, "l", True)]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in ((430, "2024"), (530, "2023"))]
+    items += [_Item(x, 745, h, 10, "r", True) for x, h in ((430, "2024"), (530, "2024"))]
+    items += [_Item(50, 725 - 16 * n, f"Line {n}", 10, "l") for n in range(1, 31)]
+    items += [_Item(50, 205, "Revenue", 10, "l"), _Item(430, 205, "1,200", 10, "r"),
+              _Item(530, 205, "1,150", 10, "r"), _Item(50, 100, NOTE, 8, "l")]
+    verdict = on_drawn(tmp_path, render(tmp_path, items), "Revenue", "1,200")
+    assert verdict.why == "text_lookup:column_unknown"
+
+
+DIAGEO_HEADS = ((482, "30 June 2026"), (532, "30 June 2025"), (582, "30 June 2024"))
+JUNE = dict(period_start="2025-07-01", period_end="2026-06-30",
+            comparative={"period_start": "2024-07-01", "period_end": "2025-06-30"})
+
+
+@pytest.mark.parametrize("cell, column, why", [
+    ("9,100", "current", None), ("9,500", "comparative", None),
+    ("9,800", "comparative", "text_lookup:value_in_other_column"),
+    ("9,800", "current", "text_lookup:value_in_other_column"),
+    ("9,100", "comparative", "text_lookup:value_in_other_column"),
+    ("9,500", "current", "text_lookup:value_in_other_column"),
+])
+def test_three_year_columns_read_the_latest_two_and_keep_the_oldest_away(tmp_path, cell, column, why):
+    # Diageo prints three years: the latest is the current column, the next the comparative
+    rows = (("Net sales", ((432, "2"), (482, "9,100"), (532, "9,500"), (582, "9,800"))),)
+    pdf = placed(tmp_path, DIAGEO_HEADS, rows)
+    verdict = on_drawn(tmp_path, pdf, "Net sales", cell, column=column, fiscal=2026, **JUNE)
+    assert (verdict.ok, verdict.why) == (why is None, why), verdict
+
+
+@pytest.mark.parametrize("cell, column, why", [
+    ("9,100", "current", None), ("9,500", "comparative", None),
+    ("9,800", "comparative", "text_lookup:value_in_other_column"),
+    ("9,800", "current", "text_lookup:value_in_other_column"),
+])
+def test_the_latest_year_is_the_current_column_wherever_it_is_printed(tmp_path, cell, column, why):
+    heads = ((482, "30 June 2024"), (532, "30 June 2025"), (582, "30 June 2026"))  # oldest first
+    rows = (("Net sales", ((482, "9,800"), (532, "9,500"), (582, "9,100"))),)
+    verdict = on_drawn(tmp_path, placed(tmp_path, heads, rows), "Net sales", cell, column=column,
+                       fiscal=2026, **JUNE)
+    assert (verdict.ok, verdict.why) == (why is None, why), verdict
+
+
+@pytest.mark.parametrize("at, column, why", [
+    (463, "current", None), (563, "comparative", None),  # 33 pt right: a subtotal's sub-column (Diageo)
+    (464, "current", None),  # 34 pt
+    (470, "current", "text_lookup:value_in_other_column"),  # 40 pt right is no longer the column
+    (400, "current", "text_lookup:value_in_other_column"),  # 30 pt left is not either
+])
+def test_a_subtotal_ending_right_of_its_heading_is_in_the_column(tmp_path, at, column, why):
+    other = 530 if column == "current" else 430
+    rows = (("Gross profit", ((at, "1,234"), (other, "999"))),)
+    pdf = placed(tmp_path, ((430, "2024"), (530, "2023")), rows)
+    verdict = on_drawn(tmp_path, pdf, "Gross profit", "1,234", column=column)
+    assert (verdict.ok, verdict.why) == (why is None, why), verdict
+
+
+def test_a_figure_36_pt_right_but_nearer_the_next_heading_is_in_that_column(tmp_path):
+    # B's twin: the wider right side never beats the nearest heading (36 pt from one, 22 from the other)
+    rows = (("Gross profit", ((466, "1,234"),)),)
+    pdf = placed(tmp_path, ((430, "2024"), (488, "2023")), rows)
+    verdict = on_drawn(tmp_path, pdf, "Gross profit", "1,234")
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:value_in_other_column")
+    assert on_drawn(tmp_path, pdf, "Gross profit", "1,234", column="comparative").ok
+
+
+def test_a_note_reference_with_a_slash_is_not_part_of_the_label(tmp_path):
+    rows = (("Cash and cash equivalents 12/16", 5556, 4816), ("Trade and other receivables 7/12", 11, 10))
+    pdf = make_pdf(tmp_path / "s.pdf", [Page("Consolidated balance sheet", rows, years=(2024, 2023))])
+    assert on_drawn(tmp_path, pdf, "Cash and cash equivalents", "5,556", statement="balance").ok
+    assert on_drawn(tmp_path, pdf, "Trade and other receivables", "11", statement="balance").ok
+
+
+@pytest.mark.parametrize("cited, ok", [
+    ("Lease liabilities IFRS 16", True),  # the note reference goes, the standard's number stays
+    ("Lease liabilities IFRS", False),
+    ("Lease liabilities", False),
+])
+def test_a_label_whose_last_word_is_a_number_keeps_it_when_its_note_reference_goes(tmp_path, cited, ok):
+    # F's twin: only the trailing group of note numbers is stripped, «16» of «IFRS 16» is the label's
+    rows = (("Lease liabilities IFRS 16 12/16", 120, 100),)
+    pdf = make_pdf(tmp_path / "i.pdf", [Page("Consolidated balance sheet", rows, years=(2024, 2023))])
+    verdict = on_drawn(tmp_path, pdf, cited, "120", statement="balance")
+    assert (verdict.ok, verdict.why) == (ok, None if ok else "text_lookup:label_not_on_page")
+
+
+def test_a_non_breaking_hyphen_is_a_nil_dash_after_the_label(tmp_path):
+    # Inditex 2018 prints its nil cells as U+2011
+    rows = (("Payments relating to acquisitions of treasury shares", ((430, "\u2011"), (530, "(12)"))),)
+    pdf = placed(tmp_path, ((430, "2024"), (530, "2023")), rows, font=unicode_font())
+    verdict = on_drawn(tmp_path, pdf, "Payments relating to acquisitions of treasury shares", "(12)",
+                       column="comparative", statement="cash_flow")
+    assert verdict.ok, verdict
+
+
+def test_a_non_breaking_hyphen_before_digits_is_not_a_nil_dash(tmp_path):
+    # U+2011's twin: a dash is a whole cell (printed.py's rule), so U+2011 before digits is no nil dash;
+    # the row is not one of «Other items» with a nil, and it is refused rather than read
+    rows = (("Other items", ((430, "\u201112"), (530, "(10)"))),)
+    pdf = placed(tmp_path, ((430, "2024"), (530, "2023")), rows, font=unicode_font())
+    verdict = on_drawn(tmp_path, pdf, "Other items", "(10)", column="comparative")
+    assert (verdict.ok, verdict.why) == (False, "text_lookup:label_not_on_page")

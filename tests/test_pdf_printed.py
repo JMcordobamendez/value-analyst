@@ -37,12 +37,21 @@ def test_the_same_text_reads_differently_under_the_two_formats():
     assert parse("1.234", decimal=".", thousands=",", negative="minus") == Decimal("1.234")
 
 
-@pytest.mark.parametrize("text", ["—", "–", "-", "n/a", "N/A", "", "  "])
+@pytest.mark.parametrize("text", ["—", "–", "-", "n/a", "N/A", "", "  ", "\u2011"])  # U+2011: Inditex 2018
 def test_a_dash_is_no_figure_never_a_zero(text):
     with pytest.raises(PrintedError) as raised:
         parse(text, decimal=".", thousands=",", negative="minus")
     assert raised.value.code == "printed_dash"
     assert raised.value.text == text
+
+
+@pytest.mark.parametrize("negative", ["minus", "parentheses"])
+def test_a_non_breaking_hyphen_before_digits_is_neither_a_dash_nor_a_minus(negative):
+    # a dash is the whole cell: U+2011 followed by digits is not a nil, and it is no declared minus either,
+    # so it is refused, never read as -12 or as a dash
+    with pytest.raises(PrintedError) as raised:
+        parse("\u201112", decimal=".", thousands=",", negative=negative)
+    assert raised.value.code == "printed_unparseable"
 
 
 def test_a_separator_the_report_does_not_declare_is_refused():

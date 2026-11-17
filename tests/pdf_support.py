@@ -17,7 +17,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.lib.pagesizes import A4
+from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 PAGE_W, PAGE_H = A4
@@ -80,6 +82,17 @@ class _Item:
     size: float
     align: str  # "l", "r" or "c"
     bold: bool = False
+    font: str | None = None  # a registered font name; Helvetica when None
+
+
+def unicode_font() -> str:
+    """The name of a TrueType font with the glyphs Helvetica has not (Inditex's U+2011 nil dash), which
+    Helvetica would draw as another letter. DejaVu Sans ships with the package for the output PDF."""
+    name = "DejaVuSans"
+    if name not in pdfmetrics.getRegisteredFontNames():
+        path = Path(__file__).resolve().parent.parent / "src" / "valor" / "data" / "fonts" / "DejaVuSans.ttf"
+        pdfmetrics.registerFont(TTFont(name, str(path)))
+    return name
 
 
 def _cell(value, fmt: NumberFormat) -> str:
@@ -116,7 +129,7 @@ def _layout(page: Page, rows, fmt: NumberFormat) -> list[_Item]:
 
 def _draw_text(c: canvas.Canvas, items: list[_Item], *, invisible: bool) -> None:
     for item in items:
-        font = "Helvetica-Bold" if item.bold else "Helvetica"
+        font = item.font or ("Helvetica-Bold" if item.bold else "Helvetica")
         width = stringWidth(item.text, font, item.size)
         x = {"l": item.x, "r": item.x - width, "c": item.x - width / 2}[item.align]
         text = c.beginText()

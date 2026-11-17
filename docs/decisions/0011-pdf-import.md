@@ -200,3 +200,41 @@ Two things were seen and left as they are:
   reaches the conflict through the commands.
 - A single line read in thousands fails check 1. Check 4 never sees it, because it runs only on readings
   that passed check 1. Check 4 catches a whole report read in thousands, whose tables still add up.
+
+## Column finding on real layouts (yield measurement)
+
+The yield measurement read the real Inditex, Nestlé and Diageo extracts (1,761 candidates). The diagnosis
+found no reader error among the text-lookup refusals: check 0 refused right readings in layouts it did not
+know. Task Y1 makes five of the seven fixes it proposed (spreads and three-column notes pages are Task Y2).
+All are in `checks.py`, plus one line in `printed.py`:
+
+- **H. The year heading is looked for anywhere above the row on its page**, nearest first (it was 25 rows;
+  full statement pages put it 26 to 47 rows up). The walk still ends with no column at a row whose years
+  repeat or share a word, at a row of three or more years that is not the report's, and now also at a row of
+  two years that are not the report's: that row heads another table, and the rows below it are that table's.
+  The new stop costs nothing on the extracts (one footnote row in all the cited pages).
+- **C. Three or more year columns** (Diageo: `2026 | 2025 | 2024`). The latest year is the current column
+  and the next one the comparative; every other heading is a column away from both, and a figure nearest
+  to it is `value_in_other_column`. With three or more years, the cited column's accepted years must name
+  one heading alone: a January close printing `31/01/2025 | 31/01/2024 | 2023` gives no column.
+- **B. The column is -24 to +36 pt around the heading's right edge** (it was ±24): Diageo's subtotals end
+  30 to 33 pt right of their heading. A figure nearer to any other heading is never in the cited column.
+- **F. A note reference with a slash** (`Cash and cash equivalents 12/16`) is not part of the label.
+- **U+2011, the non-breaking hyphen**, is a nil dash in both `checks.DASHES` and `printed._DASHES`
+  (Inditex 2018 and 2019 print every nil cell with it, and never a U+2011 before digits). It is not added to
+  the minus signs: a dash is a whole cell, and U+2011 before digits stays unparseable.
+
+Evidence, checks 0b and 0 over every candidate of the nine yield files: 960 passed before, 1,321 after
+(the diagnosis prototype with the same fixes, U+2011 apart: 1,314). No reading that passed is refused now.
+Wrong-figure mutants of every passing reading (each other figure of its row cited in the same column, and
+the same figure cited in the other column): 2 of 2,382 passed before and 8 of 3,305 after, and all of them
+are rows that print the same text in both columns, not wrong figures.
+
+The twins that pin the bar, each with a `p6-y1` mutation row: a second table with the same label lower on
+the page makes the label ambiguous; a table headed by other years is not read under the report's heading;
+a heading repeating a year far above still ends the walk; the oldest of three columns is away whether the
+figure is cited as current or comparative, and the latest year is the current column wherever it is
+printed; a figure 36 pt right of its heading but nearer the next one is in the next column, and one 40 pt
+right or 30 pt left is in none; «Lease liabilities IFRS 16 12/16» loses only its note reference; U+2011
+before digits is neither a nil nor a minus. `tests/test_pdf_check0_real.py` reads the named rows of the
+extracts through `checks` and skips where they are absent.

@@ -27,8 +27,10 @@ if TYPE_CHECKING:  # identities imports Verdict from here, so it is imported whe
     from valor.pdf.identities import Reading
 
 HEADING_ROWS = 12  # the heading of a page: its first rows of text
-HEADER_SEARCH_ROWS = 25  # how far above a row its year header may sit
-COLUMN_TOLERANCE_PT = 24  # a figure is in a column when it ends this close to the heading's right edge
+# a figure is in a column when it ends at most this far left of the heading's right edge, or this far right
+# of it: a subtotal's sub-column ends 30 to 33 pt right of its heading (Diageo)
+COLUMN_LEFT_PT = 24
+COLUMN_RIGHT_PT = 36
 YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
 
 
@@ -61,7 +63,7 @@ def _markers(language: str) -> tuple[list[re.Pattern], list[re.Pattern]]:
     return consolidated, single
 
 
-NOTE_REF = re.compile(r"\s+\(?(?:note\s+)?\d{1,2}[a-z]?(?:\s*[,\-\u2013]\s*\d{1,2}[a-z]?)*\)?$")
+NOTE_REF = re.compile(r"\s+\(?(?:note\s+)?\d{1,2}[a-z]?(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*\)?$")
 
 
 def _heading(rows: list, header: ReportHeader) -> str | None:
@@ -120,29 +122,38 @@ def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 
 
-def _column_edges(rows: list, at: int, header: ReportHeader) -> dict[str, float] | None:
-    """The right edges of the two year headings above row ``at``. The nearest row with two years in
-    two different words is the heading; a row whose years are more than two, or repeated, is
-    ambiguous (a quarter beside a half-year, three dates) and gives no column at all."""
+def _column_edges(rows: list, at: int, header: ReportHeader,
+                  column: str) -> tuple[float, tuple[float, ...]] | None:
+    """The right edge of the cited column's year heading above row ``at``, and those of the other year
+    headings of that row. The heading is the nearest row above, anywhere on the page, with two or more
+    years in as many words: its latest year is the current column, the next one the comparative, and
+    any other year a column away from both (Diageo prints three years). The walk ends with no column at
+    a row whose years repeat or share a word (a quarter beside a half-year, three dates), and at a row
+    of years that are not the report's: it heads another table, and the rows below it are that table's.
+    With three or more years, the cited column's years must name one heading alone."""
     current = {header.fiscal_year, header.period_end.year}
     comparative = {header.fiscal_year - 1, header.period_end.year - 1, header.comparative_end.year}
-    for row in reversed(rows[max(0, at - HEADER_SEARCH_ROWS):at]):
+    for row in reversed(rows[:at]):
         # every year of the heading counts, accepted or not: a third year is a third column
         found = [(year, word) for word in row.words for year in _years(word.text)]
         if len(found) < 2:
             continue
-        if len(found) > 2:
+        years = [year for year, _ in found]
+        if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):
             return None
-        (first, one), (second, two) = found
-        if first == second or one is two:
+        order = sorted(found, key=lambda pair: -pair[0])
+        (late, head), (early, tail) = order[0], order[1]
+        if not (late in current and early in comparative):
             return None
-        (late, head), (early, tail) = sorted(found, key=lambda pair: -pair[0])
-        if late in current and early in comparative:
-            return {"current": head.x1, "comparative": tail.x1}
+        cited = current if column == "current" else comparative
+        if len(found) > 2 and sum(year in cited for year in years) != 1:
+            return None
+        edge, other = (head.x1, tail.x1) if column == "current" else (tail.x1, head.x1)
+        return edge, (other, *(word.x1 for _, word in order[2:]))
     return None
 
 
-DASHES = {"\u2014", "\u2013", "-", "\u2212"}
+DASHES = {"\u2014", "\u2013", "-", "\u2212", "\u2011"}  # U+2011, the non-breaking hyphen: Inditex 2018
 
 
 def _label_of(row, header: ReportHeader) -> str:
@@ -202,19 +213,19 @@ def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
     if not indices:
         return refuse("label_not_on_page", label=candidate.label)
     want = printed.normalise(candidate.printed, thousands=header.thousands)
-    other_column = "comparative" if candidate.column == "current" else "current"
     in_column: list[tuple[int, object]] = []  # (row, figure) in the cited column
     elsewhere: list[tuple[int, object]] = []  # a figure of the row in no cited column
     unknown = None
     for i in indices:
-        edges = _column_edges(rows, i, header)
+        edges = _column_edges(rows, i, header, candidate.column)
         if edges is None:
             unknown = unknown or rows[i].text
             continue
-        edge, away = edges[candidate.column], edges[other_column]
+        edge, others = edges
         for figure in _row_figures(rows[i], header):
-            near = abs(figure.x1 - edge)
-            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):
+            offset = figure.x1 - edge
+            nearest = all(abs(offset) < abs(figure.x1 - x) for x in others)  # never another heading's
+            if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT and nearest:
                 in_column.append((i, figure))
             else:
                 elsewhere.append((i, figure))
