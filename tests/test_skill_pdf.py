@@ -1,0 +1,292 @@
+"""The skill learns to import a report from a PDF (Plan 6, Task 16): the guide `references/pdf.md`, the two
+steps of SKILL.md that link it, and what the contract says of the commands it runs. Every rule of the guide is
+read back from the text, so a guide that stops saying one fails here."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+import test_pdf_cli as cli
+from test_pdf_cli_pages import ROWS
+from test_skill_contract import CONTRACT, SKILL, SOURCE, mentions, parsers, path_in, skill_files, spans
+
+from valor.pdf import assemble
+from valor.pdf import importer as pdf_importer
+
+GUIDE_PATH = SKILL / "references" / "pdf.md"
+GUIDE = GUIDE_PATH.read_text(encoding="utf-8") if GUIDE_PATH.exists() else ""
+PROSE = " ".join(GUIDE.split())
+SKILL_MD = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+PDF_COMMANDS = ("pdf-fetch", "pdf-locate", "pdf-rasterise", "pdf-import", "pdf-recheck")
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def sentences(text: str) -> list[str]:
+    return re.split(r"(?<=[.:;])\s+(?=[-A-Z`\"(])", text)
+
+
+def with_word(word: str) -> list[str]:
+    """The sentences of the guide that hold ``word`` as a word (``derived`` is not ``candidates_derived``)."""
+    return [s for s in sentences(PROSE) if re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", s)]
+
+
+def item(code: str) -> str:
+    """The list item of the guide that opens with the code: its lines, up to the next item or paragraph."""
+    found = re.search(rf"^- `{code}`.*?(?=^- |\n\n|\Z)", GUIDE, re.M | re.S)
+    assert found, code
+    return " ".join(found[0].split())
+
+
+def test_the_guide_exists_and_the_skill_lists_it():
+    assert GUIDE_PATH.is_file()
+    assert GUIDE_PATH in skill_files()
+
+
+def test_every_pdf_command_of_the_skill_files_is_in_the_contract_and_in_the_parser():
+    real = parsers()
+    seen = {c for w, c, _ in mentions() if c.startswith("pdf-")}
+    assert set(PDF_COMMANDS) <= {c for w, c, _ in mentions() if w == "pdf.md"}
+    for where, command, options in mentions():
+        if command.startswith("pdf-"):
+            assert command in CONTRACT["commands"] and command in real, (where, command)
+            assert options <= real[command], (where, command, options - real[command])
+    assert set(PDF_COMMANDS) <= seen
+    for command in PDF_COMMANDS:  # the contract has a reads list and the codes the guide branches on
+        assert command in CONTRACT["commands"] and CONTRACT["commands"][command]["errors"]
+    assert "--no-esef" in real["pdf-import"] and "--pages" in real["pdf-rasterise"]
+
+
+def command_lines(text: str) -> list[str]:
+    """Every code span or indented code line of the guide that runs a ``valor`` command."""
+    return [s for _, s in spans(text) if re.search(r"(?:^|\s)valor [a-z]", s)]
+
+
+def test_no_command_of_the_pdf_guide_has_a_heredoc_an_assignment_in_front_or_4000_characters():
+    """Decision 0009: the headless session's permission rule covers a command that starts with ``valor``, with
+    no heredoc and no ``VAR=`` before it, of fewer than 4,000 characters."""
+    found = command_lines(GUIDE)
+    assert len(found) >= 8
+    for line in found:
+        assert line.startswith("valor "), line  # nothing in front: no assignment, no `cd`, no pipe
+        assert "<<" not in line and "\n" not in line, line
+        assert not re.match(r"\s*[A-Za-z_]\w*=", line), line
+        assert len(line) < 4000, len(line)
+    assert re.search(r"(?i)never[^.]*heredoc", PROSE) and "4,000" in PROSE
+    # a command in front of which something stands is no span at all: look at every line and every span
+    assert not re.search(r"[A-Za-z_]\w*=\S*\s+valor [a-z]", GUIDE)
+    assert [line for line in GUIDE.splitlines() if line.startswith("    ") and "valor " in line
+            and not line.strip().startswith("valor ")] == []
+
+
+def test_the_guide_tells_claude_to_read_only_the_page_images_never_the_pdf_itself():
+    assert "pdf-rasterise" in PROSE and "page-NNN.png" in PROSE
+    assert "Read only the PNG files" in PROSE
+    assert not re.search(r"(?i)\b(read|reads|reading|leer)\s+(the|a|el)\s+pdf\b", GUIDE)
+    assert not re.search(r"(?i)\bopen(s|ing)?\s+(the|a)\s+pdf\b", GUIDE)
+    assert re.search(r"(?i)never[^.]*(open|read)[^.]*\.pdf", PROSE)
+
+
+def test_the_guide_gets_the_pdf_with_pdf_fetch_and_stops_to_ask_josemi_on_pdf_refused():
+    assert "valor pdf-fetch <url>" in PROSE
+    refused = with_word("pdf_refused")
+    assert refused and all("stop" in s.lower() and "Josemi" in s for s in refused[:1])
+    sentence = refused[0]
+    assert "file" in sentence and not re.search(r"(?i)\b(retry|try again|another route)\b", sentence)
+    assert re.search(r"(?i)never[^.]*(work|get)[^.]*round", PROSE)  # a 403 is final
+    # he is also asked when the investor-relations site has no such PDF: there is no other source
+    assert re.search(r"(?i)investor[- ]relations", PROSE) and re.search(r"no other source", PROSE)
+
+
+def test_the_guide_asks_for_one_candidates_file_per_report_and_never_one_per_statement():
+    assert "one candidates file per report" in PROSE
+    assert not re.search(r"(?i)\b(one|a|each|every)\s+(candidates\s+)?file\s+(per|for\s+each)\s+"
+                         r"(statement|table|page|state)", PROSE.replace("never one per statement", ""))
+    assert re.search(r"(?i)importing a report again replaces its candidates", PROSE)
+    assert re.search(r"(?i)never[^.]*(split|one per statement)", PROSE)
+    assert "Write" in PROSE and re.search(r"(?i)\bWrite tool\b", PROSE)  # no echo, no heredoc
+
+
+def test_the_guide_tells_claude_to_declare_net_change_includes_fx_from_the_cash_flow_page():
+    found = [" ".join(p.split()) for p in GUIDE.split("\n\n")
+             if p.startswith("**How the cash flow states the net change**")]
+    assert len(found) == 1, "the guide has no paragraph on how the cash flow states the net change"
+    paragraph = found[0]
+    assert "net_change_includes_fx" in paragraph
+    assert "true" in paragraph and "false" in paragraph and "cash flow" in paragraph
+    # no row for the effect of exchange rates: `true` (the two forms agree and `false` would need a row)
+    assert re.search(r"has no row for the effect of exchange rates, declare `true`", PROSE)
+    assert re.search(r"(?i)fx_effect", PROSE) and re.search(r"(?i)cash roll-forward", PROSE)
+
+
+def quarantine_codes() -> set[str]:
+    """The codes a reading can be quarantined with, read from the code: the order the failures of a figure
+    are named by, the unmapped label of ``assemble`` and the page the importer refuses."""
+    importer_text = (ROOT / "src/valor/pdf/importer.py").read_text(encoding="utf-8")
+    assemble_text = (ROOT / "src/valor/pdf/assemble.py").read_text(encoding="utf-8")
+    return (set(assemble.PRECEDENCE) | set(re.findall(r'\brefuse\(\s*"([a-z_]+)"', assemble_text))
+            | set(re.findall(r'= \("([a-z_]+)", wrong\[', importer_text)))
+
+
+def test_the_guide_names_every_quarantine_code_the_engine_can_give():
+    codes = quarantine_codes()
+    assert {"label_not_mapped", "page", "sign", "table_shape", "no_check"} <= codes  # the plan lacks two
+    items = set(re.findall(r"^- `([a-z_]+)`", GUIDE, re.M))
+    assert codes <= items, sorted(codes - items)
+    assert codes == set(CONTRACT["findings"]["pdf-import"]["codes"])
+    for code in codes:  # an item each, and it says what to do next
+        assert len(item(code)) > 100 and GUIDE.count(f"\n- `{code}`") == 1, code
+    assert len(items & codes) == len(codes)
+
+
+def test_what_the_guide_does_with_the_codes_that_have_a_rule_of_their_own():
+    line = item
+    assert "override" in line("label_not_mapped")
+    assert "label_ambiguous" in PROSE and re.search(r"label_ambiguous[^.]*(gap|refus)", PROSE)
+    assert re.search(r"never[^.]*(fix|change|adjust)[^.]*(value|figure)", line("text_lookup"), re.I)
+    assert "consolidated" in line("not_consolidated") and "page" in line("not_consolidated")
+    assert "no text layer" in PROSE and "no lo sé" in PROSE  # a scanned statement page
+
+
+def test_the_guide_never_asks_for_a_derived_row_or_a_dash_as_zero():
+    derived = with_word("derived")
+    assert derived and all(re.search(r"(?i)\b(never|not|no)\b", s) for s in derived)
+    assert not re.search(r"derived\W{1,3}true", re.sub(r"(?i)never `derived: true`", "", PROSE))
+    every = sentences(PROSE)
+    # a sentence about a dash, and the one after it
+    dash = [" ".join(every[i:i + 2]) for i, s in enumerate(every) if "dash" in s]
+    assert dash and any("omit" in s for s in dash)
+    assert any(re.search(r"(?i)never[^.]*(as|a) zero", s) for s in dash)
+    # the rule of the candidates list itself: omit the candidate, never send a zero
+    rule = re.search(r"^- A dash or an empty cell.*?(?=^- |\n\n|\Z)", GUIDE, re.M | re.S)
+    assert rule, "the candidates list has no rule for a dash"
+    assert "omit that candidate" in " ".join(rule.group().split())
+    assert re.search(r"(?i)never send it as zero", " ".join(rule.group().split()))
+    assert not re.search(r"(?i)(send|write|give|enter)[^.]*dash[^.]*as (a )?(`?0`?|zero)",
+                         " ".join(s for s in dash if "never" not in s))
+
+
+def test_the_old_sentence_that_pdf_import_is_a_later_plan_is_gone():
+    assert "a later plan" not in SKILL_MD and "later plan" not in PROSE
+    assert "can only come in by PDF import, a later plan" not in SKILL_MD
+    assert "importing them as PDF is a later plan" not in SKILL_MD
+
+
+def test_skill_md_links_the_guide_from_step_1_and_step_3():
+    step_1 = SKILL_MD.split("1. **Resolve the company.**")[1].split("2. **Fetch twelve years.**")[0]
+    step_3 = SKILL_MD.split("3. **Resolve the gaps.**")[1].split("4. **Classify (Lynch).**")[0]
+    assert "references/pdf.md" in step_1 and "references/pdf.md" in step_3
+    assert "total` 0" in step_1 and "not_indexed" in step_1
+    assert "pdf.label_not_mapped" in step_3 and "pdf.quarantine" in step_3
+
+
+def test_the_guide_orders_the_reports_and_asks_nothing_of_a_company_xbrl_already_gives():
+    assert re.search(r"(?i)most recent (annual )?report first", PROSE)
+    assert re.search(r"(?i)one (annual )?report per year", PROSE)
+    assert re.search(r"(?i)interim reports?[^.]*latest[^.]*same period of the year before", PROSE)
+    assert "carve_out" in PROSE and re.search(r"(?i)prospectus[^.]*years[^.]*not in an annual report", PROSE)
+    assert "note_only" in PROSE and re.search(r"(?i)never[^.]*complete[^.]*XBRL|XBRL[^.]*complete", PROSE)
+    assert "esef_not_fetched" in PROSE and re.search(r"(?i)is fetched before", PROSE)
+    assert "--no-esef" in PROSE and "not_indexed" in PROSE
+
+
+def test_the_identity_fields_and_the_file_come_from_a_page_never_from_memory():
+    assert re.search(r"(?i)never from memory", PROSE)
+    assert re.search(r"(?i)published[^.]*(board|auditor)", PROSE) and "ISIN" in PROSE
+    assert re.search(r"(?i)absolute path", PROSE) and "pdf_unreadable" in PROSE
+    assert re.search(r"(?i)ask Josemi", PROSE)
+
+
+def test_the_guide_leaves_out_what_the_engine_cannot_take_and_what_is_not_a_figure():
+    assert re.search(r"(?i)cents|hundredths", PROSE) and re.search(r"(?i)cents[^.]*omit", PROSE)
+    assert re.search(r"(?i)never convert", PROSE)
+    assert re.search(r"(?i)(unlabelled|no label)[^.]*subtotal[^.]*never a candidate|"
+                     r"subtotal[^.]*no (row )?label[^.]*(omit|never)", PROSE)
+    assert re.search(r"(?i)no text layer", PROSE) and "page" in PROSE
+
+
+def test_the_guide_has_the_rules_of_a_label_override():
+    section = PROSE.split("Label overrides")[1] if "Label overrides" in PROSE else ""
+    assert "valor override" in section and "valor pdf-recheck" in section
+    for trap in ("goodwill", "right-of-use", "leases", "continuing", "attributable", "proposed",
+                 "interest paid", "--sign -1", "gap"):
+        assert trap in section, trap
+    assert re.search(r"(?i)when in doubt, leave it a gap", section)
+
+
+# ---- the contract ---------------------------------------------------------------------------------------
+
+
+def test_the_contract_is_version_2026_6_and_gives_the_pdf_findings_their_four_modules():
+    assert CONTRACT["version"] == "2026.6"
+    group = CONTRACT["findings"]["pdf-import"]
+    assert group["modules"] == ["pdf/assemble.py", "pdf/checks.py", "pdf/identities.py", "pdf/importer.py"]
+    assert {"pdf", "pdf.quarantine", "pdf.label_not_mapped"} <= {
+        *CONTRACT["commands"]["gaps"]["reads"], *CONTRACT["commands"]["gaps"].get("optional_reads", [])}
+
+
+def test_every_word_of_the_pdf_vocabulary_is_in_the_source():
+    """The words the guide names that belong to no command (the reasons of the quarantine, the states of a
+    PDF figure, the fields of the candidates file) are the engine's own."""
+    vocabulary = CONTRACT["vocabulary"]
+    for group in ("pdf", "candidates"):
+        words = vocabulary[group]
+        assert len(words) > 5, group
+        missing = [w for w in words if w.split(".")[-1] not in SOURCE]
+        assert not missing, (group, missing)
+    from valor.pdf.candidates import KINDS, STATEMENTS
+
+    assert set(STATEMENTS) | set(KINDS) <= set(vocabulary["candidates"])
+
+
+def test_the_fields_of_the_candidates_file_the_guide_names_are_the_ones_the_loader_reads():
+    text = "\n".join((ROOT / "src/valor/pdf" / name).read_text(encoding="utf-8")
+                     for name in ("candidates.py", "printed.py"))
+    for word in CONTRACT["vocabulary"]["candidates"]:
+        leaf = word.split(".")[-1]
+        assert f'"{leaf}"' in text or leaf in text, word  # a key read, or a value the loader accepts
+    for key in ("sha256", "net_change_includes_fx", "balance_comparative_end", "carve_out", "published",
+                "restatement_page", "in_total", "role", "table"):
+        assert key in CONTRACT["vocabulary"]["candidates"] or any(
+            w.endswith("." + key) for w in CONTRACT["vocabulary"]["candidates"]), key
+
+
+# ---- the answers the contract reads: run on a made-up report ----------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def labels(monkeypatch):
+    monkeypatch.setattr(pdf_importer, "label_table", lambda chart: cli.LABELS)
+
+
+def test_the_fields_the_contract_reads_of_the_pdf_commands_are_in_their_real_answers(tmp_path, capsys):
+    """``pdf-locate``, ``pdf-rasterise``, ``pdf-import``, ``pdf-recheck`` and the ``pdf`` of ``gaps`` on a
+    made-up report (``pdf-fetch`` needs a server: test_pdf_cli_pages runs it, the source has its fields)."""
+    from pdf_support import make_pdf, running_title_pages
+
+    pages = make_pdf(tmp_path / "pages.pdf", running_title_pages(5, 6, extra=ROWS))
+    code, locate = cli.run(capsys, tmp_path, "pdf-locate", str(pages), "6")
+    assert code == 0
+    code, raster = cli.run(capsys, tmp_path, "pdf-rasterise", str(pages), "--pages", "1-2",
+                           str(tmp_path / "png"))
+    assert code == 0
+    first = cli.imported(capsys, tmp_path, 2023)
+    second = cli.imported(capsys, tmp_path, 2024)
+    code, again = cli.run(capsys, tmp_path, "pdf-recheck", cli.COMPANY)
+    assert code == 0
+    code, gaps = cli.run(capsys, tmp_path, "gaps", cli.COMPANY)
+    assert code == 0
+    got = {"pdf-locate": [locate], "pdf-rasterise": [raster], "pdf-import": [first, second],
+           "pdf-recheck": [again], "gaps": [gaps]}
+    for name, answers in got.items():
+        entry = CONTRACT["commands"][name]
+        fields = [f for f in entry["reads"] if name != "gaps" or f.startswith("pdf")]
+        assert fields, name
+        missing = [f for f in fields if not any(path_in(a, f) for a in answers)]
+        assert not missing, (name, missing, json.dumps(answers)[:400])
+        for field in entry.get("optional_reads", []):  # lists that may be empty: the key is in the source
+            assert f'"{field.split(".")[-1]}"' in SOURCE, (name, field)
+    fetched = [*CONTRACT["commands"]["pdf-fetch"]["reads"]]
+    assert fetched and all(f'"{f}"' in SOURCE for f in fetched)

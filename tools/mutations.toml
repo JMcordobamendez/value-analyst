@@ -20929,3 +20929,117 @@ old = '''    return any(c in (f"tie:{r.line}", f"tie_official:{r.line}") for c i
 new = '''    return False'''
 tests = ["tests/test_pdf_assemble.py"]
 note = "a note da_total is refused even when its tie to the face or the official figure passed"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''Read only
+the PNG files that `valor pdf-rasterise` writes'''
+new = '''Read the PDF, not
+the PNG files that `valor pdf-rasterise` writes'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide tells Claude to read the PDF instead of the page images"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''
+    valor pdf-import <company> "<candidates file>"
+'''
+new = '''
+    VALOR_DATA_DIR=/tmp/x valor pdf-import <company> "<candidates file>"
+'''
+tests = ["tests/test_skill_pdf.py"]
+note = "a command of the guide has an assignment in front, which the permission rule of a headless session refuses (decision 0009)"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''one candidates file per report, never one per statement'''
+new = '''one candidates file per statement, never one per report'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide splits a report in a candidates file per statement, so an import replaces the earlier part"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''If the cash flow has no row for the effect
+of exchange rates, declare `true`'''
+new = '''If the cash flow has no row for the effect
+of exchange rates, say nothing'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide does not say that a cash flow with no row for the effect of exchange rates declares true"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''**How the cash flow states the net change** (`report.net_change_includes_fx`).'''
+new = '''**The cash flow** (`report.net_change_includes_fx`).'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide has no paragraph on how to declare net_change_includes_fx from the cash flow page"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''stop and
+ask Josemi for the file: it is final'''
+new = '''try again with
+another route and ask nobody: it is final'''
+tests = ["tests/test_skill_pdf.py"]
+note = "on pdf_refused the guide goes on instead of stopping to ask Josemi for the file"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''Never `derived: true`, never a row you computed'''
+new = '''A `derived: true` is welcome for a row you computed'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide asks for a derived row to make a total add up"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''omit that candidate. Never send it as zero.'''
+new = '''send it as zero.'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide sends a dash as zero"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `sign`: the figure has the opposite sign'''
+new = '''- `signs`: the figure has the opposite sign'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide does not name the quarantine code sign, which the plan's list lacks"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''Never use a heredoc, a `VAR=` in front'''
+new = '''Use a heredoc, a `VAR=` in front'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide allows a heredoc for the candidates file"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''can only come in by PDF import:'''
+new = '''can only come in by PDF import, a later plan:'''
+tests = ["tests/test_skill_pdf.py"]
+note = "step 1 of SKILL.md says again that PDF import is a later plan"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''as `references/pdf.md` says: a label with no line'''
+new = '''as the engine says: a label with no line'''
+tests = ["tests/test_skill_pdf.py"]
+note = "step 3 of SKILL.md does not link the guide"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"duplicate_disagrees", "sign", "identity", "table_shape", "scale"'''
+new = '''"duplicate_disagrees", "identity", "table_shape", "scale"'''
+tests = ["tests/test_skill_contract.py"]
+note = "the contract leaves the quarantine code sign out of the findings of pdf-import"
