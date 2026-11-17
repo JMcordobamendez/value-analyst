@@ -127,6 +127,24 @@ def _upright(word, line) -> bool:
 
 
 def _words(pdf: Path, page: int) -> list[Word]:
+    """The words of one page, read once per version of the file: checks 0b and 0 ask for the same page
+    once per candidate (Task 11 assembles every candidate of every report of a company)."""
+    try:
+        stat = Path(pdf).stat()
+    except OSError:  # _open says why it cannot be read
+        return _read_words(pdf, page)
+    # the inode and the change time too: a file rewritten in place within one mtime tick, at the same
+    # size, is another file (a write always moves ctime, which no utime call can set back)
+    version = (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+    return list(_page_words(str(pdf), version, page))
+
+
+@lru_cache(maxsize=256)
+def _page_words(path: str, version: tuple[int, int, int, int], page: int) -> tuple[Word, ...]:
+    return tuple(_read_words(Path(path), page))
+
+
+def _read_words(pdf: Path, page: int) -> list[Word]:
     with _open(pdf) as doc:
         return _shown(_page(doc, page))
 
