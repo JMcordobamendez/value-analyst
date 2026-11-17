@@ -927,11 +927,40 @@ def test_the_identities_run_on_figures_of_any_pdf_status():
         assert outcome(results, "bs_balance") == FAIL, status
 
 
-def test_a_failed_identity_marks_only_official_figures_and_leaves_a_pdf_figure_as_it_is():
+def test_a_failed_identity_marks_an_official_figure_and_sends_a_pdf_figure_to_quarantine():
     facts = pdf_statement(Status.PDF_CHECKED_PARTIAL, total_assets=500 * M,
                           total_liabilities_and_equity=450 * M)
     marked, _ = check_integrity(facts, CHART, MAPPING)
-    assert [f.status for f in marked] == [Status.PDF_CHECKED_PARTIAL] * 2
+    assert {f.status for f in marked} == {Status.UNVERIFIED}  # no longer vouched for
+    assert all(f.value is None and f.reason == "pdf_check_failed:identity" for f in marked)
+    assert all(f.detail["check_failed"] == "identity" and f.detail["failed_identities"] == ["bs_balance"]
+               and f.detail["value_before"] for f in marked)
     official = statement(2021, total_assets=500 * M, total_liabilities_and_equity=450 * M)
     marked, _ = check_integrity(official, CHART, MAPPING)
     assert {f.status for f in marked} == {Status.OFFICIAL_INCONSISTENT}
+
+
+def test_only_the_pdf_figures_of_the_failing_statement_are_quarantined():
+    failing = pdf_statement(Status.PDF_SINGLE, total_assets=500 * M, total_liabilities_and_equity=450 * M)
+    other = [replace(fact("revenue", 2021, 100 * M), source=Source.PDF, status=Status.PDF_CHECKED,
+                     unit="USD", concept=None)]
+    marked, _ = check_integrity([*failing, *other], CHART, MAPPING)
+    assert {f.line_item: f.status for f in marked} == {
+        "total_assets": Status.UNVERIFIED, "total_liabilities_and_equity": Status.UNVERIFIED,
+        "revenue": Status.PDF_CHECKED}
+
+
+def test_a_net_change_printed_before_an_unread_fx_effect_is_not_a_term_of_the_cash_identity():
+    def cash(net_change, **detail):
+        rows = (("cfo", 70), ("cfi", -30), ("cff", 40), ("fx_effect", 0))
+        facts = [replace(fact(line, 2021, v * M), source=Source.PDF, status=Status.PDF_CHECKED_PARTIAL,
+                         unit="USD", concept=None) for line, v in rows]
+        net = fact("net_change_cash", 2021, net_change * M)
+        return [*facts, replace(net, source=Source.PDF, status=Status.PDF_CHECKED_PARTIAL, unit="USD",
+                                concept=None, detail=detail)]
+    plain = check_integrity(cash(100), CHART, MAPPING)
+    assert outcome(plain[1], "cf_net_change") == FAIL  # 70 - 30 + 40 = 80 against a printed 100
+    assert {f.status for f in plain[0]} == {Status.UNVERIFIED}  # and the statement's PDF figures go
+    skipped, results = check_integrity(cash(100, not_converted="no_fx_effect"), CHART, MAPPING)
+    assert outcome(results, "cf_net_change") == NOT_CHECKED  # left out, never failed for what it is not
+    assert {f.status for f in skipped} == {Status.PDF_CHECKED_PARTIAL}  # and no figure is quarantined

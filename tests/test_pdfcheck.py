@@ -99,7 +99,7 @@ def test_a_summary_one_line_too_long_is_found_and_one_line_shorter_passes():
     codes, result = verdict(with_lines(n + 1))
     # the legend is longer since the PDF marks (Plan 6, Task 12): the line that no longer fits can leave
     # only the end marker of the summary on page 3, and that page is found blank besides
-    assert codes in (["summary_too_long"], ["summary_too_long", "blank_page"])
+    assert codes == ["summary_too_long", "blank_page"]
     assert result.summary_pages == [1, 3]
     assert result.report_start == 4 and result.findings[0].page == 3
 

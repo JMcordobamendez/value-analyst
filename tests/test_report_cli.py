@@ -337,3 +337,18 @@ def test_the_net_change_row_is_after_fx_in_every_year_of_the_accounts_table():
     assert "después del efecto del cambio en todos los años" in text
     plain = {**accounts, "lines": [{**net_change, "values": {"2018": net_change["values"]["2018"]}}]}
     assert "antes del efecto del cambio" not in "\n".join(accounts_tables(plain).values())
+
+
+def test_the_ficha_says_the_statement_rule_as_it_is_with_its_crossings():
+    text = ficha()
+    assert "solo da una línea del estado que su tabla presenta" in text
+    assert "depreciación y amortización" in text and "(CROSSINGS)" in text
+    assert "STATEMENT_LINES" not in text
+
+
+def test_a_line_a_pdf_year_did_not_give_has_its_own_gap_text_and_is_a_plain_absence():
+    from valor.report import GAP_TEXT, PLAIN_ABSENCE, _explained
+
+    assert "not_read_in_pdf" in PLAIN_ABSENCE  # the line itself is no news; the metric that needs it says so
+    assert "no se toma como cero" in _explained("not_read_in_pdf", GAP_TEXT)
+    assert _explained("missing_input:st_debt@2018(not_read_in_pdf)", GAP_TEXT)  # the metric's reason

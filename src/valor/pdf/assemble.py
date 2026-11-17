@@ -49,7 +49,17 @@ from valor.store import Company, PdfReport
 
 FORM = "pdf-interim"
 # the statements of the chart a row of each statement of a report may be (a note may be any)
-STATEMENT_LINES = {"balance": ("bs",), "income": ("is", "cf"), "cash_flow": ("is", "cf")}
+STATEMENT_OF = {"balance": "bs", "income": "is", "cash_flow": "cf"}
+# The only rows a table may give to a line of another statement: the same accounting quantity on both
+# (never tax, interest or any pair that differs accrual against cash). One reason each.
+CROSSINGS = {
+    ("income", "da_total"): "depreciation and amortisation printed on a by-nature income statement is "
+                            "the expense the cash flow adds back",
+    ("cash_flow", "net_profit"): "the profit for the year that opens an indirect cash flow is the "
+                                 "income statement's",
+    ("cash_flow", "pretax_profit"): "the profit before tax that opens an indirect cash flow is the "
+                                    "income statement's",
+}
 # the order in which the failures of the readings of one figure name it
 PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
               "table_shape", "scale", "currency", "comparative", "esef_overlap")
@@ -243,8 +253,9 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             why = f"no line for the label {cand.label!r} ({header.language})"
         elif mapped.line not in ids:
             why = f"the label {cand.label!r} names {mapped.line!r}, which is no chart line"
-        elif (cand.statement in STATEMENT_LINES
-              and chart.line(mapped.line).statement not in STATEMENT_LINES[cand.statement]):
+        elif (cand.statement in STATEMENT_OF
+              and chart.line(mapped.line).statement != STATEMENT_OF[cand.statement]
+              and (cand.statement, mapped.line) not in CROSSINGS):
             why = (f"the label {cand.label!r} names {mapped.line!r}, a line of another statement than "
                    f"the {cand.statement} where it was read")
         if why is not None:

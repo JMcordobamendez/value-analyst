@@ -891,3 +891,50 @@ def test_a_restatement_that_check_2_accepts_is_one_figure_with_the_original_in_a
     assert [(t["report"], t["printed"]) for t in fact.detail["also_read"]] == [
         (older[0].report_id, "(600)")]
     assert not [q for q in out.quarantine if q.line_item == "cost_of_sales"]
+
+
+# ---- the statement guard: equality, with an explicit allowlist of crossings (Plan 6, Task 12 fix 1) ----
+
+
+def build_statements(statements, table, line):
+    return {**statements, table: [*statements[table], line]}
+
+
+def test_a_label_shared_with_another_statement_is_refused_in_a_cash_flow_table(tmp_path):
+    # «Income tax» maps to the income statement's tax line; read in a cash flow table it is the tax PAID
+    # (cash against accrual): the row is no fact and is said
+    statements = build_statements(acme_statements(2024), "cash_flow", Line("Income tax", 40, 38))
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+    rows = [q for q in out.quarantine if q.check_failed == "label_not_mapped"]
+    assert {q.body["label"] for q in rows} == {"Income tax"} and len(rows) == 2
+    assert all("another statement" in q.why for q in rows)
+    assert one(out, "income_tax", 2024).detail["statement"] == "income"  # the income statement's stays
+
+
+def test_interest_and_a_balance_row_cannot_cross_either(tmp_path):
+    for table, label in (("income", "Cash and cash equivalents"), ("cash_flow", "Finance costs"),
+                         ("balance", "Revenue")):
+        statements = build_statements(acme_statements(2024), table, Line(label, 5, 4))
+        out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+        assert [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+                and q.body["label"] == label and q.body["statement"] == {"cash_flow": "cash_flow",
+                                                                       "income": "income",
+                                                                       "balance": "balance"}[table]], (
+            table, label)
+
+
+def test_the_crossings_are_the_three_quantities_that_are_the_same_on_both_statements():
+    assert set(asm.CROSSINGS) == {("income", "da_total"), ("cash_flow", "net_profit"),
+                                  ("cash_flow", "pretax_profit")}
+    assert all(reason for reason in asm.CROSSINGS.values())
+    for (statement, line), _ in asm.CROSSINGS.items():  # each really is a line of the other statement
+        assert CHART.line(line).statement != asm.STATEMENT_OF[statement]
+
+
+def test_da_total_on_a_by_nature_income_statement_is_read(tmp_path):
+    statements = build_statements(acme_statements(2024), "income",
+                                  Line("Total depreciation and amortisation", 90, 85))
+    out = run([build(tmp_path, 2024, statements=statements)], tmp_path)
+    assert one(out, "da_total", 2024).detail["statement"] == "income"
+    assert not [q for q in out.quarantine if q.check_failed == "label_not_mapped"
+                and q.body["label"] == "Total depreciation and amortisation"]

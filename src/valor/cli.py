@@ -262,7 +262,7 @@ def _facts_and_pdf(ctx: Context, company: Company) -> tuple[list[Fact], dict[str
     PDF reads its PDF figures as they are."""
     own = _own_facts(ctx, company)
     if _source_of(company) == Source.PDF:
-        return own, {"short_periods": pdf_merge.without_short_periods(
+        return _unread(ctx, company, own), {"short_periods": pdf_merge.without_short_periods(
             ctx.store.facts(company.company_id, source=Source.PDF))[1], "left_out": []}
     other = _linked(ctx, company)
     primary = own if other is None else _merged(
@@ -270,7 +270,17 @@ def _facts_and_pdf(ctx: Context, company: Company) -> tuple[list[Fact], dict[str
     stored = ctx.store.facts(company.company_id, source=Source.PDF)
     if not stored:
         return primary, None
-    return pdf_merge.merge_pdf(primary, stored, _pdf_own_years(company), pdf_merge.facts_currency(primary))
+    facts, summary = pdf_merge.merge_pdf(primary, stored, _pdf_own_years(company),
+                                         pdf_merge.facts_currency(primary))
+    return _unread(ctx, company, facts), summary
+
+
+def _unread(ctx: Context, company: Company, facts: list[Fact]) -> list[Fact]:
+    """The facts with a gap for each line a PDF year did not give where the year's statement printed a
+    row no label read (``pdf_merge.with_unread_gaps``): an absent line there is not a zero."""
+    interim = [r.report_id for r in ctx.store.pdf_reports(company.company_id) if r.kind == "interim"]
+    unmapped = pdf_merge.unmapped_periods(ctx.store.pdf_quarantine(company.company_id), interim)
+    return pdf_merge.with_unread_gaps(facts, unmapped, ctx.chart) if unmapped else facts
 
 
 def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fact]:

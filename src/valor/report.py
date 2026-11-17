@@ -56,7 +56,7 @@ YEAR_IN_INPUT = re.compile(r"@(\d{4})")
 # carried by a figure computed from it). The name of an EV has ``ev`` as a whole word of its own.
 EV_NOT_POSITIVE = re.compile(r"denominator<=0:(?:[a-z]+_)*ev(?:_[a-z]+)*(?![a-z])")
 # Reasons that say a year is not there, not why a whole line is: left out of the omitted-line note.
-PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year")
+PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")
 
 
 def clean(text: str) -> str:
@@ -1159,8 +1159,9 @@ def _pdf_ficha(pdf: dict[str, Any]) -> tuple[list[list[str]], list[str]]:
     if pdf.get("interim"):
         extra.append("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de "
                      "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen (ltm:mixed_sources)")
-    extra.append("el informe PDF cumple la guarda de estados de ESEF: una fila solo es de la cuenta de "
-                 "resultados, del balance o del flujo de caja que su tabla presenta (STATEMENT_LINES)")
+    extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
+                 "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
+                 "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS)")
     return rows, extra
 
 
@@ -1240,6 +1241,8 @@ GAP_TEXT = (
     ("missing_input:", "falta una cifra de la que se calcula"),
     ("denominator<=0", "denominador nulo o negativo: no significativa"),
     ("no_mapping", "un concepto del informe sin mapear a la línea"),
+    ("not_read_in_pdf", "una línea que el informe PDF no dio, en un año cuyo estado imprime una fila "
+                        "que ninguna etiqueta leyó: no se toma como cero"),
     ("label_not_mapped", "una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee"),
     *((f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}")
       for check, text in PDF_CHECK_TEXT),

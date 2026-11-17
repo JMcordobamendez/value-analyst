@@ -436,3 +436,135 @@ def test_an_interim_of_the_primary_wins_over_the_same_period_in_pdf(tmp_path):
         (Source.ESEF_XBRL, D(501))]
     assert [(f.source, f.value) for f in interim if f.period_end == "2020-06-30"] == [
         (Source.PDF, D(450))]
+
+
+# ---- fix round 1 ---------------------------------------------------------------------------------
+
+
+def test_a_ratio_on_a_derived_pdf_line_carries_the_derived_note_and_the_pdf_mark():
+    from valor.marks import mark_of
+    from valor.metrics.returns import gross_margin
+
+    derived = pdf("gross_profit", 2018, "300", Status.PDF_CHECKED_PARTIAL,
+                  derived="accounting identity: gross profit = revenue - cost of sales")
+    out, _ = merged([pdf("revenue", 2018, "800", Status.PDF_CHECKED), derived])
+    margin = gross_margin(Grid(out, chart=CHART), 2018)
+    assert margin.value == D(300) / D(800)
+    assert "derived:identity" in margin.notes  # the footnote of a computed figure survives the ratio
+    assert margin.status == Status.PDF_CHECKED_PARTIAL
+    assert mark_of(margin.value, margin.status, margin.flags) == "P½"
+
+
+def two_currency_primary():
+    """A primary that changed its presentation currency: EUR in 2019, USD in 2020."""
+    return [replace(f, currency="USD", unit="USD") if f.fiscal_year == 2020 and f.value is not None else f
+            for f in esef_primary()]
+
+
+def test_a_primary_in_two_currencies_takes_a_pdf_figure_only_in_the_currency_of_its_own_year():
+    primary = two_currency_primary()
+    own = merge_module.facts_currency(primary)
+    assert own is None  # the company has no one currency
+    out, summary = merge_pdf(primary, [pdf("ebit", 2019, "77", currency="GBP")], (2020,), own)
+    assert at(out, "ebit", 2019).reason == NO_FILING_FOR_YEAR and summary["comparative_filled"] == []
+    assert "another currency: GBP, not EUR" in summary["left_out"][0]["why"]  # 2019 is EUR
+    out, summary = merge_pdf(primary, [pdf("ebit", 2019, "77", currency="EUR")], (2020,), own)
+    assert at(out, "ebit", 2019).value == D(77) and summary["comparative_filled"] == [
+        {"line_item": "ebit", "fiscal_year": 2019}]  # the year's own currency is the one that counts
+
+
+def test_a_year_of_two_currencies_in_the_primary_takes_no_pdf_figure_and_says_so():
+    primary = [replace(f, currency="USD", unit="USD") if f.line_item == "revenue" and f.value is not None
+               else f for f in esef_primary()]  # 2019 and 2020: revenue in USD, assets in EUR
+    out, summary = merge_pdf(primary, [pdf("ebit", 2019, "77", currency="EUR")], (2020,), None)
+    assert at(out, "ebit", 2019).reason == NO_FILING_FOR_YEAR
+    assert "is not one: EUR, USD" in summary["left_out"][0]["why"]
+
+
+def test_a_whole_year_is_refused_when_the_primary_has_no_one_currency():
+    out, summary = merge_pdf(two_currency_primary(), [pdf("revenue", 2018, "800")], (2020,), None)
+    assert summary["pdf_years"] == [] and "currency is not one" in summary["left_out"][0]["why"]
+    assert at(out, "revenue", 2018).reason == NO_FILING_FOR_YEAR
+
+
+def test_an_assumed_zero_of_a_year_only_the_pdf_reports_takes_the_weakest_pdf_status():
+    from valor.calc import ASSUMED_ZERO
+    from valor.marks import mark_of
+    from valor.metrics.blocks import financial_debt
+
+    out, _ = merged([pdf("revenue", 2018, "800", Status.PDF_CHECKED),
+                     pdf("total_assets", 2018, "4000", Status.PDF_SINGLE)])
+    debt = financial_debt(Grid(out, chart=CHART), 2018)  # no debt line read: assumed zero
+    assert debt.value == D(0) and debt.status == Status.PDF_SINGLE
+    assert any(n.startswith(ASSUMED_ZERO) for n in debt.notes)  # the «tratada como 0» footnote stays
+    assert mark_of(debt.value, debt.status, debt.flags).startswith("P¹")
+    official = financial_debt(Grid(out, chart=CHART), 2020)  # an ESEF year: an official zero, as before
+    assert official.status != Status.PDF_SINGLE and not mark_of(
+        official.value, official.status, official.flags).startswith("P")
+
+
+def test_an_assumed_zero_is_official_again_in_a_year_with_a_figure_of_another_source():
+    from valor.calc import assumed_zero
+
+    out, _ = merged([pdf("lease_interest", 2020, "5", Status.PDF_SINGLE)])  # a note_only fill of an own year
+    zero = Grid(out, chart=CHART).opt("st_debt", 2020)
+    assert zero.value == D(0) and zero.status == Status.OFFICIAL  # the year has ESEF figures
+    assert assumed_zero("x", "y").status == Status.OFFICIAL  # the default stays
+
+
+def test_a_line_a_pdf_year_did_not_give_is_a_gap_where_its_statement_printed_a_row_nobody_read():
+    from valor.pdf.merge import NOT_READ_IN_PDF, unmapped_periods, with_unread_gaps
+
+    out, _ = merged([pdf("revenue", 2018, "800"), pdf("total_assets", 2018, "4000"),
+                     pdf("cash", 2018, "30")])
+    facts = with_unread_gaps(out, {("bs", 2018)}, CHART)
+    g = Grid(facts, chart=CHART)
+    gap = g.opt("st_debt", 2018)
+    assert gap.value is None and gap.reason == NOT_READ_IN_PDF  # never an assumed zero
+    assert g.opt("lt_debt", 2018).value is None
+    assert g.v("revenue", 2018).value == D(800) and g.v("cash", 2018).value == D(30)  # what was read stays
+    income_line = g.opt("dep_rou", 2018)  # the income statement printed nothing nobody read: still a zero
+    assert income_line.value == D(0) and income_line.status == Status.PDF_CHECKED_PARTIAL
+    assert [f for f in facts if f.fiscal_year == 2020] == [f for f in out if f.fiscal_year == 2020]
+    assert not [f for f in facts if f.fiscal_year == 2019 and f.reason == NOT_READ_IN_PDF]  # not PDF's
+    def row(report, check, statement, year):
+        return {"report_id": report, "check_failed": check, "body": {"statement": statement, "year": year}}
+    rows = [row("r1", "label_not_mapped", "balance", 2018), row("r2", "label_not_mapped", "balance", 2017),
+            row("r1", "sign", "income", 2018), row("r1", "label_not_mapped", "notes", 2018)]
+    assert unmapped_periods(rows) == {("bs", 2018), ("bs", 2017)}  # a note has no statement
+    assert unmapped_periods(rows, interim_reports=["r2"]) == {("bs", 2018)}  # an interim is no annual year
+
+
+def test_a_company_only_in_pdf_reads_an_absent_line_as_a_gap_when_its_statement_has_an_unmapped_row(
+        tmp_path):
+    ctx = ctx_of(tmp_path)
+    company = only_pdf_company()
+    figures = [replace(pdf(line, 2022, v, currency="CHF"), company_id=company.company_id)
+               for line, v in (("revenue", "800"), ("total_assets", "4000"))]
+    store_company(ctx, company, pdf=figures)
+    assert not [f for f in _facts(ctx, company) if f.reason == "not_read_in_pdf"]
+    ctx.store.replace_pdf_quarantine(company.company_id, [
+        {"report_id": "r1", "cid": "c1", "check_failed": "label_not_mapped", "why": "no line for the label",
+         "body": {"statement": "balance", "year": 2022, "label": "Bank borrowings"}}])
+    facts = _facts(ctx, company)
+    gaps = {f.line_item for f in facts if f.reason == "not_read_in_pdf"}
+    assert {"st_debt", "lt_debt"} <= gaps and "revenue" not in gaps and "dep_rou" not in gaps
+    assert all(f.fiscal_year == 2022 for f in facts)
+
+
+def test_a_pdf_interim_never_shadows_an_own_one_whose_end_is_a_day_further():
+    own = replace(pdf("revenue", 2021, "500", Status.OFFICIAL), source=Source.ESEF_XBRL,
+                  flags=(Flag.INTERIM,), period_start="2021-01-01", period_end="2021-06-30",
+                  detail={"months": 6})
+    near = replace(pdf("revenue", 2021, "499", Status.PDF_CHECKED_PARTIAL), flags=(Flag.INTERIM,),
+                   period_start="2021-01-01", period_end="2021-06-29", detail={"months": 6})
+    far = replace(near, period_start="2021-04-01", period_end="2021-09-30", detail={"months": 6})
+    other_line = replace(near, line_item="ebit", value=D(50))
+    short = replace(near, period_start="2021-04-01", detail={"months": 3})
+    kept = merge_module.with_interims([own], [near, far, other_line, short])
+    assert [(f.line_item, f.period_end, f.detail["months"]) for f in kept] == [
+        ("revenue", "2021-06-30", 6), ("revenue", "2021-09-30", 6), ("ebit", "2021-06-29", 6),
+        ("revenue", "2021-06-29", 3)]  # only the PDF six months within a week of the own ones go
+    out = merge_module.with_interims([replace(own, value=None, status=Status.MISSING, reason="not_tagged")],
+                                     [near])
+    assert near in out  # an own gap holds no figure: the PDF one stays

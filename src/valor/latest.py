@@ -334,11 +334,11 @@ def check_period(name: str, facts: list[Fact], chart: Chart, mapping: Mapping
     figures ``official_inconsistent`` exactly as in the annual series. A derived figure is an
     identity written the other way round, so it never takes part in the outcomes (it would pass
     by construction); it is still marked with the rest of its statement when that fails."""
-    # a net change printed before an exchange-rate effect nobody read is not on the form the identity
-    # asks for (``detail.not_converted``): it is left out, never failed
-    facts = [f for f in facts if not (f.detail or {}).get("not_converted")]
     marked, _ = check_integrity(_rekeyed(facts), chart, mapping)
-    swap = {id(f): replace(f, status=m.status, detail={**f.detail, **m.detail})
+    # an official figure of a failing statement is marked inconsistent; a PDF one goes to quarantine
+    # (no value, its reason: ``integrity.PDF_IDENTITY_FAILED``)
+    swap = {id(f): replace(f, status=m.status, value=m.value, reason=m.reason,
+                           detail={**f.detail, **m.detail})
             for f, m in zip(facts, marked, strict=True) if m.status != f.status}
     _, results = check_integrity(_rekeyed([f for f in facts if "derived" not in f.detail]),
                                  chart, mapping)

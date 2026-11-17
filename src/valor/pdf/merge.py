@@ -32,10 +32,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import replace
+from datetime import date
 from typing import Any
 
 from valor.calc import weakest
+from valor.chart import Chart
+from valor.latest import SAME_PERIOD_DAYS
 from valor.model import NO_FILING_FOR_YEAR, NOTE_ONLY, Fact, Flag, Source, Status
+from valor.pdf.assemble import STATEMENT_OF
 from valor.precedence import reported_years
 
 # The ruling of the plan (decision 2): the ``note_only`` lines of a year the primary reports come from the
@@ -77,11 +81,29 @@ def without_short_periods(facts: list[Fact]) -> tuple[list[Fact], list[dict[str,
             [{"fiscal_year": y, "months": m} for y, m in sorted(short.items())])
 
 
+def year_currencies(facts: Iterable[Fact]) -> dict[int, set[str]]:
+    """The currencies of the figures with a value of each fiscal year (a primary that changed its
+    presentation currency has one for each of two years)."""
+    found: dict[int, set[str]] = {}
+    for f in facts:
+        if f.value is not None and f.currency:
+            found.setdefault(f.fiscal_year, set()).add(f.currency)
+    return found
+
+
 def _fits(candidate: Fact, row: Fact | None, own_currency: str | None, ends: set[str],
-          left_out: list[dict[str, Any]]) -> bool:
+          left_out: list[dict[str, Any]], year_currency: set[str] | None = None) -> bool:
     """Is the PDF figure the same period and currency as the gap it would fill? A figure that is not
-    is left out and said: it may be another period, and a currency is never converted."""
+    is left out and said: it may be another period, and a currency is never converted. The currency
+    that counts is the primary's of that same year; where that is not one currency (none, or two), the
+    figure is refused: a currency nobody can name is no currency to match."""
     entry = {"fiscal_year": candidate.fiscal_year, "line_item": candidate.line_item}
+    if year_currency is not None:
+        if len(year_currency) != 1:
+            left_out.append({**entry, "why": "the primary's currency of the year is not one: "
+                                             f"{', '.join(sorted(year_currency)) or 'none'}"})
+            return False
+        [own_currency] = year_currency
     if own_currency is not None and candidate.currency not in (None, own_currency):
         left_out.append({**entry, "why": f"another currency: {candidate.currency}, not {own_currency}"})
         return False
@@ -129,15 +151,19 @@ def merge_pdf(primary: list[Fact], pdf: list[Fact], own_years: Iterable[int] | N
             summary["left_out"].append({"fiscal_year": year, "why": "no figure with a value in the PDF"})
         elif year in collided:
             summary["left_out"].append({"fiscal_year": year, "why": "the primary's labels collide there"})
-        elif own_currency is not None and {f.currency for f in valued if f.currency} - {own_currency}:
+        elif own_currency is None:
+            summary["left_out"].append({"fiscal_year": year, "why": (
+                "the primary's currency is not one, so no currency can be matched; never converted")})
+        elif {f.currency for f in valued if f.currency} - {own_currency}:
             found = sorted({f.currency for f in valued if f.currency})
             summary["left_out"].append({"fiscal_year": year, "why": (
                 f"another currency: {', '.join(found)}, not {own_currency}; never converted")})
-        elif own_currency is None and len({f.currency for f in valued if f.currency}) > 1:
+        elif len({f.currency for f in valued if f.currency}) > 1:
             summary["left_out"].append({"fiscal_year": year, "why": "figures in more than one currency"})
         else:
             taken[year] = facts
 
+    currency_of = year_currencies(primary)
     out: list[Fact] = []
     present = {(f.line_item, f.fiscal_year) for f in primary}
     for f in primary:
@@ -150,7 +176,8 @@ def merge_pdf(primary: list[Fact], pdf: list[Fact], own_years: Iterable[int] | N
         comparative = (gap and f.reason == NO_FILING_FOR_YEAR and year not in own
                        and LABEL_COLLISION not in (f.detail or {}))
         if candidate is None or not (note_only and NOTE_ONLY_FROM_PDF or comparative) or not _fits(
-                candidate, f, own_currency, reported.get(year, set()), summary["left_out"]):
+                candidate, f, own_currency, reported.get(year, set()), summary["left_out"],
+                currency_of.get(year, set())):
             out.append(f)
             continue
         out.append(_filled(candidate))
@@ -158,7 +185,8 @@ def merge_pdf(primary: list[Fact], pdf: list[Fact], own_years: Iterable[int] | N
             {"line_item": f.line_item, "fiscal_year": year})
     for (line, year), candidate in sorted(usable.items()):  # a line the comparative-only year has no row for
         if year not in own and (line, year) not in present and _fits(
-                candidate, None, own_currency, reported.get(year, set()), summary["left_out"]):
+                candidate, None, own_currency, reported.get(year, set()), summary["left_out"],
+                currency_of.get(year, set())):
             out.append(_filled(candidate))
             summary["comparative_filled"].append({"line_item": line, "fiscal_year": year})
     for year in sorted(taken):
@@ -169,11 +197,80 @@ def merge_pdf(primary: list[Fact], pdf: list[Fact], own_years: Iterable[int] | N
     return out, summary
 
 
+def _days(iso: str) -> date:
+    return date.fromisoformat(iso)
+
+
 def with_interims(own: list[Fact], pdf: list[Fact]) -> list[Fact]:
     """The primary's interim figures with the PDF ones added: the primary's wins where both have a
-    figure with a value for the same line and period (a 10-Q is never replaced by a PDF)."""
-    has = {(f.line_item, f.period_start, f.period_end) for f in own if f.value is not None}
-    return [*own, *(f for f in pdf if (f.line_item, f.period_start, f.period_end) not in has)]
+    figure with a value for the same line and a period of the same length ending within
+    ``SAME_PERIOD_DAYS`` of each other (a 10-Q is never replaced by a PDF, nor shadowed by a PDF one
+    whose end is a day nearer to what ``latest`` looks for)."""
+    held: dict[tuple[str, int | None], list[date]] = {}
+    for f in own:
+        if f.value is not None:
+            held.setdefault((f.line_item, _months(f)), []).append(_days(f.period_end))
+    return [*own, *(f for f in pdf if not any(
+        abs((_days(f.period_end) - end).days) <= SAME_PERIOD_DAYS
+        for end in held.get((f.line_item, _months(f)), ())))]
+
+
+def _months(f: Fact) -> int | None:
+    """The length of a figure's period in whole months (``None`` for an instant)."""
+    if f.period_start is None:
+        return None
+    if (f.detail or {}).get("months"):
+        return int((f.detail or {})["months"])
+    return round((_days(f.period_end) - _days(f.period_start)).days / 30.4375)
+
+
+# ---- a line the PDF did not read, in a year that has no other source ----------------------------------
+
+NOT_READ_IN_PDF = "not_read_in_pdf"
+
+
+def unmapped_periods(quarantine: Iterable[dict[str, Any]], interim_reports: Iterable[str] = ()
+                     ) -> set[tuple[str, int]]:
+    """``(chart statement, fiscal year)`` of every printed row of an annual report that no chart line
+    claimed (``label_not_mapped``): the periods whose statement may hold a figure nobody read. A note
+    has no statement, and the rows of an interim report are not an annual year's."""
+    skip = set(interim_reports)
+    found: set[tuple[str, int]] = set()
+    for row in quarantine:
+        body = row.get("body") or {}
+        statement = STATEMENT_OF.get(body.get("statement"))
+        if (row.get("check_failed") == "label_not_mapped" and statement is not None
+                and row.get("report_id") not in skip and body.get("year") is not None):
+            found.add((statement, int(body["year"])))
+    return found
+
+
+def with_unread_gaps(facts: list[Fact], unmapped: Iterable[tuple[str, int]], chart: Chart
+                     ) -> list[Fact]:
+    """The facts, with a gap ``not_read_in_pdf`` for each line of a PDF year that the PDF gave no figure
+    for, where that year's statement holds a printed row nobody read. A PDF year is one whose figures
+    with a value are all the PDF's. The row may well be the absent line (a debt printed under a name no
+    label knows): the engine cannot tell it from a line the report does not have, so it must not read
+    it as a zero (``Grid.opt``), only as a figure it did not read."""
+    wanted: dict[int, set[str]] = {}
+    for statement, year in unmapped:
+        wanted.setdefault(year, set()).add(statement)
+    sources: dict[int, set[Source]] = {}
+    for f in facts:
+        if f.value is not None and Flag.INTERIM not in f.flags:
+            sources.setdefault(f.fiscal_year, set()).add(f.source)
+    have = {(f.line_item, f.fiscal_year) for f in facts if Flag.INTERIM not in f.flags}
+    ends = {f.fiscal_year: f.period_end for f in facts
+            if Flag.INTERIM not in f.flags and f.value is not None}
+    company = next((f.company_id for f in facts), "")
+    added: list[Fact] = []
+    for year, statements in sorted(wanted.items()):
+        if sources.get(year) != {Source.PDF}:
+            continue
+        added += [Fact(company, line.id, year, ends[year], Source.PDF, Status.MISSING,
+                       reason=NOT_READ_IN_PDF, document=None)
+                  for line in chart.lines if line.statement in statements and (line.id, year) not in have]
+    return [*facts, *added]
 
 
 # ---- what the Ficha says about the PDF ----------------------------------------------------------------

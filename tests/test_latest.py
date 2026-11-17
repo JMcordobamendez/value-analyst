@@ -1149,3 +1149,25 @@ def test_a_not_converted_net_change_is_left_out_of_the_interim_identities():
     assert outcome == "not_checked" and "net_change_cash" in why  # not a false fail
     converted = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(100, fx=-5, flows=(70, -30, 60))]
     assert identity_outcomes(run(converted, balance=False))[("year_to_date", "cf_net_change")][0] == "fail"
+
+
+# ---- fix round 1: a failed identity does not leave a PDF figure checked --------------------------------
+
+
+def test_a_pdf_figure_of_a_statement_that_fails_its_identity_is_quarantined_and_leaves_the_ltm():
+    # CFO + CFI + CFF = 80 with an effect of -5 is 75, printed (and stored) 76: the identity fails
+    rows = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(76, fx=-5, flows=(70, -30, 40))]
+    rows += [as_pdf(flow(line, "PH", v)) for line, v in (
+        ("cfo", 60), ("cfi", -20), ("cff", 30), ("net_change_cash", 65), ("fx_effect", -5))]
+    out = run(rows, balance=False)
+    assert identity_outcomes(out)[("year_to_date", "cf_net_change")][0] == "fail"
+    current = out["year_to_date"]["lines"]["cfo"]["current"]
+    assert current["value"] is None and current["status"] == "unverified"
+    assert current["reason"] == "pdf_check_failed:identity" and current["mark"] == "—"
+    assert out["ltm"]["lines"]["cfo"]["value"] is None  # the figure does not enter the last twelve months
+
+
+def test_a_pdf_figure_of_a_statement_that_passes_stays_checked():
+    rows = [as_pdf(flow("revenue", "H", 500)), *cash_flow_half(75, fx=-5, flows=(70, -30, 40))]
+    current = run(rows, balance=False)["year_to_date"]["lines"]["cfo"]["current"]
+    assert current["value"] == D(70) and current["mark"] == "P½"
