@@ -28,11 +28,13 @@ CHUNK = 64 * 1024
 
 
 class PdfFetchError(Exception):
-    """``code`` is one of ``pdf_refused``, ``pdf_too_large``, ``pdf_not_a_pdf``, ``pdf_offline``."""
+    """``code`` is one of ``pdf_refused``, ``pdf_too_large``, ``pdf_not_a_pdf``, ``pdf_offline``.
+    ``final`` is true only for a 403 or a 429: the site said no, and the skill asks for the file."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, final: bool = False):
         super().__init__(message)
         self.code = code
+        self.final = final
 
 
 @dataclass(frozen=True)
@@ -63,7 +65,8 @@ def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
                     continue
                 if response.status_code in (403, 429):
                     raise PdfFetchError("pdf_refused", f"the server answered {response.status_code}: "
-                                                       "ask for the file instead of working round it")
+                                                       "ask for the file instead of working round it",
+                                        final=True)
                 if response.status_code != 200:
                     raise PdfFetchError("pdf_refused", f"the server answered {response.status_code}")
                 body = bytearray()
