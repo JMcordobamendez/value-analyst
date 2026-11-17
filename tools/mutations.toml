@@ -19698,3 +19698,218 @@ old = '''    if not isinstance(data["tie"], list) or not data["tie"]:'''
 new = '''    if not isinstance(data["tie"], list):'''
 tests = ["tests/test_pdf_identities.py"]
 note = "an empty tie list is accepted"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):'''
+new = '''            if True:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column is not checked: a figure of any column of the row passes"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if is_label(own):
+            found.append(i)'''
+new = '''        if True:
+            found.append(i)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the row is not checked: every row of the page is searched for the value"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if marker == "single":
+            return refuse(f"page {page}'''
+new = '''        if False:
+            return refuse(f"page {page}'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the heading inheritance skips a parent marker on a page between the statement and the cited one"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if not text.has_text_layer(pdf, candidate.page):
+        return refuse("no_text_layer")
+'''
+new = '''    if False:
+        return refuse("no_text_layer")
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer is not refused for it"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    return text.figures(row, decimal=header.decimal, thousands=header.thousands)'''
+new = '''    return [text.Figure(w.text, w.x0, w.x1) for w in row.words]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "words split by a space of thousands are not joined before the comparison"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    heading = _fold(" ".join(row.text for row in rows[:HEADING_ROWS]))'''
+new = '''    heading = _fold(" ".join(row.text for row in rows))'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the whole page, not its first rows, is the heading searched for markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(found) > 2:
+            return None
+'''
+new = '''        found = found[:2]
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a heading with more than two accepted years takes its first two (a quarter beside a half-year)"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
+new = '''        return value.startswith(want)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row whose label only starts with the cited label is taken for that label"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''          "non-consolidated", "non consolidated", "not consolidated", "unconsolidated",
+'''
+new = ''''''
+tests = ["tests/test_pdf_check0.py"]
+note = "the English negations of consolidated are no longer parent-only markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''consolidated = ["consolidated", "group income statement", "group balance sheet", "group statement of",'''
+new = '''consolidated = ["consolidated", "group", "group income statement", "group balance sheet", "group statement of",'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a bare group counts as a consolidated marker"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a label on two rows with different figures in the cited column is not ambiguous"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):'''
+new = '''            if near <= COLUMN_TOLERANCE_PT:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a figure within the tolerance of the cited column is in it even when the other column is nearer"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if marker == "no_layer":'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer between the statement and the cited page does not stop the inheritance"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if own == "no_layer":'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a cited page with no text layer is refused as not consolidated, not as having no layer"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    while words and tail(words[-1]):'''
+new = '''    while words and figures and words[-1].x0 >= figures[0].x0:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row label is cut at its first figure again, so a longer label passes as the cited one"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''          "company balance sheet", "company statement of", "company financial statements",
+          "company income statement",
+'''
+new = ''''''
+tests = ["tests/test_pdf_check0.py"]
+note = "the UK company-only title phrases are no longer parent markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        found = [(year, word) for word in row.words for year in _years(word.text)]'''
+new = '''        found = [(year, word) for word in row.words for year in _years(word.text)
+                 if year in current | comparative]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "only the accepted years count in a heading: a third year goes unseen"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if unknown is not None:  # another row of the label has columns that cannot be read'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a repeated label with a row of unreadable columns passes on the other row"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    return re.sub(r"\s+", " ", HYPHENS.sub(" ", plain)).strip()'''
+new = '''    return re.sub(r"\s+", " ", plain).strip()'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a hyphen or a dash inside a negation is not a space"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if first == second or one is two:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a heading whose two years are one year or one word is read as a heading"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_TOLERANCE_PT = 24 '''
+new = '''COLUMN_TOLERANCE_PT = 200 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column tolerance is far wider than a column"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_TOLERANCE_PT = 24 '''
+new = '''COLUMN_TOLERANCE_PT = 10 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column tolerance is narrower than the figures' own misalignment"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''HEADER_SEARCH_ROWS = 25 '''
+new = '''HEADER_SEARCH_ROWS = 24 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the year heading is looked for one row too few"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''HEADER_SEARCH_ROWS = 25 '''
+new = '''HEADER_SEARCH_ROWS = 26 '''
+tests = ["tests/test_pdf_check0.py"]
+note = "the year heading is looked for one row too many"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = ''' and near < abs(figure.x1 - away):'''
+new = ''' and near <= abs(figure.x1 - away):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a figure halfway between two columns is taken for the cited one"
