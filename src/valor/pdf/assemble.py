@@ -39,7 +39,7 @@ from typing import Any
 
 from valor.chart import Chart, Mapping
 from valor.derive import _refused, derive
-from valor.model import Fact, Flag, Source, Status
+from valor.model import NO_FILING_FOR_YEAR, Fact, Flag, Source, Status
 from valor.overrides import Override
 from valor.pdf import checks, identities, printed
 from valor.pdf.candidates import Candidate, CandidateError, ReportHeader, _candidate, _report
@@ -221,10 +221,12 @@ def _country(company: Company) -> str | None:
 
 
 def _esef_years(company: Company, esef_facts: Sequence[Fact]) -> set[int]:
-    """The years an ESEF report of the company presents as its own (not as a comparative)."""
+    """The years an ESEF report of the company presents as its own (not as a comparative). A year whose
+    lines are only the placeholders of a short history (``no_filing_for_year``) is not one."""
     reports = ((company.detail or {}).get("esef") or {}).get("reports") or {}
     years = {int(y) for y in reports if str(y).isdigit()}
-    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")}
+    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")
+              and f.reason != NO_FILING_FOR_YEAR}
     return years
 
 

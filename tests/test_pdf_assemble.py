@@ -358,6 +358,18 @@ def test_the_last_pre_esef_year_line_the_esef_comparative_does_not_tag_is_single
     assert fact.detail["check2"] == "esef_comparative_untagged"
 
 
+def test_the_placeholders_of_a_year_before_the_first_esef_report_do_not_make_it_an_esef_year(tmp_path):
+    # a real fetch stores every line of a year no report presents as missing/no_filing_for_year, not as
+    # a comparative: that year is still the last before the first ESEF report, and check 3 runs on it
+    holes = [Fact("esef:LEI0000000000000000", f.line_item, 2019, f.period_end, Source.ESEF_XBRL,
+                  Status.MISSING, period_start=f.period_start, reason="no_filing_for_year")
+             for f in esef(2019, own=True)]
+    wrong = esef(2019, own=False, change={"revenue": 7 * M}) + holes
+    out = run([build(tmp_path, 2019)], tmp_path, esef_company(2020), esef_facts=wrong)
+    assert (out.summary["check3"]["year"], out.summary["check3"]["lines"]["revenue"]) == (2019, "fail")
+    assert one(out, "revenue", 2019).reason == "pdf_check_failed:esef_overlap"
+
+
 def test_a_mismatch_against_the_first_esef_comparative_is_esef_overlap_never_restated(tmp_path):
     wrong = esef(2019, own=False, change={"revenue": 7 * M})
     out = run([build(tmp_path, 2019)], tmp_path, esef_company(2020), esef_facts=wrong)

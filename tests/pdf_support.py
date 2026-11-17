@@ -411,13 +411,15 @@ def _trap_layer(kind: str, visible: tuple) -> tuple:
     return tuple(tuple(row) for row in rows)
 
 
-def trap_pdf(path, kind: str, fmt: NumberFormat = EN) -> Trap:
+def trap_pdf(path, kind: str, fmt: NumberFormat = EN, *, footer: str | None = None) -> Trap:
+    """``footer`` prints the page's number at its foot, in the image and the text layer alike: the header
+    says the statement is printed page 1, and ``pdf-import`` refuses a page that does not print it."""
     if kind not in TRAP_KINDS:
         raise ValueError(f"unknown trap {kind!r}")
     visible = _TRAP_VISIBLE.get(kind, _TRAP_DEFAULT)
     layer = _trap_layer(kind, visible)
     page = Page("Consolidated income statement (EUR million)", visible, years=(TRAP_YEAR, TRAP_YEAR - 1),
-                layer_rows=layer)
+                layer_rows=layer, footer=footer)
     pdf = make_pdf(path, [page], fmt)
     candidates = []
     for label, current, comparative in visible:
