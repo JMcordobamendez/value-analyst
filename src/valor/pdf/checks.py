@@ -552,7 +552,7 @@ def unit_disagreement(names: tuple[set[str], set[str]], line_unit: str, currency
 
 VerdictKey = tuple[str, date, int]
 YEAR_GAP_DAYS = 10  # consecutive years close 365 days apart, give or take a leap day or a 52/53-week year
-SCALE_POWERS = (3, 6, -3, -6)  # a figure read in the wrong unit is off by one of these powers of ten
+SCALE_POWERS = (3, 6, 9, -3, -6, -9)  # a figure read in the wrong unit is off by one of these powers of ten
 SCALE_BAND = Decimal("0.4")  # within 40 % of such a power is a scale error
 
 

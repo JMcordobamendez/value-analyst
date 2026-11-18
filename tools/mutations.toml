@@ -22173,3 +22173,43 @@ new = '''                  ]
     return [*facts, *added]'''
 tests = ["tests/test_pdf_merge.py"]
 note = "finding 4: a flow line gets a gap at a balance's date (and a balance line in a flow period)"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''        if page is not None and page > count:'''
+new = '''        if page is not None and page > count + 100:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "A5: a header citing a scale note or a change of currency past the end of the PDF is imported"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''    if type(page) is not int or count is None or 1 <= page <= count:'''
+new = '''    if type(page) is not int or count is None or 1 <= page:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "A5: a candidate's restatement_page past the end of the PDF is read"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''            elif (why := _restatement_page(count, body)) is not None:'''
+new = '''            elif (why := _restatement_page(count, body)) is not None and False:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "A5: the restatement page is never checked"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''SCALE_POWERS = (3, 6, 9, -3, -6, -9)'''
+new = '''SCALE_POWERS = (3, 6, -3, -6, -9)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "A6: thousands read for billions (x1e9) passes check 4"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''SCALE_POWERS = (3, 6, 9, -3, -6, -9)'''
+new = '''SCALE_POWERS = (3, 6, 9, -3, -6)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "A6: billions read for thousands (x1e-9) passes check 4"

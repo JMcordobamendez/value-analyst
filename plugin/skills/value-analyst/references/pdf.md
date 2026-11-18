@@ -117,11 +117,13 @@ you do not have one, ask Josemi.
   year before for the comparative. `report.balance_comparative_end` only when the comparative balance sheet is
   not at the end of the comparative column (an interim compares with the year end).
 - The engine holds the dates to one another, and `valor pdf-import` refuses the file with
-  `candidates_invalid` if they do not fit: `fiscal_year` must be that label of `period_end`, and the comparative's end the label of the year
-  before; the comparative spans as many months as the report (twelve beside a transition year); an annual
-  report's comparative ends within a week of the day before `period_start`, and its
+  `candidates_invalid` if they do not fit: `fiscal_year` must be that label of `period_end`, and the
+  comparative's end the label of the year before; the comparative spans as many months as the report
+  (twelve beside a transition year); an annual report's comparative ends within a week of the day before
+  `period_start`, and its
   `balance_comparative_end` within a week of the comparative's end; an interim's comparative ends within a
-  week of a year before `period_end`, and its `balance_comparative_end` lies between the two periods.
+  week of a year before `period_end`, and its `balance_comparative_end` lies between the two periods. A
+  `scale_note_page` or `currency_change_page` must be a page of the PDF.
 - `report.language`, `report.decimal`, `report.thousands` and `report.negative` (`parentheses` or `minus`)
   say how this report prints a number: `1.234` is 1234 or 1.234 only by what the report says. Any kind of
   space as a thousands separator is written as a plain space.
@@ -172,9 +174,10 @@ roll-forward, which then fails by that amount: it is the engine saying so, not a
 
 `<company>` is the stored company or the ISIN of a new one; `--no-esef` as in section 1. If it refuses:
 `candidates_format`, `candidates_shape`, `candidates_duplicate_id`, `candidates_derived`, `candidates_months`,
-`candidates_year` and `candidates_invalid` name what is wrong in the file (write it again with Write); `pdf_hash_differs` says the
-PDF is not the one you drew (draw it and read it again); `report_of_another_company` says the ISIN is not the
-company's (never force it); `pdf_unreadable` and `page_out_of_range`, a path or a page that is not there.
+`candidates_year` and `candidates_invalid` name what is wrong in the file (write it again with Write);
+`pdf_hash_differs` says the PDF is not the one you drew (draw it and read it again);
+`report_of_another_company` says the ISIN is not the company's (never force it); `pdf_unreadable` and
+`page_out_of_range`, a path or a page that is not there.
 
 ## 7. Read the answer: what is in quarantine
 
@@ -210,10 +213,10 @@ each:
   basis) and the figure stays out: never change a figure to make it add up.
 - `table_shape`: a table without a total, or with two, cannot be added up: give it exactly one `total` row and
   its `part` rows, or leave those rows out of any table.
-- `scale`: a figure jumps by a power of ten against the neighbouring year: check the scale in the heading of
-  the page; if the report really changed it, `report.scale_note_page` names the page that says so. A jump says
-  the declared scale is wrong, not the line alone: every figure of the report declared in that scale goes to
-  the quarantine with it, and the same for `currency`.
+- `scale`: a figure jumps by a thousand, a million or a billion (either way) against the neighbouring year:
+  check the scale in the heading of the page; if the report really changed it, `report.scale_note_page` names
+  the page that says so. A jump says the declared scale is wrong, not the line alone: every figure of the
+  report declared in that scale goes to the quarantine with it, and the same for `currency`.
 - `currency`: the currency differs from the neighbouring year: check `currency`; if the report changed it,
   `report.currency_change_page` names the page; never convert.
 - `comparative`: the figure differs from the same year in the next report: re-read both in the PNG; it is a
@@ -223,7 +226,9 @@ each:
 - `no_check`: no identity, table or cross-check covers the figure, so nothing says it is right: group the rows
   of its section as a table if the page prints a subtotal; otherwise it stays out.
 - `page`: the printed page of a statement is not the PDF page you gave, or that page has no text layer (a
-  scan): locate it again (section 3); a scanned statement cannot be imported from that report.
+  scan): locate it again (section 3); a scanned statement cannot be imported from that report. The same code
+  says that a candidate's `restatement_page` is not a page of the PDF: cite the PDF page that prints the
+  restatement.
 - `outside_statement`: the PDF page you cited is not a page of the statement you named. A statement runs from
   its `pdf_page` to the page before the next statement starts, and the notes from theirs to the end. The
   statement picks the line a label is read as (the minorities' equity on a balance sheet is not their share of

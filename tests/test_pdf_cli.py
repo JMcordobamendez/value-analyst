@@ -684,3 +684,30 @@ def test_a_label_override_without_sign_takes_the_printed_sign_never_the_xbrl_def
     code, explicit = run(capsys, tmp_path, "override", COMPANY, "Purchases of equipment", line,
                          *SIGN_RANGE, "--sign", "-1")
     assert code == 0 and explicit["sign"] == -1, explicit
+
+
+# ---- final review, A5: the pages a header or a candidate cites are pages of the PDF ----------------
+
+
+@pytest.mark.parametrize("field", ["scale_note_page", "currency_change_page"])
+def test_a_header_citing_a_page_past_the_end_of_the_pdf_is_refused_before_anything_is_stored(
+        capsys, tmp_path, field):
+    code, err = run(capsys, tmp_path, "pdf-import", ISIN, str(report(tmp_path, 2024, **{field: 99})))
+    assert (code, err.get("error")) == (1, "candidates_invalid")
+    assert field in err["message"] and "99" in err["message"]
+    assert store_of(tmp_path).companies() == []
+    out = imported(capsys, tmp_path, 2024, **{field: 4})  # a page of the PDF: imported as before
+    assert out["read"] > 0
+
+
+def test_a_candidate_citing_a_restatement_page_past_the_end_of_the_pdf_is_quarantined_as_page(
+        capsys, tmp_path):
+    path = report(tmp_path, 2024)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["candidates"][0]["restatement_page"] = 99
+    data["candidates"][1]["restatement_page"] = 3
+    path.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, tmp_path, "pdf-import", ISIN, str(path))
+    assert code == 0, out
+    pages = [q for q in out["quarantine"] if q["check"] == "page"]
+    assert [q["cid"] for q in pages] == [data["candidates"][0]["id"]] and "99" in pages[0]["why"]
