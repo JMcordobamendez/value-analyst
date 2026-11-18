@@ -292,6 +292,17 @@ def test_the_guide_has_the_rules_of_a_label_override():
     assert re.search(r"(?i)when in doubt, leave it a gap", section)
 
 
+def test_the_guide_says_what_an_upgrade_of_the_label_table_does_to_the_stored_figures():
+    # Task 18a took the ambiguous labels out of the generic table: a recheck after it may refuse them
+    found = [s for s in re.split(r"\n\n", GUIDE) if "stale_data" in s]
+    assert len(found) == 1, found
+    text = " ".join(found[0].split())
+    assert "`valor pdf-recheck <company>`" in text and "`label_not_mapped`" in text
+    for family in ("earnings per share", "income tax", "associates", "R&D", "intangibles"):
+        assert family in text, family
+    assert "label override" in text and re.search(r"\bgap\b", text)
+
+
 # ---- the contract ---------------------------------------------------------------------------------------
 
 

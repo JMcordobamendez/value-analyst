@@ -121,6 +121,28 @@ def _consolidated(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verd
     return Verdict(True, "0b", None, detail)
 
 
+def statement_pages(header: ReportHeader, candidate: Candidate) -> Verdict:
+    """The cited page is one of the pages of the statement the candidate names (Task 18a, fix round 1).
+
+    The candidates file says on which PDF page each statement starts, never where it ends: a statement runs
+    from its start to the page before the next start of another statement, and the last one to the end of
+    the report. The notes are bounded the same way: from their first page on, so a note row cited on a
+    statement's page is refused (a line printed on the face of a statement is read as that statement's).
+    Two statements that start on one page share it, and neither bounds the other. The statement a row names
+    picks its line (``labels.lookup`` keys on it), so a row of the balance sheet that says ``income`` would
+    be read as an income line: this is the check that stops it, whatever heading the page carries."""
+    first = header.statements[candidate.statement].pdf_page
+    later = [p.pdf_page for p in header.statements.values() if p.pdf_page > first]
+    last = min(later) - 1 if later else None
+    detail = {"page": candidate.page, "statement": candidate.statement, "first": first, "last": last}
+    if first <= candidate.page and (last is None or candidate.page <= last):
+        return Verdict(True, "pages", None, detail)
+    span = f"{first} on" if last is None else f"{first} to {last}"
+    why = (f"the cited page {candidate.page} is not a page of the {candidate.statement} (PDF pages {span}, "
+           "from where it starts to where the next one does)")
+    return Verdict(False, "pages", "outside_statement", {**detail, "reason": why})
+
+
 def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 

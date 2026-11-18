@@ -340,20 +340,43 @@ def test_two_lines_swapped_in_a_subtotal_are_caught_even_when_repeated_in_report
     assert accounts(capsys, twin)["cost_of_sales"]["2023"]["status"] == "pdf_checked_partial"
 
 
+# a continuation page of the cash flow, the last statement, that prints no row Acme reads
+CASH_FLOW_GOES_ON = Page("Consolidated cash flow statement (continued) (EUR million)",
+                         (("Dividends paid", 10, 9),), footer="4")
+
+
 @pytest.mark.parametrize("fault, why", [("page", "label_not_on_page"), ("value", "value_not_in_row")])
 def test_a_value_not_on_the_cited_page_fails_the_text_lookup(capsys, tmp_path, fault, why):
+    # «page»: a page of the row's own statement that does not print it (one of another statement is
+    # refused before any line: outside_statement, the test after this one)
+    label, line = ("Net cash from operating activities", "cfo") if fault == "page" else ("Revenue", "revenue")
+
+    def misread(candidates):
+        change = {"page": 5} if fault == "page" else {"printed": "1,199"}
+        return [{**c, **change} if c["label"] == label and c["column"] == "current" else c
+                for c in candidates]
+
+    out = pdf_import(capsys, tmp_path, acme(tmp_path, 2024, edit=misread, extra_pages=[CASH_FLOW_GOES_ON]))
+    [row] = [q for q in out["quarantine"] if q["check"] == "text_lookup"]
+    assert row["line_item"] == line and code_of(row["why"]) == why
+    assert refused(accounts(capsys, tmp_path)[line]["2024"])
+    twin = tmp_path / "twin"
+    assert pdf_import(capsys, twin, acme(twin, 2024))["quarantine"] == []
+
+
+def test_a_row_cited_on_another_statements_page_is_refused_before_any_line(capsys, tmp_path):
+    # Revenue read on the balance sheet's page: the statement it names is not the page's, so no line is
+    # read from it, and the year's absent lines are not taken as zeros
     def misread(candidates):
         balance = next(c["page"] for c in candidates if c["statement"] == "balance")
-        change = {"page": balance} if fault == "page" else {"printed": "1,199"}
-        return [{**c, **change} if c["label"] == "Revenue" and c["column"] == "current" else c
+        return [{**c, "page": balance} if c["label"] == "Revenue" and c["column"] == "current" else c
                 for c in candidates]
 
     out = pdf_import(capsys, tmp_path, acme(tmp_path, 2024, edit=misread))
-    [row] = [q for q in out["quarantine"] if q["check"] == "text_lookup"]
-    assert row["line_item"] == "revenue" and code_of(row["why"]) == why
+    [row] = [q for q in out["quarantine"] if q["check"] == "outside_statement"]
+    assert row["line_item"] is None and code_of(row["why"]) == "outside_statement"
+    assert "income" in row["why"] and not out["label_not_mapped"]
     assert refused(accounts(capsys, tmp_path)["revenue"]["2024"])
-    twin = tmp_path / "twin"
-    assert pdf_import(capsys, twin, acme(twin, 2024))["quarantine"] == []
 
 
 def test_a_derived_other_line_is_refused(capsys, tmp_path):

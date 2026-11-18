@@ -265,6 +265,16 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
                                "period": _row_period(header, cand), "refused": True})
             continue
+        # the statement a row names picks its line: a row cited off that statement's pages is refused
+        # before any line, unless check 0b refuses its page (a parent's page), which then names it
+        pages = checks.statement_pages(header, cand)
+        if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:
+            refuse("outside_statement", _why(pages))
+            # it may be a row of any statement: none of its period derives a line without it
+            not_mapped.extend({"report_id": rep.rid, "cid": cid, "label": cand.label, "refused": True,
+                               "period": _row_period(header, replace(cand, statement=statement))}
+                              for statement in STATEMENT_OF)
+            continue
         current = cand.column == "current"
         end = header.period_end if current else header.comparative_end
         try:

@@ -41,9 +41,15 @@ from valor.pdf.candidates import STATEMENTS
 LANGUAGES = frozenset({"en", "es", "fr", "de"})
 # the profit for the year and its two attributions: a continuing-only profit is none of them
 NET_PROFIT_LINES = frozenset({"net_profit", "net_profit_attrib", "minorities_pl"})
-# «continuing» (en, «continued» too), «continuadas» (es), «continues» and «poursuivies» (fr), «fortgeführten»
-# and «fortzuführenden» (de); at a word start, so «discontinued» and «interrumpidas» never match
-CONTINUING = re.compile(r"\b(continu|poursuivi|fortgeführt|fortzuführend)\w*")
+# «continuing» (en, «continued» too), «continuadas» and «que continúan» (es), «continues», «poursuivies» and
+# «maintenues» (fr), «fortgeführten» and «fortzuführenden» (de, «ue» for «ü» too); at a word start, so
+# «discontinued» and «interrumpidas» never match. Then the profit before or without the discontinued
+# operations: «before / excluding discontinued», «hors activités abandonnées», «antes de operaciones
+# interrumpidas», «vor aufgegebenen», with at most two words between
+CONTINUING = re.compile(
+    r"\b(?:contin[uú]|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
+    r"|\b(?:before|excluding|hors|antes de|vor)\s+(?:\S+\s+){0,2}?"
+    r"(?:discontinued|abandonn|interrumpid|aufgegeben)")
 
 
 class LabelError(ValueError):

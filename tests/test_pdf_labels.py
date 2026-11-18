@@ -540,6 +540,15 @@ CONTINUING = [
     ("Résultat net des activités poursuivies", "fr"),
     ("Ergebnis aus fortgeführten Geschäftsbereichen", "de"),
     ("Ergebnis nach Steuern aus fortzuführenden Geschäftsbereichen", "de"),
+    # fix round 1: the profit before or without the discontinued operations, and the other words for the
+    # continuing ones
+    ("Profit before discontinued operations", "en"), ("Profit excluding discontinued operations", "en"),
+    ("Résultat net hors activités abandonnées", "fr"), ("Résultat net des activités maintenues", "fr"),
+    ("Resultado antes de operaciones interrumpidas", "es"),
+    ("Resultado de las operaciones que continúan", "es"),
+    ("Ergebnis vor aufgegebenen Geschäftsbereichen", "de"), ("Ergebnis fortgeführt", "de"),
+    ("Ergebnis aus fortgefuehrten Geschaeftsbereichen", "de"),
+    ("Ergebnis aus fortzufuehrenden Geschaeftsbereichen", "de"),
 ]
 
 
@@ -561,18 +570,24 @@ def test_a_continuing_only_profit_label_mapped_to_net_profit_refuses_to_load(cha
 
 
 def test_a_discontinued_or_a_continuing_label_of_another_line_loads(chart):
-    for label, line in (("Profit from discontinued operations", "discontinued_ops"),
-                        ("Profit for the year", "net_profit"),
-                        ("Profit before tax from continuing operations", "pretax_profit")):
-        assert LabelTable.load(chart, text=entry(label, "en", line)).entries[0].line == line
+    for label, language, line in (
+            ("Profit from discontinued operations", "en", "discontinued_ops"),
+            ("Profit for the year", "en", "net_profit"),
+            ("Profit for the year including discontinued operations", "en", "net_profit"),
+            ("Profit before tax from continuing operations", "en", "pretax_profit"),
+            ("Résultat des activités abandonnées", "fr", "discontinued_ops"),
+            ("Resultado de operaciones interrumpidas", "es", "discontinued_ops"),
+            ("Ergebnis aus aufgegebenen Geschäftsbereichen", "de", "discontinued_ops")):
+        assert LabelTable.load(chart, text=entry(label, language, line)).entries[0].line == line
 
 
+@pytest.mark.parametrize("label, language", CONTINUING)
 @pytest.mark.parametrize("line", ["net_profit", "net_profit_attrib", "minorities_pl"])
-def test_an_override_of_a_continuing_only_profit_label_to_net_profit_is_refused(chart, line):
+def test_an_override_of_a_continuing_only_profit_label_to_net_profit_is_refused(chart, label, language, line):
     t = LabelTable.load(chart, text=TEXT)
-    o = override(key="Profit from continuing operations", line=line)
+    o = override(key=label, line=line)
     with pytest.raises(LabelError) as err:
-        lookup(t, "profit from continuing operations:", overrides=[o])
+        lookup(t, f"{label.lower()}:", language=language, overrides=[o])
     assert err.value.code == "label_override_continuing"
-    other = override(key="Profit from continuing operations", line="ebit")  # another line: no guard
-    assert lookup(t, "Profit from continuing operations", overrides=[other]).line == "ebit"
+    other = override(key=label, line="ebit")  # another line: no guard
+    assert lookup(t, label, language=language, overrides=[other]).line == "ebit"

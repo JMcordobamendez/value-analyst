@@ -21643,8 +21643,8 @@ note = "valor override stores a label override of a continuing-only profit to ne
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = '''CONTINUING = re.compile(r"\b(continu|poursuivi|fortgeführt|fortzuführend)\w*")'''
-new = '''CONTINUING = re.compile(r"\b(continu|poursuivi|fortgeführt)\w*")'''
+old = "fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)"
+new = "fortgef(?:ü|ue)hrt)"
 tests = ["tests/test_pdf_labels.py"]
 note = "the guard misses the German «fortzuführenden Geschäftsbereichen»"
 
@@ -21699,3 +21699,107 @@ sign = 1
 '''
 tests = ["tests/test_pdf_labels.py"]
 note = "an unsigned tax label is restored to the generic table, so a credit printed positive passes as an expense"
+
+# ---- p6-18a, fix round 1: a candidate stays on its statement's pages; more continuing-only labels;
+# pdf-recheck shares pdf-import's codes
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+new = "        if False and not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble never checks the page against the statement: a balance-sheet NCI row declared income is the minorities' profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    last = min(later) - 1 if later else None\n"
+new = "    last = None\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a statement runs to the end of the report: a row of a later statement passes as an earlier one's"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    if first <= candidate.page and (last is None or candidate.page <= last):\n"
+new = "    if last is None or candidate.page <= last:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a row cited above the page where its statement starts passes"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+new = "        if not pages.ok:\n"
+tests = ["tests/test_pdf_seeded.py"]
+note = "the page check no longer yields to check 0b: a row of the parent's statements is named outside_statement, not not_consolidated"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "                              for statement in STATEMENT_OF)\n"
+new = "                              for statement in (cand.statement,))\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "a row off its statement's pages holds back only the derived lines of the statement it claims"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/merge.py"
+old = "        if row.get(\"check_failed\") == OUTSIDE_STATEMENT:\n"
+new = "        if False:\n"
+tests = ["tests/test_pdf_merge.py"]
+note = "a row off its statement's pages counts as unread only in the statement it claims: an absent line of its real one reads as zero"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''    r"|\b(?:before|excluding|hors|antes de|vor)\s+(?:\S+\s+){0,2}?"
+    r"(?:discontinued|abandonn|interrumpid|aufgegeben)")
+'''
+new = '''    )
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses «Profit before discontinued operations» and its kin"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''    r"\b(?:contin[uú]|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
+'''
+new = '''    r"\b(?:continu|poursuivi|fortgeführt|fortzuführend)\w*"
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses «que continúan», «maintenues» and the «ue» spelling of «fortgeführt»"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/contract.toml"
+old = "findings = \"pdf-import\"\n"
+new = ""
+tests = ["tests/test_skill_contract.py"]
+note = "pdf-recheck no longer shares pdf-import's codes: the guide's codes after a recheck are not its words"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "on at `valor accounts` in step 2 of the workflow"
+new = "on at `valor accounts` (`label_override_continuing`) in step 2 of the workflow"
+tests = ["tests/test_skill_contract.py"]
+note = "a quarantine code named after a command that never gives it (the attribution test must still see it)"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "(earnings per share, income tax, associates, R&D and other\nintangibles)"
+new = "(income tax and associates)"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide no longer names every family a label-table upgrade may send to label_not_mapped"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "- `outside_statement`: the PDF page you cited"
+new = "- the PDF page you cited"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide has no item for outside_statement"

@@ -449,9 +449,20 @@ def with_prefixes(fields) -> set[str]:
 def words_of(command: str) -> set[str]:
     """Every field, error code and finding code of one command of the contract."""
     entry = CONTRACT["commands"][command]
-    codes = CONTRACT["findings"].get(command, {}).get("codes", [])
+    codes = CONTRACT["findings"].get(entry.get("findings", command), {}).get("codes", [])
     fields = with_prefixes([*entry["reads"], *entry.get("optional_reads", [])])
     return fields | set(entry["errors"]) | set(codes)
+
+
+def test_pdf_recheck_gives_the_codes_of_pdf_import_and_no_pdf_code_is_a_word_of_every_command():
+    """The answer of ``pdf-recheck`` is that of ``pdf-import`` (references/pdf.md section 7): the contract
+    says so, and a quarantine code is then a word of both commands, never of the vocabulary that every
+    command shares (where a code named after another command would pass unseen)."""
+    codes = set(CONTRACT["findings"]["pdf-import"]["codes"])
+    assert CONTRACT["commands"]["pdf-recheck"]["findings"] == "pdf-import"
+    assert codes <= words_of("pdf-recheck") and codes <= words_of("pdf-import")
+    assert not codes & words_of("accounts")
+    assert not codes & set(CONTRACT["vocabulary"]["pdf"])  # the old workaround is gone
 
 
 def engine_words() -> set[str]:

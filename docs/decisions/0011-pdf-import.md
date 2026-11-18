@@ -381,3 +381,13 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
   `net_profit`, `net_profit_attrib` or `minorities_pl` is a load error (`label_table_continuing`). As a label
   override it is refused when added and quarantined as `label_override_continuing` on a reading. A label
   that also says «and discontinued» is refused too, so that right figure needs another route.
+- **The statement's pages (fix round 1).** The statement key trusts the statement a candidate names, so a
+  row cited off that statement's pages is refused as `outside_statement`, before any line is read. The
+  candidates file only says where each statement starts. A statement therefore runs to the page before the
+  next one starts, and the last one runs to the end of the report. The notes are bounded the same way, from
+  their first page on: a line printed on the face of a statement is that statement's. The refusal happens
+  before any line, not on the reading: a reading's failure would also refuse the right figure of the line it
+  was wrongly given. It yields to check 0b, so a parent's page stays `not_consolidated`. The row may belong
+  to any statement, so it counts as unread in all three for that year (`not_read_in_pdf`,
+  `component_unmapped`). The format declares no end page, so this check cannot separate two statements that
+  start on one page, or a page that follows the last statement.

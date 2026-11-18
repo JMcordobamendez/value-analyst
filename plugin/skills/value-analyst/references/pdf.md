@@ -198,6 +198,12 @@ each:
   of its section as a table if the page prints a subtotal; otherwise it stays out.
 - `page`: the printed page of a statement is not the PDF page you gave, or that page has no text layer (a
   scan): locate it again (section 3); a scanned statement cannot be imported from that report.
+- `outside_statement`: the PDF page you cited is not a page of the statement you named. A statement runs from
+  its `pdf_page` to the page before the next statement starts, and the notes from theirs to the end. The
+  statement picks the line a label is read as (the minorities' equity on a balance sheet is not their share of
+  the profit), so look at the PNG again: fix the `statement` or the `page` of the candidate, or the `pdf_page`
+  of a statement you declared wrong, and import the whole report again; never name a statement the row is not
+  printed in.
 - `label_not_mapped`: no chart line is named by that printed label: propose a label override (section 8) or
   leave it a gap. The same code is given when the label does map, but to a line of another statement than the
   one where it was read, or to a line that is read on the face of its statement and is not allowed from a
@@ -224,8 +230,15 @@ override is shown with J and Josemi is asked about it in the interrogation. Then
 
     valor pdf-recheck <company>
 
-It assembles the stored candidates again, with no network, and answers like the import. These rules decide
-whether to map a label (the traps of the first measurements):
+It assembles the stored candidates again, with no network, and answers like the import.
+
+When `valor accounts <company>` answers `stale_data` and asks for a recheck, the engine's label table has
+changed since the import: run `valor pdf-recheck <company>`. A label the generic table no longer maps because
+its printed text names more than one quantity (earnings per share, income tax, associates, R&D and other
+intangibles) then moves to `label_not_mapped`: give it a label override of this company only where the page
+prints the line's own quantity, or leave it a gap.
+
+These rules decide whether to map a label (the traps of the first measurements):
 
 - Map a label only when the printed row **is** the chart line's quantity on that statement.
 - Part against whole: intangibles with or without goodwill, PP&E with or without right-of-use assets,

@@ -21,7 +21,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from valor.pdf import checks
-from valor.pdf.candidates import load
+from valor.pdf.candidates import StatementPages, load
 
 
 def loaded(tmp_path, doc):
@@ -119,6 +119,48 @@ def test_only_the_heading_of_a_page_counts_for_a_marker(tmp_path):
 def test_each_language_has_its_marker(tmp_path, language, title, ok):
     pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, title), language=language)
     assert checks.consolidated(pdf, header, pick(cands, "Revenue")).ok is ok
+
+
+# ---------------------------------------------------------------- the pages of a statement (Task 18a)
+
+
+def spanned(tmp_path, **starts):
+    """Acme's header with the statements starting on the PDF pages ``starts`` gives, and a candidate."""
+    _, header, cands = build(tmp_path, acme_pages(2024))
+    pages = {name: StatementPages(page, page) for name, page in starts.items()}
+    return dataclasses.replace(header, statements=pages), cands[0]
+
+
+# income 10-11, balance 12-13, cash flow 14-15, notes from 16 to the end of the report
+LAYOUT = dict(income=10, balance=12, cash_flow=14, notes=16)
+
+
+@pytest.mark.parametrize("statement, page, ok", [
+    ("income", 10, True), ("income", 11, True), ("income", 12, False), ("income", 9, False),
+    ("balance", 12, True), ("balance", 13, True), ("balance", 11, False), ("balance", 14, False),
+    ("cash_flow", 15, True), ("cash_flow", 16, False),
+    ("notes", 16, True), ("notes", 240, True), ("notes", 15, False), ("notes", 10, False),
+])
+def test_a_candidate_is_on_the_pages_of_its_statement_from_its_start_to_the_next_start(
+        tmp_path, statement, page, ok):
+    header, cand = spanned(tmp_path, **LAYOUT)
+    verdict = checks.statement_pages(header, dataclasses.replace(cand, statement=statement, page=page))
+    assert verdict.ok is ok, verdict
+    assert verdict.why == (None if ok else "outside_statement")
+    last = {"income": 11, "balance": 13, "cash_flow": 15, "notes": None}[statement]
+    assert (verdict.detail["first"], verdict.detail["last"]) == (LAYOUT[statement], last)
+
+
+def test_the_pages_of_a_statement_follow_the_pdf_pages_not_the_order_of_the_names(tmp_path):
+    # the balance sheet printed first; two statements on one page share it, and neither bounds the other
+    header, cand = spanned(tmp_path, balance=5, income=7, cash_flow=7)
+    assert checks.statement_pages(header, dataclasses.replace(cand, statement="balance", page=6)).ok
+    assert not checks.statement_pages(header, dataclasses.replace(cand, statement="income", page=6)).ok
+    for statement in ("income", "cash_flow"):
+        verdict = checks.statement_pages(header, dataclasses.replace(cand, statement=statement, page=7))
+        assert verdict.ok and verdict.detail["last"] is None  # the last statement runs to the end
+    refused = checks.statement_pages(header, dataclasses.replace(cand, statement="balance", page=7))
+    assert refused.why == "outside_statement" and "5 to 6" in refused.detail["reason"]
 
 
 # ---------------------------------------------------------------------------- check 0
