@@ -908,3 +908,33 @@ def test_a_file_rewritten_in_place_with_the_same_size_and_mtime_is_read_again(tm
     os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert path.stat().st_mtime_ns == before.st_mtime_ns and path.stat().st_size == before.st_size
     assert "1,201" in [w.text for row in text.rows(path, 1) for w in row.words]
+
+
+@pytest.mark.parametrize("how", ["in_place", "replaced"])
+def test_the_printed_numbers_of_a_file_rewritten_with_the_same_size_and_mtime_are_read_again(tmp_path, how):
+    """The page-number caches (``_index``, ``_numbers``) are keyed as the page cache is: the file's inode
+    and change time too (final review, A8)."""
+    import os
+
+    def pages(number):
+        return [Page("Annual report", (), years=None, note="Contents.", footer="1"),
+                Page("Consolidated income statement", (("Revenue", Decimal(1200), Decimal(1100)),),
+                     footer=str(number))]
+
+    first = make_pdf(tmp_path / "first.pdf", pages(7)).read_bytes()
+    other = make_pdf(tmp_path / "other.pdf", pages(8)).read_bytes()
+    size = max(len(first), len(other))
+    first, other = first.ljust(size, b"\n"), other.ljust(size, b"\n")
+    path = tmp_path / "r.pdf"
+    path.write_bytes(first)
+    before = path.stat()
+    assert text.printed_numbers(path, 2) == (7,)
+    if how == "in_place":
+        with open(path, "r+b") as handle:
+            handle.write(other)
+    else:
+        (tmp_path / "new.pdf").write_bytes(other)
+        os.replace(tmp_path / "new.pdf", path)
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert path.stat().st_mtime_ns == before.st_mtime_ns and path.stat().st_size == before.st_size
+    assert text.printed_numbers(path, 2) == (8,)

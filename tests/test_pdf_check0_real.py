@@ -1,9 +1,11 @@
 """Check 0 on the real extracts (Task Y1): rows the yield measurement saw refused although they were read
 right, through ``checks`` directly. The figures are the text layer's own, as the diagnosis quotes it. The
-extracts are not in git (decision 0011): a test whose extract is absent skips."""
+extracts are not in git (decision 0011): a test whose extract is absent skips, or fails under
+``VALOR_REQUIRE_PDF_GOLDEN=1`` (as ``test_pdf_import_golden`` does)."""
 
 import dataclasses
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -50,12 +52,28 @@ CASES = [
 ]
 
 
+def _extract(name: str, root: Path = EXTRACTS) -> Path:
+    """The frozen extract ``name``; a missing one skips, or fails under the gate."""
+    pdf = root / name
+    if not pdf.exists():
+        message = f"the extract {name} is not here (decision 0011: not in git)"
+        if os.environ.get("VALOR_REQUIRE_PDF_GOLDEN") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    return pdf
+
+
+@pytest.mark.parametrize(("gate", "outcome"), [("1", pytest.fail.Exception), ("", pytest.skip.Exception)])
+def test_a_missing_extract_fails_under_the_gate_and_skips_without_it(tmp_path, monkeypatch, gate, outcome):
+    monkeypatch.setenv("VALOR_REQUIRE_PDF_GOLDEN", gate)
+    with pytest.raises(outcome, match="not here"):
+        _extract("NESTLE/2024-consolidated-fs.pdf", tmp_path)
+
+
 @pytest.mark.parametrize("report, page, label, printed, column, why", CASES)
 def test_a_real_row_is_found_in_its_column(tmp_path, report, page, label, printed, column, why):
     name, year, fmt, overrides = report
-    pdf = EXTRACTS / name
-    if not pdf.exists():
-        pytest.skip(f"the extract {name} is not here (decision 0011: not in git)")
+    pdf = _extract(name)
     path = tmp_path / "cand.json"
     path.write_text(json.dumps(acme_candidates(pdf, year, fmt, **overrides)), encoding="utf-8")
     got = load(path)

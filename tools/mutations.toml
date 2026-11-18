@@ -22213,3 +22213,19 @@ old = '''SCALE_POWERS = (3, 6, 9, -3, -6, -9)'''
 new = '''SCALE_POWERS = (3, 6, 9, -3, -6)'''
 tests = ["tests/test_pdf_check24.py"]
 note = "A6: billions read for thousands (x1e-9) passes check 4"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/text.py"
+old = '''    return _numbers(str(pdf), (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))'''
+new = '''    return _numbers(str(pdf), (0, stat.st_mtime_ns, 0, stat.st_size))'''
+tests = ["tests/test_pdf_text.py"]
+note = "A8: the printed numbers of a file rewritten at the same size and mtime are the old file's"
+
+[[mutation]]
+task = "p6-final"
+file = "tests/test_pdf_check0_real.py"
+old = '''            pytest.fail(message)'''
+new = '''            pytest.skip(message)'''
+tests = ["tests/test_pdf_check0_real.py"]
+note = "A7: a missing extract skips under VALOR_REQUIRE_PDF_GOLDEN=1"
