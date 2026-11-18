@@ -611,3 +611,47 @@ def test_a_pdf_interim_never_shadows_an_own_one_whose_end_is_a_day_further():
     out = merge_module.with_interims([replace(own, value=None, status=Status.MISSING, reason="not_tagged")],
                                      [near])
     assert near in out  # an own gap holds no figure: the PDF one stays
+
+
+# ---- the label of a PDF year (final review, finding 1) ------------------------------------------
+
+
+def march_primary():
+    """A March filer in ESEF: the year that ends on 31 March 2022 is 2021 (decision 0002), its
+    comparative, which ends on 31 March 2021, is 2020."""
+    def esef(year, end, value):
+        return Fact("lei:X", "revenue", year, end, Source.ESEF_XBRL, Status.OFFICIAL, value=D(value),
+                    unit="GBP", currency="GBP")
+    return [esef(2021, "2022-03-31", 130), esef(2020, "2021-03-31", 120)]
+
+
+def test_a_march_year_end_in_pdf_continues_the_esef_series_under_the_engines_labels():
+    """The PDF years that end on 31 March 2020 and 2019 are 2019 and 2018: the series runs 2018 to 2021
+    with no year lost and none twice."""
+    stored = [pdf("revenue", 2019, "110", currency="GBP", end="2020-03-31"),
+              pdf("revenue", 2018, "100", currency="GBP", end="2019-03-31")]
+    out, summary = merged(stored, own_years=(2021,), currency="GBP", primary=march_primary())
+    assert sorted((f.fiscal_year, f.period_end, f.value) for f in out) == [
+        (2018, "2019-03-31", D(100)), (2019, "2020-03-31", D(110)),
+        (2020, "2021-03-31", D(120)), (2021, "2022-03-31", D(130))]
+    assert summary["pdf_years"] == [2018, 2019] and summary["left_out"] == []
+
+
+def test_a_pdf_year_labelled_as_printed_rather_than_by_its_end_is_left_out_never_merged():
+    """A year stored under the label the page prints (2020 for the year to 31 March 2020) would take the
+    place of another year's figures: it is left out and said, whatever stored it."""
+    stored = [pdf("revenue", 2020, "110", currency="GBP", end="2020-03-31"),
+              pdf("revenue", 2019, "100", currency="GBP", end="2019-03-31")]
+    out, summary = merged(stored, own_years=(2021,), currency="GBP", primary=march_primary())
+    assert at(out, "revenue", 2020).value == D(120)  # the ESEF comparative stands
+    assert {f.source for f in out} == {Source.ESEF_XBRL}
+    assert summary["pdf_years"] == []
+    assert [(x["fiscal_year"], x["why"].split(":")[0]) for x in summary["left_out"]] == [
+        (2019, "mislabelled"), (2020, "mislabelled")]
+
+
+def test_a_december_pdf_year_one_year_off_is_left_out():
+    out, summary = merged([pdf("revenue", 2017, "800", end="2018-12-31")])
+    assert at(out, "revenue", 2018).reason == NO_FILING_FOR_YEAR
+    assert not [f for f in out if f.source == Source.PDF]
+    assert summary["left_out"][0]["fiscal_year"] == 2017 and "2018" in summary["left_out"][0]["why"]

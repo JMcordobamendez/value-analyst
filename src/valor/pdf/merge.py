@@ -37,6 +37,7 @@ from typing import Any
 
 from valor.calc import weakest
 from valor.chart import Chart
+from valor.esef.report import fiscal_year_label
 from valor.latest import SAME_PERIOD_DAYS
 from valor.model import NO_FILING_FOR_YEAR, NOTE_ONLY, Fact, Flag, Source, Status
 from valor.pdf.assemble import STATEMENT_OF
@@ -139,6 +140,14 @@ def merge_pdf(primary: list[Fact], pdf: list[Fact], own_years: Iterable[int] | N
     usable: dict[tuple[str, int], Fact] = {}
     for year in sorted(by_year):
         facts = by_year[year]
+        if wrong := sorted({f.period_end for f in facts
+                            if fiscal_year_label(date.fromisoformat(f.period_end)) != year}):
+            # a year stored under another label than its end's (as printed, or one year off) would stand
+            # where another year's figures go: never merged (final review, finding 1)
+            summary["left_out"].append({"fiscal_year": year, "why": (
+                f"mislabelled: a period that ends on {wrong[0]} is fiscal year "
+                f"{fiscal_year_label(date.fromisoformat(wrong[0]))}, not {year}")})
+            continue
         if (months := _short(facts)) is not None:  # a transition year: shown as such, never in the series
             summary["short_periods"].append({"fiscal_year": year, "months": months})
             summary["left_out"].append({"fiscal_year": year, "why": "short_period", "months": months})

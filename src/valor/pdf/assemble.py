@@ -42,7 +42,7 @@ from valor.derive import _refused, derive
 from valor.model import NO_FILING_FOR_YEAR, Fact, Flag, Source, Status
 from valor.overrides import Override
 from valor.pdf import checks, identities, printed
-from valor.pdf.candidates import Candidate, CandidateError, ReportHeader, _candidate, _report
+from valor.pdf.candidates import Candidate, CandidateError, ReportHeader, _candidate, _report, check_dates
 from valor.pdf.identities import Reading
 from valor.pdf.labels import LabelError, LabelTable, Mapped
 from valor.pdf.labels import normalise as normalise_label
@@ -192,6 +192,7 @@ def _header(row: PdfReport) -> ReportHeader:
     if header.sha256 != row.report_id:
         raise CandidateError("candidates_shape",
                              f"the header says {header.sha256}, the report is {row.report_id}")
+    check_dates(header)  # a header stored before the rule (final review, finding 1) is held to it too
     return header
 
 

@@ -1365,3 +1365,17 @@ def test_a_note_da_total_that_ties_to_the_face_still_stands(tmp_path):
     assert not [q for q in out.quarantine if q.line_item == "da_total"]
     note = [r for r in [fact.detail, *fact.detail["also_read"]] if r["statement"] == "notes"]
     assert note  # the note reading is one of the figure's, and its tie passed
+
+
+def test_a_stored_header_whose_dates_break_the_rule_quarantines_every_candidate(tmp_path):
+    """A header stored before the date rule (final review, finding 1) is held to it at every assembly: a
+    report declared a year off stores nothing, every candidate goes to the quarantine."""
+    report, bodies = build(tmp_path, 2023)
+    off = {**report.header, "fiscal_year": 2024}
+    moved = [(cid, {**b, "year": b["year"] + 1}) for cid, b in bodies]
+    out = run([(replace(report, header=off, fiscal_year=2024), moved)], tmp_path)
+    assert out.facts == []
+    assert {q.check_failed for q in out.quarantine} == {"candidates_invalid"}
+    assert len(out.quarantine) == len(bodies) and "2023" in out.quarantine[0].why
+    out = run([(report, bodies)], tmp_path)  # the same report as declared
+    assert not out.quarantine

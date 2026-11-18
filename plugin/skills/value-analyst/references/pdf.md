@@ -96,14 +96,26 @@ you do not have one, ask Josemi.
 
 **The report header**, read from the pages:
 
-- `report.file` is the absolute path that `valor pdf-fetch` (or Josemi) gave: a relative name makes
-  `valor pdf-import` fail with `pdf_unreadable`. `report.sha256` is the `pdf_sha256` of the last
+- `report.file` is the absolute path that `valor pdf-fetch` (or Josemi) gave. A relative name is read from
+  the folder of the candidates file, not from where you run `valor`: if no PDF is there, `valor pdf-import`
+  fails with `pdf_unreadable`, so write the absolute path. `report.sha256` is the `pdf_sha256` of the last
   `valor pdf-rasterise`. `report.url` is the address the PDF came from, or no value.
 - `report.kind` is `annual`, `interim` or `prospectus`; an interim report says `report.months` 3, 6, 9 or 12.
   `report.carve_out` is `true` only for the combined accounts of a prospectus, before the business was listed.
-- `report.fiscal_year`, `report.period_start`, `report.period_end` and the two dates of `report.comparative`
-  are the ones printed (a 52 or 53 week year is not calculated). `report.balance_comparative_end` only when the
-  comparative balance sheet is not at the end of the comparative column (an interim compares with the year end).
+- `report.period_start`, `report.period_end` and the two dates of `report.comparative` are the ones printed
+  (a 52 or 53 week year is not calculated). `report.fiscal_year` is not the year the page prints: it is the
+  year of `period_end`, less one when the period ends in January, February or March, the label the engine
+  gives every source. A year that ends on 31 March 2020 («Annual Report 2020») is 2019; one that ends on
+  31 January 2019 (Inditex's «2018») is 2018; one that ends on 31 December 2024 is 2024. An interim is the
+  fiscal year of the year end at or after it. The candidates take that year for the current column and the
+  year before for the comparative. `report.balance_comparative_end` only when the comparative balance sheet is
+  not at the end of the comparative column (an interim compares with the year end).
+- The engine holds the dates to one another, and `valor pdf-import` refuses the file with
+  `candidates_invalid` if they do not fit: `fiscal_year` must be that label of `period_end`, and the comparative's end the label of the year
+  before; the comparative spans as many months as the report (twelve beside a transition year); an annual
+  report's comparative ends within a week of the day before `period_start`, and its
+  `balance_comparative_end` within a week of the comparative's end; an interim's comparative ends within a
+  week of a year before `period_end`, and its `balance_comparative_end` lies between the two periods.
 - `report.language`, `report.decimal`, `report.thousands` and `report.negative` (`parentheses` or `minus`)
   say how this report prints a number: `1.234` is 1234 or 1.234 only by what the report says. Any kind of
   space as a thousands separator is written as a plain space.
@@ -153,8 +165,8 @@ roll-forward, which then fails by that amount: it is the engine saying so, not a
     valor pdf-import <company> "<candidates file>"
 
 `<company>` is the stored company or the ISIN of a new one; `--no-esef` as in section 1. If it refuses:
-`candidates_format`, `candidates_shape`, `candidates_duplicate_id`, `candidates_derived`, `candidates_months`
-and `candidates_year` name what is wrong in the file (write it again with Write); `pdf_hash_differs` says the
+`candidates_format`, `candidates_shape`, `candidates_duplicate_id`, `candidates_derived`, `candidates_months`,
+`candidates_year` and `candidates_invalid` name what is wrong in the file (write it again with Write); `pdf_hash_differs` says the
 PDF is not the one you drew (draw it and read it again); `report_of_another_company` says the ISIN is not the
 company's (never force it); `pdf_unreadable` and `page_out_of_range`, a path or a page that is not there.
 
@@ -222,6 +234,11 @@ each:
 - `label_override_continuing`: a label override maps a profit of the continuing operations alone to
   `net_profit` or to its attribution, which it never is (an override made before the engine refused them):
   remove it with `valor override remove <id>`, run `valor pdf-recheck <company>`, and leave the row a gap.
+- `candidates_invalid`: the dates or the years of the header do not fit one another (section 5): the
+  `fiscal_year` is not the engine's label of `period_end`, or the comparative is not the period before, or a
+  page the header names is not in the PDF. A header stored before the engine checked this is refused at every
+  `valor pdf-recheck`, every candidate of that report with it: correct the header from the pages and import
+  the whole report again; never move the years to fit.
 - `candidates_shape`, `candidates_duplicate_id` and `candidates_year`: the candidates file is malformed for
   that candidate (a field of the wrong shape, an id used twice, a column whose year is not the report's): fix
   the file and import it again, the whole report at once.
