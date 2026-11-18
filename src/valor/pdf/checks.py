@@ -176,6 +176,73 @@ def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 
 
+# ---- the year end a page prints in full (final re-review, the one-year shift) ------------------------
+# For a period_end in January to March the years a page prints do not tell the two conventions apart: the
+# year to 31 January 2019 is «2018» at Inditex and «2019» in a March close's report, and check 0 accepts
+# either year (the fiscal year or the year of period_end). A header with every date a year off passed it.
+SHIFT_MONTHS = (1, 2, 3)
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+           "november", "december")
+MONTH_NUMBER = {**{m: n for n, m in enumerate(_MONTHS, 1)}, **{m[:3]: n for n, m in enumerate(_MONTHS, 1)},
+                "sept": 9}
+_Y = r"((?:19|20)\d{2})"
+FULL_DATES = (  # «31 January 2019», «31 Jan 2019»; «January 31, 2019»; «31/01/2019», «31.01.2019»; ISO
+    (re.compile(rf"(?<![\w/.])(\d{{1,2}})\s+([A-Za-z]{{3,9}})\.?,?\s+{_Y}(?!\d)"), "dmy"),
+    (re.compile(rf"(?<![\w/.])([A-Za-z]{{3,9}})\.?\s+(\d{{1,2}}),?\s+{_Y}(?!\d)"), "mdy"),
+    (re.compile(rf"(?<![\w/.])(\d{{1,2}})([/.])(\d{{1,2}})\2{_Y}(?!\d)"), "num"),
+    (re.compile(rf"(?<![\w/.-]){_Y}-(\d{{2}})-(\d{{2}})(?![\d-])"), "iso"),
+)
+
+
+def printed_dates(words: str) -> set[date]:
+    """The full dates (day, month and year) a text prints, in the common English and numeric formats; a
+    numeric date is read day first (31/01/2019)."""
+    out: set[date] = set()
+    for pattern, kind in FULL_DATES:
+        for m in pattern.finditer(words):
+            try:
+                if kind == "dmy":
+                    out.add(date(int(m[3]), MONTH_NUMBER[m[2].lower()], int(m[1])))
+                elif kind == "mdy":
+                    out.add(date(int(m[3]), MONTH_NUMBER[m[1].lower()], int(m[2])))
+                elif kind == "num":
+                    out.add(date(int(m[4]), int(m[3]), int(m[1])))
+                else:
+                    out.add(date(int(m[1]), int(m[2]), int(m[3])))
+            except (KeyError, ValueError):
+                continue  # not a month, or no such day
+    return out
+
+
+def date_unproven(pdf: Path, header: ReportHeader) -> str | None:
+    """Why the report's period_end, in January to March, is not proven by its pages, or ``None``; every
+    candidate of the report is then refused (``date_unproven``). It is proven when a statement page of
+    the header prints it as a full date and none prints a close a year after it: a balance sheet prints
+    both its closes («31/01/2019 31/01/2018»), and a header a year early finds its own period_end there
+    as the comparative's. Other months need no full date: their two conventions print the same year."""
+    end = header.period_end
+    if end.month not in SHIFT_MONTHS:
+        return None
+    pages = sorted({p.pdf_page for p in header.statements.values()})
+    found: set[date] = set()
+    for page in pages:
+        try:
+            found |= printed_dates(" ".join(row.text for row in text.rows(pdf, page)))
+        except text.TextError:
+            continue  # the page check refuses an unreadable statement page on its own
+    later = sorted(d for d in found if abs((d - end).days - 365) <= YEAR_GAP_DAYS)
+    shown = ", ".join(map(str, pages))
+    if later:
+        return (f"the statement pages ({shown}) print the close {later[-1].isoformat()}, a year after the "
+                f"period_end {end.isoformat()} the header gives: every date of the header may be a year "
+                "early")
+    if end not in found:
+        return (f"the period ends {end.isoformat()}, in {_MONTHS[end.month - 1].capitalize()}, where the "
+                f"years a page prints do not say which year they label, and no statement page ({shown}) "
+                "prints that date in full (31 January 2019, January 31, 2019, 31/01/2019, 2019-01-31)")
+    return None
+
+
 # a unit word over the figures: a currency (a symbol, a code or a name), a scale, or both («$ million»,
 # «EURm», «'000»); a symbol is a currency of its own, since «$» names several (US$, A$, C$)
 CURRENCIES = {"chf": "chf", "eur": "eur", "usd": "usd", "gbp": "gbp", "euro": "eur", "euros": "eur",

@@ -191,7 +191,8 @@ def every_code(path: str, error: str) -> set[str]:
 
 def quarantine_codes() -> set[str]:
     """The codes a reading can be quarantined with, read from the code: the order the failures of a figure
-    are named by, the unmapped label of ``assemble``, the page the importer refuses, and what ``assemble``
+    are named by, the unmapped label of ``assemble``, what the importer refuses (the page, a period_end
+    the pages do not print), and what ``assemble``
     does with the error of a reading (``refuse(exc.code, ...)``): every ``CandidateError`` code of
     ``candidates.py`` and every ``LabelError`` code of ``labels.py``, but the ones that are only given while a
     file or a table loads (``LOAD_ONLY``): a new code in those files fails the test until the guide and the
@@ -199,7 +200,7 @@ def quarantine_codes() -> set[str]:
     importer_text = (ROOT / "src/valor/pdf/importer.py").read_text(encoding="utf-8")
     assemble_text = (ROOT / "src/valor/pdf/assemble.py").read_text(encoding="utf-8")
     return (set(assemble.PRECEDENCE) | set(re.findall(r'\brefuse\(\s*"([a-z_]+)"', assemble_text))
-            | set(re.findall(r'= \("([a-z_]+)", wrong\[', importer_text))
+            | set(re.findall(r'refused\[\(row\.report_id, cid\)\] = \("([a-z_]+)"', importer_text))
             | raised_codes("assemble.py", error="CandidateError")
             | (every_code("candidates.py", "CandidateError") | every_code("labels.py", "LabelError"))
             - LOAD_ONLY.keys())
@@ -216,6 +217,7 @@ def test_the_guide_names_every_quarantine_code_the_engine_can_give():
                                                                                  error="LabelError") \
         == {c for c in LOAD_ONLY if c.startswith("label_table_")}
     assert {"label_not_mapped", "page", "sign", "table_shape", "no_check"} <= codes  # the plan lacks two
+    assert "date_unproven" in codes  # the importer's, after the page check (final re-review)
     assert {"label_override_conflict", "candidates_shape", "candidates_year"} <= codes  # from the raise sites
     heads = item_heads()
     assert codes <= set(heads), sorted(codes - set(heads))

@@ -945,3 +945,87 @@ def _never_checked(capsys, tmp_path, lines):
         assert values[line], line
         for cell in values[line].values():
             assert cell["value"] is None and cell["status"] not in PDF_STATES, (line, cell)
+
+
+# ---- final re-review, the one-year shift: a January to March close proves its period_end ----------------
+
+
+def _shifted(candidates: list[dict], by: int) -> list[dict]:
+    return [{**c, "year": c["year"] + by} for c in candidates]
+
+
+def _dated(when: str) -> dict[str, str]:
+    """The statements' titles printing the close in full, as a balance sheet's column heading does."""
+    return {name: title.replace(" (EUR million)", f" at {when} (EUR million)")
+            for name, title in TITLES.items()}
+
+
+def _stored(whole) -> list[tuple]:
+    return sorted((f.fiscal_year, f.period_end, f.value) for f in store_of(whole).facts(COMPANY)
+                  if f.line_item in ("revenue", "total_assets") and f.value is not None)
+
+
+JANUARY = dict(period_start="2018-02-01", period_end="2019-01-31",
+               comparative={"period_start": "2017-02-01", "period_end": "2018-01-31"})
+JANUARY_EARLY = dict(fiscal_year=2017, period_start="2017-02-01", period_end="2018-01-31",
+                     comparative={"period_start": "2016-02-01", "period_end": "2017-01-31"})
+
+
+def test_a_january_close_shifted_a_year_early_is_refused_as_date_unproven(capsys, tmp_path):
+    """Final re-review (section E): for a period_end in January to March, the years a page prints do not
+    tell the two conventions apart (Inditex prints the year to 31 January 2019 as «2018»), so a header
+    with every date a year early passed check 0 and stored the year to 2019-01-31 as fiscal year 2017.
+    Check 0 now needs period_end printed as a full date on a statement page of the report."""
+    right = tmp_path / "right"
+    out = pdf_import(capsys, right, acme(right, 2018, titles=_dated("31 January 2019"), **JANUARY))
+    assert "date_unproven" not in {q["check"] for q in out["quarantine"]}
+    assert (2018, "2019-01-31", Decimal(900) * 10**6) in [(y, str(e), v) for y, e, v in _stored(right)]
+
+    wrong = tmp_path / "wrong"  # every date a year early, the years with them: no page prints its end
+    out = pdf_import(capsys, wrong, acme(wrong, 2018, edit=lambda c: _shifted(c, -1), **JANUARY_EARLY))
+    assert out["quarantine"] and {q["check"] for q in out["quarantine"]} == {"date_unproven"}
+    assert "2018-01-31" in out["quarantine"][0]["why"]
+    assert _stored(wrong) == []
+
+    # the page prints both closes, as a balance sheet's heading does: the comparative's is the header's
+    # period_end, a year early, and the later close the page prints gives the shift away
+    both = tmp_path / "both"
+    out = pdf_import(capsys, both, acme(both, 2018, titles=_dated("31 January 2019 and 31 January 2018"),
+                                        edit=lambda c: _shifted(c, -1), **JANUARY_EARLY))
+    assert out["quarantine"] and {q["check"] for q in out["quarantine"]} == {"date_unproven"}
+    assert "2019-01-31" in out["quarantine"][0]["why"]
+    assert _stored(both) == []
+
+
+def test_a_march_close_shifted_a_year_late_is_refused_as_date_unproven(capsys, tmp_path):
+    # the UK convention: the year to 31 March 2020 is printed «2020» and is fiscal year 2019
+    right = tmp_path / "right"
+    pdf_import(capsys, right, acme(right, 2020, fiscal_year=2019, period_start="2019-04-01",
+                                   period_end="2020-03-31", titles=_dated("31 March 2020"),
+                                   comparative={"period_start": "2018-04-01", "period_end": "2019-03-31"},
+                                   edit=lambda c: _shifted(c, -1)))
+    assert [y for y, _, _ in _stored(right)] == [2018, 2018, 2019, 2019]
+    late = dict(period_start="2020-04-01", period_end="2021-03-31",
+                comparative={"period_start": "2019-04-01", "period_end": "2020-03-31"})
+    wrong = tmp_path / "wrong"  # every date a year late
+    out = pdf_import(capsys, wrong, acme(wrong, 2020, **late))
+    assert out["quarantine"] and {q["check"] for q in out["quarantine"]} == {"date_unproven"}
+    assert _stored(wrong) == []
+    # the same header on pages that print the true close in full: still refused, they print no 2021-03-31
+    dated = tmp_path / "dated"
+    out = pdf_import(capsys, dated, acme(dated, 2020, titles=_dated("31 March 2020"), **late))
+    assert {q["check"] for q in out["quarantine"]} == {"date_unproven"} and _stored(dated) == []
+
+
+@pytest.mark.parametrize("printed", ["31 January 2019", "January 31, 2019", "31/01/2019", "31.01.2019",
+                                     "2019-01-31", "31 Jan 2019"])
+def test_the_full_date_is_read_in_the_common_formats(capsys, tmp_path, printed):
+    out = pdf_import(capsys, tmp_path, acme(tmp_path, 2018, titles=_dated(printed), **JANUARY))
+    assert "date_unproven" not in {q["check"] for q in out["quarantine"]}, printed
+    assert _stored(tmp_path), printed
+
+
+def test_a_december_close_needs_no_full_date(capsys, tmp_path):
+    out = pdf_import(capsys, tmp_path, acme(tmp_path, 2024))  # the pages print the years alone
+    assert "date_unproven" not in {q["check"] for q in out["quarantine"]}
+    assert _stored(tmp_path)

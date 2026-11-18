@@ -825,6 +825,36 @@ balance sheet's current assets). The candidates files of the golden tests are no
 Whether a figure check 2 or check 3 corroborates should stand without check 1 is a question for Josemi, not
 decided here: today it does not.
 
+## The year end printed in full (final re-review, the one-year shift)
+
+The fiscal year a header gives must be the label of its period_end (final review, finding 1), and check 0
+accepts a year heading whose latest year is the fiscal year or the year of period_end. For a December close
+the two are one year; for a close in January, February or March they are not, and the years a page prints do
+not tell the two conventions apart (Inditex prints the year to 31 January 2019 as «2018», a March close's
+report the year to 31 March 2020 as «2020»). A header with every date a year off therefore passed: a January
+header a year early stored the year to 2019-01-31 as fiscal year 2017, a March one a year late the year to
+2020-03-31 as fiscal year 2020, `pdf_single`, with nothing else to catch it in a lone report.
+
+The ruling: for a period_end in January to March, check 0 also needs period_end printed as a full date (day,
+month and year: «31 January 2019», «January 31, 2019», «31/01/2019», «31.01.2019», «2019-01-31», «31 Jan
+2019»; a numeric date is read day first) on a statement page of the report (`checks.date_unproven`, over the
+pages of `report.statements`); otherwise every candidate of that report goes to the quarantine with
+`check_failed = "date_unproven"` (`importer._refused`, after the page check). A balance sheet prints both its
+closes («31/01/2019 31/01/2018»), so a header a year early finds its own period_end there as the
+comparative's: a statement page that prints a close a year after period_end (365 days, give or take
+`YEAR_GAP_DAYS`) refuses the report too. Other months are unchanged. It is a refusal, never a pass: a right
+report whose statement pages print no full date of its close is refused, and the reader says why.
+
+Measured before writing it, on the three golden worlds: of Inditex's 727 candidates (four reports, closes on
+31 January) it refuses **0**. Every report prints its period_end on the balance sheet's heading and in the
+notes, and none prints a close a year later. Nestlé (December) and Diageo (June) are outside the rule. Read
+page by page instead (only a candidate whose own cited page prints the date), it would refuse 460 of the 727:
+the income statements and cash flows print the years alone.
+
+**Known limit (the interim label).** An interim's fiscal year may be its period_end's label or that + 1,
+whatever the company's annual close, so a December company's half-year to 30 June 2024 labelled 2025 loads
+(final re-review, M-3; parked).
+
 ## Findings on the real files (Task 18b)
 
 - **Check 0b refuses two consolidated pages for a marker that is not their heading (false refusals, not

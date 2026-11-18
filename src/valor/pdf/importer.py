@@ -28,6 +28,7 @@ from valor.identifiers import is_isin
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import overrides_for
 from valor.pdf import assemble as assembly
+from valor.pdf import checks as pdf_checks
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError, CandidateFile, ReportHeader
 from valor.pdf.labels import LabelTable
@@ -222,12 +223,15 @@ def _refused(folder: Path, rows: list[tuple[PdfReport, list[tuple[str, dict]]]])
             count: int | None = pdf_text.page_count(pdf)
         except pdf_text.TextError:
             count = None  # the statements' page check refuses an unreadable PDF on its own
+        unproven = pdf_checks.date_unproven(pdf, header)  # the one-year shift (final re-review)
         for cid, body in bodies:
             statement = body.get("statement") if isinstance(body, dict) else None
             if statement in wrong:
                 refused[(row.report_id, cid)] = ("page", wrong[statement])
             elif (why := _restatement_page(count, body)) is not None:
                 refused[(row.report_id, cid)] = ("page", why)
+            elif unproven is not None:
+                refused[(row.report_id, cid)] = ("date_unproven", unproven)
     return refused
 
 

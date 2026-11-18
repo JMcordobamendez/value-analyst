@@ -22303,3 +22303,53 @@ old = '''    printed = set.intersection(*isos) if isos and None not in isos else
 new = '''    printed = set.union(*isos) if isos and None not in isos else set()'''
 tests = ["tests/test_pdf_check0.py"]
 note = "M-2: two currencies no name shares are read as either, and refuse a third"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if end.month not in SHIFT_MONTHS:
+        return None'''
+new = '''    if True:
+        return None'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a January to March header with every date a year off is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''SHIFT_MONTHS = (1, 2, 3)'''
+new = '''SHIFT_MONTHS = (1, 2)'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a March close a year late is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if end not in found:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a period_end no statement page prints in full is taken"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= YEAR_GAP_DAYS)'''
+new = '''    later: list[date] = []'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a header a year early that finds its period_end as the comparative's close is taken"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''                    out.add(date(int(m[4]), int(m[3]), int(m[1])))'''
+new = '''                    out.add(date(int(m[4]), int(m[1]), int(m[3])))'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a numeric date is read month first, so «31/01/2019» proves nothing"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''            elif unproven is not None:'''
+new = '''            elif False:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: the importer quarantines no candidate of a report whose period_end is unproven"

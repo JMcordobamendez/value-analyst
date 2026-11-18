@@ -232,6 +232,12 @@ each:
   scan): locate it again (section 3); a scanned statement cannot be imported from that report. The same code
   says that a candidate's `restatement_page` is not a page of the PDF: cite the PDF page that prints the
   restatement.
+- `date_unproven`: the report's `period_end` falls in January, February or March, where the years a page prints
+  do not say which year they label, and no statement page prints that date in full («31 January 2019»,
+  «January 31, 2019», «31/01/2019», «2019-01-31»), or one prints a close a year after it (the header's dates
+  are a year early). Every candidate of the report is refused. Look at the balance sheet's heading: give the
+  `period_end` (and the `fiscal_year`, its label) that the page prints, with that page as the balance sheet's
+  `pdf_page`; if no statement page prints the date, the report cannot be imported.
 - `outside_statement`: the PDF page you cited is not a page of the statement you named. A statement runs from
   its `pdf_page` to the page before the next statement starts, and the notes from theirs to the end. The
   statement picks the line a label is read as (the minorities' equity on a balance sheet is not their share of
