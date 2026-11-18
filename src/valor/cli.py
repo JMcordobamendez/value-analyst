@@ -298,11 +298,20 @@ def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fac
     and gaps the company's PDF reports add. The interim ones are the company's own and its PDF ones."""
     if interim:
         own = _own_facts(ctx, company, interim=True)
-        if _source_of(company) == Source.PDF:
-            return own
-        return pdf_merge.with_interims(own, ctx.store.facts(company.company_id, source=Source.PDF,
-                                                            interim=True))
+        facts = own if _source_of(company) == Source.PDF else pdf_merge.with_interims(
+            own, ctx.store.facts(company.company_id, source=Source.PDF, interim=True))
+        return _unread_interim(ctx, company, facts)
     return _facts_and_pdf(ctx, company)[0]
+
+
+def _unread_interim(ctx: Context, company: Company, facts: list[Fact]) -> list[Fact]:
+    """The interim facts with the gaps of ``_unread`` for the interim periods: a line an interim report's
+    statement may hold under a row no label read is not a zero (final review, finding 4)."""
+    reports = [r for r in ctx.store.pdf_reports(company.company_id) if r.kind == "interim"]
+    if not reports:
+        return facts
+    unmapped = pdf_merge.unmapped_interim_periods(ctx.store.pdf_quarantine(company.company_id), reports)
+    return pdf_merge.with_unread_interim_gaps(facts, unmapped, ctx.chart) if unmapped else facts
 
 
 def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str, Any]:
@@ -784,13 +793,12 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                        '--from <date> --to <date> --reason "<text>" [--semantic] [--sign 1|-1]; '
                        "or: valor override remove <id>")
     company = _resolve_stored(ctx, rest[0])
-    # default_sign raises KeyError for a line outside the chart: add_override says it properly
-    sign = args.sign if args.sign is not None else (
-        ctx.mapping_for(company).default_sign(rest[2]) if rest[2] in ctx.chart.ids() else 1)
+    # without --sign, add_override takes a concept's sign from the mapping and gives a label 1
     created = add_override(ctx.store, ctx.chart, company_id=company.company_id, key=rest[1],
                            line_item=rest[2], from_period=args.from_period,
                            to_period=args.to_period, reason=args.reason, semantic=args.semantic,
-                           sign=sign)
+                           sign=args.sign,
+                           concept_sign=lambda line: ctx.mapping_for(company).default_sign(line))
     ref = company.ticker or company.company_id
     refetch = _refetch_command(ctx, company) or f"valor fetch {ref}"
     if created.key_kind == "label":

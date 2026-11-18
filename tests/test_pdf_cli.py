@@ -11,7 +11,16 @@ from pathlib import Path
 import pytest
 from esef_support import ISIN as ESEF_ISIN
 from esef_support import LEI, seed_esef_world, seed_gleif
-from pdf_support import ACME_PDF_PAGES, ACME_TITLES, EN, Page, acme_candidates, acme_statements, make_pdf
+from pdf_support import (
+    ACME_PDF_PAGES,
+    ACME_TITLES,
+    ACME_UNCOVERED,
+    EN,
+    Page,
+    acme_candidates,
+    acme_statements,
+    make_pdf,
+)
 from test_pdf_assemble import CHART, EXTRA, MAPPING, PRINTED_NEGATIVE, relabel, tweak
 from test_pdf_identities import ACME_LINE
 
@@ -112,7 +121,8 @@ def test_pdf_import_creates_a_pdf_only_company_from_the_header_and_reads_its_yea
     out = imported(capsys, tmp_path, 2024)
     assert out["company_id"] == COMPANY
     assert sorted(out["years"]) == ["2023", "2024"]
-    assert out["years"]["2024"] == {"pdf_single": 24}
+    # the rows no check covers are quarantined as no_check (final review, finding 6)
+    assert out["years"]["2024"] == {"pdf_single": 24 - len(ACME_UNCOVERED), "unverified": len(ACME_UNCOVERED)}
     store = store_of(tmp_path)
     company = store.company(COMPANY)
     assert (company.name, company.isin, company.ticker, company.currency, company.accounting_standard) == (
@@ -172,10 +182,11 @@ def test_pdf_import_answers_what_was_read_quarantined_and_upgraded(capsys, tmp_p
     out = imported(capsys, tmp_path, 2024)
     count = 2 * sum(len(lines) for lines in acme_statements(2024).values())
     assert out["report"]["candidates"] == count and out["report"]["fiscal_year"] == 2024
-    assert out["quarantined"] == 2 * len(UNMAPPED) and out["read"] == count - out["quarantined"]
-    assert {q["check"] for q in out["quarantine"]} == {"label_not_mapped"}
+    uncovered = 2 * len(ACME_UNCOVERED)  # two columns of the rows no check covers (finding 6)
+    assert out["quarantined"] == 2 * len(UNMAPPED) + uncovered and out["read"] == count - out["quarantined"]
+    assert {q["check"] for q in out["quarantine"]} == {"label_not_mapped", "no_check"}
     assert {e["label"] for e in out["label_not_mapped"]} == UNMAPPED
-    assert out["upgraded"] == [] and out["downgraded"] == [] and out["unverified"] == 0
+    assert out["upgraded"] == [] and out["downgraded"] == [] and out["unverified"] == uncovered
     assert out["versions"] == {"chart_version": CHART.version, "mapping_version": MAPPING.version,
                                "labels_version": "test-1"}
 
@@ -194,11 +205,14 @@ def test_pdf_import_stores_the_derived_lines_of_a_pdf_year_with_the_weakest_stat
 
 def test_importing_report_n_plus_1_upgrades_the_figures_of_report_n_and_says_so(capsys, tmp_path):
     first = imported(capsys, tmp_path, 2023)
-    assert first["years"]["2023"] == {"pdf_single": 24}
+    uncovered = len(ACME_UNCOVERED)  # quarantined as no_check (final review, finding 6)
+    assert first["years"]["2023"] == {"pdf_single": 24 - uncovered, "unverified": uncovered}
     out = imported(capsys, tmp_path, 2024, ref=COMPANY)
     up = {(u["line_item"], u["fiscal_year"]): (u["from"], u["to"]) for u in out["upgraded"]}
     assert up.get(("revenue", 2023)) == ("pdf_single", "pdf_checked_partial")
-    assert all(year == 2023 for _, year in up) and len(up) == 24
+    # a second reading of the same figure does not cover a line check 1 leaves out: it stays in quarantine
+    assert all(year == 2023 for _, year in up) and len(up) == 24 - uncovered
+    assert ("cash", 2023) not in up and out["years"]["2023"].get("unverified") == uncovered
     assert out["downgraded"] == []
     assert figure(store_of(tmp_path), "revenue", 2023).status == Status.PDF_CHECKED_PARTIAL
 
@@ -305,7 +319,8 @@ def test_a_candidate_from_a_page_never_rasterised_is_noted_but_not_blocked(capsy
     assert code == 0, out
     noted = [n for n in out["notes"] if n.startswith("page_not_rasterised")]
     assert len(noted) == 1 and "PDF page 4" in noted[0]
-    assert out["years"]["2024"] == {"pdf_single": 24}  # read all the same
+    assert out["years"]["2024"] == {"pdf_single": 24 - len(ACME_UNCOVERED),  # read all the same
+                                    "unverified": len(ACME_UNCOVERED)}  # finding 6: no check covers these
 
 
 def test_a_statement_page_with_no_text_layer_is_a_page_discrepancy(capsys, tmp_path):
@@ -553,18 +568,22 @@ def test_gaps_lists_the_quarantine_the_unverified_years_the_single_years_and_the
     assert code == 0, gaps
     pdf = gaps["pdf"]
     ebit = {ln.label for ln in acme_statements(2024)["income"] if ln.table == "ebit"}
-    assert {q["label"] for q in pdf["quarantine"]} == UNMAPPED | ebit
+    assert {q["label"] for q in pdf["quarantine"]} == UNMAPPED | ebit | ACME_UNCOVERED
     assert {q["check"] for q in pdf["quarantine"] if q["label"] in ebit} == {"identity"}
+    uncovered = {q["check"] for q in pdf["quarantine"] if q["label"] in ACME_UNCOVERED}
+    assert uncovered == {"no_check"}  # final review, finding 6
     assert {e["label"] for e in pdf["label_not_mapped"]} == UNMAPPED
     assert all(e["report_id"] and e["statement"] for e in pdf["label_not_mapped"])
-    unverified = {(u["line_item"], u["fiscal_year"]) for u in pdf["unverified"]}
-    assert unverified == {(line, 2024) for line in ("revenue", "cost_of_sales", "sga", "ebit")}
-    assert all("table ebit is off" in u["why"] for u in pdf["unverified"])
+    failed = {(u["line_item"], u["fiscal_year"]) for u in pdf["unverified"]
+              if "table ebit is off" in u["why"]}
+    assert failed == {(line, 2024) for line in ("revenue", "cost_of_sales", "sga", "ebit")}
+    others = [u for u in pdf["unverified"] if "table ebit is off" not in u["why"]]
+    assert len(others) == 2 * len(ACME_UNCOVERED) and all("check 1" in u["why"] for u in others)
     assert [(s["fiscal_year"], s["interim"]) for s in pdf["single_year"]] == [(2023, False), (2024, False)]
     assert "total_assets" in pdf["single_year"][1]["lines"] and "sga" not in pdf["single_year"][1]["lines"]
     assert "revenue" in pdf["single_year"][0]["lines"]  # the comparative column summed right
     counts = pdf["source_counts"]["pdf"]
-    assert counts["unverified"] == 4 and counts["pdf_single"] > 0
+    assert counts["unverified"] == 4 + 2 * len(ACME_UNCOVERED) and counts["pdf_single"] > 0
 
 
 def test_pdf_import_needs_no_network_and_no_sec_contact(capsys, tmp_path):
@@ -663,3 +682,66 @@ def test_two_refused_figures_of_no_report_are_both_kept_and_neither_reads_as_zer
                    reason=None, document="r2")  # the year has figures
     assert Grid([*annual, read], chart=CHART).opt("total_liabilities", 2024).value is None
     assert Grid([read], chart=CHART).opt("total_liabilities", 2024).value == 0  # what leaving it out reads
+
+
+# ---- the sign of a label override (final review, finding 3) ---------------------------------------
+
+SIGN_RANGE = ["--from", "2023-01-01", "--to", "2024-12-31", "--reason", "the page prints the line so"]
+
+
+@pytest.mark.parametrize(("standard", "line"), [("us-gaap", "other_investing"), ("ifrs-full", "capex_ppe")])
+def test_a_label_override_without_sign_takes_the_printed_sign_never_the_xbrl_default(
+        capsys, tmp_path, standard, line):
+    """The XBRL mapping's default sign turns a concept's value into the chart's (-1 for us-gaap
+    ``other_investing`` and IFRS ``capex_ppe``); a printed label is read as printed, already signed by
+    its brackets, so its default sign is 1."""
+    imported(capsys, tmp_path, 2024, company={"standard": standard})
+    code, created = run(capsys, tmp_path, "override", COMPANY, "Other investing activities", line,
+                        *SIGN_RANGE)
+    assert code == 0, created
+    assert created["key_kind"] == "label" and created["sign"] == 1, created
+    code, explicit = run(capsys, tmp_path, "override", COMPANY, "Purchases of equipment", line,
+                         *SIGN_RANGE, "--sign", "-1")
+    assert code == 0 and explicit["sign"] == -1, explicit
+
+
+def test_a_concept_key_with_stray_spaces_takes_the_concept_default_sign(capsys, tmp_path):
+    """Final re-review, M-1: the key is stored stripped, as a concept, so its default sign is decided on
+    the stripped key: a trailing space from a copy and paste must not give a concept the label's 1."""
+    imported(capsys, tmp_path, 2024, company={"standard": "us-gaap"})
+    code, clean = run(capsys, tmp_path, "override", COMPANY,
+                      "us-gaap:PaymentsForProceedsFromOtherInvestingActivities", "other_investing",
+                      *SIGN_RANGE)
+    assert code == 0 and (clean["key_kind"], clean["sign"]) == ("concept", -1), clean
+    code, spaced = run(capsys, tmp_path, "override", COMPANY, " us-gaap:OtherPaymentsToAcquireBusinesses ",
+                       "other_investing", *SIGN_RANGE)
+    assert code == 0, spaced
+    assert (spaced["key_kind"], spaced["key"], spaced["sign"]) == (
+        "concept", "us-gaap:OtherPaymentsToAcquireBusinesses", -1), spaced
+
+
+# ---- final review, A5: the pages a header or a candidate cites are pages of the PDF ----------------
+
+
+@pytest.mark.parametrize("field", ["scale_note_page", "currency_change_page"])
+def test_a_header_citing_a_page_past_the_end_of_the_pdf_is_refused_before_anything_is_stored(
+        capsys, tmp_path, field):
+    code, err = run(capsys, tmp_path, "pdf-import", ISIN, str(report(tmp_path, 2024, **{field: 99})))
+    assert (code, err.get("error")) == (1, "candidates_invalid")
+    assert field in err["message"] and "99" in err["message"]
+    assert store_of(tmp_path).companies() == []
+    out = imported(capsys, tmp_path, 2024, **{field: 4})  # a page of the PDF: imported as before
+    assert out["read"] > 0
+
+
+def test_a_candidate_citing_a_restatement_page_past_the_end_of_the_pdf_is_quarantined_as_page(
+        capsys, tmp_path):
+    path = report(tmp_path, 2024)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["candidates"][0]["restatement_page"] = 99
+    data["candidates"][1]["restatement_page"] = 3
+    path.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run(capsys, tmp_path, "pdf-import", ISIN, str(path))
+    assert code == 0, out
+    pages = [q for q in out["quarantine"] if q["check"] == "page"]
+    assert [q["cid"] for q in pages] == [data["candidates"][0]["id"]] and "99" in pages[0]["why"]

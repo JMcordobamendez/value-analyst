@@ -1275,3 +1275,84 @@ def test_the_same_unit_above_and_below_the_years_does_not_end_the_walk(tmp_path)
     for cited, column in (("1,200", "current"), ("1,150", "comparative")):
         verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
         assert verdict.ok, (cited, verdict)
+
+
+# ---------------------------------------------------------------------------- the printed unit (finding 2 b)
+
+
+def units_of(tmp_path, pages, label="Revenue", column="current"):
+    pdf, header, cands = build(tmp_path, pages)
+    cand = pick(cands, label, column)
+    assert checks.text_lookup(pdf, header, cand).ok
+    return checks.printed_units(pdf, header, cand)
+
+
+def test_the_unit_in_the_title_of_the_page_is_read(tmp_path):
+    assert units_of(tmp_path, acme_pages(2024)) == ({"eur"}, {"million"})  # «(EUR million)»
+    assert units_of(tmp_path, acme_pages(2024), "Total assets", "comparative") == ({"eur"}, {"million"})
+
+
+def test_a_unit_row_over_the_figures_is_read_before_the_title(tmp_path):
+    pages = acme_pages(2024)
+    income = pages[1]
+    pages[1] = dataclasses.replace(income, rows=(("", "$ million", "$ million"), *income.rows))
+    assert units_of(tmp_path, pages) == ({"$"}, {"million"})
+
+
+def test_the_unit_in_the_title_is_read_rows_above_the_year_heading(tmp_path):
+    pages = acme_pages(2024)
+    income = pages[1]
+    pages[1] = dataclasses.replace(income, years=None, rows=(
+        ("For the year ended 31 December", None, None), ("Continuing operations", None, None),
+        ("", "2024", "2023"), *income.rows))
+    assert units_of(tmp_path, pages) == ({"eur"}, {"million"})
+
+
+def test_a_title_that_is_a_unit_phrase_is_read_and_one_with_other_words_is_not(tmp_path):
+    assert units_of(tmp_path, retitled(acme_pages(2024), 1, "In millions of CHF")) == ({"chf"}, {"million"})
+    for title in ("Consolidated income statement",
+                  "Income statement (in millions of CHF, except per share data)"):
+        assert units_of(tmp_path, retitled(acme_pages(2024), 1, title)) == (set(), set()), title
+
+
+def test_a_unit_phrase_in_brackets_on_the_year_heading_is_read():
+    row = dataclasses.make_dataclass("Row", ["text"])("(Amounts in millions of euros) (Notes) 2018 2017")
+    assert checks._heading_units(row) == ({"eur"}, {"million"})
+    assert checks._phrase_units("in millions of CHF".split()) == ({"chf"}, {"million"})
+    assert checks._phrase_units("in millions of CHF, except per share data".split()) is None
+
+
+def test_the_declared_unit_must_be_the_printed_one_where_the_page_prints_one():
+    disagree = checks.unit_disagreement
+    eur_m = ({"eur"}, {"million"})
+    assert disagree(eur_m, "currency", "EUR", "millions") is None
+    assert "thousands" in disagree(eur_m, "currency", "EUR", "thousands")
+    assert "units" in disagree(eur_m, "currency", "EUR", "units")
+    assert "USD" in disagree(eur_m, "currency", "USD", "millions")
+    assert disagree(({"$"}, {"million"}), "currency", "AUD", "millions") is None  # «$» is any dollar
+    assert disagree(({"$"}, {"million"}), "currency", "GBP", "millions") is not None
+    # a per-share figure is held to the currency alone, a count of shares to nothing
+    assert disagree(eur_m, "per_share", "EUR", "units") is None
+    assert disagree(eur_m, "per_share", "CHF", "units") is not None
+    assert disagree(eur_m, "shares", "CHF", "units") is None
+    # nothing printed, or printed two ways: the page says nothing
+    assert disagree((set(), set()), "currency", "USD", "thousands") is None
+    assert disagree(({"eur", "$"}, {"million", "thousand"}), "currency", "GBP", "units") is None
+
+
+def test_two_spellings_of_one_currency_are_that_currency():
+    """Final re-review, M-2: «(€ million)» and «Amounts in millions of euros» on one page name one
+    currency, EUR; the names that can be one currency are held together, never let through."""
+    disagree = checks.unit_disagreement
+    row = dataclasses.make_dataclass("Row", ["text"])("(€ million) (Amounts in millions of euros) 2024 2023")
+    names = checks._heading_units(row)
+    assert names == ({"\u20ac", "eur"}, {"million"})
+    assert "USD" in (disagree(names, "currency", "USD", "millions") or "")
+    assert disagree(names, "currency", "EUR", "millions") is None
+    # «US$» and «$»: the US dollar
+    assert "AUD" in (disagree(({"$", "usd"}, {"million"}), "currency", "AUD", "millions") or "")
+    assert disagree(({"$", "usd"}, {"million"}), "currency", "USD", "millions") is None
+    assert disagree(({"$", "dollar"}, {"million"}), "currency", "AUD", "millions") is None  # any dollar
+    assert "EUR" in (disagree(({"$", "dollar"}, {"million"}), "currency", "EUR", "millions") or "")
+    # two currencies that cannot be one say nothing, as before
+    assert disagree(({"eur", "$"}, {"million"}), "currency", "GBP", "millions") is None

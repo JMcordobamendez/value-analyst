@@ -189,6 +189,17 @@ def revenue(year: int) -> Decimal:
     return Decimal(1000 + 50 * (year - 2020)) * M
 
 
+def held_back(out, line, year, **kw) -> set[tuple[str, int]]:
+    """(printed, page) of the readings of a figure that passed every check but that no check covers: since
+    the final review (finding 6) it is quarantined as no_check, so a test of another check finds it there
+    (a row alone on its statement, as Acme's minorities, is covered by nothing)."""
+    fact = one(out, line, year, **kw)
+    assert (fact.status, fact.value, fact.reason) == (Status.UNVERIFIED, None, "pdf_check_failed:no_check")
+    rows = [q for q in out.quarantine if q.line_item == line and q.body.get("year") == year]
+    assert rows and {q.check_failed for q in rows} == {"no_check"}
+    return {(q.body["printed"], q.body["page"]) for q in rows}
+
+
 def esef(year: int, *, own: bool, drop=(), change=None, statements=None) -> list[Fact]:
     """Official ESEF figures of Acme for ``year`` (an own year, or the comparative of the first report),
     in the plan's sign, from the same statements the PDFs print; ``change`` adds to a line's value."""
@@ -532,8 +543,10 @@ def test_a_quarantined_input_leaves_the_line_without_a_derived_figure_and_says_w
     cost = one(out, "cost_of_sales", 2024)
     assert (cost.status, cost.reason) == (Status.UNVERIFIED, "pdf_check_failed:text_lookup")
     fact = one(out, "gross_profit", 2024)
-    assert (fact.status, fact.value, fact.reason) == (Status.MISSING, None,
-                                                       "component_unusable:cost_of_sales")
+    # the misprinted cost leaves the EBIT table with a row unread, so no check covers the revenue either:
+    # it is quarantined as no_check (final review, finding 6) and is the first input the line misses
+    assert (fact.status, fact.value, fact.reason) == (Status.MISSING, None, "component_unusable:revenue")
+    assert one(out, "revenue", 2024).reason == "pdf_check_failed:no_check"
 
 
 def test_the_derived_figure_of_a_carve_out_or_interim_year_keeps_the_flags_and_the_period(tmp_path):
@@ -556,7 +569,10 @@ def test_a_candidate_that_fails_check_0_is_quarantined_and_its_year_line_unverif
     assert (fact.status, fact.value, fact.reason) == (Status.UNVERIFIED, None,
                                                        "pdf_check_failed:text_lookup")
     assert fact.page == 2 and fact.label == "Revenue"
-    assert one(out, "revenue", 2023).value == revenue(2023)  # the other column is another figure
+    # the other column is another figure: it passes check 0, but the EBIT table holds the unread 2024 row,
+    # so no check covers it and it is quarantined as no_check, not as text_lookup (final review, finding 6)
+    other = [q.check_failed for q in out.quarantine if q.line_item == "revenue" and q.body["year"] == 2023]
+    assert other == ["no_check"]
 
 
 def test_the_quarantined_candidate_keeps_its_body_and_the_failing_check(tmp_path):
@@ -715,7 +731,8 @@ def test_a_figure_that_is_not_a_number_is_quarantined_as_printed(tmp_path, bad):
     out = run([build(tmp_path, 2024, misprint={("Revenue", "current"): bad})], tmp_path)
     fact = one(out, "revenue", 2024)
     assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:printed")
-    assert [q.check_failed for q in out.quarantine if q.line_item == "revenue"] == ["printed"]
+    rows = [q for q in out.quarantine if q.line_item == "revenue" and q.body["year"] == 2024]
+    assert [q.check_failed for q in rows] == ["printed"]
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -763,8 +780,11 @@ def test_the_same_cell_read_twice_is_no_twin_and_no_cross_check(tmp_path):
     copy = {**source, "id": "dup1"}
     out = run([(report, [*bodies, ("dup1", copy)])], tmp_path)
     fact, before = one(out, "net_profit", 2023), one(base, "net_profit", 2023)
-    assert fact.detail["checks"]["1"] == "no_check" and fact.status == before.status
+    # the copy is no twin: the figure stays without a check and is quarantined as before (finding 6)
+    assert (fact.reason, before.reason) == ("pdf_check_failed:no_check", "pdf_check_failed:no_check")
     assert [t["cid"] for t in fact.detail["also_read"]] == ["dup1"]
+    rows = [q for q in out.quarantine if q.line_item == "net_profit" and q.body["year"] == 2023]
+    assert {(q.cid, q.check_failed) for q in rows} == {(source["id"], "no_check"), ("dup1", "no_check")}
 
 
 FX = "Effect of exchange rate changes"
@@ -825,9 +845,13 @@ def test_a_net_change_of_another_layout_fails_with_an_effect_that_check_3_refuse
                 for f in fx_esef(2019, own=False)]
     out = run(reports, tmp_path, esef_company(2020), esef_facts=official,
               labels=_labels({NEW_CHANGE: "net_change_cash"}))
+    # no check of check 1 covers the 2017 effect, yet check 3 still compares its layout and its failure
+    # spreads to it (final re-review, I-1); the net change converted with it fails with it
     assert one(out, "fx_effect", 2017).reason == "pdf_check_failed:esef_overlap"
+    assert one(out, "fx_effect", 2019).reason == "pdf_check_failed:esef_overlap"
     fact = one(out, "net_change_cash", 2017)
-    assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")
+    assert (fact.status, fact.value) == (Status.UNVERIFIED, None)
+    assert fact.reason == "pdf_check_failed:esef_overlap"
     assert fact.detail["why"].startswith("converted with an exchange-rate effect that failed")
 
 
@@ -835,14 +859,18 @@ NEW_CHANGE = "Net increase in cash"
 
 
 def test_a_derived_line_is_refused_when_its_statement_holds_an_unmapped_row(tmp_path):
-    unread = {("Total liabilities", "current"), ("Total liabilities", "comparative")}
-    clean = run([build(tmp_path / "a", 2024, drop=unread)], tmp_path / "a")
-    assert one(clean, "total_liabilities", 2024).detail["derived"]  # derived when nothing is unmapped
-    report = build(tmp_path, 2024, drop=unread, skip=SKIP - {"Share capital"})
-    out = run([report], tmp_path)
-    fact = one(out, "total_liabilities", 2024)
+    # the gross profit is not printed, so it is derived from the revenue and the cost of sales (the EBIT
+    # table covers both). A total liabilities derived the same way needs a total equity no check covers once
+    # the total liabilities is not printed, so it is refused anyway (final review, finding 6): the
+    # unmapped row is shown on the income statement, and a row of the balance sheet leaves it alone
+    clean = run([build(tmp_path / "a", 2024)], tmp_path / "a")
+    assert one(clean, "gross_profit", 2024).detail["derived"]  # derived when nothing is unmapped
+    sundry = build_statements(acme_statements(2024), "income", Line("Sundry items", Decimal(3), Decimal(2)))
+    out = run([build(tmp_path / "b", 2024, statements=sundry)], tmp_path / "b")
+    fact = one(out, "gross_profit", 2024)
     assert (fact.status, fact.value, fact.reason) == (Status.MISSING, None, "component_unmapped")
-    assert fact.detail["unmapped"] == ["Share capital"]
+    assert fact.detail["unmapped"] == ["Sundry items"]
+    out = run([build(tmp_path, 2024, skip=SKIP - {"Share capital"})], tmp_path)
     assert one(out, "gross_profit", 2024).value is not None  # another statement: derived as before
 
 
@@ -892,9 +920,11 @@ def test_a_net_change_refused_through_its_exchange_effect_vouches_for_no_other_y
               labels=_labels({OLD_FX: "fx_effect"}))
     assert one(out, "net_change_cash", 2019).reason == "pdf_check_failed:esef_overlap"
     assert out.summary["check3"]["lines"]["net_change_cash"] == "fail"
-    for year in (2017, 2018):  # the same layout of the net change: refused with the year that failed
+    for year in (2017, 2018):  # refused through their own effect, which check 3's failure spreads to (I-1)
         fact = one(out, "net_change_cash", year)
-        assert (fact.status, fact.reason) == (Status.UNVERIFIED, "pdf_check_failed:esef_overlap")
+        assert (fact.status, fact.value) == (Status.UNVERIFIED, None)
+        assert fact.reason == "pdf_check_failed:esef_overlap"
+        assert fact.detail["why"].startswith("converted with an exchange-rate effect that failed")
         assert "esef_vouched" not in fact.detail
 
 
@@ -959,7 +989,8 @@ def test_a_label_keyed_by_statement_gives_each_statement_its_own_line(tmp_path):
     # keyed on the income statement only, the balance sheet row has no line
     out = run([report], tmp_path, labels=_with(f'version = "t"\n{income}'))
     rows = [q for q in out.quarantine if q.body.get("label") == "Non-controlling interests"]
-    assert rows and {(q.check_failed, q.body["statement"]) for q in rows} == {("label_not_mapped", "balance")}
+    assert rows and {(q.check_failed, q.body["statement"]) for q in rows} == {
+        ("label_not_mapped", "balance"), ("no_check", "income")}  # the income row is read: nothing covers it
 
 
 def test_a_company_that_unmaps_a_generic_label_gets_no_figure_from_it(tmp_path):
@@ -1003,7 +1034,7 @@ def test_a_balance_sheet_row_declared_as_the_income_statement_is_refused_never_t
     rows = [q for q in out.quarantine if q.body["label"] == NCI and q.body["page"] == 3]
     assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("outside_statement", None)}
     assert "income" in rows[0].why and "3" in rows[0].why
-    assert one(out, "minorities_pl", 2024).value == 5 * M  # the income statement's own row, alone
+    assert held_back(out, "minorities_pl", 2024) == {("5", 2)}  # the income statement's own row, alone
     assert not [f for f in facts_of(out, "minorities_bs", 2024) if f.value is not None]
     # with the income statement's row not read, nothing disagrees with it: it would be the only figure
     row, bodies = declared(report, NCI, "balance", "income")
@@ -1013,8 +1044,8 @@ def test_a_balance_sheet_row_declared_as_the_income_statement_is_refused_never_t
     # its twin: the same row declared as the balance sheet it is on is the minorities' equity
     twin = run([report], tmp_path, labels=labels)
     assert not [q for q in twin.quarantine if q.check_failed == "outside_statement"]
-    assert one(twin, "minorities_bs", 2024).value == 30 * M
-    assert one(twin, "minorities_pl", 2024).value == 5 * M
+    assert held_back(twin, "minorities_bs", 2024) == {("30", 3)}
+    assert held_back(twin, "minorities_pl", 2024) == {("5", 2)}
 
 
 def laid_out(pdf_dir, year, pages, starts) -> tuple[PdfReport, list[tuple[str, dict]]]:
@@ -1124,8 +1155,9 @@ def test_the_same_shapes_read_a_label_that_has_one_mapping(tmp_path, shape):
     report = laid_out(tmp_path, 2024, pages((statement, probe[1])), starts)
     label = probe[1].label
     out = run([report], tmp_path, labels=_company(label, ("", line, 1)))
-    assert not [q for q in out.quarantine if q.body["label"] == label]
-    assert one(out, line, 2024).value == Decimal(probe[1].current) * M
+    rows = [q for q in out.quarantine if q.body["label"] == label]
+    assert rows and {q.check_failed for q in rows} == {"no_check"}  # read as the line; alone, nothing covers
+    assert EN.render(Decimal(probe[1].current)) in {printed for printed, _ in held_back(out, line, 2024)}
 
 
 def test_a_label_keyed_on_one_statement_only_needs_its_statement_proven_too(tmp_path):
@@ -1181,7 +1213,7 @@ def test_a_higher_tier_with_no_statement_does_not_hide_a_lower_tier_keyed_by_sta
 
 
 def test_a_row_whose_statement_is_unproven_refuses_the_derived_lines_of_every_statement_of_its_year(tmp_path):
-    # «Total liabilities» is not printed, so it is derived; «Trade payables» on the spread is keyed on the
+    # «Total liabilities» is not printed; «Trade payables» on the spread is keyed on the
     # balance sheet by the company, so its statement is unproven: it may be any statement's row
     def spread(drop_total):
         balance = [r for r in _rows("balance") if not (drop_total and r[1].label == "Total liabilities")]
@@ -1191,17 +1223,19 @@ def test_a_row_whose_statement_is_unproven_refuses_the_derived_lines_of_every_st
     out = run([laid_out(tmp_path, 2024, spread(True), starts)], tmp_path, labels=labels)
     assert {q.check_failed for q in out.quarantine if q.body["label"] == "Trade payables"} == {
         "statement_unproven"}
-    for line in ("total_liabilities", "gross_profit"):
-        fact = one(out, line, 2024)
-        assert (fact.value, fact.reason) == (None, "component_unmapped"), line
-        assert fact.detail["unmapped"] == ["Trade payables"]
+    fact = one(out, "gross_profit", 2024)  # a balance sheet row that may be the income statement's
+    assert (fact.value, fact.reason) == (None, "component_unmapped")
+    assert fact.detail["unmapped"] == ["Trade payables"]
+    # the total liabilities is refused before that: not printed, it leaves the total equity covered by no
+    # check (final review, finding 6)
+    assert one(out, "total_liabilities", 2024).reason == "component_unusable:total_equity"
 
 
 def test_the_diageo_nci_declared_balance_on_its_own_closed_page_is_read(tmp_path):
     report, labels = _nci(tmp_path)  # the balance sheet starts on page 3, the cash flow on page 4
     out = run([report], tmp_path, labels=labels)
     assert not [q for q in out.quarantine if q.check_failed == "statement_unproven"]
-    assert one(out, "minorities_bs", 2024).value == 30 * M
+    assert held_back(out, "minorities_bs", 2024) == {("30", 3)}  # read as the balance sheet's (finding 6)
 
 
 def test_a_row_cited_above_the_page_where_its_statement_starts_is_refused(tmp_path):
@@ -1227,20 +1261,21 @@ def test_a_note_row_is_read_from_the_page_where_the_notes_start_onwards(tmp_path
 
 
 def test_a_row_of_no_known_statement_refuses_the_derived_lines_of_every_statement_of_its_period(tmp_path):
-    # «Total liabilities» is not read, so it is derived; a row whose page and statement disagree may be
-    # any statement's row, so no statement of its period derives a line without it
+    # «Total liabilities» is not read; a row whose page and statement disagree may be any statement's row,
+    # so no statement of its period derives a line without it
     unread = {("Total liabilities", "current"), ("Total liabilities", "comparative")}
     clean = run([build(tmp_path, 2024, drop=unread)], tmp_path)
-    assert one(clean, "total_liabilities", 2024).detail["derived"]
     assert one(clean, "gross_profit", 2024).detail["derived"]
     row, bodies = build(tmp_path, 2024, drop=unread)
     moved = [(cid, {**b, "statement": "income"} if b["label"] == "Trade payables" else b)
              for cid, b in bodies]
     out = run([(row, moved)], tmp_path)
-    for line in ("total_liabilities", "gross_profit"):
-        fact = one(out, line, 2024)
-        assert (fact.value, fact.reason) == (None, "component_unmapped"), line
-        assert fact.detail["unmapped"] == ["Trade payables"]
+    fact = one(out, "gross_profit", 2024)  # a balance sheet row that may be the income statement's
+    assert (fact.value, fact.reason) == (None, "component_unmapped")
+    assert fact.detail["unmapped"] == ["Trade payables"]
+    # the total liabilities is refused before that: not printed, it leaves the total equity covered by no
+    # check (final review, finding 6)
+    assert one(out, "total_liabilities", 2024).reason == "component_unusable:total_equity"
 
 
 def test_interest_and_a_balance_row_cannot_cross_either(tmp_path):
@@ -1293,8 +1328,11 @@ def test_a_note_row_for_a_line_a_note_gives_still_maps(tmp_path):
     out = run([build(tmp_path, 2024, statements=statements)], tmp_path,
               labels=_labels({"Current lease liabilities": "lease_current"}))
     fact = one(out, "lease_current", 2024)
-    assert fact.value == Decimal(7) * M and fact.detail["statement"] == "notes"
-    assert not [q for q in out.quarantine if q.body.get("label") == "Current lease liabilities"]
+    # mapped, read and found on the page; alone in its note, no check covers it, so it is quarantined as
+    # no_check (final review, finding 6), never refused as a line of the face
+    assert fact.reason == "pdf_check_failed:no_check" and fact.detail["statement"] == "notes"
+    rows = [q for q in out.quarantine if q.body.get("label") == "Current lease liabilities"]
+    assert rows and {(q.line_item, q.check_failed) for q in rows} == {("lease_current", "no_check")}
 
 
 def test_the_note_lines_are_given_a_reason_and_are_lines_of_the_chart_never_a_headline_figure():
@@ -1349,7 +1387,10 @@ def test_a_note_da_total_with_no_tie_that_ran_is_quarantined(tmp_path, impairmen
         assert {(f.status, f.reason) for f in facts} == {(Status.UNVERIFIED, "pdf_check_failed:no_check")}
     rows = [q for q in out.quarantine if q.line_item == "da_total"]
     assert rows and all(q.check_failed == "no_check" and "tie" in q.why for q in rows)
-    assert one(out, "dep_ppe", 2024).value == Decimal(70) * M  # the components are not touched
+    if impairment:  # the impairment row reads no line, so the table of the components proves nothing
+        assert one(out, "dep_ppe", 2024).reason == "pdf_check_failed:no_check"  # either (finding 6)
+    else:
+        assert one(out, "dep_ppe", 2024).value == Decimal(70) * M  # the components are not touched
 
 
 def test_a_note_da_total_that_ties_to_the_face_still_stands(tmp_path):
@@ -1365,3 +1406,32 @@ def test_a_note_da_total_that_ties_to_the_face_still_stands(tmp_path):
     assert not [q for q in out.quarantine if q.line_item == "da_total"]
     note = [r for r in [fact.detail, *fact.detail["also_read"]] if r["statement"] == "notes"]
     assert note  # the note reading is one of the figure's, and its tie passed
+
+
+def test_a_stored_header_whose_dates_break_the_rule_quarantines_every_candidate(tmp_path):
+    """A header stored before the date rule (final review, finding 1) is held to it at every assembly: a
+    report declared a year off stores nothing, every candidate goes to the quarantine."""
+    report, bodies = build(tmp_path, 2023)
+    off = {**report.header, "fiscal_year": 2024}
+    moved = [(cid, {**b, "year": b["year"] + 1}) for cid, b in bodies]
+    out = run([(replace(report, header=off, fiscal_year=2024), moved)], tmp_path)
+    assert out.facts == []
+    assert {q.check_failed for q in out.quarantine} == {"candidates_invalid"}
+    assert len(out.quarantine) == len(bodies) and "2023" in out.quarantine[0].why
+    out = run([(report, bodies)], tmp_path)  # the same report as declared
+    assert {q.check_failed for q in out.quarantine} == {"no_check"}  # only Acme's lines no check covers
+
+
+def test_a_figure_no_check_covers_is_quarantined_never_stored(tmp_path):
+    """Final review, finding 6: a reading that only check 0 vouches for (no identity, table, tie or twin
+    covers it) goes to the quarantine with ``no_check``; nothing says it is right, so it is never stored."""
+    report, bodies = build(tmp_path, 2024)
+    out = run([(report, bodies)], tmp_path)
+    assert not [f for f in out.facts if (f.detail or {}).get("checks", {}).get("1") == "no_check"]
+    for year in (2023, 2024):  # Acme's income statement adds up to the EBIT only: the profit is uncovered
+        fact = one(out, "net_profit", year)
+        assert (fact.status, fact.value) == (Status.UNVERIFIED, None)
+        assert fact.reason == "pdf_check_failed:no_check"
+        assert one(out, "revenue", year).value == revenue(year)  # a row of the EBIT table stands
+    rows = [q for q in out.quarantine if q.line_item == "net_profit"]
+    assert len(rows) == 2 and {q.check_failed for q in rows} == {"no_check"} and "check 1" in rows[0].why

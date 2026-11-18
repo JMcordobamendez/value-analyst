@@ -319,6 +319,13 @@ def acme_statements(year: int) -> dict[str, list[Line]]:
     }
 
 
+# The rows of Acme no check of check 1 covers: on no table, in no identity, with no tie or twin. Since the
+# final review (finding 6) each goes to the quarantine as no_check, never into the store, even when a second
+# report reads the same figure (check 2 does not cover a line).
+ACME_UNCOVERED = {"Finance costs", "Profit before tax", "Income tax", "Net profit",
+                  "Cash and cash equivalents", "Trade receivables", "Inventories",
+                  "Property, plant and equipment", "Trade payables", "Borrowings", "Cash at end of the year"}
+
 ACME_TITLES = {
     "income": "Consolidated income statement (EUR million)",
     "balance": "Consolidated balance sheet (EUR million)",

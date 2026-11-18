@@ -65,7 +65,8 @@ Each step names the command it runs; the fields and codes written after a comman
    - If `total` is 0, nothing matched: tell Josemi and ask for another name, the ticker or the ISIN. Never
      guess. A company that is neither an SEC registrant nor an ESEF filer can only come in by PDF import:
      if `valor find` gave `total` 0 for it, tell Josemi, and with his word follow `references/pdf.md`, which
-     takes its annual reports from its investor-relations website (or from Josemi) and ends with the PDF
+     takes its annual reports from its investor-relations website or its country's officially appointed
+     mechanism (or from Josemi), never from a third party, and ends with the PDF
      years stored. Its sections 2 to 8 take the place of the fetch of step 2; the workflow goes on with the table of accounts of that step.
    - A source that refuses the request (HTTP 403 or 429: filings.xbrl.org, GLEIF or the SEC) stops the
      run (the generic fetch error of the engine): do not ask again; tell Josemi.

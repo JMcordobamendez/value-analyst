@@ -16,17 +16,23 @@ you never make one pass.
 - A prospectus (`carve_out` is `true` in its header) only for the years that are not in an annual report.
 - Never import a PDF of a company whose XBRL data is already complete, except for the `note_only` gaps and
   for the years before the XBRL begins.
+- PDF import is for the companies of the European Union, Norway, Iceland, Liechtenstein, Great Britain and
+  Switzerland. An SEC company has no ISIN stored, so `valor pdf-import` refuses its report
+  (`report_of_another_company`): its figures come from the SEC alone. Never import a report of an SEC
+  registrant.
 - A company of the European Union (or Norway, Iceland, Liechtenstein, Great Britain) is fetched before, as
   step 2 of the workflow says: `valor pdf-import` refuses it with `esef_not_fetched` until its ESEF report
   is stored, so that its PDF years hang from that company. If the fetch answers `not_indexed` the company
   has no ESEF report at all: only then import it with
   `valor pdf-import <company> "<candidates file>" --no-esef`.
-- The report comes from the investor-relations website of the company, never from a third party. If you do
-  not find it there, ask Josemi: there is no other source. A PDF he gives you is imported as any other.
+- The report comes from the investor-relations website of the company or from its country's officially
+  appointed mechanism (CNMV, AMF, the FCA's National Storage Mechanism, AFM, Consob, the
+  Unternehmensregister), never from a third party. If you find it in neither, ask Josemi: there is no other
+  source. A PDF he gives you is imported as any other.
 
 ## 2. Get the PDF
 
-    valor pdf-fetch <url>
+    valor pdf-fetch "<url>"
 
 The answer gives `path` (the file, in the document store: use that absolute path from now on), `sha256`,
 `bytes`, `pages`, `text_layer_pages` and `url`. If `pdf_refused` comes (the site said 403 or 429), stop and
@@ -41,7 +47,7 @@ The contents page is in the first pages: draw them (section 4, with `--pages 1-1
 printed page of the consolidated income statement, balance sheet and cash flow statement, and of the notes
 you need. Then, for each printed page number:
 
-    valor pdf-locate <pdf> <printed page>
+    valor pdf-locate "<pdf>" <printed page>
 
 The answer gives `pdf_pages` (the PDF pages that print that number: a spread prints two; if more than one
 claims it, draw them all and take the one whose heading is the statement), `text_layer` and `pdf_sha256`. No
@@ -96,14 +102,28 @@ you do not have one, ask Josemi.
 
 **The report header**, read from the pages:
 
-- `report.file` is the absolute path that `valor pdf-fetch` (or Josemi) gave: a relative name makes
-  `valor pdf-import` fail with `pdf_unreadable`. `report.sha256` is the `pdf_sha256` of the last
+- `report.file` is the absolute path that `valor pdf-fetch` (or Josemi) gave. A relative name is read from
+  the folder of the candidates file, not from where you run `valor`: if no PDF is there, `valor pdf-import`
+  fails with `pdf_unreadable`, so write the absolute path. `report.sha256` is the `pdf_sha256` of the last
   `valor pdf-rasterise`. `report.url` is the address the PDF came from, or no value.
 - `report.kind` is `annual`, `interim` or `prospectus`; an interim report says `report.months` 3, 6, 9 or 12.
   `report.carve_out` is `true` only for the combined accounts of a prospectus, before the business was listed.
-- `report.fiscal_year`, `report.period_start`, `report.period_end` and the two dates of `report.comparative`
-  are the ones printed (a 52 or 53 week year is not calculated). `report.balance_comparative_end` only when the
-  comparative balance sheet is not at the end of the comparative column (an interim compares with the year end).
+- `report.period_start`, `report.period_end` and the two dates of `report.comparative` are the ones printed
+  (a 52 or 53 week year is not calculated). `report.fiscal_year` is not the year the page prints: it is the
+  year of `period_end`, less one when the period ends in January, February or March, the label the engine
+  gives every source. A year that ends on 31 March 2020 («Annual Report 2020») is 2019; one that ends on
+  31 January 2019 (Inditex's «2018») is 2018; one that ends on 31 December 2024 is 2024. An interim is the
+  fiscal year of the year end at or after it. The candidates take that year for the current column and the
+  year before for the comparative. `report.balance_comparative_end` only when the comparative balance sheet is
+  not at the end of the comparative column (an interim compares with the year end).
+- The engine holds the dates to one another, and `valor pdf-import` refuses the file with
+  `candidates_invalid` if they do not fit: `fiscal_year` must be that label of `period_end`, and the
+  comparative's end the label of the year before; the comparative spans as many months as the report
+  (twelve beside a transition year); an annual report's comparative ends within a week of the day before
+  `period_start`, and its
+  `balance_comparative_end` within a week of the comparative's end; an interim's comparative ends within a
+  week of a year before `period_end`, and its `balance_comparative_end` lies between the two periods. A
+  `scale_note_page` or `currency_change_page` must be a page of the PDF.
 - `report.language`, `report.decimal`, `report.thousands` and `report.negative` (`parentheses` or `minus`)
   say how this report prints a number: `1.234` is 1234 or 1.234 only by what the report says. Any kind of
   space as a thousands separator is written as a plain space.
@@ -153,10 +173,11 @@ roll-forward, which then fails by that amount: it is the engine saying so, not a
     valor pdf-import <company> "<candidates file>"
 
 `<company>` is the stored company or the ISIN of a new one; `--no-esef` as in section 1. If it refuses:
-`candidates_format`, `candidates_shape`, `candidates_duplicate_id`, `candidates_derived`, `candidates_months`
-and `candidates_year` name what is wrong in the file (write it again with Write); `pdf_hash_differs` says the
-PDF is not the one you drew (draw it and read it again); `report_of_another_company` says the ISIN is not the
-company's (never force it); `pdf_unreadable` and `page_out_of_range`, a path or a page that is not there.
+`candidates_format`, `candidates_shape`, `candidates_duplicate_id`, `candidates_derived`, `candidates_months`,
+`candidates_year` and `candidates_invalid` name what is wrong in the file (write it again with Write);
+`pdf_hash_differs` says the PDF is not the one you drew (draw it and read it again);
+`report_of_another_company` says the ISIN is not the company's (never force it); `pdf_unreadable` and
+`page_out_of_range`, a path or a page that is not there.
 
 ## 7. Read the answer: what is in quarantine
 
@@ -179,6 +200,10 @@ each:
   it a gap. A candidate whose own page is a scan (a continuation page, say) comes here with `no_text_layer` in
   its `why`: the engine cannot check it, so leave it a gap and say «no lo sé». If the declared page of a whole
   statement is the scan, it is quarantined as `page` instead (see that item).
+- `unit_disagrees`: the page prints in what its figures are («(EUR million)» in the title, «In millions of
+  CHF» over the years, «$ million» over the columns), and the `scale` or the `currency` of the candidate is
+  not that: look at the heading of the page in the PNG and declare the unit it prints. A page that prints no
+  unit the engine reads (another language, or a phrase with other words in it) is not checked this way.
 - `duplicate_disagrees`: the report prints one line twice with two values (the profit in the income statement
   and the cash flow): look at both in the PNG; one is wrong, or the two labels are not the same quantity.
 - `sign`: the figure has the opposite sign to what the chart stores; check the brackets in the PNG, or the sign
@@ -188,18 +213,31 @@ each:
   basis) and the figure stays out: never change a figure to make it add up.
 - `table_shape`: a table without a total, or with two, cannot be added up: give it exactly one `total` row and
   its `part` rows, or leave those rows out of any table.
-- `scale`: a figure jumps by a power of ten against the neighbouring year: check the scale in the heading of
-  the page; if the report really changed it, `report.scale_note_page` names the page that says so.
+- `scale`: a figure jumps by a thousand, a million or a billion (either way) against the neighbouring year:
+  check the scale in the heading of the page; if the report really changed it, `report.scale_note_page` names
+  the page that says so. A jump says the declared scale is wrong, not the line alone: every figure of the
+  report declared in that scale goes to the quarantine with it, and the same for `currency`.
 - `currency`: the currency differs from the neighbouring year: check `currency`; if the report changed it,
   `report.currency_change_page` names the page; never convert.
 - `comparative`: the figure differs from the same year in the next report: re-read both in the PNG; it is a
   restatement only if the later report says so on a page (`restatement_page`); otherwise a reading is wrong.
 - `esef_overlap`: the figure disagrees with the ESEF figure of the same year, or the ESEF check could not look
   at it: the ESEF figure stands; say it, never fix the PDF figure.
-- `no_check`: no identity, table or cross-check covers the figure, so nothing says it is right: group the rows
-  of its section as a table if the page prints a subtotal; otherwise it stays out.
+- `no_check`: no identity, table, tie or cross-check covers the figure (check 1), so only check 0 says it is
+  the line's: it is never stored, even when the next report prints the same figure or the ESEF comparative
+  agrees. Group the rows of its section as a table if the page prints a subtotal; otherwise it stays out and
+  the line is a gap. A row of a table that is refused or maps to no line leaves the other rows of that table,
+  in both columns, with no check.
 - `page`: the printed page of a statement is not the PDF page you gave, or that page has no text layer (a
-  scan): locate it again (section 3); a scanned statement cannot be imported from that report.
+  scan): locate it again (section 3); a scanned statement cannot be imported from that report. The same code
+  says that a candidate's `restatement_page` is not a page of the PDF: cite the PDF page that prints the
+  restatement.
+- `date_unproven`: the report's `period_end` falls in January, February or March, where the years a page prints
+  do not say which year they label, and no statement page prints that date in full («31 January 2019»,
+  «January 31, 2019», «31/01/2019», «2019-01-31»), or one prints a close a year after it (the header's dates
+  are a year early). Every candidate of the report is refused. Look at the balance sheet's heading: give the
+  `period_end` (and the `fiscal_year`, its label) that the page prints, with that page as the balance sheet's
+  `pdf_page`; if no statement page prints the date, the report cannot be imported.
 - `outside_statement`: the PDF page you cited is not a page of the statement you named. A statement runs from
   its `pdf_page` to the page before the next statement starts, and the notes from theirs to the end. The
   statement picks the line a label is read as (the minorities' equity on a balance sheet is not their share of
@@ -216,12 +254,19 @@ each:
 - `label_not_mapped`: no chart line is named by that printed label: propose a label override (section 8) or
   leave it a gap. The same code is given when the label does map, but to a line of another statement than the
   one where it was read, or to a line that is read on the face of its statement and is not allowed from a
-  note: an override does not fix that, so leave it a gap.
+  note: an override does not fix that, so leave it a gap. While such a row of a statement is unread, every
+  line that statement did not give in that year, or in that interim period, is a gap (a figure not read in
+  the PDF), never an assumed zero: the row may be that line.
 - `label_override_conflict`: two overrides map this label to different lines (or signs) for the same period:
   remove one with `valor override remove <id>` and then run `valor pdf-recheck <company>`.
 - `label_override_continuing`: a label override maps a profit of the continuing operations alone to
   `net_profit` or to its attribution, which it never is (an override made before the engine refused them):
   remove it with `valor override remove <id>`, run `valor pdf-recheck <company>`, and leave the row a gap.
+- `candidates_invalid`: the dates or the years of the header do not fit one another (section 5): the
+  `fiscal_year` is not the engine's label of `period_end`, or the comparative is not the period before, or a
+  page the header names is not in the PDF. A header stored before the engine checked this is refused at every
+  `valor pdf-recheck`, every candidate of that report with it: correct the header from the pages and import
+  the whole report again; never move the years to fit.
 - `candidates_shape`, `candidates_duplicate_id` and `candidates_year`: the candidates file is malformed for
   that candidate (a field of the wrong shape, an id used twice, a column whose year is not the report's): fix
   the file and import it again, the whole report at once.
@@ -234,7 +279,8 @@ explains, you may propose:
     valor override <company> "<printed label>" <line_item> --from <date> --to <date> --reason "<why>"
 
 `--from` and `--to` cover the period ends of the report's columns; add `--sign -1` when the label prints a cost
-in brackets that the plan stores positive. The reason says what the page prints and why it is that line; the
+in brackets that the plan stores positive. Without `--sign`, a label override stores the figure with the sign
+it is printed with (sign 1), never the default sign of the line's XBRL concept. The reason says what the page prints and why it is that line; the
 override is shown with J and Josemi is asked about it in the interrogation. Then:
 
     valor pdf-recheck <company>
@@ -259,7 +305,7 @@ These rules decide whether to map a label (the traps of the first measurements):
 
 ## 9. Carry on
 
-With the reports imported, the company is `pdf:<ISIN>` (or its ESEF or SEC company, now with PDF years): go
+With the reports imported, the company is `pdf:<ISIN>` (or its ESEF company, now with PDF years): go
 on at `valor accounts` in step 2 of the workflow, with that name; `valor gaps` has a `pdf` part for what is
 still in quarantine. The tables mark a PDF figure `P` (checked), `P½` (checked in part: `pdf_checked_partial`)
 or `P¹` (one report only: `pdf_single`) and a prospectus year `C`; say in the note what each means.

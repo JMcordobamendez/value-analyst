@@ -104,7 +104,8 @@ def test_the_guide_tells_claude_to_read_only_the_page_images_never_the_pdf_itsel
 
 
 def test_the_guide_gets_the_pdf_with_pdf_fetch_and_stops_to_ask_josemi_on_pdf_refused():
-    assert "valor pdf-fetch <url>" in PROSE
+    assert 'valor pdf-fetch "<url>"' in PROSE  # quoted: an address with & or ? is one argument
+    assert 'valor pdf-locate "<pdf>"' in PROSE  # quoted: a path with spaces is one argument
     refused = with_word("pdf_refused")
     assert refused and all("stop" in s.lower() and "Josemi" in s for s in refused[:1])
     sentence = refused[0]
@@ -112,6 +113,21 @@ def test_the_guide_gets_the_pdf_with_pdf_fetch_and_stops_to_ask_josemi_on_pdf_re
     assert re.search(r"(?i)never[^.]*(work|get)[^.]*round", PROSE)  # a 403 is final
     # he is also asked when the investor-relations site has no such PDF: there is no other source
     assert re.search(r"(?i)investor[- ]relations", PROSE) and re.search(r"no other source", PROSE)
+
+
+def test_the_guide_and_the_skill_name_the_same_places_a_report_comes_from():
+    skill = (Path(__file__).parents[1] / "plugin/skills/value-analyst/SKILL.md").read_text(encoding="utf-8")
+    for text in (PROSE, skill):
+        flat = " ".join(text.split())
+        assert re.search(r"investor-relations website (of the company )?or (from )?its country's officially "
+                         r"appointed mechanism", flat)
+        assert "never from a third party" in flat
+
+
+def test_the_guide_says_pdf_import_is_for_european_and_swiss_companies_and_never_an_sec_one():
+    flat = " ".join(PROSE.split())
+    assert "Great Britain and Switzerland" in flat and "Never import a report of an SEC registrant" in flat
+    assert "ESEF or SEC company" not in flat
 
 
 def test_the_guide_asks_for_one_candidates_file_per_report_and_never_one_per_statement():
@@ -175,7 +191,8 @@ def every_code(path: str, error: str) -> set[str]:
 
 def quarantine_codes() -> set[str]:
     """The codes a reading can be quarantined with, read from the code: the order the failures of a figure
-    are named by, the unmapped label of ``assemble``, the page the importer refuses, and what ``assemble``
+    are named by, the unmapped label of ``assemble``, what the importer refuses (the page, a period_end
+    the pages do not print), and what ``assemble``
     does with the error of a reading (``refuse(exc.code, ...)``): every ``CandidateError`` code of
     ``candidates.py`` and every ``LabelError`` code of ``labels.py``, but the ones that are only given while a
     file or a table loads (``LOAD_ONLY``): a new code in those files fails the test until the guide and the
@@ -183,7 +200,7 @@ def quarantine_codes() -> set[str]:
     importer_text = (ROOT / "src/valor/pdf/importer.py").read_text(encoding="utf-8")
     assemble_text = (ROOT / "src/valor/pdf/assemble.py").read_text(encoding="utf-8")
     return (set(assemble.PRECEDENCE) | set(re.findall(r'\brefuse\(\s*"([a-z_]+)"', assemble_text))
-            | set(re.findall(r'= \("([a-z_]+)", wrong\[', importer_text))
+            | set(re.findall(r'refused\[\(row\.report_id, cid\)\] = \("([a-z_]+)"', importer_text))
             | raised_codes("assemble.py", error="CandidateError")
             | (every_code("candidates.py", "CandidateError") | every_code("labels.py", "LabelError"))
             - LOAD_ONLY.keys())
@@ -200,6 +217,7 @@ def test_the_guide_names_every_quarantine_code_the_engine_can_give():
                                                                                  error="LabelError") \
         == {c for c in LOAD_ONLY if c.startswith("label_table_")}
     assert {"label_not_mapped", "page", "sign", "table_shape", "no_check"} <= codes  # the plan lacks two
+    assert "date_unproven" in codes  # the importer's, after the page check (final re-review)
     assert {"label_override_conflict", "candidates_shape", "candidates_year"} <= codes  # from the raise sites
     heads = item_heads()
     assert codes <= set(heads), sorted(codes - set(heads))

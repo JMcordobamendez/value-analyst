@@ -12,9 +12,10 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
+from valor.esef.report import fiscal_year_label
 from valor.pdf.printed import SCALES
 
 FORMAT = "valor-pdf-candidates/1"
@@ -26,11 +27,14 @@ CURRENCY = re.compile(r"[A-Z]{3}")
 COMPANY_KEYS = ("name", "isin", "standard", "currency", "country", "ticker")
 THOUSANDS = (" ", ".", ",", "'")
 DAYS_PER_MONTH = 30.4375
+# how far the declared dates may stray from where the report's own dates put them: a 52 or 53 week year
+# closes a few days from the last day of a month, and its comparative the same
+CLOSE_DAYS = 7
 
 
 class CandidateError(Exception):
     """``code`` is one of ``candidates_format``, ``candidates_shape``, ``candidates_duplicate_id``,
-    ``candidates_derived``, ``candidates_months`` and ``candidates_year``."""
+    ``candidates_derived``, ``candidates_months``, ``candidates_year`` and ``candidates_invalid``."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -268,13 +272,75 @@ def _periods(report: ReportHeader) -> None:
             raise CandidateError("candidates_months", f"the {what} starts on {start}, not before {end}")
     if report.comparative_end >= report.period_start:
         raise CandidateError("candidates_months", "the comparative must end before the period starts")
-    spanned = round(((report.period_end - report.period_start).days + 1) / DAYS_PER_MONTH)
+    spanned = _span(report.period_start, report.period_end)
     if spanned != report.months:
         raise CandidateError(
             "candidates_months",
             f"the report says {report.months} months but its dates span {spanned}",
         )
 
+
+def _span(start: date, end: date) -> int:
+    return round(((end - start).days + 1) / DAYS_PER_MONTH)
+
+
+def _year_before(day: date) -> date:
+    return day.replace(year=day.year - 1, day=min(day.day, 28 if day.month == 2 else day.day))
+
+
+def check_dates(report: ReportHeader) -> None:
+    """The years and the comparative the header declares are where its own dates put them, or
+    ``candidates_invalid`` (final review, findings 1 and 5).
+
+    ``fiscal_year`` is the engine's label of the period end, whatever the page prints (decision 0002,
+    ``fiscal_year_label``), and the comparative's end carries the label of the year before. An interim
+    is labelled as the engine labels one (``interim._fiscal_year``): the fiscal year of the annual close
+    at or after its end, which the header does not give, so the label of its end or the one after. An
+    annual report's comparative (and a prospectus's) ends within ``CLOSE_DAYS`` of the day before the
+    period starts and covers as many months, or twelve beside a transition year (the ruling of Task 3);
+    its ``balance_comparative_end`` is within ``CLOSE_DAYS`` of the comparative's end. An interim's
+    comparative is the same period of the year before (the plan's rule of check 2), ending within
+    ``CLOSE_DAYS`` of a year before the period end, and its balance sheet is that of the year end between
+    the two periods: after the comparative ends and before the period starts."""
+    def invalid(why: str) -> CandidateError:
+        return CandidateError("candidates_invalid", why)
+
+    interim = report.kind == "interim"
+    label = fiscal_year_label(report.period_end)
+    labels = (label, label + 1) if interim else (label,)
+    if report.fiscal_year not in labels:
+        named = " or ".join(map(str, labels))
+        raise invalid(
+            f"fiscal_year is {report.fiscal_year}, but a period that ends on {report.period_end} is "
+            f"fiscal year {named} (the year of its end, less one when it ends in January to March"
+            + ("; an interim, that of the year end at or after it" if interim else "")
+            + f"): declare {named} whatever the page prints, and the years of the candidates with it")
+    before = fiscal_year_label(report.comparative_end)
+    if report.fiscal_year - 1 not in ((before, before + 1) if interim else (before,)):
+        raise invalid(f"the comparative ends on {report.comparative_end}, which is fiscal year {before}, "
+                      f"not {report.fiscal_year - 1}, the year before the report's {report.fiscal_year}")
+    months = _span(report.comparative_start, report.comparative_end)
+    wanted = report.months if interim or report.months == 12 else 12
+    if months != wanted:
+        raise invalid(f"the comparative spans {months} months, not the {wanted} of the report's "
+                      f"comparative column (the report spans {report.months})")
+    if interim:
+        due, what = _year_before(report.period_end), "a year before the period end"
+    else:
+        due, what = report.period_start - timedelta(days=1), "the day before the period starts"
+    if abs((report.comparative_end - due).days) > CLOSE_DAYS:
+        raise invalid(f"the comparative ends on {report.comparative_end}, not within {CLOSE_DAYS} days of "
+                      f"{due}, {what}: it is not the report's comparative period")
+    balance = report.balance_comparative_end
+    if balance is None:
+        return
+    if interim and not report.comparative_end <= balance < report.period_start:
+        raise invalid(f"balance_comparative_end is {balance}: an interim's comparative balance sheet is "
+                      f"that of the year end between its comparative ({report.comparative_end}) and its "
+                      f"period ({report.period_start})")
+    if not interim and abs((balance - report.comparative_end).days) > CLOSE_DAYS:
+        raise invalid(f"balance_comparative_end is {balance}, not within {CLOSE_DAYS} days of the "
+                      f"comparative's end ({report.comparative_end})")
 
 def load(path: Path) -> CandidateFile:
     try:
@@ -310,6 +376,7 @@ def load(path: Path) -> CandidateFile:
             "candidates_months", f"an interim report covers 3, 6, 9 or 12 months, not {report.months}"
         )
     _periods(report)
+    check_dates(report)
     for cand in candidates:
         want = report.fiscal_year if cand.column == "current" else report.fiscal_year - 1
         if cand.year != want:

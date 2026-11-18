@@ -448,8 +448,9 @@ def test_a_sudden_x1000_between_consecutive_years_fails_check_4():
         (r.report_id, r.candidate.id) for r in rows)
 
 
-@pytest.mark.parametrize("jump", [1000, 1000000, Decimal("0.001"), Decimal("0.000001")])
-def test_the_four_jumps_are_scale_errors(jump):
+@pytest.mark.parametrize("jump", [1000, 1000000, Decimal("0.001"), Decimal("0.000001"),
+                                  10 ** 9, Decimal("1E-9")])  # thousands against billions (final review, A6)
+def test_the_six_jumps_are_scale_errors(jump):
     rows, reports = years(mm(1000), mm(1000) * jump)
     assert checks.continuity(rows, reports)[key("revenue", ANNUAL_25)].why == "scale"
 

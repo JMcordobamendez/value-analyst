@@ -176,6 +176,74 @@ def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 
 
+# ---- the year end a page prints in full (final re-review, the one-year shift) ------------------------
+# For a period_end in January to March the years a page prints do not tell the two conventions apart: the
+# year to 31 January 2019 is «2018» at Inditex and «2019» in a March close's report, and check 0 accepts
+# either year (the fiscal year or the year of period_end). A header with every date a year off passed it.
+SHIFT_MONTHS = (1, 2, 3)
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+           "november", "december")
+MONTH_NUMBER = {**{m: n for n, m in enumerate(_MONTHS, 1)}, **{m[:3]: n for n, m in enumerate(_MONTHS, 1)},
+                "sept": 9}
+_Y = r"((?:19|20)\d{2})"
+FULL_DATES = (  # «31 January 2019», «31 Jan 2019»; «January 31, 2019»; «31/01/2019», «31.01.2019»; ISO
+    (re.compile(rf"(?<![\w/.])(\d{{1,2}})\s+([A-Za-z]{{3,9}})\.?,?\s+{_Y}(?!\d)"), "dmy"),
+    (re.compile(rf"(?<![\w/.])([A-Za-z]{{3,9}})\.?\s+(\d{{1,2}}),?\s+{_Y}(?!\d)"), "mdy"),
+    (re.compile(rf"(?<![\w/.])(\d{{1,2}})([/.])(\d{{1,2}})\2{_Y}(?!\d)"), "num"),
+    (re.compile(rf"(?<![\w/.-]){_Y}-(\d{{2}})-(\d{{2}})(?![\d-])"), "iso"),
+)
+
+
+def printed_dates(words: str) -> set[date]:
+    """The full dates (day, month and year) a text prints, in the common English and numeric formats; a
+    numeric date is read day first (31/01/2019)."""
+    out: set[date] = set()
+    for pattern, kind in FULL_DATES:
+        for m in pattern.finditer(words):
+            try:
+                if kind == "dmy":
+                    out.add(date(int(m[3]), MONTH_NUMBER[m[2].lower()], int(m[1])))
+                elif kind == "mdy":
+                    out.add(date(int(m[3]), MONTH_NUMBER[m[1].lower()], int(m[2])))
+                elif kind == "num":
+                    out.add(date(int(m[4]), int(m[3]), int(m[1])))
+                else:
+                    out.add(date(int(m[1]), int(m[2]), int(m[3])))
+            except (KeyError, ValueError):
+                continue  # not a month, or no such day
+    return out
+
+
+def date_unproven(pdf: Path, header: ReportHeader) -> str | None:
+    """Why the report's period_end, in January to March, is not proven by its pages, or ``None``; every
+    candidate of the report is then refused (``date_unproven``). It is proven when a statement page of
+    the header prints it as a full date and none prints a close a year after it: a balance sheet prints
+    both its closes («31/01/2019 31/01/2018»), and a header a year early finds its own period_end there
+    as the comparative's. Other months need no full date: their two conventions print the same year."""
+    end = header.period_end
+    if end.month not in SHIFT_MONTHS:
+        return None
+    pages = sorted({p.pdf_page for p in header.statements.values()})
+    found: set[date] = set()
+    for page in pages:
+        try:
+            for row in text.rows(pdf, page):  # within a row: a stacked heading joined reads across rows
+                found |= printed_dates(row.text)  # (final re-check, m-1)
+        except text.TextError:
+            continue  # the page check refuses an unreadable statement page on its own
+    later = sorted(d for d in found if abs((d - end).days - 365) <= YEAR_GAP_DAYS)
+    shown = ", ".join(map(str, pages))
+    if later:
+        return (f"the statement pages ({shown}) print the close {later[-1].isoformat()}, a year after the "
+                f"period_end {end.isoformat()} the header gives: every date of the header may be a year "
+                "early")
+    if end not in found:
+        return (f"the period ends {end.isoformat()}, in {_MONTHS[end.month - 1].capitalize()}, where the "
+                f"years a page prints do not say which year they label, and no statement page ({shown}) "
+                "prints that date in full (31 January 2019, January 31, 2019, 31/01/2019, 2019-01-31)")
+    return None
+
+
 # a unit word over the figures: a currency (a symbol, a code or a name), a scale, or both («$ million»,
 # «EURm», «'000»); a symbol is a currency of its own, since «$» names several (US$, A$, C$)
 CURRENCIES = {"chf": "chf", "eur": "eur", "usd": "usd", "gbp": "gbp", "euro": "eur", "euros": "eur",
@@ -438,6 +506,116 @@ def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
 
 
 # ---------------------------------------------------------------------------------------------------
+# The unit the page prints (final review, finding 2 (b)): where the cited row's table, the heading of its
+# columns or the heading of the page says in what the figures are, the candidate's declared scale and
+# currency must be that. A page that prints no unit the engine can read is accepted as before (decision
+# 0011, «Known limits»): only English unit words are read, and a unit phrase with any other word in it
+# («in millions of CHF, except per share data») is no unit.
+
+# what a currency name of a page may be: «$» and «dollars» are any dollar, «¥» the yen or the yuan
+DOLLARS = {"USD", "AUD", "CAD", "NZD", "HKD", "SGD"}
+CURRENCY_ISO = {"eur": {"EUR"}, "\u20ac": {"EUR"}, "usd": {"USD"}, "us$": {"USD"}, "gbp": {"GBP"},
+                "\u00a3": {"GBP"}, "pound": {"GBP"}, "chf": {"CHF"}, "franc": {"CHF"}, "$": DOLLARS,
+                "dollar": DOLLARS, "\u00a5": {"JPY", "CNY"}}
+SCALE_DECLARED = {"thousand": "thousands", "million": "millions", "billion": "billions"}
+UNIT_FILLERS = {"amounts", "amount", "figures", "expressed", "stated", "all", "are", "presented"}
+UNIT_SPAN = re.compile(r"\(([^()]*)\)")
+UNIT_ROWS_ABOVE = 2  # the rows right above a year heading that may print its unit alone
+
+
+def _phrase_units(words: Sequence[str]) -> tuple[set[str], set[str]] | None:
+    """The currencies and scales a phrase names when every word of it is a unit word, a connective
+    or a filler («Amounts in millions of euros»), and it names one at least; ``None`` otherwise."""
+    currencies: set[str] = set()
+    scales: set[str] = set()
+    for raw in words:
+        word = raw.strip(",;:.").lower()
+        if word in UNIT_FILLERS:
+            continue
+        unit = _unit_names(word)
+        if unit is None:
+            return None
+        currencies |= unit[0]
+        scales |= unit[1]
+    return (currencies, scales) if currencies or scales else None
+
+
+def _heading_units(row) -> tuple[set[str], set[str]]:
+    """The units a heading row prints: each bracketed phrase that is a unit phrase, or the whole row."""
+    currencies: set[str] = set()
+    scales: set[str] = set()
+    whole = _phrase_units([w for w in row.text.split() if not YEAR.fullmatch(w.strip("()"))])
+    phrases = [whole] if whole else [_phrase_units(m.group(1).split()) for m in UNIT_SPAN.finditer(row.text)]
+    for found in phrases:
+        if found:
+            currencies |= found[0]
+            scales |= found[1]
+    return currencies, scales
+
+
+def printed_units(pdf: Path, header: ReportHeader, candidate: Candidate) -> tuple[set[str], set[str]]:
+    """The currency and scale names the page prints for the cited row (``_unit_names``'s names), from
+    the nearest place that prints any: the unit words between the row and its year heading or right
+    over that heading in the figures band (Diageo's «$ million»), the year heading row itself
+    (Inditex's «(Amounts in millions of euros) 2018 2017»), a unit row right above it (Nestlé's «In
+    millions of CHF»), then the heading of the page (Acme's «(EUR million)» in its title). Empty sets
+    when none prints one. Run after check 0 passed, so the year heading is the nearest row above with
+    two years."""
+    rows = text.rows(pdf, candidate.page)
+    at = _label_rows(rows, candidate.label, header)
+    for i in at:
+        h = next((h for h in range(i - 1, -1, -1)
+                  if len([y for w in rows[h].words for y in _years(w.text)]) >= 2), None)
+        if h is None:
+            continue
+        found = sorted(((y, w) for w in rows[h].words for y in _years(w.text)), key=lambda p: -p[0])
+        edges = (found[0][1].x1, found[1][1].x1)
+        reach = max(edges)
+        currencies: set[str] = set()
+        scales: set[str] = set()
+        for row in [*rows[h + 1:i], *rows[h - 1::-1][:UNIT_ROWS_ABOVE]] if h else rows[h + 1:i]:
+            units = _row_units(row, header, edges, reach)
+            if units is not None and units[2]:
+                currencies |= units[0]
+                scales |= units[1]
+        if currencies or scales:
+            return currencies, scales
+        for row in [rows[h], *rows[h - 1::-1][:UNIT_ROWS_ABOVE]] if h else [rows[h]]:
+            currencies, scales = _heading_units(row)
+            if currencies or scales:
+                return currencies, scales
+        for row in rows[:min(h, HEADING_ROWS)]:
+            more = _heading_units(row)
+            currencies |= more[0]
+            scales |= more[1]
+        return currencies, scales
+    return set(), set()
+
+
+def unit_disagreement(names: tuple[set[str], set[str]], line_unit: str, currency: str,
+                      scale: str) -> str | None:
+    """Why the declared ``currency`` and ``scale`` are not the unit the page prints, or ``None``. The
+    currency names printed are held together: the currencies all of them can be (``CURRENCY_ISO``), so
+    «€» and «euros» on one page are EUR (final re-review, M-2). A unit printed ambiguously (two
+    currencies no name shares, two scales) says nothing; a per-share line is held to the currency only,
+    and a count of shares to nothing: «in millions of CHF» heads the EPS and the shares of the same page."""
+    currencies, scales = names
+    if line_unit == "shares":
+        return None
+    isos = [CURRENCY_ISO.get(name) for name in currencies]
+    printed = set.intersection(*isos) if isos and None not in isos else set()
+    if printed and currency not in printed:
+        shown = " and ".join(sorted(currencies))
+        return f"the page prints the figures in {shown}, the candidate declares {currency}"
+    if line_unit != "currency" or len(scales) != 1:
+        return None
+    printed_scale = SCALE_DECLARED[next(iter(scales))]
+    if scale != printed_scale:
+        return f"the page prints the figures in {printed_scale}, the candidate declares {scale}"
+    return None
+
+
+# ---------------------------------------------------------------------------------------------------
 # Checks 2 and 4 (Plan 6, Task 9): the comparative column, and the continuity of scale and currency.
 # Pure functions over readings; a verdict is keyed by (line, period_end, months), so that the half-year
 # and the year of one close never share one. A check may refuse a right figure but must never pass a
@@ -445,7 +623,7 @@ def _text_lookup(pdf: Path, header: ReportHeader, candidate: Candidate) -> Verdi
 
 VerdictKey = tuple[str, date, int]
 YEAR_GAP_DAYS = 10  # consecutive years close 365 days apart, give or take a leap day or a 52/53-week year
-SCALE_POWERS = (3, 6, -3, -6)  # a figure read in the wrong unit is off by one of these powers of ten
+SCALE_POWERS = (3, 6, 9, -3, -6, -9)  # a figure read in the wrong unit is off by one of these powers of ten
 SCALE_BAND = Decimal("0.4")  # within 40 % of such a power is a scale error
 
 

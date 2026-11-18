@@ -1,9 +1,14 @@
 # 0011 — PDF import: where the public annual reports are, and what was frozen
 
-Date: 2026-11-16 (Plan 6, Task 2b). The sections «Where the archives are» and «The text layer» exist so
-far; the rest of the decision is written with the later tasks of Plan 6. Task 2c (same day) added «Why the extracts are
-not in git» and froze Diageo and Pluxee. Task 18b (2026-11-18) added «Decision», the company labels, the
-corrections to the candidates files, the hand-checked figures, «Measured» and the findings on the real files.
+Date: 2026-11-16 (Plan 6, Task 2b), completed with the later tasks of Plan 6 up to 2026-11-18. Task 2b wrote
+the question, «Where the archives are», «Findings» and «Terms of use»; Task 5 added «The text layer»; Task 2c
+(2026-11-16) added «Why the extracts are not in git» and froze Diageo and Pluxee; Task 17 added «Gaps the
+seeded failures found»; the yield measurement and the fixes after it (2026-11-17 and 18) added «Column finding
+on real layouts» and «Generic label table: what was taken out»; Task 18b (2026-11-18) added «Decision», the
+company labels, the corrections to the candidates files, the hand-checked figures, «Measured», the findings on
+the real files and «Mutations». The final review of the branch (2026-11-18) added the paragraphs and the
+section marked «final review»: the unit the page prints, an interim's unread rows, a figure no check covers,
+and the items of «Left for later» it parked.
 
 ## Question
 
@@ -153,7 +158,8 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
   never guessed. The simpler rule of `tools/fetch_pdfs.py` (any standalone integer on the first or last two
   text lines) misread five real pages. With rule 3 the local extracts give 0 wrong numbers in 92 kept
   pages and 87 right; the two `None` are the Inditex 2024 and 2025 contents pages, whose foot has another
-  text than the other pages'. Task 15 sends a candidate to quarantine when its page is not in
+  text than the other pages', and the other three are three scanned pages of a report not read here, which
+  have no text layer to read a number from (87 + 2 + 3 = 92). Task 15 sends a candidate to quarantine when its page is not in
   `printed_numbers` (`check_failed = "page"`).
 - **Spreads** (Diageo 2025: a PDF page 1270 pt wide with two printed pages, 148 at the left and 149 at the
   right, on one row). A page wider than tall is read once whole and once as two halves (words by the
@@ -349,9 +355,9 @@ so a second table whose only headers are plain is read under the years above. Th
   that refuses it, «every crossed figure row prints under each heading», costs 87 verdicts on the nine
   files, among them Diageo 2026 Operating profit, so it is not taken.
 
-Only the units in the band are compared: those of the rows crossed and of the unit rows right above the
-year heading. A unit printed in the label column («In millions of CHF») is not read, so a second table in
-«EUR m» under such a statement passes. One row of text cannot tell these shapes from a unit row or a data
+Only the units in the band are compared with one another: those of the rows crossed and of the unit rows
+right above the year heading. A unit printed in the label column («In millions of CHF») is not compared
+with them, so a second table in «EUR m» under such a statement passes check 0. One row of text cannot tell these shapes from a unit row or a data
 row of the statement: a centred «(in millions of euros)» is the statement's own unit line. Telling them
 apart needs the table's ruling, a gap in the rows, or the label column, which is beyond check 0's text
 lookup. «EUR | USD | EUR | USD» and a unit over one column only are not in this limit.
@@ -464,6 +470,14 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
     `label_not_mapped` and counted unread only in that statement. The line of the statement it really
     belongs to then had no `not_read_in_pdf` mark, and could read as an assumed zero. It is now
     `statement_unproven`, unread in every statement of its year.
+- **An interim's unread rows (final review, finding 4).** The rule held for the annual years only:
+  `unmapped_periods` skipped the interim reports and the interim facts were never given the gaps. A half
+  year whose balance sheet printed «Bank borrowings» under no label the engine knew, beside bonds read as
+  `lt_debt`, had its `st_debt` read as an assumed zero, so the interim financial debt was the bonds alone
+  (500 instead of a gap). Now `unmapped_interim_periods` places each such row at the period of its column
+  (the half's own or its comparative; a balance at its date alone), and `with_unread_interim_gaps` gives
+  each line of that statement the period did not give a `not_read_in_pdf` gap, where the period's figures
+  are all the PDF's. The interim financial debt of that half is then a gap.
 - **Parked: an undeclared statement on a declared start page.** A balance sheet and a statement of changes
   in equity printed on one page, with only the balance sheet declared, still prove `balance` for every row of
   that page. A declared end page would not change this, because the page is the balance sheet's first and
@@ -647,6 +661,30 @@ The signs are the engine's: an outflow negative, a cost positive (the reader's b
 Diageo is written positive). The reader's UNSURE rows stay `pending Josemi` (Inditex and Diageo `dep_ppe`,
 Nestlé `capex_ppe`).
 
+**The unit the page prints (final review, finding 2).** Where the page prints in what its figures are, the
+candidate's declared `scale` and `currency` must be that, or the reading is refused as `unit_disagrees`
+(`checks.printed_units`, `unit_disagreement`). The unit is taken from the nearest place that prints one:
+the unit words of the figures band between the row and its year heading or right over it (Diageo's «$
+million»), the year heading row itself (Inditex's «(Amounts in millions of euros) (Notes) 2018 2017»), a unit
+row right above it (Nestlé's «In millions of CHF»), then the heading of the page (a title «... (EUR
+million)»). A phrase counts only when every word of it is a unit word, a connective or a filler («amounts»,
+«figures», «expressed»): «in millions of CHF, except per share data» is no unit. Only English words are read.
+A per-share line is held to the currency alone and a count of shares to nothing; «$» is any dollar. The
+currency names a page prints are held together, as the currencies all of them can be: «(€ million)» and
+«millions of euros» on one page are EUR, «$» and «US$» the US dollar (final re-review, M-2); two names no
+currency shares («€» and «$») say nothing. On the
+nine golden files and the yield candidates, 1,307 of the 1,344 readings that pass check 0 have a unit the
+engine reads (the 37 others are Inditex notes pages that print none), and none is refused: every declared
+unit agrees with the page. And a scale or currency failure of check 4 says the declaration is wrong, not
+the line alone: every reading of that report under the same declared scale (or currency) goes to the
+quarantine with it, so a line whose jump falls outside the band (165 to 465 in thousands for millions) is
+not stored either.
+
+**Known limit (the unit).** A lone report declared in the wrong scale or currency on pages that print no unit
+the engine reads (another language, a unit phrase with other words in it, a page with no unit at all) still
+passes as `pdf_single`: the tables add up and no later report gives check 4 a year to compare. It shows in
+the Ficha as `pdf_single`, one report only, and the next report's check 4 catches it.
+
 ## Measured (Task 18b)
 
 The table of decision 0010 (the metrics a `note_only` line leaves unknown, for the two latest years), measured
@@ -669,7 +707,7 @@ prints it). Unilever has no PDF yet, so its rows are those of 0010.
 | INDITEX | maintenance_capex | 2025 | unknown: dep_ppe@2025 (note_only) | the same |
 | INDITEX | fcf | 2024 | unknown: lease_principal_paid@2024 | the same (not a note_only line) |
 | INDITEX | fcf | 2025 | unknown: lease_principal_paid@2025 | the same |
-| INDITEX | ebit_without_leases | 2024 | unknown: lease_interest@2024 (note_only) | **7,331M**: the lease finance costs of the financial-results note (223M) fill the gap |
+| INDITEX | ebit_without_leases | 2024 | unknown: lease_interest@2024 (note_only) | **7,331M**: the lease finance costs of the financial-results note (223M) fill the gap. Since the final review (finding 6) unknown again: see «A figure no check covers» |
 | INDITEX | ebit_without_leases | 2025 | unknown: lease_interest@2025 (note_only) | the same: the 2025 candidates file gives no lease interest from the notes |
 | INDITEX | roic_with_leases | 2024 | 0.4386 | 0.4386 |
 | INDITEX | roic_with_leases | 2025 | 0.4237 | 0.4237 |
@@ -680,14 +718,17 @@ prints it). Unilever has no PDF yet, so its rows are those of 0010.
 What the PDF adds on the real files (the golden tests pin each one):
 
 - **Inditex, years before ESEF.** 2017 and 2018 come from the PDF (`pdf_years`), 2018 confirmed by the 2019
-  report (check 2) and by check 3 (revenue 2018, 26,145M, is `pdf_checked`); 2017 is `pdf_single`. Check 3
+  report (check 2) and by check 3 (revenue 2018, 26,145M, is `pdf_checked`); 2017 is `pdf_single`. Since the
+  final review (finding 6) its EBIT, profit attributable and capex are quarantined (`no_check`): check 3
+  passes them, which brings none back. Check 3
   compares the 2019 report with the comparative of the first ESEF report (2020): no compared line fails, and
-  the lines it could not compare are exactly the ones the PDF fills in 2019 (`comparative_filled`), where the
-  ESEF comparative tags nothing
+  of the lines it could not compare the PDF fills in 2019 (`comparative_filled`), where the ESEF comparative
+  tags nothing, the ones some check of check 1 covers; the others stay `no_check`
   (`test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_comparative`).
 - **Inditex `note_only` lines.** `lease_interest` 2023 and 2024 (196M, 223M), read in the 2024 report's
   financial-results note as «Lease finance costs (Note 16)» (PDF page 9), `pdf_single`
-  (`test_inditex_note_only_lines_are_filled_from_the_pdf_with_their_checks`). The 2025 extract does print the
+  (`test_inditex_note_only_lines_are_filled_from_the_pdf_with_their_checks`); since the final review
+  (finding 6) quarantined as `no_check`, so they fill nothing. The 2025 extract does print the
   figure (215M for 2025 and 223M for 2024 in note 9, PDF page 12, as the independent reader found), but its
   candidates file cites no page past 9 and gives no lease interest from the notes, so 2025 stays `note_only`
   and 2024 has no check 2; Ruling 1 adds no candidate. The cash flow's «Lease financial expenses» (the same
@@ -696,11 +737,126 @@ What the PDF adds on the real files (the golden tests pin each one):
   they left out), and Ruling 1 adds none, so the tests check `lease_interest` and the 2019 `dep_rou` instead.
 - **Nestlé**, a company in PDF alone: 2022 and 2023 `pdf_checked_partial` (confirmed by the next report; no
   check 3), 2021 and 2024 `pdf_single`
-  (`test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single`).
+  (`test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single`). Since the final review
+  (finding 6) that holds for the total assets, equity and operating cash flow; its revenue, EBIT, profit
+  attributable and capex have no check of check 1 and are quarantined in every year.
 - **Diageo:** nothing fills a gap (`test_diageo_note_only_lines_stay_unknown_and_its_margins_basis_is_unchanged`,
   renamed from «…are_filled…»): see the findings.
 - **Unilever:** the discontinued operations of 2023, 2024 and 2025 (3,798M in 2025) and their warning come
   from the ESEF data alone (`test_unilever_2025_warns_about_discontinued_operations`).
+
+## A figure no check covers (final review, finding 6)
+
+Until the final review a figure only check 0 vouched for (`checks.1 = "no_check"`: no identity, table, tie
+or twin covers it) was stored as `pdf_single` or `pdf_checked_partial`, against the spec and the guide
+(«otherwise it stays out»). The ruling: follow them. Such a reading goes to the quarantine with
+`check_failed = "no_check"` and is never stored, whatever the other checks say. It is a figure refused, never
+a wrong one passed: the line is a gap, and the analysis says why. The rule takes the groups whose own checks
+have passed (`assemble`, step 4) and fails them after check 3 (step 5): check 3 still compares an uncovered
+line of the overlap year, and its failure (`esef_overlap`, which precedes `no_check`) spreads to the other PDF
+years of that layout as for any line (final re-review, I-1; until then the rule ran at step 4 and a report
+whose uncovered revenue ESEF contradicted let an earlier year of the same layout be stored). Neither a check 3
+pass nor a corroboration by check 2 (the next report prints the same figure) brings an uncovered line back. One refused or unmapped row of a table leaves the other rows of that table, in both columns of
+its report, with no check, so they go with it.
+
+What it costs on the nine golden candidates files (the four Inditex, three Nestlé and two Diageo reports), PDF
+figures lost by line; «in the analysis» counts the ones the analysis read (the merged figure was the PDF's,
+not an ESEF figure of the same line and year):
+
+| line | Inditex | Nestlé | Diageo | of them in the analysis |
+|---|---:|---:|---:|---|
+| `acquisitions` | – | 4 | – | Nestlé 4 |
+| `associates_investments` | – | 4 | 1 | Nestlé 4 |
+| `associates_share` | 6 | – | 1 | Inditex 2 |
+| `buybacks` | 1 | – | – | Inditex 1 |
+| `capex_intangibles` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `capex_ppe` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `cash` | 6 | 4 | 1 | Inditex 2, Nestlé 4 |
+| `cost_of_sales` | – | 4 | – | Nestlé 4 |
+| `da_total` | – | 4 | – | Nestlé 4 |
+| `disposals` | 3 | – | – | Inditex 2 |
+| `dividends_paid` | 6 | – | – | Inditex 2 |
+| `ebit` | 6 | 4 | 1 | Inditex 2, Nestlé 4 |
+| `eps_basic` | 6 | – | – | Inditex 2 |
+| `finance_income` | – | 4 | 1 | Nestlé 4 |
+| `fx_effect` | 4 | – | 1 | Inditex 2 |
+| `goodwill` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `income_tax` | 6 | – | 1 | Inditex 2 |
+| `interest_paid` | – | 4 | – | Nestlé 4 |
+| `inventories` | 6 | 4 | 1 | Inditex 2, Nestlé 4 |
+| `lease_current` | 3 | – | 1 | – |
+| `lease_interest` | 2 | – | – | – |
+| `lease_noncurrent` | 3 | – | 1 | – |
+| `liquid_investments` | 6 | – | – | Inditex 2 |
+| `minorities_pl` | 5 | 4 | – | Inditex 2, Nestlé 4 |
+| `net_change_cash` | 4 | – | 1 | Inditex 2 |
+| `net_profit` | 6 | – | – | Inditex 2 |
+| `net_profit_attrib` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `other_current_assets` | 6 | – | – | Inditex 2 |
+| `other_intangibles` | 4 | – | – | – |
+| `other_investing` | – | 1 | – | Nestlé 1 |
+| `other_noncurrent_assets` | 6 | – | – | Inditex 2 |
+| `other_noncurrent_liabilities` | 6 | – | – | Inditex 2 |
+| `other_operating` | 6 | – | – | Inditex 2 |
+| `ppe_net` | 6 | – | – | Inditex 2 |
+| `pretax_profit` | 6 | – | 1 | Inditex 2 |
+| `revenue` | – | 4 | – | Nestlé 4 |
+| `rnd` | – | 4 | – | Nestlé 4 |
+| `rou_assets` | 4 | – | – | – |
+| `shares_basic` | – | – | 1 | – |
+| `total_current_assets` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `total_current_liabilities` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| **all** | **159** | **73** | **13** | Inditex 51, Nestlé 73, Diageo 0 |
+
+The valued PDF figures fall from 239 to 80 (Inditex), from 137 to 64 (Nestlé) and from 23 to 10 (Diageo).
+What the analysis loses: Inditex's years before ESEF (2017, 2018) keep their revenue, total assets, equity,
+the three cash flow totals and the D&A, but lose the EBIT, the pre-tax profit, the tax, the profit, the EPS,
+the capex, the dividends paid, the cash, the PP&E, the inventories and the current totals; Nestlé, a company in
+PDF alone, loses among others its revenue, cost of sales, EBIT, profit attributable, capex, D&A, cash,
+inventories and current totals in every year (2021 to 2024), so most of its metrics are unknown again; Diageo's analysis loses nothing
+(its ESEF figures stand). The lease interest Task 18b filled for Inditex (2023, 2024) is a note row alone and
+goes too: `ebit_without_leases` 2024 is unknown again (`note_only`). The golden tests that depended on these
+figures changed and say why; `SOURCES.md` did not change, and the rows of it compared against a PDF figure
+fell from 5, 59 and 42 to 4, 32 and 18 (`MIN_PDF_COMPARED`).
+
+The way back is the guide's: a reader who groups the rows of a section as a table where the page prints a
+subtotal gives them a check (the income statement down to the profit, the cash flow's sections, the
+balance sheet's current assets). The candidates files of the golden tests are not changed for it (Ruling 1).
+Whether a figure check 2 or check 3 corroborates should stand without check 1 is a question for Josemi, not
+decided here: today it does not.
+
+## The year end printed in full (final re-review, the one-year shift)
+
+The fiscal year a header gives must be the label of its period_end (final review, finding 1), and check 0
+accepts a year heading whose latest year is the fiscal year or the year of period_end. For a December close
+the two are one year; for a close in January, February or March they are not, and the years a page prints do
+not tell the two conventions apart (Inditex prints the year to 31 January 2019 as «2018», a March close's
+report the year to 31 March 2020 as «2020»). A header with every date a year off therefore passed: a January
+header a year early stored the year to 2019-01-31 as fiscal year 2017, a March one a year late the year to
+2020-03-31 as fiscal year 2020, `pdf_single`, with nothing else to catch it in a lone report.
+
+The ruling: for a period_end in January to March, check 0 also needs period_end printed as a full date (day,
+month and year: «31 January 2019», «January 31, 2019», «31/01/2019», «31.01.2019», «2019-01-31», «31 Jan
+2019»; a numeric date is read day first) on a statement page of the report (`checks.date_unproven`, over the
+pages of `report.statements`); otherwise every candidate of that report goes to the quarantine with
+`check_failed = "date_unproven"` (`importer._refused`, after the page check). A balance sheet prints both its
+closes («31/01/2019 31/01/2018»), so a header a year early finds its own period_end there as the
+comparative's: a statement page that prints a close a year after period_end (365 days, give or take
+`YEAR_GAP_DAYS`, which a leap year's January close needs: 31 January 2024 to 2025 is 366 days) refuses the
+report too. Dates are read within each row, never across rows: «At 31 January» printed over «2018 2019» is no
+full date, where the rows joined read the comparative's close alone (final re-check, m-1 and m-2). Other
+months are unchanged. It is a refusal, never a pass: a right
+report whose statement pages print no full date of its close is refused, and the reader says why.
+
+Measured before writing it, on the three golden worlds: of Inditex's 727 candidates (four reports, closes on
+31 January) it refuses **0**. Every report prints its period_end on the balance sheet's heading and in the
+notes, and none prints a close a year later. Nestlé (December) and Diageo (June) are outside the rule. Read
+page by page instead (only a candidate whose own cited page prints the date), it would refuse 460 of the 727:
+the income statements and cash flows print the years alone.
+
+**Known limit (the interim label).** An interim's fiscal year may be its period_end's label or that + 1,
+whatever the company's annual close, so a December company's half-year to 30 June 2024 labelled 2025 loads
+(final re-review, M-3; parked).
 
 ## Findings on the real files (Task 18b)
 
@@ -757,3 +913,8 @@ statement, which have rows of their own) and is killed.
   title rows, above the first column heading), not in any of its first 12 rows. A task of its own: it changes
   check 0b, and it must keep refusing a parent's own statements titled as such.
 - **Nestlé «Depreciation»** (unmapped, above) needs the skill to tell note 8.1's table from note 8.2b's.
+- **✓! outranks the P marks (final review, B3, parked).** A metric keeps one status, the weakest of its inputs'
+  (`calc.weakest`, `STRENGTH` puts `official_inconsistent` last), and `mark_of` draws one base mark from it: a
+  ratio of an `official_inconsistent` figure and a PDF one is marked ✓! and shows no P, P½ or P¹, so the table
+  does not say that a PDF figure went into it. The Ficha still lists the PDF years. Showing both would need a
+  mark made of two states, as `QP½` is for a quote; left for a task of its own.

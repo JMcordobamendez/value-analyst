@@ -37,10 +37,13 @@ from typing import Any
 
 from valor.calc import weakest
 from valor.chart import Chart
+from valor.esef.report import fiscal_year_label
 from valor.latest import SAME_PERIOD_DAYS
 from valor.model import NO_FILING_FOR_YEAR, NOTE_ONLY, Fact, Flag, Source, Status
-from valor.pdf.assemble import STATEMENT_OF
+from valor.pdf.assemble import STATEMENT_OF, column_period, header_of
+from valor.pdf.candidates import CandidateError
 from valor.precedence import reported_years
+from valor.store import PdfReport
 
 # The ruling of the plan (decision 2): the ``note_only`` lines of a year the primary reports come from the
 # PDF when the figure passes its checks. Josemi can say no; this switches it off whole.
@@ -139,6 +142,14 @@ def merge_pdf(primary: list[Fact], pdf: list[Fact], own_years: Iterable[int] | N
     usable: dict[tuple[str, int], Fact] = {}
     for year in sorted(by_year):
         facts = by_year[year]
+        if wrong := sorted({f.period_end for f in facts
+                            if fiscal_year_label(date.fromisoformat(f.period_end)) != year}):
+            # a year stored under another label than its end's (as printed, or one year off) would stand
+            # where another year's figures go: never merged (final review, finding 1)
+            summary["left_out"].append({"fiscal_year": year, "why": (
+                f"mislabelled: a period that ends on {wrong[0]} is fiscal year "
+                f"{fiscal_year_label(date.fromisoformat(wrong[0]))}, not {year}")})
+            continue
         if (months := _short(facts)) is not None:  # a transition year: shown as such, never in the series
             summary["short_periods"].append({"fiscal_year": year, "months": months})
             summary["left_out"].append({"fiscal_year": year, "why": "short_period", "months": months})
@@ -277,6 +288,58 @@ def with_unread_gaps(facts: list[Fact], unmapped: Iterable[tuple[str, int]], cha
         added += [Fact(company, line.id, year, ends[year], Source.PDF, Status.MISSING,
                        reason=NOT_READ_IN_PDF, document=None)
                   for line in chart.lines if line.statement in statements and (line.id, year) not in have]
+    return [*facts, *added]
+
+
+def unmapped_interim_periods(quarantine: Iterable[dict[str, Any]], reports: Iterable[PdfReport]
+                             ) -> set[tuple[str, str | None, str]]:
+    """``(chart statement, period_start, period_end)`` of every printed row of an interim report that no
+    chart line claimed, the rows ``unmapped_periods`` counts for an annual year, at the period of the
+    column it was read in: the interim's own or its comparative, a balance at its date alone
+    (``period_start`` ``None``). A report whose stored header no longer loads places no row."""
+    headers = {}
+    for report in reports:
+        if report.kind == "interim":
+            try:
+                headers[report.report_id] = header_of(report)
+            except CandidateError:
+                continue
+    found: set[tuple[str, str | None, str]] = set()
+    for row in quarantine:
+        body = row.get("body") or {}
+        header = headers.get(row.get("report_id"))
+        if header is None or row.get("line_item") is not None or body.get("year") is None:
+            continue
+        column = body.get("column")
+        if column not in ("current", "comparative"):  # a row refused before its column was known
+            column = "current" if str(body["year"]) == str(header.fiscal_year) else "comparative"
+        statements = (STATEMENT_OF.values() if row.get("check_failed") in UNKNOWN_STATEMENT
+                      else [STATEMENT_OF.get(body.get("statement"))])
+        found |= {(statement, *column_period(header, statement, column))
+                  for statement in statements if statement is not None}
+    return found
+
+
+def with_unread_interim_gaps(facts: list[Fact], unmapped: Iterable[tuple[str, str | None, str]],
+                             chart: Chart) -> list[Fact]:
+    """The interim facts, with a gap ``not_read_in_pdf`` for each line of an interim period that the PDF
+    gave no figure for, where that period's statement holds a printed row nobody read: the rule of
+    ``with_unread_gaps`` for an annual year. A period is the PDF's when its figures with a value are all
+    the PDF's; a period another source gives keeps that source's reading of an absent line."""
+    interim = [f for f in facts if Flag.INTERIM in f.flags]
+    added: list[Fact] = []
+    for statement, start, end in sorted(unmapped, key=lambda p: (p[2], p[1] or "", p[0])):
+        here = [f for f in interim if f.period_end == end and f.period_start == start]
+        valued = [f for f in here if f.value is not None]
+        if not valued or {f.source for f in valued} != {Source.PDF}:
+            continue
+        model, have = valued[0], {f.line_item for f in here}
+        detail = {k: model.detail[k] for k in ("months", "filed", "form", "fiscal_year") if k in model.detail}
+        added += [Fact(model.company_id, line.id, model.fiscal_year, end, Source.PDF, Status.MISSING,
+                       period_start=start, reason=NOT_READ_IN_PDF, document=None, flags=(Flag.INTERIM,),
+                       detail=detail)
+                  for line in chart.lines if line.statement == statement and line.id not in have
+                  and (line.kind == "instant") == (start is None)]
     return [*facts, *added]
 
 

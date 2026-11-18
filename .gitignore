@@ -8,5 +8,7 @@ __pycache__/
 # local data (cache, database, stored filings) lives outside the repo; never commit it
 /data/
 /spikes/out/
-# frozen PDF extracts stay on this machine only (decision 0011: the sites' terms); SOURCES.toml is committed
-/tests/golden/pdf/**/*.pdf
+# frozen PDF extracts stay on this machine only (decision 0011: the sites' terms); SOURCES.toml is committed.
+# No PDF is committed anywhere, by any case of its extension, nor a temporary file of tools/fetch_pdfs.py.
+*.[pP][dD][fF]
+*.part

@@ -28,6 +28,7 @@ from valor.identifiers import is_isin
 from valor.model import Fact, Flag, Source, Status
 from valor.overrides import overrides_for
 from valor.pdf import assemble as assembly
+from valor.pdf import checks as pdf_checks
 from valor.pdf import text as pdf_text
 from valor.pdf.candidates import CandidateError, CandidateFile, ReportHeader
 from valor.pdf.labels import LabelTable
@@ -191,17 +192,46 @@ def _header_of(row: PdfReport) -> ReportHeader | None:
         return None  # assemble quarantines every candidate of a header that does not parse
 
 
+def _pages_of_the_pdf(pdf: Path, header: ReportHeader) -> None:
+    """The pages the header cites besides its statements' (a scale note, a change of currency) must be
+    pages of the PDF (final review, A5): a citation of no page vouches for nothing."""
+    count = pdf_text.page_count(pdf)
+    for field in ("scale_note_page", "currency_change_page"):
+        page = getattr(header, field)
+        if page is not None and page > count:
+            raise CandidateError("candidates_invalid", f"report: {field} is {page}, but the PDF has "
+                                                       f"{count} pages")
+
+
+def _restatement_page(count: int | None, body: Any) -> str | None:
+    """Why a candidate's ``restatement_page`` is no page of a PDF of ``count`` pages, or ``None``."""
+    page = body.get("restatement_page") if isinstance(body, dict) else None
+    if type(page) is not int or count is None or 1 <= page <= count:
+        return None
+    return f"the restatement is cited on PDF page {page}, but the PDF has {count} pages"
+
+
 def _refused(folder: Path, rows: list[tuple[PdfReport, list[tuple[str, dict]]]]) -> dict:
     refused = {}
     for row, bodies in rows:
         header = _header_of(row)
         if header is None:
             continue
-        wrong = page_mismatches(folder / f"{row.report_id}.pdf", header)
+        pdf = folder / f"{row.report_id}.pdf"
+        wrong = page_mismatches(pdf, header)
+        try:
+            count: int | None = pdf_text.page_count(pdf)
+        except pdf_text.TextError:
+            count = None  # the statements' page check refuses an unreadable PDF on its own
+        unproven = pdf_checks.date_unproven(pdf, header)  # the one-year shift (final re-review)
         for cid, body in bodies:
             statement = body.get("statement") if isinstance(body, dict) else None
             if statement in wrong:
                 refused[(row.report_id, cid)] = ("page", wrong[statement])
+            elif (why := _restatement_page(count, body)) is not None:
+                refused[(row.report_id, cid)] = ("page", why)
+            elif unproven is not None:
+                refused[(row.report_id, cid)] = ("date_unproven", unproven)
     return refused
 
 
@@ -347,6 +377,7 @@ def import_report(ctx, company_ref: str, cand: CandidateFile, *, no_esef: bool,
                              f"{source} has sha256 {digest}, not the {header.sha256} of the candidates "
                              "file: the file was replaced after its pages were read; rasterise and read "
                              "it again")
+    _pages_of_the_pdf(source, header)
     store = ctx.store
     company, new = _company_for(store, company_ref, cand.company, no_esef)
     notes = []

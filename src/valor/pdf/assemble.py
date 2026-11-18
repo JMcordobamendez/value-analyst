@@ -42,7 +42,7 @@ from valor.derive import _refused, derive
 from valor.model import NO_FILING_FOR_YEAR, Fact, Flag, Source, Status
 from valor.overrides import Override
 from valor.pdf import checks, identities, printed
-from valor.pdf.candidates import Candidate, CandidateError, ReportHeader, _candidate, _report
+from valor.pdf.candidates import Candidate, CandidateError, ReportHeader, _candidate, _report, check_dates
 from valor.pdf.identities import Reading
 from valor.pdf.labels import LabelError, LabelTable, Mapped
 from valor.pdf.labels import normalise as normalise_label
@@ -80,8 +80,8 @@ NOTE_LINES = {
     "lease_noncurrent": "non-current lease liabilities are given in the note on leases",
 }
 # the order in which the failures of the readings of one figure name it
-PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
-              "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check")
+PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "unit_disagrees", "duplicate_disagrees", "sign",
+              "identity", "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check")
 # the statement of each line derive() can fill (a derived figure is refused when that statement of
 # the period holds a row with no line)
 CHART_STATEMENT = {"st_debt": "bs", "total_liabilities": "bs", "net_profit": "is", "gross_profit": "is"}
@@ -192,6 +192,7 @@ def _header(row: PdfReport) -> ReportHeader:
     if header.sha256 != row.report_id:
         raise CandidateError("candidates_shape",
                              f"the header says {header.sha256}, the report is {row.report_id}")
+    check_dates(header)  # a header stored before the rule (final review, finding 1) is held to it too
     return header
 
 
@@ -341,6 +342,12 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         verdict = checks.text_lookup(rep.pdf, header, cand)
         if not verdict.ok:
             read.fail("text_lookup", _why(verdict))
+            continue
+        # where the page prints the unit of the figures, the declared one must be it (final review, 2 b)
+        why = checks.unit_disagreement(checks.printed_units(rep.pdf, header, cand),
+                                       chart.line(mapped.line).unit, cand.currency, cand.scale)
+        if why is not None:
+            read.fail("unit_disagrees", why)
     same: dict[tuple, list[_Read]] = {}
     for r in own:
         if r.failed is None:
@@ -364,20 +371,32 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
 ROW_STATEMENT = {"balance": "bs", "income": "is", "cash_flow": "cf"}  # a note is no statement's
 
 
-def _row_period(header: ReportHeader, cand: Candidate) -> tuple | None:
-    """(interim, chart statement, period_start, period_end) of a row with no line, as a derived figure
-    of that statement and period is keyed; ``None`` for a note."""
-    statement = ROW_STATEMENT.get(cand.statement)
-    if statement is None:
-        return None
-    current = cand.column == "current"
+def column_period(header: ReportHeader, statement: str, column: str) -> tuple[str | None, str]:
+    """(period_start, period_end) of a column of a chart statement (``bs``, ``is``, ``cf``) of the
+    report: a balance at its date alone (``period_start`` ``None``), its comparative at
+    ``balance_comparative_end`` where the header gives one."""
+    current = column == "current"
     start = header.period_start if current else header.comparative_start
     end = header.period_end if current else header.comparative_end
     if statement == "bs":
         start = None
         if not current and header.balance_comparative_end is not None:
             end = header.balance_comparative_end
-    return (header.kind == "interim", statement, _iso(start), _iso(end))
+    return _iso(start), _iso(end)
+
+
+def _row_period(header: ReportHeader, cand: Candidate) -> tuple | None:
+    """(interim, chart statement, period_start, period_end) of a row with no line, as a derived figure
+    of that statement and period is keyed; ``None`` for a note."""
+    statement = ROW_STATEMENT.get(cand.statement)
+    if statement is None:
+        return None
+    return (header.kind == "interim", statement, *column_period(header, statement, cand.column))
+
+
+def header_of(row: PdfReport) -> ReportHeader:
+    """The header of a stored report, held to the rules of ``candidates.load``."""
+    return _header(row)
 
 
 def _elsewhere(a: _Read, b: _Read) -> bool:
@@ -577,13 +596,23 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
                 if tuple(k) in by_key:
                     by_key[tuple(k)].fail("comparative", _readings_why(verdict))
     fourth = checks.continuity([r.stored for r in live], all_headers)
+    tainted: dict[tuple[str, str, str], str] = {}  # (report, scale | currency, declared) -> the jump
     for verdict in fourth.values():
         if not verdict.ok:
             for k in verdict.detail.get("readings", []):
                 if tuple(k) in by_key:
-                    by_key[tuple(k)].fail(verdict.why, f"the {verdict.why} jumps between "
-                                                       f"{verdict.detail.get('earlier')} and "
-                                                       f"{verdict.detail.get('later')}")
+                    r = by_key[tuple(k)]
+                    jump = (f"the {verdict.why} jumps between {verdict.detail.get('earlier')} and "
+                            f"{verdict.detail.get('later')}")
+                    r.fail(verdict.why, jump)
+                    tainted.setdefault((r.report.rid, verdict.why, getattr(r.candidate, verdict.why)),
+                                       f"{jump} ({r.line})")
+    for r in live:  # a jump says the declaration is wrong, not the line: the report's readings under it go
+        for why in ("scale", "currency"):
+            declared = getattr(r.candidate, why)
+            jump = tainted.get((r.report.rid, why, declared))
+            if jump is not None:
+                r.fail(why, f"another figure of the report declared in {declared} failed check 4: {jump}")
 
     _fx_failed(reads)
 
@@ -602,6 +631,7 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
         buckets.setdefault(_agreement_key(g), []).append((g, second.get(key_of(g))))
     for pairs in buckets.values():
         _agree_across(pairs)
+    uncovered: list[_Group] = []  # failed with no_check after check 3, which still compares them
     for g in groups:
         failures = [r.failed for r in g.reads if r.failed]
         v2, v4 = second.get(key_of(g)), fourth.get(key_of(g))
@@ -609,6 +639,11 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
             failures.append(("comparative", _readings_why(v2)))
         if v4 is not None and not v4.ok:
             failures.append((v4.why, f"the {v4.why} of the line jumps from one year to the next"))
+        if not failures and _checks_1(g.chosen) == "no_check":
+            # only check 0 vouches for it: nothing says it is the line's figure, so it is never stored
+            # (final review, finding 6). Check 3 compares it first: its failure spreads to the other years of
+            # the layout (final re-review, I-1), and its pass saves nothing
+            uncovered.append(g)
         if failures:
             g.failed = min(failures, key=lambda f: PRECEDENCE.index(f[0]))
 
@@ -656,6 +691,9 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
             for g in groups:
                 if g.line == line and not g.failed and (len(shape) != 1 or g.layout() & shape):
                     g.failed = ("esef_overlap", why)
+    for g in uncovered:
+        if not g.failed:
+            g.failed = ("no_check", NO_CHECK_WHY)
     _fx_groups(groups)
 
     def overlap(g: _Group) -> str:
@@ -721,6 +759,10 @@ def _check_3(g: _Group, tagged: dict) -> tuple[str, str | None]:
         return "pass", None
     return "fail", (f"{format(c.stored.value, 'f')} against {format(esef.value, 'f')} in the comparative "
                     f"of the first ESEF report ({esef.document})")
+
+
+NO_CHECK_WHY = ("no identity, table, tie or twin covers the figure (check 1), so nothing but check 0 says it "
+                "is the line's: group the rows of its section as a table if the page prints a subtotal")
 
 
 def _checks_1(r: _Read) -> list[str] | str:

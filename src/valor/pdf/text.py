@@ -271,7 +271,8 @@ class _Index:
 
 
 @lru_cache(maxsize=8)
-def _index(path: str, mtime_ns: int, size: int) -> _Index:
+def _index(path: str, version: tuple[int, int, int, int]) -> _Index:
+    """Every page's edge rows, read once per version of the file (``version`` as for ``_page_words``)."""
     pages, by_key = [], {}
     with _open(Path(path)) as doc:
         for n, page in enumerate(doc, 1):
@@ -362,9 +363,9 @@ def _page_numbers(info: _PageEdges, index: _Index) -> tuple[int, ...]:
 
 
 @lru_cache(maxsize=8)
-def _numbers(path: str, mtime_ns: int, size: int) -> tuple[tuple[int, ...], ...]:
+def _numbers(path: str, version: tuple[int, int, int, int]) -> tuple[tuple[int, ...], ...]:
     """The printed numbers of every page of the file, in one pass over it."""
-    index = _index(path, mtime_ns, size)
+    index = _index(path, version)
     return tuple(_page_numbers(info, index) for info in index.pages)
 
 
@@ -373,7 +374,9 @@ def _all_numbers(pdf: Path) -> tuple[tuple[int, ...], ...]:
         stat = Path(pdf).stat()
     except OSError as exc:
         raise TextError("pdf_unreadable", f"cannot open {pdf}: {exc}") from None
-    return _numbers(str(pdf), stat.st_mtime_ns, stat.st_size)
+    # keyed as the page cache is (final review, A8): a file rewritten within one mtime tick at the same
+    # size, or another file renamed over it, is read again
+    return _numbers(str(pdf), (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))
 
 
 def printed_numbers(pdf: Path, page: int) -> tuple[int, ...]:

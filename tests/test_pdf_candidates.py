@@ -135,6 +135,7 @@ def test_an_interim_report_must_say_3_6_9_or_12_months(tmp_path):
         doc["report"]["kind"] = "interim"
         doc["report"]["months"] = months
         doc["report"]["period_end"] = ends[months]
+        doc["report"]["comparative"]["period_end"] = ends[months].replace("2024", "2023")  # the same period
         assert load(write(tmp_path, doc)).report.months == months
     wrong = {1: "2024-01-31", 5: "2024-05-31", 13: "2025-01-31"}  # dates that agree with the months
     for months, end in wrong.items():
@@ -339,3 +340,115 @@ def test_the_company_currency_is_three_capital_letters(tmp_path):
         doc = base()
         doc["company"]["currency"] = bad
         assert "currency" in refused(tmp_path, doc, "candidates_shape"), bad
+
+
+# ---- the dates of a report (final review, findings 1 and 5): the engine's label, the comparative bound
+
+
+def report_of(doc, **fields) -> dict:
+    """``doc`` with ``fields`` of its report set, the comparative as ``(start, end)``, and the years of its
+    candidates moved to ``fiscal_year`` (current) and the year before (comparative)."""
+    doc = copy.deepcopy(doc)
+    comparative = fields.pop("comparative", None)
+    doc["report"].update(fields)
+    if comparative is not None:
+        doc["report"]["comparative"] = {"period_start": comparative[0], "period_end": comparative[1]}
+    year = doc["report"]["fiscal_year"]
+    for cand in doc["candidates"]:
+        cand["year"] = year if cand["column"] == "current" else year - 1
+    return doc
+
+
+MARCH = {"period_start": "2019-04-01", "period_end": "2020-03-31",
+         "comparative": ("2018-04-01", "2019-03-31")}
+JANUARY = {"period_start": "2018-02-01", "period_end": "2019-01-31",
+           "comparative": ("2017-02-01", "2018-01-31")}
+
+
+def test_the_fiscal_year_is_the_engines_label_of_the_period_end_whatever_the_page_prints(tmp_path):
+    """Decision 0002: the year of the period end, less one when it ends in January to March. A report
+    declared one year off would store another year's figures under its label."""
+    for fiscal_year in (2023, 2025):  # a December close is its own year, never the one before or after
+        message = refused(tmp_path, report_of(base(), fiscal_year=fiscal_year), "candidates_invalid")
+        assert "2024" in message and "fiscal_year" in message, message
+    # a March close: «Annual Report 2020» ends on 31 March 2020, which the engine labels 2019
+    assert load(write(tmp_path, report_of(base(), fiscal_year=2019, **MARCH))).report.fiscal_year == 2019
+    message = refused(tmp_path, report_of(base(), fiscal_year=2020, **MARCH), "candidates_invalid")
+    assert "2019" in message, message
+    # a January close (Inditex): the year that ends on 31 January 2019 is 2018
+    assert load(write(tmp_path, report_of(base(), fiscal_year=2018, **JANUARY))).report.fiscal_year == 2018
+    refused(tmp_path, report_of(base(), fiscal_year=2019, **JANUARY), "candidates_invalid")
+
+
+def test_the_comparative_must_be_the_engines_label_of_the_year_before(tmp_path):
+    """The comparative column is labelled the year before the report's: its end must carry that label. A
+    52-week year that closes on 1 April is labelled as the year that closes on 30 March after it (decision
+    0002): the two would be one year, so the file is refused (the ESEF engine labels them so too)."""
+    doc = report_of(base(), fiscal_year=2023, period_start="2023-04-02", period_end="2024-03-30", months=12,
+                    comparative=("2022-04-03", "2023-04-01"))
+    message = refused(tmp_path, doc, "candidates_invalid")
+    assert "comparative" in message and "2022" in message, message
+    # and the other way: a 53-week year to 2 April 2025 is 2025, its comparative to 28 March 2024 is 2023
+    doc = report_of(base(), fiscal_year=2025, period_start="2024-03-29", period_end="2025-04-02",
+                    comparative=("2023-03-30", "2024-03-28"))
+    message = refused(tmp_path, doc, "candidates_invalid")
+    assert "fiscal year 2023, not 2024" in message, message
+
+
+def test_an_annual_comparative_ends_the_day_before_the_period_starts(tmp_path):
+    for start, end in (("2021-01-01", "2021-12-31"),   # a year off: 2021 would be stored as 2023
+                       ("2022-12-20", "2023-12-19")):  # twelve days short of the period
+        doc = report_of(base(), comparative=(start, end))
+        assert "comparative" in refused(tmp_path, doc, "candidates_invalid"), (start, end)
+    for start, end in (("2023-01-01", "2023-12-31"), ("2023-01-02", "2023-12-25")):  # within a week
+        assert load(write(tmp_path, report_of(base(), comparative=(start, end)))).report.months == 12
+
+
+def test_a_comparative_covers_as_many_months_as_the_report(tmp_path):
+    doc = report_of(base(), comparative=("2023-07-01", "2023-12-31"))  # six months beside a year
+    assert "months" in refused(tmp_path, doc, "candidates_invalid")
+    doc = report_of(base(), kind="interim", months=6, period_end="2024-06-30",
+                    comparative=("2023-01-01", "2023-12-31"))  # a half-year beside a year
+    assert "months" in refused(tmp_path, doc, "candidates_invalid")
+    # a transition year (the ruling of Task 3) is a short or a long year beside a whole one
+    doc = report_of(base(), period_start="2023-10-01", months=15, comparative=("2022-10-01", "2023-09-30"))
+    assert load(write(tmp_path, doc)).report.months == 15
+    doc = report_of(base(), period_start="2023-10-01", months=15, comparative=("2023-04-01", "2023-09-30"))
+    refused(tmp_path, doc, "candidates_invalid")
+
+
+def test_an_annual_balance_comparative_end_is_within_a_week_of_the_comparative_end(tmp_path):
+    for bad in ("2022-12-31", "2023-06-30", "2024-12-31"):
+        doc = report_of(base(), balance_comparative_end=bad)
+        assert "balance_comparative_end" in refused(tmp_path, doc, "candidates_invalid"), bad
+    for good in ("2023-12-31", "2023-12-28"):
+        doc = report_of(base(), balance_comparative_end=good)
+        assert load(write(tmp_path, doc)).report.balance_comparative_end.isoformat() == good
+
+
+def test_an_interim_is_labelled_as_the_engine_labels_one(tmp_path):
+    """The fiscal year of the annual close at or after the interim (``interim._fiscal_year``): a first
+    quarter to March of a December year is that year, of a March year the year before it."""
+    quarter = {"kind": "interim", "months": 3, "period_start": "2024-01-01", "period_end": "2024-03-31",
+               "comparative": ("2023-01-01", "2023-03-31")}
+    for year in (2023, 2024):
+        loaded = load(write(tmp_path, report_of(base(), fiscal_year=year, **quarter)))
+        assert loaded.report.fiscal_year == year
+    for year in (2022, 2025):
+        refused(tmp_path, report_of(base(), fiscal_year=year, **quarter), "candidates_invalid")
+
+
+def test_an_interim_comparative_is_the_same_period_of_the_year_before(tmp_path):
+    """The plan's interim rule (Task 9, check 2): an interim's comparative column is the same period of
+    the year before; its balance sheet is compared with the year end that falls between the two."""
+    half = {"kind": "interim", "months": 6, "period_start": "2024-01-01", "period_end": "2024-06-30"}
+    doc = report_of(base(), **half, comparative=("2023-01-01", "2023-06-30"),
+                    balance_comparative_end="2023-12-31")
+    assert load(write(tmp_path, doc)).report.balance_comparative_end.isoformat() == "2023-12-31"
+    doc = report_of(base(), **half, comparative=("2022-01-01", "2022-06-30"))  # two years before
+    refused(tmp_path, doc, "candidates_invalid")
+    doc = report_of(base(), **half, comparative=("2023-07-01", "2023-12-31"))  # the half right before
+    refused(tmp_path, doc, "candidates_invalid")
+    for bad in ("2022-12-31", "2023-06-29", "2024-06-30"):  # a year end outside the two periods
+        doc = report_of(base(), **half, comparative=("2023-01-01", "2023-06-30"), balance_comparative_end=bad)
+        assert "balance_comparative_end" in refused(tmp_path, doc, "candidates_invalid"), bad

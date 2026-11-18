@@ -153,7 +153,7 @@ modules = ["pdf/text.py"]
 [commands.pdf-import]
 reads = ["company_id", "report.report_id", "read", "quarantined", "unverified", "years", "quarantine", "label_not_mapped", "upgraded", "downgraded", "notes"]
 optional_reads = ["quarantine.cid", "quarantine.line_item", "quarantine.check", "quarantine.why", "label_not_mapped.cid", "label_not_mapped.label", "upgraded.line_item", "upgraded.fiscal_year", "downgraded.line_item", "downgraded.fiscal_year"]  # lists: empty until a report has one
-errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "pdf_hash_differs", "esef_not_fetched", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io"]
+errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "candidates_derived", "candidates_months", "candidates_year", "candidates_invalid", "pdf_hash_differs", "esef_not_fetched", "report_of_another_company", "pdf_unreadable", "page_out_of_range", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py"]
 
 [commands.pdf-recheck]
@@ -197,7 +197,7 @@ codes = ["section_missing", "section_order", "table_missing", "judgement_missing
 [findings.pdf-import]
 modules = ["pdf/assemble.py", "pdf/candidates.py", "pdf/checks.py", "pdf/identities.py", "pdf/importer.py",
            "pdf/labels.py"]
-codes = ["printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity", "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check", "page", "outside_statement", "statement_unproven", "label_not_mapped", "label_override_conflict", "label_override_continuing", "candidates_shape", "candidates_duplicate_id", "candidates_year"]
+codes = ["printed", "not_consolidated", "text_lookup", "unit_disagrees", "duplicate_disagrees", "sign", "identity", "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check", "page", "date_unproven", "outside_statement", "statement_unproven", "label_not_mapped", "label_override_conflict", "label_override_continuing", "candidates_shape", "candidates_duplicate_id", "candidates_year", "candidates_invalid"]
 
 # The other words of the engine the files of the skill name: fields of the files the skill writes (the
 # record of the interrogation, the record of the visual review), fields of files it reads (the run, the
