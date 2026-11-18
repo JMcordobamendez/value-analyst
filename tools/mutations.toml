@@ -20897,8 +20897,9 @@ note = "the profit before tax of a cash flow (IFRS 5, with discontinued operatio
 [[mutation]]
 task = "p6-12"
 file = "src/valor/pdf/merge.py"
-old = '''        if (row.get("line_item") is None and statement is not None'''
-new = '''        if (row.get("check_failed") == "label_not_mapped" and statement is not None'''
+# re-pointed in Task 18b: 5be3887 (Task 18a, fix round 1) rewrote the line into a guard clause
+old = '''        if row.get("line_item") is not None or row.get("report_id") in skip or body.get("year") is None:'''
+new = '''        if row.get("line_item") is not None or row.get("report_id") in skip or body.get("year") is None or row.get("check_failed") not in ("label_not_mapped", *UNKNOWN_STATEMENT):'''
 tests = ["tests/test_pdf_merge.py"]
 note = "a row refused before any line is known, other than an unmapped label, is not counted as unread"
 
@@ -21930,3 +21931,21 @@ old = "y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
 new = "y compris|inclu|einschlie\\w*|inklusive)).)*?\"\n"
 tests = ["tests/test_pdf_labels.py"]
 note = "the including stop is a prefix match (`inclu`): «excluding amounts included in discontinued operations» passes the guard"
+
+# ---- p6-18: the real data (the frozen extracts of Inditex, Nestlé and Diageo, with VALOR_REQUIRE_PDF_GOLDEN=1)
+
+[[mutation]]
+task = "p6-18"
+file = "src/valor/pdf/importer.py"
+old = '''            numbers = pdf_text.printed_numbers(pdf, pages.pdf_page)'''
+new = '''            numbers = pdf_text.printed_numbers(pdf, pages.printed_page)'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "the page offset is not applied: the printed page of a statement is read as its PDF page"
+
+[[mutation]]
+task = "p6-18"
+file = "src/valor/pdf/labels.py"
+old = '''                if (e.label == wanted and e.language == language and e.company == owner'''
+new = '''                if (e.label == wanted and e.language == language and (e.company == owner or bool(owner and e.company))'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "one company's label table applies to another: Inditex's «Property, plant and equipment» (ppe_net) reads Nestlé's PP&E with its right-of-use assets"

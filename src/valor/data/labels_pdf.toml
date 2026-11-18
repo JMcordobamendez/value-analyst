@@ -19,7 +19,7 @@
 # («Generic label table: what was taken out»); the companies' own labels are added from the frozen
 # extracts (Plan 6, Task 18b).
 
-version = "2026.2"
+version = "2026.3"
 
 [[label]]
 label = "Revenue"
@@ -555,3 +555,709 @@ language = "de"
 line = "cfi"
 sign = 1
 
+# ---- the companies' own labels (Plan 6, Task 18b) --------------------------------------------------
+# Read from the frozen extracts of tests/golden/pdf; each entry is right for its company's pages only.
+# The judgement calls are in docs/decisions/0011-pdf-import.md («Seeding the companies' labels»).
+
+# Inditex (annual reports 2018, 2019, 2024, 2025): costs printed in brackets, outflows printed negative
+
+[[label]]
+label = "Net sales"
+language = "en"
+line = "revenue"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Cost of sales"
+language = "en"
+line = "cost_of_sales"
+sign = -1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Operating expenses"
+language = "en"
+unmapped = true
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Other losses and income, net"
+language = "en"
+line = "other_operating"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "NET OPERATING PROFIT (EBIT)"
+language = "en"
+line = "ebit"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Results of companies accounted for using the equity method"
+language = "en"
+line = "associates_share"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "PROFIT BEFORE TAXES"
+language = "en"
+line = "pretax_profit"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "PROFIT BEFORE TAXES (PBT)"
+language = "en"
+line = "pretax_profit"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Income tax"
+language = "en"
+line = "income_tax"
+sign = -1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "NET PROFIT"
+language = "en"
+line = "net_profit"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "NET PROFIT ATTRIBUTABLE TO NON-CONTROLLING INTERESTS"
+language = "en"
+line = "minorities_pl"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "NET PROFIT ATTRIBUTABLE TO THE PARENT"
+language = "en"
+line = "net_profit_attrib"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "EARNINGS PER SHARE, euros"
+language = "en"
+line = "eps_basic"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Amortisation and depreciation"
+language = "en"
+line = "da_total"
+sign = -1
+company = "lei:549300TTCXZOGZM2EY83"
+statement = "income"
+
+[[label]]
+label = "Amortisation and depreciation"
+language = "en"
+line = "da_total"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+statement = "cash_flow"
+
+[[label]]
+label = "Rights of use"
+language = "en"
+line = "rou_assets"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Other intangible assets"
+language = "en"
+line = "other_intangibles"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+from = "2020-01-31"
+
+[[label]]
+label = "Property, plant and equipment"
+language = "en"
+line = "ppe_net"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Other non-current assets"
+language = "en"
+line = "other_noncurrent_assets"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "CURRENT ASSETS"
+language = "en"
+line = "total_current_assets"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Other current assets"
+language = "en"
+line = "other_current_assets"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Current financial investments"
+language = "en"
+line = "liquid_investments"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "EQUITY"
+language = "en"
+line = "total_equity"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Equity attributable to the Parent"
+language = "en"
+line = "equity_attrib"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Equity attributable to non-controlling interests"
+language = "en"
+line = "minorities_bs"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Other non-current liabilities"
+language = "en"
+line = "other_noncurrent_liabilities"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Non-current lease liability"
+language = "en"
+line = "lease_noncurrent"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Current lease liability"
+language = "en"
+line = "lease_current"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "CURRENT LIABILITIES"
+language = "en"
+line = "total_current_liabilities"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Cash flows from operating activities"
+language = "en"
+line = "cfo"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Cash flows from investing activities"
+language = "en"
+line = "cfi"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Cash flows used in financing activities"
+language = "en"
+line = "cff"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Net increase in cash and cash equivalents"
+language = "en"
+line = "net_change_cash"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Effect of exchange rate fluctuations on cash and cash equivalents"
+language = "en"
+line = "fx_effect"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Cash and cash equivalents at the end of the year"
+language = "en"
+line = "cash_cf"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Payments relating to investments in property, plant and equipment"
+language = "en"
+line = "capex_ppe"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Payments relating to investments in intangible assets"
+language = "en"
+line = "capex_intangibles"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Collections relating to divestments of property, plant and equipment"
+language = "en"
+line = "disposals"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Dividends"
+language = "en"
+line = "dividends_paid"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Payments relating to acquisitions of treasury shares"
+language = "en"
+line = "buybacks"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Amortisation Right of Use (Note 7)"
+language = "en"
+line = "dep_rou"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Lease finance cost (Note 8)"
+language = "en"
+line = "lease_interest"
+sign = 1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Lease finance costs (Note 15)"
+language = "en"
+line = "lease_interest"
+sign = -1
+company = "lei:549300TTCXZOGZM2EY83"
+
+[[label]]
+label = "Lease finance costs (Note 16)"
+language = "en"
+line = "lease_interest"
+sign = -1
+company = "lei:549300TTCXZOGZM2EY83"
+
+# Nestlé (consolidated financial statements 2022-2024): costs printed in brackets, outflows printed negative; no entry keyed by statement (its balance sheet runs onto a second page, which never proves a statement)
+
+[[label]]
+label = "Sales"
+language = "en"
+line = "revenue"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Cost of goods sold"
+language = "en"
+line = "cost_of_sales"
+sign = -1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Research and development costs"
+language = "en"
+line = "rnd"
+sign = -1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Financial income"
+language = "en"
+line = "finance_income"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Profit before taxes, associates and joint ventures"
+language = "en"
+line = "pretax_profit"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Taxes"
+language = "en"
+line = "income_tax"
+sign = -1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Income from associates and joint ventures"
+language = "en"
+line = "associates_share"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Profit for the year"
+language = "en"
+line = "net_profit"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "of which attributable to non-controlling interests"
+language = "en"
+line = "minorities_pl"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "of which attributable to shareholders of the parent (Net profit)"
+language = "en"
+line = "net_profit_attrib"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Investments in associates and joint ventures"
+language = "en"
+line = "associates_investments"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Total equity attributable to shareholders of the parent"
+language = "en"
+line = "equity_attrib"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Non-controlling interests"
+language = "en"
+line = "minorities_bs"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Total liabilities and equity"
+language = "en"
+line = "total_liabilities_and_equity"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Depreciation and amortization"
+language = "en"
+line = "da_total"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Interest paid"
+language = "en"
+line = "interest_paid"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Operating cash flow"
+language = "en"
+line = "cfo"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Capital expenditure"
+language = "en"
+line = "capex_ppe"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Expenditure on intangible assets"
+language = "en"
+line = "capex_intangibles"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Acquisition of businesses, net of cash acquired"
+language = "en"
+line = "acquisitions"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Other investing activities"
+language = "en"
+line = "other_investing"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Investing cash flow"
+language = "en"
+line = "cfi"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Purchase of treasury shares"
+language = "en"
+line = "buybacks"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Financing cash flow"
+language = "en"
+line = "cff"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Currency retranslations"
+language = "en"
+line = "fx_effect"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Increase/(decrease) in cash and cash equivalents"
+language = "en"
+line = "net_change_cash"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Cash and cash equivalents at end of year"
+language = "en"
+line = "cash_cf"
+sign = 1
+company = "pdf:CH0038863350"
+
+[[label]]
+label = "Depreciation"
+language = "en"
+line = "dep_rou"
+sign = -1
+company = "pdf:CH0038863350"
+
+# Diageo (financial statements 2025, 2026): costs and liabilities printed in brackets, outflows printed negative
+
+[[label]]
+label = "Sales"
+language = "en"
+line = "revenue"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Cost of sales"
+language = "en"
+line = "cost_of_sales"
+sign = -1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Taxation"
+language = "en"
+line = "income_tax"
+sign = -1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Profit before taxation"
+language = "en"
+line = "pretax_profit"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Profit for the year"
+language = "en"
+line = "net_profit"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Equity shareholders of the parent company"
+language = "en"
+line = "net_profit_attrib"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Share of after-tax results of associates and joint ventures"
+language = "en"
+line = "associates_share"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Share of after tax results of associates and joint ventures"
+language = "en"
+line = "associates_share"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Shares in issue excluding own shares"
+language = "en"
+line = "shares_basic"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Investments in associates and joint ventures"
+language = "en"
+line = "associates_investments"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Equity attributable to equity shareholders of the parent company"
+language = "en"
+line = "equity_attrib"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Non-controlling interests"
+language = "en"
+line = "minorities_pl"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+statement = "income"
+
+[[label]]
+label = "Non-controlling interests"
+language = "en"
+line = "minorities_bs"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+statement = "balance"
+
+[[label]]
+label = "Total liabilities"
+language = "en"
+line = "total_liabilities"
+sign = -1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Interest paid"
+language = "en"
+line = "interest_paid"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Net cash inflow from operating activities"
+language = "en"
+line = "cfo"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Net cash outflow from investing activities"
+language = "en"
+line = "cfi"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Net cash outflow from financing activities"
+language = "en"
+line = "cff"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Net (decrease)/increase in net cash and cash equivalents"
+language = "en"
+line = "net_change_cash"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Net increase/(decrease) in net cash and cash equivalents"
+language = "en"
+line = "net_change_cash"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Exchange differences"
+language = "en"
+line = "fx_effect"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Share buyback programme"
+language = "en"
+line = "buybacks"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Acquisition of subsidiaries"
+language = "en"
+line = "acquisitions"
+sign = 1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Depreciation"
+language = "en"
+line = "dep_rou"
+sign = -1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Current lease liabilities"
+language = "en"
+line = "lease_current"
+sign = -1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Non-current lease liabilities"
+language = "en"
+line = "lease_noncurrent"
+sign = -1
+company = "lei:213800ZVIELEA55JMJ32"
+
+[[label]]
+label = "Depreciation charge for the year"
+language = "en"
+unmapped = true
+company = "lei:213800ZVIELEA55JMJ32"
+statement = "notes"

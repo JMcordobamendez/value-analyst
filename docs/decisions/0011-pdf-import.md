@@ -2,13 +2,57 @@
 
 Date: 2026-11-16 (Plan 6, Task 2b). The sections «Where the archives are» and «The text layer» exist so
 far; the rest of the decision is written with the later tasks of Plan 6. Task 2c (same day) added «Why the extracts are
-not in git» and froze Diageo and Pluxee.
+not in git» and froze Diageo and Pluxee. Task 18b (2026-11-18) added «Decision», the company labels, the
+corrections to the candidates files, the hand-checked figures, «Measured» and the findings on the real files.
 
 ## Question
 
 The spec leaves open «where is each test company's annual-report archive, how far back does it go, and
 do those PDFs have a text layer». The answer was measured on 2026-11-16 with `valor.pdf.fetch` (the web
 User-Agent, no retries) and PyMuPDF, never assumed. A page with fewer than 20 words has no text layer.
+
+## Decision
+
+The twenty decisions of Plan 6 that the spec leaves open or makes precise (the plan has each one in full):
+
+1. **The candidates are stored; the figures are recomputed.** `pdf_candidate` is the input; the `pdf` facts
+   and `pdf_quarantine` are derived, and `assemble` replaces them on every `pdf-import`, `pdf-recheck` and ESEF
+   `fetch`.
+2. **The PDF is one more source of the same company**, not a linked company; a company only in PDF is
+   `pdf:<ISIN>`. The PDF adds only (a) whole years the primary does not report, in the same currency, and (b)
+   the `note_only` gaps of a year the primary reports (`NOTE_ONLY_FROM_PDF = True`, Josemi's default ruling).
+   A year the primary has only as a comparative keeps its XBRL figures; the PDF fills only what that
+   comparative does not tag.
+3. **Check 0 reads the text layer with PyMuPDF** (words with coordinates), not `pdftotext -layout`.
+4. **The number format is declared** by the report (`decimal`, `thousands`, `negative`), never guessed; a dash
+   is no figure, never a zero.
+5. **A table of the page is one more identity** (`table`, `role`, `in_total`), with a strict evaluator of its
+   own and none of the XBRL leniencies; a derived «other» row is refused.
+6. **The cross-checks and their tolerances** live in `data/pdf_checks.toml`: EPS within 1 % or half a unit of
+   its last digit; dividends within 5 %, which only warns.
+7. **Checks 2 and 3.** Check 2 pairs each year with the next report's comparative, line by line. Check 3
+   compares the last pre-ESEF year with the first ESEF report's comparative; a failure leaves `unverified`
+   the PDF years of the same layout. A pass vouches for one year directly.
+8. **An EU company with no ESEF report stored** has no check 3 to pass: `pdf_checked_partial`.
+9. **Interims** keep their own column and comparative, flagged `interim`, and are `pdf_checked_partial` at
+   most.
+10. **Marks:** `P`, `P½`, `P¹`, and `C` for `carve_out`.
+11. **Discontinued operations are a warning**, not a basis event (Task 13).
+12. **The test companies:** Inditex, Diageo, Unilever, Nestlé, and Pluxee for the `carve_out` mechanism; each
+    PDF trimmed to the pages tested.
+13. **What check 3 did not look at is not `pdf_checked`:** `pdf_checked_partial` with
+    `detail.esef_overlap`.
+14. **An unmapped label is no fact:** it goes to the quarantine and to `gaps`; readings repeated in one report
+    are twins when they agree and `duplicate_disagrees` when they do not.
+15. **The candidates file is a whole report** with its `sha256` and the dates of its columns.
+16. **The PDF reaches the disk with `valor pdf-fetch`**; a 403 is never worked around.
+17. **The versions of what is derived** (chart, mapping, label table) are recorded, and a change asks for
+    `pdf-recheck`.
+18. **`pdf-rasterise` draws at 200 dpi.** Task 18b's reader read every figure of the extracts at 200 dpi;
+    no figure needed more, so `RASTER_DPI` was not raised.
+19. **Derived lines also in PDF years**, with the weakest status of their inputs.
+20. **The cash identity follows the form the report declares** (`net_change_includes_fx`), and the figure is
+    stored in the mapping's form.
 
 ## Where the archives are
 
@@ -428,3 +472,265 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
   - require the statement of changes in equity to be declared, as a fifth statement that maps to no line.
 
   Either is a task of its own.
+
+## Seeding the companies' labels (Task 18b)
+
+The companies' own entries were added to `labels_pdf.toml` from the frozen extracts (and the scratch drafts
+of the yield measurement), 99 of them: 44 for Inditex (`lei:549300TTCXZOGZM2EY83`), 28 for Nestlé
+(`pdf:CH0038863350`) and 27 for Diageo (`lei:213800ZVIELEA55JMJ32`). The table is now version 2026.3, so the
+figures imported under 2026.2 are stale until `valor pdf-recheck`. Every entry names the line the label means
+on that company's page, and only there; the signs are per company: Inditex, Nestlé and Diageo bracket their
+costs (cost of sales, tax, R&D, the right-of-use depreciation of the notes: sign -1), Diageo brackets its
+liabilities too (`total_liabilities`, the lease balances of note 12: sign -1), and every cash-flow outflow
+(capex, dividends, buybacks) is printed negative, which is how the plan stores it (sign 1). No
+continuing-only label maps to a profit for the year: the guard refuses it at load, and none was needed.
+
+The judgement calls, each decided on what the page prints:
+
+- **Inditex «Current financial investments» → `liquid_investments`.** They are short-term deposits and
+  funds not classed as cash equivalents, which the IFRS mapping reads as `liquid_investments`
+  (`ShorttermDepositsNotClassifiedAsCashEquivalents`).
+- **Inditex «Operating expenses» → explicitly unmapped** (`unmapped = true`). Inditex presents its expenses
+  by nature and before amortisation and depreciation: the line is not SG&A, and its ESEF tags no SG&A
+  element. Nestlé's «Marketing and administration expenses» and «Distribution expenses» stay unmapped too
+  (`sga` would be their sum, which the page does not print).
+- **Inditex «EARNINGS PER SHARE, euros» → `eps_basic`.** Inditex prints one EPS, basic and diluted alike (the
+  IFRS mapping reads `BasicAndDilutedEarningsLossPerShare` as either); the entry maps it to the basic EPS only,
+  and the diluted EPS is not taken from it. Nestlé's «Basic earnings per share» and «Diluted earnings per share» stay
+  unmapped: they are printed under the income statement with no continuing-operations heading to tell, and
+  no line of the hand-check needs them.
+- **Inditex «Other intangible assets» → `other_intangibles` from 2020-01-31.** Before IFRS 16 (the balance
+  sheets to 31/01/2019) Inditex printed «Rights over leased assets» as an intangible of its own, outside this
+  line; the entry starts with the first balance sheet without it.
+- **Nestlé «Profit before taxes, associates and joint ventures» → `pretax_profit`.** It is the profit the tax
+  line is charged on; the associates' income comes after it, net of their own tax. `tax_rate` (income tax over
+  pretax profit) is right on this base and would be wrong on a base with the associates in.
+- **Inditex «Amortisation and depreciation» is keyed by statement**: `da_total` with sign -1 on the income
+  statement (bracketed cost) and sign 1 in the cash flow (an add-back). Its ESEF `da_total` is the same figure.
+- **Diageo «Non-controlling interests» is keyed by statement**: `minorities_pl` on the income statement and
+  `minorities_bs` on the balance sheet. Nestlé prints the bare label only on its balance sheet (its income
+  statement says «of which attributable to non-controlling interests»), so its entry needs no statement,
+  which matters: Nestlé's balance sheet runs onto a second page, and a continuation page never proves a
+  statement.
+- **Diageo «Sales» → `revenue`**, the gross sales its ESEF and its 20-F tag as revenue. Its «Net sales» stays
+  unmapped. The PDF's gross-profit identity is strict (no `bridgeable`): Diageo's gross profit is net sales less
+  cost of sales, so the 2026 report's `revenue` fails check 1 (`identity`, off by the excise duties). That is the open Diageo question, made visible: nothing of
+  it is taken from the PDF, and the margins the analysis reads do not change
+  (`test_diageo_note_only_lines_stay_unknown_and_its_margins_basis_is_unchanged`).
+- **Diageo «Depreciation charge for the year» (note 10) → explicitly unmapped** in the notes. Note 12 says
+  the right-of-use assets are part of PP&E, so the 654M (2025) and 668M (2026) of the PP&E roll-forward may
+  hold the right-of-use depreciation (126M and 151M) too; as `dep_ppe` it would count it twice in the capex floor. Whether it
+  does is a question for the full note, not a guess.
+- **Diageo «Purchase of property, plant and equipment and computer software»** stays unmapped: it is a
+  combined line (software is an intangible), which decision 0010 already found for its ESEF capex.
+
+**Statement-scoped entries and `statement_unproven`.** Two labels are keyed by statement (Inditex «Amortisation
+and depreciation», Diageo «Non-controlling interests»); on the nine real files they come out
+`statement_unproven` **0 times**: every reading of them is on its statement's start page.
+
+**The real-data mutation row is needed.** Two labels printed by two of the companies on the same statement
+mean different lines: «Property, plant and equipment» (Inditex's PP&E without its right-of-use assets, which it
+prints apart; Nestlé's and Diageo's with them, so unmapped there) and «Net sales» (Inditex's revenue; Diageo's
+sales after excise duties, unmapped), and «Total liabilities» has a different sign at Diageo (bracketed) and
+at Nestlé (generic). So `tools/mutations.toml` keeps the p6-18 row «one company's label table applies to
+another», on the golden tests.
+
+**Labels still unmapped** (none of them on a hand-checked line; a reading of them is `label_not_mapped`, or a
+row of another statement's line refused as such):
+
+- **Inditex:** the subtotals and totals of the notes («Total», «TOTAL INCOME», «TOTAL EXPENSES», «Total
+  expenses», «Total income»); «GROSS OPERATING PROFIT (EBITDA)»; «Financial results», «Finance income»,
+  «Finance costs» (mainly interest on assets and liabilities: not `interest_expense_debt`), «Foreign exchange
+  gains/losses», «Lease financial expenses», «Lease foreign exchange gains/losses»; «Financial debt» (printed
+  current and non-current under one label: a statement key does not tell them apart) and «Lease liability»
+  (2019, both); «Financial investments», «Other financial assets/liabilities», «Investment property»,
+  «Deferred tax assets/liabilities», «Income tax receivable/payable», «Receivables and other current assets»,
+  «Trade and other receivables/payables», «Current payables», «Provisions», «Provisions for impairment»,
+  «NON-CURRENT ASSETS», «NON-CURRENT LIABILITIES», «Rights over leased assets» (to 2019), «Other intangible
+  assets» (to 31/01/2019); in the cash flow the working-capital, provisions, impairment and «Profit/(loss) on
+  assets» rows, «Funds from operations», «Income tax paid», «Profit before taxes and non-controlling interest»,
+  «Results of companies consolidated by equity method», «Cash and cash equivalents at the beginning of the
+  year», the debt, financial-investment and «other assets» payments and collections, «Payments relating to
+  investments in companies», «Payments related to leases (fixed rents)», «Lease payments fixed charge»; in the
+  notes «Amortisation and depreciation charge (Note …)», «Amortisation charge (Note …)», «Operating leases (Note
+  …)», «Variable rent payments», «Variation in impairment losses (Note …)», «Changes in provisions», «Others»,
+  «Other».
+- **Nestlé:** «Trading operating profit» (the AMBIGUOUS alternate of ebit), «Other trading income/expenses»,
+  «Other operating income/expenses», «Other revenue», «Marketing and administration expenses», «Distribution
+  expenses», «Financial expense» (interest on debt and leases together), «Basic/Diluted earnings per share»,
+  «Property, plant and equipment» (with right-of-use assets), «Property, plant and equipment – owned»,
+  «Right-of-use assets – leased», «Intangible assets» (with or without goodwill), «Financial debt», «Financial
+  assets», «Short-term investments», «Derivative assets/liabilities», «Employee benefits assets and
+  reimbursement rights», «Employee benefits liabilities», «Current income tax assets/liabilities», «Deferred tax
+  assets/liabilities», «Prepayments», «Accruals», «Other payables», «Provisions», «Trade and other
+  receivables/payables», «Assets held for sale», «Liabilities directly associated with assets held for sale»,
+  «Total non-current assets/liabilities», «Share capital», «Treasury shares», «Translation reserve», «Other
+  reserves», «Retained earnings»; in the cash flow «Impairment», «Net result on disposal of businesses», «Other
+  non-cash items of income and expense», «Cash flow before changes in operating assets and liabilities»,
+  «Decrease/(increase) in working capital», «Variation of other operating assets and liabilities», «Cash
+  generated from operations», «Interest and dividend(s) received», «Taxes paid», «Dividends and interest from
+  associates and joint ventures», «Disposal of businesses, net of cash disposed of», «Investments (net of
+  divestments) in associates and joint ventures», «Divestments in associates and joint ventures», «Inflows/
+  (outflows) from treasury investments», «Dividend paid to shareholders of the parent», «Dividends paid to
+  non-controlling interests», «Acquisition (net of disposal) of non-controlling interests», «Acquisition of
+  non-controlling interests», «Purchase (net of sale) of treasury shares» (2022: net, not the buyback), the
+  bond and short-term debt flows, «Cash and cash equivalents at beginning of year», «Cash and cash equivalents
+  classified as held for sale», «Cash and cash equivalents as per balance sheet».
+- **Diageo:** «Net sales», «Excise duties», «Marketing», «Other operating items», «Non-operating items»,
+  «Finance charges», «Net finance charges» (combined), «Dilutive potential ordinary shares», «Property, plant
+  and equipment» (with right-of-use assets), «Intangible assets» (with goodwill), «Biological assets», «Other
+  investments», «Other financial assets/liabilities», «Other receivables/payables», «Corporate tax
+  receivables/payables», «Deferred tax assets/liabilities», «Post-employment benefit assets/liabilities»,
+  «Borrowings», «Bank overdrafts», «Borrowings and bank overdrafts», «Provisions», «Trade and other
+  receivables/payables», «Assets/Liabilities held for sale», «Net assets», «Share capital», «Share premium»,
+  «Other reserves», «Retained earnings»; in the cash flow «Depreciation, amortisation and impairment», the
+  working-capital rows, «Post-employment payments less amounts included in operating profit», «Other items»,
+  «Cash generated from operations», «Interest received», «Taxation paid», «Dividends received», «Purchase of
+  property, plant and equipment and computer software», «Disposal of property, plant and equipment and computer
+  software», «Movements in loans, other investments and other financial assets» and its inflow and outflow
+  rows, «Sale of businesses and brands», «Purchase of shares of non-controlling interests», «Net sale of own
+  shares for share schemes», «Net sale/(purchase) of treasury shares in respect of subsidiaries», «Dividends
+  paid to non-controlling interests», «Equity dividends paid», «Proceeds from bonds», «Repayment(s) of bonds»,
+  «Cash inflow/outflow from other borrowings», «Reclassification to assets and liabilities held for sale»,
+  «Net cash and cash equivalents at beginning/end of the year», «Unclaimed dividends and share forfeiture»; in
+  the notes «Depreciation charge for the year» (explicit, above).
+
+## Corrections to the candidates files (Task 18b, Ruling 1)
+
+The nine candidates files the yield readers wrote from the page images are committed as they were
+(`tests/golden/pdf/<NAME>/candidates/<stem>.json`), with two kinds of correction, both where the file broke the
+guide (`plugin/skills/value-analyst/references/pdf.md`). No printed figure was changed and no candidate was
+added or dropped.
+
+- **`report.file`** is the extract beside the candidates folder, `../<stem>.pdf`, in all nine files. The
+  readers wrote an absolute path of their scratch folder (Inditex), a path from the repository root (Nestlé)
+  or the bare name (Diageo).
+- **The notes start on the page of note 1, or the first note page the extract keeps.** Inditex declared the
+  notes one page late in its four files: from printed 331/PDF 6 to 330/5 (2018), 366/5 to 365/4 (2019), 43/9
+  to 42/8 (2024 and 2025). Nestlé declared them at the PP&E note: from printed 101/PDF 7 to 87/6 (2022), 103/7
+  to 89/6 (2023), 106/7 to 91/6 (2024); its page 6 is «3. Analyses by segment», the first note page kept (note 1
+  is not in the extract). Diageo's were right.
+
+## The hand-checked figures (Task 18b, Ruling 2)
+
+`tests/golden/pdf/SOURCES.md` holds 162 rows from the independent reader's tables (written from the page
+images alone, without the candidates): 74 for Inditex, 48 for Nestlé and 40 for Diageo. 39 equal a row of the
+ESEF `SOURCES.md` and are `ESEF hand-checked` (21 Inditex, 18 Diageo); the other 123 are `pending Josemi`,
+waiting for his hand-check against the PDF. `test_the_hand_checked_figures_are_the_engines` compares every row
+the engine holds a value for, in the PDF's figures and in those the analysis reads, and needs at least five
+per company: **every one agrees**. The rows with no engine figure are refused readings (the findings below) or
+lines no candidate gives.
+
+Left out of the reader's rows:
+
+- **The alternate of each AMBIGUOUS pair:** Diageo `revenue` «Net sales» (2023 to 2026, six rows; kept «Sales»,
+  as its ESEF tags it), Diageo `ebit` «Operating profit/(loss) before exceptional items» and «Operating profit
+  before exceptional items» of note 2(a) (six rows; kept the income statement's «Operating profit»), Nestlé
+  `ebit` «Trading operating profit» (2021 to 2024, six rows; kept «Operating profit»).
+- **Combined lines:** Inditex `interest_expense_debt` read as «Finance costs» (2017 to 2024, six rows: interest
+  on financial assets and liabilities, not on debt alone) and Diageo `capex_ppe` read as «Purchase of property,
+  plant and equipment and computer software» (2023 to 2026, six rows).
+- **The second reading of a figure printed twice:** Inditex `lease_interest`, bracketed in the finance-result
+  note and unsigned in the leases note (2019, 2024 and 2023, three rows): one row each, with the engine's sign.
+
+The signs are the engine's: an outflow negative, a cost positive (the reader's bracketed `dep_rou` of Nestlé and
+Diageo is written positive). The reader's UNSURE rows stay `pending Josemi` (Inditex and Diageo `dep_ppe`,
+Nestlé `capex_ppe`).
+
+## Measured (Task 18b)
+
+The table of decision 0010 (the metrics a `note_only` line leaves unknown, for the two latest years), measured
+again with the PDF of the frozen extracts (`test_the_metrics_the_note_only_lines_left_unknown_are_measured_again`
+prints it). Unilever has no PDF yet, so its rows are those of 0010.
+
+| Company | Metric | FY | 0010 (ESEF) | ahora (with the PDF) |
+|---|---|---|---|---|
+| DIAGEO | maintenance_capex | 2025 | unknown: capex_ppe@2025 (not_tagged) | the same: its capex is a combined line, left unmapped |
+| DIAGEO | maintenance_capex | 2026 | unknown: capex_ppe@2026 (not_tagged) | the same |
+| DIAGEO | fcf | 2025 | unknown: capex_ppe@2025 (not_tagged) | the same |
+| DIAGEO | fcf | 2026 | unknown: capex_ppe@2026 (not_tagged) | the same |
+| DIAGEO | ebit_without_leases | 2025 | unknown: lease_interest@2025 (note_only) | the same: note 5 (finance charges) is not in the extracts |
+| DIAGEO | ebit_without_leases | 2026 | unknown: lease_interest@2026 (note_only) | the same |
+| DIAGEO | roic_with_leases | 2025 | 0.0926 | 0.0926 |
+| DIAGEO | roic_with_leases | 2026 | 0.0712 | 0.0712 |
+| DIAGEO | interest_cover | 2025 | 3.465 | 3.465 |
+| DIAGEO | interest_cover | 2026 | 2.63 | 2.63 |
+| INDITEX | maintenance_capex | 2024 | unknown: dep_ppe@2024 (note_only) | the same: the readers wrote no row of the PP&E roll-forward |
+| INDITEX | maintenance_capex | 2025 | unknown: dep_ppe@2025 (note_only) | the same |
+| INDITEX | fcf | 2024 | unknown: lease_principal_paid@2024 | the same (not a note_only line) |
+| INDITEX | fcf | 2025 | unknown: lease_principal_paid@2025 | the same |
+| INDITEX | ebit_without_leases | 2024 | unknown: lease_interest@2024 (note_only) | **7,331M**: the lease finance costs of the financial-results note (223M) fill the gap |
+| INDITEX | ebit_without_leases | 2025 | unknown: lease_interest@2025 (note_only) | the same: the 2025 candidates file gives no lease interest from the notes |
+| INDITEX | roic_with_leases | 2024 | 0.4386 | 0.4386 |
+| INDITEX | roic_with_leases | 2025 | 0.4237 | 0.4237 |
+| INDITEX | interest_cover | 2024 | unknown: interest_expense_debt@2024 (note_only) | the same: «Finance costs» is a combined line |
+| INDITEX | interest_cover | 2025 | unknown: interest_expense_debt@2025 (note_only) | the same |
+| UNILEVER | (all ten rows) | 2024, 2025 | as in 0010 | the same: no PDF (left for Josemi) |
+
+What the PDF adds on the real files (the golden tests pin each one):
+
+- **Inditex, years before ESEF.** 2017 and 2018 come from the PDF (`pdf_years`), 2018 confirmed by the 2019
+  report (check 2) and by check 3 (revenue 2018, 26,145M, is `pdf_checked`); 2017 is `pdf_single`. Check 3
+  compares the 2019 report with the comparative of the first ESEF report (2020): no compared line fails, and
+  the lines it could not compare are exactly the ones the PDF fills in 2019 (`comparative_filled`), where the
+  ESEF comparative tags nothing
+  (`test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_comparative`).
+- **Inditex `note_only` lines.** `lease_interest` 2023 and 2024 (196M, 223M), read in the 2024 report's
+  financial-results note as «Lease finance costs (Note 16)» (PDF page 9), `pdf_single`
+  (`test_inditex_note_only_lines_are_filled_from_the_pdf_with_their_checks`). The 2025 extract does print the
+  figure (215M for 2025 and 223M for 2024 in note 9, PDF page 12, as the independent reader found), but its
+  candidates file cites no page past 9 and gives no lease interest from the notes, so 2025 stays `note_only`
+  and 2024 has no check 2; Ruling 1 adds no candidate. The cash flow's «Lease financial expenses» (the same
+  figures) is a row of the cash flow, not of the line's statement, and stays unmapped. The plan
+  named `dep_ppe` there, and a 2019 `dep_ppe`; the readers wrote no `dep_ppe` candidate (a dense roll-forward
+  they left out), and Ruling 1 adds none, so the tests check `lease_interest` and the 2019 `dep_rou` instead.
+- **Nestlé**, a company in PDF alone: 2022 and 2023 `pdf_checked_partial` (confirmed by the next report; no
+  check 3), 2021 and 2024 `pdf_single`
+  (`test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single`).
+- **Diageo:** nothing fills a gap (`test_diageo_note_only_lines_stay_unknown_and_its_margins_basis_is_unchanged`,
+  renamed from «…are_filled…»): see the findings.
+- **Unilever:** the discontinued operations of 2023, 2024 and 2025 (3,798M in 2025) and their warning come
+  from the ESEF data alone (`test_unilever_2025_warns_about_discontinued_operations`).
+
+## Findings on the real files (Task 18b)
+
+- **Check 0b refuses Nestlé's right-of-use depreciation for a word of its prose (a false refusal, not a wrong
+  figure).** The first rows of note 8.2b (PDF page 9 of each extract) say leases «are negotiated on an
+  individual basis», and «individual» is a `single` marker of `pdf_markers.toml`: the page reads as the
+  parent's own, and the `dep_rou` of every year (647M, 642M, 660M) is `not_consolidated`. The markers look at
+  the first 12 rows of a page, and a notes page has prose there. Not fixed in this task (the engine is not
+  changed in 18b); for a person: a marker in a heading, not in a sentence.
+- **Multi-column notes and spreads (Y2, postponed past the plan) refuse every `note_only` reading of Diageo and
+  the 2019 notes of Inditex.** Diageo's note 12(a) is a roll-forward with a column per asset class: `dep_rou`
+  2026 is `column_unknown`. Its 2025 extract is two-page spreads: the statements' readings are
+  `label_not_on_page` or `column_unknown`, and the balance sheet's right half names the parent company's own
+  statements (`not_consolidated`). Inditex's 2019 notes are set in two columns of text, so a lease row shares its
+  text row with the prose beside it: `dep_rou` (`column_unknown`) and `lease_interest` (`label_not_on_page`)
+  of 2019 are refused, and the ESEF 2019 stays as it was
+  (`test_inditex_2019_dep_rou_is_refused_where_the_notes_print_two_columns_of_text`).
+- **Diageo's lease balances are read and not used.** Note 12 of the 2026 report gives `lease_current` (118M) and
+  `lease_noncurrent` (567M), `pdf_single`; its ESEF leaves them `not_tagged`, not `note_only`, and decision 2
+  fills only `note_only` gaps, so they stay out of the analysis. Whether an untagged ESEF line may be filled is
+  a question of its own, for Josemi.
+- **Footnote markers in a label.** Nestlé 2023 and 2024 print «Other investing activities (a)» and «Purchase of
+  treasury shares (b)»; the candidates name the label without the marker, and check 0 does not find it on the
+  page (`label_not_on_page`). Neither is a hand-checked line; the files were not corrected.
+- **Every figure the engine holds agrees with the reader** (the SOURCES rows above): no wrong figure passed.
+
+## Mutations (Task 18b)
+
+Every Plan 6 mutation task was run again with `VALOR_REQUIRE_PDF_GOLDEN=1`, one at a time (p6-1 to p6-18,
+p6-y1 and p6-18a): every row is KILLED. One row was stale and is re-pointed, not changed in meaning: p6-12's
+«a row refused before any line is known, other than an unmapped label, is not counted as unread» named a line
+of `merge.unmapped_periods` that 5be3887 (Task 18a, fix round 1) rewrote as a guard clause, so it found its
+`old` text 0 times (BROKEN). Its mutant now counts only the unmapped labels (and the rows of an unknown
+statement, which have rows of their own) and is killed.
+
+## Left for later
+
+- **Pluxee moves to Plan 7.** The test of the plan
+  (`test_the_pluxee_prospectus_years_are_carve_out_and_check_2_uses_the_first_standalone_comparative`) is not
+  written: Plan 7 takes Pluxee end to end, and the `carve_out` mechanism is covered by the seeded tests (Task 17).
+- **The Unilever PDF waits for Josemi** (its site answers 403 to an automated client): its `note_only` lines stay
+  unknown, and only its ESEF test runs.
+- **Diageo, margins on gross or net sales** stays Josemi's open question (above).
