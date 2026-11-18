@@ -178,13 +178,14 @@ def _restated_income(cost, previous) -> dict[str, list[Line]]:
 def _two_reports_that_disagree(capsys, tmp_path, *, cited: bool):
     """Report 2024 prints the cost of sales of 2023 as 630, report 2023 as 600; ``cited`` says the restated
     rows of report 2024 cite the restatement note."""
-    def cite(candidates):
-        return [{**c, "restatement_page": 7} if cited and c["column"] == "comparative"
+    def cite(candidates):  # the note is PDF page 3, after the cover and the income statement
+        return [{**c, "restatement_page": 3} if cited and c["column"] == "comparative"
                 and c["label"] in ("Cost of sales", "Gross profit") else c for c in candidates]
 
+    note = Page("Note 2 Restatement", (), years=None, note="The cost of sales of 2023 is restated.")
     pdf_import(capsys, tmp_path, acme(tmp_path, 2023, lines=_restated_income(600, 600)))
-    return pdf_import(capsys, tmp_path, acme(tmp_path, 2024, lines=_restated_income(600, 630), edit=cite),
-                      ref=COMPANY)
+    return pdf_import(capsys, tmp_path, acme(tmp_path, 2024, lines=_restated_income(600, 630), edit=cite,
+                                             extra_pages=(note,)), ref=COMPANY)
 
 
 @pytest.fixture
