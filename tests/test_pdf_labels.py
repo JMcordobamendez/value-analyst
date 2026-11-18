@@ -5,7 +5,7 @@ import pytest
 from valor.chart import load_chart
 from valor.overrides import Override
 from valor.pdf.candidates import STATEMENTS
-from valor.pdf.labels import LabelError, LabelTable, Mapped, normalise
+from valor.pdf.labels import LabelError, LabelTable, Mapped, continuing_to_net, normalise
 
 D = date(2023, 12, 31)
 
@@ -321,6 +321,47 @@ def test_one_label_maps_to_two_lines_on_two_statements(chart):
     assert lookup(t, nci, statement="balance") == Mapped("minorities_bs", 1, "company")
 
 
+def _raw(label, line, *, sign=1, company="", statement=""):
+    return (f'[[label]]\nlabel = "{label}"\nlanguage = "en"\nline = "{line}"\nsign = {sign}\n'
+            + (f'company = "{company}"\n' if company else "")
+            + (f'statement = "{statement}"\n' if statement else ""))
+
+
+NCI = "Non-controlling interests"
+
+
+# a label is statement-scoped when ANY tier, taken on its own, answers differently on two statements (a line,
+# a sign, or no line on one): a statement-free answer of a higher tier does not hide it (fix round 3)
+@pytest.mark.parametrize("name, entries, overrides, scoped", [
+    ("one company entry with no statement", [_raw(NCI, "minorities_pl", company="c:1")], (), False),
+    ("a generic and a company entry, neither keyed", [_raw(NCI, "minorities_bs"),
+                                                      _raw(NCI, "minorities_pl", company="c:1")], (), False),
+    ("an override alone", [], ("minorities_pl",), False),
+    ("the company keyed on two statements", [_raw(NCI, "minorities_pl", company="c:1", statement="income"),
+                                            _raw(NCI, "minorities_bs", company="c:1", statement="balance")],
+     (), True),
+    ("the company keyed on one statement only",
+     [_raw(NCI, "minorities_pl", company="c:1", statement="income")], (), True),
+    ("the sign alone differs", [_raw(NCI, "minorities_pl", company="c:1"),
+                                _raw(NCI, "minorities_pl", sign=-1, company="c:1", statement="notes")],
+     (), True),
+    ("the generic keyed on two statements", [_raw(NCI, "minorities_pl", statement="income"),
+                                            _raw(NCI, "minorities_bs", statement="balance")], (), True),
+    ("an override over a company keyed on two statements",
+     [_raw(NCI, "minorities_pl", company="c:1", statement="income"),
+      _raw(NCI, "minorities_bs", company="c:1", statement="balance")], ("minorities_pl",), True),
+    ("a company entry with no statement over a generic keyed on two",
+     [_raw(NCI, "minorities_pl", statement="income"), _raw(NCI, "minorities_bs", statement="balance"),
+      _raw(NCI, "minorities_pl", company="c:1")], (), True),
+])
+def test_a_label_is_scoped_by_statement_when_any_tier_on_its_own_answers_differently(chart, name, entries,
+                                                                                       overrides, scoped):
+    t = LabelTable.load(chart, text='version = "t"\n' + "".join(entries))
+    found = t.by_statement(NCI, language="en", company_id="c:1", period_end=D,
+                           overrides=[override(key=NCI, line=line) for line in overrides])
+    assert found is scoped, name
+
+
 def test_an_entry_with_a_statement_is_not_used_on_another_statement(chart):
     t = LabelTable.load(chart, text=TWO_STATEMENTS)
     for statement in ("cash_flow", "notes"):
@@ -589,7 +630,13 @@ def test_a_discontinued_or_a_continuing_label_of_another_line_loads(chart):
             ("Résultat net (y compris activités abandonnées)", "fr", "net_profit"),
             ("Résultat net de l'exercice", "fr", "net_profit"),
             ("Beneficio del ejercicio procedente de operaciones interrumpidas", "es", "discontinued_ops"),
-            ("Résultat des activités cédées", "fr", "discontinued_ops")):
+            ("Résultat des activités cédées", "fr", "discontinued_ops"),
+            # fix round 3: the words between stop at «including», so a net profit that includes them loads
+            ("Net profit excluding exceptional items, including discontinued operations", "en", "net_profit"),
+            ("Résultat net avant intérêts minoritaires, y compris activités abandonnées", "fr", "net_profit"),
+            ("Beneficio antes de minoritarios, incluidas operaciones interrumpidas", "es", "net_profit"),
+            ("Gewinn vor Minderheiten einschließlich aufgegebener Geschäftsbereiche", "de", "net_profit")):
+        assert not continuing_to_net(label, line), label  # the guard itself, before the load that applies it
         assert LabelTable.load(chart, text=entry(label, language, line)).entries[0].line == line
 
 

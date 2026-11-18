@@ -21554,16 +21554,16 @@ note = "round 5 undone: the unit right above the years is not counted, so a seco
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = '''                            and e.statement == scope and e.covers(period_end)):'''
-new = '''                            and e.covers(period_end)):'''
+old = '''                        and e.statement == scope and e.covers(period_end)):'''
+new = '''                        and e.covers(period_end)):'''
 tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
 note = "the statement filter is off: an entry keyed by one statement maps a row of any statement"
 
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = '''            for scope in (statement, ""):  # the entry of the row's statement first'''
-new = '''            for scope in ("", statement):'''
+old = '''        for scope in (statement, ""):  # the entry of the row's statement first'''
+new = '''        for scope in ("", statement):'''
 tests = ["tests/test_pdf_labels.py"]
 note = "an entry without a statement beats the entry of the row's own statement"
 
@@ -21578,9 +21578,9 @@ note = "assemble does not pass the candidate's statement, so no statement entry 
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = '''                        return None if e.line is None else Mapped(e.line, e.sign, source)'''
-new = '''                        if e.line is not None:
-                            return Mapped(e.line, e.sign, source)'''
+old = '''                return None if e.line is None else Mapped(e.line, e.sign, source)'''
+new = '''                if e.line is not None:
+                    return Mapped(e.line, e.sign, source)'''
 tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
 note = "suppression is ignored: a company's unmapped entry lets the generic entry through"
 
@@ -21754,7 +21754,8 @@ note = "a row off its statement's pages counts as unread only in the statement i
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = '''    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b.*?"
+old = '''    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b"
+    r"(?:(?!\b(?:including|incl\b|y compris|inclu|einschlie|inklusive)).)*?"
     r"\b(?:discontinued|abandonn|interrumpid|aufgegeben|c[eé]d|cession)")
 '''
 new = '''    )
@@ -21841,9 +21842,9 @@ note = "a later page of a closed span proves its statement: an undeclared statem
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = "        return len(found) > 1\n"
-new = "        return len(found - {None}) > 1\n"
-tests = ["tests/test_pdf_assemble.py"]
+old = "        return any(len(found) > 1 for found in answers)\n"
+new = "        return any(len(found - {None}) > 1 for found in answers)\n"
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
 note = "a label keyed on one statement only is taken as having one mapping, so its statement goes unproven"
 
 [[mutation]]
@@ -21857,7 +21858,7 @@ note = "a row whose statement is unproven counts as unread only in the statement
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = "excl\\b|hors|sans|avant|antes de|sin|vor|ohne)\\b.*?\"\n"
+old = "excl\\b|hors|sans|avant|antes de|sin|vor|ohne)\\b\"\n    r\"(?:(?!\\b(?:including|incl\\b|y compris|inclu|einschlie|inklusive)).)*?\"\n"
 new = "hors|antes de|vor)\\s+(?:\\S+\\s+){0,2}?\"\n"
 tests = ["tests/test_pdf_labels.py"]
 note = "the guard is back to two words between and the old prepositions: «excluding the effect of discontinued» passes"
@@ -21885,3 +21886,37 @@ old = "- `statement_unproven`: the label"
 new = "- the label"
 tests = ["tests/test_skill_pdf.py"]
 note = "the guide has no item for statement_unproven"
+
+# ---- p6-18a, fix round 3: the statement proof looks at every tier and never skips an empty answer
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if (labels.by_statement(cand.label,"
+new = "        if (mapped is not None and labels.by_statement(cand.label,"
+tests = ["tests/test_pdf_assemble.py"]
+note = "the proof is skipped when the declared statement has no line: an income row declared balance counts unread in the balance sheet alone"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "        return any(len(found) > 1 for found in answers)\n"
+new = "        return len({(m.line, m.sign) if m else None for m in (self.lookup(label, language=language, company_id=company_id, statement=s, period_end=period_end, overrides=overrides) for s in STATEMENTS)}) > 1\n"
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "only the resolved answer is compared: a statement-free override hides a company keyed by statement"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "            refuse(\"statement_unproven\", _why(proof))\n            unread(cand)\n"
+new = "            refuse(\"statement_unproven\", _why(proof))\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "an unproven row is not marked unread in every statement: a derived line of its year is computed without it"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "    r\"(?:(?!\\b(?:including|incl\\b|y compris|inclu|einschlie|inklusive)).)*?\"\n"
+new = "    r\".*?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the words between cross «including»: «excluding exceptional items, including discontinued operations» refuses to load"

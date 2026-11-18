@@ -289,9 +289,9 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
                                "period": _row_period(header, cand), "conflict": True})
             continue
-        # a label whose line depends on the statement is read only where the page proves that statement
-        if (mapped is not None
-                and labels.by_statement(cand.label, language=header.language, company_id=company.company_id,
+        # a label whose line depends on the statement is read only where the page proves that statement,
+        # even when the statement it names gives no line: that row may be another statement's, unread there
+        if (labels.by_statement(cand.label, language=header.language, company_id=company.company_id,
                                         period_end=end, overrides=overrides)
                 and not (proof := checks.statement_proven(header, cand)).ok
                 and checks.consolidated(rep.pdf, header, cand).ok):

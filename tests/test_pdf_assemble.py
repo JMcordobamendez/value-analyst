@@ -1089,6 +1089,9 @@ SHAPES = {
                        (NOTES_TITLE, [("notes", ln) for ln in da_note(2024)])],
         dict(income=2, balance=3, cash_flow=5, notes=6), ("balance", Line(NCI, 3, 2)),
         NCI_BY_STATEMENT, ("balance", "minorities_bs"), "minorities_bs"),
+    # its twin reads «Dividends» of a changes-in-equity page as dividends_paid (-40M): the residual the
+    # ruling accepts for a label of one mapping, whose line is checked against its own statement elsewhere
+    # (STATEMENT_OF, CROSSINGS); not a figure this check proves
     "changes_in_equity_after_the_cash_flow": (
         lambda probe: [(ACME_TITLES["income"], _rows("income")), (ACME_TITLES["balance"], _rows("balance")),
                        (ACME_TITLES["cash_flow"], _rows("cash_flow")), (SOCE, [probe]),
@@ -1134,6 +1137,64 @@ def test_a_label_keyed_on_one_statement_only_needs_its_statement_proven_too(tmp_
     rows = [q for q in out.quarantine if q.body["label"] == NCI]
     assert len(rows) == 2 and {q.check_failed for q in rows} == {"statement_unproven"}
     assert not [f for f in facts_of(out, line, 2024) if f.value is not None]
+
+
+def test_a_row_whose_declared_statement_has_no_line_still_needs_its_statement_proven(tmp_path):
+    # fix round 3: an income-statement NCI row declared balance on the spread, the company keyed on income
+    # only. Read as label_not_mapped it would count unread in the balance sheet alone, and an absent
+    # minorities_pl would be an assumed zero
+    pages, starts, _, _, _, _ = SHAPES["spread"]
+    report = laid_out(tmp_path, 2024, pages(("balance", Line(NCI, 5, 4))), starts)
+    out = run([report], tmp_path, labels=_company(NCI, ("income", "minorities_pl", 1)))
+    rows = [q for q in out.quarantine if q.body["label"] == NCI]
+    assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("statement_unproven", None)}
+
+
+def _override(label, line):
+    return Override(1, EU.company_id, "label", label, line, date(2020, 1, 1), date(2030, 12, 31), "why",
+                    "2026-11-18T00:00:00")
+
+
+SCOPED_BELOW = {
+    "an override over the company's entries by statement": (
+        lambda: _company(NCI, *NCI_BY_STATEMENT), [_override(NCI, "minorities_pl")]),
+    "a company entry with no statement over generic entries by statement": (
+        lambda: _with('version = "t"\n' + "".join(
+            f'[[label]]\nlabel = "{NCI}"\nlanguage = "en"\nline = "{line}"\nsign = 1\nstatement = "{st}"\n'
+            for st, line, _ in NCI_BY_STATEMENT)
+            + f'[[label]]\nlabel = "{NCI}"\nlanguage = "en"\nline = "minorities_pl"\nsign = 1\n'
+              f'company = "{EU.company_id}"\n'), []),
+}
+
+
+@pytest.mark.parametrize("name", SCOPED_BELOW)
+def test_a_higher_tier_with_no_statement_does_not_hide_a_lower_tier_keyed_by_statement(tmp_path, name):
+    # the balance-sheet NCI (30, 28) declared income on the spread: the answer that wins is the same on
+    # every statement, but a lower tier says the statement decides the line, so it must be proven
+    tables, overrides = SCOPED_BELOW[name]
+    pages, starts, probe, _, _, _ = SHAPES["spread"]
+    report = laid_out(tmp_path, 2024, pages(probe), starts)
+    out = run([report], tmp_path, labels=tables(), overrides=overrides)
+    rows = [q for q in out.quarantine if q.body["label"] == NCI]
+    assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("statement_unproven", None)}
+    assert not [f for f in facts_of(out, "minorities_pl", 2024) if f.value is not None]
+
+
+def test_a_row_whose_statement_is_unproven_refuses_the_derived_lines_of_every_statement_of_its_year(tmp_path):
+    # «Total liabilities» is not printed, so it is derived; «Trade payables» on the spread is keyed on the
+    # balance sheet by the company, so its statement is unproven: it may be any statement's row
+    def spread(drop_total):
+        balance = [r for r in _rows("balance") if not (drop_total and r[1].label == "Total liabilities")]
+        return [(SPREAD, [*_rows("income"), *balance]), (ACME_TITLES["cash_flow"], _rows("cash_flow"))]
+    starts = dict(income=2, balance=2, cash_flow=3)
+    labels = _company("Trade payables", ("balance", ACME_LINE["Trade payables"], 1))
+    out = run([laid_out(tmp_path, 2024, spread(True), starts)], tmp_path, labels=labels)
+    assert {q.check_failed for q in out.quarantine if q.body["label"] == "Trade payables"} == {
+        "statement_unproven"}
+    for line in ("total_liabilities", "gross_profit"):
+        fact = one(out, line, 2024)
+        assert (fact.value, fact.reason) == (None, "component_unmapped"), line
+        assert fact.detail["unmapped"] == ["Trade payables"]
 
 
 def test_the_diageo_nci_declared_balance_on_its_own_closed_page_is_read(tmp_path):

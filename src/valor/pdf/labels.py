@@ -46,10 +46,13 @@ NET_PROFIT_LINES = frozenset({"net_profit", "net_profit_attrib", "minorities_pl"
 # word start, so «discontinued» and «interrumpidas» never match. Then the profit before, without or
 # excluding the discontinued (or sold) operations, with any words between: «before the impact of
 # discontinued», «excl. discontinued», «hors / sans / avant ... abandonnées, cédées, en cours de cession»,
-# «antes de / sin ... interrumpidas», «vor / ohne ... aufgegebenen»
+# «antes de / sin ... interrumpidas», «vor / ohne ... aufgegebenen». The words between stop at «including»
+# (incl., y compris, incluidas, einschließlich, inklusive): «excluding exceptional items, including
+# discontinued operations» is the whole profit
 CONTINUING = re.compile(
     r"\b(?:contin[uú]|ongoing|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
-    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b.*?"
+    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b"
+    r"(?:(?!\b(?:including|incl\b|y compris|inclu|einschlie|inklusive)).)*?"
     r"\b(?:discontinued|abandonn|interrumpid|aufgegeben|c[eé]d|cession)")
 
 
@@ -179,24 +182,36 @@ class LabelTable:
                                  f"alone, to {o.line_item!r}: remove it")
             return Mapped(o.line_item, o.sign, "override", o.id)
         for source, owner in (("company", company_id), ("generic", "")):
-            for scope in (statement, ""):  # the entry of the row's statement first
-                for e in self.entries:
-                    if (e.label == wanted and e.language == language and e.company == owner
-                            and e.statement == scope and e.covers(period_end)):
-                        return None if e.line is None else Mapped(e.line, e.sign, source)
+            if (e := self._entry(wanted, language, owner, statement, period_end)) is not None:
+                return None if e.line is None else Mapped(e.line, e.sign, source)
+        return None
+
+    def _entry(self, wanted: str, language: str, owner: str, statement: str, period_end: date
+               ) -> Entry | None:
+        """The entry of one tier (a company's, or the generic one) for a row of ``statement``."""
+        for scope in (statement, ""):  # the entry of the row's statement first
+            for e in self.entries:
+                if (e.label == wanted and e.language == language and e.company == owner
+                        and e.statement == scope and e.covers(period_end)):
+                    return e
         return None
 
     def by_statement(self, label: str, *, language: str, company_id: str, period_end: date,
                      overrides: Sequence[Override]) -> bool:
-        """Whether the line (or sign) of ``label`` depends on the statement a row names: the tiers hold
-        entries of it on two statements that say different things, one of them perhaps no line at all.
-        Then the statement must be proven by the page (``checks.statement_proven``); a label with one
-        mapping on every statement needs no proof (a line of another statement is refused anyway)."""
-        found = {(m.line, m.sign) if m is not None else None
-                 for m in (self.lookup(label, language=language, company_id=company_id, statement=statement,
-                                       period_end=period_end, overrides=overrides)
-                           for statement in STATEMENTS)}
-        return len(found) > 1
+        """Whether the line (or sign) of ``label`` depends on the statement a row names: some tier, taken on
+        its own, answers differently on two statements (a line, a sign, or no line on one of them). Then the
+        statement must be proven by the page (``checks.statement_proven``); a label with one mapping on every
+        statement needs no proof (a line of another statement is refused anyway).
+
+        Each tier is asked on its own, not the answer that wins: a statement-free override or company entry
+        over a tier keyed by statement says only that the higher tier ignores the statement, not that the
+        row is of the statement it names. Overrides carry no statement, so they never differ."""
+        wanted = normalise(label)
+        answers = [{(e.line, e.sign) if e is not None and e.line is not None else None
+                    for e in (self._entry(wanted, language, owner, statement, period_end)
+                              for statement in STATEMENTS)}
+                   for owner in (company_id, "")]
+        return any(len(found) > 1 for found in answers)
 
 
 def _named(mapping: tuple[str | None, int | None]) -> str:

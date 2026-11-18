@@ -396,7 +396,7 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
   statements (a missing mapping counts as one of them). For such a label the page must prove the statement
   the row names (`checks.statement_proven`), or the row is refused before any line as `statement_unproven`.
   The page proves it only when it is the page where that statement alone starts and a later statement starts
-  after it. That rules out four cases:
+  after it. That rules out three cases:
   - a spread, where two statements start on the page;
   - a later page of the span, where an undeclared statement of changes in equity or undeclared notes may
     sit;
@@ -411,3 +411,20 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
 - **Parked: a declared end page.** A `last_pdf_page` per statement in the candidates file would let a
   continuation page prove its statement, and would close the last statement before the notes. It is a
   change of format (`valor-pdf-candidates/2`), so it waits for its own task.
+- **Every tier, and never an empty answer (fix round 3).** Two changes to the proof:
+  - **Each tier is asked on its own.** A label is statement-scoped when any one tier (company or generic;
+    overrides have no statement) answers differently on two statements. Comparing only the answer that wins
+    let a statement-free override, or a statement-free company entry, hide a lower tier keyed by statement:
+    a balance-sheet NCI row declared `income` on a spread was read as `minorities_pl`.
+  - **The proof runs even when the declared statement gives no line.** Before, such a row was refused as
+    `label_not_mapped` and counted unread only in that statement. The line of the statement it really
+    belongs to then had no `not_read_in_pdf` mark, and could read as an assumed zero. It is now
+    `statement_unproven`, unread in every statement of its year.
+- **Parked: an undeclared statement on a declared start page.** A balance sheet and a statement of changes
+  in equity printed on one page, with only the balance sheet declared, still prove `balance` for every row of
+  that page. A declared end page would not change this, because the page is the balance sheet's first and
+  last. There are two remedies:
+  - check the statement titles printed on the page (two titles mean two statements);
+  - require the statement of changes in equity to be declared, as a fifth statement that maps to no line.
+
+  Either is a task of its own.
