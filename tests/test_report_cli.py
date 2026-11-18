@@ -171,3 +171,185 @@ def test_the_accounts_are_asked_for_as_many_years_as_the_metrics(capsys, env, mo
     monkeypatch.setattr(cli, "_accounts", lambda *a: (seen.append(a[2]), real(*a))[1])
     run(capsys, env, "report-tables", "ACME", "--years", "12")
     assert seen == [12]  # a history longer than 10 years must not lose columns
+
+
+def test_the_ficha_lists_the_years_with_discontinued_operations_the_engine_sees(
+        capsys, env, monkeypatch):
+    from dataclasses import replace
+
+    fetched(capsys, env)
+    real = cli._facts
+
+    def with_line(ctx, company, **kw):
+        found = real(ctx, company, **kw)
+        template = next(f for f in found if f.value is not None)
+        year = template.fiscal_year
+        kept = [f for f in found if (f.line_item, f.fiscal_year) != ("discontinued_ops", year)]
+        return [*kept, replace(template, line_item="discontinued_ops", value=Decimal("-42000000"))]
+
+    _, plain = run(capsys, env, "report-tables", "ACME")
+    assert "Años con actividades interrumpidas" not in plain["tables"]["identity"]
+    monkeypatch.setattr(cli, "_facts", with_line)
+    _, out = run(capsys, env, "report-tables", "ACME")
+    row = [r for r in out["tables"]["identity"].splitlines()
+           if r.startswith("| Años con actividades interrumpidas |")]
+    assert len(row) == 1 and ": -42,0 M USD" in row[0]
+
+
+# ---- the PDF in the Ficha, in «Lo que no sé» and in the accounts (Plan 6, Task 12) ----------------------
+
+
+def ficha(**pdf):
+    from valor.report import identity_tables
+
+    base = {"years": {"pdf_checked": [], "pdf_checked_partial": [], "pdf_single": []},
+            "not_looked": [], "check2_is_check3": [], "carve_out": [], "derived": [], "interim": [],
+            "short_periods": [], "left_out": [], "filled": {"note_only": [], "comparative": []}}
+    identity = {"standard": "ifrs-full", "lei": None, "isin": None, "cik": None, "source": "esef_xbrl",
+                "cross_check": None, "years": {"esef_xbrl": [2019, 2020], "pdf": [2016, 2017, 2018]},
+                "currency": "EUR", "discontinued": {}, "pdf": {**base, **pdf}}
+    return identity_tables(identity)["identity"]
+
+
+def row_of(text, name):
+    [row] = [line for line in text.splitlines() if line.startswith(f"| {name} |")]
+    return row
+
+
+def test_the_identity_table_says_the_years_by_pdf_status_and_the_overlap_caveat():
+    text = ficha(years={"pdf_checked": [2018], "pdf_checked_partial": [2016, 2017], "pdf_single": []},
+                 esef_overlap={"year": 2018, "direct": True})
+    row = row_of(text, "Años en PDF por estado")
+    assert "comprobados (P): 2018" in row and "parciales (P½): 2016-2017" in row and "únicos" not in row
+    assert "informe PDF: 2016-2018" in row_of(text, "Años por fuente")
+    assert ("una pasada del solapamiento con ESEF avala directamente un solo año; los demás años de su "
+            "diseño lo heredan") in text
+    assert "2018" in row_of(text, "Solapamiento con ESEF")
+    single = ficha(years={"pdf_checked": [], "pdf_checked_partial": [], "pdf_single": [2016]})
+    assert "únicos (P¹): 2016" in row_of(single, "Años en PDF por estado")
+    assert "avala directamente" not in single  # no overlap, no caveat to make
+
+
+def test_the_identity_table_lists_the_figures_check_3_did_not_look_at_with_their_reason():
+    text = ficha(not_looked=[
+        {"line_item": "lease_interest", "fiscal_year": 2018, "why": "not_compared"},
+        {"line_item": "ebit", "fiscal_year": 2016, "why": "other_layout"},
+        {"line_item": "ebit", "fiscal_year": 2017, "why": "other_layout"},
+        {"line_item": "revenue", "fiscal_year": 2019, "why": "esef_year"}])
+    row = row_of(text, "Cifras que la comprobación 3 no miró")
+    assert "no comparada (not_compared): Intereses de arrendamientos 2018" in row
+    assert "otro diseño (other_layout): EBIT (resultado de explotación) 2016-2017" in row
+    assert "año del informe ESEF (esef_year): Ingresos 2019" in row
+    assert "Cifras que la comprobación 3 no miró" not in ficha()  # nothing to say, no row
+
+
+def test_the_identity_table_says_derived_pdf_lines_take_the_weakest_status_of_their_inputs():
+    text = ficha(derived=[{"line_item": "gross_profit", "fiscal_year": 2017,
+                           "status": "pdf_checked_partial"}])
+    assert "líneas derivadas" in text and "el estado de su entrada más débil" in text
+    assert "«calculada»" in text
+    for line in ("total pasivo", "beneficio bruto", "beneficio neto", "deuda"):
+        assert line in text.lower()
+    assert "líneas derivadas" not in ficha()
+
+
+def test_the_identity_table_says_the_last_pre_esef_year_had_check_2_and_3_as_one_comparison():
+    text = ficha(check2_is_check3=[2018])
+    assert ("en 2018, último año anterior a ESEF, las comprobaciones 2 y 3 son una sola comparación: "
+            "el comparativo del primer informe ESEF") in text
+    assert "una sola comparación" not in ficha()
+
+
+def test_the_identity_table_says_an_interim_is_vouched_only_through_its_prior_year_comparative():
+    text = ficha(interim=[2020])
+    assert ("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de P½"
+            ) in text
+    assert "ltm:mixed_sources" in text
+    assert "intermedio" not in ficha()
+
+
+def test_the_identity_table_lists_carve_out_years_short_periods_and_what_was_left_out():
+    text = ficha(carve_out=[2016], short_periods=[{"fiscal_year": 2015, "months": 7}],
+                 left_out=[{"fiscal_year": 2014, "why": "another currency: GBP, not EUR; never converted"}],
+                 filled={"note_only": [{"line_item": "lease_interest", "fiscal_year": 2020}],
+                         "comparative": []})
+    assert "2016" in row_of(text, "Años con carve-out") and "cuentas combinadas" in text
+    assert "marca C" in text
+    short = row_of(text, "Periodos cortos fuera de la serie")
+    assert "2015: 7 meses" in short and "no se anualiza" in text
+    left = row_of(text, "Años de PDF dejados fuera")
+    assert "2014: another currency: GBP, not EUR; never converted" in left
+    assert "Intereses de arrendamientos" in row_of(text, "Huecos note_only rellenados desde el PDF")
+    quiet = ficha()
+    for name in ("Años con carve-out", "Periodos cortos fuera de la serie", "Años de PDF dejados fuera"):
+        assert f"| {name} |" not in quiet
+
+
+def test_the_pdf_source_has_its_name_and_its_documents_their_kind():
+    from valor.report import SOURCE_KIND, SOURCE_NAME, sources_tables
+
+    assert SOURCE_NAME["pdf"] == "informe PDF" and SOURCE_KIND["pdf_report"] == "informe PDF"
+    assert SOURCE_KIND["pdf"] == "PDF web"  # the snapshot of a web PDF keeps its own kind
+    table = "\n".join(sources_tables([{"id": "A1", "kind": "pdf_report", "filed": "2019-03-01",
+                                       "url": "https://www.example.com/r.pdf"}], []).values())
+    assert "| A1 | A | informe PDF | example.com |" in table
+
+
+def test_a_pdf_check_failed_gap_and_a_label_not_mapped_gap_have_their_own_text():
+    from valor.report import GAP_TEXT, _explained, unknowns_tables
+
+    for check in ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
+                  "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check"):
+        text = _explained(f"pdf_check_failed:{check}", GAP_TEXT)
+        assert text and check in text and text != _explained("pdf_check_failed:other", GAP_TEXT), check
+    assert _explained("pdf_check_failed:something_new", GAP_TEXT)  # a check we do not know still has a text
+    assert "etiqueta" in _explained("label_not_mapped", GAP_TEXT)
+    accounts = {"lines": [{"label": "Ingresos", "values": {
+        "2017": {"value": None, "reason": "pdf_check_failed:comparative", "mark": "—"},
+        "2018": {"value": None, "reason": "label_not_mapped", "mark": "—"}}}]}
+    analysis = {"series": {}, "averages": {}, "stability": {}}
+    text = unknowns_tables(analysis, accounts)["unknowns"]
+    assert "sin valor" not in text and "pdf_check_failed" in text and "label_not_mapped" in text
+    assert "comparative" in text
+
+
+def test_the_net_change_row_is_after_fx_in_every_year_of_the_accounts_table():
+    from valor.report import accounts_tables
+
+    def cell(value, status, mark, **detail):
+        return {"value": value, "status": status, "mark": mark, "reason": None, "flags": [],
+                "detail": detail or None}
+    net_change = {"line_item": "net_change_cash", "label": "Variación neta de la caja", "statement": "cf",
+                  "unit": "currency", "values": {
+                      "2018": cell("5000000", "official", "✓"),
+                      "2019": cell("95000000", "pdf_checked_partial", "P½", as_printed="100000000",
+                                   fx_effect="-5000000", net_change_includes_fx=True),
+                      "2020": cell("100000000", "pdf_single", "P¹", as_printed="100000000",
+                                   not_converted="no_fx_effect")}}
+    accounts = {"currency": "EUR", "fiscal_years": [2018, 2019, 2020], "lines": [net_change]}
+    text = "\n".join(t for n, t in accounts_tables(accounts).items() if n.startswith("accounts_cf"))
+    row = row_of(text, "Variación neta de la caja")
+    assert row.count("antes del efecto del cambio") == 0  # the note is a footnote number, not the cell
+    cells = [c.strip() for c in row.strip("|").split("|")][1:]
+    assert cells[0] == "5,0 ✓" and cells[1] == "95,0 P½" and cells[2].startswith("100,0 P¹ [")
+    number = cells[2].split("[")[1].rstrip("]")
+    assert f"- [{number}] antes del efecto del cambio" in text  # only the unconverted year says it
+    assert "después del efecto del cambio en todos los años" in text
+    plain = {**accounts, "lines": [{**net_change, "values": {"2018": net_change["values"]["2018"]}}]}
+    assert "antes del efecto del cambio" not in "\n".join(accounts_tables(plain).values())
+
+
+def test_the_ficha_says_the_statement_rule_as_it_is_with_its_crossings():
+    text = ficha()
+    assert "solo da una línea del estado que su tabla presenta" in text
+    assert "depreciación y amortización" in text and "(CROSSINGS)" in text and "(NOTE_LINES)" in text
+    assert "el total de depreciación y amortización de una nota solo vale si casa" in text
+    assert "STATEMENT_LINES" not in text
+
+
+def test_a_line_a_pdf_year_did_not_give_has_its_own_gap_text_and_is_a_plain_absence():
+    from valor.report import GAP_TEXT, PLAIN_ABSENCE, _explained
+
+    assert "not_read_in_pdf" in PLAIN_ABSENCE  # the line itself is no news; the metric that needs it says so
+    assert "no se toma como cero" in _explained("not_read_in_pdf", GAP_TEXT)
+    assert _explained("missing_input:st_debt@2018(not_read_in_pdf)", GAP_TEXT)  # the metric's reason

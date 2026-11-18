@@ -88,13 +88,13 @@ second command that writes while another one is writing gets "another valor comm
 try again in a moment" (exit 1): run it again.
 
 Marks, as printed beside each figure (`--table` prints a legend of the ones it used):
-`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `E` estimate
+`✓` official XBRL, `✓!` official but its statement fails an accounting identity, `Q` market data (a quote, a rate, or a figure computed with one; it reads Q! when its statement also fails an identity), `P` a PDF figure that passed every check, `P½` a PDF figure one check could not look at (no overlap with ESEF to compare, or an interim report), `P¹` a PDF figure read once (no later report confirms it yet; after a Q the state stays: QP½), `E` estimate
 (reserved for later plans: nothing in plan 1 sets it),
 `J` judgement (an override, or a judged mapping), `R` restated by a later filing, `G` minorities
 gate not checked for the year, `S` per-share basis of a restatement unknown, `N` not re-reported
 by the latest filing that presents this year (the line may now be included in another line of that
 filing, so a column that adds it to the rest can count it twice, or be tagged under another
-concept; the value is kept as the older filing printed it, and `valor gaps` names the filing), `M` average across a change of accounting basis (the opening balance is on the old basis), `—` no value (the reason is in `valor gaps`).
+concept; the value is kept as the older filing printed it, and `valor gaps` names the filing), `M` average across a change of accounting basis (the opening balance is on the old basis), `C` a carve-out year (combined statements of a prospectus, not a standalone report), `—` no value (the reason is in `valor gaps`).
 
 An override is applied by the skill with no approval step: it is active from the next `fetch`, it
 outranks the standard mapping, every figure that uses it carries J, the `fetch` report and `valor
@@ -140,10 +140,15 @@ Tests never use the network. Frozen real data: `python tools/capture_golden.py A
 (`python tools/verify_golden_sources.py`). ESEF: `python tools/capture_esef.py INDITEX <LEI> --as-of
 <day> --terms "<terms as read>"`; the ESEF golden tests skip without their fixtures, and
 `VALOR_REQUIRE_ESEF_GOLDEN=1` makes a missing one fail; their hand-checked figures are in
-`tests/golden/esef/SOURCES.md`.
+`tests/golden/esef/SOURCES.md`. PDF: the extracts of the annual reports (Inditex, Nestlé, Diageo) are kept
+out of git (`tests/golden/pdf/SOURCES.toml` has their URL and SHA-256, decision 0011); their candidates files
+are in git, the PDF golden tests skip without the extracts and `VALOR_REQUIRE_PDF_GOLDEN=1` makes a missing
+one fail; their hand-checked figures are in `tests/golden/pdf/SOURCES.md`, where a `pending Josemi` row still
+waits for his check against the PDF.
 
-Known limits of plan 5: a line given only in the notes of an ESEF report is `note_only` (the PDF import of
-plan 6 may read it); an ESEF company has no cover share count, so its market capitalisation is missing
+Known limits of plan 5: a line given only in the notes of an ESEF report is `note_only` (plan 6's PDF import
+fills it when the figure passes its checks; on the frozen files only Inditex's lease interest of 2023 and 2024
+comes in, see «Known limits of plan 6»); an ESEF company has no cover share count, so its market capitalisation is missing
 until plan 7; quotes of European shares are given by hand; standard IFRS concepts that no line maps are
 not listed as gaps (only extensions are); the IFRS candidate names were written from the IFRS taxonomy and
 are proved on the frozen data of Task 21 (Inditex, Diageo and Unilever, captured 2026-11-02, 44 figures
@@ -158,6 +163,23 @@ company alone and answers without a warning: ask by the LEI, which carries both 
 `fetch --sec` keeps the primary source chosen before unless `--primary` is given. With `--primary sec`
 the analysis reads the 20-F, so `gaps <LEI>` says in `primary_gaps` where its gaps are (`sec:<CIK>`);
 resolve gaps and overrides there.
+
+Known limits of plan 6 (decision 0011, «Findings on the real files»): there is no OCR, so a page with no text
+layer (a scan) never passes check 0 and its figures stay quarantined; check 3 vouches for one pre-ESEF year
+directly, and a failure there leaves `unverified` only the PDF years of the same layout («by design», the
+spec's word: the layout is told by the label and its section); a company with no ESEF report (Nestlé) is
+`pdf_checked_partial` at best. Spread pages (two printed pages on one PDF page, Diageo 2025) and notes set
+in several columns of text or of figures (Inditex 2019, Diageo's roll-forwards) are not read (Y2, postponed):
+their figures are refused, never misread. Check 0b searches its markers in the first 12 rows of a page, not
+only in its heading, so a consolidated page is refused as `not_consolidated` when those rows hold a `single`
+marker: Nestlé's lease note, whose prose says «on an individual basis», and Diageo 2025's balance-sheet spread,
+whose right half (the statement of changes in equity) has a column «…shareholders of the parent company». These
+are false refusals, not wrong figures. Nestlé's «Depreciation» is left unmapped: it names the right-of-use and,
+very probably, the owned assets' depreciation in two tables of one note. A label printed
+with a footnote marker («Other investing activities (a)») is not found on the page unless the candidate cites
+it with the marker. An ESEF line that is `not_tagged` (Diageo's lease balances) is never filled from the PDF,
+only `note_only` ones. Whether Diageo's margins go on gross or net sales is still Josemi's question: the PDF
+changes no margin basis. The Unilever PDF waits for Josemi.
 
 ## Not yet (next plans)
 
@@ -176,8 +198,11 @@ no SEC contact, except `fetch --sec`, and `find` by ISIN says when GLEIF has `mo
 lists), the IFRS mapping (also for SEC 20-F filers), GLEIF, a 20-F as the
 cross-check of an ESEF company (`--sec`, `--primary`), IFRS 16 from the tags and IFRS 15/9 as readings,
 financial companies told by their own statements, and the Ficha's `identity` table; see
-`docs/decisions/0010-esef-ifrs.md`. Its frozen real data (Task 21) were captured on 2026-11-02. Plan 6: PDF import (including carve-out years) and
-EU interim reports. Plan 7: the read-only MCP server, Pluxee as the final test, the blind comparison.
+`docs/decisions/0010-esef-ifrs.md`. Its frozen real data (Task 21) were captured on 2026-11-02. Plan 6 is done (engine and skill, 2026-11-18): PDF
+import (`valor pdf-fetch`, `pdf-locate`, `pdf-rasterise`, `pdf-import`, `pdf-recheck`), years before the
+primary source, the `note_only` lines, carve-out years and EU interim reports, with checks 0 to 4; see
+`docs/decisions/0011-pdf-import.md`. Plan 7: the read-only MCP server, Pluxee as the final test (its PDF test
+moved there from plan 6), the blind comparison.
 The full list is the roadmap table of `docs/superpowers/plans/2026-10-21-value-analyst-phase1.md`.
 What is left, in order, and the parked limits: `docs/PENDIENTES.md` (in Spanish).
 

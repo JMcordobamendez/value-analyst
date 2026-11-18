@@ -56,7 +56,7 @@ YEAR_IN_INPUT = re.compile(r"@(\d{4})")
 # carried by a figure computed from it). The name of an EV has ``ev`` as a whole word of its own.
 EV_NOT_POSITIVE = re.compile(r"denominator<=0:(?:[a-z]+_)*ev(?:_[a-z]+)*(?![a-z])")
 # Reasons that say a year is not there, not why a whole line is: left out of the omitted-line note.
-PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year")
+PLAIN_ABSENCE = ("not_tagged", "no_filing_for_year", "not_read_in_pdf")
 
 
 def clean(text: str) -> str:
@@ -240,6 +240,13 @@ def _computed(cell: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(texts))
 
 
+BEFORE_FX_TEXT = ("antes del efecto del cambio: el informe PDF la imprime así y no se leyó el efecto "
+                  "de la moneda para pasarla a la forma del plan")
+AFTER_FX_NOTE = ("La variación neta de la caja va después del efecto del cambio en todos los años; un "
+                 "año de PDF que la imprime antes lo suma, y si no se leyó ese efecto se queda como se "
+                 "imprimió y lo dice")
+
+
 def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
     """One cell: the number in Spanish format and its mark, or ``—`` and a footnote. A value the
     engine completed with an assumed zero carries a footnote too (``[n]`` after the mark), and so does
@@ -259,6 +266,8 @@ def figure(cell: dict[str, Any] | None, kind: str, notes: Notes) -> str:
         text += f" [{notes.ref(NO_PRINCIPAL_TEXT)}]"
     if computed := _computed(cell):  # computed by the engine: not an official figure as printed
         text += f" [{notes.ref('; '.join(computed))}]"
+    if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert
+        text += f" [{notes.ref(BEFORE_FX_TEXT)}]"
     return text
 
 
@@ -494,6 +503,9 @@ def accounts_tables(accounts: dict[str, Any]) -> dict[str, str]:
             if line.get("line_item") in SECTION_ENDS[name]:
                 ends.append(len(rows))
         extra = [f"Sin dato en ningún año: {'; '.join(omitted)}"] if omitted else []
+        if any("net_change_includes_fx" in ((c or {}).get("detail") or {})  # only a net change has it
+               for line in shown for c in line["values"].values()):
+            extra.append(AFTER_FX_NOTE)  # only where a PDF year had to be put on that form
         if statement == "is":  # the balance and the cash flow do not measure revenue
             check = accounts.get("share_count_check", "ok")
             if check != "ok":  # the ✓ of a per-share line would overstate it
@@ -1025,7 +1037,8 @@ def report_tables(analysis: dict[str, Any], accounts: dict[str, Any], graham: di
 
 # ---- the sources a note may cite (the run file's, Plan 4) -----------------------------------------
 
-SOURCE_KIND = {"sec_filing": "informe SEC", "esef_report": "informe ESEF", "html": "web", "pdf": "PDF web"}
+SOURCE_KIND = {"sec_filing": "informe SEC", "esef_report": "informe ESEF", "html": "web", "pdf": "PDF web",
+               "pdf_report": "informe PDF"}
 SOURCES_WRAP = 30
 
 
@@ -1080,7 +1093,79 @@ def sources_tables(documents: Sequence[dict[str, Any]],
 
 STANDARD_NAME = {"us-gaap": "US GAAP", "ifrs-full": "NIIF (IFRS)"}
 SOURCE_NAME = {"sec_xbrl": "SEC (XBRL de los informes anuales)",
-               "esef_xbrl": "ESEF/UKSEF (filings.xbrl.org)"}
+               "esef_xbrl": "ESEF/UKSEF (filings.xbrl.org)", "pdf": "informe PDF"}
+
+
+NOT_LOOKED_TEXT = {"not_compared": "no comparada", "other_layout": "otro diseño",
+                   "esef_year": "año del informe ESEF"}
+PDF_STATE_TEXT = (("pdf_checked", "comprobados (P)"), ("pdf_checked_partial", "parciales (P½)"),
+                  ("pdf_single", "únicos (P¹)"))
+
+
+def _by_line(entries: Sequence[dict[str, Any]]) -> str:
+    """``Línea 2016-2017, Otra 2018``: the years of each line as runs (a gap between them is never hidden)."""
+    years: dict[str, list[int]] = {}
+    for e in entries:
+        years.setdefault(label_es(e["line_item"], e["line_item"]), []).append(int(e["fiscal_year"]))
+    return ", ".join(f"{label} {year_ranges(found)}" for label, found in sorted(years.items()))
+
+
+def _pdf_ficha(pdf: dict[str, Any]) -> tuple[list[list[str]], list[str]]:
+    """The rows and notes the Ficha adds for the figures read from PDF reports: the years by state,
+    what check 3 did not look at, and the rulings of the merge that a reader needs to weigh them. A row
+    with nothing to say is not there."""
+    rows: list[list[str]] = []
+    extra: list[str] = []
+    states = "; ".join(f"{text}: {year_ranges(pdf['years'][key])}" for key, text in PDF_STATE_TEXT
+                       if pdf.get("years", {}).get(key))
+    if states:
+        rows.append(["Años en PDF por estado", states])
+    if overlap := pdf.get("esef_overlap"):
+        rows.append(["Solapamiento con ESEF", f"{overlap['year']}, "
+                                              f"{'directo' if overlap['direct'] else 'por diseño'}"])
+        extra.append("una pasada del solapamiento con ESEF avala directamente un solo año; los demás "
+                     "años de su diseño lo heredan")
+    looked = "; ".join(f"{NOT_LOOKED_TEXT[why]} ({why}): {_by_line(found)}"
+                       for why in NOT_LOOKED_TEXT
+                       if (found := [e for e in pdf.get("not_looked", ()) if e["why"] == why]))
+    if looked:
+        rows.append(["Cifras que la comprobación 3 no miró", looked])
+    if pdf.get("carve_out"):
+        rows.append(["Años con carve-out", year_ranges(pdf["carve_out"])])
+        extra.append("carve-out: cuentas combinadas de un negocio segregado, marca C en sus cifras")
+    if pdf.get("short_periods"):
+        rows.append(["Periodos cortos fuera de la serie",
+                     "; ".join(f"{s['fiscal_year']}: {s['months']} meses" for s in pdf["short_periods"])])
+        extra.append("un periodo corto (año de transición) no entra en la serie, en las medias ni en un "
+                     "relleno, y no se anualiza")
+    left_out = [e for e in pdf.get("left_out", ()) if e.get("why") != "short_period"]
+    if left_out:
+        rows.append(["Años de PDF dejados fuera", "; ".join(
+            f"{e['fiscal_year']}: {clean(e['why'])}" + (f" ({label_es(e['line_item'], e['line_item'])})"
+                                                        if e.get("line_item") else "")
+            for e in left_out)])
+    filled = pdf.get("filled") or {}
+    for key, name in (("note_only", "Huecos note_only rellenados desde el PDF"),
+                      ("comparative", "Huecos de un año solo comparativo rellenados desde el PDF")):
+        if filled.get(key):
+            rows.append([name, _by_line(filled[key])])
+    if pdf.get("derived"):
+        extra.append("las líneas derivadas (total pasivo, beneficio bruto, beneficio neto, deuda a corto "
+                     "plazo) de un año PDF llevan el estado de su entrada más débil y la nota «calculada»")
+    if pdf.get("check2_is_check3"):
+        years = year_ranges(pdf["check2_is_check3"])
+        extra.append(f"en {years}, último año anterior a ESEF, las comprobaciones 2 y 3 son una sola "
+                     "comparación: el comparativo del primer informe ESEF")
+    if pdf.get("interim"):
+        extra.append("un informe intermedio se avala solo por su comparativo del año anterior: no pasa de "
+                     "P½; los doce meses que mezclan piezas de ESEF y de PDF lo dicen (ltm:mixed_sources)")
+    extra.append("una fila de PDF solo da una línea del estado que su tabla presenta (balance, cuenta de "
+                 "resultados o flujo de caja); cruza solo la depreciación y amortización de una cuenta de "
+                 "resultados por naturaleza y el beneficio con que abre el flujo de caja (CROSSINGS); "
+                 "una fila de una nota solo da las líneas que una nota imprime (NOTE_LINES), y el total de "
+                 "depreciación y amortización de una nota solo vale si casa con el del estado o con la "
+                 "cifra oficial")
+    return rows, extra
 
 
 def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
@@ -1107,8 +1192,21 @@ def identity_tables(identity: dict[str, Any]) -> dict[str, str]:
     else:
         rows.append(["Fuente de contraste", NO_VALUE])
     rows.append(["Años por fuente", by_source])
+    if identity.get("discontinued"):
+        unit = f" M {identity['currency']}" if identity.get("currency") else " M"
+        rows.append(["Años con actividades interrumpidas",
+                     "; ".join(f"{year}: {spanish(amount / MILLION, 1)}{unit}"
+                               for year, amount in sorted(identity["discontinued"].items()))])
     extra = (["Una cifra en conflicto entre las dos fuentes sale «—» con sus dos valores en su nota"]
              if check else [])
+    # always: the absence of the row is when the reader needs it, the engine says nothing of a year
+    # whose line is not tagged
+    extra.append("El motor solo ve las actividades interrumpidas que la empresa etiqueta en su "
+                 "cuenta de resultados")
+    if identity.get("pdf"):
+        pdf_rows, pdf_extra = _pdf_ficha(identity["pdf"])
+        rows += pdf_rows
+        extra += pdf_extra
     return {"identity": table("identity", "Identificación y fuentes de las cifras", ["Dato", "Valor"], rows,
                               Notes(), extra, text_columns=(1,))}
 
@@ -1124,6 +1222,22 @@ def with_sources(tables: dict[str, str], documents: Sequence[dict[str, Any]],
 
 # ---- what the engine does not know: the first part of «Lo que no sé» (Plan 4) ---------------------
 
+# What each check of a PDF figure refuses (``pdf.assemble.PRECEDENCE``), in the order of that tuple
+PDF_CHECK_TEXT = (
+    ("printed", "la cifra impresa no se pudo leer como número"),
+    ("not_consolidated", "la cifra no es de las cuentas consolidadas"),
+    ("text_lookup", "la cifra no aparece en la capa de texto de la página"),
+    ("duplicate_disagrees", "la misma línea se lee dos veces con valores distintos"),
+    ("sign", "el signo de la cifra no es el que el plan guarda para la línea"),
+    ("identity", "la cifra rompe una identidad contable del informe"),
+    ("table_shape", "la tabla no tiene la forma que se esperaba"),
+    ("scale", "la escala de la tabla (miles, millones) no cuadra"),
+    ("currency", "la moneda de la cifra no cuadra con la del informe"),
+    ("comparative", "la cifra no coincide con el comparativo de otro informe"),
+    ("esef_overlap", "la cifra no coincide con el año que el primer informe ESEF etiqueta"),
+    ("no_check", "ninguna comprobación ata la cifra: el total de una nota que no se pudo cotejar con el "
+                 "estado ni con la cifra oficial"),
+)
 # Why a figure has no value, by the start of its reason; the first that matches. The code itself is
 # printed beside it, so nothing is lost when the text is general.
 GAP_TEXT = (
@@ -1132,6 +1246,12 @@ GAP_TEXT = (
     ("missing_input:", "falta una cifra de la que se calcula"),
     ("denominator<=0", "denominador nulo o negativo: no significativa"),
     ("no_mapping", "un concepto del informe sin mapear a la línea"),
+    ("not_read_in_pdf", "una línea que el informe PDF no dio, en un año cuyo estado imprime una fila "
+                        "que ninguna etiqueta leyó: no se toma como cero"),
+    ("label_not_mapped", "una etiqueta del informe PDF que ninguna línea del plan reconoce: no se lee"),
+    *((f"pdf_check_failed:{check}", f"informe PDF, comprobación fallida ({check}): {text}")
+      for check, text in PDF_CHECK_TEXT),
+    ("pdf_check_failed:", "informe PDF: una comprobación de la cifra falló y no se toma"),
     ("ambiguous_concept:", "concepto ambiguo: puede ser la línea, su hermana o la suma de ambas"),
     ("filing_missing", "falta el informe de ese año en mitad de la serie"),
     ("per_share_refused:", "por acción, rechazada: el recuento de acciones no casa con el informe"),

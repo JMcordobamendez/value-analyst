@@ -63,15 +63,18 @@ Each step names the command it runs; the fields and codes written after a comman
    `candidates[].source`: an SEC registrant has `candidates[].cik`, an ESEF filer `candidates[].lei`
    (found by an ISIN or an LEI it also has `candidates[].esef_filings`).
    - If `total` is 0, nothing matched: tell Josemi and ask for another name, the ticker or the ISIN. Never
-     guess. A company that is neither an SEC registrant nor an ESEF filer can only come in by PDF
-     import, a later plan: if `valor find` gave `total` 0 for it, tell Josemi and stop.
+     guess. A company that is neither an SEC registrant nor an ESEF filer can only come in by PDF import:
+     if `valor find` gave `total` 0 for it, tell Josemi, and with his word follow `references/pdf.md`, which
+     takes its annual reports from its investor-relations website or its country's officially appointed
+     mechanism (or from Josemi), never from a third party, and ends with the PDF
+     years stored. Its sections 2 to 8 take the place of the fetch of step 2; the workflow goes on with the table of accounts of that step.
    - A source that refuses the request (HTTP 403 or 429: filings.xbrl.org, GLEIF or the SEC) stops the
      run (the generic fetch error of the engine): do not ask again; tell Josemi.
    - An ESEF candidate whose `candidates[].reason` is `source_unavailable:not_indexed` (the error code
      of fetching it is `not_indexed`) has no report in the register: the
      annual reports are at the national officially appointed mechanism (CNMV, AMF, the FCA's National
-     Storage Mechanism, AFM, Consob, the Unternehmensregister); importing them as PDF is a later plan:
-     tell Josemi and stop.
+     Storage Mechanism, AFM, Consob, the Unternehmensregister), and on the company's own investor-relations
+     website: tell Josemi, and with his word import them as PDF as `references/pdf.md` says.
    - If `ambiguous` is true, show Josemi the `candidates[].name` with their `candidates[].tickers` or their
      LEI and ask. Never choose. If `more` is true GLEIF has more candidates than the list shows: say the
      list is not whole. A European company with a 20-F is often both: an SEC candidate and an ESEF one
@@ -165,6 +168,11 @@ Each step names the command it runs; the fields and codes written after a comman
    - Every override and every reading will be a mandatory question of the interrogation. To take one back:
      `valor override remove <id>` or `valor basis-reading remove <id>`, then `valor fetch <TICKER>` again
      (an ESEF filer: its LEI or that ticker).
+   - PDF years: the answer of `valor gaps` has a `pdf` part with what the PDF import quarantined
+     (`pdf.quarantine`, each with its `check` and `why`), what stays `pdf.unverified`, the years only one report
+     backs (`pdf.single_year`) and the printed labels no chart line names (`pdf.label_not_mapped`). Handle them
+     as `references/pdf.md` says: a label with no line may get a label override, which takes effect with
+     `valor pdf-recheck <TICKER>` and never with a fetch; the rest is «Lo que no sé».
 4. **Classify (Lynch).** From `valor metrics <TICKER> --years 10` (read `series`, `averages`, `stability`),
    decide the category and justify it from the figures in the note (`[juicio: lynch=<category>]` in a
    paragraph that has the figures). For a cyclical, choose the FCF window (at least 7 years) and pass it

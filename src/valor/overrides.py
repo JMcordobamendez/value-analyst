@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -54,20 +54,26 @@ class Override:
 
 def key_kind_of(key: str) -> str:
     """A qualified XBRL name has a prefix ("aapl:Foo"); anything else is a printed label."""
-    return "concept" if ":" in key and " " not in key else "label"
+    prefix, colon, name = key.partition(":")
+    return "concept" if colon and prefix and name and " " not in key else "label"
 
 
 def add_override(
     store: Store, chart: Chart, *, company_id: str, key: str, line_item: str,
-    from_period: str, to_period: str, reason: str, semantic: bool = False, sign: int = 1,
-    now: datetime | None = None,
+    from_period: str, to_period: str, reason: str, semantic: bool = False, sign: int | None = None,
+    concept_sign: Callable[[str], int] | None = None, now: datetime | None = None,
 ) -> Override:
-    """Store a new override. It applies from the next ``fetch`` of the company."""
+    """Store a new override. It applies from the next ``fetch`` of the company. Without ``sign``, a
+    concept takes ``concept_sign(line_item)`` (the mapping's default sign, which turns its XBRL value
+    into the chart's) and a printed label 1, read as printed, its brackets already its sign (final
+    review, finding 3); decided on the stripped key, the one stored (final re-review, M-1)."""
     key = key.strip()
     if not key:
         raise OverrideError("a key (the concept or printed label) is required")
     if line_item not in chart.ids():
         raise OverrideError(f"unknown chart line: {line_item}")
+    if sign is None:
+        sign = concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1
     try:
         start, end = date.fromisoformat(from_period), date.fromisoformat(to_period)
     except ValueError as exc:
@@ -78,6 +84,10 @@ def add_override(
         raise OverrideError("a justification is required")
     if sign not in (1, -1):
         raise OverrideError("sign must be 1 or -1")
+    from valor.pdf.labels import continuing_to_net  # the label table imports this module
+    if key_kind_of(key) == "label" and continuing_to_net(key, line_item):
+        raise OverrideError(f"{key!r} is a profit of the continuing operations alone: it is never "
+                            f"{line_item} (the profit for the year or its attribution)")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     try:
         with store.transaction() as db:
@@ -163,11 +173,20 @@ def active_concepts(overrides: Iterable[Override]) -> list[str]:
     return [o.key for o in overrides if o.active and o.key_kind == "concept"]
 
 
+_NO_EFFECT = {
+    "concept": "no figure uses it: the concept is not reported for this line, unit and range of "
+               "years (check its spelling and --from/--to), or the company has not been fetched "
+               "since",
+    "label": "no PDF figure uses this label: check its spelling, the language and the "
+             "--from/--to range, or that the report has been imported",
+}
+
+
 def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> dict[int, dict[str, Any]]:
     """What each override did to the stored figures: how many carry it, or why none does.
 
     An override that changes nothing must say so (a typo in the concept, a range with no report,
-    a printed-label key that only PDF figures use): "applied" is never claimed without a figure.
+    a printed-label key no PDF figure reads): "applied" is never claimed without a figure.
     A figure left in ``conflict:concepts`` by two colliding overrides lists both in
     ``detail.override_ids`` and counts for each: they did change it.
     """
@@ -186,15 +205,8 @@ def override_effects(overrides: Iterable[Override], facts: Iterable[Fact]) -> di
             out[o.id] = {"figures": 0, "effect": "removed",
                          "why": "undone: its figures revert to the mapped value, or to "
                                 "missing:no_mapping if no mapped concept is reported"}
-        elif o.key_kind == "label":
-            out[o.id] = {"figures": 0, "effect": "inactive",
-                         "why": "a printed-label key maps PDF figures (plan 6); it changes nothing "
-                                "in XBRL figures"}
         elif figures:
             out[o.id] = {"figures": figures, "effect": "applied", "why": None}
         else:
-            out[o.id] = {"figures": 0, "effect": "no_effect",
-                         "why": "no figure uses it: the concept is not reported for this line, "
-                                "unit and range of years (check its spelling and --from/--to), or "
-                                "the company has not been fetched since"}
+            out[o.id] = {"figures": 0, "effect": "no_effect", "why": _NO_EFFECT[o.key_kind]}
     return out

@@ -18879,3 +18879,3494 @@ old = '''after another, never in parallel'''
 new = '''after another, or in parallel'''
 tests = ["tests/test_skill_agents.py"]
 note = "the opus auditor is not told never to run the commands in parallel"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                    if len(body) > MAX_PDF_BYTES:
+                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")'''
+new = '''                    if False:
+                        raise PdfFetchError("pdf_too_large", f"the PDF is over {MAX_PDF_BYTES} bytes")'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "the download cap is not applied"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''    if not raw.startswith(b"%PDF-"):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "a body without the %PDF- magic is accepted"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                if response.status_code in (403, 429):'''
+new = '''                if response.status_code in (403, 429):
+                    continue
+                if False:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "a 403 is retried"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''        url = check_url(url)'''
+new = '''        url = url'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "check_url is not called before asking"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                    if len(body) > MAX_PDF_BYTES:'''
+new = '''                    if len(body) >= MAX_PDF_BYTES:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "a body of exactly the cap is refused"
+
+[[mutation]]
+task = "p6-1"
+file = "src/valor/pdf/fetch.py"
+old = '''                for chunk in response.iter_bytes(CHUNK):
+                    body += chunk
+                    if len(body) > MAX_PDF_BYTES:'''
+new = '''                for chunk in [response.read()]:
+                    body += chunk
+                    if len(body) > MAX_PDF_BYTES:'''
+tests = ["tests/test_pdf_fetch.py"]
+note = "the whole body is read before the cap is looked at"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    if len(extract) > args.max_kb * 1024:'''
+new = '''    if False:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "an extract over the budget is written all the same"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    if not args.terms.strip() or "<" in args.terms or ">" in args.terms:'''
+new = '''    if not args.terms.strip():'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a --terms with the placeholder left unreplaced is accepted"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                url, source = args.url, args.note or "download"'''
+new = '''                url, source = "", args.note or "download"'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "the --url branch records no url"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    for line in [*reversed(lines[-2:]), *lines[:2]]:'''
+new = '''    for line in [*reversed(lines[-2:])]:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a printed number at the top of the page is not looked for"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''        item = {"pdf_page": number}'''
+new = '''        item = {"pdf_page": row["pdf_page"]}'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "pages_kept numbers the pages of the extract, not of the original"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''            "text_layer": [{"pdf_page": number, "words": row["words"]}'''
+new = '''            "text_layer": [{"pdf_page": row["pdf_page"], "words": row["words"]}'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "text_layer numbers the pages of the extract, not of the original"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''        for number in pages:
+            if not 1 <='''
+new = '''        for number in sorted(pages):
+            if not 1 <='''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "trim keeps the pages in sorted order, not in the order asked"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''default=600)'''
+new = '''default=6000)'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "the default budget is ten times 600 KB"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                    if hashlib.sha256(original).hexdigest() != report["sha256"]:'''
+new = '''                    if False:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a rebuilt original whose SHA-256 differs from the recorded one is written all the same"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    if isinstance(value, bool):  # before int: bool is an int
+        return "true" if value else "false"'''
+new = '''    if isinstance(value, bool):  # before int: bool is an int
+        return str(value)'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a boolean is written as True, which TOML does not read"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''source=first.source, status=status,'''
+new = '''source=first.source, status=Status.OFFICIAL,'''
+tests = ["tests/test_derive.py"]
+note = "a derived figure is always official, whatever its inputs"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED,
+          Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE)'''
+new = '''USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT)'''
+tests = ["tests/test_derive.py"]
+note = "the PDF statuses are not usable inputs of a derivation"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''    status = weakest(f.status for _, f in parts)'''
+new = '''    status = first.status'''
+tests = ["tests/test_derive.py"]
+note = "a derived figure takes the status of its first input, not the weakest"
+
+[[mutation]]
+task = "p6-10"
+file = "src/valor/derive.py"
+old = '''    status = weakest(f.status for _, f in parts)'''
+new = '''    status = weakest(f.status for _, f in parts[:2])'''
+tests = ["tests/test_derive.py"]
+note = "the derived status ignores every input after the second"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''        raise PrintedError("printed_dash", text)'''
+new = '''        return Decimal(0)'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a dash is read as zero"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''any(ch not in _DIGITS + seps for ch in integer)'''
+new = '''any(ch not in _DIGITS + seps + _PUNCTUATION for ch in integer)'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a separator the report does not declare is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''        if ch in _PUNCTUATION and ch != decimal and ch not in seps:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_printed.py"]
+note = "an undeclared mark is called unparseable, not a separator"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''_bool(raw, where, "net_change_includes_fx", False)'''
+new = '''_bool(raw, where, "net_change_includes_fx", True)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "net_change_includes_fx is true when the report does not say"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''all(len(g) == 3 for g in groups[1:])'''
+new = '''all(len(g) >= 1 for g in groups[1:])'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a thousands group of any length is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''_get(obj, where, "in_total", 1)'''
+new = '''_get(obj, where, "in_total", -1)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "in_total defaults to minus one"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''want = report.fiscal_year if cand.column == "current" else report.fiscal_year - 1'''
+new = '''want = cand.year'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the year of a column is not checked"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''groups[0].startswith("0")'''
+new = '''groups[0].startswith("x")'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a first thousands group that starts with zero is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if decimal == thousands:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the thousands separator may be the decimal mark"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if spanned != report.months:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the months are not checked against the dates"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if (table is None) != (role is None):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "table without role is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if report.kind == "interim" and report.months not in INTERIM_MONTHS:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "an interim of months other than 3, 6, 9 or 12 is accepted"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/printed.py"
+old = '''    if len(thousands) != 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_printed.py"]
+note = "a thousands declaration of several characters is read"
+
+[[mutation]]
+task = "p6-4"
+file = "src/valor/pdf/candidates.py"
+old = '''    if not CURRENCY.fullmatch(raw["currency"]):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "the currency of the company is not checked"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ? AND report_id = ?",
+                           (r.company_id, r.report_id))
+                db.executemany('''
+new = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ?",
+                           (r.company_id,))
+                db.executemany('''
+tests = ["tests/test_store_pdf.py"]
+note = "putting a report again deletes the candidates of the company's other reports"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_quarantine WHERE company_id = ?", (company_id,))'''
+new = '''                db.execute("DELETE FROM pdf_quarantine")'''
+tests = ["tests/test_store_pdf.py"]
+note = "replacing the quarantine of a company deletes that of the others"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''int(r.carve_out)'''
+new = '''0'''
+tests = ["tests/test_store_pdf.py"]
+note = "a carve-out report is stored as a whole one"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute("DELETE FROM pdf_candidate WHERE company_id = ? AND report_id = ?",
+                           (r.company_id, r.report_id))'''
+new = '''                db.execute("DELETE FROM pdf_candidate WHERE report_id = ?", (r.report_id,))'''
+tests = ["tests/test_store_pdf.py"]
+note = "replacing a report deletes the candidates of the same report_id under other companies"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''                db.execute(f"DELETE FROM {table} WHERE company_id = ? AND report_id = ?",
+                           (company_id, report_id))'''
+new = '''                db.execute(f"DELETE FROM {table} WHERE report_id = ?", (report_id,))'''
+tests = ["tests/test_store_pdf.py"]
+note = "removing a report deletes the candidates and quarantine of the same report_id under other companies"
+
+[[mutation]]
+task = "p6-3"
+file = "src/valor/store.py"
+old = '''            for table in ("pdf_candidate", "pdf_quarantine"):'''
+new = '''            for table in ("pdf_candidate",):'''
+tests = ["tests/test_store_pdf.py"]
+note = "removing a report leaves its quarantine rows behind"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''            if (o.active and o.key_kind == "label" and o.company_id == company_id'''
+new = '''            if (o.key_kind == "label" and o.company_id == company_id'''
+tests = ["tests/test_pdf_labels.py"]
+note = "a removed override still maps"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''                if (e.label == wanted and e.language == language and e.company == owner'''
+new = '''                if (e.label == wanted and e.language == language and e.company is not None'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the table of another company applies to this one"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''                and o.covers(period_end) and normalise(o.key) == wanted)]'''
+new = '''                and o.covers(period_end) and normalise(o.key) == wanted
+                    or o.company_id != company_id)]'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an override of another company maps"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''        return ((self.from_period is None or self.from_period <= period_end)
+                and (self.to_period is None or period_end <= self.to_period))'''
+new = '''        return True'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an entry's from/to range is ignored"
+
+[[mutation]]
+task = "p6-6"
+file = "src/valor/pdf/labels.py"
+old = '''        if len({(o.line_item, o.sign) for o in hits}) > 1:'''
+new = '''        if len({o.line_item for o in hits}) > 1:'''
+tests = ["tests/test_pdf_labels.py"]
+note = "two overrides differing only in sign are not a conflict"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                    elif report["source"] == "download" and report["url"]:'''
+new = '''                    elif report["url"]:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a manual entry that has a url is downloaded instead of skipped"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                        status = 1
+                        continue
+                    extract'''
+new = '''                        return 1
+                    extract'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a refused entry stops the rebuild of the entries after it"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''                    extract = trim(original, [item["pdf_page"] for item in report["pages_kept"]])'''
+new = '''                    extract = trim(original, sorted(item["pdf_page"] for item in report["pages_kept"]))'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a rebuild puts the pages in sorted order, not in the order recorded"
+
+[[mutation]]
+task = "p6-2"
+file = "tools/fetch_pdfs.py"
+old = '''    for name, key in sorted(set(given) - used):'''
+new = '''    for name, key in []:'''
+tests = ["tests/test_fetch_pdfs.py"]
+note = "a --file key that matches no entry is ignored silently"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''f.value is not None and f.value != 0'''
+new = '''f.value is not None'''
+tests = ["tests/test_discontinued.py"]
+note = "a zero discontinued line warns"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''f.value is not None and f.value != 0'''
+new = '''(f.value is None or f.value != 0)'''
+tests = ["tests/test_discontinued.py"]
+note = "a year without a value is taken as a discontinued year"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/analysis.py"
+old = '''f for f in facts if f.fiscal_year in stored)'''
+new = '''f for f in facts if f.fiscal_year in shown)'''
+tests = ["tests/test_discontinued.py"]
+note = "the warning covers only the years shown"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/discontinued.py"
+old = '''    return dict(sorted(found.items()))'''
+new = '''    return found'''
+tests = ["tests/test_discontinued.py"]
+note = "the years come in the order of the facts"
+
+[[mutation]]
+task = "p6-13"
+file = "src/valor/cli.py"
+old = '''if y in years}}'''
+new = '''}}'''
+tests = ["tests/test_identity_table.py"]
+note = "the Ficha lists discontinued years outside the ones it shows"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    centre = (word.y0 + word.y1) / 2 - (other.y0 + other.y1) / 2'''
+new = '''    centre = word.y0 - other.y0'''
+tests = ["tests/test_pdf_text.py"]
+note = "a row is grouped by the top edge instead of the vertical centre"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    return found.pop() if len(found) == 1 else None'''
+new = '''    return min(found) if found else None'''
+tests = ["tests/test_pdf_text.py"]
+note = "a page with two candidate numbers gives one of them instead of unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''JOIN_GAP_EM = 0.45  # a space'''
+new = '''JOIN_GAP_EM = 0  # a space'''
+tests = ["tests/test_pdf_text.py"]
+note = "words split by a space of thousands are never joined"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for r in rows), Decimal(0))
+    if abs(gap) <= tolerance:'''
+new = '''    tolerance = sum((2 * r.unit for r in rows), Decimal(0))
+    if abs(gap) <= tolerance:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance of a table is two units per summed line"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for r in rows), Decimal(0))
+    if abs(gap) <= tolerance:'''
+new = '''    tolerance = sum((__import__("valor.numbers", fromlist=["unit_of"]).unit_of(r.value) for r in rows),
+                    Decimal(0))
+    if abs(gap) <= tolerance:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance is guessed from the trailing zeros (numbers.unit_of) instead of the printed unit"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for _, r in used), Decimal(0))'''
+new = '''    tolerance = sum((2 * r.unit for _, r in used), Decimal(0))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance of an identity is two units per summed line"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''            acc.not_checked(identity.id)
+        return'''
+new = '''            acc.not_checked(identity.id)
+            acc.cover(identity.id, required)
+        return'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an identity with a missing term covers the lines it did read"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        acc.fail("table_shape", rows, "table_shape",'''
+new = '''        acc.cover(f"table:{name}", rows) or acc.fail("table_shape", [], "table_shape",'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a table without a total, or with two, passes instead of being a candidate error"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    else:  # it only warns: the line keeps whatever cover another check gives it'''
+new = '''    else:  # it only warns: the line keeps whatever cover another check gives it
+        acc.fail(spec.id, [paid, dps], "identity", "dividends")'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a failing dividend cross-check fails dividends_paid instead of only flagging"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''bool(layouts.get(report, False))'''
+new = '''False'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the cash identity ignores the layout the report declares and always uses the form of the spec"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        for identity in integrity.identities(shape):'''
+new = '''        other = Mapping("", "", {"net_change_cash_includes_fx": not layouts.get(report, False)}, {})
+        for identity in integrity.identities(shape) + integrity.identities(other):'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the cash identity passes when either form closes, not only the one the report declares"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if (report, name) in unmapped_tables:'''
+new = '''        if False and (report, name) in unmapped_tables:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a table with a row that maps to no line counts as a table that sums"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return -abs(r.value) if negative else abs(r.value)'''
+new = '''    return r.value'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a table adds the plan's signed value instead of the printed one"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if r.candidate.derived:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a derived reading counts in a sum"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''eps.unit * HALF)'''
+new = '''Decimal(0))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the EPS tolerance ignores half the last printed digit"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if want is not None and r.value != 0 and (r.value > 0) != (want > 0):'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the sign check is skipped"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for _, r in used), Decimal(0))'''
+new = '''    tolerance = sum((__import__("valor.numbers", fromlist=["unit_of"]).unit_of(r.value) for _, r in used),
+                    Decimal(0))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the tolerance of an identity is guessed from the trailing zeros (numbers.unit_of)"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    tolerance = sum((r.unit for _, r in used), Decimal(0))'''
+new = '''    tolerance = sum((r.unit for _, r in used), Decimal(0)) + len(assumed) * Decimal(10**6)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an optional line assumed absent adds a unit of tolerance"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return min(rows, key=lambda r: r.unit)'''
+new = '''    return rows[0]'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a line read twice takes the unit of the first reading, not the finest"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''("(", "-", "−")'''
+new = '''("(", "-")'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a printed U+2212 minus is not a negative"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        acc.cover(spec.id, [paid, dps])'''
+new = '''        acc.cover(spec.id, [paid, dps, shares])'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the dividend cross-check covers the shares"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    dps = _single(previous_year.get(spec.per_share, []))'''
+new = '''    dps = _single(group.get(spec.per_share, []))'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the dividend cross-check uses the DPS of the current year"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if (line, total.period_end) in official:
+        gap = total.value - official[line, total.period_end]'''
+new = '''    if any(k[0] == line for k in official):
+        gap = total.value - next(v for k, v in official.items() if k[0] == line)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an official figure of another year is the one a note ties to"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if identity.fallback_for and identity.fallback_for not in group:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the balance sheet without a total of liabilities and equity is not checked on its parts"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''            if gap <= close:'''
+new = '''            if True:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the EPS covers profit and shares by the half digit as well"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''            if not _agree(rows):  # the report says two things about one line'''
+new = '''            if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "two readings of one line that disagree are not a failure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if any(r.key in self.bad_sign for r in readings):
+            return
+'''
+new = ''''''
+tests = ["tests/test_pdf_identities.py"]
+note = "a check that holds a wrongly signed reading covers it"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if not rows or not _agree(rows):'''
+new = '''    if not rows:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "two readings of one line that do not agree still give one figure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(a.value == b.value for i, a in enumerate(rows) for b in rows[i + 1:])'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings of one line agree only when they are equal"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(abs(a.value - b.value) <= 10 * max(a.unit, b.unit)
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings of one line agree within ten units of the coarser"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = ''' or any(r.key in acc.bad_sign for r in rows):'''
+new = ''':'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an EPS check with a wrongly signed reading still covers the EPS"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/data/pdf_checks.toml"
+old = '''[[sign]]
+line = "income_tax"
+stored = "positive"
+'''
+new = ''''''
+tests = ["tests/test_pdf_identities.py"]
+note = "a tax credit is no longer a sign failure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/data/pdf_checks.toml"
+old = '''[[sign]]
+line = "st_borrowings_total"
+stored = "positive"
+'''
+new = ''''''
+tests = ["tests/test_pdf_identities.py"]
+note = "borrowings stored negative are no longer a sign failure"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit)
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings agree within a whole unit of the coarser, not half"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    return all(abs(a.value - b.value) <= max(a.unit, b.unit) * HALF
+               for i, a in enumerate(rows) for b in rows[i + 1:])'''
+new = '''    return all(abs(a.value - rows[0].value) <= max(a.unit, rows[0].unit) * HALF for a in rows)'''
+tests = ["tests/test_pdf_identities.py"]
+note = "readings are compared with the first one only, not every two"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        acc.fail(identity.id, every, "identity",'''
+new = '''        acc.fail(identity.id, rows, "identity",'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a failing identity fails only the reading it took"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''value <= 0 or value > MAX_RELATIVE:'''
+new = '''value <= 0:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "the relative gap of a cross-check has no upper bound"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    except tomllib.TOMLDecodeError as exc:'''
+new = '''    except ZeroDivisionError as exc:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a malformed checks file is not a coded error"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if not isinstance(each, str) or not each.strip():'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a check id that is not a text is accepted"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''        if each in taken or each.startswith(_RESERVED):'''
+new = '''        if each.startswith(_RESERVED):'''
+tests = ["tests/test_pdf_identities.py"]
+note = "a check id equal to an identity id is accepted"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if len(set(ids)) != len(ids):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_identities.py"]
+note = "two cross-checks may share an id"
+
+[[mutation]]
+task = "p6-8"
+file = "src/valor/pdf/identities.py"
+old = '''    if not isinstance(data["tie"], list) or not data["tie"]:'''
+new = '''    if not isinstance(data["tie"], list):'''
+tests = ["tests/test_pdf_identities.py"]
+note = "an empty tie list is accepted"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''            if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT and nearest:'''
+new = '''            if True:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column is not checked: a figure of any column of the row passes"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if is_label(own):
+            found.append(i)'''
+new = '''        if True:
+            found.append(i)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the row is not checked: every row of the page is searched for the value"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if marker == "single":
+            return refuse(f"page {page}'''
+new = '''        if False:
+            return refuse(f"page {page}'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the heading inheritance skips a parent marker on a page between the statement and the cited one"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if not text.has_text_layer(pdf, candidate.page):
+        return refuse("no_text_layer")
+'''
+new = '''    if False:
+        return refuse("no_text_layer")
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer is not refused for it"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    return text.figures(row, decimal=header.decimal, thousands=header.thousands)'''
+new = '''    return [text.Figure(w.text, w.x0, w.x1) for w in row.words]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "words split by a space of thousands are not joined before the comparison"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    heading = _fold(" ".join(row.text for row in rows[:HEADING_ROWS]))'''
+new = '''    heading = _fold(" ".join(row.text for row in rows))'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the whole page, not its first rows, is the heading searched for markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(found) < 2:
+            between.append(row)
+            continue
+        years = '''
+new = '''        found = found[:2]
+        if len(found) < 2:
+            between.append(row)
+            continue
+        years = '''
+tests = ["tests/test_pdf_check0.py"]
+note = "a heading with more than two accepted years takes its first two (a quarter beside a half-year)"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        return value == want or normalise_for_match(NOTE_REF.sub("", value)) == want'''
+new = '''        return value.startswith(want)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row whose label only starts with the cited label is taken for that label"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''          "non-consolidated", "non consolidated", "not consolidated", "unconsolidated",
+'''
+new = ''''''
+tests = ["tests/test_pdf_check0.py"]
+note = "the English negations of consolidated are no longer parent-only markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''consolidated = ["consolidated", "group income statement", "group balance sheet", "group statement of",'''
+new = '''consolidated = ["consolidated", "group", "group income statement", "group balance sheet", "group statement of",'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a bare group counts as a consolidated marker"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a label on two rows with different figures in the cited column is not ambiguous"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''            if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT and nearest:'''
+new = '''            if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a figure within the tolerance of the cited column is in it even when the other column is nearer"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if marker == "no_layer":'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a page with no text layer between the statement and the cited page does not stop the inheritance"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if own == "no_layer":'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a cited page with no text layer is refused as not consolidated, not as having no layer"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    while words and tail(words[-1]):'''
+new = '''    while words and figures and words[-1].x0 >= figures[0].x0:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a row label is cut at its first figure again, so a longer label passes as the cited one"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/data/pdf_markers.toml"
+old = '''          "company balance sheet", "company statement of", "company financial statements",
+          "company income statement",
+'''
+new = ''''''
+tests = ["tests/test_pdf_check0.py"]
+note = "the UK company-only title phrases are no longer parent markers"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        found = [(year, word) for word in row.words for year in _years(word.text)]'''
+new = '''        found = [(year, word) for word in row.words for year in _years(word.text)
+                 if year in current | comparative]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "only the accepted years count in a heading: a third year goes unseen"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    if unknown is not None:  # another row of the label has columns that cannot be read'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a repeated label with a row of unreadable columns passes on the other row"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''    return re.sub(r"\s+", " ", HYPHENS.sub(" ", plain)).strip()'''
+new = '''    return re.sub(r"\s+", " ", plain).strip()'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a hyphen or a dash inside a negation is not a space"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a heading whose two years are one year or one word is read as a heading"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_LEFT_PT = 24
+COLUMN_RIGHT_PT = 36
+'''
+new = '''COLUMN_LEFT_PT = 200
+COLUMN_RIGHT_PT = 200
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column tolerance is far wider than a column"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_LEFT_PT = 24
+COLUMN_RIGHT_PT = 36
+'''
+new = '''COLUMN_LEFT_PT = 10
+COLUMN_RIGHT_PT = 10
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the column tolerance is narrower than the figures' own misalignment"
+
+[[mutation]]
+task = "p6-7"
+file = "src/valor/pdf/checks.py"
+old = '''            nearest = all(abs(offset) < abs(figure.x1 - x) for x in others)'''
+new = '''            nearest = all(abs(offset) <= abs(figure.x1 - x) for x in others)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "a figure halfway between two columns is taken for the cited one"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if shared[(gap, text)] > 0:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_text.py"]
+note = "an integer the running title shares with another page (its year) is a page number candidate"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if len(left) != 1 or left[0] not in (0, len(edge.tokens) - 1):'''
+new = '''    if not left or left[0] not in (0, len(edge.tokens) - 1):'''
+tests = ["tests/test_pdf_text.py"]
+note = "a running title with two integers left over gives the first instead of unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        else:
+            number = _title_number(edge, index)'''
+new = '''        elif not found:
+            number = _title_number(edge, index)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a running title that disagrees with a lone number is ignored instead of making the page unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if right == left + 1:'''
+new = '''        if right > left:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a spread whose right number is not the left plus one is read as a pair"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if len(theirs) == 1 and theirs[0] in (0, len(other.tokens) - 1):'''
+new = '''        if True:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a row of the same words with many integers confirms a title (a dated table row)"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''MIN_TITLE_WORDS = 3  # a running'''
+new = '''MIN_TITLE_WORDS = 0  # a running'''
+tests = ["tests/test_pdf_text.py"]
+note = "a two-word row ending in an integer on two pages is a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        box = pymupdf.Rect(w[:4]) * matrix'''
+new = '''        box = pymupdf.Rect(w[:4])'''
+tests = ["tests/test_pdf_text.py"]
+note = "words of a rotated page are read in the unrotated sheet"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    found = {n for n in found if not MIN_YEAR <= n <= MAX_YEAR}'''
+new = '''    found = set(found)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a lone year is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''                or abs(other.row.y0 - edge.row.y0) > TITLE_HEIGHT_TOLERANCE):'''
+new = '''                or False):'''
+tests = ["tests/test_pdf_text.py"]
+note = "a row of the same words at another height confirms a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''EDGE_ROWS = 3  #'''
+new = '''EDGE_ROWS = 2  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "only the first and last two rows hold the page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''EDGE_ROWS = 3  #'''
+new = '''EDGE_ROWS = 4  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "the first and last four rows hold the page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if len(remainders) != 1:
+        return None
+    (left,) = remainders'''
+new = '''    if not remainders:
+        return None
+    left = min(remainders)'''
+tests = ["tests/test_pdf_text.py"]
+note = "two other pages that leave different numbers are not unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            key.append(token.casefold())'''
+new = '''            key.append(token)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a running title in another case is another title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''                middle = page.rect.width / 2'''
+new = '''                middle = page.rect.width / 3'''
+tests = ["tests/test_pdf_text.py"]
+note = "a spread is split at a third of its width"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    for negative in ("parentheses", "minus"):'''
+new = '''    for negative in ("parentheses",):'''
+tests = ["tests/test_pdf_text.py"]
+note = "a figure with a minus sign and a space of thousands is not read when joined"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''LONE_NUMBER = re.compile(r"\d{1,4}")'''
+new = '''LONE_NUMBER = re.compile(r"\d{1,5}")'''
+tests = ["tests/test_pdf_text.py"]
+note = "a lone number of five digits is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            return (left, right) if single is None else ()'''
+new = '''            return (left, right)'''
+tests = ["tests/test_pdf_text.py"]
+note = "a pair of halves is read although the whole sheet reads one number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            if gap < 0 or gap >= JOIN_GAP_EM * row.height:'''
+new = '''            if gap >= JOIN_GAP_EM * row.height:'''
+tests = ["tests/test_pdf_text.py"]
+note = "two overlapping words are joined into one number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if words and word.text == words[-1].text and word.x0 < words[-1].x1:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a word printed twice (fake bold) is two words"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        raise TextError("pdf_unreadable", f"cannot open {pdf}: {exc}") from None
+    return _numbers'''
+new = '''        raise TextError("page_out_of_range", f"cannot open {pdf}: {exc}") from None
+    return _numbers'''
+tests = ["tests/test_pdf_text.py"]
+note = "a missing file raises OSError instead of pdf_unreadable"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''(line["bbox"], abs(dx * matrix.b + dy * matrix.d) < SIDEWAYS)'''
+new = '''(line["bbox"], True)'''
+tests = ["tests/test_pdf_text.py"]
+note = "sideways text is read as upright text"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if not edge.row.upright:  # sideways text: a column of a table turned on its side
+            continue
+'''
+new = ''''''
+tests = ["tests/test_pdf_text.py"]
+note = "a row of sideways words is a page number candidate"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if len(edge.key) < MIN_TITLE_WORDS or not edge.ints or not edge.margin:'''
+new = '''    if len(edge.key) < MIN_TITLE_WORDS or not edge.ints:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a row in the middle of the page is a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if (other.page == edge.page or not other.margin
+'''
+new = '''        if (other.page == edge.page
+'''
+tests = ["tests/test_pdf_text.py"]
+note = "a matching row in the middle of the other page confirms a running title"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    return tuple(e for e in edges if e.margin) if margin_only else edges'''
+new = '''    return edges'''
+tests = ["tests/test_pdf_text.py"]
+note = "a pair of numbers in the middle of a spread is a pair of pages"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''TITLE_HEIGHT_TOLERANCE = 2.0  #'''
+new = '''TITLE_HEIGHT_TOLERANCE = 12.0  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "a title row 2.1 pt higher on the other page still confirms"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''TITLE_HEIGHT_TOLERANCE = 2.0  #'''
+new = '''TITLE_HEIGHT_TOLERANCE = 0.0  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "a title row 1.9 pt higher on the other page no longer confirms"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''MIN_YEAR, MAX_YEAR = 1900, 2100  #'''
+new = '''MIN_YEAR, MAX_YEAR = 1901, 2100  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "1900 is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''MIN_YEAR, MAX_YEAR = 1900, 2100  #'''
+new = '''MIN_YEAR, MAX_YEAR = 1900, 2099  #'''
+tests = ["tests/test_pdf_text.py"]
+note = "2100 is a page number"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''            if gap < 0 or gap >= JOIN_GAP_EM * row.height:'''
+new = '''            if gap < -3 or gap >= JOIN_GAP_EM * row.height:'''
+tests = ["tests/test_pdf_text.py"]
+note = "an overlap of up to 3 pt still joins two words"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        if right == left + 1:'''
+new = '''        if abs(right - left) == 1:'''
+tests = ["tests/test_pdf_text.py"]
+note = "a pair in reverse order is a pair"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''        return (single,) if single else ()
+    return (single,)'''
+new = '''        return ()
+    return (single,)'''
+tests = ["tests/test_pdf_text.py"]
+note = "two halves that print the same number give unknown"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''@lru_cache(maxsize=8)
+def _numbers'''
+new = '''def _numbers'''
+tests = ["tests/test_pdf_text.py"]
+note = "the printed numbers are computed again for every page"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''page.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)'''
+new = '''page.get_text("dict")'''
+tests = ["tests/test_pdf_text.py"]
+note = "the lines are read with the dict's own flags, so a logo shifts the block numbers"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    if line is None:
+        return False'''
+new = '''    if line is None:
+        return True'''
+tests = ["tests/test_pdf_text.py"]
+note = "a word whose line is not found is upright"
+
+[[mutation]]
+task = "p6-5"
+file = "src/valor/pdf/text.py"
+old = '''    return upright and inside'''
+new = '''    return upright'''
+tests = ["tests/test_pdf_text.py"]
+note = "a word is not checked to lie in the box of its line"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if cited and balances(pair.second):'''
+new = '''    if cited:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a mismatch with a cited page passes without the restated statement adding up"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''"flag": Flag.RESTATED,
+                                         "used": "second",'''
+new = '''"flag": Flag.RESTATED,
+                                         "used": "first",'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the restatement uses the figure of the old report"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''        if later_report.currency_change_page is not None:'''
+new = '''        if True:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a change of currency passes without the cited page"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''outcomes.setdefault((line, end, a.months), []).append(("own", verdict))'''
+new = '''outcomes.setdefault((line, end, 12), []).append(("own", verdict))'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the half-year and the year of one close share a key"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''cited = all(r.candidate.restatement_page is not None for r in second)'''
+new = '''cited = any(r.candidate.restatement_page is not None for r in second)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement is cited when any of its readings cites it, not all"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if not (_agree(first) and _agree(second)):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "two readings of one line that disagree do not stop the pair"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''if a.kind == "interim" and second:'''
+new = '''if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "an interim pair that matches does not vouch for the newer report"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''(a.kind == "interim") == (b.kind == "interim")'''
+new = '''True'''
+tests = ["tests/test_pdf_check24.py"]
+note = "an interim is paired with a report of another kind"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''SCALE_BAND = Decimal("0.4")'''
+new = '''SCALE_BAND = Decimal("0.5")'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the band of a scale error is 50 % wide"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''YEAR_GAP_DAYS = 10 '''
+new = '''YEAR_GAP_DAYS = 0 '''
+tests = ["tests/test_pdf_check24.py"]
+note = "a year is the next one only on the same day"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''if earlier_months != months or abs('''
+new = '''if abs('''
+tests = ["tests/test_pdf_check24.py"]
+note = "periods of different lengths are compared"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''(not coverage.failed and not coverage.not_checked, own,'''
+new = '''(not coverage.failed, own,'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement passes although check 1 could not run a check on the restated statement"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(currencies) > 1:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a change of currency passes check 2"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/identities.py"
+old = '''abs(a.value - b.value) <= max(a.unit, b.unit) * HALF'''
+new = '''abs(a.value - b.value) <= max(a.unit, b.unit)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the tolerance between two readings is a whole unit instead of half"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''    ratio = abs(after.value / before.value)
+'''
+new = '''    if later_report.scale_note_page is not None:
+        return True, None
+    ratio = abs(after.value / before.value)
+'''
+tests = ["tests/test_pdf_check24.py"]
+note = "the scale note excuses a jump again"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''            if compared[k]:
+                out[k] = Verdict(True, "4", None, {"compared": compared[k]})
+'''
+new = '''            if True:
+                out[k] = Verdict(True, "4", None, {"compared": compared[k]})
+'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a period with nothing compared passes check 4"
+
+[[mutation]]
+task = "p6-9"
+file = "src/valor/pdf/checks.py"
+old = '''return all(checked[_finest(rows).candidate.id].ok for rows in statement.values())'''
+new = '''return checked[_finest(statement[figure.line_item]).candidate.id].ok'''
+tests = ["tests/test_pdf_check24.py"]
+note = "a restatement is accepted when only the cited figure is covered, not its whole statement"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        raise CliError(exc.code, f"{exc}; stop here: do not try another way to the PDF, ask Josemi for the "
+                                 "file and import the one he gives you") from exc'''
+new = '''        raise CliError(exc.code, f"{exc}") from exc'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "pdf-fetch gives pdf_refused without the instruction to ask Josemi for the file"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''                png = pdf_text.rasterise(pdf, page)'''
+new = '''                png = pdf_text.rasterise(pdf, page, 110)'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "pdf-rasterise uses the DPI of pdf-pages (110)"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''    if out.exists() and (not out.is_dir() or any(out.iterdir())):'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "pdf-rasterise writes into a folder that has files"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        write_json(written[-1], record)'''
+new = '''        write_json(written[-1], {k: v for k, v in record.items() if k != "pdf_sha256"})'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the rasterised.json of the folder loses the sha256"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        write_json(path, {**record, "pages": sorted({*known, *record["pages"]})})'''
+new = '''        write_json(path, record)'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the store record replaces the pages instead of adding to them"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        if not exc.final:  # a 404, a timeout, a bad address: said as it is
+            raise'''
+new = '''        if False:
+            raise'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the stop-and-ask-Josemi suffix is shown for every pdf_refused, final or not"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''    if isinstance(exc, (pdf_text.TextError, pdf_fetch.PdfFetchError)):
+        return exc.code
+'''
+new = ''''''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "error_code ignores the code a TextError or a PdfFetchError carries"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''        for f in written:
+            f.unlink(missing_ok=True)'''
+new = '''        for f in []:
+            f.unlink(missing_ok=True)'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "a page that fails to draw leaves the PNGs already written"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''if type(p) is int and 1 <= p <= count]'''
+new = '''if type(p) is int]'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "the store record keeps pages outside the PDF"
+
+[[mutation]]
+task = "p6-14"
+file = "src/valor/cli.py"
+old = '''    layer = bool(found) and all(pdf_text.has_text_layer(pdf, p) for p in found)'''
+new = '''    layer = any(pdf_text.has_text_layer(pdf, p) for p in range(1, pdf_text.page_count(pdf) + 1))'''
+tests = ["tests/test_pdf_cli_pages.py"]
+note = "text_layer is true if any page of the PDF has one, not every located page"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        status, check2 = Status.PDF_SINGLE, _no_check_2(g, v2)'''
+new = '''        status, check2 = Status.PDF_CHECKED, _no_check_2(g, v2)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a year with no report N+1 (pdf_single) is promoted to pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if mode is not None:
+            return mode
+'''
+new = '''        if mode is not None:
+            return "design" if mode == "not_applicable" else mode
+'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a Swiss company gets pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        return "other_layout" if result == "fail" else "not_compared"'''
+new = '''        return "other_layout" if result == "fail" else "design"'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a line check 3 did not compare comes out pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                if g.line == line and not g.failed and (len(shape) != 1 or g.layout() & shape):'''
+new = '''                if g.line == line and not g.failed and g.year == overlap_year:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a failure of check 3 leaves the other PDF years of the layout untouched"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    if any(r.report.header.carve_out for r in g.reads):'''
+new = '''    if False and any(r.report.header.carve_out for r in g.reads):'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a carve-out year loses its Flag.CARVE_OUT"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if g.failed:
+            facts.append(_unverified(company, g, chart))'''
+new = '''        if g.failed and g.failed[0] != "text_lookup":
+            facts.append(_unverified(company, g, chart))'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a candidate in quarantine (check 0) still gives a value"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if identities._agree([r.reading for r in rows]):'''
+new = '''        if True:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "two readings of one report that disagree are taken as one figure (the last one wins)"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''            why = f"no line for the label {cand.label!r} ({header.language})"'''
+new = '''            mapped = Mapped("other_operating", 1, "generic")'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "an unmapped label is stored as a fact"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    for f in [*derive(annual, elsewhere=interim), *derive(interim, elsewhere=annual)]:'''
+new = '''    for f in [*annual, *interim]:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble does not derive in the PDF years"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                f = replace(f, detail={**f.detail, **extra})'''
+new = '''                f = replace(f, detail={**f.detail, **extra}, status=Status.PDF_CHECKED
+                            if f.status == Status.PDF_CHECKED_PARTIAL else f.status)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the figure derived from a pdf_checked_partial input comes out pdf_checked"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''            status, esef, check2, is_check3 = Status.PDF_CHECKED, "direct", "esef_comparative", True'''
+new = '''            status, esef, check2, is_check3 = Status.PDF_SINGLE, None, "esef_comparative", True'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the last pre-ESEF year without a PDF of N+1 stays pdf_single"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        r.stored = replace(r.reading, value=value, unit=max(r.reading.unit, effect.unit))'''
+new = '''        r.stored = r.reading'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble stores the net change before the exchange-rate effect without converting it"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                    g.failed = ("esef_overlap", why)'''
+new = '''                    g.failed = ("esef_overlap", why) if g.year != overlap_year else ("comparative", why)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a mismatch with the first ESEF comparative is booked as a check 2 discrepancy (restated/comparative), not esef_overlap"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    if len({r.report.rid for r in live}) < 2 or identities._agree([r.stored for r in live]):'''
+new = '''    if True:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "two reports of one period that disagree are not compared with each other (the newest wins)"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                r.twin = any(o is not r and _elsewhere(o, r) for o in rows)'''
+new = '''                r.twin = any(o is not r for o in rows)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the same cell read twice counts as a twin that cross-checks it"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if g.chosen.conversion.get("not_converted"):
+            return "not_compared"'''
+new = '''        if False:
+            return "not_compared"'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a net change not converted to the mapping's form is vouched like any other figure"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if failed is not None and not g.failed:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a net change converted with an exchange-rate effect that failed does not fail with it"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        if f.detail.get("derived") and where in unmapped:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a derived line is made although its statement and period hold a row with no line"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''        return ("balance", g.line, c.period_end)'''
+new = '''        return ("balance", g.interim, g.line, c.period_end)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "an interim's comparative balance is no longer compared with the annual balance of the same date"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''                outcome[g.line] = ("fail", why)'''
+new = '''                outcome.setdefault(g.line, ("fail", why))'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a net change refused through its exchange-rate effect leaves its check-3 outcome at pass"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''            rows = [r for r in rows if r.report.rid != v2.detail.get("original_report")]'''
+new = '''            rows = list(rows)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the original report of an accepted restatement is not set aside when the reports must agree"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        result = reassemble(ctx, company.company_id, store.pdf_reports(company.company_id))'''
+new = '''        result = reassemble(ctx, company.company_id, [row])'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a new report is assembled alone: report N is never compared with it, so nothing is upgraded"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''                            after_store=_pdf_after_fetch(ctx))'''
+new = '''                            after_store=None)'''
+tests = ["tests/test_pdf_cli.py"]
+note = "an ESEF fetch leaves the PDF years as they were assembled against the ESEF figures of before"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''    if digest != header.sha256:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a PDF that is not the file the candidates were read from is imported"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        if pages.printed_page not in numbers:'''
+new = '''        if pages.printed_page not in numbers and not numbers:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a statement whose PDF page prints another page number is read as if it were on it"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''                               [*facts, *interim, *pdf_facts])'''
+new = '''                               [*facts, *interim])'''
+tests = ["tests/test_pdf_cli.py"]
+note = "gaps counts the label overrides of an ESEF company over its ESEF figures only: an applied one says no_effect"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''        if any(made.get(k) != v for k, v in running.items()):'''
+new = '''        if any(made.get(k) != v for k, v in running.items() if k != "labels_version"):'''
+tests = ["tests/test_pdf_cli.py"]
+note = "PDF figures assembled by an older label table are analysed as if they were current"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        out.append(replace(f, document=", ".join(sorted(reports))) if reports else f)'''
+new = '''        out.append(f)'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a refused derived figure sharing a fact_key does not name the reports its period was read in"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''            if not pdf_text.has_text_layer(pdf, pages.pdf_page):
+                out[name] = ('''
+new = '''            if not pdf_text.has_text_layer(pdf, pages.pdf_page):
+                continue
+                out[name] = ('''
+tests = ["tests/test_pdf_cli.py"]
+note = "a statement page with no text layer is left unverified and its candidates are read"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/cli.py"
+old = '''    _no_pdf_company(ctx, gleif, lei, isin)
+    fetcher = _open_fetcher(ctx)'''
+new = '''    fetcher = _open_fetcher(ctx)'''
+tests = ["tests/test_pdf_cli.py"]
+note = "an ESEF fetch stores a second company beside the PDF-only company of the same issuer"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''    url = f"pdf:{digest}"  # the primary key'''
+new = '''    url = header.url or f"pdf:{digest}"  # the primary key'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a report whose address another year reuses rewrites that year's document"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''    out = [replace(f, document=f"refused:{'interim' if Flag.INTERIM in f.flags else 'annual'}")
+           if i in moved and again[_store_key(f)] > 1 else f for i, f in enumerate(out)]
+    last = Counter(_store_key(f) for f in out)
+    if any(n > 1 for n in last.values()):
+        twice = sorted(k for k, n in last.items() if n > 1)
+        raise ValueError(f"the assembly gave two figures on one fact_key: {twice}")
+    return out, []'''
+new = '''    return [f for f in out if again[_store_key(f)] == 1], []'''
+tests = ["tests/test_pdf_cli.py"]
+note = "two refused figures that still share a fact_key are left out, and read as an assumed zero"
+
+[[mutation]]
+task = "p6-15"
+file = "src/valor/pdf/importer.py"
+old = '''        if sha256_file(copy) != row.report_id:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "a stored copy that is not the report its candidates were read from is assembled"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''NOTE_ONLY_FROM_PDF: bool = True'''
+new = '''NOTE_ONLY_FROM_PDF: bool = False'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "note_only gaps are no longer filled from the PDF"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''note_only = gap and f.reason == NOTE_ONLY and year in own'''
+new = '''note_only = gap and year in own'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a not_tagged gap of an own year is filled from the PDF"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''if (months := _short(facts)) is not None:'''
+new = '''if False:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a short period PDF year enters the series"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''        elif {f.currency for f in valued if f.currency} - {own_currency}:'''
+new = '''        elif False:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a PDF year in another currency is taken whole"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''            held.setdefault((f.line_item, _months(f)), []).append(_days(f.period_end))'''
+new = '''            pass'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a PDF interim figure sits beside the primary's of the same line and period"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/marks.py"
+old = '''Status.PDF_CHECKED_PARTIAL: "P½"'''
+new = '''Status.PDF_CHECKED_PARTIAL: "P"'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a partly checked PDF figure is marked as a fully checked one"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/integrity.py"
+old = '''Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL,
+          Status.PDF_SINGLE)'''
+new = '''Status.PDF_CHECKED,
+          Status.PDF_SINGLE)'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a partly checked PDF figure no longer feeds the identities"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/latest.py"
+old = '''    if not pdf and a.concept != b.concept:'''
+new = '''    if a.concept != b.concept:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a PDF piece is refused in a last-twelve-months figure for having no concept"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/latest.py"
+old = '''        notes.append(MIXED_SOURCES)'''
+new = '''        pass'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a last-twelve-months figure of two sources does not say so"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/integrity.py"
+old = '''            and not (fact.detail or {}).get("not_converted"))'''
+new = '''            and True)'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a net change printed before an unread FX effect fails the cash identity"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/report.py"
+old = '''    if (cell.get("detail") or {}).get("not_converted"):  # a PDF net change the engine could not convert'''
+new = '''    if False:  # a PDF net change the engine could not convert'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "an unconverted net change of cash is shown without its footnote"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/cli.py"
+old = '''    if _source_of(company) == Source.PDF and not interim:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_merge.py", "tests/test_marks.py", "tests/test_latest.py", "tests/test_integrity.py", "tests/test_report_cli.py"]
+note = "a short period year of a company only in PDF reaches the analysis"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''              and chart.line(mapped.line).statement != STATEMENT_OF[cand.statement]'''
+new = '''              and False'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a PDF row of one statement may give a line of another (no equality guard)"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''              and (cand.statement, mapped.line) not in CROSSINGS):'''
+new = '''              and (cand.statement, mapped.line) not in ()):'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the allowlisted crossings are refused as well"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/integrity.py"
+old = '''        elif ids and f.status in PDF_FIGURE and f.value is not None:'''
+new = '''        elif False:'''
+tests = ["tests/test_integrity.py", "tests/test_latest.py"]
+note = "a PDF figure of a statement that fails an identity stays checked"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''        [own_currency] = year_currency'''
+new = '''        pass'''
+tests = ["tests/test_pdf_merge.py"]
+note = "a PDF figure is matched to the company's currency, not to the primary's of its year"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''                  for line in chart.lines if line.statement in statements and (line.id, year) not in have]'''
+new = '''                  for line in chart.lines if (line.id, year) not in have]'''
+tests = ["tests/test_pdf_merge.py"]
+note = "an unmapped row of one statement gaps the lines of every statement"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/calc.py"
+old = '''self._pdf_years.get(year, Status.OFFICIAL)'''
+new = '''Status.OFFICIAL'''
+tests = ["tests/test_pdf_merge.py"]
+note = "the assumed zero of a PDF year is an official zero"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+old = '''        abs((_days(f.period_end) - end).days) <= SAME_PERIOD_DAYS'''
+new = '''        abs((_days(f.period_end) - end).days) == 0'''
+tests = ["tests/test_pdf_merge.py"]
+note = "a PDF interim a day nearer than an own one shadows it"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''                                 "income statement's",'''
+new = '''                                 "income statement's",
+    ("cash_flow", "pretax_profit"): "profit before tax opening a cash flow",'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the profit before tax of a cash flow (IFRS 5, with discontinued operations) crosses to the income statement's line"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/merge.py"
+# re-pointed in Task 18b: 5be3887 (Task 18a, fix round 1) rewrote the line into a guard clause
+old = '''        if row.get("line_item") is not None or row.get("report_id") in skip or body.get("year") is None:'''
+new = '''        if row.get("line_item") is not None or row.get("report_id") in skip or body.get("year") is None or row.get("check_failed") not in ("label_not_mapped", *UNKNOWN_STATEMENT):'''
+tests = ["tests/test_pdf_merge.py"]
+note = "a row refused before any line is known, other than an unmapped label, is not counted as unread"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''        elif cand.statement == "notes" and mapped.line not in NOTE_LINES:'''
+new = '''        elif False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a note row may give any line of the chart again (a profit before tax with discontinued operations)"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''        elif r.candidate.statement == "notes" and r.line in ties and not _tied(r):'''
+new = '''        elif False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a note da_total whose tie never ran stands (a note total wider by an unmapped impairment row)"
+
+[[mutation]]
+task = "p6-12"
+file = "src/valor/pdf/assemble.py"
+old = '''    return any(c in (f"tie:{r.line}", f"tie_official:{r.line}") for c in passed)'''
+new = '''    return False'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "a note da_total is refused even when its tie to the face or the official figure passed"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''Read only
+the PNG files that `valor pdf-rasterise` writes'''
+new = '''Read the PDF, not
+the PNG files that `valor pdf-rasterise` writes'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide tells Claude to read the PDF instead of the page images"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''
+    valor pdf-import <company> "<candidates file>"
+'''
+new = '''
+    VALOR_DATA_DIR=/tmp/x valor pdf-import <company> "<candidates file>"
+'''
+tests = ["tests/test_skill_pdf.py"]
+note = "a command of the guide has an assignment in front, which the permission rule of a headless session refuses (decision 0009)"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''one candidates file per report, never one per statement'''
+new = '''one candidates file per statement, never one per report'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide splits a report in a candidates file per statement, so an import replaces the earlier part"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''If the cash flow has no row for the effect
+of exchange rates, declare `true`'''
+new = '''If the cash flow has no row for the effect
+of exchange rates, say nothing'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide does not say that a cash flow with no row for the effect of exchange rates declares true"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''**How the cash flow states the net change** (`report.net_change_includes_fx`).'''
+new = '''**The cash flow** (`report.net_change_includes_fx`).'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide has no paragraph on how to declare net_change_includes_fx from the cash flow page"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''stop and
+ask Josemi for the file: it is final'''
+new = '''try again with
+another route and ask nobody: it is final'''
+tests = ["tests/test_skill_pdf.py"]
+note = "on pdf_refused the guide goes on instead of stopping to ask Josemi for the file"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''Never `derived: true`, never a row you computed'''
+new = '''A `derived: true` is welcome for a row you computed'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide asks for a derived row to make a total add up"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''omit that candidate. Never send it as zero.'''
+new = '''send it as zero.'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide sends a dash as zero"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `sign`: the figure has the opposite sign'''
+new = '''- `signs`: the figure has the opposite sign'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide does not name the quarantine code sign, which the plan's list lacks"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''Never use a heredoc, a `VAR=` in front'''
+new = '''Use a heredoc, a `VAR=` in front'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide allows a heredoc for the candidates file"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''can only come in by PDF import:'''
+new = '''can only come in by PDF import, a later plan:'''
+tests = ["tests/test_skill_pdf.py"]
+note = "step 1 of SKILL.md says again that PDF import is a later plan"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/SKILL.md"
+old = '''as `references/pdf.md` says: a label with no line'''
+new = '''as the engine says: a label with no line'''
+tests = ["tests/test_skill_pdf.py"]
+note = "step 3 of SKILL.md does not link the guide"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/contract.toml"
+old = '''"duplicate_disagrees", "sign", "identity", "table_shape", "scale"'''
+new = '''"duplicate_disagrees", "identity", "table_shape", "scale"'''
+tests = ["tests/test_skill_contract.py"]
+note = "the contract leaves the quarantine code sign out of the findings of pdf-import"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `label_override_conflict`: two overrides'''
+new = '''- `label_overrides`: two overrides'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops the quarantine code label_override_conflict"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''already includes the effect of exchange rates, declare `true`; if it comes
+before that effect, which appears in its own row, declare `false`.'''
+new = '''already includes the effect of exchange rates, declare `false`; if it comes
+before that effect, which appears in its own row, declare `true`.'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide swaps true and false in the declaration of net_change_includes_fx"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- A figure printed in cents or any hundredths (an EPS in cents) cannot be declared, as no scale says it:
+  omit it and say so in your note. Never convert it by hand: that would be a derived figure.
+'''
+new = ''''''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops its bullet on figures printed in cents"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `report.file` is the absolute path that'''
+new = '''- `report.file` is the path that'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide no longer says that report.file is an absolute path"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''- `candidates_shape`, `candidates_duplicate_id` and `candidates_year`:'''
+new = '''- `candidates_shape` and `candidates_year`:'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops candidates_duplicate_id from its list item"
+
+[[mutation]]
+task = "p6-16"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = '''A candidate whose own page is a scan (a continuation page, say) comes here with `no_text_layer` in
+  its `why`: the engine cannot check it, so leave it a gap and say «no lo sé». If the declared page of a whole
+  statement is the scan, it is quarantined as `page` instead (see that item).'''
+new = '''If the declared page of a whole statement is the scan, it is quarantined as `page` instead (see that
+  item).'''
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide drops the case of a candidate whose own page is a scan (text_lookup with no_text_layer)"
+
+[[mutation]]
+task = "p6-11"
+file = "src/valor/pdf/assemble.py"
+old = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")
+              and f.reason != NO_FILING_FOR_YEAR}'''
+new = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")}'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "the placeholders of a year before the first ESEF report make it an ESEF year (check 3 moves a year back)"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/text.py"
+old = '''    return [p for p, numbers in enumerate(_all_numbers(pdf), 1) if printed in numbers]'''
+new = '''    return [printed]'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the index offset is not applied: the printed page is taken for the PDF page"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/checks.py"
+old = '''    cited = all(r.candidate.restatement_page is not None for r in second)'''
+new = '''    cited = True'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the quarantine does not look at restatement_page: every comparative mismatch passes as restated"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/assemble.py"
+old = '''    if overlap_year is not None:
+        tagged: dict[tuple[str, str], list[Fact]] = {}'''
+new = '''    if False:
+        tagged: dict[tuple[str, str], list[Fact]] = {}'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "check 3 does not run: the last pre-ESEF year is never compared with the first ESEF comparative"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/assemble.py"
+old = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")
+              and f.reason != NO_FILING_FOR_YEAR}'''
+new = '''    years |= {f.fiscal_year for f in esef_facts if not (f.detail or {}).get("fiscal_year_derived")}'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the placeholders of a fetch's short history make the last pre-ESEF year an ESEF year, end to end"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/assemble.py"
+old = '''        elif r.candidate.statement == "notes" and r.line in ties and not _tied(r):'''
+new = '''        elif False:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "a note da_total that nothing ties is not refused as no_check"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/labels.py"
+old = '''        if len({(o.line_item, o.sign) for o in hits}) > 1:'''
+new = '''        if len({(o.line_item, o.sign) for o in hits}) > 2:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "two active label overrides to different lines are a pick, not label_override_conflict"
+
+[[mutation]]
+task = "p6-17"
+file = "src/valor/pdf/checks.py"
+old = '''            return refuse("value_in_other_column", row=rows[i].text, column=candidate.column,
+                          figure_edge=figure.x1)'''
+new = '''            return Verdict(True, "0", None, {"page": candidate.page, "row": rows[i].text,
+                                             "column": candidate.column, "figure_edge": figure.x1})'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "the same printed value in the other year column passes check 0"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    for h in range(at - 1, -1, -1):'''
+new = '''    for h in range(at - 1, max(-1, at - 26), -1):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H undone: the year heading is looked for only 25 rows up again"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    for h in range(at - 1, -1, -1):'''
+new = '''    for h in range(at):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H loosened: the walk takes the topmost heading of the page, not the nearest above the row"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):
+            return None'''
+new = '''        if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):
+            continue'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H loosened: a heading repeating a year no longer ends the walk, which goes on to a good one above"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if not (late in current and early in comparative):
+            return None'''
+new = '''        if not (late in current and early in comparative):
+            continue'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H loosened: the walk goes past a heading of other years and reads its table under the report's"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        cited = current if column == "current" else comparative
+'''
+new = '''        if len(found) > 2:
+            return None
+        cited = current if column == "current" else comparative
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C undone: a heading of three years gives no column again"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        return edge, (other, *(word.x1 for _, word in order[2:]), *away)'''
+new = '''        return edge, (other, *away)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: the away column is off, a figure nearest to the third heading can be the cited one's"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(found) > 2 and sum(year in cited for year in years) != 1:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: with three years, a cited column two headings could be is still read"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(found) > 2 and sum(year in cited for year in years) != 1:'''
+new = '''        if len(found) > 2 and sum(year in cited for year in years) > 2:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: with three years, two headings for the cited column are allowed"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        order = sorted(found, key=lambda pair: -pair[0])'''
+new = '''        order = list(found)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: the current column is the leftmost heading, not the latest year"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_RIGHT_PT = 36'''
+new = '''COLUMN_RIGHT_PT = 24'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B undone: the right side is 24 pt again, a subtotal's sub-column is out of its column"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_RIGHT_PT = 36'''
+new = '''COLUMN_RIGHT_PT = 60'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B loosened: a figure 40 pt right of its heading is in its column"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_LEFT_PT = 24'''
+new = '''COLUMN_LEFT_PT = 36'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B loosened: the left side grows with the right one, a figure 30 pt left of its heading is in it"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            nearest = all(abs(offset) < abs(figure.x1 - x) for x in others)'''
+new = '''            nearest = True'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B loosened: the nearest-heading rule is off, a figure 36 pt right but nearer the next heading passes"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*'''
+new = '''(?:\s*[,\-\u2013]\s*\d{1,2}[a-z]?)*'''
+tests = ["tests/test_pdf_check0.py"]
+note = "F undone: a note reference with a slash (12/16) stays in the label"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*'''
+new = '''(?:\s*[,/\-\u2013\s]\s*\d{1,2}[a-z]?)*'''
+tests = ["tests/test_pdf_check0.py"]
+note = "F loosened: a space separates note numbers too, so «16» of «IFRS 16» is stripped with the reference"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''DASHES = {"\u2014", "\u2013", "-", "\u2212", "\u2011"}'''
+new = '''DASHES = {"\u2014", "\u2013", "-", "\u2212"}'''
+tests = ["tests/test_pdf_check0.py"]
+note = "U+2011 undone: the non-breaking hyphen of a nil cell stays in the label"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''word.x1 <= f.x1 for f in figures) or word.text in DASHES'''
+new = '''word.x1 <= f.x1 for f in figures) or word.text[:1] in DASHES'''
+tests = ["tests/test_pdf_check0.py"]
+note = "U+2011 loosened: a word that starts with a dash is a nil, so U+2011 before digits is cut from the label"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/printed.py"
+old = '''_DASHES = {"—", "–", "-", "−", "\u2011", "n/a", ""}'''
+new = '''_DASHES = {"—", "–", "-", "−", "n/a", ""}'''
+tests = ["tests/test_pdf_printed.py"]
+note = "U+2011 undone in printed.py: a printed non-breaking hyphen is unparseable, not a dash"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/printed.py"
+old = '''    if body.lower() in _DASHES:'''
+new = '''    if body.lower() in _DASHES or body[:1] == "\u2011":'''
+tests = ["tests/test_pdf_printed.py"]
+note = "U+2011 loosened in printed.py: U+2011 before digits is read as a dash"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/printed.py"
+old = '''_MINUS = ("-", "−")'''
+new = '''_MINUS = ("-", "−", "\u2011")'''
+tests = ["tests/test_pdf_printed.py"]
+note = "U+2011 loosened in printed.py: U+2011 before digits is read as a minus sign"
+
+# ---- Task Y1, fix round 1: one row, one figure; words of the heading row away (its brake is replaced
+# by the plain-data-row rule of round 2 below)
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?'''
+new = '''    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 2 undone: two different figures of one row in the cited column both pass"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        return edge, (other, *(word.x1 for _, word in order[2:]), *away)'''
+new = '''        return edge, (other, *(word.x1 for _, word in order[2:]))'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 undone: a «%» or «Change» column right of the comparative is read as the comparative"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    words = [word for group in _groups(row) if not any(id(w) in years for w in group) for word in group]'''
+new = '''    words = [word for group in _groups(row) for word in group if id(word) not in years]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: the date words of a heading («31 December») are columns away"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return tuple(word.x1 for word in words if word.x1 > min(edges) - COLUMN_LEFT_PT)'''
+new = '''    return tuple(word.x1 for word in words)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: a word of the heading row left of the figures («Notes») is a column away"
+
+# ---- Task Y1, fix rounds 2 to 5: the walk goes on only through plain data rows, judged over the whole
+# figures band (round 4 replaced the two column windows of rounds 2 and 3; their rows moved here; round 5
+# made each row's units reach every heading and counted the unit rows right above the heading)
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if not _plain_data_rows(between, above, rows[at], header, (head.x1, tail.x1)):'''
+new = '''        if 0 and not _plain_data_rows(between, above, rows[at], header, (head.x1, tail.x1)):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the rule undone: a table with headings of its own is read under the years of the table above"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not f.text.strip("()") in SCALES]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a lone year («2019») over a column is a figure of a data row"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not YEAR.fullmatch(f.text)]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: «000» is a figure, so «CHF 000» over «CHF m» names one scale"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not (YEAR.fullmatch(f.text) or f.text in SCALES)]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: «(000)» is a figure, so a second table in thousands goes through under «€m»"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)'''
+new = '''            covered = any(f.x0 <= w.x0 and w.x1 <= f.x1 for f in figures for w in group)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a group that holds a figure is a figure («Level 1», «Note 12»)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            if unit is None:
+                return None'''
+new = '''            if unit is None:
+                continue'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a word that is no unit is passed over, so headings the two columns share go through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: a row of dashes («- -», Inditex) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text in DASHES or word.text == "n/a":'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: a row of percentages («56.7% 56.3%», Inditex) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: prose of the next text column, running on to the margin, ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''PROSE_PAST_PT = 2 * COLUMN_RIGHT_PT'''
+new = '''PROSE_PAST_PT = COLUMN_RIGHT_PT'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a short line ending by a column runs past it and counts as prose"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a group running past both columns is prose wherever it starts, so a spanning heading goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    reach = max([*edges, *(f.x1 for f in _row_figures(cited, header) if low <= f.x1 <= high)])'''
+new = '''    reach = max(edges)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: prose need not start right of the cited row's figure («Fair value through OCI» over the 75)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if group[-1].x1 < low or group[0].x0 > high:'''
+new = '''        if not any(group[-1].x1 >= e - COLUMN_LEFT_PT and group[0].x0 <= e + COLUMN_RIGHT_PT for e in edges):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: the band shrinks to the two column windows, so a heading between the columns goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return {name for name in (symbol, code) if name}, ({SCALES[rest]} if rest else set())'''
+new = '''    return ({code} if code else set()), ({SCALES[rest]} if rest else set())'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: a symbol is no currency, so «€m USDm» over each column names one"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if named and not any(c or s for c, s in named):'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: a group of words that name no unit («In | Of», «US | US») is plain"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''CONNECTIVES = {"in", "of", "us", ""}'''
+new = '''CONNECTIVES = {"in", "of", ""}'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: «US» is no unit word, so «(in millions of US dollars)» ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return len(currencies) <= 1 and len(scales) <= 1'''
+new = '''    return len(scales) <= 1'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: the currencies are not counted («EUR m | USD m», «€m | $m»)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return len(currencies) <= 1 and len(scales) <= 1'''
+new = '''    return len(currencies) <= 1'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: the scales are not counted («thousand | million», «m | bn | m | bn»)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        currencies |= row_currencies
+        scales |= row_scales'''
+new = '''        currencies, scales = row_currencies, row_scales'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: units are counted per row, so the statement's «€m» and a second table's «USD m» go through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            return False  # a unit over one column only, or between them'''
+new = '''            pass'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: unit coverage off, so a tax reconciliation under «€m» over 530 only is read as the comparative"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if spans and not all(any(x1 >= e - COLUMN_LEFT_PT and x0 <= e + COLUMN_RIGHT_PT for x0, x1 in spans)'''
+new = '''        if spans and not any(any(x1 >= e - COLUMN_LEFT_PT and x0 <= e + COLUMN_RIGHT_PT for x0, x1 in spans)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 loosened: a row's units need reach only one heading, so a unit over one column goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    for row in above:  # the statement's own unit, printed over the years'''
+new = '''    for row in above[:0]:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: the unit right above the years is not counted, so a second table in «$m» goes through under «€m»"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                        and e.statement == scope and e.covers(period_end)):'''
+new = '''                        and e.covers(period_end)):'''
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "the statement filter is off: an entry keyed by one statement maps a row of any statement"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''        for scope in (statement, ""):  # the entry of the row's statement first'''
+new = '''        for scope in ("", statement):'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an entry without a statement beats the entry of the row's own statement"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = '''                                   statement=cand.statement, period_end=end, overrides=overrides)'''
+new = '''                                   statement="", period_end=end, overrides=overrides)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble does not pass the candidate's statement, so no statement entry is ever used"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                return None if e.line is None else Mapped(e.line, e.sign, source)'''
+new = '''                if e.line is not None:
+                    return Mapped(e.line, e.sign, source)'''
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "suppression is ignored: a company's unmapped entry lets the generic entry through"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                             or not raw.get("company")):'''
+new = '''                             ):'''
+tests = ["tests/test_pdf_labels.py"]
+note = "a generic unmapped entry loads"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            if "statement" in raw and statement not in STATEMENTS:'''
+new = '''            if "statement" in raw and not isinstance(statement, str):'''
+tests = ["tests/test_pdf_labels.py"]
+note = "a statement that is none of the candidates' («is», «cash flow») loads and never matches"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            key = (entry.label, entry.language, entry.company, entry.statement)'''
+new = '''            key = (entry.label, entry.language, entry.company, "")'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the duplicate check ignores the statement, so one label cannot name two lines on two statements"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            if seen.setdefault(key, (line, sign)) != (line, sign):'''
+new = '''            if seen.setdefault(key, (line, sign))[0] != line:'''
+tests = ["tests/test_pdf_labels.py"]
+note = "two entries of one key that differ only in sign load, and the first one is picked"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                if continuing_to_net(raw["label"], line):'''
+new = '''                if False:'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the continuing guard is off at load: «Profit from continuing operations» loads as net_profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            if continuing_to_net(label, o.line_item):'''
+new = '''            if False:'''
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "the continuing guard is off for a label override: it maps a continuing-only profit to net_profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/overrides.py"
+old = '''    if key_kind_of(key) == "label" and continuing_to_net(key, line_item):'''
+new = '''    if False:'''
+tests = ["tests/test_overrides.py"]
+note = "valor override stores a label override of a continuing-only profit to net_profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)"
+new = "fortgef(?:ü|ue)hrt)"
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses the German «fortzuführenden Geschäftsbereichen»"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''NET_PROFIT_LINES = frozenset({"net_profit", "net_profit_attrib", "minorities_pl"})'''
+new = '''NET_PROFIT_LINES = frozenset({"net_profit"})'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard leaves the attributions out: a continuing-only profit loads as net_profit_attrib"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Geschäfts- oder Firmenwert"
+language = "de"
+line = "goodwill"
+sign = 1
+'''
+new = '''label = "Geschäfts- oder Firmenwert"
+language = "de"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Intangible assets"
+language = "en"
+line = "other_intangibles"
+sign = 1
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "«Intangible assets» is restored to the generic table, and Diageo's goodwill passes as other intangibles"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Goodwill"
+language = "en"
+line = "goodwill"
+sign = 1
+'''
+new = '''label = "Goodwill"
+language = "en"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Income tax expense"
+language = "en"
+line = "income_tax"
+sign = 1
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an unsigned tax label is restored to the generic table, so a credit printed positive passes as an expense"
+
+# ---- p6-18a, fix round 1: a candidate stays on its statement's pages; more continuing-only labels;
+# pdf-recheck shares pdf-import's codes
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+new = "        if False and not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble never checks the page against the statement: a balance-sheet NCI row declared income is the minorities' profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    last = min(later) - 1 if later else None\n"
+new = "    last = None\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a statement runs to the end of the report: a row of a later statement passes as an earlier one's"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    if first <= candidate.page and (last is None or candidate.page <= last):\n"
+new = "    if last is None or candidate.page <= last:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a row cited above the page where its statement starts passes"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+new = "        if not pages.ok:\n"
+tests = ["tests/test_pdf_seeded.py"]
+note = "the page check no longer yields to check 0b: a row of the parent's statements is named outside_statement, not not_consolidated"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "                              for statement in STATEMENT_OF)\n"
+new = "                              for statement in (cand.statement,))\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "a row off its statement's pages holds back only the derived lines of the statement it claims"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/merge.py"
+old = "        if row.get(\"check_failed\") in UNKNOWN_STATEMENT:\n"
+new = "        if False:\n"
+tests = ["tests/test_pdf_merge.py"]
+note = "a row off its statement's pages counts as unread only in the statement it claims: an absent line of its real one reads as zero"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b"
+    r"(?:(?!\b(?:including|incl\b|y compris|incluidas?\b|einschlie\w*|inklusive)).)*?"
+    r"\b(?:discontinued|abandonn|interrumpid|aufgegeben|c[eé]d|cession)")
+'''
+new = '''    )
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses «Profit before discontinued operations» and its kin"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''    r"\b(?:contin[uú]|ongoing|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
+'''
+new = '''    r"\b(?:continu|poursuivi|fortgeführt|fortzuführend)\w*"
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses «que continúan», «maintenues» and the «ue» spelling of «fortgeführt»"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/contract.toml"
+old = "findings = \"pdf-import\"\n"
+new = ""
+tests = ["tests/test_skill_contract.py"]
+note = "pdf-recheck no longer shares pdf-import's codes: the guide's codes after a recheck are not its words"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "on at `valor accounts` in step 2 of the workflow"
+new = "on at `valor accounts` (`label_override_continuing`) in step 2 of the workflow"
+tests = ["tests/test_skill_contract.py"]
+note = "a quarantine code named after a command that never gives it (the attribution test must still see it)"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "(earnings per share, income tax, associates, R&D and other\nintangibles)"
+new = "(income tax and associates)"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide no longer names every family a label-table upgrade may send to label_not_mapped"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "- `outside_statement`: the PDF page you cited"
+new = "- the PDF page you cited"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide has no item for outside_statement"
+
+# ---- p6-18a, fix round 2: a statement-scoped label needs its statement proven by a closed page span
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "                and not (proof := checks.statement_proven(header, cand)).ok\n"
+new = "                and False and not (proof := checks.statement_proven(header, cand)).ok\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "statement proof off: a balance-sheet NCI row declared income on a spread is the minorities' profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    elif not later:\n"
+new = "    elif False:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "an open span counts as proof: with no notes declared, a note's figure is read as the cash flow's"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    elif len(sharing) > 1:\n"
+new = "    elif False:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a page where two statements start (a spread) proves the statement the row names"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    if candidate.page != first:\n"
+new = "    if False:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a later page of a closed span proves its statement: an undeclared statement of changes in equity passes"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "        return any(len(found) > 1 for found in answers)\n"
+new = "        return any(len(found - {None}) > 1 for found in answers)\n"
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "a label keyed on one statement only is taken as having one mapping, so its statement goes unproven"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/merge.py"
+old = "UNKNOWN_STATEMENT = frozenset({\"outside_statement\", \"statement_unproven\"})\n"
+new = "UNKNOWN_STATEMENT = frozenset({\"outside_statement\"})\n"
+tests = ["tests/test_pdf_merge.py"]
+note = "a row whose statement is unproven counts as unread only in the statement it claims"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "excl\\b|hors|sans|avant|antes de|sin|vor|ohne)\\b\"\n    r\"(?:(?!\\b(?:including|incl\\b|y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
+new = "hors|antes de|vor)\\s+(?:\\S+\\s+){0,2}?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard is back to two words between and the old prepositions: «excluding the effect of discontinued» passes"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "interrumpid|aufgegeben|c[eé]d|cession)\")\n"
+new = "interrumpid|aufgegeben)\")\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses the sold operations: «activités cédées», «en cours de cession»"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "  That is the first page of the notes, the page that holds note 1, never a later one; declare the notes\n"
+new = "  Declare the notes\n"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide no longer says that the notes start on the page of note 1"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "- `statement_unproven`: the label"
+new = "- the label"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide has no item for statement_unproven"
+
+# ---- p6-18a, fix round 3: the statement proof looks at every tier and never skips an empty answer
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if (labels.by_statement(cand.label,"
+new = "        if (mapped is not None and labels.by_statement(cand.label,"
+tests = ["tests/test_pdf_assemble.py"]
+note = "the proof is skipped when the declared statement has no line: an income row declared balance counts unread in the balance sheet alone"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "        return any(len(found) > 1 for found in answers)\n"
+new = "        return len({(m.line, m.sign) if m else None for m in (self.lookup(label, language=language, company_id=company_id, statement=s, period_end=period_end, overrides=overrides) for s in STATEMENTS)}) > 1\n"
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "only the resolved answer is compared: a statement-free override hides a company keyed by statement"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "            refuse(\"statement_unproven\", _why(proof))\n            unread(cand)\n"
+new = "            refuse(\"statement_unproven\", _why(proof))\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "an unproven row is not marked unread in every statement: a derived line of its year is computed without it"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "    r\"(?:(?!\\b(?:including|incl\\b|y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
+new = "    r\".*?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the words between cross «including»: «excluding exceptional items, including discontinued operations» refuses to load"
+
+# ---- p6-18a, fix round 4: the continuing guard stops only at whole «including» words
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
+new = "y compris|inclu|einschlie\\w*|inklusive)).)*?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the including stop is a prefix match (`inclu`): «excluding amounts included in discontinued operations» passes the guard"
+
+# ---- p6-18: the real data (the frozen extracts of Inditex, Nestlé and Diageo, with VALOR_REQUIRE_PDF_GOLDEN=1)
+
+[[mutation]]
+task = "p6-18"
+file = "src/valor/pdf/importer.py"
+old = '''            numbers = pdf_text.printed_numbers(pdf, pages.pdf_page)'''
+new = '''            numbers = pdf_text.printed_numbers(pdf, pages.printed_page)'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "the page offset is not applied: the printed page of a statement is read as its PDF page"
+
+[[mutation]]
+task = "p6-18"
+file = "src/valor/pdf/labels.py"
+old = '''                if (e.label == wanted and e.language == language and e.company == owner'''
+new = '''                if (e.label == wanted and e.language == language and (e.company == owner or bool(owner and e.company))'''
+tests = ["tests/test_pdf_import_golden.py"]
+note = "one company's label table applies to another: Inditex's «Property, plant and equipment» (ppe_net) reads Nestlé's PP&E with its right-of-use assets"
+
+# ---- p6-final: the fixes of the final review of the branch (fiscal year label, comparative dates, units,
+# no_check, label override sign, interim unread rows and the minor findings)
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''    labels = (label, label + 1) if interim else (label,)'''
+new = '''    labels = (label, label + 1, label - 1)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "finding 1: an annual report one year off the engine's label of its period end loads"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''    if report.fiscal_year - 1 not in ((before, before + 1) if interim else (before,)):'''
+new = '''    if report.fiscal_year - 1 not in (before, before + 1):'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "finding 1: an annual comparative labelled the year after the one before the report loads"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''    wanted = report.months if interim or report.months == 12 else 12'''
+new = '''    wanted = 12 if not interim else months'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "finding 5: an interim comparative of any length loads"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''    if abs((report.comparative_end - due).days) > CLOSE_DAYS:'''
+new = '''    if abs((report.comparative_end - due).days) > 10 * CLOSE_DAYS:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "finding 5: a comparative ten weeks short of the period loads"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''        due, what = _year_before(report.period_end), "a year before the period end"'''
+new = '''        due, what = report.period_start - timedelta(days=1), "a year before the period end"'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "finding 5: an interim's comparative is taken as the period right before it, as an annual's"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''    if interim and not report.comparative_end <= balance < report.period_start:'''
+new = '''    if interim and not report.comparative_end <= balance:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "finding 5: an interim's comparative balance sheet at its own period end loads"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''    if not interim and abs((balance - report.comparative_end).days) > CLOSE_DAYS:'''
+new = '''    if not interim and (balance - report.comparative_end).days > CLOSE_DAYS:'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "finding 5: an annual balance_comparative_end a year before the comparative's end loads"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/candidates.py"
+old = '''    _periods(report)
+    check_dates(report)'''
+new = '''    _periods(report)'''
+tests = ["tests/test_pdf_candidates.py"]
+note = "findings 1 and 5: the file is never held to the date rule"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''    check_dates(header)  # a header stored before the rule (final review, finding 1) is held to it too'''
+new = '''    pass'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "finding 1: a header stored before the rule is never held to it at recheck"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''                            if fiscal_year_label(date.fromisoformat(f.period_end)) != year}):'''
+new = '''                            if fiscal_year_label(date.fromisoformat(f.period_end)) > year}):'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 1: a PDF year labelled as printed (the label after its end's) is merged in place of another year"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/overrides.py"
+old = '''        sign = concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1'''
+new = '''        sign = concept_sign(line_item) if concept_sign else 1'''
+tests = ["tests/test_pdf_cli.py"]
+note = "finding 3: a label override without --sign takes the XBRL default sign of its line (-1 for other_investing in us-gaap)"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''                    tainted.setdefault((r.report.rid, verdict.why, getattr(r.candidate, verdict.why)),'''
+new = '''                    tainted.setdefault((r.report.rid, verdict.why, "none"),'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "finding 2 (a): a check 4 jump fails its pair only; the net profit of a report read in thousands, outside the band, is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''            read.fail("unit_disagrees", why)'''
+new = '''            pass'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "finding 2 (b): a report declared in thousands under pages that print «(EUR million)» is stored alone as pdf_single"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if printed and currency not in printed:'''
+new = '''    if printed and currency not in printed and False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): a candidate declared USD on a page that prints EUR passes"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if scale != printed_scale:'''
+new = '''    if scale != printed_scale and scale != "units":'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): a money figure declared in units on a page that prints millions passes"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if line_unit == "shares":'''
+new = '''    if line_unit != "currency":'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): a per-share figure is not held to the currency the page prints"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''        for row in rows[:min(h, HEADING_ROWS)]:'''
+new = '''        for row in rows[:0]:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): the unit in the title of the page («(EUR million)») is never read"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''UNIT_FILLERS = {"amounts", "amount", "figures", "expressed", "stated", "all", "are", "presented"}'''
+new = '''UNIT_FILLERS: set[str] = set()'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): «(Amounts in millions of euros)», Inditex's heading, is no unit phrase"
+
+[[mutation]]
+task = "p6-final"
+file = ".gitignore"
+old = '''*.[pP][dD][fF]'''
+new = '''/tests/golden/pdf/**/*.pdf'''
+tests = ["tests/test_no_pdf_tracked.py"]
+note = "C3: a PDF out of the golden folder, or with an upper-case extension, is not ignored"
+
+[[mutation]]
+task = "p6-final"
+file = ".gitignore"
+old = '''*.part'''
+new = '''*.partial'''
+tests = ["tests/test_no_pdf_tracked.py"]
+note = "C3: the temporary file of tools/fetch_pdfs.py is not ignored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/cli.py"
+old = '''        return _unread_interim(ctx, company, facts)'''
+new = '''        return facts'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: the interim facts get no not_read_in_pdf gap: an unread debt row is an assumed zero"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        if header is None or row.get("line_item") is not None or body.get("year") is None:
+            continue
+        column = body.get("column")'''
+new = '''        if header is None or body.get("year") is None:
+            continue
+        column = body.get("column")'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a row read into a line (and failed a check) counts as a row nobody read"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        if not valued or {f.source for f in valued} != {Source.PDF}:
+            continue
+        model, have'''
+new = '''        if not valued:
+            continue
+        model, have'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a PDF gap is added to an interim period another source gives"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        if report.kind == "interim":
+            try:'''
+new = '''        if True:
+            try:'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: the rows of an annual report are placed in the interim periods too"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        statements = (STATEMENT_OF.values() if row.get("check_failed") in UNKNOWN_STATEMENT'''
+new = '''        statements = (() if row.get("check_failed") in UNKNOWN_STATEMENT'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a row cited off its statement's pages counts in no statement of the interim"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''                  and (line.kind == "instant") == (start is None)]
+    return [*facts, *added]'''
+new = '''                  ]
+    return [*facts, *added]'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a flow line gets a gap at a balance's date (and a balance line in a flow period)"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''        if page is not None and page > count:'''
+new = '''        if page is not None and page > count + 100:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "A5: a header citing a scale note or a change of currency past the end of the PDF is imported"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''    if type(page) is not int or count is None or 1 <= page <= count:'''
+new = '''    if type(page) is not int or count is None or 1 <= page:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "A5: a candidate's restatement_page past the end of the PDF is read"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''            elif (why := _restatement_page(count, body)) is not None:'''
+new = '''            elif (why := _restatement_page(count, body)) is not None and False:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "A5: the restatement page is never checked"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''SCALE_POWERS = (3, 6, 9, -3, -6, -9)'''
+new = '''SCALE_POWERS = (3, 6, -3, -6, -9)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "A6: thousands read for billions (x1e9) passes check 4"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''SCALE_POWERS = (3, 6, 9, -3, -6, -9)'''
+new = '''SCALE_POWERS = (3, 6, 9, -3, -6)'''
+tests = ["tests/test_pdf_check24.py"]
+note = "A6: billions read for thousands (x1e-9) passes check 4"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/text.py"
+old = '''    return _numbers(str(pdf), (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size))'''
+new = '''    return _numbers(str(pdf), (0, stat.st_mtime_ns, 0, stat.st_size))'''
+tests = ["tests/test_pdf_text.py"]
+note = "A8: the printed numbers of a file rewritten at the same size and mtime are the old file's"
+
+[[mutation]]
+task = "p6-final"
+file = "tests/test_pdf_check0_real.py"
+old = '''            pytest.fail(message)'''
+new = '''            pytest.skip(message)'''
+tests = ["tests/test_pdf_check0_real.py"]
+note = "A7: a missing extract skips under VALOR_REQUIRE_PDF_GOLDEN=1"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''        if not failures and _checks_1(g.chosen) == "no_check":'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "finding 6: a figure only check 0 vouches for is stored with a value"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''            uncovered.append(g)'''
+new = '''            failures.append(("no_check", NO_CHECK_WHY))'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "I-1: no_check fails the group before check 3, which no longer spreads its failure to the layout"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''    for g in uncovered:
+        if not g.failed:'''
+new = '''    for g in uncovered:
+        if True:'''
+tests = ["tests/test_pdf_assemble.py", "tests/test_pdf_seeded.py"]
+note = "I-1: no_check overwrites check 3's esef_overlap failure of an uncovered group"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''    for g in uncovered:
+        if not g.failed:
+            g.failed = ("no_check", NO_CHECK_WHY)'''
+new = '''    for g in uncovered:
+        if not g.failed:
+            pass'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "I-1: an uncovered group check 3 passes is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/overrides.py"
+old = '''    key = key.strip()
+    if not key:'''
+new = '''    if sign is None and concept_sign and key_kind_of(key) != "concept":
+        sign = 1
+    key = key.strip()
+    if not key:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "M-1: the default sign is decided on the raw key, so a concept key with a stray space takes 1"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/overrides.py"
+old = '''        sign = concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1'''
+new = '''        sign = 1'''
+tests = ["tests/test_pdf_cli.py"]
+note = "M-1: a concept override without --sign takes 1, not the mapping's default sign"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if printed and currency not in printed:'''
+new = '''    if len(currencies) == 1 and printed and currency not in printed:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "M-2: two spellings of one currency on a page switch 2(b) off and a wrong currency passes"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    printed = set.intersection(*isos) if isos and None not in isos else set()'''
+new = '''    printed = set.union(*isos) if isos and None not in isos else set()'''
+tests = ["tests/test_pdf_check0.py"]
+note = "M-2: two currencies no name shares are read as either, and refuse a third"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if end.month not in SHIFT_MONTHS:
+        return None'''
+new = '''    if True:
+        return None'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a January to March header with every date a year off is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''SHIFT_MONTHS = (1, 2, 3)'''
+new = '''SHIFT_MONTHS = (1, 2)'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a March close a year late is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if end not in found:'''
+new = '''    if False:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a period_end no statement page prints in full is taken"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= YEAR_GAP_DAYS)'''
+new = '''    later: list[date] = []'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a header a year early that finds its period_end as the comparative's close is taken"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''                    out.add(date(int(m[4]), int(m[3]), int(m[1])))'''
+new = '''                    out.add(date(int(m[4]), int(m[1]), int(m[3])))'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: a numeric date is read month first, so «31/01/2019» proves nothing"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/importer.py"
+old = '''            elif unproven is not None:'''
+new = '''            elif False:'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "one-year shift: the importer quarantines no candidate of a report whose period_end is unproven"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''            for row in text.rows(pdf, page):  # within a row: a stacked heading joined reads across rows
+                found |= printed_dates(row.text)  # (final re-check, m-1)'''
+new = '''            found |= printed_dates(" ".join(row.text for row in text.rows(pdf, page)))'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "m-1: a page's rows are joined, so a stacked heading oldest first proves a header a year early"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= YEAR_GAP_DAYS)'''
+new = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= 0)'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "m-2: a leap-year January close shifted a year early (366 days to the next) is taken"

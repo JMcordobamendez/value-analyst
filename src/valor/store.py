@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
@@ -156,7 +156,46 @@ SCHEMA_V4 = """
 ALTER TABLE gap ADD COLUMN detail TEXT NOT NULL DEFAULT '{}';
 """
 
-MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
+# Plan 6: the PDF reports imported for a company, the candidate figures read from each (kept as they
+# arrived, JSON) and the quarantine, where a rejected candidate waits with the check it failed so it
+# can be re-audited. The quarantine is derived and never read by a metric.
+SCHEMA_V5 = """
+CREATE TABLE IF NOT EXISTS pdf_report (
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    report_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    fiscal_year INTEGER NOT NULL,
+    period_end TEXT NOT NULL,
+    months INTEGER NOT NULL,
+    language TEXT NOT NULL,
+    carve_out INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    published TEXT,
+    header TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    PRIMARY KEY (company_id, report_id)
+);
+CREATE TABLE IF NOT EXISTS pdf_candidate (
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    report_id TEXT NOT NULL,
+    cid TEXT NOT NULL,
+    body TEXT NOT NULL,
+    PRIMARY KEY (company_id, report_id, cid)
+);
+CREATE TABLE IF NOT EXISTS pdf_quarantine (
+    company_id TEXT NOT NULL REFERENCES company(company_id),
+    report_id TEXT NOT NULL,
+    cid TEXT NOT NULL,
+    line_item TEXT,
+    check_failed TEXT NOT NULL,
+    why TEXT NOT NULL,
+    body TEXT NOT NULL,
+    PRIMARY KEY (company_id, report_id, cid)
+);
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
 
 
 def _code(value: str | None) -> str | None:
@@ -204,6 +243,24 @@ class Company:
     currency: str | None = None
     fetched_on: str | None = None
     detail: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class PdfReport:
+    """One imported PDF report; ``report_id`` is the sha256 of the file."""
+    company_id: str
+    report_id: str
+    kind: str
+    fiscal_year: int
+    period_end: str
+    months: int
+    language: str
+    carve_out: bool
+    url: str
+    file_name: str
+    published: str | None
+    header: dict[str, Any]
+    imported_at: str
 
 
 BUSY_TIMEOUT = 5.0  # seconds a writer waits for another one before giving up
@@ -438,6 +495,79 @@ class Store:
             "SELECT * FROM gap WHERE company_id = ? ORDER BY concept, period_end", (company_id,)
         ).fetchall()
         return [{**dict(r), "detail": json.loads(r["detail"])} for r in rows]
+
+    # ---- PDF reports, candidates and quarantine --------------------------------------------
+
+    def put_pdf_report(self, report: PdfReport, candidates: Sequence[tuple[str, dict[str, Any]]]) -> None:
+        """Store a report and replace the candidates of that report (and only of it)."""
+        r = report
+        try:
+            with self.transaction() as db:
+                db.execute(
+                    """INSERT OR REPLACE INTO pdf_report (company_id, report_id, kind, fiscal_year,
+                           period_end, months, language, carve_out, url, file_name, published,
+                           header, imported_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (r.company_id, r.report_id, r.kind, r.fiscal_year, r.period_end, r.months,
+                     r.language, int(r.carve_out), r.url, r.file_name, r.published,
+                     json.dumps(r.header, sort_keys=True), r.imported_at))
+                db.execute("DELETE FROM pdf_candidate WHERE company_id = ? AND report_id = ?",
+                           (r.company_id, r.report_id))
+                db.executemany(
+                    "INSERT INTO pdf_candidate (company_id, report_id, cid, body) VALUES (?,?,?,?)",
+                    [(r.company_id, r.report_id, cid, json.dumps(body, sort_keys=True))
+                     for cid, body in candidates])
+        except sqlite3.IntegrityError as exc:
+            if "FOREIGN KEY" in str(exc):
+                raise StoreError(f"unknown company {r.company_id!r}") from exc
+            raise
+
+    def pdf_reports(self, company_id: str) -> list[PdfReport]:
+        rows = self.conn.execute(
+            "SELECT * FROM pdf_report WHERE company_id = ? ORDER BY period_end, kind, report_id",
+            (company_id,)).fetchall()
+        return [PdfReport(**{**dict(r), "carve_out": bool(r["carve_out"]),
+                             "header": json.loads(r["header"])}) for r in rows]
+
+    def pdf_candidates(self, company_id: str, report_id: str | None = None
+                       ) -> list[tuple[str, str, dict[str, Any]]]:
+        sql, args = "SELECT * FROM pdf_candidate WHERE company_id = ?", [company_id]
+        if report_id is not None:
+            sql += " AND report_id = ?"
+            args.append(report_id)
+        rows = self.conn.execute(sql + " ORDER BY report_id, cid", args).fetchall()
+        return [(r["report_id"], r["cid"], json.loads(r["body"])) for r in rows]
+
+    def remove_pdf_report(self, company_id: str, report_id: str) -> bool:
+        with self.transaction() as db:
+            for table in ("pdf_candidate", "pdf_quarantine"):
+                db.execute(f"DELETE FROM {table} WHERE company_id = ? AND report_id = ?",
+                           (company_id, report_id))
+            return db.execute("DELETE FROM pdf_report WHERE company_id = ? AND report_id = ?",
+                              (company_id, report_id)).rowcount > 0
+
+    def replace_pdf_quarantine(self, company_id: str, rows: Iterable[dict[str, Any]]) -> int:
+        """Replace the whole quarantine of one company; no metric ever reads it."""
+        data = [(company_id, q["report_id"], q["cid"], q.get("line_item"), q["check_failed"],
+                 q["why"], json.dumps(q["body"], sort_keys=True)) for q in rows]
+        try:
+            with self.transaction() as db:
+                db.execute("DELETE FROM pdf_quarantine WHERE company_id = ?", (company_id,))
+                db.executemany(
+                    """INSERT INTO pdf_quarantine (company_id, report_id, cid, line_item,
+                           check_failed, why, body) VALUES (?,?,?,?,?,?,?)""", data)
+        except sqlite3.IntegrityError as exc:
+            if "FOREIGN KEY" in str(exc):
+                raise StoreError(f"unknown company {company_id!r}") from exc
+            raise
+        return len(data)
+
+    def pdf_quarantine(self, company_id: str) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM pdf_quarantine WHERE company_id = ? ORDER BY report_id, cid",
+            (company_id,)).fetchall()
+        return [{"report_id": r["report_id"], "cid": r["cid"], "line_item": r["line_item"],
+                 "check_failed": r["check_failed"], "why": r["why"], "body": json.loads(r["body"])}
+                for r in rows]
 
     # ---- fx rates --------------------------------------------------------------------------
 

@@ -2,6 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from test_pdf_labels import CONTINUING
 
 from valor.chart import load_chart
 from valor.model import Fact, Source, Status
@@ -131,7 +132,7 @@ def test_effects_count_figures_and_say_why_when_there_are_none(env):
     assert fx[used.id] == {"figures": 2, "effect": "applied", "why": None}
     assert fx[unused.id]["effect"] == "no_effect" and fx[unused.id]["figures"] == 0
     assert "spelling" in fx[unused.id]["why"]
-    assert fx[label.id]["effect"] == "inactive" and "plan 6" in fx[label.id]["why"]
+    assert fx[label.id]["effect"] == "no_effect" and "no PDF figure" in fx[label.id]["why"]
     assert fx[gone.id]["effect"] == "removed" and fx[gone.id]["figures"] == 0
 
 
@@ -207,3 +208,37 @@ def test_a_removed_label_override_reports_removed_not_inactive(env):
     o = remove_override(s, new(s, chart, key="Revenue from sales").id)
     assert override_effects([o], [])[o.id]["effect"] == "removed"
     assert "revert" in override_effects([o], [])[o.id]["why"]
+
+
+def test_a_label_override_that_a_pdf_figure_uses_is_applied_not_inactive(env):
+    s, chart = env
+    o = new(s, chart, key="Revenue from sales")
+    fx = override_effects([o], [fact(o.id), fact(o.id)])
+    assert fx[o.id] == {"figures": 2, "effect": "applied", "why": None}
+
+
+def test_a_label_override_no_figure_uses_says_no_effect_with_the_reason(env):
+    s, chart = env
+    o = new(s, chart, key="Revenue from sales")
+    got = override_effects([o], [fact(None)])[o.id]
+    assert got["effect"] == "no_effect" and got["figures"] == 0
+    assert "spelling" in got["why"] and "--from/--to" in got["why"] and "imported" in got["why"]
+
+
+def test_only_a_prefixed_name_without_spaces_is_a_concept_key():
+    for key in ("us-gaap:Revenues", "ifrs-full:Revenue", "acme:SubscriptionRevenue"):
+        assert key_kind_of(key) == "concept"
+    for key in ("Revenue:", ":Revenue", ":", "Revenue", "Net profit: total"):
+        assert key_kind_of(key) == "label"
+
+
+@pytest.mark.parametrize("label", [label for label, _ in CONTINUING])
+@pytest.mark.parametrize("line", ["net_profit", "net_profit_attrib", "minorities_pl"])
+def test_a_label_override_of_a_continuing_only_profit_to_the_profit_for_the_year_is_refused(env, line, label):
+    s, chart = env
+    with pytest.raises(OverrideError, match="continuing"):
+        new(s, chart, key=label, line_item=line)
+    assert overrides_for(s, "sec:1") == []
+    # the same label to another line, and a concept that says continuing, are the judgement's own
+    assert new(s, chart, key=label, line_item="ebit").active
+    assert new(s, chart, key="acme:ProfitFromContinuingOperations", line_item=line).active

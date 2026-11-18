@@ -128,9 +128,23 @@ def identities(mapping: Mapping) -> list[Identity]:
     ]
 
 
+# The statuses of a figure an identity may be run on: official ones and the three of a PDF (a PDF figure
+# that failed an identity never reaches the store, so ``official_inconsistent`` is still only the
+# official ones' mark).
+USABLE = (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT, Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL,
+          Status.PDF_SINGLE)
+
+
+PDF_FIGURE = (Status.PDF_CHECKED, Status.PDF_CHECKED_PARTIAL, Status.PDF_SINGLE)
+PDF_IDENTITY_FAILED = "pdf_check_failed:identity"
+
+
 def _usable(fact: Fact | None) -> bool:
-    return (fact is not None and fact.value is not None
-            and fact.status in (Status.OFFICIAL, Status.OFFICIAL_INCONSISTENT))
+    """A figure an identity may be run on. A net change a PDF printed before an exchange-rate effect that
+    nobody read (``detail.not_converted``) is not on the form the identity asks for: it is left out and
+    the identity is not checked, never failed for what the figure is not."""
+    return (fact is not None and fact.value is not None and fact.status in USABLE
+            and not (fact.detail or {}).get("not_converted"))
 
 
 def _untagged(fact: Fact | None) -> bool:
@@ -369,6 +383,13 @@ def check_integrity(
         if ids and f.status == Status.OFFICIAL:
             marked.append(replace(f, status=Status.OFFICIAL_INCONSISTENT,
                                   detail={**f.detail, "failed_identities": list(ids)}))
+        elif ids and f.status in PDF_FIGURE and f.value is not None:
+            # a PDF figure of a statement that fails an identity is no longer vouched for: it goes to the
+            # quarantine as the assembly does (unverified, no value, the failed check named)
+            marked.append(replace(f, status=Status.UNVERIFIED, value=None, reason=PDF_IDENTITY_FAILED,
+                                  detail={**(f.detail or {}), "check_failed": "identity",
+                                          "failed_identities": list(ids),
+                                          "value_before": format(f.value, "f")}))
         else:
             marked.append(f)
     return marked, results

@@ -1,6 +1,6 @@
 # Tareas pendientes
 
-Lo que queda por hacer después del Plan 5, en el orden recomendado. La primera necesita la red
+Lo que queda por hacer después del Plan 6, en el orden recomendado. La primera necesita la red
 y la máquina de Josemi; no corre en la nube ni en la suite sin red.
 
 ## 1. Plan 4, Task 18: hecha (2026-11-06)
@@ -21,22 +21,39 @@ Datos reales de Inditex, Diageo y Unilever congelados y comprobados a mano (44 c
 motor), con cinco fallos arreglados y sus pruebas. El detalle, en la decisión 0010, «Captured 2026-11-02».
 Lo que deja abierto va abajo, en el Plan 6 y en «Límites conocidos».
 
-## 3. Plan 6: importar PDF
+## 3. Plan 6: importar PDF: hecho (2026-11-18)
 
-- Importar cuentas desde PDF, incluidos los años de una escisión (carve-out) que no están en XBRL.
-- Informes intermedios de empresas europeas.
-- Quizá las líneas `note_only` (las que el ESEF solo trae en notas). Lo decide Josemi. Con los datos reales
-  ninguna de las tres empresas europeas tiene FCF en sus dos últimos años (tabla en la decisión 0010).
-- **Para Josemi:** los márgenes de una empresa con impuestos especiales (Diageo) salen sobre las ventas
-  brutas (margen EBIT ~15,5 % frente a ~21 % sobre ventas netas); las ventas netas solo vienen como
-  extensión. ¿Se calculan sobre ventas netas?
-- Avisar de un año con actividades interrumpidas: Unilever 2025 mezcla ventas y capex sin los helados con
-  beneficio y caja operativa que los incluyen.
+Importación de cuentas desde PDF con las comprobaciones 0 a 4: años anteriores a la fuente primaria, líneas
+`note_only`, años de una escisión (carve-out) e intermedios europeos; aviso de actividades interrumpidas
+(Unilever 2025). Probado con extractos reales de Inditex, Nestlé y Diageo (decisión 0011, «Measured» y
+«Findings on the real files»). Tras la revisión final (2026-11-19) cada informe queda atado a sus propias
+fechas, su unidad y su comparativo, y una cifra que no cubre ninguna identidad de la comprobación 1 va a
+cuarentena. Eso deja fuera 245 de las 399 cifras PDF con valor de los extractos congelados (124 de ellas en
+el análisis), incluido el interés de arrendamientos de Inditex que daba el EBIT sin arrendamientos de 2024
+(decisión 0011, «A figure no check covers»).
+
+**Para Josemi:**
+- **La pregunta que más pesa:** ¿una cifra que no cubre ninguna identidad, pero que coincide con el informe
+  siguiente (comprobación 2) o con el ESEF (comprobación 3), debe guardarse? Hoy no. Con un «sí» vuelve buena
+  parte de las 245; la otra vía es que los lectores agrupen como tabla las filas con subtotal impreso.
+- Las reexpresiones se rechazan salvo que la comprobación 1 cubra todo el estado reexpresado, así que las
+  cifras comparativas de una empresa que reexpresa suelen ir a cuarentena.
+- ¿Y2 (páginas en pliego y notas a varias columnas): sí o no?
+- Los márgenes de una empresa con impuestos especiales (Diageo) salen sobre las ventas brutas (margen EBIT
+  ~15,5 % frente a ~21 % sobre ventas netas); las ventas netas solo vienen como extensión. ¿Se calculan
+  sobre ventas netas? El Plan 6 no cambia la base de ningún margen.
+- Las líneas `note_only` desde PDF entran por omisión (`NOTE_ONLY_FROM_PDF = True`); di «no» y se apagan.
+- Comprobar a mano contra el PDF las 123 filas `pending Josemi` de `tests/golden/pdf/SOURCES.md`.
+- El PDF de Unilever: su web rechaza la descarga automática; hay que bajarlo a mano (`--file`).
+- ¿Puede el PDF rellenar una línea que el ESEF deja `not_tagged` (los arrendamientos de Diageo)? Hoy no.
+- Las tolerancias del BPA y los dividendos, la letra `C` y el `pdf_checked_partial` de una empresa de la UE
+  sin ESEF guardado (decisiones 6, 10 y 8 del plan).
 
 ## 4. Plan 7: servidor MCP y prueba final
 
 - Servidor MCP de solo lectura.
-- Pluxee como prueba final.
+- Pluxee como prueba final, incluida la prueba del PDF (folleto y primer informe anual) que el Plan 6 le
+  pasa.
 - La comparación a ciegas.
 - La capitalización bursátil de las empresas ESEF (el número de acciones, que el ESEF no da hoy).
 
@@ -73,8 +90,21 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
 - **Detección de financieras (Task 7):** una industrial con una financiera cautiva que etiqueta partidas
   de banco se para como financiera, sin forma de forzarlo. Hace falta información por segmentos (fase 3).
 - **Ficha (Task 16):** un dato que falta se muestra con un «—» sin más, como fija el plan.
-- **Del README («Known limits of plan 5»):** las líneas `note_only`; sin número de acciones ESEF hasta el
-  Plan 7; las cotizaciones europeas se dan a mano.
+- **Del README («Known limits of plan 5»):** las líneas `note_only` (el PDF solo rellena hoy el interés de
+  arrendamientos de Inditex); sin número de acciones ESEF hasta el Plan 7; las cotizaciones europeas se dan a
+  mano.
+- **Del README («Known limits of plan 6»):** sin OCR (una página sin capa de texto no pasa); las páginas en
+  pliego y las notas a varias columnas no se leen (Y2, aplazado); la comprobación 0b busca sus marcas en las 12
+  primeras filas de la página y no solo en su cabecera, así que rechaza sin motivo la nota de arrendamientos de
+  Nestlé («individual» en la prosa) y el balance en pliego de Diageo 2025 («parent company» en una columna del
+  estado de cambios en el patrimonio, en la mitad derecha); el «Depreciation» de Nestlé queda sin mapear hasta
+  que la skill distinga las dos tablas de su nota 8; una etiqueta con marca de nota al pie no se encuentra si
+  la candidata no la cita con la marca.
+- **Revisión final del Plan 6 (decisión 0011, «final review»):** la unidad impresa solo se lee en inglés; un
+  intermedio puede declararse con el año siguiente al de su cierre (solo se pierde el aviso
+  `ltm_basis_differs`); en un cierre de enero a marzo una cabecera con la fecha partida en dos filas rechaza
+  también el informe bueno, una fecha numérica se lee con el día primero y basta que una página de notas la
+  cite en prosa.
 - **Puente del beneficio bruto (Task 21):** el concepto que puentea no se guarda en el detalle de la
   empresa (solo en el resultado de la comprobación); el puente solo mira el documento del beneficio bruto;
   la comprobación del balance por partes no corre en años solo comparativos de la SEC (conservador).

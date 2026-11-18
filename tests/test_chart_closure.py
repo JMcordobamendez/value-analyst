@@ -35,7 +35,7 @@ ROLES = {
     "cost_of_sales": ("support", ("is_gross_profit",)),
     "gross_profit": ("metric", ("is_gross_profit",)),
     "sga": ("display", ()),
-    "rnd": ("display", ()),
+    "rnd": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "dep_ppe": ("metric", ()),
     "dep_rou": ("metric", ()),
     "amort_acquired_intangibles": ("metric", ()),
@@ -50,7 +50,9 @@ ROLES = {
     "associates_share": ("display", ()),
     "pretax_profit": ("metric", ()),
     "income_tax": ("metric", ()),
-    "discontinued_ops": ("display", ()),
+    # read by discontinued.py, a reader: the warning on a year that mixes continuing and
+    # discontinued operations (Plan 6); it computes no figure from it
+    "discontinued_ops": ("metric", ()),
     "net_profit": ("metric", ()),
     "minorities_pl": ("support", ()),
     "net_profit_attrib": ("metric", ()),
@@ -70,7 +72,7 @@ ROLES = {
     "other_current_assets": ("display", ()),
     "total_current_assets": ("metric", ()),
     "ppe_net": ("metric", ()),
-    "ppe_gross": ("display", ()),
+    "ppe_gross": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "rou_assets": ("support", ()),  # the IFRS 16 event of basis.py names it
     "goodwill": ("metric", ()),
     "other_intangibles": ("metric", ()),
@@ -99,8 +101,8 @@ ROLES = {
     "total_equity": ("metric", ("bs_equity_split", "bs_liabilities_equity")),
     "total_liabilities_and_equity": (
         "support", ("bs_balance", "bs_liabilities_equity", "bs_liabilities_equity_no_minorities")),
-    "shares_issued": ("display", ()),
-    "treasury_shares": ("display", ()),
+    "shares_issued": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
+    "treasury_shares": ("support", ()),  # the note allowlist of pdf/assemble.py names it (NOTE_LINES)
     "cfo": ("metric", ("cf_net_change",)),
     "sbc": ("metric", ()),
     "capex_ppe": ("metric", ()),
@@ -133,12 +135,15 @@ NO_US_CANDIDATE = {
 }
 
 SRC = Path(valor.__file__).parent
-READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "metrics/*.py")
+READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.py", "metrics/*.py")
 # normalise.py and interim.py name the anchor lines of the ingestion (a statement is judged by
 # them); they do not compute anything from a line, so they count as support. capexzero.py judges a
 # stored capex of 0 by the investing flow and the revenue of its period and computes nothing either.
+# pdf/assemble.py brings a PDF's net change of cash into the form of the mapping (printed plus the
+# exchange-rate effect): ingestion, as normalise.py is. pdf/labels.py names the lines of the profit for the
+# year only to refuse a continuing-only profit label mapped to them (Task 18a): a guard of the ingestion.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
-              "capexzero.py")
+              "capexzero.py", "pdf/assemble.py", "pdf/labels.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

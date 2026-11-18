@@ -1,0 +1,289 @@
+# Cross-checks on the figures read from a PDF (Plan 6, decision 6): the lines that have no identity of
+# their own (EPS, shares, DPS, notes) are checked against each other. Josemi can change any of these.
+#
+# ``relative`` is the allowed gap as a share of the figure; the EPS check also allows half a unit of the
+# last printed digit of the EPS, and takes the larger of the two.
+
+version = "2026.1"
+
+[[eps]]
+id = "eps_basic"
+eps = "eps_basic"
+profit = "net_profit_attrib"
+shares = "shares_basic"
+relative = "0.01"
+why = "basic EPS is the profit attributable to the parent over the weighted basic shares"
+
+[[eps]]
+id = "eps_diluted"
+eps = "eps_diluted"
+profit = "net_profit_attrib"
+shares = "shares_diluted"
+relative = "0.01"
+why = "diluted EPS is the profit attributable to the parent over the weighted diluted shares"
+
+# Dividends paid in N against the DPS declared for N-1 (printed in the comparative column of the same
+# report) times the weighted shares of N. It only warns: the DPS of N is the one declared for N, and the
+# cash of N pays mostly the one of N-1, so the gap is a flag and never takes a line out.
+[dividends]
+id = "dividends_paid"
+paid = "dividends_paid"
+per_share = "dps"
+shares = "shares_basic"
+relative = "0.05"
+why = "dividends paid in N are about the DPS of N-1 times the weighted shares of N"
+
+# A table of a note that ties to a line of the plan: its total must equal the figure the face of the same
+# report prints for that line or, for an ESEF year, the official one.
+[[tie]]
+line = "da_total"
+why = "the depreciation and amortisation of the note is the one of the cash flow statement"
+
+# The sign the plan stores a line with (the chart's own convention, which the XBRL facts carry: costs,
+# revenue, assets and liabilities positive, cash-flow outflows negative; the sign of a mapping candidate
+# is how a concept gets there). A reading stored with the other sign fails with "sign" and nothing it is
+# part of covers: derive would add it with the wrong sign. A zero is never a sign failure.
+#
+# Left out because they may carry either sign: gross_profit, ebit, other_operating, pretax_profit,
+# net_profit and its attributions, minorities_pl, discontinued_ops, finance_income, other_finance_costs,
+# associates_share, eps_basic and eps_diluted (a loss), the equity lines (equity_attrib, minorities_bs,
+# total_equity), the other_* lines, the totals of the cash flow (cfo, cfi, cff), net_change_cash and
+# fx_effect, disposals, other_investing and the issues (debt_issued, share_issuance), which are nets in
+# some reports. income_tax and pension_deficit are positive on purpose: a tax credit or a pension surplus
+# goes to quarantine, which costs coverage in a loss year and is accepted.
+
+[[sign]]
+line = "revenue"
+stored = "positive"
+
+[[sign]]
+line = "cost_of_sales"
+stored = "positive"
+
+[[sign]]
+line = "sga"
+stored = "positive"
+
+[[sign]]
+line = "rnd"
+stored = "positive"
+
+[[sign]]
+line = "dep_ppe"
+stored = "positive"
+
+[[sign]]
+line = "dep_rou"
+stored = "positive"
+
+[[sign]]
+line = "amort_acquired_intangibles"
+stored = "positive"
+
+[[sign]]
+line = "amort_other"
+stored = "positive"
+
+[[sign]]
+line = "da_total"
+stored = "positive"
+
+[[sign]]
+line = "interest_expense_debt"
+stored = "positive"
+
+[[sign]]
+line = "lease_interest"
+stored = "positive"
+
+[[sign]]
+line = "shares_basic"
+stored = "positive"
+
+[[sign]]
+line = "shares_diluted"
+stored = "positive"
+
+[[sign]]
+line = "dps"
+stored = "positive"
+
+[[sign]]
+line = "cash"
+stored = "positive"
+
+[[sign]]
+line = "trade_receivables"
+stored = "positive"
+
+[[sign]]
+line = "inventories"
+stored = "positive"
+
+[[sign]]
+line = "total_current_assets"
+stored = "positive"
+
+[[sign]]
+line = "ppe_net"
+stored = "positive"
+
+[[sign]]
+line = "ppe_gross"
+stored = "positive"
+
+[[sign]]
+line = "rou_assets"
+stored = "positive"
+
+[[sign]]
+line = "goodwill"
+stored = "positive"
+
+[[sign]]
+line = "other_intangibles"
+stored = "positive"
+
+[[sign]]
+line = "total_assets"
+stored = "positive"
+
+[[sign]]
+line = "trade_payables"
+stored = "positive"
+
+[[sign]]
+line = "st_debt"
+stored = "positive"
+
+[[sign]]
+line = "commercial_paper"
+stored = "positive"
+
+[[sign]]
+line = "lt_debt_current"
+stored = "positive"
+
+[[sign]]
+line = "lease_current"
+stored = "positive"
+
+[[sign]]
+line = "total_current_liabilities"
+stored = "positive"
+
+[[sign]]
+line = "lt_debt"
+stored = "positive"
+
+[[sign]]
+line = "lease_noncurrent"
+stored = "positive"
+
+[[sign]]
+line = "total_liabilities"
+stored = "positive"
+
+[[sign]]
+line = "total_liabilities_and_equity"
+stored = "positive"
+
+[[sign]]
+line = "sbc"
+stored = "positive"
+
+[[sign]]
+line = "cash_cf"
+stored = "positive"
+
+[[sign]]
+line = "shares_issued"
+stored = "positive"
+
+[[sign]]
+line = "capex_ppe"
+stored = "negative"
+
+[[sign]]
+line = "capex_intangibles"
+stored = "negative"
+
+[[sign]]
+line = "acquisitions"
+stored = "negative"
+
+[[sign]]
+line = "dividends_paid"
+stored = "negative"
+
+[[sign]]
+line = "buybacks"
+stored = "negative"
+
+[[sign]]
+line = "debt_repaid"
+stored = "negative"
+
+[[sign]]
+line = "lease_principal_paid"
+stored = "negative"
+
+[[sign]]
+line = "interest_paid"
+stored = "negative"
+
+[[sign]]
+line = "income_tax"
+stored = "positive"
+
+[[sign]]
+line = "pension_deficit"
+stored = "positive"
+
+[[sign]]
+line = "st_borrowings_total"
+stored = "positive"
+
+[[sign]]
+line = "st_borrowings_other"
+stored = "positive"
+
+[[sign]]
+line = "liquid_investments"
+stored = "positive"
+
+[[sign]]
+line = "marketable_current"
+stored = "positive"
+
+[[sign]]
+line = "marketable_noncurrent"
+stored = "positive"
+
+[[sign]]
+line = "associates_investments"
+stored = "positive"
+
+[[sign]]
+line = "restricted_cash"
+stored = "positive"
+
+[[sign]]
+line = "client_funds_assets"
+stored = "positive"
+
+[[sign]]
+line = "client_funds_obligations"
+stored = "positive"
+
+[[sign]]
+line = "provisions"
+stored = "positive"
+
+[[sign]]
+line = "temporary_equity"
+stored = "positive"
+
+[[sign]]
+line = "treasury_shares"
+stored = "positive"

@@ -97,7 +97,10 @@ def test_a_summary_one_line_too_long_is_found_and_one_line_shorter_passes():
         return note("Informe.", summary="\n\n".join(f"Línea {i} del resumen." for i in range(count)))
     assert verdict(with_lines(n))[0] == []
     codes, result = verdict(with_lines(n + 1))
-    assert codes == ["summary_too_long"] and result.summary_pages == [1, 3]
+    # the legend is longer since the PDF marks (Plan 6, Task 12): the line that no longer fits can leave
+    # only the end marker of the summary on page 3, and that page is found blank besides
+    assert codes == ["summary_too_long", "blank_page"]
+    assert result.summary_pages == [1, 3]
     assert result.report_start == 4 and result.findings[0].page == 3
 
 
@@ -472,3 +475,22 @@ def test_tiny_text_that_is_not_a_marker_is_page_text_and_its_digits_are_counted(
     result = judge(synthetic([hidden], note_text="x"), passed("x"), RUN)
     unowned = [f.message.split("'")[1] for f in result.findings if f.code == "pdf_number_unowned"]
     assert unowned == ["88"]
+
+
+# ---- the digits of the marks legend are the engine's own, not the note's (Plan 6, Task 12) -------------
+
+
+def test_the_digit_of_the_pdf_mark_in_the_legend_is_no_number_of_the_note():
+    from valor.marks import LEGEND_ES
+    from valor.pdfcheck import LEGEND_LINE, _legend_lines
+    from valor.pdfmap import Line
+
+    assert "P¹" in LEGEND_ES  # its ¹ reads as the number 1 to the tokenizer of check-note
+    words = LEGEND_LINE.split(" ")
+    half = len(words) // 2
+    rows = [" ".join(words[:half]), " ".join(words[half:])]  # the legend, wrapped in two lines
+    lines = [Line(1, 50.0, 100.0 + 10 * k, 500.0, 108.0 + 10 * k, 7.0, False, text)
+             for k, text in enumerate(rows)]
+    lines.append(Line(1, 50.0, 300.0, 500.0, 310.0, 9.0, False, "Una cifra 12 del resumen"))
+    assert _legend_lines(lines, [(595.0, 842.0)]) == {0, 1}  # the two lines of the legend, nothing else
+    assert _legend_lines(lines[:1] + lines[2:], [(595.0, 842.0)]) == set()  # half a legend is no legend

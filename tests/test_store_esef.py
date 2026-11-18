@@ -33,10 +33,10 @@ def test_a_database_of_plan_4_is_upgraded_and_its_gaps_get_an_empty_detail(tmp_p
     old.close()
     monkeypatch.undo()
     new = Store(path)
-    assert new.schema_version == 4
+    assert new.schema_version == 5
     assert [g["detail"] for g in new.gaps("sec:1")] == [{}]
     new.close()
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 4
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 5
 
 
 def test_a_company_is_found_by_its_lei_or_its_isin_in_any_case(tmp_path):
