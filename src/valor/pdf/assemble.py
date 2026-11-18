@@ -639,11 +639,8 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
         if v4 is not None and not v4.ok:
             failures.append((v4.why, f"the {v4.why} of the line jumps from one year to the next"))
         if not failures and _checks_1(g.chosen) == "no_check":
-            # only check 0 vouches for it: nothing says it is the line's figure, so it is never stored
-            # (final review, finding 6); the readings no check covers say so themselves
-            for r in g.reads:
-                if _checks_1(r) == "no_check":
-                    r.fail("no_check", NO_CHECK_WHY)
+            # only check 0 vouches for it: nothing says it is the line's figure, so the group fails and its
+            # readings go to the quarantine with that code, never stored (final review, finding 6)
             failures.append(("no_check", NO_CHECK_WHY))
         if failures:
             g.failed = min(failures, key=lambda f: PRECEDENCE.index(f[0]))

@@ -694,6 +694,27 @@ def test_the_rows_nobody_read_in_an_interim_are_placed_at_the_period_of_their_co
         ("is", "2025-01-01", "2025-06-30"), ("cf", "2025-01-01", "2025-06-30")}
     annual = replace(report, kind="annual", report_id="other")
     assert unmapped_interim_periods([unread_row("other")], [annual]) == set()  # an annual's are not here
+    # a row read into a line (that then failed a check) is not a row nobody read
+    assert unmapped_interim_periods([{**unread_row(rid, "cash_flow"), "line_item": "cfo"}], [report]) == set()
+
+
+def test_the_rows_nobody_read_in_an_annual_report_are_placed_in_no_interim_period(tmp_path):
+    from test_pdf_assemble import build as acme_annual
+
+    from valor.pdf.merge import unmapped_interim_periods
+
+    annual, _ = acme_annual(tmp_path, 2024)  # a report of its own, whose header loads: the annual rule's
+    rows = [unread_row(annual.report_id, year=2024), unread_row(annual.report_id, "income", year=2024)]
+    assert unmapped_interim_periods(rows, [annual]) == set()
+
+
+def test_an_interim_flow_period_gets_no_gap_of_a_balance_line():
+    from valor.pdf.merge import with_unread_interim_gaps
+
+    facts = with_unread_interim_gaps([h1("cfo", "70")], {("cf", "2025-01-01", "2025-06-30")}, CHART)
+    gaps = [f for f in facts if f.reason == "not_read_in_pdf"]
+    assert gaps and {"cash_cf", "cash_disposal_group"}.isdisjoint(f.line_item for f in gaps)
+    assert {f.period_start for f in gaps} == {"2025-01-01"}  # the cash at the end is a balance, not a flow
 
 
 def test_an_interim_line_its_statement_printed_unread_is_a_gap_never_an_assumed_zero(tmp_path):

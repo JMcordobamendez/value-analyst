@@ -66,8 +66,11 @@ def _extract(name: str, root: Path = EXTRACTS) -> Path:
 @pytest.mark.parametrize(("gate", "outcome"), [("1", pytest.fail.Exception), ("", pytest.skip.Exception)])
 def test_a_missing_extract_fails_under_the_gate_and_skips_without_it(tmp_path, monkeypatch, gate, outcome):
     monkeypatch.setenv("VALOR_REQUIRE_PDF_GOLDEN", gate)
-    with pytest.raises(outcome, match="not here"):
+    # caught as any outcome and then compared: a skip raised where a failure is due must fail this test,
+    # not skip it
+    with pytest.raises(BaseException, match="not here") as raised:
         _extract("NESTLE/2024-consolidated-fs.pdf", tmp_path)
+    assert raised.type is outcome
 
 
 @pytest.mark.parametrize("report, page, label, printed, column, why", CASES)
