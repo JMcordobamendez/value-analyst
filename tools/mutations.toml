@@ -22229,3 +22229,21 @@ old = '''            pytest.fail(message)'''
 new = '''            pytest.skip(message)'''
 tests = ["tests/test_pdf_check0_real.py"]
 note = "A7: a missing extract skips under VALOR_REQUIRE_PDF_GOLDEN=1"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''        if not failures and _checks_1(g.chosen) == "no_check":'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "finding 6: a figure only check 0 vouches for is stored with a value"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''                if _checks_1(r) == "no_check":
+                    r.fail("no_check", NO_CHECK_WHY)'''
+new = '''                if _checks_1(r) == "no_check":
+                    pass'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "finding 6: the readings no check covers do not say so in the quarantine"

@@ -39,7 +39,13 @@ MIN_CHECKED = 8  # hand-checked figures per company
 # rows of SOURCES.md compared against a figure whose source is the PDF, per company: what the frozen data
 # give today (2026-11-18), so that a PDF figure that disappears fails the test even where the ESEF figure of
 # the same line and year still agrees. Diageo's PDF fills nothing and most of its readings are refused (Y2).
-MIN_PDF_COMPARED = {"DIAGEO": 5, "INDITEX": 59, "NESTLE": 42}
+# Since the final review (finding 6) a figure no check of check 1 covers is quarantined, never stored: the
+# rows compared fell from 5, 59 and 42 (decision 0011, «A figure no check covers»).
+MIN_PDF_COMPARED = {"DIAGEO": 4, "INDITEX": 32, "NESTLE": 18}
+# The hand-checked lines whose rows the readers did not group as a table or tie on these pages: no check of
+# check 1 covers them, so every reading of them is quarantined as no_check (final review, finding 6).
+UNCOVERED = {"INDITEX": ("ebit", "net_profit_attrib", "capex_ppe"),
+             "NESTLE": ("revenue", "ebit", "net_profit_attrib", "capex_ppe")}
 COMPANIES = {
     "INDITEX": {"id": "lei:549300TTCXZOGZM2EY83", "fetch": ["549300TTCXZOGZM2EY83", "--isin", "ES0148396007"],
                 "reports": ["2018-annual", "2019-annual", "2024-annual", "2025-annual"]},
@@ -147,14 +153,24 @@ def test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_com
     # the 2019 report overlaps the first ESEF report's comparative (2019): check 3 compares them line by line
     assert (check3["first_esef_year"], check3["year"]) == (2020, 2019)
     assert "fail" not in set(check3["lines"].values()), check3["lines"]
-    assert all(check3["lines"][line] == "pass" for line in HAND_CHECKED), check3["lines"]
+    covered = [line for line in HAND_CHECKED if line not in UNCOVERED["INDITEX"]]
+    assert all(check3["lines"][line] == "pass" for line in covered), check3["lines"]
     # the years before it come from the PDF: 2018 confirmed by the 2019 report (check 2) and by check 3
     assert w.summary["pdf_years"] == [2017, 2018]
-    for line in HAND_CHECKED:
+    for line in covered:
         assert w.merged[(line, 2018)].source == Source.PDF
         assert w.merged[(line, 2017)].status == Status.PDF_SINGLE  # only the 2018 report prints 2017
-    assert {w.merged[(line, 2018)].status for line in HAND_CHECKED} <= {Status.PDF_CHECKED,
-                                                                         Status.PDF_CHECKED_PARTIAL}
+    assert {w.merged[(line, 2018)].status for line in covered} <= {Status.PDF_CHECKED,
+                                                                    Status.PDF_CHECKED_PARTIAL}
+    # the EBIT, the profit attributable and the capex: no check of check 1 covers their rows, so they are
+    # quarantined before check 3 (final review, finding 6), and the PDF years have no figure of them; their
+    # agreement with the ESEF comparative (check 3 passed them before) does not bring them back
+    for line in UNCOVERED["INDITEX"]:
+        assert line not in check3["lines"], line
+        for year in (2017, 2018, 2019):
+            assert (w.pdf[(line, year)].value, w.pdf[(line, year)].reason) == (
+                None, "pdf_check_failed:no_check"), (line, year)
+        assert w.merged[(line, 2018)].value is None
     assert (w.merged[("revenue", 2018)].status, w.merged[("revenue", 2018)].value) == (
         Status.PDF_CHECKED, 26145 * M)
     # 2019 stays the ESEF comparative; the PDF only fills the lines that comparative does not give, which are
@@ -168,25 +184,20 @@ def test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_com
 
 def test_inditex_note_only_lines_are_filled_from_the_pdf_with_their_checks(worlds):
     w = worlds("INDITEX")
-    # the 2024 report's financial-results note prints the lease finance costs of 2024 and 2023; the 2025
-    # candidates file gives none from the notes (its reader cited no page past 9), so 2025 stays note_only
-    assert w.summary["note_only_filled"] == [{"line_item": "lease_interest", "fiscal_year": 2023},
-                                             {"line_item": "lease_interest", "fiscal_year": 2024}]
-    # printed in brackets and stored positive, as the plan's sign rule wants (a wrong sign is a check 1
-    # failure, never a figure); no identity covers a note row (check 1 no_check), and check 2 has nothing to
-    # pair: 2023 is only the 2024 report's comparative (its own report is not frozen), and the 2025 report
-    # does not repeat 2024's line. So each is pdf_single, with checks 0b, 0 and 4 passed.
-    expected = {2023: ("(196)", "comparative", "comparative_only"),
-                2024: ("(223)", "current", "line_not_in_next_report")}
-    for year, millions in ((2023, 196), (2024, 223)):
-        f = w.merged[("lease_interest", year)]
-        assert (f.source, f.value, f.status) == (Source.PDF, millions * M, Status.PDF_SINGLE)
-        assert f.detail["filled_from"] == "pdf"
-        printed, column, check2 = expected[year]
-        assert (f.detail["printed"], f.detail["column"], f.detail["statement"]) == (printed, column, "notes")
-        assert f.detail["checks"] == {"0b": "pass", "0": "pass", "1": "no_check", "2": check2, "3": None,
-                                      "4": "pass"}, (year, f.detail["checks"])
-        assert f.detail["check2"] == check2 and f.detail["esef_overlap"] is None
+    # the 2024 report's financial-results note prints the lease finance costs of 2024 and 2023, (223) and
+    # (196), and checks 0b and 0 pass them; but no identity covers a note row (check 1 no_check) and check 2
+    # has nothing to pair (2023 is only the 2024 report's comparative, and the 2025 report does not repeat
+    # 2024's line). Only check 0 vouches for them, so since the final review (finding 6) they are quarantined
+    # as no_check and fill nothing: until Task 18 measured it the other way, they were pdf_single figures.
+    # The 2025 candidates file gives none from the notes (its reader cited no page past 9).
+    assert w.summary["note_only_filled"] == []
+    rows = {(q["check"], q["why"]) for q in w.imports["2024-annual"]["quarantine"]
+            if q["line_item"] == "lease_interest"}
+    assert rows and {check for check, _ in rows} == {"no_check"}
+    for year in (2023, 2024):
+        fact = w.pdf[("lease_interest", year)]
+        assert (fact.value, fact.reason) == (None, "pdf_check_failed:no_check"), year
+        assert w.merged[("lease_interest", year)].reason == "note_only", year
     assert w.merged[("lease_interest", 2025)].reason == "note_only"
     # the readers wrote no row of the PP&E roll-forward or of note 16's lease table: those stay note_only
     for line in ("dep_ppe", "dep_rou"):
@@ -227,8 +238,10 @@ def test_diageo_note_only_lines_stay_unknown_and_its_margins_basis_is_unchanged(
     assert ("identity", ) == tuple({c for c, _ in w.quarantine("2026-financial-statements", "revenue")})
     assert _margins(w.facts, w.company) == _margins(w.before, w.company)
     assert _margins(w.facts, w.company)[2025] == Decimal(4335) / Decimal(27964)
-    # the lease balances it prints in note 12 are not note_only lines: an untagged ESEF line is never filled
-    assert w.pdf[("lease_current", 2026)].value == 118 * M
+    # the lease balances it prints in note 12 are not note_only lines: an untagged ESEF line is never filled.
+    # Its 118 is read, but no check of check 1 covers it, so it is quarantined (final review, finding 6)
+    assert w.pdf[("lease_current", 2026)].reason == "pdf_check_failed:no_check"
+    assert w.pdf[("lease_current", 2026)].value is None
     assert w.merged[("lease_current", 2026)].reason == "not_tagged"
     # the 2025 extract is two-page spreads: the balance sheet's right half names the parent company's own
     assert {c for c, _ in w.quarantine("2025-financial-statements", "total_assets")} == {"not_consolidated"}
@@ -251,6 +264,12 @@ def test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single(world
     assert w.company.detail["source"] == Source.PDF.value
     for line in HAND_CHECKED:
         statuses = {y: w.merged[(line, y)].status for y in range(2021, 2025)}
+        if line in UNCOVERED["NESTLE"]:
+            # no check of check 1 covers its rows: quarantined in every year (final review, finding 6), even
+            # where the next report prints the same figure (check 2 passed them before, as partial)
+            assert statuses == dict.fromkeys(range(2021, 2025), Status.UNVERIFIED), (line, statuses)
+            assert {w.merged[(line, y)].reason for y in range(2021, 2025)} == {"pdf_check_failed:no_check"}
+            continue
         # no ESEF to overlap (check 3 not applicable): a year the next report confirms is partial at most
         assert statuses == {2021: Status.PDF_SINGLE, 2022: Status.PDF_CHECKED_PARTIAL,
                             2023: Status.PDF_CHECKED_PARTIAL, 2024: Status.PDF_SINGLE}, (line, statuses)
@@ -285,9 +304,12 @@ def test_the_metrics_the_note_only_lines_left_unknown_are_measured_again(worlds,
     print("\n".join(f"| {name} | {metric} | {y} | {text} |" for name, metric, y, text in out))  # for 0011
     assert "unknown: None" not in [text for *_, text in out]  # an unknown always says why
     rows = {(name, metric, y): text for name, metric, y, text in out}
-    # Inditex's 2024 lease interest now comes from the PDF's notes: the EBIT without leases has a value
-    assert not rows[("INDITEX", "ebit_without_leases", 2024)].startswith("unknown")
-    assert rows[("INDITEX", "ebit_without_leases", 2025)].startswith("unknown")
+    # Inditex's 2024 lease interest is printed in the PDF's notes, but only check 0 vouches for it: since
+    # the final review (finding 6) it is quarantined, so the EBIT without leases is unknown again, and says
+    # the line is note_only (it gave a value until then)
+    for year in (2024, 2025):
+        assert rows[("INDITEX", "ebit_without_leases", year)] == (
+            f"unknown: missing_input:lease_interest@{year}(note_only)"), year
 
 
 # ---- the hand-checked figures ------------------------------------------------------------------------------

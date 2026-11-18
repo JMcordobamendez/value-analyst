@@ -223,8 +223,11 @@ each:
   restatement only if the later report says so on a page (`restatement_page`); otherwise a reading is wrong.
 - `esef_overlap`: the figure disagrees with the ESEF figure of the same year, or the ESEF check could not look
   at it: the ESEF figure stands; say it, never fix the PDF figure.
-- `no_check`: no identity, table or cross-check covers the figure, so nothing says it is right: group the rows
-  of its section as a table if the page prints a subtotal; otherwise it stays out.
+- `no_check`: no identity, table, tie or cross-check covers the figure (check 1), so only check 0 says it is
+  the line's: it is never stored, even when the next report prints the same figure or the ESEF comparative
+  agrees. Group the rows of its section as a table if the page prints a subtotal; otherwise it stays out and
+  the line is a gap. A row of a table that is refused or maps to no line leaves the other rows of that table,
+  in both columns, with no check.
 - `page`: the printed page of a statement is not the PDF page you gave, or that page has no text layer (a
   scan): locate it again (section 3); a scanned statement cannot be imported from that report. The same code
   says that a candidate's `restatement_page` is not a page of the PDF: cite the PDF page that prints the

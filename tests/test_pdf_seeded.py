@@ -15,6 +15,7 @@ from esef_support import ISIN as ESEF_ISIN
 from esef_support import LEI, seed_esef_world, seed_gleif
 from pdf_support import (
     ACME_TITLES,
+    ACME_UNCOVERED,
     EN,
     SPACE,
     TRAP_KINDS,
@@ -138,6 +139,21 @@ def code_of(why: str) -> str:
     return why.split(":")[0]
 
 
+UNCOVERED = {ACME_LINE[label] for label in ACME_UNCOVERED}  # Acme's lines no check of check 1 covers
+
+
+def held(rows: list[dict]) -> list[dict]:
+    """The quarantine rows of an import but those every Acme report has since the final review (finding 6):
+    its lines no check of check 1 covers, quarantined as ``no_check`` whatever the seeded fault."""
+    return [q for q in rows if not (q["check"] == "no_check" and q["line_item"] in UNCOVERED)]
+
+
+def unverified(out: dict) -> int:
+    """The figures an import left unverified but those of Acme's uncovered lines (one per row: a row of the
+    import is one column, one figure)."""
+    return out["unverified"] - (len(out["quarantine"]) - len(held(out["quarantine"])))
+
+
 def refused(cell) -> bool:
     """A figure the checks refused: no value, and none of the states of a PDF figure."""
     return cell["value"] is None and cell["status"] not in PDF_STATES
@@ -152,17 +168,17 @@ def test_an_unbalanced_statement_is_quarantined_and_the_fixed_one_passes(capsys,
     out = pdf_import(capsys, tmp_path, wrong)
     off = [q for q in out["quarantine"] if q["check"] == "identity"]
     assert {q["cid"] for q in off} and all("table ebit is off" in q["why"] for q in off)
-    assert {q["check"] for q in out["quarantine"]} == {"identity"}
+    assert {q["check"] for q in held(out["quarantine"])} == {"identity"}
     values = accounts(capsys, tmp_path)
     for line in ("revenue", "cost_of_sales", "sga", "ebit"):
         assert values[line]["2024"]["status"] == "unverified" and values[line]["2024"]["value"] is None
         assert values[line]["2024"]["reason"] == "pdf_check_failed:identity"
-    assert {u["line_item"] for u in gaps(capsys, tmp_path)["pdf"]["unverified"]} == {
+    assert {u["line_item"] for u in gaps(capsys, tmp_path)["pdf"]["unverified"]} - UNCOVERED == {
         "revenue", "cost_of_sales", "sga", "ebit"}
 
     twin = tmp_path / "twin"  # the good twin, in a store of its own
     fixed = pdf_import(capsys, twin, acme(twin, 2024))
-    assert fixed["quarantine"] == [] and fixed["unverified"] == 0
+    assert held(fixed["quarantine"]) == [] and unverified(fixed) == 0
     assert accounts(capsys, twin)["sga"]["2024"]["status"] == "pdf_single"
 
 
@@ -230,11 +246,16 @@ def esef_env(tmp_path):
 
 def _esef_2022(revenue: int) -> dict[str, list[Line]]:
     """A PDF report of 2022, the last year before the first ESEF report (2023), whose comparative tags
-    the revenue of 2022 as 700, the operating profit 70, the profit 35, the assets 4,400 and the cash 440."""
-    def ln(label, current, comparative):
-        return Line(label, Decimal(current), Decimal(comparative))
+    the revenue of 2022 as 700, the operating profit 70, the profit 35, the assets 4,400 and the cash 440.
+    The revenue is a part of the table of the operating profit, so check 1 covers it: a figure no check of
+    check 1 covers is quarantined before check 3 (final review, finding 6)."""
+    def ln(label, current, comparative, **table):
+        return Line(label, Decimal(current), Decimal(comparative), **table)
 
-    return {"income": [ln("Revenue", revenue, 650), ln("Operating profit", 70, 65), ln("Net profit", 35, 32)],
+    ebit = dict(table="ebit")
+    return {"income": [ln("Revenue", revenue, 650, role="part", **ebit),
+                       ln("Cost of sales", 70 - revenue, -585, role="part", **ebit),
+                       ln("Operating profit", 70, 65, role="total", **ebit), ln("Net profit", 35, 32)],
             "balance": [ln("Cash and cash equivalents", 440, 420), ln("Total assets", 4400, 4200),
                         ln("Total liabilities", 2200, 2100), ln("Total equity", 2200, 2100),
                         ln("Total equity and liabilities", 4400, 4200)],
@@ -266,7 +287,10 @@ def test_an_esef_overlap_mismatch_leaves_the_pdf_years_unverified(capsys, tmp_pa
     assert code == 0
     again = pdf_import(capsys, twin, acme(twin, 2022, lines=_esef_2022(700), company=ESEF), ref=ESEF_ISIN,
                        **esef_env)
-    assert (again["check3"].get("lines") or {}).get("revenue") == "pass" and again["quarantine"] == []
+    assert (again["check3"].get("lines") or {}).get("revenue") == "pass"
+    # what stays out are the lines no check of check 1 covers here, alone on their page (finding 6)
+    assert {(q["line_item"], q["check"]) for q in again["quarantine"]} == {
+        (line, "no_check") for line in ("net_profit", "cash", "cfo")}
     [fact] = [f for f in store_of(twin).facts(f"lei:{LEI}", source=Source.PDF)
               if f.line_item == "revenue" and f.fiscal_year == 2022]
     assert fact.value == Decimal(700) * 10**6 and fact.detail["esef_overlap"] == "direct"
@@ -292,7 +316,7 @@ def test_thousands_for_millions_is_caught_by_the_identity_and_by_check_4(capsys,
     assert ("revenue", "unit_disagrees") in {(q["line_item"], q["check"]) for q in out["quarantine"]}
     one = tmp_path / "one"
     out = pdf_import(capsys, one, acme(one, 2024, edit=in_thousands("Revenue"), titles=plain))
-    assert {(q["line_item"], q["check"]) for q in out["quarantine"]} == {
+    assert {(q["line_item"], q["check"]) for q in held(out["quarantine"])} == {
         (line, "identity") for line in ("revenue", "cost_of_sales", "sga", "ebit")}
     revenue = accounts(capsys, one)["revenue"]
     assert refused(revenue["2024"]) and revenue["2024"]["reason"] == "pdf_check_failed:identity"
@@ -307,7 +331,7 @@ def test_thousands_for_millions_is_caught_by_the_identity_and_by_check_4(capsys,
     # jump to the next report's years gives it away (check 4)
     whole = tmp_path / "whole"
     alone = pdf_import(capsys, whole, acme(whole, 2023, edit=in_thousands(), titles=plain))
-    assert alone["quarantine"] == []
+    assert held(alone["quarantine"]) == []
     later = pdf_import(capsys, whole, acme(whole, 2024, titles=plain), ref=COMPANY)
     scale = [q for q in later["quarantine"] if q["check"] == "scale"]
     assert {q["line_item"] for q in scale} >= {"revenue", "total_assets", "cfo"}
@@ -318,7 +342,7 @@ def test_thousands_for_millions_is_caught_by_the_identity_and_by_check_4(capsys,
 
     twin = tmp_path / "twin"
     pdf_import(capsys, twin, acme(twin, 2023))
-    assert pdf_import(capsys, twin, acme(twin, 2024), ref=COMPANY)["quarantine"] == []
+    assert held(pdf_import(capsys, twin, acme(twin, 2024), ref=COMPANY)["quarantine"]) == []
 
 
 def test_a_scale_jump_taints_every_figure_of_the_report_declared_in_that_scale(capsys, tmp_path):
@@ -374,18 +398,21 @@ def test_two_lines_swapped_in_a_subtotal_are_caught_even_when_repeated_in_report
     later = pdf_import(capsys, tmp_path, acme(tmp_path, 2024, edit=_swapped("comparative")), ref=COMPANY)
     for out in (first, later):
         rows = [q for q in out["quarantine"] if q["line_item"] in ("cost_of_sales", "sga")]
-        assert len(rows) == 2 and {(q["check"], code_of(q["why"])) for q in rows} == {
-            ("text_lookup", "value_not_in_row")}
+        swapped = [q for q in rows if q["check"] == "text_lookup"]
+        assert len(swapped) == 2 and {code_of(q["why"]) for q in swapped} == {"value_not_in_row"}
+        # a row of the ebit table not read voids the table for both columns: the other column's parts are
+        # then covered by no check and are quarantined too (final review, finding 6), never stored
+        assert len(rows) == 4 and {q["check"] for q in rows} == {"text_lookup", "no_check"}
     assert not [q for q in first["quarantine"] + later["quarantine"] if q["check"] in ("identity",
                                                                                        "comparative")]
     values = accounts(capsys, tmp_path)
     for line in ("cost_of_sales", "sga"):
         assert values[line]["2023"]["reason"] == "pdf_check_failed:text_lookup"
-        assert values[line]["2024"]["status"] == "pdf_single"
+        assert refused(values[line]["2024"]) and values[line]["2024"]["reason"] == "pdf_check_failed:no_check"
 
     twin = tmp_path / "twin"
-    assert pdf_import(capsys, twin, acme(twin, 2023))["quarantine"] == []
-    assert pdf_import(capsys, twin, acme(twin, 2024), ref=COMPANY)["quarantine"] == []
+    assert held(pdf_import(capsys, twin, acme(twin, 2023))["quarantine"]) == []
+    assert held(pdf_import(capsys, twin, acme(twin, 2024), ref=COMPANY)["quarantine"]) == []
     assert accounts(capsys, twin)["cost_of_sales"]["2023"]["status"] == "pdf_checked_partial"
 
 
@@ -410,7 +437,7 @@ def test_a_value_not_on_the_cited_page_fails_the_text_lookup(capsys, tmp_path, f
     assert row["line_item"] == line and code_of(row["why"]) == why
     assert refused(accounts(capsys, tmp_path)[line]["2024"])
     twin = tmp_path / "twin"
-    assert pdf_import(capsys, twin, acme(twin, 2024))["quarantine"] == []
+    assert held(pdf_import(capsys, twin, acme(twin, 2024))["quarantine"]) == []
 
 
 def test_a_row_cited_on_another_statements_page_is_refused_before_any_line(capsys, tmp_path):
@@ -441,7 +468,7 @@ def test_a_derived_other_line_is_refused(capsys, tmp_path):
     assert (code, err.get("error")) == (1, "candidates_derived") and "c99" in err["message"]
     assert store_of(tmp_path).companies() == []  # nothing is stored
     out = pdf_import(capsys, tmp_path, acme(tmp_path, 2024, name="acme-without", edit=other(False)))
-    assert out["quarantine"] == []
+    assert held(out["quarantine"]) == []
 
 
 # ---- a note total that nothing ties ---------------------------------------------------------------
@@ -468,7 +495,7 @@ def test_a_note_da_total_that_nothing_ties_is_refused_and_tied_to_the_face_it_pa
     face = build_statements(acme_statements(2024), "income",
                             Line("Total depreciation and amortisation", total.current, total.comparative))
     out = pdf_import(capsys, tied, acme(tied, 2024, lines={**face, "notes": da_note(2024)}))
-    assert out["quarantine"] == []
+    assert held(out["quarantine"]) == []
     cell = accounts(capsys, tied)["da_total"]["2024"]
     assert cell["value"] == str(108 * 10**6) and cell["status"] == "pdf_single"
 
@@ -493,7 +520,9 @@ def test_an_unmapped_label_is_unverified_label_not_mapped_in_the_quarantine_and_
 def test_a_latest_year_without_report_n_plus_1_is_pdf_single_and_the_ficha_lists_it(capsys, tmp_path):
     pdf_import(capsys, tmp_path, acme(tmp_path, 2023))
     out = pdf_import(capsys, tmp_path, acme(tmp_path, 2024), ref=COMPANY)
-    assert set(out["years"]["2024"]) == {"pdf_single"} and "pdf_single" not in out["years"]["2023"]
+    # the lines no check covers stay unverified (final review, finding 6), whatever the next report says
+    assert out["years"]["2024"] == {"pdf_single": 24 - len(UNCOVERED), "unverified": len(UNCOVERED)}
+    assert "pdf_single" not in out["years"]["2023"]
     singles = gaps(capsys, tmp_path)["pdf"]["single_year"]
     why = {s["fiscal_year"]: s["why"] for s in singles}
     assert set(why) == {2022, 2024} and why[2024] == ["no_next_report"] and "comparative_only" in why[2022]
@@ -536,7 +565,7 @@ def test_a_candidate_from_the_parent_statements_of_a_report_that_has_both_is_not
 
     twin = tmp_path / "twin"
     right = pdf_import(capsys, twin, acme(twin, 2024, extra_pages=[page]))
-    assert right["quarantine"] == []  # the group's revenue, of the same report that has both
+    assert held(right["quarantine"]) == []  # the group's revenue, of the same report that has both
     assert accounts(capsys, twin)["revenue"]["2024"]["value"] == str(1200 * 10**6)
 
 
@@ -597,7 +626,7 @@ def test_a_toc_page_number_with_a_front_matter_offset_maps_to_the_right_pdf_page
     offset = located[1][0] - 1
     out = pdf_import(capsys, twin, write(twin, "offset", pages, statements_at(offset), candidates(offset),
                                          year=2024))
-    assert out["quarantine"] == [] and set(out["years"]["2024"]) == {"pdf_single"}
+    assert held(out["quarantine"]) == [] and set(out["years"]["2024"]) == {"pdf_single", "unverified"}
     assert accounts(capsys, twin)["revenue"]["2024"]["value"] == str(1200 * 10**6)
 
 
@@ -641,7 +670,10 @@ def test_a_removed_label_override_puts_its_figures_back_to_label_not_mapped(caps
     assert code == 0
     assert {e["label"] for e in out["label_not_mapped"]} == {"Turnover"} and len(out["label_not_mapped"]) == 4
     pdf = gaps(capsys, tmp_path)["pdf"]
-    assert {(q["label"], q["check"]) for q in pdf["quarantine"]} == {("Turnover", "label_not_mapped")}
+    # the unmapped row voids the ebit table, so its other rows are covered by no check (finding 6)
+    ebit = {(label, "no_check") for label in ("Cost of sales", "Operating expenses", "Operating profit")}
+    assert {(q["label"], q["check"]) for q in held(pdf["quarantine"])} == {
+        ("Turnover", "label_not_mapped"), *ebit}
     revenue = [f for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF) if f.line_item == "revenue"]
     assert not [f for f in revenue if f.value is not None or (f.detail or {}).get("override_id")]
 
@@ -673,13 +705,18 @@ def test_two_label_overrides_that_disagree_refuse_the_reading_and_removing_one_p
     pdf = gaps(capsys, tmp_path)["pdf"]
     conflict = [q for q in pdf["quarantine"] if q["check"] == "label_override_conflict"]
     assert conflict and {q["label"] for q in conflict} == {"Turnover"}
-    assert {q["check"] for q in pdf["quarantine"]} == {"label_override_conflict"}
+    # a row in conflict voids the ebit table of its report for both columns: the comparative's rows are then
+    # covered by no check and are quarantined too (final review, finding 6)
+    assert {(q["label"], q["check"]) for q in held(pdf["quarantine"])
+            if q["check"] != "label_override_conflict"} == {
+        (label, "no_check")
+        for label in ("Turnover", "Cost of sales", "Operating expenses", "Operating profit")}
     assert refused(accounts(capsys, tmp_path)["revenue"]["2024"])
 
     code, _ = run(capsys, tmp_path, "override", "remove", str(other["id"]))
     assert code == 0
     code, out = run(capsys, tmp_path, "pdf-recheck", COMPANY)
-    assert code == 0 and gaps(capsys, tmp_path)["pdf"]["quarantine"] == []
+    assert code == 0 and held(gaps(capsys, tmp_path)["pdf"]["quarantine"]) == []
     assert accounts(capsys, tmp_path)["revenue"]["2024"]["value"] == str(1200 * 10**6)
 
 
@@ -711,7 +748,11 @@ def test_each_trap_pdf_is_rejected_by_the_check_that_seeds_it_with_its_exact_rea
     out = pdf_import(capsys, tmp_path, path)
     assert out["quarantine"], kind
     # check 0 (stored as text_lookup), with the reason the trap seeds: never a scan, never an unknown column
-    assert {(q["check"], code_of(q["why"])) for q in out["quarantine"]} == {("text_lookup", why)}
+    seeded = [q for q in out["quarantine"] if q["check"] != "no_check"]
+    assert seeded and {(q["check"], code_of(q["why"])) for q in seeded} == {("text_lookup", why)}
+    # a row check 0 refuses voids its table for both columns: the rows left with no check of check 1 go to
+    # the quarantine too (final review, finding 6), never into the store
+    assert all("check 1" in q["why"] for q in out["quarantine"] if q["check"] == "no_check")
     assert not [q for q in out["quarantine"] if "no_text_layer" in q["why"] or "column_unknown" in q["why"]]
     year = {c["id"]: c["year"] for c in trap.candidates}
     stored = {(f.line_item, f.fiscal_year): f for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF)}
@@ -770,7 +811,7 @@ def test_the_same_printed_value_in_the_other_year_column_is_refused_and_the_righ
     [row] = [q for q in out["quarantine"] if q["check"] == "text_lookup"]
     assert row["line_item"] == "revenue" and code_of(row["why"]) == "value_in_other_column"
     twin = tmp_path / "twin"
-    assert pdf_import(capsys, twin, acme(twin, 2024))["quarantine"] == []
+    assert held(pdf_import(capsys, twin, acme(twin, 2024))["quarantine"]) == []
 
 
 def test_a_nestle_style_report_with_a_space_of_thousands_passes_end_to_end(capsys, tmp_path):
@@ -783,7 +824,7 @@ def test_a_nestle_style_report_with_a_space_of_thousands_passes_end_to_end(capsy
     assert data["report"]["thousands"] == " "
     assert cells(data["candidates"], "Revenue", "current")[0]["printed"] == "92 400"
     out = pdf_import(capsys, tmp_path, path)
-    assert out["quarantine"] == [] and out["unverified"] == 0
+    assert held(out["quarantine"]) == [] and unverified(out) == 0
     revenue = accounts(capsys, tmp_path)["revenue"]["2024"]
     assert revenue["value"] == str(92400 * 10**6) and revenue["detail"]["printed"] == "92 400"
     assert revenue["detail"]["checks"]["0"] == "pass"
@@ -814,13 +855,13 @@ def test_a_candidates_file_written_for_one_version_of_the_pdf_is_refused_when_th
 
     copy.write_bytes(old)
     code, again = run(capsys, tmp_path, "pdf-recheck", COMPANY)
-    assert code == 0 and again["quarantined"] == 0
+    assert code == 0 and again["quarantined"] == 2 * len(UNCOVERED)  # only the rows no check covers
     assert hashlib.sha256(copy.read_bytes()).hexdigest() == out["report"]["report_id"]
     twin = tmp_path / "twin"  # the corrected PDF passes with the candidates written for it
     (twin / "reports").mkdir(parents=True)
     for suffix in (".pdf", ".json"):
         (twin / "reports" / f"corrected{suffix}").write_bytes(corrected.with_suffix(suffix).read_bytes())
-    assert pdf_import(capsys, twin, twin / "reports" / "corrected.json")["quarantine"] == []
+    assert held(pdf_import(capsys, twin, twin / "reports" / "corrected.json")["quarantine"]) == []
 
 
 def test_a_scanned_report_is_never_pdf_checked_whatever_claude_read(capsys, tmp_path):

@@ -699,7 +699,7 @@ prints it). Unilever has no PDF yet, so its rows are those of 0010.
 | INDITEX | maintenance_capex | 2025 | unknown: dep_ppe@2025 (note_only) | the same |
 | INDITEX | fcf | 2024 | unknown: lease_principal_paid@2024 | the same (not a note_only line) |
 | INDITEX | fcf | 2025 | unknown: lease_principal_paid@2025 | the same |
-| INDITEX | ebit_without_leases | 2024 | unknown: lease_interest@2024 (note_only) | **7,331M**: the lease finance costs of the financial-results note (223M) fill the gap |
+| INDITEX | ebit_without_leases | 2024 | unknown: lease_interest@2024 (note_only) | **7,331M**: the lease finance costs of the financial-results note (223M) fill the gap. Since the final review (finding 6) unknown again: see «A figure no check covers» |
 | INDITEX | ebit_without_leases | 2025 | unknown: lease_interest@2025 (note_only) | the same: the 2025 candidates file gives no lease interest from the notes |
 | INDITEX | roic_with_leases | 2024 | 0.4386 | 0.4386 |
 | INDITEX | roic_with_leases | 2025 | 0.4237 | 0.4237 |
@@ -710,14 +710,17 @@ prints it). Unilever has no PDF yet, so its rows are those of 0010.
 What the PDF adds on the real files (the golden tests pin each one):
 
 - **Inditex, years before ESEF.** 2017 and 2018 come from the PDF (`pdf_years`), 2018 confirmed by the 2019
-  report (check 2) and by check 3 (revenue 2018, 26,145M, is `pdf_checked`); 2017 is `pdf_single`. Check 3
+  report (check 2) and by check 3 (revenue 2018, 26,145M, is `pdf_checked`); 2017 is `pdf_single`. Since the
+  final review (finding 6) its EBIT, profit attributable and capex are quarantined (`no_check`) before check
+  3 looks at them. Check 3
   compares the 2019 report with the comparative of the first ESEF report (2020): no compared line fails, and
   the lines it could not compare are exactly the ones the PDF fills in 2019 (`comparative_filled`), where the
   ESEF comparative tags nothing
   (`test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_comparative`).
 - **Inditex `note_only` lines.** `lease_interest` 2023 and 2024 (196M, 223M), read in the 2024 report's
   financial-results note as «Lease finance costs (Note 16)» (PDF page 9), `pdf_single`
-  (`test_inditex_note_only_lines_are_filled_from_the_pdf_with_their_checks`). The 2025 extract does print the
+  (`test_inditex_note_only_lines_are_filled_from_the_pdf_with_their_checks`); since the final review
+  (finding 6) quarantined as `no_check`, so they fill nothing. The 2025 extract does print the
   figure (215M for 2025 and 223M for 2024 in note 9, PDF page 12, as the independent reader found), but its
   candidates file cites no page past 9 and gives no lease interest from the notes, so 2025 stays `note_only`
   and 2024 has no check 2; Ruling 1 adds no candidate. The cash flow's «Lease financial expenses» (the same
@@ -726,11 +729,91 @@ What the PDF adds on the real files (the golden tests pin each one):
   they left out), and Ruling 1 adds none, so the tests check `lease_interest` and the 2019 `dep_rou` instead.
 - **Nestlé**, a company in PDF alone: 2022 and 2023 `pdf_checked_partial` (confirmed by the next report; no
   check 3), 2021 and 2024 `pdf_single`
-  (`test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single`).
+  (`test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single`). Since the final review
+  (finding 6) that holds for the total assets, equity and operating cash flow; its revenue, EBIT, profit
+  attributable and capex have no check of check 1 and are quarantined in every year.
 - **Diageo:** nothing fills a gap (`test_diageo_note_only_lines_stay_unknown_and_its_margins_basis_is_unchanged`,
   renamed from «…are_filled…»): see the findings.
 - **Unilever:** the discontinued operations of 2023, 2024 and 2025 (3,798M in 2025) and their warning come
   from the ESEF data alone (`test_unilever_2025_warns_about_discontinued_operations`).
+
+## A figure no check covers (final review, finding 6)
+
+Until the final review a figure only check 0 vouched for (`checks.1 = "no_check"`: no identity, table, tie
+or twin covers it) was stored as `pdf_single` or `pdf_checked_partial`, against the spec and the guide
+(«otherwise it stays out»). The ruling: follow them. Such a reading goes to the quarantine with
+`check_failed = "no_check"` and is never stored, whatever the other checks say. It is a figure refused, never
+a wrong one passed: the line is a gap, and the analysis says why. The rule runs where the group's own checks
+have passed (`assemble`, step 4), so it also comes before check 3: a line no check of check 1 covers never
+reaches the ESEF comparison, and a corroboration by check 2 (the next report prints the same figure) does not
+bring it back. One refused or unmapped row of a table leaves the other rows of that table, in both columns of
+its report, with no check, so they go with it.
+
+What it costs on the nine golden candidates files (the four Inditex, three Nestlé and two Diageo reports), PDF
+figures lost by line; «in the analysis» counts the ones the analysis read (the merged figure was the PDF's,
+not an ESEF figure of the same line and year):
+
+| line | Inditex | Nestlé | Diageo | of them in the analysis |
+|---|---:|---:|---:|---|
+| `acquisitions` | – | 4 | – | Nestlé 4 |
+| `associates_investments` | – | 4 | 1 | Nestlé 4 |
+| `associates_share` | 6 | – | 1 | Inditex 2 |
+| `buybacks` | 1 | – | – | Inditex 1 |
+| `capex_intangibles` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `capex_ppe` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `cash` | 6 | 4 | 1 | Inditex 2, Nestlé 4 |
+| `cost_of_sales` | – | 4 | – | Nestlé 4 |
+| `da_total` | – | 4 | – | Nestlé 4 |
+| `disposals` | 3 | – | – | Inditex 2 |
+| `dividends_paid` | 6 | – | – | Inditex 2 |
+| `ebit` | 6 | 4 | 1 | Inditex 2, Nestlé 4 |
+| `eps_basic` | 6 | – | – | Inditex 2 |
+| `finance_income` | – | 4 | 1 | Nestlé 4 |
+| `fx_effect` | 4 | – | 1 | Inditex 2 |
+| `goodwill` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `income_tax` | 6 | – | 1 | Inditex 2 |
+| `interest_paid` | – | 4 | – | Nestlé 4 |
+| `inventories` | 6 | 4 | 1 | Inditex 2, Nestlé 4 |
+| `lease_current` | 3 | – | 1 | – |
+| `lease_interest` | 2 | – | – | – |
+| `lease_noncurrent` | 3 | – | 1 | – |
+| `liquid_investments` | 6 | – | – | Inditex 2 |
+| `minorities_pl` | 5 | 4 | – | Inditex 2, Nestlé 4 |
+| `net_change_cash` | 4 | – | 1 | Inditex 2 |
+| `net_profit` | 6 | – | – | Inditex 2 |
+| `net_profit_attrib` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `other_current_assets` | 6 | – | – | Inditex 2 |
+| `other_intangibles` | 4 | – | – | – |
+| `other_investing` | – | 1 | – | Nestlé 1 |
+| `other_noncurrent_assets` | 6 | – | – | Inditex 2 |
+| `other_noncurrent_liabilities` | 6 | – | – | Inditex 2 |
+| `other_operating` | 6 | – | – | Inditex 2 |
+| `ppe_net` | 6 | – | – | Inditex 2 |
+| `pretax_profit` | 6 | – | 1 | Inditex 2 |
+| `revenue` | – | 4 | – | Nestlé 4 |
+| `rnd` | – | 4 | – | Nestlé 4 |
+| `rou_assets` | 4 | – | – | – |
+| `shares_basic` | – | – | 1 | – |
+| `total_current_assets` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| `total_current_liabilities` | 6 | 4 | – | Inditex 2, Nestlé 4 |
+| **all** | **159** | **73** | **13** | Inditex 51, Nestlé 73, Diageo 0 |
+
+The valued PDF figures fall from 239 to 80 (Inditex), from 137 to 64 (Nestlé) and from 23 to 10 (Diageo).
+What the analysis loses: Inditex's years before ESEF (2017, 2018) keep their revenue, total assets, equity,
+the three cash flow totals and the D&A, but lose the EBIT, the pre-tax profit, the tax, the profit, the EPS,
+the capex, the dividends paid, the cash, the PP&E, the inventories and the current totals; Nestlé, a company in
+PDF alone, loses among others its revenue, cost of sales, EBIT, profit attributable, capex, D&A, cash,
+inventories and current totals in every year (2021 to 2024), so most of its metrics are unknown again; Diageo's analysis loses nothing
+(its ESEF figures stand). The lease interest Task 18b filled for Inditex (2023, 2024) is a note row alone and
+goes too: `ebit_without_leases` 2024 is unknown again (`note_only`). The golden tests that depended on these
+figures changed and say why; `SOURCES.md` did not change, and the rows of it compared against a PDF figure
+fell from 5, 59 and 42 to 4, 32 and 18 (`MIN_PDF_COMPARED`).
+
+The way back is the guide's: a reader who groups the rows of a section as a table where the page prints a
+subtotal gives them a check (the income statement down to the profit, the cash flow's sections, the
+balance sheet's current assets). The candidates files of the golden tests are not changed for it (Ruling 1).
+Whether a figure check 2 or check 3 corroborates should stand without check 1 is a question for Josemi, not
+decided here: today it does not.
 
 ## Findings on the real files (Task 18b)
 
