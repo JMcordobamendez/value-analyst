@@ -251,7 +251,8 @@ explains, you may propose:
     valor override <company> "<printed label>" <line_item> --from <date> --to <date> --reason "<why>"
 
 `--from` and `--to` cover the period ends of the report's columns; add `--sign -1` when the label prints a cost
-in brackets that the plan stores positive. The reason says what the page prints and why it is that line; the
+in brackets that the plan stores positive. Without `--sign`, a label override stores the figure with the sign
+it is printed with (sign 1), never the default sign of the line's XBRL concept. The reason says what the page prints and why it is that line; the
 override is shown with J and Josemi is asked about it in the interrogation. Then:
 
     valor pdf-recheck <company>

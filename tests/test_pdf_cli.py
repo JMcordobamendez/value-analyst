@@ -663,3 +663,24 @@ def test_two_refused_figures_of_no_report_are_both_kept_and_neither_reads_as_zer
                    reason=None, document="r2")  # the year has figures
     assert Grid([*annual, read], chart=CHART).opt("total_liabilities", 2024).value is None
     assert Grid([read], chart=CHART).opt("total_liabilities", 2024).value == 0  # what leaving it out reads
+
+
+# ---- the sign of a label override (final review, finding 3) ---------------------------------------
+
+SIGN_RANGE = ["--from", "2023-01-01", "--to", "2024-12-31", "--reason", "the page prints the line so"]
+
+
+@pytest.mark.parametrize(("standard", "line"), [("us-gaap", "other_investing"), ("ifrs-full", "capex_ppe")])
+def test_a_label_override_without_sign_takes_the_printed_sign_never_the_xbrl_default(
+        capsys, tmp_path, standard, line):
+    """The XBRL mapping's default sign turns a concept's value into the chart's (-1 for us-gaap
+    ``other_investing`` and IFRS ``capex_ppe``); a printed label is read as printed, already signed by
+    its brackets, so its default sign is 1."""
+    imported(capsys, tmp_path, 2024, company={"standard": standard})
+    code, created = run(capsys, tmp_path, "override", COMPANY, "Other investing activities", line,
+                        *SIGN_RANGE)
+    assert code == 0, created
+    assert created["key_kind"] == "label" and created["sign"] == 1, created
+    code, explicit = run(capsys, tmp_path, "override", COMPANY, "Purchases of equipment", line,
+                         *SIGN_RANGE, "--sign", "-1")
+    assert code == 0 and explicit["sign"] == -1, explicit

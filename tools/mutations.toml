@@ -22033,3 +22033,11 @@ old = '''                            if fiscal_year_label(date.fromisoformat(f.p
 new = '''                            if fiscal_year_label(date.fromisoformat(f.period_end)) > year}):'''
 tests = ["tests/test_pdf_merge.py"]
 note = "finding 1: a PDF year labelled as printed (the label after its end's) is merged in place of another year"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/cli.py"
+old = '''    concept = key_kind_of(rest[1]) == "concept"'''
+new = '''    concept = True'''
+tests = ["tests/test_pdf_cli.py"]
+note = "finding 3: a label override without --sign takes the XBRL default sign of its line (-1 for other_investing in us-gaap)"
