@@ -69,6 +69,11 @@ def table(chart):
     return LabelTable.load(chart)
 
 
+def generic(table: LabelTable) -> list:
+    """The entries of any company: the companies' own (Task 18b) are judged on their pages, not here."""
+    return [e for e in table.entries if not e.company]
+
+
 def test_a_generic_label_maps_in_its_language(table):
     assert lookup(table, "Revenue") == Mapped("revenue", 1, "generic", None)
     assert lookup(table, "Importe neto de la cifra de negocios", language="es").line == "revenue"
@@ -141,13 +146,15 @@ def test_an_entry_naming_a_line_outside_the_chart_is_a_load_error(chart):
 
 
 def test_every_line_the_table_names_is_in_the_chart(table, chart):
-    assert table.version == "2026.2"
-    assert {e.line for e in table.entries} <= set(chart.ids())
-    assert len(table.entries) > 40
+    assert table.version == "2026.3"
+    assert {e.line for e in table.entries if e.line is not None} <= set(chart.ids())
+    assert len(generic(table)) > 40
+    # an entry with no line is a company's `unmapped = true` (Task 18b seeds a few)
+    assert all(e.company and e.sign is None for e in table.entries if e.line is None)
 
 
 def test_the_sign_of_an_entry_is_one_or_minus_one(table, chart):
-    assert {e.sign for e in table.entries} <= {1, -1}
+    assert {e.sign for e in table.entries if e.line is not None} <= {1, -1}
     with pytest.raises(LabelError) as err:
         LabelTable.load(chart, text=TEXT.replace("sign = -1", "sign = 2"))
     assert err.value.code == "label_table_sign"
@@ -218,8 +225,8 @@ def test_two_active_overrides_for_one_label_and_period_are_a_conflict_not_a_pick
 
 
 def test_the_seed_holds_only_labels_that_are_right_for_every_company(table):
-    assert all(e.sign == 1 and e.company == "" for e in table.entries)
-    seeded = {(e.label, e.language) for e in table.entries}
+    assert all(e.sign == 1 for e in generic(table))
+    seeded = {(e.label, e.language) for e in generic(table)}
     for label in ("finance costs", "gastos de administración", "provisions", "non-controlling interests",
                   "trade and other receivables", "trade and other payables", "intérêts minoritaires"):
         assert not any(lab == label for lab, _ in seeded)
@@ -228,11 +235,11 @@ def test_the_seed_holds_only_labels_that_are_right_for_every_company(table):
                   "nicht beherrschende anteile", "participations ne donnant pas le contrôle",
                   "dividends per share", "property, plant and equipment", "inmovilizado material"):
         assert not any(lab == label for lab, _ in seeded)
-    lines = {e.line for e in table.entries}
+    lines = {e.line for e in generic(table)}
     assert not lines & {"other_finance_costs", "sbc", "capex_ppe", "capex_intangibles",
                         "trade_receivables", "trade_payables", "provisions", "dps", "ppe_net",
                         "net_profit"}
-    for entry in table.entries:  # no bare minority label: it prints in two statements
+    for entry in generic(table):  # no bare minority label: it prints in two statements
         assert entry.line not in ("minorities_bs", "minorities_pl") or "attributable" in entry.label \
             or "atribuido" in entry.label
 
@@ -520,9 +527,9 @@ def test_an_unmapped_entry_and_a_line_for_one_company_label_and_statement_are_a_
 def test_the_generic_table_no_longer_maps_intangible_assets_to_any_intangibles_line(table):
     for statement in STATEMENTS:
         assert lookup(table, "Intangible assets", statement=statement) is None
-    assert not [e for e in table.entries if e.line == "other_intangibles"]
+    assert not [e for e in generic(table) if e.line == "other_intangibles"]
     words = ("intangib", "incorporel", "immateriell")
-    assert not [e for e in table.entries if any(w in e.label for w in words)]
+    assert not [e for e in generic(table) if any(w in e.label for w in words)]
 
 
 # (label, language) taken out of the generic table, each for the ambiguity docs/decisions/0011 names
@@ -551,7 +558,7 @@ REMOVED = [
 def test_a_label_taken_out_of_the_generic_table_maps_nowhere(table, label, language):
     for statement in STATEMENTS:
         assert lookup(table, label, language=language, statement=statement, company="c:9") is None
-    assert not [e for e in table.entries if e.label == normalise(label)]
+    assert not [e for e in generic(table) if e.label == normalise(label)]
 
 
 def test_the_decision_lists_every_label_taken_out_of_the_generic_table():
@@ -565,7 +572,7 @@ def test_the_decision_lists_every_label_taken_out_of_the_generic_table():
 
 
 def test_the_generic_table_has_no_entry_that_is_a_judgement_of_the_ifrs_mapping(table):
-    lines = {e.line for e in table.entries}
+    lines = {e.line for e in generic(table)}
     assert not lines & {"other_intangibles", "income_tax", "associates_share", "eps_basic", "eps_diluted",
                         "rnd", "ppe_net", "lt_debt", "st_debt", "trade_receivables", "trade_payables",
                         "capex_ppe", "capex_intangibles", "net_profit"}
