@@ -1,9 +1,14 @@
 # 0011 — PDF import: where the public annual reports are, and what was frozen
 
-Date: 2026-11-16 (Plan 6, Task 2b). The sections «Where the archives are» and «The text layer» exist so
-far; the rest of the decision is written with the later tasks of Plan 6. Task 2c (same day) added «Why the extracts are
-not in git» and froze Diageo and Pluxee. Task 18b (2026-11-18) added «Decision», the company labels, the
-corrections to the candidates files, the hand-checked figures, «Measured» and the findings on the real files.
+Date: 2026-11-16 (Plan 6, Task 2b), completed with the later tasks of Plan 6 up to 2026-11-18. Task 2b wrote
+the question, «Where the archives are», «Findings» and «Terms of use»; Task 5 added «The text layer»; Task 2c
+(2026-11-16) added «Why the extracts are not in git» and froze Diageo and Pluxee; Task 17 added «Gaps the
+seeded failures found»; the yield measurement and the fixes after it (2026-11-17 and 18) added «Column finding
+on real layouts» and «Generic label table: what was taken out»; Task 18b (2026-11-18) added «Decision», the
+company labels, the corrections to the candidates files, the hand-checked figures, «Measured», the findings on
+the real files and «Mutations». The final review of the branch (2026-11-18) added the paragraphs and the
+section marked «final review»: the unit the page prints, an interim's unread rows, a figure no check covers,
+and the items of «Left for later» it parked.
 
 ## Question
 
