@@ -112,6 +112,8 @@ you do not have one, ask Josemi.
   none is at hand, ask Josemi.
 - `report.statements` gives, for `income`, `balance`, `cash_flow` and `notes`, the `printed_page` and the
   `pdf_page` of `pdf-locate`; for `notes`, the page where the notes of the consolidated statements begin.
+  That is the first page of the notes, the page that holds note 1, never a later one; declare the notes
+  always when the report has them, since a cash flow with no notes after it runs to the end of the report.
 - `report.scale_note_page` and `report.currency_change_page` only if the report prints a page that explains
   a change of scale or of currency between years.
 
@@ -198,12 +200,28 @@ each:
   of its section as a table if the page prints a subtotal; otherwise it stays out.
 - `page`: the printed page of a statement is not the PDF page you gave, or that page has no text layer (a
   scan): locate it again (section 3); a scanned statement cannot be imported from that report.
+- `outside_statement`: the PDF page you cited is not a page of the statement you named. A statement runs from
+  its `pdf_page` to the page before the next statement starts, and the notes from theirs to the end. The
+  statement picks the line a label is read as (the minorities' equity on a balance sheet is not their share of
+  the profit), so look at the PNG again: fix the `statement` or the `page` of the candidate, or the `pdf_page`
+  of a statement you declared wrong, and import the whole report again; never name a statement the row is not
+  printed in.
+- `statement_unproven`: the label is read as a different line on each statement (keyed on the statement in the
+  company's table or the generic one, or mapped on one statement only), and the page does not prove the
+  statement you named. Only the page where that statement alone starts, with another starting after it, proves
+  it: not a later page of it (a statement you did not declare, such as the changes in equity, may sit there),
+  not a page where two statements start (a spread), and not a statement with nothing declared after it. If the
+  notes were not declared, declare their first page and import the whole report again; otherwise leave it a
+  gap and say «no lo sé».
 - `label_not_mapped`: no chart line is named by that printed label: propose a label override (section 8) or
   leave it a gap. The same code is given when the label does map, but to a line of another statement than the
   one where it was read, or to a line that is read on the face of its statement and is not allowed from a
   note: an override does not fix that, so leave it a gap.
 - `label_override_conflict`: two overrides map this label to different lines (or signs) for the same period:
   remove one with `valor override remove <id>` and then run `valor pdf-recheck <company>`.
+- `label_override_continuing`: a label override maps a profit of the continuing operations alone to
+  `net_profit` or to its attribution, which it never is (an override made before the engine refused them):
+  remove it with `valor override remove <id>`, run `valor pdf-recheck <company>`, and leave the row a gap.
 - `candidates_shape`, `candidates_duplicate_id` and `candidates_year`: the candidates file is malformed for
   that candidate (a field of the wrong shape, an id used twice, a column whose year is not the report's): fix
   the file and import it again, the whole report at once.
@@ -221,14 +239,21 @@ override is shown with J and Josemi is asked about it in the interrogation. Then
 
     valor pdf-recheck <company>
 
-It assembles the stored candidates again, with no network, and answers like the import. These rules decide
-whether to map a label (the traps of the first measurements):
+It assembles the stored candidates again, with no network, and answers like the import.
+
+When `valor accounts <company>` answers `stale_data` and asks for a recheck, the engine's label table has
+changed since the import: run `valor pdf-recheck <company>`. A label the generic table no longer maps because
+its printed text names more than one quantity (earnings per share, income tax, associates, R&D and other
+intangibles) then moves to `label_not_mapped`: give it a label override of this company only where the page
+prints the line's own quantity, or leave it a gap.
+
+These rules decide whether to map a label (the traps of the first measurements):
 
 - Map a label only when the printed row **is** the chart line's quantity on that statement.
 - Part against whole: intangibles with or without goodwill, PP&E with or without right-of-use assets,
   borrowings with or without leases, «trade and other» receivables or payables.
-- Basis: profit from continuing operations is never `net_profit`; attributable against total; paid against
-  proposed; interest paid against interest expense.
+- Basis: profit from continuing operations is never `net_profit` (`valor override` refuses it);
+  attributable against total; paid against proposed; interest paid against interest expense.
 - Sign: a cost printed in brackets that the plan stores positive needs `valor override --sign -1`.
 - When in doubt, leave it a gap and say so: a gap is honest, a wrong mapping is a wrong figure.
 

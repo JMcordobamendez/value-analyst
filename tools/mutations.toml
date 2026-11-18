@@ -21550,3 +21550,383 @@ old = '''    for row in above:  # the statement's own unit, printed over the yea
 new = '''    for row in above[:0]:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "round 5 undone: the unit right above the years is not counted, so a second table in «$m» goes through under «€m»"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                        and e.statement == scope and e.covers(period_end)):'''
+new = '''                        and e.covers(period_end)):'''
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "the statement filter is off: an entry keyed by one statement maps a row of any statement"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''        for scope in (statement, ""):  # the entry of the row's statement first'''
+new = '''        for scope in ("", statement):'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an entry without a statement beats the entry of the row's own statement"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = '''                                   statement=cand.statement, period_end=end, overrides=overrides)'''
+new = '''                                   statement="", period_end=end, overrides=overrides)'''
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble does not pass the candidate's statement, so no statement entry is ever used"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                return None if e.line is None else Mapped(e.line, e.sign, source)'''
+new = '''                if e.line is not None:
+                    return Mapped(e.line, e.sign, source)'''
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "suppression is ignored: a company's unmapped entry lets the generic entry through"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                             or not raw.get("company")):'''
+new = '''                             ):'''
+tests = ["tests/test_pdf_labels.py"]
+note = "a generic unmapped entry loads"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            if "statement" in raw and statement not in STATEMENTS:'''
+new = '''            if "statement" in raw and not isinstance(statement, str):'''
+tests = ["tests/test_pdf_labels.py"]
+note = "a statement that is none of the candidates' («is», «cash flow») loads and never matches"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            key = (entry.label, entry.language, entry.company, entry.statement)'''
+new = '''            key = (entry.label, entry.language, entry.company, "")'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the duplicate check ignores the statement, so one label cannot name two lines on two statements"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            if seen.setdefault(key, (line, sign)) != (line, sign):'''
+new = '''            if seen.setdefault(key, (line, sign))[0] != line:'''
+tests = ["tests/test_pdf_labels.py"]
+note = "two entries of one key that differ only in sign load, and the first one is picked"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''                if continuing_to_net(raw["label"], line):'''
+new = '''                if False:'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the continuing guard is off at load: «Profit from continuing operations» loads as net_profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''            if continuing_to_net(label, o.line_item):'''
+new = '''            if False:'''
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "the continuing guard is off for a label override: it maps a continuing-only profit to net_profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/overrides.py"
+old = '''    if key_kind_of(key) == "label" and continuing_to_net(key, line_item):'''
+new = '''    if False:'''
+tests = ["tests/test_overrides.py"]
+note = "valor override stores a label override of a continuing-only profit to net_profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)"
+new = "fortgef(?:ü|ue)hrt)"
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses the German «fortzuführenden Geschäftsbereichen»"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''NET_PROFIT_LINES = frozenset({"net_profit", "net_profit_attrib", "minorities_pl"})'''
+new = '''NET_PROFIT_LINES = frozenset({"net_profit"})'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard leaves the attributions out: a continuing-only profit loads as net_profit_attrib"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Geschäfts- oder Firmenwert"
+language = "de"
+line = "goodwill"
+sign = 1
+'''
+new = '''label = "Geschäfts- oder Firmenwert"
+language = "de"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Intangible assets"
+language = "en"
+line = "other_intangibles"
+sign = 1
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "«Intangible assets» is restored to the generic table, and Diageo's goodwill passes as other intangibles"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/data/labels_pdf.toml"
+old = '''label = "Goodwill"
+language = "en"
+line = "goodwill"
+sign = 1
+'''
+new = '''label = "Goodwill"
+language = "en"
+line = "goodwill"
+sign = 1
+
+[[label]]
+label = "Income tax expense"
+language = "en"
+line = "income_tax"
+sign = 1
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "an unsigned tax label is restored to the generic table, so a credit printed positive passes as an expense"
+
+# ---- p6-18a, fix round 1: a candidate stays on its statement's pages; more continuing-only labels;
+# pdf-recheck shares pdf-import's codes
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+new = "        if False and not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "assemble never checks the page against the statement: a balance-sheet NCI row declared income is the minorities' profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    last = min(later) - 1 if later else None\n"
+new = "    last = None\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a statement runs to the end of the report: a row of a later statement passes as an earlier one's"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    if first <= candidate.page and (last is None or candidate.page <= last):\n"
+new = "    if last is None or candidate.page <= last:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a row cited above the page where its statement starts passes"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:\n"
+new = "        if not pages.ok:\n"
+tests = ["tests/test_pdf_seeded.py"]
+note = "the page check no longer yields to check 0b: a row of the parent's statements is named outside_statement, not not_consolidated"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "                              for statement in STATEMENT_OF)\n"
+new = "                              for statement in (cand.statement,))\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "a row off its statement's pages holds back only the derived lines of the statement it claims"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/merge.py"
+old = "        if row.get(\"check_failed\") in UNKNOWN_STATEMENT:\n"
+new = "        if False:\n"
+tests = ["tests/test_pdf_merge.py"]
+note = "a row off its statement's pages counts as unread only in the statement it claims: an absent line of its real one reads as zero"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b"
+    r"(?:(?!\b(?:including|incl\b|y compris|incluidas?\b|einschlie\w*|inklusive)).)*?"
+    r"\b(?:discontinued|abandonn|interrumpid|aufgegeben|c[eé]d|cession)")
+'''
+new = '''    )
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses «Profit before discontinued operations» and its kin"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = '''    r"\b(?:contin[uú]|ongoing|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
+'''
+new = '''    r"\b(?:continu|poursuivi|fortgeführt|fortzuführend)\w*"
+'''
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses «que continúan», «maintenues» and the «ue» spelling of «fortgeführt»"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/contract.toml"
+old = "findings = \"pdf-import\"\n"
+new = ""
+tests = ["tests/test_skill_contract.py"]
+note = "pdf-recheck no longer shares pdf-import's codes: the guide's codes after a recheck are not its words"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "on at `valor accounts` in step 2 of the workflow"
+new = "on at `valor accounts` (`label_override_continuing`) in step 2 of the workflow"
+tests = ["tests/test_skill_contract.py"]
+note = "a quarantine code named after a command that never gives it (the attribution test must still see it)"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "(earnings per share, income tax, associates, R&D and other\nintangibles)"
+new = "(income tax and associates)"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide no longer names every family a label-table upgrade may send to label_not_mapped"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "- `outside_statement`: the PDF page you cited"
+new = "- the PDF page you cited"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide has no item for outside_statement"
+
+# ---- p6-18a, fix round 2: a statement-scoped label needs its statement proven by a closed page span
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "                and not (proof := checks.statement_proven(header, cand)).ok\n"
+new = "                and False and not (proof := checks.statement_proven(header, cand)).ok\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "statement proof off: a balance-sheet NCI row declared income on a spread is the minorities' profit"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    elif not later:\n"
+new = "    elif False:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "an open span counts as proof: with no notes declared, a note's figure is read as the cash flow's"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    elif len(sharing) > 1:\n"
+new = "    elif False:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a page where two statements start (a spread) proves the statement the row names"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/checks.py"
+old = "    if candidate.page != first:\n"
+new = "    if False:\n"
+tests = ["tests/test_pdf_check0.py", "tests/test_pdf_assemble.py"]
+note = "a later page of a closed span proves its statement: an undeclared statement of changes in equity passes"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "        return any(len(found) > 1 for found in answers)\n"
+new = "        return any(len(found - {None}) > 1 for found in answers)\n"
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "a label keyed on one statement only is taken as having one mapping, so its statement goes unproven"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/merge.py"
+old = "UNKNOWN_STATEMENT = frozenset({\"outside_statement\", \"statement_unproven\"})\n"
+new = "UNKNOWN_STATEMENT = frozenset({\"outside_statement\"})\n"
+tests = ["tests/test_pdf_merge.py"]
+note = "a row whose statement is unproven counts as unread only in the statement it claims"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "excl\\b|hors|sans|avant|antes de|sin|vor|ohne)\\b\"\n    r\"(?:(?!\\b(?:including|incl\\b|y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
+new = "hors|antes de|vor)\\s+(?:\\S+\\s+){0,2}?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard is back to two words between and the old prepositions: «excluding the effect of discontinued» passes"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "interrumpid|aufgegeben|c[eé]d|cession)\")\n"
+new = "interrumpid|aufgegeben)\")\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the guard misses the sold operations: «activités cédées», «en cours de cession»"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "  That is the first page of the notes, the page that holds note 1, never a later one; declare the notes\n"
+new = "  Declare the notes\n"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide no longer says that the notes start on the page of note 1"
+
+[[mutation]]
+task = "p6-18a"
+file = "plugin/skills/value-analyst/references/pdf.md"
+old = "- `statement_unproven`: the label"
+new = "- the label"
+tests = ["tests/test_skill_pdf.py"]
+note = "the guide has no item for statement_unproven"
+
+# ---- p6-18a, fix round 3: the statement proof looks at every tier and never skips an empty answer
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "        if (labels.by_statement(cand.label,"
+new = "        if (mapped is not None and labels.by_statement(cand.label,"
+tests = ["tests/test_pdf_assemble.py"]
+note = "the proof is skipped when the declared statement has no line: an income row declared balance counts unread in the balance sheet alone"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "        return any(len(found) > 1 for found in answers)\n"
+new = "        return len({(m.line, m.sign) if m else None for m in (self.lookup(label, language=language, company_id=company_id, statement=s, period_end=period_end, overrides=overrides) for s in STATEMENTS)}) > 1\n"
+tests = ["tests/test_pdf_labels.py", "tests/test_pdf_assemble.py"]
+note = "only the resolved answer is compared: a statement-free override hides a company keyed by statement"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/assemble.py"
+old = "            refuse(\"statement_unproven\", _why(proof))\n            unread(cand)\n"
+new = "            refuse(\"statement_unproven\", _why(proof))\n"
+tests = ["tests/test_pdf_assemble.py"]
+note = "an unproven row is not marked unread in every statement: a derived line of its year is computed without it"
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "    r\"(?:(?!\\b(?:including|incl\\b|y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
+new = "    r\".*?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the words between cross «including»: «excluding exceptional items, including discontinued operations» refuses to load"
+
+# ---- p6-18a, fix round 4: the continuing guard stops only at whole «including» words
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
+new = "y compris|inclu|einschlie\\w*|inklusive)).)*?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the including stop is a prefix match (`inclu`): «excluding amounts included in discontinued operations» passes the guard"

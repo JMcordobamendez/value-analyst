@@ -162,6 +162,9 @@ LOAD_ONLY = {
     "label_table_line": "labels.load",
     "label_table_sign": "labels.load",
     "label_table_duplicate": "labels.load",
+    "label_table_statement": "labels.load",
+    "label_table_unmapped": "labels.load",
+    "label_table_continuing": "labels.load (a label override is refused as label_override_continuing)",
 }
 
 
@@ -287,6 +290,24 @@ def test_the_guide_has_the_rules_of_a_label_override():
                  "interest paid", "--sign -1", "gap"):
         assert trap in section, trap
     assert re.search(r"(?i)when in doubt, leave it a gap", section)
+
+
+def test_the_notes_start_on_the_page_of_note_1_and_are_always_declared():
+    # the real Inditex candidates declared the second notes page: the rows of the first were refused
+    found = bullet("`report.statements` gives")
+    assert re.search(r"first page of the notes[^.]*note 1[^.]*never a later", found), found
+    assert re.search(r"(?i)declare[^.]*notes[^.]*(always|whenever)", found), found
+
+
+def test_the_guide_says_what_an_upgrade_of_the_label_table_does_to_the_stored_figures():
+    # Task 18a took the ambiguous labels out of the generic table: a recheck after it may refuse them
+    found = [s for s in re.split(r"\n\n", GUIDE) if "stale_data" in s]
+    assert len(found) == 1, found
+    text = " ".join(found[0].split())
+    assert "`valor pdf-recheck <company>`" in text and "`label_not_mapped`" in text
+    for family in ("earnings per share", "income tax", "associates", "R&D", "intangibles"):
+        assert family in text, family
+    assert "label override" in text and re.search(r"\bgap\b", text)
 
 
 # ---- the contract ---------------------------------------------------------------------------------------

@@ -311,3 +311,120 @@ year heading. A unit printed in the label column («In millions of CHF») is not
 row of the statement: a centred «(in millions of euros)» is the statement's own unit line. Telling them
 apart needs the table's ruling, a gap in the rows, or the label column, which is beyond check 0's text
 lookup. «EUR | USD | EUR | USD» and a unit over one column only are not in this limit.
+
+## Generic label table: what was taken out
+
+The yield measurement found the generic entry «Intangible assets» passing Diageo's 13,375M as
+`other_intangibles`, a figure that holds the goodwill. Task 18a audited every generic entry of
+`labels_pdf.toml` (120 of them) against the bar that a check may refuse a right figure but never pass a
+wrong one. A label stays generic only if it names one quantity, on one basis, at every issuer, and the
+checks guard its sign. A label that names a part at one issuer and the whole at another, or either of two
+bases, left the table. Its readings are `label_not_mapped` until a company entry (Task 18b) or a label
+override names the line for that company. The table is now version 2026.2, so the figures imported under
+2026.1 are stale until `valor pdf-recheck`. The 31 entries taken out:
+
+- **Revenue.** «Net sales» is the IFRS revenue at Inditex, but at Diageo it is Sales less excise duties,
+  and Diageo's `Revenue` (in its 20-F) is the gross Sales. «Turnover» is gross or net of duties across UK
+  issuers. «Ingresos de explotación» holds the other operating income too, and «Ingresos» alone may hold
+  any income.
+- **R&D.** «Research and development», «Investigación y desarrollo», «Frais de recherche et développement»
+  and «Forschung und Entwicklung» may each be the expense or the whole spend, with the capitalised
+  development and before or after grants and research tax credits.
+- **Associates.** «Share of profit of associates», «Participación en el resultado de asociadas»,
+  «Quote-part du résultat des entreprises associées» and «Ergebnis aus assoziierten Unternehmen» name the
+  associates alone. The line holds associates and joint ventures, and an issuer may print the joint
+  ventures in a row of their own (the IFRS mapping calls the associates alone a judgement).
+- **Tax.** «Income tax expense», «Impuesto sobre beneficios», «Impôt sur le résultat» and «Ertragsteuern»
+  carry no sign of their own. Printed positive by an issuer that brackets its costs, a tax credit reads as an
+  expense, and the positive sign the check wants passes it. Nor does the label say whether the tax of the
+  discontinued operations is in.
+- **Attribution.** «Anteil der Aktionäre der Muttergesellschaft» heads the parent's share of the profit, of
+  the total comprehensive income and of equity alike.
+- **EPS.** «Basic earnings per share», «Beneficio básico por acción», «Résultat de base par action»,
+  «Unverwässertes Ergebnis je Aktie», «Diluted earnings per share», «Beneficio diluido por acción»,
+  «Résultat dilué par action» and «Verwässertes Ergebnis je Aktie» are the continuing EPS under a «continuing
+  operations» heading and the total EPS under the other. The EPS cross-check allows a 1 % gap, so a small
+  discontinued result passes inside it. A bare «Earnings per share», basic or diluted, was never in.
+- **Intangibles.** «Intangible assets» (Diageo), «Immobilisations incorporelles» and «Immaterielle
+  Vermögenswerte» (BASF prints its goodwill inside) are with or without goodwill. «Otros activos intangibles»
+  is a part where the issuer prints brands or concession intangibles apart.
+- **Totals.** «Total du passif» is the liabilities at one French issuer and the whole right side of the
+  balance sheet, equity included, at another.
+- **Cash-flow sign.** «Net cash used in investing activities» carries the direction in its words. An issuer
+  may print the outflow positive under it, and `cfi` has no sign check. The neutral labels of the same line
+  («Flujos de efectivo de las actividades de inversión» and the others) stay.
+
+Kept on purpose. «Revenue» is the IAS 1 line, the `Revenue` element both import paths read, whatever its
+basis at the issuer. The costs (cost of sales, SG&A) have a sign the check guards, so a bracketed figure is
+refused and never passes. The totals that stay (current assets, assets, current liabilities, «Total
+liabilities», «Summe Schulden», equity, equity and liabilities, operating and investing cash) are the same
+total at every issuer. The leases, right-of-use assets, goodwill, cash and inventories are one balance each.
+A row read in another statement than its line's is still refused by `assemble`.
+
+The other ambiguities the brief named were already out of the generic table, and the tests pin them:
+- PP&E with or without right-of-use assets (no `ppe_net` entry);
+- borrowings with or without leases (no `st_debt` or `lt_debt` entry);
+- «trade and other» receivables and payables;
+- a profit of the continuing operations as `net_profit`;
+- capex, whatever its sign (no `capex_*` entry).
+
+What makes a wrong mapping refuse, rather than pass, is three rules of `labels.py`:
+- **The statement key.** An entry may name the `statement` (income, balance, cash_flow or notes) it applies
+  to. This is how one company label maps to two lines on two statements: Inditex's «Amortisation and
+  depreciation» in brackets on the income statement and positive in the cash flow, or Diageo's
+  «Non-controlling interests» as `minorities_pl` and as `minorities_bs`. «Financial debt», current and
+  non-current in one balance sheet, still needs more than a statement (Task 18b).
+- **The unmapped entry.** A company entry `unmapped = true`, with no line and no sign, keeps a generic
+  label away from that company. It is a key of its own rather than `line = "unmapped"`: a line is always a
+  chart id, and an entry that says both is a load error (`label_table_unmapped`), as is a generic one.
+- **The continuing guard.** A label of the continuing operations alone (en, es, fr, de) mapped to
+  `net_profit`, `net_profit_attrib` or `minorities_pl` is a load error (`label_table_continuing`). As a label
+  override it is refused when added and quarantined as `label_override_continuing` on a reading. A label
+  that also says «and discontinued» is refused too, so that right figure needs another route.
+- **The statement's pages (fix round 1).** The statement key trusts the statement a candidate names, so a
+  row cited off that statement's pages is refused as `outside_statement`, before any line is read. The
+  candidates file only says where each statement starts. A statement therefore runs to the page before the
+  next one starts, and the last one runs to the end of the report. The notes are bounded the same way, from
+  their first page on: a line printed on the face of a statement is that statement's. The refusal happens
+  before any line, not on the reading: a reading's failure would also refuse the right figure of the line it
+  was wrongly given. It yields to check 0b, so a parent's page stays `not_consolidated`. The row may belong
+  to any statement, so it counts as unread in all three for that year (`not_read_in_pdf`,
+  `component_unmapped`). The format declares no end page, so this check cannot separate two statements that
+  start on one page, or a page that follows the last statement.
+- **The statement proven (fix round 2).** Where that limit decides a line, it is closed. A label is
+  statement-scoped when the override, company or generic tiers resolve it to different lines or signs on two
+  statements (a missing mapping counts as one of them). For such a label the page must prove the statement
+  the row names (`checks.statement_proven`), or the row is refused before any line as `statement_unproven`.
+  The page proves it only when it is the page where that statement alone starts and a later statement starts
+  after it. That rules out three cases:
+  - a spread, where two statements start on the page;
+  - a later page of the span, where an undeclared statement of changes in equity or undeclared notes may
+    sit;
+  - a statement with nothing after it, whose span runs open to the end.
+
+  The ruling asked for a page "in exactly one span, closed on both sides". A continuation page is closed
+  below only by another page's start, so an undeclared statement can begin between the two. It is therefore
+  not taken as proof. The cost is that a statement-scoped label on the second page of a two-page statement
+  is a gap. A label with one mapping is read as before: a line of another statement is refused anyway. It is
+  not `label_ambiguous`, which says the label is printed twice on its page with different figures and is
+  always a gap. This one is about the statement, and declaring the notes start can fix it.
+- **Parked: a declared end page.** A `last_pdf_page` per statement in the candidates file would let a
+  continuation page prove its statement, and would close the last statement before the notes. It is a
+  change of format (`valor-pdf-candidates/2`), so it waits for its own task.
+- **Every tier, and never an empty answer (fix round 3).** Two changes to the proof:
+  - **Each tier is asked on its own.** A label is statement-scoped when any one tier (company or generic;
+    overrides have no statement) answers differently on two statements. Comparing only the answer that wins
+    let a statement-free override, or a statement-free company entry, hide a lower tier keyed by statement:
+    a balance-sheet NCI row declared `income` on a spread was read as `minorities_pl`.
+  - **The proof runs even when the declared statement gives no line.** Before, such a row was refused as
+    `label_not_mapped` and counted unread only in that statement. The line of the statement it really
+    belongs to then had no `not_read_in_pdf` mark, and could read as an assumed zero. It is now
+    `statement_unproven`, unread in every statement of its year.
+- **Parked: an undeclared statement on a declared start page.** A balance sheet and a statement of changes
+  in equity printed on one page, with only the balance sheet declared, still prove `balance` for every row of
+  that page. A declared end page would not change this, because the page is the balance sheet's first and
+  last. There are two remedies:
+  - check the statement titles printed on the page (two titles mean two statements);
+  - require the statement of changes in equity to be declared, as a fifth statement that maps to no line.
+
+  Either is a task of its own.

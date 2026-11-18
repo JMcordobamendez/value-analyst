@@ -564,6 +564,21 @@ def test_a_row_refused_before_any_line_is_known_also_counts_as_a_row_nobody_read
     assert unmapped_periods([{**rows[0], "line_item": "st_debt"}]) == set()
 
 
+def test_a_row_whose_page_is_not_its_statements_counts_as_unread_in_every_statement_of_its_year():
+    # the statement it claims is not the one it is printed in, so it may be a row of any of them
+    from valor.pdf.merge import unmapped_periods
+
+    row = {"report_id": "r1", "check_failed": "outside_statement", "line_item": None,
+           "body": {"statement": "income", "year": 2018, "label": "Non-controlling interests"}}
+    assert unmapped_periods([row]) == {("is", 2018), ("bs", 2018), ("cf", 2018)}
+    note = {**row, "body": {**row["body"], "statement": "notes"}}  # a note row on a statement's page too
+    assert unmapped_periods([note]) == {("is", 2018), ("bs", 2018), ("cf", 2018)}
+    assert unmapped_periods([row], interim_reports=["r1"]) == set()
+    # a row whose page does not prove its statement may be any statement's too (fix round 2)
+    unproven = {**row, "check_failed": "statement_unproven"}
+    assert unmapped_periods([unproven]) == {("is", 2018), ("bs", 2018), ("cf", 2018)}
+
+
 def test_a_company_only_in_pdf_does_not_assume_a_zero_where_a_row_was_refused_by_an_override_conflict(
         tmp_path):
     ctx = ctx_of(tmp_path)

@@ -227,21 +227,27 @@ def _months(f: Fact) -> int | None:
 # ---- a line the PDF did not read, in a year that has no other source ----------------------------------
 
 NOT_READ_IN_PDF = "not_read_in_pdf"
+# the checks of pdf.assemble that refuse a row whose statement is not known: it may be any statement's
+UNKNOWN_STATEMENT = frozenset({"outside_statement", "statement_unproven"})
 
 
 def unmapped_periods(quarantine: Iterable[dict[str, Any]], interim_reports: Iterable[str] = ()
                      ) -> set[tuple[str, int]]:
     """``(chart statement, fiscal year)`` of every printed row of an annual report that no chart line
-    claimed: a row refused before any line was known (``label_not_mapped``, ``label_override_conflict``,
+    claimed: a row refused before any line was known (``label_not_mapped``, ``label_override_*``,
     ``candidates_*``) has no ``line_item``. These are the periods whose statement may hold a figure nobody
-    read. A note has no statement, and the rows of an interim report are not an annual year's."""
+    read. A note has no statement, and the rows of an interim report are not an annual year's. A row cited off
+    the pages of the statement it names (``outside_statement``), or on a page that does not prove it
+    (``statement_unproven``), may be a row of any statement, a note's too: it counts in each of them."""
     skip = set(interim_reports)
     found: set[tuple[str, int]] = set()
     for row in quarantine:
         body = row.get("body") or {}
-        statement = STATEMENT_OF.get(body.get("statement"))
-        if (row.get("line_item") is None and statement is not None
-                and row.get("report_id") not in skip and body.get("year") is not None):
+        if row.get("line_item") is not None or row.get("report_id") in skip or body.get("year") is None:
+            continue
+        if row.get("check_failed") in UNKNOWN_STATEMENT:
+            found |= {(statement, int(body["year"])) for statement in STATEMENT_OF.values()}
+        elif (statement := STATEMENT_OF.get(body.get("statement"))) is not None:
             found.add((statement, int(body["year"])))
     return found
 

@@ -21,7 +21,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from valor.pdf import checks
-from valor.pdf.candidates import load
+from valor.pdf.candidates import StatementPages, load
 
 
 def loaded(tmp_path, doc):
@@ -119,6 +119,79 @@ def test_only_the_heading_of_a_page_counts_for_a_marker(tmp_path):
 def test_each_language_has_its_marker(tmp_path, language, title, ok):
     pdf, header, cands = build(tmp_path, retitled(acme_pages(2024), 1, title), language=language)
     assert checks.consolidated(pdf, header, pick(cands, "Revenue")).ok is ok
+
+
+# ---------------------------------------------------------------- the pages of a statement (Task 18a)
+
+
+def spanned(tmp_path, **starts):
+    """Acme's header with the statements starting on the PDF pages ``starts`` gives, and a candidate."""
+    _, header, cands = build(tmp_path, acme_pages(2024))
+    pages = {name: StatementPages(page, page) for name, page in starts.items()}
+    return dataclasses.replace(header, statements=pages), cands[0]
+
+
+# income 10-11, balance 12-13, cash flow 14-15, notes from 16 to the end of the report
+LAYOUT = dict(income=10, balance=12, cash_flow=14, notes=16)
+
+
+@pytest.mark.parametrize("statement, page, ok", [
+    ("income", 10, True), ("income", 11, True), ("income", 12, False), ("income", 9, False),
+    ("balance", 12, True), ("balance", 13, True), ("balance", 11, False), ("balance", 14, False),
+    ("cash_flow", 15, True), ("cash_flow", 16, False),
+    ("notes", 16, True), ("notes", 240, True), ("notes", 15, False), ("notes", 10, False),
+])
+def test_a_candidate_is_on_the_pages_of_its_statement_from_its_start_to_the_next_start(
+        tmp_path, statement, page, ok):
+    header, cand = spanned(tmp_path, **LAYOUT)
+    verdict = checks.statement_pages(header, dataclasses.replace(cand, statement=statement, page=page))
+    assert verdict.ok is ok, verdict
+    assert verdict.why == (None if ok else "outside_statement")
+    last = {"income": 11, "balance": 13, "cash_flow": 15, "notes": None}[statement]
+    assert (verdict.detail["first"], verdict.detail["last"]) == (LAYOUT[statement], last)
+
+
+def test_the_pages_of_a_statement_follow_the_pdf_pages_not_the_order_of_the_names(tmp_path):
+    # the balance sheet printed first; two statements on one page share it, and neither bounds the other
+    header, cand = spanned(tmp_path, balance=5, income=7, cash_flow=7)
+    assert checks.statement_pages(header, dataclasses.replace(cand, statement="balance", page=6)).ok
+    assert not checks.statement_pages(header, dataclasses.replace(cand, statement="income", page=6)).ok
+    for statement in ("income", "cash_flow"):
+        verdict = checks.statement_pages(header, dataclasses.replace(cand, statement=statement, page=7))
+        assert verdict.ok and verdict.detail["last"] is None  # the last statement runs to the end
+    refused = checks.statement_pages(header, dataclasses.replace(cand, statement="balance", page=7))
+    assert refused.why == "outside_statement" and "5 to 6" in refused.detail["reason"]
+
+
+# the statement a candidate names is proven by its page only on the page where that statement alone starts,
+# with a later statement starting after it (Task 18a, fix round 2)
+@pytest.mark.parametrize("name, starts, statement, page, proven", [
+    ("a closed span: the balance sheet's own page", LAYOUT, "balance", 12, True),
+    ("a closed span: the income statement's own page", LAYOUT, "income", 10, True),
+    ("a spread: income and balance start on one page", dict(income=2, balance=2, cash_flow=3, notes=4),
+     "income", 2, False),
+    ("the same spread, declared balance", dict(income=2, balance=2, cash_flow=3, notes=4), "balance", 2,
+     False),
+    ("an undeclared changes-in-equity page after the balance sheet", dict(income=2, balance=3, cash_flow=5,
+                                                                         notes=7), "balance", 4, False),
+    ("an undeclared changes-in-equity page after the cash flow", dict(income=2, balance=3, cash_flow=5,
+                                                                     notes=7), "cash_flow", 6, False),
+    ("the cash flow's own page, before it", dict(income=2, balance=3, cash_flow=5, notes=7), "cash_flow", 5,
+     True),
+    ("no notes declared: a note page counts as the cash flow's", dict(income=2, balance=3, cash_flow=5),
+     "cash_flow", 40, False),
+    ("no notes declared: the cash flow's own page runs open", dict(income=2, balance=3, cash_flow=5),
+     "cash_flow", 5, False),
+    ("the notes run open to the end", LAYOUT, "notes", 16, False),
+])
+def test_only_the_page_where_a_statement_alone_starts_with_a_next_start_proves_the_statement(
+        tmp_path, name, starts, statement, page, proven):
+    header, cand = spanned(tmp_path, **starts)
+    verdict = checks.statement_proven(header, dataclasses.replace(cand, statement=statement, page=page))
+    assert verdict.ok is proven, (name, verdict)
+    assert verdict.why == (None if proven else "statement_unproven"), name
+    if not proven:
+        assert verdict.detail["reason"], name
 
 
 # ---------------------------------------------------------------------------- check 0

@@ -157,6 +157,9 @@ errors = ["candidates_format", "candidates_shape", "candidates_duplicate_id", "c
 modules = ["pdf/importer.py", "pdf/candidates.py", "pdf/text.py"]
 
 [commands.pdf-recheck]
+# its answer is that of pdf-import (references/pdf.md section 7): the same quarantine codes, so the codes of
+# `findings.pdf-import` are words of this command too
+findings = "pdf-import"
 reads = ["company_id", "reports", "read", "quarantined", "unverified", "years", "upgraded", "downgraded", "label_not_mapped", "notes"]
 errors = ["pdf_unreadable", "page_out_of_range", "pdf_hash_differs", "not_fetched", "ambiguous", "io"]
 modules = ["pdf/text.py"]
@@ -194,7 +197,7 @@ codes = ["section_missing", "section_order", "table_missing", "judgement_missing
 [findings.pdf-import]
 modules = ["pdf/assemble.py", "pdf/candidates.py", "pdf/checks.py", "pdf/identities.py", "pdf/importer.py",
            "pdf/labels.py"]
-codes = ["printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity", "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check", "page", "label_not_mapped", "label_override_conflict", "candidates_shape", "candidates_duplicate_id", "candidates_year"]
+codes = ["printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity", "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check", "page", "outside_statement", "statement_unproven", "label_not_mapped", "label_override_conflict", "label_override_continuing", "candidates_shape", "candidates_duplicate_id", "candidates_year"]
 
 # The other words of the engine the files of the skill name: fields of the files the skill writes (the
 # record of the interrogation, the record of the visual review), fields of files it reads (the run, the
@@ -210,8 +213,7 @@ prose = ["valor", "true", "false", "remove"]
 # Added by Task 16: what the guide of the PDF import names that belongs to no one command. `pdf`: the states
 # of a PDF figure, the reasons a reading is quarantined for (the `why` of a quarantined candidate) and the lines
 # of the chart the guide names. `candidates`: the fields and values of the candidates file.
-pdf = ["pdf_checked", "pdf_checked_partial", "pdf_single", "printed_dash", "printed_unparseable", "printed_separator", "label_ambiguous", "no_text_layer", "fx_effect", "net_profit", "candidates_shape", "candidates_duplicate_id",
-       "candidates_year"]
+pdf = ["pdf_checked", "pdf_checked_partial", "pdf_single", "printed_dash", "printed_unparseable", "printed_separator", "label_ambiguous", "no_text_layer", "fx_effect", "net_profit"]
 candidates = ["company.name", "company.isin", "company.standard", "company.currency", "company.country", "company.ticker", "report.file", "report.sha256", "report.url", "report.kind", "report.fiscal_year", "report.period_start", "report.period_end", "report.months", "report.comparative.period_start", "report.comparative.period_end", "report.balance_comparative_end", "report.net_change_includes_fx", "report.language", "report.decimal", "report.thousands", "report.negative", "report.carve_out", "report.published", "report.statements.income.printed_page", "report.statements.income.pdf_page", "report.scale_note_page", "report.currency_change_page", "id", "statement", "label", "printed", "column", "year", "page", "scale", "currency", "table", "role", "in_total", "restatement_page", "derived", "income", "balance", "cash_flow", "notes", "annual", "interim", "prospectus", "current", "comparative", "part", "total", "units", "thousands", "millions", "billions", "parentheses", "minus", "candidates"]
 
 # Added by Task 15: words of the auditors, the judge and the guides (a round of the record, the run file).

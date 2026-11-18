@@ -614,6 +614,18 @@ def test_two_label_overrides_that_disagree_quarantine_the_row_never_crash(tmp_pa
     assert not facts_of(out, "revenue", 2024)
 
 
+def test_a_label_override_of_a_continuing_only_profit_to_net_profit_quarantines_the_row(tmp_path):
+    # an override stored before add_override refused it: the reading is refused, never the profit for the year
+    statements = relabel(acme_statements(2024), "Net profit", "Profit from continuing operations")
+    report = build(tmp_path, 2024, statements=statements)
+    override = Override(7, EU.company_id, "label", "Profit from continuing operations", "net_profit",
+                        date(2000, 1, 1), date(2100, 12, 31), "why", "2026-11-17")
+    out = run([report], tmp_path, overrides=[override])
+    rows = [q for q in out.quarantine if q.body["label"] == "Profit from continuing operations"]
+    assert {q.check_failed for q in rows} == {"label_override_continuing"} and len(rows) == 2
+    assert not [f for f in facts_of(out, "net_profit", 2024) if f.value is not None]
+
+
 # ---------------------------------------------------------------------------------------------------
 # Carve-out, interims, and a year read twice
 
@@ -922,6 +934,313 @@ def test_a_label_shared_with_another_statement_is_refused_in_a_cash_flow_table(t
     assert {q.body["label"] for q in rows} == {"Income tax"} and len(rows) == 2
     assert all("another statement" in q.why for q in rows)
     assert one(out, "income_tax", 2024).detail["statement"] == "income"  # the income statement's stays
+
+
+def _with(text: str) -> LabelTable:
+    """Acme's generic labels and the entries of ``text`` (a table of its own, checked as it loads)."""
+    return LabelTable(LABELS.version, LABELS.entries + LabelTable.load(CHART, text=text).entries)
+
+
+def test_a_label_keyed_by_statement_gives_each_statement_its_own_line(tmp_path):
+    # «Non-controlling interests» is the minorities' profit in the income statement and their equity in the
+    # balance sheet: two entries of the company, one per statement, read each row as its own line
+    income, balance = (f'[[label]]\nlabel = "Non-controlling interests"\nlanguage = "en"\nline = "{line}"\n'
+                       f'sign = 1\ncompany = "{EU.company_id}"\nstatement = "{statement}"\n'
+                       for statement, line in (("income", "minorities_pl"), ("balance", "minorities_bs")))
+    statements = build_statements(acme_statements(2024), "income", Line("Non-controlling interests", 5, 4))
+    statements = build_statements(statements, "balance", Line("Non-controlling interests", 30, 28))
+    report = build(tmp_path, 2024, statements=statements)
+    out = run([report], tmp_path, labels=_with(f'version = "t"\n{income}{balance}'))
+    assert not [q for q in out.quarantine if q.body.get("label") == "Non-controlling interests"
+                and q.check_failed == "label_not_mapped"]
+    pl, bs = facts_of(out, "minorities_pl", 2024), facts_of(out, "minorities_bs", 2024)
+    assert pl and {f.detail["statement"] for f in pl} == {"income"}
+    assert bs and {f.detail["statement"] for f in bs} == {"balance"}
+    # keyed on the income statement only, the balance sheet row has no line
+    out = run([report], tmp_path, labels=_with(f'version = "t"\n{income}'))
+    rows = [q for q in out.quarantine if q.body.get("label") == "Non-controlling interests"]
+    assert rows and {(q.check_failed, q.body["statement"]) for q in rows} == {("label_not_mapped", "balance")}
+
+
+def test_a_company_that_unmaps_a_generic_label_gets_no_figure_from_it(tmp_path):
+    unmapped = f'version = "t"\n[[label]]\nlabel = "Revenue"\nlanguage = "en"\nunmapped = true\n' \
+               f'company = "{EU.company_id}"\n'
+    report = build(tmp_path, 2024)
+    out = run([report], tmp_path, labels=_with(unmapped))
+    rows = [q for q in out.quarantine if q.body.get("label") == "Revenue"]
+    assert rows and {q.check_failed for q in rows} == {"label_not_mapped"}
+    assert not [f for f in facts_of(out, "revenue", 2024) if f.value is not None]
+    other = run([report], tmp_path, company=SWISS, labels=_with(unmapped))  # another company: the generic
+    assert one(other, "revenue", 2024).value == revenue(2024)
+
+
+NCI = "Non-controlling interests"
+
+
+def _nci(tmp_path):
+    """Acme with Diageo's shape: «Non-controlling interests» is printed on the income statement (5, 4) and
+    on the balance sheet (30, 28), and the company's table keys each on its statement."""
+    text = "".join(f'[[label]]\nlabel = "{NCI}"\nlanguage = "en"\nline = "{line}"\nsign = 1\n'
+                   f'company = "{EU.company_id}"\nstatement = "{statement}"\n'
+                   for statement, line in (("income", "minorities_pl"), ("balance", "minorities_bs")))
+    statements = build_statements(acme_statements(2024), "income", Line(NCI, 5, 4))
+    statements = build_statements(statements, "balance", Line(NCI, 30, 28))
+    return build(tmp_path, 2024, statements=statements), _with(f'version = "t"\n{text}')
+
+
+def declared(report, label, statement, as_statement):
+    """The report with the rows of ``label`` read on ``statement`` declared as ``as_statement``."""
+    row, bodies = report
+    return row, [(cid, {**b, "statement": as_statement} if b["label"] == label and b["statement"] == statement
+                  else b) for cid, b in bodies]
+
+
+def test_a_balance_sheet_row_declared_as_the_income_statement_is_refused_never_the_income_line(tmp_path):
+    # the candidate says income, its page is the balance sheet's: keyed on the statement it claims, the
+    # minorities' equity would be read as their share of the profit
+    report, labels = _nci(tmp_path)
+    out = run([declared(report, NCI, "balance", "income")], tmp_path, labels=labels)
+    rows = [q for q in out.quarantine if q.body["label"] == NCI and q.body["page"] == 3]
+    assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("outside_statement", None)}
+    assert "income" in rows[0].why and "3" in rows[0].why
+    assert one(out, "minorities_pl", 2024).value == 5 * M  # the income statement's own row, alone
+    assert not [f for f in facts_of(out, "minorities_bs", 2024) if f.value is not None]
+    # with the income statement's row not read, nothing disagrees with it: it would be the only figure
+    row, bodies = declared(report, NCI, "balance", "income")
+    alone = run([(row, [(c, b) for c, b in bodies if not (b["label"] == NCI and b["page"] == 2)])], tmp_path,
+                labels=labels)
+    assert not [f for f in facts_of(alone, "minorities_pl", 2024) if f.value is not None]
+    # its twin: the same row declared as the balance sheet it is on is the minorities' equity
+    twin = run([report], tmp_path, labels=labels)
+    assert not [q for q in twin.quarantine if q.check_failed == "outside_statement"]
+    assert one(twin, "minorities_bs", 2024).value == 30 * M
+    assert one(twin, "minorities_pl", 2024).value == 5 * M
+
+
+def laid_out(pdf_dir, year, pages, starts) -> tuple[PdfReport, list[tuple[str, dict]]]:
+    """A report of Acme whose PDF is a cover and then ``pages``: each a title and its rows, a row being the
+    statement its candidates declare and the printed ``Line``. ``starts`` maps each declared statement to the
+    PDF page it starts on (the shapes ``build`` cannot draw: a spread, an undeclared statement)."""
+    drawn = [Page("Acme Holdings annual report", (), years=None, note="Annual report and accounts.")]
+    bodies = []
+    for number, (title, rows) in enumerate(pages, start=2):
+        drawn.append(Page(title, tuple((ln.label, ln.current, ln.comparative) for _, ln in rows),
+                          footer=str(number - 1), years=(year, year - 1)))
+        for statement, ln in rows:
+            if ln.label in SKIP:
+                continue
+            for column, value, cyear in (("current", ln.current, year), ("comparative", ln.comparative,
+                                                                         year - 1)):
+                body = {"id": f"c{len(bodies) + 1}", "statement": statement, "label": ln.label,
+                        "printed": EN.render(value), "column": column, "year": cyear, "page": number,
+                        "scale": "millions", "currency": "EUR"}
+                if ln.table:
+                    body.update(table=ln.table, role=ln.role, in_total=ln.in_total)
+                bodies.append(body)
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    scratch = make_pdf(pdf_dir / "scratch.pdf", drawn, EN)
+    sha = hashlib.sha256(scratch.read_bytes()).hexdigest()
+    path = scratch.rename(pdf_dir / f"{sha}.pdf")
+    doc = acme_candidates(path, year, candidates=bodies)
+    doc["report"]["statements"] = {name: {"printed_page": page - 1, "pdf_page": page}
+                                   for name, page in starts.items()}
+    check = pdf_dir / f"{sha}.json"
+    check.write_text(json.dumps(doc), encoding="utf-8")
+    load(check)
+    r = doc["report"]
+    report = PdfReport(company_id="", report_id=sha, kind="annual", fiscal_year=year,
+                       period_end=r["period_end"], months=r["months"], language="en", carve_out=False,
+                       url="", file_name=path.name, published=r["published"], header=r,
+                       imported_at="2026-11-18T00:00:00")
+    return report, [(b["id"], b) for b in bodies]
+
+
+SOCE = "Consolidated statement of changes in equity (EUR million)"
+SPREAD = "Consolidated income statement and balance sheet (EUR million)"
+
+
+def _rows(statement, year=2024):
+    return [(statement, ln) for ln in acme_statements(year)[statement]]
+
+
+def _company(label, *entries):
+    """The company's table for ``label``: each entry a (statement, line, sign), "" for no statement."""
+    text = "".join(f'[[label]]\nlabel = "{label}"\nlanguage = "en"\nline = "{line}"\nsign = {sign}\n'
+                   f'company = "{EU.company_id}"\n' + (f'statement = "{statement}"\n' if statement else "")
+                   for statement, line, sign in entries)
+    return _with(f'version = "t"\n{text}')
+
+
+NCI_BY_STATEMENT = (("income", "minorities_pl", 1), ("balance", "minorities_bs", 1))
+DIVIDENDS_BY_STATEMENT = (("cash_flow", "dividends_paid", 1), ("notes", "dps", 1))
+# each shape: its pages, the starts it declares, the probe row (the statement it declares, its line), the
+# entries by statement, the twin's statement-free line (with the statement its row then declares), and
+# the line the probe gives when its declared statement is taken on trust (a wrong figure: the NCI's equity
+# as their profit, a movement of equity as the cash of a line, a note's figure as the cash flow's)
+SHAPES = {
+    "spread": (
+        lambda probe: [(SPREAD, [*_rows("income"), *_rows("balance"), probe]),
+                       (ACME_TITLES["cash_flow"], _rows("cash_flow"))],
+        dict(income=2, balance=2, cash_flow=3), ("income", Line(NCI, 30, 28)),
+        NCI_BY_STATEMENT, ("balance", "minorities_bs"), "minorities_pl"),
+    "changes_in_equity_after_the_balance_sheet": (
+        lambda probe: [(ACME_TITLES["income"], _rows("income")), (ACME_TITLES["balance"], _rows("balance")),
+                       (SOCE, [probe]), (ACME_TITLES["cash_flow"], _rows("cash_flow")),
+                       (NOTES_TITLE, [("notes", ln) for ln in da_note(2024)])],
+        dict(income=2, balance=3, cash_flow=5, notes=6), ("balance", Line(NCI, 3, 2)),
+        NCI_BY_STATEMENT, ("balance", "minorities_bs"), "minorities_bs"),
+    # its twin reads «Dividends» of a changes-in-equity page as dividends_paid (-40M): the residual the
+    # ruling accepts for a label of one mapping, whose line is checked against its own statement elsewhere
+    # (STATEMENT_OF, CROSSINGS); not a figure this check proves
+    "changes_in_equity_after_the_cash_flow": (
+        lambda probe: [(ACME_TITLES["income"], _rows("income")), (ACME_TITLES["balance"], _rows("balance")),
+                       (ACME_TITLES["cash_flow"], _rows("cash_flow")), (SOCE, [probe]),
+                       (NOTES_TITLE, [("notes", ln) for ln in da_note(2024)])],
+        dict(income=2, balance=3, cash_flow=4, notes=6), ("cash_flow", Line("Dividends", -40, -35)),
+        DIVIDENDS_BY_STATEMENT, ("cash_flow", "dividends_paid"), "dividends_paid"),
+    "notes_not_declared": (
+        lambda probe: [(ACME_TITLES["income"], _rows("income")), (ACME_TITLES["balance"], _rows("balance")),
+                       (ACME_TITLES["cash_flow"], _rows("cash_flow")), (NOTES_TITLE, [probe])],
+        dict(income=2, balance=3, cash_flow=4), ("cash_flow", Line("Dividends", -40, -35)),
+        DIVIDENDS_BY_STATEMENT, ("cash_flow", "dividends_paid"), "dividends_paid"),
+}
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_a_statement_scoped_label_on_a_page_that_does_not_prove_its_statement_is_refused(tmp_path, shape):
+    pages, starts, probe, scoped, _, line = SHAPES[shape]
+    report = laid_out(tmp_path, 2024, pages(probe), starts)
+    label = probe[1].label
+    out = run([report], tmp_path, labels=_company(label, *scoped))
+    rows = [q for q in out.quarantine if q.body["label"] == label]
+    assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("statement_unproven", None)}
+    assert probe[0] in rows[0].why
+    assert not [f for f in facts_of(out, line, 2024) if f.value is not None]  # never the wrong figure
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_the_same_shapes_read_a_label_that_has_one_mapping(tmp_path, shape):
+    pages, starts, probe, _, (statement, line), _ = SHAPES[shape]
+    report = laid_out(tmp_path, 2024, pages((statement, probe[1])), starts)
+    label = probe[1].label
+    out = run([report], tmp_path, labels=_company(label, ("", line, 1)))
+    assert not [q for q in out.quarantine if q.body["label"] == label]
+    assert one(out, line, 2024).value == Decimal(probe[1].current) * M
+
+
+def test_a_label_keyed_on_one_statement_only_needs_its_statement_proven_too(tmp_path):
+    # only the income statement's entry: on the balance sheet the label maps to nothing, which is a
+    # different answer, so a balance-sheet row declared income on the spread is refused all the same
+    pages, starts, probe, _, _, line = SHAPES["spread"]
+    report = laid_out(tmp_path, 2024, pages(probe), starts)
+    out = run([report], tmp_path, labels=_company(NCI, ("income", "minorities_pl", 1)))
+    rows = [q for q in out.quarantine if q.body["label"] == NCI]
+    assert len(rows) == 2 and {q.check_failed for q in rows} == {"statement_unproven"}
+    assert not [f for f in facts_of(out, line, 2024) if f.value is not None]
+
+
+def test_a_row_whose_declared_statement_has_no_line_still_needs_its_statement_proven(tmp_path):
+    # fix round 3: an income-statement NCI row declared balance on the spread, the company keyed on income
+    # only. Read as label_not_mapped it would count unread in the balance sheet alone, and an absent
+    # minorities_pl would be an assumed zero
+    pages, starts, _, _, _, _ = SHAPES["spread"]
+    report = laid_out(tmp_path, 2024, pages(("balance", Line(NCI, 5, 4))), starts)
+    out = run([report], tmp_path, labels=_company(NCI, ("income", "minorities_pl", 1)))
+    rows = [q for q in out.quarantine if q.body["label"] == NCI]
+    assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("statement_unproven", None)}
+
+
+def _override(label, line):
+    return Override(1, EU.company_id, "label", label, line, date(2020, 1, 1), date(2030, 12, 31), "why",
+                    "2026-11-18T00:00:00")
+
+
+SCOPED_BELOW = {
+    "an override over the company's entries by statement": (
+        lambda: _company(NCI, *NCI_BY_STATEMENT), [_override(NCI, "minorities_pl")]),
+    "a company entry with no statement over generic entries by statement": (
+        lambda: _with('version = "t"\n' + "".join(
+            f'[[label]]\nlabel = "{NCI}"\nlanguage = "en"\nline = "{line}"\nsign = 1\nstatement = "{st}"\n'
+            for st, line, _ in NCI_BY_STATEMENT)
+            + f'[[label]]\nlabel = "{NCI}"\nlanguage = "en"\nline = "minorities_pl"\nsign = 1\n'
+              f'company = "{EU.company_id}"\n'), []),
+}
+
+
+@pytest.mark.parametrize("name", SCOPED_BELOW)
+def test_a_higher_tier_with_no_statement_does_not_hide_a_lower_tier_keyed_by_statement(tmp_path, name):
+    # the balance-sheet NCI (30, 28) declared income on the spread: the answer that wins is the same on
+    # every statement, but a lower tier says the statement decides the line, so it must be proven
+    tables, overrides = SCOPED_BELOW[name]
+    pages, starts, probe, _, _, _ = SHAPES["spread"]
+    report = laid_out(tmp_path, 2024, pages(probe), starts)
+    out = run([report], tmp_path, labels=tables(), overrides=overrides)
+    rows = [q for q in out.quarantine if q.body["label"] == NCI]
+    assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("statement_unproven", None)}
+    assert not [f for f in facts_of(out, "minorities_pl", 2024) if f.value is not None]
+
+
+def test_a_row_whose_statement_is_unproven_refuses_the_derived_lines_of_every_statement_of_its_year(tmp_path):
+    # «Total liabilities» is not printed, so it is derived; «Trade payables» on the spread is keyed on the
+    # balance sheet by the company, so its statement is unproven: it may be any statement's row
+    def spread(drop_total):
+        balance = [r for r in _rows("balance") if not (drop_total and r[1].label == "Total liabilities")]
+        return [(SPREAD, [*_rows("income"), *balance]), (ACME_TITLES["cash_flow"], _rows("cash_flow"))]
+    starts = dict(income=2, balance=2, cash_flow=3)
+    labels = _company("Trade payables", ("balance", ACME_LINE["Trade payables"], 1))
+    out = run([laid_out(tmp_path, 2024, spread(True), starts)], tmp_path, labels=labels)
+    assert {q.check_failed for q in out.quarantine if q.body["label"] == "Trade payables"} == {
+        "statement_unproven"}
+    for line in ("total_liabilities", "gross_profit"):
+        fact = one(out, line, 2024)
+        assert (fact.value, fact.reason) == (None, "component_unmapped"), line
+        assert fact.detail["unmapped"] == ["Trade payables"]
+
+
+def test_the_diageo_nci_declared_balance_on_its_own_closed_page_is_read(tmp_path):
+    report, labels = _nci(tmp_path)  # the balance sheet starts on page 3, the cash flow on page 4
+    out = run([report], tmp_path, labels=labels)
+    assert not [q for q in out.quarantine if q.check_failed == "statement_unproven"]
+    assert one(out, "minorities_bs", 2024).value == 30 * M
+
+
+def test_a_row_cited_above_the_page_where_its_statement_starts_is_refused(tmp_path):
+    # a balance sheet row cited on the income statement's page, which comes first
+    report = build(tmp_path, 2024)
+    row, bodies = report
+    moved = [(cid, {**b, "page": 2} if b["label"] == "Trade receivables" else b) for cid, b in bodies]
+    out = run([(row, moved)], tmp_path)
+    rows = [q for q in out.quarantine if q.body["label"] == "Trade receivables"]
+    assert len(rows) == 2 and {q.check_failed for q in rows} == {"outside_statement"}
+
+
+def test_a_note_row_is_read_from_the_page_where_the_notes_start_onwards(tmp_path):
+    report = build(tmp_path, 2024, statements={**acme_statements(2024), "notes": da_note(2024)})
+    assert one(run([report], tmp_path), "dep_ppe", 2024).value is not None  # on the notes page: read
+    row, bodies = report
+    label = "Depreciation of property, plant and equipment"
+    moved = [(cid, {**b, "page": 4} if b["label"] == label else b) for cid, b in bodies]  # the cash flow's
+    out = run([(row, moved)], tmp_path)
+    rows = [q for q in out.quarantine if q.body["label"] == label]
+    assert len(rows) == 2 and {q.check_failed for q in rows} == {"outside_statement"}
+    assert not [f for f in facts_of(out, "dep_ppe", 2024) if f.value is not None]
+
+
+def test_a_row_of_no_known_statement_refuses_the_derived_lines_of_every_statement_of_its_period(tmp_path):
+    # «Total liabilities» is not read, so it is derived; a row whose page and statement disagree may be
+    # any statement's row, so no statement of its period derives a line without it
+    unread = {("Total liabilities", "current"), ("Total liabilities", "comparative")}
+    clean = run([build(tmp_path, 2024, drop=unread)], tmp_path)
+    assert one(clean, "total_liabilities", 2024).detail["derived"]
+    assert one(clean, "gross_profit", 2024).detail["derived"]
+    row, bodies = build(tmp_path, 2024, drop=unread)
+    moved = [(cid, {**b, "statement": "income"} if b["label"] == "Trade payables" else b)
+             for cid, b in bodies]
+    out = run([(row, moved)], tmp_path)
+    for line in ("total_liabilities", "gross_profit"):
+        fact = one(out, line, 2024)
+        assert (fact.value, fact.reason) == (None, "component_unmapped"), line
+        assert fact.detail["unmapped"] == ["Trade payables"]
 
 
 def test_interest_and_a_balance_row_cannot_cross_either(tmp_path):
