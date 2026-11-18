@@ -170,9 +170,12 @@ directly, and a failure there leaves `unverified` only the PDF years of the same
 spec's word: the layout is told by the label and its section); a company with no ESEF report (Nestlé) is
 `pdf_checked_partial` at best. Spread pages (two printed pages on one PDF page, Diageo 2025) and notes set
 in several columns of text or of figures (Inditex 2019, Diageo's roll-forwards) are not read (Y2, postponed):
-their figures are refused, never misread. Check 0b reads «individual» in the first rows of a page as a
-parent-only statement, so a notes page whose prose says «on an individual basis» is refused as
-`not_consolidated` (Nestlé's right-of-use depreciation): a false refusal, not a wrong figure. A label printed
+their figures are refused, never misread. Check 0b searches its markers in the first 12 rows of a page, not
+only in its heading, so a consolidated page is refused as `not_consolidated` when those rows hold a `single`
+marker: Nestlé's lease note, whose prose says «on an individual basis», and Diageo 2025's balance-sheet spread,
+whose right half (the statement of changes in equity) has a column «…shareholders of the parent company». These
+are false refusals, not wrong figures. Nestlé's «Depreciation» is left unmapped: it names the right-of-use and,
+very probably, the owned assets' depreciation in two tables of one note. A label printed
 with a footnote marker («Other investing activities (a)») is not found on the page unless the candidate cites
 it with the marker. An ESEF line that is `not_tagged` (Diageo's lease balances) is never filled from the PDF,
 only `note_only` ones. Whether Diageo's margins go on gross or net sales is still Josemi's question: the PDF

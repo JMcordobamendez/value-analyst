@@ -477,10 +477,11 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
 
 The companies' own entries were added to `labels_pdf.toml` from the frozen extracts (and the scratch drafts
 of the yield measurement), 99 of them: 44 for Inditex (`lei:549300TTCXZOGZM2EY83`), 28 for Nestlé
-(`pdf:CH0038863350`) and 27 for Diageo (`lei:213800ZVIELEA55JMJ32`). The table is now version 2026.3, so the
+(`pdf:CH0038863350`) and 27 for Diageo (`lei:213800ZVIELEA55JMJ32`); three of them are `unmapped = true`
+(Inditex «Operating expenses», Nestlé «Depreciation», Diageo «Depreciation charge for the year»). The table is now version 2026.3, so the
 figures imported under 2026.2 are stale until `valor pdf-recheck`. Every entry names the line the label means
 on that company's page, and only there; the signs are per company: Inditex, Nestlé and Diageo bracket their
-costs (cost of sales, tax, R&D, the right-of-use depreciation of the notes: sign -1), Diageo brackets its
+costs (cost of sales, tax, R&D, Diageo's right-of-use depreciation in its notes: sign -1), Diageo brackets its
 liabilities too (`total_liabilities`, the lease balances of note 12: sign -1), and every cash-flow outflow
 (capex, dividends, buybacks) is printed negative, which is how the plan stores it (sign 1). No
 continuing-only label maps to a profit for the year: the guard refuses it at load, and none was needed.
@@ -517,6 +518,12 @@ The judgement calls, each decided on what the page prints:
   cost of sales, so the 2026 report's `revenue` fails check 1 (`identity`, off by the excise duties). That is the open Diageo question, made visible: nothing of
   it is taken from the PDF, and the margins the analysis reads do not change
   (`test_diageo_note_only_lines_stay_unknown_and_its_margins_basis_is_unchanged`).
+- **Nestlé «Depreciation» → explicitly unmapped (fix round 1).** It is the right-of-use depreciation in the
+  lease table of note 8.2b, but the full report very probably prints «Depreciation» in note 8.1's movements of
+  the owned assets too, where it is `dep_ppe`: one label for two lines in one section, which neither a company
+  entry nor a statement key can tell apart. It stays unmapped until the skill can tell the two tables apart
+  (the table a row belongs to, not its label). Today this costs nothing: note 8.2b's page is refused by check
+  0b anyway (the findings), so no `dep_rou` of Nestlé came from it; its rows are now `label_not_mapped`.
 - **Diageo «Depreciation charge for the year» (note 10) → explicitly unmapped** in the notes. Note 12 says
   the right-of-use assets are part of PP&E, so the 654M (2025) and 668M (2026) of the PP&E roll-forward may
   hold the right-of-use depreciation (126M and 151M) too; as `dep_ppe` it would count it twice in the capex floor. Whether it
@@ -617,9 +624,12 @@ added or dropped.
 images alone, without the candidates): 74 for Inditex, 48 for Nestlé and 40 for Diageo. 39 equal a row of the
 ESEF `SOURCES.md` and are `ESEF hand-checked` (21 Inditex, 18 Diageo); the other 123 are `pending Josemi`,
 waiting for his hand-check against the PDF. `test_the_hand_checked_figures_are_the_engines` compares every row
-the engine holds a value for, in the PDF's figures and in those the analysis reads, and needs at least five
-per company: **every one agrees**. The rows with no engine figure are refused readings (the findings below) or
-lines no candidate gives.
+the engine holds a value for, in the PDF's figures and in those the analysis reads: **every one agrees**. It
+needs at least five such rows per company, and (fix round 1) a floor of rows compared against a figure whose
+source is the PDF, so that a PDF figure that disappears fails even where the ESEF figure of the same line and
+year still agrees: what the frozen data give on 2026-11-18, Inditex 59, Nestlé 42 and Diageo 5 (its PDF fills
+nothing, and most of its readings are refused). The rows with no engine figure are refused readings (the
+findings below) or lines no candidate gives.
 
 Left out of the reader's rows:
 
@@ -694,17 +704,24 @@ What the PDF adds on the real files (the golden tests pin each one):
 
 ## Findings on the real files (Task 18b)
 
-- **Check 0b refuses Nestlé's right-of-use depreciation for a word of its prose (a false refusal, not a wrong
-  figure).** The first rows of note 8.2b (PDF page 9 of each extract) say leases «are negotiated on an
-  individual basis», and «individual» is a `single` marker of `pdf_markers.toml`: the page reads as the
-  parent's own, and the `dep_rou` of every year (647M, 642M, 660M) is `not_consolidated`. The markers look at
-  the first 12 rows of a page, and a notes page has prose there. Not fixed in this task (the engine is not
-  changed in 18b); for a person: a marker in a heading, not in a sentence.
+- **Check 0b refuses two consolidated pages for a marker that is not their heading (false refusals, not
+  wrong figures).** The markers are searched in the first 12 rows of a page (`HEADING_ROWS`), and those rows
+  hold more than the heading:
+  - Nestlé's note 8.2b (PDF page 9 of each extract): its prose says leases «are negotiated on an individual
+    basis», and «individual» is a `single` marker of `pdf_markers.toml`. With «Depreciation» → `dep_rou` (as
+    first seeded) the right-of-use depreciation of every year (647M, 642M, 660M) was `not_consolidated`; with
+    the label unmapped (fix round 1) the page still refuses any row it gives a line.
+  - Diageo 2025's balance-sheet spread (PDF page 7 of the original, 3 of the extract): its right half is the
+    «Consolidated statement of changes in equity», whose column heading «Equity attributable to equity
+    shareholders of the parent company» holds «parent company», a `single` marker: the consolidated balance
+    sheet on the left half is `not_consolidated`.
+
+  Not fixed in this task (the engine is not changed in 18b); see «Left for later».
 - **Multi-column notes and spreads (Y2, postponed past the plan) refuse every `note_only` reading of Diageo and
   the 2019 notes of Inditex.** Diageo's note 12(a) is a roll-forward with a column per asset class: `dep_rou`
   2026 is `column_unknown`. Its 2025 extract is two-page spreads: the statements' readings are
-  `label_not_on_page` or `column_unknown`, and the balance sheet's right half names the parent company's own
-  statements (`not_consolidated`). Inditex's 2019 notes are set in two columns of text, so a lease row shares its
+  `label_not_on_page` or `column_unknown`, and the balance sheet is `not_consolidated` for a column heading of
+  the statement of changes in equity on its right half (the false refusal above). Inditex's 2019 notes are set in two columns of text, so a lease row shares its
   text row with the prose beside it: `dep_rou` (`column_unknown`) and `lease_interest` (`label_not_on_page`)
   of 2019 are refused, and the ESEF 2019 stays as it was
   (`test_inditex_2019_dep_rou_is_refused_where_the_notes_print_two_columns_of_text`).
@@ -734,3 +751,9 @@ statement, which have rows of their own) and is killed.
 - **The Unilever PDF waits for Josemi** (its site answers 403 to an automated client): its `note_only` lines stay
   unknown, and only its ESEF test runs.
 - **Diageo, margins on gross or net sales** stays Josemi's open question (above).
+- **Check 0b's false refusals** (Nestlé's «individual» in a note's prose, Diageo's «parent company» in a column
+  heading of the statement of changes in equity): a marker in a column heading or in a note's row should not
+  count as the page's heading. The remedy is to search the markers only in the rows that head the page (its
+  title rows, above the first column heading), not in any of its first 12 rows. A task of its own: it changes
+  check 0b, and it must keep refusing a parent's own statements titled as such.
+- **Nestlé «Depreciation»** (unmapped, above) needs the skill to tell note 8.1's table from note 8.2b's.

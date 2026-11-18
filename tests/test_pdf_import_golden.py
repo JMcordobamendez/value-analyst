@@ -36,6 +36,10 @@ PDF = GOLDEN / "pdf"
 SOURCES = PDF / "SOURCES.md"
 M = Decimal(10**6)
 MIN_CHECKED = 8  # hand-checked figures per company
+# rows of SOURCES.md compared against a figure whose source is the PDF, per company: what the frozen data
+# give today (2026-11-18), so that a PDF figure that disappears fails the test even where the ESEF figure of
+# the same line and year still agrees. Diageo's PDF fills nothing and most of its readings are refused (Y2).
+MIN_PDF_COMPARED = {"DIAGEO": 5, "INDITEX": 59, "NESTLE": 42}
 COMPANIES = {
     "INDITEX": {"id": "lei:549300TTCXZOGZM2EY83", "fetch": ["549300TTCXZOGZM2EY83", "--isin", "ES0148396007"],
                 "reports": ["2018-annual", "2019-annual", "2024-annual", "2025-annual"]},
@@ -168,10 +172,21 @@ def test_inditex_note_only_lines_are_filled_from_the_pdf_with_their_checks(world
     # candidates file gives none from the notes (its reader cited no page past 9), so 2025 stays note_only
     assert w.summary["note_only_filled"] == [{"line_item": "lease_interest", "fiscal_year": 2023},
                                              {"line_item": "lease_interest", "fiscal_year": 2024}]
+    # printed in brackets and stored positive, as the plan's sign rule wants (a wrong sign is a check 1
+    # failure, never a figure); no identity covers a note row (check 1 no_check), and check 2 has nothing to
+    # pair: 2023 is only the 2024 report's comparative (its own report is not frozen), and the 2025 report
+    # does not repeat 2024's line. So each is pdf_single, with checks 0b, 0 and 4 passed.
+    expected = {2023: ("(196)", "comparative", "comparative_only"),
+                2024: ("(223)", "current", "line_not_in_next_report")}
     for year, millions in ((2023, 196), (2024, 223)):
         f = w.merged[("lease_interest", year)]
         assert (f.source, f.value, f.status) == (Source.PDF, millions * M, Status.PDF_SINGLE)
         assert f.detail["filled_from"] == "pdf"
+        printed, column, check2 = expected[year]
+        assert (f.detail["printed"], f.detail["column"], f.detail["statement"]) == (printed, column, "notes")
+        assert f.detail["checks"] == {"0b": "pass", "0": "pass", "1": "no_check", "2": check2, "3": None,
+                                      "4": "pass"}, (year, f.detail["checks"])
+        assert f.detail["check2"] == check2 and f.detail["esef_overlap"] is None
     assert w.merged[("lease_interest", 2025)].reason == "note_only"
     # the readers wrote no row of the PP&E roll-forward or of note 16's lease table: those stay note_only
     for line in ("dep_ppe", "dep_rou"):
@@ -243,10 +258,17 @@ def test_nestle_years_are_pdf_checked_partial_and_the_latest_is_pdf_single(world
     # its «Property, plant and equipment» holds the right-of-use assets: no company entry maps it to ppe_net
     # (Inditex's does, for Inditex's own page)
     assert {w.merged[("ppe_net", y)].value for y in range(2021, 2025)} == {None}
-    # FINDING (0011): note 8.2b's first rows say leases are negotiated «on an individual basis», and check 0b
-    # reads «individual» as the parent's own statements: its right-of-use depreciation is refused
-    for report in w.imports:
-        assert {c for c, _ in w.quarantine(report, "dep_rou")} == {"not_consolidated"}
+    # «Depreciation» is printed in note 8.2b's lease table (right-of-use) and very probably in note 8.1's
+    # movements of the owned assets too (dep_ppe): one label for two lines in one section, so Nestlé's entry
+    # is unmapped until the skill can tell the tables apart (0011). Its rows are read as no line at all.
+    # (FINDING, 0011: check 0b refuses that page anyway, for «on an individual basis» in its first rows.)
+    for report, path in zip(w.imports, _extracts("NESTLE"), strict=True):
+        assert w.quarantine(report, "dep_rou") == set(), report
+        cids = {c["id"] for c in json.loads(path.read_text(encoding="utf-8"))["candidates"]
+                if c["label"] == "Depreciation"}
+        assert cids, report
+        assert cids <= {q["cid"] for q in w.imports[report]["quarantine"] if q["line_item"] is None}, report
+    assert not any(line == "dep_rou" for line, _ in w.pdf)
 
 
 # ---- the measure of decision 0010, again with the PDF ------------------------------------------------------
@@ -301,11 +323,14 @@ def test_the_hand_checked_figures_are_the_engines(worlds, name):
     rows = checked_rows().get(name, [])
     assert len(rows) >= MIN_CHECKED, f"{name}: fill tests/golden/pdf/SOURCES.md (Plan 6, Task 18)"
     w = worlds(name)
-    compared = 0
+    compared = from_pdf = 0
     for line, year, millions, _ in rows:
         engine = [f for f in (w.pdf.get((line, year)), w.merged.get((line, year)))
                   if f is not None and f.value is not None]
         for f in engine:  # every figure the engine holds of that line and year: the PDF's and the analysis'
             assert f.value == millions * M, (name, line, year, f.source, f.value, millions)
         compared += bool(engine)
+        from_pdf += any(f.source == Source.PDF for f in engine)
     assert compared >= 5, f"{name}: only {compared} rows of SOURCES.md are figures of the engine"
+    want = MIN_PDF_COMPARED[name]
+    assert from_pdf >= want, f"{name}: only {from_pdf} rows of SOURCES.md are the PDF's figures (want {want})"

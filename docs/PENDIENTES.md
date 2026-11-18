@@ -85,9 +85,12 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   arrendamientos de Inditex); sin número de acciones ESEF hasta el Plan 7; las cotizaciones europeas se dan a
   mano.
 - **Del README («Known limits of plan 6»):** sin OCR (una página sin capa de texto no pasa); las páginas en
-  pliego y las notas a varias columnas no se leen (Y2, aplazado); la comprobación 0b toma «individual» en la
-  prosa de una nota por unas cuentas individuales (rechazo falso de la depreciación de derechos de uso de
-  Nestlé); una etiqueta con marca de nota al pie no se encuentra si la candidata no la cita con la marca.
+  pliego y las notas a varias columnas no se leen (Y2, aplazado); la comprobación 0b busca sus marcas en las 12
+  primeras filas de la página y no solo en su cabecera, así que rechaza sin motivo la nota de arrendamientos de
+  Nestlé («individual» en la prosa) y el balance en pliego de Diageo 2025 («parent company» en una columna del
+  estado de cambios en el patrimonio, en la mitad derecha); el «Depreciation» de Nestlé queda sin mapear hasta
+  que la skill distinga las dos tablas de su nota 8; una etiqueta con marca de nota al pie no se encuentra si
+  la candidata no la cita con la marca.
 - **Puente del beneficio bruto (Task 21):** el concepto que puentea no se guarda en el detalle de la
   empresa (solo en el resultado de la comprobación); el puente solo mira el documento del beneficio bruto;
   la comprobación del balance por partes no corre en años solo comparativos de la SEC (conservador).

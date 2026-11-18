@@ -1062,11 +1062,12 @@ line = "cash_cf"
 sign = 1
 company = "pdf:CH0038863350"
 
+# «Depreciation» is a row of note 8.2b (right-of-use assets) and, very probably, of note 8.1's movements of
+# the owned assets (dep_ppe): no line until the skill can tell the two tables apart (decision 0011)
 [[label]]
 label = "Depreciation"
 language = "en"
-line = "dep_rou"
-sign = -1
+unmapped = true
 company = "pdf:CH0038863350"
 
 # Diageo (financial statements 2025, 2026): costs and liabilities printed in brackets, outflows printed negative
