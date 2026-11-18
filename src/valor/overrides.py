@@ -79,6 +79,10 @@ def add_override(
         raise OverrideError("a justification is required")
     if sign not in (1, -1):
         raise OverrideError("sign must be 1 or -1")
+    from valor.pdf.labels import continuing_to_net  # the label table imports this module
+    if key_kind_of(key) == "label" and continuing_to_net(key, line_item):
+        raise OverrideError(f"{key!r} is a profit of the continuing operations alone: it is never "
+                            f"{line_item} (the profit for the year or its attribution)")
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     try:
         with store.transaction() as db:

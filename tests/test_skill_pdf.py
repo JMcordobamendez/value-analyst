@@ -162,6 +162,9 @@ LOAD_ONLY = {
     "label_table_line": "labels.load",
     "label_table_sign": "labels.load",
     "label_table_duplicate": "labels.load",
+    "label_table_statement": "labels.load",
+    "label_table_unmapped": "labels.load",
+    "label_table_continuing": "labels.load (a label override is refused as label_override_continuing)",
 }
 
 

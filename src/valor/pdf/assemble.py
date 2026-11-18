@@ -269,7 +269,7 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         end = header.period_end if current else header.comparative_end
         try:
             mapped = labels.lookup(cand.label, language=header.language, company_id=company.company_id,
-                                   period_end=end, overrides=overrides)
+                                   statement=cand.statement, period_end=end, overrides=overrides)
         except LabelError as exc:
             refuse(exc.code, str(exc))
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,

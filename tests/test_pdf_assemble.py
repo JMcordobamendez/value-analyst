@@ -614,6 +614,18 @@ def test_two_label_overrides_that_disagree_quarantine_the_row_never_crash(tmp_pa
     assert not facts_of(out, "revenue", 2024)
 
 
+def test_a_label_override_of_a_continuing_only_profit_to_net_profit_quarantines_the_row(tmp_path):
+    # an override stored before add_override refused it: the reading is refused, never the profit for the year
+    statements = relabel(acme_statements(2024), "Net profit", "Profit from continuing operations")
+    report = build(tmp_path, 2024, statements=statements)
+    override = Override(7, EU.company_id, "label", "Profit from continuing operations", "net_profit",
+                        date(2000, 1, 1), date(2100, 12, 31), "why", "2026-11-17")
+    out = run([report], tmp_path, overrides=[override])
+    rows = [q for q in out.quarantine if q.body["label"] == "Profit from continuing operations"]
+    assert {q.check_failed for q in rows} == {"label_override_continuing"} and len(rows) == 2
+    assert not [f for f in facts_of(out, "net_profit", 2024) if f.value is not None]
+
+
 # ---------------------------------------------------------------------------------------------------
 # Carve-out, interims, and a year read twice
 
@@ -922,6 +934,44 @@ def test_a_label_shared_with_another_statement_is_refused_in_a_cash_flow_table(t
     assert {q.body["label"] for q in rows} == {"Income tax"} and len(rows) == 2
     assert all("another statement" in q.why for q in rows)
     assert one(out, "income_tax", 2024).detail["statement"] == "income"  # the income statement's stays
+
+
+def _with(text: str) -> LabelTable:
+    """Acme's generic labels and the entries of ``text`` (a table of its own, checked as it loads)."""
+    return LabelTable(LABELS.version, LABELS.entries + LabelTable.load(CHART, text=text).entries)
+
+
+def test_a_label_keyed_by_statement_gives_each_statement_its_own_line(tmp_path):
+    # «Non-controlling interests» is the minorities' profit in the income statement and their equity in the
+    # balance sheet: two entries of the company, one per statement, read each row as its own line
+    income, balance = (f'[[label]]\nlabel = "Non-controlling interests"\nlanguage = "en"\nline = "{line}"\n'
+                       f'sign = 1\ncompany = "{EU.company_id}"\nstatement = "{statement}"\n'
+                       for statement, line in (("income", "minorities_pl"), ("balance", "minorities_bs")))
+    statements = build_statements(acme_statements(2024), "income", Line("Non-controlling interests", 5, 4))
+    statements = build_statements(statements, "balance", Line("Non-controlling interests", 30, 28))
+    report = build(tmp_path, 2024, statements=statements)
+    out = run([report], tmp_path, labels=_with(f'version = "t"\n{income}{balance}'))
+    assert not [q for q in out.quarantine if q.body.get("label") == "Non-controlling interests"
+                and q.check_failed == "label_not_mapped"]
+    pl, bs = facts_of(out, "minorities_pl", 2024), facts_of(out, "minorities_bs", 2024)
+    assert pl and {f.detail["statement"] for f in pl} == {"income"}
+    assert bs and {f.detail["statement"] for f in bs} == {"balance"}
+    # keyed on the income statement only, the balance sheet row has no line
+    out = run([report], tmp_path, labels=_with(f'version = "t"\n{income}'))
+    rows = [q for q in out.quarantine if q.body.get("label") == "Non-controlling interests"]
+    assert rows and {(q.check_failed, q.body["statement"]) for q in rows} == {("label_not_mapped", "balance")}
+
+
+def test_a_company_that_unmaps_a_generic_label_gets_no_figure_from_it(tmp_path):
+    unmapped = f'version = "t"\n[[label]]\nlabel = "Revenue"\nlanguage = "en"\nunmapped = true\n' \
+               f'company = "{EU.company_id}"\n'
+    report = build(tmp_path, 2024)
+    out = run([report], tmp_path, labels=_with(unmapped))
+    rows = [q for q in out.quarantine if q.body.get("label") == "Revenue"]
+    assert rows and {q.check_failed for q in rows} == {"label_not_mapped"}
+    assert not [f for f in facts_of(out, "revenue", 2024) if f.value is not None]
+    other = run([report], tmp_path, company=SWISS, labels=_with(unmapped))  # another company: the generic
+    assert one(other, "revenue", 2024).value == revenue(2024)
 
 
 def test_interest_and_a_balance_row_cannot_cross_either(tmp_path):

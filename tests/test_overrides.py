@@ -229,3 +229,14 @@ def test_only_a_prefixed_name_without_spaces_is_a_concept_key():
         assert key_kind_of(key) == "concept"
     for key in ("Revenue:", ":Revenue", ":", "Revenue", "Net profit: total"):
         assert key_kind_of(key) == "label"
+
+
+@pytest.mark.parametrize("line", ["net_profit", "net_profit_attrib", "minorities_pl"])
+def test_a_label_override_of_a_continuing_only_profit_to_the_profit_for_the_year_is_refused(env, line):
+    s, chart = env
+    with pytest.raises(OverrideError, match="continuing"):
+        new(s, chart, key="Profit for the year from continuing operations", line_item=line)
+    assert overrides_for(s, "sec:1") == []
+    # the same label to another line, and a concept that says continuing, are the judgement's own
+    assert new(s, chart, key="Profit for the year from continuing operations", line_item="ebit").active
+    assert new(s, chart, key="acme:ProfitFromContinuingOperations", line_item=line).active

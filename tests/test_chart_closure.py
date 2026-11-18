@@ -140,9 +140,10 @@ READERS = ("analysis.py", "compare.py", "latest.py", "report.py", "discontinued.
 # them); they do not compute anything from a line, so they count as support. capexzero.py judges a
 # stored capex of 0 by the investing flow and the revenue of its period and computes nothing either.
 # pdf/assemble.py brings a PDF's net change of cash into the form of the mapping (printed plus the
-# exchange-rate effect): ingestion, as normalise.py is.
+# exchange-rate effect): ingestion, as normalise.py is. pdf/labels.py names the lines of the profit for the
+# year only to refuse a continuing-only profit label mapped to them (Task 18a): a guard of the ingestion.
 SUPPORTERS = ("derive.py", "basis.py", "integrity.py", "normalise.py", "interim.py", "readings.py",
-              "capexzero.py", "pdf/assemble.py")
+              "capexzero.py", "pdf/assemble.py", "pdf/labels.py")
 
 # Reads that name no line id: each entry says where, and the lines it reads.
 DYNAMIC = {

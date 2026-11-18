@@ -204,6 +204,9 @@ each:
   note: an override does not fix that, so leave it a gap.
 - `label_override_conflict`: two overrides map this label to different lines (or signs) for the same period:
   remove one with `valor override remove <id>` and then run `valor pdf-recheck <company>`.
+- `label_override_continuing`: a label override maps a profit of the continuing operations alone to
+  `net_profit` or to its attribution, which it never is (an override made before the engine refused them):
+  remove it with `valor override remove <id>`, run `valor pdf-recheck <company>`, and leave the row a gap.
 - `candidates_shape`, `candidates_duplicate_id` and `candidates_year`: the candidates file is malformed for
   that candidate (a field of the wrong shape, an id used twice, a column whose year is not the report's): fix
   the file and import it again, the whole report at once.
@@ -227,8 +230,8 @@ whether to map a label (the traps of the first measurements):
 - Map a label only when the printed row **is** the chart line's quantity on that statement.
 - Part against whole: intangibles with or without goodwill, PP&E with or without right-of-use assets,
   borrowings with or without leases, «trade and other» receivables or payables.
-- Basis: profit from continuing operations is never `net_profit`; attributable against total; paid against
-  proposed; interest paid against interest expense.
+- Basis: profit from continuing operations is never `net_profit` (`valor override` refuses it);
+  attributable against total; paid against proposed; interest paid against interest expense.
 - Sign: a cost printed in brackets that the plan stores positive needs `valor override --sign -1`.
 - When in doubt, leave it a gap and say so: a gap is honest, a wrong mapping is a wrong figure.
 

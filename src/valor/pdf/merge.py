@@ -232,7 +232,7 @@ NOT_READ_IN_PDF = "not_read_in_pdf"
 def unmapped_periods(quarantine: Iterable[dict[str, Any]], interim_reports: Iterable[str] = ()
                      ) -> set[tuple[str, int]]:
     """``(chart statement, fiscal year)`` of every printed row of an annual report that no chart line
-    claimed: a row refused before any line was known (``label_not_mapped``, ``label_override_conflict``,
+    claimed: a row refused before any line was known (``label_not_mapped``, ``label_override_*``,
     ``candidates_*``) has no ``line_item``. These are the periods whose statement may hold a figure nobody
     read. A note has no statement, and the rows of an interim report are not an annual year's."""
     skip = set(interim_reports)

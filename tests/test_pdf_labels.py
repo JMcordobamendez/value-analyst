@@ -4,14 +4,15 @@ import pytest
 
 from valor.chart import load_chart
 from valor.overrides import Override
+from valor.pdf.candidates import STATEMENTS
 from valor.pdf.labels import LabelError, LabelTable, Mapped, normalise
 
 D = date(2023, 12, 31)
 
 
-def lookup(table, label, *, language="en", company="c:1", period=D, overrides=()):
-    return table.lookup(label, language=language, company_id=company, period_end=period,
-                        overrides=overrides)
+def lookup(table, label, *, language="en", company="c:1", statement="income", period=D, overrides=()):
+    return table.lookup(label, language=language, company_id=company, statement=statement,
+                        period_end=period, overrides=overrides)
 
 
 def override(oid=7, key="Net profit", line="net_profit", sign=1, removed_at=None,
@@ -40,6 +41,22 @@ line = "gross_profit"
 sign = 1
 company = "c:1"
 '''
+# c:1 again, for two statements of its own: a balance sheet line, and the label unmapped in the cash flow
+BY_STATEMENT = '''
+[[label]]
+label = "Total sales"
+language = "en"
+line = "total_assets"
+sign = 1
+company = "c:1"
+statement = "balance"
+[[label]]
+label = "Total sales"
+language = "en"
+unmapped = true
+company = "c:1"
+statement = "cash_flow"
+'''
 
 
 @pytest.fixture(scope="module")
@@ -54,11 +71,11 @@ def table(chart):
 
 def test_a_generic_label_maps_in_its_language(table):
     assert lookup(table, "Revenue") == Mapped("revenue", 1, "generic", None)
-    assert lookup(table, "Ingresos de explotación", language="es").line == "revenue"
+    assert lookup(table, "Importe neto de la cifra de negocios", language="es").line == "revenue"
 
 
 def test_the_same_text_in_another_language_does_not_map(table):
-    assert lookup(table, "Ingresos de explotación", language="en") is None
+    assert lookup(table, "Importe neto de la cifra de negocios", language="en") is None
     assert lookup(table, "Revenue", language="es") is None
 
 
@@ -124,7 +141,7 @@ def test_an_entry_naming_a_line_outside_the_chart_is_a_load_error(chart):
 
 
 def test_every_line_the_table_names_is_in_the_chart(table, chart):
-    assert table.version == "2026.1"
+    assert table.version == "2026.2"
     assert {e.line for e in table.entries} <= set(chart.ids())
     assert len(table.entries) > 40
 
@@ -185,17 +202,19 @@ def test_an_override_of_another_company_does_not_map(chart):
     assert lookup(t, "Total sales", overrides=[other]).source == "company"
 
 
-def test_two_active_overrides_for_one_label_and_period_are_a_conflict_not_a_pick(chart):
-    t = LabelTable.load(chart, text=TEXT)
+@pytest.mark.parametrize("statement", STATEMENTS)
+def test_two_active_overrides_for_one_label_and_period_are_a_conflict_not_a_pick(chart, statement):
+    t = LabelTable.load(chart, text=TEXT + BY_STATEMENT)  # whatever the table says on any statement
     a = override(1, key="Total sales", line="ebit")
     b = override(2, key="total sales:", line="cfo", start=date(2023, 1, 1))
     with pytest.raises(LabelError) as err:
-        lookup(t, "Total sales", overrides=[a, b])
+        lookup(t, "Total sales", statement=statement, overrides=[a, b])
     assert err.value.code == "label_override_conflict"
     # apart in time, or one of them removed, there is no conflict
-    assert lookup(t, "Total sales", period=date(2022, 6, 1), overrides=[a, b]).override_id == 1
+    assert lookup(t, "Total sales", statement=statement, period=date(2022, 6, 1),
+                  overrides=[a, b]).override_id == 1
     gone = override(2, key="total sales", line="cfo", removed_at="2026-11-16T00:00:00")
-    assert lookup(t, "Total sales", overrides=[a, gone]).override_id == 1
+    assert lookup(t, "Total sales", statement=statement, overrides=[a, gone]).override_id == 1
 
 
 def test_the_seed_holds_only_labels_that_are_right_for_every_company(table):
@@ -218,15 +237,16 @@ def test_the_seed_holds_only_labels_that_are_right_for_every_company(table):
             or "atribuido" in entry.label
 
 
-def test_two_overrides_that_differ_only_in_sign_are_a_conflict(chart):
-    t = LabelTable.load(chart, text=TEXT)
+@pytest.mark.parametrize("statement", STATEMENTS)
+def test_two_overrides_that_differ_only_in_sign_are_a_conflict(chart, statement):
+    t = LabelTable.load(chart, text=TEXT + BY_STATEMENT)
     a = override(1, key="Total sales", line="ebit", sign=1)
     b = override(2, key="Total sales", line="ebit", sign=-1)
     with pytest.raises(LabelError) as err:
-        lookup(t, "Total sales", overrides=[a, b])
+        lookup(t, "Total sales", statement=statement, overrides=[a, b])
     assert err.value.code == "label_override_conflict"
     same = override(3, key="Total sales", line="ebit", sign=1)
-    assert lookup(t, "Total sales", overrides=[a, same]).override_id == 1
+    assert lookup(t, "Total sales", statement=statement, overrides=[a, same]).override_id == 1
 
 
 @pytest.mark.parametrize("bad", ["sign = 1.0", "sign = true", 'sign = "1"'])
@@ -247,3 +267,312 @@ def test_a_missing_version_is_a_label_error(chart):
     with pytest.raises(LabelError) as err:
         LabelTable.load(chart, text=TEXT.replace('version = "t"\n', ""))
     assert err.value.code == "label_table_missing"
+
+
+# ---- the statement key (Task 18a) -------------------------------------------------------------------
+
+TWO_STATEMENTS = '''
+version = "t"
+[[label]]
+label = "Non-controlling interests"
+language = "en"
+line = "minorities_pl"
+sign = 1
+company = "c:1"
+statement = "income"
+[[label]]
+label = "Non-controlling interests"
+language = "en"
+line = "minorities_bs"
+sign = 1
+company = "c:1"
+statement = "balance"
+[[label]]
+label = "Amortisation and depreciation"
+language = "en"
+line = "da_total"
+sign = -1
+company = "c:1"
+statement = "income"
+[[label]]
+label = "Amortisation and depreciation"
+language = "en"
+line = "da_total"
+sign = 1
+company = "c:1"
+[[label]]
+label = "Financial debt"
+language = "en"
+line = "lt_debt"
+sign = 1
+statement = "balance"
+[[label]]
+label = "Financial debt"
+language = "en"
+line = "st_debt"
+sign = 1
+'''
+
+
+def test_one_label_maps_to_two_lines_on_two_statements(chart):
+    t = LabelTable.load(chart, text=TWO_STATEMENTS)
+    nci = "Non-controlling interests"
+    assert lookup(t, nci, statement="income") == Mapped("minorities_pl", 1, "company")
+    assert lookup(t, nci, statement="balance") == Mapped("minorities_bs", 1, "company")
+
+
+def test_an_entry_with_a_statement_is_not_used_on_another_statement(chart):
+    t = LabelTable.load(chart, text=TWO_STATEMENTS)
+    for statement in ("cash_flow", "notes"):
+        assert lookup(t, "Non-controlling interests", statement=statement) is None
+    # nor for another company, whose statement it is not either
+    assert lookup(t, "Non-controlling interests", company="c:2", statement="income") is None
+
+
+def test_a_statement_entry_beats_a_no_statement_entry_on_its_own_statement(chart):
+    t = LabelTable.load(chart, text=TWO_STATEMENTS)
+    dna = "Amortisation and depreciation"
+    assert lookup(t, dna, statement="income") == Mapped("da_total", -1, "company")
+    for statement in ("cash_flow", "balance", "notes"):  # everywhere else the entry without one
+        assert lookup(t, dna, statement=statement) == Mapped("da_total", 1, "company")
+    # the same for two generic entries
+    assert lookup(t, "Financial debt", company="c:9", statement="balance").line == "lt_debt"
+    assert lookup(t, "Financial debt", company="c:9", statement="income").line == "st_debt"
+
+
+def test_a_company_entry_still_outranks_a_generic_statement_entry(chart):
+    company = TWO_STATEMENTS + '''
+[[label]]
+label = "Financial debt"
+language = "en"
+line = "lt_debt_current"
+sign = 1
+company = "c:1"
+'''
+    t = LabelTable.load(chart, text=company)
+    assert lookup(t, "Financial debt", statement="balance") == Mapped("lt_debt_current", 1, "company")
+
+
+@pytest.mark.parametrize("bad", ['"is"', '"Income"', '"cash flow"', '""', "1", "true"])
+def test_a_statement_must_be_one_of_the_candidates_statements(chart, bad):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=TWO_STATEMENTS.replace('statement = "income"', f"statement = {bad}", 1))
+    assert err.value.code == "label_table_statement"
+
+
+def test_every_statement_of_the_candidates_can_key_an_entry(chart):
+    for statement in STATEMENTS:
+        text = TEXT.replace('company = "c:2"', f'company = "c:2"\nstatement = "{statement}"')
+        t = LabelTable.load(chart, text=text)
+        assert lookup(t, "Total sales", company="c:2", statement=statement).line == "net_profit"
+        assert {e.statement for e in t.entries} == {"", statement}
+
+
+def test_two_entries_of_one_statement_that_disagree_are_a_load_error_and_two_statements_are_not(chart):
+    try:  # one label, two statements, two lines: loads
+        loaded = LabelTable.load(chart, text=TWO_STATEMENTS)
+    except LabelError as exc:
+        pytest.fail(f"one label keyed by two statements is no duplicate: {exc}")
+    assert {(e.statement, e.line) for e in loaded.entries if e.label == "non-controlling interests"} == {
+        ("income", "minorities_pl"), ("balance", "minorities_bs")}
+    again = TWO_STATEMENTS + '''
+[[label]]
+label = "Non-controlling interests"
+language = "en"
+line = "minorities_bs"
+sign = 1
+company = "c:1"
+statement = "income"
+'''
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=again)
+    assert err.value.code == "label_table_duplicate"
+
+
+def test_two_entries_of_one_key_that_differ_only_in_sign_are_a_load_error(chart):
+    signs = TWO_STATEMENTS + '''
+[[label]]
+label = "Amortisation and depreciation"
+language = "en"
+line = "da_total"
+sign = 1
+company = "c:1"
+statement = "income"
+'''
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=signs)
+    assert err.value.code == "label_table_duplicate"
+
+
+# ---- a company can unmap a generic label (Task 18a) -----------------------------------------------
+
+UNMAPPED = TEXT + '''
+[[label]]
+label = "Total sales"
+language = "en"
+unmapped = true
+company = "c:3"
+'''
+
+
+def test_a_company_unmapped_entry_makes_a_generic_label_not_mapped_for_that_company_only(chart):
+    t = LabelTable.load(chart, text=UNMAPPED)
+    for statement in STATEMENTS:
+        assert lookup(t, "Total sales", company="c:3", statement=statement) is None
+    assert lookup(t, "Total sales", company="c:4") == Mapped("revenue", 1, "generic")
+    assert lookup(t, "Total sales", company="c:1").line == "gross_profit"  # its own entry, as before
+
+
+def test_an_unmapped_entry_keeps_its_range(chart):
+    t = LabelTable.load(chart, text=UNMAPPED + 'from = "2023-01-01"\n')
+    assert lookup(t, "Total sales", company="c:3", period=date(2023, 6, 30)) is None
+    assert lookup(t, "Total sales", company="c:3", period=date(2022, 12, 31)).source == "generic"
+
+
+def test_an_override_outranks_a_company_unmapped_entry(chart):
+    t = LabelTable.load(chart, text=UNMAPPED)
+    o = override(key="Total sales", line="ebit", company="c:3")
+    assert lookup(t, "Total sales", company="c:3", overrides=[o]) == Mapped("ebit", 1, "override", 7)
+    gone = override(key="Total sales", line="ebit", company="c:3", removed_at="2026-11-16T00:00:00")
+    assert lookup(t, "Total sales", company="c:3", overrides=[gone]) is None
+
+
+def test_an_unmapped_entry_with_a_statement_unmaps_only_that_statement(chart):
+    t = LabelTable.load(chart, text=UNMAPPED.replace('company = "c:3"',
+                                                     'company = "c:3"\nstatement = "income"'))
+    assert lookup(t, "Total sales", company="c:3", statement="income") is None
+    assert lookup(t, "Total sales", company="c:3", statement="balance") == Mapped("revenue", 1, "generic")
+    # and a company statement entry beats its own unmapped entry without one, on that statement
+    t = LabelTable.load(chart, text=TEXT + BY_STATEMENT)
+    assert lookup(t, "Total sales", statement="cash_flow") is None
+    assert lookup(t, "Total sales", statement="balance").line == "total_assets"
+    assert lookup(t, "Total sales", statement="income").line == "gross_profit"
+
+
+@pytest.mark.parametrize("bad", [
+    'unmapped = true\nline = "revenue"\n',  # a line too: which is it?
+    "unmapped = true\nsign = 1\n",
+    "unmapped = false\n",
+    'unmapped = "true"\n',
+])
+def test_an_unmapped_entry_is_unmapped_true_with_no_line_and_no_sign(chart, bad):
+    text = TEXT + f'[[label]]\nlabel = "Total sales"\nlanguage = "en"\ncompany = "c:3"\n{bad}'
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=text)
+    assert err.value.code == "label_table_unmapped"
+
+
+def test_a_generic_unmapped_entry_is_a_load_error(chart):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=UNMAPPED.replace('company = "c:3"\n', ""))
+    assert err.value.code == "label_table_unmapped"
+
+
+def test_an_unmapped_entry_and_a_line_for_one_company_label_and_statement_are_a_load_error(chart):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=UNMAPPED.replace('company = "c:3"', 'company = "c:1"'))
+    assert err.value.code == "label_table_duplicate"
+
+
+# ---- the generic table holds no ambiguous label (Task 18a) ----------------------------------------
+
+def test_the_generic_table_no_longer_maps_intangible_assets_to_any_intangibles_line(table):
+    for statement in STATEMENTS:
+        assert lookup(table, "Intangible assets", statement=statement) is None
+    assert not [e for e in table.entries if e.line == "other_intangibles"]
+    words = ("intangib", "incorporel", "immateriell")
+    assert not [e for e in table.entries if any(w in e.label for w in words)]
+
+
+# (label, language) taken out of the generic table, each for the ambiguity docs/decisions/0011 names
+REMOVED = [
+    ("Net sales", "en"), ("Turnover", "en"), ("Ingresos de explotación", "es"), ("Ingresos", "es"),
+    ("Research and development", "en"), ("Investigación y desarrollo", "es"),
+    ("Frais de recherche et développement", "fr"), ("Forschung und Entwicklung", "de"),
+    ("Share of profit of associates", "en"), ("Participación en el resultado de asociadas", "es"),
+    ("Quote-part du résultat des entreprises associées", "fr"),
+    ("Ergebnis aus assoziierten Unternehmen", "de"),
+    ("Income tax expense", "en"), ("Impuesto sobre beneficios", "es"), ("Impôt sur le résultat", "fr"),
+    ("Ertragsteuern", "de"),
+    ("Anteil der Aktionäre der Muttergesellschaft", "de"),
+    ("Basic earnings per share", "en"), ("Beneficio básico por acción", "es"),
+    ("Résultat de base par action", "fr"), ("Unverwässertes Ergebnis je Aktie", "de"),
+    ("Diluted earnings per share", "en"), ("Beneficio diluido por acción", "es"),
+    ("Résultat dilué par action", "fr"), ("Verwässertes Ergebnis je Aktie", "de"),
+    ("Intangible assets", "en"), ("Otros activos intangibles", "es"), ("Immobilisations incorporelles", "fr"),
+    ("Immaterielle Vermögenswerte", "de"),
+    ("Total du passif", "fr"),
+    ("Net cash used in investing activities", "en"),
+]
+
+
+@pytest.mark.parametrize("label, language", REMOVED)
+def test_a_label_taken_out_of_the_generic_table_maps_nowhere(table, label, language):
+    for statement in STATEMENTS:
+        assert lookup(table, label, language=language, statement=statement, company="c:9") is None
+    assert not [e for e in table.entries if e.label == normalise(label)]
+
+
+def test_the_decision_lists_every_label_taken_out_of_the_generic_table():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / "docs/decisions/0011-pdf-import.md").read_text(
+        encoding="utf-8")
+    section = text.split("## Generic label table: what was taken out", 1)[1].split("\n## ", 1)[0]
+    section = " ".join(section.split())
+    for label, _ in REMOVED:
+        assert f"«{label}»" in section, label
+
+
+def test_the_generic_table_has_no_entry_that_is_a_judgement_of_the_ifrs_mapping(table):
+    lines = {e.line for e in table.entries}
+    assert not lines & {"other_intangibles", "income_tax", "associates_share", "eps_basic", "eps_diluted",
+                        "rnd", "ppe_net", "lt_debt", "st_debt", "trade_receivables", "trade_payables",
+                        "capex_ppe", "capex_intangibles", "net_profit"}
+    assert lookup(table, "Revenue").line == "revenue" and len(table.entries) > 40  # the plain ones stay
+
+
+# ---- a continuing-only profit is never the profit for the year (Task 18a) --------------------------
+
+CONTINUING = [
+    ("Profit from continuing operations", "en"), ("Profit for the year from continuing operations", "en"),
+    ("Net profit from continued operations", "en"),
+    ("Resultado del ejercicio procedente de operaciones continuadas", "es"),
+    ("Résultat net des activités poursuivies", "fr"),
+    ("Ergebnis aus fortgeführten Geschäftsbereichen", "de"),
+    ("Ergebnis nach Steuern aus fortzuführenden Geschäftsbereichen", "de"),
+]
+
+
+def entry(label, language, line, *, company="", statement=""):
+    more = (f'company = "{company}"\n' if company else "")
+    more += f'statement = "{statement}"\n' if statement else ""
+    return (f'version = "t"\n[[label]]\nlabel = "{label}"\nlanguage = "{language}"\nline = "{line}"\n'
+            f"sign = 1\n{more}")
+
+
+@pytest.mark.parametrize("label, language", CONTINUING)
+@pytest.mark.parametrize("line", ["net_profit", "net_profit_attrib", "minorities_pl"])
+@pytest.mark.parametrize("company, statement", [("", ""), ("c:1", ""), ("c:1", "income"), ("", "cash_flow")])
+def test_a_continuing_only_profit_label_mapped_to_net_profit_refuses_to_load(chart, label, language, line,
+                                                                               company, statement):
+    with pytest.raises(LabelError) as err:
+        LabelTable.load(chart, text=entry(label, language, line, company=company, statement=statement))
+    assert err.value.code == "label_table_continuing"
+
+
+def test_a_discontinued_or_a_continuing_label_of_another_line_loads(chart):
+    for label, line in (("Profit from discontinued operations", "discontinued_ops"),
+                        ("Profit for the year", "net_profit"),
+                        ("Profit before tax from continuing operations", "pretax_profit")):
+        assert LabelTable.load(chart, text=entry(label, "en", line)).entries[0].line == line
+
+
+@pytest.mark.parametrize("line", ["net_profit", "net_profit_attrib", "minorities_pl"])
+def test_an_override_of_a_continuing_only_profit_label_to_net_profit_is_refused(chart, line):
+    t = LabelTable.load(chart, text=TEXT)
+    o = override(key="Profit from continuing operations", line=line)
+    with pytest.raises(LabelError) as err:
+        lookup(t, "profit from continuing operations:", overrides=[o])
+    assert err.value.code == "label_override_continuing"
+    other = override(key="Profit from continuing operations", line="ebit")  # another line: no guard
+    assert lookup(t, "Profit from continuing operations", overrides=[other]).line == "ebit"
