@@ -19702,7 +19702,7 @@ note = "an empty tie list is accepted"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):'''
+old = '''            if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT and nearest:'''
 new = '''            if True:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the column is not checked: a figure of any column of the row passes"
@@ -19758,11 +19758,15 @@ note = "the whole page, not its first rows, is the heading searched for markers"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''        if len(found) > 2:
-            return None
-'''
+old = '''        if len(found) < 2:
+            between.append(row)
+            continue
+        years = '''
 new = '''        found = found[:2]
-'''
+        if len(found) < 2:
+            between.append(row)
+            continue
+        years = '''
 tests = ["tests/test_pdf_check0.py"]
 note = "a heading with more than two accepted years takes its first two (a quarter beside a half-year)"
 
@@ -19794,7 +19798,7 @@ note = "a bare group counts as a consolidated marker"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:'''
+old = '''    if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?'''
 new = '''    if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a label on two rows with different figures in the cited column is not ambiguous"
@@ -19802,8 +19806,8 @@ note = "a label on two rows with different figures in the cited column is not am
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''            if near <= COLUMN_TOLERANCE_PT and near < abs(figure.x1 - away):'''
-new = '''            if near <= COLUMN_TOLERANCE_PT:'''
+old = '''            if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT and nearest:'''
+new = '''            if -COLUMN_LEFT_PT <= offset <= COLUMN_RIGHT_PT:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a figure within the tolerance of the cited column is in it even when the other column is nearer"
 
@@ -19869,7 +19873,7 @@ note = "a hyphen or a dash inside a negation is not a space"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''        if first == second or one is two:'''
+old = '''        if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):'''
 new = '''        if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a heading whose two years are one year or one word is read as a heading"
@@ -19877,40 +19881,32 @@ note = "a heading whose two years are one year or one word is read as a heading"
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''COLUMN_TOLERANCE_PT = 24 '''
-new = '''COLUMN_TOLERANCE_PT = 200 '''
+old = '''COLUMN_LEFT_PT = 24
+COLUMN_RIGHT_PT = 36
+'''
+new = '''COLUMN_LEFT_PT = 200
+COLUMN_RIGHT_PT = 200
+'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the column tolerance is far wider than a column"
 
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''COLUMN_TOLERANCE_PT = 24 '''
-new = '''COLUMN_TOLERANCE_PT = 10 '''
+old = '''COLUMN_LEFT_PT = 24
+COLUMN_RIGHT_PT = 36
+'''
+new = '''COLUMN_LEFT_PT = 10
+COLUMN_RIGHT_PT = 10
+'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the column tolerance is narrower than the figures' own misalignment"
 
 [[mutation]]
 task = "p6-7"
 file = "src/valor/pdf/checks.py"
-old = '''HEADER_SEARCH_ROWS = 25 '''
-new = '''HEADER_SEARCH_ROWS = 24 '''
-tests = ["tests/test_pdf_check0.py"]
-note = "the year heading is looked for one row too few"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = '''HEADER_SEARCH_ROWS = 25 '''
-new = '''HEADER_SEARCH_ROWS = 26 '''
-tests = ["tests/test_pdf_check0.py"]
-note = "the year heading is looked for one row too many"
-
-[[mutation]]
-task = "p6-7"
-file = "src/valor/pdf/checks.py"
-old = ''' and near < abs(figure.x1 - away):'''
-new = ''' and near <= abs(figure.x1 - away):'''
+old = '''            nearest = all(abs(offset) < abs(figure.x1 - x) for x in others)'''
+new = '''            nearest = all(abs(offset) <= abs(figure.x1 - x) for x in others)'''
 tests = ["tests/test_pdf_check0.py"]
 note = "a figure halfway between two columns is taken for the cited one"
 
@@ -21168,3 +21164,389 @@ new = '''            return Verdict(True, "0", None, {"page": candidate.page, "r
                                              "column": candidate.column, "figure_edge": figure.x1})'''
 tests = ["tests/test_pdf_seeded.py"]
 note = "the same printed value in the other year column passes check 0"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    for h in range(at - 1, -1, -1):'''
+new = '''    for h in range(at - 1, max(-1, at - 26), -1):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H undone: the year heading is looked for only 25 rows up again"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    for h in range(at - 1, -1, -1):'''
+new = '''    for h in range(at):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H loosened: the walk takes the topmost heading of the page, not the nearest above the row"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):
+            return None'''
+new = '''        if len(set(years)) != len(years) or len({id(word) for _, word in found}) != len(found):
+            continue'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H loosened: a heading repeating a year no longer ends the walk, which goes on to a good one above"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if not (late in current and early in comparative):
+            return None'''
+new = '''        if not (late in current and early in comparative):
+            continue'''
+tests = ["tests/test_pdf_check0.py"]
+note = "H loosened: the walk goes past a heading of other years and reads its table under the report's"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        cited = current if column == "current" else comparative
+'''
+new = '''        if len(found) > 2:
+            return None
+        cited = current if column == "current" else comparative
+'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C undone: a heading of three years gives no column again"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        return edge, (other, *(word.x1 for _, word in order[2:]), *away)'''
+new = '''        return edge, (other, *away)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: the away column is off, a figure nearest to the third heading can be the cited one's"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(found) > 2 and sum(year in cited for year in years) != 1:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: with three years, a cited column two headings could be is still read"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if len(found) > 2 and sum(year in cited for year in years) != 1:'''
+new = '''        if len(found) > 2 and sum(year in cited for year in years) > 2:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: with three years, two headings for the cited column are allowed"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        order = sorted(found, key=lambda pair: -pair[0])'''
+new = '''        order = list(found)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "C loosened: the current column is the leftmost heading, not the latest year"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_RIGHT_PT = 36'''
+new = '''COLUMN_RIGHT_PT = 24'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B undone: the right side is 24 pt again, a subtotal's sub-column is out of its column"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_RIGHT_PT = 36'''
+new = '''COLUMN_RIGHT_PT = 60'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B loosened: a figure 40 pt right of its heading is in its column"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''COLUMN_LEFT_PT = 24'''
+new = '''COLUMN_LEFT_PT = 36'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B loosened: the left side grows with the right one, a figure 30 pt left of its heading is in it"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            nearest = all(abs(offset) < abs(figure.x1 - x) for x in others)'''
+new = '''            nearest = True'''
+tests = ["tests/test_pdf_check0.py"]
+note = "B loosened: the nearest-heading rule is off, a figure 36 pt right but nearer the next heading passes"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*'''
+new = '''(?:\s*[,\-\u2013]\s*\d{1,2}[a-z]?)*'''
+tests = ["tests/test_pdf_check0.py"]
+note = "F undone: a note reference with a slash (12/16) stays in the label"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''(?:\s*[,/\-\u2013]\s*\d{1,2}[a-z]?)*'''
+new = '''(?:\s*[,/\-\u2013\s]\s*\d{1,2}[a-z]?)*'''
+tests = ["tests/test_pdf_check0.py"]
+note = "F loosened: a space separates note numbers too, so «16» of «IFRS 16» is stripped with the reference"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''DASHES = {"\u2014", "\u2013", "-", "\u2212", "\u2011"}'''
+new = '''DASHES = {"\u2014", "\u2013", "-", "\u2212"}'''
+tests = ["tests/test_pdf_check0.py"]
+note = "U+2011 undone: the non-breaking hyphen of a nil cell stays in the label"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''word.x1 <= f.x1 for f in figures) or word.text in DASHES'''
+new = '''word.x1 <= f.x1 for f in figures) or word.text[:1] in DASHES'''
+tests = ["tests/test_pdf_check0.py"]
+note = "U+2011 loosened: a word that starts with a dash is a nil, so U+2011 before digits is cut from the label"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/printed.py"
+old = '''_DASHES = {"—", "–", "-", "−", "\u2011", "n/a", ""}'''
+new = '''_DASHES = {"—", "–", "-", "−", "n/a", ""}'''
+tests = ["tests/test_pdf_printed.py"]
+note = "U+2011 undone in printed.py: a printed non-breaking hyphen is unparseable, not a dash"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/printed.py"
+old = '''    if body.lower() in _DASHES:'''
+new = '''    if body.lower() in _DASHES or body[:1] == "\u2011":'''
+tests = ["tests/test_pdf_printed.py"]
+note = "U+2011 loosened in printed.py: U+2011 before digits is read as a dash"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/printed.py"
+old = '''_MINUS = ("-", "−")'''
+new = '''_MINUS = ("-", "−", "\u2011")'''
+tests = ["tests/test_pdf_printed.py"]
+note = "U+2011 loosened in printed.py: U+2011 before digits is read as a minus sign"
+
+# ---- Task Y1, fix round 1: one row, one figure; words of the heading row away (its brake is replaced
+# by the plain-data-row rule of round 2 below)
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(shown) > 1:  # two figures of one row, or of two rows, in the window: which is the reader's?'''
+new = '''    if len({i for i, _ in in_column}) > 1 and len(shown) > 1:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 2 undone: two different figures of one row in the cited column both pass"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        return edge, (other, *(word.x1 for _, word in order[2:]), *away)'''
+new = '''        return edge, (other, *(word.x1 for _, word in order[2:]))'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 undone: a «%» or «Change» column right of the comparative is read as the comparative"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    words = [word for group in _groups(row) if not any(id(w) in years for w in group) for word in group]'''
+new = '''    words = [word for group in _groups(row) for word in group if id(word) not in years]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: the date words of a heading («31 December») are columns away"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return tuple(word.x1 for word in words if word.x1 > min(edges) - COLUMN_LEFT_PT)'''
+new = '''    return tuple(word.x1 for word in words)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "fix 3 tightened: a word of the heading row left of the figures («Notes») is a column away"
+
+# ---- Task Y1, fix rounds 2 to 5: the walk goes on only through plain data rows, judged over the whole
+# figures band (round 4 replaced the two column windows of rounds 2 and 3; their rows moved here; round 5
+# made each row's units reach every heading and counted the unit rows right above the heading)
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if not _plain_data_rows(between, above, rows[at], header, (head.x1, tail.x1)):'''
+new = '''        if 0 and not _plain_data_rows(between, above, rows[at], header, (head.x1, tail.x1)):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "the rule undone: a table with headings of its own is read under the years of the table above"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not f.text.strip("()") in SCALES]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a lone year («2019») over a column is a figure of a data row"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not YEAR.fullmatch(f.text)]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: «000» is a figure, so «CHF 000» over «CHF m» names one scale"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not (YEAR.fullmatch(f.text) or f.text in SCALES)]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: «(000)» is a figure, so a second table in thousands goes through under «€m»"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)'''
+new = '''            covered = any(f.x0 <= w.x0 and w.x1 <= f.x1 for f in figures for w in group)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a group that holds a figure is a figure («Level 1», «Note 12»)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            if unit is None:
+                return None'''
+new = '''            if unit is None:
+                continue'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a word that is no unit is passed over, so headings the two columns share go through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: a row of dashes («- -», Inditex) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text in DASHES or word.text == "n/a":'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: a row of percentages («56.7% 56.3%», Inditex) ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: prose of the next text column, running on to the margin, ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''PROSE_PAST_PT = 2 * COLUMN_RIGHT_PT'''
+new = '''PROSE_PAST_PT = COLUMN_RIGHT_PT'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a short line ending by a column runs past it and counts as prose"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: a group running past both columns is prose wherever it starts, so a spanning heading goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    reach = max([*edges, *(f.x1 for f in _row_figures(cited, header) if low <= f.x1 <= high)])'''
+new = '''    reach = max(edges)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: prose need not start right of the cited row's figure («Fair value through OCI» over the 75)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if group[-1].x1 < low or group[0].x0 > high:'''
+new = '''        if not any(group[-1].x1 >= e - COLUMN_LEFT_PT and group[0].x0 <= e + COLUMN_RIGHT_PT for e in edges):'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: the band shrinks to the two column windows, so a heading between the columns goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return {name for name in (symbol, code) if name}, ({SCALES[rest]} if rest else set())'''
+new = '''    return ({code} if code else set()), ({SCALES[rest]} if rest else set())'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: a symbol is no currency, so «€m USDm» over each column names one"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if named and not any(c or s for c, s in named):'''
+new = '''        if False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 4 undone: a group of words that name no unit («In | Of», «US | US») is plain"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''CONNECTIVES = {"in", "of", "us", ""}'''
+new = '''CONNECTIVES = {"in", "of", ""}'''
+tests = ["tests/test_pdf_check0.py"]
+note = "tightened: «US» is no unit word, so «(in millions of US dollars)» ends the walk"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return len(currencies) <= 1 and len(scales) <= 1'''
+new = '''    return len(scales) <= 1'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: the currencies are not counted («EUR m | USD m», «€m | $m»)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    return len(currencies) <= 1 and len(scales) <= 1'''
+new = '''    return len(currencies) <= 1'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: the scales are not counted («thousand | million», «m | bn | m | bn»)"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        currencies |= row_currencies
+        scales |= row_scales'''
+new = '''        currencies, scales = row_currencies, row_scales'''
+tests = ["tests/test_pdf_check0.py"]
+note = "loosened: units are counted per row, so the statement's «€m» and a second table's «USD m» go through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            return False  # a unit over one column only, or between them'''
+new = '''            pass'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: unit coverage off, so a tax reconciliation under «€m» over 530 only is read as the comparative"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if spans and not all(any(x1 >= e - COLUMN_LEFT_PT and x0 <= e + COLUMN_RIGHT_PT for x0, x1 in spans)'''
+new = '''        if spans and not any(any(x1 >= e - COLUMN_LEFT_PT and x0 <= e + COLUMN_RIGHT_PT for x0, x1 in spans)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 loosened: a row's units need reach only one heading, so a unit over one column goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    for row in above:  # the statement's own unit, printed over the years'''
+new = '''    for row in above[:0]:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: the unit right above the years is not counted, so a second table in «$m» goes through under «€m»"

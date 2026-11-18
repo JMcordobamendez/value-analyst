@@ -16,7 +16,7 @@ SCALES = {"units": 1, "thousands": 10**3, "millions": 10**6, "billions": 10**9}
 _SPACES = "    "
 _APOSTROPHES = "'’"
 _MINUS = ("-", "−")
-_DASHES = {"—", "–", "-", "−", "n/a", ""}
+_DASHES = {"—", "–", "-", "−", "\u2011", "n/a", ""}  # U+2011, a non-breaking hyphen: Inditex 2018
 _DIGITS = "0123456789"
 _PUNCTUATION = ".,;:" + _SPACES + _APOSTROPHES
 
