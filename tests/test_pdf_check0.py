@@ -1338,3 +1338,21 @@ def test_the_declared_unit_must_be_the_printed_one_where_the_page_prints_one():
     # nothing printed, or printed two ways: the page says nothing
     assert disagree((set(), set()), "currency", "USD", "thousands") is None
     assert disagree(({"eur", "$"}, {"million", "thousand"}), "currency", "GBP", "units") is None
+
+
+def test_two_spellings_of_one_currency_are_that_currency():
+    """Final re-review, M-2: «(€ million)» and «Amounts in millions of euros» on one page name one
+    currency, EUR; the names that can be one currency are held together, never let through."""
+    disagree = checks.unit_disagreement
+    row = dataclasses.make_dataclass("Row", ["text"])("(€ million) (Amounts in millions of euros) 2024 2023")
+    names = checks._heading_units(row)
+    assert names == ({"\u20ac", "eur"}, {"million"})
+    assert "USD" in (disagree(names, "currency", "USD", "millions") or "")
+    assert disagree(names, "currency", "EUR", "millions") is None
+    # «US$» and «$»: the US dollar
+    assert "AUD" in (disagree(({"$", "usd"}, {"million"}), "currency", "AUD", "millions") or "")
+    assert disagree(({"$", "usd"}, {"million"}), "currency", "USD", "millions") is None
+    assert disagree(({"$", "dollar"}, {"million"}), "currency", "AUD", "millions") is None  # any dollar
+    assert "EUR" in (disagree(({"$", "dollar"}, {"million"}), "currency", "EUR", "millions") or "")
+    # two currencies that cannot be one say nothing, as before
+    assert disagree(({"eur", "$"}, {"million"}), "currency", "GBP", "millions") is None

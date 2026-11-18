@@ -22287,3 +22287,19 @@ old = '''        sign = concept_sign(line_item) if concept_sign and key_kind_of(
 new = '''        sign = 1'''
 tests = ["tests/test_pdf_cli.py"]
 note = "M-1: a concept override without --sign takes 1, not the mapping's default sign"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if printed and currency not in printed:'''
+new = '''    if len(currencies) == 1 and printed and currency not in printed:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "M-2: two spellings of one currency on a page switch 2(b) off and a wrong currency passes"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    printed = set.intersection(*isos) if isos and None not in isos else set()'''
+new = '''    printed = set.union(*isos) if isos and None not in isos else set()'''
+tests = ["tests/test_pdf_check0.py"]
+note = "M-2: two currencies no name shares are read as either, and refuse a third"

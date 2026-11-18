@@ -526,16 +526,19 @@ def printed_units(pdf: Path, header: ReportHeader, candidate: Candidate) -> tupl
 
 def unit_disagreement(names: tuple[set[str], set[str]], line_unit: str, currency: str,
                       scale: str) -> str | None:
-    """Why the declared ``currency`` and ``scale`` are not the unit the page prints, or ``None``. A unit
-    printed ambiguously (two currencies, two scales) says nothing; a per-share line is held to the
-    currency only, and a count of shares to nothing: «in millions of CHF» heads the EPS and the
-    shares of the same page."""
+    """Why the declared ``currency`` and ``scale`` are not the unit the page prints, or ``None``. The
+    currency names printed are held together: the currencies all of them can be (``CURRENCY_ISO``), so
+    «€» and «euros» on one page are EUR (final re-review, M-2). A unit printed ambiguously (two
+    currencies no name shares, two scales) says nothing; a per-share line is held to the currency only,
+    and a count of shares to nothing: «in millions of CHF» heads the EPS and the shares of the same page."""
     currencies, scales = names
     if line_unit == "shares":
         return None
     isos = [CURRENCY_ISO.get(name) for name in currencies]
-    if len(currencies) == 1 and isos[0] is not None and currency not in isos[0]:
-        return f"the page prints the figures in {next(iter(currencies))}, the candidate declares {currency}"
+    printed = set.intersection(*isos) if isos and None not in isos else set()
+    if printed and currency not in printed:
+        shown = " and ".join(sorted(currencies))
+        return f"the page prints the figures in {shown}, the candidate declares {currency}"
     if line_unit != "currency" or len(scales) != 1:
         return None
     printed_scale = SCALE_DECLARED[next(iter(scales))]

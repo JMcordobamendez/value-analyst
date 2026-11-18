@@ -669,7 +669,10 @@ million»), the year heading row itself (Inditex's «(Amounts in millions of eur
 row right above it (Nestlé's «In millions of CHF»), then the heading of the page (a title «... (EUR
 million)»). A phrase counts only when every word of it is a unit word, a connective or a filler («amounts»,
 «figures», «expressed»): «in millions of CHF, except per share data» is no unit. Only English words are read.
-A per-share line is held to the currency alone and a count of shares to nothing; «$» is any dollar. On the
+A per-share line is held to the currency alone and a count of shares to nothing; «$» is any dollar. The
+currency names a page prints are held together, as the currencies all of them can be: «(€ million)» and
+«millions of euros» on one page are EUR, «$» and «US$» the US dollar (final re-review, M-2); two names no
+currency shares («€» and «$») say nothing. On the
 nine golden files and the yield candidates, 1,307 of the 1,344 readings that pass check 0 have a unit the
 engine reads (the 37 others are Inditex notes pages that print none), and none is refused: every declared
 unit agrees with the page. And a scale or currency failure of check 4 says the declaration is wrong, not
