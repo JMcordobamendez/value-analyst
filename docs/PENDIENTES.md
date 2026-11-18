@@ -26,10 +26,19 @@ Lo que deja abierto va abajo, en el Plan 6 y en «Límites conocidos».
 Importación de cuentas desde PDF con las comprobaciones 0 a 4: años anteriores a la fuente primaria, líneas
 `note_only`, años de una escisión (carve-out) e intermedios europeos; aviso de actividades interrumpidas
 (Unilever 2025). Probado con extractos reales de Inditex, Nestlé y Diageo (decisión 0011, «Measured» y
-«Findings on the real files»). Con los PDF congelados solo entra un hueco `note_only`: el interés de
-arrendamientos de Inditex de 2023 y 2024, que da el EBIT sin arrendamientos de 2024.
+«Findings on the real files»). Tras la revisión final (2026-11-19) cada informe queda atado a sus propias
+fechas, su unidad y su comparativo, y una cifra que no cubre ninguna identidad de la comprobación 1 va a
+cuarentena. Eso deja fuera 245 de las 399 cifras PDF con valor de los extractos congelados (124 de ellas en
+el análisis), incluido el interés de arrendamientos de Inditex que daba el EBIT sin arrendamientos de 2024
+(decisión 0011, «A figure no check covers»).
 
 **Para Josemi:**
+- **La pregunta que más pesa:** ¿una cifra que no cubre ninguna identidad, pero que coincide con el informe
+  siguiente (comprobación 2) o con el ESEF (comprobación 3), debe guardarse? Hoy no. Con un «sí» vuelve buena
+  parte de las 245; la otra vía es que los lectores agrupen como tabla las filas con subtotal impreso.
+- Las reexpresiones se rechazan salvo que la comprobación 1 cubra todo el estado reexpresado, así que las
+  cifras comparativas de una empresa que reexpresa suelen ir a cuarentena.
+- ¿Y2 (páginas en pliego y notas a varias columnas): sí o no?
 - Los márgenes de una empresa con impuestos especiales (Diageo) salen sobre las ventas brutas (margen EBIT
   ~15,5 % frente a ~21 % sobre ventas netas); las ventas netas solo vienen como extensión. ¿Se calculan
   sobre ventas netas? El Plan 6 no cambia la base de ningún margen.
@@ -91,6 +100,11 @@ Ninguno rompe un análisis; están anotados para no olvidarlos.
   estado de cambios en el patrimonio, en la mitad derecha); el «Depreciation» de Nestlé queda sin mapear hasta
   que la skill distinga las dos tablas de su nota 8; una etiqueta con marca de nota al pie no se encuentra si
   la candidata no la cita con la marca.
+- **Revisión final del Plan 6 (decisión 0011, «final review»):** la unidad impresa solo se lee en inglés; un
+  intermedio puede declararse con el año siguiente al de su cierre (solo se pierde el aviso
+  `ltm_basis_differs`); en un cierre de enero a marzo una cabecera con la fecha partida en dos filas rechaza
+  también el informe bueno, una fecha numérica se lee con el día primero y basta que una página de notas la
+  cite en prosa.
 - **Puente del beneficio bruto (Task 21):** el concepto que puentea no se guarda en el detalle de la
   empresa (solo en el resultado de la comprobación); el puente solo mira el documento del beneficio bruto;
   la comprobación del balance por partes no corre en años solo comparativos de la SEC (conservador).
