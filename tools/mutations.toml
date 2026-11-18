@@ -22036,9 +22036,9 @@ note = "finding 1: a PDF year labelled as printed (the label after its end's) is
 
 [[mutation]]
 task = "p6-final"
-file = "src/valor/cli.py"
-old = '''    concept = key_kind_of(rest[1]) == "concept"'''
-new = '''    concept = True'''
+file = "src/valor/overrides.py"
+old = '''        sign = concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1'''
+new = '''        sign = concept_sign(line_item) if concept_sign else 1'''
 tests = ["tests/test_pdf_cli.py"]
 note = "finding 3: a label override without --sign takes the XBRL default sign of its line (-1 for other_investing in us-gaap)"
 
@@ -22061,8 +22061,8 @@ note = "finding 2 (b): a report declared in thousands under pages that print «(
 [[mutation]]
 task = "p6-final"
 file = "src/valor/pdf/checks.py"
-old = '''    if len(currencies) == 1 and isos[0] is not None and currency not in isos[0]:'''
-new = '''    if len(currencies) == 1 and isos[0] is not None and currency not in isos[0] and False:'''
+old = '''    if printed and currency not in printed:'''
+new = '''    if printed and currency not in printed and False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "finding 2 (b): a candidate declared USD on a page that prints EUR passes"
 
