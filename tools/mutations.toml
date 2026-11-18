@@ -22097,3 +22097,19 @@ old = '''UNIT_FILLERS = {"amounts", "amount", "figures", "expressed", "stated", 
 new = '''UNIT_FILLERS: set[str] = set()'''
 tests = ["tests/test_pdf_check0.py"]
 note = "finding 2 (b): «(Amounts in millions of euros)», Inditex's heading, is no unit phrase"
+
+[[mutation]]
+task = "p6-final"
+file = ".gitignore"
+old = '''*.[pP][dD][fF]'''
+new = '''/tests/golden/pdf/**/*.pdf'''
+tests = ["tests/test_no_pdf_tracked.py"]
+note = "C3: a PDF out of the golden folder, or with an upper-case extension, is not ignored"
+
+[[mutation]]
+task = "p6-final"
+file = ".gitignore"
+old = '''*.part'''
+new = '''*.partial'''
+tests = ["tests/test_no_pdf_tracked.py"]
+note = "C3: the temporary file of tools/fetch_pdfs.py is not ignored"

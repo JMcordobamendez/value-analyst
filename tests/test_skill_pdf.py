@@ -104,7 +104,8 @@ def test_the_guide_tells_claude_to_read_only_the_page_images_never_the_pdf_itsel
 
 
 def test_the_guide_gets_the_pdf_with_pdf_fetch_and_stops_to_ask_josemi_on_pdf_refused():
-    assert "valor pdf-fetch <url>" in PROSE
+    assert 'valor pdf-fetch "<url>"' in PROSE  # quoted: an address with & or ? is one argument
+    assert 'valor pdf-locate "<pdf>"' in PROSE  # quoted: a path with spaces is one argument
     refused = with_word("pdf_refused")
     assert refused and all("stop" in s.lower() and "Josemi" in s for s in refused[:1])
     sentence = refused[0]
@@ -112,6 +113,21 @@ def test_the_guide_gets_the_pdf_with_pdf_fetch_and_stops_to_ask_josemi_on_pdf_re
     assert re.search(r"(?i)never[^.]*(work|get)[^.]*round", PROSE)  # a 403 is final
     # he is also asked when the investor-relations site has no such PDF: there is no other source
     assert re.search(r"(?i)investor[- ]relations", PROSE) and re.search(r"no other source", PROSE)
+
+
+def test_the_guide_and_the_skill_name_the_same_places_a_report_comes_from():
+    skill = (Path(__file__).parents[1] / "plugin/skills/value-analyst/SKILL.md").read_text(encoding="utf-8")
+    for text in (PROSE, skill):
+        flat = " ".join(text.split())
+        assert re.search(r"investor-relations website (of the company )?or (from )?its country's officially "
+                         r"appointed mechanism", flat)
+        assert "never from a third party" in flat
+
+
+def test_the_guide_says_pdf_import_is_for_european_and_swiss_companies_and_never_an_sec_one():
+    flat = " ".join(PROSE.split())
+    assert "Great Britain and Switzerland" in flat and "Never import a report of an SEC registrant" in flat
+    assert "ESEF or SEC company" not in flat
 
 
 def test_the_guide_asks_for_one_candidates_file_per_report_and_never_one_per_statement():

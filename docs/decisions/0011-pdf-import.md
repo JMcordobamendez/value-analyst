@@ -153,7 +153,8 @@ Task 5 (`src/valor/pdf/text.py`) reads a PDF and holds no rule about what is cor
   never guessed. The simpler rule of `tools/fetch_pdfs.py` (any standalone integer on the first or last two
   text lines) misread five real pages. With rule 3 the local extracts give 0 wrong numbers in 92 kept
   pages and 87 right; the two `None` are the Inditex 2024 and 2025 contents pages, whose foot has another
-  text than the other pages'. Task 15 sends a candidate to quarantine when its page is not in
+  text than the other pages', and the other three are three scanned pages of a report not read here, which
+  have no text layer to read a number from (87 + 2 + 3 = 92). Task 15 sends a candidate to quarantine when its page is not in
   `printed_numbers` (`check_failed = "page"`).
 - **Spreads** (Diageo 2025: a PDF page 1270 pt wide with two printed pages, 148 at the left and 149 at the
   right, on one row). A page wider than tall is read once whole and once as two halves (words by the
@@ -778,3 +779,8 @@ statement, which have rows of their own) and is killed.
   title rows, above the first column heading), not in any of its first 12 rows. A task of its own: it changes
   check 0b, and it must keep refusing a parent's own statements titled as such.
 - **Nestlé «Depreciation»** (unmapped, above) needs the skill to tell note 8.1's table from note 8.2b's.
+- **✓! outranks the P marks (final review, B3, parked).** A metric keeps one status, the weakest of its inputs'
+  (`calc.weakest`, `STRENGTH` puts `official_inconsistent` last), and `mark_of` draws one base mark from it: a
+  ratio of an `official_inconsistent` figure and a PDF one is marked ✓! and shows no P, P½ or P¹, so the table
+  does not say that a PDF figure went into it. The Ficha still lists the PDF years. Showing both would need a
+  mark made of two states, as `QP½` is for a quote; left for a task of its own.

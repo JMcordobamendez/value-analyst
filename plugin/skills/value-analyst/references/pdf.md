@@ -16,17 +16,23 @@ you never make one pass.
 - A prospectus (`carve_out` is `true` in its header) only for the years that are not in an annual report.
 - Never import a PDF of a company whose XBRL data is already complete, except for the `note_only` gaps and
   for the years before the XBRL begins.
+- PDF import is for the companies of the European Union, Norway, Iceland, Liechtenstein, Great Britain and
+  Switzerland. An SEC company has no ISIN stored, so `valor pdf-import` refuses its report
+  (`report_of_another_company`): its figures come from the SEC alone. Never import a report of an SEC
+  registrant.
 - A company of the European Union (or Norway, Iceland, Liechtenstein, Great Britain) is fetched before, as
   step 2 of the workflow says: `valor pdf-import` refuses it with `esef_not_fetched` until its ESEF report
   is stored, so that its PDF years hang from that company. If the fetch answers `not_indexed` the company
   has no ESEF report at all: only then import it with
   `valor pdf-import <company> "<candidates file>" --no-esef`.
-- The report comes from the investor-relations website of the company, never from a third party. If you do
-  not find it there, ask Josemi: there is no other source. A PDF he gives you is imported as any other.
+- The report comes from the investor-relations website of the company or from its country's officially
+  appointed mechanism (CNMV, AMF, the FCA's National Storage Mechanism, AFM, Consob, the
+  Unternehmensregister), never from a third party. If you find it in neither, ask Josemi: there is no other
+  source. A PDF he gives you is imported as any other.
 
 ## 2. Get the PDF
 
-    valor pdf-fetch <url>
+    valor pdf-fetch "<url>"
 
 The answer gives `path` (the file, in the document store: use that absolute path from now on), `sha256`,
 `bytes`, `pages`, `text_layer_pages` and `url`. If `pdf_refused` comes (the site said 403 or 429), stop and
@@ -41,7 +47,7 @@ The contents page is in the first pages: draw them (section 4, with `--pages 1-1
 printed page of the consolidated income statement, balance sheet and cash flow statement, and of the notes
 you need. Then, for each printed page number:
 
-    valor pdf-locate <pdf> <printed page>
+    valor pdf-locate "<pdf>" <printed page>
 
 The answer gives `pdf_pages` (the PDF pages that print that number: a spread prints two; if more than one
 claims it, draw them all and take the one whose heading is the statement), `text_layer` and `pdf_sha256`. No
@@ -283,7 +289,7 @@ These rules decide whether to map a label (the traps of the first measurements):
 
 ## 9. Carry on
 
-With the reports imported, the company is `pdf:<ISIN>` (or its ESEF or SEC company, now with PDF years): go
+With the reports imported, the company is `pdf:<ISIN>` (or its ESEF company, now with PDF years): go
 on at `valor accounts` in step 2 of the workflow, with that name; `valor gaps` has a `pdf` part for what is
 still in quarantine. The tables mark a PDF figure `P` (checked), `P½` (checked in part: `pdf_checked_partial`)
 or `P¹` (one report only: `pdf_single`) and a prospectus year `C`; say in the note what each means.

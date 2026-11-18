@@ -3,9 +3,12 @@
 ``valor.http`` has no size cap and knows nothing of PDFs, so a PDF comes down by this way: the body is
 read in chunks and cut at ``MAX_PDF_BYTES`` before anything is written, the web ``User-Agent`` of
 ``valor snapshot`` is sent (never the SEC contact), a 403 or a 429 is final (no retry, no way round it:
-the skill asks Josemi for the file), and the address gets the checks of ``valor snapshot`` before the
-request and on every redirect hop. The file is kept as ``<folder>/<sha256>.pdf``: the same bytes are
-the same file.
+the skill asks Josemi for the file), and at most ``MAX_HOPS`` redirects are followed. Before the request
+the address gets the checks of ``valor snapshot`` (``check_url``: http or https with a host, no user name
+or password, not an excluded source, a secret query value hidden); each redirect hop is checked against
+the excluded sources only (``refuse_excluded``). The body must start with ``%PDF-`` and open as a PDF that
+is not encrypted; the pages with a text layer are counted, none is refused for lacking one. The file is
+kept as ``<folder>/<sha256>.pdf``: the same bytes are the same file.
 """
 
 from __future__ import annotations
