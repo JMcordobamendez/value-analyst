@@ -21755,7 +21755,7 @@ note = "a row off its statement's pages counts as unread only in the statement i
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
 old = '''    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b"
-    r"(?:(?!\b(?:including|incl\b|y compris|inclu|einschlie|inklusive)).)*?"
+    r"(?:(?!\b(?:including|incl\b|y compris|incluidas?\b|einschlie\w*|inklusive)).)*?"
     r"\b(?:discontinued|abandonn|interrumpid|aufgegeben|c[eé]d|cession)")
 '''
 new = '''    )
@@ -21858,7 +21858,7 @@ note = "a row whose statement is unproven counts as unread only in the statement
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = "excl\\b|hors|sans|avant|antes de|sin|vor|ohne)\\b\"\n    r\"(?:(?!\\b(?:including|incl\\b|y compris|inclu|einschlie|inklusive)).)*?\"\n"
+old = "excl\\b|hors|sans|avant|antes de|sin|vor|ohne)\\b\"\n    r\"(?:(?!\\b(?:including|incl\\b|y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
 new = "hors|antes de|vor)\\s+(?:\\S+\\s+){0,2}?\"\n"
 tests = ["tests/test_pdf_labels.py"]
 note = "the guard is back to two words between and the old prepositions: «excluding the effect of discontinued» passes"
@@ -21916,7 +21916,17 @@ note = "an unproven row is not marked unread in every statement: a derived line 
 [[mutation]]
 task = "p6-18a"
 file = "src/valor/pdf/labels.py"
-old = "    r\"(?:(?!\\b(?:including|incl\\b|y compris|inclu|einschlie|inklusive)).)*?\"\n"
+old = "    r\"(?:(?!\\b(?:including|incl\\b|y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
 new = "    r\".*?\"\n"
 tests = ["tests/test_pdf_labels.py"]
 note = "the words between cross «including»: «excluding exceptional items, including discontinued operations» refuses to load"
+
+# ---- p6-18a, fix round 4: the continuing guard stops only at whole «including» words
+
+[[mutation]]
+task = "p6-18a"
+file = "src/valor/pdf/labels.py"
+old = "y compris|incluidas?\\b|einschlie\\w*|inklusive)).)*?\"\n"
+new = "y compris|inclu|einschlie\\w*|inklusive)).)*?\"\n"
+tests = ["tests/test_pdf_labels.py"]
+note = "the including stop is a prefix match (`inclu`): «excluding amounts included in discontinued operations» passes the guard"

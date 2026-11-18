@@ -47,12 +47,12 @@ NET_PROFIT_LINES = frozenset({"net_profit", "net_profit_attrib", "minorities_pl"
 # excluding the discontinued (or sold) operations, with any words between: «before the impact of
 # discontinued», «excl. discontinued», «hors / sans / avant ... abandonnées, cédées, en cours de cession»,
 # «antes de / sin ... interrumpidas», «vor / ohne ... aufgegebenen». The words between stop at «including»
-# (incl., y compris, incluidas, einschließlich, inklusive): «excluding exceptional items, including
-# discontinued operations» is the whole profit
+# (incl., y compris, incluidas, einschließlich, inklusive; whole words, so «included» and «inclus» do not
+# stop it): «excluding exceptional items, including discontinued operations» is the whole profit
 CONTINUING = re.compile(
     r"\b(?:contin[uú]|ongoing|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
     r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b"
-    r"(?:(?!\b(?:including|incl\b|y compris|inclu|einschlie|inklusive)).)*?"
+    r"(?:(?!\b(?:including|incl\b|y compris|incluidas?\b|einschlie\w*|inklusive)).)*?"
     r"\b(?:discontinued|abandonn|interrumpid|aufgegeben|c[eé]d|cession)")
 
 

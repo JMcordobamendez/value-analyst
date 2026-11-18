@@ -598,6 +598,10 @@ CONTINUING = [
     ("Résultat net sans les activités abandonnées", "fr"), ("Résultat avant activités cédées", "fr"),
     ("Résultat hors activités en cours de cession", "fr"),
     ("Gewinn ohne aufgegebene Geschäftsbereiche", "de"), ("Beneficio sin operaciones interrumpidas", "es"),
+    # fix round 4: «included», «inclus» are not «including»: the stop is a whole word, not a prefix
+    ("Profit for the year excluding amounts included in discontinued operations", "en"),
+    ("Résultat net hors éléments inclus dans les activités abandonnées", "fr"),
+    ("Profit for the year excluding gains included in income from discontinued operations", "en"),
 ]
 
 
