@@ -845,12 +845,13 @@ def test_a_net_change_of_another_layout_fails_with_an_effect_that_check_3_refuse
                 for f in fx_esef(2019, own=False)]
     out = run(reports, tmp_path, esef_company(2020), esef_facts=official,
               labels=_labels({NEW_CHANGE: "net_change_cash"}))
-    # no check of check 1 covers the 2017 effect, so it is quarantined as no_check before check 3 looks at
-    # it (final review, finding 6); the net change converted with it fails with it all the same
-    assert one(out, "fx_effect", 2017).reason == "pdf_check_failed:no_check"
+    # no check of check 1 covers the 2017 effect, yet check 3 still compares its layout and its failure
+    # spreads to it (final re-review, I-1); the net change converted with it fails with it
+    assert one(out, "fx_effect", 2017).reason == "pdf_check_failed:esef_overlap"
     assert one(out, "fx_effect", 2019).reason == "pdf_check_failed:esef_overlap"
     fact = one(out, "net_change_cash", 2017)
-    assert (fact.status, fact.value, fact.reason) == (Status.UNVERIFIED, None, "pdf_check_failed:no_check")
+    assert (fact.status, fact.value) == (Status.UNVERIFIED, None)
+    assert fact.reason == "pdf_check_failed:esef_overlap"
     assert fact.detail["why"].startswith("converted with an exchange-rate effect that failed")
 
 
@@ -919,10 +920,10 @@ def test_a_net_change_refused_through_its_exchange_effect_vouches_for_no_other_y
               labels=_labels({OLD_FX: "fx_effect"}))
     assert one(out, "net_change_cash", 2019).reason == "pdf_check_failed:esef_overlap"
     assert out.summary["check3"]["lines"]["net_change_cash"] == "fail"
-    for year in (2017, 2018):  # refused through their own effect, which no check covers (finding 6)
+    for year in (2017, 2018):  # refused through their own effect, which check 3's failure spreads to (I-1)
         fact = one(out, "net_change_cash", year)
         assert (fact.status, fact.value) == (Status.UNVERIFIED, None)
-        assert fact.reason == "pdf_check_failed:no_check"
+        assert fact.reason == "pdf_check_failed:esef_overlap"
         assert fact.detail["why"].startswith("converted with an exchange-rate effect that failed")
         assert "esef_vouched" not in fact.detail
 

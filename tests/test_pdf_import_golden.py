@@ -163,10 +163,10 @@ def test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_com
     assert {w.merged[(line, 2018)].status for line in covered} <= {Status.PDF_CHECKED,
                                                                     Status.PDF_CHECKED_PARTIAL}
     # the EBIT, the profit attributable and the capex: no check of check 1 covers their rows, so they are
-    # quarantined before check 3 (final review, finding 6), and the PDF years have no figure of them; their
-    # agreement with the ESEF comparative (check 3 passed them before) does not bring them back
+    # quarantined as no_check (final review, finding 6), and the PDF years have no figure of them; check 3
+    # still compares them, so a failure would spread (final re-review, I-1), but its pass brings none back
     for line in UNCOVERED["INDITEX"]:
-        assert line not in check3["lines"], line
+        assert check3["lines"][line] == "pass", line
         for year in (2017, 2018, 2019):
             assert (w.pdf[(line, year)].value, w.pdf[(line, year)].reason) == (
                 None, "pdf_check_failed:no_check"), (line, year)
@@ -174,11 +174,15 @@ def test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_com
     assert (w.merged[("revenue", 2018)].status, w.merged[("revenue", 2018)].value) == (
         Status.PDF_CHECKED, 26145 * M)
     # 2019 stays the ESEF comparative; the PDF only fills the lines that comparative does not give, which are
-    # exactly the lines check 3 could not compare
+    # the lines check 3 could not compare and some check of check 1 covers
     assert (w.merged[("revenue", 2019)].source, w.merged[("revenue", 2019)].value) == (
         Source.ESEF_XBRL, 28286 * M)
+    # the uncovered ones it could not compare stay no_check (final review, finding 6)
     filled = {e["line_item"] for e in w.summary["comparative_filled"] if e["fiscal_year"] == 2019}
-    assert filled == {line for line, verdict in check3["lines"].items() if verdict == "not_compared"}
+    not_compared = {line for line, verdict in check3["lines"].items() if verdict == "not_compared"}
+    assert filled and filled < not_compared
+    assert {w.pdf[(line, 2019)].reason for line in not_compared - filled} == {"pdf_check_failed:no_check"}
+    assert all(w.pdf[(line, 2019)].value is not None for line in filled)
     assert {e["fiscal_year"] for e in w.summary["comparative_filled"]} == {2019}
 
 

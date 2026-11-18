@@ -296,6 +296,47 @@ def test_an_esef_overlap_mismatch_leaves_the_pdf_years_unverified(capsys, tmp_pa
     assert fact.value == Decimal(700) * 10**6 and fact.detail["esef_overlap"] == "direct"
 
 
+def _balance(current: int, previous: int) -> list[Line]:
+    def ln(label, cur, prev):
+        return Line(label, Decimal(cur), Decimal(prev))
+    cash = {4400: 440, 4200: 420, 4000: 400}
+    return [ln("Cash and cash equivalents", cash[current], cash[previous]),
+            ln("Total assets", current, previous), ln("Total liabilities", current // 2, previous // 2),
+            ln("Total equity", current // 2, previous // 2),
+            ln("Total equity and liabilities", current, previous)]
+
+
+def test_an_uncovered_line_check_3_contradicts_refuses_the_other_years_of_its_layout(capsys, tmp_path,
+                                                                                      esef_env):
+    """Final re-review, I-1. Report 2022 prints its revenue alone (no check of check 1 covers it) as 705,
+    against the 700 the first ESEF report's comparative tags; report 2021 prints its revenue in the table of
+    the operating profit. Check 3 still compares the uncovered 2022 revenue, fails it, and its failure spreads
+    to the revenue of 2020, which only report 2021 prints: a table that adds up says nothing of what its
+    revenue line means. A check 3 pass would not have saved the uncovered line (finding 6)."""
+    def ln(label, current, comparative, **table):
+        return Line(label, Decimal(current), Decimal(comparative), **table)
+
+    ebit = dict(table="ebit")
+    r2021 = {"income": [ln("Revenue", 650, 600, role="part", **ebit),
+                        ln("Cost of sales", -585, -540, role="part", **ebit),
+                        ln("Operating profit", 65, 60, role="total", **ebit), ln("Net profit", 32, 30)],
+             "balance": _balance(4200, 4000),
+             "cash_flow": [ln("Net cash from operating activities", "80.0", "75.0")]}
+    r2022 = {"income": [ln("Revenue", 705, 650), ln("Operating profit", 70, 65), ln("Net profit", 35, 32)],
+             "balance": _balance(4400, 4200),
+             "cash_flow": [ln("Net cash from operating activities", "87.5", "80.0")]}
+    code, _ = run(capsys, tmp_path, "fetch", ESEF_ISIN, "--years", "4", **esef_env)
+    assert code == 0
+    pdf_import(capsys, tmp_path, acme(tmp_path, 2021, lines=r2021, company=ESEF), ref=ESEF_ISIN, **esef_env)
+    out = pdf_import(capsys, tmp_path, acme(tmp_path, 2022, lines=r2022, company=ESEF), ref=ESEF_ISIN,
+                     **esef_env)
+    assert (out["check3"].get("lines") or {}).get("revenue") == "fail"
+    revenue = {f.fiscal_year: f for f in store_of(tmp_path).facts(f"lei:{LEI}", source=Source.PDF)
+               if f.line_item == "revenue"}
+    assert set(revenue) == {2020, 2021, 2022}
+    assert {(f.value, f.reason) for f in revenue.values()} == {(None, "pdf_check_failed:esef_overlap")}
+
+
 # ---- check 4 and check 0: the scale and the row ------------------------------------------------------
 
 

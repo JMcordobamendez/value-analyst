@@ -716,11 +716,11 @@ What the PDF adds on the real files (the golden tests pin each one):
 
 - **Inditex, years before ESEF.** 2017 and 2018 come from the PDF (`pdf_years`), 2018 confirmed by the 2019
   report (check 2) and by check 3 (revenue 2018, 26,145M, is `pdf_checked`); 2017 is `pdf_single`. Since the
-  final review (finding 6) its EBIT, profit attributable and capex are quarantined (`no_check`) before check
-  3 looks at them. Check 3
+  final review (finding 6) its EBIT, profit attributable and capex are quarantined (`no_check`): check 3
+  passes them, which brings none back. Check 3
   compares the 2019 report with the comparative of the first ESEF report (2020): no compared line fails, and
-  the lines it could not compare are exactly the ones the PDF fills in 2019 (`comparative_filled`), where the
-  ESEF comparative tags nothing
+  of the lines it could not compare the PDF fills in 2019 (`comparative_filled`), where the ESEF comparative
+  tags nothing, the ones some check of check 1 covers; the others stay `no_check`
   (`test_inditex_pre_esef_years_read_from_the_pdf_and_overlap_the_first_esef_comparative`).
 - **Inditex `note_only` lines.** `lease_interest` 2023 and 2024 (196M, 223M), read in the 2024 report's
   financial-results note as «Lease finance costs (Note 16)» (PDF page 9), `pdf_single`
@@ -748,10 +748,12 @@ Until the final review a figure only check 0 vouched for (`checks.1 = "no_check"
 or twin covers it) was stored as `pdf_single` or `pdf_checked_partial`, against the spec and the guide
 («otherwise it stays out»). The ruling: follow them. Such a reading goes to the quarantine with
 `check_failed = "no_check"` and is never stored, whatever the other checks say. It is a figure refused, never
-a wrong one passed: the line is a gap, and the analysis says why. The rule runs where the group's own checks
-have passed (`assemble`, step 4), so it also comes before check 3: a line no check of check 1 covers never
-reaches the ESEF comparison, and a corroboration by check 2 (the next report prints the same figure) does not
-bring it back. One refused or unmapped row of a table leaves the other rows of that table, in both columns of
+a wrong one passed: the line is a gap, and the analysis says why. The rule takes the groups whose own checks
+have passed (`assemble`, step 4) and fails them after check 3 (step 5): check 3 still compares an uncovered
+line of the overlap year, and its failure (`esef_overlap`, which precedes `no_check`) spreads to the other PDF
+years of that layout as for any line (final re-review, I-1; until then the rule ran at step 4 and a report
+whose uncovered revenue ESEF contradicted let an earlier year of the same layout be stored). Neither a check 3
+pass nor a corroboration by check 2 (the next report prints the same figure) brings an uncovered line back. One refused or unmapped row of a table leaves the other rows of that table, in both columns of
 its report, with no check, so they go with it.
 
 What it costs on the nine golden candidates files (the four Inditex, three Nestlé and two Diageo reports), PDF

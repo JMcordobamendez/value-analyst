@@ -631,6 +631,7 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
         buckets.setdefault(_agreement_key(g), []).append((g, second.get(key_of(g))))
     for pairs in buckets.values():
         _agree_across(pairs)
+    uncovered: list[_Group] = []  # failed with no_check after check 3, which still compares them
     for g in groups:
         failures = [r.failed for r in g.reads if r.failed]
         v2, v4 = second.get(key_of(g)), fourth.get(key_of(g))
@@ -639,9 +640,10 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
         if v4 is not None and not v4.ok:
             failures.append((v4.why, f"the {v4.why} of the line jumps from one year to the next"))
         if not failures and _checks_1(g.chosen) == "no_check":
-            # only check 0 vouches for it: nothing says it is the line's figure, so the group fails and its
-            # readings go to the quarantine with that code, never stored (final review, finding 6)
-            failures.append(("no_check", NO_CHECK_WHY))
+            # only check 0 vouches for it: nothing says it is the line's figure, so it is never stored
+            # (final review, finding 6). Check 3 compares it first: its failure spreads to the other years of
+            # the layout (final re-review, I-1), and its pass saves nothing
+            uncovered.append(g)
         if failures:
             g.failed = min(failures, key=lambda f: PRECEDENCE.index(f[0]))
 
@@ -689,6 +691,9 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
             for g in groups:
                 if g.line == line and not g.failed and (len(shape) != 1 or g.layout() & shape):
                     g.failed = ("esef_overlap", why)
+    for g in uncovered:
+        if not g.failed:
+            g.failed = ("no_check", NO_CHECK_WHY)
     _fx_groups(groups)
 
     def overlap(g: _Group) -> str:
