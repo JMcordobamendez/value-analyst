@@ -239,24 +239,29 @@ right or 30 pt left is in none; «Lease liabilities IFRS 16 12/16» loses only i
 before digits is neither a nil nor a minus. `tests/test_pdf_check0_real.py` reads the named rows of the
 extracts through `checks` and skips where they are absent.
 
-**Fix rounds 1 to 4 (task reviews).** The Opus reviews of Y1 found wrong-figure passes of one class: H's
+**Fix rounds 1 to 5 (task reviews).** The Opus reviews of Y1 found wrong-figure passes of one class: H's
 walk used to skip every row without years, so a second table further down the page was read under the
 statement's years. Rounds 1 to 3 closed it one heading shape at a time, and each review found another;
-round 4 replaced those mechanics with the one rule below. Two smaller rules came with round 1.
+round 4 replaced those mechanics with the one rule below, and round 5 added its unit coverage. Two
+smaller rules came with round 1.
 
 **Header walk: plain data rows.** The walk up from the cited row to its year heading crosses a row only if
 every group of words a space apart (`text.JOIN_GAP_EM`) that overlaps the figures band is plain. The band runs
 from `COLUMN_LEFT_PT` (24 pt) left of the leftmost heading to `COLUMN_RIGHT_PT` (36 pt) right of the
 rightmost, between the columns too. A plain group is one of these:
 - **figures, dashes or percentages**, by the check's own parser. A year alone is no figure: it heads a
-  column. Nor is «000» alone, which is a scale (thousands);
+  column. Nor is «000» or «(000)» alone, which is a scale (thousands);
 - **a unit**: words that name a currency or a scale. «in», «of», «US» and brackets may sit inside a unit
   («(in millions of US dollars)»), but a group made only of them names nothing and is not plain. A currency
   symbol is a currency name of its own and is not mapped to a code: «$» names several currencies (US$, A$,
-  C$), so «$m» and «USDm» are two names, as are «US$m» and «$m», and «€m» and «EUR m». Across all the rows
-  crossed, the units name one currency and one scale at most. So «$ million» over «million» is one unit
-  (Diageo p2 and p7), and «EUR m | USD m», «€m USDm», «thousand | million», «EUR | USD | EUR | USD» over
-  sub-columns, or the statement's «€m» followed lower down by a second table's «USD m» are not;
+  C$), so «$m» and «USDm» are two names, as are «US$m» and «$m», and «€m» and «EUR m». The unit groups of
+  a row must, taken together, reach the window of every heading: a unit over one column only, or alone
+  between them, heads a table of its own (a single-period table, such as a tax reconciliation of the
+  year, printed under the comparative column). Across all the rows crossed, and the unit rows printed in
+  the band right above the year heading, the units name one currency and one scale at most. So
+  «$ million» over «million» is one unit (Diageo p2 and p7), and «EUR m | USD m», «€m USDm», «thousand |
+  million», «EUR | USD | EUR | USD» over sub-columns, or the statement's «€m» (above or below its years)
+  followed lower down by a second table's «USD m» are not;
 - **prose of the next text column**: a group that starts right of both headings and right of every figure
   the cited row prints in the band, and runs on more than `PROSE_PAST_PT` (72 pt) past the rightmost
   heading. Inditex 2024 p9 starts 13 pt right of the comparative heading, right of its figures, and runs to
@@ -279,7 +284,7 @@ Round 1 also added:
 Evidence over the nine yield files. In every round the 1,321 candidates still pass and no verdict changed,
 and 8 of 3,305 wrong-figure mutants still pass, all of them same-text rows. A further mutant class, «a figure
 from a table further down the page», cites every figure of every row of the cited pages under each column:
-6,754 readings, of which 1,509 distinct readings pass, the same set in rounds 2, 3 and 4.
+6,754 readings, of which 1,509 distinct readings pass, the same set in rounds 2 to 5.
 - The rows crossed between a passing reading and its heading hold only units («$ million»), dashes,
   percentages, and prose running past the columns.
 - The rule refuses 32 readings that pass without it, none of them a candidate:
@@ -290,14 +295,19 @@ from a table further down the page», cites every figure of every row of the cit
 
 **Known limit.** Whatever falls inside the band and reads as plain is taken for the statement's own rows,
 so a second table whose only headers are plain is read under the years above. That covers:
-- the statement's unit repeated or respelled over the columns: «€m | €m», «$ | $», «000 | 000», «millions |
-  million», «thousand | '000», «Euros | EUR», «mn | m»;
-- one unit printed once anywhere over the figures, over one column or centred between them («€m», «EUR
-  million»);
-- «% | %»;
-- sub-headers of lone numbers («1 | 2», as under «Stage»).
+- the statement's unit repeated or respelled over the columns: «€m | €m», «$ | $», «€ | €», «M | M»,
+  «000 | 000», «millions | million», «thousand | '000», «Euros | EUR», «mn | m»;
+- one unit wide enough to reach every column's window, such as «(in millions of euros)» or «EUR million»
+  centred over columns up to about 100 pt apart;
+- «% | %», and rows of dashes or «n/a»;
+- sub-headers of lone numbers: «1 | 2» (as under «Stage»), «12 | 6» (months), «31.12 | 30.06»;
+- a one-column table with no header at all, printed under one of the statement's columns. The only rule
+  that refuses it, «every crossed figure row prints under each heading», costs 87 verdicts on the nine
+  files, among them Diageo 2026 Operating profit, so it is not taken.
 
-One row of text cannot tell these from a unit row or a data row of the statement: a centred «(in millions of
-euros)» is the statement's own unit line. Telling them apart needs the table's ruling, a gap in the rows, or
-the label column, which is beyond check 0's text lookup. «EUR | USD | EUR | USD» is no longer in this limit:
-the band sees two currencies.
+Only the units in the band are compared: those of the rows crossed and of the unit rows right above the
+year heading. A unit printed in the label column («In millions of CHF») is not read, so a second table in
+«EUR m» under such a statement passes. One row of text cannot tell these shapes from a unit row or a data
+row of the statement: a centred «(in millions of euros)» is the statement's own unit line. Telling them
+apart needs the table's ruling, a gap in the rows, or the label column, which is beyond check 0's text
+lookup. «EUR | USD | EUR | USD» and a unit over one column only are not in this limit.

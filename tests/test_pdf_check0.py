@@ -1016,12 +1016,9 @@ def test_one_group_naming_two_currencies_or_two_scales_ends_the_walk(tmp_path, m
     _refused_both(tmp_path, pdf)
 
 
-def test_a_unit_over_one_column_only_does_not_end_the_walk(tmp_path):
-    # round 4: the band reads one unit wherever over the figures it is printed (a known limit, 0011)
-    pdf = placed(tmp_path, TWO, (("", ((430, "\u20acm"),)), REVENUE), title="Consolidated notes")
-    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
-        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
-        assert verdict.ok, (cited, verdict)
+def test_a_unit_over_one_column_only_ends_the_walk(tmp_path):
+    pdf = _under_a_second_heading(tmp_path, ((430, "\u20acm"),))
+    _refused_both(tmp_path, pdf)
 
 
 DIAGEO_P7 = ((541, "2026"), (585, "2025"))  # Diageo 2026 p7: columns 44 pt apart
@@ -1130,3 +1127,78 @@ def test_a_scale_printed_as_000_is_a_scale_not_a_figure(tmp_path, left, right):
     # «000» alone is no figure of a data row (a nil is «-» or «0»): it is thousands, and «m» millions
     pdf = _under_a_second_heading(tmp_path, ((430, left, "r", "bold"), (530, right, "r", "bold")))
     _refused_both(tmp_path, pdf)
+
+
+# ---------------------------------------------------------------------------- Task Y1, fix round 5
+# a unit row heads every column of the band, or it heads a table of its own: a single-period table under
+# one column; «(000)» is thousands; a unit printed right above the years is the statement's, and counts
+
+
+def test_the_statement_s_own_unit_row_does_not_end_the_walk(tmp_path):
+    rows = (("", ((430, "\u20acm"), (530, "\u20acm"))), REVENUE)
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert verdict.ok, (cited, verdict)
+
+
+TAX = (("Profit before tax", ((530, "500"),)), ("Tax at the statutory rate of 25%", ((530, "125"),)))
+
+
+@pytest.mark.parametrize("statement_unit", [True, False])
+@pytest.mark.parametrize("title", ["", "Tax reconciliation for 2024"])
+def test_a_one_column_table_under_its_own_unit_is_not_the_comparative(tmp_path, title, statement_unit):
+    # a tax reconciliation of the current year printed under the comparative column, headed «€m» over
+    # that column only: its 125 is a 2024 figure, never the 2023 comparative
+    unit = (("", ((430, "\u20acm"), (530, "\u20acm"))),) if statement_unit else ()
+    rows = (*unit, REVENUE, ("Cost of sales", ((430, "(700)"), (530, "(650)"))), (title, ()),
+            ("", ((530, "\u20acm"),)), *TAX)
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf, "Tax at the statutory rate of 25%", (("125", "comparative"),))
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,150", column="comparative").ok
+
+
+# «EUR million» centred between columns 100 pt apart reaches both windows: a unit over both (known limit)
+@pytest.mark.parametrize("unit, spacing", [("\u20acm", 100), ("\u20acm", 130), ("\u20acm", 160),
+                                           ("EUR million", 130), ("EUR million", 160)])
+def test_a_unit_alone_between_the_columns_ends_the_walk(tmp_path, unit, spacing):
+    edge = 530 - spacing
+    rows = (("Revenue", ((edge, "1,200"), (530, "1,150"))), ("", (((edge + 530) / 2, unit, "c", "bold"),)),
+            ("Financial assets", ((edge, "40"), (530, "75"))))
+    pdf = placed(tmp_path, ((edge, "2024"), (530, "2023")), rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf)
+
+
+def test_a_scale_in_brackets_is_a_scale_not_a_figure(tmp_path):
+    # «(000)» parses as a figure; under the statement's «€m» it is a second table in thousands
+    rows = (("", ((430, "\u20acm"), (530, "\u20acm"))), REVENUE, ("", ((430, "(000)"), (530, "(000)"))),
+            ("Financial assets", ((430, "40"), (530, "75"))))
+    pdf = placed(tmp_path, TWO, rows, title="Consolidated notes")
+    _refused_both(tmp_path, pdf)
+
+
+def above(tmp_path, unit, rows):
+    """A page with the statement's ``unit`` over both columns right above the year heading."""
+    items = [_Item(50, 815, "Consolidated notes", 12, "l", True), _Item(50, 100, NOTE, 8, "l")]
+    items += [_Item(x, 790, unit, 10, "r") for x in (430, 530)]
+    items += [_Item(x, 770, h, 10, "r", True) for x, h in TWO]
+    for n, (label, cells) in enumerate(rows):
+        items.append(_Item(50, 725 - 16 * n, label, 10, "l"))
+        items += [_Item(x, 725 - 16 * n, c, 10, "r") for x, c in cells]
+    return render(tmp_path, items)
+
+
+@pytest.mark.parametrize("other", ["$m", "\u00a3000", "USD m", "CHF m", "\u20ac000"])
+def test_a_unit_right_above_the_years_counts_with_the_crossed_ones(tmp_path, other):
+    rows = (REVENUE, ("", ((430, other), (530, other))), ("Financial assets", ((430, "40"), (530, "75"))))
+    pdf = above(tmp_path, "\u20acm", rows)
+    _refused_both(tmp_path, pdf)
+    assert on_drawn(tmp_path, pdf, "Revenue", "1,200").ok
+
+
+def test_the_same_unit_above_and_below_the_years_does_not_end_the_walk(tmp_path):
+    # Diageo-shaped: «$ million» over the years and again under them is one unit
+    pdf = above(tmp_path, "$ million", (("", ((430, "$ million"), (530, "million"))), REVENUE))
+    for cited, column in (("1,200", "current"), ("1,150", "comparative")):
+        verdict = on_drawn(tmp_path, pdf, "Revenue", cited, column=column)
+        assert verdict.ok, (cited, verdict)

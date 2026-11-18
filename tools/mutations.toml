@@ -21168,16 +21168,16 @@ note = "the same printed value in the other year column passes check 0"
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''    for row in reversed(rows[:at]):'''
-new = '''    for row in reversed(rows[max(0, at - 25):at]):'''
+old = '''    for h in range(at - 1, -1, -1):'''
+new = '''    for h in range(at - 1, max(-1, at - 26), -1):'''
 tests = ["tests/test_pdf_check0.py"]
 note = "H undone: the year heading is looked for only 25 rows up again"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''    for row in reversed(rows[:at]):'''
-new = '''    for row in rows[:at]:'''
+old = '''    for h in range(at - 1, -1, -1):'''
+new = '''    for h in range(at):'''
 tests = ["tests/test_pdf_check0.py"]
 note = "H loosened: the walk takes the topmost heading of the page, not the nearest above the row"
 
@@ -21368,72 +21368,81 @@ new = '''    return tuple(word.x1 for word in words)'''
 tests = ["tests/test_pdf_check0.py"]
 note = "fix 3 tightened: a word of the heading row left of the figures («Notes») is a column away"
 
-# ---- Task Y1, fix rounds 2 to 4: the walk goes on only through plain data rows, judged over the whole
-# figures band (round 4 replaced the two column windows of rounds 2 and 3; their rows moved here)
+# ---- Task Y1, fix rounds 2 to 5: the walk goes on only through plain data rows, judged over the whole
+# figures band (round 4 replaced the two column windows of rounds 2 and 3; their rows moved here; round 5
+# made each row's units reach every heading and counted the unit rows right above the heading)
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''        if not _plain_data_rows(between, rows[at], header, (head.x1, tail.x1)):'''
-new = '''        if 0 and not _plain_data_rows(between, rows[at], header, (head.x1, tail.x1)):'''
+old = '''        if not _plain_data_rows(between, above, rows[at], header, (head.x1, tail.x1)):'''
+new = '''        if 0 and not _plain_data_rows(between, above, rows[at], header, (head.x1, tail.x1)):'''
 tests = ["tests/test_pdf_check0.py"]
 note = "the rule undone: a table with headings of its own is read under the years of the table above"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''        figures = [f for f in _row_figures(row, header) if not (YEAR.fullmatch(f.text) or f.text in SCALES)]'''
-new = '''        figures = [f for f in _row_figures(row, header) if f.text not in SCALES]'''
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not f.text.strip("()") in SCALES]'''
 tests = ["tests/test_pdf_check0.py"]
 note = "loosened: a lone year («2019») over a column is a figure of a data row"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''        figures = [f for f in _row_figures(row, header) if not (YEAR.fullmatch(f.text) or f.text in SCALES)]'''
-new = '''        figures = [f for f in _row_figures(row, header) if not YEAR.fullmatch(f.text)]'''
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not YEAR.fullmatch(f.text)]'''
 tests = ["tests/test_pdf_check0.py"]
 note = "loosened: «000» is a figure, so «CHF 000» over «CHF m» names one scale"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)'''
-new = '''                covered = any(f.x0 <= w.x0 and w.x1 <= f.x1 for f in figures for w in group)'''
+old = '''               if not (YEAR.fullmatch(f.text) or f.text.strip("()") in SCALES)]'''
+new = '''               if not (YEAR.fullmatch(f.text) or f.text in SCALES)]'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: «(000)» is a figure, so a second table in thousands goes through under «€m»"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            covered = any(f.x0 <= word.x0 and word.x1 <= f.x1 for f in figures)'''
+new = '''            covered = any(f.x0 <= w.x0 and w.x1 <= f.x1 for f in figures for w in group)'''
 tests = ["tests/test_pdf_check0.py"]
 note = "loosened: a group that holds a figure is a figure («Level 1», «Note 12»)"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                if unit is None:
-                    return False'''
-new = '''                if unit is None:
-                    continue'''
+old = '''            if unit is None:
+                return None'''
+new = '''            if unit is None:
+                continue'''
 tests = ["tests/test_pdf_check0.py"]
 note = "loosened: a word that is no unit is passed over, so headings the two columns share go through"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
-new = '''                if covered or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
 tests = ["tests/test_pdf_check0.py"]
 note = "tightened: a row of dashes («- -», Inditex) ends the walk"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''                if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
-new = '''                if covered or word.text in DASHES or word.text == "n/a":'''
+old = '''            if covered or word.text in DASHES or word.text == "n/a" or PERCENTAGE.fullmatch(word.text):'''
+new = '''            if covered or word.text in DASHES or word.text == "n/a":'''
 tests = ["tests/test_pdf_check0.py"]
 note = "tightened: a row of percentages («56.7% 56.3%», Inditex) ends the walk"
 
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''            if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
-new = '''            if False:'''
+old = '''        if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "tightened: prose of the next text column, running on to the margin, ends the walk"
 
@@ -21448,8 +21457,8 @@ note = "loosened: a short line ending by a column runs past it and counts as pro
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''            if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
-new = '''            if group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+old = '''        if group[0].x0 > reach and group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
+new = '''        if group[-1].x1 > max(edges) + PROSE_PAST_PT:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "loosened: a group running past both columns is prose wherever it starts, so a spanning heading goes through"
 
@@ -21464,8 +21473,8 @@ note = "round 4 undone: prose need not start right of the cited row's figure («
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''            if group[-1].x1 < low or group[0].x0 > high:'''
-new = '''            if not any(group[-1].x1 >= e - COLUMN_LEFT_PT and group[0].x0 <= e + COLUMN_RIGHT_PT for e in edges):'''
+old = '''        if group[-1].x1 < low or group[0].x0 > high:'''
+new = '''        if not any(group[-1].x1 >= e - COLUMN_LEFT_PT and group[0].x0 <= e + COLUMN_RIGHT_PT for e in edges):'''
 tests = ["tests/test_pdf_check0.py"]
 note = "round 4 undone: the band shrinks to the two column windows, so a heading between the columns goes through"
 
@@ -21480,8 +21489,8 @@ note = "round 4 undone: a symbol is no currency, so «€m USDm» over each colu
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''            if named and not any(c or s for c, s in named):'''
-new = '''            if False:'''
+old = '''        if named and not any(c or s for c, s in named):'''
+new = '''        if False:'''
 tests = ["tests/test_pdf_check0.py"]
 note = "round 4 undone: a group of words that name no unit («In | Of», «US | US») is plain"
 
@@ -21512,10 +21521,32 @@ note = "loosened: the scales are not counted («thousand | million», «m | bn |
 [[mutation]]
 task = "p6-y1"
 file = "src/valor/pdf/checks.py"
-old = '''    for row in between:
-        # a year alone is no figure'''
-new = '''    for row in between:
-        currencies, scales = set(), set()
-        # a year alone is no figure'''
+old = '''        currencies |= row_currencies
+        scales |= row_scales'''
+new = '''        currencies, scales = row_currencies, row_scales'''
 tests = ["tests/test_pdf_check0.py"]
 note = "loosened: units are counted per row, so the statement's «€m» and a second table's «USD m» go through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''            return False  # a unit over one column only, or between them'''
+new = '''            pass'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: unit coverage off, so a tax reconciliation under «€m» over 530 only is read as the comparative"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''        if spans and not all(any(x1 >= e - COLUMN_LEFT_PT and x0 <= e + COLUMN_RIGHT_PT for x0, x1 in spans)'''
+new = '''        if spans and not any(any(x1 >= e - COLUMN_LEFT_PT and x0 <= e + COLUMN_RIGHT_PT for x0, x1 in spans)'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 loosened: a row's units need reach only one heading, so a unit over one column goes through"
+
+[[mutation]]
+task = "p6-y1"
+file = "src/valor/pdf/checks.py"
+old = '''    for row in above:  # the statement's own unit, printed over the years'''
+new = '''    for row in above[:0]:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "round 5 undone: the unit right above the years is not counted, so a second table in «$m» goes through under «€m»"
