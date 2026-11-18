@@ -22113,3 +22113,63 @@ old = '''*.part'''
 new = '''*.partial'''
 tests = ["tests/test_no_pdf_tracked.py"]
 note = "C3: the temporary file of tools/fetch_pdfs.py is not ignored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/cli.py"
+old = '''        return _unread_interim(ctx, company, facts)'''
+new = '''        return facts'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: the interim facts get no not_read_in_pdf gap: an unread debt row is an assumed zero"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        if header is None or row.get("line_item") is not None or body.get("year") is None:
+            continue
+        column = body.get("column")'''
+new = '''        if header is None or body.get("year") is None:
+            continue
+        column = body.get("column")'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a row read into a line (and failed a check) counts as a row nobody read"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        if not valued or {f.source for f in valued} != {Source.PDF}:
+            continue
+        model, have'''
+new = '''        if not valued:
+            continue
+        model, have'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a PDF gap is added to an interim period another source gives"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        if report.kind == "interim":
+            try:'''
+new = '''        if True:
+            try:'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: the rows of an annual report are placed in the interim periods too"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''        statements = (STATEMENT_OF.values() if row.get("check_failed") in UNKNOWN_STATEMENT'''
+new = '''        statements = (() if row.get("check_failed") in UNKNOWN_STATEMENT'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a row cited off its statement's pages counts in no statement of the interim"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/merge.py"
+old = '''                  and (line.kind == "instant") == (start is None)]
+    return [*facts, *added]'''
+new = '''                  ]
+    return [*facts, *added]'''
+tests = ["tests/test_pdf_merge.py"]
+note = "finding 4: a flow line gets a gap at a balance's date (and a balance line in a flow period)"

@@ -371,20 +371,32 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
 ROW_STATEMENT = {"balance": "bs", "income": "is", "cash_flow": "cf"}  # a note is no statement's
 
 
-def _row_period(header: ReportHeader, cand: Candidate) -> tuple | None:
-    """(interim, chart statement, period_start, period_end) of a row with no line, as a derived figure
-    of that statement and period is keyed; ``None`` for a note."""
-    statement = ROW_STATEMENT.get(cand.statement)
-    if statement is None:
-        return None
-    current = cand.column == "current"
+def column_period(header: ReportHeader, statement: str, column: str) -> tuple[str | None, str]:
+    """(period_start, period_end) of a column of a chart statement (``bs``, ``is``, ``cf``) of the
+    report: a balance at its date alone (``period_start`` ``None``), its comparative at
+    ``balance_comparative_end`` where the header gives one."""
+    current = column == "current"
     start = header.period_start if current else header.comparative_start
     end = header.period_end if current else header.comparative_end
     if statement == "bs":
         start = None
         if not current and header.balance_comparative_end is not None:
             end = header.balance_comparative_end
-    return (header.kind == "interim", statement, _iso(start), _iso(end))
+    return _iso(start), _iso(end)
+
+
+def _row_period(header: ReportHeader, cand: Candidate) -> tuple | None:
+    """(interim, chart statement, period_start, period_end) of a row with no line, as a derived figure
+    of that statement and period is keyed; ``None`` for a note."""
+    statement = ROW_STATEMENT.get(cand.statement)
+    if statement is None:
+        return None
+    return (header.kind == "interim", statement, *column_period(header, statement, cand.column))
+
+
+def header_of(row: PdfReport) -> ReportHeader:
+    """The header of a stored report, held to the rules of ``candidates.load``."""
+    return _header(row)
 
 
 def _elsewhere(a: _Read, b: _Read) -> bool:

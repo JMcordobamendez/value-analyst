@@ -465,6 +465,14 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
     `label_not_mapped` and counted unread only in that statement. The line of the statement it really
     belongs to then had no `not_read_in_pdf` mark, and could read as an assumed zero. It is now
     `statement_unproven`, unread in every statement of its year.
+- **An interim's unread rows (final review, finding 4).** The rule held for the annual years only:
+  `unmapped_periods` skipped the interim reports and the interim facts were never given the gaps. A half
+  year whose balance sheet printed «Bank borrowings» under no label the engine knew, beside bonds read as
+  `lt_debt`, had its `st_debt` read as an assumed zero, so the interim financial debt was the bonds alone
+  (500 instead of a gap). Now `unmapped_interim_periods` places each such row at the period of its column
+  (the half's own or its comparative; a balance at its date alone), and `with_unread_interim_gaps` gives
+  each line of that statement the period did not give a `not_read_in_pdf` gap, where the period's figures
+  are all the PDF's. The interim financial debt of that half is then a gap.
 - **Parked: an undeclared statement on a declared start page.** A balance sheet and a statement of changes
   in equity printed on one page, with only the balance sheet declared, still prove `balance` for every row of
   that page. A declared end page would not change this, because the page is the balance sheet's first and

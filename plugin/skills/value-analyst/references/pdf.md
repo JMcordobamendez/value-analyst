@@ -240,7 +240,9 @@ each:
 - `label_not_mapped`: no chart line is named by that printed label: propose a label override (section 8) or
   leave it a gap. The same code is given when the label does map, but to a line of another statement than the
   one where it was read, or to a line that is read on the face of its statement and is not allowed from a
-  note: an override does not fix that, so leave it a gap.
+  note: an override does not fix that, so leave it a gap. While such a row of a statement is unread, every
+  line that statement did not give in that year, or in that interim period, is a gap (a figure not read in
+  the PDF), never an assumed zero: the row may be that line.
 - `label_override_conflict`: two overrides map this label to different lines (or signs) for the same period:
   remove one with `valor override remove <id>` and then run `valor pdf-recheck <company>`.
 - `label_override_continuing`: a label override maps a profit of the continuing operations alone to

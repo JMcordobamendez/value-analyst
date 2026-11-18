@@ -655,3 +655,84 @@ def test_a_december_pdf_year_one_year_off_is_left_out():
     assert at(out, "revenue", 2018).reason == NO_FILING_FOR_YEAR
     assert not [f for f in out if f.source == Source.PDF]
     assert summary["left_out"][0]["fiscal_year"] == 2017 and "2018" in summary["left_out"][0]["why"]
+
+
+# ---- final review, finding 4: an interim's unread row is no assumed zero ----------------------------
+
+
+def h1_report(tmp_path, company_id):
+    from test_pdf_assemble import interim as acme_interim
+
+    report, bodies = acme_interim(tmp_path / "acme", 2025)
+    return replace(report, company_id=company_id), bodies
+
+
+def h1(line, value, *, start="2025-01-01", end="2025-06-30", company_id="pdf:CH0000000001"):
+    instant = CHART.line(line).kind == "instant"
+    return Fact(company_id, line, 2025, end, Source.PDF, Status.PDF_CHECKED_PARTIAL,
+                period_start=None if instant else start, value=D(value), unit="CHF", currency="CHF",
+                document="H1", flags=(Flag.INTERIM,),
+                detail={"months": 6, "filed": "2025-07-28", "form": "pdf-interim", "fiscal_year": 2025})
+
+
+def unread_row(report_id, statement="balance", column="current", year=2025, check="label_not_mapped"):
+    return {"report_id": report_id, "cid": "c99", "check_failed": check, "why": "no line for the label",
+            "line_item": None,
+            "body": {"statement": statement, "year": year, "column": column, "label": "Bank borrowings"}}
+
+
+def test_the_rows_nobody_read_in_an_interim_are_placed_at_the_period_of_their_column(tmp_path):
+    from valor.pdf.merge import unmapped_interim_periods
+
+    report, _ = h1_report(tmp_path, "c")
+    rid = report.report_id
+    rows = [unread_row(rid), unread_row(rid, "income", "comparative", 2024),
+            unread_row(rid, "notes"), {**unread_row(rid, "cash_flow"), "line_item": "cfo"},
+            unread_row(rid, "income", check="outside_statement")]
+    assert unmapped_interim_periods(rows, [report]) == {
+        ("bs", None, "2025-06-30"), ("is", "2024-01-01", "2024-06-30"),
+        ("is", "2025-01-01", "2025-06-30"), ("cf", "2025-01-01", "2025-06-30")}
+    annual = replace(report, kind="annual", report_id="other")
+    assert unmapped_interim_periods([unread_row("other")], [annual]) == set()  # an annual's are not here
+
+
+def test_an_interim_line_its_statement_printed_unread_is_a_gap_never_an_assumed_zero(tmp_path):
+    ctx = ctx_of(tmp_path)
+    company = only_pdf_company()
+    cid = company.company_id
+    annual = [replace(pdf(line, 2024, v, currency="CHF"), company_id=cid)
+              for line, v in (("revenue", "800"), ("st_debt", "300"), ("lt_debt", "450"),
+                              ("cash", "90"), ("total_assets", "1900"))]
+    halves = [h1("revenue", "420", company_id=cid), h1("revenue", "400", start="2024-01-01",
+                                                       end="2024-06-30", company_id=cid),
+              h1("lt_debt", "500", company_id=cid), h1("cash", "100", company_id=cid),
+              h1("total_assets", "2000", company_id=cid)]
+    store_company(ctx, company, pdf=[*annual, *halves])
+    report, bodies = h1_report(tmp_path, cid)
+    ctx.store.put_pdf_report(report, bodies)
+
+    def debt():
+        interim = _facts(ctx, company, interim=True)
+        out = latest(company, _facts(ctx, company), interim, None, FxBook({}), CHART, MAPPING,
+                     today=date(2025, 9, 1))
+        return interim, out["balance_sheet"]["financial_debt"]
+
+    interim, before = debt()
+    assert before["value"] == D(500)  # nothing unread: the short-term debt the half does not print is none
+    ctx.store.replace_pdf_quarantine(cid, [unread_row(report.report_id)])
+    interim, after = debt()
+    assert after["value"] is None and "not_read_in_pdf" in str(after)  # «Bank borrowings» may be that debt
+    gaps = {(f.line_item, f.period_start, f.period_end) for f in interim if f.reason == "not_read_in_pdf"}
+    assert ("st_debt", None, "2025-06-30") in gaps and not {g for g in gaps if g[0] in ("lt_debt", "cash")}
+    assert all(f.period_start is None for f in interim if f.reason == "not_read_in_pdf")  # the balance's only
+    assert not [f for f in _facts(ctx, company) if f.reason == "not_read_in_pdf"]  # the annual years stay
+
+
+def test_an_interim_period_another_source_gives_gets_no_pdf_gap(tmp_path):
+    from valor.pdf.merge import with_unread_interim_gaps
+
+    own = [replace(h1("total_assets", "2000"), source=Source.ESEF_XBRL, status=Status.OFFICIAL,
+                   company_id="lei:X")]
+    pdf_half = [replace(h1("cash", "100"), company_id="lei:X")]
+    facts = with_unread_interim_gaps([*own, *pdf_half], {("bs", None, "2025-06-30")}, CHART)
+    assert facts == [*own, *pdf_half]  # the period is not the PDF's alone: its absent lines are the filer's

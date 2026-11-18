@@ -299,11 +299,20 @@ def _facts(ctx: Context, company: Company, *, interim: bool = False) -> list[Fac
     and gaps the company's PDF reports add. The interim ones are the company's own and its PDF ones."""
     if interim:
         own = _own_facts(ctx, company, interim=True)
-        if _source_of(company) == Source.PDF:
-            return own
-        return pdf_merge.with_interims(own, ctx.store.facts(company.company_id, source=Source.PDF,
-                                                            interim=True))
+        facts = own if _source_of(company) == Source.PDF else pdf_merge.with_interims(
+            own, ctx.store.facts(company.company_id, source=Source.PDF, interim=True))
+        return _unread_interim(ctx, company, facts)
     return _facts_and_pdf(ctx, company)[0]
+
+
+def _unread_interim(ctx: Context, company: Company, facts: list[Fact]) -> list[Fact]:
+    """The interim facts with the gaps of ``_unread`` for the interim periods: a line an interim report's
+    statement may hold under a row no label read is not a zero (final review, finding 4)."""
+    reports = [r for r in ctx.store.pdf_reports(company.company_id) if r.kind == "interim"]
+    if not reports:
+        return facts
+    unmapped = pdf_merge.unmapped_interim_periods(ctx.store.pdf_quarantine(company.company_id), reports)
+    return pdf_merge.with_unread_interim_gaps(facts, unmapped, ctx.chart) if unmapped else facts
 
 
 def _identity(ctx: Context, company: Company, years: Sequence[int]) -> dict[str, Any]:
