@@ -112,6 +112,8 @@ you do not have one, ask Josemi.
   none is at hand, ask Josemi.
 - `report.statements` gives, for `income`, `balance`, `cash_flow` and `notes`, the `printed_page` and the
   `pdf_page` of `pdf-locate`; for `notes`, the page where the notes of the consolidated statements begin.
+  That is the first page of the notes, the page that holds note 1, never a later one; declare the notes
+  always when the report has them, since a cash flow with no notes after it runs to the end of the report.
 - `report.scale_note_page` and `report.currency_change_page` only if the report prints a page that explains
   a change of scale or of currency between years.
 
@@ -204,6 +206,12 @@ each:
   the profit), so look at the PNG again: fix the `statement` or the `page` of the candidate, or the `pdf_page`
   of a statement you declared wrong, and import the whole report again; never name a statement the row is not
   printed in.
+- `statement_unproven`: the label is read as a different line on each statement (a label of the company keyed
+  on the statement), and the page does not prove the statement you named. Only the page where that statement
+  alone starts, with another starting after it, proves it: not a later page of it (a statement you did not
+  declare, such as the changes in equity, may sit there), not a page where two statements start (a spread),
+  and not a statement with nothing declared after it. If the notes were not declared, declare their first
+  page and import the whole report again; otherwise leave it a gap and say «no lo sé».
 - `label_not_mapped`: no chart line is named by that printed label: propose a label override (section 8) or
   leave it a gap. The same code is given when the label does map, but to a line of another statement than the
   one where it was read, or to a line that is read on the face of its statement and is not allowed from a

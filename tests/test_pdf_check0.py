@@ -163,6 +163,37 @@ def test_the_pages_of_a_statement_follow_the_pdf_pages_not_the_order_of_the_name
     assert refused.why == "outside_statement" and "5 to 6" in refused.detail["reason"]
 
 
+# the statement a candidate names is proven by its page only on the page where that statement alone starts,
+# with a later statement starting after it (Task 18a, fix round 2)
+@pytest.mark.parametrize("name, starts, statement, page, proven", [
+    ("a closed span: the balance sheet's own page", LAYOUT, "balance", 12, True),
+    ("a closed span: the income statement's own page", LAYOUT, "income", 10, True),
+    ("a spread: income and balance start on one page", dict(income=2, balance=2, cash_flow=3, notes=4),
+     "income", 2, False),
+    ("the same spread, declared balance", dict(income=2, balance=2, cash_flow=3, notes=4), "balance", 2,
+     False),
+    ("an undeclared changes-in-equity page after the balance sheet", dict(income=2, balance=3, cash_flow=5,
+                                                                         notes=7), "balance", 4, False),
+    ("an undeclared changes-in-equity page after the cash flow", dict(income=2, balance=3, cash_flow=5,
+                                                                     notes=7), "cash_flow", 6, False),
+    ("the cash flow's own page, before it", dict(income=2, balance=3, cash_flow=5, notes=7), "cash_flow", 5,
+     True),
+    ("no notes declared: a note page counts as the cash flow's", dict(income=2, balance=3, cash_flow=5),
+     "cash_flow", 40, False),
+    ("no notes declared: the cash flow's own page runs open", dict(income=2, balance=3, cash_flow=5),
+     "cash_flow", 5, False),
+    ("the notes run open to the end", LAYOUT, "notes", 16, False),
+])
+def test_only_the_page_where_a_statement_alone_starts_with_a_next_start_proves_the_statement(
+        tmp_path, name, starts, statement, page, proven):
+    header, cand = spanned(tmp_path, **starts)
+    verdict = checks.statement_proven(header, dataclasses.replace(cand, statement=statement, page=page))
+    assert verdict.ok is proven, (name, verdict)
+    assert verdict.why == (None if proven else "statement_unproven"), name
+    if not proven:
+        assert verdict.detail["reason"], name
+
+
 # ---------------------------------------------------------------------------- check 0
 
 

@@ -143,6 +143,35 @@ def statement_pages(header: ReportHeader, candidate: Candidate) -> Verdict:
     return Verdict(False, "pages", "outside_statement", {**detail, "reason": why})
 
 
+def statement_proven(header: ReportHeader, candidate: Candidate) -> Verdict:
+    """The cited page proves the statement the candidate names (Task 18a, fix round 2): it is the page where
+    that statement starts, no other declared statement starts on it, and a later one starts after it.
+
+    Asked only of a label whose line depends on the statement (``LabelTable.by_statement``). The declared
+    starts close a statement's span on both sides only at its own first page. Any later page of the span may
+    hold a statement the file does not declare (a statement of changes in equity, the notes when they are
+    not declared), and a span with no later start runs open to the end of the report. A page where two
+    statements start is a spread of both. None of these proves the statement."""
+    first = header.statements[candidate.statement].pdf_page
+    sharing = sorted(n for n, p in header.statements.items() if p.pdf_page == candidate.page)
+    later = [p.pdf_page for p in header.statements.values() if p.pdf_page > first]
+    detail = {"page": candidate.page, "statement": candidate.statement, "first": first,
+              "next": min(later) if later else None}
+    if candidate.page != first:
+        why = (f"page {candidate.page} is not where the {candidate.statement} starts (page {first}): an "
+               "undeclared statement may begin before it")
+    elif len(sharing) > 1:
+        why = f"page {candidate.page} is where {' and '.join(sharing)} start: a spread of both"
+    elif not later:
+        why = (f"no statement starts after the {candidate.statement} (page {first}): its span runs open "
+               "to the end of the report")
+    else:
+        return Verdict(True, "pages", None, detail)
+    reason = (f"the label maps to a different line on each statement, and the {candidate.statement} is not "
+              f"proven: {why}")
+    return Verdict(False, "pages", "statement_unproven", {**detail, "reason": reason})
+
+
 def _years(word: str) -> list[int]:
     return [int(year) for year in YEAR.findall(word)]
 

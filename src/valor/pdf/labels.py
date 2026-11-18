@@ -41,15 +41,16 @@ from valor.pdf.candidates import STATEMENTS
 LANGUAGES = frozenset({"en", "es", "fr", "de"})
 # the profit for the year and its two attributions: a continuing-only profit is none of them
 NET_PROFIT_LINES = frozenset({"net_profit", "net_profit_attrib", "minorities_pl"})
-# «continuing» (en, «continued» too), «continuadas» and «que continúan» (es), «continues», «poursuivies» and
-# «maintenues» (fr), «fortgeführten» and «fortzuführenden» (de, «ue» for «ü» too); at a word start, so
-# «discontinued» and «interrumpidas» never match. Then the profit before or without the discontinued
-# operations: «before / excluding discontinued», «hors activités abandonnées», «antes de operaciones
-# interrumpidas», «vor aufgegebenen», with at most two words between
+# «continuing» (en, «continued» too) and «ongoing», «continuadas» and «que continúan» (es), «continues»,
+# «poursuivies» and «maintenues» (fr), «fortgeführten» and «fortzuführenden» (de, «ue» for «ü» too); at a
+# word start, so «discontinued» and «interrumpidas» never match. Then the profit before, without or
+# excluding the discontinued (or sold) operations, with any words between: «before the impact of
+# discontinued», «excl. discontinued», «hors / sans / avant ... abandonnées, cédées, en cours de cession»,
+# «antes de / sin ... interrumpidas», «vor / ohne ... aufgegebenen»
 CONTINUING = re.compile(
-    r"\b(?:contin[uú]|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
-    r"|\b(?:before|excluding|hors|antes de|vor)\s+(?:\S+\s+){0,2}?"
-    r"(?:discontinued|abandonn|interrumpid|aufgegeben)")
+    r"\b(?:contin[uú]|ongoing|poursuivi|maintenu|fortgef(?:ü|ue)hrt|fortzuf(?:ü|ue)hrend)\w*"
+    r"|\b(?:before|excluding|excl\b|hors|sans|avant|antes de|sin|vor|ohne)\b.*?"
+    r"\b(?:discontinued|abandonn|interrumpid|aufgegeben|c[eé]d|cession)")
 
 
 class LabelError(ValueError):
@@ -184,6 +185,18 @@ class LabelTable:
                             and e.statement == scope and e.covers(period_end)):
                         return None if e.line is None else Mapped(e.line, e.sign, source)
         return None
+
+    def by_statement(self, label: str, *, language: str, company_id: str, period_end: date,
+                     overrides: Sequence[Override]) -> bool:
+        """Whether the line (or sign) of ``label`` depends on the statement a row names: the tiers hold
+        entries of it on two statements that say different things, one of them perhaps no line at all.
+        Then the statement must be proven by the page (``checks.statement_proven``); a label with one
+        mapping on every statement needs no proof (a line of another statement is refused anyway)."""
+        found = {(m.line, m.sign) if m is not None else None
+                 for m in (self.lookup(label, language=language, company_id=company_id, statement=statement,
+                                       period_end=period_end, overrides=overrides)
+                           for statement in STATEMENTS)}
+        return len(found) > 1
 
 
 def _named(mapping: tuple[str | None, int | None]) -> str:

@@ -1017,6 +1017,132 @@ def test_a_balance_sheet_row_declared_as_the_income_statement_is_refused_never_t
     assert one(twin, "minorities_pl", 2024).value == 5 * M
 
 
+def laid_out(pdf_dir, year, pages, starts) -> tuple[PdfReport, list[tuple[str, dict]]]:
+    """A report of Acme whose PDF is a cover and then ``pages``: each a title and its rows, a row being the
+    statement its candidates declare and the printed ``Line``. ``starts`` maps each declared statement to the
+    PDF page it starts on (the shapes ``build`` cannot draw: a spread, an undeclared statement)."""
+    drawn = [Page("Acme Holdings annual report", (), years=None, note="Annual report and accounts.")]
+    bodies = []
+    for number, (title, rows) in enumerate(pages, start=2):
+        drawn.append(Page(title, tuple((ln.label, ln.current, ln.comparative) for _, ln in rows),
+                          footer=str(number - 1), years=(year, year - 1)))
+        for statement, ln in rows:
+            if ln.label in SKIP:
+                continue
+            for column, value, cyear in (("current", ln.current, year), ("comparative", ln.comparative,
+                                                                         year - 1)):
+                body = {"id": f"c{len(bodies) + 1}", "statement": statement, "label": ln.label,
+                        "printed": EN.render(value), "column": column, "year": cyear, "page": number,
+                        "scale": "millions", "currency": "EUR"}
+                if ln.table:
+                    body.update(table=ln.table, role=ln.role, in_total=ln.in_total)
+                bodies.append(body)
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    scratch = make_pdf(pdf_dir / "scratch.pdf", drawn, EN)
+    sha = hashlib.sha256(scratch.read_bytes()).hexdigest()
+    path = scratch.rename(pdf_dir / f"{sha}.pdf")
+    doc = acme_candidates(path, year, candidates=bodies)
+    doc["report"]["statements"] = {name: {"printed_page": page - 1, "pdf_page": page}
+                                   for name, page in starts.items()}
+    check = pdf_dir / f"{sha}.json"
+    check.write_text(json.dumps(doc), encoding="utf-8")
+    load(check)
+    r = doc["report"]
+    report = PdfReport(company_id="", report_id=sha, kind="annual", fiscal_year=year,
+                       period_end=r["period_end"], months=r["months"], language="en", carve_out=False,
+                       url="", file_name=path.name, published=r["published"], header=r,
+                       imported_at="2026-11-18T00:00:00")
+    return report, [(b["id"], b) for b in bodies]
+
+
+SOCE = "Consolidated statement of changes in equity (EUR million)"
+SPREAD = "Consolidated income statement and balance sheet (EUR million)"
+
+
+def _rows(statement, year=2024):
+    return [(statement, ln) for ln in acme_statements(year)[statement]]
+
+
+def _company(label, *entries):
+    """The company's table for ``label``: each entry a (statement, line, sign), "" for no statement."""
+    text = "".join(f'[[label]]\nlabel = "{label}"\nlanguage = "en"\nline = "{line}"\nsign = {sign}\n'
+                   f'company = "{EU.company_id}"\n' + (f'statement = "{statement}"\n' if statement else "")
+                   for statement, line, sign in entries)
+    return _with(f'version = "t"\n{text}')
+
+
+NCI_BY_STATEMENT = (("income", "minorities_pl", 1), ("balance", "minorities_bs", 1))
+DIVIDENDS_BY_STATEMENT = (("cash_flow", "dividends_paid", 1), ("notes", "dps", 1))
+# each shape: its pages, the starts it declares, the probe row (the statement it declares, its line), the
+# entries by statement, the twin's statement-free line (with the statement its row then declares), and
+# the line the probe gives when its declared statement is taken on trust (a wrong figure: the NCI's equity
+# as their profit, a movement of equity as the cash of a line, a note's figure as the cash flow's)
+SHAPES = {
+    "spread": (
+        lambda probe: [(SPREAD, [*_rows("income"), *_rows("balance"), probe]),
+                       (ACME_TITLES["cash_flow"], _rows("cash_flow"))],
+        dict(income=2, balance=2, cash_flow=3), ("income", Line(NCI, 30, 28)),
+        NCI_BY_STATEMENT, ("balance", "minorities_bs"), "minorities_pl"),
+    "changes_in_equity_after_the_balance_sheet": (
+        lambda probe: [(ACME_TITLES["income"], _rows("income")), (ACME_TITLES["balance"], _rows("balance")),
+                       (SOCE, [probe]), (ACME_TITLES["cash_flow"], _rows("cash_flow")),
+                       (NOTES_TITLE, [("notes", ln) for ln in da_note(2024)])],
+        dict(income=2, balance=3, cash_flow=5, notes=6), ("balance", Line(NCI, 3, 2)),
+        NCI_BY_STATEMENT, ("balance", "minorities_bs"), "minorities_bs"),
+    "changes_in_equity_after_the_cash_flow": (
+        lambda probe: [(ACME_TITLES["income"], _rows("income")), (ACME_TITLES["balance"], _rows("balance")),
+                       (ACME_TITLES["cash_flow"], _rows("cash_flow")), (SOCE, [probe]),
+                       (NOTES_TITLE, [("notes", ln) for ln in da_note(2024)])],
+        dict(income=2, balance=3, cash_flow=4, notes=6), ("cash_flow", Line("Dividends", -40, -35)),
+        DIVIDENDS_BY_STATEMENT, ("cash_flow", "dividends_paid"), "dividends_paid"),
+    "notes_not_declared": (
+        lambda probe: [(ACME_TITLES["income"], _rows("income")), (ACME_TITLES["balance"], _rows("balance")),
+                       (ACME_TITLES["cash_flow"], _rows("cash_flow")), (NOTES_TITLE, [probe])],
+        dict(income=2, balance=3, cash_flow=4), ("cash_flow", Line("Dividends", -40, -35)),
+        DIVIDENDS_BY_STATEMENT, ("cash_flow", "dividends_paid"), "dividends_paid"),
+}
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_a_statement_scoped_label_on_a_page_that_does_not_prove_its_statement_is_refused(tmp_path, shape):
+    pages, starts, probe, scoped, _, line = SHAPES[shape]
+    report = laid_out(tmp_path, 2024, pages(probe), starts)
+    label = probe[1].label
+    out = run([report], tmp_path, labels=_company(label, *scoped))
+    rows = [q for q in out.quarantine if q.body["label"] == label]
+    assert len(rows) == 2 and {(q.check_failed, q.line_item) for q in rows} == {("statement_unproven", None)}
+    assert probe[0] in rows[0].why
+    assert not [f for f in facts_of(out, line, 2024) if f.value is not None]  # never the wrong figure
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_the_same_shapes_read_a_label_that_has_one_mapping(tmp_path, shape):
+    pages, starts, probe, _, (statement, line), _ = SHAPES[shape]
+    report = laid_out(tmp_path, 2024, pages((statement, probe[1])), starts)
+    label = probe[1].label
+    out = run([report], tmp_path, labels=_company(label, ("", line, 1)))
+    assert not [q for q in out.quarantine if q.body["label"] == label]
+    assert one(out, line, 2024).value == Decimal(probe[1].current) * M
+
+
+def test_a_label_keyed_on_one_statement_only_needs_its_statement_proven_too(tmp_path):
+    # only the income statement's entry: on the balance sheet the label maps to nothing, which is a
+    # different answer, so a balance-sheet row declared income on the spread is refused all the same
+    pages, starts, probe, _, _, line = SHAPES["spread"]
+    report = laid_out(tmp_path, 2024, pages(probe), starts)
+    out = run([report], tmp_path, labels=_company(NCI, ("income", "minorities_pl", 1)))
+    rows = [q for q in out.quarantine if q.body["label"] == NCI]
+    assert len(rows) == 2 and {q.check_failed for q in rows} == {"statement_unproven"}
+    assert not [f for f in facts_of(out, line, 2024) if f.value is not None]
+
+
+def test_the_diageo_nci_declared_balance_on_its_own_closed_page_is_read(tmp_path):
+    report, labels = _nci(tmp_path)  # the balance sheet starts on page 3, the cash flow on page 4
+    out = run([report], tmp_path, labels=labels)
+    assert not [q for q in out.quarantine if q.check_failed == "statement_unproven"]
+    assert one(out, "minorities_bs", 2024).value == 30 * M
+
+
 def test_a_row_cited_above_the_page_where_its_statement_starts_is_refused(tmp_path):
     # a balance sheet row cited on the income statement's page, which comes first
     report = build(tmp_path, 2024)

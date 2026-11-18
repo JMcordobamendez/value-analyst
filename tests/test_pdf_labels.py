@@ -549,6 +549,14 @@ CONTINUING = [
     ("Ergebnis vor aufgegebenen Geschäftsbereichen", "de"), ("Ergebnis fortgeführt", "de"),
     ("Ergebnis aus fortgefuehrten Geschaeftsbereichen", "de"),
     ("Ergebnis aus fortzufuehrenden Geschaeftsbereichen", "de"),
+    # fix round 2: any words between, the abbreviations and the other prepositions, the sold operations
+    ("Profit excluding the effect of discontinued operations", "en"),
+    ("Profit before the impact of discontinued operations", "en"),
+    ("Profit for the year before the results of discontinued operations", "en"),
+    ("Profit excl. discontinued operations", "en"), ("Profit for the year from ongoing operations", "en"),
+    ("Résultat net sans les activités abandonnées", "fr"), ("Résultat avant activités cédées", "fr"),
+    ("Résultat hors activités en cours de cession", "fr"),
+    ("Gewinn ohne aufgegebene Geschäftsbereiche", "de"), ("Beneficio sin operaciones interrumpidas", "es"),
 ]
 
 
@@ -577,7 +585,11 @@ def test_a_discontinued_or_a_continuing_label_of_another_line_loads(chart):
             ("Profit before tax from continuing operations", "en", "pretax_profit"),
             ("Résultat des activités abandonnées", "fr", "discontinued_ops"),
             ("Resultado de operaciones interrumpidas", "es", "discontinued_ops"),
-            ("Ergebnis aus aufgegebenen Geschäftsbereichen", "de", "discontinued_ops")):
+            ("Ergebnis aus aufgegebenen Geschäftsbereichen", "de", "discontinued_ops"),
+            ("Résultat net (y compris activités abandonnées)", "fr", "net_profit"),
+            ("Résultat net de l'exercice", "fr", "net_profit"),
+            ("Beneficio del ejercicio procedente de operaciones interrumpidas", "es", "discontinued_ops"),
+            ("Résultat des activités cédées", "fr", "discontinued_ops")):
         assert LabelTable.load(chart, text=entry(label, language, line)).entries[0].line == line
 
 

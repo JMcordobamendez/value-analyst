@@ -259,6 +259,13 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             refuse(exc.code, str(exc))
             continue
         seen.add(cid)
+
+        def unread(cand=cand, cid=cid) -> None:
+            """A row of no known statement: none of its period derives a line without it."""
+            not_mapped.extend({"report_id": rep.rid, "cid": cid, "label": cand.label, "refused": True,
+                               "period": _row_period(header, replace(cand, statement=statement))}
+                              for statement in STATEMENT_OF)
+
         if (rep.rid, cid) in refused:  # a check of the caller (the page of its statement): never read
             check, why = refused[(rep.rid, cid)]
             refuse(check, why)
@@ -270,10 +277,7 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         pages = checks.statement_pages(header, cand)
         if not pages.ok and checks.consolidated(rep.pdf, header, cand).ok:
             refuse("outside_statement", _why(pages))
-            # it may be a row of any statement: none of its period derives a line without it
-            not_mapped.extend({"report_id": rep.rid, "cid": cid, "label": cand.label, "refused": True,
-                               "period": _row_period(header, replace(cand, statement=statement))}
-                              for statement in STATEMENT_OF)
+            unread(cand)
             continue
         current = cand.column == "current"
         end = header.period_end if current else header.comparative_end
@@ -284,6 +288,15 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
             refuse(exc.code, str(exc))
             not_mapped.append({"report_id": rep.rid, "cid": cid, "label": cand.label,
                                "period": _row_period(header, cand), "conflict": True})
+            continue
+        # a label whose line depends on the statement is read only where the page proves that statement
+        if (mapped is not None
+                and labels.by_statement(cand.label, language=header.language, company_id=company.company_id,
+                                        period_end=end, overrides=overrides)
+                and not (proof := checks.statement_proven(header, cand)).ok
+                and checks.consolidated(rep.pdf, header, cand).ok):
+            refuse("statement_unproven", _why(proof))
+            unread(cand)
             continue
         why = None
         if mapped is None:

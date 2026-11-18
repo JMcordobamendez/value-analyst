@@ -391,3 +391,23 @@ What makes a wrong mapping refuse, rather than pass, is three rules of `labels.p
   to any statement, so it counts as unread in all three for that year (`not_read_in_pdf`,
   `component_unmapped`). The format declares no end page, so this check cannot separate two statements that
   start on one page, or a page that follows the last statement.
+- **The statement proven (fix round 2).** Where that limit decides a line, it is closed. A label is
+  statement-scoped when the override, company or generic tiers resolve it to different lines or signs on two
+  statements (a missing mapping counts as one of them). For such a label the page must prove the statement
+  the row names (`checks.statement_proven`), or the row is refused before any line as `statement_unproven`.
+  The page proves it only when it is the page where that statement alone starts and a later statement starts
+  after it. That rules out four cases:
+  - a spread, where two statements start on the page;
+  - a later page of the span, where an undeclared statement of changes in equity or undeclared notes may
+    sit;
+  - a statement with nothing after it, whose span runs open to the end.
+
+  The ruling asked for a page "in exactly one span, closed on both sides". A continuation page is closed
+  below only by another page's start, so an undeclared statement can begin between the two. It is therefore
+  not taken as proof. The cost is that a statement-scoped label on the second page of a two-page statement
+  is a gap. A label with one mapping is read as before: a line of another statement is refused anyway. It is
+  not `label_ambiguous`, which says the label is printed twice on its page with different figures and is
+  always a gap. This one is about the statement, and declaring the notes start can fix it.
+- **Parked: a declared end page.** A `last_pdf_page` per statement in the candidates file would let a
+  continuation page prove its statement, and would close the last statement before the notes. It is a
+  change of format (`valor-pdf-candidates/2`), so it waits for its own task.
