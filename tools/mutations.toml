@@ -22267,3 +22267,23 @@ new = '''    for g in uncovered:
             pass'''
 tests = ["tests/test_pdf_assemble.py"]
 note = "I-1: an uncovered group check 3 passes is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/overrides.py"
+old = '''    key = key.strip()
+    if not key:'''
+new = '''    if sign is None and concept_sign and key_kind_of(key) != "concept":
+        sign = 1
+    key = key.strip()
+    if not key:'''
+tests = ["tests/test_pdf_cli.py"]
+note = "M-1: the default sign is decided on the raw key, so a concept key with a stray space takes 1"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/overrides.py"
+old = '''        sign = concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1'''
+new = '''        sign = 1'''
+tests = ["tests/test_pdf_cli.py"]
+note = "M-1: a concept override without --sign takes 1, not the mapping's default sign"

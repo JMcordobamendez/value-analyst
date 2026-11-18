@@ -61,7 +61,6 @@ from valor.overrides import (
     Override,
     OverrideError,
     add_override,
-    key_kind_of,
     override_effects,
     overrides_for,
     remove_override,
@@ -794,16 +793,12 @@ def cmd_override(ctx: Context, args: argparse.Namespace) -> None:
                        '--from <date> --to <date> --reason "<text>" [--semantic] [--sign 1|-1]; '
                        "or: valor override remove <id>")
     company = _resolve_stored(ctx, rest[0])
-    # a printed label is read as printed, its brackets already its sign, so its default is 1; the
-    # mapping's default sign turns a concept's XBRL value into the chart's (final review, finding 3).
-    # default_sign raises KeyError for a line outside the chart: add_override says it properly
-    concept = key_kind_of(rest[1]) == "concept"
-    sign = args.sign if args.sign is not None else (
-        ctx.mapping_for(company).default_sign(rest[2]) if concept and rest[2] in ctx.chart.ids() else 1)
+    # without --sign, add_override takes a concept's sign from the mapping and gives a label 1
     created = add_override(ctx.store, ctx.chart, company_id=company.company_id, key=rest[1],
                            line_item=rest[2], from_period=args.from_period,
                            to_period=args.to_period, reason=args.reason, semantic=args.semantic,
-                           sign=sign)
+                           sign=args.sign,
+                           concept_sign=lambda line: ctx.mapping_for(company).default_sign(line))
     ref = company.ticker or company.company_id
     refetch = _refetch_command(ctx, company) or f"valor fetch {ref}"
     if created.key_kind == "label":

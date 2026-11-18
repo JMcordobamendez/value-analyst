@@ -705,6 +705,21 @@ def test_a_label_override_without_sign_takes_the_printed_sign_never_the_xbrl_def
     assert code == 0 and explicit["sign"] == -1, explicit
 
 
+def test_a_concept_key_with_stray_spaces_takes_the_concept_default_sign(capsys, tmp_path):
+    """Final re-review, M-1: the key is stored stripped, as a concept, so its default sign is decided on
+    the stripped key: a trailing space from a copy and paste must not give a concept the label's 1."""
+    imported(capsys, tmp_path, 2024, company={"standard": "us-gaap"})
+    code, clean = run(capsys, tmp_path, "override", COMPANY,
+                      "us-gaap:PaymentsForProceedsFromOtherInvestingActivities", "other_investing",
+                      *SIGN_RANGE)
+    assert code == 0 and (clean["key_kind"], clean["sign"]) == ("concept", -1), clean
+    code, spaced = run(capsys, tmp_path, "override", COMPANY, " us-gaap:OtherPaymentsToAcquireBusinesses ",
+                       "other_investing", *SIGN_RANGE)
+    assert code == 0, spaced
+    assert (spaced["key_kind"], spaced["key"], spaced["sign"]) == (
+        "concept", "us-gaap:OtherPaymentsToAcquireBusinesses", -1), spaced
+
+
 # ---- final review, A5: the pages a header or a candidate cites are pages of the PDF ----------------
 
 

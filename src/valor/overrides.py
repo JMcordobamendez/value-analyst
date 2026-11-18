@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -60,15 +60,20 @@ def key_kind_of(key: str) -> str:
 
 def add_override(
     store: Store, chart: Chart, *, company_id: str, key: str, line_item: str,
-    from_period: str, to_period: str, reason: str, semantic: bool = False, sign: int = 1,
-    now: datetime | None = None,
+    from_period: str, to_period: str, reason: str, semantic: bool = False, sign: int | None = None,
+    concept_sign: Callable[[str], int] | None = None, now: datetime | None = None,
 ) -> Override:
-    """Store a new override. It applies from the next ``fetch`` of the company."""
+    """Store a new override. It applies from the next ``fetch`` of the company. Without ``sign``, a
+    concept takes ``concept_sign(line_item)`` (the mapping's default sign, which turns its XBRL value
+    into the chart's) and a printed label 1, read as printed, its brackets already its sign (final
+    review, finding 3); decided on the stripped key, the one stored (final re-review, M-1)."""
     key = key.strip()
     if not key:
         raise OverrideError("a key (the concept or printed label) is required")
     if line_item not in chart.ids():
         raise OverrideError(f"unknown chart line: {line_item}")
+    if sign is None:
+        sign = concept_sign(line_item) if concept_sign and key_kind_of(key) == "concept" else 1
     try:
         start, end = date.fromisoformat(from_period), date.fromisoformat(to_period)
     except ValueError as exc:
