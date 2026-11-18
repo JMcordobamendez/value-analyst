@@ -22353,3 +22353,20 @@ old = '''            elif unproven is not None:'''
 new = '''            elif False:'''
 tests = ["tests/test_pdf_seeded.py"]
 note = "one-year shift: the importer quarantines no candidate of a report whose period_end is unproven"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''            for row in text.rows(pdf, page):  # within a row: a stacked heading joined reads across rows
+                found |= printed_dates(row.text)  # (final re-check, m-1)'''
+new = '''            found |= printed_dates(" ".join(row.text for row in text.rows(pdf, page)))'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "m-1: a page's rows are joined, so a stacked heading oldest first proves a header a year early"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= YEAR_GAP_DAYS)'''
+new = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= 0)'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "m-2: a leap-year January close shifted a year early (366 days to the next) is taken"

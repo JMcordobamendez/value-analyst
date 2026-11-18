@@ -842,7 +842,10 @@ pages of `report.statements`); otherwise every candidate of that report goes to 
 `check_failed = "date_unproven"` (`importer._refused`, after the page check). A balance sheet prints both its
 closes («31/01/2019 31/01/2018»), so a header a year early finds its own period_end there as the
 comparative's: a statement page that prints a close a year after period_end (365 days, give or take
-`YEAR_GAP_DAYS`) refuses the report too. Other months are unchanged. It is a refusal, never a pass: a right
+`YEAR_GAP_DAYS`, which a leap year's January close needs: 31 January 2024 to 2025 is 366 days) refuses the
+report too. Dates are read within each row, never across rows: «At 31 January» printed over «2018 2019» is no
+full date, where the rows joined read the comparative's close alone (final re-check, m-1 and m-2). Other
+months are unchanged. It is a refusal, never a pass: a right
 report whose statement pages print no full date of its close is refused, and the reader says why.
 
 Measured before writing it, on the three golden worlds: of Inditex's 727 candidates (four reports, closes on

@@ -1029,3 +1029,48 @@ def test_a_december_close_needs_no_full_date(capsys, tmp_path):
     out = pdf_import(capsys, tmp_path, acme(tmp_path, 2024))  # the pages print the years alone
     assert "date_unproven" not in {q["check"] for q in out["quarantine"]}
     assert _stored(tmp_path)
+
+
+def test_a_stacked_heading_is_read_row_by_row_never_across_rows(tmp_path, monkeypatch):
+    """Final re-check, m-1: «At 31 January» printed over the years, oldest first («2018 2019»), joined into
+    one string read as the comparative's close alone, so a header a year early found its own period_end
+    and passed. Dates are read within each row: such a heading prints no full date, and both headers are
+    refused (a refusal, never a pass)."""
+    import dataclasses
+    from datetime import date
+
+    from valor.pdf import candidates as pdf_candidates
+    from valor.pdf import checks
+    from valor.pdf.text import Row, Word
+
+    def rows_of(*lines):
+        return [Row(20.0 * n, 20.0 * n + 9, tuple(Word(w, 10.0 * i, 10.0 * i + 9, 20.0 * n, 20.0 * n + 9)
+                                                  for i, w in enumerate(line.split())))
+                for n, line in enumerate(lines)]
+
+    header = pdf_candidates.load(acme(tmp_path, 2018, **JANUARY)).report
+
+    def unproven(end, lines):
+        monkeypatch.setattr(checks.text, "rows", lambda pdf, page: rows_of(*lines))
+        return checks.date_unproven(tmp_path / "x.pdf", dataclasses.replace(header, period_end=end))
+
+    right, early = date(2019, 1, 31), date(2018, 1, 31)
+    for years in ("2018 2019", "2019 2018"):
+        stacked = ["Consolidated balance sheet At 31 January At 31 January", years]
+        assert unproven(early, stacked) is not None, years
+        assert unproven(right, stacked) is not None, years  # no row prints a full date
+    flat = ["Consolidated balance sheet 31 January 2019 31 January 2018"]
+    assert unproven(right, flat) is None and unproven(early, flat) is not None
+
+
+def test_a_leap_year_close_shifted_a_year_early_is_still_refused(capsys, tmp_path):
+    """Final re-check, m-2: a January close of a leap year is 366 days from the next (31 January 2024 to 31
+    January 2025 spans 29 February), so the «close a year later» rule needs its YEAR_GAP_DAYS tolerance."""
+    early = dict(fiscal_year=2023, period_start="2023-02-01", period_end="2024-01-31",
+                 comparative={"period_start": "2022-02-01", "period_end": "2023-01-31"})
+    both = _dated("31 January 2025 and 31 January 2024")
+    out = pdf_import(capsys, tmp_path, acme(tmp_path, 2024, titles=both, edit=lambda c: _shifted(c, -1),
+                                            **early))
+    assert out["quarantine"] and {q["check"] for q in out["quarantine"]} == {"date_unproven"}
+    assert "2025-01-31" in out["quarantine"][0]["why"]
+    assert _stored(tmp_path) == []

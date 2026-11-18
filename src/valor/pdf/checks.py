@@ -227,7 +227,8 @@ def date_unproven(pdf: Path, header: ReportHeader) -> str | None:
     found: set[date] = set()
     for page in pages:
         try:
-            found |= printed_dates(" ".join(row.text for row in text.rows(pdf, page)))
+            for row in text.rows(pdf, page):  # within a row: a stacked heading joined reads across rows
+                found |= printed_dates(row.text)  # (final re-check, m-1)
         except text.TextError:
             continue  # the page check refuses an unreadable statement page on its own
     later = sorted(d for d in found if abs((d - end).days - 365) <= YEAR_GAP_DAYS)
