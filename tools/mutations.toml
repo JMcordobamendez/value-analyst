@@ -22041,3 +22041,59 @@ old = '''    concept = key_kind_of(rest[1]) == "concept"'''
 new = '''    concept = True'''
 tests = ["tests/test_pdf_cli.py"]
 note = "finding 3: a label override without --sign takes the XBRL default sign of its line (-1 for other_investing in us-gaap)"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''                    tainted.setdefault((r.report.rid, verdict.why, getattr(r.candidate, verdict.why)),'''
+new = '''                    tainted.setdefault((r.report.rid, verdict.why, "none"),'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "finding 2 (a): a check 4 jump fails its pair only; the net profit of a report read in thousands, outside the band, is stored"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/assemble.py"
+old = '''            read.fail("unit_disagrees", why)'''
+new = '''            pass'''
+tests = ["tests/test_pdf_seeded.py"]
+note = "finding 2 (b): a report declared in thousands under pages that print «(EUR million)» is stored alone as pdf_single"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if len(currencies) == 1 and isos[0] is not None and currency not in isos[0]:'''
+new = '''    if len(currencies) == 1 and isos[0] is not None and currency not in isos[0] and False:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): a candidate declared USD on a page that prints EUR passes"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if scale != printed_scale:'''
+new = '''    if scale != printed_scale and scale != "units":'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): a money figure declared in units on a page that prints millions passes"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''    if line_unit == "shares":'''
+new = '''    if line_unit != "currency":'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): a per-share figure is not held to the currency the page prints"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''        for row in rows[:min(h, HEADING_ROWS)]:'''
+new = '''        for row in rows[:0]:'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): the unit in the title of the page («(EUR million)») is never read"
+
+[[mutation]]
+task = "p6-final"
+file = "src/valor/pdf/checks.py"
+old = '''UNIT_FILLERS = {"amounts", "amount", "figures", "expressed", "stated", "all", "are", "presented"}'''
+new = '''UNIT_FILLERS: set[str] = set()'''
+tests = ["tests/test_pdf_check0.py"]
+note = "finding 2 (b): «(Amounts in millions of euros)», Inditex's heading, is no unit phrase"

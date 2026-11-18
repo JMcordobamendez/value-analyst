@@ -41,6 +41,7 @@ SKIP = {"Share capital", "Retained earnings", "Cash at beginning of the year"}  
 # the trap PDFs print «Costs», «Net result» and «Dividends»: (line, sign) as the label table would say
 TRAP_LINES = {"Costs": ("cost_of_sales", -1), "Net result": ("net_profit", 1), "Dividends": ("dps", 1)}
 TITLES = {**ACME_TITLES, "notes": "Notes to the consolidated financial statements (EUR million)"}
+PLAIN_TITLES = {k: v.replace(" (EUR million)", "") for k, v in TITLES.items()}  # pages that print no unit
 COVER = Page("Acme Holdings annual report", (), years=None, note="Annual report and accounts.")
 PDF_STATES = ("pdf_checked", "pdf_checked_partial", "pdf_single")  # a refused figure is none of these
 
@@ -80,16 +81,16 @@ def write(tmp_path, name, pages, statements, candidates, *, year, fmt=EN, compan
 
 
 def acme(tmp_path, year, *, lines=None, name=None, fmt=EN, edit=None, extra_pages=(), company=None,
-         scanned=(), **header):
+         scanned=(), titles=None, **header):
     """Acme's report of ``year``: a cover, then each statement of ``lines`` on a page of its own, printed
     1, 2... (an image with no text layer for a statement in ``scanned``) and read cell by cell; ``edit``
-    may change the list of candidate bodies before it is written."""
+    may change the list of candidate bodies before it is written; ``titles`` replace ``TITLES``."""
     lines = lines or acme_statements(year)
     order = [name for name in ("income", "balance", "cash_flow", "notes") if name in lines]
     pages, where = [COVER], {}
     for n, statement in enumerate(order, start=1):
         rows = tuple((ln.label, ln.current, ln.comparative) for ln in lines[statement])
-        pages.append(Page(TITLES[statement], rows, footer=str(n), years=(year, year - 1),
+        pages.append(Page((titles or TITLES)[statement], rows, footer=str(n), years=(year, year - 1),
                           text_layer=statement not in scanned))
         where[statement] = {"printed_page": n, "pdf_page": n + 1}
     candidates = []
@@ -274,25 +275,39 @@ def test_an_esef_overlap_mismatch_leaves_the_pdf_years_unverified(capsys, tmp_pa
 
 
 def test_thousands_for_millions_is_caught_by_the_identity_and_by_check_4(capsys, tmp_path):
-    """One line read in thousands breaks its table (check 1); a whole report read in thousands still adds
-    up, and only the jump to the next report's years gives it away (check 4)."""
+    """A figure read in thousands where the page prints «(EUR million)» is refused by the unit the page
+    prints. Where the page prints none, one line read in thousands breaks its table (check 1); a whole
+    report read in thousands still adds up, and only the jump to the next report's years gives it away
+    (check 4)."""
     def in_thousands(label=None):
         def edit(candidates):
             return [{**c, "scale": "thousands"} if label in (None, c["label"]) and (
                 label is None or c["column"] == "current") else c for c in candidates]
         return edit
 
-    one = tmp_path / "one"  # the revenue of 2024 read as thousands, the rest as millions
-    out = pdf_import(capsys, one, acme(one, 2024, edit=in_thousands("Revenue")))
+    plain = PLAIN_TITLES
+    titled = tmp_path / "titled"  # the revenue of 2024 read as thousands, the rest as millions
+    out = pdf_import(capsys, titled, acme(titled, 2024, edit=in_thousands("Revenue")))
+    assert ("revenue", "unit_disagrees") in {(q["line_item"], q["check"]) for q in out["quarantine"]}
+    one = tmp_path / "one"
+    out = pdf_import(capsys, one, acme(one, 2024, edit=in_thousands("Revenue"), titles=plain))
     assert {(q["line_item"], q["check"]) for q in out["quarantine"]} == {
         (line, "identity") for line in ("revenue", "cost_of_sales", "sga", "ebit")}
     revenue = accounts(capsys, one)["revenue"]
     assert refused(revenue["2024"]) and revenue["2024"]["reason"] == "pdf_check_failed:identity"
 
-    whole = tmp_path / "whole"  # all of report 2023 read as thousands: each of its tables adds up
-    alone = pdf_import(capsys, whole, acme(whole, 2023, edit=in_thousands()))
+    # all of report 2023 read as thousands: each of its tables adds up, but its pages print «(EUR million)»
+    # in the title, so each figure is refused at once (final review, finding 2 (b)), even alone
+    printed = tmp_path / "printed"
+    alone = pdf_import(capsys, printed, acme(printed, 2023, edit=in_thousands()))
+    assert alone["quarantine"] and {q["check"] for q in alone["quarantine"]} == {"unit_disagrees"}
+    assert all("millions" in q["why"] and "thousands" in q["why"] for q in alone["quarantine"])
+    # where the pages print no unit (decision 0011, «Known limits»), the report alone passes, and only the
+    # jump to the next report's years gives it away (check 4)
+    whole = tmp_path / "whole"
+    alone = pdf_import(capsys, whole, acme(whole, 2023, edit=in_thousands(), titles=plain))
     assert alone["quarantine"] == []
-    later = pdf_import(capsys, whole, acme(whole, 2024), ref=COMPANY)
+    later = pdf_import(capsys, whole, acme(whole, 2024, titles=plain), ref=COMPANY)
     scale = [q for q in later["quarantine"] if q["check"] == "scale"]
     assert {q["line_item"] for q in scale} >= {"revenue", "total_assets", "cfo"}
     assert not [q for q in later["quarantine"] if q["check"] == "identity"]
@@ -303,6 +318,39 @@ def test_thousands_for_millions_is_caught_by_the_identity_and_by_check_4(capsys,
     twin = tmp_path / "twin"
     pdf_import(capsys, twin, acme(twin, 2023))
     assert pdf_import(capsys, twin, acme(twin, 2024), ref=COMPANY)["quarantine"] == []
+
+
+def test_a_scale_jump_taints_every_figure_of_the_report_declared_in_that_scale(capsys, tmp_path):
+    """Final review, finding 2 (a): report 2024 read in thousands. Most of its lines jump by 10^-3 against
+    2023 and fail check 4; the net profit, which grew from 165 to 300, jumps by 1.8 x 10^-3, outside the
+    band, and would pass. A scale failure says the declaration is wrong, not only the line: every reading
+    of that report under the same declared scale goes with it."""
+    pdf_import(capsys, tmp_path, acme(tmp_path, 2023, titles=PLAIN_TITLES))
+    lines = tweak(acme_statements(2024), "Net profit", current=300)
+    def in_thousands(cands):
+        return [{**c, "scale": "thousands"} for c in cands]
+    report = acme(tmp_path, 2024, lines=lines, titles=PLAIN_TITLES, edit=in_thousands)
+    later = pdf_import(capsys, tmp_path, report, ref=COMPANY)
+    profit = [q for q in later["quarantine"] if q["line_item"] == "net_profit"]
+    assert {q["check"] for q in profit} == {"scale"}
+    assert [q for q in profit if "declared in thousands" in q["why"]], profit  # the 2024 one, tainted
+    assert refused(accounts(capsys, tmp_path)["net_profit"]["2024"])
+    assert [f for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF)
+            if f.fiscal_year == 2024 and f.value is not None] == []
+
+
+def test_a_currency_jump_taints_every_figure_of_the_report_declared_in_that_currency(capsys, tmp_path):
+    """Report 2024 declared in dollars: the inventories, which neither 2023 report prints, have no year to
+    jump from, and go with the rest of the report's dollar figures."""
+    def no_inventories(cands, columns=("current", "comparative")):
+        return [c for c in cands if not (c["label"] == "Inventories" and c["column"] in columns)]
+    pdf_import(capsys, tmp_path, acme(tmp_path, 2023, edit=no_inventories, titles=PLAIN_TITLES))
+    later = pdf_import(capsys, tmp_path, acme(tmp_path, 2024, titles=PLAIN_TITLES, edit=lambda cands: [
+        {**c, "currency": "USD"} for c in no_inventories(cands, ("comparative",))]), ref=COMPANY)
+    rows = [q for q in later["quarantine"] if q["line_item"] == "inventories"]
+    assert [(q["check"], "declared in USD" in q["why"]) for q in rows] == [("currency", True)], rows
+    assert [f for f in store_of(tmp_path).facts(COMPANY, source=Source.PDF)
+            if f.document == later["report"]["report_id"] and f.value is not None] == []
 
 
 def _swapped(*columns):

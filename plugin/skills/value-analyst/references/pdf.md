@@ -191,6 +191,10 @@ each:
   it a gap. A candidate whose own page is a scan (a continuation page, say) comes here with `no_text_layer` in
   its `why`: the engine cannot check it, so leave it a gap and say «no lo sé». If the declared page of a whole
   statement is the scan, it is quarantined as `page` instead (see that item).
+- `unit_disagrees`: the page prints in what its figures are («(EUR million)» in the title, «In millions of
+  CHF» over the years, «$ million» over the columns), and the `scale` or the `currency` of the candidate is
+  not that: look at the heading of the page in the PNG and declare the unit it prints. A page that prints no
+  unit the engine reads (another language, or a phrase with other words in it) is not checked this way.
 - `duplicate_disagrees`: the report prints one line twice with two values (the profit in the income statement
   and the cash flow): look at both in the PNG; one is wrong, or the two labels are not the same quantity.
 - `sign`: the figure has the opposite sign to what the chart stores; check the brackets in the PNG, or the sign
@@ -201,7 +205,9 @@ each:
 - `table_shape`: a table without a total, or with two, cannot be added up: give it exactly one `total` row and
   its `part` rows, or leave those rows out of any table.
 - `scale`: a figure jumps by a power of ten against the neighbouring year: check the scale in the heading of
-  the page; if the report really changed it, `report.scale_note_page` names the page that says so.
+  the page; if the report really changed it, `report.scale_note_page` names the page that says so. A jump says
+  the declared scale is wrong, not the line alone: every figure of the report declared in that scale goes to
+  the quarantine with it, and the same for `currency`.
 - `currency`: the currency differs from the neighbouring year: check `currency`; if the report changed it,
   `report.currency_change_page` names the page; never convert.
 - `comparative`: the figure differs from the same year in the next report: re-read both in the PNG; it is a

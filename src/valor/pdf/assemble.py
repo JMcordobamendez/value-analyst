@@ -80,8 +80,8 @@ NOTE_LINES = {
     "lease_noncurrent": "non-current lease liabilities are given in the note on leases",
 }
 # the order in which the failures of the readings of one figure name it
-PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "duplicate_disagrees", "sign", "identity",
-              "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check")
+PRECEDENCE = ("printed", "not_consolidated", "text_lookup", "unit_disagrees", "duplicate_disagrees", "sign",
+              "identity", "table_shape", "scale", "currency", "comparative", "esef_overlap", "no_check")
 # the statement of each line derive() can fill (a derived figure is refused when that statement of
 # the period holds a row with no line)
 CHART_STATEMENT = {"st_debt": "bs", "total_liabilities": "bs", "net_profit": "is", "gross_profit": "is"}
@@ -342,6 +342,12 @@ def _read_report(rep: _Report, bodies, company: Company, labels: LabelTable, cha
         verdict = checks.text_lookup(rep.pdf, header, cand)
         if not verdict.ok:
             read.fail("text_lookup", _why(verdict))
+            continue
+        # where the page prints the unit of the figures, the declared one must be it (final review, 2 b)
+        why = checks.unit_disagreement(checks.printed_units(rep.pdf, header, cand),
+                                       chart.line(mapped.line).unit, cand.currency, cand.scale)
+        if why is not None:
+            read.fail("unit_disagrees", why)
     same: dict[tuple, list[_Read]] = {}
     for r in own:
         if r.failed is None:
@@ -578,13 +584,23 @@ def assemble(company: Company, reports: Sequence[tuple[PdfReport, Sequence[tuple
                 if tuple(k) in by_key:
                     by_key[tuple(k)].fail("comparative", _readings_why(verdict))
     fourth = checks.continuity([r.stored for r in live], all_headers)
+    tainted: dict[tuple[str, str, str], str] = {}  # (report, scale | currency, declared) -> the jump
     for verdict in fourth.values():
         if not verdict.ok:
             for k in verdict.detail.get("readings", []):
                 if tuple(k) in by_key:
-                    by_key[tuple(k)].fail(verdict.why, f"the {verdict.why} jumps between "
-                                                       f"{verdict.detail.get('earlier')} and "
-                                                       f"{verdict.detail.get('later')}")
+                    r = by_key[tuple(k)]
+                    jump = (f"the {verdict.why} jumps between {verdict.detail.get('earlier')} and "
+                            f"{verdict.detail.get('later')}")
+                    r.fail(verdict.why, jump)
+                    tainted.setdefault((r.report.rid, verdict.why, getattr(r.candidate, verdict.why)),
+                                       f"{jump} ({r.line})")
+    for r in live:  # a jump says the declaration is wrong, not the line: the report's readings under it go
+        for why in ("scale", "currency"):
+            declared = getattr(r.candidate, why)
+            jump = tainted.get((r.report.rid, why, declared))
+            if jump is not None:
+                r.fail(why, f"another figure of the report declared in {declared} failed check 4: {jump}")
 
     _fx_failed(reads)
 

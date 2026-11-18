@@ -349,9 +349,9 @@ so a second table whose only headers are plain is read under the years above. Th
   that refuses it, «every crossed figure row prints under each heading», costs 87 verdicts on the nine
   files, among them Diageo 2026 Operating profit, so it is not taken.
 
-Only the units in the band are compared: those of the rows crossed and of the unit rows right above the
-year heading. A unit printed in the label column («In millions of CHF») is not read, so a second table in
-«EUR m» under such a statement passes. One row of text cannot tell these shapes from a unit row or a data
+Only the units in the band are compared with one another: those of the rows crossed and of the unit rows
+right above the year heading. A unit printed in the label column («In millions of CHF») is not compared
+with them, so a second table in «EUR m» under such a statement passes check 0. One row of text cannot tell these shapes from a unit row or a data
 row of the statement: a centred «(in millions of euros)» is the statement's own unit line. Telling them
 apart needs the table's ruling, a gap in the rows, or the label column, which is beyond check 0's text
 lookup. «EUR | USD | EUR | USD» and a unit over one column only are not in this limit.
@@ -646,6 +646,27 @@ Left out of the reader's rows:
 The signs are the engine's: an outflow negative, a cost positive (the reader's bracketed `dep_rou` of Nestlé and
 Diageo is written positive). The reader's UNSURE rows stay `pending Josemi` (Inditex and Diageo `dep_ppe`,
 Nestlé `capex_ppe`).
+
+**The unit the page prints (final review, finding 2).** Where the page prints in what its figures are, the
+candidate's declared `scale` and `currency` must be that, or the reading is refused as `unit_disagrees`
+(`checks.printed_units`, `unit_disagreement`). The unit is taken from the nearest place that prints one:
+the unit words of the figures band between the row and its year heading or right over it (Diageo's «$
+million»), the year heading row itself (Inditex's «(Amounts in millions of euros) (Notes) 2018 2017»), a unit
+row right above it (Nestlé's «In millions of CHF»), then the heading of the page (a title «... (EUR
+million)»). A phrase counts only when every word of it is a unit word, a connective or a filler («amounts»,
+«figures», «expressed»): «in millions of CHF, except per share data» is no unit. Only English words are read.
+A per-share line is held to the currency alone and a count of shares to nothing; «$» is any dollar. On the
+nine golden files and the yield candidates, 1,307 of the 1,344 readings that pass check 0 have a unit the
+engine reads (the 37 others are Inditex notes pages that print none), and none is refused: every declared
+unit agrees with the page. And a scale or currency failure of check 4 says the declaration is wrong, not
+the line alone: every reading of that report under the same declared scale (or currency) goes to the
+quarantine with it, so a line whose jump falls outside the band (165 to 465 in thousands for millions) is
+not stored either.
+
+**Known limit (the unit).** A lone report declared in the wrong scale or currency on pages that print no unit
+the engine reads (another language, a unit phrase with other words in it, a page with no unit at all) still
+passes as `pdf_single`: the tables add up and no later report gives check 4 a year to compare. It shows in
+the Ficha as `pdf_single`, one report only, and the next report's check 4 catches it.
 
 ## Measured (Task 18b)
 
