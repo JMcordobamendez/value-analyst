@@ -82,3 +82,31 @@ def test_a_path_with_spaces_and_accents_opens_read_only(tmp_path):
     s = Store(path, read_only=True)
     assert s.company("ACM") is not None
     s.close()
+
+
+def test_each_lock_holds_without_the_other(tmp_path):
+    s = Store(_written(tmp_path / "valor.sqlite"), read_only=True)
+    assert s.conn.execute("PRAGMA query_only").fetchone()[0] == 1  # the pragma lock is on
+    s.conn.execute("PRAGMA query_only = OFF")  # with it off, mode=ro alone still refuses
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        s.conn.execute("DELETE FROM company")
+    s.close()
+
+
+def test_a_path_with_uri_metacharacters_opens_the_right_file(tmp_path):
+    folder = tmp_path / "datos #1 100% ?x"
+    folder.mkdir()
+    s = Store(_written(folder / "valor.sqlite"), read_only=True)
+    assert s.company("ACM").name == "Acme"
+    s.close()
+
+
+def test_a_read_only_store_refuses_a_transaction_and_a_raw_delete(tmp_path):
+    s = Store(_written(tmp_path / "valor.sqlite"), read_only=True)
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        with s.atomic():
+            pass
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        s.conn.execute("DELETE FROM company")
+    s.close()
+    assert [c.company_id for c in Store(tmp_path / "valor.sqlite").companies()] == ["lei:TEST"]

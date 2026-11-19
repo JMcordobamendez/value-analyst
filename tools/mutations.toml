@@ -22387,3 +22387,28 @@ old = '''    conn = sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=Tr
 new = '''    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT)'''
 tests = ["tests/test_store_readonly.py"]
 note = "the read-only store is opened with write access"
+
+[[mutation]]
+task = "p7-1"
+file = "src/valor/store.py"
+old = '''    conn.execute("PRAGMA query_only = ON")
+'''
+new = ''''''
+tests = ["tests/test_store_readonly.py"]
+note = "the read-only store drops the query_only lock and keeps only mode=ro"
+
+[[mutation]]
+task = "p7-1"
+file = "src/valor/store.py"
+old = '''    conn = sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT)'''
+new = '''    conn = sqlite3.connect(f"{file.resolve().as_uri()}", uri=True, timeout=BUSY_TIMEOUT)'''
+tests = ["tests/test_store_readonly.py"]
+note = "the read-only store drops the mode=ro lock and keeps only query_only"
+
+[[mutation]]
+task = "p7-1"
+file = "src/valor/store.py"
+old = '''f"{file.resolve().as_uri()}?mode=ro"'''
+new = '''f"file:{path}?mode=ro"'''
+tests = ["tests/test_store_readonly.py"]
+note = "the path goes into the URI raw, so a # or % in a folder name opens another file"
