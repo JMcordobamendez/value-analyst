@@ -22370,3 +22370,20 @@ old = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= YEA
 new = '''    later = sorted(d for d in found if abs((d - end).days - 365) <= 0)'''
 tests = ["tests/test_pdf_seeded.py"]
 note = "m-2: a leap-year January close shifted a year early (366 days to the next) is taken"
+
+[[mutation]]
+task = "p7-1"
+file = "src/valor/store.py"
+old = '''            self._check_version() if read_only else self._migrate()'''
+new = '''            self._migrate()'''
+tests = ["tests/test_store_readonly.py"]
+note = "the read-only store migrates an older database instead of refusing it"
+
+[[mutation]]
+task = "p7-1"
+file = "src/valor/store.py"
+old = '''    conn = sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT)
+    conn.execute("PRAGMA query_only = ON")'''
+new = '''    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT)'''
+tests = ["tests/test_store_readonly.py"]
+note = "the read-only store is opened with write access"

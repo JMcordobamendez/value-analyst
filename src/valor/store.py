@@ -266,6 +266,17 @@ class PdfReport:
 BUSY_TIMEOUT = 5.0  # seconds a writer waits for another one before giving up
 
 
+def _open_read_only(path: str) -> sqlite3.Connection:
+    """The database as it is: never created, migrated or written (``mode=ro``, and ``query_only`` too, so
+    that a platform where the URI flag is ignored still refuses a write)."""
+    file = Path(path)
+    if path == ":memory:" or not file.is_file():
+        raise StoreError(f"there is no store at {path}: fetch a company with the valor command line first")
+    conn = sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT)
+    conn.execute("PRAGMA query_only = ON")
+    return conn
+
+
 @contextmanager
 def _writing() -> Iterator[None]:
     """Turn sqlite's bare "database is locked" into a sentence the user can act on."""
@@ -293,31 +304,48 @@ class QuoteRow:
 
 
 class Store:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, *, read_only: bool = False):
         self.path = str(path)
-        if self.path != ":memory:":
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path, timeout=BUSY_TIMEOUT)
+        self.read_only = read_only
+        if read_only:
+            self.conn = _open_read_only(self.path)
+        else:
+            if self.path != ":memory:":
+                Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+            self.conn = sqlite3.connect(self.path, timeout=BUSY_TIMEOUT)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self._in_transaction = False
         self._atomic = False
         self.committed = False
         try:
-            self._migrate()
+            self._check_version() if read_only else self._migrate()
         except BaseException:
             if self.conn.in_transaction:
                 self.conn.rollback()
             self.conn.close()
             raise
 
+    def _newer(self, version: int) -> StoreError:
+        return StoreError(
+            f"{self.path} has schema version {version} but this valor only knows "
+            f"{len(MIGRATIONS)}: it was written by a newer valor; upgrade the program, do "
+            "not point an old one at that file")
+
+    def _check_version(self) -> None:
+        """A read-only store is used as it is: another schema version is an error, never a migration."""
+        version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            raise self._newer(version)
+        if version < len(MIGRATIONS):
+            raise StoreError(f"{self.path} has schema version {version} and this valor reads "
+                             f"{len(MIGRATIONS)}: run any valor command from the command line once to "
+                             "migrate it (a read-only store never migrates)")
+
     def _migrate(self) -> None:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
         if version > len(MIGRATIONS):
-            raise StoreError(
-                f"{self.path} has schema version {version} but this valor only knows "
-                f"{len(MIGRATIONS)}: it was written by a newer valor; upgrade the program, do "
-                "not point an old one at that file")
+            raise self._newer(version)
         for number in range(version, len(MIGRATIONS)):
             self.conn.executescript(
                 f"BEGIN;\n{MIGRATIONS[number]}\nPRAGMA user_version = {number + 1};\nCOMMIT;")
