@@ -51,7 +51,7 @@ start with `valor`, and anything else is refused. Read, Grep and Glob are for lo
      "questions": [{"type": "dato|cita|juicio|omision",
                     "anchor": "<the exact sentence, figure or table cell of the note>",
                     "text": "<the question>", "sources": ["<ids you stored, if any>"],
-                    "mandatory": {"kind": "override|basis_reading", "id": <the id you were given>}}]}
+                    "mandatory": {"kind": "override|basis_reading|share_count", "id": <the id you were given>}}]}
 
 `mandatory` is on each mandatory question you were given, and only on those.
 
@@ -94,9 +94,10 @@ Rules of the questions:
   checked. Name a figure by its line and period in words, or anchor the question to it.
 
 You may also be given mandatory questions: one per mapping override, basis reading or share count of the
-run (`judgements` in the run file) whose turn is yours. Ask each one, outside your ten and outside
-your two `dato`. For a mapping override: is the concept really this chart line, on the same basis, for every
+run (`judgements` in the run file) whose turn is yours. Ask each one, outside your ten and outside your
+two `dato`. For a mapping override: is the concept really this chart line, on the same basis, for every
 period it covers? For a basis reading: does the cited filing say this method of adoption, for this first
 year, in the passage quoted? For a share count: is the cited PDF this company's annual report, and are
-these the shares issued minus the treasury shares at that date, as the cited page prints them? A figure a later filing restated is no mandatory
-question, but you may ask, among your ten, whether the note cites the report that restated it and what that report says.
+these the shares issued minus the treasury shares at that date, as the cited page prints them? A figure
+a later filing restated is no mandatory question, but you may ask, among your ten, whether the note
+cites the report that restated it and what that report says.

@@ -138,7 +138,7 @@ def test_report_tables_lists_the_share_count_in_force(tmp_path):
     from run_support import APPLE
 
     from valor.model import Source
-    from valor.sharecount import add_share_count, latest_year
+    from valor.sharecount import add_share_count, latest_year, remove_share_count
     from valor.store import Store
 
     root = tmp_path / "world"
@@ -157,8 +157,11 @@ def test_report_tables_lists_the_share_count_in_force(tmp_path):
                            quotes=[f"Ordinary Shares issued {outstanding + 5_000_000:,}",
                                    "Treasury shares held 5,000,000"],
                            reason="the registrar's count", facts=facts, today=date(2026, 10, 22))
-    store.close()
     path = root / "notes" / "with.json"
     report_tables(root, "--run", str(path))
     listed = judgements_of(json.loads(path.read_text(encoding="utf-8")))["share_counts"]
-    assert [c["id"] for c in listed] == [made.id]
+    assert listed == [made.as_entry()]  # what the auditor reads: the page, the quotations, the numbers
+    remove_share_count(store, made.id)
+    store.close()
+    report_tables(root, "--run", str(path))  # a removed count is no judgement of the run any more
+    assert judgements_of(json.loads(path.read_text(encoding="utf-8")))["share_counts"] == []

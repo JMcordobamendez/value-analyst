@@ -23784,3 +23784,63 @@ old = '''                            "share_counts": [c.as_entry() for c in shar
 new = '''                            "share_counts": []}))'''
 tests = ["tests/test_run_judgements.py"]
 note = "the run does not list the share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/cli.py"
+old = '''                            "share_counts": [c.as_entry() for c in share_counts_for(
+                                ctx.store, company.company_id)]}))'''
+new = '''                            "share_counts": [c.as_entry() for c in share_counts_for(
+                                ctx.store, company.company_id, include_removed=True)]}))'''
+tests = ["tests/test_run_judgements.py"]
+note = "the run lists a removed share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/cli.py"
+old = '''"share_counts": [c.as_entry() for c in share_counts_for(
+                                ctx.store, company.company_id)]}))'''
+new = '''"share_counts": [{"id": c.id} for c in share_counts_for(
+                                ctx.store, company.company_id)]}))'''
+tests = ["tests/test_run_judgements.py"]
+note = "the run lists only the id of the share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''            _copy_count_page(count, texts, seen)'''
+new = '''            pass'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy does not hold the page of the share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''kept = {k: v for k, v in entry.items() if k != "pdf_path"}'''
+new = '''kept = dict(entry)'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy keeps the path of the PDF of the analyst"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''        raise AuditCopyError("audit_copy_source_missing", f"{label}: the cited page cannot be read "'''
+new = '''        raise AuditCopyError("audit_copy_other", f"{label}: the cited page cannot be read "'''
+tests = ["tests/test_audit_copy.py"]
+note = "a PDF that is gone is copied or fails without its code"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''    if found != entry.get("pdf_sha256"):'''
+new = '''    if False:'''
+tests = ["tests/test_audit_copy.py"]
+note = "a changed PDF is copied"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''if item["kind"] == "share_count" else ('''
+new = '''if False else ('''
+tests = ["tests/test_share_count_judgement.py"]
+note = "a share count is told to fetch again"

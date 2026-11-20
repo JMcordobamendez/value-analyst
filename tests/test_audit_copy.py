@@ -9,16 +9,21 @@ from test_citation_cli import PAGE, QUOTE
 
 from valor.cli import main
 from valor.http import seed_cache
+from valor.runfile import sha256_file
 
 SECRET = "Josemi secret@example.com"
 
 
-def checked_note(world: World, tmp_path, capsys, text):
-    """A run with one snapshot, and a note quoting it that passed check-note."""
+def checked_note(world: World, tmp_path, capsys, text, counts=()):
+    """A run with one snapshot (and the share counts given), and a note quoting it that passed check-note."""
     url = "https://example.com/r"
     data = tmp_path / "data"
     seed_cache(data / "cache", url, PAGE.encode(), "2026-10-22")
     run = world.copy_to(tmp_path / "notes")
+    if counts:
+        saved = json.loads(run.read_text(encoding="utf-8"))
+        saved["judgements"]["share_counts"] = list(counts)
+        run.write_text(json.dumps(saved), encoding="utf-8")
     environ = {"VALOR_DATA_DIR": str(data), "VALOR_OFFLINE": "1"}
     assert main(["snapshot", url, "--run", str(run), "--tier", "C"], env=environ) == 0
     ident = json.loads(capsys.readouterr().out)["id"]
@@ -216,3 +221,56 @@ def test_a_file_or_a_link_into_the_analysis_is_not_a_place_for_the_copy(aapl_wor
     code, out = copy(note, run, link / "audit", capsys)
     assert code == 1 and out.get("error") == "audit_copy_inside_analysis"
     assert not (note.parent / "audit").exists()
+
+
+def _count(pdf, ident=1):
+    return {"id": ident, "as_of": "2026-08-31", "ordinary": 10, "treasury": 1, "outstanding": 9,
+            "pdf_sha256": sha256_file(pdf), "pdf_path": str(pdf), "pdf_page": 1, "quotes": ["a b c"],
+            "reason": "r", "cross_check": {}}
+
+
+def _page(tmp_path):
+    from pdf_support import Page, make_pdf
+
+    (tmp_path / "private-analyst-folder").mkdir()
+    return make_pdf(tmp_path / "private-analyst-folder" / "annual.pdf", [Page(
+        title="Evolution of stock ownership", years=(2026, 2025),
+        rows=(("Ordinary Shares issued", "141,331,634", "147,174,692"),))])
+
+
+def test_the_copy_holds_the_text_of_the_cited_page_and_the_entry_points_at_it(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[_count(pdf)])
+    out = tmp_path / "copy"
+    code, made = copy(note, run, out, capsys)
+    assert code == 0 and "sources/share-count-1.txt" in made["files"]
+    entry = json.loads((out / run.name).read_text(encoding="utf-8"))["judgements"]["share_counts"][0]
+    assert entry["text_path"] == str(out / "sources" / "share-count-1.txt") and "pdf_path" not in entry
+    assert "Ordinary Shares issued 141,331,634" in (out / "sources" / "share-count-1.txt").read_text(
+        encoding="utf-8")
+
+
+def test_no_path_of_the_analyst_machine_is_left_in_the_copy(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[_count(pdf)])
+    out = tmp_path / "copy"
+    assert copy(note, run, out, capsys)[0] == 0
+    for path in out.rglob("*"):
+        if path.is_file():
+            assert b"private-analyst-folder" not in path.read_bytes(), path
+
+
+def test_a_share_count_whose_pdf_is_gone_is_not_copied(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[_count(pdf)])
+    pdf.unlink()
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out["error"] == "audit_copy_source_missing" and "share count 1" in out["message"]
+    assert not (tmp_path / "copy").exists()
+
+
+def test_a_share_count_whose_pdf_changed_is_not_copied(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                counts=[{**_count(pdf), "pdf_sha256": "0" * 64}])
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_source_changed"

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from valor.notecheck import check_note, note_hash
+from valor.pdf import text as pdf_text
 from valor.runfile import check_path, load_run, sha256_file, write_json
 
 MANIFEST = "MANIFEST.json"
@@ -69,12 +70,50 @@ def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str,
     return dict(entry)
 
 
+def _count_name(entry: dict[str, Any]) -> str:
+    return f"share-count-{entry.get('id')}"
+
+
+def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str]) -> None:
+    """The text of the page a share count cites, copied as a source: the auditor and the judge can only read
+    the copy, and the count stands on that page. A PDF that is gone, unreadable or no longer the one the run
+    recorded is no copy."""
+    name = _count_name(entry)
+    if name in seen:
+        raise AuditCopyError("audit_copy_bad_id", f"{name!r}: a source id appears once in the run")
+    seen.add(name)
+    pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
+    label = f"share count {entry.get('id')}"
+    try:
+        found = sha256_file(pdf)
+        text = pdf_text.page_text(pdf, page) if isinstance(page, int) else None
+    except (OSError, pdf_text.TextError) as exc:
+        raise AuditCopyError("audit_copy_source_missing", f"{label}: the cited page cannot be read "
+                             f"({getattr(exc, 'strerror', None) or exc}): the PDF is gone "
+                             "or unreadable") from exc
+    if text is None:
+        raise AuditCopyError("audit_copy_source_missing", f"{label}: the run does not say which page "
+                             "it cites")
+    if found != entry.get("pdf_sha256"):
+        raise AuditCopyError("audit_copy_source_changed", f"{label}: the PDF is not the one the run "
+                             "recorded (its hash differs)")
+    (folder / f"{name}.txt").write_text(text, encoding="utf-8")
+
+
 def _pointing_at(run: dict[str, Any], folder: Path) -> dict[str, Any]:
-    """The run with every stored text read from ``folder/sources``."""
+    """The run with every stored text read from ``folder/sources``, and every share count reading the text
+    of its page there (its ``pdf_path`` is a path of the analyst's machine and does not travel)."""
     def point(entry: dict[str, Any]) -> dict[str, Any]:
         return {**entry, "text_path": str(folder / "sources" / f"{entry['id']}.txt")}
+
+    def point_count(entry: dict[str, Any]) -> dict[str, Any]:
+        kept = {k: v for k, v in entry.items() if k != "pdf_path"}
+        return {**kept, "text_path": str(folder / "sources" / f"{_count_name(entry)}.txt")}
+    judgements = run.get("judgements") or {}
     return {**run, "documents": [point(d) for d in run.get("documents", [])],
-            "snapshots": [point(s) for s in run.get("snapshots", [])]}
+            "snapshots": [point(s) for s in run.get("snapshots", [])],
+            "judgements": {**judgements,
+                           "share_counts": [point_count(c) for c in judgements.get("share_counts", [])]}}
 
 
 def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None) -> dict[str, Any]:
@@ -111,6 +150,8 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
         seen: set[str] = set()
         for entry in [*run.get("documents", []), *run.get("snapshots", [])]:
             _copy_text(entry, texts, seen)
+        for count in (run.get("judgements") or {}).get("share_counts", []):
+            _copy_count_page(count, texts, seen)
         (work / note.name).write_bytes(note.read_bytes())
         shutil.copyfile(checked, check_path(work / run_path.name))
         if store is not None:

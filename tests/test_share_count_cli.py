@@ -68,6 +68,19 @@ def test_share_count_errors_are_the_codes_of_the_module(world, changes, code):
     assert record(env, pdf, **changes)[1]["error"] == code
 
 
+@pytest.mark.parametrize(("argv", "code"), [
+    (["--pdf", "missing.pdf"], "pdf_unreadable"),
+    (["--page", "99"], "page_out_of_range"),
+])
+def test_a_pdf_the_command_cannot_read_gives_the_code_of_the_text_layer(world, argv, code):
+    env, pdf = world
+    given = {"--pdf": str(pdf), "--page": "1"} | dict(zip(argv[::2], argv[1::2], strict=True))
+    out = run(env, "share-count", "ACM", "--pdf", given["--pdf"], "--page", given["--page"], "--ordinary",
+              "141331634", "--treasury", "3691345", "--as-of", "2026-08-31", "--quote",
+              "Ordinary Shares issued 141,331,634", "--reason", "r")[1]
+    assert out["error"] == code
+
+
 def test_a_number_with_separators_is_a_usage_error(world):
     env, pdf = world
     code, out = run(env, "share-count", "ACM", "--pdf", str(pdf), "--page", "1", "--ordinary", "141,331,634",

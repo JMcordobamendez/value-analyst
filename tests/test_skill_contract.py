@@ -422,7 +422,7 @@ def answers(aapl_world, tmp_path_factory) -> dict[str, dict]:
 def test_every_json_field_the_skill_reads_is_in_the_real_output(answers):
     # a table for people, the ECB (network), and the PDF commands, which need a PDF: test_skill_pdf runs them
     # on a made-up report (``pdf-fetch`` needs a server: test_pdf_cli_pages runs it): the source instead;
-    # ``share-count`` needs an ESEF company and a PDF page of its own: test_share_count_cli runs it
+    # ``share-count`` needs a PDF page and a count that cross-checks: test_share_count_cli runs it
     untested = {"accounts", "fx", "pdf-fetch", "pdf-locate", "pdf-rasterise", "pdf-import", "pdf-recheck",
                 "share-count"}
     for name, entry in CONTRACT["commands"].items():

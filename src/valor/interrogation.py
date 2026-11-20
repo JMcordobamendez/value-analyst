@@ -334,8 +334,9 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
                 asked[(a, "all")] += 1
                 asked[(a, q.get("type"))] += 1
         elif not isinstance(item, dict) or item.get("kind") not in MANDATORY_KINDS:
-            out.append(Problem("mandatory_unknown", where, "a mandatory question is about an override or a "
-                                                           "basis reading: {\"kind\": ..., \"id\": ...}"))
+            out.append(Problem("mandatory_unknown", where, "a mandatory question is about one of "
+                                                           + ", ".join(MANDATORY_KINDS)
+                                                           + ": {\"kind\": ..., \"id\": ...}"))
         else:
             mandatory.setdefault((item["kind"], item.get("id")), []).append(q)
             # Gone from the run: not a way round the cap, unless it ended «no lo sé» (that is why the
@@ -655,10 +656,13 @@ def check_record(record: dict[str, Any], run: dict[str, Any], note: str, audited
         listed = [i for i in judged[MANDATORY_KINDS[item["kind"]]] if i["id"] == item["id"]]
         if listed:  # in force, or removed but its figures still carry it: until fetch drops the entry
             command = REMOVE_COMMAND[item["kind"]]
+            # an override or a reading changes the figures a fetch stores; a share count only the next run
+            again = "`report-tables --run`" if item["kind"] == "share_count" else (
+                "`valor fetch` and `report-tables --run`")
             problems.append(Problem(NOT_REMOVED[item["kind"]],
                                     f"questions[{q['id']}]",
                                     f"the interrogation did not support {item['kind']} {item['id']}: run "
-                                    f"`{command} {item['id']}`, `valor fetch` and `report-tables --run` "
+                                    f"`{command} {item['id']}`, {again} "
                                     "again, then render-note, check-note and this command"))
     return finals, problems
 
