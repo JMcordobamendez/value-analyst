@@ -23314,8 +23314,8 @@ note = "(c) a run glued on its right to a digit by one character is read"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''word.x0 - last.x1 < pdf_text.JOIN_GAP_EM * row.height'''
-new = '''True'''
+old = '''apart = gap >= pdf_text.JOIN_GAP_EM * min(word.y1 - word.y0, last.y1 - last.y0)'''
+new = '''apart = False'''
 tests = ["tests/test_sharecount.py"]
 note = "(a) a wide gap between two columns does not end a run"
 
@@ -23323,8 +23323,8 @@ note = "(a) a wide gap between two columns does not end a run"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''if last is not None and word.x0'''
-new = '''if False and word.x0'''
+old = '''            if not apart:'''
+new = '''            if False:'''
 tests = ["tests/test_sharecount.py"]
 note = "(a) every word is a stretch of its own"
 
@@ -23395,7 +23395,7 @@ note = "(b) the stretches beside one in the next row are not its neighbours"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''        near.append(other[0] if step > 0 else other[-1])'''
+old = '''        near.append(layout[n + step][0] if step > 0 else layout[n + step][-1])'''
 new = '''        pass'''
 tests = ["tests/test_sharecount.py"]
 note = "(b) the next stretch in reading order is not a neighbour"
@@ -23453,3 +23453,153 @@ old = '''digits is None or str(int(digits)) != digits or '''
 new = '''digits is None or '''
 tests = ["tests/test_sharecount.py"]
 note = "a run with a leading zero is the number without it"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''min(word.y1 - word.y0, last.y1 - last.y0)'''
+new = '''row.height'''
+tests = ["tests/test_sharecount.py"]
+note = "(a') the gap is measured against the height of the row, not of its two words"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''min(word.y1 - word.y0, last.y1 - last.y0)'''
+new = '''max(word.y1 - word.y0, last.y1 - last.y0)'''
+tests = ["tests/test_sharecount.py"]
+note = "(a') the gap is measured against the taller of its two words"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if right.x0 - left.x1 < row[k].reach:'''
+new = '''if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "(b') no stretch of the same row goes on with a number"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''reach = max(row.height, 2 * min(gaps, default=0.0))'''
+new = '''reach = row.height'''
+tests = ["tests/test_sharecount.py"]
+note = "(b') the reach is the height of the row alone"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''reach = max(row.height, 2 * min(gaps, default=0.0))'''
+new = '''reach = 2 * min(gaps, default=0.0)'''
+tests = ["tests/test_sharecount.py"]
+note = "(b') the reach is twice the narrowest gap alone"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''reach = max(row.height, 2 * min(gaps, default=0.0))'''
+new = '''reach = max(row.height, min(gaps, default=0.0))'''
+tests = ["tests/test_sharecount.py"]
+note = "(b') the reach is the narrowest gap, not twice it"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''left, right = (row[k], row[k + step]) if step > 0 else (row[k + step], row[k])'''
+new = '''left, right = row[k], row[k + step]'''
+tests = ["tests/test_sharecount.py"]
+note = "(b') the gap to the previous stretch is measured backwards"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    if 0 <= k + step < len(row):
+'''
+new = '''    if 0 < k + step < len(row):
+'''
+tests = ["tests/test_sharecount.py"]
+note = "(b') the first stretch of a row goes on with no number"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''for other in (layout[n + step::step] if n + step >= 0 else []):'''
+new = '''for other in (layout[n + step:n + step + 1] if n + step >= 0 else []):'''
+tests = ["tests/test_sharecount.py"]
+note = "(b'') only the next row is looked at, not the nearest row beside"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''        if near:
+            break
+'''
+new = '''        if near and False:
+            break
+'''
+tests = ["tests/test_sharecount.py"]
+note = "(b'') the scan goes past the nearest row beside"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''if n + step >= 0 else []'''
+new = '''if n + step > 0 else []'''
+tests = ["tests/test_sharecount.py"]
+note = "N-13 B: the first row of the page is nobody's neighbour"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''last = re.search(r"\d+$", above.text)'''
+new = '''last = re.search(r"\d+", above.text)'''
+tests = ["tests/test_sharecount.py"]
+note = "N-13 A: the first digits of the stretch above, not its last"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''PROOF.finditer(s.text)'''
+new = '''RUN.finditer(s.text)'''
+tests = ["tests/test_sharecount.py"]
+note = "(d') any run proves a mark, glued or not"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?<![^\W\d_])(?<!-){RUN.pattern}'''
+new = '''(?<!-){RUN.pattern}'''
+tests = ["tests/test_sharecount.py"]
+note = "(d') a run glued to a letter proves a mark"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''(?<![^\W\d_])(?<!-){RUN.pattern}'''
+new = '''(?<![^\W\d_]){RUN.pattern}'''
+tests = ["tests/test_sharecount.py"]
+note = "(d') a run glued to a hyphen proves a mark"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''after = GLUED.match(stretch.text, run.end())'''
+new = '''after = GLUED.search(stretch.text, run.end())'''
+tests = ["tests/test_sharecount.py"]
+note = "glue sought anywhere after the run (re-review 4, D)"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''first = re.match(r"\d+", below.text)'''
+new = '''first = re.match(r"\d{3}", below.text)'''
+tests = ["tests/test_sharecount.py"]
+note = "only three digits below (re-review 4, D)"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''and k == (len(row) - 1 if step > 0 else 0):'''
+new = '''and step > 0 and k == len(row) - 1:'''
+tests = ["tests/test_sharecount.py"]
+note = "(b'') the row end above is no neighbour of a row start (re-review 4, D)"

@@ -722,3 +722,189 @@ def test_a_mark_is_proved_only_by_a_whole_number_that_prints_it_twice(tmp_path):
     line = "on 31.08.2026 the company held 3.691 treasury shares"
     pdf = _drawn(tmp_path, [(50, 700, f"{line} at the close")], "141,331,634")
     assert quoted_figures(pdf, 1, [line]) == set()
+
+
+# ---- fix round 5: never fuse, only add refusals (task-6-rereview-4.md, 2C) -----------------------------
+
+TOP = [(50, 800, "This page lists the shares of the company as the registrar recorded them"),
+       (50, 786, "at the end of the year, in the register of the shares of the issuer.")]
+OL = "Ordinary Shares issued at the close: 141 331 634 shares"
+
+
+def _sheet(tmp_path, items, *, top=True, ordinary=(50, 740, OL)):
+    """A page of ``items``: (x, y, text) or (x, y, text, options), with the options ``size``, ``space`` (the
+    word space added, as justified prose has), ``right`` (x is the right edge) and ``bold``."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "sheet.pdf"
+    c = canvas.Canvas(str(path), pagesize=A4)
+    for item in [*(TOP if top else ()), *((ordinary,) if ordinary else ()), *items]:
+        x, y, text, options = (*item, {})[:4]
+        font, size = ("Helvetica-Bold" if options.get("bold") else "Helvetica"), options.get("size", 10)
+        if options.get("right"):
+            x -= stringWidth(text, font, size)
+        line = c.beginText()
+        line.setFont(font, size)
+        line.setTextOrigin(x, y)
+        line.setWordSpace(options.get("space", 0))
+        line.textOut(text)
+        c.drawText(line)
+    c.showPage()
+    c.save()
+    return path
+
+
+R = {"right": True}
+NOTE_LINE = (50, 714, "Number of shares at the close of the year")
+TREASURY = "The company held 3 691 345 treasury shares at the close of the year"
+LEFT_COLUMN = [(50, 700, "At the close of the year the company held 3 691"),
+               (50, 686, "345 treasury shares, none of them")]
+OFFSET = [*LEFT_COLUMN, (330, 693, "Revenue grew in the year by five"),
+          (330, 679, "per cent on the year before it.")]
+MARGIN = [(50, 700, "At the close of the year the company held 3 691"), (480, 693, "See note 12."),
+          (50, 686, "345 treasury shares, none of them cancelled")]
+
+
+def _tall(size, gutter):
+    """t_tall: «Treasury shares | 12 | 691 345 | Total», «Total» bold at ``size`` and the rest at 10 pt, with
+    ``gutter`` points between the note and the figure: wider than 0.45 of a 10 pt word, narrower than 0.45 of
+    the row."""
+    return [(50, 716, "Number of shares at the close of the year"), (150, 700, "Treasury shares"),
+            (280, 700, "12"), (280 + 11.12 + gutter, 700, "691 345"),
+            (420, 699, "Total", {"size": size, "bold": True})]
+
+
+TALL = [(14, 8), (20, 10), (20, 12)]
+ROUTES_5 = [  # (route, items, page options, the treasury quotation, the wrong treasury)
+    *[(f"M1 justified +{ws}: {quote[:18]}", [(50, 700, TREASURY, {"space": ws})], {}, quote, wrong)
+      for ws in (5, 8, 12)
+      for quote, wrong in (("345 treasury shares at the close", 345), ("The company held 3", 3))],
+    ("M2 offset columns, end", OFFSET, {}, "the company held 3 691", 3_691),
+    ("M2 offset columns, start", OFFSET, {}, "345 treasury shares, none of them", 345),
+    ("M3 a note in the margin, end", MARGIN, {}, "the company held 3 691", 3_691),
+    ("M3 a note in the margin, start", MARGIN, {}, "345 treasury shares, none of them", 345),
+    ("M4 the mark proved by a Swiss UID",
+     [(50, 700, "Treasury shares (millions) 3.691"), (330, 700, "1.566"),
+      (50, 100, "Example Holding AG, UID CHE-123.456.789, Zurich")],
+     {"ordinary": (50, 740, "Ordinary Shares issued at the close: 141'331'634 shares")},
+     "Treasury shares (millions) 3.691", 3_691),
+    ("M5/C6 the groups of the number drawn apart",
+     [(50, 700, "Treasury shares held at the close of the year"), (300, 700, "3"), (313, 700, "691"),
+      (337, 700, "345"), (450, 700, "1 566 385")], {}, "Treasury shares held at the close of the year 3", 3),
+    ("M5/C6 at the start of a row",
+     [(50, 700, "3"), (63, 700, "691 345 treasury shares at the close of the year")], {},
+     "691 345 treasury shares at the close", 691_345),
+    *[(f"T a {size} pt word in the row, gutter {gutter}", _tall(size, gutter), {},
+       "of the year Treasury shares 12 691 345", 12_691_345) for size, gutter in TALL],
+    ("T a tall note number beside the figure",
+     [NOTE_LINE, (50, 700, "Treasury shares"), (280, 700, "12", {"size": 14, "bold": True}),
+      (280 + 15.57 + 8, 700, "691 345")], {}, "of the year Treasury shares 12 691 345", 12_691_345),
+    ("N-13 A: the line above ends in a lone group after a year",
+     [(50, 700, "In 2025 the company held 3"), (50, 686, "691 345 treasury shares at the close of the year")],
+     {}, "691 345 treasury shares at the close", 691_345),
+    ("N-13 B: the count broken over the first two rows of the page",
+     [(50, 800, "In the year the company held 3"),
+      (50, 786, "691 345 treasury shares at the close of the year")],
+     {"top": False, "ordinary": (50, 700, OL)}, "691 345 treasury shares at the close", 691_345),
+    ("N-13 B: the count broken over the first two rows of a column",
+     [(250, 800, "3"), (50, 786, "Treasury shares held"), (250, 786, "691 345"), (50, 760, TOP[0][2]),
+      (50, 746, TOP[1][2])],
+     {"top": False, "ordinary": (50, 700, OL)}, "Treasury shares held 691 345", 691_345),
+]
+
+
+def _oq(options):
+    ordinary = options.get("ordinary", (50, 740, OL))
+    return ordinary[2]
+
+
+@pytest.mark.parametrize(("items", "options", "quote", "treasury"), [r[1:] for r in ROUTES_5],
+                         ids=[r[0] for r in ROUTES_5])
+def test_a_wrong_treasury_count_is_refused_by_every_route_the_fourth_re_review_found(store, tmp_path, items,
+                                                                                   options, quote, treasury):
+    pdf = _sheet(tmp_path, items, **options)
+    _refused(store, pdf, treasury=treasury, quotes=[_oq(options), quote])
+
+
+NOTE_ROWS = [  # c_attack C1-C4: a note column 40 pt or more from the figure; the true treasury is 691 345
+    ("C1", [(50, 700, "Treasury shares"), (260, 700, "12", R), (340, 700, "691 345", R)],
+     "of the year Treasury shares 12 691 345"),
+    ("C1 with a dash", [(50, 700, "Treasury shares"), (260, 700, "12", R), (340, 700, "691 345", R),
+                        (420, 700, "-", R)], "of the year Treasury shares 12 691 345"),
+    ("C2", [(50, 700, "Treasury"), (260, 700, "12", R), (340, 700, "691 345", R)],
+     "of the year Treasury 12 691 345"),
+    ("C3", [(50, 712, "Treasury shares held by the company at the close"), (50, 700, "of the year"),
+            (260, 688, "12", R), (340, 688, "691 345", R)], "at the close of the year 12 691 345"),
+    ("C4", [(50, 700, "Treasury shares held"), (260, 700, "12", R), (340, 700, "691 345", R),
+            (420, 700, "1 566 385", R)], "of the year Treasury shares held 12 691 345"),
+]
+
+
+@pytest.mark.parametrize(("items", "quote"), [r[1:] for r in NOTE_ROWS], ids=[r[0] for r in NOTE_ROWS])
+def test_a_note_column_well_apart_is_still_read_alone_and_never_glued_to_the_figure(store, tmp_path, items,
+                                                                                   quote):
+    pdf = _sheet(tmp_path, [NOTE_LINE, *items])
+    _refused(store, pdf, treasury=12_691_345, quotes=[OL, quote])
+    assert _add(store, pdf, treasury=691_345, quotes=[OL, quote]).active
+
+
+def test_a_count_before_a_bracketed_year_and_above_a_four_digit_row_is_read(store, tmp_path):
+    bracketed = "The company held 3 691 345 treasury shares"
+    above = "held by the company at the close 3 691 345"
+    pdf = _sheet(tmp_path, [(50, 700, f"{bracketed} (2025: 1 566 385)"),
+                            (50, 672, f"These are the shares {above}"),
+                            (50, 658, "2026 was the year of the second buyback of the company")])
+    assert quoted_figures(pdf, 1, [bracketed]) == {3_691_345}
+    assert quoted_figures(pdf, 1, [above]) == {3_691_345}
+    assert _add(store, pdf, quotes=[OL, above]).active
+
+
+def test_a_mark_is_not_proved_by_a_run_glued_to_a_letter_before_it(tmp_path):
+    pdf = _sheet(tmp_path, [(50, 700, "Treasury shares (millions) 3.691"),
+                            (50, 100, "Reference AB123.456.789")],
+                 ordinary=(50, 740, "Ordinary Shares issued at the close: 141'331'634 shares"))
+    assert 3_691 not in quoted_figures(pdf, 1, ["Treasury shares (millions) 3.691"])
+
+
+# the costs the round-5 ruling accepts: a right count refused
+
+def test_cost_a_whole_count_in_widely_justified_prose_is_refused(store, tmp_path):
+    pdf = _sheet(tmp_path, [(50, 700, TREASURY, {"space": 5})])
+    _refused(store, pdf, quotes=[OL, "The company held 3 691 345 treasury shares"])
+
+
+@pytest.mark.parametrize(("gutter", "read"), [(12, False), (40, True)])  # the row is 13.74 pt high
+def test_cost_an_ordinary_count_beside_a_column_within_a_row_height_that_extends_it_is_refused(
+        store, tmp_path, gutter, read):
+    oq = "Ordinary shares issued 141 331 634"
+    items = [(50, 740, "Ordinary shares issued"), (340, 740, "141 331 634", R),
+             (340 + gutter, 740, "147 174 692"), (50, 700, "Treasury shares held at the close"),
+             (340, 700, "3 691 345", R)]
+    pdf = _sheet(tmp_path, items, ordinary=None)
+    quotes = [oq, "Treasury shares held at the close 3 691 345"]
+    if read:
+        assert _add(store, pdf, quotes=quotes).active
+    else:
+        _refused(store, pdf, quotes=quotes)
+
+
+@pytest.mark.parametrize(("gutter", "read"), [(12, False), (40, True)])
+def test_cost_a_treasury_count_beside_a_note_column_within_a_row_height_is_refused(store, tmp_path, gutter,
+                                                                                read):
+    items = [NOTE_LINE, (50, 700, "Treasury shares"), (340 - 36.14 - gutter, 700, "12", R),
+             (340, 700, "691 345", R), (420, 700, "1 566 385", R)]
+    pdf = _sheet(tmp_path, items)
+    quotes = [OL, "of the year Treasury shares 12 691 345"]
+    if read:
+        assert _add(store, pdf, treasury=691_345, quotes=quotes).active
+    else:
+        _refused(store, pdf, treasury=691_345, quotes=quotes)
+
+
+@pytest.mark.parametrize(("size", "gutter"), TALL)
+def test_cost_a_figure_beside_a_narrow_note_column_in_a_row_with_a_taller_word_is_refused(
+        store, tmp_path, size, gutter):
+    _refused(store, _sheet(tmp_path, _tall(size, gutter)), treasury=691_345,
+             quotes=[OL, "of the year Treasury shares 12 691 345"])
