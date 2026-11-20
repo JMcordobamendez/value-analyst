@@ -4,15 +4,19 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import shutil
+import sqlite3
 from contextlib import redirect_stdout
 
 import pytest
 from run_support import NOW
 
 import valor.quote as market
+import valor.store as store_module
 from valor import cli
 from valor.cli import READ_ONLY_COMMANDS, build_parser, main, run_read_only
+from valor.config import Config
 
 
 @pytest.fixture
@@ -78,7 +82,8 @@ def test_main_in_read_only_mode_refuses_a_write_command_even_if_asked_directly(d
     assert code == cli.EXIT_ERROR and json.loads(capsys.readouterr().out)["error"] == "not_read_only"
 
 
-@pytest.mark.parametrize("arg", ["--table", "--tab", "--help", "--he", "-h", "--copy=/tmp/x", "--cop"])
+@pytest.mark.parametrize("arg", ["--table", "--tab", "--t", "--help", "--he", "--h", "-h", "-hx",
+                                 "--copy=/tmp/x", "--cop", "--c"])
 def test_an_option_that_prints_text_reads_another_store_or_exits_is_refused_also_abbreviated(data, arg):
     answer = run_read_only(["accounts", "AAPL", arg], _env(data))
     assert answer.exit_code == cli.EXIT_ERROR and answer.payload["error"] == "not_read_only"
@@ -118,24 +123,32 @@ def test_an_error_of_a_command_is_its_own_code(data):
     assert answer.exit_code == cli.EXIT_ERROR and answer.payload["error"] == "not_fetched"
 
 
-def test_a_store_file_that_sqlite_cannot_read_is_a_store_error_not_a_traceback(tmp_path):
-    folder = tmp_path / "junk"
-    (folder / "valor.db").parent.mkdir(parents=True)
-    from valor.config import Config
+def _store_file(tmp_path, name):
+    folder = tmp_path / name
     db = Config(data_dir=folder).db_path
-    db.parent.mkdir(parents=True, exist_ok=True)
+    db.parent.mkdir(parents=True)
+    return folder, db
+
+
+def test_a_store_file_that_sqlite_cannot_read_is_a_store_error_not_a_traceback(tmp_path):
+    folder, db = _store_file(tmp_path, "junk")
     db.write_bytes(b"this is not a sqlite database at all" * 100)
     answer = run_read_only(["status"], {"VALOR_DATA_DIR": str(folder)})
     assert answer.exit_code == cli.EXIT_ERROR and answer.payload["error"] == "store"
 
 
-def test_a_store_file_that_cannot_be_opened_is_a_store_error_not_a_traceback(tmp_path):
-    import os
+def test_an_open_that_sqlite_refuses_is_a_store_error_not_a_traceback(data, monkeypatch):
+    # a lock, a hot journal or an unreadable file all fail here; made by hand so that it holds as root too
+    def refuse(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
 
-    from valor.config import Config
-    folder = tmp_path / "locked"
-    db = Config(data_dir=folder).db_path
-    db.parent.mkdir(parents=True)
+    monkeypatch.setattr(store_module.sqlite3, "connect", refuse)
+    answer = run_read_only(["status"], _env(data))
+    assert answer.exit_code == cli.EXIT_ERROR and answer.payload["error"] == "store"
+
+
+def test_a_store_file_that_cannot_be_opened_is_a_store_error_not_a_traceback(tmp_path):
+    folder, db = _store_file(tmp_path, "unreadable")
     db.write_bytes(b"x")
     db.chmod(0)
     try:
@@ -145,3 +158,30 @@ def test_a_store_file_that_cannot_be_opened_is_a_store_error_not_a_traceback(tmp
     finally:
         db.chmod(0o600)
     assert answer.exit_code == cli.EXIT_ERROR and answer.payload["error"] == "store"
+
+
+@pytest.mark.parametrize("times", [0, 2])
+def test_a_command_that_answers_twice_or_never_is_an_internal_error(data, monkeypatch, times):
+    monkeypatch.setattr(cli, "cmd_status", lambda ctx, args: [cli._emit({"i": i}) for i in range(times)])
+    answer = run_read_only(["status"], _env(data))
+    assert (answer.exit_code, answer.payload["error"]) == (cli.EXIT_ERROR, cli.INTERNAL)
+
+
+@pytest.mark.parametrize("argv", [["--copy", "/nowhere", "status"], ["accounts", "AAPL", "--table"]])
+def test_the_second_layer_refuses_a_copy_and_a_table_on_its_own(data, capsys, argv):
+    # main directly, past the first layer of run_read_only
+    code = main(argv, env={**_env(data), "VALOR_OFFLINE": "1"}, read_only=True)
+    assert code == cli.EXIT_ERROR and json.loads(capsys.readouterr().out)["error"] == "not_read_only"
+
+
+def test_the_collector_is_restored_after_a_call_and_after_an_exception(data, monkeypatch):
+    run_read_only(["status"], _env(data))
+    assert cli._EMITTED.get() is None
+
+    def boom(ctx, args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "cmd_status", boom)
+    with pytest.raises(KeyboardInterrupt):
+        run_read_only(["status"], _env(data))
+    assert cli._EMITTED.get() is None

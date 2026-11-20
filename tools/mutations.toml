@@ -22465,3 +22465,43 @@ old = '''            if read_only and isinstance(exc, sqlite3.Error):
 new = ''''''
 tests = ["tests/test_cli_read_only.py"]
 note = "a raw sqlite error escapes the read-only version check (M-1)"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''if len(sink) != 1:'''
+new = '''if False:'''
+tests = ["tests/test_cli_read_only.py"]
+note = "an answer count other than one is not an internal error"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''return "h" in head[1:]'''
+new = '''return head == "-h"'''
+tests = ["tests/test_cli_read_only.py"]
+note = "-hx (a cluster with h) is not forbidden"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''return len(head) > 2 and any('''
+new = '''return len(head) > 3 and any('''
+tests = ["tests/test_cli_read_only.py"]
+note = "one-letter abbreviations --h --t --c pass"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''READ_ONLY_COMMANDS or args.audit_copy is not None'''
+new = '''READ_ONLY_COMMANDS or False'''
+tests = ["tests/test_cli_read_only.py"]
+note = "main's second layer does not look at --copy"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''                          or getattr(args, "table", False)):'''
+new = '''                          or False):'''
+tests = ["tests/test_cli_read_only.py"]
+note = "main's second layer does not look at --table"
