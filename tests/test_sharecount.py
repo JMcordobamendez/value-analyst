@@ -801,6 +801,10 @@ ROUTES_5 = [  # (route, items, page options, the treasury quotation, the wrong t
     ("T a tall note number beside the figure",
      [NOTE_LINE, (50, 700, "Treasury shares"), (280, 700, "12", {"size": 14, "bold": True}),
       (280 + 15.57 + 8, 700, "691 345")], {}, "of the year Treasury shares 12 691 345", 12_691_345),
+    ("N-16 a tall figure beside the note",
+     [NOTE_LINE, (50, 700, "Treasury shares"), (280, 700, "12"),
+      (280 + 11.12 + 8, 700, "691 345", {"size": 14, "bold": True})], {},
+     "of the year Treasury shares 12 691 345", 12_691_345),
     ("N-13 A: the line above ends in a lone group after a year",
      [(50, 700, "In 2025 the company held 3"), (50, 686, "691 345 treasury shares at the close of the year")],
      {}, "691 345 treasury shares at the close", 691_345),
@@ -908,3 +912,46 @@ def test_cost_a_figure_beside_a_narrow_note_column_in_a_row_with_a_taller_word_i
         store, tmp_path, size, gutter):
     _refused(store, _sheet(tmp_path, _tall(size, gutter)), treasury=691_345,
              quotes=[OL, "of the year Treasury shares 12 691 345"])
+
+
+# ---- closing dispatch (task-6-rereview-5.md): route 1 on a two-column page (N-15) ------------------------
+
+HELD, GOES_ON = "The company held 3", "691 345 treasury shares at"
+RIGHT = ["Revenue grew in the year by", "five per cent on the year"]
+K5 = [  # r5_k5: (word space, the right column's two baselines or None)
+    ("+5, two columns", 5, (700, 686)),
+    ("+5, one column", 5, None),
+    ("+8, two columns", 8, (700, 686)),
+    ("+5, the right column half a line lower", 5, (693, 679)),
+]
+
+
+@pytest.mark.parametrize(("space", "right"), [k[1:] for k in K5], ids=[k[0] for k in K5])
+def test_the_first_piece_of_a_count_broken_at_the_end_of_a_justified_line_is_refused_beside_another_column(
+        store, tmp_path, space, right):
+    items = [(50, 700, HELD, {"space": space}), (50, 686, GOES_ON, {"space": space})]
+    if right:
+        items += [(240, y, text, {"space": space}) for y, text in zip(right, RIGHT, strict=True)]
+    pdf = _sheet(tmp_path, items, ordinary=(50, 760, OL))
+    _refused(store, pdf, treasury=3, quotes=[OL, HELD])
+
+
+def test_the_refusal_of_a_figure_that_is_no_whole_figure_asks_for_a_sentence_of_the_text(store, tmp_path):
+    pdf = _sheet(tmp_path, [(50, 700, TREASURY, {"space": 5})])
+    with pytest.raises(ShareCountError) as caught:
+        _add(store, pdf, quotes=[OL, "The company held 3 691 345 treasury shares"])
+    assert caught.value.code == "share_count_number_not_quoted"
+    assert ("are not printed in any quotation as a whole figure that no figure beside, above or below "
+            "carries on: quote a sentence of the text that gives them") in str(caught.value)
+
+
+def test_the_rest_of_a_count_broken_at_the_end_of_a_justified_line_is_refused_beside_another_column(store,
+                                                                                                    tmp_path):
+    # the groups joined by a space that the justification does not widen (drawn apart): «691 345» is one
+    # stretch, and narrower than the line above, so no word above it is beside it
+    items = [(50, 700, HELD, {"space": 5}), (50, 686, "691 345"),
+             (50 + 36.14 + 7.78, 686, "treasury shares at", {"space": 5}),
+             *[(240, y, text, {"space": 5}) for y, text in zip((700, 686), RIGHT, strict=True)]]
+    pdf = _sheet(tmp_path, items, ordinary=(50, 760, OL))
+    assert quoted_figures(pdf, 1, ["691 345"]) == set()
+    _refused(store, pdf, treasury=691_345, quotes=[OL, GOES_ON])

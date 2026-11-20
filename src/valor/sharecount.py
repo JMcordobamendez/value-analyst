@@ -113,9 +113,6 @@ class _Stretch:
     x1: float
     reach: float = 0.0
 
-    def beside(self, other: _Stretch) -> bool:
-        return self.x0 <= other.x1 and other.x0 <= self.x1
-
 
 def _stretches(pdf: Path, page: int) -> list[list[_Stretch]]:
     """The stretches of each row, top to bottom: the words normalised one by one and joined by one space
@@ -149,18 +146,47 @@ def _stretches(pdf: Path, page: int) -> list[list[_Stretch]]:
     return layout
 
 
+def _line(row: list[_Stretch], k: int) -> tuple[int, int]:
+    """The first and last stretch of the line of stretch ``k``: the stretches its row joins to it by gaps
+    shorter than the reach (every word of a widely justified line is a stretch, and they are one line)."""
+    lo = hi = k
+    while lo > 0 and row[lo].x0 - row[lo - 1].x1 < row[k].reach:
+        lo -= 1
+    while hi < len(row) - 1 and row[hi + 1].x0 - row[hi].x1 < row[k].reach:
+        hi += 1
+    return lo, hi
+
+
+def _lines(row: list[_Stretch]) -> list[tuple[int, int]]:
+    """The lines of a row, left to right, as ``_line`` gives them."""
+    lines: list[tuple[int, int]] = []
+    while not lines or lines[-1][1] < len(row) - 1:
+        lines.append(_line(row, lines[-1][1] + 1 if lines else 0))
+    return lines
+
+
+def _onwards(layout: list[list[_Stretch]], n: int, step: int) -> list[list[_Stretch]]:
+    """The rows below (``step`` 1) or above (-1) row ``n``, nearest first."""
+    return layout[n + step::step] if n + step >= 0 else []
+
+
 def _neighbours(layout: list[list[_Stretch]], n: int, k: int, step: int) -> list[_Stretch]:
     """The stretches that a number at the end (or the start) of stretch ``k`` of row ``n`` may go on in,
-    below (``step`` 1) or above (-1): those beside it in the nearest row that has one (another row may come
-    between: a column whose lines do not line up, a note in the margin), and the first (last) stretch of the
-    next (previous) row in reading order when it ends (starts) its row. In its own row, the next (previous)
-    stretch when the gap to it is shorter than the reach of the row."""
+    below (``step`` 1) or above (-1). When the stretch ends (starts) its line: the first (last) stretch of
+    each line beside that line (not beside the word: in a widely justified line every word is a stretch) in
+    the nearest row that has one (another row may come between: a column whose lines do not line up, a
+    note in the margin), and the first (last) stretch of the next (previous) row in reading order when it
+    ends (starts) its row. In its own row, the next (previous) stretch when the gap to it is shorter than the
+    reach of the row. A number broken over two lines goes on at the start of the next one."""
     row = layout[n]
     near: list[_Stretch] = []
-    for other in (layout[n + step::step] if n + step >= 0 else []):
-        near = [s for s in other if s.beside(row[k])]
-        if near:
-            break
+    lo, hi = _line(row, k)
+    if k == (hi if step > 0 else lo):
+        for other in _onwards(layout, n, step):
+            near = [other[a] if step > 0 else other[b] for a, b in _lines(other)
+                    if other[a].x0 <= row[hi].x1 and row[lo].x0 <= other[b].x1]
+            if near:
+                break
     if 0 <= n + step < len(layout) and k == (len(row) - 1 if step > 0 else 0):
         near.append(layout[n + step][0] if step > 0 else layout[n + step][-1])
     if 0 <= k + step < len(row):
@@ -332,7 +358,8 @@ def _check_page(pdf: Path, page: int, quotes: Sequence[str], ordinary: int, trea
         if number not in figures:
             raise ShareCountError("share_count_number_not_quoted",
                                   f"the {what} shares ({number}) are not printed in any quotation as a whole "
-                                  "figure of the page: quote the row that gives them")
+                                  "figure that no figure beside, above or below carries on: quote a sentence "
+                                  "of the text that gives them")
 
 
 def add_share_count(store: Store, *, company_id: str, pdf: Path, page: int, ordinary: int, treasury: int,

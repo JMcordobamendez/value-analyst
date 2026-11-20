@@ -23386,10 +23386,10 @@ note = "(b) left: the stretch above does not extend a run that starts its own"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''near = [s for s in other if s.beside(row[k])]'''
-new = '''near = []'''
+old = '''for a, b in _lines(other)'''
+new = '''for a, b in []'''
 tests = ["tests/test_sharecount.py"]
-note = "(b) the stretches beside one in the next row are not its neighbours"
+note = "(b) the lines beside one in the next row are not its neighbours"
 
 
 [[mutation]]
@@ -23404,10 +23404,10 @@ note = "(b) the next stretch in reading order is not a neighbour"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''return self.x0 <= other.x1 and other.x0 <= self.x1'''
-new = '''return True'''
+old = '''if other[a].x0 <= row[hi].x1 and row[lo].x0 <= other[b].x1]'''
+new = '''if True]'''
 tests = ["tests/test_sharecount.py"]
-note = "(b) every stretch of the next row is beside one"
+note = "(b) every line of the next row is beside one"
 
 
 [[mutation]]
@@ -23523,19 +23523,19 @@ note = "(b') the first stretch of a row goes on with no number"
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''for other in (layout[n + step::step] if n + step >= 0 else []):'''
-new = '''for other in (layout[n + step:n + step + 1] if n + step >= 0 else []):'''
+old = '''return layout[n + step::step] if n + step >= 0 else []'''
+new = '''return layout[n + step:n + step + 1] if n + step >= 0 else []'''
 tests = ["tests/test_sharecount.py"]
 note = "(b'') only the next row is looked at, not the nearest row beside"
 
 [[mutation]]
 task = "p7-6"
 file = "src/valor/sharecount.py"
-old = '''        if near:
-            break
+old = '''            if near:
+                break
 '''
-new = '''        if near and False:
-            break
+new = '''            if near and False:
+                break
 '''
 tests = ["tests/test_sharecount.py"]
 note = "(b'') the scan goes past the nearest row beside"
@@ -23603,3 +23603,27 @@ old = '''and k == (len(row) - 1 if step > 0 else 0):'''
 new = '''and step > 0 and k == len(row) - 1:'''
 tests = ["tests/test_sharecount.py"]
 note = "(b'') the row end above is no neighbour of a row start (re-review 4, D)"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''    if k == (hi if step > 0 else lo):'''
+new = '''    if False:'''
+tests = ["tests/test_sharecount.py"]
+note = "N-15: the line below (above) of a run that ends (starts) its line is not looked at"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''near = [other[a] if step > 0 else other[b] for a, b in _lines(other)'''
+new = '''near = [other[a] for a, b in _lines(other)'''
+tests = ["tests/test_sharecount.py"]
+note = "N-15: above, the first stretch of the line instead of its last"
+
+[[mutation]]
+task = "p7-6"
+file = "src/valor/sharecount.py"
+old = '''min(word.y1 - word.y0, last.y1 - last.y0)'''
+new = '''(word.y1 - word.y0)'''
+tests = ["tests/test_sharecount.py"]
+note = "N-16 (a'): the height of the right word only"
