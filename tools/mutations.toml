@@ -22521,3 +22521,255 @@ old = '''is_error=answer.exit_code != cli.EXIT_OK)'''
 new = '''is_error=False)'''
 tests = ["tests/test_mcp_server.py"]
 note = "is_error is always false"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''if not text or text.startswith("-") or "\x00" in text:'''
+new = '''if not text or text.startswith("-"):'''
+tests = ["tests/test_mcp_server.py"]
+note = "NUL passes"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''out = ["metrics", _value(company, "company"), "--years", _number(years, "years")]'''
+new = '''out = ["metrics", _value(company, "company"), "--years", "10"]'''
+tests = ["tests/test_mcp_server.py"]
+note = "metrics ignores years"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''out = ["metrics", _value(company, "company"), "--years", _number(years, "years")]
+            if fcf_window is not None:'''
+new = '''out = ["metrics", _value(company, "company"), "--years", _number(years, "years")]
+            if False:'''
+tests = ["tests/test_mcp_server.py"]
+note = "metrics drops fcf_window"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''out = ["metrics", _value(company, "company"), "--years", _number(years, "years")]
+            if fcf_window is not None:
+                out += ["--fcf-window", _number(fcf_window, "fcf_window")]'''
+new = '''out = ["metrics", _value(company, "company"), "--years", _number(years, "years")]
+            if fcf_window is not None:
+                out += ["--fcf-window", str(fcf_window)]'''
+tests = ["tests/test_mcp_server.py"]
+note = "metrics fcf_window not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''                out += ["--fcf-window", _number(fcf_window, "fcf_window")]
+            if lynch is not None:
+                out += ["--lynch", _value(lynch, "lynch")]
+            if cost_of_capital'''
+new = '''                out += ["--fcf-window", _number(fcf_window, "fcf_window")]
+            if False:
+                out += ["--lynch", _value(lynch, "lynch")]
+            if cost_of_capital'''
+tests = ["tests/test_mcp_server.py"]
+note = "metrics drops lynch"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''                out += ["--lynch", _value(lynch, "lynch")]
+            if cost_of_capital'''
+new = '''                out += ["--lynch", lynch]
+            if cost_of_capital'''
+tests = ["tests/test_mcp_server.py"]
+note = "metrics lynch not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''if cost_of_capital is not None:'''
+new = '''if False:'''
+tests = ["tests/test_mcp_server.py"]
+note = "metrics drops cost_of_capital"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''_value(cost_of_capital, "cost_of_capital")'''
+new = '''cost_of_capital'''
+tests = ["tests/test_mcp_server.py"]
+note = "metrics cost_of_capital not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''            out = ["graham", _value(company, "company")]
+            if min_revenue_eur is not None:'''
+new = '''            out = ["graham", _value(company, "company")]
+            if False:'''
+tests = ["tests/test_mcp_server.py"]
+note = "graham drops min_revenue_eur"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''            out = ["graham", _value(company, "company")]
+            if min_revenue_eur is not None:
+                out += ["--min-revenue-eur", _value(min_revenue_eur, "min_revenue_eur")]'''
+new = '''            out = ["graham", _value(company, "company")]
+            if min_revenue_eur is not None:
+                out += ["--min-revenue-eur", min_revenue_eur]'''
+tests = ["tests/test_mcp_server.py"]
+note = "graham min_revenue_eur not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''"compare", _value(company, "company"), *(_value(p, "peer") for p in peers)]'''
+new = '''"compare", _value(company, "company"), *peers]'''
+tests = ["tests/test_mcp_server.py"]
+note = "compare peers not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''["compare", _value(company, "company"),'''
+new = '''["compare", company,'''
+tests = ["tests/test_mcp_server.py"]
+note = "compare company not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''if peers is not None:'''
+new = '''if peers:'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables: peers=[] drops --peers"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''            if peers is not None:
+                out += ["--peers", *(_value(p, "peer") for p in peers)]'''
+new = '''            if True:
+                out += ["--peers", *(_value(p, "peer") for p in peers or [])]'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables: always --peers"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''out += ["--peers", *(_value(p, "peer") for p in peers)]'''
+new = '''out += ["--peers", *peers]'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables peers not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''["report-tables", _value(company, "company"), "--years", _number(years, "years")]'''
+new = '''["report-tables", _value(company, "company"), "--years", "10"]'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables ignores years"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''                out += ["--peers", *(_value(p, "peer") for p in peers)]
+            if fcf_window is not None:'''
+new = '''                out += ["--peers", *(_value(p, "peer") for p in peers)]
+            if False:'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables drops fcf_window"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''                out += ["--lynch", _value(lynch, "lynch")]
+            if min_revenue_eur'''
+new = '''                pass
+            if min_revenue_eur'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables drops lynch"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''                out += ["--min-revenue-eur", _value(min_revenue_eur, "min_revenue_eur")]
+            if run_file'''
+new = '''                pass
+            if run_file'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables drops min_revenue_eur"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''if run_file is not None:'''
+new = '''if False:'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables drops run_file"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''_value(run_file, "run_file")]  # Task 4'''
+new = '''run_file]  # Task 4'''
+tests = ["tests/test_mcp_server.py"]
+note = "report_tables run_file not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''["render-note", _value(note, "note")'''
+new = '''["check-note", _value(note, "note")'''
+tests = ["tests/test_mcp_server.py"]
+note = "render_note runs check-note"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''["render-note", _value(note, "note"), _value(run_file, "run_file")]'''
+new = '''["render-note", _value(run_file, "run_file"), _value(note, "note")]'''
+tests = ["tests/test_mcp_server.py"]
+note = "render_note swaps note and run"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''["check-note", _value(note, "note")'''
+new = '''["render-note", _value(note, "note")'''
+tests = ["tests/test_mcp_server.py"]
+note = "check_note runs render-note"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''["check-note", _value(note, "note"), _value(run_file, "run_file")]'''
+new = '''["check-note", note, run_file]'''
+tests = ["tests/test_mcp_server.py"]
+note = "check_note note not checked"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''is_error=answer.exit_code != cli.EXIT_OK)'''
+new = '''is_error=answer.exit_code == cli.EXIT_ERROR)'''
+tests = ["tests/test_mcp_server.py"]
+note = "is_error only for exit code 1"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''environ = dict(os.environ if env is None else env)'''
+new = '''environ = dict(env or {})'''
+tests = ["tests/test_mcp_server.py"]
+note = "env=None reads nothing"
+
+[[mutation]]
+task = "p7-3"
+file = "src/valor/mcpserver.py"
+old = '''if not base.is_dir():'''
+new = '''if False:'''
+tests = ["tests/test_mcp_server.py"]
+note = "a root that is not a folder passes"

@@ -12,6 +12,7 @@ from mcp import Client
 from run_support import NOW
 
 import valor.quote as market
+from valor import cli
 from valor.cli import main
 from valor.mcpserver import FILE_TOOLS, READ_TOOLS, build_server
 
@@ -134,3 +135,121 @@ async def test_no_tool_prints_on_stdout(world, capsys):
     for tool, arguments, _ in CASES:
         await _call(world, tool, arguments)
     assert capsys.readouterr().out == ""
+
+
+@pytest.fixture
+def seen(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "run_read_only", lambda argv, env: calls.append(list(argv)) or cli.Answer(0, {}))
+    return calls
+
+
+ARGV = [
+    ("accounts", {"company": "AAPL", "years": 5}, ["accounts", "AAPL", "--years", "5"]),
+    ("metrics",
+     {"company": "AAPL", "years": 7, "fcf_window": 8, "lynch": "stalwart", "cost_of_capital": "0.09"},
+     ["metrics", "AAPL", "--years", "7", "--fcf-window", "8", "--lynch", "stalwart",
+      "--cost-of-capital", "0.09"]),
+    ("graham", {"company": "AAPL", "min_revenue_eur": "1000"},
+     ["graham", "AAPL", "--min-revenue-eur", "1000"]),
+    ("compare", {"company": "AAPL", "peers": ["KO", "MSFT"]}, ["compare", "AAPL", "KO", "MSFT"]),
+    # peers=None leaves the option out (a run keeps its own peers); peers=[] is "--peers" alone (drops them)
+    ("report_tables", {"company": "AAPL"}, ["report-tables", "AAPL", "--years", "10"]),
+    ("report_tables", {"company": "AAPL", "peers": []},
+     ["report-tables", "AAPL", "--years", "10", "--peers"]),
+    ("report_tables", {"company": "AAPL", "peers": ["KO"], "years": 7, "fcf_window": 8, "lynch": "stalwart",
+                       "min_revenue_eur": "1000", "run_file": "r.json"},
+     ["report-tables", "AAPL", "--years", "7", "--peers", "KO", "--fcf-window", "8", "--lynch", "stalwart",
+      "--min-revenue-eur", "1000", "--run", "r.json"]),
+    ("render_note", {"note": "n.md", "run_file": "r.json"}, ["render-note", "n.md", "r.json"]),
+    ("check_note", {"note": "n.md", "run_file": "r.json"}, ["check-note", "n.md", "r.json"]),
+]
+
+
+@pytest.mark.parametrize(("tool", "arguments", "argv"), ARGV)
+async def test_each_argument_reaches_its_option(world, seen, tool, arguments, argv):
+    await _call(world, tool, arguments)
+    assert seen == [argv]
+
+
+VALID = {name: arguments for name, arguments, _ in ARGV}
+VALID.update({"find": {"query": "AAPL"}, "gaps": {"company": "AAPL"}, "latest": {"company": "AAPL"},
+              "report_tables": ARGV[6][1]})
+TEXT = [(tool, key) for tool, arguments in VALID.items() for key, value in arguments.items()
+        if isinstance(value, str)]
+LISTS = [(tool, key) for tool, arguments in VALID.items() for key, value in arguments.items()
+         if isinstance(value, list)]
+NUMBERS = [(tool, key) for tool, arguments in VALID.items() for key, value in arguments.items()
+           if isinstance(value, int)]
+
+
+@pytest.mark.parametrize("bad", ["-x", "a\x00b", ""])
+@pytest.mark.parametrize(("tool", "key"), TEXT)
+async def test_a_bad_value_is_refused_before_anything_runs(world, seen, tool, key, bad):
+    result = await _call(world, tool, {**VALID[tool], key: bad})
+    assert result.structured_content["error"] == "usage" and seen == []
+
+
+@pytest.mark.parametrize(("tool", "key"), LISTS)
+async def test_a_list_element_that_looks_like_an_option_is_refused(world, seen, tool, key):
+    # report_tables: a "--run" slipped in as a peer would write a file outside the root
+    result = await _call(world, tool, {**VALID[tool], key: ["KO", "-x"]})
+    assert result.structured_content["error"] == "usage" and seen == []
+
+
+@pytest.mark.parametrize(("tool", "key"), NUMBERS)
+async def test_a_negative_number_is_refused_before_anything_runs(world, seen, tool, key):
+    result = await _call(world, tool, {**VALID[tool], key: -8})
+    assert result.structured_content["error"] == "usage" and seen == []
+
+
+@pytest.mark.parametrize("code", [cli.EXIT_AMBIGUOUS, cli.EXIT_OUT_OF_SCOPE])
+async def test_every_non_zero_exit_code_is_an_error(world, monkeypatch, code):
+    monkeypatch.setattr(cli, "run_read_only", lambda argv, env: cli.Answer(code, {"error": "x"}))
+    assert (await _call(world, "accounts", {"company": "Apple"})).is_error
+
+
+async def test_without_env_the_server_reads_the_process_environment(world, monkeypatch):
+    data, root = world
+    monkeypatch.setenv("VALOR_DATA_DIR", str(data))
+    async with Client(build_server(root)) as client:
+        result = await client.call_tool("status", {})
+    assert not result.is_error and result.structured_content["companies"]
+
+
+@pytest.mark.parametrize("make", ["missing", "file"])
+def test_a_root_that_is_not_a_folder_is_refused(tmp_path, make):
+    root = tmp_path / "root"
+    if make == "file":
+        root.write_text("x")
+    with pytest.raises((FileNotFoundError, NotADirectoryError)):
+        build_server(root, env={})
+
+
+def _same_folder(payload, twin, root):
+    return json.loads(json.dumps(payload).replace(str(twin), str(root)))
+
+
+async def test_render_note_and_check_note_do_what_their_commands_do(world, aapl_world, tmp_path):
+    """On a temp copy of the root; the check-note write beside the run is confined by Task 4."""
+    data, root = world
+    twin = tmp_path / "twin"
+    for folder in (root, twin):
+        (folder / "notes").mkdir(parents=True, exist_ok=True)
+        shutil.copy(aapl_world.run_path, folder / "notes" / "run.json")
+        (folder / "notes" / "nota.md").write_text("# Nota\n\nSin cifras del motor.\n", encoding="utf-8")
+
+    def paths(folder):
+        return str(folder / "notes" / "nota.md"), str(folder / "notes" / "run.json")
+
+    rendered = await _call(world, "render_note", dict(zip(("note", "run_file"), paths(root), strict=True)))
+    code, printed = _cli(data, "render-note", *paths(twin))
+    assert rendered.is_error is (code != 0)
+    assert rendered.structured_content == _same_folder(printed, twin, root)
+    assert (root / "notes" / "nota.md").read_text() == (twin / "notes" / "nota.md").read_text()
+
+    checked = await _call(world, "check_note", dict(zip(("note", "run_file"), paths(root), strict=True)))
+    code, printed = _cli(data, "check-note", *paths(twin))
+    assert checked.is_error is (code != 0)
+    assert checked.structured_content == _same_folder(printed, twin, root)
+    assert (root / "notes" / "run.check.json").is_file() == (twin / "notes" / "run.check.json").is_file()
