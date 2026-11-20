@@ -22412,3 +22412,56 @@ old = '''f"{file.resolve().as_uri()}?mode=ro"'''
 new = '''f"file:{path}?mode=ro"'''
 tests = ["tests/test_store_readonly.py"]
 note = "the path goes into the URI raw, so a # or % in a folder name opens another file"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''argv[0] not in READ_ONLY_COMMANDS or '''
+new = '''False or '''
+tests = ["tests/test_cli_read_only.py"]
+note = "the list of read commands is not looked at before main"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''if read_only and (args.command not in READ_ONLY_COMMANDS or args.audit_copy is not None'''
+new = '''if False and (args.command not in READ_ONLY_COMMANDS or args.audit_copy is not None'''
+tests = ["tests/test_cli_read_only.py"]
+note = "main does not check the command again after argparse"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''env={**env, "VALOR_OFFLINE": "1"}, read_only=True)'''
+new = '''env=dict(env), read_only=True)'''
+tests = ["tests/test_cli_read_only.py"]
+note = "the offline mode is not forced"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/cli.py"
+old = '''return len(head) > 2 and any(option.startswith(head) for option in NOT_IN_READ_ONLY)'''
+new = '''return head in NOT_IN_READ_ONLY'''
+tests = ["tests/test_cli_read_only.py"]
+note = "abbreviated forbidden options pass"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/store.py"
+old = '''            try:
+                self.conn = _open_read_only(self.path)
+            except sqlite3.Error as exc:  # locked, unreadable, hot journal, not a database
+                raise StoreError(f"the store at {self.path} cannot be read: {exc}") from exc'''
+new = '''            self.conn = _open_read_only(self.path)'''
+tests = ["tests/test_cli_read_only.py"]
+note = "a raw sqlite error escapes the read-only open (M-1)"
+
+[[mutation]]
+task = "p7-2"
+file = "src/valor/store.py"
+old = '''            if read_only and isinstance(exc, sqlite3.Error):
+                raise StoreError(f"the store at {self.path} cannot be read: {exc}") from exc
+'''
+new = ''''''
+tests = ["tests/test_cli_read_only.py"]
+note = "a raw sqlite error escapes the read-only version check (M-1)"

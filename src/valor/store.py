@@ -308,7 +308,10 @@ class Store:
         self.path = str(path)
         self.read_only = read_only
         if read_only:
-            self.conn = _open_read_only(self.path)
+            try:
+                self.conn = _open_read_only(self.path)
+            except sqlite3.Error as exc:  # locked, unreadable, hot journal, not a database
+                raise StoreError(f"the store at {self.path} cannot be read: {exc}") from exc
         else:
             if self.path != ":memory:":
                 Path(self.path).parent.mkdir(parents=True, exist_ok=True)
@@ -320,10 +323,12 @@ class Store:
         self.committed = False
         try:
             self._check_version() if read_only else self._migrate()
-        except BaseException:
+        except BaseException as exc:
             if self.conn.in_transaction:
                 self.conn.rollback()
             self.conn.close()
+            if read_only and isinstance(exc, sqlite3.Error):
+                raise StoreError(f"the store at {self.path} cannot be read: {exc}") from exc
             raise
 
     def _newer(self, version: int) -> StoreError:

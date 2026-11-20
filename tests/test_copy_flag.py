@@ -45,9 +45,9 @@ def test_the_copy_option_is_offline_and_never_reads_the_configuration(audit_fold
     monkeypatch.setattr(cli, "load_config", lambda *a, **k: pytest.fail("the configuration was loaded"))
     real = cli.build_context
 
-    def spy(config, sec):
+    def spy(config, sec, read_only=False):
         seen["config"] = config
-        return real(config, sec=sec)
+        return real(config, sec=sec, read_only=read_only)
 
     monkeypatch.setattr(cli, "build_context", spy)
     code, _ = run_main(capsys, "--copy", str(out), "gaps", "AAPL")

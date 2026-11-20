@@ -13,6 +13,7 @@ import sqlite3
 import sys
 import traceback
 from collections.abc import Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -178,7 +179,7 @@ class Context:
         return self.mapping
 
 
-def build_context(config: Config, *, sec: bool = True) -> Context:
+def build_context(config: Config, *, sec: bool = True, read_only: bool = False) -> Context:
     """``sec=False`` (``fetch``): the SEC contact is asked for only when the SEC is (``_sec_ready``),
     so an ESEF company without a 20-F is fetched without it."""
     chart, mapping = load_us_gaap()
@@ -187,8 +188,9 @@ def build_context(config: Config, *, sec: bool = True) -> Context:
         fetcher = CachedFetcher(config.cache_dir, user_agent=ua, offline=config.offline)
     else:
         fetcher = CachedFetcher(config.cache_dir, user_agent=config.sec_user_agent, offline=True)
-    return Context(config, Store(config.db_path), fetcher, SecClient(fetcher), chart, mapping,
-                   load_ifrs(chart)[1], sec_contact=config.offline or sec)
+    store = Store(config.db_path, read_only=read_only)
+    return Context(config, store, fetcher, SecClient(fetcher), chart, mapping, load_ifrs(chart)[1],
+                   sec_contact=config.offline or sec)
 
 
 def _sec_ready(ctx: Context) -> None:
@@ -205,8 +207,18 @@ def _json_default(value: object) -> Any:
     raise TypeError(f"not serialisable: {type(value)}")
 
 
+# When set, _emit appends its JSON here instead of printing it: the read-only library (``run_read_only``)
+# answers with what the command would have printed, in the thread that ran it.
+_EMITTED: ContextVar[list[str] | None] = ContextVar("valor_emitted", default=None)
+
+
 def _emit(payload: object) -> None:
-    print(json.dumps(payload, indent=2, ensure_ascii=False, default=_json_default))
+    text = json.dumps(payload, indent=2, ensure_ascii=False, default=_json_default)
+    sink = _EMITTED.get()
+    if sink is None:
+        print(text)
+    else:
+        sink.append(text)
 
 
 # ---- helpers ---------------------------------------------------------------------------------
@@ -1952,13 +1964,63 @@ def _copy_config(folder: str, online: bool = False) -> Config:
     return Config(data_dir=path / "data", offline=not online)
 
 
-def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
+# The commands the read-only library (and so the MCP server) may run: they read the store, or a note and its
+# run file, and never write the store (spec, «Interfaces»: the write operations are CLI-only).
+READ_ONLY_COMMANDS = ("status", "find", "accounts", "gaps", "metrics", "latest", "graham", "compare",
+                      "report-tables", "render-note", "check-note")
+# Options a read-only call may not pass: another store (``--copy``), text instead of JSON (``--table``),
+# the help (``--help`` or ``-h``: printed, then ``SystemExit``).
+NOT_IN_READ_ONLY = ("--copy", "--table", "--help")
+
+
+def _forbidden(arg: str) -> bool:
+    """An option of ``NOT_IN_READ_ONLY`` or ``-h``, also abbreviated (argparse takes ``--tab`` for
+    ``--table``) or with its value glued on (``--copy=X``)."""
+    head = arg.split("=", 1)[0]
+    if head.startswith("-") and not head.startswith("--"):
+        return "h" in head[1:]  # -h, alone or among other short options; -1 is a number
+    return len(head) > 2 and any(option.startswith(head) for option in NOT_IN_READ_ONLY)
+
+
+@dataclass(frozen=True)
+class Answer:
+    exit_code: int
+    payload: dict[str, Any]
+
+
+def run_read_only(argv: Sequence[str], env: Mapping[str, str]) -> Answer:
+    """Run a read command as ``valor`` would, offline and on a read-only store, and answer with the JSON
+    it would have printed (a list is wrapped as ``{"result": [...]}``)."""
+    argv = list(argv)
+    if not argv or argv[0] not in READ_ONLY_COMMANDS or any(_forbidden(a) for a in argv):
+        shown = argv[0] if argv else "(none)"
+        return Answer(EXIT_ERROR, {"error": "not_read_only",
+                                   "message": f"`valor {shown}` is not a read command, or an option of it "
+                                              "writes or prints text: use the command line"})
+    sink: list[str] = []
+    token = _EMITTED.set(sink)
+    try:
+        code = main(argv, env={**env, "VALOR_OFFLINE": "1"}, read_only=True)
+    finally:
+        _EMITTED.reset(token)
+    if len(sink) != 1:
+        return Answer(EXIT_ERROR, {"error": INTERNAL, "message": f"the command answered {len(sink)} times"})
+    payload = json.loads(sink[0])
+    return Answer(code, payload if isinstance(payload, dict) else {"result": payload})
+
+
+def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None, *,
+         read_only: bool = False) -> int:
     environ = os.environ if env is None else env
     secrets: list[str | None] = [environ.get("VALOR_SEC_USER_AGENT")]
     # exact tokens: seeded before the config is read, so an error raised while loading cannot leak
     tokens: list[str | None] = [environ.get("VALOR_ALPHAVANTAGE_KEY")]
     try:
         args = build_parser().parse_args(argv)
+        if read_only and (args.command not in READ_ONLY_COMMANDS or args.audit_copy is not None
+                          or getattr(args, "table", False)):
+            raise CliError("not_read_only", f"`valor {args.command}` is not a read command: use the "
+                                            "command line")
         copied = (_copy_config(args.audit_copy, online=args.func is cmd_snapshot)
                   if args.audit_copy is not None else None)
         if getattr(args, "no_config", False):  # only files: not even the configuration is read
@@ -1971,7 +2033,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             args.func(config, args)
         else:
             ctx = build_context(config, sec=args.func not in (cmd_fetch, cmd_find, cmd_pdf_import,
-                                                              cmd_pdf_recheck))
+                                                              cmd_pdf_recheck),
+                               read_only=read_only)
             try:
                 args.func(ctx, args)
             finally:
