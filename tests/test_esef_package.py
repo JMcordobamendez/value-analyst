@@ -149,3 +149,25 @@ def test_a_package_beyond_the_limits_is_refused_whole(monkeypatch):
     monkeypatch.setattr(package, "MAX_ENTRIES", 3)
     with pytest.raises(PackageError, match="files in the package"):
         read_package(a_package(), EXT)
+
+
+def _shared_label_linkbase(order: tuple[str, str]) -> str:
+    """One xlink:label carrying a standard label and a documentation resource (as Pluxee's package does)."""
+    kinds = {"label": ("http://www.xbrl.org/2003/role/label", "Orphan label"),
+             "documentation": ("http://www.xbrl.org/2003/role/documentation", "Orphan documentation")}
+    resources = "".join(
+        f'<link:label xlink:type="resource" xlink:label="shared" xlink:role="{kinds[k][0]}" '
+        f'xml:lang="en">{kinds[k][1]}</link:label>' for k in order)
+    return ('<?xml version="1.0"?><link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" '
+            'xmlns:xlink="http://www.w3.org/1999/xlink"><link:labelLink xlink:type="extended">'
+            '<link:loc xlink:type="locator" xlink:href="ejm-2025-12-31.xsd#ejm_Orphan" xlink:label="o"/>'
+            f'{resources}<link:labelArc xlink:type="arc" xlink:from="o" xlink:to="shared"/>'
+            '</link:labelLink></link:linkbase>')
+
+
+@pytest.mark.parametrize("order", [("label", "documentation"), ("documentation", "label")])
+def test_a_label_and_a_documentation_sharing_one_xlink_label_are_both_kept(order):
+    shared = {"ejm-2025-12-31/shared_lab.xml": _shared_label_linkbase(order)}
+    info = read_package(a_package(**shared), EXT)
+    assert info.evidence("ejm:Orphan") == {"label": "Orphan label", "definition": "Orphan documentation",
+                                           "anchors": []}

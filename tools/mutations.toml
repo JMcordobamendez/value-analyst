@@ -23999,3 +23999,11 @@ old = '''                  cap + liabilities - clients + mi + temp - cash),'''
 new = '''                  cap + liabilities + mi + temp - cash),'''
 tests = ["tests/test_pluxee_golden.py"]
 note = "the clients' funds do not come out of the conservative EV"
+
+[[mutation]]
+task = "p7-9"
+file = "src/valor/esef/package.py"
+old = '''                    resources.setdefault(lab.get(_x("label")), []).append(lab)'''
+new = '''                    resources[lab.get(_x("label"))] = [lab]'''
+tests = ["tests/test_esef_package.py"]
+note = "a label sharing its xlink:label with a documentation resource keeps both"

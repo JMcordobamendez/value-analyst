@@ -124,6 +124,12 @@ def test_pluxee_client_funds_stay_out_of_cash_net_debt_and_the_ev(pluxee, pluxee
     assert without - with_float == 3906 * M  # the obligations to clients come out of the conservative EV
 
 
+def test_pluxee_unmapped_short_term_debt_is_a_gap_not_a_silent_zero(pluxee):
+    gaps = [g for g in pluxee.gaps if g["concept"] == "plx:CurrentBorrowingsAndFinancialDebts"]
+    assert any(g["period_end"] == "2026-08-31" for g in gaps)
+    assert gaps[0]["detail"].get("label")  # its evidence: the extension's own label
+
+
 def test_pluxee_esef_share_counts_are_not_the_ordinary_shares_and_never_make_the_market_cap(pluxee):
     assert pluxee.facts[("shares_issued", 2026)].value == 204_371_997
     m = pluxee.market()

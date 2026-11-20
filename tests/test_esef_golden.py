@@ -51,6 +51,9 @@ COMPANIES = {
     "UNILEVER": {"lei": "549300MKFYEKVRWML317", "currency": "EUR", "sec": "UL",
                  "ends": {y: f"{y}-12-31" for y in range(2021, 2026)},
                  "revenue": {2024: "52479", 2025: "50503"}},
+    "PLUXEE": {"lei": "213800RQNIQT48SEEO85", "currency": "EUR", "sec": None,
+               "ends": {y: f"{y}-08-31" for y in range(2024, 2027)},
+               "revenue": {2024: "1210", 2025: "1287", 2026: "1302"}},
 }
 
 

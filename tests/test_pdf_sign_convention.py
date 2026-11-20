@@ -28,10 +28,24 @@ def test_the_stored_signs_hold_in_the_sec_golden_facts(capsys, tmp_path, ticker)
     assert _violations(values) == []
 
 
+# Exact (line, year, stored value) a company's ESEF reports with the sign the list never stores, and that is
+# right. PLUXEE acquisitions 2024: a real net inflow. Pluxee's 2024 annual report (sha256
+# 8ae06b28041c8e00c97156c8d0ab14b9c402507f6e877ca5fe2bd0c927f5792e), consolidated cash flow statement, pdf
+# page 94 (printed 92), prints "Business combinations (net of cash acquired)(2) 4.1 62 -"; footnote 2:
+# a business in Brazil acquired in June 2024 (checked by the controller, Plan 7 Task 9, fix round 1). The
+# engine stores it as +62,000,000 and is right. Never a skip of a line, a year or a company.
+SIGN_EXCEPTIONS = {"PLUXEE": (("acquisitions", 2024, "62000000.0"),)}
+
+
 @pytest.mark.parametrize("name", sorted(COMPANIES))
 def test_the_stored_signs_hold_in_the_esef_golden_facts(tmp_path, name):
     world = World(name, tmp_path)
     values = [(line, year, fact.value) for (line, year), fact in world.facts.items()
               if fact.value is not None and fact.status.value in ("official", "official_inconsistent")]
     assert values
-    assert _violations(values) == []
+    violations = _violations(values)
+    for line, year, value in SIGN_EXCEPTIONS.get(name, ()):
+        # A dead exception must not hide: the exact fact has to be there, or the test says so.
+        assert (line, year, str(value)) in violations, f"{name}: the sign exception {line} {year} is dead"
+        violations.remove((line, year, str(value)))
+    assert violations == []

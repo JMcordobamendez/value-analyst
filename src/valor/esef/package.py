@@ -114,34 +114,37 @@ def read_package(body: bytes, extensions: dict[str, str]) -> PackageInfo:
         for link in root:
             if not isinstance(link.tag, str):
                 continue
-            locs = {loc.get(_x("label")): concept(loc.get(_x("href"), ""))
-                    for loc in link.iter(f"{{{LINK}}}loc")}
+            locs: dict[str | None, list[str]] = {}  # a label may name several locators, and several resources
+            for loc in link.iter(f"{{{LINK}}}loc"):
+                target = concept(loc.get(_x("href"), ""))
+                if target:
+                    locs.setdefault(loc.get(_x("label")), []).append(target)
             if link.tag == f"{{{LINK}}}definitionLink":
                 for arc in link.iter(f"{{{LINK}}}definitionArc"):
                     if arc.get(_x("arcrole")) != WIDER_NARROWER:
                         continue
-                    wide, narrow = locs.get(arc.get(_x("from"))), locs.get(arc.get(_x("to")))
-                    if not wide or not narrow:
-                        continue
-                    if narrow.split(":")[0] in extensions and wide.startswith("ifrs-full:"):
-                        info.anchors.setdefault(narrow, []).append(
-                            {"concept": wide, "relation": "narrower_than"})
-                    elif wide.split(":")[0] in extensions and narrow.startswith("ifrs-full:"):
-                        info.anchors.setdefault(wide, []).append(
-                            {"concept": narrow, "relation": "wider_than"})
+                    for wide in locs.get(arc.get(_x("from")), []):
+                        for narrow in locs.get(arc.get(_x("to")), []):
+                            if narrow.split(":")[0] in extensions and wide.startswith("ifrs-full:"):
+                                info.anchors.setdefault(narrow, []).append(
+                                    {"concept": wide, "relation": "narrower_than"})
+                            elif wide.split(":")[0] in extensions and narrow.startswith("ifrs-full:"):
+                                info.anchors.setdefault(wide, []).append(
+                                    {"concept": narrow, "relation": "wider_than"})
             elif link.tag == f"{{{LINK}}}labelLink":
-                resources = {lab.get(_x("label")): lab for lab in link.iter(f"{{{LINK}}}label")}
+                resources: dict[str | None, list[etree._Element]] = {}
+                for lab in link.iter(f"{{{LINK}}}label"):
+                    resources.setdefault(lab.get(_x("label")), []).append(lab)
                 for arc in link.iter(f"{{{LINK}}}labelArc"):
-                    owner, lab = locs.get(arc.get(_x("from"))), resources.get(arc.get(_x("to")))
-                    if owner is None or lab is None:
-                        continue
-                    text = " ".join("".join(lab.itertext()).split())
-                    role = lab.get(_x("role"))
-                    if role == DOCUMENTATION_ROLE:
-                        info.definitions.setdefault(owner, text)
-                    elif role == LABEL_ROLE:
-                        rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1
-                        labels.setdefault(owner, []).append((rank, text))
+                    for owner in locs.get(arc.get(_x("from")), []):
+                        for lab in resources.get(arc.get(_x("to")), []):
+                            text = " ".join("".join(lab.itertext()).split())
+                            role = lab.get(_x("role"))
+                            if role == DOCUMENTATION_ROLE:
+                                info.definitions.setdefault(owner, text)
+                            elif role == LABEL_ROLE:
+                                rank = 0 if (lab.get(XML_LANG) or "").lower().startswith("en") else 1
+                                labels.setdefault(owner, []).append((rank, text))
     info.labels = {c: min(found)[1] for c, found in labels.items()}
     for found in info.anchors.values():
         found.sort(key=lambda a: (a["relation"], a["concept"]))
