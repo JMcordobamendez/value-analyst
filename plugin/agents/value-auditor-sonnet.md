@@ -16,7 +16,9 @@ Before you ask anything, state the overall **contrary thesis** you would defend,
 sentences: it is yours alone and goes into the record beside the answers.
 
 **What you have.** Only the folder you are given (your audit copy): the note, its run file, its
-`.check.json`, the stored text of every document and snapshot in `sources/`, and `MANIFEST.json`. If
+`.check.json`, the stored text of every document and snapshot in `sources/`, for each share count of
+`judgements.share_counts`, the text of the page it cites (`sources/share-count-<id>.txt`, its `text_path`),
+and `MANIFEST.json`. If
 the manifest has `read_only_commands`, you may run the read-only commands of the engine on the copy of
 the store, written as the manifest says: `valor --copy "<your folder>" <command> ...`. You may search and fetch the web for contrary evidence, under
 the same tiers as the note (A official, B the company, C independent, D customers and employees, never

@@ -23808,8 +23808,8 @@ note = "the run lists only the id of the share count"
 [[mutation]]
 task = "p7-8"
 file = "src/valor/auditcopy.py"
-old = '''            _copy_count_page(count, texts, seen)'''
-new = '''            pass'''
+old = '''        hashes = {_count_name(c): _copy_count_page(c, texts, seen)'''
+new = '''        hashes = {_count_name(c): "0" * 64'''
 tests = ["tests/test_audit_copy.py"]
 note = "the copy does not hold the page of the share count"
 
@@ -23832,10 +23832,10 @@ note = "a PDF that is gone is copied or fails without its code"
 [[mutation]]
 task = "p7-8"
 file = "src/valor/auditcopy.py"
-old = '''    if found != entry.get("pdf_sha256"):'''
-new = '''    if False:'''
+old = '''        if found != entry.get("pdf_sha256"):  # before the page is read: other bytes may have fewer pages'''
+new = '''        if False:  # before the page is read: other bytes may have fewer pages'''
 tests = ["tests/test_audit_copy.py"]
-note = "a changed PDF is copied"
+note = "a changed PDF is copied or read before its hash is compared"
 
 [[mutation]]
 task = "p7-8"
@@ -23844,3 +23844,91 @@ old = '''if item["kind"] == "share_count" else ('''
 new = '''if False else ('''
 tests = ["tests/test_share_count_judgement.py"]
 note = "a share count is told to fetch again"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''            db.execute("UPDATE document SET raw_path = '', text_path = ''")'''
+new = '''            db.execute("SELECT 1")'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copied store keeps the paths of the documents"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''            db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")'''
+new = '''            db.execute("SELECT 1")'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copied store keeps the path of the PDF of a share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''"judgements": {**judgements,'''
+new = '''"judgements": {'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copy loses the overrides and the readings"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''    if name in seen:'''
+new = '''    if False:'''
+tests = ["tests/test_audit_copy.py"]
+note = "two share counts of one id are copied over each other"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''    if type(page) is not int:'''
+new = '''    if page is None:'''
+tests = ["tests/test_audit_copy.py"]
+note = "a boolean page is a page"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''    if type(ident) is not int or ident < 1:'''
+new = '''    if ident is None:'''
+tests = ["tests/test_audit_copy.py"]
+note = "an odd id names a file"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/auditcopy.py"
+old = '''"text_sha256": hashes[name]}'''
+new = '''"text_sha256": None}'''
+tests = ["tests/test_audit_copy.py"]
+note = "the copied entry has no hash of its page"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''            source = _share_count_page(run, str(item.get("source")), cache)'''
+new = '''            source = None'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "an answer cannot cite the page of a share count"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''    if entry.get("text_path"):'''
+new = '''    if False:'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "the page in the copy is not read through its text_path"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''            if sha256_file(pdf) == entry.get("pdf_sha256"):'''
+new = '''            if True:'''
+tests = ["tests/test_interrogation_answers.py"]
+note = "a changed PDF backs an answer"
+
+[[mutation]]
+task = "p7-8"
+file = "src/valor/interrogation.py"
+old = '''                            + ", ".join(MANDATORY_KINDS)'''
+new = '''                            + "override, basis_reading"'''
+tests = ["tests/test_interrogation_record.py"]
+note = "the unknown kind message names two kinds"

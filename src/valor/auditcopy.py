@@ -71,10 +71,13 @@ def _copy_text(entry: dict[str, Any], folder: Path, seen: set[str]) -> dict[str,
 
 
 def _count_name(entry: dict[str, Any]) -> str:
-    return f"share-count-{entry.get('id')}"
+    ident = entry.get("id")
+    if type(ident) is not int or ident < 1:  # a bool or a string would be a file name of its own
+        raise AuditCopyError("audit_copy_bad_id", f"{ident!r}: the id of a share count is a whole number")
+    return f"share-count-{ident}"
 
 
-def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str]) -> None:
+def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str]) -> str:
     """The text of the page a share count cites, copied as a source: the auditor and the judge can only read
     the copy, and the count stands on that page. A PDF that is gone, unreadable or no longer the one the run
     recorded is no copy."""
@@ -84,23 +87,24 @@ def _copy_count_page(entry: dict[str, Any], folder: Path, seen: set[str]) -> Non
     seen.add(name)
     pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
     label = f"share count {entry.get('id')}"
+    if type(page) is not int:
+        raise AuditCopyError("audit_copy_bad_id", f"{label}: the cited page is a whole number, not {page!r}")
     try:
         found = sha256_file(pdf)
-        text = pdf_text.page_text(pdf, page) if isinstance(page, int) else None
+        if found != entry.get("pdf_sha256"):  # before the page is read: other bytes may have fewer pages
+            raise AuditCopyError("audit_copy_source_changed", f"{label}: the PDF is not the one the run "
+                                 "recorded (its hash differs)")
+        text = pdf_text.page_text(pdf, page)
     except (OSError, pdf_text.TextError) as exc:
         raise AuditCopyError("audit_copy_source_missing", f"{label}: the cited page cannot be read "
                              f"({getattr(exc, 'strerror', None) or exc}): the PDF is gone "
                              "or unreadable") from exc
-    if text is None:
-        raise AuditCopyError("audit_copy_source_missing", f"{label}: the run does not say which page "
-                             "it cites")
-    if found != entry.get("pdf_sha256"):
-        raise AuditCopyError("audit_copy_source_changed", f"{label}: the PDF is not the one the run "
-                             "recorded (its hash differs)")
-    (folder / f"{name}.txt").write_text(text, encoding="utf-8")
+    data = text.encode("utf-8")
+    (folder / f"{name}.txt").write_bytes(data)
+    return _sha(data)
 
 
-def _pointing_at(run: dict[str, Any], folder: Path) -> dict[str, Any]:
+def _pointing_at(run: dict[str, Any], folder: Path, hashes: dict[str, str]) -> dict[str, Any]:
     """The run with every stored text read from ``folder/sources``, and every share count reading the text
     of its page there (its ``pdf_path`` is a path of the analyst's machine and does not travel)."""
     def point(entry: dict[str, Any]) -> dict[str, Any]:
@@ -108,12 +112,26 @@ def _pointing_at(run: dict[str, Any], folder: Path) -> dict[str, Any]:
 
     def point_count(entry: dict[str, Any]) -> dict[str, Any]:
         kept = {k: v for k, v in entry.items() if k != "pdf_path"}
-        return {**kept, "text_path": str(folder / "sources" / f"{_count_name(entry)}.txt")}
+        name = _count_name(entry)
+        return {**kept, "text_path": str(folder / "sources" / f"{name}.txt"), "text_sha256": hashes[name]}
     judgements = run.get("judgements") or {}
     return {**run, "documents": [point(d) for d in run.get("documents", [])],
             "snapshots": [point(s) for s in run.get("snapshots", [])],
             "judgements": {**judgements,
                            "share_counts": [point_count(c) for c in judgements.get("share_counts", [])]}}
+
+
+def _forget_paths(copied: Path) -> None:
+    """The copied store holds paths of the analyst's machine (the stored documents, the PDF of a share
+    count). No read-only command reads a document's files, so those columns are blanked; a share count
+    shows the copy's own text of its page."""
+    db = sqlite3.connect(copied)
+    try:
+        with db:
+            db.execute("UPDATE document SET raw_path = '', text_path = ''")
+            db.execute("UPDATE share_count SET pdf_path = 'sources/share-count-' || id || '.txt'")
+    finally:
+        db.close()
 
 
 def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None) -> dict[str, Any]:
@@ -150,8 +168,8 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
         seen: set[str] = set()
         for entry in [*run.get("documents", []), *run.get("snapshots", [])]:
             _copy_text(entry, texts, seen)
-        for count in (run.get("judgements") or {}).get("share_counts", []):
-            _copy_count_page(count, texts, seen)
+        hashes = {_count_name(c): _copy_count_page(c, texts, seen)
+                  for c in (run.get("judgements") or {}).get("share_counts", [])}
         (work / note.name).write_bytes(note.read_bytes())
         shutil.copyfile(checked, check_path(work / run_path.name))
         if store is not None:
@@ -159,13 +177,14 @@ def audit_copy(note: Path, run_path: Path, out: Path, store: Path | None = None)
             with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as source, \
                     sqlite3.connect(work / "data" / "valor.sqlite") as target:
                 source.backup(target)  # a consistent copy, even while valor writes
-        write_json(work / run_path.name, _pointing_at(run, work))
-        again = check_note(text, _pointing_at(run, work))
+            _forget_paths(work / "data" / "valor.sqlite")
+        write_json(work / run_path.name, _pointing_at(run, work, hashes))
+        again = check_note(text, _pointing_at(run, work, hashes))
         if not again.ok:
             first = again.findings[0]
             raise AuditCopyError("audit_copy_check_failed", "the note does not pass check-note in the copy "
                                  f"(line {first.line}: {first.message}): the copy is not what was checked")
-        write_json(work / run_path.name, _pointing_at(run, out))
+        write_json(work / run_path.name, _pointing_at(run, out, hashes))
         files = sorted([*(str(p.relative_to(work)) for p in work.rglob("*") if p.is_file()), MANIFEST])
         manifest = {"format": FORMAT, "note": note.name, "run": run_path.name,
                     "check": check_path(work / run_path.name).name, "sources": len(list(texts.iterdir())),

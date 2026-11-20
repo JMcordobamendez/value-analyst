@@ -64,6 +64,24 @@ def test_the_removal_message_asks_for_a_fetch_only_where_a_fetch_changes_the_fig
     assert "`report-tables --run`" in notes["share_count"]
 
 
+def test_the_unknown_kind_messages_name_every_kind_there_is():
+    from valor.auditreturn import return_problems
+
+    bad = {"thesis": "x", "questions": [{"type": "dato", "anchor": "a b", "text": "t", "sources": [],
+                                         "mandatory": {"kind": "concept", "id": 1}}]}
+    (problem,) = [p for p in return_problems(bad, "a b") if p.code == "mandatory_unknown"]
+    assert all(f'"{kind}"' in problem.message for kind in MANDATORY_KINDS)
+
+
+def test_a_skill_that_says_a_share_count_needs_no_fetch_says_it_where_the_removal_is_asked():
+    from pathlib import Path
+
+    skill = " ".join((Path(__file__).parent.parent / "plugin/skills/value-analyst/SKILL.md").read_text(
+        encoding="utf-8").split())
+    assert "`valor share-count remove <id>` needs no `valor fetch`" in skill
+    assert "after an override or a reading, `valor fetch <TICKER>` again" in skill
+
+
 def test_a_share_count_the_interrogation_did_not_support_must_be_removed_first(aapl_world, tmp_path, capsys):
     note, run = prepared(aapl_world, tmp_path, capsys, questions=[_unsupported("share_count")],
                          note_text=NOTE.replace("no la sé.", "no la sé. La línea que daba el juicio."))

@@ -102,7 +102,7 @@ def _own_store(copy: Path) -> None:
                 target = docs / f"{rowid}-{Path(old).name}" if old else None
                 if target is not None:
                     shutil.copyfile(old, target)
-                new.append(str(target) if target else None)
+                new.append(str(target) if target else "")  # audit-copy blanks them: the column is NOT NULL
             db.execute("update document set raw_path = ?, text_path = ? where rowid = ?", (*new, rowid))
         db.execute("vacuum")  # the old paths do not stay in the free pages of the file
     finally:

@@ -309,3 +309,57 @@ def test_a_round_without_an_outcome_or_a_question_without_rounds_does_not_break_
     rec = record()
     rec["questions"][0]["mandatory"] = {"id": 1}
     check_finals(rec, aapl_world.run)
+
+
+def _count_run(run, tmp_path, *, copied=False):
+    """The run with one share count citing page 1 of a made-up PDF: in the analyst's form (the PDF), or in
+    the form of the audit copy (the text of the page)."""
+    from pdf_support import Page, make_pdf
+
+    from valor.pdf import text as pdf_text
+    from valor.runfile import sha256_file
+
+    pdf = make_pdf(tmp_path / "annual.pdf", [Page(title="Evolution of stock ownership", years=(2026, 2025),
+                                                  rows=(("Ordinary Shares issued", "141,331,634", "1"),))])
+    entry = {"id": 1, "pdf_path": str(pdf), "pdf_page": 1, "pdf_sha256": sha256_file(pdf)}
+    text = pdf_text.page_text(pdf, 1)
+    if copied:
+        page = tmp_path / "share-count-1.txt"
+        page.write_text(text, encoding="utf-8")
+        entry = {k: v for k, v in entry.items() if k != "pdf_path"} | {
+            "text_path": str(page), "text_sha256": sha256_file(page)}
+    made = run_with(run, share_counts=(1,))
+    made["judgements"]["share_counts"] = [entry]
+    return made, text
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_a_quotation_of_the_page_a_share_count_cites_backs_an_answer(aapl_world, tmp_path, copied):
+    run, text = _count_run(aapl_world.run, tmp_path, copied=copied)
+    quote = " ".join(text.split()[:10])
+    item = cita(quote, source="share-count-1")
+    assert codes(one(backed(evidence=[item])), run, tmp_path) == []
+    other = cita("sells cars and trucks to businesses across every continent", source="share-count-1")
+    (problem,) = check_answers(one(backed(evidence=[other])), run, tmp_path)
+    assert problem.code == "evidence_not_backed" and "citation_quote_not_found" in problem.message
+
+
+def test_a_share_count_page_that_is_gone_or_not_in_the_run_backs_nothing(aapl_world, tmp_path):
+    from pathlib import Path
+
+    run, text = _count_run(aapl_world.run, tmp_path)
+    quote = " ".join(text.split()[:10])
+    (problem,) = check_answers(one(backed(evidence=[cita(quote, source="share-count-2")])), run, tmp_path)
+    assert problem.code == "evidence_not_backed" and "neither a document nor a snapshot" in problem.message
+    other = {**run["judgements"]["share_counts"][0], "pdf_sha256": "0" * 64}  # a PDF that is not that one
+    changed = run | {"judgements": {**run["judgements"], "share_counts": [other]}}
+    problems = check_answers(one(backed(evidence=[cita(quote, source="share-count-1")])), changed, tmp_path)
+    assert [p.code for p in problems] == ["evidence_not_backed"] and "share-count-1" in problems[0].message
+    Path(run["judgements"]["share_counts"][0]["pdf_path"]).unlink()
+    (problem,) = check_answers(one(backed(evidence=[cita(quote, source="share-count-1")])), run, tmp_path)
+    assert problem.code == "evidence_not_backed" and "share-count-1" in problem.message
+    (tmp_path / "again").mkdir()
+    run, text = _count_run(aapl_world.run, tmp_path / "again", copied=True)
+    Path(run["judgements"]["share_counts"][0]["text_path"]).unlink()
+    (problem,) = check_answers(one(backed(evidence=[cita(quote, source="share-count-1")])), run, tmp_path)
+    assert problem.code == "evidence_not_backed" and "citation_text_missing" in problem.message

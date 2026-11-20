@@ -578,3 +578,11 @@ def test_each_brief_hash_of_the_record_template_names_the_brief_of_its_own_round
         for n, r in enumerate(q["rounds"], start=1):
             if r.get("brief_sha256"):
                 assert q["id"] in r["brief_sha256"] and f"-{n}.md" in r["brief_sha256"]
+
+
+def test_the_errors_of_share_count_are_the_codes_the_command_can_give():
+    """What the module raises, what the text layer raises under it and what a stored company can give."""
+    raised = set(re.findall(r'ShareCountError\(\s*"([a-z_]+)"', module_text("sharecount.py")))
+    text_layer = {"pdf_unreadable", "page_out_of_range"}
+    given = raised | text_layer | {"ambiguous", "not_fetched"}
+    assert set(CONTRACT["commands"]["share-count"]["errors"]) == given

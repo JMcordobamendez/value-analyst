@@ -521,8 +521,7 @@ def test_the_store_of_a_copy_points_into_the_copy_never_into_the_analysis(other)
     for copy in scratch.glob("case-*/audit-*/copy"):
         paths = sqlite3.connect(copy / "data" / "valor.sqlite").execute(
             "select raw_path, text_path from document").fetchall()
-        assert paths and all(str(copy) in p for row in paths for p in row), copy
-        assert all(Path(p).is_file() for row in paths for p in row)
+        assert paths and all(p == "" for row in paths for p in row), copy  # audit-copy blanks them
 
 
 def test_every_case_has_three_auditor_copies_and_a_judge_copy(places):

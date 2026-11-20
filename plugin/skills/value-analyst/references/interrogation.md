@@ -60,7 +60,10 @@ readings of `judgements.basis_readings` and the share counts of `judgements.shar
 fixed by its id: override 1 goes to auditor A, 2 to B, 3 to C, 4 to A again, and so on; reading 1 goes
 to B, 2 to C, 3 to A; share count 1 goes to C, 2 to A, 3 to B. Removing one judgement never moves the
 turn of the others. Each is a question with `"mandatory": {"kind": "override", "id": <id>}` (or
-`"basis_reading"`, or `"share_count"`), asked by that auditor alone, outside its cap.
+`"basis_reading"`, or `"share_count"`), asked by that auditor alone, outside its cap. The page a share
+count cites is in each copy as `sources/share-count-<id>.txt` (its `text_path` in `judgements.share_counts`):
+an answer may quote it as `"kind": "cita"` with `"source": "share-count-<id>"`, and the quotation must be
+in that page.
 
 **Sources of an auditor.** An auditor may store a contrary source in its own copy and name its id in the
 question (`sources`). If you rely on it in an answer, store the same URL in the real run (`valor

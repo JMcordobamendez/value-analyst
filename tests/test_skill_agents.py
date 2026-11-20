@@ -197,3 +197,10 @@ def test_the_mandatory_question_of_an_auditor_fits_each_kind_the_engine_asks_for
                              "cited page prints them?"}
     assert set(wanted) == set(MANDATORY_KINDS)
     assert all(sentence in body for sentence in wanted.values()), body
+
+
+def test_every_agent_that_reads_a_copy_is_told_where_the_page_of_a_share_count_is():
+    sentence = ("for each share count of `judgements.share_counts`, the text of the page it cites "
+                "(`sources/share-count-<id>.txt`, its `text_path`)")
+    for name in ("value-auditor-sonnet", "value-auditor-opus", "value-auditor-fable", "value-judge"):
+        assert sentence in " ".join(agent(name)[1].split()), name

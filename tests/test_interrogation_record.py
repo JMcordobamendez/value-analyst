@@ -56,6 +56,16 @@ def test_a_record_that_breaks_a_rule_says_which(aapl_world, change, code):
     assert code in codes(rec, aapl_world.run)
 
 
+def test_the_message_of_an_unknown_mandatory_kind_names_every_kind(aapl_world):
+    from valor.interrogation import MANDATORY_KINDS, check_structure
+
+    rec = record()
+    rec["questions"][0]["mandatory"] = {"kind": "concept", "id": 1}
+    problems = check_structure(rec, aapl_world.run, AUDITED)
+    (problem,) = [p for p in problems if p.code == "mandatory_unknown"]
+    assert all(kind in problem.message for kind in MANDATORY_KINDS)
+
+
 def test_the_anchor_is_found_whatever_its_line_breaks_and_case():
     rec = record(questions=[question("q1", ["A"], anchor="Apple  tiene un\nFOSO amplio")])
     assert codes(rec, {"judgements": {}}) == []

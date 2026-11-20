@@ -46,17 +46,19 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import tempfile
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from valor.citations import sources_of, verify
+from valor.citations import Source, sources_of, verify
 from valor.judgements import MARKER, UNKNOWN, paragraph_bounds
 from valor.judgements import parse as parse_marker
+from valor.pdf import text as pdf_text
 from valor.references import RefError, resolve
-from valor.runfile import judgements_of
+from valor.runfile import judgements_of, sha256_file
 from valor.tablesyntax import table_blocks
 
 FORMAT = "valor-interrogation/2"
@@ -378,6 +380,33 @@ def check_structure(record: dict[str, Any], run: dict[str, Any], audited: str | 
 # ---- the answers: evidence, rounds and the outcome (Task 8) ------------------------------------------
 
 
+def _share_count_page(run: dict[str, Any], ident: str, cache: dict) -> Source | None:
+    """The page a share count of the run cites, as a source an answer may quote: ``share-count-<id>``. In the
+    audit copy the entry has the text of the page (``text_path``); in the analyst's run it has the PDF, whose
+    page is read here, once, into a file of the folder the cache keeps. ``None`` if the run has no such
+    count. A page that cannot be read gives a source with no text, which verify refuses by its code."""
+    match = re.fullmatch(r"share-count-(\d+)", ident)
+    entry = next((c for c in judgements_of(run)["share_counts"]
+                  if match and c.get("id") == int(match[1])), None)
+    if entry is None:
+        return None
+    if entry.get("text_path"):
+        return Source(ident, "web", entry["text_path"], entry.get("text_sha256"))
+
+    key = ("share-count", ident)
+    if key not in cache:
+        pdf, page = Path(str(entry.get("pdf_path") or "")), entry.get("pdf_page")
+        path = Path(cache["_scratch"]) / f"{ident}.txt"
+        try:
+            if sha256_file(pdf) == entry.get("pdf_sha256"):
+                path.write_text(pdf_text.page_text(pdf, page), encoding="utf-8")
+        except (OSError, pdf_text.TextError):
+            pass  # no file: the source has no text and verify says so
+        cache[key] = Source(ident, "web", str(path) if path.is_file() else None,
+                            sha256_file(path) if path.is_file() else None)
+    return cache[key]
+
+
 def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict) -> str | None:
     """What is wrong with one piece of evidence, or ``None`` if the run backs it."""
     if not isinstance(item, dict):
@@ -391,6 +420,8 @@ def _evidence_problem(item: Any, run: dict[str, Any], folder: Path, cache: dict)
         return None
     if kind == "cita":
         source = sources_of(run).get(str(item.get("source")))
+        if source is None:
+            source = _share_count_page(run, str(item.get("source")), cache)
         if source is None:
             return f"{item.get('source')!r} is neither a document nor a snapshot of this run"
         problem = verify(str(item.get("quote") or ""), source, str(item.get("locator") or ""), cache)
@@ -422,8 +453,12 @@ def check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path) -> 
     ruling where there is one to give, and a second round only after a «no respaldada»."""
     if shape := check_shape(record):
         return shape
+    with tempfile.TemporaryDirectory(prefix="valor-answers-") as scratch:  # the pages of share counts
+        return _check_answers(record, run, folder, {"_scratch": scratch})
+
+
+def _check_answers(record: dict[str, Any], run: dict[str, Any], folder: Path, cache: dict) -> list[Problem]:
     out: list[Problem] = []
-    cache: dict = {}
     for q in record.get("questions", []):
         rounds = q.get("rounds") if isinstance(q.get("rounds"), list) else []  # their number: the shape
         for n, r in enumerate(rounds, start=1):

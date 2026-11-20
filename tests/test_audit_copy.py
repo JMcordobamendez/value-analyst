@@ -248,6 +248,7 @@ def test_the_copy_holds_the_text_of_the_cited_page_and_the_entry_points_at_it(aa
     assert entry["text_path"] == str(out / "sources" / "share-count-1.txt") and "pdf_path" not in entry
     assert "Ordinary Shares issued 141,331,634" in (out / "sources" / "share-count-1.txt").read_text(
         encoding="utf-8")
+    assert entry["text_sha256"] == sha256_file(out / "sources" / "share-count-1.txt")
 
 
 def test_no_path_of_the_analyst_machine_is_left_in_the_copy(aapl_world, tmp_path, capsys):
@@ -273,4 +274,109 @@ def test_a_share_count_whose_pdf_changed_is_not_copied(aapl_world, tmp_path, cap
     pdf = _page(tmp_path)
     note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
                                 counts=[{**_count(pdf), "pdf_sha256": "0" * 64}])
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_source_changed"
+
+
+def _store_with_count(aapl_world, tmp_path):
+    """A copy of the store of the world with a share count of its own (the world's store is shared)."""
+    import shutil
+    from datetime import date
+
+    from run_support import APPLE
+
+    from valor.model import Source
+    from valor.sharecount import add_share_count, latest_year
+    from valor.store import Store
+
+    mine = tmp_path / "mine.sqlite"
+    shutil.copy(aapl_world.data_dir / "valor.sqlite", mine)
+    store = Store(mine)
+    facts = store.facts(APPLE, source=Source.SEC_XBRL)
+    year, end = latest_year(facts)
+    outstanding = int(next(f.value for f in facts if f.fiscal_year == year and f.line_item == "shares_basic"))
+    from pdf_support import Page, make_pdf
+
+    (tmp_path / "private-analyst-folder").mkdir()
+    pdf = make_pdf(tmp_path / "private-analyst-folder" / "annual.pdf", [Page(
+        title="Evolution of stock ownership", years=(year, year - 1),
+        rows=(("Ordinary Shares issued", f"{outstanding + 5_000_000:,}", "1,000"),
+              ("Treasury shares held", "5,000,000", "2,000")))])
+    made = add_share_count(store, company_id=APPLE, pdf=pdf, page=1, ordinary=outstanding + 5_000_000,
+                           treasury=5_000_000, as_of=end,
+                           quotes=[f"Ordinary Shares issued {outstanding + 5_000_000:,}",
+                                   "Treasury shares held 5,000,000"],
+                           reason="the registrar's count", facts=facts, today=date(2026, 10, 22))
+    store.close()
+    return mine, made
+
+
+def test_a_copy_with_its_store_carries_no_path_of_the_analyst_machine(aapl_world, tmp_path, capsys):
+    mine, made = _store_with_count(aapl_world, tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[
+        made.as_entry() | {"pdf_path": made.pdf_path}])
+    out = tmp_path / "copy"
+    code, manifest = copy(note, run, out, capsys, "--store", str(mine))
+    assert code == 0
+    env = {"VALOR_DATA_DIR": str(out / "data"), "VALOR_OFFLINE": "1"}
+    assert main(["gaps", "AAPL"], env=env) == 0
+    gaps = json.loads(capsys.readouterr().out)
+    assert gaps["share_counts"][0]["pdf_path"] == "sources/share-count-1.txt"
+    # the read-only commands the manifest gives the auditors still run on the copy
+    for command in ("status", "metrics", "report-tables"):
+        argv = [command] if command == "status" else [command, "AAPL"]
+        assert main(argv, env=env) == 0, command
+        capsys.readouterr()
+    secrets = [str(aapl_world.data_dir).encode(), b"private-analyst-folder"]
+    for path in out.rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert not any(s in data for s in secrets), path
+
+
+def test_overrides_and_readings_survive_the_copy_unchanged(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n", counts=[_count(pdf)])
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    kept = {"overrides": [{"id": 3, "effect": "applied"}], "basis_readings": [{"id": 2}],
+            "restatements": saved["judgements"]["restatements"]}
+    out = tmp_path / "copy"
+    saved["judgements"] |= kept  # then checked again: the copy is made of a checked run
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    assert main(["check-note", str(note), str(run)], env={"VALOR_DATA_DIR": str(aapl_world.data_dir),
+                                                          "VALOR_OFFLINE": "1"}) == 0
+    capsys.readouterr()
+    assert copy(note, run, out, capsys)[0] == 0
+    copied = json.loads((out / run.name).read_text(encoding="utf-8"))["judgements"]
+    assert {k: copied.get(k) for k in kept} == kept
+
+
+@pytest.mark.parametrize("change", [{"id": True}, {"id": "../x"}, {"id": None}, {"pdf_page": True},
+                                    {"pdf_page": "1"}])
+def test_a_share_count_with_an_odd_id_or_page_is_a_bad_id(aapl_world, tmp_path, capsys, change):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                counts=[_count(pdf) | change])
+    code, out = copy(note, run, tmp_path / "copy", capsys)
+    assert code == 1 and out["error"] == "audit_copy_bad_id"
+    assert not (tmp_path / "copy").exists()
+
+
+def test_two_share_counts_of_one_id_are_a_bad_id(aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                counts=[_count(pdf), _count(pdf)])
+    assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_bad_id"
+
+
+def test_a_pdf_downloaded_again_with_fewer_pages_is_a_changed_pdf_not_an_unreadable_one(
+        aapl_world, tmp_path, capsys):
+    pdf = _page(tmp_path)
+    note, run, _ = checked_note(aapl_world, tmp_path, capsys, "Texto sin cifras.\n",
+                                counts=[_count(pdf) | {"pdf_page": 2}])
+    saved = json.loads(run.read_text(encoding="utf-8"))
+    saved["judgements"]["share_counts"][0]["pdf_sha256"] = "0" * 64
+    run.write_text(json.dumps(saved), encoding="utf-8")
+    assert main(["check-note", str(note), str(run)], env={"VALOR_DATA_DIR": str(aapl_world.data_dir),
+                                                          "VALOR_OFFLINE": "1"}) == 0
+    capsys.readouterr()
     assert copy(note, run, tmp_path / "copy", capsys)[1].get("error") == "audit_copy_source_changed"
